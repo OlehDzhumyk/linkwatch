@@ -1,0 +1,50 @@
+{
+  "causes": {
+    "router_problem": 1,
+    "single_path": 1
+  },
+  "episodes": [
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "router_problem",
+      "confidence": "high",
+      "duration_s": 50,
+      "end": "2026-01-16T10:02:30Z",
+      "iface": "wlo1",
+      "onset_state": "link_down",
+      "origin": "network",
+      "start": "2026-01-16T10:01:40Z",
+      "state": "link_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "single_path",
+      "confidence": "low",
+      "duration_s": 20,
+      "end": "2026-01-16T10:07:00Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "unknown",
+      "start": "2026-01-16T10:06:40Z",
+      "state": "lan_down"
+    }
+  ],
+  "episodes_per_iface": {
+    "wlo1": 2
+  },
+  "headline": {
+    "code": "router",
+    "verdict": "router_problem"
+  },
+  "incidents": {
+    "router_problem": 1,
+    "single_path": 1
+  },
+  "load_incidents": 0,
+  "network_incidents": 2,
+  "observer_incidents": 0,
+  "observer_trust": "clean",
+  "session_blinds": []
+}

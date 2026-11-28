@@ -127,7 +127,7 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
         if *other_if != ep.iface
             && oa.role == Some(IfaceRole::Wifi)
             && oa.ticks > 0
-            && !oa.no_link.iter().any(|(s, e)| *s < ep.end && ep.start < *e)
+            && !oa.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e)
             && !all.iter().any(|(o, _)| o.iface == *other_if && o.start < ep.end && ep.start < o.end)
         {
             let b = if oa.bands.is_empty() {

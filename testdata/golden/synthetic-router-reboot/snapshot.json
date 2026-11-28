@@ -1,0 +1,235 @@
+{
+  "anomalies": [],
+  "causes": {
+    "router_problem": 1,
+    "single_path": 1
+  },
+  "episodes": [
+    {
+      "cause": "router_problem",
+      "context": [],
+      "duration_s": 50.0,
+      "end": "2026-01-16T10:02:30Z",
+      "finding": {
+        "attribution": "network",
+        "confidence": "high",
+        "evidence": [
+          {
+            "explains_s": 0.0,
+            "host": false,
+            "msg": {
+              "args": {
+                "ifs": "eth0"
+              },
+              "code": "a_other_path",
+              "text": "eth0 failed at the same time."
+            }
+          }
+        ],
+        "host_s": 0.0,
+        "network_s": 50.0
+      },
+      "iface": "wlo1",
+      "onset_state": "link_down",
+      "origin": "network",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:01:40Z",
+      "state": "link_down",
+      "ticks": 50
+    },
+    {
+      "cause": "single_path",
+      "context": [],
+      "duration_s": 20.0,
+      "end": "2026-01-16T10:07:00Z",
+      "finding": {
+        "attribution": "network",
+        "confidence": "low",
+        "evidence": [],
+        "flip": {
+          "args": {},
+          "code": "a_flip_unconfirmed",
+          "text": "Nothing independent confirms it: a second path or the router log would make this certain."
+        },
+        "host_s": 0.0,
+        "network_s": 20.0
+      },
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "unknown",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:06:40Z",
+      "state": "lan_down",
+      "ticks": 20
+    }
+  ],
+  "findings": [
+    "eth0: no link or address for 210 ticks (unplugged, disconnected or no DHCP)",
+    "eth0 (ethernet): available 100.000%, 0 outages, 0 micro-drops, longest 0s, router RTT 1.0 ms, internet RTT 15.0 ms",
+    "wlo1 (wifi): available 86.000%, 2 outages, 0 micro-drops, longest 50s, router RTT 3.0 ms, internet RTT 15.0 ms",
+    "Of 2 network incidents (outages and micro-drops, merged across interfaces): 0 only on Wi-Fi (cable fine), 0 only on cable, 1 router, 0 line/ISP, 0 internet beyond the ISP, 0 DNS, 0 paths failing at different points, 1 not comparable (one path only), 0 unclear."
+  ],
+  "findings_msg": [
+    {
+      "args": {
+        "iface": "eth0",
+        "n": "210"
+      },
+      "code": "f_no_link",
+      "text": "eth0: no link or address for 210 ticks (unplugged, disconnected or no DHCP)"
+    },
+    {
+      "args": {
+        "avail": "100.000",
+        "ep": "0",
+        "gw": "1.0",
+        "iface": "eth0",
+        "longest": "0",
+        "micro": "0",
+        "net": "15.0",
+        "role": "ethernet"
+      },
+      "code": "f_iface",
+      "text": "eth0 (ethernet): available 100.000%, 0 outages, 0 micro-drops, longest 0s, router RTT 1.0 ms, internet RTT 15.0 ms"
+    },
+    {
+      "args": {
+        "avail": "86.000",
+        "ep": "2",
+        "gw": "3.0",
+        "iface": "wlo1",
+        "longest": "50",
+        "micro": "0",
+        "net": "15.0",
+        "role": "wifi"
+      },
+      "code": "f_iface",
+      "text": "wlo1 (wifi): available 86.000%, 2 outages, 0 micro-drops, longest 50s, router RTT 3.0 ms, internet RTT 15.0 ms"
+    },
+    {
+      "args": {
+        "dns": "0",
+        "inet": "0",
+        "line": "0",
+        "mixed": "0",
+        "router": "1",
+        "single": "1",
+        "total": "2",
+        "unclear": "0",
+        "wifi": "0",
+        "wired": "0"
+      },
+      "code": "f_incidents",
+      "text": "Of 2 network incidents (outages and micro-drops, merged across interfaces): 0 only on Wi-Fi (cable fine), 0 only on cable, 1 router, 0 line/ISP, 0 internet beyond the ISP, 0 DNS, 0 paths failing at different points, 1 not comparable (one path only), 0 unclear."
+    }
+  ],
+  "from": "2026-01-16T10:00:00Z",
+  "hours": 0.1386,
+  "ifaces": [
+    {
+      "availability_pct": 100.0,
+      "beacon_loss_total": 0,
+      "busy_med": null,
+      "down_s": -0.0,
+      "episodes": 0,
+      "gw_rtt_med": 1.0,
+      "had_link": true,
+      "hours": [
+        {
+          "episodes": 0,
+          "gw_rtt_med": 1.0,
+          "gw_rtt_p95": 1.0,
+          "hour": 10,
+          "loss_pct": 0.0,
+          "micro_drops": 0,
+          "net_rtt_med": 15.0,
+          "net_rtt_p95": 15.0,
+          "ticks": 290
+        }
+      ],
+      "iface": "eth0",
+      "loaded_gw_rtt_med": null,
+      "loaded_net_rtt_med": null,
+      "longest_s": 0.0,
+      "micro_drops": 0,
+      "net_rtt_med": 15.0,
+      "no_link_ticks": 210,
+      "offpeak_net_rtt_p95": 15.0,
+      "reconnects": 0,
+      "roams": 0,
+      "role": "ethernet",
+      "self_traffic_s": 0.0,
+      "self_traffic_stalls": 0,
+      "signal_med": null,
+      "speed_med_mbps": null,
+      "speed_peak_med_mbps": null,
+      "speed_tests": 0,
+      "stalls": 0,
+      "ticks": 290,
+      "tx_failed_total": 0,
+      "wifi_airtime_congestion_stalls": 0
+    },
+    {
+      "availability_pct": 86.0,
+      "beacon_loss_total": 0,
+      "busy_med": null,
+      "down_s": 70.0,
+      "episodes": 2,
+      "gw_rtt_med": 3.0,
+      "had_link": true,
+      "hours": [
+        {
+          "episodes": 2,
+          "gw_rtt_med": 3.0,
+          "gw_rtt_p95": 3.0,
+          "hour": 10,
+          "loss_pct": 14.0,
+          "micro_drops": 0,
+          "net_rtt_med": 15.0,
+          "net_rtt_p95": 15.0,
+          "ticks": 500
+        }
+      ],
+      "iface": "wlo1",
+      "loaded_gw_rtt_med": null,
+      "loaded_net_rtt_med": null,
+      "longest_s": 50.0,
+      "micro_drops": 0,
+      "net_rtt_med": 15.0,
+      "no_link_ticks": 0,
+      "offpeak_net_rtt_p95": 15.0,
+      "reconnects": 0,
+      "roams": 0,
+      "role": "wifi",
+      "self_traffic_s": 0.0,
+      "self_traffic_stalls": 0,
+      "signal_med": null,
+      "speed_med_mbps": null,
+      "speed_peak_med_mbps": null,
+      "speed_tests": 0,
+      "stalls": 0,
+      "ticks": 500,
+      "tx_failed_total": 0,
+      "wifi_airtime_congestion_stalls": 0
+    }
+  ],
+  "incidents": {
+    "router_problem": 1,
+    "single_path": 1
+  },
+  "load_incidents": 0,
+  "micro_max_s": 2.5,
+  "monitor_gaps": [],
+  "network_incidents": 2,
+  "observer_incidents": 0,
+  "observer_trust": {
+    "level": "clean",
+    "reasons": []
+  },
+  "patterns": [],
+  "router_log_matches": [],
+  "tick_s": 1.0,
+  "to": "2026-01-16T10:08:19Z"
+}

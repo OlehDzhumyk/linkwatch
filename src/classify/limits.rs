@@ -53,6 +53,10 @@ pub const MIN_LOST_GW_PROBES: usize = 2;
 /// Rule, not a measurement: with one path nothing can be compared, so the verdict is
 /// `SinglePath` or `Unknown`.
 pub const MIN_COMPARABLE_PATHS: usize = 2;
+/// A wired path that lost carrier still takes part in the cross-path verdict for this long (s).
+/// Engineering estimate: a router failure drops all links within seconds, so a cable down for
+/// longer than this is an old unplug, not evidence against the router.
+pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
 
 #[cfg(test)]
 mod tests {

@@ -12,6 +12,9 @@ Fixtures:
 - synthetic-three-paths: two Wi-Fi adapters and one cable. Three outages:
   both Wi-Fi adapters lose the router (cable fine), one Wi-Fi adapter loses the router while
   the cable loses the ISP hop (the second adapter fine), and all three lose the ISP hop.
+- synthetic-router-reboot: one Wi-Fi adapter and one cable. A router reboot drops both links
+  (the cable loses carrier at the same second as the Wi-Fi). Later the cable is unplugged for a
+  long time, and a Wi-Fi drop in that time is a single-path case, not a router problem.
 """
 
 import json
@@ -102,6 +105,26 @@ def three_paths(out_root):
     write_session(out_root, "synthetic-three-paths", 500, states)
 
 
+def router_reboot(out_root):
+    def states(i, iface):
+        if iface == "wlo2":
+            return None  # this fixture has two paths only
+        if 100 <= i < 150:
+            # The router reboots: the cable loses carrier, Wi-Fi disassociates and comes back
+            # while the router still does not answer.
+            if iface == "eth0":
+                return "link_down"
+            return "link_down" if i < 130 else "lan_down"
+        if iface == "eth0" and 300 <= i < 460:
+            return "link_down"  # the cable is unplugged
+        if iface == "wlo1" and 400 <= i < 420:
+            return "lan_down"  # a Wi-Fi drop long after the cable went away
+        return "ok"
+
+    write_session(out_root, "synthetic-router-reboot", 500, states)
+
+
 if __name__ == "__main__":
     root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "testdata", "golden")
     three_paths(root)
+    router_reboot(root)

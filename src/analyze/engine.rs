@@ -59,14 +59,20 @@ impl DegradedAcc {
     }
 }
 
+/// An interval without link or address: start, end, and the last time the path had carrier.
+pub(super) type NoLinkSpan = (DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>);
+
 #[derive(Default)]
 pub(super) struct IfAcc {
     pub(super) role: Option<IfaceRole>,
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
-    /// Merged intervals without link or address.
-    pub(super) no_link: Vec<(DateTime<Utc>, DateTime<Utc>)>,
+    /// Merged intervals without link or address, each with the last time the path had carrier
+    /// up to the end of the interval (`None`: never before; such a path takes no part in the
+    /// cross-path verdict, see `classify::takes_part_in_verdict`).
+    pub(super) no_link: Vec<NoLinkSpan>,
+    pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) degraded: DegradedAcc,
     pub(super) open: OpenEp,
     pub(super) gw_all: Vec<f32>,
@@ -293,12 +299,13 @@ impl Analyzer {
         a.role = Some(s.role);
         if s.link.carrier {
             a.had_link = true;
+            a.last_carrier = Some(ts);
         }
         if is_no_link(s.role, s.state) {
             a.no_link_ticks += 1;
             match a.no_link.last_mut() {
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => iv.1 = ts + tick,
-                _ => a.no_link.push((ts, ts + tick)),
+                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (ts + tick, a.last_carrier),
+                _ => a.no_link.push((ts, ts + tick, a.last_carrier)),
             }
             return;
         }

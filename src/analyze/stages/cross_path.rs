@@ -21,25 +21,29 @@ pub(in crate::analyze) struct PathContext {
 /// Another path counts as failing too only when its outage covers a real part (at least half,
 /// or 3 ticks) of this one; a 1-tick blip there must not flip the cause. Every other comparable
 /// path that is not failing counts as fine, so the layer verdict sees the whole picture
-/// ("a path is still fine") as the live loop does.
+/// ("a path is still fine") as the live loop does. A wired path that lost its carrier just
+/// before the episode counts as failing (`LinkDown`): see [`link_lost_paths`].
 pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, isp_known: bool, tick_s: f64) -> Vec<PathContext> {
     episodes
         .iter()
         .map(|(ep, _)| {
             let need = overlap_needed_s(ep.duration_s, tick_s);
-            let others: Vec<&Tracked> = episodes
+            let failing: Vec<&Tracked> = episodes
                 .iter()
                 .filter(|(o, _)| o.iface != ep.iface && o.start < ep.end && ep.start < o.end)
                 .filter(|(o, _)| overlap_s(o, ep) >= need)
                 .collect();
-            let comparable = comparable_paths(ep, ifs);
+            let fine = comparable_paths(ep, ifs);
+            let lost = link_lost_paths(ep, ifs, &failing);
+            let mut others: Vec<attribution::OtherFailure> = failing
+                .iter()
+                .map(|(o, f)| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: f.self_traffic > 0 })
+                .collect();
+            others.extend(lost.iter().map(|(n, role)| attribution::OtherFailure { iface: (*n).to_string(), role: *role, self_traffic: false }));
             PathContext {
-                cause: decide(ep.role, ep.state, &other_states(&others, &comparable, ep), comparable.len(), isp_known),
-                others: others
-                    .iter()
-                    .map(|(o, f)| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: f.self_traffic > 0 })
-                    .collect(),
-                comparable: comparable.len() as u32,
+                cause: decide(ep.role, ep.state, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len(), isp_known),
+                others,
+                comparable: fine.len() as u32,
             }
         })
         .collect()
@@ -59,15 +63,32 @@ fn overlap_s(a: &Episode, b: &Episode) -> f64 {
 fn comparable_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>) -> Vec<(&'a str, IfaceRole)> {
     ifs.iter()
         .filter(|(n, a)| **n != ep.iface && a.ticks > 0)
-        .filter(|(_, a)| !a.no_link.iter().any(|(s, e)| *s < ep.end && ep.start < *e))
+        .filter(|(_, a)| !a.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e))
+        .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
+        .collect()
+}
+
+/// Other paths that had no link or address during the episode but took part in the verdict
+/// anyway: the live rule `classify::takes_part_in_verdict` says a wired path that lost carrier
+/// a few seconds before still counts. A router failure drops all links within seconds; the
+/// cable is then a witness against the router, not an unused port. Paths that already have a
+/// failing episode here are left out (they are in `failing`).
+fn link_lost_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>, failing: &[&Tracked]) -> Vec<(&'a str, IfaceRole)> {
+    ifs.iter()
+        .filter(|(n, _)| **n != ep.iface && !failing.iter().any(|(o, _)| o.iface == **n))
+        .filter(|(_, a)| {
+            let role = a.role.unwrap_or(IfaceRole::Other);
+            // The earliest tick of the overlap is the most favourable one: the window only closes.
+            a.no_link.iter().any(|(s, e, last)| *s < ep.end && ep.start < *e && crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
+        })
         .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
         .collect()
 }
 
 /// The state of every other path during the episode: one entry per path. A path with a failing
-/// episode here shows that episode's state (the longest overlap wins when it has several); every
-/// other comparable path is fine.
-fn other_states(failing: &[&Tracked], comparable: &[(&str, IfaceRole)], ep: &Episode) -> Vec<(IfaceRole, PathState)> {
+/// episode here shows that episode's state (the longest overlap wins when it has several); a
+/// path that just lost its link is `LinkDown`; every other comparable path is fine.
+fn other_states(failing: &[&Tracked], fine: &[(&str, IfaceRole)], lost: &[(&str, IfaceRole)], ep: &Episode) -> Vec<(IfaceRole, PathState)> {
     let mut by_iface: BTreeMap<&str, (f64, IfaceRole, PathState)> = BTreeMap::new();
     for (o, _) in failing {
         let ov = overlap_s(o, ep);
@@ -77,12 +98,13 @@ fn other_states(failing: &[&Tracked], comparable: &[(&str, IfaceRole)], ep: &Epi
         }
     }
     let mut states: Vec<(IfaceRole, PathState)> = by_iface.values().map(|(_, r, s)| (*r, *s)).collect();
-    states.extend(comparable.iter().filter(|(n, _)| !by_iface.contains_key(n)).map(|(_, r)| (*r, PathState::Ok)));
+    states.extend(fine.iter().filter(|(n, _)| !by_iface.contains_key(n)).map(|(_, r)| (*r, PathState::Ok)));
+    states.extend(lost.iter().map(|(_, r)| (*r, PathState::LinkDown)));
     states
 }
 
 /// The cause of one episode from the states of all other paths, failing and fine.
-/// `comparable` is the number of other paths that had link during the episode.
+/// `comparable` is the number of other paths that took part during the episode.
 fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], comparable: usize, isp_known: bool) -> Verdict {
     if comparable == 0 {
         Verdict::SinglePath
@@ -180,7 +202,7 @@ mod tests {
     #[test]
     fn a_path_without_link_during_the_episode_is_not_comparable() {
         let mut other = acc(100);
-        other.no_link.push((t0() + Duration::seconds(5), t0() + Duration::seconds(40)));
+        other.no_link.push((t0() + Duration::seconds(5), t0() + Duration::seconds(40), None));
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), other);
@@ -237,5 +259,44 @@ mod tests {
         ];
         let out = analyze(&eps, &ifs, true, 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);
+    }
+
+    /// The cable lost carrier at `lost_s` (last carrier one tick before) and stays down to `back_s`.
+    fn cable_lost(lost_s: i64, back_s: i64) -> BTreeMap<String, IfAcc> {
+        let mut eth = acc_role(100, IfaceRole::Ethernet);
+        eth.no_link.push((t0() + Duration::seconds(lost_s), t0() + Duration::seconds(back_s), Some(t0() + Duration::seconds(lost_s - 1))));
+        let mut ifs = BTreeMap::new();
+        ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
+        ifs.insert("eth0".to_string(), eth);
+        ifs
+    }
+
+    #[test]
+    fn a_cable_that_lost_link_with_the_wifi_makes_a_router_problem() {
+        // Router reboot: Wi-Fi disassociates (LinkDown episode), the cable loses carrier too.
+        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 100, 40, PathState::LinkDown))];
+        let out = analyze(&eps, &cable_lost(100, 160), true, 1.0);
+        assert_eq!(out[0].cause, Verdict::RouterProblem);
+        assert_eq!(out[0].others.len(), 1, "the cable counts as failing too for the attribution");
+        assert_eq!(out[0].others[0].iface, "eth0");
+        assert_eq!(out[0].comparable, 0, "it is not a fine path");
+    }
+
+    #[test]
+    fn a_cable_unplugged_long_before_is_not_a_witness() {
+        // Same shape as the live test: the cable went down 100 s before the Wi-Fi episode.
+        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 200, 20, PathState::LinkDown))];
+        let out = analyze(&eps, &cable_lost(100, 300), true, 1.0);
+        assert_eq!(out[0].cause, Verdict::SinglePath);
+        assert!(out[0].others.is_empty());
+    }
+
+    #[test]
+    fn a_cable_lost_three_seconds_before_the_wifi_episode_counts() {
+        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 103, 20, PathState::LinkDown))];
+        assert_eq!(analyze(&eps, &cable_lost(100, 160), true, 1.0)[0].cause, Verdict::RouterProblem);
+        // 20 s before is outside the window.
+        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 120, 20, PathState::LinkDown))];
+        assert_eq!(analyze(&eps, &cable_lost(100, 160), true, 1.0)[0].cause, Verdict::SinglePath);
     }
 }

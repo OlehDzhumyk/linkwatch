@@ -1151,3 +1151,58 @@ fn a_wifi_adapter_and_the_cable_down_next_to_a_good_wifi_adapter_are_mixed() {
     assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
     assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::Mixed)), "{:#?}", r.episodes);
 }
+
+// ---------- a router reboot drops both links (same window rule as the live loop) ----------
+
+/// Like `samp`, but the link has carrier, an address and a gateway unless the state is `LinkDown`.
+fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
+    let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
+    if state != PathState::LinkDown {
+        s.link = LinkState {
+            present: true,
+            up: true,
+            carrier: true,
+            ipv4: Some("192.0.2.10".parse().unwrap()),
+            prefix_len: Some(24),
+            gateway: Some("192.0.2.1".parse().unwrap()),
+            rx_bytes: 0,
+            tx_bytes: 0,
+        };
+    }
+    Record::Sample(s)
+}
+
+/// 200 ticks of Wi-Fi and cable. `wifi(i)` and `cable(i)` give the state at tick `i`.
+fn wifi_and_cable(wifi: impl Fn(i64) -> PathState, cable: impl Fn(i64) -> PathState) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..200 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp_link("wlo1", IfaceRole::Wifi, wifi(i))));
+        a.push(&env(t, samp_link("eth0", IfaceRole::Ethernet, cable(i))));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn router_reboot_that_drops_both_links_is_a_router_problem() {
+    // Wi-Fi disassociates for 40 s; the cable loses carrier at the same second and stays down 60 s.
+    let r = wifi_and_cable(
+        |i| if (100..140).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+        |i| if (100..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+    );
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem));
+    assert_eq!(r.incidents.get("router_problem"), Some(&1), "{:?}", r.incidents);
+}
+
+#[test]
+fn a_cable_unplugged_long_before_a_wifi_drop_is_not_a_router_problem() {
+    // The cable goes down at 20 s and stays down; the Wi-Fi drop at 100 s is a single-path case.
+    let r = wifi_and_cable(
+        |i| if (100..140).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+        |i| if (20..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+    );
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+}

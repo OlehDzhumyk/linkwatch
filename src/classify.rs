@@ -181,6 +181,21 @@ fn is_bad(s: PathState) -> bool {
     !matches!(s, PathState::Ok | PathState::Degraded | PathState::Unknown)
 }
 
+/// Whether a path takes part in the cross-path verdict at `at`. `last_carrier` is the last time
+/// the path had carrier (`None`: never in this run, so it takes no part). A path with carrier
+/// takes part, and so does Wi-Fi without it. A wired path without carrier takes part only for
+/// [`limits::WIRED_LINK_LOSS_WINDOW_S`] after it lost carrier. The live loop and the offline
+/// analyzer both use this rule.
+pub fn takes_part_in_verdict(
+    role: IfaceRole,
+    carrier: bool,
+    last_carrier: Option<chrono::DateTime<chrono::Utc>>,
+    at: chrono::DateTime<chrono::Utc>,
+) -> bool {
+    carrier
+        || last_carrier.is_some_and(|last| role == IfaceRole::Wifi || (at - last).num_seconds() <= limits::WIRED_LINK_LOSS_WINDOW_S)
+}
+
 /// Cross-path verdict from the debounced states of all monitored interfaces.
 /// A wired path without link or address (cable not plugged) cannot be compared, so it is left
 /// out of the cross-path verdict. A Wi-Fi path without link or address (disassociated, no DHCP)
@@ -285,6 +300,21 @@ mod tests {
             freq_mhz: None,
             pkt_delta: None,
         }
+    }
+
+    #[test]
+    fn a_wired_path_takes_part_only_shortly_after_it_lost_carrier() {
+        let w = limits::WIRED_LINK_LOSS_WINDOW_S;
+        let sec = |n: i64| t0() + chrono::Duration::seconds(n);
+        // With carrier it always takes part; without carrier and never seen, it never does.
+        assert!(takes_part_in_verdict(IfaceRole::Ethernet, true, None, sec(0)));
+        assert!(!takes_part_in_verdict(IfaceRole::Ethernet, false, None, sec(0)));
+        assert!(!takes_part_in_verdict(IfaceRole::Wifi, false, None, sec(0)));
+        // Wired: inside the window yes (the edge too), after it no.
+        assert!(takes_part_in_verdict(IfaceRole::Ethernet, false, Some(sec(0)), sec(w)));
+        assert!(!takes_part_in_verdict(IfaceRole::Ethernet, false, Some(sec(0)), sec(w + 1)));
+        // Wi-Fi without carrier is a Wi-Fi failure, however long.
+        assert!(takes_part_in_verdict(IfaceRole::Wifi, false, Some(sec(0)), sec(w + 600)));
     }
 
     #[test]

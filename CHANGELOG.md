@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Router reboot that drops both links:** a wired path that lost carrier is no longer ignored
+  at once offline. A Wi-Fi episode with a cable that lost link within the last 15 s now gives
+  `router_problem`, as the live loop does (before: `single_path`, because the cable counted as
+  "no link, not comparable"). The window is one constant, `classify::limits::
+  WIRED_LINK_LOSS_WINDOW_S`, and one function, `classify::takes_part_in_verdict`; the live loop
+  and the analyzer both use them. Such a cable is listed as a failing other path for the
+  attribution. A cable that was unplugged longer than the window before the episode still gives
+  `single_path`. New golden fixture `synthetic-router-reboot`. No existing fixture changes.
 - **Cross-path cause sees the paths that are still fine:** `cross_path` passed only the failing
   paths to `classify::verdict`, so the branches "a path is still fine" never ran with 3 or more
   paths. Two Wi-Fi adapters with `LanDown` next to a good cable gave `router_problem`; the live
