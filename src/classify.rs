@@ -5,7 +5,10 @@ use crate::config::Classify as Cfg;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample, Verdict};
 use std::collections::VecDeque;
 
+mod dns;
 pub mod limits;
+
+pub use dns::DnsMemory;
 
 /// Instantaneous state from one sample, before windowing and debouncing.
 /// `last_dns` is the most recent DNS result (DNS runs less often than ticks).
@@ -133,9 +136,8 @@ impl PathClassifier {
         if (gw_lost >= limits::MIN_LOST_GW_PROBES && gw_loss > self.cfg.degraded_loss_pct) || net_loss * limits::PARTIAL_LOSS_WEIGHT > self.cfg.degraded_loss_pct {
             return true;
         }
-        let med = |v: Vec<f64>| median(v);
-        let gw_med = med(obs.iter().filter_map(|o| o.gw_rtt).collect());
-        let net_med = med(obs.iter().filter_map(|o| o.net_rtt).collect());
+        let gw_med = median(obs.iter().filter_map(|o| o.gw_rtt).collect());
+        let net_med = median(obs.iter().filter_map(|o| o.net_rtt).collect());
         gw_med.is_some_and(|m| m > self.cfg.degraded_gw_rtt_ms) || net_med.is_some_and(|m| m > self.cfg.degraded_net_rtt_ms)
     }
 
@@ -167,8 +169,15 @@ impl PathClassifier {
     }
 }
 
+/// Median of `v` without the non-finite values; `None` when no finite value is left.
 pub fn median(mut v: Vec<f64>) -> Option<f64> {
     v.retain(|x| x.is_finite());
+    median_of(&mut v)
+}
+
+/// Median of `v` (sorts it in place); `None` when `v` is empty. It does not filter non-finite
+/// values (`f64::total_cmp` orders them); use [`median`] when the input can hold them.
+pub fn median_of(v: &mut [f64]) -> Option<f64> {
     if v.is_empty() {
         return None;
     }
@@ -177,8 +186,23 @@ pub fn median(mut v: Vec<f64>) -> Option<f64> {
     Some(if v.len().is_multiple_of(2) { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
 }
 
-fn is_bad(s: PathState) -> bool {
+/// An outage is a path that has a link and an address but does not get through, or a Wi-Fi
+/// path that lost association or address (that is the Wi-Fi failing).
+/// A wired path without link or address (cable unplugged) is reported separately
+/// (see [`is_no_link`]).
+pub fn is_bad(s: PathState) -> bool {
     !matches!(s, PathState::Ok | PathState::Degraded | PathState::Unknown)
+}
+
+/// The path has no link or no address (`LinkDown` or `NoIp`), whatever its role.
+pub fn lacks_link(s: PathState) -> bool {
+    matches!(s, PathState::LinkDown | PathState::NoIp)
+}
+
+/// A wired path without link or address (cable not plugged). A Wi-Fi path in the same state
+/// is a Wi-Fi failure, so it does not count here.
+pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
+    role != IfaceRole::Wifi && lacks_link(s)
 }
 
 /// Cross-path verdict from the debounced states of all monitored interfaces.
@@ -190,14 +214,13 @@ fn is_bad(s: PathState) -> bool {
 /// explains them: some paths are bad and some are fine on *both* roles, or every path is bad but
 /// the deepest failures differ (for example `LanDown` on one path and `WanDown` on another).
 pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
-    let no_link = |s: PathState| matches!(s, PathState::LinkDown | PathState::NoIp);
     // Every path lost link at the same time (more than one path): the router itself.
-    if states.len() >= limits::MIN_COMPARABLE_PATHS && states.iter().all(|(_, s)| no_link(*s)) {
+    if states.len() >= limits::MIN_COMPARABLE_PATHS && states.iter().all(|(_, s)| lacks_link(*s)) {
         return Verdict::RouterProblem;
     }
     let known: Vec<_> = states
         .iter()
-        .filter(|(r, s)| *s != PathState::Unknown && !(*r != IfaceRole::Wifi && no_link(*s)))
+        .filter(|(r, s)| *s != PathState::Unknown && !is_no_link(*r, *s))
         .collect();
     if known.is_empty() {
         return Verdict::Unknown;

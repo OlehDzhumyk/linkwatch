@@ -48,13 +48,13 @@ pub fn to_markdown(r: &Report) -> String {
     for e in r.episodes.iter().filter(|e| e.duration_s > r.micro_max_s).take(200) {
         let _ = writeln!(
             s,
-            "| {} | {} | {:.0}s | {} | {:?} | {:?} | {} | {} |",
+            "| {} | {} | {:.0}s | {} | {} | {} | {} | {} |",
             lt(e.start),
             e.iface,
             e.duration_s,
             state_cell(e),
-            e.cause.unwrap_or(Verdict::Unknown),
-            e.origin,
+            snake(&e.cause.unwrap_or(Verdict::Unknown)),
+            snake(&e.origin),
             attribution_cell(&e.finding),
             cell(&e.context.join("; "))
         );
@@ -153,17 +153,19 @@ pub fn to_markdown(r: &Report) -> String {
     s
 }
 
-fn snake<T: serde::Serialize>(v: &T) -> String {
+/// The serde name of a unit enum value (`lan_down`, `wifi_problem`), as in the JSON report.
+/// Markdown must not print Rust `Debug` names.
+pub(crate) fn snake<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v).ok().and_then(|x| x.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
-/// The state cell of an outage row: `IspDown`, or `IspDown (started as LanDown)` when the first
+/// The state cell of an outage row: `isp_down`, or `isp_down (started as lan_down)` when the first
 /// bad state of the episode differs from the state that names it.
 fn state_cell(e: &Episode) -> String {
     if e.onset_state == e.state || e.onset_state == PathState::Unknown {
-        format!("{:?}", e.state)
+        snake(&e.state)
     } else {
-        format!("{:?} (started as {:?})", e.state, e.onset_state)
+        format!("{} (started as {})", snake(&e.state), snake(&e.onset_state))
     }
 }
 

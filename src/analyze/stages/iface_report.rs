@@ -4,7 +4,7 @@
 //! per-hour rows: the host failed there, not the network.
 
 use super::super::detect::robust_anomalies;
-use super::super::engine::{IfAcc, local_hour, med64, pct};
+use super::super::engine::{IfAcc, is_evening, local_hour, pct};
 use super::super::*;
 use super::episodes::Tracked;
 
@@ -97,9 +97,9 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
     r.gw_rtt_med = pct(&mut a.gw_all, 0.5);
     r.net_rtt_med = pct(&mut a.net_all, 0.5);
-    r.signal_med = med64(&mut a.signal.iter().map(|(_, s)| *s as f64).collect::<Vec<_>>());
-    r.busy_med = med64(&mut a.busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
-    r.rx_busy_med = med64(&mut a.rx_busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    r.signal_med = median_of(&mut a.signal.iter().map(|(_, s)| *s as f64).collect::<Vec<_>>());
+    r.busy_med = median_of(&mut a.busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    r.rx_busy_med = median_of(&mut a.rx_busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
     if a.peak_net.len() >= PERCENTILE_MIN_SAMPLES {
         r.peak_net_rtt_p95 = pct(&mut a.peak_net, 0.95);
     }
@@ -110,8 +110,8 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
     }
     r.speed_tests = a.speed.len() as u32;
-    r.speed_med_mbps = med64(&mut a.speed.iter().map(|(_, m)| *m).collect::<Vec<_>>());
-    r.speed_peak_med_mbps = med64(&mut a.speed.iter().filter(|(t, _)| (18..24).contains(&local_hour(*t))).map(|(_, m)| *m).collect::<Vec<_>>());
+    r.speed_med_mbps = median_of(&mut a.speed.iter().map(|(_, m)| *m).collect::<Vec<_>>());
+    r.speed_peak_med_mbps = median_of(&mut a.speed.iter().filter(|(t, _)| is_evening(*t)).map(|(_, m)| *m).collect::<Vec<_>>());
     r.roams = a.roams;
     r.self_traffic_s = a.self_traffic_ticks as f64 * p.tick_s;
     r.self_traffic_stalls = a.self_traffic_stalls;
@@ -149,7 +149,7 @@ fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
         let beps: Vec<&&Episode> = eps.iter().filter(|e| e.band.as_deref() == Some(bname.as_str())).collect();
         let bmicro = beps.iter().filter(|e| e.duration_s <= micro).count() as u32;
         let bep = beps.len() as u32 - bmicro;
-        let sig_med = med64(&mut ba.signal.iter().map(|s| *s as f64).collect::<Vec<_>>());
+        let sig_med = median_of(&mut ba.signal.iter().map(|s| *s as f64).collect::<Vec<_>>());
         rows.push(BandStats {
             band: bname.clone(),
             ticks: bt,
@@ -192,8 +192,8 @@ fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
 
 /// Anomalous minutes (robust z on per-minute medians).
 fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
-    let gw_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| med64(&mut m.gw).map(|v| (*t, v))).collect();
-    let net_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| med64(&mut m.net).map(|v| (*t, v))).collect();
+    let gw_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| median_of(&mut m.gw).map(|v| (*t, v))).collect();
+    let net_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| median_of(&mut m.net).map(|v| (*t, v))).collect();
     let sig: Vec<(DateTime<Utc>, f64)> = a.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
     let busy: Vec<(DateTime<Utc>, f64)> = a.busy.clone();
     let mut out = Vec::new();

@@ -111,7 +111,19 @@ pub struct SessionRow {
     pub speed_med_mbps: Option<f64>,
     pub retry_rate_per_min: Option<f64>,
     pub observer_incidents: u32,
-    pub rf: Option<crate::site::RfPathEstimate>,
+    /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
+    pub rf: Option<RfPathEstimate>,
+}
+
+/// RF obstacle attenuation estimate from the nearest router/AP in the same building.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct RfPathEstimate {
+    pub router_point: String,
+    pub distance_m: f64,
+    pub walls_crossed: u32,
+    pub floors_crossed: u32,
+    pub obstacle_loss_db: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -158,16 +170,6 @@ impl CompareReport {
     fn warn_clock(&mut self, m: Msg) {
         self.clock_warnings.push(m.text.clone());
         self.clock_warnings_msg.push(m);
-    }
-}
-
-/// Attaches 5 GHz RF path attenuation estimates from `site` to every [`SessionRow`] whose
-/// `point` matches a site point with a reachable router/AP in the same building.
-pub fn attach_site_rf(rep: &mut CompareReport, site: &crate::site::Site) {
-    for row in &mut rep.sessions {
-        if let Some(pid) = row.point.as_deref() {
-            row.rf = site.estimate_rf(pid);
-        }
     }
 }
 
@@ -538,7 +540,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
     if !r.network_matches.is_empty() {
         let _ = writeln!(s, "\n## Network fingerprint checks\n");
         for m in &r.network_matches {
-            let _ = writeln!(s, "- {} ↔ {}: {:?} ({})", m.a, m.b, m.match_kind, m.reason);
+            let _ = writeln!(s, "- {} ↔ {}: {} ({})", m.a, m.b, analyze::snake(&m.match_kind), m.reason);
         }
     }
     if !r.correlated.is_empty() {
@@ -547,10 +549,10 @@ pub fn to_markdown(r: &CompareReport) -> String {
         for c in &r.correlated {
             let _ = writeln!(
                 s,
-                "| {} | {} | {:?} | {} | {} | {} |",
+                "| {} | {} | {} | {} | {} | {} |",
                 lt(c.start),
                 c.end.with_timezone(&Local).format("%H:%M:%S"),
-                c.kind,
+                analyze::snake(&c.kind),
                 cell(&c.affected.join(", ")),
                 if c.unaffected.is_empty() { "-".into() } else { cell(&c.unaffected.join(", ")) },
                 cell(&c.detail),

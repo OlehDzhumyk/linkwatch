@@ -1063,9 +1063,9 @@ fn episode_keeps_the_first_bad_state_next_to_the_naming_state() {
 fn markdown_shows_the_onset_only_when_it_differs_from_the_state() {
     let mut r = moving_failure_report();
     let md = to_markdown(&r);
-    assert!(md.contains("LanDown (started as WanDown)"), "{md}");
+    assert!(md.contains("lan_down (started as wan_down)"), "{md}");
     r.episodes[0].onset_state = r.episodes[0].state;
     let md = to_markdown(&r);
     assert!(!md.contains("started as"), "{md}");
-    assert!(md.contains("| LanDown |"), "{md}");
+    assert!(md.contains("| lan_down |"), "{md}");
 }

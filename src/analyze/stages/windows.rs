@@ -38,6 +38,13 @@ pub(super) const BAND_BACKFILL_S: i64 = 120;
 /// Local hours that count as evening.
 pub(in crate::analyze) const EVENING_HOURS: std::ops::Range<usize> = 18..24;
 
+/// A router log line at `ts` is near the span `lo..=hi` (an episode or a context window): it is
+/// at most [`ROUTER_LOG_WINDOW_S`] before `lo` or after `hi`. The one rule for the facts stage,
+/// the context stage and the support report.
+pub(crate) fn router_log_near(ts: DateTime<Utc>, lo: DateTime<Utc>, hi: DateTime<Utc>) -> bool {
+    ts >= lo - Duration::seconds(ROUTER_LOG_WINDOW_S) && ts <= hi + Duration::seconds(ROUTER_LOG_WINDOW_S)
+}
+
 /// Slice of a time-sorted vector with `lo <= t <= hi` (both ends inclusive), by binary search.
 pub(super) fn in_window<T>(v: &[(DateTime<Utc>, T)], lo: DateTime<Utc>, hi: DateTime<Utc>) -> &[(DateTime<Utc>, T)] {
     let a = v.partition_point(|(t, _)| *t < lo);

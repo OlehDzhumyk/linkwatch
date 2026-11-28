@@ -10,9 +10,9 @@ pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Ut
         return vec![];
     }
     let mut v: Vec<f64> = series.iter().map(|(_, x)| *x).collect();
-    let Some(med) = med64(&mut v) else { return vec![] };
+    let Some(med) = median_of(&mut v) else { return vec![] };
     let mut dev: Vec<f64> = series.iter().map(|(_, x)| (x - med).abs()).collect();
-    let mad = med64(&mut dev).unwrap_or(0.0).max(1e-6) * 1.4826;
+    let mad = median_of(&mut dev).unwrap_or(0.0).max(1e-6) * 1.4826;
     let mut out: Vec<Anomaly> = vec![];
     for (t, x) in series {
         if (x - med) / mad <= z {
@@ -63,7 +63,7 @@ pub(super) fn patterns(eps: &[Episode], micro: f64) -> Vec<Msg> {
                     out.push(crate::msg!("pt_hour", "{iface}: {c} of {total} outages start between {h}:00 and {h}:59",
                         iface = iface, c = c, total = total, h = format!("{h:02}")));
                 }
-        let evening = es.iter().filter(|e| (18..24).contains(&local_hour(e.start))).count();
+        let evening = es.iter().filter(|e| is_evening(e.start)).count();
         if es.len() >= 5 && evening as f64 / es.len() as f64 > 0.6 {
             out.push(crate::msg!("pt_evening", "{iface}: {n} of {total} drops happen in the evening (18–24), when everyone is online",
                 iface = iface, n = evening, total = es.len()));

@@ -100,7 +100,7 @@ pub fn explain(verdict: Option<Verdict>, net_inc: u32, obs_inc: u32, load_inc: u
     }
 }
 
-/// The failing layer that most episodes name. See "Rule that runs today" above.
+/// The failing layer that most episodes name: step 2 of the Rule in the module comment above.
 fn dominant_cause(rep: &Report) -> Option<Verdict> {
     let mut counts: BTreeMap<usize, (Verdict, u32, f64)> = BTreeMap::new();
     // Ties go to the later key, so the vaguest verdict has the lowest key.

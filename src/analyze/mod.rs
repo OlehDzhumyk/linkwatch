@@ -9,7 +9,13 @@
 //! - context around each episode: roam, channel change, link change, low signal, busy channel,
 //!   speed test, router (DOCSIS) log lines when imported.
 //!
-//! Streaming over samples: memory is bounded by minutes and episodes, not by ticks.
+//! Streaming over samples: the analyzer does not keep `Sample` records, but its memory still grows
+//! with the session. Per interface it keeps one value per tick for the RTT, the hourly rows and
+//! the speed statistics (`IfAcc`: `gw_all`, `net_all`, `hour_gw`, `hour_net`, `loaded_*`,
+//! `peak_net`, `offpeak_net`), plus per-minute buckets, signal and busy-channel readings, events,
+//! episodes and router and LAN samples. The cost is linear in the session length. The live report
+//! rebuilds this state from the session files and the web cache reuses the result for
+//! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
 
 pub mod attribution;
@@ -28,8 +34,11 @@ mod perf_tests;
 #[cfg(test)]
 mod golden_tests;
 
+pub(crate) use markdown::snake;
+pub(crate) use stages::windows::router_log_near;
 pub use engine::Analyzer;
 pub use markdown::to_markdown;
+use crate::classify::{is_bad, is_no_link, median_of};
 use crate::model::*;
 use chrono::{DateTime, Duration, Local, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -77,17 +86,6 @@ impl Opts {
         // A micro-drop is at most two ticks; merging needs at least two ticks of gap.
         Self { tick_s, micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5), merge_gap_s: d.merge_gap_s.max((2.0 * tick_s).ceil() as i64), ..d }
     }
-}
-
-/// An outage is a path that has a link and an address but does not get through, or a Wi-Fi
-/// path that lost association or address (that is the Wi-Fi failing).
-/// A wired path without link or address (cable unplugged) is reported separately.
-fn is_bad(s: PathState) -> bool {
-    !matches!(s, PathState::Ok | PathState::Degraded | PathState::Unknown)
-}
-
-fn is_no_link(role: IfaceRole, s: PathState) -> bool {
-    role != IfaceRole::Wifi && matches!(s, PathState::LinkDown | PathState::NoIp)
 }
 
 /// Markdown table cells must not contain `|` or line breaks.

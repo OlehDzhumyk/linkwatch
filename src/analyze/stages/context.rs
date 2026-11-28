@@ -5,7 +5,7 @@
 //! LAN devices. [`notices`] builds the router log matches, the monitor gaps and the security
 //! events of the report.
 
-use super::super::engine::{IfAcc, med64};
+use super::super::engine::IfAcc;
 use super::super::*;
 use super::episodes::Tracked;
 use super::windows::*;
@@ -63,7 +63,7 @@ pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput)
 /// Median number of active LAN devices over the session, when there are enough samples.
 fn lan_baseline(samples: &[(DateTime<Utc>, LanSample)]) -> Option<f64> {
     (samples.len() >= LAN_BASELINE_MIN_SAMPLES)
-        .then(|| med64(&mut samples.iter().map(|(_, l)| f64::from(l.arp_alive)).collect::<Vec<_>>()))
+        .then(|| median_of(&mut samples.iter().map(|(_, l)| f64::from(l.arp_alive)).collect::<Vec<_>>()))
         .flatten()
 }
 
@@ -85,7 +85,7 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Opt
         out.extend(signal_note(a, w0, w1));
         out.extend(busy_note(a, w0, w1));
     }
-    for r in inp.router_log.iter().filter(|r| r.ts >= w0 - Duration::seconds(ROUTER_LOG_WINDOW_S) && r.ts <= w1 + Duration::seconds(ROUTER_LOG_WINDOW_S)) {
+    for r in inp.router_log.iter().filter(|r| router_log_near(r.ts, w0, w1)) {
         out.push(crate::msg!("c_router_log", "router log: {prio} {line}", prio = r.priority, line = r.text));
     }
     out.extend(lan_note(ep, inp.lan_samples, lan_med));
@@ -145,7 +145,7 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
 fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let near: Vec<i32> = in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).collect();
     let mut all: Vec<f64> = a.signal.iter().map(|(_, s)| *s as f64).collect();
-    let (Some(min), Some(base)) = (near.iter().min(), med64(&mut all)) else { return None };
+    let (Some(min), Some(base)) = (near.iter().min(), median_of(&mut all)) else { return None };
     ((*min as f64) < base - SIGNAL_DROP_DB).then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
 }
 
@@ -153,7 +153,7 @@ fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
 fn busy_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let busy: Vec<f64> = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect();
     let mut ball: Vec<f64> = a.busy.iter().map(|(_, b)| *b).collect();
-    let (Some(mx), Some(base)) = (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), med64(&mut ball)) else { return None };
+    let (Some(mx), Some(base)) = (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median_of(&mut ball)) else { return None };
     (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT)).then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
 }
 
@@ -195,7 +195,7 @@ fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine]) -> Vec<St
             let hit = episodes
                 .iter()
                 .map(|(e, _)| e)
-                .find(|e| r.ts >= e.start - Duration::seconds(ROUTER_LOG_WINDOW_S) && r.ts <= e.end + Duration::seconds(ROUTER_LOG_WINDOW_S));
+                .find(|e| router_log_near(r.ts, e.start, e.end));
             format!(
                 "{} {} {} -> {}",
                 r.ts.with_timezone(&Local).format("%m-%d %H:%M:%S"),

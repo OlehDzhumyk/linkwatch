@@ -34,6 +34,10 @@ pub const DEGRADED_NET_RTT_MS: f64 = 150.0;
 
 // ---------- thresholds in the code ----------
 
+/// A failed DNS answer counts for the path state only from this many failures in a row.
+/// Engineering estimate: DNS runs less often than ticks and one lost UDP query is common
+/// (see `classify::DnsMemory`).
+pub const DNS_FAILS_TO_COUNT: u32 = 2;
 /// `Degraded` needs at least this many counted ticks in the window.
 /// Engineering estimate: with fewer ticks a median and a loss share are noise.
 pub const MIN_EVIDENCE_TICKS: usize = 5;

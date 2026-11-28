@@ -145,21 +145,17 @@ pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
     Some(v[idx.min(v.len() - 1)] as f64)
 }
 
-pub(super) fn med64(v: &mut [f64]) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    let m = v.len() / 2;
-    Some(if v.len().is_multiple_of(2) { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
-}
-
 pub(super) fn minute(t: DateTime<Utc>) -> DateTime<Utc> {
     t.with_second(0).and_then(|t| t.with_nanosecond(0)).unwrap_or(t)
 }
 
 pub(super) fn local_hour(t: DateTime<Utc>) -> u32 {
     t.with_timezone(&Local).hour()
+}
+
+/// `t` falls in the local evening hours ([`EVENING_HOURS`]).
+pub(super) fn is_evening(t: DateTime<Utc>) -> bool {
+    EVENING_HOURS.contains(&(local_hour(t) as usize))
 }
 
 impl Analyzer {
@@ -318,7 +314,7 @@ impl Analyzer {
                 || s.pkt_delta.is_some_and(|p| p as f64 / tick_s.max(0.2) >= self.opts.self_traffic_pps));
         if heavy {
             a.self_traffic_ticks += 1;
-            a.evening_self_ticks += u64::from(EVENING_HOURS.contains(&(local_hour(ts) as usize)));
+            a.evening_self_ticks += u64::from(is_evening(ts));
             a.last_self_traffic = Some(ts);
         }
         let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
@@ -380,7 +376,7 @@ impl Analyzer {
                 a.net_all.push(r as f32);
                 a.hour_net[h].push(r as f32);
                 a.minutes.entry(minute(ts)).or_default().net.push(r);
-                if (18..24).contains(&h) {
+                if EVENING_HOURS.contains(&h) {
                     a.peak_net.push(r as f32);
                 } else {
                     a.offpeak_net.push(r as f32);

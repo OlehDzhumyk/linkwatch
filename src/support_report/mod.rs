@@ -12,8 +12,8 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked};
-use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, attach_site_rf, compare};
+use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked, router_log_near};
+use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, compare};
 use crate::model::{IncidentOrigin, IfaceRole, Verdict};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
@@ -502,7 +502,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut cmp_opt: Option<CompareReport> = if input.sessions.len() >= 2 {
         let mut c = compare(input.sessions.to_vec(), &CompareOpts { tolerance_s: opts.tolerance_s.max(0.0) });
         if let Some(site) = input.site {
-            attach_site_rf(&mut c, site);
+            site.attach_rf(&mut c);
         }
         Some(c)
     } else {
@@ -891,7 +891,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             .map(|m| redactor.text(&m.text))
             .collect();
         for rl in input.router_log {
-            if rl.ts >= ep.start - chrono::Duration::seconds(120) && rl.ts <= ep.end + chrono::Duration::seconds(120) {
+            if router_log_near(rl.ts, ep.start, ep.end) {
                 let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));
                 docsis_matched_notes.push(format!("{utc_s} ({txt})"));
                 details.push(txt);

@@ -5,8 +5,9 @@
 //! Surfaces keep their own formatting; they hold no loading code.
 
 use crate::analyze::{self, Analyzer, Report, RouterLine};
+use crate::classify;
 use crate::link;
-use crate::model::{EventKind, IfaceRole, NetworkFingerprint, PathState, Record, SessionMeta, Stream};
+use crate::model::{EventKind, NetworkFingerprint, Record, SessionMeta, Stream};
 use crate::store;
 use chrono::{DateTime, Duration, Utc};
 use std::path::Path;
@@ -104,7 +105,7 @@ pub fn load(dir: &Path, opts: &LoadOpts) -> anyhow::Result<SessionResult> {
                     if network.subnet.is_none() {
                         network.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
                     }
-                    if s.role == IfaceRole::Wifi || !matches!(s.state, PathState::LinkDown | PathState::NoIp) {
+                    if !classify::is_no_link(s.role, s.state) {
                         let ts = s.t.unwrap_or(env.ts);
                         first_active_ts = Some(first_active_ts.map_or(ts, |p| p.min(ts)));
                         if let Some(prev) = last_active_ts {
