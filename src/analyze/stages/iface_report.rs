@@ -222,7 +222,7 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
 mod tests {
     use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
-    use super::super::super::engine::BandAcc;
+    use super::super::super::accs::BandAcc;
     use super::*;
 
     fn params() -> IfaceParams {
