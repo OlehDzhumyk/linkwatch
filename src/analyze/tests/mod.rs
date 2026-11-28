@@ -1,0 +1,214 @@
+//! Analyzer tests. Shared builders are here; topics are in the submodules.
+use super::*;
+use super::detect::*;
+use super::engine::*;
+use super::stages::observer::{TrustInputs, observer_trust};
+
+fn env(ts: DateTime<Utc>, rec: Record) -> Envelope {
+    Envelope { v: 1, run: "r".into(), seq: 0, ts, mono_ns: 0, rec }
+}
+fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
+    Record::Sample(Sample {
+        iface: iface.into(),
+        role,
+        link: LinkState::default(),
+        gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(gw_rtt) }),
+        isp: None,
+        net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state,
+        speedtest_active: false,
+        overrun: false,
+        scan_active: false,
+        t: None,
+        freq_mhz: None,
+        pkt_delta: None,
+    })
+}
+
+#[test]
+fn episodes_merge_and_cause() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..600 {
+        let t = t0 + Duration::seconds(i);
+        // Wi-Fi: outage 100..110 and a blip at 300; cable always fine.
+        let w = if (100..110).contains(&i) || i == 300 || i == 103 { PathState::LanDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
+        // Cable: outage 400..420 together with Wi-Fi below.
+        let c = if (400..420).contains(&i) { PathState::IspDown } else { PathState::Ok };
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, c, 1.0)));
+        if (400..420).contains(&i) {
+            // Overwrite Wi-Fi with line failure as well (second sample same tick is fine for the test).
+            a.push(&env(t, samp("wlo1", IfaceRole::Wifi, PathState::IspDown, 3.0)));
+        }
+    }
+    let r = a.finish(&[]);
+    let w: Vec<&Episode> = r.episodes.iter().filter(|e| e.iface == "wlo1").collect();
+    assert_eq!(w.len(), 3, "{w:#?}");
+    assert_eq!(w[0].cause, Some(Verdict::WifiProblem));
+    assert!((w[0].duration_s - 10.0).abs() < 1.1);
+    assert_eq!(w[1].duration_s, 1.0); // micro-drop
+    assert_eq!(w[2].cause, Some(Verdict::LineProblem));
+    let wi = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
+    assert_eq!(wi.micro_drops, 1);
+    assert_eq!(wi.episodes, 2);
+}
+
+#[test]
+fn unplugged_cable_is_not_an_outage_and_not_a_witness() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        let w = if (50..60).contains(&i) { PathState::LanDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::LinkDown, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert!(r.episodes.iter().all(|e| e.iface == "wlo1"));
+    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+    assert!(r.findings.iter().any(|f| f.contains("never had link")));
+}
+
+#[test]
+fn wifi_disassociation_is_a_wifi_outage() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        let w = if (50..60).contains(&i) { PathState::LinkDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 1, "{:?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::WifiProblem));
+    assert_eq!(r.incidents.get("wifi_problem"), Some(&1));
+}
+
+#[test]
+fn durations_follow_the_probe_interval() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let meta = SessionMeta {
+        v: 1,
+        session: "s".into(),
+        started: t0,
+        host: "h".into(),
+        version: "0".into(),
+        point: None,
+        label: None,
+        note: None,
+        config: serde_json::json!({"intervals": {"probe_ms": 5000}}),
+        host_id: None,
+        tz_offset_s: None,
+        clock_synced: None,
+        network: None,
+    };
+    let o = Opts::for_session(Some(&meta));
+    assert_eq!(o.tick_s, 5.0);
+    let mut a = Analyzer::new(o);
+    for i in 0..40 {
+        let t = t0 + Duration::seconds(i * 5);
+        // Three bad ticks in a row = 15 s, not 11 s and not a micro-drop.
+        let w = if (10..13).contains(&i) { PathState::LanDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 1);
+    assert!((r.episodes[0].duration_s - 15.0).abs() < 1e-6, "{:?}", r.episodes[0]);
+    assert_eq!(r.ifaces[0].micro_drops, 0);
+    assert!(r.findings.iter().any(|f| f.contains("Time resolution")));
+}
+
+#[test]
+fn joint_outage_is_one_incident_and_blips_do_not_flip_cause() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..200 {
+        let t = t0 + Duration::seconds(i);
+        let both = (50..70).contains(&i);
+        let w = if both || (120..140).contains(&i) { PathState::IspDown } else { PathState::Ok };
+        // Cable: the same line outage, plus a 1-tick blip inside the Wi-Fi-only outage.
+        let c = if both { PathState::IspDown } else if i == 130 { PathState::LanDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (120..140).contains(&i) { PathState::LanDown } else { w }, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, c, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.incidents.get("line_problem"), Some(&1), "{:?}", r.incidents);
+    let w2 = r.episodes.iter().find(|e| e.iface == "wlo1" && e.start > t0 + Duration::seconds(100)).unwrap();
+    assert_eq!(w2.cause, Some(Verdict::WifiProblem));
+}
+
+#[test]
+fn stalls_and_latency_under_load() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..100 {
+        let t = t0 + Duration::seconds(i);
+        let rtt = if i == 40 || i == 41 { 600.0 } else { 3.0 };
+        let mut rec = samp("wlo1", IfaceRole::Wifi, PathState::Ok, rtt);
+        if let Record::Sample(s) = &mut rec
+            && (70..80).contains(&i) {
+                s.speedtest_active = true;
+                s.net.rtt_ms = Some(400.0);
+            }
+        a.push(&env(t, rec));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.ifaces[0].stalls, 1);
+    assert_eq!(r.ifaces[0].loaded_net_rtt_med, Some(400.0));
+    assert!(r.findings.iter().any(|f| f.contains("bufferbloat")), "{:?}", r.findings);
+}
+
+#[test]
+fn router_log_parsing_and_match() {
+    let text = "1\t01/02/2026 03:04:05\t84000500\tCritical\tSYNC Timing Synchronization failure - Loss of Sync;CM-MAC=02:00:00:00:00:01\nno date here\n";
+    let lines = parse_router_log(text);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].priority, "Critical");
+    assert!(lines[0].text.starts_with("SYNC Timing"));
+}
+
+#[test]
+fn anomalies_detected() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut series: Vec<(DateTime<Utc>, f64)> = (0..120).map(|i| (t0 + Duration::minutes(i), 3.0 + (i % 3) as f64 * 0.2)).collect();
+    series[60].1 = 80.0;
+    series[61].1 = 90.0;
+    let an = robust_anomalies("w", "router RTT ms", &series, 4.0, 1.0);
+    assert_eq!(an.len(), 1);
+    assert_eq!(an[0].peak, 90.0);
+}
+
+#[test]
+fn periodic_pattern_found() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let eps: Vec<Episode> = (0..6)
+        .map(|i| Episode {
+            iface: "w".into(),
+            role: IfaceRole::Wifi,
+            start: t0 + Duration::minutes(30 * i),
+            end: t0 + Duration::minutes(30 * i) + Duration::seconds(5),
+            duration_s: 5.0,
+            ticks: 5,
+            state: PathState::LanDown,
+            onset_state: PathState::LanDown,
+            cause: None,
+            origin: IncidentOrigin::Network,
+            band: None,
+            speedtest_active: false,
+            context: vec![],
+            context_msg: vec![],
+            finding: Default::default(),
+        })
+        .collect();
+    let p = patterns(&eps, 2.5);
+    assert!(p.iter().any(|x| x.text.contains("every 30 min")), "{p:?}");
+}
+
+mod host_and_router;
+mod trust_masking_episodes;

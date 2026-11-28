@@ -21,6 +21,7 @@
 pub mod attribution;
 mod detect;
 mod engine;
+mod ingest;
 pub mod limits;
 mod markdown;
 pub mod reclassify;

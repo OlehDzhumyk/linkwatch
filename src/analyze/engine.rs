@@ -356,40 +356,11 @@ impl Analyzer {
             a.bad_ticks += 1;
             a.hour_loss[h] += 1;
         }
-        if let Some(ref bname) = band {
-            let ba = a.bands.entry(bname.clone()).or_default();
-            ba.ticks += 1;
-            if bad {
-                ba.bad_ticks += 1;
-            }
-            if !s.speedtest_active {
-                if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                    ba.gw.push(r as f32);
-                }
-                if let Some(r) = s.net.rtt_ms {
-                    ba.net.push(r as f32);
-                }
-            }
-            if let Some(ch) = freq.and_then(crate::wifi::freq_to_channel) {
-                ba.channels.insert(ch);
-            }
+        if let Some(bname) = band.as_deref() {
+            super::ingest::record_band(a, bname, s, bad, freq);
         }
         if !s.speedtest_active {
-            if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                a.gw_all.push(r as f32);
-                a.hour_gw[h].push(r as f32);
-                a.minutes.entry(minute(ts)).or_default().gw.push(r);
-            }
-            if let Some(r) = s.net.rtt_ms {
-                a.net_all.push(r as f32);
-                a.hour_net[h].push(r as f32);
-                a.minutes.entry(minute(ts)).or_default().net.push(r);
-                if EVENING_HOURS.contains(&h) {
-                    a.peak_net.push(r as f32);
-                } else {
-                    a.offpeak_net.push(r as f32);
-                }
-            }
+            super::ingest::record_rtt(a, ts, h, s);
         }
         // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
         if a.open.is_stale(ts, gap)
