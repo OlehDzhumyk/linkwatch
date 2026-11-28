@@ -1073,7 +1073,7 @@ async fn support_report_endpoint_formats_and_redaction() {
 }
 
 #[test]
-fn live_report_is_reused_for_five_minutes() {
+fn live_report_is_reused_for_one_minute() {
     let rep = Arc::new(api::ReportResponse {
         session: "s".into(),
         from: None,
@@ -1096,12 +1096,12 @@ fn live_report_is_reused_for_five_minutes() {
         router: None,
         lan: None,
     });
-    assert_eq!(api::REPORT_FRESH, Duration::from_secs(300));
+    assert_eq!(api::REPORT_FRESH, Duration::from_secs(60));
     let mut c = api::ReportCache::default();
     assert!(c.get_fresh("k").is_none());
     c.put_fresh("k".into(), rep);
-    c.age_fresh("k", Duration::from_secs(299));
+    c.age_fresh("k", Duration::from_secs(59));
     assert!(c.get_fresh("k").is_some(), "reused inside the window");
-    c.age_fresh("k", Duration::from_secs(301));
+    c.age_fresh("k", Duration::from_secs(61));
     assert!(c.get_fresh("k").is_none(), "rebuilt after the window");
 }

@@ -92,6 +92,8 @@ pub(crate) struct AppState {
     pub index: Arc<std::sync::Mutex<api::SessionIndex>>,
     /// Cached per-session analyzer reports, keyed by stream file stamps.
     pub reports: Arc<std::sync::Mutex<api::ReportCache>>,
+    /// The running session, read incrementally for the report.
+    pub running: Arc<std::sync::Mutex<api::RunningSession>>,
     /// Serialises report analyses so parallel viewers share one result.
     pub report_build: Arc<tokio::sync::Mutex<()>>,
     /// Cached result of the most recent passive/active router audit.
@@ -213,6 +215,7 @@ pub(crate) async fn serve_on_with_opts(
         last_switch: Arc::default(),
         index: Arc::default(),
         reports: Arc::default(),
+        running: Arc::default(),
         report_build: Arc::default(),
         router_audit: Arc::default(),
         last_probe: Arc::default(),

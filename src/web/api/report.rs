@@ -3,7 +3,7 @@
 use super::{ApiError, ApiResult, attachment_response, blocking, internal, json_body, safe_slug, session_dir, web_load_opts};
 use crate::analyze::{Msg, Report};
 use crate::model::{IfaceRole, IncidentOrigin, PathState, Verdict};
-use crate::session;
+use crate::session::{self, LiveSession};
 use crate::verdict;
 use crate::web::AppState;
 use axum::extract::{Query, State};
@@ -130,6 +130,9 @@ pub(crate) struct ReportResponse {
     pub lan: Option<ReportLan>,
 }
 
+#[cfg(test)]
+mod tests;
+
 const REPORT_CACHE_ENTRIES: usize = 8;
 const MAX_REPORT_EPISODES: usize = 100;
 
@@ -142,15 +145,16 @@ pub(crate) struct ReportCache {
     fresh: HashMap<String, (std::time::Instant, Arc<ReportResponse>)>,
 }
 
-/// How long a report of a growing session is reused (5 min).
+/// How long a report of a growing session is reused (1 min).
 ///
-/// Why: the analyzer re-reads the whole session and keeps all events in memory (see
-/// docs/ROADMAP.md, "Live report cost"). On a Raspberry Pi with `MemoryMax=256M` and a
-/// week-long session, a rebuild every 30 s while a tab is open risks OOM and late probe ticks.
-/// The cached report is served unchanged until it is this old; `ReportResponse` has no age
-/// field, so the UI sees an older (at most 5 min) report of a running session. Only one rebuild
-/// runs at a time (`report_build` lock) and it runs in `spawn_blocking`.
-pub(crate) const REPORT_FRESH: std::time::Duration = std::time::Duration::from_secs(300);
+/// The running session is read incrementally ([`RunningSession`]): a request reads only the new
+/// lines and runs the finishing stages, about 0.3 s for a 7-day, 2-interface, 1 s session on a
+/// fast core (docs/ROADMAP.md, "Live report cost"; it was a full read of about 6 s, and 5 min
+/// of reuse, when every request had to re-read the whole session). One minute keeps the cost to a
+/// few percent of one core on a Raspberry Pi and keeps the report close to the live status.
+/// Only one analysis runs at a time (`report_build` lock) and it runs in `spawn_blocking`.
+/// `ReportResponse` has no age field, so the UI sees a report that is at most this old.
+pub(crate) const REPORT_FRESH: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl ReportCache {
     pub(crate) fn get_fresh(&self, key: &str) -> Option<Arc<ReportResponse>> {
@@ -219,12 +223,47 @@ fn with_live_verdict(rep: &ReportResponse, live: Option<Verdict>) -> Response {
     json_body(&v)
 }
 
+/// The running session, read incrementally: each request reads only the lines that the monitor
+/// wrote since the last one, instead of the whole session (docs/ROADMAP.md, "Live report cost").
+/// Holds one session. It is dropped when another session is current, so a finished session
+/// does not keep its analyzer in memory.
+#[derive(Default)]
+pub(crate) struct RunningSession(Option<(PathBuf, LiveSession)>);
+
+impl RunningSession {
+    /// Forgets the session unless its folder is `running`.
+    fn keep_only(&mut self, running: Option<&Path>) {
+        if self.0.as_ref().is_some_and(|(d, _)| Some(d.as_path()) != running) {
+            self.0 = None;
+        }
+    }
+
+    /// Reads the new lines of the session in `dir` and returns its report.
+    fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
+        let live = match &mut self.0 {
+            Some((d, live)) if d == dir => live,
+            slot => &mut slot.insert((dir.to_path_buf(), LiveSession::open(dir, web_load_opts())?)).1,
+        };
+        live.refresh();
+        Ok(live.report().report)
+    }
+}
+
+/// The report of a session that is not running: a full read of its files.
 fn analyze_session_raw(dir: &Path) -> anyhow::Result<Report> {
     Ok(session::load(dir, &web_load_opts())?.report)
 }
 
-fn analyze_session_dir(dir: &Path, id: String, live_verdict: Option<Verdict>) -> anyhow::Result<ReportResponse> {
-    let rep = analyze_session_raw(dir)?;
+/// The report of `dir`: incremental when it is the running session, else a full read.
+fn analyze_report(running: &Arc<std::sync::Mutex<RunningSession>>, dir: &Path, is_running: bool) -> anyhow::Result<Report> {
+    if is_running {
+        running.lock().unwrap_or_else(|e| e.into_inner()).report(dir)
+    } else {
+        analyze_session_raw(dir)
+    }
+}
+
+fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> ReportResponse {
     let ifaces: Vec<ReportIface> = rep
         .ifaces
         .iter()
@@ -288,7 +327,7 @@ fn analyze_session_dir(dir: &Path, id: String, live_verdict: Option<Verdict>) ->
         .collect();
     // Ensure strict newest-first order when multiple interfaces had interleaved episodes.
     episodes.sort_by_key(|a| std::cmp::Reverse(a.start));
-    Ok(ReportResponse {
+    ReportResponse {
         session: id,
         from: rep.from,
         to: rep.to,
@@ -321,7 +360,14 @@ fn analyze_session_dir(dir: &Path, id: String, live_verdict: Option<Verdict>) ->
             arp_alive_max: l.arp_alive_max,
             unique_seen_max: l.unique_seen_max,
         }),
-    })
+    }
+}
+
+/// Whether `id` is the session that the monitor writes now, and where its folder is.
+fn running_dir(st: &AppState) -> Option<(String, PathBuf)> {
+    let id = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))?;
+    let dir = st.data_dir.join(&id);
+    dir.join(crate::store::META_FILE).is_file().then_some((id, dir))
 }
 
 pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> Result<(String, Option<PathBuf>), ApiError> {
@@ -368,6 +414,10 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
             lan: None,
         }));
     };
+    // The running session is read incrementally; any other session is read whole and cached by file state.
+    let running = running_dir(&st);
+    st.running.lock().unwrap_or_else(|e| e.into_inner()).keep_only(running.as_ref().map(|(_, d)| d.as_path()));
+    let is_running = running.as_ref().is_some_and(|(_, d)| *d == dir);
     // No verdict in this key: a flapping live verdict must not defeat the rate limit.
     let fresh_key = dir.display().to_string();
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
@@ -381,14 +431,21 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
         return Ok(with_live_verdict(&hit, live_verdict));
     }
     let cache = st.reports.clone();
+    let running_slot = st.running.clone();
     let rep = blocking(&st, move || {
+        if is_running {
+            // The files change every few seconds: no file-state key, only the short reuse window.
+            let built = Arc::new(report_response(analyze_report(&running_slot, &dir, true)?, id, live_verdict));
+            cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
+            return Ok::<_, anyhow::Error>(built);
+        }
         let key = format!("{}|{}|{live_verdict:?}", dir.display(), all_stream_files_stamp(&dir));
         let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
         let built = match c.get(&key) {
             Some(hit) => hit,
             None => {
                 drop(c);
-                let built = Arc::new(analyze_session_dir(&dir, id, live_verdict)?);
+                let built = Arc::new(report_response(analyze_session_raw(&dir)?, id, live_verdict));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());
                 built
@@ -417,7 +474,9 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let rep = blocking(&st, move || analyze_session_raw(&dir)).await?.map_err(internal)?;
+    let is_running = running_dir(&st).is_some_and(|(_, d)| d == dir);
+    let running_slot = st.running.clone();
+    let rep = blocking(&st, move || analyze_report(&running_slot, &dir, is_running)).await?.map_err(internal)?;
     let slug = safe_slug(&id, "session");
     if fmt == "json" {
         let bytes = serde_json::to_vec_pretty(&rep).map_err(internal)?;

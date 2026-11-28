@@ -34,7 +34,7 @@ use std::path::PathBuf;
 
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
-pub(crate) use report::ReportCache;
+pub(crate) use report::{ReportCache, RunningSession};
 
 // The tests in `web/tests.rs` reach these through `api::`.
 #[cfg(test)]
