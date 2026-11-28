@@ -540,7 +540,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
     if !r.network_matches.is_empty() {
         let _ = writeln!(s, "\n## Network fingerprint checks\n");
         for m in &r.network_matches {
-            let _ = writeln!(s, "- {} ↔ {}: {} ({})", m.a, m.b, analyze::snake(&m.match_kind), m.reason);
+            let _ = writeln!(s, "- {} ↔ {}: {} ({})", m.a, m.b, crate::analyze::snake(&m.match_kind), m.reason);
         }
     }
     if !r.correlated.is_empty() {
@@ -552,7 +552,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
                 "| {} | {} | {} | {} | {} | {} |",
                 lt(c.start),
                 c.end.with_timezone(&Local).format("%H:%M:%S"),
-                analyze::snake(&c.kind),
+                crate::analyze::snake(&c.kind),
                 cell(&c.affected.join(", ")),
                 if c.unaffected.is_empty() { "-".into() } else { cell(&c.unaffected.join(", ")) },
                 cell(&c.detail),
