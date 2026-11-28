@@ -45,8 +45,6 @@
     "src/store/writer.rs": 537,
     "src/support_report/i18n.rs": 518,
     "src/support_report/mod.rs": 1179,
-    "src/web/ui/src/locale_en.ts": 933,
-    "src/web/ui/src/locale_uk.ts": 930,
     "src/web/ui/src/site.ts": 736,
     "src/web/ui/src/timeline.ts": 852,
     "src/web/ui/src/wifi.ts": 614,

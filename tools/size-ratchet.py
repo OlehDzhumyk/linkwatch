@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tools" / "size-baseline.json"
 SOURCES = [("src", "*.rs"), ("crates", "*.rs"), ("src/web/ui/src", "*.ts")]
 GENERATED = ("src/web/ui/src/api/",)
+# Flat key -> text tables: one file per language keeps the EN/UK parity check simple.
+DATA_FILES = ("src/web/ui/src/locale_en.ts", "src/web/ui/src/locale_uk.ts")
 FN_RE = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 LINES_RE = re.compile(r"too many lines \((\d+)/(\d+)\)")
 
@@ -67,7 +69,7 @@ def long_files(cfg: dict) -> dict[str, int]:
     for base, pattern in SOURCES:
         for p in sorted((ROOT / base).rglob(pattern)) if (ROOT / base).is_dir() else []:
             rel = p.relative_to(ROOT).as_posix()
-            if rel.startswith(GENERATED) or "/node_modules/" in rel or "/dist/" in rel:
+            if rel.startswith(GENERATED) or rel in DATA_FILES or "/node_modules/" in rel or "/dist/" in rel:
                 continue
             lines = sum(1 for _ in p.open(encoding="utf-8"))
             limit = cfg["test_file_max"] if is_test(rel) else cfg["file_max"]
