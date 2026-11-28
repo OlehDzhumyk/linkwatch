@@ -1033,14 +1033,15 @@ fn degraded_during_the_monitors_own_load_is_not_counted() {
 
 // ---------- onset state (R8) ----------
 
-/// Wi-Fi fails as WAN down for 2 s, then the router stops answering for 8 s (cable fine).
+/// Wi-Fi fails as WAN down for 4 s, then the router stops answering for 8 s (cable fine).
+/// WAN down has a third of the bad ticks, so it is the onset (a 2 s start would be noise).
 fn moving_failure_report() -> Report {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..60 {
         let w = match i {
-            20..22 => PathState::WanDown,
-            22..30 => PathState::LanDown,
+            20..24 => PathState::WanDown,
+            24..32 => PathState::LanDown,
             _ => PathState::Ok,
         };
         a.push(&env(t0 + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, w, 3.0)));
@@ -1068,4 +1069,176 @@ fn markdown_shows_the_onset_only_when_it_differs_from_the_state() {
     let md = to_markdown(&r);
     assert!(!md.contains("started as"), "{md}");
     assert!(md.contains("| lan_down |"), "{md}");
+}
+
+// ---------- one "ISP hop known" rule (live, --reclassify and analyzer) ----------
+
+/// A sample of `samp` with an ISP-hop result: `Some(true)` answered, `Some(false)` timed out.
+fn samp_isp(iface: &str, role: IfaceRole, state: PathState, isp_ok: Option<bool>) -> Record {
+    let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
+    s.isp = isp_ok.map(|ok| if ok { ProbeResult::ok(9.0) } else { ProbeResult::fail("timeout") });
+    Record::Sample(s)
+}
+
+/// Both paths lose the internet for 20 s. `isp(i)` is the ISP-hop result of tick `i`.
+fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..100 {
+        let st = if (40..60).contains(&i) { PathState::WanDown } else { PathState::Ok };
+        a.push(&env(t0 + Duration::seconds(i), samp_isp("wlo1", IfaceRole::Wifi, st, isp(i))));
+        a.push(&env(t0 + Duration::seconds(i), samp_isp("eth0", IfaceRole::Ethernet, st, isp(i))));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, r.episodes[1].cause);
+    r.episodes[0].cause
+}
+
+#[test]
+fn an_isp_hop_that_never_answered_is_not_known() {
+    // The samples carry an `isp` result, but it is a timeout every time (DOCSIS first hop).
+    // Live and `--reclassify` call this `wan_down`; the analyzer must not call it
+    // `internet_problem` as if the hop were known.
+    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Some(Verdict::LineProblem));
+    // No `isp` field at all: also not known.
+    assert_eq!(joint_wan_outage_cause(|_| None), Some(Verdict::LineProblem));
+}
+
+#[test]
+fn an_isp_hop_that_answered_once_is_known_for_the_whole_session() {
+    // It answers before the outage and times out during it.
+    assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Some(Verdict::InternetProblem));
+}
+
+// ---------- cross_path sees the paths that are still fine (3+ paths) ----------
+
+/// Two Wi-Fi adapters and one cable. `wifi1` and `wifi2` are the states of the adapters at tick
+/// `i`; the cable is `Ok`.
+fn three_path_report(wifi1: impl Fn(i64) -> PathState, wifi2: impl Fn(i64) -> PathState) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, wifi1(i), 3.0)));
+        a.push(&env(t, samp("wlo2", IfaceRole::Wifi, wifi2(i), 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn two_wifi_adapters_down_with_a_good_cable_are_a_wifi_problem() {
+    let down = |i: i64| if (50..70).contains(&i) { PathState::LanDown } else { PathState::Ok };
+    let r = three_path_report(down, down);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::WifiProblem)), "{:#?}", r.episodes);
+    assert_eq!(r.incidents.get("wifi_problem"), Some(&1), "{:?}", r.incidents);
+    assert_eq!(r.incidents.get("router_problem"), None, "{:?}", r.incidents);
+}
+
+#[test]
+fn a_wifi_adapter_and_the_cable_down_next_to_a_good_wifi_adapter_are_mixed() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        let down = (50..70).contains(&i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if down { PathState::LanDown } else { PathState::Ok }, 3.0)));
+        a.push(&env(t, samp("wlo2", IfaceRole::Wifi, PathState::Ok, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, if down { PathState::IspDown } else { PathState::Ok }, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::Mixed)), "{:#?}", r.episodes);
+}
+
+// ---------- a router reboot drops both links (same window rule as the live loop) ----------
+
+/// Like `samp`, but the link has carrier, an address and a gateway unless the state is `LinkDown`.
+fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
+    let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
+    if state != PathState::LinkDown {
+        s.link = LinkState {
+            present: true,
+            up: true,
+            carrier: true,
+            ipv4: Some("192.0.2.10".parse().unwrap()),
+            prefix_len: Some(24),
+            gateway: Some("192.0.2.1".parse().unwrap()),
+            rx_bytes: 0,
+            tx_bytes: 0,
+        };
+    }
+    Record::Sample(s)
+}
+
+/// 200 ticks of Wi-Fi and cable. `wifi(i)` and `cable(i)` give the state at tick `i`.
+fn wifi_and_cable(wifi: impl Fn(i64) -> PathState, cable: impl Fn(i64) -> PathState) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..200 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp_link("wlo1", IfaceRole::Wifi, wifi(i))));
+        a.push(&env(t, samp_link("eth0", IfaceRole::Ethernet, cable(i))));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn router_reboot_that_drops_both_links_is_a_router_problem() {
+    // Wi-Fi disassociates for 40 s; the cable loses carrier at the same second and stays down 60 s.
+    let r = wifi_and_cable(
+        |i| if (100..140).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+        |i| if (100..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+    );
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem));
+    assert_eq!(r.incidents.get("router_problem"), Some(&1), "{:?}", r.incidents);
+}
+
+#[test]
+fn a_cable_unplugged_long_before_a_wifi_drop_is_not_a_router_problem() {
+    // The cable goes down at 20 s and stays down; the Wi-Fi drop at 100 s is a single-path case.
+    let r = wifi_and_cable(
+        |i| if (100..140).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+        |i| if (20..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
+    );
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+}
+
+// ---------- onset state follows the noise rule ----------
+
+/// One Wi-Fi path (cable fine): `lan` ticks of `LanDown`, then `wan` ticks of `WanDown`; an
+/// optional single `LanDown` blip comes first when `lan == 1`.
+fn lan_then_wan(lan: i64, wan: i64) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..(lan + wan + 100) {
+        let st = match i - 50 {
+            d if d < 0 => PathState::Ok,
+            d if d < lan => PathState::LanDown,
+            d if d < lan + wan => PathState::WanDown,
+            _ => PathState::Ok,
+        };
+        a.push(&env(t0 + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, st, 3.0)));
+        a.push(&env(t0 + Duration::seconds(i), samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn a_one_tick_blip_before_the_failure_is_not_the_onset() {
+    let r = lan_then_wan(1, 80);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!((r.episodes[0].onset_state, r.episodes[0].state), (PathState::WanDown, PathState::WanDown));
+    assert!(!to_markdown(&r).contains("started as"), "the onset equals the state, so no badge");
+}
+
+#[test]
+fn a_real_first_state_is_the_onset() {
+    let r = lan_then_wan(40, 41);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!((r.episodes[0].onset_state, r.episodes[0].state), (PathState::LanDown, PathState::LanDown));
 }

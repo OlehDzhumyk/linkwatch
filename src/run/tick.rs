@@ -7,13 +7,8 @@ pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Op
     (l.present, l.up, l.carrier, l.ipv4, l.prefix_len, l.gateway)
 }
 
-/// A router failure drops all links within seconds. A wired link down for longer than this
-/// is an old unplug, not evidence against the router.
-pub(super) const WIRED_DOWN_WINDOW_S: i64 = 15;
-
 /// Record carrier of an interface (`seen` maps it to the last time it had link). Returns true
-/// when the interface may take part in the verdict: it had link in this run and, if wired, lost
-/// it no longer than `WIRED_DOWN_WINDOW_S` ago.
+/// when the interface may take part in the verdict (`classify::takes_part_in_verdict`).
 pub(super) fn note_link(
     seen: &mut HashMap<String, chrono::DateTime<chrono::Utc>>,
     iface: &str,
@@ -23,12 +18,8 @@ pub(super) fn note_link(
 ) -> bool {
     if carrier {
         seen.insert(iface.to_string(), at);
-        return true;
     }
-    match seen.get(iface) {
-        None => false,
-        Some(last) => role == IfaceRole::Wifi || (at - *last).num_seconds() <= WIRED_DOWN_WINDOW_S,
-    }
+    classify::takes_part_in_verdict(role, carrier, seen.get(iface).copied(), at)
 }
 
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {

@@ -4,6 +4,35 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
+  was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
+  first appearance) that has at least a quarter of the bad ticks or is the most frequent one,
+  the same share rule as `state`. One `LanDown` tick and then 80 `WanDown` ticks now give onset
+  `WanDown` (no "started as" badge); 40 `LanDown` then 41 `WanDown` still give `LanDown`. No
+  golden fixture changes.
+- **Router reboot that drops both links:** a wired path that lost carrier is no longer ignored
+  at once offline. A Wi-Fi episode with a cable that lost link within the last 15 s now gives
+  `router_problem`, as the live loop does (before: `single_path`, because the cable counted as
+  "no link, not comparable"). The window is one constant, `classify::limits::
+  WIRED_LINK_LOSS_WINDOW_S`, and one function, `classify::takes_part_in_verdict`; the live loop
+  and the analyzer both use them. Such a cable is listed as a failing other path for the
+  attribution. A cable that was unplugged longer than the window before the episode still gives
+  `single_path`. New golden fixture `synthetic-router-reboot`. No existing fixture changes.
+- **Cross-path cause sees the paths that are still fine:** `cross_path` passed only the failing
+  paths to `classify::verdict`, so the branches "a path is still fine" never ran with 3 or more
+  paths. Two Wi-Fi adapters with `LanDown` next to a good cable gave `router_problem`; the live
+  loop gives `wifi_problem`. Every comparable path now goes in, with its state (fine paths as
+  `Ok`), one entry per path. Results for 2 paths do not change. New golden fixture
+  `synthetic-three-paths` (made by `scripts/make-synthetic-fixtures.py`).
+- **One "ISP hop known" rule:** the offline analyzer marked the ISP hop as known when any
+  sample had an `isp` field. The live classifier and `--reclassify` mark it known only after
+  the hop answered at least once. The analyzer now uses the same rule. A session whose ISP hop
+  never answers (DOCSIS first hop) now gives `line_problem` for a joint internet outage, not
+  `internet_problem`. Golden: `synthetic-dual-path` (reclassified view) changes from
+  `internet_problem` to `line_problem` for the joint outage, because its hop answers 0 of 40
+  times.
+
 ### Changed
 - **Markdown reports use the JSON names:** the outage table of `linkwatch analyze` and the
   compare report no longer print Rust `Debug` names. They print the serde names, as the JSON
