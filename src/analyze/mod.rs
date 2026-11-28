@@ -131,6 +131,26 @@ impl Episode {
         self.context.push(m.text.clone());
         self.context_msg.push(m);
     }
+
+    /// The one rule "counts as network-caused", shared by every surface: the headline layer,
+    /// the incident counts, the findings, the Markdown report and the support pack.
+    ///
+    /// An episode counts when all of these hold:
+    /// - its origin is not `Observer` (the host explains it);
+    /// - it is not load-provoked (a short outage during the monitor's own speed test);
+    /// - its attribution is `Network`, `NetworkDespiteHost` or host plus network. `ObserverLikely`,
+    ///   `ObserverConfirmed` and `Inconclusive` do not count; see [`Episode::is_inconclusive`] for
+    ///   the last one.
+    pub fn is_network_caused(&self) -> bool {
+        self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution.is_network_caused()
+    }
+
+    /// The analyzer could not judge the network element that the layer verdict blames
+    /// (attribution `Inconclusive`), and the episode is neither an observer nor a load episode.
+    /// Such an episode is counted on its own. It is never a network fault and never an ISP fault.
+    pub fn is_inconclusive(&self) -> bool {
+        self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution == attribution::Attribution::Inconclusive
+    }
 }
 
 /// True when a non-observer episode occurred during the monitor's own speed test and was short
@@ -359,7 +379,9 @@ pub struct Report {
     pub patterns_msg: Vec<Msg>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observer_findings_msg: Vec<Msg>,
-    /// Network outages merged across interfaces (observer incidents excluded).
+    /// Network-caused incidents merged across interfaces, by layer cause. Only incidents that
+    /// count by [`Episode::is_network_caused`]: observer, load-provoked and inconclusive
+    /// incidents are not here.
     pub incidents: BTreeMap<String, u32>,
     /// Probe interval of the session in seconds (time resolution of the report).
     pub tick_s: f64,
@@ -370,6 +392,10 @@ pub struct Report {
     pub network_incidents: u32,
     #[serde(default)]
     pub load_incidents: u32,
+    /// Incidents that the analyzer could not attribute (attribution `Inconclusive`, no network
+    /// episode in the incident). Not network incidents and not observer incidents.
+    #[serde(default)]
+    pub inconclusive_incidents: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security_events: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

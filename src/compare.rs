@@ -6,8 +6,8 @@
 //! (router/line/ISP) from local Wi-Fi or band-specific problems. Also provides
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
-use crate::analyze::{self, Episode, Msg};
-use crate::model::{IncidentOrigin, IfaceRole, NetworkFingerprint, Verdict};
+use crate::analyze::{Episode, Msg};
+use crate::model::{IfaceRole, NetworkFingerprint, Verdict};
 use crate::session::SessionResult;
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::Serialize;
@@ -273,12 +273,12 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     // 4. Overlap duration where >= 2 sessions were active simultaneously.
     rep.overlap_hours = total_multi_observer_hours(&sessions);
 
-    // 5. Cluster non-observer, non-load-provoked episodes across sessions within ±tolerance_s.
+    // 5. Cluster network-caused episodes (`Episode::is_network_caused`) across sessions within ±tolerance_s.
     let tol = Duration::milliseconds((opts.tolerance_s * 1000.0).round() as i64);
     let mut all_eps: Vec<(usize, &Episode)> = Vec::new();
     for (idx, s) in sessions.iter().enumerate() {
         for ep in &s.report.episodes {
-            if ep.origin != IncidentOrigin::Observer && !analyze::is_load_provoked(ep) {
+            if ep.is_network_caused() {
                 all_eps.push((idx, ep));
             }
         }
@@ -566,7 +566,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
 mod tests {
     use super::*;
     use crate::analyze::{BandStats, IfaceReport, Report};
-    use crate::model::PathState;
+    use crate::model::{IncidentOrigin, PathState};
     use std::net::Ipv4Addr;
 
     fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> NetworkFingerprint {

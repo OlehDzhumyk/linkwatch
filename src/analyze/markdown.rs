@@ -169,12 +169,12 @@ fn state_cell(e: &Episode) -> String {
     }
 }
 
-/// One table cell: `mixed (host 5 s)`, `observer_confirmed`, `network (high)`, plus the first network cause.
+/// One table cell: `host_and_network (host 5 s)`, `observer_confirmed`, `network (high)`, plus the first network cause.
 fn attribution_cell(f: &attribution::Finding) -> String {
     use attribution::Attribution as A;
     let mut out = snake(&f.attribution);
     match f.attribution {
-        A::Mixed => out.push_str(&format!(" (host {:.0} s)", f.host_s)),
+        A::HostAndNetwork => out.push_str(&format!(" (host {:.0} s)", f.host_s)),
         A::Network | A::NetworkDespiteHost | A::Inconclusive => out.push_str(&format!(" ({})", snake(&f.confidence))),
         A::ObserverLikely | A::ObserverConfirmed => {}
     }

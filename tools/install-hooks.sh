@@ -5,7 +5,10 @@ set -eu
 hooks="$(git rev-parse --git-common-dir)/hooks"
 cat > "$hooks/pre-commit" <<'H'
 #!/bin/sh
-exec sh "$(git rev-parse --show-toplevel)/tools/privacy-check.sh" --staged
+# Branches made before the check existed have no script: skip there, do not block the commit.
+check="$(git rev-parse --show-toplevel)/tools/privacy-check.sh"
+[ -f "$check" ] || exit 0
+exec sh "$check" --staged
 H
 chmod +x "$hooks/pre-commit"
 echo "installed: $hooks/pre-commit"

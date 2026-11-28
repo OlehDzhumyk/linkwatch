@@ -45,7 +45,7 @@ fn a02_scan_covers_only_part_of_long_outage() {
     let mut f = eth_ok(wifi(40));
     f.scan_ticks = 3;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert!(near(r.host_s, 5.0), "{r:#?}");
     assert!(near(r.network_s, 35.0), "{r:#?}");
 }
@@ -107,7 +107,7 @@ fn a09_clean_path_failing_too_makes_it_mixed() {
     let mut f = both_out(wifi(10));
     f.self_traffic_ticks = 10;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
 }
 
@@ -158,7 +158,7 @@ fn a15_both_out_during_speed_test_is_load_incident() {
     let mut f = both_out(wifi(6));
     f.speedtest_ticks = 6;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.main_suspect, Some(Suspect::SpeedTest), "{r:#?}");
     // Provoked by the host, failed in the network: both sides get the whole outage.
     assert!(near(r.network_s, 6.0) && near(r.host_s, 6.0), "{r:#?}");
@@ -177,7 +177,7 @@ fn a17_scan_with_ap_deauth_is_mixed() {
     f.scan_ticks = 3;
     f.ap_disconnect = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
     assert!(near(r.host_s, 5.0), "{r:#?}");
 }
@@ -187,7 +187,7 @@ fn a18_low_memory_explains_at_most_15s() {
     let mut f = eth_ok(wifi(20));
     f.low_memory_near = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert!(near(r.host_s, 15.0), "{r:#?}");
     assert!(near(r.network_s, 5.0), "{r:#?}");
 }
@@ -306,7 +306,7 @@ fn a30_scan_and_channel_change_is_mixed() {
     f.scan_ticks = 3;
     f.channel_switch_near = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
     assert!(near(r.host_s, 5.0), "{r:#?}");
     assert!(r.network_causes.contains(&NetworkCause::ChannelSwitch), "{r:#?}");
@@ -328,7 +328,7 @@ fn a32_strong_overrun_with_router_log_is_mixed() {
     f.overrun_ticks = 15;
     f.router_hit = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
     assert!(near(r.host_s, 15.0), "{r:#?}");
 }
@@ -368,7 +368,7 @@ fn contradicted_suspect_never_leaves_mixed_with_zero_network() {
     f.suspend_near = true;
     f.router_reboot_near = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert!(r.network_s >= 1.0 - TOL, "{r:#?}");
     assert!(near(r.host_s, 19.0), "{r:#?}");
 }
@@ -381,7 +381,7 @@ fn host_s_ignores_contradicted_suspects() {
     f.overrun_ticks = 15;
     f.ap_disconnect = true;
     let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Mixed, "{r:#?}");
+    assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert!(near(r.host_s, 15.0) && near(r.network_s, 15.0), "{r:#?}");
 }
 
@@ -625,4 +625,14 @@ fn m11_small_conditions_never_blind() {
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::Network, "{r:#?}");
     assert!(r.blinded.is_empty(), "{r:#?}");
+}
+
+#[test]
+fn host_and_network_is_written_by_its_new_name_and_read_by_the_old_one() {
+    assert_eq!(serde_json::to_string(&Attribution::HostAndNetwork).unwrap(), "\"host_and_network\"");
+    for name in ["\"host_and_network\"", "\"mixed\""] {
+        assert_eq!(serde_json::from_str::<Attribution>(name).unwrap(), Attribution::HostAndNetwork, "{name}");
+    }
+    // The layer verdict `Verdict::Mixed` keeps its own name and is another type.
+    assert_eq!(serde_json::to_string(&crate::model::Verdict::Mixed).unwrap(), "\"mixed\"");
 }

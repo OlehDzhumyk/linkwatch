@@ -146,7 +146,7 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
         let roam_eps = r
             .episodes
             .iter()
-            .filter(|e| e.iface == i.iface && e.origin == IncidentOrigin::Network && e.context_msg.iter().any(|c| c.code == "c_roam"))
+            .filter(|e| e.iface == i.iface && e.is_network_caused() && e.context_msg.iter().any(|c| c.code == "c_roam"))
             .count();
         if roam_eps > 0 {
             f.push(msg!("f_roam_outages", "{iface}: {n} outage(s) happened while the client roamed between access points — check booster/AP handover", iface = iface, n = roam_eps));
@@ -226,6 +226,13 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
             "Of {total} network incidents (outages and micro-drops, merged across interfaces): {wifi} only on Wi-Fi (cable fine), {wired} only on cable, {router} router, {line} line/ISP, {inet} internet beyond the ISP, {dns} DNS, {mixed} paths failing at different points, {single} not comparable (one path only), {unclear} unclear.",
             total = total, wifi = g("wifi_problem"), wired = g("wired_problem"), router = g("router_problem"), line = g("line_problem"),
             inet = g("internet_problem"), dns = g("dns"), mixed = g("mixed"), single = g("single_path"), unclear = g("unknown") + g("all_ok")));
+    }
+    if r.inconclusive_incidents > 0 {
+        f.push(msg!(
+            "f_inconclusive_incidents",
+            "{n} incident(s) could not be attributed: a condition hid the element they would blame (see the limits listed in the report). They are not counted as network incidents.",
+            n = r.inconclusive_incidents
+        ));
     }
     if r.load_incidents > 0 {
         f.push(msg!(
