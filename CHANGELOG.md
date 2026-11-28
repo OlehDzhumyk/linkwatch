@@ -4,8 +4,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
-Behaviour changes for accuracy (docs/ARCHITECTURE.md, step R8). Golden snapshots change; see
-each item.
+Steps R8 (behaviour changes for accuracy; golden snapshots change, see each item) and R9
+(incremental live report; no golden snapshot changes) of docs/ARCHITECTURE.md.
 
 ### Changed
 - **Mixed layer verdict:** new verdict `mixed` (Mixed problem). `classify::verdict` returns it
@@ -33,6 +33,22 @@ each item.
   `LanDown (started as WanDown)` and the web incident row shows a "started as …" badge, only
   when the two differ. The web report API has the same field. `expect.json` of the golden
   sessions holds it too.
+- **The web report of a running session reads only new lines.** `GET /api/report` and its export
+  keep the analyzer of the running session and take the lines that the monitor wrote since the
+  last request (`session::LiveSession`). Before, every rebuild re-read and parsed the whole
+  session (about 6 s for 7 days on a fast core). Now a rebuild takes about 0.3 s. The report is
+  reused for 1 min (was 5 min). Other sessions are read whole and cached as before.
+- **Less memory per session.** Each probe RTT is kept once (was up to three times) and events
+  that no stage reads (state changes, verdict changes, notes) are not kept. A 7-day, 2-interface,
+  1 s session needs about 15 % less peak memory to load (73-76 MB to 63-65 MB in the perf test).
+- A Wi-Fi record no longer sets the frequency that the sample stage reuses for samples without
+  one. A full load never used it (the Wi-Fi stream is read after the samples), so no result
+  changes; the live reader needs the result not to depend on the order of the streams.
+
+### Added
+- Ignored perf tests that write a 7-day session to disk with the store writer and time
+  `session::load` and `LiveSession` (`cargo test --release perf_tests -- --ignored --nocapture
+  --test-threads=1`). Numbers in docs/ROADMAP.md, section 9.
 
 ## [0.12.0] - 2026-11-28
 
