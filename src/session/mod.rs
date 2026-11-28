@@ -16,6 +16,8 @@ mod live;
 pub use live::LiveSession;
 
 #[cfg(test)]
+mod live_tests;
+#[cfg(test)]
 mod tests;
 
 /// Options for [`load`].
