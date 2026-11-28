@@ -7,7 +7,7 @@
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
 use crate::analyze::{Episode, Msg};
-use crate::model::{IncidentOrigin, IfaceRole, NetworkFingerprint, Verdict};
+use crate::model::{IfaceRole, NetworkFingerprint, Verdict};
 use crate::session::SessionResult;
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::Serialize;
@@ -564,7 +564,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
 mod tests {
     use super::*;
     use crate::analyze::{BandStats, IfaceReport, Report};
-    use crate::model::PathState;
+    use crate::model::{IncidentOrigin, PathState};
     use std::net::Ipv4Addr;
 
     fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> NetworkFingerprint {
