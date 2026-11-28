@@ -96,6 +96,8 @@ pub(super) struct IfAcc {
     pub(super) peak_net: Vec<f32>,
     pub(super) offpeak_net: Vec<f32>,
     pub(super) had_link: bool,
+    /// Frequency of the last sample that carried one. Only samples set it, so the result does
+    /// not depend on how the Wi-Fi stream and the sample stream interleave while they are read.
     pub(super) last_freq_mhz: Option<u32>,
     pub(super) wifi_freqs: Vec<(DateTime<Utc>, u32)>,
     pub(super) bands: BTreeMap<String, BandAcc>,
@@ -202,7 +204,6 @@ impl Analyzer {
                 }
                 let a = self.ifs.entry(w.iface.clone()).or_default();
                 if let Some(f) = w.freq_mhz {
-                    a.last_freq_mhz = Some(f);
                     a.wifi_freqs.push((e.ts, f));
                 }
                 if let Some(sig) = w.signal_dbm {
@@ -423,15 +424,28 @@ impl Analyzer {
         }
     }
 
-    /// Run the stages in order and build the report.
+    /// Run the stages in order and build the report. Consumes the analyzer. The loaders use
+    /// [`Analyzer::report`], which keeps the analyzer; this form is for tests.
+    #[cfg(test)]
     pub fn finish(mut self, router: &[RouterLine]) -> Report {
+        self.report(router)
+    }
+
+    /// Build the report of everything pushed so far. The analyzer stays usable: push more and
+    /// call again. The result is the same as [`Analyzer::finish`] on an analyzer that was fed
+    /// the same envelopes in one go.
+    ///
+    /// Takes `&mut self` only to sort lists in place (time order, sample order for percentiles),
+    /// which adds no copy of the large lists. Sorting does not change any result, and a list that
+    /// is already sorted stays sorted. The open episode of each interface is closed on a copy.
+    pub fn report(&mut self, router: &[RouterLine]) -> Report {
         self.seal();
         let (tick_s, micro_max_s) = (self.opts.tick_s, self.opts.micro_max_s);
         let tick = Duration::milliseconds((tick_s * 1000.0) as i64);
         let overrun_pct = observer::overrun_pct(&self.ifs);
 
         // 1. episodes
-        let mut episodes = episodes::finalize(std::mem::take(&mut self.episodes), &mut self.ifs, tick, tick_s);
+        let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
         let paths = cross_path::analyze(&episodes, &self.ifs, self.isp_seen, tick_s);

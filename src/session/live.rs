@@ -1,0 +1,238 @@
+//! A session that is read incrementally: [`LiveSession::refresh`] takes only the lines that the
+//! writer added since the last call, and [`LiveSession::report`] gives the result of
+//! [`super::load`] for everything read so far (docs/ARCHITECTURE.md R9).
+//!
+//! # Read positions
+//!
+//! A stream is a list of day files (`samples-YYYYMMDD.jsonl`, later `.jsonl.gz`). The position of
+//! a stream is one [`Cursor`]: the day being read, and how many bytes of that day were taken.
+//! Bytes are counted in the uncompressed data, so the position survives the writer's day
+//! rotation: when the day file is gzipped, its `.gz` holds the same bytes (plus, after a restart
+//! on the same day, the earlier part), and the reader skips what it already has.
+//!
+//! - The newest day file may still grow: a last line without a newline is left for the next
+//!   refresh. Older days are final and are read to the end.
+//! - A `.gz` file is read again only when its size changed (it appeared, or the writer appended
+//!   a member to it).
+//! - When both `.gz` and `.jsonl` of a day exist (the writer died during gzip), lines of the
+//!   `.jsonl` with a `seq` that the `.gz` already has are skipped, as `store::read::iter` does.
+//! - A file that shrank is not what this reader saw before. The session is then read again
+//!   from the start.
+
+use super::acc::Acc;
+use super::{LoadOpts, SessionResult};
+use crate::model::{Envelope, Stream};
+use crate::store::{self, StreamFile, read};
+use chrono::NaiveDate;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+/// A running session, read a little at a time.
+pub struct LiveSession {
+    dir: PathBuf,
+    opts: LoadOpts,
+    acc: Acc,
+    cursors: [Cursor; 5],
+}
+
+/// How far one stream has been read.
+#[derive(Default)]
+struct Cursor {
+    /// The day being read; `None` before the first file.
+    day: Option<NaiveDate>,
+    /// Size of the day's `.gz` when it was last read (0: none yet).
+    gz_size: u64,
+    /// Bytes of the day's `.gz` taken, uncompressed.
+    gz_bytes: u64,
+    /// Bytes of the day's `.jsonl` taken.
+    plain_bytes: u64,
+    /// Highest `seq` taken from this day.
+    max_seq: Option<u64>,
+    /// Envelopes taken from the whole stream (for `LoadOpts::max_lines`).
+    taken: usize,
+    /// `max_lines` was reached: the rest of the stream is ignored.
+    capped: bool,
+}
+
+enum Step {
+    Done,
+    /// A file moved while it was read (gzip finished): list the files again.
+    Retry,
+    /// A file is shorter than what was read from it: start over.
+    Shrunk,
+}
+
+/// Tries per stream and refresh when files move under the reader.
+const RETRIES: usize = 3;
+
+impl LiveSession {
+    /// Opens the session folder. Reads no lines; [`refresh`](Self::refresh) does.
+    ///
+    /// `meta.json` is read here, once. Without it the analyzer cannot know the tick length, so
+    /// the web opens only sessions that have it.
+    pub fn open(dir: &Path, opts: LoadOpts) -> anyhow::Result<Self> {
+        Ok(Self { dir: dir.to_path_buf(), acc: Acc::new(dir, &opts)?, opts, cursors: Default::default() })
+    }
+
+    /// Reads the lines that were added since the last call. Returns how many it took.
+    /// Cost: the size of the new data, plus one pass over a gzip file when the writer just
+    /// compressed the day that is being read.
+    pub fn refresh(&mut self) -> usize {
+        if let Some(n) = self.read_new() {
+            return n;
+        }
+        tracing::warn!("session {}: a file got shorter; reading the session again", self.acc.id);
+        match Acc::new(&self.dir, &self.opts) {
+            Ok(acc) => {
+                self.acc = acc;
+                self.cursors = Default::default();
+                self.read_new().unwrap_or(0)
+            }
+            Err(_) => 0,
+        }
+    }
+
+    /// `None` when a file shrank.
+    fn read_new(&mut self) -> Option<usize> {
+        let before = self.acc.count;
+        for (st, cur) in Stream::ALL.into_iter().zip(self.cursors.iter_mut()) {
+            for _ in 0..RETRIES {
+                match cur.advance(&self.dir, st, &mut self.acc, self.opts.max_lines) {
+                    Step::Done => break,
+                    Step::Retry => continue,
+                    Step::Shrunk => return None,
+                }
+            }
+        }
+        Some(self.acc.count - before)
+    }
+
+    /// What [`super::load`] gives for the lines read so far.
+    ///
+    /// Cost: the analyzer's finishing stages, which depend on the session length (they work on
+    /// the data the analyzer keeps), not on the number of lines on disk.
+    pub fn report(&mut self) -> SessionResult {
+        self.acc.result(&self.opts)
+    }
+}
+
+impl Cursor {
+    /// Reads what is new in the files of `stream`.
+    fn advance(&mut self, dir: &Path, stream: Stream, acc: &mut Acc, max_lines: Option<usize>) -> Step {
+        if self.capped {
+            return Step::Done;
+        }
+        let Ok(all) = store::list_stream_files(dir) else { return Step::Done };
+        let files: Vec<StreamFile> = all.into_iter().filter(|f| f.stream == stream).collect();
+        let mut days: Vec<NaiveDate> = files.iter().map(|f| f.day).collect();
+        days.dedup();
+        let Some(&newest) = days.last() else { return Step::Done };
+        let from_day = self.day;
+        for day in days.into_iter().filter(|d| from_day.is_none_or(|c| *d >= c)) {
+            if self.day != Some(day) {
+                *self = Cursor { day: Some(day), taken: self.taken, ..Default::default() };
+            }
+            let of_day = |gz: bool| files.iter().find(|f| f.day == day && f.gz == gz);
+            let step = self.read_day(of_day(true), of_day(false), day == newest, acc, max_lines);
+            if !matches!(step, Step::Done) {
+                return step;
+            }
+            if self.capped {
+                break;
+            }
+        }
+        Step::Done
+    }
+
+    /// The `.gz` part of the day first, then the `.jsonl` part.
+    fn read_day(&mut self, gz: Option<&StreamFile>, plain: Option<&StreamFile>, newest: bool, acc: &mut Acc, max_lines: Option<usize>) -> Step {
+        if let Some(f) = gz {
+            let Ok(size) = std::fs::metadata(&f.path).map(|m| m.len()) else { return Step::Retry };
+            if size < self.gz_size {
+                return Step::Shrunk;
+            }
+            if size != self.gz_size {
+                // New or grown: the writer appended what was in the `.jsonl` (all of it, so the
+                // bytes taken from the `.jsonl` are now bytes of the `.gz`).
+                let from = self.gz_bytes + self.plain_bytes;
+                match self.take_lines(&f.path, true, from, false, acc, max_lines, false) {
+                    Ok(end) => {
+                        self.gz_bytes = end;
+                        self.plain_bytes = 0;
+                        self.gz_size = size;
+                    }
+                    Err(Step::Retry) => return Step::Retry,
+                    Err(other) => return other,
+                }
+            }
+        }
+        if self.capped {
+            return Step::Done;
+        }
+        if let Some(f) = plain {
+            let Ok(len) = std::fs::metadata(&f.path).map(|m| m.len()) else { return Step::Retry };
+            if len < self.plain_bytes {
+                return Step::Shrunk;
+            }
+            match self.take_lines(&f.path, false, self.plain_bytes, newest, acc, max_lines, self.gz_size > 0) {
+                Ok(end) => self.plain_bytes = end,
+                Err(other) => return other,
+            }
+        }
+        Step::Done
+    }
+
+    /// Takes the lines of one file from byte `from`. Returns the offset after the last line taken.
+    /// `dedup`: skip lines whose `seq` the day already has (a `.jsonl` next to its `.gz`).
+    #[allow(clippy::too_many_arguments)]
+    fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, acc: &mut Acc, max_lines: Option<usize>, dedup: bool) -> Result<u64, Step> {
+        let known = if dedup { self.max_seq } else { None };
+        let mut skipped = 0u64;
+        let (mut taken, mut max_seq, mut capped) = (self.taken, self.max_seq, false);
+        let chunk = read::read_range(path, gz, from, hold_partial, |line| {
+            let read::Line::Ok(bytes) = line else {
+                skipped += 1;
+                return true;
+            };
+            if bytes.iter().all(u8::is_ascii_whitespace) {
+                return true;
+            }
+            let Ok(env) = serde_json::from_slice::<Envelope>(bytes) else {
+                skipped += 1;
+                return true;
+            };
+            if known.is_some_and(|m| env.seq <= m) {
+                return true;
+            }
+            if max_lines.is_some_and(|max| taken >= max) {
+                tracing::warn!("session {}: stream is longer than {taken} lines; the rest is ignored", acc.id);
+                capped = true;
+                return false;
+            }
+            max_seq = Some(max_seq.map_or(env.seq, |m| m.max(env.seq)));
+            taken += 1;
+            acc.push(env);
+            true
+        });
+        acc.skipped += skipped;
+        self.taken = taken;
+        self.max_seq = max_seq;
+        self.capped |= capped;
+        match chunk {
+            Ok(c) => {
+                if c.failed {
+                    // A truncated or broken file: what follows the break is lost, as in a full load.
+                    acc.skipped += 1;
+                }
+                Ok(c.end)
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => Err(Step::Retry),
+            Err(e) => {
+                tracing::debug!(path = %path.display(), error = %e, "session: cannot open file");
+                acc.skipped += 1;
+                // Do not count the same file again at every refresh.
+                Ok(from)
+            }
+        }
+    }
+}

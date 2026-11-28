@@ -21,6 +21,8 @@ const MAX_SMALL_FILE: u64 = 4 * 1024 * 1024;
 pub(crate) struct LineReader<R> {
     inner: R,
     buf: Vec<u8>,
+    /// Bytes taken from `inner` so far, line ends and discarded rest of long lines included.
+    bytes: u64,
 }
 
 pub(crate) enum Line<'a> {
@@ -34,11 +36,19 @@ impl<R: BufRead> LineReader<R> {
         Self {
             inner,
             buf: Vec::new(),
+            bytes: 0,
         }
     }
 
     /// Next line, `None` at end of input or on a read error (logged by the caller's count).
     pub(crate) fn next_line(&mut self) -> io::Result<Option<Line<'_>>> {
+        Ok(self.next_line_pos()?.map(|(line, _, _)| line))
+    }
+
+    /// Like [`next_line`](Self::next_line), plus whether the line ended with a newline (the
+    /// last line of a file that is still written may not) and the number of bytes taken from the
+    /// input up to and including this line.
+    pub(crate) fn next_line_pos(&mut self) -> io::Result<Option<(Line<'_>, bool, u64)>> {
         self.buf.clear();
         let n = (&mut self.inner)
             .take(MAX_LINE as u64 + 1)
@@ -46,12 +56,14 @@ impl<R: BufRead> LineReader<R> {
         if n == 0 {
             return Ok(None);
         }
+        self.bytes += n as u64;
         if self.buf.last() == Some(&b'\n') {
             self.buf.pop();
-            return Ok(Some(Line::Ok(&self.buf)));
+            return Ok(Some((Line::Ok(&self.buf), true, self.bytes)));
         }
         if self.buf.len() > MAX_LINE {
             // Discard the rest of this line.
+            let mut terminated = false;
             loop {
                 let chunk = self.inner.fill_buf()?;
                 if chunk.is_empty() {
@@ -59,14 +71,17 @@ impl<R: BufRead> LineReader<R> {
                 }
                 if let Some(i) = chunk.iter().position(|&b| b == b'\n') {
                     self.inner.consume(i + 1);
+                    self.bytes += i as u64 + 1;
+                    terminated = true;
                     break;
                 }
                 let len = chunk.len();
                 self.inner.consume(len);
+                self.bytes += len as u64;
             }
-            return Ok(Some(Line::TooLong));
+            return Ok(Some((Line::TooLong, terminated, self.bytes)));
         }
-        Ok(Some(Line::Ok(&self.buf)))
+        Ok(Some((Line::Ok(&self.buf), false, self.bytes)))
     }
 }
 
@@ -84,6 +99,59 @@ pub(crate) fn open_lines(path: &Path, gz: bool) -> io::Result<FileLines> {
         Box::new(BufReader::with_capacity(64 * 1024, f))
     };
     Ok(LineReader::new(r))
+}
+
+/// What [`read_range`] did.
+pub(crate) struct Chunk {
+    /// Byte offset (in the uncompressed data) after the last line handed to the callback.
+    pub end: u64,
+    /// The data ended with a read error (for example a truncated gzip member).
+    pub failed: bool,
+}
+
+/// Hands the lines of one stream file to `f`, from byte `from` of the (uncompressed) data on.
+///
+/// Used by the incremental reader: the caller keeps `end` and passes it as `from` next time.
+/// With `hold_partial`, a last line without a newline is left alone and not counted: the writer
+/// may be in the middle of it. `f` returns `false` to stop after the line it was given.
+/// A `.gz` file is decompressed from its start to reach `from`.
+pub(crate) fn read_range(path: &Path, gz: bool, from: u64, hold_partial: bool, f: impl FnMut(Line<'_>) -> bool) -> io::Result<Chunk> {
+    let mut file = File::open(path)?;
+    if gz {
+        let mut dec = BufReader::with_capacity(64 * 1024, MultiGzDecoder::new(BufReader::new(file)));
+        match io::copy(&mut (&mut dec).take(from), &mut io::sink()) {
+            Ok(n) if n == from => Ok(run_lines(dec, from, hold_partial, f)),
+            Ok(n) => Ok(Chunk { end: n, failed: false }),
+            Err(_) => Ok(Chunk { end: from, failed: true }),
+        }
+    } else {
+        io::Seek::seek(&mut file, io::SeekFrom::Start(from))?;
+        Ok(run_lines(BufReader::with_capacity(64 * 1024, file), from, hold_partial, f))
+    }
+}
+
+fn run_lines<R: BufRead>(reader: R, base: u64, hold_partial: bool, mut f: impl FnMut(Line<'_>) -> bool) -> Chunk {
+    let mut lines = LineReader::new(reader);
+    let mut out = Chunk { end: base, failed: false };
+    loop {
+        match lines.next_line_pos() {
+            Ok(None) => break,
+            Err(_) => {
+                out.failed = true;
+                break;
+            }
+            Ok(Some((line, terminated, bytes))) => {
+                if hold_partial && !terminated {
+                    break;
+                }
+                out.end = base + bytes;
+                if !f(line) {
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Iterator over the envelopes of one stream, oldest day first.
@@ -267,6 +335,51 @@ mod tests {
         assert!(matches!(r.next_line().unwrap(), Some(Line::Ok(b"ok"))));
         assert!(matches!(r.next_line().unwrap(), Some(Line::Ok(b"last"))));
         assert!(r.next_line().unwrap().is_none());
+    }
+
+    fn collect(path: &Path, gz: bool, from: u64, hold: bool) -> (Vec<String>, Chunk) {
+        let mut got = Vec::new();
+        let c = read_range(path, gz, from, hold, |l| {
+            if let Line::Ok(b) = l {
+                got.push(String::from_utf8_lossy(b).into_owned());
+            }
+            true
+        })
+        .unwrap();
+        (got, c)
+    }
+
+    #[test]
+    fn read_range_resumes_and_holds_a_partial_last_line() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("events-20260101.jsonl");
+        std::fs::write(&p, b"one\ntwo\nthr").unwrap();
+        let (got, c) = collect(&p, false, 0, true);
+        assert_eq!((got, c.end), (vec!["one".into(), "two".into()], 8), "the partial line stays");
+        std::fs::write(&p, b"one\ntwo\nthree\nfour\n").unwrap();
+        let (got, c) = collect(&p, false, 8, true);
+        assert_eq!((got, c.end), (vec!["three".into(), "four".into()], 19));
+        // A file that is no longer written: the last line without newline counts.
+        std::fs::write(&p, b"one\ntwo").unwrap();
+        let (got, c) = collect(&p, false, 4, false);
+        assert_eq!((got, c.end), (vec!["two".into()], 7));
+    }
+
+    #[test]
+    fn read_range_skips_bytes_of_a_gzip_file_like_a_plain_one() {
+        use flate2::{Compression, write::GzEncoder};
+        use std::io::Write;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("events-20260101.jsonl.gz");
+        let mut enc = GzEncoder::new(File::create(&p).unwrap(), Compression::fast());
+        enc.write_all(b"one\ntwo\nthree\n").unwrap();
+        enc.finish().unwrap();
+        let (got, c) = collect(&p, true, 4, true);
+        assert_eq!((got, c.end, c.failed), (vec!["two".into(), "three".into()], 14, false));
+        let (got, c) = collect(&p, true, 14, true);
+        assert_eq!((got.len(), c.end), (0, 14));
+        let (_, c) = collect(&p, true, 99, true);
+        assert_eq!(c.end, 14, "a short file is not read past its end");
     }
 
     #[test]
