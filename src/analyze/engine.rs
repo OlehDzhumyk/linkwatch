@@ -69,10 +69,10 @@ pub(super) struct IfAcc {
     pub(super) no_link: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub(super) degraded: DegradedAcc,
     pub(super) open: OpenEp,
-    pub(super) gw_all: Vec<f32>,
-    pub(super) net_all: Vec<f32>,
     pub(super) hour_ticks: [u64; 24],
     pub(super) hour_loss: [u64; 24],
+    /// Probe RTTs (ms) outside speed tests, by local hour. The overall, peak (18-24) and
+    /// off-peak lists of the report are pooled from these when needed, so each value is kept once.
     pub(super) hour_gw: [Vec<f32>; 24],
     pub(super) hour_net: [Vec<f32>; 24],
     pub(super) minutes: BTreeMap<DateTime<Utc>, MinuteAcc>,
@@ -93,8 +93,6 @@ pub(super) struct IfAcc {
     pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
     pub(super) loaded_gw: Vec<f32>,
     pub(super) loaded_net: Vec<f32>,
-    pub(super) peak_net: Vec<f32>,
-    pub(super) offpeak_net: Vec<f32>,
     pub(super) had_link: bool,
     /// Frequency of the last sample that carried one. Only samples set it, so the result does
     /// not depend on how the Wi-Fi stream and the sample stream interleave while they are read.
@@ -136,6 +134,28 @@ pub struct Analyzer {
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
+}
+
+/// Events the stages read: `facts` (what explains an episode), `context` (notes and notices),
+/// `masking` (monitor gaps). Other kinds (state and verdict changes, notes, stops, disk pressure,
+/// fingerprints) are not kept: they are the most frequent kinds of a long session and no stage
+/// looks at them. A stage that reads a new kind must add it here.
+fn keeps_event(ev: &EventKind) -> bool {
+    matches!(
+        ev,
+        EventKind::Start { .. }
+            | EventKind::Roam { .. }
+            | EventKind::ChannelChange { .. }
+            | EventKind::ClockJump { .. }
+            | EventKind::SuspendGap { .. }
+            | EventKind::DroppedRecords { .. }
+            | EventKind::TaskRestart { .. }
+            | EventKind::Reconnect { .. }
+            | EventKind::WifiDisconnect { .. }
+            | EventKind::HostAlert { .. }
+            | EventKind::Security { .. }
+            | EventKind::LinkChange { .. }
+    )
 }
 
 pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
@@ -192,7 +212,9 @@ impl Analyzer {
                     EventKind::Reconnect { iface, .. } => self.ifs.entry(iface.clone()).or_default().reconnects += 1,
                     _ => {}
                 }
-                self.events.push((e.ts, ev.clone()));
+                if keeps_event(ev) {
+                    self.events.push((e.ts, ev.clone()));
+                }
             }
             Record::Wifi(w) => {
                 if let Some(ps) = w.power_save {
@@ -373,19 +395,12 @@ impl Analyzer {
         }
         if !s.speedtest_active {
             if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                a.gw_all.push(r as f32);
                 a.hour_gw[h].push(r as f32);
                 a.minutes.entry(minute(ts)).or_default().gw.push(r);
             }
             if let Some(r) = s.net.rtt_ms {
-                a.net_all.push(r as f32);
                 a.hour_net[h].push(r as f32);
                 a.minutes.entry(minute(ts)).or_default().net.push(r);
-                if (18..24).contains(&h) {
-                    a.peak_net.push(r as f32);
-                } else {
-                    a.offpeak_net.push(r as f32);
-                }
             }
         }
         // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
