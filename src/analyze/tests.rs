@@ -1033,14 +1033,15 @@ fn degraded_during_the_monitors_own_load_is_not_counted() {
 
 // ---------- onset state (R8) ----------
 
-/// Wi-Fi fails as WAN down for 2 s, then the router stops answering for 8 s (cable fine).
+/// Wi-Fi fails as WAN down for 4 s, then the router stops answering for 8 s (cable fine).
+/// WAN down has a third of the bad ticks, so it is the onset (a 2 s start would be noise).
 fn moving_failure_report() -> Report {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..60 {
         let w = match i {
-            20..22 => PathState::WanDown,
-            22..30 => PathState::LanDown,
+            20..24 => PathState::WanDown,
+            24..32 => PathState::LanDown,
             _ => PathState::Ok,
         };
         a.push(&env(t0 + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, w, 3.0)));
@@ -1205,4 +1206,39 @@ fn a_cable_unplugged_long_before_a_wifi_drop_is_not_a_router_problem() {
     );
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
     assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+}
+
+// ---------- onset state follows the noise rule ----------
+
+/// One Wi-Fi path (cable fine): `lan` ticks of `LanDown`, then `wan` ticks of `WanDown`; an
+/// optional single `LanDown` blip comes first when `lan == 1`.
+fn lan_then_wan(lan: i64, wan: i64) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..(lan + wan + 100) {
+        let st = match i - 50 {
+            d if d < 0 => PathState::Ok,
+            d if d < lan => PathState::LanDown,
+            d if d < lan + wan => PathState::WanDown,
+            _ => PathState::Ok,
+        };
+        a.push(&env(t0 + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, st, 3.0)));
+        a.push(&env(t0 + Duration::seconds(i), samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn a_one_tick_blip_before_the_failure_is_not_the_onset() {
+    let r = lan_then_wan(1, 80);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!((r.episodes[0].onset_state, r.episodes[0].state), (PathState::WanDown, PathState::WanDown));
+    assert!(!to_markdown(&r).contains("started as"), "the onset equals the state, so no badge");
+}
+
+#[test]
+fn a_real_first_state_is_the_onset() {
+    let r = lan_then_wan(40, 41);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!((r.episodes[0].onset_state, r.episodes[0].state), (PathState::LanDown, PathState::LanDown));
 }

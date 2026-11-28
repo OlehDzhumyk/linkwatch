@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
+  was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
+  first appearance) that has at least a quarter of the bad ticks or is the most frequent one,
+  the same share rule as `state`. One `LanDown` tick and then 80 `WanDown` ticks now give onset
+  `WanDown` (no "started as" badge); 40 `LanDown` then 41 `WanDown` still give `LanDown`. No
+  golden fixture changes.
 - **Router reboot that drops both links:** a wired path that lost carrier is no longer ignored
   at once offline. A Wi-Fi episode with a cable that lost link within the last 15 s now gives
   `router_problem`, as the live loop does (before: `single_path`, because the cable counted as
