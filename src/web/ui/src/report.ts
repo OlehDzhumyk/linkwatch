@@ -58,7 +58,7 @@ const TRUST_KEY = {
 const ATTR_KEY = {
   network: "report.attr.network",
   network_despite_host: "report.attr.network_despite_host",
-  mixed: "report.attr.mixed",
+  host_and_network: "report.attr.host_and_network",
   observer_likely: "report.attr.observer_likely",
   observer_confirmed: "report.attr.observer_confirmed",
   inconclusive: "report.attr.inconclusive",
@@ -207,7 +207,7 @@ export function episodeRow(ep: ReportEpisode, withContext = true, live = false):
   const attrBadge = fin && attr && attr !== "network"
     ? el("span", {
       class: "badge badge-attr",
-      text: attr === "mixed"
+      text: attr === "host_and_network"
         ? t(ATTR_KEY[attr]) + " · " + t("report.attr.split", { host: fmtDur(fin.host_s), net: fmtDur(fin.network_s) })
         : t(ATTR_KEY[attr]),
       title: t(CONF_KEY[fin.confidence]),

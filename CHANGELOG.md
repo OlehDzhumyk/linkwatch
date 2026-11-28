@@ -31,6 +31,11 @@ All notable changes to `linkwatch` are documented in this file.
   An observer or inconclusive outage is no longer worded as a "line fault". The Ukrainian
   texts follow the web UI. When router telemetry shows resets and the headline would say
   "clean", the pack says so instead.
+- **`Attribution::Mixed` is now `HostAndNetwork`** (JSON `host_and_network`, UI label "Host and
+  network"), so it no longer clashes with the layer verdict `Verdict::Mixed` (`mixed`, "Mixed
+  problem"). The old JSON name `mixed` is still read (`serde` alias). Reports, snapshots and the
+  web API now write `host_and_network`. The Markdown attribution cell shows
+  `host_and_network (host N s)`.
 
 ## [0.13.0] - 2026-11-28
 

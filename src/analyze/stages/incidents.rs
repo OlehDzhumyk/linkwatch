@@ -190,7 +190,7 @@ mod tests {
         let cases = [
             (A::Network, true, false),
             (A::NetworkDespiteHost, true, false),
-            (A::Mixed, true, false),
+            (A::HostAndNetwork, true, false),
             (A::ObserverLikely, false, false),
             (A::ObserverConfirmed, false, false),
             (A::Inconclusive, false, true),

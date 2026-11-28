@@ -300,7 +300,7 @@ fn dominant_cause_counts_only_network_caused_attributions() {
     let cases = [
         (Attribution::Network, Verdict::LineProblem),
         (Attribution::NetworkDespiteHost, Verdict::LineProblem),
-        (Attribution::Mixed, Verdict::LineProblem),
+        (Attribution::HostAndNetwork, Verdict::LineProblem),
         (Attribution::ObserverLikely, Verdict::Dns),
         (Attribution::ObserverConfirmed, Verdict::Dns),
         (Attribution::Inconclusive, Verdict::Dns),

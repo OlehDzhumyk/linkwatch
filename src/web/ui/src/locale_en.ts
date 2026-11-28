@@ -403,7 +403,7 @@ export const EN = {
   "report.trust_clean_sub": "no host problems seen",
   "report.attr.network": "Network",
   "report.attr.network_despite_host": "Network, despite host effects",
-  "report.attr.mixed": "Mixed (host and network)",
+  "report.attr.host_and_network": "Host and network",
   "report.attr.observer_likely": "Observer likely",
   "report.attr.observer_confirmed": "Observer confirmed",
   "report.attr.inconclusive": "Inconclusive: a condition hides the router and the line",

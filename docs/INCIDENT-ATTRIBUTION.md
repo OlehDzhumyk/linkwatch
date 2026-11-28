@@ -105,7 +105,7 @@ Observer results carry no network causes.
 ## 6. Result
 
 ```text
-Attribution = network | network_despite_host | mixed | observer_likely | observer_confirmed
+Attribution = network | network_despite_host | host_and_network | observer_likely | observer_confirmed
 Confidence  = high | medium | low          (network results: independence; observer results: see below)
 ```
 
@@ -115,13 +115,13 @@ Decision, in this order:
 2. Strongest applicable suspect `S` (confirmed > strong > weak), ratio `r`, counter `C`
    (any counter-evidence that applies to `S`).
 3. With `C`:
-   - `S` is `speed_test` → `mixed` (the existing *load incident*: counted as network, flagged
+   - `S` is `speed_test` → `host_and_network` (the existing *load incident*: counted as network, flagged
      as load-provoked).
-   - `S` strong or confirmed and `r ≥ 0.1` → `mixed`.
+   - `S` strong or confirmed and `r ≥ 0.1` → `host_and_network`.
    - otherwise → `network_despite_host`.
 4. Without `C`:
    - `r ≥ 0.8`: `observer_confirmed` when `S` is confirmed or strong, `observer_likely` when weak.
-   - `0.1 ≤ r < 0.8` → `mixed`.
+   - `0.1 ≤ r < 0.8` → `host_and_network`.
    - `r < 0.1` → `network_despite_host`.
 
 **Rule for `host_s` (`host_explained_s`).**
@@ -129,12 +129,12 @@ Decision, in this order:
   **not** contradict. A contradicted suspect never raises it.
 - If the main suspect is contradicted, its own value still decides the grade (the ratio `r` is
   taken from `max(non-contradicted, main)`), because it is the strongest hint.
-- `mixed` reports `network_s = duration − host_s`. When the main suspect is contradicted, the
-  reported `host_s` is capped at `duration − tick`, so a `mixed` result never shows
+- `host_and_network` reports `network_s = duration − host_s`. When the main suspect is contradicted, the
+  reported `host_s` is capped at `duration − tick`, so a `host_and_network` result never shows
   `network_s = 0`. If the cap leaves `host_s = 0` (a one-tick outage), the result is
   `network_despite_host`.
-- Without contradiction `mixed` has `r < 0.8`, so `network_s > 0.2 · duration`.
-- The only `mixed` with `network_s = duration` is the **load incident** (`speed_test`
+- Without contradiction `host_and_network` has `r < 0.8`, so `network_s > 0.2 · duration`.
+- The only `host_and_network` with `network_s = duration` is the **load incident** (`speed_test`
   contradicted by another failing path): the host provoked it and the network really failed
   under that load, so `host_s` keeps the speed-test value and `network_s = duration` by design.
 - `network_despite_host` reports `host_s` as what the host could have explained, and
@@ -149,7 +149,7 @@ Confidence of `observer_likely` and `observer_confirmed` (the main suspect is no
   other path failed with its own traffic or in a suspend).
 - `low`: the main suspect is `weak` (`observer_likely`).
 
-Confidence of `network`, `network_despite_host` and `mixed`:
+Confidence of `network`, `network_despite_host` and `host_and_network`:
 - `high`: another path failed, a router log line, or an AP disconnect.
 - `medium`: another path was comparable (had link) and stayed fine.
 - `low`: single path, nothing independent.
@@ -184,7 +184,7 @@ there is no measured source: the value is a judgement and can be tuned.
 | Attribution | `Episode.origin` | Counted in |
 |---|---|---|
 | `observer_confirmed`, `observer_likely` | `observer` | observer incidents |
-| `mixed`, `network_despite_host`, `network` | `network` (or `unknown` when `network` with `low` confidence and no host samples, as before) | network incidents (load incidents when `speed_test`) |
+| `host_and_network`, `network_despite_host`, `network` | `network` (or `unknown` when `network` with `low` confidence and no host samples, as before) | network incidents (load incidents when `speed_test`) |
 
 ### Explanations
 
@@ -203,23 +203,23 @@ fine. Each row is a unit test on `attribute()`; rows marked **E2E** are also tes
 | # | Situation | Expected | Why |
 |---|---|---|---|
 | A1 | Wi-Fi out 4 s, scan on 3 of 4 ticks, Ethernet ok | `observer_confirmed` | scan explains 5 s ≥ 4 s; scan cannot be contradicted by a healthy cable |
-| A2 | Wi-Fi out 40 s, scan on 3 ticks, Ethernet ok | `mixed`, host 5 s, network 35 s | scan explains 5 s (r = 0.125) |
+| A2 | Wi-Fi out 40 s, scan on 3 ticks, Ethernet ok | `host_and_network`, host 5 s, network 35 s | scan explains 5 s (r = 0.125) |
 | A3 | Ethernet out 10 s, Wi-Fi scan at the same time, Wi-Fi ok | `network` | a Wi-Fi scan cannot break the cable (scope) |
 | A4 | Both paths out 20 s, `SuspendGap` inside | `observer_confirmed` on both | all-path suspect; the other path failing is not counter-evidence |
 | A5 | Wi-Fi out 20 s, throttling near, router log line | `network_despite_host`, confidence high | weak suspect + router log |
 | A6 | Wi-Fi out 30 s, 2 of 30 ticks late, Ethernet ok | `network_despite_host` | late ticks explain 2 s (r < 0.1) |
 | A7 | Wi-Fi out 30 s, 25 of 30 ticks late | `observer_confirmed` | strong overrun, r ≥ 0.8 |
 | A8 | Wi-Fi out 10 s with own heavy traffic on Wi-Fi, Ethernet ok | `observer_confirmed` | own load on that path only |
-| A9 | Wi-Fi out 10 s with own traffic on Wi-Fi, Ethernet (no own traffic) also out | `mixed`, high | the clean path failed too |
+| A9 | Wi-Fi out 10 s with own traffic on Wi-Fi, Ethernet (no own traffic) also out | `host_and_network`, high | the clean path failed too |
 | A10 | Wi-Fi out 40 s, driver reset at +20 s | `network`; note "driver reset came after the outage began" | timing: consequence, not cause |
 | A11 | Wi-Fi out 40 s, driver reset at −2 s, Ethernet ok | `observer_confirmed` | reset first, iface-scoped |
 | A12 | Wi-Fi out 15 s, power-save on, Ethernet ok | `network_despite_host`, medium | power-save cannot cause 15 s of full loss |
 | A13 | Wi-Fi out 2 s, power-save on, Ethernet ok | `observer_likely` | 1–2 missed beacons; weak |
 | A14 | Wi-Fi out 8 s, own speed test on 7 ticks, Ethernet ok | `observer_confirmed` (**E2E**, existing test) | short, uncorroborated |
-| A15 | Both out 6 s during own speed test | `mixed` → load incident, origin `network` (**E2E**, existing test) | the WAN gives up under load |
+| A15 | Both out 6 s during own speed test | `host_and_network` → load incident, origin `network` (**E2E**, existing test) | the WAN gives up under load |
 | A16 | Wi-Fi out 30 s, nothing on the host, single path | `network`, confidence low | nothing contradicts, nothing confirms |
-| A17 | Wi-Fi out 12 s, scan on 3 ticks, AP sent deauth | `mixed`, high, host 5 s | the AP acted; a long off-channel scan can still have provoked it |
-| A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `mixed`, host 15 s, network 5 s | weak suspects explain at most 15 s and never confirm |
+| A17 | Wi-Fi out 12 s, scan on 3 ticks, AP sent deauth | `host_and_network`, high, host 5 s | the AP acted; a long off-channel scan can still have provoked it |
+| A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `host_and_network`, host 15 s, network 5 s | weak suspects explain at most 15 s and never confirm |
 | A19 | Wi-Fi out 4 s, throttling near, Ethernet ok | `observer_likely` | a weak suspect covers it all, nothing contradicts |
 | A20 | Both paths out 6 s (gateway answers, internet does not), throttling near | `network_despite_host`, high (**E2E**, existing test) | a weak hint does not outweigh two failing paths |
 | A21 | Both paths `lan_down` 90 s, router uptime reset inside | `network`, high, cause `router_reboot` | the router itself restarted |
@@ -231,9 +231,9 @@ fine. Each row is a unit test on `attribute()`; rows marked **E2E** are also tes
 | A27 | Wi-Fi `no_ip` 30 s, Ethernet ok | `network`, medium, cause `dhcp` | |
 | A28 | Both paths out 4 s, `ClockJump` inside | `observer_confirmed` | the clock step explains 5 s |
 | A29 | Both paths out 60 s, `ClockJump` inside | `network_despite_host` | a clock step explains 5 s of 60 (r < 0.1) |
-| A30 | Wi-Fi out 8 s, own scan on 3 ticks, `ChannelChange` at the same time | `mixed`, high, host 5 s, cause `channel_switch` | the AP moved channel; the scan explains only part |
+| A30 | Wi-Fi out 8 s, own scan on 3 ticks, `ChannelChange` at the same time | `host_and_network`, high, host 5 s, cause `channel_switch` | the AP moved channel; the scan explains only part |
 | A31 | Ethernet out 5 s, carrier lost, Wi-Fi ok | `network`, high, cause `carrier_loss` | cable, port or NIC |
-| A32 | Wi-Fi out 30 s, 15 of 30 ticks late, router log line | `mixed`, high, host 15 s | strong overrun, but the router also logged an event |
+| A32 | Wi-Fi out 30 s, 15 of 30 ticks late, router log line | `host_and_network`, high, host 15 s | strong overrun, but the router also logged an event |
 | A33 | Both paths out 10 s, own heavy traffic on both | `observer_confirmed` on both | the other path had own traffic too, so it is not independent |
 | A34 | Wi-Fi out 3 s, power-save on, `ChannelChange` | `network_despite_host`, high, cause `channel_switch` | weak suspect contradicted by the AP |
 

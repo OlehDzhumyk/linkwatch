@@ -402,7 +402,7 @@ export const UK: Record<MsgKey, string> = {
   "report.trust_clean_sub": "проблем хоста не виявлено",
   "report.attr.network": "Мережа",
   "report.attr.network_despite_host": "Мережа, попри вплив хоста",
-  "report.attr.mixed": "Змішано (хост і мережа)",
+  "report.attr.host_and_network": "Хост і мережа",
   "report.attr.observer_likely": "Ймовірно спостерігач",
   "report.attr.observer_confirmed": "Спостерігач підтверджений",
   "report.attr.inconclusive": "Невизначено: умова приховує роутер і лінію",
