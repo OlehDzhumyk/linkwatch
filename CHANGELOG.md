@@ -25,6 +25,12 @@ All notable changes to `linkwatch` are documented in this file.
   says "healthy right now" (`all_ok_earlier` keeps that text for a live verdict). A report that
   had only observer or inconclusive incidents no longer says "N earlier incident(s)". English and
   Ukrainian texts are in the web UI.
+- **Support pack headline:** the pack no longer has its own count-based headline engine. After
+  its own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under
+  load) it calls `verdict::headline` over all sessions, with the same counts as the web report.
+  An observer or inconclusive outage is no longer worded as a "line fault". The Ukrainian
+  texts follow the web UI. When router telemetry shows resets and the headline would say
+  "clean", the pack says so instead.
 
 ## [0.13.0] - 2026-11-28
 

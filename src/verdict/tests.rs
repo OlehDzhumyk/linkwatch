@@ -332,3 +332,37 @@ fn only_excluded_attributions_leave_no_dominant_cause() {
         assert!(!h.text.contains("earlier incident"), "an excluded incident is not an earlier network incident");
     }
 }
+
+#[test]
+fn codes_lists_every_code_that_explain_with_returns() {
+    use std::collections::BTreeSet;
+    let verdicts = [
+        None,
+        Some(Verdict::AllOk),
+        Some(Verdict::WifiProblem),
+        Some(Verdict::WiredProblem),
+        Some(Verdict::RouterProblem),
+        Some(Verdict::LineProblem),
+        Some(Verdict::InternetProblem),
+        Some(Verdict::Dns),
+        Some(Verdict::Mixed),
+        Some(Verdict::SinglePath),
+        Some(Verdict::Unknown),
+    ];
+    let mut seen = BTreeSet::new();
+    for verdict in verdicts {
+        for (net, observer, load, inconclusive) in [(0, 0, 0, 0), (2, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)] {
+            for live in [false, true] {
+                for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
+                    for wifi_signal_med in [None, Some(-80.0)] {
+                        let c = Counts { net, observer, load, inconclusive, live, degraded: degraded.clone(), wifi_signal_med };
+                        seen.insert(explain_with(verdict, &c).code);
+                    }
+                }
+            }
+        }
+    }
+    let listed: BTreeSet<&str> = CODES.iter().copied().collect();
+    assert_eq!(seen, listed);
+    assert_eq!(listed.len(), CODES.len(), "no code twice");
+}

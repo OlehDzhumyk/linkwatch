@@ -17,6 +17,7 @@ use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, S
 use crate::model::{IncidentOrigin, IfaceRole, Verdict};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
+use crate::verdict;
 use crate::site::{RfPathEstimate, Site};
 use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
@@ -1080,7 +1081,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         findings.push(delta);
     }
 
-    // Headline verdict tailored cleanly to evidence.
+    // Headline: evidence that only the pack knows (other network, rogue DHCP, the cable-versus-
+    // Wi-Fi comparison, drops only under load) comes first. Everything else is the one headline
+    // of the web report, `verdict::headline`, computed over all sessions with the same counts.
     let verdict_headline = if network_mismatch {
         i18n::headline_mismatch(lang).into()
     } else if rogue_dhcp {
@@ -1089,16 +1092,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         i18n::headline_wifi_only(lang).into()
     } else if load_only_fault {
         i18n::headline_load_only(lang).into()
-    } else if line_or_shared {
-        i18n::headline_line_fault(lang, line_incidents + inet_incidents)
-    } else if router_incidents > 0 || router_resets > 0 {
-        i18n::headline_router_fault(lang).into()
-    } else if dns_incidents > 0 {
-        i18n::headline_dns_fault(lang).into()
-    } else if mixed_incidents > 0 {
-        i18n::headline_mixed(lang, mixed_incidents)
     } else {
-        i18n::headline_healthy(lang).into()
+        let h = verdict::headline(&headline_report(input.sessions), None);
+        if router_resets > 0 && matches!(h.code, "all_ok_clean" | "single_clean") {
+            // Router telemetry saw resets that no incident names: the headline must not say "clean".
+            i18n::headline_router_resets(lang).into()
+        } else {
+            i18n::headline_text(lang, &h)
+        }
     };
 
     let methodology = i18n::methodology_lines(lang, min_tick_s, has_wired, has_wifi, all_ntp_synced);
@@ -1139,6 +1140,23 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     };
     pack.short_text = render::render_short_text(&pack);
     pack
+}
+
+/// The sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the sum of
+/// every incident count and the `f_degraded` findings. The counts are the ones of the reports, so
+/// the pack and the web report count alike.
+fn headline_report(sessions: &[SessionResult]) -> Report {
+    let mut r = Report::default();
+    for s in sessions {
+        r.ifaces.extend(s.report.ifaces.iter().cloned());
+        r.episodes.extend(s.report.episodes.iter().cloned());
+        r.network_incidents += s.report.network_incidents;
+        r.observer_incidents += s.report.observer_incidents;
+        r.load_incidents += s.report.load_incidents;
+        r.inconclusive_incidents += s.report.inconclusive_incidents;
+        r.findings_msg.extend(s.report.findings_msg.iter().filter(|m| m.code == "f_degraded").cloned());
+    }
+    r
 }
 
 /// Computes quantified Before/After deltas when >= 2 non-overlapping sessions share a point (S12).

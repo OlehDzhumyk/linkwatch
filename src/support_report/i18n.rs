@@ -437,38 +437,41 @@ pub fn headline_load_only(lang: SupportLang) -> &'static str {
     }
 }
 
-pub fn headline_line_fault(lang: SupportLang, n: u32) -> String {
+pub fn headline_router_resets(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => format!("Measured {n} unprovoked upstream/ISP outage(s) simultaneously across Ethernet and Wi-Fi while local router stayed responsive."),
-        SupportLang::Uk => format!("Зафіксовано {n} неспровокованих збоїв лінії провайдера одночасно на кабелі та Wi-Fi при справному локальному роутері."),
+        SupportLang::En => "Router telemetry shows WAN or uptime resets during the session; no single outage names the router.",
+        SupportLang::Uk => "Телеметрія роутера показує скидання WAN або аптайму під час сеансу; жоден окремий обрив не вказує на роутер.",
     }
 }
 
-pub fn headline_router_fault(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Router/gateway stopped answering locally or rebooted across monitored paths.",
-        SupportLang::Uk => "Роутер/шлюз переставав відповідати в локальній мережі або перезавантажувався на всіх шляхах.",
+/// The headline sentence of `verdict::headline` in the pack language. English is the text of the
+/// headline itself. Ukrainian follows the web UI texts (`vc.<code>` in `locale_uk.ts`); a code
+/// without a Ukrainian text falls back to English, and a test lists every code.
+pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String {
+    if lang == SupportLang::En {
+        return h.text.clone();
     }
-}
-
-pub fn headline_dns_fault(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Direct IP connectivity worked cleanly, while DNS name resolution repeatedly timed out.",
-        SupportLang::Uk => "Прямі IP-з'єднання працювали стабільно, тоді як DNS-перевірки регулярно зависали.",
-    }
-}
-
-pub fn headline_mixed(lang: SupportLang, n: u32) -> String {
-    match lang {
-        SupportLang::En => format!("Measured {n} incident(s) where the monitored paths failed at different points at the same time — see the incident list for each path."),
-        SupportLang::Uk => format!("Зафіксовано {n} інцидентів, коли шляхи одночасно обривалися в різних місцях — дивіться список інцидентів для кожного шляху."),
-    }
-}
-
-pub fn headline_healthy(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "All monitored paths ran cleanly with no unprovoked outage pattern detected.",
-        SupportLang::Uk => "Усі перевірені шляхи працювали стабільно без системних обривів.",
+    let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
+    match h.code {
+        "all_ok_observer" => format!("Мережа працювала нормально (інцидентів пристрою-спостерігача виключено: {}).", arg("n")),
+        "all_ok_earlier" => format!("Зараз шляхи в нормі; раніше в цьому сеансі було інцидентів: {}.", arg("n")),
+        "all_ok_recorded" => format!("У цьому сеансі зафіксовано інцидентів: {}; жоден окремий рівень не виділяється.", arg("n")),
+        "all_ok_load" => format!("Мережа працювала нормально (обривів під час нашого тесту швидкості виключено: {}).", arg("n")),
+        "all_ok_clean" => "Усі шляхи в нормі, обривів не зафіксовано.".into(),
+        "inconclusive" => format!("Інцидентів, які не вдалося віднести до причини: {} — див. обмеження у звіті.", arg("n")),
+        "degraded" => format!("Обривів не було, але на {} були втрати або затримки {}% часу.", arg("iface"), arg("pct")),
+        "wifi_weak" => format!("Кабель працював стабільно, а Wi-Fi обривався: слабкий сигнал (медіана {} dBm).", arg("dbm")),
+        "wifi" => "Кабель працював стабільно, а Wi-Fi обривався: збій на бездротовій ділянці.".into(),
+        "wired" => "Wi-Fi працював, а кабель обривався: перевірте кабель або порт.".into(),
+        "router" => "Усі шляхи обривалися на роутері: він перезапускався, зависав або не відповідав у локальній мережі.".into(),
+        "line" => "Усі шляхи доходили до роутера, але обривалися на першому вузлі провайдера: проблема на лінії.".into(),
+        "internet" => "Локальна мережа і провайдер відповідали, а цілі в інтернеті ні.".into(),
+        "dns" => "IP-перевірки працювали, але розпізнавання імен (DNS) ні.".into(),
+        "mixed" => "Шляхи одночасно обривалися в різних місцях — дивіться інциденти кожного шляху.".into(),
+        "single_clean" => "Вимірюється один шлях, і він чистий. Додайте кабель, щоб відрізнити Wi-Fi від лінії.".into(),
+        "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
+        "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
+        _ => h.text.clone(),
     }
 }
 

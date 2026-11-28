@@ -2,8 +2,9 @@
 //! (docs/ARCHITECTURE.md §3.1, problems P2 and P4).
 //!
 //! Pure: no IO, no clock. The web report calls [`headline`] and [`explain`]. The Markdown report
-//! shows no headline verdict. The support pack words its headline from compare evidence, not from
-//! a layer verdict, so it does not use this module (see `support_report::build_pack`).
+//! shows no headline verdict. The support pack calls [`headline`] over all its sessions, after its
+//! own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
+//! see `support_report::build_pack`).
 //!
 //! # Rule
 //!
@@ -75,6 +76,30 @@ pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
     };
     explain_with(verdict, &counts)
 }
+
+/// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
+/// support pack has a Ukrainian text for each (`support_report::i18n::headline_text`). A test
+/// keeps this list equal to what `explain_with` returns.
+pub const CODES: &[&str] = &[
+    "all_ok_observer",
+    "all_ok_earlier",
+    "all_ok_recorded",
+    "all_ok_load",
+    "all_ok_clean",
+    "inconclusive",
+    "degraded",
+    "wifi_weak",
+    "wifi",
+    "wired",
+    "router",
+    "line",
+    "internet",
+    "dns",
+    "mixed",
+    "single_clean",
+    "single_incidents",
+    "waiting",
+];
 
 /// The incident counts and the facts that the sentence of a verdict needs besides the verdict.
 #[derive(Debug, Clone, Default, PartialEq)]
