@@ -14,6 +14,8 @@ mod report;
 mod router;
 mod sessions;
 mod site;
+#[cfg(test)]
+mod tests;
 
 use crate::session::LoadOpts;
 use crate::web::AppState;
@@ -35,20 +37,6 @@ use std::path::PathBuf;
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
 pub(crate) use report::ReportCache;
-
-// The tests in `web/tests.rs` reach these through `api::`.
-#[cfg(test)]
-pub(crate) use index::IndexedSession;
-#[cfg(test)]
-pub(crate) use live::{EventsResponse, MinutesResponse, ScanResponse, SpeedResponse, StatusResponse};
-#[cfg(test)]
-pub(crate) use report::{REPORT_FRESH, ReportResponse};
-#[cfg(test)]
-pub(crate) use sessions::{SessionEventsResponse, SessionsResponse};
-#[cfg(test)]
-pub(crate) use site::{PlanResponse, PlanStatus, SiteResponse, build_plan};
-#[cfg(test)]
-pub(crate) use control::{ControlResponse, ControlSessionResponse};
 
 /// Most lines read from one session stream for one request.
 const MAX_SCAN_LINES: usize = 3_000_000;
