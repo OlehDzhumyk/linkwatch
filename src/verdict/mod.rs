@@ -14,18 +14,19 @@
 //! 1. The layer verdict is the live verdict, if the caller has one.
 //! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
 //!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
-//!    An episode counts only when all of these hold:
+//!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
+//!    surface shares) and its cause is neither `AllOk` nor `Unknown`. `is_network_caused` holds
+//!    when all of these are true:
 //!    - its attribution is `Network`, `NetworkDespiteHost` or `Mixed`. `ObserverLikely`,
 //!      `ObserverConfirmed` and `Inconclusive` never set the headline layer: the first two blame
 //!      the observer host, and an inconclusive incident cannot judge the element it would blame;
 //!    - its origin is not `Observer`;
-//!    - it is not load-provoked (a short outage during the monitor's own speed test);
-//!    - its cause is neither `AllOk` nor `Unknown`.
+//!    - it is not load-provoked (a short outage during the monitor's own speed test).
 //! 3. Otherwise it is `SinglePath` for a report with one interface, `AllOk` for more than one,
 //!    and none for a report with no interface.
 
-use crate::analyze::{Report, is_load_provoked};
-use crate::model::{IfaceRole, IncidentOrigin, Verdict};
+use crate::analyze::Report;
+use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
@@ -117,7 +118,7 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         Verdict::Unknown => 9,
     };
     for ep in &rep.episodes {
-        if ep.origin == IncidentOrigin::Observer || is_load_provoked(ep) || !ep.finding.attribution.is_network_caused() {
+        if !ep.is_network_caused() {
             continue;
         }
         let Some(c) = ep.cause else { continue };

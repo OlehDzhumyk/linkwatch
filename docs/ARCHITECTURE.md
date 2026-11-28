@@ -86,6 +86,14 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
     path broke; the **attribution** says *whether the network is to blame* and *how sure we
     are*. The headline uses the layer verdict of the incidents that the attribution keeps as
     network incidents. An observer or inconclusive incident never sets the headline layer.
+  - **One rule "counts as network-caused"** (`Episode::is_network_caused`): the attribution is
+    `Network`, `NetworkDespiteHost` or host plus network, the origin is not `Observer`, and the
+    episode is not load-provoked. The headline layer, `Report.network_incidents` and
+    `Report.incidents`, the `f_incidents` finding, the cross-session clusters and the support
+    pack all use this one function. An incident whose episodes are all inconclusive has its own
+    count, `Report.inconclusive_incidents`. It is shown as "could not be attributed" and is never
+    sent to an ISP as a fault. The cause of an incident comes from its longest network-caused
+    episode only.
   - Text comes from message codes (`Msg`), so the CLI, Markdown, web and support pack use the
     same words in every language.
 

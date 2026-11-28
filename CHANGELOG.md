@@ -2,6 +2,22 @@
 
 All notable changes to `linkwatch` are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **One rule "counts as network-caused":** `Episode::is_network_caused` (attribution `network`,
+  `network_despite_host` or host plus network; origin not `observer`; not load-provoked) now
+  decides the headline layer, `network_incidents`, `incidents`, the `f_incidents` finding, the
+  cross-session clusters of `compare` and the support pack. Before, each surface had its own
+  rule. The cause of an incident now comes from its longest network-caused episode; an
+  observer, load-provoked or inconclusive episode never names it. `causes` counts the same
+  episodes.
+- **Inconclusive incidents:** new count `inconclusive_incidents` in the report. An incident that
+  has only inconclusive episodes is no longer a network incident of some layer. The new finding
+  `f_inconclusive_incidents` shows the count. The support pack lists such outages with the
+  mark "not attributed" (field `inconclusive` of an incident row) and never puts them in the
+  ISP, router or DNS timestamps or in an ISP ask.
+
 ## [0.13.0] - 2026-11-28
 
 Behaviour changes for accuracy (docs/ARCHITECTURE.md, step R8). Golden snapshots change; see

@@ -4,7 +4,7 @@
 use super::*;
 use crate::analyze::attribution::Attribution;
 use crate::analyze::{Episode, IfaceReport};
-use crate::model::PathState;
+use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 
 fn t0() -> DateTime<Utc> {

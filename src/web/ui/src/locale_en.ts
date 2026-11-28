@@ -824,6 +824,7 @@ export const EN = {
   "m.f_lan_evening": "Evening client count increases (median {peak} active LAN devices vs {off} off-peak) — more local devices share the router/channel.",
   "m.f_security": "Security: {n} event(s) detected (see Security events section).",
   "m.f_incidents": "Of {total} network incidents (outages and micro-drops, merged across interfaces): {wifi} only on Wi-Fi (cable fine), {wired} only on cable, {router} router, {line} line/ISP, {inet} internet beyond the ISP, {dns} DNS, {mixed} paths failing at different points, {single} not comparable (one path only), {unclear} unclear.",
+  "m.f_inconclusive_incidents": "{n} incident(s) could not be attributed: a condition hid the element they would blame (see the limits listed in the report). They are not counted as network incidents.",
   "m.f_load_incidents": "{n} short incident(s) occurred during the monitor's own speed test and are excluded from unprovoked network outages.",
   "m.c_roam": "{at} roamed {from} → {to}",
   "m.c_reconnect": "{at} Wi-Fi re-associated to the same AP",

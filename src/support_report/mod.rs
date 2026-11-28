@@ -125,6 +125,9 @@ pub struct SupportIncidentRow {
     pub state: String,
     pub cause: String,
     pub detail: String,
+    /// The analyzer could not attribute this outage (attribution `inconclusive`). It is not a
+    /// network fault: the cause column holds the layer it would blame, if it could judge it.
+    pub inconclusive: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -726,7 +729,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             }
             if is_load_provoked(ep) {
                 load_eps_ts.push(fmt_utc(ep.start));
-            } else {
+            } else if ep.is_network_caused() || ep.is_inconclusive() {
+                // Inconclusive episodes stay in the log, marked as such. They never reach the
+                // ISP, router or DNS timestamps below.
                 unprovoked_eps.push((idx, ep));
             }
         }
@@ -897,7 +902,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
                 details.push(txt);
             }
         }
-        match ep.cause {
+        let inconclusive = ep.is_inconclusive();
+        match ep.cause.filter(|_| !inconclusive) {
             Some(Verdict::LineProblem | Verdict::InternetProblem) => isp_timestamps.push(format!("{utc_s} / {loc_s}")),
             Some(Verdict::RouterProblem) => router_timestamps.push(format!("{utc_s} / {loc_s}")),
             Some(Verdict::Dns) => dns_timestamps.push(format!("{utc_s} / {loc_s}")),
@@ -911,6 +917,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             state: ep.state.as_str().into(),
             cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
             detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
+            inconclusive,
         });
     }
 

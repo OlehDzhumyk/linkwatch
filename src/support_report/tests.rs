@@ -63,6 +63,7 @@ fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Ve
     let mut net_inc = 0u32;
     let mut load_inc = 0u32;
     let mut obs_inc = 0u32;
+    let mut inc_inc = 0u32;
     let mut incidents = BTreeMap::new();
     let mut causes = BTreeMap::new();
     for ep in &episodes {
@@ -70,6 +71,8 @@ fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Ve
             obs_inc += 1;
         } else if is_load_provoked(ep) {
             load_inc += 1;
+        } else if ep.is_inconclusive() {
+            inc_inc += 1;
         } else {
             net_inc += 1;
             let k = ep.cause.map_or("unknown", Verdict::as_str).to_string();
@@ -98,6 +101,7 @@ fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Ve
             observer_incidents: obs_inc,
             network_incidents: net_inc,
             load_incidents: load_inc,
+            inconclusive_incidents: inc_inc,
             ..Default::default()
         },
     }
@@ -220,6 +224,25 @@ fn s3_speedtest_load_only_suppressed_from_unprovoked_isp_ticket() {
     assert!(pack.readiness.do_not_file_isp_line_ticket);
     assert!(pack.asks.iter().any(|a| a.code == "sqm_or_bridge_mode"));
     assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"));
+}
+
+#[test]
+fn an_inconclusive_line_outage_is_listed_as_not_attributed_and_never_sent_to_the_isp() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut blind = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    blind.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
+    let sv = mk_session("s1b", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![blind]);
+    assert_eq!((sv.report.network_incidents, sv.report.inconclusive_incidents), (0, 1));
+
+    let pack = build_pack(
+        &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+    );
+    assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
+    assert_eq!(pack.incidents.len(), 1, "the row stays in the log");
+    assert!(pack.incidents[0].inconclusive);
+    let md = render::render_markdown(&pack);
+    assert!(md.contains("not attributed (line_problem)"), "{md}");
 }
 
 #[test]

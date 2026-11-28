@@ -301,6 +301,7 @@
     "internet_problem": 1,
     "wifi_problem": 1
   },
+  "inconclusive_incidents": 0,
   "load_incidents": 0,
   "micro_max_s": 2.5,
   "monitor_gaps": [],

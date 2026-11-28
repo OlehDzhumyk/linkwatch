@@ -1,7 +1,10 @@
 //! Stage `incidents`: overlapping episodes of different interfaces are one real-world event.
 //!
-//! Observer-origin incidents and short speed-test-load incidents are counted separately and
-//! stay out of the unprovoked network verdicts.
+//! An incident is a network incident only when one of its episodes counts by
+//! [`Episode::is_network_caused`], the one rule that every surface shares. Observer incidents,
+//! short speed-test-load incidents and inconclusive incidents are counted apart. The cause of a
+//! network incident comes from its longest network-caused episode, never from an observer,
+//! load-provoked or inconclusive episode.
 
 use super::super::*;
 
@@ -12,9 +15,12 @@ pub(in crate::analyze) struct IncidentCounts {
     pub observer: u32,
     /// The incident has network episodes only during our own load (short speed-test drops).
     pub load: u32,
-    /// The incident has at least one unprovoked network episode.
+    /// The incident has no network-caused episode, and at least one inconclusive episode: the
+    /// analyzer could not judge the element it would blame.
+    pub inconclusive: u32,
+    /// The incident has at least one network-caused episode.
     pub network: u32,
-    /// Network incidents by the cause of their longest episode.
+    /// Network incidents by the cause of their longest network-caused episode.
     pub by_cause: BTreeMap<String, u32>,
 }
 
@@ -23,13 +29,11 @@ pub(super) fn cause_key(v: Option<Verdict>) -> String {
     v.map_or("unknown", Verdict::as_str).to_string()
 }
 
-/// Episodes per cause, without observer and load-provoked episodes.
+/// Network-caused episodes per cause (the shared rule [`Episode::is_network_caused`]).
 pub(in crate::analyze) fn cause_counts(episodes: &[Episode]) -> BTreeMap<String, u32> {
     let mut causes = BTreeMap::new();
-    for e in episodes {
-        if e.origin != IncidentOrigin::Observer && !is_load_provoked(e) {
-            *causes.entry(cause_key(e.cause)).or_default() += 1;
-        }
+    for e in episodes.iter().filter(|e| e.is_network_caused()) {
+        *causes.entry(cause_key(e.cause)).or_default() += 1;
     }
     causes
 }
@@ -37,9 +41,27 @@ pub(in crate::analyze) fn cause_counts(episodes: &[Episode]) -> BTreeMap<String,
 /// The episodes that overlap in time, until the next gap.
 struct Group<'a> {
     end: DateTime<Utc>,
-    longest: &'a Episode,
+    /// The longest network-caused episode.
+    longest_network: Option<&'a Episode>,
     all_observer: bool,
-    has_unprovoked: bool,
+    has_inconclusive: bool,
+}
+
+impl<'a> Group<'a> {
+    fn new(e: &'a Episode) -> Self {
+        let mut g = Group { end: e.end, longest_network: None, all_observer: true, has_inconclusive: false };
+        g.add(e);
+        g
+    }
+
+    fn add(&mut self, e: &'a Episode) {
+        self.end = self.end.max(e.end);
+        self.all_observer &= e.origin == IncidentOrigin::Observer;
+        self.has_inconclusive |= e.is_inconclusive();
+        if e.is_network_caused() && self.longest_network.is_none_or(|l| e.duration_s > l.duration_s) {
+            self.longest_network = Some(e);
+        }
+    }
 }
 
 /// Merge episodes (sorted by start) into incidents and count them.
@@ -47,22 +69,13 @@ pub(in crate::analyze) fn merge(episodes: &[Episode]) -> IncidentCounts {
     let mut out = IncidentCounts::default();
     let mut cur: Option<Group> = None;
     for e in episodes {
-        let obs = e.origin == IncidentOrigin::Observer;
-        let unprovoked = !obs && !is_load_provoked(e);
         match &mut cur {
-            Some(g) if e.start < g.end => {
-                g.end = g.end.max(e.end);
-                g.all_observer &= obs;
-                g.has_unprovoked |= unprovoked;
-                if e.duration_s > g.longest.duration_s {
-                    g.longest = e;
-                }
-            }
+            Some(g) if e.start < g.end => g.add(e),
             _ => {
                 if let Some(g) = cur.take() {
                     out.record(&g);
                 }
-                cur = Some(Group { end: e.end, longest: e, all_observer: obs, has_unprovoked: unprovoked });
+                cur = Some(Group::new(e));
             }
         }
     }
@@ -74,13 +87,15 @@ pub(in crate::analyze) fn merge(episodes: &[Episode]) -> IncidentCounts {
 
 impl IncidentCounts {
     fn record(&mut self, g: &Group) {
-        if g.all_observer {
-            self.observer += 1;
-        } else if !g.has_unprovoked {
-            self.load += 1;
-        } else {
+        if let Some(longest) = g.longest_network {
             self.network += 1;
-            *self.by_cause.entry(cause_key(g.longest.cause)).or_default() += 1;
+            *self.by_cause.entry(cause_key(longest.cause)).or_default() += 1;
+        } else if g.all_observer {
+            self.observer += 1;
+        } else if g.has_inconclusive {
+            self.inconclusive += 1;
+        } else {
+            self.load += 1;
         }
     }
 }
@@ -110,12 +125,54 @@ mod tests {
     }
 
     #[test]
-    fn an_incident_with_one_unprovoked_episode_is_a_network_incident() {
+    fn an_incident_with_one_network_episode_is_a_network_incident_named_by_that_episode() {
         let obs = with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
         let net = with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, false);
         let c = merge(&[obs, net]);
-        assert_eq!((c.observer, c.load, c.network), (0, 0, 1));
-        assert_eq!(c.by_cause.get("wifi_problem"), Some(&1), "the longest episode names the cause, even an observer one");
+        assert_eq!((c.observer, c.load, c.inconclusive, c.network), (0, 0, 0, 1));
+        assert_eq!(c.by_cause.get("wired_problem"), Some(&1), "an observer episode never names the cause, even when it is the longest");
+        assert!(!c.by_cause.contains_key("wifi_problem"));
+    }
+
+    #[test]
+    fn a_load_episode_never_names_the_cause_of_a_network_incident() {
+        let load = with(episode("wlo1", IfaceRole::Wifi, 100, 40, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
+        let net = with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+        let c = merge(&[load, net]);
+        assert_eq!(c.network, 1);
+        assert_eq!(c.by_cause.get("line_problem"), Some(&1));
+        assert!(!c.by_cause.contains_key("wifi_problem"));
+    }
+
+    fn inconclusive(mut e: Episode) -> Episode {
+        e.finding.attribution = attribution::Attribution::Inconclusive;
+        e
+    }
+
+    #[test]
+    fn an_inconclusive_incident_has_its_own_count_and_no_cause() {
+        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let c = merge(&[inc]);
+        assert_eq!((c.observer, c.load, c.inconclusive, c.network), (0, 0, 1, 0));
+        assert!(c.by_cause.is_empty(), "an inconclusive incident is not a network fault of any layer");
+    }
+
+    #[test]
+    fn a_network_episode_makes_the_incident_a_network_incident_even_next_to_an_inconclusive_one() {
+        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 30, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let net = with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+        let c = merge(&[inc, net]);
+        assert_eq!((c.inconclusive, c.network), (0, 1));
+        assert_eq!(c.by_cause.get("line_problem"), Some(&1), "the inconclusive episode is longer but does not name the cause");
+        assert!(!c.by_cause.contains_key("router_problem"));
+    }
+
+    #[test]
+    fn an_inconclusive_episode_beats_a_load_episode_in_the_same_incident() {
+        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let load = with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, true);
+        let c = merge(&[inc, load]);
+        assert_eq!((c.load, c.inconclusive, c.network), (0, 1, 0));
     }
 
     #[test]
@@ -124,7 +181,33 @@ mod tests {
         let load = with(episode("wlo1", IfaceRole::Wifi, 300, 10, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
         let long_load = with(episode("wlo1", IfaceRole::Wifi, 600, 60, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
         let c = merge(&[obs, load, long_load]);
-        assert_eq!((c.observer, c.load, c.network), (1, 1, 1), "a load drop longer than 45 s is not provoked by the test");
+        assert_eq!((c.observer, c.load, c.inconclusive, c.network), (1, 1, 0, 1), "a load drop longer than 45 s is not provoked by the test");
+    }
+
+    #[test]
+    fn the_shared_rule_counts_network_attributions_only_without_observer_origin_or_load() {
+        use attribution::Attribution as A;
+        let cases = [
+            (A::Network, true, false),
+            (A::NetworkDespiteHost, true, false),
+            (A::Mixed, true, false),
+            (A::ObserverLikely, false, false),
+            (A::ObserverConfirmed, false, false),
+            (A::Inconclusive, false, true),
+        ];
+        for (attribution, network, inconclusive) in cases {
+            let mut e = with(episode("eth0", IfaceRole::Ethernet, 0, 20, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+            e.finding.attribution = attribution;
+            assert_eq!((e.is_network_caused(), e.is_inconclusive()), (network, inconclusive), "{attribution:?}");
+            // The origin `Observer` and the speed-test load take the episode out of both rules.
+            let mut obs = e.clone();
+            obs.origin = IncidentOrigin::Observer;
+            assert_eq!((obs.is_network_caused(), obs.is_inconclusive()), (false, false), "{attribution:?} with observer origin");
+            let mut load = e.clone();
+            load.speedtest_active = true;
+            load.duration_s = 30.0;
+            assert_eq!((load.is_network_caused(), load.is_inconclusive()), (false, false), "{attribution:?} during a speed test");
+        }
     }
 
     #[test]
@@ -134,13 +217,14 @@ mod tests {
     }
 
     #[test]
-    fn cause_counts_skip_observer_and_load_episodes_and_name_a_missing_cause_unknown() {
+    fn cause_counts_skip_observer_load_and_inconclusive_episodes_and_name_a_missing_cause_unknown() {
         let net = with(episode("wlo1", IfaceRole::Wifi, 0, 5, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, false);
         let obs = with(episode("wlo1", IfaceRole::Wifi, 100, 5, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
         let load = with(episode("wlo1", IfaceRole::Wifi, 200, 5, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
         let mut unknown = episode("wlo1", IfaceRole::Wifi, 300, 5, PathState::LanDown);
         unknown.origin = IncidentOrigin::Network;
-        let c = cause_counts(&[net, obs, load, unknown]);
+        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 400, 5, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let c = cause_counts(&[net, obs, load, unknown, inc]);
         assert_eq!(c.get("wifi_problem"), Some(&1));
         assert_eq!(c.get("unknown"), Some(&1));
         assert_eq!(c.len(), 2);

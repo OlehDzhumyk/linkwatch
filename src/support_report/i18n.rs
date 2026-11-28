@@ -486,6 +486,7 @@ pub fn sec_headings(lang: SupportLang) -> Headings {
             free_notes: "Free-text session notes (untranslated)",
             method: "Measurement methodology",
             no_incidents: "No unprovoked network outages recorded.",
+            not_attributed: "not attributed",
         },
         SupportLang::Uk => Headings {
             audience: "Отримувач",
@@ -499,6 +500,7 @@ pub fn sec_headings(lang: SupportLang) -> Headings {
             free_notes: "Нотатки користувача (без автоперекладу)",
             method: "Методологія вимірів",
             no_incidents: "Неспровокованих мережевих обривів не зафіксовано.",
+            not_attributed: "не атрибутовано",
         },
     }
 }
@@ -515,4 +517,6 @@ pub struct Headings {
     pub free_notes: &'static str,
     pub method: &'static str,
     pub no_incidents: &'static str,
+    /// Marks an outage that the analyzer could not attribute. It is not a network fault.
+    pub not_attributed: &'static str,
 }
