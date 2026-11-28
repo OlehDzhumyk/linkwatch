@@ -227,10 +227,13 @@ fn disk_size(dir: &std::path::Path) -> (u64, usize, usize) {
 }
 
 /// A 7-day, 2-interface, 1 s session in the real on-disk format (store writer: rotation and gzip
-/// of closed days). Times `session::load` and the line parser alone, with peak memory.
+/// of closed days). Times `session::load` and the line parser alone, then `LiveSession`: the first
+/// refresh and report, and one refresh and report after 5 more minutes of data. Peak memory of
+/// each step (VmHWM is reset before it).
 #[test]
 #[ignore = "perf measurement; run explicitly"]
 fn week_long_session_load_from_disk() {
+    use crate::session::{LiveSession, LoadOpts};
     use crate::store::synth::{SynthSession, meta};
     const SECS: i64 = 7 * 86_400;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
@@ -241,8 +244,8 @@ fn week_long_session_load_from_disk() {
     for i in 0..SECS {
         s.write(t0 + Duration::seconds(i), g.tick(i));
     }
+    s.wait_compressions();
     let dir = s.dir().to_path_buf();
-    s.finish().unwrap();
     let (bytes, plain, gz) = disk_size(&dir);
     println!("perf-disk: wrote {} MB in {plain} plain and {gz} gzip files in {:.1}s", bytes / 1_000_000, written.elapsed().as_secs_f64());
 
@@ -254,13 +257,46 @@ fn week_long_session_load_from_disk() {
 
     reset_hwm();
     let (rss0, started) = (rss_kb(), std::time::Instant::now());
-    let r = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap();
-    let secs = started.elapsed().as_secs_f64();
+    let full = crate::session::load(&dir, &LoadOpts::default()).unwrap();
     println!(
-        "perf-disk: session::load: {} episodes in {secs:.2}s; VmHWM {} kB (RSS before {rss0} kB, after {} kB)",
-        r.report.episodes.len(),
+        "perf-disk: session::load: {} episodes in {:.2}s; VmHWM {} kB (RSS before {rss0} kB, after {} kB)",
+        full.report.episodes.len(),
+        started.elapsed().as_secs_f64(),
         hwm_kb(),
         rss_kb(),
     );
-    assert!(r.report.episodes.len() > 100);
+    drop(full);
+
+    // The live path: the first refresh reads everything, later ones only what is new.
+    reset_hwm();
+    let (rss0, started) = (rss_kb(), std::time::Instant::now());
+    let mut live = LiveSession::open(&dir, LoadOpts::default()).unwrap();
+    let lines = live.refresh();
+    let read = started.elapsed().as_secs_f64();
+    let first = live.report();
+    println!(
+        "perf-live: first refresh {lines} lines in {read:.2}s + report {:.2}s; VmHWM {} kB (RSS before {rss0} kB, after {} kB)",
+        started.elapsed().as_secs_f64() - read,
+        hwm_kb(),
+        rss_kb(),
+    );
+    drop(first);
+    for i in SECS..SECS + 300 {
+        s.write(t0 + Duration::seconds(i), g.tick(i));
+    }
+    reset_hwm();
+    let (rss0, started) = (rss_kb(), std::time::Instant::now());
+    let lines = live.refresh();
+    let read = started.elapsed().as_secs_f64();
+    let rep = live.report();
+    println!(
+        "perf-live: refresh after 5 min: {lines} lines in {read:.3}s + report {:.3}s; VmHWM {} kB (RSS before {rss0} kB, after {} kB)",
+        started.elapsed().as_secs_f64() - read,
+        hwm_kb(),
+        rss_kb(),
+    );
+    s.finish().unwrap();
+    let again = crate::session::load(&dir, &LoadOpts::default()).unwrap();
+    assert_eq!(rep.report.episodes.len(), again.report.episodes.len());
+    assert!(rep.report.episodes.len() > 100);
 }
