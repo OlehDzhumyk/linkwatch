@@ -285,7 +285,8 @@ impl Analyzer {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
-        if s.isp.is_some() {
+        // Same rule as the live loop and `--reclassify`: the hop is known once it answered.
+        if s.isp.as_ref().is_some_and(|i| i.ok) {
             self.isp_seen = true;
         }
         let a = self.ifs.entry(s.iface.clone()).or_default();

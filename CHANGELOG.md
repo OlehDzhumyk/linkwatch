@@ -2,6 +2,17 @@
 
 All notable changes to `linkwatch` are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **One "ISP hop known" rule:** the offline analyzer marked the ISP hop as known when any
+  sample had an `isp` field. The live classifier and `--reclassify` mark it known only after
+  the hop answered at least once. The analyzer now uses the same rule. A session whose ISP hop
+  never answers (DOCSIS first hop) now gives `line_problem` for a joint internet outage, not
+  `internet_problem`. Golden: `synthetic-dual-path` (reclassified view) changes from
+  `internet_problem` to `line_problem` for the joint outage, because its hop answers 0 of 40
+  times.
+
 ## [0.13.0] - 2026-11-28
 
 Behaviour changes for accuracy (docs/ARCHITECTURE.md, step R8). Golden snapshots change; see

@@ -1069,3 +1069,43 @@ fn markdown_shows_the_onset_only_when_it_differs_from_the_state() {
     assert!(!md.contains("started as"), "{md}");
     assert!(md.contains("| LanDown |"), "{md}");
 }
+
+// ---------- one "ISP hop known" rule (live, --reclassify and analyzer) ----------
+
+/// A sample of `samp` with an ISP-hop result: `Some(true)` answered, `Some(false)` timed out.
+fn samp_isp(iface: &str, role: IfaceRole, state: PathState, isp_ok: Option<bool>) -> Record {
+    let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
+    s.isp = isp_ok.map(|ok| if ok { ProbeResult::ok(9.0) } else { ProbeResult::fail("timeout") });
+    Record::Sample(s)
+}
+
+/// Both paths lose the internet for 20 s. `isp(i)` is the ISP-hop result of tick `i`.
+fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..100 {
+        let st = if (40..60).contains(&i) { PathState::WanDown } else { PathState::Ok };
+        a.push(&env(t0 + Duration::seconds(i), samp_isp("wlo1", IfaceRole::Wifi, st, isp(i))));
+        a.push(&env(t0 + Duration::seconds(i), samp_isp("eth0", IfaceRole::Ethernet, st, isp(i))));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, r.episodes[1].cause);
+    r.episodes[0].cause
+}
+
+#[test]
+fn an_isp_hop_that_never_answered_is_not_known() {
+    // The samples carry an `isp` result, but it is a timeout every time (DOCSIS first hop).
+    // Live and `--reclassify` call this `wan_down`; the analyzer must not call it
+    // `internet_problem` as if the hop were known.
+    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Some(Verdict::LineProblem));
+    // No `isp` field at all: also not known.
+    assert_eq!(joint_wan_outage_cause(|_| None), Some(Verdict::LineProblem));
+}
+
+#[test]
+fn an_isp_hop_that_answered_once_is_known_for_the_whole_session() {
+    // It answers before the outage and times out during it.
+    assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Some(Verdict::InternetProblem));
+}
