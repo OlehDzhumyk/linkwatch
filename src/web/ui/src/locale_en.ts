@@ -277,6 +277,9 @@ export const EN = {
 
   "vc.all_ok_observer": "The network stayed healthy ({n} incidents of the observer device excluded).",
   "vc.all_ok_earlier": "The paths are healthy now; {n} earlier incidents were recorded in this session.",
+  "vc.all_ok_recorded": "{n} incidents were recorded in this session; no single failing layer stands out.",
+  "vc.inconclusive": "{n} incidents could not be attributed — see the limits listed in the report.",
+  "vc.degraded": "No outages, but {iface} had loss or delay for {pct}% of the time.",
   "vc.all_ok_load": "The network stayed healthy ({n} drops during our own speed test excluded).",
   "vc.all_ok_clean": "All monitored paths are healthy, with no drops recorded.",
   "vc.wifi_weak": "The cable stayed stable while Wi-Fi failed: weak signal (median {dbm} dBm).",

@@ -17,6 +17,14 @@ All notable changes to `linkwatch` are documented in this file.
   `f_inconclusive_incidents` shows the count. The support pack lists such outages with the
   mark "not attributed" (field `inconclusive` of an incident row) and never puts them in the
   ISP, router or DNS timestamps or in an ISP ask.
+- **Headline codes:** new `inconclusive` ("N incident(s) could not be attributed — see the
+  limits listed in the report."), used when the only non-OK incidents are inconclusive. New
+  `degraded` ("No outages, but <iface> had loss or delay for X% of the time."), used when the
+  `f_degraded` finding fired and there are no network incidents. Both come before the "healthy"
+  and "single path" sentences. New `all_ok_recorded`: a report without a live verdict no longer
+  says "healthy right now" (`all_ok_earlier` keeps that text for a live verdict). A report that
+  had only observer or inconclusive incidents no longer says "N earlier incident(s)". English and
+  Ukrainian texts are in the web UI.
 
 ## [0.13.0] - 2026-11-28
 

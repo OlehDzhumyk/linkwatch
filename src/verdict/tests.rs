@@ -66,6 +66,72 @@ fn all_ok_earlier() {
 }
 
 #[test]
+fn all_ok_recorded_without_a_live_verdict_does_not_say_right_now() {
+    // No live verdict and no episode names a layer: the report cannot say how the paths are now.
+    let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 3, 1);
+    let h = headline(&r, None);
+    assert_eq!(h.verdict, Some(Verdict::AllOk));
+    check(&h, "all_ok_recorded", &[("n", "3")], "3 incident(s) recorded in this session; no single failing layer stands out.");
+    assert!(!h.text.contains("right now"));
+    // `explain` is the live form: its verdict comes from the running monitor.
+    check(&explain(Some(Verdict::AllOk), 3, 0, 0, None), "all_ok_earlier", &[("n", "3")], "Paths are healthy right now; 3 earlier incident(s) recorded in this session.");
+}
+
+fn inconclusive_report(ifaces: Vec<IfaceReport>, n: u32) -> Report {
+    Report { ifaces, inconclusive_incidents: n, ..Default::default() }
+}
+
+#[test]
+fn inconclusive_when_the_only_incidents_could_not_be_attributed() {
+    let text = "2 incident(s) could not be attributed — see the limits listed in the report.";
+    let two = || vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)];
+    // Without a live verdict, with a live healthy verdict, and on a single path.
+    check(&headline(&inconclusive_report(two(), 2), None), "inconclusive", &[("n", "2")], text);
+    check(&headline(&inconclusive_report(two(), 2), Some(Verdict::AllOk)), "inconclusive", &[("n", "2")], text);
+    check(&headline(&inconclusive_report(vec![iface(IfaceRole::Wifi, None)], 2), None), "inconclusive", &[("n", "2")], text);
+    // It wins over the notes about excluded observer and load incidents.
+    let mut r = inconclusive_report(two(), 2);
+    r.observer_incidents = 1;
+    r.load_incidents = 1;
+    assert_eq!(headline(&r, None).code, "inconclusive");
+}
+
+#[test]
+fn network_incidents_and_a_live_layer_verdict_win_over_inconclusive() {
+    let mut r = inconclusive_report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], 2);
+    r.network_incidents = 1;
+    assert_eq!(headline(&r, Some(Verdict::AllOk)).code, "all_ok_earlier");
+    r.episodes = vec![net_ep(Verdict::LineProblem, 30)];
+    assert_eq!(headline(&r, None).code, "line");
+    assert_eq!(headline(&r, Some(Verdict::Dns)).code, "dns");
+}
+
+fn degraded_msg(iface: &str, pct: &str) -> crate::analyze::Msg {
+    crate::msg!("f_degraded", "{iface}: degraded for {pct}% of the time", iface = iface, pct = pct)
+}
+
+#[test]
+fn degraded_when_the_finding_fired_and_there_are_no_network_incidents() {
+    let two = || vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)];
+    let mut r = Report { ifaces: two(), ..Default::default() };
+    r.findings_msg = vec![degraded_msg("wlo1", "12"), degraded_msg("eth0", "31")];
+    let text = "No outages, but eth0 had loss or delay for 31% of the time.";
+    check(&headline(&r, None), "degraded", &[("iface", "eth0"), ("pct", "31")], text);
+    check(&headline(&r, Some(Verdict::AllOk)), "degraded", &[("iface", "eth0"), ("pct", "31")], text);
+    // A single path says it too, instead of "monitoring cleanly".
+    let mut one = Report { ifaces: vec![iface(IfaceRole::Wifi, None)], ..Default::default() };
+    one.findings_msg = vec![degraded_msg("wlo1", "12")];
+    check(&headline(&one, None), "degraded", &[("iface", "wlo1"), ("pct", "12")], "No outages, but wlo1 had loss or delay for 12% of the time.");
+    // Inconclusive incidents come first; network incidents and a layer verdict win over both.
+    r.inconclusive_incidents = 1;
+    assert_eq!(headline(&r, None).code, "inconclusive");
+    r.inconclusive_incidents = 0;
+    r.network_incidents = 1;
+    assert_eq!(headline(&r, Some(Verdict::AllOk)).code, "all_ok_earlier");
+    assert_eq!(headline(&r, Some(Verdict::LineProblem)).code, "line");
+}
+
+#[test]
 fn all_ok_load() {
     // Drops only during our own speed test: the network is fine, but "no drops" would be false.
     let mut r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 0, 0);
@@ -247,13 +313,22 @@ fn dominant_cause_counts_only_network_caused_attributions() {
 
 #[test]
 fn only_excluded_attributions_leave_no_dominant_cause() {
-    for attribution in [Attribution::ObserverLikely, Attribution::ObserverConfirmed, Attribution::Inconclusive] {
+    // The counts follow the shared rule: an observer attribution is an observer incident, an
+    // inconclusive one is counted apart, and neither is a network incident.
+    let cases = [
+        (Attribution::ObserverLikely, (0, 1, 0), "all_ok_observer", "Network stayed healthy (1 observer-host incident(s) excluded)."),
+        (Attribution::ObserverConfirmed, (0, 1, 0), "all_ok_observer", "Network stayed healthy (1 observer-host incident(s) excluded)."),
+        (Attribution::Inconclusive, (0, 0, 1), "inconclusive", "1 incident(s) could not be attributed — see the limits listed in the report."),
+    ];
+    for (attribution, (net, obs, inconclusive), code, text) in cases {
         let eps = vec![attributed(Verdict::RouterProblem, 300, attribution)];
-        assert_eq!(dominant_cause(&report(vec![], eps.clone(), 1, 0)), None, "attribution {attribution:?}");
+        assert_eq!(dominant_cause(&report(vec![], eps.clone(), net, obs)), None, "attribution {attribution:?}");
         // The headline then falls back to the interface count, not to the excluded cause.
-        let r = report(vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)], eps, 1, 0);
+        let mut r = report(vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)], eps, net, obs);
+        r.inconclusive_incidents = inconclusive;
         let h = headline(&r, None);
         assert_eq!(h.verdict, Some(Verdict::AllOk), "attribution {attribution:?}");
-        assert_eq!(h.code, "all_ok_earlier");
+        assert_eq!((h.code, h.text.as_str()), (code, text), "attribution {attribution:?}");
+        assert!(!h.text.contains("earlier incident"), "an excluded incident is not an earlier network incident");
     }
 }
