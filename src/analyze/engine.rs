@@ -181,7 +181,7 @@ impl Analyzer {
                 }
             }
             a.prev_wifi_counters = Some(PrevWifiCounters {
-                ts: ts,
+                ts,
                 retries: w.tx_retries,
                 failed: w.tx_failed,
                 beacon_loss: w.beacon_loss,
