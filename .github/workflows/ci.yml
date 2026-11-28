@@ -36,9 +36,14 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked --release
-      # The core alone must build: no TLS stack, no SNMP (docs/ARCHITECTURE.md section 3.5).
+      # The core alone must build, pass clippy and pass its tests: no TLS stack, no SNMP
+      # (docs/ARCHITECTURE.md section 3.5). The `cfg(not(feature))` tests run only here.
       - name: Build without extension features
         run: cargo build --locked --no-default-features
+      - name: Clippy without extension features
+        run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - name: Tests without extension features
+        run: cargo test --locked --release --no-default-features
       # cargo test rewrites the TypeScript bindings of the API (ts-rs); they must be committed.
       - name: API bindings are current
         run: |

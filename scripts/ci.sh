@@ -41,6 +41,10 @@ step "tests"
 cargo test --locked --release
 step "build without extension features"
 cargo build --locked --no-default-features
+step "clippy without extension features"
+cargo clippy --locked --all-targets --no-default-features -- -D warnings
+step "tests without extension features"
+cargo test --locked --release --no-default-features
 step "API bindings are current"
 changed src/web/ui/src/api
 step "UI: install, type check, build"

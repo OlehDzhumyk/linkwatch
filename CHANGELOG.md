@@ -2,6 +2,37 @@
 
 All notable changes to `linkwatch` are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Markdown reports use the JSON names:** the outage table of `linkwatch analyze` and the
+  compare report no longer print Rust `Debug` names. They print the serde names, as the JSON
+  report does: `lan_down (started as wan_down)` instead of `LanDown (started as WanDown)`,
+  `wifi_problem` instead of `WifiProblem`, `network` instead of `Network`, `shared_outage`
+  instead of `SharedOutage`. This changes Markdown output only. The golden snapshots (JSON) do
+  not change.
+
+### Internal
+Refactors without a behaviour change (the golden snapshots are not changed).
+- **One definition each:** "path state is bad" (`classify::is_bad`), "wired path without link"
+  (`classify::is_no_link`, `lacks_link`) and the median (`classify::median_of`, used by
+  `classify::median` and by the analyzer) are used by the classifier, the analyzer, `run/tick.rs`
+  and `session/`. The DNS rule "a failure counts from the 2nd in a row, our own load does not
+  count, no carrier clears it" is one type, `classify::DnsMemory`, used by the live loop and by
+  `--reclassify`; the number is `classify::limits::DNS_FAILS_TO_COUNT`. The router-log window
+  is `analyze::router_log_near` (also used by the support pack, which had a hard-coded 120 s).
+  The evening hours are `EVENING_HOURS` everywhere (the literal `18..24` is gone).
+- **`compare` no longer imports `site`:** `RfPathEstimate` is defined in `compare`, and
+  `Site::attach_rf` (called by the support pack and the web) replaces `compare::attach_site_rf`.
+- **Web tests sit next to the code:** `web/tests.rs` is split into `web/api/tests/<tab>.rs`
+  (one file per tab) and `web/test_util.rs`; the `#[cfg(test)]` re-export block in
+  `web/api/mod.rs` is removed.
+- **CI:** clippy (`--all-targets -D warnings`) and `cargo test` also run with
+  `--no-default-features` (`.github/workflows/ci.yml`, `scripts/ci.sh`), so the
+  `cfg(not(feature))` tests run.
+- Two stale comments are corrected (`verdict/mod.rs`, `analyze/mod.rs`: the analyzer keeps
+  per-tick vectors, so its memory grows with the session).
+
 ## [0.13.0] - 2026-11-28
 
 Behaviour changes for accuracy (docs/ARCHITECTURE.md, step R8). Golden snapshots change; see
