@@ -1,5 +1,9 @@
-//! Cost of one full analysis of a long session. Run on purpose:
-//! `cargo test --release perf_tests -- --ignored --nocapture` (peak memory: Linux only).
+//! Cost of one full analysis of a long session. Run on purpose, one test at a time (peak memory
+//! is per process, so the tests must not run in parallel; Linux only):
+//! `cargo test --release perf_tests -- --ignored --nocapture --test-threads=1`
+//!
+//! `LINKWATCH_PERF_DIR` sets the folder for the synthetic sessions (default: the system temp
+//! folder, which may be RAM on some systems).
 
 use super::*;
 use chrono::Duration;
@@ -31,65 +35,110 @@ fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
     })
 }
 
-/// Peak resident memory (VmHWM) in kB; 0 when `/proc` is missing.
-fn hwm_kb() -> u64 {
+/// Sets the peak resident memory (VmHWM) back to the current size (Linux 4.0+); no-op elsewhere.
+fn reset_hwm() {
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+}
+
+/// Current resident memory (VmRSS) in kB; 0 when `/proc` is missing.
+fn rss_kb() -> u64 {
+    proc_status_kb("VmRSS:")
+}
+
+fn proc_status_kb(key: &str) -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| s.lines().find(|l| l.starts_with("VmHWM:")).and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse().ok())))
+        .and_then(|s| s.lines().find(|l| l.starts_with(key)).and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse().ok())))
         .unwrap_or(0)
+}
+
+/// Peak resident memory (VmHWM) in kB; 0 when `/proc` is missing.
+fn hwm_kb() -> u64 {
+    proc_status_kb("VmHWM:")
+}
+
+/// The synthetic week: two interfaces, 1 s ticks, one 8 s Wi-Fi outage per `STEP` s (every 4th is
+/// a line outage seen on both paths), roams and host alerts. `tick(i)` gives the records of second
+/// `i`, in the order the monitor writes them.
+struct Gen {
+    wifi_bad: bool,
+    /// Also write a Wi-Fi station record and a channel load record every 10 s, like the monitor.
+    wifi_records: bool,
+}
+
+impl Gen {
+    const STEP: i64 = 7 * 86_400 / 200;
+
+    fn new(wifi_records: bool) -> Self {
+        Self { wifi_bad: false, wifi_records }
+    }
+
+    fn tick(&mut self, i: i64) -> Vec<Record> {
+        let mut out = Vec::with_capacity(6);
+        let k = i / Self::STEP;
+        let off = i % Self::STEP;
+        let line = k % 4 == 0;
+        let bad_w = (1000..1008).contains(&off);
+        let bad_e = line && bad_w;
+        if bad_w != self.wifi_bad {
+            self.wifi_bad = bad_w;
+            let (from, to) = if bad_w { (PathState::Ok, PathState::LanDown) } else { (PathState::LanDown, PathState::Ok) };
+            out.push(Record::Event(EventKind::StateChange { iface: "wlo1".into(), from, to, prev_duration_s: 1000.0 }));
+        }
+        let w = match (bad_w, line) {
+            (true, true) => PathState::IspDown,
+            (true, false) => PathState::LanDown,
+            _ => PathState::Ok,
+        };
+        let e = if bad_e { PathState::IspDown } else { PathState::Ok };
+        out.push(samp("wlo1", IfaceRole::Wifi, w, 3.0 + (i % 7) as f64));
+        out.push(samp("eth0", IfaceRole::Ethernet, e, 1.0));
+        if i % 10 == 0 {
+            out.push(Record::Host(HostSample { cpu_pct: Some(10.0 + (i % 13) as f64), mem_used_pct: Some(40.0), temp_c: Some(55.0), ..Default::default() }));
+            if self.wifi_records {
+                out.push(Record::Wifi(WifiStation {
+                    iface: "wlo1".into(),
+                    connected: true,
+                    bssid: Some("02:00:00:00:00:01".into()),
+                    freq_mhz: Some(5180),
+                    channel: Some(36),
+                    signal_dbm: Some(-55 - (i % 9) as i32),
+                    tx_retries: Some((i / 10) as u32),
+                    ..Default::default()
+                }));
+                out.push(Record::ChannelLoad(ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, busy_pct: 20.0 + (i % 11) as f64, rx_pct: 10.0, tx_pct: 1.0, interval_ms: 10_000, ..Default::default() }));
+            }
+        }
+        // Roams (~1 per 20 min) and host alerts (~1 per 40 min).
+        if i % 1200 == 600 {
+            out.push(Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) }));
+        }
+        if i % 2400 == 1800 {
+            out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }));
+        }
+        out
+    }
 }
 
 #[test]
 #[ignore = "perf measurement; run explicitly"]
 fn week_long_session_two_ifaces() {
-    const DAYS: i64 = 7;
-    const SECS: i64 = DAYS * 86_400;
-    const EPISODES: i64 = 200;
+    const SECS: i64 = 7 * 86_400;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let before = hwm_kb();
     let started = std::time::Instant::now();
     let mut a = Analyzer::new(Opts::default());
     let (mut samples, mut events) = (0u64, 0u64);
-    let step = SECS / EPISODES;
-    let mut wifi_bad = false;
+    let mut g = Gen::new(false);
     for i in 0..SECS {
         let t = t0 + Duration::seconds(i);
-        // One 8 s outage on Wi-Fi every `step` s; every 4th is a line outage seen on both paths.
-        let k = i / step;
-        let off = i % step;
-        let line = k % 4 == 0;
-        let bad_w = (1000..1008).contains(&off);
-        let bad_e = line && bad_w;
-        if bad_w != wifi_bad {
-            wifi_bad = bad_w;
-            let (from, to) = if bad_w { (PathState::Ok, PathState::LanDown) } else { (PathState::LanDown, PathState::Ok) };
-            a.push(&env(t, Record::Event(EventKind::StateChange { iface: "wlo1".into(), from, to, prev_duration_s: 1000.0 })));
-            events += 1;
-        }
-        let w = if bad_w {
-            if line {
-                PathState::IspDown
-            } else {
-                PathState::LanDown
+        for rec in g.tick(i) {
+            match rec {
+                Record::Sample(_) => samples += 1,
+                Record::Event(_) => events += 1,
+                _ => {}
             }
-        } else {
-            PathState::Ok
-        };
-        let e = if bad_e { PathState::IspDown } else { PathState::Ok };
-        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0 + (i % 7) as f64)));
-        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, e, 1.0)));
-        samples += 2;
-        if i % 10 == 0 {
-            a.push(&env(t, Record::Host(HostSample { cpu_pct: Some(10.0 + (i % 13) as f64), mem_used_pct: Some(40.0), temp_c: Some(55.0), ..Default::default() })));
-        }
-        // Roams (~1 per 20 min) and host alerts (~1 per 40 min).
-        if i % 1200 == 600 {
-            a.push(&env(t, Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) })));
-            events += 1;
-        }
-        if i % 2400 == 1800 {
-            a.push(&env(t, Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None })));
-            events += 1;
+            a.push(&env(t, rec));
         }
     }
     let pushed = started.elapsed();
@@ -153,4 +202,65 @@ fn many_events_many_episodes() {
         total.as_secs_f64(),
     );
     assert!(rep.episodes.len() >= 1_900);
+}
+
+/// A folder for synthetic sessions, deleted at the end of the test.
+fn perf_dir() -> tempfile::TempDir {
+    match std::env::var_os("LINKWATCH_PERF_DIR") {
+        Some(d) => tempfile::tempdir_in(d).expect("LINKWATCH_PERF_DIR is not usable"),
+        None => tempfile::tempdir().expect("temp dir"),
+    }
+}
+
+/// Size of the session files on disk, and how many of them are gzip.
+fn disk_size(dir: &std::path::Path) -> (u64, usize, usize) {
+    let (mut bytes, mut plain, mut gz) = (0, 0, 0);
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        bytes += e.metadata().map_or(0, |m| m.len());
+        if e.file_name().to_string_lossy().ends_with(".gz") {
+            gz += 1;
+        } else if e.file_name().to_string_lossy().ends_with(".jsonl") {
+            plain += 1;
+        }
+    }
+    (bytes, plain, gz)
+}
+
+/// A 7-day, 2-interface, 1 s session in the real on-disk format (store writer: rotation and gzip
+/// of closed days). Times `session::load` and the line parser alone, with peak memory.
+#[test]
+#[ignore = "perf measurement; run explicitly"]
+fn week_long_session_load_from_disk() {
+    use crate::store::synth::{SynthSession, meta};
+    const SECS: i64 = 7 * 86_400;
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let d = perf_dir();
+    let written = std::time::Instant::now();
+    let mut s = SynthSession::create(d.path(), &meta("perf", t0), t0).unwrap();
+    let mut g = Gen::new(true);
+    for i in 0..SECS {
+        s.write(t0 + Duration::seconds(i), g.tick(i));
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let (bytes, plain, gz) = disk_size(&dir);
+    println!("perf-disk: wrote {} MB in {plain} plain and {gz} gzip files in {:.1}s", bytes / 1_000_000, written.elapsed().as_secs_f64());
+
+    // The line parser alone: what a full load pays before the analyzer sees one line.
+    reset_hwm();
+    let started = std::time::Instant::now();
+    let lines: u64 = Stream::ALL.iter().map(|st| crate::store::read::iter(&dir, *st).count() as u64).sum();
+    println!("perf-disk: parse only: {lines} lines in {:.2}s, VmHWM {} kB", started.elapsed().as_secs_f64(), hwm_kb());
+
+    reset_hwm();
+    let (rss0, started) = (rss_kb(), std::time::Instant::now());
+    let r = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap();
+    let secs = started.elapsed().as_secs_f64();
+    println!(
+        "perf-disk: session::load: {} episodes in {secs:.2}s; VmHWM {} kB (RSS before {rss0} kB, after {} kB)",
+        r.report.episodes.len(),
+        hwm_kb(),
+        rss_kb(),
+    );
+    assert!(r.report.episodes.len() > 100);
 }
