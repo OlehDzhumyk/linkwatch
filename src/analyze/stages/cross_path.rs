@@ -19,7 +19,9 @@ pub(in crate::analyze) struct PathContext {
 /// One result per episode, in the order of `episodes`.
 ///
 /// Another path counts as failing too only when its outage covers a real part (at least half,
-/// or 3 ticks) of this one; a 1-tick blip there must not flip the cause.
+/// or 3 ticks) of this one; a 1-tick blip there must not flip the cause. Every other comparable
+/// path that is not failing counts as fine, so the layer verdict sees the whole picture
+/// ("a path is still fine") as the live loop does.
 pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, isp_known: bool, tick_s: f64) -> Vec<PathContext> {
     episodes
         .iter()
@@ -31,14 +33,13 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
                 .filter(|(o, _)| overlap_s(o, ep) >= need)
                 .collect();
             let comparable = comparable_paths(ep, ifs);
-            let states: Vec<(IfaceRole, PathState)> = others.iter().map(|(o, _)| (o.role, o.state)).collect();
             PathContext {
-                cause: decide(ep.role, ep.state, &states, comparable, isp_known),
+                cause: decide(ep.role, ep.state, &other_states(&others, &comparable, ep), comparable.len(), isp_known),
                 others: others
                     .iter()
                     .map(|(o, f)| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: f.self_traffic > 0 })
                     .collect(),
-                comparable: comparable as u32,
+                comparable: comparable.len() as u32,
             }
         })
         .collect()
@@ -53,20 +54,38 @@ fn overlap_s(a: &Episode, b: &Episode) -> f64 {
     (a.end.min(b.end) - a.start.max(b.start)).num_milliseconds() as f64 / 1000.0
 }
 
-/// Other paths that were connected during this episode (with link, so comparable).
-fn comparable_paths(ep: &Episode, ifs: &BTreeMap<String, IfAcc>) -> usize {
+/// Other paths that were connected during this episode (with link, so comparable), with the
+/// role of each.
+fn comparable_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>) -> Vec<(&'a str, IfaceRole)> {
     ifs.iter()
         .filter(|(n, a)| **n != ep.iface && a.ticks > 0)
         .filter(|(_, a)| !a.no_link.iter().any(|(s, e)| *s < ep.end && ep.start < *e))
-        .count()
+        .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
+        .collect()
 }
 
-/// The cause of one episode from the states of the other failing paths.
+/// The state of every other path during the episode: one entry per path. A path with a failing
+/// episode here shows that episode's state (the longest overlap wins when it has several); every
+/// other comparable path is fine.
+fn other_states(failing: &[&Tracked], comparable: &[(&str, IfaceRole)], ep: &Episode) -> Vec<(IfaceRole, PathState)> {
+    let mut by_iface: BTreeMap<&str, (f64, IfaceRole, PathState)> = BTreeMap::new();
+    for (o, _) in failing {
+        let ov = overlap_s(o, ep);
+        let best = by_iface.entry(o.iface.as_str()).or_insert((ov, o.role, o.state));
+        if ov > best.0 {
+            *best = (ov, o.role, o.state);
+        }
+    }
+    let mut states: Vec<(IfaceRole, PathState)> = by_iface.values().map(|(_, r, s)| (*r, *s)).collect();
+    states.extend(comparable.iter().filter(|(n, _)| !by_iface.contains_key(n)).map(|(_, r)| (*r, PathState::Ok)));
+    states
+}
+
+/// The cause of one episode from the states of all other paths, failing and fine.
+/// `comparable` is the number of other paths that had link during the episode.
 fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], comparable: usize, isp_known: bool) -> Verdict {
     if comparable == 0 {
         Verdict::SinglePath
-    } else if others.is_empty() {
-        if role == IfaceRole::Wifi { Verdict::WifiProblem } else { Verdict::WiredProblem }
     } else {
         let mut st = others.to_vec();
         st.push((role, state));
@@ -84,6 +103,19 @@ mod tests {
         IfAcc { ticks, ..Default::default() }
     }
 
+    fn acc_role(ticks: u64, role: IfaceRole) -> IfAcc {
+        IfAcc { ticks, role: Some(role), ..Default::default() }
+    }
+
+    /// Two Wi-Fi adapters and one cable, all with link.
+    fn three_paths() -> BTreeMap<String, IfAcc> {
+        let mut ifs = BTreeMap::new();
+        ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
+        ifs.insert("wlo2".to_string(), acc_role(100, IfaceRole::Wifi));
+        ifs.insert("eth0".to_string(), acc_role(100, IfaceRole::Ethernet));
+        ifs
+    }
+
     #[test]
     fn needed_overlap_is_half_the_episode_capped_at_three_ticks() {
         assert!((overlap_needed_s(1.0, 1.0) - 0.99).abs() < 1e-9, "never less than one tick");
@@ -99,8 +131,10 @@ mod tests {
 
     #[test]
     fn cause_of_a_lone_failure_names_the_failing_kind_of_path() {
-        assert_eq!(decide(IfaceRole::Wifi, PathState::LanDown, &[], 1, true), Verdict::WifiProblem);
-        assert_eq!(decide(IfaceRole::Ethernet, PathState::LanDown, &[], 1, true), Verdict::WiredProblem);
+        let wired_ok = [(IfaceRole::Ethernet, PathState::Ok)];
+        let wifi_ok = [(IfaceRole::Wifi, PathState::Ok)];
+        assert_eq!(decide(IfaceRole::Wifi, PathState::LanDown, &wired_ok, 1, true), Verdict::WifiProblem);
+        assert_eq!(decide(IfaceRole::Ethernet, PathState::LanDown, &wifi_ok, 1, true), Verdict::WiredProblem);
     }
 
     #[test]
@@ -154,5 +188,54 @@ mod tests {
         let out = analyze(&eps, &ifs, true, 1.0);
         assert_eq!(out[0].comparable, 0);
         assert_eq!(out[0].cause, Verdict::SinglePath);
+    }
+
+    #[test]
+    fn two_wifi_adapters_down_next_to_a_good_cable_are_a_wifi_problem() {
+        let eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+            tracked(episode("wlo2", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+        ];
+        let out = analyze(&eps, &three_paths(), true, 1.0);
+        assert_eq!((out[0].cause, out[1].cause), (Verdict::WifiProblem, Verdict::WifiProblem));
+        assert_eq!(out[0].comparable, 2, "the failing path and the good cable are both comparable");
+        assert_eq!(out[0].others.len(), 1);
+    }
+
+    #[test]
+    fn a_wifi_and_a_cable_down_next_to_a_good_wifi_are_mixed() {
+        let eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 10, 20, PathState::IspDown)),
+        ];
+        let out = analyze(&eps, &three_paths(), true, 1.0);
+        assert_eq!((out[0].cause, out[1].cause), (Verdict::Mixed, Verdict::Mixed));
+    }
+
+    #[test]
+    fn all_three_paths_down_at_the_router_are_a_router_problem() {
+        let eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+            tracked(episode("wlo2", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 10, 20, PathState::LanDown)),
+        ];
+        let out = analyze(&eps, &three_paths(), true, 1.0);
+        assert!(out.iter().all(|c| c.cause == Verdict::RouterProblem));
+    }
+
+    #[test]
+    fn a_path_with_two_overlapping_episodes_counts_once() {
+        // The cable has two episodes inside the Wi-Fi one. It is one failing path, and the
+        // second Wi-Fi adapter is fine: the cause is still "Wi-Fi and cable down, Wi-Fi fine".
+        let mut ifs = three_paths();
+        ifs.remove("wlo2");
+        ifs.insert("wlo2".to_string(), acc_role(100, IfaceRole::Wifi));
+        let eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 10, 8, PathState::LanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 20, 8, PathState::LanDown)),
+        ];
+        let out = analyze(&eps, &ifs, true, 1.0);
+        assert_eq!(out[0].cause, Verdict::Mixed);
     }
 }

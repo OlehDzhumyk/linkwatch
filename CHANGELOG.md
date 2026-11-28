@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Cross-path cause sees the paths that are still fine:** `cross_path` passed only the failing
+  paths to `classify::verdict`, so the branches "a path is still fine" never ran with 3 or more
+  paths. Two Wi-Fi adapters with `LanDown` next to a good cable gave `router_problem`; the live
+  loop gives `wifi_problem`. Every comparable path now goes in, with its state (fine paths as
+  `Ok`), one entry per path. Results for 2 paths do not change. New golden fixture
+  `synthetic-three-paths` (made by `scripts/make-synthetic-fixtures.py`).
 - **One "ISP hop known" rule:** the offline analyzer marked the ISP hop as known when any
   sample had an `isp` field. The live classifier and `--reclassify` mark it known only after
   the hop answered at least once. The analyzer now uses the same rule. A session whose ISP hop

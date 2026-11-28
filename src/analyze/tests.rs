@@ -1109,3 +1109,45 @@ fn an_isp_hop_that_answered_once_is_known_for_the_whole_session() {
     // It answers before the outage and times out during it.
     assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Some(Verdict::InternetProblem));
 }
+
+// ---------- cross_path sees the paths that are still fine (3+ paths) ----------
+
+/// Two Wi-Fi adapters and one cable. `wifi1` and `wifi2` are the states of the adapters at tick
+/// `i`; the cable is `Ok`.
+fn three_path_report(wifi1: impl Fn(i64) -> PathState, wifi2: impl Fn(i64) -> PathState) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, wifi1(i), 3.0)));
+        a.push(&env(t, samp("wlo2", IfaceRole::Wifi, wifi2(i), 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn two_wifi_adapters_down_with_a_good_cable_are_a_wifi_problem() {
+    let down = |i: i64| if (50..70).contains(&i) { PathState::LanDown } else { PathState::Ok };
+    let r = three_path_report(down, down);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::WifiProblem)), "{:#?}", r.episodes);
+    assert_eq!(r.incidents.get("wifi_problem"), Some(&1), "{:?}", r.incidents);
+    assert_eq!(r.incidents.get("router_problem"), None, "{:?}", r.incidents);
+}
+
+#[test]
+fn a_wifi_adapter_and_the_cable_down_next_to_a_good_wifi_adapter_are_mixed() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..120 {
+        let t = t0 + Duration::seconds(i);
+        let down = (50..70).contains(&i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if down { PathState::LanDown } else { PathState::Ok }, 3.0)));
+        a.push(&env(t, samp("wlo2", IfaceRole::Wifi, PathState::Ok, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, if down { PathState::IspDown } else { PathState::Ok }, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::Mixed)), "{:#?}", r.episodes);
+}
