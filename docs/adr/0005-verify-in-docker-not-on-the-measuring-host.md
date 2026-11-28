@@ -1,0 +1,24 @@
+# 0005. Verify in Docker CI, not on the measuring host
+
+* Status: accepted
+* Date: 2026-11-28
+
+## Context
+
+The Mac cannot compile the crate (netlink). Builds were run on `lab`, which also records a live
+session; a build there loads the CPU and makes observer incidents in the data we analyse.
+
+## Decision
+
+All builds and tests run in `scripts/ci.sh --docker` (own target volume, `JOBS=2` by default so
+several agents fit in memory) or in GitHub CI. `lab` is used only to deploy a release: the `.deb` from the GitHub release files, copied over
+ssh, never a build on `lab`. `.claude/hooks/guard.sh` blocks builds over `ssh lab`.
+
+## Consequences
+
+* Good: clean measurements; the same checks as GitHub CI.
+* Bad / cost: Docker on the Mac is slower; parallel agents share its memory.
+
+## Alternatives considered
+
+* A second Linux box for builds: not available now.

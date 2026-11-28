@@ -10,9 +10,9 @@ pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Ut
         return vec![];
     }
     let mut v: Vec<f64> = series.iter().map(|(_, x)| *x).collect();
-    let Some(med) = med64(&mut v) else { return vec![] };
+    let Some(med) = median_of(&mut v) else { return vec![] };
     let mut dev: Vec<f64> = series.iter().map(|(_, x)| (x - med).abs()).collect();
-    let mad = med64(&mut dev).unwrap_or(0.0).max(1e-6) * 1.4826;
+    let mad = median_of(&mut dev).unwrap_or(0.0).max(1e-6) * 1.4826;
     let mut out: Vec<Anomaly> = vec![];
     for (t, x) in series {
         if (x - med) / mad <= z {
@@ -63,7 +63,7 @@ pub(super) fn patterns(eps: &[Episode], micro: f64) -> Vec<Msg> {
                     out.push(crate::msg!("pt_hour", "{iface}: {c} of {total} outages start between {h}:00 and {h}:59",
                         iface = iface, c = c, total = total, h = format!("{h:02}")));
                 }
-        let evening = es.iter().filter(|e| (18..24).contains(&local_hour(e.start))).count();
+        let evening = es.iter().filter(|e| is_evening(e.start)).count();
         if es.len() >= 5 && evening as f64 / es.len() as f64 > 0.6 {
             out.push(crate::msg!("pt_evening", "{iface}: {n} of {total} drops happen in the evening (18–24), when everyone is online",
                 iface = iface, n = evening, total = es.len()));
@@ -146,7 +146,7 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
         let roam_eps = r
             .episodes
             .iter()
-            .filter(|e| e.iface == i.iface && e.origin == IncidentOrigin::Network && e.context_msg.iter().any(|c| c.code == "c_roam"))
+            .filter(|e| e.iface == i.iface && e.is_network_caused() && e.context_msg.iter().any(|c| c.code == "c_roam"))
             .count();
         if roam_eps > 0 {
             f.push(msg!("f_roam_outages", "{iface}: {n} outage(s) happened while the client roamed between access points — check booster/AP handover", iface = iface, n = roam_eps));
@@ -226,6 +226,13 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
             "Of {total} network incidents (outages and micro-drops, merged across interfaces): {wifi} only on Wi-Fi (cable fine), {wired} only on cable, {router} router, {line} line/ISP, {inet} internet beyond the ISP, {dns} DNS, {mixed} paths failing at different points, {single} not comparable (one path only), {unclear} unclear.",
             total = total, wifi = g("wifi_problem"), wired = g("wired_problem"), router = g("router_problem"), line = g("line_problem"),
             inet = g("internet_problem"), dns = g("dns"), mixed = g("mixed"), single = g("single_path"), unclear = g("unknown") + g("all_ok")));
+    }
+    if r.inconclusive_incidents > 0 {
+        f.push(msg!(
+            "f_inconclusive_incidents",
+            "{n} incident(s) could not be attributed: a condition hid the element they would blame (see the limits listed in the report). They are not counted as network incidents.",
+            n = r.inconclusive_incidents
+        ));
     }
     if r.load_incidents > 0 {
         f.push(msg!(

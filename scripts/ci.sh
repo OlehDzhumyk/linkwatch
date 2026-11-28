@@ -3,7 +3,9 @@
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
-#                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache)
+#                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
+#                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
+#                            # tests are built without LTO there: one LTO test binary needs >4 GB)
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
@@ -12,7 +14,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 if [ "${1:-}" = "--docker" ]; then
   image=${IMAGE:-deskd-dev-check:latest}
   exec docker run --rm -v "$root:/repo:ro" -v "${TARGET_VOLUME:-lw-target-ci}:/target" -v lw-cargo:/root/.cargo/registry \
-    -e CARGO_TARGET_DIR=/target "$image" sh /repo/scripts/ci.sh --in-copy
+    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" \
+    -e CARGO_PROFILE_RELEASE_LTO=false -e CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 "$image" sh /repo/scripts/ci.sh --in-copy
 fi
 
 if [ "${1:-}" != "--in-copy" ]; then
@@ -37,10 +40,20 @@ changed() {
 
 step "clippy"
 cargo clippy --locked --all-targets -- -D warnings
+step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
+sh tools/privacy-check.sh
+step "agent context budget (AGENTS.md + CLAUDE.md)"
+test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
+step "size ratchet (functions and files; AGENTS.md, Size rules)"
+cargo clippy --locked --all-targets --message-format=json -- -W clippy::too_many_lines 2>/dev/null | python3 tools/size-ratchet.py check
 step "tests"
 cargo test --locked --release
 step "build without extension features"
 cargo build --locked --no-default-features
+step "clippy without extension features"
+cargo clippy --locked --all-targets --no-default-features -- -D warnings
+step "tests without extension features"
+cargo test --locked --release --no-default-features
 step "API bindings are current"
 changed src/web/ui/src/api
 step "UI: install, type check, build"

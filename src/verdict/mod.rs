@@ -2,8 +2,9 @@
 //! (docs/ARCHITECTURE.md §3.1, problems P2 and P4).
 //!
 //! Pure: no IO, no clock. The web report calls [`headline`] and [`explain`]. The Markdown report
-//! shows no headline verdict. The support pack words its headline from compare evidence, not from
-//! a layer verdict, so it does not use this module (see `support_report::build_pack`).
+//! shows no headline verdict. The support pack calls [`headline`] over all its sessions, after its
+//! own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
+//! see `support_report::build_pack`).
 //!
 //! # Rule
 //!
@@ -14,18 +15,26 @@
 //! 1. The layer verdict is the live verdict, if the caller has one.
 //! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
 //!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
-//!    An episode counts only when all of these hold:
+//!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
+//!    surface shares) and its cause is neither `AllOk` nor `Unknown`. `is_network_caused` holds
+//!    when all of these are true:
 //!    - its attribution is `Network`, `NetworkDespiteHost` or `Mixed`. `ObserverLikely`,
 //!      `ObserverConfirmed` and `Inconclusive` never set the headline layer: the first two blame
 //!      the observer host, and an inconclusive incident cannot judge the element it would blame;
 //!    - its origin is not `Observer`;
-//!    - it is not load-provoked (a short outage during the monitor's own speed test);
-//!    - its cause is neither `AllOk` nor `Unknown`.
+//!    - it is not load-provoked (a short outage during the monitor's own speed test).
 //! 3. Otherwise it is `SinglePath` for a report with one interface, `AllOk` for more than one,
 //!    and none for a report with no interface.
+//!
+//! # Sentence
+//!
+//! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
+//! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
+//! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
+//! it needs a live verdict; a report without one uses `all_ok_recorded`.
 
-use crate::analyze::{Report, is_load_provoked};
-use crate::model::{IfaceRole, IncidentOrigin, Verdict};
+use crate::analyze::Report;
+use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
@@ -56,7 +65,82 @@ pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
         .iter()
         .find(|i| i.role == Some(IfaceRole::Wifi))
         .and_then(|i| i.signal_med);
-    explain(verdict, report.network_incidents, report.observer_incidents, report.load_incidents, wifi_signal)
+    let counts = Counts {
+        net: report.network_incidents,
+        observer: report.observer_incidents,
+        load: report.load_incidents,
+        inconclusive: report.inconclusive_incidents,
+        live: live.is_some(),
+        degraded: worst_degraded(report),
+        wifi_signal_med: wifi_signal,
+    };
+    explain_with(verdict, &counts)
+}
+
+/// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
+/// support pack has a Ukrainian text for each (`support_report::i18n::headline_text`). A test
+/// keeps this list equal to what `explain_with` returns.
+#[cfg(test)]
+pub const CODES: &[&str] = &[
+    "all_ok_observer",
+    "all_ok_earlier",
+    "all_ok_recorded",
+    "all_ok_load",
+    "all_ok_clean",
+    "inconclusive",
+    "degraded",
+    "wifi_weak",
+    "wifi",
+    "wired",
+    "router",
+    "line",
+    "internet",
+    "dns",
+    "mixed",
+    "single_clean",
+    "single_incidents",
+    "waiting",
+];
+
+/// The incident counts and the facts that the sentence of a verdict needs besides the verdict.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Counts {
+    /// Network-caused incidents (`Report::network_incidents`).
+    pub net: u32,
+    /// Incidents that the observer host explains.
+    pub observer: u32,
+    /// Drops under our own speed test.
+    pub load: u32,
+    /// Incidents that the analyzer could not attribute.
+    pub inconclusive: u32,
+    /// The verdict comes from the running monitor. Without it, no sentence says "right now".
+    pub live: bool,
+    /// The interface with the longest `f_degraded` share, when the finding fired.
+    pub degraded: Option<Degraded>,
+    /// Median signal (dBm) of the first Wi-Fi interface.
+    pub wifi_signal_med: Option<f64>,
+}
+
+/// One interface with a long `Degraded` time (the `f_degraded` finding).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Degraded {
+    pub iface: String,
+    /// Share of its ticks, in percent, rounded as the finding shows it.
+    pub pct: String,
+}
+
+/// The `f_degraded` finding with the largest share of time, if any fired.
+fn worst_degraded(report: &Report) -> Option<Degraded> {
+    report
+        .findings_msg
+        .iter()
+        .filter(|m| m.code == "f_degraded")
+        .filter_map(|m| {
+            let pct = m.args.get("pct")?;
+            Some((pct.parse::<f64>().ok()?, Degraded { iface: m.args.get("iface")?.clone(), pct: pct.clone() }))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, d)| d)
 }
 
 /// The sentence for one verdict, without choosing the verdict.
@@ -64,15 +148,49 @@ pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
 /// Use it to put the live verdict on a report that was built earlier: the caller keeps the
 /// incident counts and the Wi-Fi signal of that report. `wifi_signal_med` is the median signal
 /// (dBm) of the first Wi-Fi interface. `load_inc` counts drops under our own speed test.
+/// A verdict given here is a live verdict. This form knows nothing about inconclusive incidents
+/// or a degraded path; use [`explain_with`] for the full sentence.
 pub fn explain(verdict: Option<Verdict>, net_inc: u32, obs_inc: u32, load_inc: u32, wifi_signal_med: Option<f64>) -> Headline {
+    explain_with(verdict, &Counts { net: net_inc, observer: obs_inc, load: load_inc, live: verdict.is_some(), wifi_signal_med, ..Default::default() })
+}
+
+/// The sentence for one verdict and the counts of its report, without choosing the verdict.
+///
+/// A report without network incidents may still have something to say next to a healthy or
+/// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
+/// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
+pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    let (net_inc, obs_inc, load_inc, wifi_signal_med) = (c.net, c.observer, c.load, c.wifi_signal_med);
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
     let with = |code, k: &str, v: String, text: String| Headline { verdict, code, args: BTreeMap::from([(k.to_string(), v)]), text };
+    // Next to a healthy or single-path verdict with no network incident, what else is true?
+    let caveat = || -> Option<Headline> {
+        if net_inc > 0 {
+            return None;
+        }
+        if c.inconclusive > 0 {
+            let n = c.inconclusive;
+            return Some(with("inconclusive", "n", n.to_string(), format!("{n} incident(s) could not be attributed — see the limits listed in the report.")));
+        }
+        let d = c.degraded.as_ref()?;
+        Some(Headline {
+            verdict,
+            code: "degraded",
+            args: BTreeMap::from([("iface".to_string(), d.iface.clone()), ("pct".to_string(), d.pct.clone())]),
+            text: format!("No outages, but {} had loss or delay for {}% of the time.", d.iface, d.pct),
+        })
+    };
     match verdict {
         Some(Verdict::AllOk) => {
-            if obs_inc > 0 && net_inc == 0 {
+            if let Some(h) = caveat() {
+                h
+            } else if obs_inc > 0 && net_inc == 0 {
                 with("all_ok_observer", "n", obs_inc.to_string(), format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."))
-            } else if net_inc > 0 {
+            } else if net_inc > 0 && c.live {
                 with("all_ok_earlier", "n", net_inc.to_string(), format!("Paths are healthy right now; {net_inc} earlier incident(s) recorded in this session."))
+            } else if net_inc > 0 {
+                // No live verdict: the report cannot say how the paths are now.
+                with("all_ok_recorded", "n", net_inc.to_string(), format!("{net_inc} incident(s) recorded in this session; no single failing layer stands out."))
             } else if load_inc > 0 {
                 with("all_ok_load", "n", load_inc.to_string(), format!("Network stayed healthy ({load_inc} drop(s) during our own speed test excluded)."))
             } else {
@@ -90,7 +208,9 @@ pub fn explain(verdict: Option<Verdict>, net_inc: u32, obs_inc: u32, load_inc: u
         Some(Verdict::Dns) => one("dns", "IP probes succeeded, but DNS name resolution failed."),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
         Some(Verdict::SinglePath) => {
-            if net_inc == 0 {
+            if let Some(h) = caveat() {
+                h
+            } else if net_inc == 0 {
                 one("single_clean", "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).")
             } else {
                 with("single_incidents", "n", net_inc.to_string(), format!("Single monitored path had {net_inc} incident(s); add a second path to separate Wi-Fi from the line."))
@@ -100,7 +220,7 @@ pub fn explain(verdict: Option<Verdict>, net_inc: u32, obs_inc: u32, load_inc: u
     }
 }
 
-/// The failing layer that most episodes name. See "Rule that runs today" above.
+/// The failing layer that most episodes name: step 2 of the Rule in the module comment above.
 fn dominant_cause(rep: &Report) -> Option<Verdict> {
     let mut counts: BTreeMap<usize, (Verdict, u32, f64)> = BTreeMap::new();
     // Ties go to the later key, so the vaguest verdict has the lowest key.
@@ -117,7 +237,7 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         Verdict::Unknown => 9,
     };
     for ep in &rep.episodes {
-        if ep.origin == IncidentOrigin::Observer || is_load_provoked(ep) || !ep.finding.attribution.is_network_caused() {
+        if !ep.is_network_caused() {
             continue;
         }
         let Some(c) = ep.cause else { continue };

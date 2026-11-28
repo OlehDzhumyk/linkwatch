@@ -59,8 +59,11 @@ pub enum Attribution {
     Network,
     /// Host effects were present but cannot explain this outage (scope, dose or timing).
     NetworkDespiteHost,
-    /// The host explains a part; the rest is the network.
-    Mixed,
+    /// The host explains a part; the rest is the network. Not the layer verdict
+    /// `Verdict::Mixed` (paths that fail at different layers). Stored data and old reports call
+    /// it `mixed`, so that name is still read.
+    #[serde(alias = "mixed")]
+    HostAndNetwork,
     /// A weak host effect covers the outage and nothing contradicts it.
     ObserverLikely,
     /// A strong or certain host effect covers the outage and nothing contradicts it.
@@ -80,7 +83,7 @@ impl Attribution {
     /// set the headline (`verdict::headline`). `Inconclusive` is not: the analyzer could not judge
     /// the element that the layer verdict blames.
     pub fn is_network_caused(self) -> bool {
-        matches!(self, Self::Network | Self::NetworkDespiteHost | Self::Mixed)
+        matches!(self, Self::Network | Self::NetworkDespiteHost | Self::HostAndNetwork)
     }
 }
 
@@ -564,27 +567,27 @@ fn attribute_core(f: &IncidentFacts) -> Finding {
 
     let mut attribution = if counter {
         if load_incident || (main.strength >= Strength::Strong && r >= limits::MIXED_RATIO) {
-            Attribution::Mixed
+            Attribution::HostAndNetwork
         } else {
             Attribution::NetworkDespiteHost
         }
     } else if r >= limits::OBSERVER_RATIO {
         if main.strength >= Strength::Strong { Attribution::ObserverConfirmed } else { Attribution::ObserverLikely }
     } else if r >= limits::MIXED_RATIO {
-        Attribution::Mixed
+        Attribution::HostAndNetwork
     } else {
         Attribution::NetworkDespiteHost
     };
     let mixed_host_s = if counter && !load_incident { host_s.min((d - t).max(0.0)) } else { host_s };
-    if attribution == Attribution::Mixed && mixed_host_s <= 0.0 {
+    if attribution == Attribution::HostAndNetwork && mixed_host_s <= 0.0 {
         attribution = Attribution::NetworkDespiteHost;
     }
     let (host_s, network_s) = match attribution {
         Attribution::Network | Attribution::NetworkDespiteHost | Attribution::Inconclusive => (host_s, d),
         // A load incident: our speed test provoked it, but the network really failed under
         // that load, so the whole outage also counts for the network.
-        Attribution::Mixed if load_incident => (host_s, d),
-        Attribution::Mixed => (mixed_host_s, (d - mixed_host_s).max(0.0)),
+        Attribution::HostAndNetwork if load_incident => (host_s, d),
+        Attribution::HostAndNetwork => (mixed_host_s, (d - mixed_host_s).max(0.0)),
         Attribution::ObserverLikely | Attribution::ObserverConfirmed => (d, 0.0),
     };
     let flip = match attribution {
@@ -593,7 +596,7 @@ fn attribute_core(f: &IncidentFacts) -> Finding {
         } else {
             crate::msg!("a_flip_router_log", "If the router log showed an event at this time, this would be a network fault.")
         }),
-        Attribution::Mixed => Some(crate::msg!("a_flip_mixed", "Without the host effect the outage would still last about {s} s.", s = secs(network_s))),
+        Attribution::HostAndNetwork => Some(crate::msg!("a_flip_mixed", "Without the host effect the outage would still last about {s} s.", s = secs(network_s))),
         Attribution::NetworkDespiteHost | Attribution::Network | Attribution::Inconclusive => None,
     };
     let confidence = if attribution.is_observer() {

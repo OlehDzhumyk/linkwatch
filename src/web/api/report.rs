@@ -130,9 +130,6 @@ pub(crate) struct ReportResponse {
     pub lan: Option<ReportLan>,
 }
 
-#[cfg(test)]
-mod tests;
-
 const REPORT_CACHE_ENTRIES: usize = 8;
 const MAX_REPORT_EPISODES: usize = 100;
 
@@ -232,14 +229,19 @@ pub(crate) struct RunningSession(Option<(PathBuf, LiveSession)>);
 
 impl RunningSession {
     /// Forgets the session unless its folder is `running`.
-    fn keep_only(&mut self, running: Option<&Path>) {
+    pub(super) fn keep_only(&mut self, running: Option<&Path>) {
         if self.0.as_ref().is_some_and(|(d, _)| Some(d.as_path()) != running) {
             self.0 = None;
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn is_held(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Reads the new lines of the session in `dir` and returns its report.
-    fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
+    pub(super) fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
         let live = match &mut self.0 {
             Some((d, live)) if d == dir => live,
             slot => &mut slot.insert((dir.to_path_buf(), LiveSession::open(dir, web_load_opts())?)).1,
@@ -250,7 +252,7 @@ impl RunningSession {
 }
 
 /// The report of a session that is not running: a full read of its files.
-fn analyze_session_raw(dir: &Path) -> anyhow::Result<Report> {
+pub(super) fn analyze_session_raw(dir: &Path) -> anyhow::Result<Report> {
     Ok(session::load(dir, &web_load_opts())?.report)
 }
 
@@ -263,9 +265,8 @@ fn analyze_report(running: &Arc<std::sync::Mutex<RunningSession>>, dir: &Path, i
     }
 }
 
-fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> ReportResponse {
-    let ifaces: Vec<ReportIface> = rep
-        .ifaces
+fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
+    rep.ifaces
         .iter()
         .map(|i| ReportIface {
             iface: i.iface.clone(),
@@ -302,8 +303,11 @@ fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> Re
                 })
                 .collect(),
         })
-        .collect();
-    let headline = verdict::headline(&rep, live_verdict);
+        .collect()
+}
+
+/// The newest episodes, newest first.
+fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
     let mut episodes: Vec<ReportEpisode> = rep
         .episodes
         .iter()
@@ -327,6 +331,11 @@ fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> Re
         .collect();
     // Ensure strict newest-first order when multiple interfaces had interleaved episodes.
     episodes.sort_by_key(|a| std::cmp::Reverse(a.start));
+    episodes
+}
+
+fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> ReportResponse {
+    let headline = verdict::headline(&rep, live_verdict);
     ReportResponse {
         session: id,
         from: rep.from,
@@ -339,8 +348,8 @@ fn report_response(rep: Report, id: String, live_verdict: Option<Verdict>) -> Re
         network_incidents: rep.network_incidents,
         load_incidents: rep.load_incidents,
         observer_incidents: rep.observer_incidents,
-        ifaces,
-        episodes,
+        ifaces: report_ifaces(&rep),
+        episodes: report_episodes(&rep),
         findings: rep.findings_msg,
         patterns: rep.patterns_msg,
         observer_findings: rep.observer_findings_msg,

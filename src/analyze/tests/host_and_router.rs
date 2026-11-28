@@ -1,0 +1,491 @@
+//! Observer incidents, Wi-Fi statistics, host traffic, router and LAN telemetry.
+use super::*;
+
+#[test]
+fn observer_incidents_excluded_and_disconnect_reason_recorded() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..100 {
+        let t = t0 + Duration::seconds(i);
+        // Scan-induced 4s outage (observer) at i=20..24.
+        let mut r = samp("wlo1", IfaceRole::Wifi, if (20..24).contains(&i) { PathState::LanDown } else { PathState::Ok }, 3.0);
+        if let Record::Sample(s) = &mut r && (20..24).contains(&i) {
+            s.scan_active = true;
+        }
+        a.push(&env(t, r));
+        // Real network outage at i=60..66.
+        let w2 = if (60..66).contains(&i) { PathState::LinkDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w2, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.push(&env(
+        t0 + Duration::seconds(60),
+        Record::Event(EventKind::WifiDisconnect {
+            iface: "wlo1".into(),
+            bssid: Some("02:00:00:00:00:01".into()),
+            reason_code: Some(4),
+            reason: Some("inactivity".into()),
+            by_ap: Some(true),
+            timed_out: false,
+        }),
+    ));
+    let r = a.finish(&[]);
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 1, "{r:#?}");
+    assert_eq!(r.incidents.get("wifi_problem"), Some(&1));
+    let wlo1 = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
+    assert_eq!(wlo1.episodes, 1, "observer scan must be excluded from IfaceReport.episodes");
+    assert_eq!(wlo1.ticks, 196);
+    assert!((wlo1.down_s - 6.0).abs() < 0.01);
+    // 200 pushed wlo1 ticks total (2 per second in the loop): 4 scan ticks excluded -> 196 effective ticks, 6 real bad ticks.
+    assert!((wlo1.availability_pct - (190.0 / 196.0 * 100.0)).abs() < 0.05, "avail={}", wlo1.availability_pct);
+    let net_ep = r.episodes.iter().find(|e| e.origin == IncidentOrigin::Network).unwrap();
+    assert!(net_ep.context.iter().any(|c| c.contains("reason 4 inactivity, by AP")), "{:?}", net_ep.context);
+}
+
+#[test]
+fn per_band_stats_retry_rates_and_security() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..40 {
+        let t = t0 + Duration::seconds(i);
+        let freq = if i < 20 { 2437 } else { 5180 };
+        let mut rec = samp("wlo1", IfaceRole::Wifi, if i == 10 { PathState::LanDown } else { PathState::Ok }, 4.0);
+        if let Record::Sample(s) = &mut rec {
+            s.freq_mhz = Some(freq);
+        }
+        a.push(&env(t, rec));
+    }
+    // Retries across 20 s, including a counter reset in the middle.
+    for (sec, retries, failed) in [(0, 100, 0), (10, 200, 2), (20, 50, 1)] {
+        a.push(&env(
+            t0 + Duration::seconds(sec),
+            Record::Wifi(WifiStation {
+                iface: "wlo1".into(),
+                connected: true,
+                freq_mhz: Some(5180),
+                channel: Some(36),
+                tx_retries: Some(retries),
+                tx_failed: Some(failed),
+                power_save: Some(true),
+                ..Default::default()
+            }),
+        ));
+    }
+    a.push(&env(
+        t0 + Duration::seconds(5),
+        Record::Event(EventKind::Security {
+            detector: "evil_twin".into(),
+            severity: "medium".into(),
+            iface: Some("wlo1".into()),
+            detail: "unknown BSSID".into(),
+        }),
+    ));
+    let r = a.finish(&[]);
+    assert_eq!(r.ifaces[0].bands.len(), 2);
+    assert_eq!(r.ifaces[0].tx_failed_total, 3);
+    assert!(r.ifaces[0].retry_rate_per_min.unwrap() > 400.0);
+    assert_eq!(r.security_events.len(), 1);
+    assert!(r.observer_findings.iter().any(|f| f.contains("power-save")));
+    assert!(r.findings.iter().any(|f| f.contains("per-band Wi-Fi comparison")));
+}
+
+#[test]
+fn throttling_driver_reset_and_corroborated_outage_attribution() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..150 {
+        let t = t0 + Duration::seconds(i);
+        let w_bad = (20..25).contains(&i) || (60..66).contains(&i) || (100..105).contains(&i);
+        let e_bad = (60..66).contains(&i);
+        a.push(&env(
+            t,
+            samp(
+                "wlo1",
+                IfaceRole::Wifi,
+                if w_bad { PathState::WanDown } else { PathState::Ok },
+                3.0,
+            ),
+        ));
+        a.push(&env(
+            t,
+            samp(
+                "eth0",
+                IfaceRole::Ethernet,
+                if e_bad { PathState::WanDown } else { PathState::Ok },
+                1.0,
+            ),
+        ));
+    }
+    // Single-path throttling/undervoltage around i=20..25 -> Observer.
+    a.push(&env(
+        t0 + Duration::seconds(20),
+        Record::Host(HostSample {
+            throttled: true,
+            temp_c: Some(96.0),
+            rpi_throttled: Some(0x1),
+            ..Default::default()
+        }),
+    ));
+    a.push(&env(
+        t0 + Duration::seconds(20),
+        Record::Event(EventKind::HostAlert {
+            alert: HostAlertKind::Undervoltage,
+            detail: "rpi_throttled=0x1".into(),
+            iface: None,
+        }),
+    ));
+    // Corroborated dual-path WAN outage around i=60..66 while warm/throttled (not undervolt) -> stays Network!
+    a.push(&env(
+        t0 + Duration::seconds(62),
+        Record::Host(HostSample {
+            throttled: true,
+            temp_c: Some(96.0),
+            ..Default::default()
+        }),
+    ));
+    // Unrelated eth0 driver_reset near i=100..105 must NOT mask wlo1 outage as Observer.
+    a.push(&env(
+        t0 + Duration::seconds(101),
+        Record::Event(EventKind::HostAlert {
+            alert: HostAlertKind::DriverReset,
+            detail: "eth0: kernel ifindex changed 2 -> 5".into(),
+            iface: None,
+        }),
+    ));
+    let r = a.finish(&[]);
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 2, "{r:#?}");
+    let wlo1 = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
+    assert_eq!(wlo1.episodes, 2, "only the 2 real network episodes count");
+    assert!(r.episodes.iter().any(|e| e.iface == "eth0" && e.origin == IncidentOrigin::Network));
+}
+
+#[test]
+fn wifi_retry_rate_ignores_gaps_and_none_counters_and_backfills_band() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..30 {
+        let t = t0 + Duration::seconds(i);
+        let mut rec = samp("wlo1", IfaceRole::Wifi, if (10..15).contains(&i) { PathState::LinkDown } else { PathState::Ok }, 4.0);
+        if let Record::Sample(s) = &mut rec {
+            // During LinkDown, Sample.freq_mhz is None; should inherit previous 5180 MHz!
+            s.freq_mhz = if (10..15).contains(&i) { None } else { Some(5180) };
+        }
+        a.push(&env(t, rec));
+    }
+    // Backwards clock step episode test: last_bad < start should clamp cleanly.
+    a.push(&env(t0 + Duration::seconds(200), samp("wlo1", IfaceRole::Wifi, PathState::LanDown, 4.0)));
+    a.push(&env(t0 + Duration::seconds(197), samp("wlo1", IfaceRole::Wifi, PathState::LanDown, 4.0)));
+
+    // Wifi counters separated by 300 s (> 120 s) and None tx_retries: must not inflate rate or report Some(0.0).
+    for (sec, r) in [(0, None), (300, None), (310, Some(50))] {
+        a.push(&env(
+            t0 + Duration::seconds(sec),
+            Record::Wifi(WifiStation {
+                iface: "wlo1".into(),
+                connected: true,
+                freq_mhz: Some(5180),
+                tx_retries: r,
+                ..Default::default()
+            }),
+        ));
+    }
+    let rep = a.finish(&[]);
+    assert_eq!(rep.ifaces[0].retry_rate_per_min, None);
+    let down_ep = rep.episodes.iter().find(|e| e.state == PathState::LinkDown).unwrap();
+    assert_eq!(down_ep.band.as_deref(), Some("5 GHz"));
+    assert!(rep.episodes.iter().all(|e| e.duration_s >= 1.0), "{:#?}", rep.episodes);
+}
+
+#[test]
+fn congestion_airtime_and_router_telemetry_findings() {
+    let mut a = Analyzer::new(Opts::default());
+    // Construct timestamps in local daytime (12:00) vs local evening (20:00) so peak vs off-peak check is timezone-safe.
+    let today = Local::now().date_naive();
+    let day_t0 = Local
+        .from_local_datetime(&today.and_hms_opt(12, 0, 0).unwrap())
+        .earliest()
+        .unwrap()
+        .with_timezone(&Utc);
+    let peak_t0 = Local
+        .from_local_datetime(&today.and_hms_opt(20, 0, 0).unwrap())
+        .earliest()
+        .unwrap()
+        .with_timezone(&Utc);
+
+    for i in 0..20 {
+        let t = day_t0 + Duration::seconds(i);
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    for i in 0..20 {
+        let t = peak_t0 + Duration::seconds(i);
+        let mut rec = samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.5);
+        if let Record::Sample(s) = &mut rec {
+            s.net.rtt_ms = Some(95.0);
+        }
+        a.push(&env(t, rec));
+    }
+
+    // Wi-Fi airtime saturation: 3 separated stalls with idle local link and busy channel.
+    for s_idx in [0i64, 10, 20] {
+        let t = day_t0 + Duration::seconds(s_idx);
+        let mut rec = samp("wlo1", IfaceRole::Wifi, PathState::Ok, 240.0);
+        if let Record::Sample(s) = &mut rec {
+            s.rx_delta = 500;
+            s.tx_delta = 500;
+        }
+        a.push(&env(t, rec));
+        a.push(&env(
+            t,
+            Record::ChannelLoad(ChannelLoad {
+                iface: "wlo1".into(),
+                freq_mhz: 2437,
+                busy_pct: 68.0,
+                rx_pct: 48.0,
+                tx_pct: 2.0,
+                noise_dbm: None,
+                interval_ms: 10_000,
+            }),
+        ));
+    }
+
+    // Router telemetry samples with 1 uptime reset and 1 non-connected sample.
+    for (i, up, st) in [(0, 5000, "Connected"), (15, 10, "Disconnected"), (30, 25, "Connected")] {
+        a.push(&env(
+            day_t0 + Duration::seconds(i),
+            Record::Router(RouterSample {
+                source: Some("upnp_igd".into()),
+                model: Some("Example GW".into()),
+                phy_status: Some("Up".into()),
+                wan_status: Some(st.into()),
+                uptime_s: Some(up),
+                wan_rx_pps: Some(420.0),
+                wan_tx_pps: Some(80.0),
+                bytes_saturated: true,
+                ..Default::default()
+            }),
+        ));
+    }
+
+    let rep = a.finish(&[]);
+    let eth = rep.ifaces.iter().find(|i| i.iface == "eth0").unwrap();
+    assert!(eth.peak_net_rtt_p95.unwrap() > 80.0);
+    assert!(eth.offpeak_net_rtt_p95.unwrap() < 20.0);
+    let wlo1 = rep.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
+    assert_eq!(wlo1.wifi_airtime_congestion_stalls, 3);
+    let rr = rep.router.as_ref().unwrap();
+    assert_eq!(rr.uptime_resets, 1);
+    assert_eq!(rr.wan_down_samples, 1);
+    assert!(rep.findings.iter().any(|f| f.contains("shared-line/ISP congestion")), "{:?}", rep.findings);
+    assert!(rep.findings.iter().any(|f| f.contains("Wi-Fi airtime saturation")), "{:?}", rep.findings);
+    assert!(rep.findings.iter().any(|f| f.contains("WAN uptime reset")), "{:?}", rep.findings);
+}
+
+#[test]
+fn short_failure_during_own_speed_test_is_an_observer_incident() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..60 {
+        let t = t0 + Duration::seconds(i);
+        let bad = (20..28).contains(&i);
+        let mut r = samp("wlo1", IfaceRole::Wifi, if bad { PathState::DnsDown } else { PathState::Ok }, 3.0);
+        if let Record::Sample(s) = &mut r
+            && (18..27).contains(&i)
+        {
+            s.speedtest_active = true;
+        }
+        a.push(&env(t, r));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 0, "{r:#?}");
+}
+
+#[test]
+fn dual_path_drop_during_own_speed_test_is_load_incident() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..60 {
+        let t = t0 + Duration::seconds(i);
+        let bad = (20..26).contains(&i);
+        let st = if bad { PathState::WanDown } else { PathState::Ok };
+        for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
+            let mut r = samp(iface, role, st, 3.0);
+            if let Record::Sample(s) = &mut r
+                && (18..27).contains(&i)
+            {
+                s.speedtest_active = true;
+            }
+            a.push(&env(t, r));
+        }
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.observer_incidents, 0, "{r:#?}");
+    assert_eq!(r.load_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 0, "{r:#?}");
+    assert!(r.causes.is_empty(), "{r:#?}");
+    assert!(!r.episodes.is_empty());
+    assert!(r.episodes.iter().all(|ep| ep.origin == IncidentOrigin::Network && ep.speedtest_active && is_load_provoked(ep)));
+    assert!(r.findings_msg.iter().any(|m| m.code == "f_load_incidents"));
+}
+
+#[test]
+fn lan_samples_summarize_and_annotate_outage_context() {
+    use chrono::TimeZone;
+    let day_t0 = Local.with_ymd_and_hms(2026, 6, 15, 11, 0, 0).unwrap().with_timezone(&Utc);
+    let peak_t0 = Local.with_ymd_and_hms(2026, 6, 15, 20, 0, 0).unwrap().with_timezone(&Utc);
+    let mut a = Analyzer::new(Opts::default());
+
+    for i in 0..4 {
+        a.push(&env(
+            day_t0 + Duration::minutes(i * 10),
+            Record::Lan(LanSample {
+                iface: "eth0".into(),
+                prefix_len: Some(24),
+                probed: 253,
+                ping_alive: 2,
+                arp_alive: 4,
+                unique_seen: 5,
+            }),
+        ));
+    }
+    for i in 0..4 {
+        a.push(&env(
+            peak_t0 + Duration::minutes(i * 10),
+            Record::Lan(LanSample {
+                iface: "eth0".into(),
+                prefix_len: Some(24),
+                probed: 253,
+                ping_alive: 6,
+                arp_alive: if i == 1 { 18 } else { 12 },
+                unique_seen: 21,
+            }),
+        ));
+    }
+    for s_idx in 0..10 {
+        let t = peak_t0 + Duration::minutes(10) + Duration::seconds(s_idx);
+        let bad = (3..=6).contains(&s_idx);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if bad { PathState::LanDown } else { PathState::Ok }, 3.0)));
+    }
+
+    let rep = a.finish(&[]);
+    let lr = rep.lan.as_ref().expect("lan report present");
+    assert_eq!(lr.samples, 8);
+    assert_eq!(lr.arp_alive_max, Some(18));
+    assert_eq!(lr.unique_seen_max, Some(21));
+    assert_eq!(lr.offpeak_arp_alive_med, Some(4.0));
+    assert_eq!(lr.peak_arp_alive_med, Some(12.0));
+    assert!(rep.findings.iter().any(|f| f.contains("Active LAN devices")), "{:?}", rep.findings);
+    assert!(rep.findings.iter().any(|f| f.contains("Evening client count increases")), "{:?}", rep.findings);
+    assert!(
+        rep.episodes.iter().any(|e| e.context.iter().any(|c| c.contains("LAN devices active: 18"))),
+        "{:?}",
+        rep.episodes
+    );
+    let md = to_markdown(&rep);
+    assert!(md.contains("## LAN devices"), "{md}");
+    assert!(md.contains("Evening (18–24) median 12 vs off-peak 4"), "{md}");
+}
+
+#[test]
+fn roam_channel_change_overrun_and_suspend_attribution() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+
+    for i in 0..90 {
+        let t = t0 + Duration::seconds(i);
+        // Outage 1 (15..25): roam + channel change nearby -> Wi-Fi context.
+        let mut s_wifi = samp("wlo1", IfaceRole::Wifi, if (15..25).contains(&i) { PathState::LanDown } else { PathState::Ok }, 4.0);
+        // Outage 2 (50..60): overrun on observer ticks -> Observer origin.
+        if (50..60).contains(&i) {
+            s_wifi = samp("wlo1", IfaceRole::Wifi, PathState::LanDown, 4.0);
+            if let Record::Sample(ref mut inner) = s_wifi {
+                inner.overrun = true;
+            }
+        }
+        a.push(&env(t, s_wifi));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.push(&env(
+        t0 + Duration::seconds(18),
+        Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) }),
+    ));
+    a.push(&env(
+        t0 + Duration::seconds(19),
+        Record::Event(EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260) }),
+    ));
+
+    // Outage 3 (110..120): SuspendGap covers the episode -> Observer origin.
+    for i in 100..130 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (110..120).contains(&i) { PathState::WanDown } else { PathState::Ok }, 4.0)));
+    }
+    a.push(&env(t0 + Duration::seconds(120), Record::Event(EventKind::SuspendGap { secs: 12.0 })));
+
+    let rep = a.finish(&[]);
+    assert!(rep.findings.iter().any(|f| f.contains("roamed between access points")), "{:?}", rep.findings);
+    let ep_roam = rep.episodes.iter().find(|e| e.origin == IncidentOrigin::Network).expect("network episode present");
+    assert!(ep_roam.context.iter().any(|c| c.contains("roamed")), "{:?}", ep_roam.context);
+    assert!(ep_roam.context.iter().any(|c| c.contains("channel changed")), "{:?}", ep_roam.context);
+    assert_eq!(rep.network_incidents, 1, "{:#?}", rep.episodes);
+    assert_eq!(rep.observer_incidents, 2, "{:#?}", rep.episodes);
+}
+
+#[test]
+fn host_own_traffic_excludes_stalls_and_short_drops() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..300 {
+        let t = t0 + Duration::seconds(i);
+        // 60..160: the host downloads at ~40 Mbit/s (5 MB/s); RTT rises, one short drop at 100..104.
+        let load = (60..160).contains(&i);
+        let bad = (100..104).contains(&i);
+        let rtt = if load || i == 250 { 600.0 } else { 3.0 };
+        let mut r = samp("wlo1", IfaceRole::Wifi, if bad { PathState::LanDown } else { PathState::Ok }, rtt);
+        if let Record::Sample(s) = &mut r
+            && load
+            && !bad
+        {
+            s.rx_delta = 5_000_000;
+        }
+        a.push(&env(t, r));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    let r = a.finish(&[]);
+    let w = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
+    // Only the stall at 250 (no own traffic) counts.
+    assert_eq!(w.stalls, 1, "{w:#?}");
+    assert!(w.self_traffic_stalls >= 1, "{w:#?}");
+    assert!((w.self_traffic_s - 96.0).abs() < 1.1, "{}", w.self_traffic_s);
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 0, "{r:#?}");
+    assert!(r.observer_findings_msg.iter().any(|m| m.code == "o_self_traffic"), "{:?}", r.observer_findings);
+}
+
+#[test]
+fn small_packet_storm_counts_as_host_traffic() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..200 {
+        let t = t0 + Duration::seconds(i);
+        // 50..120: ~3 Mbit/s but 5000 packets/s (torrent/DHT); RTT high, no loss.
+        let storm = (50..120).contains(&i);
+        let mut r = samp("wlo1", IfaceRole::Wifi, PathState::Ok, if storm { 600.0 } else { 3.0 });
+        if let Record::Sample(s) = &mut r {
+            s.pkt_delta = Some(if storm { 5000 } else { 12 });
+            if storm {
+                s.rx_delta = 375_000;
+            }
+        }
+        a.push(&env(t, r));
+    }
+    let r = a.finish(&[]);
+    let w = &r.ifaces[0];
+    assert_eq!(w.stalls, 0, "{w:#?}");
+    assert_eq!(w.self_traffic_stalls, 1, "{w:#?}");
+    assert!((w.self_traffic_s - 70.0).abs() < 1.1, "{}", w.self_traffic_s);
+}
+
+

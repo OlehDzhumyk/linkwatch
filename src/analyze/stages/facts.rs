@@ -4,7 +4,7 @@
 //! [`incident_facts`] collects the facts for one episode. The pure rules live in
 //! [`attribution::attribute`]; this stage then sets the episode `finding` and `origin`.
 
-use super::super::engine::{HostAcc, IfAcc, med64};
+use super::super::engine::{HostAcc, IfAcc};
 use super::super::*;
 use super::cross_path::PathContext;
 use super::episodes::{EpFlags, Tracked};
@@ -83,9 +83,7 @@ pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, 
         power_save_on: host.power_save_ifaces.contains(&ep.iface),
         other_failed: path.others.clone(),
         comparable_paths: path.comparable,
-        router_hit: inp.router_log.iter().any(|r| {
-            r.ts >= ep.start - Duration::seconds(ROUTER_LOG_WINDOW_S) && r.ts <= ep.end + Duration::seconds(ROUTER_LOG_WINDOW_S)
-        }),
+        router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),
         ap_disconnect: ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| {
             matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if *iface == ep.iface && (*by_ap == Some(true) || *timed_out))
         }),
@@ -102,8 +100,8 @@ pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, 
     };
     if let Some(a) = inp.ifs.get(&ep.iface) {
         let (w0, w1) = (ep.start - Duration::seconds(SIGNAL_WINDOW_S), ep.end + Duration::seconds(SIGNAL_WINDOW_S));
-        facts.signal_dbm = med64(&mut in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)).collect::<Vec<_>>());
-        facts.busy_pct = med64(&mut in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect::<Vec<_>>());
+        facts.signal_dbm = median_of(&mut in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)).collect::<Vec<_>>());
+        facts.busy_pct = median_of(&mut in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect::<Vec<_>>());
     }
     facts
 }

@@ -3,4 +3,4 @@
 /**
  * Graded result of one incident.
  */
-export type Attribution = "network" | "network_despite_host" | "mixed" | "observer_likely" | "observer_confirmed" | "inconclusive";
+export type Attribution = "network" | "network_despite_host" | "host_and_network" | "observer_likely" | "observer_confirmed" | "inconclusive";

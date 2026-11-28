@@ -55,14 +55,20 @@ impl DegradedAcc {
     }
 }
 
+/// An interval without link or address: start, end, and the last time the path had carrier.
+pub(super) type NoLinkSpan = (DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>);
+
 #[derive(Default)]
 pub(super) struct IfAcc {
     pub(super) role: Option<IfaceRole>,
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
-    /// Merged intervals without link or address.
-    pub(super) no_link: Vec<(DateTime<Utc>, DateTime<Utc>)>,
+    /// Merged intervals without link or address, each with the last time the path had carrier
+    /// up to the end of the interval (`None`: never before; such a path takes no part in the
+    /// cross-path verdict, see `classify::takes_part_in_verdict`).
+    pub(super) no_link: Vec<NoLinkSpan>,
+    pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) degraded: DegradedAcc,
     pub(super) open: OpenEp,
     pub(super) hour_ticks: [u64; 24],

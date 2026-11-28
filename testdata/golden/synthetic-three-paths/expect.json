@@ -1,0 +1,119 @@
+{
+  "causes": {
+    "line_problem": 3,
+    "mixed": 2,
+    "wifi_problem": 2
+  },
+  "episodes": [
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "wifi_problem",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:02:20Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:02:00Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "wifi_problem",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:02:20Z",
+      "iface": "wlo2",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:02:00Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "mixed",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:05:20Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:05:00Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "mixed",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:05:20Z",
+      "iface": "eth0",
+      "onset_state": "isp_down",
+      "origin": "network",
+      "start": "2026-01-16T10:05:00Z",
+      "state": "isp_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "line_problem",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:07:50Z",
+      "iface": "wlo1",
+      "onset_state": "isp_down",
+      "origin": "network",
+      "start": "2026-01-16T10:07:30Z",
+      "state": "isp_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "line_problem",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:07:50Z",
+      "iface": "wlo2",
+      "onset_state": "isp_down",
+      "origin": "network",
+      "start": "2026-01-16T10:07:30Z",
+      "state": "isp_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "line_problem",
+      "confidence": "high",
+      "duration_s": 20,
+      "end": "2026-01-16T10:07:50Z",
+      "iface": "eth0",
+      "onset_state": "isp_down",
+      "origin": "network",
+      "start": "2026-01-16T10:07:30Z",
+      "state": "isp_down"
+    }
+  ],
+  "episodes_per_iface": {
+    "eth0": 2,
+    "wlo1": 3,
+    "wlo2": 2
+  },
+  "headline": {
+    "code": "line",
+    "verdict": "line_problem"
+  },
+  "incidents": {
+    "line_problem": 1,
+    "mixed": 1,
+    "wifi_problem": 1
+  },
+  "load_incidents": 0,
+  "network_incidents": 3,
+  "observer_incidents": 0,
+  "observer_trust": "clean",
+  "session_blinds": []
+}

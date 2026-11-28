@@ -34,6 +34,10 @@ pub const DEGRADED_NET_RTT_MS: f64 = 150.0;
 
 // ---------- thresholds in the code ----------
 
+/// A failed DNS answer counts for the path state only from this many failures in a row.
+/// Engineering estimate: DNS runs less often than ticks and one lost UDP query is common
+/// (see `classify::DnsMemory`).
+pub const DNS_FAILS_TO_COUNT: u32 = 2;
 /// `Degraded` needs at least this many counted ticks in the window.
 /// Engineering estimate: with fewer ticks a median and a loss share are noise.
 pub const MIN_EVIDENCE_TICKS: usize = 5;
@@ -53,6 +57,10 @@ pub const MIN_LOST_GW_PROBES: usize = 2;
 /// Rule, not a measurement: with one path nothing can be compared, so the verdict is
 /// `SinglePath` or `Unknown`.
 pub const MIN_COMPARABLE_PATHS: usize = 2;
+/// A wired path that lost carrier still takes part in the cross-path verdict for this long (s).
+/// Engineering estimate: a router failure drops all links within seconds, so a cable down for
+/// longer than this is an old unplug, not evidence against the router.
+pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
 
 #[cfg(test)]
 mod tests {

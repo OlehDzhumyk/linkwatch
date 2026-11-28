@@ -6,6 +6,12 @@ use std::fmt::Write;
 
 const SHORT_TEXT_LIMIT: usize = 2000;
 
+/// The cause cell of an incident row. An inconclusive row says so, and keeps the layer it would
+/// blame in brackets, so nobody reads it as a confirmed fault of that layer.
+fn cause_label(inc: &super::SupportIncidentRow, not_attributed: &str) -> String {
+    if inc.inconclusive { format!("{not_attributed} ({})", inc.cause) } else { inc.cause.clone() }
+}
+
 /// Layer 1 copy-paste ticket summary guaranteed `<= 2000` Unicode scalar characters.
 pub fn render_short_text(pack: &SupportPack) -> String {
     let h = i18n::sec_headings(pack.lang);
@@ -46,7 +52,11 @@ pub fn render_short_text(pack: &SupportPack) -> String {
             let _ = writeln!(
                 s,
                 "- {} ({}) · {} {:.0}s [{}]",
-                inc.start_utc, inc.start_local, inc.iface, inc.duration_s, inc.cause
+                inc.start_utc,
+                inc.start_local,
+                inc.iface,
+                inc.duration_s,
+                cause_label(inc, h.not_attributed)
             );
         }
     } else if !pack.points.is_empty() {
@@ -182,7 +192,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
                 inc.duration_s,
                 md_cell(&inc.iface),
                 md_cell(&inc.state),
-                md_cell(&inc.cause),
+                md_cell(&cause_label(inc, h.not_attributed)),
                 md_cell(&inc.detail),
             );
         }
@@ -335,7 +345,7 @@ th {{ background: var(--card); font-weight: 600; }}
                 inc.duration_s,
                 html_esc(&inc.iface),
                 html_esc(&inc.state),
-                html_esc(&inc.cause),
+                html_esc(&cause_label(inc, h.not_attributed)),
                 html_esc(&inc.detail),
             );
         }

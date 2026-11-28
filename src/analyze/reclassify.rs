@@ -22,16 +22,15 @@
 //! internet outage is `wan_down`, not `isp_down`. A hop that answered once and fails later is
 //! `isp_down`, also during a very long outage (a time window would hide that).
 
-use crate::classify::PathClassifier;
+use crate::classify::{DnsMemory, PathClassifier};
 use crate::config::Classify;
-use crate::model::{Envelope, ProbeResult, Record, SessionMeta};
+use crate::model::{Envelope, Record, SessionMeta};
 use std::collections::HashMap;
 
 /// Classifier input of one interface that lives as long as one run.
 struct IfaceState {
     classifier: PathClassifier,
-    last_dns: Option<ProbeResult>,
-    dns_fails: u32,
+    dns: DnsMemory,
 }
 
 pub struct Reclassifier {
@@ -83,24 +82,13 @@ impl Reclassifier {
         let cfg = &self.cfg;
         let st = self.ifaces.entry(s.iface.clone()).or_insert_with(|| IfaceState {
             classifier: PathClassifier::new(cfg.clone(), at),
-            last_dns: None,
-            dns_fails: 0,
+            dns: DnsMemory::default(),
         });
-        // Same rules as `run/tick.rs`: our own load can lose a DNS query, so it does not count.
+        // Same rules as `run/tick.rs` (one shared type): our own load can lose a DNS query, so it
+        // does not count.
         let own_activity = s.speedtest_active || s.scan_active;
-        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !own_activity) {
-            st.dns_fails = if d.ok { 0 } else { st.dns_fails + 1 };
-            st.last_dns = Some(d.clone());
-        }
-        if !s.link.carrier {
-            st.last_dns = None;
-            st.dns_fails = 0;
-        }
-        let dns = match &st.last_dns {
-            Some(d) if !d.ok && st.dns_fails < 2 => None,
-            other => other.as_ref(),
-        };
-        let (inst, _) = st.classifier.feed(s, self.isp_known, dns, at);
+        st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
+        let (inst, _) = st.classifier.feed(s, self.isp_known, st.dns.for_state(), at);
         s.state = inst;
     }
 }
@@ -108,7 +96,7 @@ impl Reclassifier {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{IfaceRole, LinkState, MultiResult, PathState, Sample};
+    use crate::model::{IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
     use std::net::Ipv4Addr;
 
     fn link_ok() -> LinkState {

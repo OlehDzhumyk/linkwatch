@@ -55,21 +55,17 @@ pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
     Some(v[idx.min(v.len() - 1)] as f64)
 }
 
-pub(super) fn med64(v: &mut [f64]) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    let m = v.len() / 2;
-    Some(if v.len().is_multiple_of(2) { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
-}
-
 pub(super) fn minute(t: DateTime<Utc>) -> DateTime<Utc> {
     t.with_second(0).and_then(|t| t.with_nanosecond(0)).unwrap_or(t)
 }
 
 pub(super) fn local_hour(t: DateTime<Utc>) -> u32 {
     t.with_timezone(&Local).hour()
+}
+
+/// `t` falls in the local evening hours ([`EVENING_HOURS`]).
+pub(super) fn is_evening(t: DateTime<Utc>) -> bool {
+    EVENING_HOURS.contains(&(local_hour(t) as usize))
 }
 
 impl Analyzer {
@@ -104,53 +100,7 @@ impl Analyzer {
                     self.events.push((e.ts, ev.clone()));
                 }
             }
-            Record::Wifi(w) => {
-                if let Some(ps) = w.power_save {
-                    self.host.power_save_known += 1;
-                    self.host.power_save_on += u64::from(ps);
-                }
-                if w.power_save == Some(true) {
-                    self.host.power_save_ifaces.insert(w.iface.clone());
-                }
-                let a = self.ifs.entry(w.iface.clone()).or_default();
-                if let Some(f) = w.freq_mhz {
-                    a.wifi_freqs.push((e.ts, f));
-                }
-                if let Some(sig) = w.signal_dbm {
-                    a.signal.push((e.ts, sig));
-                    if let Some(f) = w.freq_mhz {
-                        a.bands.entry(wifi_band(f).into()).or_default().signal.push(sig);
-                    }
-                }
-                if let (Some(ch), Some(f)) = (w.channel, w.freq_mhz) {
-                    a.bands.entry(wifi_band(f).into()).or_default().channels.insert(ch);
-                }
-                if w.connected {
-                    if let Some(prev) = a.prev_wifi_counters {
-                        let dt = (e.ts - prev.ts).num_milliseconds() as f64 / 1000.0;
-                        if dt > 0.0 && dt <= 120.0 {
-                            if let (Some(r), Some(pr)) = (w.tx_retries, prev.retries) {
-                                a.wifi_counter_secs += dt;
-                                a.tx_retries_total += u64::from(if r >= pr { r - pr } else { r });
-                            }
-                            if let (Some(f), Some(pf)) = (w.tx_failed, prev.failed) {
-                                a.tx_failed_total += u64::from(if f >= pf { f - pf } else { f });
-                            }
-                            if let (Some(bl), Some(pbl)) = (w.beacon_loss, prev.beacon_loss) {
-                                a.beacon_loss_total += u64::from(if bl >= pbl { bl - pbl } else { bl });
-                            }
-                        }
-                    }
-                    a.prev_wifi_counters = Some(PrevWifiCounters {
-                        ts: e.ts,
-                        retries: w.tx_retries,
-                        failed: w.tx_failed,
-                        beacon_loss: w.beacon_loss,
-                    });
-                } else {
-                    a.prev_wifi_counters = None;
-                }
-            }
+            Record::Wifi(w) => self.wifi(e.ts, w),
             Record::ChannelLoad(c) => {
                 let a = self.ifs.entry(c.iface.clone()).or_default();
                 a.busy.push((e.ts, c.busy_pct));
@@ -192,23 +142,75 @@ impl Analyzer {
         }
     }
 
+    /// One Wi-Fi station record: power save, frequency, signal, channel and the counter deltas.
+    fn wifi(&mut self, ts: DateTime<Utc>, w: &WifiStation) {
+        if let Some(ps) = w.power_save {
+            self.host.power_save_known += 1;
+            self.host.power_save_on += u64::from(ps);
+        }
+        if w.power_save == Some(true) {
+            self.host.power_save_ifaces.insert(w.iface.clone());
+        }
+        let a = self.ifs.entry(w.iface.clone()).or_default();
+        if let Some(f) = w.freq_mhz {
+            a.wifi_freqs.push((ts, f));
+        }
+        if let Some(sig) = w.signal_dbm {
+            a.signal.push((ts, sig));
+            if let Some(f) = w.freq_mhz {
+                a.bands.entry(wifi_band(f).into()).or_default().signal.push(sig);
+            }
+        }
+        if let (Some(ch), Some(f)) = (w.channel, w.freq_mhz) {
+            a.bands.entry(wifi_band(f).into()).or_default().channels.insert(ch);
+        }
+        if w.connected {
+            if let Some(prev) = a.prev_wifi_counters {
+                let dt = (ts - prev.ts).num_milliseconds() as f64 / 1000.0;
+                if dt > 0.0 && dt <= 120.0 {
+                    if let (Some(r), Some(pr)) = (w.tx_retries, prev.retries) {
+                        a.wifi_counter_secs += dt;
+                        a.tx_retries_total += u64::from(if r >= pr { r - pr } else { r });
+                    }
+                    if let (Some(f), Some(pf)) = (w.tx_failed, prev.failed) {
+                        a.tx_failed_total += u64::from(if f >= pf { f - pf } else { f });
+                    }
+                    if let (Some(bl), Some(pbl)) = (w.beacon_loss, prev.beacon_loss) {
+                        a.beacon_loss_total += u64::from(if bl >= pbl { bl - pbl } else { bl });
+                    }
+                }
+            }
+            a.prev_wifi_counters = Some(PrevWifiCounters {
+                ts: ts,
+                retries: w.tx_retries,
+                failed: w.tx_failed,
+                beacon_loss: w.beacon_loss,
+            });
+        } else {
+            a.prev_wifi_counters = None;
+        }
+    
+    }
+
     fn sample(&mut self, ts: DateTime<Utc>, s: &Sample) {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
-        if s.isp.is_some() {
+        // Same rule as the live loop and `--reclassify`: the hop is known once it answered.
+        if s.isp.as_ref().is_some_and(|i| i.ok) {
             self.isp_seen = true;
         }
         let a = self.ifs.entry(s.iface.clone()).or_default();
         a.role = Some(s.role);
         if s.link.carrier {
             a.had_link = true;
+            a.last_carrier = Some(ts);
         }
         if is_no_link(s.role, s.state) {
             a.no_link_ticks += 1;
             match a.no_link.last_mut() {
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => iv.1 = ts + tick,
-                _ => a.no_link.push((ts, ts + tick)),
+                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (ts + tick, a.last_carrier),
+                _ => a.no_link.push((ts, ts + tick, a.last_carrier)),
             }
             return;
         }
@@ -229,7 +231,7 @@ impl Analyzer {
                 || s.pkt_delta.is_some_and(|p| p as f64 / tick_s.max(0.2) >= self.opts.self_traffic_pps));
         if heavy {
             a.self_traffic_ticks += 1;
-            a.evening_self_ticks += u64::from(EVENING_HOURS.contains(&(local_hour(ts) as usize)));
+            a.evening_self_ticks += u64::from(is_evening(ts));
             a.last_self_traffic = Some(ts);
         }
         let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
@@ -263,33 +265,11 @@ impl Analyzer {
             a.bad_ticks += 1;
             a.hour_loss[h] += 1;
         }
-        if let Some(ref bname) = band {
-            let ba = a.bands.entry(bname.clone()).or_default();
-            ba.ticks += 1;
-            if bad {
-                ba.bad_ticks += 1;
-            }
-            if !s.speedtest_active {
-                if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                    ba.gw.push(r as f32);
-                }
-                if let Some(r) = s.net.rtt_ms {
-                    ba.net.push(r as f32);
-                }
-            }
-            if let Some(ch) = freq.and_then(crate::wifi::freq_to_channel) {
-                ba.channels.insert(ch);
-            }
+        if let Some(bname) = band.as_deref() {
+            super::ingest::record_band(a, bname, s, bad, freq);
         }
         if !s.speedtest_active {
-            if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                a.hour_gw[h].push(r as f32);
-                a.minutes.entry(minute(ts)).or_default().gw.push(r);
-            }
-            if let Some(r) = s.net.rtt_ms {
-                a.hour_net[h].push(r as f32);
-                a.minutes.entry(minute(ts)).or_default().net.push(r);
-            }
+            super::ingest::record_rtt(a, ts, h, s);
         }
         // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
         if a.open.is_stale(ts, gap)

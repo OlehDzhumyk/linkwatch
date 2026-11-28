@@ -176,7 +176,7 @@ pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query
         }
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
-            crate::compare::attach_site_rf(&mut rep, site);
+            site.attach_rf(&mut rep);
         }
         Ok::<_, anyhow::Error>(rep)
     })

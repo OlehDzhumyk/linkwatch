@@ -9,8 +9,9 @@
 
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
 use crate::analyze::{self, Analyzer};
+use crate::classify;
 use crate::link;
-use crate::model::{Envelope, EventKind, IfaceRole, NetworkFingerprint, PathState, Record, SessionMeta};
+use crate::model::{Envelope, EventKind, NetworkFingerprint, Record, SessionMeta};
 use crate::store;
 use chrono::{DateTime, Duration, Utc};
 use std::path::Path;
@@ -118,7 +119,7 @@ impl Acc {
                 if sa.subnet.is_none() {
                     sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
                 }
-                if s.role == IfaceRole::Wifi || !matches!(s.state, PathState::LinkDown | PathState::NoIp) {
+                if !classify::is_no_link(s.role, s.state) {
                     let ts = s.t.unwrap_or(env.ts);
                     sa.first_active = Some(sa.first_active.map_or(ts, |p| p.min(ts)));
                     if let Some(prev) = sa.last_active {

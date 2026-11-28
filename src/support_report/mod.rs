@@ -12,11 +12,12 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked};
-use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, attach_site_rf, compare};
+use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked, router_log_near};
+use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, compare};
 use crate::model::{IncidentOrigin, IfaceRole, Verdict};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
+use crate::verdict;
 use crate::site::{RfPathEstimate, Site};
 use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
@@ -125,6 +126,9 @@ pub struct SupportIncidentRow {
     pub state: String,
     pub cause: String,
     pub detail: String,
+    /// The analyzer could not attribute this outage (attribution `inconclusive`). It is not a
+    /// network fault: the cause column holds the layer it would blame, if it could judge it.
+    pub inconclusive: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -502,7 +506,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut cmp_opt: Option<CompareReport> = if input.sessions.len() >= 2 {
         let mut c = compare(input.sessions.to_vec(), &CompareOpts { tolerance_s: opts.tolerance_s.max(0.0) });
         if let Some(site) = input.site {
-            attach_site_rf(&mut c, site);
+            site.attach_rf(&mut c);
         }
         Some(c)
     } else {
@@ -726,7 +730,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             }
             if is_load_provoked(ep) {
                 load_eps_ts.push(fmt_utc(ep.start));
-            } else {
+            } else if ep.is_network_caused() || ep.is_inconclusive() {
+                // Inconclusive episodes stay in the log, marked as such. They never reach the
+                // ISP, router or DNS timestamps below.
                 unprovoked_eps.push((idx, ep));
             }
         }
@@ -891,13 +897,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             .map(|m| redactor.text(&m.text))
             .collect();
         for rl in input.router_log {
-            if rl.ts >= ep.start - chrono::Duration::seconds(120) && rl.ts <= ep.end + chrono::Duration::seconds(120) {
+            if router_log_near(rl.ts, ep.start, ep.end) {
                 let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));
                 docsis_matched_notes.push(format!("{utc_s} ({txt})"));
                 details.push(txt);
             }
         }
-        match ep.cause {
+        let inconclusive = ep.is_inconclusive();
+        match ep.cause.filter(|_| !inconclusive) {
             Some(Verdict::LineProblem | Verdict::InternetProblem) => isp_timestamps.push(format!("{utc_s} / {loc_s}")),
             Some(Verdict::RouterProblem) => router_timestamps.push(format!("{utc_s} / {loc_s}")),
             Some(Verdict::Dns) => dns_timestamps.push(format!("{utc_s} / {loc_s}")),
@@ -911,6 +918,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             state: ep.state.as_str().into(),
             cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
             detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
+            inconclusive,
         });
     }
 
@@ -1073,7 +1081,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         findings.push(delta);
     }
 
-    // Headline verdict tailored cleanly to evidence.
+    // Headline: evidence that only the pack knows (other network, rogue DHCP, the cable-versus-
+    // Wi-Fi comparison, drops only under load) comes first. Everything else is the one headline
+    // of the web report, `verdict::headline`, computed over all sessions with the same counts.
     let verdict_headline = if network_mismatch {
         i18n::headline_mismatch(lang).into()
     } else if rogue_dhcp {
@@ -1082,16 +1092,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         i18n::headline_wifi_only(lang).into()
     } else if load_only_fault {
         i18n::headline_load_only(lang).into()
-    } else if line_or_shared {
-        i18n::headline_line_fault(lang, line_incidents + inet_incidents)
-    } else if router_incidents > 0 || router_resets > 0 {
-        i18n::headline_router_fault(lang).into()
-    } else if dns_incidents > 0 {
-        i18n::headline_dns_fault(lang).into()
-    } else if mixed_incidents > 0 {
-        i18n::headline_mixed(lang, mixed_incidents)
     } else {
-        i18n::headline_healthy(lang).into()
+        let h = verdict::headline(&headline_report(input.sessions), None);
+        if router_resets > 0 && matches!(h.code, "all_ok_clean" | "single_clean") {
+            // Router telemetry saw resets that no incident names: the headline must not say "clean".
+            i18n::headline_router_resets(lang).into()
+        } else {
+            i18n::headline_text(lang, &h)
+        }
     };
 
     let methodology = i18n::methodology_lines(lang, min_tick_s, has_wired, has_wifi, all_ntp_synced);
@@ -1132,6 +1140,23 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     };
     pack.short_text = render::render_short_text(&pack);
     pack
+}
+
+/// The sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the sum of
+/// every incident count and the `f_degraded` findings. The counts are the ones of the reports, so
+/// the pack and the web report count alike.
+fn headline_report(sessions: &[SessionResult]) -> Report {
+    let mut r = Report::default();
+    for s in sessions {
+        r.ifaces.extend(s.report.ifaces.iter().cloned());
+        r.episodes.extend(s.report.episodes.iter().cloned());
+        r.network_incidents += s.report.network_incidents;
+        r.observer_incidents += s.report.observer_incidents;
+        r.load_incidents += s.report.load_incidents;
+        r.inconclusive_incidents += s.report.inconclusive_incidents;
+        r.findings_msg.extend(s.report.findings_msg.iter().filter(|m| m.code == "f_degraded").cloned());
+    }
+    r
 }
 
 /// Computes quantified Before/After deltas when >= 2 non-overlapping sessions share a point (S12).

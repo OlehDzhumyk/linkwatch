@@ -81,7 +81,7 @@ impl OpenEp {
         let open = std::mem::take(self);
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
-        let onset_state = open.states.first().map_or(PathState::Unknown, |(st, _)| *st);
+        let onset_state = onset_state(&open.states);
         let dom_band = open.bands.iter().max_by_key(|(_, c)| **c).map(|(k, _)| k.clone());
         let context = open_context(&open);
         let ep = Episode {
@@ -173,14 +173,28 @@ const NEAR_STATE_SHARE: f64 = 0.25;
 /// least [`NEAR_STATE_SHARE`] of the bad ticks (the most frequent state always qualifies).
 /// A dead gateway also hides the line and the internet, so the nearer failure explains the rest.
 pub(super) fn dominant_state(states: &[(PathState, u32)]) -> PathState {
-    let total: u32 = states.iter().map(|(_, c)| c).sum();
-    let max = states.iter().map(|(_, c)| *c).max().unwrap_or(0);
     states
         .iter()
-        .filter(|(_, c)| *c == max || f64::from(*c) >= NEAR_STATE_SHARE * f64::from(total))
+        .filter(|(_, c)| qualifies(states, *c))
         .min_by_key(|(st, _)| nearness_rank(*st))
         .map(|(st, _)| *st)
         .unwrap_or(PathState::Unknown)
+}
+
+/// The first state of the episode that is not noise: the first state (in the order of first
+/// appearance) that passes the same share rule as [`dominant_state`]. A one-tick blip before
+/// the real failure is not the onset. The most frequent state always qualifies, so an episode
+/// that has any state has an onset.
+pub(super) fn onset_state(states: &[(PathState, u32)]) -> PathState {
+    states.iter().find(|(_, c)| qualifies(states, *c)).map_or(PathState::Unknown, |(st, _)| *st)
+}
+
+/// A state with `count` bad ticks names or starts the episode: it is the most frequent state or
+/// has at least [`NEAR_STATE_SHARE`] of all bad ticks.
+fn qualifies(states: &[(PathState, u32)], count: u32) -> bool {
+    let total: u32 = states.iter().map(|(_, c)| c).sum();
+    let max = states.iter().map(|(_, c)| *c).max().unwrap_or(0);
+    count == max || f64::from(count) >= NEAR_STATE_SHARE * f64::from(total)
 }
 
 /// How close to the measuring device a failure is (lower = nearer).
@@ -237,6 +251,31 @@ mod tests {
         o.add_bad_tick(at(1), tick(PathState::IspDown));
         let (ep, _) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::IspDown, PathState::IspDown));
+    }
+
+    #[test]
+    fn onset_skips_a_one_tick_blip_of_another_state() {
+        // 1 LanDown tick, then 80 WanDown ticks: the blip is noise for the onset as well.
+        let states = [(PathState::LanDown, 1), (PathState::WanDown, 80)];
+        assert_eq!((onset_state(&states), dominant_state(&states)), (PathState::WanDown, PathState::WanDown));
+        // 40 LanDown ticks, then 41 WanDown ticks: the first state is a real part of the episode.
+        let states = [(PathState::LanDown, 40), (PathState::WanDown, 41)];
+        assert_eq!((onset_state(&states), dominant_state(&states)), (PathState::LanDown, PathState::LanDown));
+        // A quarter of the ticks is enough to start the episode; a tenth is not.
+        assert_eq!(onset_state(&[(PathState::WanDown, 3), (PathState::DnsDown, 9)]), PathState::WanDown);
+        assert_eq!(onset_state(&[(PathState::WanDown, 1), (PathState::DnsDown, 9)]), PathState::DnsDown);
+        assert_eq!(onset_state(&[]), PathState::Unknown);
+    }
+
+    #[test]
+    fn closed_episode_names_the_onset_by_the_share_rule() {
+        let mut o = OpenEp::default();
+        o.add_bad_tick(at(0), tick(PathState::LanDown));
+        for s in 1..=80 {
+            o.add_bad_tick(at(s), tick(PathState::WanDown));
+        }
+        let (ep, _) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
+        assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::WanDown));
     }
 
     #[test]

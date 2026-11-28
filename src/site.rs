@@ -524,16 +524,8 @@ pub struct UnitView<'a> {
     pub points: Vec<PointView<'a>>,
 }
 
-/// RF obstacle attenuation estimate from the nearest router/AP in the same building.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-pub struct RfPathEstimate {
-    pub router_point: String,
-    pub distance_m: f64,
-    pub walls_crossed: u32,
-    pub floors_crossed: u32,
-    pub obstacle_loss_db: f64,
-}
+// The type lives in `compare` (the core owns the report shape); the site layer fills it.
+pub use crate::compare::RfPathEstimate;
 
 /// Approximate 5 GHz attenuation (dB) of one wall by material and optional thickness.
 pub fn wall_attenuation_db(m: WallMaterial, thickness_cm: Option<f64>) -> f64 {
@@ -585,6 +577,17 @@ fn segments_intersect(a1: [f64; 2], a2: [f64; 2], b1: [f64; 2], b2: [f64; 2]) ->
 }
 
 impl Site {
+    /// Attaches 5 GHz RF path attenuation estimates to every `SessionRow` of `rep` whose
+    /// `point` matches a site point with a reachable router/AP in the same building.
+    /// The caller (support pack, web) does this; `compare` itself knows nothing about the site.
+    pub fn attach_rf(&self, rep: &mut crate::compare::CompareReport) {
+        for row in &mut rep.sessions {
+            if let Some(pid) = row.point.as_deref() {
+                row.rf = self.estimate_rf(pid);
+            }
+        }
+    }
+
     /// Estimates 5 GHz obstacle attenuation from the nearest Router/AP point in the same building.
     pub fn estimate_rf(&self, target_point_id: &str) -> Option<RfPathEstimate> {
         let tp = self.points.get(target_point_id)?;

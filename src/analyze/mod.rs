@@ -9,13 +9,20 @@
 //! - context around each episode: roam, channel change, link change, low signal, busy channel,
 //!   speed test, router (DOCSIS) log lines when imported.
 //!
-//! Streaming over samples: memory is bounded by minutes and episodes, not by ticks.
+//! Streaming over samples: the analyzer does not keep `Sample` records, but its memory still grows
+//! with the session. Per interface it keeps one value per tick for the RTT, the hourly rows and
+//! the speed statistics (`IfAcc`: `gw_all`, `net_all`, `hour_gw`, `hour_net`, `loaded_*`,
+//! `peak_net`, `offpeak_net`), plus per-minute buckets, signal and busy-channel readings, events,
+//! episodes and router and LAN samples. The cost is linear in the session length. The live report
+//! rebuilds this state from the session files and the web cache reuses the result for
+//! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
 
 mod accs;
 pub mod attribution;
 mod detect;
 mod engine;
+mod ingest;
 pub mod limits;
 mod markdown;
 pub mod reclassify;
@@ -29,8 +36,11 @@ mod perf_tests;
 #[cfg(test)]
 pub(crate) mod golden_tests;
 
+pub(crate) use markdown::snake;
+pub(crate) use stages::windows::router_log_near;
 pub use engine::Analyzer;
 pub use markdown::to_markdown;
+use crate::classify::{is_bad, is_no_link, median_of};
 use crate::model::*;
 use chrono::{DateTime, Duration, Local, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -80,17 +90,6 @@ impl Opts {
     }
 }
 
-/// An outage is a path that has a link and an address but does not get through, or a Wi-Fi
-/// path that lost association or address (that is the Wi-Fi failing).
-/// A wired path without link or address (cable unplugged) is reported separately.
-fn is_bad(s: PathState) -> bool {
-    !matches!(s, PathState::Ok | PathState::Degraded | PathState::Unknown)
-}
-
-fn is_no_link(role: IfaceRole, s: PathState) -> bool {
-    role != IfaceRole::Wifi && matches!(s, PathState::LinkDown | PathState::NoIp)
-}
-
 /// Markdown table cells must not contain `|` or line breaks.
 fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace(['\n', '\r'], " ")
@@ -132,6 +131,26 @@ impl Episode {
     pub fn note(&mut self, m: Msg) {
         self.context.push(m.text.clone());
         self.context_msg.push(m);
+    }
+
+    /// The one rule "counts as network-caused", shared by every surface: the headline layer,
+    /// the incident counts, the findings, the Markdown report and the support pack.
+    ///
+    /// An episode counts when all of these hold:
+    /// - its origin is not `Observer` (the host explains it);
+    /// - it is not load-provoked (a short outage during the monitor's own speed test);
+    /// - its attribution is `Network`, `NetworkDespiteHost` or host plus network. `ObserverLikely`,
+    ///   `ObserverConfirmed` and `Inconclusive` do not count; see [`Episode::is_inconclusive`] for
+    ///   the last one.
+    pub fn is_network_caused(&self) -> bool {
+        self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution.is_network_caused()
+    }
+
+    /// The analyzer could not judge the network element that the layer verdict blames
+    /// (attribution `Inconclusive`), and the episode is neither an observer nor a load episode.
+    /// Such an episode is counted on its own. It is never a network fault and never an ISP fault.
+    pub fn is_inconclusive(&self) -> bool {
+        self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution == attribution::Attribution::Inconclusive
     }
 }
 
@@ -361,7 +380,9 @@ pub struct Report {
     pub patterns_msg: Vec<Msg>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observer_findings_msg: Vec<Msg>,
-    /// Network outages merged across interfaces (observer incidents excluded).
+    /// Network-caused incidents merged across interfaces, by layer cause. Only incidents that
+    /// count by [`Episode::is_network_caused`]: observer, load-provoked and inconclusive
+    /// incidents are not here.
     pub incidents: BTreeMap<String, u32>,
     /// Probe interval of the session in seconds (time resolution of the report).
     pub tick_s: f64,
@@ -372,6 +393,10 @@ pub struct Report {
     pub network_incidents: u32,
     #[serde(default)]
     pub load_incidents: u32,
+    /// Incidents that the analyzer could not attribute (attribution `Inconclusive`, no network
+    /// episode in the incident). Not network incidents and not observer incidents.
+    #[serde(default)]
+    pub inconclusive_incidents: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security_events: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

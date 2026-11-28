@@ -7,13 +7,8 @@ pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Op
     (l.present, l.up, l.carrier, l.ipv4, l.prefix_len, l.gateway)
 }
 
-/// A router failure drops all links within seconds. A wired link down for longer than this
-/// is an old unplug, not evidence against the router.
-pub(super) const WIRED_DOWN_WINDOW_S: i64 = 15;
-
 /// Record carrier of an interface (`seen` maps it to the last time it had link). Returns true
-/// when the interface may take part in the verdict: it had link in this run and, if wired, lost
-/// it no longer than `WIRED_DOWN_WINDOW_S` ago.
+/// when the interface may take part in the verdict (`classify::takes_part_in_verdict`).
 pub(super) fn note_link(
     seen: &mut HashMap<String, chrono::DateTime<chrono::Utc>>,
     iface: &str,
@@ -23,12 +18,8 @@ pub(super) fn note_link(
 ) -> bool {
     if carrier {
         seen.insert(iface.to_string(), at);
-        return true;
     }
-    match seen.get(iface) {
-        None => false,
-        Some(last) => role == IfaceRole::Wifi || (at - *last).num_seconds() <= WIRED_DOWN_WINDOW_S,
-    }
+    classify::takes_part_in_verdict(role, carrier, seen.get(iface).copied(), at)
 }
 
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
@@ -45,9 +36,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut accs: HashMap<String, BucketAcc> = HashMap::new();
     let mut prev_links: HashMap<String, LinkState> = HashMap::new();
     let mut prev_pkts: HashMap<String, u64> = HashMap::new();
-    let mut last_dns: HashMap<String, ProbeResult> = HashMap::new();
-    // Consecutive failed DNS queries per interface: one lost UDP query is not an outage.
-    let mut dns_fails: HashMap<String, u32> = HashMap::new();
+    // DNS memory per interface: one lost UDP query is not an outage (`classify::DnsMemory`).
+    let mut dns_mem: HashMap<String, classify::DnsMemory> = HashMap::new();
     // Interfaces that had carrier at least once in this run. A path that never had link
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
@@ -132,22 +122,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             // A DNS query lost while we saturate the link (speed test) or scan off-channel is
             // our own doing: keep it in the sample, but do not let it count towards DnsDown.
             let own_activity = s.speedtest_active || s.scan_active;
-            if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !own_activity) {
-                let f = dns_fails.entry(s.iface.clone()).or_default();
-                *f = if d.ok { 0 } else { *f + 1 };
-                last_dns.insert(s.iface.clone(), d.clone());
-            }
-            if !s.link.carrier {
-                // A stale DNS result must not survive a link loss.
-                last_dns.remove(&s.iface);
-                dns_fails.remove(&s.iface);
-            }
-            let dns_for_state = match last_dns.get(&s.iface) {
-                Some(d) if !d.ok && dns_fails.get(&s.iface).copied().unwrap_or(0) < 2 => None,
-                other => other,
-            };
+            let dns = dns_mem.entry(s.iface.clone()).or_default();
+            dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
             let Some(c) = classifiers.get_mut(&s.iface) else { continue };
-            let (inst, tr) = c.feed(&s, isp.is_some(), dns_for_state, at);
+            let (inst, tr) = c.feed(&s, isp.is_some(), dns.for_state(), at);
             s.state = inst;
             if let Some(t) = &tr {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
@@ -174,7 +152,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
                     if s.net.of > 0 && s.net.ok == 0 {
                         il.net_fail += 1;
                     }
-                    if !matches!(deb, PathState::Ok | PathState::Degraded | PathState::Unknown) {
+                    if classify::is_bad(deb) {
                         il.down_s += period.as_secs_f64();
                     }
                     il.state = Some(deb);

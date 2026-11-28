@@ -4,7 +4,7 @@
 //! Below its share a condition blinds nothing (rule 2). M7 (VPN) has no signal in the data.
 //! The per-incident masking (M1, M3) is part of [`attribution::attribute`].
 
-use super::super::engine::{HostAcc, IfAcc, local_hour};
+use super::super::engine::{HostAcc, IfAcc, is_evening};
 use super::super::*;
 use super::context::START_GAP_MIN_S;
 use super::windows::EVENING_HOURS;
@@ -104,7 +104,7 @@ fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
         });
     }
     let evening_s = inp.ifs.values().map(evening_ticks).max().unwrap_or(0) as f64 * inp.tick_s;
-    let tests = inp.speedtests.iter().filter(|(t, _)| EVENING_HOURS.contains(&(local_hour(*t) as usize))).count();
+    let tests = inp.speedtests.iter().filter(|(t, _)| is_evening(*t)).count();
     if tests >= EVENING_SPEEDTESTS_MIN && evening_s / (tests as f64) < EVENING_SPEEDTEST_EVERY_S {
         out.push(SessionBlind {
             element: E::Isp,
@@ -199,7 +199,7 @@ mod tests {
         hour_ticks[19] = 3600;
         let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, ..Default::default() })]);
         // Find a UTC instant whose local hour is in the evening, whatever the zone of the machine.
-        let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| EVENING_HOURS.contains(&(local_hour(*t) as usize))).expect("an evening hour exists");
+        let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| is_evening(*t)).expect("an evening hour exists");
         let tests = |n: usize| (0..n).map(|_| (evening, "wlo1".to_string())).collect::<Vec<_>>();
         let host = HostAcc::default();
         // 3600 evening ticks of 1 s = 1 h: two tests are one per 30 min (too often), one test never counts.

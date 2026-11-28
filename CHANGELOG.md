@@ -4,8 +4,116 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
-Steps R8 (behaviour changes for accuracy; golden snapshots change, see each item) and R9
-(incremental live report; no golden snapshot changes) of docs/ARCHITECTURE.md.
+### Fixed
+- **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
+  was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
+  first appearance) that has at least a quarter of the bad ticks or is the most frequent one,
+  the same share rule as `state`. One `LanDown` tick and then 80 `WanDown` ticks now give onset
+  `WanDown` (no "started as" badge); 40 `LanDown` then 41 `WanDown` still give `LanDown`. No
+  golden fixture changes.
+- **Router reboot that drops both links:** a wired path that lost carrier is no longer ignored
+  at once offline. A Wi-Fi episode with a cable that lost link within the last 15 s now gives
+  `router_problem`, as the live loop does (before: `single_path`, because the cable counted as
+  "no link, not comparable"). The window is one constant, `classify::limits::
+  WIRED_LINK_LOSS_WINDOW_S`, and one function, `classify::takes_part_in_verdict`; the live loop
+  and the analyzer both use them. Such a cable is listed as a failing other path for the
+  attribution. A cable that was unplugged longer than the window before the episode still gives
+  `single_path`. New golden fixture `synthetic-router-reboot`. No existing fixture changes.
+- **Cross-path cause sees the paths that are still fine:** `cross_path` passed only the failing
+  paths to `classify::verdict`, so the branches "a path is still fine" never ran with 3 or more
+  paths. Two Wi-Fi adapters with `LanDown` next to a good cable gave `router_problem`; the live
+  loop gives `wifi_problem`. Every comparable path now goes in, with its state (fine paths as
+  `Ok`), one entry per path. Results for 2 paths do not change. New golden fixture
+  `synthetic-three-paths` (made by `scripts/make-synthetic-fixtures.py`).
+- **One "ISP hop known" rule:** the offline analyzer marked the ISP hop as known when any
+  sample had an `isp` field. The live classifier and `--reclassify` mark it known only after
+  the hop answered at least once. The analyzer now uses the same rule. A session whose ISP hop
+  never answers (DOCSIS first hop) now gives `line_problem` for a joint internet outage, not
+  `internet_problem`. Golden: `synthetic-dual-path` (reclassified view) changes from
+  `internet_problem` to `line_problem` for the joint outage, because its hop answers 0 of 40
+  times.
+
+### Changed
+- **The web report of a running session reads only new lines (R9).** `GET /api/report` and its
+  export keep the analyzer of the running session and take the lines that the monitor wrote
+  since the last request (`session::LiveSession`). Before, every rebuild re-read and parsed the
+  whole session (about 6 s for 7 days on a fast core). Now a rebuild takes about 0.3 s. The
+  report is reused for 1 min (was 5 min). Other sessions are read whole and cached as before.
+  Reports are the same; no golden snapshot changes.
+- **Less memory per session (R9).** Each probe RTT is kept once (was up to three times) and
+  events that no stage reads (state changes, verdict changes, notes) are not kept. A 7-day,
+  2-interface, 1 s session needs about 15 % less peak memory to load (73-76 MB to 63-65 MB in
+  the perf test, docs/ROADMAP.md section 9).
+- **Markdown reports use the JSON names:** the outage table of `linkwatch analyze` and the
+  compare report no longer print Rust `Debug` names. They print the serde names, as the JSON
+  report does: `lan_down (started as wan_down)` instead of `LanDown (started as WanDown)`,
+  `wifi_problem` instead of `WifiProblem`, `network` instead of `Network`, `shared_outage`
+  instead of `SharedOutage`. This changes Markdown output only. The golden snapshots (JSON) do
+  not change.
+
+### Internal
+Refactors without a behaviour change (the golden snapshots are not changed).
+- **One definition each:** "path state is bad" (`classify::is_bad`), "wired path without link"
+  (`classify::is_no_link`, `lacks_link`) and the median (`classify::median_of`, used by
+  `classify::median` and by the analyzer) are used by the classifier, the analyzer, `run/tick.rs`
+  and `session/`. The DNS rule "a failure counts from the 2nd in a row, our own load does not
+  count, no carrier clears it" is one type, `classify::DnsMemory`, used by the live loop and by
+  `--reclassify`; the number is `classify::limits::DNS_FAILS_TO_COUNT`. The router-log window
+  is `analyze::router_log_near` (also used by the support pack, which had a hard-coded 120 s).
+  The evening hours are `EVENING_HOURS` everywhere (the literal `18..24` is gone).
+- **`compare` no longer imports `site`:** `RfPathEstimate` is defined in `compare`, and
+  `Site::attach_rf` (called by the support pack and the web) replaces `compare::attach_site_rf`.
+- **Web tests sit next to the code:** `web/tests.rs` is split into `web/api/tests/<tab>.rs`
+  (one file per tab) and `web/test_util.rs`; the `#[cfg(test)]` re-export block in
+  `web/api/mod.rs` is removed.
+- **CI:** clippy (`--all-targets -D warnings`) and `cargo test` also run with
+  `--no-default-features` (`.github/workflows/ci.yml`, `scripts/ci.sh`), so the
+  `cfg(not(feature))` tests run.
+- **Perf tests for the live report (R9):** ignored tests write a 7-day session to disk with the
+  store writer and time `session::load` and `LiveSession`
+  (`cargo test --release perf_tests -- --ignored --nocapture --test-threads=1`).
+- A Wi-Fi record no longer sets the frequency that the sample stage reuses for samples without
+  one. A full load never used it (the Wi-Fi stream is read after the samples), so no result
+  changes; the live reader needs the result not to depend on the order of the streams.
+- Two stale comments are corrected (`verdict/mod.rs`, `analyze/mod.rs`: the analyzer keeps
+  per-tick vectors, so its memory grows with the session).
+### Changed
+- **One rule "counts as network-caused":** `Episode::is_network_caused` (attribution `network`,
+  `network_despite_host` or host plus network; origin not `observer`; not load-provoked) now
+  decides the headline layer, `network_incidents`, `incidents`, the `f_incidents` finding, the
+  cross-session clusters of `compare` and the support pack. Before, each surface had its own
+  rule. The cause of an incident now comes from its longest network-caused episode; an
+  observer, load-provoked or inconclusive episode never names it. `causes` counts the same
+  episodes.
+- **Inconclusive incidents:** new count `inconclusive_incidents` in the report. An incident that
+  has only inconclusive episodes is no longer a network incident of some layer. The new finding
+  `f_inconclusive_incidents` shows the count. The support pack lists such outages with the
+  mark "not attributed" (field `inconclusive` of an incident row) and never puts them in the
+  ISP, router or DNS timestamps or in an ISP ask.
+- **Headline codes:** new `inconclusive` ("N incident(s) could not be attributed — see the
+  limits listed in the report."), used when the only non-OK incidents are inconclusive. New
+  `degraded` ("No outages, but <iface> had loss or delay for X% of the time."), used when the
+  `f_degraded` finding fired and there are no network incidents. Both come before the "healthy"
+  and "single path" sentences. New `all_ok_recorded`: a report without a live verdict no longer
+  says "healthy right now" (`all_ok_earlier` keeps that text for a live verdict). A report that
+  had only observer or inconclusive incidents no longer says "N earlier incident(s)". English and
+  Ukrainian texts are in the web UI.
+- **Support pack headline:** the pack no longer has its own count-based headline engine. After
+  its own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under
+  load) it calls `verdict::headline` over all sessions, with the same counts as the web report.
+  An observer or inconclusive outage is no longer worded as a "line fault". The Ukrainian
+  texts follow the web UI. When router telemetry shows resets and the headline would say
+  "clean", the pack says so instead.
+- **`Attribution::Mixed` is now `HostAndNetwork`** (JSON `host_and_network`, UI label "Host and
+  network"), so it no longer clashes with the layer verdict `Verdict::Mixed` (`mixed`, "Mixed
+  problem"). The old JSON name `mixed` is still read (`serde` alias). Reports, snapshots and the
+  web API now write `host_and_network`. The Markdown attribution cell shows
+  `host_and_network (host N s)`.
+
+## [0.13.0] - 2026-11-28
+
+Behaviour changes for accuracy (docs/ARCHITECTURE.md, step R8). Golden snapshots change; see
+each item.
 
 ### Changed
 - **Mixed layer verdict:** new verdict `mixed` (Mixed problem). `classify::verdict` returns it
@@ -33,22 +141,10 @@ Steps R8 (behaviour changes for accuracy; golden snapshots change, see each item
   `LanDown (started as WanDown)` and the web incident row shows a "started as …" badge, only
   when the two differ. The web report API has the same field. `expect.json` of the golden
   sessions holds it too.
-- **The web report of a running session reads only new lines.** `GET /api/report` and its export
-  keep the analyzer of the running session and take the lines that the monitor wrote since the
-  last request (`session::LiveSession`). Before, every rebuild re-read and parsed the whole
-  session (about 6 s for 7 days on a fast core). Now a rebuild takes about 0.3 s. The report is
-  reused for 1 min (was 5 min). Other sessions are read whole and cached as before.
-- **Less memory per session.** Each probe RTT is kept once (was up to three times) and events
-  that no stage reads (state changes, verdict changes, notes) are not kept. A 7-day, 2-interface,
-  1 s session needs about 15 % less peak memory to load (73-76 MB to 63-65 MB in the perf test).
-- A Wi-Fi record no longer sets the frequency that the sample stage reuses for samples without
-  one. A full load never used it (the Wi-Fi stream is read after the samples), so no result
-  changes; the live reader needs the result not to depend on the order of the streams.
 
-### Added
-- Ignored perf tests that write a 7-day session to disk with the store writer and time
-  `session::load` and `LiveSession` (`cargo test --release perf_tests -- --ignored --nocapture
-  --test-threads=1`). Numbers in docs/ROADMAP.md, section 9.
+### Fixed
+- Headline: drops only during our own speed test give `all_ok_load` ("N drops during our own
+  speed test excluded"), not "no drops recorded".
 
 ## [0.12.0] - 2026-11-28
 

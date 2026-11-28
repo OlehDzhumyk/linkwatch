@@ -4,7 +4,7 @@
 //! by the `facts` stage). [`router_report`] and [`lan_report`] summarize the same samples for the
 //! `Report`. All inputs are sorted by time.
 
-use super::super::engine::{local_hour, med64, pct};
+use super::super::engine::{is_evening, pct};
 use super::super::*;
 
 /// A router uptime that goes back by more than this is a reboot (uptime is polled slowly, so a
@@ -105,7 +105,7 @@ pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)]) -> 
         ping_all.push(f64::from(ls.ping_alive));
         arp_max = Some(arp_max.map_or(ls.arp_alive, |m| m.max(ls.arp_alive)));
         unique_max = Some(unique_max.map_or(ls.unique_seen, |m| m.max(ls.unique_seen)));
-        if (18..24).contains(&local_hour(*ts)) {
+        if is_evening(*ts) {
             peak_arp.push(arp);
         } else {
             offpeak_arp.push(arp);
@@ -113,12 +113,12 @@ pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)]) -> 
     }
     Some(LanReport {
         samples: samples.len() as u64,
-        arp_alive_med: med64(&mut arp_all),
+        arp_alive_med: median_of(&mut arp_all),
         arp_alive_max: arp_max,
-        ping_alive_med: med64(&mut ping_all),
+        ping_alive_med: median_of(&mut ping_all),
         unique_seen_max: unique_max,
-        peak_arp_alive_med: (peak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| med64(&mut peak_arp)).flatten(),
-        offpeak_arp_alive_med: (offpeak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| med64(&mut offpeak_arp)).flatten(),
+        peak_arp_alive_med: (peak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median_of(&mut peak_arp)).flatten(),
+        offpeak_arp_alive_med: (offpeak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median_of(&mut offpeak_arp)).flatten(),
     })
 }
 
