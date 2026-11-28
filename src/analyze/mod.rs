@@ -18,6 +18,7 @@
 //! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
 
+mod accs;
 pub mod attribution;
 mod detect;
 mod engine;
@@ -33,7 +34,7 @@ mod attribution_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
-mod golden_tests;
+pub(crate) mod golden_tests;
 
 pub(crate) use markdown::snake;
 pub(crate) use stages::windows::router_log_near;

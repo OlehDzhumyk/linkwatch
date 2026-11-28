@@ -34,6 +34,16 @@ All notable changes to `linkwatch` are documented in this file.
   times.
 
 ### Changed
+- **The web report of a running session reads only new lines (R9).** `GET /api/report` and its
+  export keep the analyzer of the running session and take the lines that the monitor wrote
+  since the last request (`session::LiveSession`). Before, every rebuild re-read and parsed the
+  whole session (about 6 s for 7 days on a fast core). Now a rebuild takes about 0.3 s. The
+  report is reused for 1 min (was 5 min). Other sessions are read whole and cached as before.
+  Reports are the same; no golden snapshot changes.
+- **Less memory per session (R9).** Each probe RTT is kept once (was up to three times) and
+  events that no stage reads (state changes, verdict changes, notes) are not kept. A 7-day,
+  2-interface, 1 s session needs about 15 % less peak memory to load (73-76 MB to 63-65 MB in
+  the perf test, docs/ROADMAP.md section 9).
 - **Markdown reports use the JSON names:** the outage table of `linkwatch analyze` and the
   compare report no longer print Rust `Debug` names. They print the serde names, as the JSON
   report does: `lan_down (started as wan_down)` instead of `LanDown (started as WanDown)`,
@@ -59,6 +69,12 @@ Refactors without a behaviour change (the golden snapshots are not changed).
 - **CI:** clippy (`--all-targets -D warnings`) and `cargo test` also run with
   `--no-default-features` (`.github/workflows/ci.yml`, `scripts/ci.sh`), so the
   `cfg(not(feature))` tests run.
+- **Perf tests for the live report (R9):** ignored tests write a 7-day session to disk with the
+  store writer and time `session::load` and `LiveSession`
+  (`cargo test --release perf_tests -- --ignored --nocapture --test-threads=1`).
+- A Wi-Fi record no longer sets the frequency that the sample stage reuses for samples without
+  one. A full load never used it (the Wi-Fi stream is read after the samples), so no result
+  changes; the live reader needs the result not to depend on the order of the streams.
 - Two stale comments are corrected (`verdict/mod.rs`, `analyze/mod.rs`: the analyzer keeps
   per-tick vectors, so its memory grows with the session).
 ### Changed

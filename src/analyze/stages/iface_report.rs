@@ -7,6 +7,8 @@ use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
 use super::super::*;
 use super::episodes::Tracked;
+// The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
+use super::windows::EVENING_HOURS as PEAK_HOURS;
 
 /// A percentile needs at least this many samples; fewer are no distribution.
 /// Engineering estimate: with fewer than ten values the 95th percentile is the maximum.
@@ -18,6 +20,15 @@ const AIRTIME_LOCAL_MAX_BPS: f64 = 125_000.0;
 const AIRTIME_BUSY_PCT: f64 = 55.0;
 /// ... within this many seconds of the stall.
 const AIRTIME_BUSY_WINDOW_S: i64 = 30;
+
+/// The RTTs of the given hours as one list (a copy, freed after the percentile is taken).
+fn pooled(hours: &[Vec<f32>; 24], range: std::ops::Range<usize>) -> Vec<f32> {
+    let mut v = Vec::with_capacity(hours[range.clone()].iter().map(Vec::len).sum());
+    for h in &hours[range] {
+        v.extend_from_slice(h);
+    }
+    v
+}
 
 /// Options of the stage.
 pub(in crate::analyze) struct IfaceParams {
@@ -95,16 +106,20 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.episodes = eps.len() as u32 - r.micro_drops;
     r.down_s = eps.iter().map(|e| e.duration_s).sum();
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
-    r.gw_rtt_med = pct(&mut a.gw_all, 0.5);
-    r.net_rtt_med = pct(&mut a.net_all, 0.5);
+    r.gw_rtt_med = pct(&mut pooled(&a.hour_gw, 0..24), 0.5);
+    r.net_rtt_med = pct(&mut pooled(&a.hour_net, 0..24), 0.5);
     r.signal_med = median_of(&mut a.signal.iter().map(|(_, s)| *s as f64).collect::<Vec<_>>());
     r.busy_med = median_of(&mut a.busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
     r.rx_busy_med = median_of(&mut a.rx_busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
-    if a.peak_net.len() >= PERCENTILE_MIN_SAMPLES {
-        r.peak_net_rtt_p95 = pct(&mut a.peak_net, 0.95);
+    let peak = a.hour_net[PEAK_HOURS].iter().map(Vec::len).sum::<usize>();
+    if peak >= PERCENTILE_MIN_SAMPLES {
+        r.peak_net_rtt_p95 = pct(&mut pooled(&a.hour_net, PEAK_HOURS), 0.95);
     }
-    if a.offpeak_net.len() >= PERCENTILE_MIN_SAMPLES {
-        r.offpeak_net_rtt_p95 = pct(&mut a.offpeak_net, 0.95);
+    let offpeak = a.hour_net.iter().map(Vec::len).sum::<usize>() - peak;
+    if offpeak >= PERCENTILE_MIN_SAMPLES {
+        let mut v = pooled(&a.hour_net, 0..PEAK_HOURS.start);
+        v.extend(pooled(&a.hour_net, PEAK_HOURS.end..24));
+        r.offpeak_net_rtt_p95 = pct(&mut v, 0.95);
     }
     if a.role == Some(IfaceRole::Wifi) {
         r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
@@ -207,7 +222,7 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
 mod tests {
     use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
-    use super::super::super::engine::BandAcc;
+    use super::super::super::accs::BandAcc;
     use super::*;
 
     fn params() -> IfaceParams {
@@ -270,9 +285,11 @@ mod tests {
     fn rtt_medians_and_percentile_floor() {
         let mut ifs = one_iface(20, 0);
         let a = ifs.get_mut("eth0").expect("iface");
-        a.gw_all = vec![1.0, 3.0, 2.0];
-        a.peak_net = (0..9).map(|i| i as f32).collect();
-        a.offpeak_net = (0..10).map(|i| i as f32).collect();
+        a.hour_gw[3] = vec![1.0, 3.0];
+        a.hour_gw[20] = vec![2.0];
+        a.hour_net[20] = (0..9).map(|i| i as f32).collect();
+        a.hour_net[3] = (0..5).map(|i| i as f32).collect();
+        a.hour_net[4] = (5..10).map(|i| i as f32).collect();
         let r = &build(&mut ifs, &[], &params()).ifaces[0];
         assert_eq!(r.gw_rtt_med, Some(2.0));
         assert_eq!(r.peak_net_rtt_p95, None, "nine samples are no percentile");

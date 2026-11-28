@@ -106,9 +106,9 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   pub struct LoadOpts { pub reclassify: bool, pub router_log: Vec<RouterLine> }
   pub fn load(dir: &Path, opts: &LoadOpts) -> Result<SessionResult>;  // meta, report, gaps, fingerprint
   ```
-  The CLI, `compare`, the web and the support pack call it. Later it gets a checkpoint:
-  the analyzer state at a file offset, so a live report reads only new lines (ROADMAP §9).
-  The web cache (`REPORT_FRESH`) moves here.
+  The CLI, `compare`, the web and the support pack call it. `LiveSession` (R9) keeps the
+  analyzer and one read position per stream, so a live report reads only new lines
+  (ROADMAP §9). The web cache (`REPORT_FRESH`) stays in `web/api/report.rs`.
 - `run/`: live measurement. It already separates tick logic (`run/tick.rs`) from tasks. No
   large change. It uses `classify` and writes through `store`.
 - `check/` (merge of `check.rs`, `hostcheck.rs`, `deepcheck.rs`, `readiness.rs`, P6):
@@ -196,7 +196,7 @@ Rules for every step:
 | R6 | `router/` module and cargo features for extensions (§3.5). | M | — |
 | R7 | Split `web/api.rs` by tab. | M | R1, R2 |
 | R8 | Behaviour change: mixed and degraded verdicts (§4.4), onset in episodes (§4.5). **Done:** `Verdict::Mixed`, the `f_degraded` finding, the headline counts only network-caused attributions, `Episode::onset_state`. | M | R3, R4 |
-| R9 | Analyzer checkpoint and incremental live report; measure a 7-day session on a Pi. | L | R1, R3 |
+| R9 | Incremental live report; measure a 7-day session. **Done:** `session::LiveSession` (read positions per stream, `Analyzer::report`), the web report uses it, numbers in ROADMAP §9. **Open:** the same measurement on a Pi. | L | R1, R3 |
 | R10 | Behaviour change: IPv6 probes (`IpAddr` in model and probes; per-family paths). | L | R3 |
 | R11 | Replace `chrono` with `jiff` (ROADMAP §5). | M | R3 |
 

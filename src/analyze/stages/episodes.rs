@@ -12,7 +12,7 @@ use super::windows::BAND_BACKFILL_S;
 pub(in crate::analyze) type Tracked = (Episode, EpFlags);
 
 /// The open episode of one interface: counters of its bad ticks so far.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(in crate::analyze) struct OpenEp {
     start: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
@@ -127,9 +127,12 @@ fn open_context(o: &OpenEp) -> Vec<Msg> {
 
 /// Close the episodes that are still open at the end of the data, backfill the Wi-Fi band of
 /// episodes whose samples carried no frequency, and sort by start time (stable).
-pub(in crate::analyze) fn finalize(mut episodes: Vec<Tracked>, ifs: &mut BTreeMap<String, IfAcc>, tick: Duration, tick_s: f64) -> Vec<Tracked> {
-    for (name, a) in ifs.iter_mut() {
-        if let Some(ep) = a.open.close(name, a.role, tick, tick_s) {
+///
+/// The open episodes are closed on a copy: the interfaces keep them, because more samples may
+/// still extend them (live report).
+pub(in crate::analyze) fn finalize(mut episodes: Vec<Tracked>, ifs: &BTreeMap<String, IfAcc>, tick: Duration, tick_s: f64) -> Vec<Tracked> {
+    for (name, a) in ifs {
+        if let Some(ep) = a.open.clone().close(name, a.role, tick, tick_s) {
             episodes.push(ep);
         }
     }
@@ -317,12 +320,12 @@ mod tests {
         e.role = Some(IfaceRole::Ethernet);
         e.open.add_bad_tick(at(50), tick(PathState::LanDown));
         let done = vec![super::super::fixtures::tracked(super::super::fixtures::episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown))];
-        let out = finalize(done, &mut ifs, Duration::seconds(1), 1.0);
+        let out = finalize(done, &ifs, Duration::seconds(1), 1.0);
         let order: Vec<(&str, i64)> = out.iter().map(|(e, _)| (e.iface.as_str(), (e.start - t0()).num_seconds())).collect();
         assert_eq!(order, [("eth0", 10), ("eth0", 50), ("wlo1", 100)], "sorted by start");
         let wifi = &out[2].0;
         assert_eq!(wifi.band.as_deref(), Some("5 GHz"));
         assert_eq!(out[1].0.band, None, "wired episodes get no band");
-        assert!(ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_none(), "open episode was reset");
+        assert!(ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_some(), "the open episode stays open");
     }
 }

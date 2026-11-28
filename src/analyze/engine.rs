@@ -3,130 +3,12 @@
 
 use super::stages::*;
 use super::*;
-use episodes::{BadTick, OpenEp, Tracked};
+use episodes::{BadTick, Tracked};
 use windows::EVENING_HOURS;
 
+pub(super) use super::accs::{HostAcc, IfAcc, PrevWifiCounters};
+
 // ---------- streaming state ----------
-
-#[derive(Default)]
-pub(super) struct BandAcc {
-    pub(super) ticks: u64,
-    pub(super) bad_ticks: u64,
-    pub(super) gw: Vec<f32>,
-    pub(super) net: Vec<f32>,
-    pub(super) signal: Vec<i32>,
-    pub(super) channels: BTreeSet<u32>,
-}
-
-#[derive(Default)]
-pub(super) struct MinuteAcc {
-    pub(super) gw: Vec<f64>,
-    pub(super) net: Vec<f64>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct PrevWifiCounters {
-    pub(super) ts: DateTime<Utc>,
-    pub(super) retries: Option<u32>,
-    pub(super) failed: Option<u32>,
-    pub(super) beacon_loss: Option<u32>,
-}
-
-/// `Degraded` ticks of one interface and the longest unbroken run of them.
-#[derive(Default)]
-pub(super) struct DegradedAcc {
-    pub(super) ticks: u64,
-    /// First and last tick of the open run.
-    run: Option<(DateTime<Utc>, DateTime<Utc>)>,
-    pub(super) longest_s: f64,
-}
-
-impl DegradedAcc {
-    /// Feed one tick. A tick that is not degraded, or a gap longer than `gap_s`, ends the run.
-    pub(super) fn feed(&mut self, ts: DateTime<Utc>, degraded: bool, gap_s: i64, tick: Duration) {
-        if !degraded {
-            self.run = None;
-            return;
-        }
-        self.ticks += 1;
-        let start = match self.run {
-            Some((start, last)) if (ts - last).num_seconds() <= gap_s => start,
-            _ => ts,
-        };
-        self.run = Some((start, ts));
-        let len_s = ((ts - start) + tick).num_milliseconds() as f64 / 1000.0;
-        self.longest_s = self.longest_s.max(len_s);
-    }
-}
-
-/// An interval without link or address: start, end, and the last time the path had carrier.
-pub(super) type NoLinkSpan = (DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>);
-
-#[derive(Default)]
-pub(super) struct IfAcc {
-    pub(super) role: Option<IfaceRole>,
-    pub(super) ticks: u64,
-    pub(super) bad_ticks: u64,
-    pub(super) no_link_ticks: u64,
-    /// Merged intervals without link or address, each with the last time the path had carrier
-    /// up to the end of the interval (`None`: never before; such a path takes no part in the
-    /// cross-path verdict, see `classify::takes_part_in_verdict`).
-    pub(super) no_link: Vec<NoLinkSpan>,
-    pub(super) last_carrier: Option<DateTime<Utc>>,
-    pub(super) degraded: DegradedAcc,
-    pub(super) open: OpenEp,
-    pub(super) gw_all: Vec<f32>,
-    pub(super) net_all: Vec<f32>,
-    pub(super) hour_ticks: [u64; 24],
-    pub(super) hour_loss: [u64; 24],
-    pub(super) hour_gw: [Vec<f32>; 24],
-    pub(super) hour_net: [Vec<f32>; 24],
-    pub(super) minutes: BTreeMap<DateTime<Utc>, MinuteAcc>,
-    pub(super) signal: Vec<(DateTime<Utc>, i32)>,
-    pub(super) busy: Vec<(DateTime<Utc>, f64)>,
-    pub(super) rx_busy: Vec<(DateTime<Utc>, f64)>,
-    pub(super) speed: Vec<(DateTime<Utc>, f64)>,
-    pub(super) roams: u32,
-    pub(super) reconnects: u32,
-    pub(super) stalls: u32,
-    pub(super) last_stall: Option<DateTime<Utc>>,
-    pub(super) overrun_ticks: u64,
-    pub(super) self_traffic_ticks: u64,
-    /// Own heavy-traffic ticks in the evening hours (18-24 local).
-    pub(super) evening_self_ticks: u64,
-    pub(super) self_traffic_stalls: u32,
-    pub(super) last_self_traffic: Option<DateTime<Utc>>,
-    pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
-    pub(super) loaded_gw: Vec<f32>,
-    pub(super) loaded_net: Vec<f32>,
-    pub(super) peak_net: Vec<f32>,
-    pub(super) offpeak_net: Vec<f32>,
-    pub(super) had_link: bool,
-    pub(super) last_freq_mhz: Option<u32>,
-    pub(super) wifi_freqs: Vec<(DateTime<Utc>, u32)>,
-    pub(super) bands: BTreeMap<String, BandAcc>,
-    pub(super) prev_wifi_counters: Option<PrevWifiCounters>,
-    pub(super) tx_retries_total: u64,
-    pub(super) tx_failed_total: u64,
-    pub(super) beacon_loss_total: u64,
-    pub(super) wifi_counter_secs: f64,
-}
-
-/// What the host (the measuring device) reported during the session.
-#[derive(Default)]
-pub(super) struct HostAcc {
-    /// Host samples seen.
-    pub(super) samples: u64,
-    /// Time-sorted after `seal`.
-    pub(super) throttled_at: Vec<DateTime<Utc>>,
-    pub(super) power_save_ifaces: BTreeSet<String>,
-    /// Readings of the power-save state, and how many of them said "on".
-    pub(super) power_save_known: u64,
-    pub(super) power_save_on: u64,
-    pub(super) clock_unsynced: bool,
-    pub(super) max_cpu: Option<f64>,
-    pub(super) max_temp: Option<f64>,
-}
 
 pub struct Analyzer {
     opts: Opts,
@@ -140,6 +22,28 @@ pub struct Analyzer {
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
+}
+
+/// Events the stages read: `facts` (what explains an episode), `context` (notes and notices),
+/// `masking` (monitor gaps). Other kinds (state and verdict changes, notes, stops, disk pressure,
+/// fingerprints) are not kept: they are the most frequent kinds of a long session and no stage
+/// looks at them. A stage that reads a new kind must add it here.
+fn keeps_event(ev: &EventKind) -> bool {
+    matches!(
+        ev,
+        EventKind::Start { .. }
+            | EventKind::Roam { .. }
+            | EventKind::ChannelChange { .. }
+            | EventKind::ClockJump { .. }
+            | EventKind::SuspendGap { .. }
+            | EventKind::DroppedRecords { .. }
+            | EventKind::TaskRestart { .. }
+            | EventKind::Reconnect { .. }
+            | EventKind::WifiDisconnect { .. }
+            | EventKind::HostAlert { .. }
+            | EventKind::Security { .. }
+            | EventKind::LinkChange { .. }
+    )
 }
 
 pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
@@ -192,56 +96,11 @@ impl Analyzer {
                     EventKind::Reconnect { iface, .. } => self.ifs.entry(iface.clone()).or_default().reconnects += 1,
                     _ => {}
                 }
-                self.events.push((e.ts, ev.clone()));
-            }
-            Record::Wifi(w) => {
-                if let Some(ps) = w.power_save {
-                    self.host.power_save_known += 1;
-                    self.host.power_save_on += u64::from(ps);
-                }
-                if w.power_save == Some(true) {
-                    self.host.power_save_ifaces.insert(w.iface.clone());
-                }
-                let a = self.ifs.entry(w.iface.clone()).or_default();
-                if let Some(f) = w.freq_mhz {
-                    a.last_freq_mhz = Some(f);
-                    a.wifi_freqs.push((e.ts, f));
-                }
-                if let Some(sig) = w.signal_dbm {
-                    a.signal.push((e.ts, sig));
-                    if let Some(f) = w.freq_mhz {
-                        a.bands.entry(wifi_band(f).into()).or_default().signal.push(sig);
-                    }
-                }
-                if let (Some(ch), Some(f)) = (w.channel, w.freq_mhz) {
-                    a.bands.entry(wifi_band(f).into()).or_default().channels.insert(ch);
-                }
-                if w.connected {
-                    if let Some(prev) = a.prev_wifi_counters {
-                        let dt = (e.ts - prev.ts).num_milliseconds() as f64 / 1000.0;
-                        if dt > 0.0 && dt <= 120.0 {
-                            if let (Some(r), Some(pr)) = (w.tx_retries, prev.retries) {
-                                a.wifi_counter_secs += dt;
-                                a.tx_retries_total += u64::from(if r >= pr { r - pr } else { r });
-                            }
-                            if let (Some(f), Some(pf)) = (w.tx_failed, prev.failed) {
-                                a.tx_failed_total += u64::from(if f >= pf { f - pf } else { f });
-                            }
-                            if let (Some(bl), Some(pbl)) = (w.beacon_loss, prev.beacon_loss) {
-                                a.beacon_loss_total += u64::from(if bl >= pbl { bl - pbl } else { bl });
-                            }
-                        }
-                    }
-                    a.prev_wifi_counters = Some(PrevWifiCounters {
-                        ts: e.ts,
-                        retries: w.tx_retries,
-                        failed: w.tx_failed,
-                        beacon_loss: w.beacon_loss,
-                    });
-                } else {
-                    a.prev_wifi_counters = None;
+                if keeps_event(ev) {
+                    self.events.push((e.ts, ev.clone()));
                 }
             }
+            Record::Wifi(w) => self.wifi(e.ts, w),
             Record::ChannelLoad(c) => {
                 let a = self.ifs.entry(c.iface.clone()).or_default();
                 a.busy.push((e.ts, c.busy_pct));
@@ -281,6 +140,56 @@ impl Analyzer {
             }
             _ => {}
         }
+    }
+
+    /// One Wi-Fi station record: power save, frequency, signal, channel and the counter deltas.
+    fn wifi(&mut self, ts: DateTime<Utc>, w: &WifiStation) {
+        if let Some(ps) = w.power_save {
+            self.host.power_save_known += 1;
+            self.host.power_save_on += u64::from(ps);
+        }
+        if w.power_save == Some(true) {
+            self.host.power_save_ifaces.insert(w.iface.clone());
+        }
+        let a = self.ifs.entry(w.iface.clone()).or_default();
+        if let Some(f) = w.freq_mhz {
+            a.wifi_freqs.push((ts, f));
+        }
+        if let Some(sig) = w.signal_dbm {
+            a.signal.push((ts, sig));
+            if let Some(f) = w.freq_mhz {
+                a.bands.entry(wifi_band(f).into()).or_default().signal.push(sig);
+            }
+        }
+        if let (Some(ch), Some(f)) = (w.channel, w.freq_mhz) {
+            a.bands.entry(wifi_band(f).into()).or_default().channels.insert(ch);
+        }
+        if w.connected {
+            if let Some(prev) = a.prev_wifi_counters {
+                let dt = (ts - prev.ts).num_milliseconds() as f64 / 1000.0;
+                if dt > 0.0 && dt <= 120.0 {
+                    if let (Some(r), Some(pr)) = (w.tx_retries, prev.retries) {
+                        a.wifi_counter_secs += dt;
+                        a.tx_retries_total += u64::from(if r >= pr { r - pr } else { r });
+                    }
+                    if let (Some(f), Some(pf)) = (w.tx_failed, prev.failed) {
+                        a.tx_failed_total += u64::from(if f >= pf { f - pf } else { f });
+                    }
+                    if let (Some(bl), Some(pbl)) = (w.beacon_loss, prev.beacon_loss) {
+                        a.beacon_loss_total += u64::from(if bl >= pbl { bl - pbl } else { bl });
+                    }
+                }
+            }
+            a.prev_wifi_counters = Some(PrevWifiCounters {
+                ts,
+                retries: w.tx_retries,
+                failed: w.tx_failed,
+                beacon_loss: w.beacon_loss,
+            });
+        } else {
+            a.prev_wifi_counters = None;
+        }
+    
     }
 
     fn sample(&mut self, ts: DateTime<Utc>, s: &Sample) {
@@ -398,15 +307,28 @@ impl Analyzer {
         }
     }
 
-    /// Run the stages in order and build the report.
+    /// Run the stages in order and build the report. Consumes the analyzer. The loaders use
+    /// [`Analyzer::report`], which keeps the analyzer; this form is for tests.
+    #[cfg(test)]
     pub fn finish(mut self, router: &[RouterLine]) -> Report {
+        self.report(router)
+    }
+
+    /// Build the report of everything pushed so far. The analyzer stays usable: push more and
+    /// call again. The result is the same as [`Analyzer::finish`] on an analyzer that was fed
+    /// the same envelopes in one go.
+    ///
+    /// Takes `&mut self` only to sort lists in place (time order, sample order for percentiles),
+    /// which adds no copy of the large lists. Sorting does not change any result, and a list that
+    /// is already sorted stays sorted. The open episode of each interface is closed on a copy.
+    pub fn report(&mut self, router: &[RouterLine]) -> Report {
         self.seal();
         let (tick_s, micro_max_s) = (self.opts.tick_s, self.opts.micro_max_s);
         let tick = Duration::milliseconds((tick_s * 1000.0) as i64);
         let overrun_pct = observer::overrun_pct(&self.ifs);
 
         // 1. episodes
-        let mut episodes = episodes::finalize(std::mem::take(&mut self.episodes), &mut self.ifs, tick, tick_s);
+        let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
         let paths = cross_path::analyze(&episodes, &self.ifs, self.isp_seen, tick_s);

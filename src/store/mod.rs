@@ -23,6 +23,8 @@ mod disk;
 pub use disk::free_bytes;
 pub mod read;
 mod recover;
+#[cfg(test)]
+pub(crate) mod synth;
 mod writer;
 
 use crate::config::Storage;

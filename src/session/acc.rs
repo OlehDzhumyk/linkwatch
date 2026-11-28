@@ -1,0 +1,198 @@
+//! What one pass over the lines of a session collects (shared by [`super::load`] and
+//! [`super::LiveSession`], so both give the same result by construction).
+//!
+//! The analyzer takes envelopes in any interleaving of the streams. The facts that this file
+//! collects (network fingerprint, gaps, clock state) do depend on the order in which two streams
+//! meet, so each fact is kept per source stream and combined in the fixed order of
+//! `Stream::ALL` when the result is built. A full load reads one stream after the other; a live
+//! session reads all of them a little at a time. Both end in the same state.
+
+use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
+use crate::analyze::{self, Analyzer};
+use crate::classify;
+use crate::link;
+use crate::model::{Envelope, EventKind, NetworkFingerprint, Record, SessionMeta};
+use crate::store;
+use chrono::{DateTime, Duration, Utc};
+use std::path::Path;
+
+type Gap = (DateTime<Utc>, DateTime<Utc>);
+
+/// Facts that come from the sample stream.
+#[derive(Default)]
+struct FromSamples {
+    gateway_ip: Option<std::net::Ipv4Addr>,
+    subnet: Option<String>,
+    first_active: Option<DateTime<Utc>>,
+    last_active: Option<DateTime<Utc>>,
+    gaps: Vec<Gap>,
+}
+
+/// Facts that come from the event stream.
+#[derive(Default)]
+struct FromEvents {
+    /// Fingerprints of `NetworkInfo` events, merged in order (first value wins).
+    network: NetworkFingerprint,
+    clock_jumps: usize,
+    gaps: Vec<Gap>,
+}
+
+pub(super) struct Acc {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) meta: Option<SessionMeta>,
+    analyzer: Analyzer,
+    reclassifier: Option<analyze::reclassify::Reclassifier>,
+    gap_thresh_s: f64,
+    tick: Duration,
+    from_ts: Option<DateTime<Utc>>,
+    to_ts: Option<DateTime<Utc>>,
+    samples: FromSamples,
+    events: FromEvents,
+    /// BSSIDs the Wi-Fi stream saw, lower case, in order of first sight.
+    wifi_bssids: Vec<String>,
+    /// Only the host stream sets it.
+    clock_synced: Option<bool>,
+    /// Malformed lines and unreadable files, counted by the readers.
+    pub(super) skipped: u64,
+    /// Envelopes taken.
+    pub(super) count: usize,
+}
+
+impl Acc {
+    pub(super) fn new(dir: &Path, opts: &LoadOpts) -> anyhow::Result<Self> {
+        anyhow::ensure!(dir.is_dir(), "session directory not found: {}", dir.display());
+        let meta: Option<SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
+        let id = meta
+            .as_ref()
+            .map(|m| m.session.clone())
+            .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "session".into());
+        let label = format_session_label(&id, meta.as_ref());
+        let analyzer_opts = analyze::Opts::for_session(meta.as_ref());
+        let gap_thresh_s = (analyzer_opts.tick_s * 5.0).max(15.0);
+        let tick = Duration::milliseconds((analyzer_opts.tick_s * 1000.0) as i64);
+        Ok(Self {
+            clock_synced: meta.as_ref().and_then(|m| m.clock_synced),
+            reclassifier: opts.reclassify.then(|| analyze::reclassify::Reclassifier::for_session(meta.as_ref())),
+            analyzer: Analyzer::new(analyzer_opts),
+            id,
+            label,
+            meta,
+            gap_thresh_s,
+            tick,
+            from_ts: None,
+            to_ts: None,
+            samples: FromSamples::default(),
+            events: FromEvents::default(),
+            wifi_bssids: Vec::new(),
+            skipped: 0,
+            count: 0,
+        })
+    }
+
+    /// Takes the next envelope of any stream. Within one stream the envelopes must come in file
+    /// order; the streams may be mixed in any way.
+    pub(super) fn push(&mut self, mut env: Envelope) {
+        self.count += 1;
+        if let Some(rc) = self.reclassifier.as_mut() {
+            rc.apply(&mut env);
+        }
+        self.from_ts = Some(self.from_ts.map_or(env.ts, |f| f.min(env.ts)));
+        self.to_ts = Some(self.to_ts.map_or(env.ts, |t| t.max(env.ts)));
+        match &env.rec {
+            Record::Event(EventKind::NetworkInfo { fingerprint }) => merge_fingerprint(&mut self.events.network, fingerprint),
+            Record::Event(EventKind::ClockJump { .. }) => self.events.clock_jumps += 1,
+            Record::Event(EventKind::Start { gap_s: Some(g), .. }) if *g > 5.0 => {
+                let start = env.ts - Duration::milliseconds((*g * 1000.0).round() as i64);
+                self.events.gaps.push((start, env.ts));
+            }
+            Record::Event(EventKind::SuspendGap { secs }) if *secs > 0.0 => {
+                let start = env.ts - Duration::milliseconds((*secs * 1000.0).round() as i64);
+                self.events.gaps.push((start, env.ts));
+            }
+            Record::Sample(s) => {
+                let sa = &mut self.samples;
+                if sa.gateway_ip.is_none() {
+                    sa.gateway_ip = s.link.gateway;
+                }
+                if sa.subnet.is_none() {
+                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
+                }
+                if !classify::is_no_link(s.role, s.state) {
+                    let ts = s.t.unwrap_or(env.ts);
+                    sa.first_active = Some(sa.first_active.map_or(ts, |p| p.min(ts)));
+                    if let Some(prev) = sa.last_active {
+                        if ts > prev && (ts - prev).num_milliseconds() as f64 / 1000.0 > self.gap_thresh_s {
+                            sa.gaps.push((prev + self.tick, ts));
+                        }
+                        sa.last_active = Some(prev.max(ts));
+                    } else {
+                        sa.last_active = Some(ts);
+                    }
+                }
+            }
+            Record::Wifi(w) => {
+                if w.connected
+                    && let Some(ref b) = w.bssid
+                {
+                    let b_lc = b.to_ascii_lowercase();
+                    if !self.wifi_bssids.contains(&b_lc) {
+                        self.wifi_bssids.push(b_lc);
+                    }
+                }
+            }
+            Record::Host(h) => {
+                if h.clock_synced == Some(false) {
+                    self.clock_synced = Some(false);
+                } else if h.clock_synced == Some(true) && self.clock_synced.is_none() {
+                    self.clock_synced = Some(true);
+                }
+            }
+            _ => {}
+        }
+        self.analyzer.push(&env);
+    }
+
+    /// The result for everything pushed so far. Can be called again after more pushes.
+    pub(super) fn result(&mut self, opts: &LoadOpts) -> SessionResult {
+        // Order of `Stream::ALL`: samples, events, Wi-Fi.
+        let mut network = self.meta.as_ref().and_then(|m| m.network.clone()).unwrap_or_default();
+        if network.gateway_ip.is_none() {
+            network.gateway_ip = self.samples.gateway_ip;
+        }
+        if network.subnet.is_none() {
+            network.subnet = self.samples.subnet.clone();
+        }
+        merge_fingerprint(&mut network, &self.events.network);
+        for b in &self.wifi_bssids {
+            if !network.bssids.iter().any(|x| x.eq_ignore_ascii_case(b)) {
+                network.bssids.push(b.clone());
+            }
+        }
+        let mut gaps: Vec<Gap> = self.samples.gaps.iter().chain(&self.events.gaps).copied().collect();
+        if let (Some(f), Some(t), Some(fa), Some(la)) = (self.from_ts, self.to_ts, self.samples.first_active, self.samples.last_active) {
+            if (fa - f).num_milliseconds() as f64 / 1000.0 > self.gap_thresh_s {
+                gaps.push((f, fa));
+            }
+            let la_end = la + self.tick;
+            if (t - la_end).num_milliseconds() as f64 / 1000.0 > self.gap_thresh_s {
+                gaps.push((la_end, t));
+            }
+        }
+        let mut report = self.analyzer.report(&opts.router_log);
+        if self.skipped > 0 {
+            report.monitor_gaps.push(format!("{} malformed lines skipped while reading", self.skipped));
+        }
+        SessionResult {
+            id: self.id.clone(),
+            label: self.label.clone(),
+            meta: self.meta.clone(),
+            network,
+            clock_synced: self.clock_synced,
+            clock_jumps: self.events.clock_jumps,
+            gaps,
+            report,
+        }
+    }
+}

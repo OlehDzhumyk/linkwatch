@@ -36,7 +36,7 @@ use std::path::PathBuf;
 
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
-pub(crate) use report::ReportCache;
+pub(crate) use report::{ReportCache, RunningSession};
 
 /// Most lines read from one session stream for one request.
 const MAX_SCAN_LINES: usize = 3_000_000;

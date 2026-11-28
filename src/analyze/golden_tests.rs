@@ -71,7 +71,7 @@ fn summarize(r: &Report) -> Value {
 
 /// The whole report as JSON, with every float rounded to 4 decimals: a pure refactor may
 /// reorder float sums, which must not fail the test.
-fn snapshot(r: &Report) -> Value {
+pub(crate) fn snapshot(r: &Report) -> Value {
     fn round(v: Value) -> Value {
         match v {
             Value::Number(n) if n.is_f64() => {

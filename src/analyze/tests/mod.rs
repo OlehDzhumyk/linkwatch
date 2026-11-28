@@ -1,6 +1,7 @@
 //! Analyzer tests. Shared builders are here; topics are in the submodules.
 use super::*;
 use super::detect::*;
+use super::accs::DegradedAcc;
 use super::engine::*;
 use super::stages::observer::{TrustInputs, observer_trust};
 
