@@ -4,7 +4,6 @@
   "test_file_max": 800,
   "functions": {
     "src/analyze/attribution.rs::attribute_core": 134,
-    "src/analyze/detect.rs::findings": 150,
     "src/analyze/engine.rs::push": 99,
     "src/analyze/engine.rs::sample": 92,
     "src/analyze/markdown.rs::to_markdown": 147,
@@ -19,7 +18,7 @@
     "src/session/mod.rs::load": 102,
     "src/site.rs::resolve": 246,
     "src/site.rs::unit_view": 84,
-    "src/support_report/mod.rs::build_pack": 596,
+    "src/support_report/mod.rs::build_pack": 595,
     "src/support_report/render.rs::render_html": 142,
     "src/support_report/render.rs::render_markdown": 111,
     "src/web/api/live.rs::minutes_from_disk": 100,
@@ -30,7 +29,7 @@
     "src/web/tests.rs::static_and_status_endpoints": 143
   },
   "files": {
-    "src/analyze/attribution.rs": 616,
+    "src/analyze/attribution.rs": 541,
     "src/check/host.rs": 543,
     "src/compare.rs": 734,
     "src/config.rs": 688,
@@ -43,8 +42,7 @@
     "src/site.rs": 1466,
     "src/speed.rs": 769,
     "src/store/writer.rs": 537,
-    "src/support_report/i18n.rs": 518,
-    "src/support_report/mod.rs": 1179,
+    "src/support_report/mod.rs": 949,
     "src/web/ui/src/site.ts": 736,
     "src/web/ui/src/timeline.ts": 852,
     "src/web/ui/src/wifi.ts": 614,

@@ -10,44 +10,8 @@ use super::Msg;
 use crate::model::IfaceRole;
 use serde::{Deserialize, Serialize};
 
-/// Every threshold of the detective, with the reason for its value. Table in
-/// docs/INCIDENT-ATTRIBUTION.md ("Thresholds and why"). Most are engineering estimates.
-mod limits {
-    /// Smallest tick length we trust; guards against a zero or tiny `tick_s`. Engineering estimate.
-    pub const MIN_TICK_S: f64 = 0.2;
-    /// A scan keeps the radio off-channel for a few seconds in total. Engineering estimate.
-    pub const SCAN_BASE_S: f64 = 2.0;
-    /// A full multi-band scan rarely blocks the link longer than this. Engineering estimate.
-    pub const SCAN_MAX_S: f64 = 12.0;
-    /// A speed test loads the line for a while after its last bad tick. Engineering estimate.
-    pub const SPEEDTEST_BASE_S: f64 = 5.0;
-    /// Longest stretch a speed test can plausibly disturb the path. Engineering estimate.
-    pub const SPEEDTEST_MAX_S: f64 = 30.0;
-    /// Queues need a few seconds to drain after heavy own traffic. Engineering estimate.
-    pub const SELF_TRAFFIC_BASE_S: f64 = 5.0;
-    /// Longest stretch own traffic can plausibly disturb the path. Engineering estimate.
-    pub const SELF_TRAFFIC_MAX_S: f64 = 30.0;
-    /// Throttling is only a hint: it can delay ticks for a short time. Engineering estimate.
-    pub const THROTTLE_MAX_S: f64 = 15.0;
-    /// Low memory is only a hint: it can stall the probes for a short time. Engineering estimate.
-    pub const LOW_MEMORY_MAX_S: f64 = 15.0;
-    /// A clock step distorts the timing of about one short window. Engineering estimate.
-    pub const CLOCK_JUMP_MAX_S: f64 = 5.0;
-    /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
-    pub const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
-    /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
-    pub const POWER_SAVE_MAX_TICKS: u32 = 2;
-    /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
-    pub const OVERRUN_STRONG_SHARE: f64 = 0.5;
-    /// Common rule of thumb: Wi-Fi gets unreliable at -75 dBm or weaker. Engineering estimate.
-    pub const WEAK_SIGNAL_DBM: f64 = -75.0;
-    /// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.
-    pub const BUSY_CHANNEL_PCT: f64 = 70.0;
-    /// A host effect that covers 80 % or more of the outage counts as covering it. Engineering estimate.
-    pub const OBSERVER_RATIO: f64 = 0.8;
-    /// A host effect below 10 % of the outage is noise. Engineering estimate.
-    pub const MIXED_RATIO: f64 = 0.1;
-}
+mod blinding;
+mod limits;
 
 /// Graded result of one incident.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -414,51 +378,9 @@ fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
     }
 }
 
-/// Section 10 (masking, phase 1): which elements this incident cannot judge. An independent
-/// path or a trusted router log unblinds; a condition below its threshold never blinds.
-fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
-    if r.attribution.is_observer() {
-        return;
-    }
-    let wifi = f.role == IfaceRole::Wifi;
-    let trusted_router_hit = f.router_hit && !f.clock_unsynced;
-    let independent = f.comparable_paths > 0
-        || !f.other_failed.is_empty()
-        || trusted_router_hit
-        || f.router_reboot_near
-        || f.router_wan_down_near
-        || (wifi && (f.ap_disconnect || f.channel_switch_near));
-    if f.router_hit && f.clock_unsynced {
-        r.blinded.push(Blind {
-            element: Element::Line,
-            by: BlindCause::ClockUnsynced,
-            msg: crate::msg!("b_clock_unsynced", "The host clock was not synchronized: a router log line near this time was not used as evidence."),
-        });
-    }
-    let cause = if !wifi || independent {
-        None
-    } else if let Some(b) = f.busy_pct.filter(|b| *b >= limits::BUSY_CHANNEL_PCT) {
-        Some((BlindCause::BusyChannel, crate::msg!("b_busy_channel", "The Wi-Fi channel was {pct}% busy: this drop cannot show whether the router or the line failed.", pct = format!("{b:.0}"))))
-    } else {
-        f.signal_dbm.filter(|s| *s <= limits::WEAK_SIGNAL_DBM).map(|s| {
-            (BlindCause::WeakSignal, crate::msg!("b_weak_signal", "The Wi-Fi signal was weak ({dbm} dBm): this drop cannot show whether the router or the line failed.", dbm = format!("{s:.0}")))
-        })
-    };
-    if let Some((by, msg)) = cause {
-        for element in [Element::Router, Element::Line] {
-            r.blinded.push(Blind { element, by, msg: msg.clone() });
-        }
-        if matches!(r.attribution, Attribution::Network | Attribution::NetworkDespiteHost) {
-            r.attribution = Attribution::Inconclusive;
-            r.confidence = Confidence::Low;
-            r.flip = Some(crate::msg!("a_flip_inconclusive", "A second path (for example Ethernet) or the router log would show whether the router or the line failed."));
-        }
-    }
-}
-
 pub fn attribute(f: &IncidentFacts) -> Finding {
     let mut r = attribute_core(f);
-    apply_masking(f, &mut r);
+    blinding::apply_masking(f, &mut r);
     r
 }
 
