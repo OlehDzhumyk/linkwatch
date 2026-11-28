@@ -86,6 +86,6 @@ call work done, say which of these applied:
 
 ## Hand-off
 
-Coordinator rules and the brief template: [docs/process/agents.md](docs/process/agents.md).
+Coordinator rules and the brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
 Small logical commits; message says what and why. Report: commits, test counts, CI result,
 golden diffs explained, surfaces hit, anything left undone. Do not leave notes files in the tree.
