@@ -1,0 +1,2 @@
+# Function size limit for clippy::too_many_lines (see tools/size-ratchet.py and AGENTS.md).
+too-many-lines-threshold = 80

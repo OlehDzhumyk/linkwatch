@@ -1,5 +1,6 @@
 target/
-.claude/
+.claude/worktrees/
+.claude/settings.local.json
 .idea/
 node_modules/
 testdata/golden/local-*/
