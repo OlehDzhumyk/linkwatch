@@ -5,7 +5,9 @@
 //! instead of every RTT a second time (the per-hour lists hold them once).
 //!
 //! Samples of one interface arrive in time order. A sample of an earlier minute (the wall clock
-//! stepped back) is not added: the minute it belongs to is already closed or was skipped.
+//! stepped back) closes the open minute and opens the earlier one again. If that minute was
+//! closed before, its two medians come back as one value each: the raw RTTs are gone, so the
+//! new median is an estimate. In-order data never takes this path.
 
 use crate::classify::median_of;
 use chrono::{DateTime, Utc};
@@ -41,15 +43,10 @@ impl MinuteRtts {
         if gw.is_none() && net.is_none() {
             return;
         }
-        match &mut self.open {
-            Some(o) if o.at == at => {}
-            Some(o) if o.at > at => return,
-            _ => {
-                if let Some(mut o) = self.open.take() {
-                    self.closed.insert(o.at, Medians { gw: median_of(&mut o.gw), net: median_of(&mut o.net) });
-                }
-                self.open = Some(Open { at, gw: Vec::new(), net: Vec::new() });
-            }
+        if self.open.as_ref().is_none_or(|o| o.at != at) {
+            self.close_open();
+            let was = self.closed.remove(&at).unwrap_or_default();
+            self.open = Some(Open { at, gw: was.gw.into_iter().collect(), net: was.net.into_iter().collect() });
         }
         if let Some(o) = &mut self.open {
             o.gw.extend(gw);
@@ -57,11 +54,20 @@ impl MinuteRtts {
         }
     }
 
+    /// Closes the open minute: it keeps only its medians.
+    fn close_open(&mut self) {
+        if let Some(mut o) = self.open.take() {
+            self.closed.insert(o.at, Medians { gw: median_of(&mut o.gw), net: median_of(&mut o.net) });
+        }
+    }
+
     /// The per-minute medians of the router and the internet RTT, in time order. Minutes without
     /// a value of that kind are left out. Sorts the open minute's values in place.
     pub(super) fn series(&mut self) -> (Series, Series) {
         let open = self.open.as_mut().map(|o| (o.at, Medians { gw: median_of(&mut o.gw), net: median_of(&mut o.net) }));
-        let all: Vec<(DateTime<Utc>, Medians)> = self.closed.iter().map(|(t, m)| (*t, *m)).chain(open).collect();
+        let mut all: Vec<(DateTime<Utc>, Medians)> = self.closed.iter().map(|(t, m)| (*t, *m)).chain(open).collect();
+        // The open minute is the newest, unless the clock stepped back. The data is nearly sorted.
+        all.sort_by_key(|(t, _)| *t);
         let pick = |f: fn(&Medians) -> Option<f64>| all.iter().filter_map(|(t, m)| f(m).map(|v| (*t, v))).collect();
         (pick(|m| m.gw), pick(|m| m.net))
     }
@@ -93,12 +99,27 @@ mod tests {
     }
 
     #[test]
-    fn a_tick_without_rtt_opens_nothing_and_an_earlier_minute_is_not_reopened() {
+    fn a_tick_without_rtt_opens_nothing() {
         let mut m = MinuteRtts::default();
         m.push(at(0), None, None);
         assert!(m.open.is_none());
-        m.push(at(2), Some(1.0), None);
-        m.push(at(1), Some(100.0), None);
-        assert_eq!(m.series().0, vec![(at(2), 1.0)]);
+        m.push(at(0), None, Some(1.0));
+        assert!(m.open.is_some());
+    }
+
+    #[test]
+    fn samples_of_an_earlier_minute_after_a_clock_step_back_are_merged() {
+        let mut m = MinuteRtts::default();
+        m.push(at(1), Some(2.0), None);
+        m.push(at(2), Some(10.0), None);
+        // The wall clock stepped back by two minutes.
+        m.push(at(0), Some(4.0), Some(8.0));
+        m.push(at(1), Some(4.0), None);
+        let (gw, net) = m.series();
+        assert_eq!(gw, vec![(at(0), 4.0), (at(1), 3.0), (at(2), 10.0)], "minute 1: its old median and the new value");
+        assert_eq!(net, vec![(at(0), 8.0)]);
+        // The clock goes on: minute 2 still holds its value.
+        m.push(at(2), Some(20.0), None);
+        assert_eq!(m.series().0, vec![(at(0), 4.0), (at(1), 3.0), (at(2), 15.0)]);
     }
 }
