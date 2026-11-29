@@ -1,0 +1,11 @@
+id: core-no-upward-import-debt-ingest
+valid:
+  # the listed debt, in its own file
+  - "fn f() { let c = freq.and_then(crate::wifi::freq_to_channel); }"
+  - "use crate::model::Sample;"
+invalid:
+  - "fn f() { crate::wifi::scan(); }"
+  - "use crate::wifi::freq_to_channel_v2;"
+  # the debt of another file is not allowed here
+  - "use crate::session::SessionResult;"
+  - "use crate::config::Classify;"

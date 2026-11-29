@@ -1,0 +1,23 @@
+id: core-no-upward-import-super2
+valid:
+  # two levels below the root, `super::` is a core module (analyze, classify): anything goes
+  - "use super::limits;"
+  - "use super::*;"
+  - "use super::stages::*;"
+  - "use super::{Attribution, Blind, limits};"
+  # `super::super::` is the root: only the core modules
+  - "use super::super::model::Sample;"
+  - "use super::super::analyze::Msg;"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use super::super::*;
+    }
+invalid:
+  - "use super::super::session::load;"
+  - "use super::super::*;"
+  - "use super::super::{session};"
+  - "use super::super as root;"
+  - "use super::super::super::session::load;"
+  - "fn f() { super::super::wifi::scan(); }"
+  - "fn f() { let m = vec![super::super::store::open()]; }"

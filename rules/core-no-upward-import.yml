@@ -1,31 +1,36 @@
-# The files that hold known debt are not listed here: they have their own rule,
-# core-no-upward-import-debt, which still catches every import but the listed ones.
+# Every core file: `crate::` paths (and chains of three or more `super`, the root from any depth).
+# The files that hold known debt are not listed here: each has its own rule,
+# core-no-upward-import-debt-*, which still catches every import but its own listed one.
+# `super` chains that reach the root from a shallower file: core-no-upward-import-super1/-super2.
 id: core-no-upward-import
 language: rust
 severity: error
 message: The pure core must not import a service, surface, adapter, extension or config module. Move the shared type down into model, or pass the data in.
 note: |
-  Layers: docs/ARCHITECTURE.md and AGENTS.md. Banned modules: see rule-utils/banned-upward-import.yml.
-  Do not add an entry to the allowlist (rules/README.md).
+  Layers: docs/ARCHITECTURE.md and AGENTS.md. A path from the crate root (`crate::`, or a `super::`
+  chain that reaches it) may only go on into model, classify, analyze, verdict, compare or msg.
+  No glob or alias of the root. Do not add an entry to the allowlist (rules/README.md).
 files:
   - src/model.rs
+  - src/model/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**
   - src/verdict/**
   - src/compare.rs
+  - src/compare/**
 ignores:
   - "**/tests.rs"
   - "**/*_tests.rs"
   - "**/tests/**"
   - "**/test_util.rs"
-  # Known debt, own rule below.
+  # Known debt, own rules.
   - src/compare.rs
   - src/analyze/ingest.rs
   - src/classify.rs
   - src/analyze/reclassify.rs
 rule:
-  matches: banned-upward-import
+  matches: upward-path-crate
   all:
     # Not an item marked #[cfg(test)], and not inside one (inline test module, test helper, test-only import).
     - not:

@@ -1,0 +1,13 @@
+id: core-no-upward-import-debt-config
+valid:
+  # the listed debt, in its own files
+  - "use crate::config::Classify;"
+  - "use crate::config::Classify as Cfg;"
+  - "use crate::model::Verdict;"
+invalid:
+  - "use crate::config::Config;"
+  - "use crate::config::{Classify, Config};"
+  - "use crate::{model::Verdict, config::Classify};"
+  # the debt of another file is not allowed here
+  - "use crate::session::SessionResult;"
+  - "fn f() { let c = crate::wifi::freq_to_channel(1); }"

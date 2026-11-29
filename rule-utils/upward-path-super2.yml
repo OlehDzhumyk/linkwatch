@@ -1,0 +1,56 @@
+# The crate root as two or more `super`: the root from a file two levels below it
+# (src/analyze/engine.rs, src/analyze/stages/mod.rs). Used by core-no-upward-import-super2*.
+# A path from the root may only go on into the core: model, classify, analyze, verdict, compare,
+# msg (the msg! macro). Everything else from the root is a service, surface, adapter, extension or
+# config module (docs/ARCHITECTURE.md; AGENTS.md "Layers"). The three upward-path-* utils differ
+# only in the root regex and the `super` chain of the macro branch: change them together.
+id: upward-path-super2
+language: rust
+rule:
+  any:
+    # crate::wifi::freq_to_channel, use crate::config::Classify, use crate::session::{A, B}, a type
+    - matches: outermost-path
+      regex: '^(super::super(::super)*)::'
+      not:
+        regex: '^(super::super(::super)*)::(model|classify|analyze|verdict|compare|msg)(::|$)'
+    # An item of a list on the root: use crate::{model::Verdict, session::load}, also nested lists
+    - any:
+        - kind: identifier
+        - kind: scoped_identifier
+        - kind: scoped_use_list
+        - kind: use_as_clause
+        - kind: use_wildcard
+        - kind: self
+      not:
+        regex: '^(model|classify|analyze|verdict|compare|msg)\b'
+      inside:
+        kind: use_list
+        inside:
+          kind: scoped_use_list
+          stopBy:
+            kind: scoped_use_list
+          has:
+            field: path
+            regex: '^(super::super(::super)*)$'
+    # A glob of the root (`use crate::*;`) brings every module into scope under a bare name.
+    - kind: use_wildcard
+      regex: '^(super::super(::super)*)::\*$'
+    # A second name for the root: use crate as root;
+    - kind: use_as_clause
+      has:
+        field: path
+        regex: '^(super::super(::super)*)$'
+    # Paths inside macro arguments are tokens: a name after `crate ::` (or the `super ::` chain).
+    - kind: identifier
+      inside:
+        kind: token_tree
+      not:
+        regex: '^(model|classify|analyze|verdict|compare|msg)$'
+      follows:
+        regex: '^::$'
+        follows:
+          kind: super
+          follows:
+            regex: '^::$'
+            follows:
+              kind: super
