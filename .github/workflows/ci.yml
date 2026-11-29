@@ -187,7 +187,16 @@ jobs:
       - name: Commit trailer check tests
         run: python3 tools/test_check_trailers.py
       - name: Commit trailers (Golden-change, Baseline-change)
-        run: python3 tools/check-trailers.py "$(git merge-base origin/master HEAD)..HEAD"
+        # A push to master checks the pushed commits (BEFORE..HEAD); a pull request checks its branch.
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            base=$BEFORE
+          else
+            base=$(git merge-base origin/master HEAD)
+          fi
+          python3 tools/check-trailers.py "$base..HEAD"
 
   # cargo-deny (deny.toml) replaces cargo-audit: RustSec advisories, licences, banned crates
   # (openssl: the project is pure Rust) and sources (crates.io only).
