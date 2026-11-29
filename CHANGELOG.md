@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack and comparison take turns:** `GET /api/support-report` and `GET /api/compare`
+  (no token needed by default) each read up to 8 whole sessions, and parallel requests did that
+  at the same time, so their analyzers added up in memory. They now take the same one permit as
+  the live report (`report_build`), wait up to 60 s for it and then answer 503. The sessions are
+  loaded one after the other by one function, and only their results stay in memory.
+  `support_report` is split into request checks, loading and formatting (it was 90 lines).
 - **Lines written to an earlier day are no longer lost in the live report:** the live reader
   never looked at a day older than the one it was reading. A host with no real-time clock
   (Raspberry Pi without RTC) restarts with its clock on the day before and appends to the

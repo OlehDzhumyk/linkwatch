@@ -2,7 +2,7 @@
 
 use super::report_cache::{CachedReport, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
-use super::{ApiError, ApiResult, attachment_response, blocking, internal, safe_slug, session_dir, web_load_opts};
+use super::{ApiError, ApiResult, attachment_response, blocking, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::session;
@@ -188,7 +188,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
         return Ok(hit.json(live_verdict));
     }
     // One analysis at a time: viewers that arrive while it runs wait and then hit the cache.
-    let _build = st.report_build.lock().await;
+    let _build = build_permit(&st).await?;
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
     if let Some(hit) = hit {
         return Ok(hit.json(live_verdict));

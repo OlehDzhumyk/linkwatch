@@ -126,6 +126,23 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(f).await.map_err(internal)
 }
 
+/// How long a request waits for its turn to read whole sessions ([`build_permit`]).
+///
+/// One analysis of a long session takes seconds, and a pack of 8 sessions takes about eight times
+/// as long on a small device. A minute lets one such request finish ahead of a viewer; a request
+/// that waits longer gets 503 and can ask again, instead of hanging until the client gives up.
+const BUILD_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The one permit for work that reads whole sessions: the live report, the report export, a
+/// comparison, a support pack. The analyzer of a long session is tens of megabytes, so these
+/// requests run one at a time; a viewer that arrives while one runs waits for it, then usually
+/// finds its result in the cache.
+async fn build_permit(st: &AppState) -> Result<tokio::sync::MutexGuard<'_, ()>, ApiError> {
+    tokio::time::timeout(BUILD_WAIT, st.report_build.lock())
+        .await
+        .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: another report is being built, try again".into()))
+}
+
 #[derive(Deserialize)]
 struct LimitQuery {
     limit: Option<usize>,

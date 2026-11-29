@@ -146,3 +146,24 @@ async fn support_report_endpoint_formats_and_redaction() {
     assert!(raw_html.contains("filename=\"support-report-s1.html\""), "{raw_html}");
     assert!(!raw_html.contains("<script"), "{raw_html}");
 }
+
+/// A comparison and a support pack read several whole sessions. They take turns with every other
+/// request of that kind (`report_build`): the analyzers of parallel requests would add up in
+/// memory on a small device.
+#[tokio::test]
+async fn compare_and_support_pack_wait_for_the_build_permit() {
+    let d = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let h = chrono::TimeDelta::hours;
+    write_session(d.path(), &meta_at("s1", Some("Room 1"), now - h(8)), now - h(6), None);
+    write_session(d.path(), &meta_at("s2", Some("Room 2"), now - h(4)), now - h(2), None);
+    let (addr, st, stop) = start_with_state(Live::new(), d.path().to_path_buf()).await;
+    for url in ["/api/compare?sessions=s1,s2", "/api/support-report?sessions=s1,s2&format=text"] {
+        let busy = st.report_build.lock().await;
+        let waiting = tokio::time::timeout(std::time::Duration::from_millis(400), get(addr, url)).await;
+        assert!(waiting.is_err(), "{url} must wait while another report is being built");
+        drop(busy);
+        assert_eq!(get(addr, url).await.0, 200, "{url} runs when the permit is free");
+    }
+    let _ = stop.send(());
+}
