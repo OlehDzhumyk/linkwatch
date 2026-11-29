@@ -1,11 +1,11 @@
 ---
 id: 0101
 title: F3: support-pack redaction gaps, scan caps keep newest, support time offset, UI note
-status: doing
+status: done
 priority: p0
 size: m
 depends: 
-branch: 
+branch: t3/support-pack-scan-redaction
 ---
 
 ## Why
@@ -14,11 +14,11 @@ The support pack is shared outside the owner's control. Some private data is not
 
 ## Done when
 
-- [ ] Redaction gaps in the support pack are closed, each with a test.
-- [ ] Scan caps keep the newest data, not the oldest.
-- [ ] The support pack states its time offset.
-- [ ] The UI shows a note about the redaction.
-- [ ] Surfaces named in AGENTS.md are hit or listed as not applicable.
+- [x] Redaction gaps in the support pack are closed, each with a test.
+- [x] Scan caps keep the newest data, not the oldest.
+- [x] The support pack states its time offset.
+- [x] The UI shows a note about the redaction.
+- [x] Surfaces named in AGENTS.md are hit or listed as not applicable.
 
 ## How to check
 
