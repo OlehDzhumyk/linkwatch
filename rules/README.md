@@ -36,7 +36,8 @@ Where a `super::` chain ends depends on the file, so one rule covers one depth
 So `use super::*;` in `src/analyze/engine.rs` (that is `analyze::*`) is fine, and the same line in
 `src/analyze/mod.rs` (that is `crate::*`) fails. A file three or more levels down may use
 `super::super::` freely. An ast-grep `*` also matches `/`, so the depth lists use exact names and
-ignores. Not covered: an inline non-test `mod x { ... }` adds a level the rules do not see (the core has none).
+ignores; `tools/check-rule-globs.py` (CI) fails when a core file falls outside them. Not covered:
+an inline non-test `mod x { ... }` adds a level the rules do not see (the core has none).
 
 ## The allowlist (known debt)
 
@@ -54,5 +55,8 @@ rule names the task that removes it. Rules for the list:
 
 1. Copy a rule file. Keep `files` and `ignores` equal to the other rules.
 2. Add `rule-tests/<id>-test.yml` with `valid` and `invalid` snippets.
-3. Run `ast-grep test --skip-snapshot-tests` and `ast-grep scan --error`.
+3. Run `ast-grep test --skip-snapshot-tests`, `ast-grep scan --error` and
+   `python3 tools/check-rule-globs.py`. A rule whose globs match no file passes the scan in
+   silence; the last command fails then, and when a core file misses a rule. After a move
+   (W1..W11), change the globs and `CORE_MODULES` there to the new paths.
    Without ast-grep: `scripts/install-ci-tools.sh` (see `scripts/ci.sh`).

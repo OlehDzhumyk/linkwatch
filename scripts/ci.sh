@@ -71,6 +71,9 @@ step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
 # Core purity (task G5): ast-grep rules for the pure core, and the tests of the rules.
 step "core purity (ast-grep scan and rule tests; rules/README.md)"
+# Every core rule checks some file and every core file has its rules (no ast-grep needed).
+python3 tools/test_check_rule_globs.py
+python3 tools/check-rule-globs.py
 if command -v ast-grep >/dev/null 2>&1; then
   ast-grep test --skip-snapshot-tests
   ast-grep scan --error

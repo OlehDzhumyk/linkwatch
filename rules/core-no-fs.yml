@@ -5,11 +5,13 @@ message: The pure core must not use std::fs or File. Read files in a service (sr
 note: See docs/adr/0001.
 files:
   - src/model.rs
+  - src/model/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**
   - src/verdict/**
   - src/compare.rs
+  - src/compare/**
 ignores:
   - "**/tests.rs"
   - "**/*_tests.rs"
