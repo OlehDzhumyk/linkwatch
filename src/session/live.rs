@@ -90,7 +90,8 @@ impl DaySizes {
         if self == was || self == Self::default() {
             // Same, or removed (retention): what the reader has stays valid.
             Change::None
-        } else if was.plain.is_some() && self.plain.is_none() && self.gz >= was.gz {
+        } else if was.plain.is_some() && self.gz >= was.gz && (self.plain.is_none() || self.plain == was.plain) {
+            // Half done (the `.gz` is in place, the `.jsonl` is not yet removed) or done.
             Change::Gzipped
         } else {
             Change::Written
