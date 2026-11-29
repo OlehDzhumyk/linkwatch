@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Live verdict guards:** a tick that started late (host stall: `overrun`) has probes that timed
+  out because the measuring host was slow. Its verdict is no longer used: the monitor keeps the
+  verdict it held, so the live status, the verdict-change events and the alerts do not report a
+  network fault that the observer made. A live verdict `Unknown` (the monitor has classified
+  nothing yet) no longer hides the report: the headline of the report is used, as without a live
+  verdict. `tick_loop` is 35 lines shorter (alerts moved to `alert_on_verdict`).
 - **One headline rule on the web:** the cached web report put the live verdict on its headline
   with `verdict::explain`, which knew nothing about incidents that could not be attributed or
   about a long degraded path. A report with 2 such incidents said "all healthy" as soon as the
