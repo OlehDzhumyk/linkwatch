@@ -1,0 +1,169 @@
+//! Network evidence of one incident: what the router, the access point, the cable and the other
+//! paths show, independent of the host. Gives the likely network causes, the confidence, and the
+//! test "does independent evidence contradict this host suspect?".
+
+use super::candidates::Candidate;
+use super::{Attribution, Confidence, Evidence, Finding, IncidentFacts, Msg, NetworkCause, Strength, Suspect, limits};
+use crate::model::IfaceRole;
+
+pub(super) struct NetworkSignals {
+    /// Likely network causes, strongest first.
+    pub causes: Vec<NetworkCause>,
+    /// Confidence of a network result without a host suspect.
+    pub confidence: Confidence,
+    /// Independent of the host: the router acted.
+    router_side: bool,
+    /// Independent of the host: the access point acted.
+    ap_side: bool,
+    /// Independent of the host: the cable dropped.
+    cable_side: bool,
+    /// Another path failed at the same time.
+    other_failed: bool,
+    /// Number of other failed paths without the host's own heavy traffic.
+    other_clean: usize,
+}
+
+impl NetworkSignals {
+    /// Does independent evidence contradict suspect `c`?
+    pub(super) fn contradicts(&self, c: &Candidate) -> bool {
+        if self.router_side {
+            return true;
+        }
+        if self.cable_side && (c.iface_only || c.strength == Strength::Weak) {
+            return true;
+        }
+        match c.suspect {
+            Suspect::SpeedTest => self.other_failed,
+            Suspect::SelfTraffic => self.other_clean > 0 || self.ap_side,
+            Suspect::Scan | Suspect::PowerSave => self.other_failed || self.ap_side,
+            // A weak hint (throttling, low memory, a few late ticks) does not outweigh an
+            // independent path failing at the same time.
+            _ if c.iface_only || c.strength == Strength::Weak => self.other_failed,
+            _ => false,
+        }
+    }
+}
+
+fn hint(causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>, c: NetworkCause, m: Msg) {
+    causes.push(c);
+    evidence.push(Evidence { suspect: None, explains_s: 0.0, host: false, msg: m });
+}
+
+/// Collects the network evidence lines (appended to `evidence`) and the signals that grade them.
+pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> NetworkSignals {
+    let wifi = f.role == IfaceRole::Wifi;
+    let router_hit = f.router_hit && !f.clock_unsynced;
+    let mut causes = Vec::new();
+    router_and_link_hints(f, wifi, &mut causes, evidence);
+    wifi_quality_hints(f, wifi, &mut causes, evidence);
+    let other_clean = f.other_failed.iter().filter(|o| !o.self_traffic).count();
+    other_path_evidence(f, evidence);
+    router_log_and_ap(f, wifi, router_hit, &mut causes, evidence);
+    let router_side = router_hit || f.router_reboot_near || f.router_wan_down_near;
+    let ap_side = wifi && (f.ap_disconnect || f.channel_switch_near);
+    let cable_side = !wifi && f.carrier_loss_near;
+    let confidence = if !f.other_failed.is_empty() || router_side || ap_side || cable_side {
+        Confidence::High
+    } else if f.comparable_paths > 0 {
+        Confidence::Medium
+    } else {
+        Confidence::Low
+    };
+    NetworkSignals { causes, confidence, router_side, ap_side, cable_side, other_failed: !f.other_failed.is_empty(), other_clean }
+}
+
+fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
+    if f.router_reboot_near {
+        let m = crate::msg!("a_router_reboot", "The router rebooted at this time (its uptime went back).");
+        hint(causes, evidence, NetworkCause::RouterReboot, m);
+    }
+    if f.router_wan_down_near {
+        let m = crate::msg!("a_router_wan_down", "The router reported its internet line (WAN) down.");
+        hint(causes, evidence, NetworkCause::RouterWanDown, m);
+    }
+    if f.carrier_loss_near && !wifi {
+        let m = crate::msg!("a_carrier_loss", "The cable lost carrier: check the cable, the port and the network card.");
+        hint(causes, evidence, NetworkCause::CarrierLoss, m);
+    }
+    if f.channel_switch_near && wifi {
+        let m = crate::msg!("a_channel_switch", "The Wi-Fi channel changed (radar detection or the router moved channel).");
+        hint(causes, evidence, NetworkCause::ChannelSwitch, m);
+    }
+    if f.roam_near && wifi {
+        hint(causes, evidence, NetworkCause::Roam, crate::msg!("a_roam", "The device roamed to another access point."));
+    }
+    if f.no_ip {
+        hint(causes, evidence, NetworkCause::Dhcp, crate::msg!("a_dhcp", "The path had a link but no address (DHCP)."));
+    }
+}
+
+fn wifi_quality_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
+    if wifi && f.signal_dbm.is_some_and(|s| s <= limits::WEAK_SIGNAL_DBM) {
+        let dbm = format!("{:.0}", f.signal_dbm.unwrap_or_default());
+        hint(causes, evidence, NetworkCause::WeakSignal, crate::msg!("a_weak_signal", "The Wi-Fi signal was weak ({dbm} dBm).", dbm = dbm));
+    }
+    if wifi && f.busy_pct.is_some_and(|b| b >= limits::BUSY_CHANNEL_PCT) {
+        let pct = format!("{:.0}", f.busy_pct.unwrap_or_default());
+        hint(causes, evidence, NetworkCause::BusyChannel, crate::msg!("a_busy_channel", "The Wi-Fi channel was {pct}% busy.", pct = pct));
+    }
+}
+
+fn other_path_evidence(f: &IncidentFacts, evidence: &mut Vec<Evidence>) {
+    if f.other_failed.is_empty() {
+        return;
+    }
+    let names: Vec<&str> = f.other_failed.iter().map(|o| o.iface.as_str()).collect();
+    evidence.push(Evidence {
+        suspect: None,
+        explains_s: 0.0,
+        host: false,
+        msg: crate::msg!("a_other_path", "{ifs} failed at the same time.", ifs = names.join(", ")),
+    });
+}
+
+/// The router log line goes first among the causes; the access point disconnect goes after the
+/// router causes.
+fn router_log_and_ap(f: &IncidentFacts, wifi: bool, router_hit: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
+    if router_hit {
+        causes.insert(0, NetworkCause::RouterLog);
+        evidence.push(Evidence {
+            suspect: None,
+            explains_s: 0.0,
+            host: false,
+            msg: crate::msg!("a_router_log", "The router log has an event at this time."),
+        });
+    }
+    if f.ap_disconnect && wifi {
+        let at = causes
+            .iter()
+            .position(|c| !matches!(c, NetworkCause::RouterLog | NetworkCause::RouterReboot | NetworkCause::RouterWanDown))
+            .unwrap_or(causes.len());
+        causes.insert(at, NetworkCause::ApDisconnect);
+        evidence.push(Evidence {
+            suspect: None,
+            explains_s: 0.0,
+            host: false,
+            msg: crate::msg!("a_ap_disconnect", "The access point disconnected this device (or the association timed out)."),
+        });
+    }
+}
+
+/// No host effect applies: the result is `Network`.
+pub(super) fn network_only(net: NetworkSignals, evidence: Vec<Evidence>, d: f64) -> Finding {
+    // Only a single path with nothing independent needs the hint; a healthy second path
+    // already makes the network result plausible.
+    let flip = (net.confidence == Confidence::Low).then(|| {
+        crate::msg!("a_flip_unconfirmed", "Nothing independent confirms it: a second path or the router log would make this certain.")
+    });
+    Finding {
+        attribution: Attribution::Network,
+        confidence: net.confidence,
+        host_s: 0.0,
+        network_s: d,
+        main_suspect: None,
+        evidence,
+        flip,
+        network_causes: net.causes,
+        blinded: Vec::new(),
+    }
+}
