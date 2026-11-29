@@ -2,11 +2,6 @@
 
 use super::*;
 
-/// `UTC` or `UTC+02:00`: the zone of the times in the report. A session without an offset is UTC.
-fn zone_label(tz: FixedOffset) -> String {
-    if tz.local_minus_utc() == 0 { "UTC".to_string() } else { format!("UTC{tz}") }
-}
-
 /// Markdown rendering for people and for handing to an assistant.
 pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;

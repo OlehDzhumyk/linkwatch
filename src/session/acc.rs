@@ -160,10 +160,14 @@ impl Acc {
     /// Notes that `stream` was cut at the line limit: `dropped` oldest lines were left out, and the
     /// analysis starts at `from`. The report says so (`result`).
     pub(super) fn note_cut(&mut self, stream: Stream, dropped: usize, limit: usize, from: Option<DateTime<Utc>>) {
-        let from = from.map_or_else(|| "-".to_string(), |t| t.format("%Y-%m-%d %H:%M").to_string());
+        let tz = crate::analyze::session_tz(self.meta.as_ref());
+        let from = from.map_or_else(
+            || "-".to_string(),
+            |t| format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), crate::analyze::zone_label(tz)),
+        );
         self.cuts.push(crate::msg!(
             "f_lines_cut",
-            "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from} UTC.",
+            "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from}.",
             stream = stream.name(),
             limit = limit,
             dropped = dropped,

@@ -91,6 +91,11 @@ pub fn session_tz(meta: Option<&SessionMeta>) -> FixedOffset {
     meta.and_then(|m| m.tz_offset_s).and_then(FixedOffset::east_opt).unwrap_or_else(utc)
 }
 
+/// `UTC` or `UTC+02:00`: the zone of times shown in session time. A session without an offset is UTC.
+pub fn zone_label(tz: FixedOffset) -> String {
+    if tz.local_minus_utc() == 0 { "UTC".to_string() } else { format!("UTC{tz}") }
+}
+
 impl Opts {
     /// Options for a session, with the probe interval from its stored configuration.
     pub fn for_session(meta: Option<&SessionMeta>) -> Self {
