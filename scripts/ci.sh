@@ -50,6 +50,9 @@ changed() {
   if [ -d .git ]; then git diff --exit-code -- "$@" && test -z "$(git status --porcelain -- "$@")"; fi
 }
 
+step "format (cargo fmt --all --check; rustfmt.toml)"
+cargo fmt --all --check
+
 # One clippy run for the default features. -D warnings fails the run. too_many_lines is only
 # force-warned (RUSTFLAGS "-D warnings" would make it an error): the size ratchet judges it.
 step "clippy"

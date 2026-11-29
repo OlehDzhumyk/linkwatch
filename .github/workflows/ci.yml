@@ -36,6 +36,8 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
+      - name: Format
+        run: cargo fmt --all --check
       # One clippy run for the default features. -D warnings fails the step; too_many_lines is
       # force-warned (it must not become an error) and only the size ratchet judges it.
       - name: Clippy
