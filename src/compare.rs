@@ -9,7 +9,7 @@
 use crate::analyze::{Episode, Msg};
 use crate::model::{IfaceRole, NetworkFingerprint, Verdict};
 use crate::session::SessionResult;
-use chrono::{DateTime, Duration, Local, Utc};
+use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -160,9 +160,16 @@ pub struct CompareReport {
     pub correlated: Vec<CorrelatedIncident>,
     pub findings: Vec<String>,
     pub findings_msg: Vec<Msg>,
+    /// UTC offset (s) of the first session; the Markdown report shows times in it.
+    #[serde(skip)]
+    pub tz_offset_s: i32,
 }
 
 impl CompareReport {
+    /// The time zone of the Markdown times (UTC when the first session has none).
+    fn tz(&self) -> FixedOffset {
+        FixedOffset::east_opt(self.tz_offset_s).unwrap_or_else(crate::analyze::utc)
+    }
     fn say(&mut self, m: Msg) {
         self.findings.push(m.text.clone());
         self.findings_msg.push(m);
@@ -174,10 +181,8 @@ impl CompareReport {
 }
 
 pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareReport {
-    let mut rep = CompareReport {
-        tolerance_s: opts.tolerance_s,
-        ..Default::default()
-    };
+    let tz_offset_s = crate::analyze::session_tz(sessions.first().and_then(|s| s.meta.as_ref())).local_minus_utc();
+    let mut rep = CompareReport { tolerance_s: opts.tolerance_s, tz_offset_s, ..Default::default() };
     if sessions.is_empty() {
         return rep;
     }
@@ -499,7 +504,7 @@ fn cell(s: &str) -> String {
 pub fn to_markdown(r: &CompareReport) -> String {
     use std::fmt::Write;
     let mut s = String::new();
-    let lt = |t: DateTime<Utc>| t.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string();
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "# linkwatch comparison report\n");
     if !r.clock_warnings.is_empty() {
         let _ = writeln!(s, "## Clock warnings\n");
@@ -551,7 +556,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
                 s,
                 "| {} | {} | {} | {} | {} | {} |",
                 lt(c.start),
-                c.end.with_timezone(&Local).format("%H:%M:%S"),
+                c.end.with_timezone(&r.tz()).format("%H:%M:%S"),
                 crate::analyze::snake(&c.kind),
                 cell(&c.affected.join(", ")),
                 if c.unaffected.is_empty() { "-".into() } else { cell(&c.unaffected.join(", ")) },

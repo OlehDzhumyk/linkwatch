@@ -39,6 +39,8 @@ pub(in crate::analyze) struct ContextInput<'a> {
     pub lan_samples: &'a [(DateTime<Utc>, LanSample)],
     /// Context window around an episode (s).
     pub context_s: i64,
+    /// The session's time zone ([`Opts::tz`]): the times in the notes are in it.
+    pub tz: FixedOffset,
 }
 
 /// Session-wide lists for the report.
@@ -73,7 +75,7 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Opt
     let w0 = ep.start - Duration::seconds(inp.context_s);
     let w1 = ep.end + Duration::seconds(inp.context_s);
     for (t, ev) in in_window(inp.events, w0, w1) {
-        out.extend(event_note(ep, *t, ev));
+        out.extend(event_note(ep, *t, ev, inp.tz));
     }
     if ep.role == IfaceRole::Wifi {
         out.extend(other_wifi_notes(ep, all, inp.ifs));
@@ -93,8 +95,8 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Opt
 }
 
 /// The note for one event near the episode; `None` when the event is not about it.
-fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind) -> Option<Msg> {
-    let at = t.with_timezone(&Local).format("%H:%M:%S").to_string();
+fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind, tz: FixedOffset) -> Option<Msg> {
+    let at = t.with_timezone(&tz).format("%H:%M:%S").to_string();
     match ev {
         EventKind::Roam { iface, from_bssid, to_bssid } if *iface == ep.iface => Some(crate::msg!("c_roam", "{at} roamed {from} → {to}",
             at = at, from = from_bssid.as_deref().unwrap_or("?"), to = to_bssid.as_deref().unwrap_or("?"))),
@@ -169,9 +171,9 @@ fn lan_note(ep: &Episode, samples: &[(DateTime<Utc>, LanSample)], lan_med: Optio
 }
 
 /// Router log lines vs episodes, monitor gaps (restarts, suspend) and security events.
-pub(in crate::analyze) fn notices(episodes: &[Tracked], events: &[(DateTime<Utc>, EventKind)], router_log: &[RouterLine]) -> Notices {
-    let mut out = Notices { router_log_matches: router_log_matches(episodes, router_log), ..Default::default() };
-    let day = |t: &DateTime<Utc>| t.with_timezone(&Local).format("%m-%d %H:%M");
+pub(in crate::analyze) fn notices(episodes: &[Tracked], events: &[(DateTime<Utc>, EventKind)], router_log: &[RouterLine], tz: FixedOffset) -> Notices {
+    let mut out = Notices { router_log_matches: router_log_matches(episodes, router_log, tz), ..Default::default() };
+    let day = |t: &DateTime<Utc>| t.with_timezone(&tz).format("%m-%d %H:%M");
     for (t, ev) in events {
         match ev {
             EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => out.monitor_gaps.push(format!("{} monitor was not running for {:.0}s", day(t), g)),
@@ -180,7 +182,7 @@ pub(in crate::analyze) fn notices(episodes: &[Tracked], events: &[(DateTime<Utc>
             EventKind::DroppedRecords { count } => out.monitor_gaps.push(format!("{} {count} records dropped", day(t))),
             EventKind::Security { detector, severity, iface, detail } => {
                 let who = iface.as_deref().unwrap_or("-");
-                out.security_events.push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&Local).format("%m-%d %H:%M:%S")));
+                out.security_events.push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&tz).format("%m-%d %H:%M:%S")));
             }
             _ => {}
         }
@@ -188,7 +190,7 @@ pub(in crate::analyze) fn notices(episodes: &[Tracked], events: &[(DateTime<Utc>
     out
 }
 
-fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine]) -> Vec<String> {
+fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine], tz: FixedOffset) -> Vec<String> {
     router_log
         .iter()
         .map(|r| {
@@ -198,11 +200,11 @@ fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine]) -> Vec<St
                 .find(|e| router_log_near(r.ts, e.start, e.end));
             format!(
                 "{} {} {} -> {}",
-                r.ts.with_timezone(&Local).format("%m-%d %H:%M:%S"),
+                r.ts.with_timezone(&tz).format("%m-%d %H:%M:%S"),
                 r.priority,
                 r.text,
                 match hit {
-                    Some(e) => format!("matches {} episode at {}", e.iface, e.start.with_timezone(&Local).format("%H:%M:%S")),
+                    Some(e) => format!("matches {} episode at {}", e.iface, e.start.with_timezone(&tz).format("%H:%M:%S")),
                     None => "no outage seen by linkwatch".into(),
                 }
             )
@@ -226,7 +228,7 @@ mod tests {
     /// Annotate one Wi-Fi episode at t0+1000 (8 s) with the given inputs.
     fn annotated(events: Vec<(DateTime<Utc>, EventKind)>, ifs: BTreeMap<String, IfAcc>, speedtests: Vec<(DateTime<Utc>, String)>, router_log: Vec<RouterLine>) -> Episode {
         let mut eps = vec![tracked(episode("wlo1", IfaceRole::Wifi, 1000, 8, PathState::LanDown))];
-        let inp = ContextInput { events: &events, ifs: &ifs, speedtests: &speedtests, router_log: &router_log, lan_samples: &[], context_s: 60 };
+        let inp = ContextInput { events: &events, ifs: &ifs, speedtests: &speedtests, router_log: &router_log, lan_samples: &[], context_s: 60, tz: utc() };
         annotate(&mut eps, &inp);
         eps.remove(0).0
     }
@@ -307,7 +309,7 @@ mod tests {
         assert_eq!(codes(&ep), ["c_router_log"]);
 
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 1000, 8, PathState::LanDown))];
-        let m = router_log_matches(&eps, &[line(1010), line(5000)]);
+        let m = router_log_matches(&eps, &[line(1010), line(5000)], utc());
         assert!(m[0].contains("matches wlo1 episode at"), "{}", m[0]);
         assert!(m[1].ends_with("no outage seen by linkwatch"), "{}", m[1]);
     }
@@ -336,7 +338,7 @@ mod tests {
             (at(40), EventKind::DroppedRecords { count: 7 }),
             (at(50), EventKind::Security { detector: "arp".into(), severity: "warn".into(), iface: None, detail: "new gateway MAC".into() }),
         ];
-        let n = notices(&[], &events, &[]);
+        let n = notices(&[], &events, &[], utc());
         assert_eq!(n.monitor_gaps.len(), 4, "a 3 s restart gap is not listed: {:?}", n.monitor_gaps);
         assert!(n.monitor_gaps[0].ends_with("monitor was not running for 90s"));
         assert!(n.monitor_gaps[1].ends_with("host suspended 30s"));

@@ -35,7 +35,7 @@ fn late_ticks_lower_observer_trust_in_report() {
 // ---------- masking phase 2: session-wide blinds (section 10: M4, M6, M9, M10, M13) ----------
 
 fn evening_start() -> DateTime<Utc> {
-    Local.with_ymd_and_hms(2026, 11, 20, 18, 5, 0).earliest().unwrap().with_timezone(&Utc)
+    Utc.with_ymd_and_hms(2026, 11, 20, 18, 5, 0).unwrap()
 }
 
 fn host_ps(on: bool) -> Record {

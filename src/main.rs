@@ -237,7 +237,11 @@ fn analyze_cmd(cfg: &config::Config, session: Option<String>, router_log: Option
     };
     anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
     let router_log = match router_log {
-        Some(p) => analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?),
+        Some(p) => {
+            let meta: Option<model::SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
+            let tz = analyze::session_tz(meta.as_ref());
+            analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?, tz)
+        }
         None => vec![],
     };
     let rep = crate::session::load(&dir, &crate::session::LoadOpts { reclassify, router_log, max_lines: None })?.report;
@@ -300,7 +304,10 @@ fn support_report_cmd(
     }
     let site = cfg.site.file.as_ref().and_then(|p| site::Site::load(p).ok());
     let router_lines = match router_log {
-        Some(p) => analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?),
+        Some(p) => {
+            let tz = analyze::session_tz(views.first().and_then(|v| v.meta.as_ref()));
+            analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?, tz)
+        }
         None => vec![],
     };
     let pack = support_report::build_pack(

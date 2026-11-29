@@ -89,7 +89,7 @@ pub(in crate::analyze) fn router_report(samples: &[(DateTime<Utc>, RouterSample)
     Some(rr)
 }
 
-pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)]) -> Option<LanReport> {
+pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)], tz: FixedOffset) -> Option<LanReport> {
     if samples.is_empty() {
         return None;
     }
@@ -105,7 +105,7 @@ pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)]) -> 
         ping_all.push(f64::from(ls.ping_alive));
         arp_max = Some(arp_max.map_or(ls.arp_alive, |m| m.max(ls.arp_alive)));
         unique_max = Some(unique_max.map_or(ls.unique_seen, |m| m.max(ls.unique_seen)));
-        if is_evening(*ts) {
+        if is_evening(*ts, tz) {
             peak_arp.push(arp);
         } else {
             offpeak_arp.push(arp);
@@ -175,13 +175,13 @@ mod tests {
     fn lan_report_summarizes_counts_and_needs_samples_for_a_period_median() {
         let ls = |arp, ping, uniq| LanSample { arp_alive: arp, ping_alive: ping, unique_seen: uniq, ..Default::default() };
         let samples = [(at(0), ls(4, 3, 10)), (at(60), ls(8, 5, 12))];
-        let rep = lan_report(&samples).expect("report");
+        let rep = lan_report(&samples, utc()).expect("report");
         assert_eq!(rep.samples, 2);
         assert_eq!(rep.arp_alive_med, Some(6.0));
         assert_eq!(rep.arp_alive_max, Some(8));
         assert_eq!(rep.ping_alive_med, Some(4.0));
         assert_eq!(rep.unique_seen_max, Some(12));
         assert_eq!((rep.peak_arp_alive_med, rep.offpeak_arp_alive_med), (None, None), "two samples are too few for a period median");
-        assert!(lan_report(&[]).is_none());
+        assert!(lan_report(&[], utc()).is_none());
     }
 }

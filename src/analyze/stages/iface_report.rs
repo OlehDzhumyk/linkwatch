@@ -37,6 +37,8 @@ pub(in crate::analyze) struct IfaceParams {
     pub micro_max_s: f64,
     /// Robust z-score threshold for anomalous minutes.
     pub z: f64,
+    /// The session's time zone ([`Opts::tz`]).
+    pub tz: FixedOffset,
 }
 
 #[derive(Default)]
@@ -126,7 +128,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     }
     r.speed_tests = a.speed.len() as u32;
     r.speed_med_mbps = median_of(&mut a.speed.iter().map(|(_, m)| *m).collect::<Vec<_>>());
-    r.speed_peak_med_mbps = median_of(&mut a.speed.iter().filter(|(t, _)| is_evening(*t)).map(|(_, m)| *m).collect::<Vec<_>>());
+    r.speed_peak_med_mbps = median_of(&mut a.speed.iter().filter(|(t, _)| is_evening(*t, p.tz)).map(|(_, m)| *m).collect::<Vec<_>>());
     r.roams = a.roams;
     r.self_traffic_s = a.self_traffic_ticks as f64 * p.tick_s;
     r.self_traffic_stalls = a.self_traffic_stalls;
@@ -136,7 +138,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         r.retry_rate_per_min = Some(a.tx_retries_total as f64 / (a.wifi_counter_secs / 60.0));
     }
     r.bands = band_rows(a, eps, share, micro);
-    r.hours = hour_rows(a, eps, share, micro);
+    r.hours = hour_rows(a, eps, share, micro, p.tz);
     r
 }
 
@@ -181,7 +183,7 @@ fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
     rows
 }
 
-fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64) -> Vec<HourRow> {
+fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64, tz: FixedOffset) -> Vec<HourRow> {
     let mut rows = Vec::new();
     for (h, &obs_ht) in share.hour_ticks.iter().enumerate() {
         let ht = a.hour_ticks[h].saturating_sub(obs_ht);
@@ -198,8 +200,8 @@ fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
             gw_rtt_p95: pct(&mut a.hour_gw[h], 0.95),
             net_rtt_med: pct(&mut a.hour_net[h], 0.5),
             net_rtt_p95: pct(&mut a.hour_net[h], 0.95),
-            episodes: eps.iter().filter(|e| e.duration_s > micro && local_hour(e.start) == hu).count() as u32,
-            micro_drops: eps.iter().filter(|e| e.duration_s <= micro && local_hour(e.start) == hu).count() as u32,
+            episodes: eps.iter().filter(|e| e.duration_s > micro && local_hour(e.start, tz) == hu).count() as u32,
+            micro_drops: eps.iter().filter(|e| e.duration_s <= micro && local_hour(e.start, tz) == hu).count() as u32,
         });
     }
     rows
@@ -226,7 +228,7 @@ mod tests {
     use super::*;
 
     fn params() -> IfaceParams {
-        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0 }
+        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0, tz: utc() }
     }
 
     fn at(s: i64) -> DateTime<Utc> {

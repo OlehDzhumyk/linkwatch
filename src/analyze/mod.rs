@@ -42,7 +42,7 @@ pub use engine::Analyzer;
 pub use markdown::to_markdown;
 use crate::classify::{is_bad, is_no_link, median_of};
 use crate::model::*;
-use chrono::{DateTime, Duration, Local, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,12 +67,27 @@ pub struct Opts {
     pub self_traffic_bps: f64,
     /// Packets per second (rx+tx) above this are the host's own load too (H16).
     pub self_traffic_pps: f64,
+    /// UTC offset of the session (`SessionMeta::tz_offset_s`). Hour rows, evening hours, hour
+    /// patterns and the times in notes use it. The core never reads the time zone of the host
+    /// that runs the analysis, so every host gives the same report.
+    pub tz: FixedOffset,
 }
 
 impl Default for Opts {
     fn default() -> Self {
-        Self { merge_gap_s: 5, micro_max_s: 2.5, z: 4.0, context_s: 60, tick_s: 1.0, stall_gw_ms: 200.0, stall_net_ms: 500.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0 }
+        Self { merge_gap_s: 5, micro_max_s: 2.5, z: 4.0, context_s: 60, tick_s: 1.0, stall_gw_ms: 200.0, stall_net_ms: 500.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0, tz: utc() }
     }
+}
+
+pub(crate) fn utc() -> FixedOffset {
+    use chrono::Offset;
+    Utc.fix()
+}
+
+/// The fixed UTC offset of a session: `tz_offset_s` from its meta. A session without it (older
+/// recordings) or with an impossible value is read in UTC.
+pub fn session_tz(meta: Option<&SessionMeta>) -> FixedOffset {
+    meta.and_then(|m| m.tz_offset_s).and_then(FixedOffset::east_opt).unwrap_or_else(utc)
 }
 
 impl Opts {
@@ -86,7 +101,13 @@ impl Opts {
         let tick_s = probe_ms as f64 / 1000.0;
         let d = Self::default();
         // A micro-drop is at most two ticks; merging needs at least two ticks of gap.
-        Self { tick_s, micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5), merge_gap_s: d.merge_gap_s.max((2.0 * tick_s).ceil() as i64), ..d }
+        Self {
+            tick_s,
+            micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5),
+            merge_gap_s: d.merge_gap_s.max((2.0 * tick_s).ceil() as i64),
+            tz: session_tz(meta),
+            ..d
+        }
     }
 }
 
@@ -410,6 +431,16 @@ pub struct Report {
     pub router: Option<RouterReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan: Option<LanReport>,
+    /// UTC offset of the session in seconds ([`Opts::tz`]); the Markdown report shows times in it.
+    #[serde(skip)]
+    pub tz_offset_s: i32,
+}
+
+impl Report {
+    /// The session's time zone as a fixed offset (UTC when unknown).
+    pub fn tz(&self) -> FixedOffset {
+        FixedOffset::east_opt(self.tz_offset_s).unwrap_or_else(utc)
+    }
 }
 
 /// A condition that hides one element for the whole session (docs/INCIDENT-ATTRIBUTION.md, section 10).
@@ -432,14 +463,15 @@ pub struct RouterLine {
 }
 
 /// Parse a cable-modem DOCSIS event log (copied from the router web UI): lines containing
-/// "MM/DD/YYYY HH:MM:SS", tab or space separated priority and text. Router time is local.
-pub fn parse_router_log(text: &str) -> Vec<RouterLine> {
+/// "MM/DD/YYYY HH:MM:SS", tab or space separated priority and text. Router time is local time
+/// at the offset `tz` (the session's, [`session_tz`]).
+pub fn parse_router_log(text: &str, tz: FixedOffset) -> Vec<RouterLine> {
     let mut out = Vec::new();
     for line in text.lines() {
         let Some(pos) = find_date(line) else { continue };
         let dt_s = &line[pos..pos + 19];
         let Ok(naive) = chrono::NaiveDateTime::parse_from_str(dt_s, "%m/%d/%Y %H:%M:%S") else { continue };
-        let Some(local) = Local.from_local_datetime(&naive).earliest() else { continue };
+        let Some(local) = tz.from_local_datetime(&naive).single() else { continue };
         let rest = line[pos + 19..].trim();
         let prio = ["Critical", "Error", "Warning", "Notice", "Information"]
             .iter()

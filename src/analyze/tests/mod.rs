@@ -168,7 +168,7 @@ fn stalls_and_latency_under_load() {
 #[test]
 fn router_log_parsing_and_match() {
     let text = "1\t01/02/2026 03:04:05\t84000500\tCritical\tSYNC Timing Synchronization failure - Loss of Sync;CM-MAC=02:00:00:00:00:01\nno date here\n";
-    let lines = parse_router_log(text);
+    let lines = parse_router_log(text, utc());
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].priority, "Critical");
     assert!(lines[0].text.starts_with("SYNC Timing"));
@@ -207,9 +207,10 @@ fn periodic_pattern_found() {
             finding: Default::default(),
         })
         .collect();
-    let p = patterns(&eps, 2.5);
+    let p = patterns(&eps, 2.5, utc());
     assert!(p.iter().any(|x| x.text.contains("every 30 min")), "{p:?}");
 }
 
 mod host_and_router;
 mod trust_masking_episodes;
+mod time_zone;

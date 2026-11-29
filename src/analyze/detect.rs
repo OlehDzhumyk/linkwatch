@@ -36,7 +36,7 @@ pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Ut
     out
 }
 
-pub(super) fn patterns(eps: &[Episode], micro: f64) -> Vec<Msg> {
+pub(super) fn patterns(eps: &[Episode], micro: f64, tz: FixedOffset) -> Vec<Msg> {
     let mut out = vec![];
     let mut by_if: BTreeMap<&str, Vec<&Episode>> = BTreeMap::new();
     for e in eps {
@@ -54,7 +54,7 @@ pub(super) fn patterns(eps: &[Episode], micro: f64) -> Vec<Msg> {
         }
         let mut hours = [0u32; 24];
         for e in es.iter().filter(|e| e.duration_s > micro) {
-            hours[local_hour(e.start) as usize] += 1;
+            hours[local_hour(e.start, tz) as usize] += 1;
         }
         let total: u32 = hours.iter().sum();
         if total >= 4
@@ -63,7 +63,7 @@ pub(super) fn patterns(eps: &[Episode], micro: f64) -> Vec<Msg> {
                     out.push(crate::msg!("pt_hour", "{iface}: {c} of {total} outages start between {h}:00 and {h}:59",
                         iface = iface, c = c, total = total, h = format!("{h:02}")));
                 }
-        let evening = es.iter().filter(|e| is_evening(e.start)).count();
+        let evening = es.iter().filter(|e| is_evening(e.start, tz)).count();
         if es.len() >= 5 && evening as f64 / es.len() as f64 > 0.6 {
             out.push(crate::msg!("pt_evening", "{iface}: {n} of {total} drops happen in the evening (18–24), when everyone is online",
                 iface = iface, n = evening, total = es.len()));

@@ -59,13 +59,14 @@ pub(super) fn minute(t: DateTime<Utc>) -> DateTime<Utc> {
     t.with_second(0).and_then(|t| t.with_nanosecond(0)).unwrap_or(t)
 }
 
-pub(super) fn local_hour(t: DateTime<Utc>) -> u32 {
-    t.with_timezone(&Local).hour()
+/// The hour of `t` in the session's time zone `tz` ([`Opts::tz`]).
+pub(super) fn local_hour(t: DateTime<Utc>, tz: FixedOffset) -> u32 {
+    t.with_timezone(&tz).hour()
 }
 
-/// `t` falls in the local evening hours ([`EVENING_HOURS`]).
-pub(super) fn is_evening(t: DateTime<Utc>) -> bool {
-    EVENING_HOURS.contains(&(local_hour(t) as usize))
+/// `t` falls in the local evening hours ([`EVENING_HOURS`]) of the session's time zone.
+pub(super) fn is_evening(t: DateTime<Utc>, tz: FixedOffset) -> bool {
+    EVENING_HOURS.contains(&(local_hour(t, tz) as usize))
 }
 
 impl Analyzer {
@@ -231,7 +232,7 @@ impl Analyzer {
                 || s.pkt_delta.is_some_and(|p| p as f64 / tick_s.max(0.2) >= self.opts.self_traffic_pps));
         if heavy {
             a.self_traffic_ticks += 1;
-            a.evening_self_ticks += u64::from(is_evening(ts));
+            a.evening_self_ticks += u64::from(is_evening(ts, self.opts.tz));
             a.last_self_traffic = Some(ts);
         }
         let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
@@ -258,7 +259,7 @@ impl Analyzer {
         // Poor quality is a finding only when the network caused it, not our own load.
         let own_load = s.speedtest_active || s.scan_active || s.overrun || self_traffic;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
-        let h = local_hour(ts) as usize;
+        let h = local_hour(ts, self.opts.tz) as usize;
         a.hour_ticks[h] += 1;
         let bad = is_bad(s.state);
         if bad {
@@ -354,12 +355,13 @@ impl Analyzer {
                 router_log: router,
                 lan_samples: &self.lan_samples,
                 context_s: self.opts.context_s,
+                tz: self.opts.tz,
             },
         );
-        let notices = context::notices(&episodes, &self.events, router);
+        let notices = context::notices(&episodes, &self.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded)
-        let ifaces = iface_report::build(&mut self.ifs, &episodes, &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z });
+        let ifaces = iface_report::build(&mut self.ifs, &episodes, &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz });
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
 
         // 6. incidents: merge, observer/load split
@@ -367,7 +369,7 @@ impl Analyzer {
 
         // 7. telemetry reports, 8. observer trust
         let router_report = telemetry::router_report(&self.router_samples);
-        let lan_report = telemetry::lan_report(&self.lan_samples);
+        let lan_report = telemetry::lan_report(&self.lan_samples, self.opts.tz);
         let observer = observer::assess(&observer::ObserverInput {
             host: &self.host,
             ifaces: &ifaces.ifaces,
@@ -386,6 +388,7 @@ impl Analyzer {
             tick_s,
             session_hours: summary::session_hours(self.from, self.to),
             trust: observer.trust.level,
+            tz: self.opts.tz,
         });
         masking::cap_polluted(&mut episodes, observer.trust.level);
 
@@ -395,6 +398,7 @@ impl Analyzer {
             to: self.to,
             tick_s,
             micro_max_s,
+            tz: self.opts.tz,
             episodes,
             ifaces,
             counts,
