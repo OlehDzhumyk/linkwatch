@@ -22,6 +22,25 @@ pub(super) fn note_link(
     classify::takes_part_in_verdict(role, carrier, seen.get(iface).copied(), at)
 }
 
+/// Emits the suspend and clock-jump events of this tick and updates `last` (wall clock, monotonic
+/// and boot clock at the last tick). Returns whether the tick started late (`overrun`).
+fn note_clock(ctx: &Ctx, tick: u64, at: chrono::DateTime<chrono::Utc>, start_mono: u64, last: &mut (chrono::DateTime<chrono::Utc>, u64, u64), period: Duration) -> bool {
+    let (wall_d, mono_d, boot_d) = (
+        (at - last.0).num_milliseconds() as f64 / 1000.0,
+        start_mono.saturating_sub(last.1) as f64 / 1e9,
+        boot_ns().saturating_sub(last.2) as f64 / 1e9,
+    );
+    if tick > 0 {
+        if boot_d - mono_d > 2.0 {
+            ctx.emit(EventKind::SuspendGap { secs: boot_d - mono_d });
+        } else if (wall_d - mono_d).abs() > 2.0 {
+            ctx.emit(EventKind::ClockJump { wall_delta_s: wall_d, mono_delta_s: mono_d });
+        }
+    }
+    *last = (at, start_mono, boot_ns());
+    tick > 0 && mono_d > period.as_secs_f64() * 1.5
+}
+
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
     let cfg = ctx.cfg.clone();
     let period = Duration::from_millis(cfg.intervals.probe_ms);
@@ -42,10 +61,11 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
     let mut verdict = Verdict::Unknown;
+    let mut hold = OverrunHold::default();
     let mut verdict_since = now;
     let mut alert_sent_for: Option<Verdict> = None;
     let mut tick: u64 = 0;
-    let (mut last_wall, mut last_mono, mut last_boot) = (chrono::Utc::now(), mono_ns(), boot_ns());
+    let mut clock = (chrono::Utc::now(), mono_ns(), boot_ns());
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
     let tcp_every = (cfg.intervals.tcp_s * 1000 / cfg.intervals.probe_ms).max(1);
 
@@ -57,21 +77,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let tick_start_mono = mono_ns();
         let at = chrono::Utc::now();
 
-        // Clock and suspend detection.
-        let (wall_d, mono_d, boot_d) = (
-            (at - last_wall).num_milliseconds() as f64 / 1000.0,
-            tick_start_mono.saturating_sub(last_mono) as f64 / 1e9,
-            boot_ns().saturating_sub(last_boot) as f64 / 1e9,
-        );
-        if tick > 0 {
-            if boot_d - mono_d > 2.0 {
-                ctx.emit(EventKind::SuspendGap { secs: boot_d - mono_d });
-            } else if (wall_d - mono_d).abs() > 2.0 {
-                ctx.emit(EventKind::ClockJump { wall_delta_s: wall_d, mono_delta_s: mono_d });
-            }
-        }
-        let overrun = tick > 0 && mono_d > period.as_secs_f64() * 1.5;
-        (last_wall, last_mono, last_boot) = (at, tick_start_mono, boot_ns());
+        let overrun = note_clock(&ctx, tick, at, tick_start_mono, &mut clock, period);
 
         let do_dns = tick.is_multiple_of(dns_every);
         let do_tcp = tick.is_multiple_of(tcp_every);
@@ -163,7 +169,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             ctx.store.send(Record::Sample(s));
         }
 
-        let v = held_verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
+        let v = hold.verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
         *sum.verdict_s.entry(v.as_str().to_string()).or_default() +=
             period.as_secs_f64();
         drop(sum);
@@ -185,14 +191,33 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     }
 }
 
-/// The verdict that the monitor holds after a tick.
+/// The live verdict over late ticks.
 ///
 /// A tick that started late (`overrun`: CPU or disk stall, a slow host) has probes that timed out
 /// because the measuring host was slow, not because the network failed. The verdict of such a
 /// tick is not used: it would show a network fault in the live status, in the verdict-change
 /// events and in the alerts, and the report headline would follow it. The held verdict stays.
-fn held_verdict(held: Verdict, of_tick: Verdict, overrun: bool) -> Verdict {
-    if overrun { held } else { of_tick }
+///
+/// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
+/// overloaded host every tick is late, and a real outage must not stay hidden.
+#[derive(Default)]
+struct OverrunHold {
+    late_in_row: u32,
+}
+
+impl OverrunHold {
+    fn verdict(&mut self, held: Verdict, of_tick: Verdict, overrun: bool) -> Verdict {
+        if !overrun {
+            self.late_in_row = 0;
+            return of_tick;
+        }
+        if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS {
+            self.late_in_row += 1;
+            held
+        } else {
+            of_tick
+        }
+    }
 }
 
 /// Sends the outage alert once a bad verdict lasted `min_outage_s`, and the recovery message when
@@ -371,9 +396,22 @@ mod verdict_input_tests {
         // The host stalled: every probe of this tick timed out and the paths look dead.
         let stalled = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::LanDown)], true);
         assert_eq!(stalled, Verdict::RouterProblem);
-        assert_eq!(held_verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
-        assert_eq!(held_verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
-        assert_eq!(held_verdict(Verdict::AllOk, stalled, false), Verdict::RouterProblem, "on time: the verdict of the tick");
+        assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
+        assert_eq!(OverrunHold::default().verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
+        assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, false), Verdict::RouterProblem, "on time: the verdict of the tick");
+    }
+
+    #[test]
+    fn an_outage_is_not_hidden_when_every_tick_is_late() {
+        let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
+        let mut hold = OverrunHold::default();
+        for i in 0..limit {
+            assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "late tick {i}: held");
+        }
+        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::RouterProblem, "too many late ticks: the tick's verdict");
+        // A tick on time starts the count again.
+        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false), Verdict::AllOk);
+        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "held again after a tick on time");
     }
 
     #[test]
