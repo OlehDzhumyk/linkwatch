@@ -1,0 +1,44 @@
+id: core-no-process
+language: rust
+severity: error
+message: The pure core must not use std::process. The project starts no subprocesses (AGENTS.md).
+note: See docs/adr/0001.
+files:
+  - src/model.rs
+  - src/classify.rs
+  - src/classify/**
+  - src/analyze/**
+  - src/verdict/**
+  - src/compare.rs
+ignores:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "**/test_util.rs"
+rule:
+  any:
+    - matches: outermost-path
+      regex: '^(::)?std::process\b'
+      not:
+        inside:
+          any:
+            - kind: use_declaration
+            - kind: scoped_use_list
+    - kind: use_declaration
+      regex: '(?s)^(pub(\([^)]*\))?\s+)?use\s+(::)?std::(process\b|\{.*\bprocess\b)'
+    - kind: token_tree
+      regex: '\bstd\s*::\s*process\b'
+      not:
+        has:
+          stopBy: end
+          kind: token_tree
+          regex: '\bstd\s*::\s*process\b'
+  # Not an item marked #[cfg(test)], and not inside one (inline test module, test helper, test-only import).
+  not:
+    any:
+      - follows: &cfg_test
+          kind: attribute_item
+          regex: '^#\[cfg\(test\)\]$'
+      - inside:
+          stopBy: end
+          follows: *cfg_test

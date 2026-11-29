@@ -1,0 +1,23 @@
+id: core-no-upward-import-debt
+valid:
+  # the listed debt
+  - "use crate::session::SessionResult;"
+  - "use crate::config::Classify;"
+  - "use crate::config::Classify as Cfg;"
+  - "fn f() { let c = crate::wifi::freq_to_channel(1); }"
+  # a core import
+  - "use crate::model::Verdict;"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use crate::run::tick;
+    }
+invalid:
+  # near the debt, but not listed
+  - "use crate::session::load;"
+  - "use crate::config::Config;"
+  - "use crate::config::{Classify, Config};"
+  - "use crate::wifi::scan;"
+  - "use crate::{model::Verdict, session::SessionResult};"
+  - "use crate::run::tick;"
+  - "fn f(r: crate::session::SessionResult2) {}"

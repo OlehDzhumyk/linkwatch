@@ -1,5 +1,5 @@
 #!/bin/sh
-# The checks of .github/workflows/ci.yml (jobs "test", "ui", "hygiene" and "deny") on any Linux host with Rust
+# The checks of .github/workflows/ci.yml (jobs "test", "ui", "hygiene", "deny" and "gates") on any Linux host with Rust
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
@@ -8,7 +8,7 @@
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
-# The hygiene checks (cargo-machete, typos, actionlint, zizmor) run when installed, else they print
+# The hygiene checks (cargo-machete, typos, actionlint, zizmor, ast-grep) run when installed, else they print
 # "skipped: <tool> not installed" (GitHub CI always runs them). The image has none of these and is
 # shared with other projects, so do not change it. Install them once into your own target volume;
 # the script finds them in $CARGO_TARGET_DIR/tools/bin:
@@ -69,6 +69,23 @@ step "privacy check (generic patterns; personal ones in .git/info/privacy-patter
 sh tools/privacy-check.sh
 step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
+# Core purity (task G5): ast-grep rules for the pure core, and the tests of the rules.
+step "core purity (ast-grep scan and rule tests; rules/README.md)"
+if command -v ast-grep >/dev/null 2>&1; then
+  ast-grep test --skip-snapshot-tests
+  ast-grep scan --error
+else
+  echo "skipped: ast-grep not installed"
+fi
+# Commit trailers (task G6). The range is the commits of this branch: from the merge-base with master.
+# A worktree copy in Docker has no usable git data: the check then skips (run it on the host).
+step "commit trailers (tools/check-trailers.py)"
+python3 tools/test_check_trailers.py
+if base=$(git merge-base master HEAD 2>/dev/null || git merge-base origin/master HEAD 2>/dev/null); then
+  python3 tools/check-trailers.py "$base..HEAD"
+else
+  echo "skipped: no git data or no master branch to compare with"
+fi
 # Hygiene tools (task G3): run when installed, else say so. zizmor runs offline here (no token);
 # GitHub CI also runs its online audits.
 hygiene() { # tool command...

@@ -1,0 +1,43 @@
+# ALLOWLIST: the upward imports that exist in the core today (the architecture review of 0.14).
+# Nothing is added here. An entry only goes away, in the commit of the task that removes the import:
+#   W1 (lw-model)  moves freq_to_channel down.
+#   W2 (lw-config) cuts the cycle between config and classify.
+#   W3 (lw-core)   cuts compare -> session.
+# Other imports in these four files fail like in any other core file. The `not` list holds the exact
+# paths. classify/limits.rs also imports config::Classify, but inside #[cfg(test)]: not checked.
+id: core-no-upward-import-debt
+language: rust
+severity: error
+message: The pure core must not import a service, surface, adapter, extension or config module (only the listed debt is allowed in these files).
+note: |
+  This file holds known debt (rules/core-no-upward-import-debt.yml). Do not add an entry; fix the import.
+files:
+  - src/compare.rs
+  - src/analyze/ingest.rs
+  - src/classify.rs
+  - src/analyze/reclassify.rs
+ignores:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "**/test_util.rs"
+rule:
+  matches: banned-upward-import
+  all:
+    # Not an item marked #[cfg(test)], and not inside one (inline test module, test helper, test-only import).
+    - not:
+        any:
+          - follows: &cfg_test
+              kind: attribute_item
+              regex: '^#\[cfg\(test\)\]$'
+          - inside:
+              stopBy: end
+              follows: *cfg_test
+    - not:
+        any:
+          # src/compare.rs: removed by W3
+          - regex: '^crate::session::SessionResult$'
+          # src/analyze/ingest.rs: removed by W1
+          - regex: '^crate::wifi::freq_to_channel$'
+          # src/classify.rs and src/analyze/reclassify.rs: removed by W2
+          - regex: '^crate::config::Classify$'

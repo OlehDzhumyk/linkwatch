@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Self-test for tools/check-trailers.py. Run: python3 tools/test_check_trailers.py.
+Builds temporary git repositories; it never touches the repository it runs in."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "check-trailers.py"
+GOLDEN = "testdata/golden/net-a/expect.json"
+SNAPSHOT = "testdata/golden/net-a/snapshot.json"
+BASELINE = "tools/size-baseline.json"
+BASE_JSON = {"fn_max": 80, "functions": {"src/a.rs::f": 100, "src/a.rs::g": 90}, "files": {"src/a.rs": 600}}
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+       "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+class Repo:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.git("init", "-q", "-b", "master")
+
+    def git(self, *args):
+        p = subprocess.run(["git", *args], cwd=self.root, env=ENV, capture_output=True, text=True)
+        if p.returncode != 0:
+            raise AssertionError(f"git {args}: {p.stderr}")
+        return p.stdout.strip()
+
+    def write(self, path, text):
+        f = self.root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+
+    def commit(self, msg):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", msg)
+
+    def check(self, rng):
+        p = subprocess.run([sys.executable, str(SCRIPT), rng], cwd=self.root, env=ENV, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+
+def baseline():
+    return json.loads(json.dumps(BASE_JSON))
+
+
+class TrailersTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.write(GOLDEN, "{}")
+        self.repo.write(SNAPSHOT, "{}")
+        self.repo.write(BASELINE, json.dumps(BASE_JSON))
+        self.repo.commit("start")
+        self.base = self.repo.git("rev-parse", "HEAD")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, msg, path, content):
+        self.repo.write(path, content if isinstance(content, str) else json.dumps(content))
+        self.repo.commit(msg)
+
+    def run_check(self):
+        return self.repo.check(f"{self.base}..HEAD")
+
+    def assertFails(self, needle):
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn(needle, out)
+
+    def assertPasses(self):
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
+    def test_empty_range_passes(self):
+        self.assertPasses()
+
+    def test_unrelated_change_needs_no_trailer(self):
+        self.put("code", "src/a.rs", "fn a() {}")
+        self.put("other json in a golden folder", "testdata/golden/net-a/input.json", "[1]")
+        self.assertPasses()
+
+    def test_golden_change_without_trailer_fails(self):
+        self.put("tweak", GOLDEN, '{"a": 1}')
+        self.assertFails("Golden-change")
+
+    def test_snapshot_change_without_trailer_fails(self):
+        self.put("tweak", SNAPSHOT, '{"a": 1}')
+        self.assertFails("snapshot.json")
+
+    def test_new_and_deleted_golden_files_need_the_trailer(self):
+        self.put("new fixture", "testdata/golden/net-b/expect_extra.json", "{}")
+        self.assertFails("net-b/expect_extra.json")
+
+    def test_golden_change_with_trailer_passes(self):
+        self.put("tweak\n\nWhy the text changed.\n\nGolden-change: new field in the report", GOLDEN, '{"a": 1}')
+        self.assertPasses()
+
+    def test_empty_reason_fails(self):
+        self.put("tweak\n\nGolden-change:", GOLDEN, '{"a": 1}')
+        self.assertFails("Golden-change")
+
+    def test_other_trailer_does_not_count(self):
+        self.put("tweak\n\nBaseline-change: no", GOLDEN, '{"a": 1}')
+        self.assertFails("Golden-change")
+
+    def test_trailer_is_found_in_any_letter_case(self):
+        self.put("tweak\n\ngolden-change: reason", GOLDEN, '{"a": 1}')
+        self.assertPasses()
+
+    def test_every_commit_of_the_range_is_checked(self):
+        self.put("ok\n\nGolden-change: a", GOLDEN, '{"a": 1}')
+        self.put("bad", SNAPSHOT, '{"b": 2}')
+        self.assertFails("snapshot.json")
+
+    def test_baseline_cases(self):
+        cases = [
+            ("a number grows", {"functions": {"src/a.rs::f": 101, "src/a.rs::g": 90}}, True),
+            ("an entry is added", {"functions": {"src/a.rs::f": 100, "src/a.rs::g": 90, "src/b.rs::h": 81}}, True),
+            ("a file entry is added", {"files": {"src/a.rs": 600, "src/b.rs": 501}}, True),
+            ("a limit goes up", {"fn_max": 100}, True),
+            ("a number shrinks", {"functions": {"src/a.rs::f": 99, "src/a.rs::g": 90}}, False),
+            ("an entry is removed", {"functions": {"src/a.rs::f": 100}}, False),
+            ("a limit goes down", {"fn_max": 70}, False),
+            ("nothing changes in the numbers", {}, False),
+        ]
+        for name, change, must_fail in cases:
+            with self.subTest(name):
+                data = baseline()
+                data.update(change)
+                self.repo.git("checkout", "-q", "-B", "case", self.base)
+                self.put(name, BASELINE, json.dumps(data, indent=4))
+                code, out = self.run_check()
+                self.assertEqual(code, 1 if must_fail else 0, out)
+                if must_fail:
+                    self.assertIn("Baseline-change", out)
+
+    def test_baseline_growth_with_trailer_passes(self):
+        data = baseline()
+        data["fn_max"] = 100
+        self.put("raise\n\nBaseline-change: the limit is wrong", BASELINE, data)
+        self.assertPasses()
+
+    def test_golden_trailer_does_not_cover_the_baseline(self):
+        self.put("raise\n\nGolden-change: x", BASELINE, {**baseline(), "fn_max": 100})
+        self.assertFails("Baseline-change")
+
+    def test_new_baseline_file_with_entries_fails(self):
+        self.repo.git("rm", "-q", BASELINE)
+        self.repo.commit("remove")
+        self.base = self.repo.git("rev-parse", "HEAD")
+        self.put("add", BASELINE, baseline())
+        self.assertFails("Baseline-change")
+
+    def test_bad_range_is_an_error(self):
+        code, out = self.repo.check("nonexistent..HEAD")
+        self.assertEqual(code, 2, out)
+        code, _ = self.repo.check("HEAD")
+        self.assertEqual(code, 2)
+
+    # Merges: a path that equals the content of a parent came with that parent.
+    def branch_with(self, name, msg, path, content):
+        self.repo.git("checkout", "-q", "-b", name, self.base)
+        self.put(msg, path, content)
+        self.repo.git("checkout", "-q", "master")
+
+    def test_clean_merge_of_a_trailered_branch_passes(self):
+        self.branch_with("topic", "tweak\n\nGolden-change: ok", GOLDEN, '{"a": 1}')
+        self.put("on master", "src/m.rs", "fn m() {}")
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge topic", "topic")
+        self.assertPasses()
+
+    def test_clean_merge_does_not_hide_an_untrailered_side_commit(self):
+        self.branch_with("topic", "tweak", GOLDEN, '{"a": 1}')
+        self.put("on master", "src/m.rs", "fn m() {}")
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge topic", "topic")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("tweak", out)
+        self.assertNotIn("Merge topic", out)
+
+    def test_merging_master_into_a_topic_needs_nothing(self):
+        # master has an old golden change without a trailer; the base of the range is after it.
+        self.repo.git("checkout", "-q", "-b", "topic", self.base)
+        self.put("topic work", "src/t.rs", "fn t() {}")
+        self.repo.git("checkout", "-q", "master")
+        self.put("old golden change", GOLDEN, '{"old": 1}')
+        self.repo.git("checkout", "-q", "topic")
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge master", "master")
+        base = self.repo.git("merge-base", "master", "HEAD")
+        code, out = self.repo.check(f"{base}..HEAD")
+        self.assertEqual(code, 0, out)
+
+    def conflict_merge(self, merge_message):
+        self.branch_with("topic", "topic golden\n\nGolden-change: a", GOLDEN, '{"v": "topic"}')
+        self.put("master golden\n\nGolden-change: b", GOLDEN, '{"v": "master"}')
+        p = subprocess.run(["git", "merge", "--no-ff", "--no-commit", "topic"], cwd=self.repo.root, env=ENV, capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0, p.stdout)  # a real conflict
+        self.repo.write(GOLDEN, '{"v": "resolved by hand"}')
+        self.repo.commit(merge_message)
+
+    def test_conflict_resolution_of_a_golden_file_needs_the_trailer_on_the_merge(self):
+        self.conflict_merge("Merge topic")
+        self.assertFails("Merge topic")
+
+    def test_conflict_resolution_with_trailer_passes(self):
+        self.conflict_merge("Merge topic\n\nGolden-change: both sides edited the text; I kept neither")
+        self.assertPasses()
+
+
+if __name__ == "__main__":
+    unittest.main()

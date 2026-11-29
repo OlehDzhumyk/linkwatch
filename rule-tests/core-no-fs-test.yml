@@ -1,0 +1,22 @@
+id: core-no-fs
+valid:
+  - "use std::path::Path;"
+  - "use std::io::Write;"
+  - "fn f(data: &str) -> usize { data.len() }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use std::fs;
+        fn t() { let _ = fs::read("x"); }
+    }
+  # a test-only import
+  - |
+    #[cfg(test)]
+    use std::fs;
+invalid:
+  - "use std::fs;"
+  - "use std::fs::File;"
+  - "use std::{collections::HashMap, fs};"
+  - "fn f() { let s = std::fs::read_to_string(\"x\"); }"
+  - "fn f() -> std::fs::File { todo!() }"
+  - 'fn f() { let m = format!("{:?}", std::fs::read("x")); }'

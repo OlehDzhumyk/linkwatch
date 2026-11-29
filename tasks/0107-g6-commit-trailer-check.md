@@ -1,11 +1,11 @@
 ---
 id: 0107
 title: G6: commit trailer check (Golden-change, Baseline-change)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch: 
+branch: t3/ci-ast-grep-trailer-gates
 ---
 
 ## Why
@@ -14,9 +14,9 @@ A golden file or the size baseline must not change without a stated reason (AGEN
 
 ## Done when
 
-- [ ] A commit that changes `expect*.json` or `snapshot*.json` has a `Golden-change:` trailer.
-- [ ] A commit that changes `tools/size-baseline.json` has a `Baseline-change:` trailer.
-- [ ] CI checks the trailers on the branch range; the check has a test.
+- [x] A commit that changes `expect*.json` or `snapshot*.json` has a `Golden-change:` trailer.
+- [x] A commit that changes `tools/size-baseline.json` has a `Baseline-change:` trailer.
+- [x] CI checks the trailers on the branch range; the check has a test.
 
 ## How to check
 
