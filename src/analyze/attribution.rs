@@ -7,12 +7,14 @@
 //! independent contradicts it (counter-evidence). Pure function, no I/O.
 
 use super::Msg;
-use crate::model::IfaceRole;
 use serde::{Deserialize, Serialize};
 
 mod blinding;
+mod candidates;
 mod facts;
+mod grade;
 mod limits;
+mod network;
 
 pub use facts::{IncidentFacts, OtherFailure};
 
@@ -221,133 +223,6 @@ impl Finding {
     }
 }
 
-struct Candidate {
-    suspect: Suspect,
-    explains_s: f64,
-    strength: Strength,
-    /// Breaks only this interface (other paths failing then contradicts it).
-    iface_only: bool,
-}
-
-fn secs(v: f64) -> String {
-    format!("{v:.0}")
-}
-
-/// Host effects that apply to this incident, with what they can explain.
-fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
-    let t = f.tick_s.max(limits::MIN_TICK_S);
-    let d = f.duration_s.max(t);
-    let mut c = Vec::new();
-    let mut notes = Vec::new();
-    if f.scan_ticks > 0 && f.role == IfaceRole::Wifi {
-        c.push(Candidate {
-            suspect: Suspect::Scan,
-            explains_s: (f.scan_ticks as f64 * t + limits::SCAN_BASE_S).min(limits::SCAN_MAX_S),
-            strength: Strength::Strong,
-            iface_only: true,
-        });
-    }
-    if f.speedtest_ticks > 0 {
-        c.push(Candidate {
-            suspect: Suspect::SpeedTest,
-            explains_s: (f.speedtest_ticks as f64 * t + limits::SPEEDTEST_BASE_S).min(limits::SPEEDTEST_MAX_S),
-            strength: Strength::Strong,
-            iface_only: false,
-        });
-    }
-    if f.self_traffic_ticks > 0 {
-        c.push(Candidate {
-            suspect: Suspect::SelfTraffic,
-            explains_s: (f.self_traffic_ticks as f64 * t + limits::SELF_TRAFFIC_BASE_S).min(limits::SELF_TRAFFIC_MAX_S),
-            strength: Strength::Strong,
-            iface_only: true,
-        });
-    }
-    if f.overrun_ticks > 0 {
-        let strong = f.ticks > 0 && f64::from(f.overrun_ticks) >= limits::OVERRUN_STRONG_SHARE * f64::from(f.ticks);
-        c.push(Candidate {
-            suspect: Suspect::Overrun,
-            explains_s: f.overrun_ticks as f64 * t,
-            strength: if strong { Strength::Strong } else { Strength::Weak },
-            iface_only: false,
-        });
-    }
-    if f.suspend_near {
-        c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
-    }
-    match f.driver_reset_offset_s {
-        Some(off) if off <= limits::DRIVER_RESET_MAX_OFFSET_S => {
-            c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })
-        }
-        Some(off) => notes.push(Evidence {
-            suspect: Some(Suspect::DriverReset),
-            explains_s: 0.0,
-            host: false,
-            msg: crate::msg!(
-                "a_driver_reset_after",
-                "The driver reset came {s} s after the outage began: a consequence, not the cause.",
-                s = secs(off)
-            ),
-        }),
-        None => {}
-    }
-    if f.throttled_near {
-        c.push(Candidate { suspect: Suspect::Throttling, explains_s: limits::THROTTLE_MAX_S, strength: Strength::Weak, iface_only: false });
-    }
-    if f.low_memory_near {
-        c.push(Candidate {
-            suspect: Suspect::LowMemory,
-            explains_s: limits::LOW_MEMORY_MAX_S,
-            strength: Strength::Weak,
-            iface_only: false,
-        });
-    }
-    if f.clock_jump_near {
-        c.push(Candidate {
-            suspect: Suspect::ClockJump,
-            explains_s: limits::CLOCK_JUMP_MAX_S,
-            strength: Strength::Strong,
-            iface_only: false,
-        });
-    }
-    if f.power_save_on && f.role == IfaceRole::Wifi {
-        c.push(Candidate {
-            suspect: Suspect::PowerSave,
-            explains_s: if f.ticks <= limits::POWER_SAVE_MAX_TICKS { d } else { 0.0 },
-            strength: Strength::Weak,
-            iface_only: true,
-        });
-    }
-    for x in &mut c {
-        x.explains_s = x.explains_s.clamp(0.0, d);
-    }
-    (c, notes)
-}
-
-fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
-    let s_ = secs(explains_s);
-    match s {
-        Suspect::Scan => crate::msg!("a_scan", "Own Wi-Fi scan during the outage: explains up to {s} s.", s = s_),
-        Suspect::SpeedTest => crate::msg!("a_speed_test", "Own speed test during the outage: explains up to {s} s.", s = s_),
-        Suspect::SelfTraffic => crate::msg!("a_self_traffic", "The host's own heavy traffic on this path: explains up to {s} s.", s = s_),
-        Suspect::Overrun => crate::msg!("a_overrun", "Late probe ticks (host CPU or disk stalls): explain {s} s.", s = s_),
-        Suspect::Suspend => crate::msg!("a_suspend", "The host was suspended: it measured nothing during the outage."),
-        Suspect::DriverReset => crate::msg!("a_driver_reset", "The Wi-Fi driver reset at the start of the outage."),
-        Suspect::Throttling => {
-            crate::msg!("a_throttling", "Undervoltage or thermal throttling near the outage: explains up to {s} s.", s = s_)
-        }
-        Suspect::LowMemory => crate::msg!("a_low_memory", "The host was low on memory near the outage: explains up to {s} s.", s = s_),
-        Suspect::PowerSave => {
-            if explains_s > 0.0 {
-                crate::msg!("a_power_save", "Wi-Fi power-save was on: explains a {s} s drop (missed beacons).", s = s_)
-            } else {
-                crate::msg!("a_power_save_too_long", "Wi-Fi power-save was on, but it cannot cause a full outage this long.")
-            }
-        }
-        Suspect::ClockJump => crate::msg!("a_clock_jump", "The host clock was stepped: explains up to {s} s of tick timing.", s = s_),
-    }
-}
-
 pub fn attribute(f: &IncidentFacts) -> Finding {
     let mut r = attribute_core(f);
     blinding::apply_masking(f, &mut r);
@@ -355,235 +230,33 @@ pub fn attribute(f: &IncidentFacts) -> Finding {
 }
 
 fn attribute_core(f: &IncidentFacts) -> Finding {
-    let router_hit = f.router_hit && !f.clock_unsynced;
     let t = f.tick_s.max(limits::MIN_TICK_S);
     let d = f.duration_s.max(t);
-    let (cands, mut evidence) = candidates(f);
+    let (cands, mut evidence) = candidates::candidates(f);
     for c in &cands {
         evidence.push(Evidence {
             suspect: Some(c.suspect),
             explains_s: c.explains_s,
             host: true,
-            msg: suspect_msg(c.suspect, c.explains_s),
+            msg: candidates::suspect_msg(c.suspect, c.explains_s),
         });
     }
-
-    // Network evidence (independent of the host) and likely network causes.
-    let wifi = f.role == IfaceRole::Wifi;
-    let mut causes = Vec::new();
-    let mut hint = |c: NetworkCause, m: Msg, ev: &mut Vec<Evidence>| {
-        causes.push(c);
-        ev.push(Evidence { suspect: None, explains_s: 0.0, host: false, msg: m });
+    let net = network::collect(f, &mut evidence);
+    let Some(main) = grade::main_suspect(&cands) else {
+        return network::network_only(net, evidence, d);
     };
-    if f.router_reboot_near {
-        hint(
-            NetworkCause::RouterReboot,
-            crate::msg!("a_router_reboot", "The router rebooted at this time (its uptime went back)."),
-            &mut evidence,
-        );
-    }
-    if f.router_wan_down_near {
-        hint(
-            NetworkCause::RouterWanDown,
-            crate::msg!("a_router_wan_down", "The router reported its internet line (WAN) down."),
-            &mut evidence,
-        );
-    }
-    if f.carrier_loss_near && !wifi {
-        hint(
-            NetworkCause::CarrierLoss,
-            crate::msg!("a_carrier_loss", "The cable lost carrier: check the cable, the port and the network card."),
-            &mut evidence,
-        );
-    }
-    if f.channel_switch_near && wifi {
-        hint(
-            NetworkCause::ChannelSwitch,
-            crate::msg!("a_channel_switch", "The Wi-Fi channel changed (radar detection or the router moved channel)."),
-            &mut evidence,
-        );
-    }
-    if f.roam_near && wifi {
-        hint(NetworkCause::Roam, crate::msg!("a_roam", "The device roamed to another access point."), &mut evidence);
-    }
-    if f.no_ip {
-        hint(NetworkCause::Dhcp, crate::msg!("a_dhcp", "The path had a link but no address (DHCP)."), &mut evidence);
-    }
-    if wifi && f.signal_dbm.is_some_and(|s| s <= limits::WEAK_SIGNAL_DBM) {
-        hint(
-            NetworkCause::WeakSignal,
-            crate::msg!(
-                "a_weak_signal",
-                "The Wi-Fi signal was weak ({dbm} dBm).",
-                dbm = format!("{:.0}", f.signal_dbm.unwrap_or_default())
-            ),
-            &mut evidence,
-        );
-    }
-    if wifi && f.busy_pct.is_some_and(|b| b >= limits::BUSY_CHANNEL_PCT) {
-        hint(
-            NetworkCause::BusyChannel,
-            crate::msg!("a_busy_channel", "The Wi-Fi channel was {pct}% busy.", pct = format!("{:.0}", f.busy_pct.unwrap_or_default())),
-            &mut evidence,
-        );
-    }
-    let other_clean = f.other_failed.iter().filter(|o| !o.self_traffic).count();
-    if !f.other_failed.is_empty() {
-        let names: Vec<&str> = f.other_failed.iter().map(|o| o.iface.as_str()).collect();
-        evidence.push(Evidence {
-            suspect: None,
-            explains_s: 0.0,
-            host: false,
-            msg: crate::msg!("a_other_path", "{ifs} failed at the same time.", ifs = names.join(", ")),
-        });
-    }
-    if router_hit {
-        causes.insert(0, NetworkCause::RouterLog);
-        evidence.push(Evidence {
-            suspect: None,
-            explains_s: 0.0,
-            host: false,
-            msg: crate::msg!("a_router_log", "The router log has an event at this time."),
-        });
-    }
-    if f.ap_disconnect && wifi {
-        let at = causes
-            .iter()
-            .position(|c| !matches!(c, NetworkCause::RouterLog | NetworkCause::RouterReboot | NetworkCause::RouterWanDown))
-            .unwrap_or(causes.len());
-        causes.insert(at, NetworkCause::ApDisconnect);
-        evidence.push(Evidence {
-            suspect: None,
-            explains_s: 0.0,
-            host: false,
-            msg: crate::msg!("a_ap_disconnect", "The access point disconnected this device (or the association timed out)."),
-        });
-    }
-    // Independent of the host: the router or the AP acted, or the cable dropped.
-    let router_side = router_hit || f.router_reboot_near || f.router_wan_down_near;
-    let ap_side = wifi && (f.ap_disconnect || f.channel_switch_near);
-    let cable_side = !wifi && f.carrier_loss_near;
-    let confidence = if !f.other_failed.is_empty() || router_side || ap_side || cable_side {
-        Confidence::High
-    } else if f.comparable_paths > 0 {
-        Confidence::Medium
-    } else {
-        Confidence::Low
-    };
-
-    // Does independent evidence contradict suspect `c`?
-    let contradicted = |c: &Candidate| -> bool {
-        if router_side {
-            return true;
-        }
-        let ap = ap_side;
-        if cable_side && (c.iface_only || c.strength == Strength::Weak) {
-            return true;
-        }
-        match c.suspect {
-            Suspect::SpeedTest => !f.other_failed.is_empty(),
-            Suspect::SelfTraffic => other_clean > 0 || ap,
-            Suspect::Scan | Suspect::PowerSave => !f.other_failed.is_empty() || ap,
-            // A weak hint (throttling, low memory, a few late ticks) does not outweigh an
-            // independent path failing at the same time.
-            _ if c.iface_only || c.strength == Strength::Weak => !f.other_failed.is_empty(),
-            _ => false,
-        }
-    };
-
-    // Strongest suspect first; among equals the one that explains more.
-    let main = cands.iter().max_by(|a, b| a.strength.cmp(&b.strength).then(a.explains_s.total_cmp(&b.explains_s)));
-    let Some(main) = main else {
-        // Only a single path with nothing independent needs the hint; a healthy second path
-        // already makes the network result plausible.
-        let flip = (confidence == Confidence::Low).then(|| {
-            crate::msg!("a_flip_unconfirmed", "Nothing independent confirms it: a second path or the router log would make this certain.")
-        });
-        return Finding {
-            attribution: Attribution::Network,
-            confidence,
-            host_s: 0.0,
-            network_s: d,
-            main_suspect: None,
-            evidence,
-            flip,
-            network_causes: causes,
-            blinded: Vec::new(),
-        };
-    };
-    // Only suspects that independent evidence does not contradict count towards `host_s`.
-    let ok_s = cands.iter().filter(|c| !contradicted(c)).map(|c| c.explains_s).fold(0.0, f64::max).min(d);
-    let counter = contradicted(main);
-    let load_incident = counter && main.suspect == Suspect::SpeedTest;
-    // If the main suspect is contradicted, its own value still decides the grade (it is the
-    // strongest hint), and is reported only as far as it leaves the network at least one tick.
-    let host_s = if counter { ok_s.max(main.explains_s.min(d)) } else { ok_s };
-    let r = host_s / d;
-
-    let mut attribution = if counter {
-        if load_incident || (main.strength >= Strength::Strong && r >= limits::MIXED_RATIO) {
-            Attribution::HostAndNetwork
-        } else {
-            Attribution::NetworkDespiteHost
-        }
-    } else if r >= limits::OBSERVER_RATIO {
-        if main.strength >= Strength::Strong { Attribution::ObserverConfirmed } else { Attribution::ObserverLikely }
-    } else if r >= limits::MIXED_RATIO {
-        Attribution::HostAndNetwork
-    } else {
-        Attribution::NetworkDespiteHost
-    };
-    let mixed_host_s = if counter && !load_incident { host_s.min((d - t).max(0.0)) } else { host_s };
-    if attribution == Attribution::HostAndNetwork && mixed_host_s <= 0.0 {
-        attribution = Attribution::NetworkDespiteHost;
-    }
-    let (host_s, network_s) = match attribution {
-        Attribution::Network | Attribution::NetworkDespiteHost | Attribution::Inconclusive => (host_s, d),
-        // A load incident: our speed test provoked it, but the network really failed under
-        // that load, so the whole outage also counts for the network.
-        Attribution::HostAndNetwork if load_incident => (host_s, d),
-        Attribution::HostAndNetwork => (mixed_host_s, (d - mixed_host_s).max(0.0)),
-        Attribution::ObserverLikely | Attribution::ObserverConfirmed => (d, 0.0),
-    };
-    let flip = match attribution {
-        Attribution::ObserverConfirmed | Attribution::ObserverLikely => Some(if main.iface_only {
-            crate::msg!(
-                "a_flip_other_path",
-                "If another path or the router log had failed at the same time, this would be a network fault."
-            )
-        } else {
-            crate::msg!("a_flip_router_log", "If the router log showed an event at this time, this would be a network fault.")
-        }),
-        Attribution::HostAndNetwork => {
-            Some(crate::msg!("a_flip_mixed", "Without the host effect the outage would still last about {s} s.", s = secs(network_s)))
-        }
-        Attribution::NetworkDespiteHost | Attribution::Network | Attribution::Inconclusive => None,
-    };
-    let confidence = if attribution.is_observer() {
-        // The main suspect is not contradicted here. Strong or confirmed and covering the whole
-        // outage, with a comparable path that stayed fine: high. Strong otherwise: medium.
-        let covers = main.explains_s >= d - 1e-9;
-        let path_fine = f.comparable_paths > 0 && f.other_failed.is_empty();
-        if main.strength < Strength::Strong {
-            Confidence::Low
-        } else if covers && path_fine {
-            Confidence::High
-        } else {
-            Confidence::Medium
-        }
-    } else {
-        confidence
-    };
-    let network_causes = if attribution.is_observer() { Vec::new() } else { causes };
+    let share = grade::host_share(&cands, main, &net, d);
+    let g = grade::grade(main, &share, d, t);
+    let observer = g.attribution.is_observer();
     Finding {
-        attribution,
-        confidence,
-        host_s,
-        network_s,
+        attribution: g.attribution,
+        confidence: if observer { grade::observer_confidence(f, main, d) } else { net.confidence },
+        host_s: g.host_s,
+        network_s: g.network_s,
         main_suspect: Some(main.suspect),
         evidence,
-        flip,
-        network_causes,
+        flip: grade::flip_msg(g.attribution, main, g.network_s),
+        network_causes: if observer { Vec::new() } else { net.causes },
         blinded: Vec::new(),
     }
 }

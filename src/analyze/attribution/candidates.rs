@@ -1,0 +1,143 @@
+//! Host effects that apply to one incident, with what each can explain (section 4 of the design).
+
+use super::{Evidence, IncidentFacts, Strength, Suspect, limits};
+use crate::analyze::Msg;
+use crate::model::IfaceRole;
+
+pub(super) struct Candidate {
+    pub suspect: Suspect,
+    pub explains_s: f64,
+    pub strength: Strength,
+    /// Breaks only this interface (other paths failing then contradicts it).
+    pub iface_only: bool,
+}
+
+pub(super) fn secs(v: f64) -> String {
+    format!("{v:.0}")
+}
+
+/// Host effects that apply to this incident, with what they can explain.
+pub(super) fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
+    let t = f.tick_s.max(limits::MIN_TICK_S);
+    let d = f.duration_s.max(t);
+    let mut c = Vec::new();
+    let mut notes = Vec::new();
+    own_load(f, t, &mut c);
+    host_faults(f, d, &mut c, &mut notes);
+    for x in &mut c {
+        x.explains_s = x.explains_s.clamp(0.0, d);
+    }
+    (c, notes)
+}
+
+/// Effects of the monitor's own work and load: scan, speed test, heavy traffic, late ticks.
+fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
+    if f.scan_ticks > 0 && f.role == IfaceRole::Wifi {
+        c.push(Candidate {
+            suspect: Suspect::Scan,
+            explains_s: (f.scan_ticks as f64 * t + limits::SCAN_BASE_S).min(limits::SCAN_MAX_S),
+            strength: Strength::Strong,
+            iface_only: true,
+        });
+    }
+    if f.speedtest_ticks > 0 {
+        c.push(Candidate {
+            suspect: Suspect::SpeedTest,
+            explains_s: (f.speedtest_ticks as f64 * t + limits::SPEEDTEST_BASE_S).min(limits::SPEEDTEST_MAX_S),
+            strength: Strength::Strong,
+            iface_only: false,
+        });
+    }
+    if f.self_traffic_ticks > 0 {
+        c.push(Candidate {
+            suspect: Suspect::SelfTraffic,
+            explains_s: (f.self_traffic_ticks as f64 * t + limits::SELF_TRAFFIC_BASE_S).min(limits::SELF_TRAFFIC_MAX_S),
+            strength: Strength::Strong,
+            iface_only: true,
+        });
+    }
+    if f.overrun_ticks > 0 {
+        let strong = f.ticks > 0 && f64::from(f.overrun_ticks) >= limits::OVERRUN_STRONG_SHARE * f64::from(f.ticks);
+        c.push(Candidate {
+            suspect: Suspect::Overrun,
+            explains_s: f.overrun_ticks as f64 * t,
+            strength: if strong { Strength::Strong } else { Strength::Weak },
+            iface_only: false,
+        });
+    }
+}
+
+/// Faults of the host itself: suspend, driver reset, throttling, low memory, clock step, power save.
+fn host_faults(f: &IncidentFacts, d: f64, c: &mut Vec<Candidate>, notes: &mut Vec<Evidence>) {
+    if f.suspend_near {
+        c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
+    }
+    match f.driver_reset_offset_s {
+        Some(off) if off <= limits::DRIVER_RESET_MAX_OFFSET_S => {
+            c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })
+        }
+        Some(off) => notes.push(Evidence {
+            suspect: Some(Suspect::DriverReset),
+            explains_s: 0.0,
+            host: false,
+            msg: crate::msg!(
+                "a_driver_reset_after",
+                "The driver reset came {s} s after the outage began: a consequence, not the cause.",
+                s = secs(off)
+            ),
+        }),
+        None => {}
+    }
+    if f.throttled_near {
+        c.push(Candidate { suspect: Suspect::Throttling, explains_s: limits::THROTTLE_MAX_S, strength: Strength::Weak, iface_only: false });
+    }
+    if f.low_memory_near {
+        c.push(Candidate {
+            suspect: Suspect::LowMemory,
+            explains_s: limits::LOW_MEMORY_MAX_S,
+            strength: Strength::Weak,
+            iface_only: false,
+        });
+    }
+    if f.clock_jump_near {
+        c.push(Candidate {
+            suspect: Suspect::ClockJump,
+            explains_s: limits::CLOCK_JUMP_MAX_S,
+            strength: Strength::Strong,
+            iface_only: false,
+        });
+    }
+    if f.power_save_on && f.role == IfaceRole::Wifi {
+        c.push(Candidate {
+            suspect: Suspect::PowerSave,
+            explains_s: if f.ticks <= limits::POWER_SAVE_MAX_TICKS { d } else { 0.0 },
+            strength: Strength::Weak,
+            iface_only: true,
+        });
+    }
+}
+
+/// The evidence line of one host suspect.
+pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
+    let s_ = secs(explains_s);
+    match s {
+        Suspect::Scan => crate::msg!("a_scan", "Own Wi-Fi scan during the outage: explains up to {s} s.", s = s_),
+        Suspect::SpeedTest => crate::msg!("a_speed_test", "Own speed test during the outage: explains up to {s} s.", s = s_),
+        Suspect::SelfTraffic => crate::msg!("a_self_traffic", "The host's own heavy traffic on this path: explains up to {s} s.", s = s_),
+        Suspect::Overrun => crate::msg!("a_overrun", "Late probe ticks (host CPU or disk stalls): explain {s} s.", s = s_),
+        Suspect::Suspend => crate::msg!("a_suspend", "The host was suspended: it measured nothing during the outage."),
+        Suspect::DriverReset => crate::msg!("a_driver_reset", "The Wi-Fi driver reset at the start of the outage."),
+        Suspect::Throttling => {
+            crate::msg!("a_throttling", "Undervoltage or thermal throttling near the outage: explains up to {s} s.", s = s_)
+        }
+        Suspect::LowMemory => crate::msg!("a_low_memory", "The host was low on memory near the outage: explains up to {s} s.", s = s_),
+        Suspect::PowerSave => {
+            if explains_s > 0.0 {
+                crate::msg!("a_power_save", "Wi-Fi power-save was on: explains a {s} s drop (missed beacons).", s = s_)
+            } else {
+                crate::msg!("a_power_save_too_long", "Wi-Fi power-save was on, but it cannot cause a full outage this long.")
+            }
+        }
+        Suspect::ClockJump => crate::msg!("a_clock_jump", "The host clock was stepped: explains up to {s} s of tick timing.", s = s_),
+    }
+}
