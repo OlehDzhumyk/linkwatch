@@ -25,6 +25,20 @@ pub(super) async fn start(
     (addr, tx)
 }
 
+/// Like [`start`], and gives the state of the server: a test can hold its locks.
+pub(super) async fn start_with_state(live: Live, data_dir: PathBuf) -> (SocketAddr, AppState, tokio::sync::oneshot::Sender<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let (_stop_tx, stop_rx) = watch::channel(false);
+    let state = AppState::new(live, data_dir, None, None, None, WebRouterOpts::default(), stop_rx);
+    let app = router(state.clone());
+    tokio::spawn(async move {
+        axum::serve(listener, app).with_graceful_shutdown(async move { let _ = rx.await; }).await.unwrap();
+    });
+    (addr, state, tx)
+}
+
 pub(super) async fn get(addr: SocketAddr, path: &str) -> (u16, String) {
     let mut s = TcpStream::connect(addr).await.unwrap();
     s.write_all(format!("GET {path} HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n").as_bytes())

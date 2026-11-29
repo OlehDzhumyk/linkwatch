@@ -163,7 +163,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             ctx.store.send(Record::Sample(s));
         }
 
-        let v = classify::verdict(&states, isp.is_some());
+        let v = held_verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
         *sum.verdict_s.entry(v.as_str().to_string()).or_default() +=
             period.as_secs_f64();
         drop(sum);
@@ -173,40 +173,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             verdict_since = at;
         }
         if let Some(tx) = &ctx.notifier {
-            let is_bad = matches!(
-                verdict,
-                Verdict::WifiProblem
-                    | Verdict::WiredProblem
-                    | Verdict::RouterProblem
-                    | Verdict::LineProblem
-                    | Verdict::InternetProblem
-                    | Verdict::Dns
-                    | Verdict::Mixed
-                    // SinglePath is only returned when the single comparable path is failing.
-                    | Verdict::SinglePath
-            );
-            if is_bad
-                && alert_sent_for.is_none()
-                && (at - verdict_since).num_seconds() >= cfg.alerts.min_outage_s as i64
-            {
-                let v_str = verdict.as_str();
-                tx.send(notify::AlertMsg {
-                    key: format!("outage:{v_str}"),
-                    title: format!("linkwatch outage: {v_str}"),
-                    body: format!("Verdict {v_str} persisted for >= {} s", cfg.alerts.min_outage_s),
-                    urgent: true,
-                });
-                alert_sent_for = Some(verdict);
-            } else if verdict == Verdict::AllOk
-                && let Some(prev) = alert_sent_for.take()
-            {
-                tx.send(notify::AlertMsg {
-                    key: "outage:recovery".into(),
-                    title: "linkwatch recovered: all_ok".into(),
-                    body: format!("Recovered from {}", prev.as_str()),
-                    urgent: false,
-                });
-            }
+            alert_on_verdict(tx, verdict, verdict_since, at, cfg.alerts.min_outage_s, &mut alert_sent_for);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);
@@ -215,6 +182,59 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         });
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
+    }
+}
+
+/// The verdict that the monitor holds after a tick.
+///
+/// A tick that started late (`overrun`: CPU or disk stall, a slow host) has probes that timed out
+/// because the measuring host was slow, not because the network failed. The verdict of such a
+/// tick is not used: it would show a network fault in the live status, in the verdict-change
+/// events and in the alerts, and the report headline would follow it. The held verdict stays.
+fn held_verdict(held: Verdict, of_tick: Verdict, overrun: bool) -> Verdict {
+    if overrun { held } else { of_tick }
+}
+
+/// Sends the outage alert once a bad verdict lasted `min_outage_s`, and the recovery message when
+/// the paths are healthy again. `alert_sent_for` is the verdict of the outage alert still open.
+fn alert_on_verdict(
+    tx: &notify::Notifier,
+    verdict: Verdict,
+    verdict_since: chrono::DateTime<chrono::Utc>,
+    at: chrono::DateTime<chrono::Utc>,
+    min_outage_s: u64,
+    alert_sent_for: &mut Option<Verdict>,
+) {
+    let is_bad = matches!(
+        verdict,
+        Verdict::WifiProblem
+            | Verdict::WiredProblem
+            | Verdict::RouterProblem
+            | Verdict::LineProblem
+            | Verdict::InternetProblem
+            | Verdict::Dns
+            | Verdict::Mixed
+            // SinglePath is only returned when the single comparable path is failing.
+            | Verdict::SinglePath
+    );
+    if is_bad && alert_sent_for.is_none() && (at - verdict_since).num_seconds() >= min_outage_s as i64 {
+        let v_str = verdict.as_str();
+        tx.send(notify::AlertMsg {
+            key: format!("outage:{v_str}"),
+            title: format!("linkwatch outage: {v_str}"),
+            body: format!("Verdict {v_str} persisted for >= {min_outage_s} s"),
+            urgent: true,
+        });
+        *alert_sent_for = Some(verdict);
+    } else if verdict == Verdict::AllOk
+        && let Some(prev) = alert_sent_for.take()
+    {
+        tx.send(notify::AlertMsg {
+            key: "outage:recovery".into(),
+            title: "linkwatch recovered: all_ok".into(),
+            body: format!("Recovered from {}", prev.as_str()),
+            urgent: false,
+        });
     }
 }
 
@@ -344,6 +364,16 @@ mod verdict_input_tests {
 
     fn t0() -> chrono::DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn a_late_tick_does_not_change_the_live_verdict() {
+        // The host stalled: every probe of this tick timed out and the paths look dead.
+        let stalled = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::LanDown)], true);
+        assert_eq!(stalled, Verdict::RouterProblem);
+        assert_eq!(held_verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
+        assert_eq!(held_verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
+        assert_eq!(held_verdict(Verdict::AllOk, stalled, false), Verdict::RouterProblem, "on time: the verdict of the tick");
     }
 
     #[test]

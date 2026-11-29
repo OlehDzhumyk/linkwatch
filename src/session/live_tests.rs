@@ -117,9 +117,15 @@ fn golden_fixtures_cut_inside_lines_equal_a_full_load_of_the_complete_lines() {
 }
 
 #[test]
-fn line_limit_cuts_each_stream_like_a_full_load() {
+fn the_line_limit_does_not_stop_a_live_session() {
+    // A full load with a limit leaves out old lines; a live session takes every line, so it
+    // equals a full load without the limit.
     let dir = golden_dirs().remove(0);
-    replay(&dir, 3, false, &LoadOpts { max_lines: Some(500), ..Default::default() });
+    let longest = stream_files(&dir).iter().map(|(_, b)| b.iter().filter(|&&c| c == b'\n').count()).max().unwrap();
+    assert!(longest > 500, "the fixture must be longer than the limit: {longest} lines");
+    let mut live = LiveSession::open(&dir, LoadOpts { max_lines: Some(500), ..Default::default() }).unwrap();
+    live.refresh();
+    assert_same(&mut live, &dir, &LoadOpts::default(), "capped options");
 }
 
 // ---------- a synthetic session written by the store writer ----------
@@ -320,6 +326,82 @@ fn a_restart_on_the_same_day_gives_a_gz_part_and_a_plain_part() {
     live.refresh();
     assert_same(&mut live, &dir, &opts, "new plain part after the gzip part");
     assert_eq!(live.report().gaps.len(), 9);
+}
+
+/// One clock-jump event line of the session, `seq` seconds after `base()`.
+fn jump_line(seq: u64) -> String {
+    let e = Envelope { v: 1, run: "r".into(), seq, ts: base() + Duration::seconds(seq as i64), mono_ns: 0, rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }) };
+    serde_json::to_string(&e).unwrap() + "\n"
+}
+
+/// A folder with `meta.json`, and a live session on it.
+fn open_empty(d: &Path) -> LiveSession {
+    fs::write(d.join("meta.json"), serde_json::to_vec(&synth_meta("S")).unwrap()).unwrap();
+    LiveSession::open(d, LoadOpts::default()).unwrap()
+}
+
+#[test]
+fn lines_added_to_an_earlier_day_are_read_in_full_load_order() {
+    // A host with no real-time clock restarts with its clock on the day before: the writer then
+    // appends to the files of that day, after the reader has gone on to the next day.
+    let d = tempfile::tempdir().unwrap();
+    let mut live = open_empty(d.path());
+    let (day1, day2) = (d.path().join("events-20260301.jsonl"), d.path().join("events-20260302.jsonl"));
+    fs::write(&day1, (0..3).map(jump_line).collect::<String>()).unwrap();
+    fs::write(&day2, (3..6).map(jump_line).collect::<String>()).unwrap();
+    live.refresh();
+    assert_eq!(live.report().clock_jumps, 6);
+    append(&day1, (6..8).map(jump_line).collect::<String>().as_bytes());
+    assert!(live.refresh() > 0, "the day was written to: the session is read again");
+    assert_eq!(live.report().clock_jumps, 8);
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "lines added to day 1");
+    assert_eq!(live.refresh(), 0, "and then it is quiet again");
+    // The newest day still grows as before.
+    append(&day2, jump_line(8).as_bytes());
+    assert_eq!(live.refresh(), 1);
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "line added to day 2");
+}
+
+#[test]
+fn a_new_plain_file_next_to_the_gzip_of_an_earlier_day_is_read() {
+    let d = tempfile::tempdir().unwrap();
+    let mut live = open_empty(d.path());
+    let gz = |path: &Path, text: &str| {
+        let mut e = flate2::write::GzEncoder::new(fs::File::create(path).unwrap(), flate2::Compression::fast());
+        e.write_all(text.as_bytes()).unwrap();
+        e.finish().unwrap();
+    };
+    gz(&d.path().join("events-20260301.jsonl.gz"), &(0..3).map(jump_line).collect::<String>());
+    fs::write(d.path().join("events-20260302.jsonl"), (3..5).map(jump_line).collect::<String>()).unwrap();
+    live.refresh();
+    assert_eq!(live.report().clock_jumps, 5);
+    // The restart on the old day: a new plain file for day 1, next to its gzip.
+    fs::write(d.path().join("events-20260301.jsonl"), (5..7).map(jump_line).collect::<String>()).unwrap();
+    assert!(live.refresh() > 0);
+    assert_eq!(live.report().clock_jumps, 7);
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "plain file next to the gzip of day 1");
+}
+
+#[test]
+fn gzip_of_a_day_that_was_left_is_not_a_change() {
+    let d = tempfile::tempdir().unwrap();
+    let mut live = open_empty(d.path());
+    let day1 = d.path().join("events-20260301.jsonl");
+    let text: String = (0..3).map(jump_line).collect();
+    fs::write(&day1, &text).unwrap();
+    fs::write(d.path().join("events-20260302.jsonl"), (3..5).map(jump_line).collect::<String>()).unwrap();
+    live.refresh();
+    // The writer compresses day 1 and removes the plain file, as it does after midnight.
+    let mut e = flate2::write::GzEncoder::new(fs::File::create(d.path().join("events-20260301.jsonl.gz")).unwrap(), flate2::Compression::fast());
+    e.write_all(text.as_bytes()).unwrap();
+    e.finish().unwrap();
+    fs::remove_file(&day1).unwrap();
+    assert_eq!(live.refresh(), 0, "the same lines in another file: nothing is read again");
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "day 1 gzipped");
+    // After the rotation a write to the gzipped day is still seen.
+    fs::write(&day1, jump_line(5)).unwrap();
+    assert!(live.refresh() > 0);
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "write after the gzip");
 }
 
 #[test]

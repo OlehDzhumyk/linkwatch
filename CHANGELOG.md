@@ -17,6 +17,52 @@ All notable changes to `linkwatch` are documented in this file.
 - Another path counts as a witness only when it was present during the episode (a cable added
   days later no longer turns a single-path drop into a Wi-Fi problem).
 - Lower memory for long sessions: closed minutes keep only their RTT medians.
+- **No blocking lock in the report handler; the export is built like the report; the live
+  analyzer is not kept for nobody:** `GET /api/report` locked a `std::sync::Mutex` inside the
+  async handler while a blocking task held it for the whole read of a long session, so one
+  request could hold an async thread for seconds. The lock is now taken only on the blocking
+  thread (`analyze_report` also drops the analyzer of a session that is not running any more).
+  `GET /api/report/export` read the whole session on every request, with no permit and no
+  cache; it now takes the `report_build` permit and its result is reused for 60 s, like the
+  report (two exports are kept, one per format). The running session's analyzer is dropped after
+  10 minutes without a request (`RUNNING_IDLE_MAX`); the next request reads the session again.
+- **Support pack and comparison take turns:** `GET /api/support-report` and `GET /api/compare`
+  (no token needed by default) each read up to 8 whole sessions, and parallel requests did that
+  at the same time, so their analyzers added up in memory. They now take the same one permit as
+  the live report (`report_build`), wait up to 60 s for it and then answer 503. The sessions are
+  loaded one after the other by one function, and only their results stay in memory.
+  `support_report` is split into request checks, loading and formatting (it was 90 lines).
+- **Lines written to an earlier day are no longer lost in the live report:** the live reader
+  never looked at a day older than the one it was reading. A host with no real-time clock
+  (Raspberry Pi without RTC) restarts with its clock on the day before and appends to the
+  files of that day, so those lines never reached the live report, and the order of lines was
+  no longer the one of a full load. The reader now remembers the sizes of the files of every
+  day it left. A change (new lines, or a new `.jsonl` next to the `.gz` of that day) starts a
+  full re-read, as a shrunk file does. Gzip of a left day is not a change. The cursors are an
+  array of `Stream::ALL.len()` (was a fixed 5).
+- **The web report no longer freezes at the line limit:** the live report read at most 3,000,000
+  lines per stream and kept the oldest ones. A session with 2 interfaces reaches that on day
+  about 17, and from then on the report stopped changing, with no sign of it. The running
+  session (`LiveSession`) reads only new lines, so it has no limit now. A full load with a
+  limit (finished sessions, compare, support pack) keeps the newest lines and leaves out the
+  oldest. The report says so: a finding `f_lines_cut` ("... the oldest N lines were left out.
+  This report starts at ...") and an entry in `monitor_gaps`. No golden fixture changes (no
+  fixture is near the limit).
+- **Live verdict guards:** a tick that started late (host stall: `overrun`) has probes that timed
+  out because the measuring host was slow. Its verdict is no longer used: the monitor keeps the
+  verdict it held, so the live status, the verdict-change events and the alerts do not report a
+  network fault that the observer made. A live verdict `Unknown` (the monitor has classified
+  nothing yet) no longer hides the report: the headline of the report is used, as without a live
+  verdict. `tick_loop` is 32 lines shorter (alerts moved to `alert_on_verdict`).
+- **One headline rule on the web:** the cached web report put the live verdict on its headline
+  with `verdict::explain`, which knew nothing about incidents that could not be attributed or
+  about a long degraded path. A report with 2 such incidents said "all healthy" as soon as the
+  live verdict was `all_ok`, but a fresh build said "2 incident(s) could not be attributed".
+  The cache now keeps `verdict::Basis` and asks it for the headline of each request, so both
+  paths give the same sentence. `verdict::explain` and the second Wi-Fi signal lookup are gone,
+  and the live verdict is set as a typed field, not by patching JSON. `GET /api/report` has a
+  new field `inconclusive_incidents`; the report tab shows it as a card "Not attributed". No
+  golden fixture changes.
 - **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
   was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
   first appearance) that has at least a quarter of the bad ticks or is the most frequent one,

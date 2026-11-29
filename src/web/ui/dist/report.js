@@ -90,6 +90,9 @@ function renderKpis(rep) {
     if (rep.load_incidents) {
         cards.push(kpi(t("report.load_inc"), null, String(rep.load_incidents), "", t("report.load_excluded"), ""));
     }
+    if (rep.inconclusive_incidents) {
+        cards.push(kpi(t("report.inc_inc"), null, String(rep.inconclusive_incidents), "", t("report.inc_excluded"), "warn"));
+    }
     if (rep.observer_incidents) {
         cards.push(kpi(t("report.obs_inc"), null, String(rep.observer_incidents), "", t("report.obs_excluded"), ""));
     }

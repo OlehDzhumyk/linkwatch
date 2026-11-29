@@ -114,6 +114,42 @@ pub(crate) struct AppState {
     pub open_view: bool,
 }
 
+impl AppState {
+    /// The state of a server with empty caches.
+    pub(crate) fn new(
+        live: Live,
+        data_dir: PathBuf,
+        site: Option<Arc<Site>>,
+        token: Option<String>,
+        control: Option<ControlHandle>,
+        opts: WebRouterOpts,
+        stop: watch::Receiver<bool>,
+    ) -> Self {
+        Self {
+            live,
+            data_dir: Arc::new(data_dir),
+            site,
+            stop,
+            token: token.map(Arc::from),
+            disk: Arc::new(tokio::sync::Semaphore::new(MAX_DISK_READS)),
+            sse: Arc::new(tokio::sync::Semaphore::new(MAX_SSE)),
+            history: Arc::default(),
+            control,
+            last_switch: Arc::default(),
+            index: Arc::default(),
+            reports: Arc::default(),
+            running: Arc::default(),
+            report_build: Arc::default(),
+            router_audit: Arc::default(),
+            last_probe: Arc::default(),
+            last_cve: Arc::default(),
+            router_upnp_url: opts.upnp_url.map(Arc::from),
+            nvd_api_key: opts.nvd_api_key.map(Arc::from),
+            open_view: opts.open_view,
+        }
+    }
+}
+
 /// Whether the request carried the configured token (always true when no token is set).
 /// The guard middleware adds it to every request that reaches a handler.
 #[derive(Clone, Copy, Debug)]
@@ -202,28 +238,8 @@ pub(crate) async fn serve_on_with_opts(
 ) -> anyhow::Result<()> {
     let (stop_tx, stop_rx) = watch::channel(false);
     let mut stop_wait = stop_rx.clone();
-    let state = AppState {
-        live,
-        data_dir: Arc::new(data_dir),
-        site,
-        stop: stop_rx,
-        token: token.map(Arc::from),
-        disk: Arc::new(tokio::sync::Semaphore::new(MAX_DISK_READS)),
-        sse: Arc::new(tokio::sync::Semaphore::new(MAX_SSE)),
-        history: Arc::default(),
-        control,
-        last_switch: Arc::default(),
-        index: Arc::default(),
-        reports: Arc::default(),
-        running: Arc::default(),
-        report_build: Arc::default(),
-        router_audit: Arc::default(),
-        last_probe: Arc::default(),
-        last_cve: Arc::default(),
-        router_upnp_url: opts.upnp_url.map(Arc::from),
-        nvd_api_key: opts.nvd_api_key.map(Arc::from),
-        open_view: opts.open_view,
-    };
+    let state = AppState::new(live, data_dir, site, token, control, opts, stop_rx.clone());
+    tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx));
     let server = axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
             shutdown.await;

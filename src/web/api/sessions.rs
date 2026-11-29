@@ -3,20 +3,24 @@
 
 use super::index::index_sessions;
 use super::report::resolve_report_target;
-use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, internal, json_body, safe_slug, session_dir, web_load_opts};
+use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, build_permit, internal, json_body, safe_slug, session_dir, web_load_opts};
 use crate::live::EVENTS_KEPT;
 use crate::model::{Envelope, Record, Stream};
 use crate::session;
+use crate::support_report::{
+    RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html, render_markdown,
+};
 use crate::store::read;
 use crate::web::{AppState, Authed};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::VecDeque;
+use std::path::PathBuf;
 
 /// Most sessions listed.
 const MAX_SESSIONS: usize = 500;
@@ -147,33 +151,57 @@ pub(super) struct CompareQuery {
     format: Option<String>,
 }
 
+/// Most sessions in one comparison or support pack.
+const MAX_PACK_SESSIONS: usize = 8;
+
+/// The folders and the ids of the sessions in a comma-separated list. A repeated id is an error.
+fn session_dirs(st: &AppState, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>), ApiError> {
+    let (mut dirs, mut seen) = (Vec::new(), Vec::new());
+    for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if seen.iter().any(|s| s == part) {
+            return Err(ApiError(StatusCode::BAD_REQUEST, format!("duplicate session id {part}")));
+        }
+        dirs.push(session_dir(st, part)?);
+        seen.push(part.to_string());
+    }
+    Ok((dirs, seen))
+}
+
+/// Loads the sessions one after the other. The analyzer of a session is freed before the next
+/// session is read, so only the results stay in memory: a request for 8 sessions holds 8 results
+/// and one analyzer, never more. Callers hold the build permit ([`build_permit`]), so no second
+/// request does the same at the same time.
+fn load_sessions(dirs: &[PathBuf]) -> anyhow::Result<Vec<session::SessionResult>> {
+    let mut results = Vec::with_capacity(dirs.len());
+    for d in dirs {
+        results.push(session::load(d, &web_load_opts())?);
+    }
+    Ok(results)
+}
+
+/// The tolerance of a request for several sessions, in seconds.
+fn tolerance(q: Option<f64>) -> Result<f64, ApiError> {
+    let tol = q.unwrap_or(2.0);
+    if !tol.is_finite() || !(0.0..=60.0).contains(&tol) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "tolerance_s must be 0..=60".into()));
+    }
+    Ok(tol)
+}
+
 pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query<CompareQuery>) -> ApiResult {
     let fmt = q.format.as_deref().unwrap_or("json");
     if !matches!(fmt, "json" | "md") {
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json or md".into()));
     }
-    let tol = q.tolerance_s.unwrap_or(2.0);
-    if !tol.is_finite() || !(0.0..=60.0).contains(&tol) {
-        return Err(ApiError(StatusCode::BAD_REQUEST, "tolerance_s must be 0..=60".into()));
-    }
-    let mut dirs = Vec::new();
-    let mut seen = Vec::new();
-    for part in q.sessions.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        if seen.iter().any(|s| s == part) {
-            return Err(ApiError(StatusCode::BAD_REQUEST, format!("duplicate session id {part}")));
-        }
-        dirs.push(session_dir(&st, part)?);
-        seen.push(part.to_string());
-    }
-    if !(2..=8).contains(&dirs.len()) {
+    let tol = tolerance(q.tolerance_s)?;
+    let (dirs, _) = session_dirs(&st, &q.sessions)?;
+    if !(2..=MAX_PACK_SESSIONS).contains(&dirs.len()) {
         return Err(ApiError(StatusCode::BAD_REQUEST, "sessions must list 2..=8 session ids".into()));
     }
     let site = st.site.clone();
+    let _build = build_permit(&st).await?;
     let rep = blocking(&st, move || {
-        let mut views = Vec::with_capacity(dirs.len());
-        for d in dirs {
-            views.push(session::load(&d, &web_load_opts())?);
-        }
+        let views = load_sessions(&dirs)?;
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
             site.attach_rf(&mut rep);
@@ -201,32 +229,33 @@ pub(super) struct SupportReportQuery {
     tolerance_s: Option<f64>,
 }
 
-pub(super) async fn support_report(
-    State(st): State<AppState>,
-    Extension(Authed(authed)): Extension<Authed>,
-    Query(q): Query<SupportReportQuery>,
-) -> ApiResult {
-    use crate::support_report::{
-        RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, build_pack, render_html,
-        render_markdown,
-    };
+/// The options of a support pack request, checked.
+struct PackRequest {
+    opts: SupportOpts,
+    format: SupportFormat,
+}
 
+fn bad_request<T>(msg: &str) -> Result<T, ApiError> {
+    Err(ApiError(StatusCode::BAD_REQUEST, msg.into()))
+}
+
+fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, ApiError> {
     let audience = match q.audience.as_deref().unwrap_or("isp") {
         "isp" => SupportAudience::Isp,
         "landlord" => SupportAudience::Landlord,
         "admin" => SupportAudience::Admin,
-        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "audience must be isp, landlord, or admin".into())),
+        _ => return bad_request("audience must be isp, landlord, or admin"),
     };
     let lang = match q.lang.as_deref().unwrap_or("en") {
         "en" => SupportLang::En,
         "uk" => SupportLang::Uk,
-        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "lang must be en or uk".into())),
+        _ => return bad_request("lang must be en or uk"),
     };
     let mut redaction = match q.redact.as_deref().unwrap_or("standard") {
         "standard" => RedactionLevel::Standard,
         "strict" => RedactionLevel::Strict,
         "none" => RedactionLevel::None,
-        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "redact must be standard, strict, or none".into())),
+        _ => return bad_request("redact must be standard, strict, or none"),
     };
     if !authed && redaction == RedactionLevel::None {
         redaction = RedactionLevel::Standard;
@@ -236,26 +265,33 @@ pub(super) async fn support_report(
         "text" => SupportFormat::Text,
         "md" => SupportFormat::Md,
         "html" => SupportFormat::Html,
-        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json, text, md, or html".into())),
+        _ => return bad_request("format must be json, text, md, or html"),
     };
-    let tolerance_s = q.tolerance_s.unwrap_or(2.0);
-    if !tolerance_s.is_finite() || !(0.0..=60.0).contains(&tolerance_s) {
-        return Err(ApiError(StatusCode::BAD_REQUEST, "tolerance_s must be 0..=60".into()));
-    }
+    Ok(PackRequest { opts: SupportOpts { audience, lang, redaction, tolerance_s: tolerance(q.tolerance_s)? }, format })
+}
 
-    let mut dirs = Vec::new();
-    let mut seen = Vec::new();
-    if let Some(raw) = q.sessions.as_deref() {
-        for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-            if seen.iter().any(|s| s == part) {
-                return Err(ApiError(StatusCode::BAD_REQUEST, format!("duplicate session id {part}")));
-            }
-            dirs.push(session_dir(&st, part)?);
-            seen.push(part.to_string());
-        }
-        if dirs.len() > 8 {
-            return Err(ApiError(StatusCode::BAD_REQUEST, "sessions must list at most 8 session ids".into()));
-        }
+/// The pack in the format of the request.
+fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Response {
+    match format {
+        SupportFormat::Json => json_body(pack),
+        SupportFormat::Text => ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text.clone()).into_response(),
+        SupportFormat::Md => attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(pack).into_bytes()),
+        SupportFormat::Html => attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(pack).into_bytes()),
+    }
+}
+
+pub(super) async fn support_report(
+    State(st): State<AppState>,
+    Extension(Authed(authed)): Extension<Authed>,
+    Query(q): Query<SupportReportQuery>,
+) -> ApiResult {
+    let PackRequest { opts: pack_opts, format } = pack_request(&q, authed)?;
+    let (mut dirs, seen) = match q.sessions.as_deref() {
+        Some(raw) => session_dirs(&st, raw)?,
+        None => (Vec::new(), Vec::new()),
+    };
+    if dirs.len() > MAX_PACK_SESSIONS {
+        return bad_request("sessions must list at most 8 session ids");
     }
     let slug_src = if dirs.is_empty() {
         let (id, opt_dir) = resolve_report_target(&st, None)?;
@@ -272,30 +308,15 @@ pub(super) async fn support_report(
 
     let audit = st.router_audit.lock().await.clone();
     let site = st.site.clone();
+    let _build = build_permit(&st).await?;
     let pack = blocking(&st, move || {
-        let mut views = Vec::with_capacity(dirs.len());
-        for d in dirs {
-            views.push(session::load(&d, &web_load_opts())?);
-        }
+        let views = load_sessions(&dirs)?;
         Ok::<_, anyhow::Error>(build_pack(
-            &SupportInput {
-                sessions: &views,
-                site: site.as_deref(),
-                router_audit: audit.as_ref(),
-                cve: None,
-                router_log: &[],
-            },
-            &SupportOpts { audience, lang, redaction, tolerance_s },
+            &SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] },
+            &pack_opts,
         ))
     })
     .await?
     .map_err(internal)?;
-
-    let slug = safe_slug(&slug_src, "session");
-    match format {
-        SupportFormat::Json => Ok(json_body(&pack)),
-        SupportFormat::Text => Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text).into_response()),
-        SupportFormat::Md => Ok(attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(&pack).into_bytes())),
-        SupportFormat::Html => Ok(attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(&pack).into_bytes())),
-    }
+    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session")))
 }

@@ -4,7 +4,7 @@ use crate::model::{Envelope, Record};
 use crate::web::api::ErrorResponse;
 use crate::web::api::control::{ControlResponse, ControlSessionResponse};
 use crate::web::api::live::{EventsResponse, MinutesResponse, ScanResponse, SpeedResponse, StatusResponse};
-use crate::web::api::report::ReportResponse;
+use crate::web::api::report_types::ReportResponse;
 use crate::web::api::sessions::{SessionEventsResponse, SessionsResponse};
 use crate::web::api::site::{PlanResponse, SiteResponse};
 
