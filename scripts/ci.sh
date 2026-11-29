@@ -24,7 +24,10 @@ if [ "${1:-}" != "--in-copy" ]; then
   tar -C "$root" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
 else
-  work=$(mktemp -d)
+  # A fixed path: the test binaries hold the path of the source tree (CARGO_MANIFEST_DIR). With a new
+  # path on every run, a warm cache gives binaries that look for a deleted folder, and tests fail.
+  work=/tmp/linkwatch-ci
+  rm -rf "$work" && mkdir "$work"
   tar -C /repo --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
 fi
