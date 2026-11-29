@@ -90,6 +90,19 @@ All notable changes to `linkwatch` are documented in this file.
   `internet_problem`. Golden: `synthetic-dual-path` (reclassified view) changes from
   `internet_problem` to `line_problem` for the joint outage, because its hop answers 0 of 40
   times.
+- **Live session: a half-done gzip no longer forces a full re-read.** The writer puts the
+  `.gz` in place and removes the `.jsonl` after that. A refresh between the two steps saw a
+  write to the day and loaded the whole session again. It is now seen as gzip.
+- **The live verdict is held over late ticks for at most 5 in a row.** On an overloaded host
+  every tick is late, and a real outage stayed `all_ok` with no alert. After 5 late ticks the
+  verdict of the tick is used (`classify::limits::MAX_HELD_OVERRUN_TICKS`).
+- **Per-minute RTT after a clock step back.** Samples of an earlier minute were dropped until
+  the clock passed the old minute. They are now merged into that minute. A minute that was
+  closed before gets an estimated median (the raw RTTs are gone). In-order data is unchanged.
+- **Cross-path stage: faster span lookup.** Coverage and no-link spans are found by binary
+  search, not by a scan of all spans per episode. No change in results.
+- **Markdown report header names the time zone** (`times in UTC+02:00`, or `UTC`) and no
+  longer says "local time" for a session without an offset.
 
 ### Changed
 - **The web report of a running session reads only new lines (R9).** `GET /api/report` and its
