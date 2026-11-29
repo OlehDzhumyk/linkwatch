@@ -17,6 +17,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005).
 8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
+9. Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
 
 ## Brief template
 

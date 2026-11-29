@@ -1,6 +1,6 @@
 # linkwatch: notes for AI agents
 
-Short on purpose. Read the linked docs instead of asking for a recap. `CLAUDE.md` only imports
+Read the linked docs instead of asking for a recap. `CLAUDE.md` only imports
 this file. The size of this file is a budget (`tools/agent-context-budget.json`): cut text before
 you add text.
 
@@ -17,7 +17,7 @@ Structure and plan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module rules:
 - **path**: one interface (`wlo1`, `eth0`) probed every tick (1 s) to gateway, ISP hop, internet, DNS.
 - **path state**: per tick, `ok`, `link_down`, `no_ip`, `lan_down`, `isp_down`, `wan_down`, `dns_down`, `degraded`.
 - **layer verdict** (`Verdict`): *where* the paths broke (`wifi_problem`, `router_problem`, `line_problem`, `mixed`, ...). `classify::verdict`.
-- **attribution** (`Attribution`): *whether the network is to blame* and how sure (`network`, `inconclusive`, `observer_confirmed`, ...). `analyze::attribution` ("the detective").
+- **attribution** (`Attribution`): *whether the network is to blame* and how sure (`network`, `inconclusive`, `observer_confirmed`, ...). `analyze::attribution`.
 - **episode**: a run of bad ticks on one path. **incident**: overlapping episodes of different paths.
 - **observer**: the measuring host. Its own faults (CPU, power save, USB resets) must never be blamed on the network.
 - **masking**: a condition (busy channel, power save, gaps) that blinds a conclusion; the finding becomes `inconclusive`.
@@ -60,8 +60,8 @@ The core never imports an extension. A rule lives in exactly one place; search b
 
 ## Hit every surface
 
-A change that works on the path you tested and nowhere else is the common defect. Before you
-call work done, say which of these applied:
+A fix that works on one path only is the common defect. Before you call work done, say which
+of these applied:
 
 - **Entry points**: CLI (`analyze`, `compare`, `support-report`, `check`), web API, live monitor.
 - **Verdicts**: a new `Verdict` or `Attribution` value reaches `verdict::headline`, Markdown,
@@ -86,6 +86,7 @@ call work done, say which of these applied:
 
 ## Hand-off
 
-Coordinator rules and the brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
-Small logical commits; message says what and why. Report: commits, test counts, CI result,
-golden diffs explained, surfaces hit, anything left undone. Do not leave notes files in the tree.
+Coordinator rules and brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
+Your task is a file in [tasks/](tasks/README.md): set its `status` in your branch.
+Small logical commits: say what and why. Report: commits, test counts, CI result,
+golden diffs explained, surfaces hit, anything left undone. Leave no scratch notes.
