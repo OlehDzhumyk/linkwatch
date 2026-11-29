@@ -175,70 +175,12 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
 pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    let (net_inc, obs_inc, load_inc, wifi_signal_med) = (c.net, c.observer, c.load, c.wifi_signal_med);
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
-    let with = |code, k: &str, v: String, text: String| Headline { verdict, code, args: BTreeMap::from([(k.to_string(), v)]), text };
-    // Next to a healthy or single-path verdict with no network incident, what else is true?
-    let caveat = || -> Option<Headline> {
-        if net_inc > 0 {
-            return None;
-        }
-        if c.inconclusive > 0 {
-            let n = c.inconclusive;
-            return Some(with(
-                "inconclusive",
-                "n",
-                n.to_string(),
-                format!("{n} incident(s) could not be attributed — see the limits listed in the report."),
-            ));
-        }
-        let d = c.degraded.as_ref()?;
-        Some(Headline {
-            verdict,
-            code: "degraded",
-            args: BTreeMap::from([("iface".to_string(), d.iface.clone()), ("pct".to_string(), d.pct.clone())]),
-            text: format!("No outages, but {} had loss or delay for {}% of the time.", d.iface, d.pct),
-        })
-    };
     match verdict {
-        Some(Verdict::AllOk) => {
-            if let Some(h) = caveat() {
-                h
-            } else if obs_inc > 0 && net_inc == 0 {
-                with(
-                    "all_ok_observer",
-                    "n",
-                    obs_inc.to_string(),
-                    format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."),
-                )
-            } else if net_inc > 0 && c.live {
-                with(
-                    "all_ok_earlier",
-                    "n",
-                    net_inc.to_string(),
-                    format!("Paths are healthy right now; {net_inc} earlier incident(s) recorded in this session."),
-                )
-            } else if net_inc > 0 {
-                // No live verdict: the report cannot say how the paths are now.
-                with(
-                    "all_ok_recorded",
-                    "n",
-                    net_inc.to_string(),
-                    format!("{net_inc} incident(s) recorded in this session; no single failing layer stands out."),
-                )
-            } else if load_inc > 0 {
-                with(
-                    "all_ok_load",
-                    "n",
-                    load_inc.to_string(),
-                    format!("Network stayed healthy ({load_inc} drop(s) during our own speed test excluded)."),
-                )
-            } else {
-                one("all_ok_clean", "All monitored paths are healthy with no drops recorded.")
-            }
-        }
-        Some(Verdict::WifiProblem) => match wifi_signal_med {
+        Some(Verdict::AllOk) => all_ok_headline(verdict, c),
+        Some(Verdict::WifiProblem) => match c.wifi_signal_med {
             Some(s) if s < -75.0 => with(
+                verdict,
                 "wifi_weak",
                 "dbm",
                 format!("{s:.0}"),
@@ -254,21 +196,106 @@ pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
         Some(Verdict::InternetProblem) => one("internet", "Local network and ISP hop answered, but external internet targets timed out."),
         Some(Verdict::Dns) => one("dns", "IP probes succeeded, but DNS name resolution failed."),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
-        Some(Verdict::SinglePath) => {
-            if let Some(h) = caveat() {
-                h
-            } else if net_inc == 0 {
-                one("single_clean", "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).")
-            } else {
-                with(
-                    "single_incidents",
-                    "n",
-                    net_inc.to_string(),
-                    format!("Single monitored path had {net_inc} incident(s); add a second path to separate Wi-Fi from the line."),
-                )
-            }
-        }
+        Some(Verdict::SinglePath) => single_path_headline(verdict, c),
         Some(Verdict::Unknown) | None => one("waiting", "Waiting for enough samples to classify path health."),
+    }
+}
+
+/// A headline with one named value.
+fn with(verdict: Option<Verdict>, code: &'static str, k: &str, v: String, text: String) -> Headline {
+    Headline { verdict, code, args: BTreeMap::from([(k.to_string(), v)]), text }
+}
+
+/// Next to a healthy or single-path verdict with no network incident, what else is true?
+fn caveat(verdict: Option<Verdict>, c: &Counts) -> Option<Headline> {
+    if c.net > 0 {
+        return None;
+    }
+    if c.inconclusive > 0 {
+        let n = c.inconclusive;
+        return Some(with(
+            verdict,
+            "inconclusive",
+            "n",
+            n.to_string(),
+            format!("{n} incident(s) could not be attributed — see the limits listed in the report."),
+        ));
+    }
+    let d = c.degraded.as_ref()?;
+    Some(Headline {
+        verdict,
+        code: "degraded",
+        args: BTreeMap::from([("iface".to_string(), d.iface.clone()), ("pct".to_string(), d.pct.clone())]),
+        text: format!("No outages, but {} had loss or delay for {}% of the time.", d.iface, d.pct),
+    })
+}
+
+fn all_ok_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    let (net_inc, obs_inc, load_inc) = (c.net, c.observer, c.load);
+    if let Some(h) = caveat(verdict, c) {
+        h
+    } else if obs_inc > 0 && net_inc == 0 {
+        with(
+            verdict,
+            "all_ok_observer",
+            "n",
+            obs_inc.to_string(),
+            format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."),
+        )
+    } else if net_inc > 0 && c.live {
+        with(
+            verdict,
+            "all_ok_earlier",
+            "n",
+            net_inc.to_string(),
+            format!("Paths are healthy right now; {net_inc} earlier incident(s) recorded in this session."),
+        )
+    } else if net_inc > 0 {
+        // No live verdict: the report cannot say how the paths are now.
+        with(
+            verdict,
+            "all_ok_recorded",
+            "n",
+            net_inc.to_string(),
+            format!("{net_inc} incident(s) recorded in this session; no single failing layer stands out."),
+        )
+    } else if load_inc > 0 {
+        with(
+            verdict,
+            "all_ok_load",
+            "n",
+            load_inc.to_string(),
+            format!("Network stayed healthy ({load_inc} drop(s) during our own speed test excluded)."),
+        )
+    } else {
+        Headline {
+            verdict,
+            code: "all_ok_clean",
+            args: BTreeMap::new(),
+            text: "All monitored paths are healthy with no drops recorded.".into(),
+        }
+    }
+}
+
+fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    if let Some(h) = caveat(verdict, c) {
+        h
+    } else if c.net == 0 {
+        Headline {
+            verdict,
+            code: "single_clean",
+            args: BTreeMap::new(),
+            text: "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).".into(),
+        }
+    } else {
+        let n = c.net;
+        with(
+            verdict,
+            "single_incidents",
+            "n",
+            n.to_string(),
+            format!("Single monitored path had {n} incident(s); add a second path to separate Wi-Fi from the line."),
+        )
     }
 }
 
