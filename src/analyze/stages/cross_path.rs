@@ -27,12 +27,14 @@ pub(in crate::analyze) struct PathContext {
 /// `first_isp_ok` is the time the ISP hop first answered. As in the live loop and in
 /// `--reclassify`, the hop is known only for episodes that start at or after it.
 pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, first_isp_ok: Option<DateTime<Utc>>, tick_s: f64) -> Vec<PathContext> {
+    let sorted = episodes.windows(2).all(|w| w[0].0.start <= w[1].0.start);
+    let longest = episodes.iter().map(|(e, _)| e.end - e.start).max().unwrap_or_else(Duration::zero);
     episodes
         .iter()
         .map(|(ep, _)| {
             let need = overlap_needed_s(ep.duration_s, tick_s);
             let isp_known = first_isp_ok.is_some_and(|f| ep.start >= f);
-            let failing: Vec<&Tracked> = episodes
+            let failing: Vec<&Tracked> = overlap_candidates(episodes, ep, sorted, longest)
                 .iter()
                 .filter(|(o, _)| o.iface != ep.iface && o.start < ep.end && ep.start < o.end)
                 .filter(|(o, _)| overlap_s(o, ep) >= need)
@@ -51,6 +53,18 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
             }
         })
         .collect()
+}
+
+/// The episodes that can overlap `ep`, in their order. With episodes sorted by start (as stage
+/// `episodes` leaves them), only those that start before `ep` ends and at most `longest` before
+/// it starts can; the caller still checks the overlap. Unsorted input gets the whole list.
+fn overlap_candidates<'a>(episodes: &'a [Tracked], ep: &Episode, sorted: bool, longest: Duration) -> &'a [Tracked] {
+    if !sorted {
+        return episodes;
+    }
+    let lo = episodes.partition_point(|(o, _)| o.start + longest <= ep.start);
+    let hi = episodes.partition_point(|(o, _)| o.start < ep.end);
+    &episodes[lo..hi.max(lo)]
 }
 
 /// Sets the `cause` of every episode. `paths` is the result of [`analyze`] on the same
