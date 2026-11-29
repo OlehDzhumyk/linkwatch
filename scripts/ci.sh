@@ -96,6 +96,16 @@ step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
 step "tests ($runner)"
 tests
+# The same tests under another time zone and a non-C locale (task G7): a result must not depend on
+# them. Pacific/Chatham has a +12:45/+13:45 offset. Turkish has the dotless i, which breaks
+# case-insensitive code. Without that locale (a minimal image) use C.UTF-8, else the zone only.
+locale_name=C
+for want in 'tr_TR\.utf-?8' 'C\.utf-?8'; do
+  found=$(locale -a 2>/dev/null | grep -iE "^${want}\$" | head -n 1 || true)
+  if [ -n "$found" ]; then locale_name=$found; break; fi
+done
+step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
+(export TZ=Pacific/Chatham LC_ALL="$locale_name"; tests)
 # The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
 # so there is no separate build step.
 step "clippy without extension features"

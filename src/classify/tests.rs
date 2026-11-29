@@ -2,6 +2,8 @@ use super::*;
 use crate::model::{LinkState, MultiResult};
 use std::net::Ipv4Addr;
 
+mod proptests;
+
 fn cfg() -> Cfg {
     Cfg { debounce_ticks: 3, window_ticks: 10, ..Cfg::default() }
 }

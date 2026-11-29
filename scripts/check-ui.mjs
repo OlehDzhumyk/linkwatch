@@ -1,5 +1,6 @@
 // UI automated checks: CSP hygiene, WCAG AA contrast + light-dark() parity,
-// EN/UK i18n parity & hygiene, and UI_MODULES table parity.
+// EN/UK i18n parity & hygiene, message-code coverage (every Rust `msg!` code and verdict code
+// has an EN and a UK key), no Russian-only letters in Ukrainian text, and UI_MODULES table parity.
 // Zero external dependencies (runs under Node >= 20).
 
 import fs from "node:fs";
@@ -10,6 +11,8 @@ const UI_SRC = path.join(ROOT, "src/web/ui/src");
 const INDEX_HTML = path.join(ROOT, "src/web/ui/index.html");
 const STYLE_CSS = path.join(ROOT, "src/web/ui/style.css");
 const MOD_RS = path.join(ROOT, "src/web/mod.rs");
+const RUST_SRC = path.join(ROOT, "src");
+const VERDICT_RS = path.join(ROOT, "src/verdict/mod.rs");
 
 let failures = 0;
 function fail(msg) {
@@ -208,6 +211,103 @@ function placeholdersOf(s) {
   return [...out].sort();
 }
 
+// 3b. Message codes and Ukrainian text (task G7)
+
+/** Every `.rs` file under `dir`, sorted. */
+function rustFiles(dir) {
+  const out = [];
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, d.name);
+    if (d.isDirectory()) {
+      if (d.name !== "node_modules") out.push(...rustFiles(p));
+    } else if (d.name.endsWith(".rs")) out.push(p);
+  }
+  return out.sort();
+}
+
+/** Test code builds messages that never reach the UI: `tests.rs`, `*_tests.rs`, `tests/`, `test_util.rs`. */
+const RUST_TEST_FILE = /(^|\/)(tests?|test_util)(\.rs|\/)|_tests\.rs$/;
+
+/** The source without comment lines and block comments (a doc comment may show `msg!("code", ..)`). */
+function withoutRustComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((l) => !l.trimStart().startsWith("//"))
+    .join("\n");
+}
+
+/** `msg!("code", ...)` codes of the Rust sources: code -> first file that builds it. */
+function rustMsgCodes() {
+  const codes = new Map();
+  for (const f of rustFiles(RUST_SRC)) {
+    const rel = path.relative(ROOT, f);
+    if (RUST_TEST_FILE.test(rel)) continue;
+    const re = /\bmsg!\(\s*"([A-Za-z0-9_.]+)"/g;
+    const src = withoutRustComments(read(f));
+    let m;
+    while ((m = re.exec(src)) !== null) if (!codes.has(m[1])) codes.set(m[1], rel);
+  }
+  return codes;
+}
+
+/** `verdict::CODES`: the headline codes (the UI shows them as `vc.<code>`). */
+function rustVerdictCodes() {
+  const m = /pub const CODES:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/.exec(read(VERDICT_RS));
+  if (!m) {
+    fail("Could not locate `pub const CODES` in src/verdict/mod.rs");
+    return new Set();
+  }
+  return new Set([...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]));
+}
+
+/**
+ * The UI translates a server code with the key `<prefix>.<code>` and shows the English text when
+ * the key is missing, so a missing key is silent in the browser. Here it fails. A key with no code
+ * in Rust is only a warning (it may be left from a removed message).
+ */
+function checkCodeCoverage(en, uk) {
+  const msgCodes = rustMsgCodes();
+  const verdictCodes = rustVerdictCodes();
+  if (msgCodes.size < 50) fail(`Only ${msgCodes.size} msg! codes found in src/: the scan is broken`);
+  if (verdictCodes.size > 0 && verdictCodes.size < 10) fail(`Only ${verdictCodes.size} verdict codes found: the scan is broken`);
+  const groups = [
+    ["m", "msg!", new Set(msgCodes.keys()), (c) => msgCodes.get(c)],
+    ["vc", "verdict::CODES", verdictCodes, () => "src/verdict/mod.rs"],
+  ];
+  for (const [prefix, what, codes, whereOf] of groups) {
+    for (const code of codes) {
+      for (const [lang, dict] of [["EN", en], ["UK", uk]]) {
+        if (!dict.has(`${prefix}.${code}`)) {
+          fail(`${what} code "${code}" (${whereOf(code)}) has no ${lang} key "${prefix}.${code}" in locale_${lang.toLowerCase()}.ts`);
+        }
+      }
+    }
+    for (const key of en.keys()) {
+      if (key.startsWith(`${prefix}.`) && !codes.has(key.slice(prefix.length + 1))) {
+        console.warn(`WARN: locale key "${key}" has no ${what} code in the Rust sources (orphan)`);
+      }
+    }
+  }
+}
+
+/** Russian-only letters. Ukrainian has none of them (it has і ї є ґ instead). */
+const RUSSIAN_ONLY_LETTERS = /[ыэъёЫЭЪЁ]/u;
+
+/** Fails for each line of `file` that has a Russian-only letter. Shows the place, not the line. */
+function checkNoRussianLetters(file) {
+  read(file).split(/\r?\n/).forEach((line, idx) => {
+    const m = RUSSIAN_ONLY_LETTERS.exec(line);
+    if (m) fail(`Russian-only letter "${m[0]}" in ${path.relative(ROOT, file)}:${idx + 1}:${m.index + 1} (Ukrainian text must not have it)`);
+  });
+}
+
+/** Ukrainian text is in `locale_uk.ts` and in the Rust sources (the support pack): any Cyrillic text there is Ukrainian. */
+function checkUkrainianText() {
+  checkNoRussianLetters(path.join(UI_SRC, "locale_uk.ts"));
+  for (const f of rustFiles(RUST_SRC)) checkNoRussianLetters(f);
+}
+
 function checkI18n() {
   const files = topLevelTsFiles();
   if (files.some((f) => /^locale_ru\./i.test(f))) {
@@ -221,6 +321,8 @@ function checkI18n() {
   const en = extractLocaleDict(read(path.join(UI_SRC, "locale_en.ts")));
   const uk = extractLocaleDict(read(path.join(UI_SRC, "locale_uk.ts")));
   if (en.size < 100) fail(`Unexpectedly small EN dictionary (${en.size} keys)`);
+  checkCodeCoverage(en, uk);
+  checkUkrainianText();
 
   // Allowed intentional alternate placeholders (e.g. floor numbering from 0 in EN vs 1 in UK).
   const ALLOWED_PLACEHOLDERS = {
@@ -312,5 +414,5 @@ if (failures > 0) {
   console.error(`\nUI checks failed with ${failures} error(s).`);
   process.exit(1);
 } else {
-  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, UI_MODULES.");
+  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, no Russian letters, UI_MODULES.");
 }

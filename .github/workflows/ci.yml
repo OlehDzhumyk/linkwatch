@@ -61,6 +61,16 @@ jobs:
         run: python3 tools/size-ratchet.py check <"$RUNNER_TEMP/clippy.json"
       - name: Tests
         run: cargo nextest run --locked
+      # Results must not depend on the time zone or the locale (task G7). Pacific/Chatham has a
+      # +12:45/+13:45 offset; Turkish has the dotless i. Without tr_TR the step uses C.UTF-8.
+      - name: Tests under another time zone and locale
+        run: |
+          has_tr() { locale -a | grep -qiE '^tr_TR\.utf-?8$'; }
+          has_tr || sudo locale-gen tr_TR.UTF-8 >/dev/null 2>&1 || true
+          loc=C.UTF-8
+          if has_tr; then loc=tr_TR.UTF-8; fi
+          echo "TZ=Pacific/Chatham LC_ALL=$loc"
+          TZ=Pacific/Chatham LC_ALL="$loc" cargo nextest run --locked
       # The core alone must build, pass clippy and pass its tests: no TLS stack, no SNMP
       # (docs/ARCHITECTURE.md section 3.5). The `cfg(not(feature))` tests run only here.
       # Clippy and the tests compile it, so there is no separate build step.
@@ -98,7 +108,9 @@ jobs:
         run: |
           node --version
           npm ci --ignore-scripts --no-audit --no-fund
-      - name: Type check
+      # `npm run check` is tsc and scripts/check-ui.mjs: CSP, contrast, EN/UK key parity, every Rust
+      # message code and verdict code has an EN and a UK key, no Russian letters in Ukrainian text.
+      - name: Type check and UI checks
         run: npm run check
       - name: Build
         run: npm run build

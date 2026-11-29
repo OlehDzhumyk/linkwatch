@@ -178,6 +178,12 @@ Refactors without a behaviour change (the golden snapshots are not changed).
 - **CI:** clippy (`--all-targets -D warnings`) and `cargo test` also run with
   `--no-default-features` (`.github/workflows/ci.yml`, `scripts/ci.sh`), so the
   `cfg(not(feature))` tests run.
+- **Determinism and locale gates (G7):** the tests run a second time under `TZ=Pacific/Chatham`
+  and `LC_ALL=tr_TR.UTF-8` (`scripts/ci.sh`, `ci.yml`). New `proptest` tests (dev-dependency):
+  `classify::verdict` never panics and ignores the order of the paths; the analyzer report is
+  the same for any interleaving of two interfaces; the session reader drops a line of any bytes.
+  `scripts/check-ui.mjs` fails when a `msg!` code or a `verdict::CODES` code has no EN or UK
+  key, and when `locale_uk.ts` or a Rust source has one of the letters ы э ъ ё.
 - **Perf tests for the live report (R9):** ignored tests write a 7-day session to disk with the
   store writer and time `session::load` and `LiveSession`
   (`cargo test --release perf_tests -- --ignored --nocapture --test-threads=1`).
