@@ -7,6 +7,11 @@
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory)
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
+# The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
+# The image has no nextest. Install it once into your own target volume (aarch64; use `linux` on
+# x86_64); the script finds it in $CARGO_TARGET_DIR/tools/bin:
+#   docker run --rm -v lw-target-<task>:/target deskd-dev-check:latest sh -c \
+#     'mkdir -p /target/tools/bin && curl -LsSf https://get.nexte.st/latest/linux-arm | tar zxf - -C /target/tools/bin'
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
@@ -35,6 +40,10 @@ fi
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
 # The copy belongs to another user inside a container.
 git config --global --add safe.directory "$work" 2>/dev/null || true
+# Tests: cargo-nextest when installed, else cargo test. No doctests: the crate has no library target.
+if [ -d "${CARGO_TARGET_DIR:-/nonexistent}/tools/bin" ]; then PATH="$CARGO_TARGET_DIR/tools/bin:$PATH"; fi
+if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
+tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 step() { printf '\n== %s\n' "$*"; }
 changed() {
   # Compare generated files with the committed copy (the tree is a copy, so plain diff).
@@ -55,14 +64,14 @@ step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
-step "tests"
-cargo test --locked
+step "tests ($runner)"
+tests
 # The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
 # so there is no separate build step.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
-step "tests without extension features"
-cargo test --locked --no-default-features
+step "tests without extension features ($runner)"
+tests --no-default-features
 step "API bindings are current"
 changed src/web/ui/src/api
 step "UI: install, type check, build"

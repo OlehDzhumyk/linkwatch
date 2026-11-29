@@ -1,0 +1,8 @@
+# cargo-nextest settings (scripts/ci.sh and .github/workflows/ci.yml use it when installed;
+# `cargo test` stays a valid fallback). Show failures only, and run every test even after one fails.
+[profile.default]
+fail-fast = false
+status-level = "fail"
+final-status-level = "fail"
+success-output = "never"
+failure-output = "immediate-final"
