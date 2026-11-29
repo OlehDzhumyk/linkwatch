@@ -72,11 +72,12 @@ fn overlap_s(a: &Episode, b: &Episode) -> f64 {
     (a.end.min(b.end) - a.start.max(b.start)).num_milliseconds() as f64 / 1000.0
 }
 
-/// Other paths that were connected during this episode (with link, so comparable), with the
-/// role of each.
+/// Other paths that were connected during this episode (ticks with link in its time, and no
+/// span without link in it), with the role of each. A path that had ticks only on another day
+/// says nothing about this episode.
 fn comparable_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>) -> Vec<(&'a str, IfaceRole)> {
     ifs.iter()
-        .filter(|(n, a)| **n != ep.iface && a.ticks > 0)
+        .filter(|(n, a)| **n != ep.iface && a.coverage.iter().any(|(s, e)| *s < ep.end && ep.start < *e))
         .filter(|(_, a)| !a.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e))
         .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
         .collect()
@@ -135,12 +136,13 @@ mod tests {
     use super::super::fixtures::{episode, t0, tracked};
     use super::*;
 
+    /// A path with `ticks` ticks and link for a day on both sides of [`t0`].
     fn acc(ticks: u64) -> IfAcc {
-        IfAcc { ticks, ..Default::default() }
+        IfAcc { ticks, coverage: vec![(t0() - Duration::days(1), t0() + Duration::days(1))], ..Default::default() }
     }
 
     fn acc_role(ticks: u64, role: IfaceRole) -> IfAcc {
-        IfAcc { ticks, role: Some(role), ..Default::default() }
+        IfAcc { role: Some(role), ..acc(ticks) }
     }
 
     /// Two Wi-Fi adapters and one cable, all with link.
@@ -209,6 +211,22 @@ mod tests {
         assert_eq!(analyze(&eps, &ifs, later, 1.0)[0].cause, Verdict::LineProblem, "the hop answered only after the episode");
         assert_eq!(analyze(&eps, &ifs, None, 1.0)[0].cause, Verdict::LineProblem);
         assert_eq!(analyze(&eps, &ifs, Some(t0()), 1.0)[0].cause, Verdict::InternetProblem, "known from the episode start");
+    }
+
+    #[test]
+    fn a_path_counts_only_when_it_was_present_during_the_episode() {
+        // The cable appears on day 3; the Wi-Fi drop is on day 1.
+        let day = |d: i64| t0() + Duration::days(d);
+        let mut ifs = BTreeMap::new();
+        ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
+        ifs.insert("eth0".to_string(), IfAcc { ticks: 100, role: Some(IfaceRole::Ethernet), coverage: vec![(day(2), day(3))], ..Default::default() });
+        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 600, 30, PathState::WanDown))];
+        let out = analyze(&eps, &ifs, Some(t0()), 1.0);
+        assert_eq!(out[0].cause, Verdict::SinglePath);
+        assert_eq!(out[0].comparable, 0);
+        // Present across the drop: a Wi-Fi problem.
+        ifs.get_mut("eth0").unwrap().coverage = vec![(t0(), day(3))];
+        assert_eq!(analyze(&eps, &ifs, Some(t0()), 1.0)[0].cause, Verdict::WifiProblem);
     }
 
     #[test]

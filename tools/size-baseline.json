@@ -4,7 +4,6 @@
   "test_file_max": 800,
   "functions": {
     "src/analyze/attribution.rs::attribute_core": 134,
-    "src/analyze/engine.rs::sample": 92,
     "src/analyze/markdown.rs::to_markdown": 147,
     "src/check/mod.rs::check": 200,
     "src/compare.rs::compare": 266,

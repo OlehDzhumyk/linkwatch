@@ -217,15 +217,13 @@ impl Analyzer {
             return;
         }
         a.ticks += 1;
+        super::ingest::record_coverage(a, ts, tick, gap);
         a.overrun_ticks += u64::from(s.overrun);
         if let Some(f) = s.freq_mhz {
             a.last_freq_mhz = Some(f);
         }
         let freq = s.freq_mhz.or(a.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        // Stalls: the path answers, but so late that users notice a freeze.
-        let gw_slow = s.gw.as_ref().and_then(|g| g.rtt_ms).is_some_and(|r| r > self.opts.stall_gw_ms);
-        let net_slow = s.net.rtt_ms.is_some_and(|r| r > self.opts.stall_net_ms);
         // The host's own load (outside our speed test) on this interface. The previous tick
         // counts too: a path that just failed carries no bytes, but the load caused it.
         let heavy = !s.speedtest_active
@@ -237,25 +235,9 @@ impl Analyzer {
             a.last_self_traffic = Some(ts);
         }
         let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
-        if self_traffic && !s.speedtest_active && !s.scan_active && !is_bad(s.state) && (gw_slow || net_slow) {
-            if a.last_stall.is_none_or(|l| (ts - l).num_seconds() > gap) {
-                a.self_traffic_stalls += 1;
-            }
-            a.last_stall = Some(ts);
-        } else if !s.speedtest_active && !s.scan_active && !is_bad(s.state) && (gw_slow || net_slow) {
-            if a.last_stall.is_none_or(|l| (ts - l).num_seconds() > gap) {
-                a.stalls += 1;
-                a.stall_events.push((ts, s.rx_delta.saturating_add(s.tx_delta)));
-            }
-            a.last_stall = Some(ts);
-        }
+        super::ingest::record_stall(a, ts, s, self_traffic, &self.opts);
         if s.speedtest_active {
-            if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                a.loaded_gw.push(r as f32);
-            }
-            if let Some(r) = s.net.rtt_ms {
-                a.loaded_net.push(r as f32);
-            }
+            super::ingest::record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
         let own_load = s.speedtest_active || s.scan_active || s.overrun || self_traffic;

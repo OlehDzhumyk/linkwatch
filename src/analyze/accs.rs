@@ -68,6 +68,9 @@ pub(super) struct IfAcc {
     /// up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).
     pub(super) no_link: Vec<NoLinkSpan>,
+    /// Merged time spans in which the path had ticks with link (start, end of the last tick).
+    /// Cross-path analysis compares an episode only with paths present during it.
+    pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) degraded: DegradedAcc,
     pub(super) open: OpenEp,

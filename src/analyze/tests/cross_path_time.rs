@@ -1,5 +1,6 @@
-//! The ISP hop is known from the time it first answered, the same in the report as in the live
-//! loop and in `--reclassify` (one flag for the whole session would know it too early).
+//! Cross-path facts are per time, the same in the report as in the live loop and in
+//! `--reclassify`: the ISP hop is known from the time it first answered, and another path is a
+//! witness only when it was present during the episode.
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
@@ -70,4 +71,19 @@ fn an_outage_before_the_first_isp_answer_is_a_line_problem_recorded_and_reclassi
         }
         assert_eq!(r.incidents.get("line_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
     }
+}
+
+/// Path presence is per time: a cable that appears on day 3 is no witness for a Wi-Fi outage on
+/// day 1 (both Wi-Fi ticks and cable ticks exist in the session, but not at the same time).
+#[test]
+fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
+    let mut a = Analyzer::new(Opts::default());
+    let day = 86_400;
+    for sec in 0..600 {
+        a.push(&tick(sec, "wlo1", IfaceRole::Wifi, (100..160).contains(&sec)));
+        a.push(&tick(2 * day + sec, "eth0", IfaceRole::Ethernet, false));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath), "{:#?}", r.episodes[0]);
 }
