@@ -11,7 +11,10 @@ use crate::model::IfaceRole;
 use serde::{Deserialize, Serialize};
 
 mod blinding;
+mod facts;
 mod limits;
+
+pub use facts::{IncidentFacts, OtherFailure};
 
 /// Graded result of one incident.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -164,90 +167,6 @@ enum Strength {
     Weak,
     Strong,
     Confirmed,
-}
-
-/// Another interface that failed during this incident.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OtherFailure {
-    pub iface: String,
-    pub role: IfaceRole,
-    /// It had the host's own heavy traffic too.
-    pub self_traffic: bool,
-}
-
-/// Everything the detective needs about one incident (section 3 of the design).
-#[derive(Debug, Clone)]
-pub struct IncidentFacts {
-    pub role: IfaceRole,
-    pub duration_s: f64,
-    /// Bad ticks of the episode.
-    pub ticks: u32,
-    pub tick_s: f64,
-    pub scan_ticks: u32,
-    pub speedtest_ticks: u32,
-    pub self_traffic_ticks: u32,
-    pub overrun_ticks: u32,
-    pub suspend_near: bool,
-    /// First driver reset of this iface near the incident, seconds from its start.
-    pub driver_reset_offset_s: Option<f64>,
-    pub throttled_near: bool,
-    pub low_memory_near: bool,
-    pub power_save_on: bool,
-    pub other_failed: Vec<OtherFailure>,
-    /// Other interfaces that had link during the incident.
-    pub comparable_paths: u32,
-    pub router_hit: bool,
-    pub ap_disconnect: bool,
-    pub clock_jump_near: bool,
-    pub router_reboot_near: bool,
-    pub router_wan_down_near: bool,
-    pub channel_switch_near: bool,
-    pub roam_near: bool,
-    pub carrier_loss_near: bool,
-    /// The episode's main state was "link but no address".
-    pub no_ip: bool,
-    /// Median Wi-Fi signal (dBm) around the incident.
-    pub signal_dbm: Option<f64>,
-    /// Median channel busy (%) around the incident.
-    pub busy_pct: Option<f64>,
-    /// The session clock was not synchronized: router log lines cannot be matched in time.
-    pub clock_unsynced: bool,
-}
-
-impl IncidentFacts {
-    /// An incident lasting `ticks` bad ticks of 1 s, with no host effects and no hints.
-    #[allow(dead_code)] // used by tests and future callers
-    pub fn new(role: IfaceRole, ticks: u32) -> Self {
-        Self {
-            role,
-            duration_s: f64::from(ticks),
-            ticks,
-            tick_s: 1.0,
-            scan_ticks: 0,
-            speedtest_ticks: 0,
-            self_traffic_ticks: 0,
-            overrun_ticks: 0,
-            suspend_near: false,
-            driver_reset_offset_s: None,
-            throttled_near: false,
-            low_memory_near: false,
-            power_save_on: false,
-            other_failed: Vec::new(),
-            comparable_paths: 0,
-            router_hit: false,
-            ap_disconnect: false,
-            clock_jump_near: false,
-            router_reboot_near: false,
-            router_wan_down_near: false,
-            channel_switch_near: false,
-            roam_near: false,
-            carrier_loss_near: false,
-            no_ip: false,
-            signal_dbm: None,
-            busy_pct: None,
-            clock_unsynced: false,
-        }
-    }
 }
 
 /// One line of the evidence list.
