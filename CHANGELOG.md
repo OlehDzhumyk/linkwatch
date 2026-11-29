@@ -5,6 +5,18 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Analysis no longer depends on the time zone of the host that runs it: hour rows, evening
+  hours, hour patterns, note times, Markdown/compare times and router log times use the
+  session's UTC offset (`tz_offset_s`; UTC when missing).
+- An episode that no stage attributed is never counted as network-caused (default attribution
+  is now `inconclusive`); mismatched internal stage lengths stop instead of being truncated.
+- A busy channel or weak signal now also blinds a "host and network" finding: a host fault can
+  no longer make a Wi-Fi-only drop count as a network incident.
+- An all-paths outage before the ISP hop first answered is a line problem in the report, as in
+  the live view and `--reclassify` (was an internet problem).
+- Another path counts as a witness only when it was present during the episode (a cable added
+  days later no longer turns a single-path drop into a Wi-Fi problem).
+- Lower memory for long sessions: closed minutes keep only their RTT medians.
 - **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
   was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
   first appearance) that has at least a quarter of the bad ticks or is the most frequent one,
