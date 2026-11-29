@@ -209,8 +209,7 @@ fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64,
 
 /// Anomalous minutes (robust z on per-minute medians).
 fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
-    let gw_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| median_of(&mut m.gw).map(|v| (*t, v))).collect();
-    let net_min: Vec<(DateTime<Utc>, f64)> = a.minutes.iter_mut().filter_map(|(t, m)| median_of(&mut m.net).map(|v| (*t, v))).collect();
+    let (gw_min, net_min) = a.minutes.series();
     let sig: Vec<(DateTime<Utc>, f64)> = a.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
     let busy: Vec<(DateTime<Utc>, f64)> = a.busy.clone();
     let mut out = Vec::new();

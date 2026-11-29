@@ -1,5 +1,5 @@
 //! Per-sample accumulation helpers of the analyzer (`engine::Analyzer::sample`): RTT samples per
-//! band, per hour, per minute and for the evening / off-peak split.
+//! band, per hour and per minute, coverage spans and stalls.
 
 use super::Opts;
 use super::engine::{IfAcc, minute};
@@ -68,14 +68,16 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq
 
 /// Records the idle RTTs of one tick (the caller skips ticks of our own speed test).
 /// Each value is kept once, in the per-hour list; the overall, evening and off-peak percentiles
-/// pool those lists when the report is built (`stages::iface_report`).
+/// pool those lists when the report is built (`stages::iface_report`). The minute buckets keep
+/// raw values only for the newest minute (`minutes::MinuteRtts`).
 pub(super) fn record_rtt(a: &mut IfAcc, ts: DateTime<Utc>, hour: usize, s: &Sample) {
-    if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
+    let gw = s.gw.as_ref().and_then(|g| g.rtt_ms);
+    let net = s.net.rtt_ms;
+    if let Some(r) = gw {
         a.hour_gw[hour].push(r as f32);
-        a.minutes.entry(minute(ts)).or_default().gw.push(r);
     }
-    if let Some(r) = s.net.rtt_ms {
+    if let Some(r) = net {
         a.hour_net[hour].push(r as f32);
-        a.minutes.entry(minute(ts)).or_default().net.push(r);
     }
+    a.minutes.push(minute(ts), gw, net);
 }

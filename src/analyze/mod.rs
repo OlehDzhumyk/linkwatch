@@ -25,6 +25,7 @@ mod engine;
 mod ingest;
 pub mod limits;
 mod markdown;
+mod minutes;
 pub mod reclassify;
 mod stages;
 #[cfg(test)]

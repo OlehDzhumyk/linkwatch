@@ -14,12 +14,6 @@ pub(super) struct BandAcc {
     pub(super) channels: BTreeSet<u32>,
 }
 
-#[derive(Default)]
-pub(super) struct MinuteAcc {
-    pub(super) gw: Vec<f64>,
-    pub(super) net: Vec<f64>,
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct PrevWifiCounters {
     pub(super) ts: DateTime<Utc>,
@@ -80,7 +74,8 @@ pub(super) struct IfAcc {
     /// off-peak lists of the report are pooled from these when needed, so each value is kept once.
     pub(super) hour_gw: [Vec<f32>; 24],
     pub(super) hour_net: [Vec<f32>; 24],
-    pub(super) minutes: BTreeMap<DateTime<Utc>, MinuteAcc>,
+    /// Per-minute RTT medians (raw values only for the newest minute).
+    pub(super) minutes: super::minutes::MinuteRtts,
     pub(super) signal: Vec<(DateTime<Utc>, i32)>,
     pub(super) busy: Vec<(DateTime<Utc>, f64)>,
     pub(super) rx_busy: Vec<(DateTime<Utc>, f64)>,
