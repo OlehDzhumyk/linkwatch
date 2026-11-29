@@ -73,11 +73,7 @@ pub(crate) struct Hooks {
 
 impl Default for Hooks {
     fn default() -> Self {
-        Self {
-            clock: Arc::new(SystemClock),
-            free_space: Arc::new(disk::free_bytes),
-            disk_check_every: Duration::from_secs(10),
-        }
+        Self { clock: Arc::new(SystemClock), free_space: Arc::new(disk::free_bytes), disk_check_every: Duration::from_secs(10) }
     }
 }
 
@@ -93,10 +89,7 @@ pub struct OpenInfo {
 }
 
 enum Control {
-    Close {
-        summary: serde_json::Value,
-        reply: oneshot::Sender<anyhow::Result<()>>,
-    },
+    Close { summary: serde_json::Value, reply: oneshot::Sender<anyhow::Result<()>> },
 }
 
 /// Producer side of the store. Cheap to clone.
@@ -133,12 +126,8 @@ impl StoreHandle {
     /// Drains the queue, flushes, fsyncs, writes summary.json and stops the writer.
     pub async fn close(self, summary: serde_json::Value) -> anyhow::Result<()> {
         let (reply, rx) = oneshot::channel();
-        self.ctl
-            .send(Control::Close { summary, reply })
-            .await
-            .map_err(|_| anyhow::anyhow!("store writer is not running"))?;
-        rx.await
-            .map_err(|_| anyhow::anyhow!("store writer stopped before close finished"))?
+        self.ctl.send(Control::Close { summary, reply }).await.map_err(|_| anyhow::anyhow!("store writer is not running"))?;
+        rx.await.map_err(|_| anyhow::anyhow!("store writer stopped before close finished"))?
     }
 }
 
@@ -153,12 +142,7 @@ pub fn boot_id() -> String {
 
 /// Creates/opens `<data_dir>/<session>/`, takes the exclusive lock, writes meta.json,
 /// repairs files after a crash, continues `seq`, and starts the writer task.
-pub async fn open(
-    data_dir: &Path,
-    meta: SessionMeta,
-    cfg: &Storage,
-    live: Live,
-) -> anyhow::Result<(StoreHandle, OpenInfo)> {
+pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &Storage, live: Live) -> anyhow::Result<(StoreHandle, OpenInfo)> {
     open_with(data_dir, meta, cfg, live, Hooks::default()).await
 }
 
@@ -202,15 +186,7 @@ pub(crate) async fn open_with(
         run_writer(w, rx, ctl_rx).await;
         alive2.store(false, Ordering::Relaxed);
     });
-    Ok((
-        StoreHandle {
-            tx,
-            ctl,
-            dropped: queue_dropped,
-            alive,
-        },
-        info,
-    ))
+    Ok((StoreHandle { tx, ctl, dropped: queue_dropped, alive }, info))
 }
 
 struct Prepared {
@@ -227,8 +203,7 @@ fn validate_session_name(s: &str) -> anyhow::Result<()> {
         !s.is_empty()
             && s.len() <= 128
             && !s.starts_with('.')
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')),
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')),
         "invalid session name {s:?}: use letters, digits, '-', '_' or '.'"
     );
     Ok(())
@@ -236,29 +211,23 @@ fn validate_session_name(s: &str) -> anyhow::Result<()> {
 
 /// Blocking part of `open`.
 fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Result<Prepared> {
-    fs::create_dir_all(data_dir)
-        .map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", data_dir.display()))?;
+    fs::create_dir_all(data_dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", data_dir.display()))?;
     let lock = take_lock(data_dir)?;
     let session_dir = data_dir.join(&meta.session);
-    fs::create_dir_all(&session_dir)
-        .map_err(|e| anyhow::anyhow!("cannot create session dir {}: {e}", session_dir.display()))?;
+    fs::create_dir_all(&session_dir).map_err(|e| anyhow::anyhow!("cannot create session dir {}: {e}", session_dir.display()))?;
 
     let meta_path = session_dir.join(META_FILE);
     if read::read_json_file::<SessionMeta>(&meta_path).is_none() {
         let bytes = serde_json::to_vec_pretty(meta)?;
-        write_atomic(&meta_path, &bytes)
-            .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", meta_path.display()))?;
+        write_atomic(&meta_path, &bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", meta_path.display()))?;
     }
 
     let now = clock.now();
-    let rec = recover::recover_session(&session_dir, now.date_naive()).map_err(|e| {
-        anyhow::anyhow!("cannot recover session dir {}: {e}", session_dir.display())
-    })?;
+    let rec = recover::recover_session(&session_dir, now.date_naive())
+        .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", session_dir.display()))?;
     let hb = recover::latest_heartbeat(&session_dir);
     let info = OpenInfo {
-        gap_s: hb
-            .as_ref()
-            .map(|h| (now - h.ts).num_milliseconds() as f64 / 1000.0),
+        gap_s: hb.as_ref().map(|h| (now - h.ts).num_milliseconds() as f64 / 1000.0),
         prev_boot_id: hb.map(|h| h.boot_id),
         next_seq: rec.next_seq,
     };
@@ -269,14 +238,7 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
         truncated_bytes = rec.truncated_bytes,
         "store: session opened"
     );
-    Ok(Prepared {
-        data_dir: data_dir.to_path_buf(),
-        session_dir,
-        lock,
-        info,
-        last_day: rec.last_day,
-        old_files: rec.old_files,
-    })
+    Ok(Prepared { data_dir: data_dir.to_path_buf(), session_dir, lock, info, last_day: rec.last_day, old_files: rec.old_files })
 }
 
 /// Takes the exclusive flock on `<data_dir>/.lock`.
@@ -295,11 +257,7 @@ fn take_lock(data_dir: &Path) -> anyhow::Result<fd_lock::RwLock<File>> {
         // (when the writer drops `lock`). Forgetting the guard keeps it held.
         Ok(guard) => std::mem::forget(guard),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-            anyhow::bail!(
-                "data dir {} is in use by another linkwatch instance (lock {} is held)",
-                data_dir.display(),
-                path.display()
-            )
+            anyhow::bail!("data dir {} is in use by another linkwatch instance (lock {} is held)", data_dir.display(), path.display())
         }
         Err(e) => anyhow::bail!("cannot lock {}: {e}", path.display()),
     }
@@ -353,10 +311,7 @@ async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Record>, mut ctl: mpsc::Re
     }
 }
 
-async fn blocking(
-    w: Option<Writer>,
-    f: impl FnOnce(&mut Writer) + Send + 'static,
-) -> Option<Writer> {
+async fn blocking(w: Option<Writer>, f: impl FnOnce(&mut Writer) + Send + 'static) -> Option<Writer> {
     let mut w = w?;
     match tokio::task::spawn_blocking(move || {
         f(&mut w);
@@ -372,11 +327,7 @@ async fn blocking(
     }
 }
 
-async fn finish(
-    w: Writer,
-    rest: Vec<Record>,
-    summary: Option<serde_json::Value>,
-) -> anyhow::Result<()> {
+async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
     let joined = tokio::task::spawn_blocking(move || {
         let mut w = w;
         if !rest.is_empty() {
@@ -393,10 +344,7 @@ async fn finish(
             let _ = h.await;
         }
     };
-    if tokio::time::timeout(CLOSE_COMPRESS_WAIT, wait)
-        .await
-        .is_err()
-    {
+    if tokio::time::timeout(CLOSE_COMPRESS_WAIT, wait).await.is_err() {
         tracing::warn!("store: compression still running at close");
     }
     // Releases the lock after compression is done.
@@ -433,12 +381,7 @@ pub(crate) fn parse_stream_file(path: &Path) -> Option<StreamFile> {
         return None;
     }
     let day = NaiveDate::parse_from_str(date, "%Y%m%d").ok()?;
-    Some(StreamFile {
-        stream: stream_from_name(stream)?,
-        day,
-        gz,
-        path: path.to_path_buf(),
-    })
+    Some(StreamFile { stream: stream_from_name(stream)?, day, gz, path: path.to_path_buf() })
 }
 
 /// Stream files of `dir`, sorted by day; for one day the `.gz` comes before the `.jsonl`.
@@ -448,12 +391,7 @@ pub(crate) fn list_stream_files(dir: &Path) -> io::Result<Vec<StreamFile>> {
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| parse_stream_file(&e.path()))
         .collect();
-    v.sort_by(|a, b| {
-        a.day
-            .cmp(&b.day)
-            .then(b.gz.cmp(&a.gz))
-            .then_with(|| a.path.cmp(&b.path))
-    });
+    v.sort_by(|a, b| a.day.cmp(&b.day).then(b.gz.cmp(&a.gz)).then_with(|| a.path.cmp(&b.path)));
     Ok(v)
 }
 

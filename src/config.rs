@@ -41,8 +41,20 @@ impl Profile {
         let d = Intervals::default();
         match self {
             Profile::Standard => d,
-            Profile::Light => Intervals { probe_ms: 5000, probe_timeout_ms: 2000, dns_s: 30, tcp_s: 30, wifi_s: 30, survey_s: 30, scan_s: 1800, host_s: 30, ..d },
-            Profile::Detailed => Intervals { probe_ms: 500, probe_timeout_ms: 450, dns_s: 5, tcp_s: 2, wifi_s: 1, survey_s: 2, scan_s: 600, host_s: 5, ..d },
+            Profile::Light => Intervals {
+                probe_ms: 5000,
+                probe_timeout_ms: 2000,
+                dns_s: 30,
+                tcp_s: 30,
+                wifi_s: 30,
+                survey_s: 30,
+                scan_s: 1800,
+                host_s: 30,
+                ..d
+            },
+            Profile::Detailed => {
+                Intervals { probe_ms: 500, probe_timeout_ms: 450, dns_s: 5, tcp_s: 2, wifi_s: 1, survey_s: 2, scan_s: 600, host_s: 5, ..d }
+            }
         }
     }
 }
@@ -240,14 +252,7 @@ pub struct Advisor {
 
 impl Default for Alerts {
     fn default() -> Self {
-        Self {
-            enabled: false,
-            webhook_url: None,
-            bearer_token: None,
-            min_outage_s: 60,
-            security_events: true,
-            cooldown_s: 300,
-        }
+        Self { enabled: false, webhook_url: None, bearer_token: None, min_outage_s: 60, security_events: true, cooldown_s: 300 }
     }
 }
 
@@ -287,7 +292,19 @@ impl Default for Targets {
 
 impl Default for Intervals {
     fn default() -> Self {
-        Self { probe_ms: 1000, probe_timeout_ms: 900, dns_s: 10, tcp_s: 5, wifi_s: 10, survey_s: 10, scan_s: 900, heartbeat_s: 10, isp_rediscover_s: 600, host_s: 10, lan_s: 0 }
+        Self {
+            probe_ms: 1000,
+            probe_timeout_ms: 900,
+            dns_s: 10,
+            tcp_s: 5,
+            wifi_s: 10,
+            survey_s: 10,
+            scan_s: 900,
+            heartbeat_s: 10,
+            isp_rediscover_s: 600,
+            host_s: 10,
+            lan_s: 0,
+        }
     }
 }
 
@@ -346,10 +363,7 @@ impl Default for Speed {
     fn default() -> Self {
         Self {
             enabled: true,
-            urls: vec![
-                "http://ipv4.download.thinkbroadband.com/1GB.zip".into(),
-                "http://proof.ovh.net/files/1Gb.dat".into(),
-            ],
+            urls: vec!["http://ipv4.download.thinkbroadband.com/1GB.zip".into(), "http://proof.ovh.net/files/1Gb.dat".into()],
             // Stops the download at 50 MiB; slower links stop at `duration_s` first.
             max_bytes: 50 * 1024 * 1024,
             timeout_s: 30,
@@ -416,10 +430,7 @@ impl Config {
 
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.intervals.probe_ms >= 200, "intervals.probe_ms must be >= 200");
-        anyhow::ensure!(
-            self.intervals.probe_timeout_ms < self.intervals.probe_ms,
-            "intervals.probe_timeout_ms must be < probe_ms"
-        );
+        anyhow::ensure!(self.intervals.probe_timeout_ms < self.intervals.probe_ms, "intervals.probe_timeout_ms must be < probe_ms");
         anyhow::ensure!(self.classify.debounce.is_none_or(|v| v >= 1), "classify.debounce must be >= 1");
         anyhow::ensure!(self.classify.window.is_none_or(|v| v >= 1), "classify.window must be >= 1");
         anyhow::ensure!(!self.targets.internet.is_empty() || !self.targets.tcp.is_empty(), "need at least one internet target");
@@ -439,7 +450,17 @@ impl Config {
         let st = &self.storage;
         const DAY_S: u64 = 86_400;
         anyhow::ensure!(iv.probe_ms <= 60_000, "intervals.probe_ms must be <= 60000");
-        for (name, v) in [("dns_s", iv.dns_s), ("tcp_s", iv.tcp_s), ("wifi_s", iv.wifi_s), ("survey_s", iv.survey_s), ("scan_s", iv.scan_s), ("heartbeat_s", iv.heartbeat_s), ("isp_rediscover_s", iv.isp_rediscover_s), ("host_s", iv.host_s), ("lan_s", iv.lan_s)] {
+        for (name, v) in [
+            ("dns_s", iv.dns_s),
+            ("tcp_s", iv.tcp_s),
+            ("wifi_s", iv.wifi_s),
+            ("survey_s", iv.survey_s),
+            ("scan_s", iv.scan_s),
+            ("heartbeat_s", iv.heartbeat_s),
+            ("isp_rediscover_s", iv.isp_rediscover_s),
+            ("host_s", iv.host_s),
+            ("lan_s", iv.lan_s),
+        ] {
             anyhow::ensure!(v <= DAY_S, "intervals.{name} must be <= {DAY_S}");
         }
         anyhow::ensure!(iv.lan_s == 0 || iv.lan_s >= 60, "intervals.lan_s must be 0 (off) or >= 60");
@@ -454,7 +475,11 @@ impl Config {
         // Tick-based values (old files) are bounded in seconds too: ticks x probe interval.
         anyhow::ensure!(c.debounce_secs(iv.probe_ms) <= 600.0, "classify.debounce is longer than 600 s at this probe interval");
         anyhow::ensure!(c.window_secs(iv.probe_ms) <= 3600.0, "classify.window is longer than 3600 s at this probe interval");
-        for (name, v) in [("degraded_loss_pct", c.degraded_loss_pct), ("degraded_gw_rtt_ms", c.degraded_gw_rtt_ms), ("degraded_net_rtt_ms", c.degraded_net_rtt_ms)] {
+        for (name, v) in [
+            ("degraded_loss_pct", c.degraded_loss_pct),
+            ("degraded_gw_rtt_ms", c.degraded_gw_rtt_ms),
+            ("degraded_net_rtt_ms", c.degraded_net_rtt_ms),
+        ] {
             anyhow::ensure!(v.is_finite() && v > 0.0, "classify.{name} must be > 0");
         }
         anyhow::ensure!(sp.timeout_s >= 1 && sp.timeout_s <= 600, "speed.timeout_s must be 1..=600");
@@ -462,13 +487,19 @@ impl Config {
         anyhow::ensure!(sp.warmup_ms < sp.duration_s * 1000, "speed.warmup_ms must be < duration_s");
         anyhow::ensure!(sp.max_bytes >= 1024 * 1024, "speed.max_bytes must be >= 1 MiB");
         anyhow::ensure!(sp.first_after_s <= 7 * DAY_S, "speed.first_after_s must be <= 7 days");
-        anyhow::ensure!((1..=7 * 24 * 60).contains(&sp.interval_min) && (1..=7 * 24 * 60).contains(&sp.peak_interval_min), "speed interval_min and peak_interval_min must be 1..=10080");
+        anyhow::ensure!(
+            (1..=7 * 24 * 60).contains(&sp.interval_min) && (1..=7 * 24 * 60).contains(&sp.peak_interval_min),
+            "speed interval_min and peak_interval_min must be 1..=10080"
+        );
         anyhow::ensure!(!sp.enabled || !sp.urls.is_empty(), "speed.urls is empty while speed.enabled = true");
         anyhow::ensure!(st.critical_free_bytes <= st.min_free_bytes, "storage.critical_free_bytes must be <= min_free_bytes");
         anyhow::ensure!((1..=1_000_000).contains(&st.queue), "storage.queue must be 1..=1000000");
         anyhow::ensure!((1..=3600).contains(&st.fsync_s), "storage.fsync_s must be 1..=3600");
         if let Some(t) = &self.web.token {
-            anyhow::ensure!(t.len() >= 16 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'), "web.token must be at least 16 characters of [A-Za-z0-9_-]");
+            anyhow::ensure!(
+                t.len() >= 16 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                "web.token must be at least 16 characters of [A-Za-z0-9_-]"
+            );
         }
         anyhow::ensure!((5..=3600).contains(&self.router.interval_s), "router.interval_s must be 5..=3600");
         if let Some(u) = &self.router.upnp_url {
@@ -484,9 +515,11 @@ impl Config {
         anyhow::ensure!((5..=86_400).contains(&self.alerts.min_outage_s), "alerts.min_outage_s must be 5..=86400");
         anyhow::ensure!((10..=86_400).contains(&self.alerts.cooldown_s), "alerts.cooldown_s must be 10..=86400");
         if self.alerts.enabled {
-            let url = self.alerts.webhook_url.as_deref().ok_or_else(|| {
-                anyhow::anyhow!("alerts.webhook_url must be set when alerts.enabled = true")
-            })?;
+            let url = self
+                .alerts
+                .webhook_url
+                .as_deref()
+                .ok_or_else(|| anyhow::anyhow!("alerts.webhook_url must be set when alerts.enabled = true"))?;
             parse_webhook_url(url)?;
         } else if let Some(url) = &self.alerts.webhook_url {
             parse_webhook_url(url)?;
@@ -541,12 +574,7 @@ pub fn parse_webhook_url(raw: &str) -> anyhow::Result<WebhookTarget> {
     } else {
         (auth.to_string(), default_port)
     };
-    Ok(WebhookTarget {
-        https,
-        host,
-        port,
-        path: path.to_string(),
-    })
+    Ok(WebhookTarget { https, host, port, path: path.to_string() })
 }
 
 pub fn parse_hhmm(s: &str) -> anyhow::Result<(u32, u32)> {
@@ -610,7 +638,15 @@ mod tests {
 
     #[test]
     fn classify_bad_seconds_rejected() {
-        for t in ["debounce_s = 0.0", "debounce_s = -1.0", "window_s = 0.0", "debounce_s = 601.0", "window_s = 3601.0", "debounce = 0", "debounce = 1001"] {
+        for t in [
+            "debounce_s = 0.0",
+            "debounce_s = -1.0",
+            "window_s = 0.0",
+            "debounce_s = 601.0",
+            "window_s = 3601.0",
+            "debounce = 0",
+            "debounce = 1001",
+        ] {
             let c = Config::from_toml(&format!("[classify]\n{t}")).unwrap();
             assert!(c.validate().is_err(), "{t}");
         }
@@ -641,7 +677,9 @@ mod tests {
             let c = Config::from_toml(t).unwrap();
             assert!(c.validate().is_err(), "{t}");
         }
-        for t in ["[intervals]\nlan_s = 0", "[intervals]\nlan_s = 600", "[alerts]\nenabled = true\nwebhook_url = 'https://ntfy.example.com/lw'"] {
+        for t in
+            ["[intervals]\nlan_s = 0", "[intervals]\nlan_s = 600", "[alerts]\nenabled = true\nwebhook_url = 'https://ntfy.example.com/lw'"]
+        {
             Config::from_toml(t).unwrap().validate().unwrap();
         }
     }

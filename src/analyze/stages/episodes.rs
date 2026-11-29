@@ -232,7 +232,11 @@ mod tests {
     #[test]
     fn nearer_state_with_a_quarter_share_names_the_episode() {
         assert_eq!(dominant_state(&[(PathState::WanDown, 3), (PathState::LanDown, 1)]), PathState::LanDown);
-        assert_eq!(dominant_state(&[(PathState::DnsDown, 5), (PathState::IspDown, 5)]), PathState::IspDown, "tie goes to the nearer failure");
+        assert_eq!(
+            dominant_state(&[(PathState::DnsDown, 5), (PathState::IspDown, 5)]),
+            PathState::IspDown,
+            "tie goes to the nearer failure"
+        );
         assert_eq!(dominant_state(&[]), PathState::Unknown);
     }
 
@@ -240,7 +244,9 @@ mod tests {
     fn onset_state_is_the_first_bad_state_not_the_dominant_one() {
         let mut o = OpenEp::default();
         // The path starts as WAN down, then the router stops answering for most of the episode.
-        for (s, st) in [(0, PathState::WanDown), (1, PathState::LanDown), (2, PathState::LanDown), (3, PathState::LanDown), (4, PathState::WanDown)] {
+        for (s, st) in
+            [(0, PathState::WanDown), (1, PathState::LanDown), (2, PathState::LanDown), (3, PathState::LanDown), (4, PathState::WanDown)]
+        {
             o.add_bad_tick(at(s), tick(st));
         }
         let (ep, _) = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
@@ -319,13 +325,17 @@ mod tests {
         let e = ifs.entry("eth0".into()).or_default();
         e.role = Some(IfaceRole::Ethernet);
         e.open.add_bad_tick(at(50), tick(PathState::LanDown));
-        let done = vec![super::super::fixtures::tracked(super::super::fixtures::episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown))];
+        let done =
+            vec![super::super::fixtures::tracked(super::super::fixtures::episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown))];
         let out = finalize(done, &ifs, Duration::seconds(1), 1.0);
         let order: Vec<(&str, i64)> = out.iter().map(|(e, _)| (e.iface.as_str(), (e.start - t0()).num_seconds())).collect();
         assert_eq!(order, [("eth0", 10), ("eth0", 50), ("wlo1", 100)], "sorted by start");
         let wifi = &out[2].0;
         assert_eq!(wifi.band.as_deref(), Some("5 GHz"));
         assert_eq!(out[1].0.band, None, "wired episodes get no band");
-        assert!(ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_some(), "the open episode stays open");
+        assert!(
+            ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_some(),
+            "the open episode stays open"
+        );
     }
 }

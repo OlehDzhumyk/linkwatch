@@ -28,9 +28,24 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
             let sub = l.ipv4.zip(l.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
             ctx.update_fingerprint(|fp| {
                 let mut ch = false;
-                if fp.gateway_ip.is_none() && let Some(g) = gw_ip { fp.gateway_ip = Some(g); ch = true; }
-                if fp.gateway_mac.is_none() && let Some(m) = mac.clone() { fp.gateway_mac = Some(m); ch = true; }
-                if fp.subnet.is_none() && let Some(sb) = sub { fp.subnet = Some(sb); ch = true; }
+                if fp.gateway_ip.is_none()
+                    && let Some(g) = gw_ip
+                {
+                    fp.gateway_ip = Some(g);
+                    ch = true;
+                }
+                if fp.gateway_mac.is_none()
+                    && let Some(m) = mac.clone()
+                {
+                    fp.gateway_mac = Some(m);
+                    ch = true;
+                }
+                if fp.subnet.is_none()
+                    && let Some(sb) = sub
+                {
+                    fp.subnet = Some(sb);
+                    ch = true;
+                }
                 ch
             });
         }
@@ -84,19 +99,20 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         // private (second NAT) hop is logged there and leaves `isp_known = false`.
         let prev = ctx.isp();
         if let Some(h) = found
-            && prev != Some(h) {
-                info!(hop = %h, "ISP first hop");
-                ctx.emit(EventKind::Note { text: format!("isp hop {} (was {:?})", h, prev) });
-                *ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()) = Some(h);
-                ctx.update_fingerprint(|fp| {
-                    if fp.isp_hop != Some(h) {
-                        fp.isp_hop = Some(h);
-                        true
-                    } else {
-                        false
-                    }
-                });
-            }
+            && prev != Some(h)
+        {
+            info!(hop = %h, "ISP first hop");
+            ctx.emit(EventKind::Note { text: format!("isp hop {} (was {:?})", h, prev) });
+            *ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()) = Some(h);
+            ctx.update_fingerprint(|fp| {
+                if fp.isp_hop != Some(h) {
+                    fp.isp_hop = Some(h);
+                    true
+                } else {
+                    false
+                }
+            });
+        }
         // Retry soon while unknown (with backoff), rarely once found.
         let wait = if ctx.isp().is_some() {
             miss_wait = ISP_RETRY_MIN_S;

@@ -26,23 +26,12 @@ async fn session_history_from_disk() {
         clock_synced: None,
         network: None,
     };
-    let (h, _) = crate::store::open(
-        d.path(),
-        meta,
-        &crate::config::Storage::default(),
-        Live::new(),
-    )
-    .await
-    .unwrap();
+    let (h, _) = crate::store::open(d.path(), meta, &crate::config::Storage::default(), Live::new()).await.unwrap();
     for i in 0..5 {
-        h.send(Record::Event(EventKind::Note {
-            text: format!("n{i}"),
-        }));
+        h.send(Record::Event(EventKind::Note { text: format!("n{i}") }));
     }
     h.send(Record::Heartbeat { uptime_s: 1.0 });
-    h.close(serde_json::json!({"verdict": "all_ok"}))
-        .await
-        .unwrap();
+    h.close(serde_json::json!({"verdict": "all_ok"})).await.unwrap();
 
     let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
     let v = json(&get(addr, "/api/sessions").await.1);
@@ -137,11 +126,13 @@ async fn support_report_endpoint_formats_and_redaction() {
     assert!(txt.chars().count() <= 2000);
 
     // Markdown & printable HTML return attachments without scripts.
-    let raw_md = raw(addr, &format!("GET /api/support-report?sessions=s1&format=md HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
+    let raw_md =
+        raw(addr, &format!("GET /api/support-report?sessions=s1&format=md HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
     assert!(raw_md.starts_with("HTTP/1.1 200"), "{raw_md}");
     assert!(raw_md.contains("filename=\"support-report-s1.md\""), "{raw_md}");
 
-    let raw_html = raw(addr, &format!("GET /api/support-report?sessions=s1&format=html HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
+    let raw_html =
+        raw(addr, &format!("GET /api/support-report?sessions=s1&format=html HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
     assert!(raw_html.starts_with("HTTP/1.1 200"), "{raw_html}");
     assert!(raw_html.contains("filename=\"support-report-s1.html\""), "{raw_html}");
     assert!(!raw_html.contains("<script"), "{raw_html}");

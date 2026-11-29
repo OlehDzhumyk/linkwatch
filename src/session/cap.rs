@@ -131,7 +131,10 @@ mod tests {
     }
 
     fn event(seq: u64) -> String {
-        format!(r#"{{"v":1,"run":"r","seq":{seq},"ts":"2026-01-15T10:00:{:02}.000Z","mono_ns":0,"type":"event","kind":"note","text":"n{seq}"}}"#, seq % 60)
+        format!(
+            r#"{{"v":1,"run":"r","seq":{seq},"ts":"2026-01-15T10:00:{:02}.000Z","mono_ns":0,"type":"event","kind":"note","text":"n{seq}"}}"#,
+            seq % 60
+        )
     }
 
     fn seqs(c: Capped) -> Vec<u64> {
@@ -151,7 +154,11 @@ mod tests {
     fn bad_and_duplicate_lines_do_not_count_as_lines_left_out() {
         let d = tempfile::tempdir().unwrap();
         // Five valid lines with two bad lines and a blank line between them.
-        write(d.path(), "events-20260115.jsonl", &[event(1), "{bad".into(), event(2), "".into(), event(3), "{bad".into(), event(4), event(5)]);
+        write(
+            d.path(),
+            "events-20260115.jsonl",
+            &[event(1), "{bad".into(), event(2), "".into(), event(3), "{bad".into(), event(4), event(5)],
+        );
         let c = Capped::open(d.path(), Stream::Events, Some(3), None);
         assert_eq!(c.dropped(), 2, "two valid lines are left out, not four");
         assert_eq!(seqs(c), [3, 4, 5], "the newest three valid lines are kept");

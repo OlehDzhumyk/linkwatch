@@ -72,9 +72,9 @@ fn infer_vendor(model_lower: &str) -> Option<&'static str> {
         return Some("openwrt");
     }
     let has_mt_prefix = model_lower.split_whitespace().any(|w| {
-        ["rb", "hap", "crs", "ccr", "hex"].iter().any(|p| {
-            w == *p || (w.starts_with(p) && (w[p.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '-')))
-        })
+        ["rb", "hap", "crs", "ccr", "hex"]
+            .iter()
+            .any(|p| w == *p || (w.starts_with(p) && (w[p.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '-'))))
     });
     if has_mt_prefix || model_lower.contains("routerboard") {
         return Some("mikrotik");
@@ -86,9 +86,7 @@ fn infer_vendor(model_lower: &str) -> Option<&'static str> {
 /// duplicated vendor prefixes, and inferring well-known router vendors when omitted.
 pub fn normalize_device_query(vendor: Option<&str>, model: &str) -> (Option<String>, String) {
     let raw_model = sanitize_token(model);
-    let mut v = vendor
-        .map(sanitize_token)
-        .filter(|s| !s.is_empty());
+    let mut v = vendor.map(sanitize_token).filter(|s| !s.is_empty());
 
     let mut clean = raw_model.clone();
     for phrase in ["internet gateway device", "wireless router", "wi-fi router", "wifi router"] {
@@ -98,10 +96,7 @@ pub fn normalize_device_query(vendor: Option<&str>, model: &str) -> (Option<Stri
             clean = [before, after].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
         }
     }
-    let words: Vec<&str> = clean
-        .split_whitespace()
-        .filter(|w| !matches!(w.to_ascii_lowercase().as_str(), "router" | "gateway"))
-        .collect();
+    let words: Vec<&str> = clean.split_whitespace().filter(|w| !matches!(w.to_ascii_lowercase().as_str(), "router" | "gateway")).collect();
     if !words.is_empty() {
         clean = words.join(" ");
     }
@@ -269,10 +264,7 @@ fn percent_encode(s: &str) -> String {
 }
 
 fn parse_https_url(url: &str) -> anyhow::Result<(&str, &str)> {
-    let rest = url
-        .trim()
-        .strip_prefix("https://")
-        .ok_or_else(|| anyhow::anyhow!("URL must start with https://"))?;
+    let rest = url.trim().strip_prefix("https://").ok_or_else(|| anyhow::anyhow!("URL must start with https://"))?;
     let (host, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
@@ -288,14 +280,7 @@ pub fn decode_http_body(raw: &[u8], max_bytes: usize) -> anyhow::Result<(u16, Ve
         .filter(|&p| p <= 16 * 1024)
         .ok_or_else(|| anyhow::anyhow!("malformed HTTPS response header"))?;
     let head = String::from_utf8_lossy(&raw[..sep]);
-    let code: u16 = head
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .split_whitespace()
-        .nth(1)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+    let code: u16 = head.lines().next().unwrap_or_default().split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
     let mut chunked = false;
     let mut gzipped = false;
     for line in head.lines() {
@@ -308,11 +293,8 @@ pub fn decode_http_body(raw: &[u8], max_bytes: usize) -> anyhow::Result<(u16, Ve
         }
     }
     let body = &raw[sep + 4..];
-    let dechunked = if chunked {
-        super::decode_chunked(body).ok_or_else(|| anyhow::anyhow!("invalid chunked HTTPS body"))?
-    } else {
-        body.to_vec()
-    };
+    let dechunked =
+        if chunked { super::decode_chunked(body).ok_or_else(|| anyhow::anyhow!("invalid chunked HTTPS body"))? } else { body.to_vec() };
     if gzipped {
         let mut dec = GzDecoder::new(&dechunked[..]).take((max_bytes + 1) as u64);
         let mut out = Vec::new();
@@ -325,16 +307,10 @@ pub fn decode_http_body(raw: &[u8], max_bytes: usize) -> anyhow::Result<(u16, Ve
     }
 }
 
-async fn https_get(
-    url: &str,
-    extra_headers: &[(&str, &str)],
-    timeout: Duration,
-    max_bytes: usize,
-) -> anyhow::Result<(u16, Vec<u8>)> {
+async fn https_get(url: &str, extra_headers: &[(&str, &str)], timeout: Duration, max_bytes: usize) -> anyhow::Result<(u16, Vec<u8>)> {
     let (host, path) = parse_https_url(url)?;
     let connector = crate::tls::connector()?;
-    let sni = ServerName::try_from(host.to_string())
-        .map_err(|_| anyhow::anyhow!("invalid TLS server name: {host}"))?;
+    let sni = ServerName::try_from(host.to_string()).map_err(|_| anyhow::anyhow!("invalid TLS server name: {host}"))?;
     tokio::time::timeout(timeout, async {
         let tcp = TcpStream::connect((host, 443)).await?;
         let mut tls = connector.connect(sni, tcp).await?;
@@ -366,9 +342,15 @@ async fn https_get(
 
 fn cvss_severity(score: Option<f64>, fallback: Option<&str>) -> String {
     if let Some(s) = score {
-        if s >= 9.0 { return "critical".into(); }
-        if s >= 7.0 { return "high".into(); }
-        if s >= 4.0 { return "medium".into(); }
+        if s >= 9.0 {
+            return "critical".into();
+        }
+        if s >= 7.0 {
+            return "high".into();
+        }
+        if s >= 4.0 {
+            return "medium".into();
+        }
         return "low".into();
     }
     fallback
@@ -395,7 +377,8 @@ pub fn parse_nvd_response(json: &serde_json::Value, kev: &HashSet<String>) -> Ve
             .chars()
             .take(360)
             .collect();
-        let metric = c.pointer("/metrics/cvssMetricV31/0/cvssData")
+        let metric = c
+            .pointer("/metrics/cvssMetricV31/0/cvssData")
             .or_else(|| c.pointer("/metrics/cvssMetricV30/0/cvssData"))
             .or_else(|| c.pointer("/metrics/cvssMetricV2/0/cvssData"));
         let cvss = metric.and_then(|m| m.get("baseScore")).and_then(|v| v.as_f64());
@@ -416,10 +399,8 @@ pub fn parse_nvd_response(json: &serde_json::Value, kev: &HashSet<String>) -> Ve
 }
 
 pub fn parse_circl_response(json: &serde_json::Value, kev: &HashSet<String>) -> Vec<CveItem> {
-    let arr = json
-        .as_array()
-        .or_else(|| json.get("results").and_then(|v| v.as_array()))
-        .or_else(|| json.get("cves").and_then(|v| v.as_array()));
+    let arr =
+        json.as_array().or_else(|| json.get("results").and_then(|v| v.as_array())).or_else(|| json.get("cves").and_then(|v| v.as_array()));
     let Some(list) = arr else {
         return Vec::new();
     };
@@ -487,10 +468,7 @@ async fn load_kev_set(data_dir: &Path) -> (HashSet<String>, Option<String>) {
             if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body)
                 && let Some(arr) = v.get("vulnerabilities").and_then(|x| x.as_array())
             {
-                let ids: Vec<String> = arr
-                    .iter()
-                    .filter_map(|e| e.get("cveID").and_then(|s| s.as_str()).map(str::to_string))
-                    .collect();
+                let ids: Vec<String> = arr.iter().filter_map(|e| e.get("cveID").and_then(|s| s.as_str()).map(str::to_string)).collect();
                 let cache = KevCache { fetched_at: now, ids: ids.clone() };
                 if let Ok(bytes) = serde_json::to_vec(&cache) {
                     let _ = std::fs::write(&path, bytes);
@@ -504,29 +482,19 @@ async fn load_kev_set(data_dir: &Path) -> (HashSet<String>, Option<String>) {
     }
 }
 
-pub async fn lookup_cves(
-    data_dir: &Path,
-    req: &CveLookupRequest,
-    nvd_api_key: Option<&str>,
-) -> anyhow::Result<CveLookupResponse> {
+pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: Option<&str>) -> anyhow::Result<CveLookupResponse> {
     let raw_model = sanitize_token(&req.model);
     anyhow::ensure!(!raw_model.is_empty() && raw_model.len() <= 120, "router model must be 1..=120 ASCII characters");
     let (vendor, model) = normalize_device_query(req.vendor.as_deref(), &raw_model);
     let fw = req.firmware.as_deref().map(sanitize_token).filter(|s| !s.is_empty());
 
-    let query_terms = [vendor.as_deref(), Some(model.as_str()), fw.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let query_terms = [vendor.as_deref(), Some(model.as_str()), fw.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" ");
     let cache_key = query_terms.to_ascii_lowercase();
     let cache_path = data_dir.join("cve-cache.json");
     let now = Utc::now();
 
-    let mut cache: HashMap<String, CveLookupResponse> = std::fs::read(&cache_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let mut cache: HashMap<String, CveLookupResponse> =
+        std::fs::read(&cache_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if let Some(hit) = cache.get(&cache_key)
         && now - hit.queried_at < TimeDelta::hours(CACHE_TTL_HOURS)
     {
@@ -557,19 +525,9 @@ pub async fn lookup_cves(
     }
 
     if items.is_empty() {
-        let kw = [vendor.as_deref(), Some(model.as_str())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let nvd_url = format!(
-            "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={}&resultsPerPage=25",
-            percent_encode(&kw)
-        );
-        let hdrs: Vec<(&str, &str)> = nvd_api_key
-            .filter(|k| !k.is_empty())
-            .map(|k| vec![("apiKey", k)])
-            .unwrap_or_default();
+        let kw = [vendor.as_deref(), Some(model.as_str())].into_iter().flatten().collect::<Vec<_>>().join(" ");
+        let nvd_url = format!("https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={}&resultsPerPage=25", percent_encode(&kw));
+        let hdrs: Vec<(&str, &str)> = nvd_api_key.filter(|k| !k.is_empty()).map(|k| vec![("apiKey", k)]).unwrap_or_default();
         match https_get(&nvd_url, &hdrs, HTTP_TIMEOUT, MAX_API_BYTES).await {
             Ok((200, body)) => {
                 if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&body) {
@@ -688,14 +646,8 @@ mod tests {
 
     #[test]
     fn normalizes_device_queries_and_compares_versions() {
-        assert_eq!(
-            normalize_device_query(None, "TP-Link Archer C7 Wireless Router"),
-            (Some("tp-link".into()), "Archer C7".into())
-        );
-        assert_eq!(
-            normalize_device_query(Some("MikroTik"), "MikroTik RB5009UG+S+IN"),
-            (Some("MikroTik".into()), "RB5009UG+S+IN".into())
-        );
+        assert_eq!(normalize_device_query(None, "TP-Link Archer C7 Wireless Router"), (Some("tp-link".into()), "Archer C7".into()));
+        assert_eq!(normalize_device_query(Some("MikroTik"), "MikroTik RB5009UG+S+IN"), (Some("MikroTik".into()), "RB5009UG+S+IN".into()));
         assert_eq!(version_lt("7.14.2", "7.15"), Some(true));
         assert_eq!(version_lt("7.15.3 (stable)", "7.15.3"), Some(false));
         assert_eq!(version_lt("7.16", "7.15.3"), Some(false));

@@ -204,11 +204,20 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     // 2. Clock warnings.
     for s in &sessions {
         if s.clock_synced == Some(false) {
-            rep.warn_clock(crate::msg!("cw_ntp", "{label}: clock was NOT NTP-synchronized; concurrent overlap alignment may drift beyond ±{tol}s",
-                label = s.label, tol = format!("{:.0}", opts.tolerance_s)));
+            rep.warn_clock(crate::msg!(
+                "cw_ntp",
+                "{label}: clock was NOT NTP-synchronized; concurrent overlap alignment may drift beyond ±{tol}s",
+                label = s.label,
+                tol = format!("{:.0}", opts.tolerance_s)
+            ));
         }
         if s.clock_jumps > 0 {
-            rep.warn_clock(crate::msg!("cw_jumps", "{label}: recorded {n} clock jump(s) during the session", label = s.label, n = s.clock_jumps));
+            rep.warn_clock(crate::msg!(
+                "cw_jumps",
+                "{label}: recorded {n} clock jump(s) during the session",
+                label = s.label,
+                n = s.clock_jumps
+            ));
         }
     }
 
@@ -302,11 +311,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
                 c.end = c.end.max(ep.end);
                 c.items.push((idx, ep));
             }
-            _ => clusters.push(Cluster {
-                start: ep.start,
-                end: ep.end,
-                items: vec![(idx, ep)],
-            }),
+            _ => clusters.push(Cluster { start: ep.start, end: ep.end, items: vec![(idx, ep)] }),
         }
     }
 
@@ -337,15 +342,8 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         let affected: Vec<String> = aff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
         let unaffected: Vec<String> = unaff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
 
-        let aff_bands: BTreeSet<String> = c
-            .items
-            .iter()
-            .filter_map(|(_, ep)| ep.band.clone())
-            .collect();
-        let unaff_other_band = !aff_bands.is_empty()
-            && unaff_idx
-                .iter()
-                .any(|&i| session_bands[i].iter().any(|b| !aff_bands.contains(b)));
+        let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
+        let unaff_other_band = !aff_bands.is_empty() && unaff_idx.iter().any(|&i| session_bands[i].iter().any(|b| !aff_bands.contains(b)));
 
         let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
         let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Some(Verdict::WifiProblem));
@@ -357,20 +355,23 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             {
                 (
                     CorrelatedKind::WifiOnlyOutage,
-                    format!("all {} active Wi-Fi observers failed on {b} while a co-located wired path stayed online (AP / Wi-Fi radio issue)", active.len()),
+                    format!(
+                        "all {} active Wi-Fi observers failed on {b} while a co-located wired path stayed online (AP / Wi-Fi radio issue)",
+                        active.len()
+                    ),
                 )
             } else {
                 (
                     CorrelatedKind::WifiOnlyOutage,
-                    format!("all {} active Wi-Fi observers failed while a co-located wired path stayed online (AP / Wi-Fi radio issue)", active.len()),
+                    format!(
+                        "all {} active Wi-Fi observers failed while a co-located wired path stayed online (AP / Wi-Fi radio issue)",
+                        active.len()
+                    ),
                 )
             }
         } else if unaff_idx.is_empty() {
             shared_count += 1;
-            (
-                CorrelatedKind::SharedOutage,
-                format!("all {} active observers failed simultaneously (router / line / ISP)", active.len()),
-            )
+            (CorrelatedKind::SharedOutage, format!("all {} active observers failed simultaneously (router / line / ISP)", active.len()))
         } else if aff_idx.len() == 1
             && let Some(&only) = aff_idx.iter().next()
         {
@@ -384,36 +385,17 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             && let Some(b) = aff_bands.into_iter().next()
         {
             *band_counts.entry(b.clone()).or_default() += 1;
-            (
-                CorrelatedKind::BandSpecific,
-                format!("only {b} observers failed while other band(s) stayed online"),
-            )
+            (CorrelatedKind::BandSpecific, format!("only {b} observers failed while other band(s) stayed online"))
         } else {
-            (
-                CorrelatedKind::PartialOverlap,
-                format!("{} of {} active observers failed", aff_idx.len(), active.len()),
-            )
+            (CorrelatedKind::PartialOverlap, format!("{} of {} active observers failed", aff_idx.len(), active.len()))
         };
-        rep.correlated.push(CorrelatedIncident {
-            start: c.start,
-            end: c.end,
-            kind,
-            detail,
-            affected,
-            unaffected,
-        });
+        rep.correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
     }
 
     // 6. Plain-language findings.
     if !rep.network_matches.is_empty() {
-        let all_same = rep
-            .network_matches
-            .iter()
-            .all(|m| matches!(m.match_kind, NetworkMatch::Same | NetworkMatch::Likely));
-        let any_diff = rep
-            .network_matches
-            .iter()
-            .any(|m| m.match_kind == NetworkMatch::Different);
+        let all_same = rep.network_matches.iter().all(|m| matches!(m.match_kind, NetworkMatch::Same | NetworkMatch::Likely));
+        let any_diff = rep.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different);
         if any_diff {
             let diffs: Vec<String> = rep
                 .network_matches
@@ -424,45 +406,73 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             rep.say(crate::msg!("cf_diff_net", "Warning: sessions may be from DIFFERENT networks ({list}).", list = diffs.join("; ")));
         } else if all_same {
             let reason = rep.network_matches[0].reason.clone();
-            rep.say(crate::msg!("cf_same_net", "Network match confirmed across all {n} sessions ({reason}).", n = sessions.len(), reason = reason));
+            rep.say(crate::msg!(
+                "cf_same_net",
+                "Network match confirmed across all {n} sessions ({reason}).",
+                n = sessions.len(),
+                reason = reason
+            ));
         }
     }
 
     if rep.overlap_hours > 0.0 {
         let (h, tol) = (format!("{:.2}", rep.overlap_hours), format!("{:.1}", opts.tolerance_s));
-        rep.say(crate::msg!("cf_window", "Concurrent observation window (2+ points active at once): {h} h (clock tolerance ±{tol} s).", h = h, tol = tol));
+        rep.say(crate::msg!(
+            "cf_window",
+            "Concurrent observation window (2+ points active at once): {h} h (clock tolerance ±{tol} s).",
+            h = h,
+            tol = tol
+        ));
         if shared_count > 0 {
-            rep.say(crate::msg!("cf_shared", "{n} shared outage(s) hit every active observer at the same time — router, cable line, or ISP problem.", n = shared_count));
+            rep.say(crate::msg!(
+                "cf_shared",
+                "{n} shared outage(s) hit every active observer at the same time — router, cable line, or ISP problem.",
+                n = shared_count
+            ));
         }
         if wifi_only_count > 0 {
             rep.say(crate::msg!("cf_wifi_only", "{n} Wi-Fi-only outage(s) hit every Wi-Fi observer while a co-located wired connection stayed online — router Wi-Fi / AP problem, not the upstream line.", n = wifi_only_count));
         }
         for (idx, count) in local_counts {
-            rep.say(crate::msg!("cf_local", "{label}: {n} local outage(s) happened while other active observer(s) stayed online — Wi-Fi issue at this point.", label = sessions[idx].label, n = count));
+            rep.say(crate::msg!(
+                "cf_local",
+                "{label}: {n} local outage(s) happened while other active observer(s) stayed online — Wi-Fi issue at this point.",
+                label = sessions[idx].label,
+                n = count
+            ));
         }
         for (band, count) in band_counts {
-            rep.say(crate::msg!("cf_band", "{band}: {n} band-specific outage(s) occurred while other frequency band(s) stayed online.", band = band, n = count));
+            rep.say(crate::msg!(
+                "cf_band",
+                "{band}: {n} band-specific outage(s) occurred while other frequency band(s) stayed online.",
+                band = band,
+                n = count
+            ));
         }
     } else if sessions.len() >= 2 {
-        rep.say(crate::msg!("cf_no_overlap", "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed."));
+        rep.say(crate::msg!(
+            "cf_no_overlap",
+            "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed."
+        ));
     }
 
     if rep.sessions.len() >= 2 {
-        let best = rep
-            .sessions
-            .iter()
-            .max_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
-        let worst = rep
-            .sessions
-            .iter()
-            .min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
+        let best = rep.sessions.iter().max_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
+        let worst = rep.sessions.iter().min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
         if let (Some(b), Some(w)) = (best, worst)
             && b.id != w.id
             && (b.availability_pct - w.availability_pct > 0.05 || w.outages_per_h > b.outages_per_h + 0.1)
         {
-            let m = crate::msg!("cf_best_worst", "Best vs worst point: {best} ({ba}% avail, {bo} outages/h) vs {worst} ({wa}% avail, {wo} outages/h).",
-                best = b.label, ba = format!("{:.2}", b.availability_pct), bo = format!("{:.2}", b.outages_per_h),
-                worst = w.label, wa = format!("{:.2}", w.availability_pct), wo = format!("{:.2}", w.outages_per_h));
+            let m = crate::msg!(
+                "cf_best_worst",
+                "Best vs worst point: {best} ({ba}% avail, {bo} outages/h) vs {worst} ({wa}% avail, {wo} outages/h).",
+                best = b.label,
+                ba = format!("{:.2}", b.availability_pct),
+                bo = format!("{:.2}", b.outages_per_h),
+                worst = w.label,
+                wa = format!("{:.2}", w.availability_pct),
+                wo = format!("{:.2}", w.outages_per_h)
+            );
             rep.say(m);
         }
     }

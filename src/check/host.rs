@@ -65,7 +65,9 @@ fn rp_filter(root: &Path, iface: &str) -> Item {
         if eff == 1 { Level::Fail } else { Level::Ok },
         format!("rp_filter {iface}"),
         format!("effective {eff} (all={all}, {iface}={dev})"),
-        (eff == 1).then_some("strict mode drops replies on the second interface; set net.ipv4.conf.all.rp_filter=2 and the per-interface value to 0 or 2"),
+        (eff == 1).then_some(
+            "strict mode drops replies on the second interface; set net.ipv4.conf.all.rp_filter=2 and the per-interface value to 0 or 2",
+        ),
     )
     .code("path_isolation")
 }
@@ -82,7 +84,13 @@ fn wired_phy(base: &Path, iface: &str) -> Vec<Item> {
         let half = duplex != "full";
         let slow = speed < 1000;
         out.push(item(
-            if half { Level::Fail } else if slow { Level::Warn } else { Level::Ok },
+            if half {
+                Level::Fail
+            } else if slow {
+                Level::Warn
+            } else {
+                Level::Ok
+            },
             format!("cable {iface}"),
             format!("{speed} Mbit/s, {duplex} duplex"),
             if half {
@@ -206,7 +214,9 @@ fn default_routes(root: &Path, ifaces: &[(String, IfaceRole)]) -> Option<Item> {
         if tie { Level::Warn } else { Level::Ok },
         "default routes",
         format!("metrics {}{}", list.join(", "), if monitored { String::new() } else { format!("; primary {primary} is not monitored") }),
-        tie.then_some("give each default route its own metric (e.g. Ethernet 100, Wi-Fi 600) so the host's own traffic does not jump between paths"),
+        tie.then_some(
+            "give each default route its own metric (e.g. Ethernet 100, Wi-Fi 600) so the host's own traffic does not jump between paths",
+        ),
     ))
 }
 
@@ -249,9 +259,7 @@ fn tunnels(net: &Path, monitored: &[(String, IfaceRole)]) -> Option<Item> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| !monitored.iter().any(|(m, _)| m == n))
         .filter(|n| {
-            ["tun", "tap", "wg", "tailscale", "ppp", "zt", "nordlynx", "proton", "ipsec", "vti", "gpd"]
-                .iter()
-                .any(|p| n.starts_with(p))
+            ["tun", "tap", "wg", "tailscale", "ppp", "zt", "nordlynx", "proton", "ipsec", "vti", "gpd"].iter().any(|p| n.starts_with(p))
         })
         .filter(|n| read_trim(&net.join(n).join("operstate")).is_none_or(|s| s != "down"))
         .collect();
@@ -294,7 +302,13 @@ fn conntrack(root: &Path) -> Option<Item> {
             detail.push_str(&format!(" +{veths} veth"));
         }
     }
-    let lvl = if pct >= 90.0 { Level::Fail } else if pct >= 70.0 { Level::Warn } else { Level::Ok };
+    let lvl = if pct >= 90.0 {
+        Level::Fail
+    } else if pct >= 70.0 {
+        Level::Warn
+    } else {
+        Level::Ok
+    };
     Some(item(
         lvl,
         "conntrack",
@@ -329,12 +343,17 @@ fn net_managers(root: &Path) -> Option<Item> {
     }
     // NetworkManager starts dhclient itself in some setups; that pair is not a conflict.
     let conflict = found.iter().filter(|n| **n != "dhclient").count() >= 2;
-    Some(item(
-        if conflict { Level::Warn } else { Level::Ok },
-        "network managers",
-        if found.is_empty() { "none detected".into() } else { found.join(", ") },
-        conflict.then_some("two managers can re-apply routes or renew DHCP at random; make sure each interface is managed by only one of them"),
-    ).code("two_net_managers"))
+    Some(
+        item(
+            if conflict { Level::Warn } else { Level::Ok },
+            "network managers",
+            if found.is_empty() { "none detected".into() } else { found.join(", ") },
+            conflict.then_some(
+                "two managers can re-apply routes or renew DHCP at random; make sure each interface is managed by only one of them",
+            ),
+        )
+        .code("two_net_managers"),
+    )
 }
 
 /// H17 / H23: a soft-blocked radio, or Bluetooth active on a Wi-Fi+BT combo card at 2.4 GHz.
@@ -350,13 +369,23 @@ fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
         let hard = read_trim(&p.join("hard")).is_some_and(|s| s == "1");
         match kind.as_str() {
             "bluetooth" if !soft && !hard => bt_on = true,
-            "wlan" if soft || hard => wlan_blocked.push(format!("{}{}", read_trim(&p.join("name")).unwrap_or_default(), if hard { " (hard)" } else { "" })),
+            "wlan" if soft || hard => {
+                wlan_blocked.push(format!("{}{}", read_trim(&p.join("name")).unwrap_or_default(), if hard { " (hard)" } else { "" }))
+            }
             _ => {}
         }
     }
     let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     if has_wifi && !wlan_blocked.is_empty() {
-        out.push(item(Level::Fail, "rfkill wlan", format!("blocked: {}", wlan_blocked.join(", ")), Some("rfkill unblock wifi (a hard block is a physical switch or BIOS setting)")).code("wifi_blocked"));
+        out.push(
+            item(
+                Level::Fail,
+                "rfkill wlan",
+                format!("blocked: {}", wlan_blocked.join(", ")),
+                Some("rfkill unblock wifi (a hard block is a physical switch or BIOS setting)"),
+            )
+            .code("wifi_blocked"),
+        );
     }
     if has_wifi && bt_on {
         out.push(item(
@@ -493,10 +522,22 @@ mod tests {
     fn equal_default_route_metrics_warn() {
         let r = tree();
         let hdr = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n";
-        w(&r, "proc/net/route", &format!("{hdr}enp1s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t0000A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n"));
+        w(
+            &r,
+            "proc/net/route",
+            &format!(
+                "{hdr}enp1s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t0000A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n"
+            ),
+        );
         let ifs = [("wlo1".to_string(), IfaceRole::Wifi), ("enp1s0".to_string(), IfaceRole::Ethernet)];
         assert_eq!(find(&checks(&r, &ifs, &Ctx::default()), "default routes").level, Level::Warn);
-        w(&r, "proc/net/route", &format!("{hdr}enp1s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t00000000\t0100A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"));
+        w(
+            &r,
+            "proc/net/route",
+            &format!(
+                "{hdr}enp1s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\nwlo1\t00000000\t0100A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
+            ),
+        );
         let items = checks(&r, &ifs, &Ctx::default());
         let d = find(&items, "default routes");
         assert_eq!(d.level, Level::Ok);

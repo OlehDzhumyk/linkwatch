@@ -122,7 +122,12 @@ fn a_live_session_has_no_line_limit() {
     assert_eq!(live.refresh(), 3);
     assert_eq!(gap_ends(&live.report()), ["10:00:01", "10:00:02", "10:00:03"]);
     // New lines keep coming after the limit would have been reached.
-    std::fs::OpenOptions::new().append(true).open(d.path().join("events-20260115.jsonl")).unwrap().write_all((suspend(4) + "\n").as_bytes()).unwrap();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(d.path().join("events-20260115.jsonl"))
+        .unwrap()
+        .write_all((suspend(4) + "\n").as_bytes())
+        .unwrap();
     assert_eq!(live.refresh(), 1);
     assert_eq!(gap_ends(&live.report()).len(), 4);
 }

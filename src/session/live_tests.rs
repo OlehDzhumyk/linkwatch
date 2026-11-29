@@ -5,8 +5,8 @@
 use super::*;
 use crate::analyze::golden_tests::snapshot;
 use crate::model::*;
-use crate::store::synth::{self, SynthSession};
 use crate::store;
+use crate::store::synth::{self, SynthSession};
 use chrono::{Duration, TimeZone};
 use serde_json::{Value, json};
 use std::fs;
@@ -200,18 +200,40 @@ fn tick(i: i64, wifi_was_bad: &mut bool) -> Vec<Record> {
             signal_dbm: Some(-55 - (i % 9) as i32),
             ..Default::default()
         }));
-        out.push(Record::ChannelLoad(ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, busy_pct: 20.0 + (i % 11) as f64, rx_pct: 10.0, tx_pct: 1.0, interval_ms: 10_000, ..Default::default() }));
+        out.push(Record::ChannelLoad(ChannelLoad {
+            iface: "wlo1".into(),
+            freq_mhz: 5180,
+            busy_pct: 20.0 + (i % 11) as f64,
+            rx_pct: 10.0,
+            tx_pct: 1.0,
+            interval_ms: 10_000,
+            ..Default::default()
+        }));
     }
     match i {
-        150 | 1500 | 3150 => out.push(Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("aa:00:00:00:00:01".into()), to_bssid: Some("aa:00:00:00:00:02".into()) })),
-        211 | 2111 => out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None })),
+        150 | 1500 | 3150 => out.push(Record::Event(EventKind::Roam {
+            iface: "wlo1".into(),
+            from_bssid: Some("aa:00:00:00:00:01".into()),
+            to_bssid: Some("aa:00:00:00:00:02".into()),
+        })),
+        211 | 2111 => {
+            out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }))
+        }
         500 => out.push(Record::Event(EventKind::NetworkInfo {
-            fingerprint: NetworkFingerprint { gateway_mac: Some("aa:bb:cc:dd:ee:ff".into()), bssids: vec!["AA:00:00:00:00:03".into()], ..Default::default() },
+            fingerprint: NetworkFingerprint {
+                gateway_mac: Some("aa:bb:cc:dd:ee:ff".into()),
+                bssids: vec!["AA:00:00:00:00:03".into()],
+                ..Default::default()
+            },
         })),
         900 => out.push(Record::Event(EventKind::ClockJump { wall_delta_s: 5.0, mono_delta_s: 1.0 })),
-        2100 => out.push(Record::Event(EventKind::Start { version: "0".into(), gap_s: Some(3000.0), boot_id: "b".into(), prev_boot_id: None })),
+        2100 => {
+            out.push(Record::Event(EventKind::Start { version: "0".into(), gap_s: Some(3000.0), boot_id: "b".into(), prev_boot_id: None }))
+        }
         2600 => out.push(Record::Event(EventKind::SuspendGap { secs: 120.0 })),
-        400 | 1900 => out.push(Record::Speed(SpeedResult { iface: "wlo1".into(), mbps: Some(90.0 + (i % 7) as f64), ..Default::default() })),
+        400 | 1900 => {
+            out.push(Record::Speed(SpeedResult { iface: "wlo1".into(), mbps: Some(90.0 + (i % 7) as f64), ..Default::default() }))
+        }
         _ => {}
     }
     out
@@ -299,7 +321,14 @@ fn a_restart_on_the_same_day_gives_a_gz_part_and_a_plain_part() {
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("meta.json"), serde_json::to_vec(&synth_meta("S")).unwrap()).unwrap();
     let ev = |seq: u64, sec: i64| {
-        let env = Envelope { v: 1, run: "r".into(), seq, ts: base() + Duration::seconds(sec), mono_ns: 0, rec: Record::Event(EventKind::SuspendGap { secs: 10.0 }) };
+        let env = Envelope {
+            v: 1,
+            run: "r".into(),
+            seq,
+            ts: base() + Duration::seconds(sec),
+            mono_ns: 0,
+            rec: Record::Event(EventKind::SuspendGap { secs: 10.0 }),
+        };
         serde_json::to_string(&env).unwrap() + "\n"
     };
     let gz = |path: &Path, text: &str| {
@@ -331,7 +360,14 @@ fn a_restart_on_the_same_day_gives_a_gz_part_and_a_plain_part() {
 
 /// One clock-jump event line of the session, `seq` seconds after `base()`.
 fn jump_line(seq: u64) -> String {
-    let e = Envelope { v: 1, run: "r".into(), seq, ts: base() + Duration::seconds(seq as i64), mono_ns: 0, rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }) };
+    let e = Envelope {
+        v: 1,
+        run: "r".into(),
+        seq,
+        ts: base() + Duration::seconds(seq as i64),
+        mono_ns: 0,
+        rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }),
+    };
     serde_json::to_string(&e).unwrap() + "\n"
 }
 
@@ -393,7 +429,8 @@ fn gzip_of_a_day_that_was_left_is_not_a_change() {
     fs::write(d.path().join("events-20260302.jsonl"), (3..5).map(jump_line).collect::<String>()).unwrap();
     live.refresh();
     // The writer compresses day 1 and removes the plain file, as it does after midnight.
-    let mut e = flate2::write::GzEncoder::new(fs::File::create(d.path().join("events-20260301.jsonl.gz")).unwrap(), flate2::Compression::fast());
+    let mut e =
+        flate2::write::GzEncoder::new(fs::File::create(d.path().join("events-20260301.jsonl.gz")).unwrap(), flate2::Compression::fast());
     e.write_all(text.as_bytes()).unwrap();
     e.finish().unwrap();
     fs::remove_file(&day1).unwrap();
@@ -411,7 +448,14 @@ fn a_partial_last_line_is_taken_once_it_is_complete() {
     let dir = d.path();
     fs::write(dir.join("meta.json"), serde_json::to_vec(&synth_meta("S")).unwrap()).unwrap();
     let env = |seq: u64| {
-        let e = Envelope { v: 1, run: "r".into(), seq, ts: base() + Duration::seconds(seq as i64), mono_ns: 0, rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }) };
+        let e = Envelope {
+            v: 1,
+            run: "r".into(),
+            seq,
+            ts: base() + Duration::seconds(seq as i64),
+            mono_ns: 0,
+            rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }),
+        };
         serde_json::to_string(&e).unwrap()
     };
     let (a, b) = (env(0), env(1));
@@ -450,7 +494,14 @@ fn a_file_that_shrinks_makes_the_session_start_again() {
     let dir = d.path();
     fs::write(dir.join("meta.json"), serde_json::to_vec(&synth_meta("S")).unwrap()).unwrap();
     let env = |seq: u64| {
-        let e = Envelope { v: 1, run: "r".into(), seq, ts: base() + Duration::seconds(seq as i64), mono_ns: 0, rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }) };
+        let e = Envelope {
+            v: 1,
+            run: "r".into(),
+            seq,
+            ts: base() + Duration::seconds(seq as i64),
+            mono_ns: 0,
+            rec: Record::Event(EventKind::ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 }),
+        };
         serde_json::to_string(&e).unwrap() + "\n"
     };
     let p = dir.join("events-20260301.jsonl");

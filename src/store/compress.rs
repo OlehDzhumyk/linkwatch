@@ -72,9 +72,7 @@ mod tests {
         fs::write(&src, b"two\n").unwrap();
         compress_file(&src).unwrap();
         let mut s = String::new();
-        MultiGzDecoder::new(File::open(&gz).unwrap())
-            .read_to_string(&mut s)
-            .unwrap();
+        MultiGzDecoder::new(File::open(&gz).unwrap()).read_to_string(&mut s).unwrap();
         assert_eq!(s, "one\ntwo\n");
         assert!(!tmp_path(&gz).exists());
     }

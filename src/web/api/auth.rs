@@ -34,11 +34,7 @@ fn origin_host(origin: &str) -> Option<&str> {
 /// CSRF defence: an `Origin` header, when present, must name this host; a browser that says
 /// the request is cross-site is refused too.
 fn same_origin(headers: &HeaderMap) -> bool {
-    if headers
-        .get("sec-fetch-site")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.eq_ignore_ascii_case("cross-site"))
-    {
+    if headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("cross-site")) {
         return false;
     }
     let Some(origin) = headers.get(header::ORIGIN) else { return true };
@@ -56,7 +52,6 @@ fn is_json(headers: &HeaderMap) -> bool {
         .and_then(|v| v.split(';').next())
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
 }
-
 
 pub(super) fn rate_limited(
     slot: &std::sync::Mutex<Option<std::time::Instant>>,

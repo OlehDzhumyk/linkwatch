@@ -15,26 +15,27 @@ use super::control::CONTROL_BODY_LIMIT;
 use axum::extract::DefaultBodyLimit;
 #[cfg(any(feature = "router-audit", feature = "cve"))]
 use axum::http::HeaderMap;
-#[cfg(any(feature = "router-audit", feature = "cve"))]
-use axum::routing::post;
 #[cfg(feature = "router-audit")]
 use axum::routing::get;
+#[cfg(any(feature = "router-audit", feature = "cve"))]
+use axum::routing::post;
 #[cfg(feature = "router-audit")]
 use chrono::Utc;
 
 /// Routes of the `router-audit` feature.
 #[cfg(feature = "router-audit")]
 pub(super) fn router_audit_routes() -> Router<AppState> {
-    Router::new().route("/api/router/audit", get(router_audit_get)).route(
-        "/api/router/probe",
-        post(router_probe_post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)),
-    )
+    Router::new()
+        .route("/api/router/audit", get(router_audit_get))
+        .route("/api/router/probe", post(router_probe_post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
 }
 
 /// Without the feature the routes stay, so a client gets a clear error and not an empty 404.
 #[cfg(not(feature = "router-audit"))]
 pub(super) fn router_audit_routes() -> Router<AppState> {
-    Router::new().route("/api/router/audit", axum::routing::any(router_audit_off)).route("/api/router/probe", axum::routing::any(router_audit_off))
+    Router::new()
+        .route("/api/router/audit", axum::routing::any(router_audit_off))
+        .route("/api/router/probe", axum::routing::any(router_audit_off))
 }
 
 #[cfg(not(feature = "router-audit"))]
@@ -72,15 +73,8 @@ const PROBE_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5
 #[cfg(feature = "router-audit")]
 fn live_gateway(live: &crate::live::Live) -> (Option<std::net::Ipv4Addr>, Option<String>) {
     live.read(|s| {
-        let gw = s
-            .ifaces
-            .values()
-            .find_map(|i| i.last.as_ref().and_then(|l| l.link.gateway));
-        let mac = s
-            .session
-            .as_ref()
-            .and_then(|m| m.network.as_ref())
-            .and_then(|n| n.gateway_mac.clone());
+        let gw = s.ifaces.values().find_map(|i| i.last.as_ref().and_then(|l| l.link.gateway));
+        let mac = s.session.as_ref().and_then(|m| m.network.as_ref()).and_then(|n| n.gateway_mac.clone());
         (gw, mac)
     })
 }
@@ -109,21 +103,14 @@ async fn router_audit_get(State(st): State<AppState>) -> ApiResult {
 }
 
 #[cfg(feature = "router-audit")]
-async fn router_probe_post(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> ApiResult {
+async fn router_probe_post(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
     require_post_auth(&st, &headers, "set [web] token to probe router with credentials")?;
-    let req: crate::router::audit::RouterProbeRequest = serde_json::from_slice(&body)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
+    let req: crate::router::audit::RouterProbeRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
     let (live_gw, gw_mac) = live_gateway(&st.live);
     let target = match req.host.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => crate::router::audit::validate_local_host(raw)
-            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?,
-        None => live_gw.ok_or_else(|| {
-            ApiError(StatusCode::BAD_REQUEST, "gateway IP not known; specify a local host".into())
-        })?,
+        Some(raw) => crate::router::audit::validate_local_host(raw).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?,
+        None => live_gw.ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "gateway IP not known; specify a local host".into()))?,
     };
     if let Some(r) = rate_limited(&st.last_probe, PROBE_MIN_INTERVAL, "router probe") {
         return Ok(r);
@@ -149,14 +136,10 @@ fn validate_cve_field(name: &str, raw: &str, required: bool) -> Result<(), ApiEr
 }
 
 #[cfg(feature = "cve")]
-async fn router_cve_post(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> ApiResult {
+async fn router_cve_post(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
     require_post_auth(&st, &headers, "set [web] token to query external CVE databases")?;
-    let req: crate::router::cve::CveLookupRequest = serde_json::from_slice(&body)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
+    let req: crate::router::cve::CveLookupRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
     validate_cve_field("model", &req.model, true)?;
     if let Some(v) = &req.vendor {
         validate_cve_field("vendor", v, false)?;

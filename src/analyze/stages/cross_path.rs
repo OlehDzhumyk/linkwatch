@@ -26,7 +26,12 @@ pub(in crate::analyze) struct PathContext {
 ///
 /// `first_isp_ok` is the time the ISP hop first answered. As in the live loop and in
 /// `--reclassify`, the hop is known only for episodes that start at or after it.
-pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, first_isp_ok: Option<DateTime<Utc>>, tick_s: f64) -> Vec<PathContext> {
+pub(in crate::analyze) fn analyze(
+    episodes: &[Tracked],
+    ifs: &BTreeMap<String, IfAcc>,
+    first_isp_ok: Option<DateTime<Utc>>,
+    tick_s: f64,
+) -> Vec<PathContext> {
     let sorted = episodes.windows(2).all(|w| w[0].0.start <= w[1].0.start);
     let longest = episodes.iter().map(|(e, _)| e.end - e.start).max().unwrap_or_else(Duration::zero);
     episodes
@@ -45,7 +50,11 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
                 .iter()
                 .map(|(o, f)| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: f.self_traffic > 0 })
                 .collect();
-            others.extend(lost.iter().map(|(n, role)| attribution::OtherFailure { iface: (*n).to_string(), role: *role, self_traffic: false }));
+            others.extend(lost.iter().map(|(n, role)| attribution::OtherFailure {
+                iface: (*n).to_string(),
+                role: *role,
+                self_traffic: false,
+            }));
             PathContext {
                 cause: decide(ep.role, ep.state, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len(), isp_known),
                 others,
@@ -108,7 +117,9 @@ fn link_lost_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>, failing: 
         .filter(|(_, a)| {
             let role = a.role.unwrap_or(IfaceRole::Other);
             // The earliest tick of the overlap is the most favourable one: the window only closes.
-            a.no_link.iter().any(|(s, e, last)| *s < ep.end && ep.start < *e && crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
+            a.no_link.iter().any(|(s, e, last)| {
+                *s < ep.end && ep.start < *e && crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start))
+            })
         })
         .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
         .collect()
@@ -220,7 +231,10 @@ mod tests {
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));
-        let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 0, 600, PathState::WanDown)), tracked(episode("eth0", IfaceRole::Ethernet, 0, 600, PathState::WanDown))];
+        let eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 0, 600, PathState::WanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 0, 600, PathState::WanDown)),
+        ];
         let later = Some(t0() + Duration::seconds(600));
         assert_eq!(analyze(&eps, &ifs, later, 1.0)[0].cause, Verdict::LineProblem, "the hop answered only after the episode");
         assert_eq!(analyze(&eps, &ifs, None, 1.0)[0].cause, Verdict::LineProblem);
@@ -233,7 +247,10 @@ mod tests {
         let day = |d: i64| t0() + Duration::days(d);
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
-        ifs.insert("eth0".to_string(), IfAcc { ticks: 100, role: Some(IfaceRole::Ethernet), coverage: vec![(day(2), day(3))], ..Default::default() });
+        ifs.insert(
+            "eth0".to_string(),
+            IfAcc { ticks: 100, role: Some(IfaceRole::Ethernet), coverage: vec![(day(2), day(3))], ..Default::default() },
+        );
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 600, 30, PathState::WanDown))];
         let out = analyze(&eps, &ifs, Some(t0()), 1.0);
         assert_eq!(out[0].cause, Verdict::SinglePath);

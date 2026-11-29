@@ -199,9 +199,7 @@ pub async fn serve_with_router(
     opts: WebRouterOpts,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
-    let listener = TcpListener::bind(listen)
-        .await
-        .map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))?;
+    let listener = TcpListener::bind(listen).await.map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))?;
     tracing::info!("web: UI on http://{listen}/{}", if token.is_some() { " (token required)" } else { "" });
     if token.is_none() && !listen.ip().is_loopback() {
         tracing::warn!("web: listening on {listen} without a token: everyone on this network can read the UI");
@@ -260,19 +258,10 @@ pub(crate) async fn serve_on_with_opts(
 
 pub(crate) fn router(state: AppState) -> Router {
     Router::new()
-        .route(
-            "/",
-            get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }),
-        )
-        .route(
-            "/index.html",
-            get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }),
-        )
+        .route("/", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
+        .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/js/{name}", get(ui_module))
-        .route(
-            "/style.css",
-            get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }),
-        )
+        .route("/style.css", get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }))
         .merge(api::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
         .layer(axum::middleware::from_fn_with_state(state.clone(), guard))
@@ -285,10 +274,7 @@ fn host_allowed(host: &str) -> bool {
     let h = match host.strip_prefix('[') {
         Some(v6) => {
             let Some((addr, rest)) = v6.split_once(']') else { return false };
-            let port_ok = rest.is_empty()
-                || rest
-                    .strip_prefix(':')
-                    .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+            let port_ok = rest.is_empty() || rest.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
             return port_ok && addr.parse::<std::net::Ipv6Addr>().is_ok();
         }
         None => host.rsplit_once(':').map_or(host, |(h, p)| if p.bytes().all(|b| b.is_ascii_digit()) { h } else { host }),
@@ -349,7 +335,11 @@ async fn guard(
             } else {
                 let read_only = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
                 if !(st.open_view && read_only) {
-                    return secured((StatusCode::UNAUTHORIZED, "token required: open the UI once with ?token=<token>").into_response(), false, None);
+                    return secured(
+                        (StatusCode::UNAUTHORIZED, "token required: open the UI once with ?token=<token>").into_response(),
+                        false,
+                        None,
+                    );
                 }
                 if let Some(r) = host_refused(headers) {
                     return r;
@@ -390,10 +380,7 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    h.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     r
 }
 

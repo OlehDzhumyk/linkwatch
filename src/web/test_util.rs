@@ -7,11 +7,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-pub(super) async fn start(
-    live: Live,
-    data_dir: PathBuf,
-    site: Option<Arc<Site>>,
-) -> (SocketAddr, tokio::sync::oneshot::Sender<()>) {
+pub(super) async fn start(live: Live, data_dir: PathBuf, site: Option<Arc<Site>>) -> (SocketAddr, tokio::sync::oneshot::Sender<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -34,21 +30,21 @@ pub(super) async fn start_with_state(live: Live, data_dir: PathBuf) -> (SocketAd
     let state = AppState::new(live, data_dir, None, None, None, WebRouterOpts::default(), stop_rx);
     let app = router(state.clone());
     tokio::spawn(async move {
-        axum::serve(listener, app).with_graceful_shutdown(async move { let _ = rx.await; }).await.unwrap();
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                let _ = rx.await;
+            })
+            .await
+            .unwrap();
     });
     (addr, state, tx)
 }
 
 pub(super) async fn get(addr: SocketAddr, path: &str) -> (u16, String) {
     let mut s = TcpStream::connect(addr).await.unwrap();
-    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n").as_bytes())
-        .await
-        .unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut buf = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf))
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.unwrap().unwrap();
     let text = String::from_utf8_lossy(&buf).into_owned();
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
     let code = head.split(' ').nth(1).unwrap().parse().unwrap();
@@ -60,14 +56,7 @@ pub(super) fn json(body: &str) -> serde_json::Value {
 }
 
 pub(super) fn note_env(seq: u64, text: &str) -> Envelope {
-    Envelope {
-        v: 1,
-        run: "r".into(),
-        seq,
-        ts: chrono::Utc::now(),
-        mono_ns: 0,
-        rec: Record::Event(EventKind::Note { text: text.into() }),
-    }
+    Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(EventKind::Note { text: text.into() }) }
 }
 
 pub(super) async fn raw(addr: SocketAddr, req: &str) -> String {

@@ -7,23 +7,23 @@
 //! or per-hour LAN client occupancy series.
 
 pub mod i18n;
-pub mod render;
 mod incident_rows;
 mod redact;
+pub mod render;
 
 #[cfg(test)]
 mod tests;
 
 use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked};
 use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, compare};
-use crate::model::{IncidentOrigin, IfaceRole};
+use crate::model::{IfaceRole, IncidentOrigin};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
+use crate::site::{RfPathEstimate, Site};
+use crate::verdict;
+use chrono::{DateTime, Utc};
 use incident_rows::{IncidentRows, fmt_utc};
 use redact::Redactor;
-use crate::verdict;
-use crate::site::{RfPathEstimate, Site};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -188,12 +188,7 @@ pub struct SupportOpts {
 
 impl Default for SupportOpts {
     fn default() -> Self {
-        Self {
-            audience: SupportAudience::Isp,
-            lang: SupportLang::En,
-            redaction: RedactionLevel::Standard,
-            tolerance_s: 2.0,
-        }
+        Self { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 }
     }
 }
 
@@ -222,11 +217,7 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
 }
 
 fn pick_primary_iface(r: &Report) -> Option<&IfaceReport> {
-    r.ifaces
-        .iter()
-        .filter(|i| i.ticks > 0)
-        .min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct))
-        .or_else(|| r.ifaces.first())
+    r.ifaces.iter().filter(|i| i.ticks > 0).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct)).or_else(|| r.ifaces.first())
 }
 
 fn is_lan_finding_code(code: &str) -> bool {
@@ -234,15 +225,11 @@ fn is_lan_finding_code(code: &str) -> bool {
 }
 
 fn has_evening_lan_surge(sessions: &[SessionResult]) -> bool {
-    sessions
-        .iter()
-        .any(|s| s.report.findings_msg.iter().any(|m| m.code == "f_lan_evening"))
+    sessions.iter().any(|s| s.report.findings_msg.iter().any(|m| m.code == "f_lan_evening"))
 }
 
 fn has_rogue_dhcp(sessions: &[SessionResult]) -> bool {
-    sessions
-        .iter()
-        .any(|s| s.report.security_events.iter().any(|ev| ev.contains("rogue_gateway")))
+    sessions.iter().any(|s| s.report.security_events.iter().any(|ev| ev.contains("rogue_gateway")))
 }
 
 /// Synthesizes a complete support & escalation pack from analyzed session data.
@@ -289,19 +276,12 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         }
     } else if let Some(s) = input.sessions.first() {
         let p = pick_primary_iface(&s.report);
-        let rf: Option<RfPathEstimate> = input
-            .site
-            .and_then(|site| s.meta.as_ref().and_then(|m| m.point.as_deref()).and_then(|pid| site.estimate_rf(pid)));
+        let rf: Option<RfPathEstimate> =
+            input.site.and_then(|site| s.meta.as_ref().and_then(|m| m.point.as_deref()).and_then(|pid| site.estimate_rf(pid)));
         let hours = s.report.hours;
         let div_h = if hours > 1e-4 { hours } else { 1.0 };
-        let bands: Vec<String> = s
-            .report
-            .ifaces
-            .iter()
-            .flat_map(|i| i.bands.iter().map(|b| b.band.clone()))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let bands: Vec<String> =
+            s.report.ifaces.iter().flat_map(|i| i.bands.iter().map(|b| b.band.clone())).collect::<BTreeSet<_>>().into_iter().collect();
         let row = SessionRow {
             id: s.id.clone(),
             label: s.label.clone(),
@@ -491,30 +471,23 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         }
     }
 
-    let network_mismatch = cmp_opt
-        .as_ref()
-        .is_some_and(|c| c.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different));
+    let network_mismatch = cmp_opt.as_ref().is_some_and(|c| c.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different));
 
     let has_wired = wired_count > 0;
     let has_wifi = wifi_count > 0;
-    let shared_or_line_corr = cmp_opt.as_ref().is_some_and(|c| {
-        c.correlated
-            .iter()
-            .any(|ci| matches!(ci.kind, CorrelatedKind::SharedOutage))
-    });
-    let wifi_only_corr = cmp_opt.as_ref().is_some_and(|c| {
-        c.correlated
-            .iter()
-            .any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage))
-    });
+    let shared_or_line_corr =
+        cmp_opt.as_ref().is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::SharedOutage)));
+    let wifi_only_corr = cmp_opt
+        .as_ref()
+        .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
-    let no_upstream_outages = line_incidents == 0 && router_incidents == 0 && inet_incidents == 0 && dns_incidents == 0 && !shared_or_line_corr;
-    let wifi_symptoms = wifi_incidents > 0
-        || wifi_only_corr
-        || worst_signal.is_some_and(|s| s < -70.0)
-        || max_retry_rate.is_some_and(|r| r >= 60.0);
+    let no_upstream_outages =
+        line_incidents == 0 && router_incidents == 0 && inet_incidents == 0 && dns_incidents == 0 && !shared_or_line_corr;
+    let wifi_symptoms =
+        wifi_incidents > 0 || wifi_only_corr || worst_signal.is_some_and(|s| s < -70.0) || max_retry_rate.is_some_and(|r| r >= 60.0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
-    let wifi_only_fault = !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_symptoms;
+    let wifi_only_fault =
+        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_symptoms;
     let load_only_fault = total_net_incidents == 0 && total_load_incidents > 0 && !shared_or_line_corr;
     let rogue_dhcp = has_rogue_dhcp(input.sessions);
 
@@ -679,8 +652,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let bufferbloat = loaded_rtt_peak.is_some_and(|l| l >= 150.0 && idle_rtt_med.is_none_or(|id| l >= id * 3.0))
-        || total_load_incidents > 0;
+    let bufferbloat =
+        loaded_rtt_peak.is_some_and(|l| l >= 150.0 && idle_rtt_med.is_none_or(|id| l >= id * 3.0)) || total_load_incidents > 0;
     if bufferbloat {
         let sev = if load_only_fault { AskSeverity::Medium } else { AskSeverity::Info };
         let target = if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp };
@@ -822,13 +795,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         title,
         verdict_headline,
         methodology,
-        readiness: ReadinessAssessment {
-            level: readiness_level,
-            warnings,
-            warning_codes,
-            do_not_file_isp_line_ticket,
-            suggested_audience,
-        },
+        readiness: ReadinessAssessment { level: readiness_level, warnings, warning_codes, do_not_file_isp_line_ticket, suggested_audience },
         ruled_out: AlreadyRuledOut {
             wired_ethernet_tested,
             ntp_clock_synced,

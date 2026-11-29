@@ -109,10 +109,21 @@ mod tests {
         e.cause = Some(Verdict::WiredProblem);
         e.origin = IncidentOrigin::Network;
         let mut p = parts(vec![e]);
-        p.counts = IncidentCounts { observer: 1, load: 2, inconclusive: 4, network: 3, by_cause: BTreeMap::from([("wired_problem".to_string(), 3)]) };
+        p.counts = IncidentCounts {
+            observer: 1,
+            load: 2,
+            inconclusive: 4,
+            network: 3,
+            by_cause: BTreeMap::from([("wired_problem".to_string(), 3)]),
+        };
         p.notices = Notices { router_log_matches: vec!["r".into()], monitor_gaps: vec!["g".into()], security_events: vec!["s".into()] };
         p.observer.findings = vec![crate::msg!("o_ntp", "clock")];
-        p.blinds = vec![SessionBlind { element: attribution::Element::Timing, by: attribution::BlindCause::MonitorGap, share_pct: 1.0, msg: Msg::default() }];
+        p.blinds = vec![SessionBlind {
+            element: attribution::Element::Timing,
+            by: attribution::BlindCause::MonitorGap,
+            share_pct: 1.0,
+            msg: Msg::default(),
+        }];
         let rep = assemble(p);
         assert!((rep.hours - 2.0).abs() < 1e-9);
         assert_eq!((rep.observer_incidents, rep.load_incidents, rep.network_incidents, rep.inconclusive_incidents), (1, 2, 3, 4));

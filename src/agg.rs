@@ -1,7 +1,7 @@
 //! Minute buckets for the live view and pure scheduling helpers.
 
-use crate::config::{parse_hhmm, Speed};
-use crate::live::{MinuteBucket, MINUTES_KEPT};
+use crate::config::{Speed, parse_hhmm};
+use crate::live::{MINUTES_KEPT, MinuteBucket};
 use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone, Timelike, Utc};
 use std::collections::VecDeque;
@@ -42,9 +42,10 @@ pub fn add_sample(buckets: &mut VecDeque<MinuteBucket>, acc: &mut BucketAcc, s: 
     if need_new {
         // A clock step backwards must not create out-of-order buckets: keep appending to the last one.
         if let Some(b) = buckets.back()
-            && m < b.t {
-                return add_to(buckets.back_mut(), acc, s, state);
-            }
+            && m < b.t
+        {
+            return add_to(buckets.back_mut(), acc, s, state);
+        }
         buckets.push_back(MinuteBucket { t: m, ..Default::default() });
         *acc = BucketAcc::default();
         while buckets.len() > MINUTES_KEPT {

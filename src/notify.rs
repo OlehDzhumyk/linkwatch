@@ -53,7 +53,8 @@ impl CooldownTracker {
         {
             return false;
         }
-        if self.last.len() >= MAX_COOLDOWN_KEYS && !self.last.contains_key(key)
+        if self.last.len() >= MAX_COOLDOWN_KEYS
+            && !self.last.contains_key(key)
             && let Some(oldest) = self.last.iter().min_by_key(|(_, ts)| *ts).map(|(k, _)| k.clone())
         {
             self.last.remove(&oldest);
@@ -64,10 +65,7 @@ impl CooldownTracker {
 }
 
 fn sanitize_hdr(v: &str) -> String {
-    v.chars()
-        .filter(|&c| !c.is_control())
-        .take(180)
-        .collect()
+    v.chars().filter(|&c| !c.is_control()).take(180).collect()
 }
 
 /// Builds an HTTP/1.1 POST request compatible with both JSON webhooks and ntfy servers.
@@ -80,11 +78,7 @@ pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMs
         "ts": Utc::now().to_rfc3339(),
     })
     .to_string();
-    let host_hdr = if (t.https && t.port == 443) || (!t.https && t.port == 80) {
-        t.host.clone()
-    } else {
-        format!("{}:{}", t.host, t.port)
-    };
+    let host_hdr = if (t.https && t.port == 443) || (!t.https && t.port == 80) { t.host.clone() } else { format!("{}:{}", t.host, t.port) };
     let mut req = format!(
         "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: linkwatch\r\nContent-Type: application/json\r\nTitle: {}\r\nPriority: {}\r\n",
         t.path,
@@ -100,10 +94,7 @@ pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMs
 }
 
 pub async fn post_alert(cfg: &Alerts, msg: &AlertMsg) -> anyhow::Result<u16> {
-    let url = cfg
-        .webhook_url
-        .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("alerts.webhook_url is not set"))?;
+    let url = cfg.webhook_url.as_deref().ok_or_else(|| anyhow::anyhow!("alerts.webhook_url is not set"))?;
     let target = parse_webhook_url(url)?;
     let req = build_http_request(&target, cfg.bearer_token.as_deref(), msg);
 
@@ -113,8 +104,7 @@ pub async fn post_alert(cfg: &Alerts, msg: &AlertMsg) -> anyhow::Result<u16> {
         let mut chunk = [0u8; 1024];
         if target.https {
             let connector = crate::tls::connector()?;
-            let sni = ServerName::try_from(target.host.clone())
-                .map_err(|_| anyhow::anyhow!("invalid TLS host: {}", target.host))?;
+            let sni = ServerName::try_from(target.host.clone()).map_err(|_| anyhow::anyhow!("invalid TLS host: {}", target.host))?;
             let mut tls = connector.connect(sni, tcp).await?;
             tls.write_all(&req).await?;
             while head_buf.len() < 8192 {

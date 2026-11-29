@@ -12,9 +12,7 @@ use std::path::Path;
 /// Stable pseudonymous host identifier (64-bit FNV-1a of `/etc/machine-id`).
 /// Never writes or exposes the raw machine-id.
 pub fn stable_host_id() -> Option<String> {
-    let raw = std::fs::read_to_string("/etc/machine-id")
-        .or_else(|_| std::fs::read_to_string("/var/lib/dbus/machine-id"))
-        .ok()?;
+    let raw = std::fs::read_to_string("/etc/machine-id").or_else(|_| std::fs::read_to_string("/var/lib/dbus/machine-id")).ok()?;
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -140,11 +138,7 @@ pub fn clock_synced() -> bool {
 /// Parses the aggregate `cpu ...` line from `/proc/stat` into `(busy_jiffies, total_jiffies)`.
 pub fn parse_proc_stat(text: &str) -> Option<(u64, u64)> {
     let line = text.lines().find(|l| l.starts_with("cpu "))?;
-    let cols: Vec<u64> = line
-        .split_whitespace()
-        .skip(1)
-        .filter_map(|s| s.parse::<u64>().ok())
-        .collect();
+    let cols: Vec<u64> = line.split_whitespace().skip(1).filter_map(|s| s.parse::<u64>().ok()).collect();
     if cols.len() < 4 {
         return None;
     }
@@ -232,9 +226,7 @@ pub fn read_max_temp_c() -> Option<f64> {
             }
             let Ok(files) = std::fs::read_dir(e.path()) else { continue };
             for f in files.flatten() {
-                if f.file_name()
-                    .to_str()
-                    .is_some_and(|n| n.starts_with("temp") && n.ends_with("_input"))
+                if f.file_name().to_str().is_some_and(|n| n.starts_with("temp") && n.ends_with("_input"))
                     && let Some(c) = read_millideg(&f.path())
                 {
                     max_c = Some(max_c.map_or(c, |m| m.max(c)));
@@ -253,9 +245,8 @@ fn read_millideg(path: &Path) -> Option<f64> {
 
 /// Reads Raspberry Pi firmware throttle bitmask or hwmon undervoltage alarm, if present.
 pub fn read_rpi_throttled() -> Option<u32> {
-    let mut val = std::fs::read_to_string("/sys/devices/platform/soc/soc:firmware/get_throttled")
-        .ok()
-        .and_then(|s| parse_rpi_throttled(&s));
+    let mut val =
+        std::fs::read_to_string("/sys/devices/platform/soc/soc:firmware/get_throttled").ok().and_then(|s| parse_rpi_throttled(&s));
     if let Ok(rd) = std::fs::read_dir("/sys/class/hwmon") {
         for e in rd.flatten() {
             let alarm = e.path().join("in0_lcrit_alarm");
@@ -382,11 +373,7 @@ impl HostMonitor {
         )
     }
 
-    pub(crate) fn evaluate(
-        &mut self,
-        mut sample: HostSample,
-        ifindexes: &[(String, u32)],
-    ) -> (HostSample, Vec<EventKind>) {
+    pub(crate) fn evaluate(&mut self, mut sample: HostSample, ifindexes: &[(String, u32)]) -> (HostSample, Vec<EventKind>) {
         let mut events = Vec::new();
         let rpi_active = sample.rpi_throttled.is_some_and(|v| v & 0x0f != 0);
         let over_temp = sample.temp_c.is_some_and(|t| t >= 95.0);
@@ -396,11 +383,7 @@ impl HostMonitor {
         if throttled && !self.was_throttled {
             let undervolt = sample.rpi_throttled.is_some_and(|v| v & 0x1 != 0);
             let alert = if undervolt { HostAlertKind::Undervoltage } else { HostAlertKind::ThermalThrottle };
-            let detail = format!(
-                "rpi_throttled={:?}, temp_c={:?}",
-                sample.rpi_throttled.map(|v| format!("0x{v:x}")),
-                sample.temp_c
-            );
+            let detail = format!("rpi_throttled={:?}, temp_c={:?}", sample.rpi_throttled.map(|v| format!("0x{v:x}")), sample.temp_c);
             events.push(EventKind::HostAlert { alert, detail, iface: None });
         }
         self.was_throttled = throttled;
@@ -423,11 +406,7 @@ impl HostMonitor {
             events.push(EventKind::HostAlert {
                 alert: HostAlertKind::LowMemory,
                 iface: None,
-                detail: format!(
-                    "memory {:.1}% used ({:?} MB free)",
-                    sample.mem_used_pct.unwrap_or(0.0),
-                    sample.mem_avail_mb
-                ),
+                detail: format!("memory {:.1}% used ({:?} MB free)", sample.mem_used_pct.unwrap_or(0.0), sample.mem_avail_mb),
             });
         }
         self.was_low_mem = low_mem;
@@ -469,9 +448,9 @@ impl HostMonitor {
                     iface: None,
                     detail: "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)".into(),
                 }),
-                Some(Edge::Cleared) => events.push(EventKind::Note {
-                    text: format!("{ADVISOR_CLEARED_PREFIX}clock_unsynced cleared: NTP synchronized again"),
-                }),
+                Some(Edge::Cleared) => {
+                    events.push(EventKind::Note { text: format!("{ADVISOR_CLEARED_PREFIX}clock_unsynced cleared: NTP synchronized again") })
+                }
                 None => {}
             }
         }

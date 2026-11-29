@@ -11,10 +11,7 @@ pub mod nl80211;
 
 use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation};
 use anyhow::{Context, Result, bail};
-use netlink::{
-    Attr, GENL_HDRLEN, GenlSocket, MsgBuilder, NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST, errno, find,
-    parse_attrs,
-};
+use netlink::{Attr, GENL_HDRLEN, GenlSocket, MsgBuilder, NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST, errno, find, parse_attrs};
 use nl80211::*;
 use std::time::Duration;
 
@@ -40,9 +37,7 @@ impl Nl80211 {
     /// Opens a netlink socket and resolves the "nl80211" family.
     pub fn open() -> Result<Self> {
         let mut sock = GenlSocket::open(NL_TIMEOUT)?;
-        let family = sock
-            .family_id("nl80211")
-            .context("nl80211 is not available (no Wi-Fi driver loaded?)")?;
+        let family = sock.family_id("nl80211").context("nl80211 is not available (no Wi-Fi driver loaded?)")?;
         Ok(Self { sock, family })
     }
 
@@ -50,22 +45,15 @@ impl Nl80211 {
         let ifindex = ifindex(iface)?;
         let seq = self.sock.next_seq();
         let flags = NLM_F_REQUEST | if dump { NLM_F_DUMP } else { NLM_F_ACK };
-        let req = MsgBuilder::new(self.family, flags, seq, cmd, 0)
-            .attr_u32(ATTR_IFINDEX, ifindex)
-            .finish();
+        let req = MsgBuilder::new(self.family, flags, seq, cmd, 0).attr_u32(ATTR_IFINDEX, ifindex).finish();
         self.sock.request(&req, seq)
     }
 
     /// Station statistics of the AP we are associated with.
     /// `connected = false` (and no other fields) when not associated.
     pub fn station(&mut self, iface: &str) -> Result<WifiStation> {
-        let mut st = WifiStation {
-            iface: iface.to_string(),
-            ..Default::default()
-        };
-        let stations = self
-            .request(CMD_GET_STATION, iface, true)
-            .context("GET_STATION")?;
+        let mut st = WifiStation { iface: iface.to_string(), ..Default::default() };
+        let stations = self.request(CMD_GET_STATION, iface, true).context("GET_STATION")?;
         let Some(p) = stations.first() else {
             return Ok(st);
         };
@@ -97,9 +85,7 @@ impl Nl80211 {
 
     /// Reads whether client Wi-Fi power-save is enabled (`CMD_GET_POWER_SAVE`).
     pub fn power_save(&mut self, iface: &str) -> Result<Option<bool>> {
-        let msgs = self
-            .request(CMD_GET_POWER_SAVE, iface, false)
-            .context("GET_POWER_SAVE")?;
+        let msgs = self.request(CMD_GET_POWER_SAVE, iface, false).context("GET_POWER_SAVE")?;
         let Some(p) = msgs.first() else {
             return Ok(None);
         };
@@ -129,9 +115,7 @@ impl Nl80211 {
     /// entry matching the current operating frequency from GET_INTERFACE is
     /// marked `in_use`, so [`channel_load`] still has a channel to follow.
     pub fn survey(&mut self, iface: &str) -> Result<Vec<SurveyEntry>> {
-        let msgs = self
-            .request(CMD_GET_SURVEY, iface, true)
-            .context("GET_SURVEY")?;
+        let msgs = self.request(CMD_GET_SURVEY, iface, true).context("GET_SURVEY")?;
         let mut out = Vec::with_capacity(msgs.len());
         for p in &msgs {
             if let Some(e) = parse_survey(genl_payload(p))? {
@@ -142,10 +126,7 @@ impl Nl80211 {
             let freq = self
                 .request(CMD_GET_INTERFACE, iface, false)
                 .ok()
-                .and_then(|r| {
-                    r.first()
-                        .and_then(|p| parse_interface(genl_payload(p)).ok())
-                })
+                .and_then(|r| r.first().and_then(|p| parse_interface(genl_payload(p)).ok()))
                 .and_then(|i| i.freq_mhz);
             mark_in_use(&mut out, freq);
         }
@@ -170,9 +151,7 @@ impl Nl80211 {
 
     /// BSS list from the kernel scan cache.
     pub fn scan_results(&mut self, iface: &str) -> Result<Vec<ScanBss>> {
-        let msgs = self
-            .request(CMD_GET_SCAN, iface, true)
-            .context("GET_SCAN")?;
+        let msgs = self.request(CMD_GET_SCAN, iface, true).context("GET_SCAN")?;
         let mut out = Vec::with_capacity(msgs.len());
         for p in &msgs {
             if let Some(b) = parse_bss(genl_payload(p))? {
@@ -186,17 +165,8 @@ impl Nl80211 {
 /// Kernel MLME multicast events received on the nl80211 `mlme` group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MlmeEvent {
-    Disconnect {
-        ifindex: u32,
-        bssid: Option<String>,
-        reason_code: Option<u16>,
-        by_ap: Option<bool>,
-        timed_out: bool,
-    },
-    ChannelSwitch {
-        ifindex: u32,
-        freq_mhz: u32,
-    },
+    Disconnect { ifindex: u32, bssid: Option<String>, reason_code: Option<u16>, by_ap: Option<bool>, timed_out: bool },
+    ChannelSwitch { ifindex: u32, freq_mhz: u32 },
 }
 
 /// Non-blocking-friendly (timeout-bounded) nl80211 `mlme` multicast listener.
@@ -209,14 +179,9 @@ pub struct Nl80211Events {
 impl Nl80211Events {
     pub fn open(timeout: Duration) -> Result<Self> {
         let mut ctrl = GenlSocket::open(NL_TIMEOUT)?;
-        let (family, groups) = ctrl
-            .family_info("nl80211")
-            .context("nl80211 is not available")?;
-        let group_id = groups
-            .into_iter()
-            .find(|(n, _)| n == "mlme")
-            .map(|(_, id)| id)
-            .context("nl80211 multicast group 'mlme' not found")?;
+        let (family, groups) = ctrl.family_info("nl80211").context("nl80211 is not available")?;
+        let group_id =
+            groups.into_iter().find(|(n, _)| n == "mlme").map(|(_, id)| id).context("nl80211 multicast group 'mlme' not found")?;
         let sock = GenlSocket::open_multicast(group_id, timeout)?;
         Ok(Self { sock, family })
     }
@@ -227,10 +192,7 @@ impl Nl80211Events {
             return Ok(Vec::new());
         };
         let msgs = netlink::parse_messages(&buf)?;
-        Ok(msgs
-            .into_iter()
-            .filter_map(|m| parse_mlme_msg(self.family, m))
-            .collect())
+        Ok(msgs.into_iter().filter_map(|m| parse_mlme_msg(self.family, m)).collect())
     }
 }
 
@@ -269,13 +231,7 @@ pub(crate) fn parse_mlme_msg(family: u16, msg: netlink::Msg<'_>) -> Option<MlmeE
                     by_ap = Some(frame[10..16] == frame[16..22]);
                 }
             }
-            Some(MlmeEvent::Disconnect {
-                ifindex,
-                bssid,
-                reason_code,
-                by_ap,
-                timed_out,
-            })
+            Some(MlmeEvent::Disconnect { ifindex, bssid, reason_code, by_ap, timed_out })
         }
         CMD_CH_SWITCH_NOTIFY => {
             let freq_mhz = find(&attrs, ATTR_WIPHY_FREQ)?.u32()?;
@@ -305,22 +261,14 @@ fn genl_payload(p: &[u8]) -> &[u8] {
 
 fn mac_string(b: &[u8]) -> Option<String> {
     let b: &[u8; 6] = b.get(..6)?.try_into().ok()?;
-    Some(format!(
-        "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5]
-    ))
+    Some(format!("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", b[0], b[1], b[2], b[3], b[4], b[5]))
 }
 
 /// Bitrate in Mbit/s from a nested `nl80211_rate_info`.
 fn bitrate_mbps(a: &Attr<'_>) -> Result<Option<f64>> {
     let r = a.nested()?;
-    let v = find(&r, RATE_INFO_BITRATE32)
-        .and_then(|x| x.u32())
-        .or_else(|| {
-            find(&r, RATE_INFO_BITRATE)
-                .and_then(|x| x.u16())
-                .map(u32::from)
-        });
+    let v =
+        find(&r, RATE_INFO_BITRATE32).and_then(|x| x.u32()).or_else(|| find(&r, RATE_INFO_BITRATE).and_then(|x| x.u16()).map(u32::from));
     Ok(v.filter(|&v| v > 0).map(|v| f64::from(v) / 10.0))
 }
 
@@ -333,20 +281,10 @@ fn parse_station(attrs_buf: &[u8], st: &mut WifiStation) -> Result<()> {
     st.bssid = find(&attrs, ATTR_MAC).and_then(|a| mac_string(a.data));
     let info = info.nested()?;
     let u32_of = |k| find(&info, k).and_then(|a| a.u32());
-    st.signal_dbm = find(&info, STA_INFO_SIGNAL)
-        .and_then(|a| a.i8())
-        .map(i32::from);
-    st.signal_avg_dbm = find(&info, STA_INFO_SIGNAL_AVG)
-        .and_then(|a| a.i8())
-        .map(i32::from);
-    st.tx_bitrate_mbps = find(&info, STA_INFO_TX_BITRATE)
-        .map(|a| bitrate_mbps(&a))
-        .transpose()?
-        .flatten();
-    st.rx_bitrate_mbps = find(&info, STA_INFO_RX_BITRATE)
-        .map(|a| bitrate_mbps(&a))
-        .transpose()?
-        .flatten();
+    st.signal_dbm = find(&info, STA_INFO_SIGNAL).and_then(|a| a.i8()).map(i32::from);
+    st.signal_avg_dbm = find(&info, STA_INFO_SIGNAL_AVG).and_then(|a| a.i8()).map(i32::from);
+    st.tx_bitrate_mbps = find(&info, STA_INFO_TX_BITRATE).map(|a| bitrate_mbps(&a)).transpose()?.flatten();
+    st.rx_bitrate_mbps = find(&info, STA_INFO_RX_BITRATE).map(|a| bitrate_mbps(&a)).transpose()?.flatten();
     st.tx_retries = u32_of(STA_INFO_TX_RETRIES);
     st.tx_failed = u32_of(STA_INFO_TX_FAILED);
     st.beacon_loss = u32_of(STA_INFO_BEACON_LOSS);
@@ -367,9 +305,7 @@ fn parse_interface(attrs_buf: &[u8]) -> Result<IfaceInfo> {
     Ok(IfaceInfo {
         ssid: find(&attrs, ATTR_SSID).and_then(|a| ssid_string(a.data)),
         freq_mhz: find(&attrs, ATTR_WIPHY_FREQ).and_then(|a| a.u32()),
-        width_mhz: find(&attrs, ATTR_CHANNEL_WIDTH)
-            .and_then(|a| a.u32())
-            .and_then(chan_width_mhz),
+        width_mhz: find(&attrs, ATTR_CHANNEL_WIDTH).and_then(|a| a.u32()).and_then(chan_width_mhz),
     })
 }
 
@@ -386,9 +322,7 @@ fn parse_survey(attrs_buf: &[u8]) -> Result<Option<SurveyEntry>> {
     Ok(Some(SurveyEntry {
         freq_mhz: freq,
         in_use: find(&s, SURVEY_INFO_IN_USE).is_some(),
-        noise_dbm: find(&s, SURVEY_INFO_NOISE)
-            .and_then(|a| a.i8())
-            .map(i32::from),
+        noise_dbm: find(&s, SURVEY_INFO_NOISE).and_then(|a| a.i8()).map(i32::from),
         active_ms: u64_of(SURVEY_INFO_TIME),
         busy_ms: u64_of(SURVEY_INFO_TIME_BUSY),
         rx_ms: u64_of(SURVEY_INFO_TIME_RX),
@@ -582,18 +516,12 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         return Ok(None);
     };
     let b = bss.nested()?;
-    let (Some(bssid), Some(freq)) = (
-        find(&b, BSS_BSSID).and_then(|a| mac_string(a.data)),
-        find(&b, BSS_FREQUENCY).and_then(|a| a.u32()),
-    ) else {
+    let (Some(bssid), Some(freq)) = (find(&b, BSS_BSSID).and_then(|a| mac_string(a.data)), find(&b, BSS_FREQUENCY).and_then(|a| a.u32()))
+    else {
         return Ok(None);
     };
-    let ie = find(&b, BSS_INFORMATION_ELEMENTS)
-        .map(|a| parse_ies(a.data))
-        .unwrap_or_default();
-    let bcn = find(&b, BSS_BEACON_IES)
-        .map(|a| parse_ies(a.data))
-        .unwrap_or_default();
+    let ie = find(&b, BSS_INFORMATION_ELEMENTS).map(|a| parse_ies(a.data)).unwrap_or_default();
+    let bcn = find(&b, BSS_BEACON_IES).map(|a| parse_ies(a.data)).unwrap_or_default();
     let width_mhz = match (ie.width_mhz, bcn.width_mhz) {
         (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
@@ -617,9 +545,7 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         freq_mhz: freq,
         channel: freq_to_channel(freq),
         width_mhz: merged.width_mhz,
-        signal_dbm: find(&b, BSS_SIGNAL_MBM)
-            .and_then(|a| a.i32())
-            .map(|m| f64::from(m) / 100.0),
+        signal_dbm: find(&b, BSS_SIGNAL_MBM).and_then(|a| a.i32()).map(|m| f64::from(m) / 100.0),
         seen_ms_ago: find(&b, BSS_SEEN_MS_AGO).and_then(|a| a.u32()),
         associated: find(&b, BSS_STATUS).and_then(|a| a.u32()) == Some(BSS_STATUS_ASSOCIATED),
         security,
@@ -712,12 +638,7 @@ mod tests {
 
     #[test]
     fn channel_load_deltas() {
-        let l = channel_load(
-            &survey(1000, 100, 50, 10),
-            &survey(2000, 400, 250, 60),
-            "wlo1",
-        )
-        .unwrap();
+        let l = channel_load(&survey(1000, 100, 50, 10), &survey(2000, 400, 250, 60), "wlo1").unwrap();
         assert_eq!(l.interval_ms, 1000);
         assert!((l.busy_pct - 30.0).abs() < 1e-9);
         assert!((l.rx_pct - 20.0).abs() < 1e-9);
@@ -725,13 +646,9 @@ mod tests {
         assert_eq!(l.noise_dbm, Some(-92));
         // Counter reset.
         assert!(channel_load(&survey(1000, 100, 50, 10), &survey(500, 50, 10, 1), "w").is_none());
-        assert!(
-            channel_load(&survey(1000, 100, 50, 10), &survey(2000, 400, 40, 60), "w").is_none()
-        );
+        assert!(channel_load(&survey(1000, 100, 50, 10), &survey(2000, 400, 40, 60), "w").is_none());
         // No time passed.
-        assert!(
-            channel_load(&survey(1000, 100, 50, 10), &survey(1000, 100, 50, 10), "w").is_none()
-        );
+        assert!(channel_load(&survey(1000, 100, 50, 10), &survey(1000, 100, 50, 10), "w").is_none());
         // Different channel.
         let mut other = survey(2000, 400, 250, 60);
         other.freq_mhz = 2412;
@@ -750,11 +667,7 @@ mod tests {
     }
 
     fn station_bytes() -> Vec<u8> {
-        let txrate = [
-            nla(RATE_INFO_BITRATE32, &8646u32.to_ne_bytes()),
-            nla(RATE_INFO_BITRATE, &1u16.to_ne_bytes()),
-        ]
-        .concat();
+        let txrate = [nla(RATE_INFO_BITRATE32, &8646u32.to_ne_bytes()), nla(RATE_INFO_BITRATE, &1u16.to_ne_bytes())].concat();
         let rxrate = nla(RATE_INFO_BITRATE, &1200u16.to_ne_bytes());
         let info = [
             nla(STA_INFO_SIGNAL, &[(-55i8) as u8]),
@@ -767,12 +680,8 @@ mod tests {
             nla(STA_INFO_CONNECTED_TIME, &3600u32.to_ne_bytes()),
         ]
         .concat();
-        [
-            nla(ATTR_IFINDEX, &3u32.to_ne_bytes()),
-            nla(ATTR_MAC, &[0xaa, 0xbb, 0xcc, 0x01, 0x02, 0x03]),
-            nla(0x8000 | ATTR_STA_INFO, &info),
-        ]
-        .concat()
+        [nla(ATTR_IFINDEX, &3u32.to_ne_bytes()), nla(ATTR_MAC, &[0xaa, 0xbb, 0xcc, 0x01, 0x02, 0x03]), nla(0x8000 | ATTR_STA_INFO, &info)]
+            .concat()
     }
 
     #[test]
@@ -811,20 +720,9 @@ mod tests {
 
     #[test]
     fn interface_parse() {
-        let b = [
-            nla(ATTR_SSID, b"HomeNet"),
-            nla(ATTR_WIPHY_FREQ, &5180u32.to_ne_bytes()),
-            nla(ATTR_CHANNEL_WIDTH, &3u32.to_ne_bytes()),
-        ]
-        .concat();
-        assert_eq!(
-            parse_interface(&b).unwrap(),
-            IfaceInfo {
-                ssid: Some("HomeNet".into()),
-                freq_mhz: Some(5180),
-                width_mhz: Some(80)
-            }
-        );
+        let b = [nla(ATTR_SSID, b"HomeNet"), nla(ATTR_WIPHY_FREQ, &5180u32.to_ne_bytes()), nla(ATTR_CHANNEL_WIDTH, &3u32.to_ne_bytes())]
+            .concat();
+        assert_eq!(parse_interface(&b).unwrap(), IfaceInfo { ssid: Some("HomeNet".into()), freq_mhz: Some(5180), width_mhz: Some(80) });
         let hidden = nla(ATTR_SSID, &[0, 0, 0]);
         assert_eq!(parse_interface(&hidden).unwrap().ssid, None);
     }
@@ -841,11 +739,7 @@ mod tests {
             nla(SURVEY_INFO_TIME_TX, &200u32.to_ne_bytes()),
         ]
         .concat();
-        let b = [
-            nla(ATTR_IFINDEX, &3u32.to_ne_bytes()),
-            nla(0x8000 | ATTR_SURVEY_INFO, &info),
-        ]
-        .concat();
+        let b = [nla(ATTR_IFINDEX, &3u32.to_ne_bytes()), nla(0x8000 | ATTR_SURVEY_INFO, &info)].concat();
         let e = parse_survey(&b).unwrap().unwrap();
         assert_eq!(e.freq_mhz, 5180);
         assert!(e.in_use);
@@ -913,14 +807,8 @@ mod tests {
     #[test]
     fn ie_security_parse() {
         // RSN IE: version=1, group=AES, 1 pairwise AES, 2 AKMs (PSK + SAE), RSN cap=MFPR|MFPC (0x00c0)
-        let rsn = [
-            IE_RSN, 24,
-            1, 0,
-            0x00, 0x0f, 0xac, 4,
-            1, 0, 0x00, 0x0f, 0xac, 4,
-            2, 0, 0x00, 0x0f, 0xac, 2, 0x00, 0x0f, 0xac, 8,
-            0xc0, 0x00,
-        ];
+        let rsn =
+            [IE_RSN, 24, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 2, 0, 0x00, 0x0f, 0xac, 2, 0x00, 0x0f, 0xac, 8, 0xc0, 0x00];
         let wps = [IE_VENDOR, 4, 0x00, 0x50, 0xf2, 0x04];
         let both = [&rsn[..], &wps[..]].concat();
         let p = parse_ies(&both);
@@ -963,14 +851,7 @@ mod tests {
         for cut in 1..b.len() {
             let _ = parse_bss(&b[..cut]);
         }
-        let short_mac = nla(
-            ATTR_BSS,
-            &[
-                nla(BSS_BSSID, &[1, 2]),
-                nla(BSS_FREQUENCY, &2412u32.to_ne_bytes()),
-            ]
-            .concat(),
-        );
+        let short_mac = nla(ATTR_BSS, &[nla(BSS_BSSID, &[1, 2]), nla(BSS_FREQUENCY, &2412u32.to_ne_bytes())].concat());
         assert_eq!(parse_bss(&short_mac).unwrap(), None);
     }
 
@@ -984,10 +865,7 @@ mod tests {
         assert!(st.connected);
         let s1 = nl.survey("wlo1").expect("survey");
         println!("survey entries: {}", s1.len());
-        for e in s1
-            .iter()
-            .filter(|e| e.in_use || e.active_ms.unwrap_or(0) > 0)
-        {
+        for e in s1.iter().filter(|e| e.in_use || e.active_ms.unwrap_or(0) > 0) {
             println!("  {e:?}");
         }
         std::thread::sleep(Duration::from_secs(2));
@@ -1018,14 +896,8 @@ mod tests {
 
     #[test]
     fn power_save_and_mlme_parse() {
-        assert_eq!(
-            parse_power_save(&nla(ATTR_PS_STATE, &PS_ENABLED.to_ne_bytes())).unwrap(),
-            Some(true)
-        );
-        assert_eq!(
-            parse_power_save(&nla(ATTR_PS_STATE, &PS_DISABLED.to_ne_bytes())).unwrap(),
-            Some(false)
-        );
+        assert_eq!(parse_power_save(&nla(ATTR_PS_STATE, &PS_ENABLED.to_ne_bytes())).unwrap(), Some(true));
+        assert_eq!(parse_power_save(&nla(ATTR_PS_STATE, &PS_DISABLED.to_ne_bytes())).unwrap(), Some(false));
         assert_eq!(parse_power_save(&[]).unwrap(), None);
 
         let disc_attrs = [

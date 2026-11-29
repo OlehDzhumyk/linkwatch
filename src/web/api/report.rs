@@ -164,9 +164,7 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
         None => {
             let cur_id = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
             Ok(match cur_id {
-                Some(id) if st.data_dir.join(&id).join(crate::store::META_FILE).is_file() => {
-                    (id.clone(), Some(st.data_dir.join(id)))
-                }
+                Some(id) if st.data_dir.join(&id).join(crate::store::META_FILE).is_file() => (id.clone(), Some(st.data_dir.join(id))),
                 Some(id) => (id, None),
                 None => (String::new(), None),
             })
@@ -263,7 +261,11 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
         let export = Arc::new(if json {
             Export { content_type: "application/json", filename: format!("linkwatch-{slug}.json"), body: serde_json::to_vec_pretty(&rep)? }
         } else {
-            Export { content_type: "text/markdown; charset=utf-8", filename: format!("linkwatch-{slug}.md"), body: crate::analyze::to_markdown(&rep).into_bytes() }
+            Export {
+                content_type: "text/markdown; charset=utf-8",
+                filename: format!("linkwatch-{slug}.md"),
+                body: crate::analyze::to_markdown(&rep).into_bytes(),
+            }
         });
         cache.lock().unwrap_or_else(|e| e.into_inner()).put_export(key, export.clone());
         Ok::<_, anyhow::Error>(export)

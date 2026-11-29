@@ -20,10 +20,7 @@ pub(crate) struct SiteResponse<'a> {
 }
 
 pub(super) async fn site(State(st): State<AppState>) -> ApiResult {
-    let site = st
-        .site
-        .as_ref()
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
+    let site = st.site.as_ref().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
     let current_point = st.live.read(|s| s.session.as_ref().and_then(|m| m.point.clone()));
     Ok(json_body(&SiteResponse { buildings: site.view(), current_point }))
 }

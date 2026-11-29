@@ -85,9 +85,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         for (name, role) in ctx.ifaces.iter() {
             let l = link::read(name);
             if let Some(prev) = prev_links.get(name)
-                && link_key(prev) != link_key(&l) {
-                    ctx.emit(EventKind::LinkChange { iface: name.clone(), from: prev.clone(), to: l.clone() });
-                }
+                && link_key(prev) != link_key(&l)
+            {
+                ctx.emit(EventKind::LinkChange { iface: name.clone(), from: prev.clone(), to: l.clone() });
+            }
             let rx_delta = prev_links.get(name).map_or(0, |p| l.rx_bytes.saturating_sub(p.rx_bytes));
             let tx_delta = prev_links.get(name).map_or(0, |p| l.tx_bytes.saturating_sub(p.tx_bytes));
             prev_links.insert(name.clone(), l.clone());
@@ -99,7 +100,11 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             if let Some(p) = pkts {
                 prev_pkts.insert(name.clone(), p);
             }
-            futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link: l, rx_delta, tx_delta, pkt_delta }));
+            futs.push(probe_iface(
+                ctx.cfg.clone(),
+                plan,
+                IfaceTick { iface: name.clone(), role: *role, link: l, rx_delta, tx_delta, pkt_delta },
+            ));
         }
         let samples = futures::future::join_all(futs).await;
 
@@ -112,11 +117,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             s.overrun = overrun;
             s.t = Some(at);
             if let Some((srv, ans)) = dns_ans {
-                let sec_evs = ctx
-                    .security
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
+                let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
                 ctx.emit_all(sec_evs);
             }
             // A DNS query lost while we saturate the link (speed test) or scan off-channel is
@@ -164,11 +165,14 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
 
         let v = held_verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
-        *sum.verdict_s.entry(v.as_str().to_string()).or_default() +=
-            period.as_secs_f64();
+        *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
         drop(sum);
         if v != verdict {
-            ctx.emit(EventKind::VerdictChange { from: verdict, to: v, prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0 });
+            ctx.emit(EventKind::VerdictChange {
+                from: verdict,
+                to: v,
+                prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0,
+            });
             verdict = v;
             verdict_since = at;
         }

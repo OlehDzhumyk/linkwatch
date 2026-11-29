@@ -43,7 +43,17 @@ fn nic_error_sum(iface: &str) -> u64 {
 async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr>, dur: Duration) -> IfaceBaseline {
     let l = link::read(&iface);
     let gw = gateway.or(l.gateway).filter(|_| l.carrier && l.ipv4.is_some());
-    let mut b = IfaceBaseline { iface: iface.clone(), role, gateway: gw, sent: 0, lost: 0, gw_rtt_p50_ms: None, gw_rtt_p95_ms: None, gw_rtt_p99_ms: None, nic_errors: 0 };
+    let mut b = IfaceBaseline {
+        iface: iface.clone(),
+        role,
+        gateway: gw,
+        sent: 0,
+        lost: 0,
+        gw_rtt_p50_ms: None,
+        gw_rtt_p95_ms: None,
+        gw_rtt_p99_ms: None,
+        nic_errors: 0,
+    };
     let Some(gw) = gw else { return b };
     let err0 = nic_error_sum(&iface);
     let end = Instant::now() + dur;
@@ -90,7 +100,15 @@ pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<Ipv4Addr>
 pub fn calibration_items(c: &Calibration) -> Vec<Item> {
     let mut out = Vec::new();
     let t = if c.timer_p99_ms >= 5.0 { Level::Warn } else { Level::Ok };
-    out.push(item(t, "timer jitter", format!("p99 {:.1} ms, max {:.1} ms over {} s", c.timer_p99_ms, c.timer_max_ms, c.seconds), (t != Level::Ok).then_some("the host is busy; idle RTT below includes host delay")).code("timer_jitter"));
+    out.push(
+        item(
+            t,
+            "timer jitter",
+            format!("p99 {:.1} ms, max {:.1} ms over {} s", c.timer_p99_ms, c.timer_max_ms, c.seconds),
+            (t != Level::Ok).then_some("the host is busy; idle RTT below includes host delay"),
+        )
+        .code("timer_jitter"),
+    );
     for b in &c.ifaces {
         let name = format!("baseline {}", b.iface);
         let Some(gw) = b.gateway else {
@@ -106,7 +124,15 @@ pub fn calibration_items(c: &Calibration) -> Vec<Item> {
         out.push(item(
             if bad { Level::Warn } else { Level::Ok },
             name,
-            format!("{gw}: p50 {} p95 {} p99 {} ms, loss {loss:.1}% ({}/{}), nic errors {}", f(b.gw_rtt_p50_ms), f(b.gw_rtt_p95_ms), f(b.gw_rtt_p99_ms), b.lost, b.sent, b.nic_errors),
+            format!(
+                "{gw}: p50 {} p95 {} p99 {} ms, loss {loss:.1}% ({}/{}), nic errors {}",
+                f(b.gw_rtt_p50_ms),
+                f(b.gw_rtt_p95_ms),
+                f(b.gw_rtt_p99_ms),
+                b.lost,
+                b.sent,
+                b.nic_errors
+            ),
             bad.then_some("the idle path is already noisy: later RTT spikes below this level are normal for this device and place"),
         ));
     }

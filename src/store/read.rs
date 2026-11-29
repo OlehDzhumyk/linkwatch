@@ -33,11 +33,7 @@ pub(crate) enum Line<'a> {
 
 impl<R: BufRead> LineReader<R> {
     pub(crate) fn new(inner: R) -> Self {
-        Self {
-            inner,
-            buf: Vec::new(),
-            bytes: 0,
-        }
+        Self { inner, buf: Vec::new(), bytes: 0 }
     }
 
     /// Next line, `None` at end of input or on a read error (logged by the caller's count).
@@ -50,9 +46,7 @@ impl<R: BufRead> LineReader<R> {
     /// input up to and including this line.
     pub(crate) fn next_line_pos(&mut self) -> io::Result<Option<(Line<'_>, bool, u64)>> {
         self.buf.clear();
-        let n = (&mut self.inner)
-            .take(MAX_LINE as u64 + 1)
-            .read_until(b'\n', &mut self.buf)?;
+        let n = (&mut self.inner).take(MAX_LINE as u64 + 1).read_until(b'\n', &mut self.buf)?;
         if n == 0 {
             return Ok(None);
         }
@@ -91,10 +85,7 @@ type FileLines = LineReader<Box<dyn BufRead + Send>>;
 pub(crate) fn open_lines(path: &Path, gz: bool) -> io::Result<FileLines> {
     let f = File::open(path)?;
     let r: Box<dyn BufRead + Send> = if gz {
-        Box::new(BufReader::with_capacity(
-            64 * 1024,
-            MultiGzDecoder::new(BufReader::new(f)),
-        ))
+        Box::new(BufReader::with_capacity(64 * 1024, MultiGzDecoder::new(BufReader::new(f))))
     } else {
         Box::new(BufReader::with_capacity(64 * 1024, f))
     };
@@ -219,9 +210,7 @@ impl Iterator for EnvelopeIter {
                 // Truncated gzip or IO error: give up on this file.
                 Err(_) => Step::Broken,
                 Ok(Some(Line::TooLong)) => Step::Bad,
-                Ok(Some(Line::Ok(bytes))) if bytes.iter().all(u8::is_ascii_whitespace) => {
-                    Step::Blank
-                }
+                Ok(Some(Line::Ok(bytes))) if bytes.iter().all(u8::is_ascii_whitespace) => Step::Blank,
                 Ok(Some(Line::Ok(bytes))) => match serde_json::from_slice::<Envelope>(bytes) {
                     Ok(env) => Step::Env(Box::new(env)),
                     Err(_) => Step::Bad,
@@ -268,12 +257,7 @@ pub fn iter(session_dir: &Path, stream: Stream) -> EnvelopeIter {
         Ok(v) => v.into_iter().filter(|f| f.stream == stream).collect(),
         Err(_) => VecDeque::new(),
     };
-    EnvelopeIter {
-        files,
-        cur: None,
-        day_gz_max: None,
-        skipped: 0,
-    }
+    EnvelopeIter { files, cur: None, day_gz_max: None, skipped: 0 }
 }
 
 /// Like [`iter`], but skips day files before `since`.

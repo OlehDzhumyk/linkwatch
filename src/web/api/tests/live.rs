@@ -14,17 +14,14 @@ async fn sse_streams_envelopes_and_ends_on_shutdown() {
     let live = Live::new();
     let (addr, stop) = start(live.clone(), d.path().to_path_buf(), None).await;
     let mut s = TcpStream::connect(addr).await.unwrap();
-    s.write_all(b"GET /api/live HTTP/1.1\r\nHost: t\r\n\r\n")
-        .await
-        .unwrap();
+    s.write_all(b"GET /api/live HTTP/1.1\r\nHost: t\r\n\r\n").await.unwrap();
     let mut got = String::new();
     let mut buf = [0u8; 4096];
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while !got.contains("hello-sse") {
         assert!(tokio::time::Instant::now() < deadline, "no SSE data: {got}");
         let _ = live.feed.send(Arc::new(note_env(1, "hello-sse")));
-        if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(100), s.read(&mut buf)).await
-        {
+        if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(100), s.read(&mut buf)).await {
             assert!(n > 0, "connection closed early");
             got.push_str(&String::from_utf8_lossy(&buf[..n]));
         }

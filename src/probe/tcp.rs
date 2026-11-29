@@ -20,9 +20,7 @@ pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> Probe
     let start = Instant::now();
     match timeout(timeout_d, sock.connect(dst)).await {
         Ok(Ok(_stream)) => ProbeResult::ok(ms(start.elapsed())),
-        Ok(Err(e)) if e.kind() == io::ErrorKind::ConnectionRefused => {
-            ProbeResult::ok(ms(start.elapsed()))
-        }
+        Ok(Err(e)) if e.kind() == io::ErrorKind::ConnectionRefused => ProbeResult::ok(ms(start.elapsed())),
         Ok(Err(e)) => ProbeResult::fail(err_code(&e, "connect_failed")),
         Err(_) => ProbeResult::fail("timeout"),
     }
@@ -30,14 +28,9 @@ pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> Probe
 
 /// Creates a TCP socket of the right family bound to `iface`.
 pub(crate) fn bound_socket(iface: &str, dst: &SocketAddr) -> Result<TcpSocket, ProbeResult> {
-    let sock = if dst.is_ipv4() {
-        TcpSocket::new_v4()
-    } else {
-        TcpSocket::new_v6()
-    }
-    .map_err(|e| ProbeResult::fail(err_code(&e, "socket_failed")))?;
-    sock.bind_device(Some(iface.as_bytes()))
-        .map_err(|e| ProbeResult::fail(err_code(&e, "bind_failed")))?;
+    let sock = if dst.is_ipv4() { TcpSocket::new_v4() } else { TcpSocket::new_v6() }
+        .map_err(|e| ProbeResult::fail(err_code(&e, "socket_failed")))?;
+    sock.bind_device(Some(iface.as_bytes())).map_err(|e| ProbeResult::fail(err_code(&e, "bind_failed")))?;
     Ok(sock)
 }
 
@@ -47,12 +40,7 @@ mod tests {
 
     #[tokio::test]
     async fn missing_device_fails_cleanly() {
-        let r = connect(
-            "nosuchif0",
-            "127.0.0.1:9".parse().unwrap(),
-            Duration::from_millis(200),
-        )
-        .await;
+        let r = connect("nosuchif0", "127.0.0.1:9".parse().unwrap(), Duration::from_millis(200)).await;
         assert!(!r.ok);
         assert_eq!(r.err.as_deref(), Some("no_device"));
     }
@@ -60,20 +48,10 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_connect() {
-        let r = connect(
-            "wlo1",
-            "1.1.1.1:443".parse().unwrap(),
-            Duration::from_secs(1),
-        )
-        .await;
+        let r = connect("wlo1", "1.1.1.1:443".parse().unwrap(), Duration::from_secs(1)).await;
         println!("tcp 1.1.1.1:443 {r:?}");
         assert!(r.ok);
-        let r = connect(
-            "wlo1",
-            "192.0.2.1:443".parse().unwrap(),
-            Duration::from_millis(300),
-        )
-        .await;
+        let r = connect("wlo1", "192.0.2.1:443".parse().unwrap(), Duration::from_millis(300)).await;
         println!("tcp 192.0.2.1:443 {r:?}");
         assert_eq!(r.err.as_deref(), Some("timeout"));
     }

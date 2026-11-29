@@ -129,4 +129,3 @@ impl ReportResponse {
         self.verdict_args = h.args;
     }
 }
-

@@ -79,9 +79,15 @@ fn m9_monitor_gaps_are_one_session_blind_with_total_seconds() {
         a.push(&env(t0 + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, PathState::Ok, 3.0)));
     }
     a.push(&env(t0 + Duration::seconds(50), Record::Event(EventKind::SuspendGap { secs: 40.0 })));
-    a.push(&env(t0 + Duration::seconds(100), Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(20.0), boot_id: "b".into(), prev_boot_id: None })));
+    a.push(&env(
+        t0 + Duration::seconds(100),
+        Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(20.0), boot_id: "b".into(), prev_boot_id: None }),
+    ));
     // A gap of 5 s or less is not a gap.
-    a.push(&env(t0 + Duration::seconds(150), Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(3.0), boot_id: "b".into(), prev_boot_id: None })));
+    a.push(&env(
+        t0 + Duration::seconds(150),
+        Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(3.0), boot_id: "b".into(), prev_boot_id: None }),
+    ));
     let r = a.finish(&[]);
     let b = r.session_blinds.iter().find(|b| b.msg.code == "sb_monitor_gap").expect("blind");
     assert_eq!(b.by, attribution::BlindCause::MonitorGap);
@@ -133,7 +139,16 @@ fn evening_report(self_share_pct: i64, speed_tests: i64) -> Report {
         a.push(&env(t0 + Duration::seconds(i), r));
     }
     for k in 0..speed_tests {
-        let res = SpeedResult { iface: "wlo1".into(), url: "u".into(), bytes: 1, secs: 1.0, mbps: Some(50.0), mbps_all: None, warmup_excluded_s: None, err: None };
+        let res = SpeedResult {
+            iface: "wlo1".into(),
+            url: "u".into(),
+            bytes: 1,
+            secs: 1.0,
+            mbps: Some(50.0),
+            mbps_all: None,
+            warmup_excluded_s: None,
+            err: None,
+        };
         a.push(&env(t0 + Duration::seconds(k * 10), Record::Speed(res)));
     }
     a.finish(&[])
@@ -163,9 +178,19 @@ fn m6_frequent_evening_speed_tests_blind_isp_and_rare_ones_do_not() {
 
 #[test]
 fn short_power_save_is_caution_not_polluted() {
-    let short = observer_trust(&TrustInputs { power_save_ifaces: vec!["wlo1".into()], power_save_pct: Some(2.0), host_samples: 100, ..Default::default() });
+    let short = observer_trust(&TrustInputs {
+        power_save_ifaces: vec!["wlo1".into()],
+        power_save_pct: Some(2.0),
+        host_samples: 100,
+        ..Default::default()
+    });
     assert_eq!(short.level, TrustLevel::Caution, "{short:?}");
-    let long = observer_trust(&TrustInputs { power_save_ifaces: vec!["wlo1".into()], power_save_pct: Some(40.0), host_samples: 100, ..Default::default() });
+    let long = observer_trust(&TrustInputs {
+        power_save_ifaces: vec!["wlo1".into()],
+        power_save_pct: Some(40.0),
+        host_samples: 100,
+        ..Default::default()
+    });
     assert_eq!(long.level, TrustLevel::Polluted, "{long:?}");
 }
 

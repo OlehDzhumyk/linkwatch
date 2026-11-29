@@ -74,7 +74,12 @@ fn all_ok_recorded_without_a_live_verdict_does_not_say_right_now() {
     check(&h, "all_ok_recorded", &[("n", "3")], "3 incident(s) recorded in this session; no single failing layer stands out.");
     assert!(!h.text.contains("right now"));
     // A live verdict makes the same report say "right now".
-    check(&basis(&r).headline(Some(Verdict::AllOk)), "all_ok_earlier", &[("n", "3")], "Paths are healthy right now; 3 earlier incident(s) recorded in this session.");
+    check(
+        &basis(&r).headline(Some(Verdict::AllOk)),
+        "all_ok_earlier",
+        &[("n", "3")],
+        "Paths are healthy right now; 3 earlier incident(s) recorded in this session.",
+    );
 }
 
 fn inconclusive_report(ifaces: Vec<IfaceReport>, n: u32) -> Report {
@@ -121,7 +126,12 @@ fn degraded_when_the_finding_fired_and_there_are_no_network_incidents() {
     // A single path says it too, instead of "monitoring cleanly".
     let mut one = Report { ifaces: vec![iface(IfaceRole::Wifi, None)], ..Default::default() };
     one.findings_msg = vec![degraded_msg("wlo1", "12")];
-    check(&headline(&one, None), "degraded", &[("iface", "wlo1"), ("pct", "12")], "No outages, but wlo1 had loss or delay for 12% of the time.");
+    check(
+        &headline(&one, None),
+        "degraded",
+        &[("iface", "wlo1"), ("pct", "12")],
+        "No outages, but wlo1 had loss or delay for 12% of the time.",
+    );
     // Inconclusive incidents come first; network incidents and a layer verdict win over both.
     r.inconclusive_incidents = 1;
     assert_eq!(headline(&r, None).code, "inconclusive");
@@ -150,7 +160,8 @@ fn all_ok_clean() {
 
 #[test]
 fn wifi_weak_below_minus_75_dbm() {
-    let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(-80.4))], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
+    let r =
+        report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(-80.4))], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
     let h = headline(&r, None);
     assert_eq!(h.verdict, Some(Verdict::WifiProblem));
     check(&h, "wifi_weak", &[("dbm", "-80")], "Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median -80 dBm).");
@@ -168,14 +179,23 @@ fn wifi_with_good_unknown_or_boundary_signal() {
 #[test]
 fn wifi_signal_comes_from_the_first_wifi_interface() {
     let r = report(vec![iface(IfaceRole::Ethernet, Some(-90.0)), iface(IfaceRole::Wifi, Some(-50.0))], vec![], 1, 0);
-    check(&headline(&r, Some(Verdict::WifiProblem)), "wifi", &[], "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop.");
+    check(
+        &headline(&r, Some(Verdict::WifiProblem)),
+        "wifi",
+        &[],
+        "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop.",
+    );
 }
 
 #[test]
 fn layer_causes_name_their_code() {
     let cases = [
         (Verdict::WiredProblem, "wired", "Wi-Fi stayed up while the wired path failed — check Ethernet cable or port."),
-        (Verdict::RouterProblem, "router", "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding."),
+        (
+            Verdict::RouterProblem,
+            "router",
+            "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
+        ),
         (Verdict::LineProblem, "line", "All paths reached the router but failed at the ISP hop — issue is on the access line."),
         (Verdict::InternetProblem, "internet", "Local network and ISP hop answered, but external internet targets timed out."),
         (Verdict::Dns, "dns", "IP probes succeeded, but DNS name resolution failed."),
@@ -200,7 +220,12 @@ fn single_path_clean() {
 fn single_path_with_incidents() {
     let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![], 2, 0);
     let h = headline(&r, Some(Verdict::SinglePath));
-    check(&h, "single_incidents", &[("n", "2")], "Single monitored path had 2 incident(s); add a second path to separate Wi-Fi from the line.");
+    check(
+        &h,
+        "single_incidents",
+        &[("n", "2")],
+        "Single monitored path had 2 incident(s); add a second path to separate Wi-Fi from the line.",
+    );
 }
 
 #[test]
@@ -237,7 +262,12 @@ fn a_cached_basis_gives_the_headline_of_a_fresh_build_for_every_live_verdict() {
     for live in [None, Some(Verdict::Unknown), Some(Verdict::AllOk), Some(Verdict::WifiProblem), Some(Verdict::RouterProblem)] {
         assert_eq!(cached.headline(live), headline(&r, live), "live {live:?}");
     }
-    check(&cached.headline(Some(Verdict::AllOk)), "inconclusive", &[("n", "2")], "2 incident(s) could not be attributed — see the limits listed in the report.");
+    check(
+        &cached.headline(Some(Verdict::AllOk)),
+        "inconclusive",
+        &[("n", "2")],
+        "2 incident(s) could not be attributed — see the limits listed in the report.",
+    );
     // No live verdict: the layer of the report, not "waiting".
     assert_eq!(cached.headline(None).verdict, Some(Verdict::AllOk));
     // A weak Wi-Fi signal still reaches the sentence of a live Wi-Fi verdict.
@@ -338,7 +368,12 @@ fn only_excluded_attributions_leave_no_dominant_cause() {
     let cases = [
         (Attribution::ObserverLikely, (0, 1, 0), "all_ok_observer", "Network stayed healthy (1 observer-host incident(s) excluded)."),
         (Attribution::ObserverConfirmed, (0, 1, 0), "all_ok_observer", "Network stayed healthy (1 observer-host incident(s) excluded)."),
-        (Attribution::Inconclusive, (0, 0, 1), "inconclusive", "1 incident(s) could not be attributed — see the limits listed in the report."),
+        (
+            Attribution::Inconclusive,
+            (0, 0, 1),
+            "inconclusive",
+            "1 incident(s) could not be attributed — see the limits listed in the report.",
+        ),
     ];
     for (attribution, (net, obs, inconclusive), code, text) in cases {
         let eps = vec![attributed(Verdict::RouterProblem, 300, attribution)];

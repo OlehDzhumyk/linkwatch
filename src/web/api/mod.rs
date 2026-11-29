@@ -69,10 +69,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/live", get(live_sse))
         .route("/api/plan", get(plan))
         .route("/api/control", get(control_get))
-        .route(
-            "/api/control/session",
-            post(control_session).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)),
-        )
+        .route("/api/control/session", post(control_session).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/advice", get(advice_get))
         .merge(router_audit_routes())
         .merge(cve_routes())
@@ -115,10 +112,7 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 }
 
 /// Runs blocking file reads off the async threads, at most `MAX_DISK_READS` at a time.
-async fn blocking<T: Send + 'static>(
-    st: &AppState,
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, ApiError> {
+async fn blocking<T: Send + 'static>(st: &AppState, f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
     let _permit = tokio::time::timeout(std::time::Duration::from_secs(10), st.disk.clone().acquire_owned())
         .await
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: too many history requests".into()))?
@@ -150,7 +144,11 @@ type BuildPermit = tokio::sync::OwnedMutexGuard<()>;
 /// when the task ends. A client that disconnects drops the handler, but not a running blocking
 /// task (it cannot be cancelled); if the permit stayed in the handler, the next request would
 /// start a second whole-session analysis while the first still runs.
-async fn blocking_build<T: Send + 'static>(st: &AppState, permit: BuildPermit, f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
+async fn blocking_build<T: Send + 'static>(
+    st: &AppState,
+    permit: BuildPermit,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
     blocking(st, move || {
         let _build = permit;
         f()
@@ -168,14 +166,9 @@ fn session_dir(st: &AppState, id: &str) -> Result<PathBuf, ApiError> {
     let ok = !id.is_empty()
         && id.len() <= 128
         && !id.starts_with('.')
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
     if !ok {
-        return Err(ApiError(
-            StatusCode::BAD_REQUEST,
-            "invalid session id".into(),
-        ));
+        return Err(ApiError(StatusCode::BAD_REQUEST, "invalid session id".into()));
     }
     let dir = st.data_dir.join(id);
     if !dir.join("meta.json").is_file() {
@@ -193,10 +186,7 @@ fn attachment_response(content_type: &'static str, filename: &str, body: Vec<u8>
 }
 
 fn safe_slug(raw: &str, fallback: &str) -> String {
-    let s: String = raw
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' })
-        .collect();
+    let s: String = raw.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
     let trimmed = s.trim_matches('_');
     if trimmed.is_empty() { fallback.into() } else { trimmed.into() }
 }

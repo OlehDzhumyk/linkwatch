@@ -331,7 +331,10 @@ fn verdicts() {
 fn verdict_for_every_pair_of_states() {
     use IfaceRole::{Ethernet, Wifi};
     use PathState::*;
-    use Verdict::{AllOk, Dns as DnsV, InternetProblem as Net, LineProblem as Line, Mixed, RouterProblem as Router, SinglePath as Single, WifiProblem as WifiV, WiredProblem as Wired};
+    use Verdict::{
+        AllOk, Dns as DnsV, InternetProblem as Net, LineProblem as Line, Mixed, RouterProblem as Router, SinglePath as Single,
+        WifiProblem as WifiV, WiredProblem as Wired,
+    };
     const U: Verdict = Verdict::Unknown;
     let states = [Ok, LinkDown, NoIp, LanDown, IspDown, WanDown, DnsDown, Degraded, PathState::Unknown];
     // `W/W` is written as `Net` here and becomes `Line` when the ISP hop is unknown.
@@ -355,7 +358,11 @@ fn verdict_for_every_pair_of_states() {
                 if want == Net && !isp_known {
                     want = Line;
                 }
-                assert_eq!(verdict(&[(Wifi, *wifi), (Ethernet, *wired)], isp_known), want, "wifi {wifi:?}, wired {wired:?}, isp_known {isp_known}");
+                assert_eq!(
+                    verdict(&[(Wifi, *wifi), (Ethernet, *wired)], isp_known),
+                    want,
+                    "wifi {wifi:?}, wired {wired:?}, isp_known {isp_known}"
+                );
             }
         }
     }

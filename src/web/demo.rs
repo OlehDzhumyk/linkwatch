@@ -10,25 +10,16 @@ use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::*;
 use chrono::{DurationRound, TimeDelta, Utc};
 
-fn wifi_minutes(
-    now: chrono::DateTime<Utc>,
-    wifi: bool,
-) -> std::collections::VecDeque<MinuteBucket> {
+fn wifi_minutes(now: chrono::DateTime<Utc>, wifi: bool) -> std::collections::VecDeque<MinuteBucket> {
     (0..(72 * 60))
         .map(|m: i64| {
             let f = if wifi && m % 97 == 0 { 12 } else { 0 };
             MinuteBucket {
-                t: (now - TimeDelta::minutes(72 * 60 - m))
-                    .duration_trunc(TimeDelta::minutes(1))
-                    .unwrap(),
+                t: (now - TimeDelta::minutes(72 * 60 - m)).duration_trunc(TimeDelta::minutes(1)).unwrap(),
                 ticks: 60,
                 gw_fail: f,
                 net_fail: f,
-                gw_rtt_avg: Some(if wifi {
-                    4.0 + (m % 30) as f64 / 3.0
-                } else {
-                    0.6
-                }),
+                gw_rtt_avg: Some(if wifi { 4.0 + (m % 30) as f64 / 3.0 } else { 0.6 }),
                 net_rtt_avg: Some(if wifi { 18.0 + (m % 50) as f64 } else { 14.0 }),
                 signal_dbm: wifi.then_some(-55 - (m % 20) as i32),
                 busy_pct: wifi.then_some(20.0 + (m % 40) as f64),
@@ -53,11 +44,7 @@ fn sample(name: &str, role: IfaceRole) -> Sample {
         },
         gw: Some(ProbeResult::ok(3.2)),
         isp: None,
-        net: MultiResult {
-            ok: 3,
-            of: 3,
-            rtt_ms: Some(17.5),
-        },
+        net: MultiResult { ok: 3, of: 3, rtt_ms: Some(17.5) },
         tcp: None,
         dns: Some(ProbeResult::fail("timeout")),
         rx_delta: 0,
@@ -133,14 +120,7 @@ async fn demo_ui_server() {
     ];
     for (id, point, ago_h, dur_h, summary, label, note) in past {
         let started = now - TimeDelta::hours(ago_h);
-        let m = SessionMeta {
-            session: id.into(),
-            started,
-            point,
-            label: Some(label.into()),
-            note: note.map(Into::into),
-            ..meta.clone()
-        };
+        let m = SessionMeta { session: id.into(), started, point, label: Some(label.into()), note: note.map(Into::into), ..meta.clone() };
         let last = started + TimeDelta::seconds((dur_h * 3600.0) as i64);
         write_session(d.path(), &m, last, summary);
     }
@@ -152,20 +132,11 @@ async fn demo_ui_server() {
         s.started = Some(meta.started);
         s.verdict = Some(Verdict::WifiProblem);
         s.verdict_since = Some(now - TimeDelta::minutes(12));
-        s.lan = Some(LanSample {
-            iface: "eth0".into(),
-            prefix_len: Some(24),
-            probed: 253,
-            ping_alive: 5,
-            arp_alive: 11,
-            unique_seen: 14,
-        });
+        s.lan = Some(LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 });
         for m in (0..(72 * 60)).step_by(5) {
             let arp = 7 + ((m / 60 + m / 15) % 8) as u32;
             s.lan_history.push_back(crate::live::LanPoint {
-                t: (now - TimeDelta::minutes((72 * 60) - m))
-                    .duration_trunc(TimeDelta::minutes(1))
-                    .unwrap(),
+                t: (now - TimeDelta::minutes((72 * 60) - m)).duration_trunc(TimeDelta::minutes(1)).unwrap(),
                 arp_alive: arp,
                 ping_alive: arp.saturating_sub(3),
                 unique_seen: 14,
@@ -176,11 +147,7 @@ async fn demo_ui_server() {
             let mut i = IfaceLive {
                 name: name.into(),
                 role: Some(role),
-                state: Some(if wifi {
-                    PathState::LanDown
-                } else {
-                    PathState::Ok
-                }),
+                state: Some(if wifi { PathState::LanDown } else { PathState::Ok }),
                 state_since: Some(now - TimeDelta::minutes(12)),
                 ticks: 100_000,
                 gw_fail: 420,
@@ -203,12 +170,7 @@ async fn demo_ui_server() {
                     bssid: Some("02:00:00:00:00:01".into()),
                     ..Default::default()
                 });
-                i.channel_load = Some(ChannelLoad {
-                    iface: name.into(),
-                    freq_mhz: 5180,
-                    busy_pct: 43.0,
-                    ..Default::default()
-                });
+                i.channel_load = Some(ChannelLoad { iface: name.into(), freq_mhz: 5180, busy_pct: 43.0, ..Default::default() });
             }
             s.ifaces.insert(name.into(), i);
         }
@@ -224,14 +186,7 @@ async fn demo_ui_server() {
                 ..Default::default()
             })
             .collect();
-        s.last_scan.insert(
-            "wlan0".into(),
-            ScanReport {
-                iface: "wlan0".into(),
-                bss,
-                fresh: true,
-            },
-        );
+        s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true });
         s.speed.push_back((
             now - TimeDelta::minutes(50),
             SpeedResult {
@@ -257,23 +212,9 @@ async fn demo_ui_server() {
             },
         ));
         let evs = [
-            EventKind::Start {
-                version: "0.1.0".into(),
-                gap_s: Some(3600.0),
-                boot_id: "a".into(),
-                prev_boot_id: Some("b".into()),
-            },
-            EventKind::StateChange {
-                iface: "wlan0".into(),
-                from: PathState::Ok,
-                to: PathState::LanDown,
-                prev_duration_s: 7200.0,
-            },
-            EventKind::VerdictChange {
-                from: Verdict::AllOk,
-                to: Verdict::WifiProblem,
-                prev_duration_s: 7200.0,
-            },
+            EventKind::Start { version: "0.1.0".into(), gap_s: Some(3600.0), boot_id: "a".into(), prev_boot_id: Some("b".into()) },
+            EventKind::StateChange { iface: "wlan0".into(), from: PathState::Ok, to: PathState::LanDown, prev_duration_s: 7200.0 },
+            EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 7200.0 },
             EventKind::Roam {
                 iface: "wlan0".into(),
                 from_bssid: Some("02:00:00:00:00:01".into()),

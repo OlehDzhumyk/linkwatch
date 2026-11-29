@@ -84,7 +84,9 @@ pub fn methodology_lines(lang: SupportLang, tick_s: f64, wired: bool, wifi: bool
         ],
         SupportLang::Uk => vec![
             format!("Безперервні прямі ICMP-, TCP- та DNS-перевірки кожні {tick_s:.1} с: {paths}."),
-            format!("Використані {clock}; збої самого пристрою-спостерігача та короткі просідання під власним тестом швидкості відокремлено від неспровокованих збоїв мережі."),
+            format!(
+                "Використані {clock}; збої самого пристрою-спостерігача та короткі просідання під власним тестом швидкості відокремлено від неспровокованих збоїв мережі."
+            ),
             "Усі числа та мітки часу взято безпосередньо з похвилинних і посекундних журналів сеансу.".into(),
         ],
     }
@@ -113,8 +115,12 @@ pub fn warn_short_run(lang: SupportLang, hours: f64) -> String {
 
 pub fn warn_wifi_only_for_isp(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Wi-Fi-only test: ISP support may attribute drops to local wireless interference. Add a wired Ethernet run if possible.",
-        SupportLang::Uk => "Тест лише по Wi-Fi: підтримка провайдера може списати обриви на бездротові завади. Бажано додати замір по кабелю Ethernet.",
+        SupportLang::En => {
+            "Wi-Fi-only test: ISP support may attribute drops to local wireless interference. Add a wired Ethernet run if possible."
+        }
+        SupportLang::Uk => {
+            "Тест лише по Wi-Fi: підтримка провайдера може списати обриви на бездротові завади. Бажано додати замір по кабелю Ethernet."
+        }
     }
 }
 
@@ -141,22 +147,34 @@ pub fn warn_monitor_gaps(lang: SupportLang) -> &'static str {
 
 pub fn warn_isp_line_healthy_wifi_only(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "ISP line is healthy (~100% wired Ethernet availability): do NOT file an ISP line outage ticket. Escalate indoor Wi-Fi coverage to landlord or admin instead.",
-        SupportLang::Uk => "Лінія провайдера справна (~100% доступність по кабелю Ethernet): НЕ подавайте заявку на обрив лінії провайдеру. Натомість адресуйте проблему покриття Wi-Fi орендодавцю чи адміну.",
+        SupportLang::En => {
+            "ISP line is healthy (~100% wired Ethernet availability): do NOT file an ISP line outage ticket. Escalate indoor Wi-Fi coverage to landlord or admin instead."
+        }
+        SupportLang::Uk => {
+            "Лінія провайдера справна (~100% доступність по кабелю Ethernet): НЕ подавайте заявку на обрив лінії провайдеру. Натомість адресуйте проблему покриття Wi-Fi орендодавцю чи адміну."
+        }
     }
 }
 
 pub fn warn_observer_polluted(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "The measuring device itself was unreliable for a large part of the run (late probe ticks or throttling): fix the host and measure again before filing a ticket.",
-        SupportLang::Uk => "Сам вимірювальний пристрій був ненадійним значну частину часу (запізнілі такти проб або троттлінг): виправте хост і виміряйте знову, перш ніж подавати заявку.",
+        SupportLang::En => {
+            "The measuring device itself was unreliable for a large part of the run (late probe ticks or throttling): fix the host and measure again before filing a ticket."
+        }
+        SupportLang::Uk => {
+            "Сам вимірювальний пристрій був ненадійним значну частину часу (запізнілі такти проб або троттлінг): виправте хост і виміряйте знову, перш ніж подавати заявку."
+        }
     }
 }
 
 pub fn warn_load_provoked_only(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "All drops happened strictly during own heavy load/speedtest (bufferbloat): do NOT file an unprovoked ISP outage ticket.",
-        SupportLang::Uk => "Усі короткі збої стались лише під час власного тесту швидкості (bufferbloat): НЕ подавайте заявку про спонтанні обриви лінії.",
+        SupportLang::En => {
+            "All drops happened strictly during own heavy load/speedtest (bufferbloat): do NOT file an unprovoked ISP outage ticket."
+        }
+        SupportLang::Uk => {
+            "Усі короткі збої стались лише під час власного тесту швидкості (bufferbloat): НЕ подавайте заявку про спонтанні обриви лінії."
+        }
     }
 }
 
@@ -225,8 +243,12 @@ pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_rogue_dhcp_rat(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Security detector recorded a second DHCP gateway offering leases on LAN. Clients alternate between routers and lose internet even when the ISP line is fine.",
-        SupportLang::Uk => "Детектор безпеки зафіксував другий DHCP-шлюз у локальній мережі. Клієнти отримують чужий маршрут і втрачають інтернет навіть при справній лінії.",
+        SupportLang::En => {
+            "Security detector recorded a second DHCP gateway offering leases on LAN. Clients alternate between routers and lose internet even when the ISP line is fine."
+        }
+        SupportLang::Uk => {
+            "Детектор безпеки зафіксував другий DHCP-шлюз у локальній мережі. Клієнти отримують чужий маршрут і втрачають інтернет навіть при справній лінії."
+        }
     }
 }
 
@@ -239,10 +261,18 @@ pub fn ask_isp_line_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_isp_line_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
     match (lang, has_docsis) {
-        (SupportLang::En, true) => format!("{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally, matching DOCSIS event log entries."),
-        (SupportLang::En, false) => format!("{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally; issue is intermittent beyond the router."),
-        (SupportLang::Uk, true) => format!("Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при живому локальному роутері, що збігається з журналом модема."),
-        (SupportLang::Uk, false) => format!("Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при стабільному роутері."),
+        (SupportLang::En, true) => format!(
+            "{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally, matching DOCSIS event log entries."
+        ),
+        (SupportLang::En, false) => format!(
+            "{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally; issue is intermittent beyond the router."
+        ),
+        (SupportLang::Uk, true) => format!(
+            "Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при живому локальному роутері, що збігається з журналом модема."
+        ),
+        (SupportLang::Uk, false) => {
+            format!("Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при стабільному роутері.")
+        }
     }
 }
 
@@ -255,9 +285,13 @@ pub fn ask_router_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_router_rat(lang: SupportLang, inc: u32, resets: u32, host_up: bool) -> String {
     match (lang, host_up) {
-        (SupportLang::En, true) => format!("Router failed to answer on LAN {inc} time(s) and reset WAN uptime {resets} time(s) while monitor host kept continuous uptime on the same mains power."),
+        (SupportLang::En, true) => format!(
+            "Router failed to answer on LAN {inc} time(s) and reset WAN uptime {resets} time(s) while monitor host kept continuous uptime on the same mains power."
+        ),
         (SupportLang::En, false) => format!("Router failed to answer on LAN {inc} time(s) and recorded {resets} WAN uptime reset(s)."),
-        (SupportLang::Uk, true) => format!("Роутер не відповідав у локальній мережі ({inc} разів) або перезавантажувався ({resets} разів), хоча хост на тій самій розетці працював безперервно."),
+        (SupportLang::Uk, true) => format!(
+            "Роутер не відповідав у локальній мережі ({inc} разів) або перезавантажувався ({resets} разів), хоча хост на тій самій розетці працював безперервно."
+        ),
         (SupportLang::Uk, false) => format!("Роутер не відповідав у LAN ({inc} разів) і зафіксував {resets} перезавантажень WAN."),
     }
 }
@@ -271,7 +305,9 @@ pub fn ask_dns_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_dns_rat(lang: SupportLang, n: u32) -> String {
     match lang {
-        SupportLang::En => format!("{n} incident(s) failed DNS name resolution while direct IPv4/TCP probes to external targets kept answering."),
+        SupportLang::En => {
+            format!("{n} incident(s) failed DNS name resolution while direct IPv4/TCP probes to external targets kept answering.")
+        }
         SupportLang::Uk => format!("Зафіксовано {n} збоїв DNS при 100% доступності прямих IP/TCP цілей."),
     }
 }
@@ -287,8 +323,12 @@ pub fn ask_bufferbloat_rat(lang: SupportLang, loaded: Option<f64>, idle: Option<
     let l = loaded.map_or("-".into(), |v| format!("{v:.0} ms"));
     let i = idle.map_or("-".into(), |v| format!("{v:.0} ms"));
     match lang {
-        SupportLang::En => format!("Latency jumped under saturation load (loaded median {l} vs idle {i}; {load_inc} brief speedtest-coincident drop(s)), causing interactive calls/games to freeze during downloads."),
-        SupportLang::Uk => format!("Під завантаженням каналу затримка різко зростала (медіана під навантаженням {l} проти {i} у спокої; {load_inc} коротких збоїв лише на піку тесту швидкості)."),
+        SupportLang::En => format!(
+            "Latency jumped under saturation load (loaded median {l} vs idle {i}; {load_inc} brief speedtest-coincident drop(s)), causing interactive calls/games to freeze during downloads."
+        ),
+        SupportLang::Uk => format!(
+            "Під завантаженням каналу затримка різко зростала (медіана під навантаженням {l} проти {i} у спокої; {load_inc} коротких збоїв лише на піку тесту швидкості)."
+        ),
     }
 }
 
@@ -301,27 +341,43 @@ pub fn ask_evening_congestion_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_evening_congestion_rat(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Wired throughput and/or latency degraded significantly in peak hours without any corresponding surge in active household devices.",
-        SupportLang::Uk => "Швидкість або затримка на кабелі суттєво погіршуються ввечері без зростання кількості активних пристроїв у квартирі.",
+        SupportLang::En => {
+            "Wired throughput and/or latency degraded significantly in peak hours without any corresponding surge in active household devices."
+        }
+        SupportLang::Uk => {
+            "Швидкість або затримка на кабелі суттєво погіршуються ввечері без зростання кількості активних пристроїв у квартирі."
+        }
     }
 }
 
 pub fn ask_landlord_poe_sum(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Install one wired PoE access point in the central hallway, powered from the existing kitchen socket next to the router",
-        SupportLang::Uk => "Встановіть одну дротову точку доступу PoE у центральному коридорі, зажививши її від існуючої розетки біля роутера на кухні",
+        SupportLang::En => {
+            "Install one wired PoE access point in the central hallway, powered from the existing kitchen socket next to the router"
+        }
+        SupportLang::Uk => {
+            "Встановіть одну дротову точку доступу PoE у центральному коридорі, зажививши її від існуючої розетки біля роутера на кухні"
+        }
     }
 }
 
 pub fn ask_landlord_poe_rat(lang: SupportLang, max_walls: Option<u32>, max_loss: Option<f64>) -> String {
     let geom = match (lang, max_walls, max_loss) {
-        (SupportLang::En, Some(w), Some(db)) if w > 0 => format!(" Current corner placement forces Wi-Fi through up to {w} interior wall(s) (~{db:.0} dB loss)."),
-        (SupportLang::Uk, Some(w), Some(db)) if w > 0 => format!(" Через розташування в кутку сигнал долає до {w} стін (~{db:.0} дБ втрат)."),
+        (SupportLang::En, Some(w), Some(db)) if w > 0 => {
+            format!(" Current corner placement forces Wi-Fi through up to {w} interior wall(s) (~{db:.0} dB loss).")
+        }
+        (SupportLang::Uk, Some(w), Some(db)) if w > 0 => {
+            format!(" Через розташування в кутку сигнал долає до {w} стін (~{db:.0} дБ втрат).")
+        }
         _ => String::new(),
     };
     match lang {
-        SupportLang::En => format!("Wired Ethernet is clean, proving the ISP line works properly; drops occur indoors over Wi-Fi.{geom} A PoE injector next to the router sends both data and low-voltage power over one thin Ethernet cable into the hallway, so zero power socket or electrical work is needed in the hallway."),
-        SupportLang::Uk => format!("Кабельний тест стабільний — інтернет-лінія працює добре, проблема саме у внутрішньому Wi-Fi.{geom} PoE-інжектор біля роутера на кухні подає і дані, і безпечне живлення по одному тонкому кабелю — розетка в коридорі взагалі не потрібна."),
+        SupportLang::En => format!(
+            "Wired Ethernet is clean, proving the ISP line works properly; drops occur indoors over Wi-Fi.{geom} A PoE injector next to the router sends both data and low-voltage power over one thin Ethernet cable into the hallway, so zero power socket or electrical work is needed in the hallway."
+        ),
+        SupportLang::Uk => format!(
+            "Кабельний тест стабільний — інтернет-лінія працює добре, проблема саме у внутрішньому Wi-Fi.{geom} PoE-інжектор біля роутера на кухні подає і дані, і безпечне живлення по одному тонкому кабелю — розетка в коридорі взагалі не потрібна."
+        ),
     }
 }
 
@@ -334,8 +390,12 @@ pub fn ask_landlord_no_repeater_sum(lang: SupportLang) -> &'static str {
 
 pub fn ask_landlord_no_repeater_rat(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Wireless repeaters retransmit every packet on the same radio channel, roughly halving airtime and worsening micro-drops for nearby apartments.",
-        SupportLang::Uk => "Бездротові репітери повторно передають кожен пакет на тому ж каналі, удвічі зменшуючи пропускну здатність і посилюючи затримки та конфлікти в сусідніх квартирах.",
+        SupportLang::En => {
+            "Wireless repeaters retransmit every packet on the same radio channel, roughly halving airtime and worsening micro-drops for nearby apartments."
+        }
+        SupportLang::Uk => {
+            "Бездротові репітери повторно передають кожен пакет на тому ж каналі, удвічі зменшуючи пропускну здатність і посилюючи затримки та конфлікти в сусідніх квартирах."
+        }
     }
 }
 
@@ -350,7 +410,9 @@ pub fn ask_admin_wifi_rat(lang: SupportLang, worst_sig: Option<f64>, retries: Op
     let s = worst_sig.map_or("-".into(), |v| format!("{v:.0} dBm"));
     let r = retries.map_or("-".into(), |v| format!("{v:.0}/min"));
     match lang {
-        SupportLang::En => format!("Observed indoor Wi-Fi degradation (weakest median signal {s}, max TX retries {r}) while wired path remained healthy."),
+        SupportLang::En => {
+            format!("Observed indoor Wi-Fi degradation (weakest median signal {s}, max TX retries {r}) while wired path remained healthy.")
+        }
         SupportLang::Uk => format!("Локальна деградація Wi-Fi (найслабша медіана сигналу {s}, макс. повторів {r}) при здоровому кабелі."),
     }
 }
@@ -365,22 +427,32 @@ pub fn ask_sec_hardening_sum(lang: SupportLang) -> &'static str {
 pub fn ask_sec_hardening_rat(lang: SupportLang, ports: &[String], cves: usize, kevs: usize) -> String {
     let p = if ports.is_empty() { "-".to_string() } else { ports.join(", ") };
     match lang {
-        SupportLang::En => format!("Router audit detected exposed LAN service(s) [{p}] and {cves} matched CVE(s) ({kevs} CISA KEV). Disable Telnet/FTP/plain-HTTP admin and install security updates."),
-        SupportLang::Uk => format!("Аудит роутера виявив відкриті сервіси [{p}] та {cves} відомих CVE (із них KEV: {kevs}). Вимкніть Telnet/FTP/HTTP-адмінку та оновіть прошивку."),
+        SupportLang::En => format!(
+            "Router audit detected exposed LAN service(s) [{p}] and {cves} matched CVE(s) ({kevs} CISA KEV). Disable Telnet/FTP/plain-HTTP admin and install security updates."
+        ),
+        SupportLang::Uk => format!(
+            "Аудит роутера виявив відкриті сервіси [{p}] та {cves} відомих CVE (із них KEV: {kevs}). Вимкніть Telnet/FTP/HTTP-адмінку та оновіть прошивку."
+        ),
     }
 }
 
 pub fn sec_passive_scope_only(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Scope note: only passive beacon/probe telemetry is included; active router admin login audit was not run.",
-        SupportLang::Uk => "Межі перевірки: використано лише пасивну телеметрію ефіру та зондів; активний аудит веб-інтерфейсу роутера не запускався.",
+        SupportLang::Uk => {
+            "Межі перевірки: використано лише пасивну телеметрію ефіру та зондів; активний аудит веб-інтерфейсу роутера не запускався."
+        }
     }
 }
 
 pub fn finding_household_evening_surge(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "Note: evening latency/throughput shift coincides with increased active household device count, so local traffic sharing contributes to peak load.",
-        SupportLang::Uk => "Примітка: вечірні коливання збігаються зі зростанням числа активних пристроїв у мережі — локальне навантаження частково пояснює просідання.",
+        SupportLang::En => {
+            "Note: evening latency/throughput shift coincides with increased active household device count, so local traffic sharing contributes to peak load."
+        }
+        SupportLang::Uk => {
+            "Примітка: вечірні коливання збігаються зі зростанням числа активних пристроїв у мережі — локальне навантаження частково пояснює просідання."
+        }
     }
 }
 
@@ -407,8 +479,12 @@ pub fn before_after_summary(
         _ => String::new(),
     };
     match lang {
-        SupportLang::En => format!("Before/After check ({label}): availability {a1:.2}% → {a2:.2}%, outages {o1} → {o2}{sig_part}{ret_part}."),
-        SupportLang::Uk => format!("Перевірка «До / Після» ({label}): доступність {a1:.2}% → {a2:.2}%, обривів {o1} → {o2}{sig_part}{ret_part}."),
+        SupportLang::En => {
+            format!("Before/After check ({label}): availability {a1:.2}% → {a2:.2}%, outages {o1} → {o2}{sig_part}{ret_part}.")
+        }
+        SupportLang::Uk => {
+            format!("Перевірка «До / Після» ({label}): доступність {a1:.2}% → {a2:.2}%, обривів {o1} → {o2}{sig_part}{ret_part}.")
+        }
     }
 }
 

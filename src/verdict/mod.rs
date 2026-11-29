@@ -80,11 +80,7 @@ pub fn basis(report: &Report) -> Basis {
         1 => Some(Verdict::SinglePath),
         _ => Some(Verdict::AllOk),
     });
-    let wifi_signal_med = report
-        .ifaces
-        .iter()
-        .find(|i| i.role == Some(IfaceRole::Wifi))
-        .and_then(|i| i.signal_med);
+    let wifi_signal_med = report.ifaces.iter().find(|i| i.role == Some(IfaceRole::Wifi)).and_then(|i| i.signal_med);
     let counts = Counts {
         net: report.network_incidents,
         observer: report.observer_incidents,
@@ -189,7 +185,12 @@ pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
         }
         if c.inconclusive > 0 {
             let n = c.inconclusive;
-            return Some(with("inconclusive", "n", n.to_string(), format!("{n} incident(s) could not be attributed — see the limits listed in the report.")));
+            return Some(with(
+                "inconclusive",
+                "n",
+                n.to_string(),
+                format!("{n} incident(s) could not be attributed — see the limits listed in the report."),
+            ));
         }
         let d = c.degraded.as_ref()?;
         Some(Headline {
@@ -204,24 +205,51 @@ pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
             if let Some(h) = caveat() {
                 h
             } else if obs_inc > 0 && net_inc == 0 {
-                with("all_ok_observer", "n", obs_inc.to_string(), format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."))
+                with(
+                    "all_ok_observer",
+                    "n",
+                    obs_inc.to_string(),
+                    format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."),
+                )
             } else if net_inc > 0 && c.live {
-                with("all_ok_earlier", "n", net_inc.to_string(), format!("Paths are healthy right now; {net_inc} earlier incident(s) recorded in this session."))
+                with(
+                    "all_ok_earlier",
+                    "n",
+                    net_inc.to_string(),
+                    format!("Paths are healthy right now; {net_inc} earlier incident(s) recorded in this session."),
+                )
             } else if net_inc > 0 {
                 // No live verdict: the report cannot say how the paths are now.
-                with("all_ok_recorded", "n", net_inc.to_string(), format!("{net_inc} incident(s) recorded in this session; no single failing layer stands out."))
+                with(
+                    "all_ok_recorded",
+                    "n",
+                    net_inc.to_string(),
+                    format!("{net_inc} incident(s) recorded in this session; no single failing layer stands out."),
+                )
             } else if load_inc > 0 {
-                with("all_ok_load", "n", load_inc.to_string(), format!("Network stayed healthy ({load_inc} drop(s) during our own speed test excluded)."))
+                with(
+                    "all_ok_load",
+                    "n",
+                    load_inc.to_string(),
+                    format!("Network stayed healthy ({load_inc} drop(s) during our own speed test excluded)."),
+                )
             } else {
                 one("all_ok_clean", "All monitored paths are healthy with no drops recorded.")
             }
         }
         Some(Verdict::WifiProblem) => match wifi_signal_med {
-            Some(s) if s < -75.0 => with("wifi_weak", "dbm", format!("{s:.0}"), format!("Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median {s:.0} dBm).")),
+            Some(s) if s < -75.0 => with(
+                "wifi_weak",
+                "dbm",
+                format!("{s:.0}"),
+                format!("Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median {s:.0} dBm)."),
+            ),
             _ => one("wifi", "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop."),
         },
         Some(Verdict::WiredProblem) => one("wired", "Wi-Fi stayed up while the wired path failed — check Ethernet cable or port."),
-        Some(Verdict::RouterProblem) => one("router", "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding."),
+        Some(Verdict::RouterProblem) => {
+            one("router", "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.")
+        }
         Some(Verdict::LineProblem) => one("line", "All paths reached the router but failed at the ISP hop — issue is on the access line."),
         Some(Verdict::InternetProblem) => one("internet", "Local network and ISP hop answered, but external internet targets timed out."),
         Some(Verdict::Dns) => one("dns", "IP probes succeeded, but DNS name resolution failed."),
@@ -232,7 +260,12 @@ pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
             } else if net_inc == 0 {
                 one("single_clean", "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).")
             } else {
-                with("single_incidents", "n", net_inc.to_string(), format!("Single monitored path had {net_inc} incident(s); add a second path to separate Wi-Fi from the line."))
+                with(
+                    "single_incidents",
+                    "n",
+                    net_inc.to_string(),
+                    format!("Single monitored path had {net_inc} incident(s); add a second path to separate Wi-Fi from the line."),
+                )
             }
         }
         Some(Verdict::Unknown) | None => one("waiting", "Waiting for enough samples to classify path health."),
@@ -267,8 +300,5 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         e.1 += 1;
         e.2 += ep.duration_s;
     }
-    counts
-        .into_values()
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)))
-        .map(|(c, _, _)| c)
+    counts.into_values().max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|(c, _, _)| c)
 }

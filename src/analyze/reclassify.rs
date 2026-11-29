@@ -43,15 +43,9 @@ pub struct Reclassifier {
 /// Classify settings of a session: `meta.config.classify` with ticks resolved for
 /// `meta.config.intervals.probe_ms`. Defaults when `meta` or the keys are missing or invalid.
 pub fn classify_cfg(meta: Option<&SessionMeta>) -> Classify {
-    let probe_ms = meta
-        .and_then(|m| m.config.pointer("/intervals/probe_ms"))
-        .and_then(|v| v.as_u64())
-        .filter(|v| *v > 0)
-        .unwrap_or(1000);
-    let mut cfg = meta
-        .and_then(|m| m.config.get("classify"))
-        .and_then(|v| serde_json::from_value::<Classify>(v.clone()).ok())
-        .unwrap_or_default();
+    let probe_ms = meta.and_then(|m| m.config.pointer("/intervals/probe_ms")).and_then(|v| v.as_u64()).filter(|v| *v > 0).unwrap_or(1000);
+    let mut cfg =
+        meta.and_then(|m| m.config.get("classify")).and_then(|v| serde_json::from_value::<Classify>(v.clone()).ok()).unwrap_or_default();
     cfg.resolve(probe_ms);
     cfg
 }
@@ -80,10 +74,10 @@ impl Reclassifier {
         }
         let at = s.t.unwrap_or(ts);
         let cfg = &self.cfg;
-        let st = self.ifaces.entry(s.iface.clone()).or_insert_with(|| IfaceState {
-            classifier: PathClassifier::new(cfg.clone(), at),
-            dns: DnsMemory::default(),
-        });
+        let st = self
+            .ifaces
+            .entry(s.iface.clone())
+            .or_insert_with(|| IfaceState { classifier: PathClassifier::new(cfg.clone(), at), dns: DnsMemory::default() });
         // Same rules as `run/tick.rs` (one shared type): our own load can lose a DNS query, so it
         // does not count.
         let own_activity = s.speedtest_active || s.scan_active;

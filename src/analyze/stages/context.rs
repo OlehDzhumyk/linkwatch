@@ -98,26 +98,71 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Opt
 fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind, tz: FixedOffset) -> Option<Msg> {
     let at = t.with_timezone(&tz).format("%H:%M:%S").to_string();
     match ev {
-        EventKind::Roam { iface, from_bssid, to_bssid } if *iface == ep.iface => Some(crate::msg!("c_roam", "{at} roamed {from} → {to}",
-            at = at, from = from_bssid.as_deref().unwrap_or("?"), to = to_bssid.as_deref().unwrap_or("?"))),
-        EventKind::Reconnect { iface, .. } if *iface == ep.iface => Some(crate::msg!("c_reconnect", "{at} Wi-Fi re-associated to the same AP", at = at)),
+        EventKind::Roam { iface, from_bssid, to_bssid } if *iface == ep.iface => Some(crate::msg!(
+            "c_roam",
+            "{at} roamed {from} → {to}",
+            at = at,
+            from = from_bssid.as_deref().unwrap_or("?"),
+            to = to_bssid.as_deref().unwrap_or("?")
+        )),
+        EventKind::Reconnect { iface, .. } if *iface == ep.iface => {
+            Some(crate::msg!("c_reconnect", "{at} Wi-Fi re-associated to the same AP", at = at))
+        }
         EventKind::WifiDisconnect { iface, reason_code, reason, by_ap, timed_out, .. } if *iface == ep.iface => {
             let code = reason_code.map_or_else(|| "?".into(), |c| c.to_string());
             let reason = reason.as_deref().unwrap_or("unknown");
             Some(match (*by_ap, *timed_out) {
-                (Some(true), _) => crate::msg!("c_disc_ap", "{at} Wi-Fi disconnect (reason {code} {reason}, by AP)", at = at, code = code, reason = reason),
-                (Some(false), _) => crate::msg!("c_disc_client", "{at} Wi-Fi disconnect (reason {code} {reason}, by client)", at = at, code = code, reason = reason),
-                (None, true) => crate::msg!("c_disc_timeout", "{at} Wi-Fi disconnect (reason {code} {reason}, timed out)", at = at, code = code, reason = reason),
-                (None, false) => crate::msg!("c_disc_unknown", "{at} Wi-Fi disconnect (reason {code} {reason}, unknown initiator)", at = at, code = code, reason = reason),
+                (Some(true), _) => {
+                    crate::msg!("c_disc_ap", "{at} Wi-Fi disconnect (reason {code} {reason}, by AP)", at = at, code = code, reason = reason)
+                }
+                (Some(false), _) => crate::msg!(
+                    "c_disc_client",
+                    "{at} Wi-Fi disconnect (reason {code} {reason}, by client)",
+                    at = at,
+                    code = code,
+                    reason = reason
+                ),
+                (None, true) => crate::msg!(
+                    "c_disc_timeout",
+                    "{at} Wi-Fi disconnect (reason {code} {reason}, timed out)",
+                    at = at,
+                    code = code,
+                    reason = reason
+                ),
+                (None, false) => crate::msg!(
+                    "c_disc_unknown",
+                    "{at} Wi-Fi disconnect (reason {code} {reason}, unknown initiator)",
+                    at = at,
+                    code = code,
+                    reason = reason
+                ),
             })
         }
-        EventKind::ChannelChange { iface, from_mhz, to_mhz } if *iface == ep.iface => Some(crate::msg!("c_channel", "{at} channel changed {from} → {to} MHz",
-            at = at, from = from_mhz.map_or_else(|| "?".into(), |f| f.to_string()), to = to_mhz.map_or_else(|| "?".into(), |f| f.to_string()))),
-        EventKind::LinkChange { iface, from, to } if *iface == ep.iface => Some(crate::msg!("c_link", "{at} link change: carrier {c1}→{c2}, ip {ip1}→{ip2}",
-            at = at, c1 = from.carrier, c2 = to.carrier, ip1 = from.ipv4.map_or("-".into(), |a| a.to_string()), ip2 = to.ipv4.map_or("-".into(), |a| a.to_string()))),
-        EventKind::SuspendGap { secs } => Some(crate::msg!("c_suspend", "{at} monitor host suspended {s}s", at = at, s = format!("{secs:.0}"))),
-        EventKind::ClockJump { wall_delta_s, .. } => Some(crate::msg!("c_clock", "{at} clock jump {s}s", at = at, s = format!("{wall_delta_s:.0}"))),
-        EventKind::HostAlert { alert, detail, .. } => Some(crate::msg!("c_host", "{at} host alert ({alert}): {detail}", at = at, alert = alert.as_str(), detail = detail)),
+        EventKind::ChannelChange { iface, from_mhz, to_mhz } if *iface == ep.iface => Some(crate::msg!(
+            "c_channel",
+            "{at} channel changed {from} → {to} MHz",
+            at = at,
+            from = from_mhz.map_or_else(|| "?".into(), |f| f.to_string()),
+            to = to_mhz.map_or_else(|| "?".into(), |f| f.to_string())
+        )),
+        EventKind::LinkChange { iface, from, to } if *iface == ep.iface => Some(crate::msg!(
+            "c_link",
+            "{at} link change: carrier {c1}→{c2}, ip {ip1}→{ip2}",
+            at = at,
+            c1 = from.carrier,
+            c2 = to.carrier,
+            ip1 = from.ipv4.map_or("-".into(), |a| a.to_string()),
+            ip2 = to.ipv4.map_or("-".into(), |a| a.to_string())
+        )),
+        EventKind::SuspendGap { secs } => {
+            Some(crate::msg!("c_suspend", "{at} monitor host suspended {s}s", at = at, s = format!("{secs:.0}")))
+        }
+        EventKind::ClockJump { wall_delta_s, .. } => {
+            Some(crate::msg!("c_clock", "{at} clock jump {s}s", at = at, s = format!("{wall_delta_s:.0}")))
+        }
+        EventKind::HostAlert { alert, detail, .. } => {
+            Some(crate::msg!("c_host", "{at} host alert ({alert}): {detail}", at = at, alert = alert.as_str(), detail = detail))
+        }
         _ => None,
     }
 }
@@ -132,11 +177,7 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
             && !oa.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e)
             && !all.iter().any(|(o, _)| o.iface == *other_if && o.start < ep.end && ep.start < o.end)
         {
-            let b = if oa.bands.is_empty() {
-                "unknown band".to_string()
-            } else {
-                oa.bands.keys().cloned().collect::<Vec<_>>().join("/")
-            };
+            let b = if oa.bands.is_empty() { "unknown band".to_string() } else { oa.bands.keys().cloned().collect::<Vec<_>>().join("/") };
             out.push(crate::msg!("c_other_wifi", "other Wi-Fi {other} ({band}) was OK", other = other_if, band = b));
         }
     }
@@ -148,15 +189,21 @@ fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let near: Vec<i32> = in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).collect();
     let mut all: Vec<f64> = a.signal.iter().map(|(_, s)| *s as f64).collect();
     let (Some(min), Some(base)) = (near.iter().min(), median_of(&mut all)) else { return None };
-    ((*min as f64) < base - SIGNAL_DROP_DB).then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
+    ((*min as f64) < base - SIGNAL_DROP_DB)
+        .then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
 }
 
 /// The channel was much busier than usual around the episode.
 fn busy_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let busy: Vec<f64> = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect();
     let mut ball: Vec<f64> = a.busy.iter().map(|(_, b)| *b).collect();
-    let (Some(mx), Some(base)) = (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median_of(&mut ball)) else { return None };
-    (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT)).then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
+    let (Some(mx), Some(base)) =
+        (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median_of(&mut ball))
+    else {
+        return None;
+    };
+    (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT))
+        .then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
 }
 
 /// More LAN devices than usual were active around the episode.
@@ -171,18 +218,26 @@ fn lan_note(ep: &Episode, samples: &[(DateTime<Utc>, LanSample)], lan_med: Optio
 }
 
 /// Router log lines vs episodes, monitor gaps (restarts, suspend) and security events.
-pub(in crate::analyze) fn notices(episodes: &[Tracked], events: &[(DateTime<Utc>, EventKind)], router_log: &[RouterLine], tz: FixedOffset) -> Notices {
+pub(in crate::analyze) fn notices(
+    episodes: &[Tracked],
+    events: &[(DateTime<Utc>, EventKind)],
+    router_log: &[RouterLine],
+    tz: FixedOffset,
+) -> Notices {
     let mut out = Notices { router_log_matches: router_log_matches(episodes, router_log, tz), ..Default::default() };
     let day = |t: &DateTime<Utc>| t.with_timezone(&tz).format("%m-%d %H:%M");
     for (t, ev) in events {
         match ev {
-            EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => out.monitor_gaps.push(format!("{} monitor was not running for {:.0}s", day(t), g)),
+            EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => {
+                out.monitor_gaps.push(format!("{} monitor was not running for {:.0}s", day(t), g))
+            }
             EventKind::SuspendGap { secs } => out.monitor_gaps.push(format!("{} host suspended {:.0}s", day(t), secs)),
             EventKind::TaskRestart { task, error } => out.monitor_gaps.push(format!("{} task {task} restarted: {error}", day(t))),
             EventKind::DroppedRecords { count } => out.monitor_gaps.push(format!("{} {count} records dropped", day(t))),
             EventKind::Security { detector, severity, iface, detail } => {
                 let who = iface.as_deref().unwrap_or("-");
-                out.security_events.push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&tz).format("%m-%d %H:%M:%S")));
+                out.security_events
+                    .push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&tz).format("%m-%d %H:%M:%S")));
             }
             _ => {}
         }
@@ -194,10 +249,7 @@ fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine], tz: Fixed
     router_log
         .iter()
         .map(|r| {
-            let hit = episodes
-                .iter()
-                .map(|(e, _)| e)
-                .find(|e| router_log_near(r.ts, e.start, e.end));
+            let hit = episodes.iter().map(|(e, _)| e).find(|e| router_log_near(r.ts, e.start, e.end));
             format!(
                 "{} {} {} -> {}",
                 r.ts.with_timezone(&tz).format("%m-%d %H:%M:%S"),
@@ -226,9 +278,22 @@ mod tests {
     }
 
     /// Annotate one Wi-Fi episode at t0+1000 (8 s) with the given inputs.
-    fn annotated(events: Vec<(DateTime<Utc>, EventKind)>, ifs: BTreeMap<String, IfAcc>, speedtests: Vec<(DateTime<Utc>, String)>, router_log: Vec<RouterLine>) -> Episode {
+    fn annotated(
+        events: Vec<(DateTime<Utc>, EventKind)>,
+        ifs: BTreeMap<String, IfAcc>,
+        speedtests: Vec<(DateTime<Utc>, String)>,
+        router_log: Vec<RouterLine>,
+    ) -> Episode {
         let mut eps = vec![tracked(episode("wlo1", IfaceRole::Wifi, 1000, 8, PathState::LanDown))];
-        let inp = ContextInput { events: &events, ifs: &ifs, speedtests: &speedtests, router_log: &router_log, lan_samples: &[], context_s: 60, tz: utc() };
+        let inp = ContextInput {
+            events: &events,
+            ifs: &ifs,
+            speedtests: &speedtests,
+            router_log: &router_log,
+            lan_samples: &[],
+            context_s: 60,
+            tz: utc(),
+        };
         annotate(&mut eps, &inp);
         eps.remove(0).0
     }
@@ -250,7 +315,14 @@ mod tests {
 
     #[test]
     fn disconnect_note_names_the_initiator() {
-        let disc = |by_ap: Option<bool>, timed_out: bool| EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: None, reason_code: Some(3), reason: None, by_ap, timed_out };
+        let disc = |by_ap: Option<bool>, timed_out: bool| EventKind::WifiDisconnect {
+            iface: "wlo1".into(),
+            bssid: None,
+            reason_code: Some(3),
+            reason: None,
+            by_ap,
+            timed_out,
+        };
         let code = |by_ap, timed_out| {
             let ep = annotated(vec![(at(1000), disc(by_ap, timed_out))], BTreeMap::new(), vec![], vec![]);
             ep.context_msg[0].code.clone()
@@ -336,7 +408,10 @@ mod tests {
             (at(20), EventKind::SuspendGap { secs: 30.0 }),
             (at(30), EventKind::TaskRestart { task: "wifi".into(), error: "boom".into() }),
             (at(40), EventKind::DroppedRecords { count: 7 }),
-            (at(50), EventKind::Security { detector: "arp".into(), severity: "warn".into(), iface: None, detail: "new gateway MAC".into() }),
+            (
+                at(50),
+                EventKind::Security { detector: "arp".into(), severity: "warn".into(), iface: None, detail: "new gateway MAC".into() },
+            ),
         ];
         let n = notices(&[], &events, &[], utc());
         assert_eq!(n.monitor_gaps.len(), 4, "a 3 s restart gap is not listed: {:?}", n.monitor_gaps);

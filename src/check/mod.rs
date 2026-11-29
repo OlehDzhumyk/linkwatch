@@ -61,12 +61,15 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
             let mut it = r.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
             let (lo, hi) = (it.next().unwrap_or(1), it.next().unwrap_or(0));
             let ok = (lo..=hi).contains(&(gid as u64)) || nix::unistd::geteuid().is_root();
-            out.push(item(
-                if ok { Level::Ok } else { Level::Fail },
-                "icmp permission",
-                format!("ping_group_range {r}, gid {gid}"),
-                (!ok).then_some("sysctl -w net.ipv4.ping_group_range='0 2147483647' (see deploy/90-linkwatch.conf)"),
-            ).code("icmp_permission"));
+            out.push(
+                item(
+                    if ok { Level::Ok } else { Level::Fail },
+                    "icmp permission",
+                    format!("ping_group_range {r}, gid {gid}"),
+                    (!ok).then_some("sysctl -w net.ipv4.ping_group_range='0 2147483647' (see deploy/90-linkwatch.conf)"),
+                )
+                .code("icmp_permission"),
+            );
         }
         None => out.push(item(Level::Warn, "icmp permission", "cannot read ping_group_range", None)),
     }
@@ -82,7 +85,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
             continue;
         }
         if !l.carrier {
-            let fix = if *role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
+            let fix =
+                if *role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
             out.push(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
             continue;
         }
@@ -102,11 +106,19 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
                 out.push(item(
                     if r.ok { Level::Ok } else { Level::Fail },
                     label,
-                    format!("{ip}, gateway {gw}: {}", if r.ok { format!("{:.1} ms", r.rtt_ms.unwrap_or(0.0)) } else { r.err.unwrap_or_default() }),
+                    format!(
+                        "{ip}, gateway {gw}: {}",
+                        if r.ok { format!("{:.1} ms", r.rtt_ms.unwrap_or(0.0)) } else { r.err.unwrap_or_default() }
+                    ),
                     (!r.ok).then_some("if error is 'permission', see icmp permission; otherwise the router does not answer on this path"),
                 ));
             }
-            None => out.push(item(Level::Warn, label, format!("{ip}, no default route on this interface"), Some("the monitor needs a gateway per interface (a route with a higher metric is enough)"))),
+            None => out.push(item(
+                Level::Warn,
+                label,
+                format!("{ip}, no default route on this interface"),
+                Some("the monitor needs a gateway per interface (a route with a higher metric is enough)"),
+            )),
         }
     }
 
@@ -121,12 +133,15 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
         let ai = read_trim("/proc/sys/net/ipv4/conf/all/arp_ignore").unwrap_or_default();
         let aa = read_trim("/proc/sys/net/ipv4/conf/all/arp_announce").unwrap_or_default();
         let ok = ai == "1" && aa == "2";
-        out.push(item(
-            if ok { Level::Ok } else { Level::Fail },
-            "arp (same subnet)",
-            format!("arp_ignore={ai} arp_announce={aa}"),
-            (!ok).then_some("install deploy/90-linkwatch.conf to /etc/sysctl.d and run `sysctl --system` (done by install.sh)"),
-        ).code("path_isolation"));
+        out.push(
+            item(
+                if ok { Level::Ok } else { Level::Fail },
+                "arp (same subnet)",
+                format!("arp_ignore={ai} arp_announce={aa}"),
+                (!ok).then_some("install deploy/90-linkwatch.conf to /etc/sysctl.d and run `sysctl --system` (done by install.sh)"),
+            )
+            .code("path_isolation"),
+        );
     }
 
     // Wi-Fi via nl80211.
@@ -143,12 +158,15 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
                     None,
                 ));
                 if st.power_save == Some(true) {
-                    out.push(item(
-                        Level::Warn,
-                        format!("wifi power_save {name}"),
-                        "power_save is ON (adds RTT jitter)",
-                        Some(&format!("sudo iw dev {name} set power_save off (or set NetworkManager wifi.powersave = 2)")),
-                    ).code("wifi_power_save"));
+                    out.push(
+                        item(
+                            Level::Warn,
+                            format!("wifi power_save {name}"),
+                            "power_save is ON (adds RTT jitter)",
+                            Some(&format!("sudo iw dev {name} set power_save off (or set NetworkManager wifi.powersave = 2)")),
+                        )
+                        .code("wifi_power_save"),
+                    );
                 }
                 // H18: the world domain "00" limits TX power and forbids active use of some 5 GHz channels.
                 if let Ok(Some(cc)) = nl.reg_alpha2(name) {
@@ -164,8 +182,12 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
                 out.push(item(
                     if scan.is_ok() { Level::Ok } else { Level::Warn },
                     format!("wifi scan {name}"),
-                    match &scan { Ok(()) => "allowed".into(), Err(e) => format!("{e:#}") },
-                    scan.is_err().then_some("needs CAP_NET_ADMIN (the systemd service has it); without it only cached scan results are used"),
+                    match &scan {
+                        Ok(()) => "allowed".into(),
+                        Err(e) => format!("{e:#}"),
+                    },
+                    scan.is_err()
+                        .then_some("needs CAP_NET_ADMIN (the systemd service has it); without it only cached scan results are used"),
                 ));
             }
             Err(e) => out.push(item(Level::Warn, format!("wifi {name}"), format!("{e:#}"), Some("Wi-Fi statistics will be missing"))),
@@ -184,9 +206,25 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     match std::fs::create_dir_all(dd).and_then(|_| tempfile_probe(dd)) {
         Ok(free) => {
             let lvl = if free < cfg.storage.min_free_bytes { Level::Warn } else { Level::Ok };
-            out.push(item(lvl, "data dir", format!("{} writable, {:.1} GB free", dd.display(), free as f64 / 1e9), (lvl != Level::Ok).then_some("free space or set data_dir elsewhere")).code("disk_low"));
+            out.push(
+                item(
+                    lvl,
+                    "data dir",
+                    format!("{} writable, {:.1} GB free", dd.display(), free as f64 / 1e9),
+                    (lvl != Level::Ok).then_some("free space or set data_dir elsewhere"),
+                )
+                .code("disk_low"),
+            );
         }
-        Err(e) => out.push(item(Level::Fail, "data dir", format!("{}: {e}", dd.display()), Some("create it and give the service user write access, or set data_dir")).code("data_dir")),
+        Err(e) => out.push(
+            item(
+                Level::Fail,
+                "data dir",
+                format!("{}: {e}", dd.display()),
+                Some("create it and give the service user write access, or set data_dir"),
+            )
+            .code("data_dir"),
+        ),
     }
 
     // Time sync matters for correlating with router logs and multi-observer compare.
@@ -203,12 +241,21 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
             let big = t.max_error_s > 0.1;
             (
                 if big { Level::Warn } else { Level::Ok },
-                format!("NTP synchronized (chrony, stratum {}, offset {:+.1} ms, max error {:.1} ms)", t.stratum, t.offset_s * 1e3, t.max_error_s * 1e3),
+                format!(
+                    "NTP synchronized (chrony, stratum {}, offset {:+.1} ms, max error {:.1} ms)",
+                    t.stratum,
+                    t.offset_s * 1e3,
+                    t.max_error_s * 1e3
+                ),
                 big.then_some("the clock error is above 100 ms; cross-device comparisons will be loose"),
             )
         }
         (Some(src), None) => (Level::Ok, format!("NTP synchronized ({src})"), None),
-        (None, _) => (Level::Warn, "sync state unknown".into(), Some("enable chrony or systemd-timesyncd; timestamps are compared across observers and router logs")),
+        (None, _) => (
+            Level::Warn,
+            "sync state unknown".into(),
+            Some("enable chrony or systemd-timesyncd; timestamps are compared across observers and router logs"),
+        ),
     };
     let clock_code = match (sync, chrony) {
         (None, _) => "clock_unsynced",
@@ -239,7 +286,12 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     if cfg.web.enabled {
         match std::net::TcpListener::bind(cfg.web.listen) {
             Ok(_) => out.push(item(Level::Ok, "web port", cfg.web.listen.to_string(), None)),
-            Err(e) => out.push(item(Level::Warn, "web port", format!("{}: {e}", cfg.web.listen), Some("change [web] listen; the monitor still runs without the UI"))),
+            Err(e) => out.push(item(
+                Level::Warn,
+                "web port",
+                format!("{}: {e}", cfg.web.listen),
+                Some("change [web] listen; the monitor still runs without the UI"),
+            )),
         }
     }
 
@@ -254,7 +306,12 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
                 Ok(m) => out.push(item(
                     Level::Ok,
                     "router UPnP",
-                    format!("{} {} ({})", m.vendor.as_deref().unwrap_or("IGD"), m.model.as_deref().unwrap_or("router"), m.wan_status.as_deref().unwrap_or("ok")),
+                    format!(
+                        "{} {} ({})",
+                        m.vendor.as_deref().unwrap_or("IGD"),
+                        m.model.as_deref().unwrap_or("router"),
+                        m.wan_status.as_deref().unwrap_or("ok")
+                    ),
                     None,
                 )),
                 Err(e) => out.push(item(

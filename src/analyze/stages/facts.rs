@@ -37,7 +37,12 @@ pub(in crate::analyze) fn attribute_all(episodes: &mut [Tracked], paths: &[PathC
 }
 
 /// Who owns the episode: the observer (host), the network, or nobody can say yet.
-fn origin_of(cause: Option<Verdict>, finding: &attribution::Finding, facts: &attribution::IncidentFacts, host_samples: u64) -> IncidentOrigin {
+fn origin_of(
+    cause: Option<Verdict>,
+    finding: &attribution::Finding,
+    facts: &attribution::IncidentFacts,
+    host_samples: u64,
+) -> IncidentOrigin {
     if finding.attribution.is_observer() {
         IncidentOrigin::Observer
     } else if finding.attribution != attribution::Attribution::Network
@@ -57,7 +62,8 @@ pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, 
     let events = inp.events;
     let host = inp.host;
     let (near_lo, near_hi) = (ep.start - Duration::seconds(HOST_NEAR_BEFORE_S), ep.end + Duration::seconds(HOST_NEAR_AFTER_S));
-    let around = |before_s: i64, after_s: i64| in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s));
+    let around =
+        |before_s: i64, after_s: i64| in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s));
     let ev_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| around(before_s, after_s).iter().any(|(_, ev)| pred(ev));
     let router_near = |times: &[DateTime<Utc>], window_s: i64| {
         !in_window_times(times, ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s)).is_empty()
@@ -122,10 +128,16 @@ mod tests {
     }
 
     /// Facts of an 8 s Wi-Fi outage at t0+100 with the given events and host.
-    fn facts_of(events: Vec<(DateTime<Utc>, EventKind)>, host: HostAcc, router_events: RouterEvents, router_log: Vec<RouterLine>) -> attribution::IncidentFacts {
+    fn facts_of(
+        events: Vec<(DateTime<Utc>, EventKind)>,
+        host: HostAcc,
+        router_events: RouterEvents,
+        router_log: Vec<RouterLine>,
+    ) -> attribution::IncidentFacts {
         let ep = episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
         let ifs = BTreeMap::new();
-        let inp = FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, ifs: &ifs, tick_s: 1.0 };
+        let inp =
+            FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, ifs: &ifs, tick_s: 1.0 };
         incident_facts(&ep, &EpFlags { scan: 2, ..Default::default() }, &no_path(), &inp)
     }
 
@@ -172,8 +184,11 @@ mod tests {
 
     #[test]
     fn driver_reset_of_this_interface_gives_its_offset_from_the_start() {
-        let reset = |s: i64, iface: &str| (at(s), EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "iwlwifi".into(), iface: Some(iface.into()) });
-        let f = facts_of(vec![reset(95, "wlo1"), reset(97, "wlo1"), reset(99, "wlan1")], HostAcc::default(), RouterEvents::default(), vec![]);
+        let reset = |s: i64, iface: &str| {
+            (at(s), EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "iwlwifi".into(), iface: Some(iface.into()) })
+        };
+        let f =
+            facts_of(vec![reset(95, "wlo1"), reset(97, "wlo1"), reset(99, "wlan1")], HostAcc::default(), RouterEvents::default(), vec![]);
         assert_eq!(f.driver_reset_offset_s, Some(-5.0), "the earliest reset of this interface");
     }
 
@@ -181,7 +196,11 @@ mod tests {
     fn signal_and_busy_are_medians_around_the_episode() {
         let ep = episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
         let mut ifs = BTreeMap::new();
-        let a = IfAcc { signal: vec![(at(60), -60), (at(100), -70), (at(110), -80), (at(500), -30)], busy: vec![(at(105), 40.0)], ..Default::default() };
+        let a = IfAcc {
+            signal: vec![(at(60), -60), (at(100), -70), (at(110), -80), (at(500), -30)],
+            busy: vec![(at(105), 40.0)],
+            ..Default::default()
+        };
         ifs.insert("wlo1".to_string(), a);
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
@@ -196,9 +215,17 @@ mod tests {
         let observer = attribution::Finding { attribution: attribution::Attribution::ObserverConfirmed, ..Default::default() };
         assert_eq!(origin_of(Some(Verdict::WifiProblem), &observer, &facts, 0), IncidentOrigin::Observer);
         let network = attribution::Finding { attribution: attribution::Attribution::Network, ..Default::default() };
-        assert_eq!(origin_of(Some(Verdict::SinglePath), &network, &facts, 0), IncidentOrigin::Unknown, "a lone path with no evidence stays unknown");
+        assert_eq!(
+            origin_of(Some(Verdict::SinglePath), &network, &facts, 0),
+            IncidentOrigin::Unknown,
+            "a lone path with no evidence stays unknown"
+        );
         assert_eq!(origin_of(Some(Verdict::WifiProblem), &network, &facts, 0), IncidentOrigin::Network);
-        assert_eq!(origin_of(Some(Verdict::SinglePath), &network, &facts, 5), IncidentOrigin::Network, "host data shows the observer was healthy");
+        assert_eq!(
+            origin_of(Some(Verdict::SinglePath), &network, &facts, 5),
+            IncidentOrigin::Network,
+            "host data shows the observer was healthy"
+        );
         let hit = attribution::IncidentFacts { router_hit: true, ..attribution::IncidentFacts::new(IfaceRole::Wifi, 8) };
         assert_eq!(origin_of(Some(Verdict::SinglePath), &network, &hit, 0), IncidentOrigin::Network);
     }
@@ -219,7 +246,10 @@ mod tests {
     #[test]
     #[should_panic(expected = "one cross-path result per episode")]
     fn attribute_all_stops_when_an_episode_has_no_cross_path_result() {
-        let mut eps = [tracked(episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown)), tracked(episode("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown))];
+        let mut eps = [
+            tracked(episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown)),
+            tracked(episode("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown)),
+        ];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };

@@ -24,11 +24,7 @@ impl Clock for TestClock {
 }
 
 fn hooks(clock: Arc<TestClock>) -> Hooks {
-    Hooks {
-        clock,
-        free_space: Arc::new(|_| Some(u64::MAX)),
-        disk_check_every: Duration::ZERO,
-    }
+    Hooks { clock, free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO }
 }
 
 fn t(y: i32, m: u32, d: u32, h: u32, mi: u32, s: u32) -> DateTime<Utc> {
@@ -54,11 +50,7 @@ fn meta(session: &str) -> SessionMeta {
 }
 
 fn cfg() -> Storage {
-    Storage {
-        queue: 64,
-        fsync_s: 0,
-        ..Storage::default()
-    }
+    Storage { queue: 64, fsync_s: 0, ..Storage::default() }
 }
 
 fn note(s: &str) -> Record {
@@ -72,11 +64,7 @@ fn sample() -> Record {
         link: LinkState::default(),
         gw: None,
         isp: None,
-        net: MultiResult {
-            ok: 1,
-            of: 1,
-            rtt_ms: Some(10.0),
-        },
+        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(10.0) },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -94,20 +82,14 @@ fn sample() -> Record {
 async fn wait_feed(rx: &mut broadcast::Receiver<Arc<Envelope>>, n: usize) -> Vec<Arc<Envelope>> {
     let mut out = Vec::new();
     while out.len() < n {
-        let e = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-            .await
-            .expect("feed timeout")
-            .expect("feed closed");
+        let e = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("feed timeout").expect("feed closed");
         out.push(e);
     }
     out
 }
 
 fn all_seqs(dir: &Path) -> Vec<u64> {
-    let mut v: Vec<u64> = Stream::ALL
-        .iter()
-        .flat_map(|s| read::iter(dir, *s).map(|e| e.seq))
-        .collect();
+    let mut v: Vec<u64> = Stream::ALL.iter().flat_map(|s| read::iter(dir, *s).map(|e| e.seq)).collect();
     v.sort_unstable();
     v
 }
@@ -116,15 +98,7 @@ fn all_seqs(dir: &Path) -> Vec<u64> {
 async fn seq_continues_across_reopen() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
-    let (h, info) = open_with(
-        d.path(),
-        meta("s1"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
+    let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     assert_eq!(info.next_seq, 0);
     assert!(info.gap_s.is_none());
     for i in 0..5 {
@@ -133,9 +107,7 @@ async fn seq_continues_across_reopen() {
     }
     h.close(serde_json::json!({"ok": true})).await.unwrap();
 
-    let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.next_seq, 10);
     h.send(note("again"));
     h.close(serde_json::json!({})).await.unwrap();
@@ -153,15 +125,7 @@ async fn seq_continues_across_reopen() {
 async fn truncated_line_is_recovered() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
-    let (h, _) = open_with(
-        d.path(),
-        meta("s"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     for i in 0..3 {
         h.send(note(&i.to_string()));
     }
@@ -173,9 +137,7 @@ async fn truncated_line_is_recovered() {
     torn.extend_from_slice(b"{\"v\":1,\"run\":\"x\",\"seq\":3,\"ts\":\"2026-03");
     fs::write(&file, &torn).unwrap();
 
-    let (h, info) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, info) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.next_seq, 3);
     assert_eq!(fs::read(&file).unwrap(), good);
     h.send(note("after"));
@@ -193,15 +155,7 @@ async fn rotation_and_gzip_across_day_boundary() {
     let clock = TestClock::at(t(2026, 1, 1, 23, 59, 58));
     let live = Live::new();
     let mut feed = live.feed.subscribe();
-    let (h, _) = open_with(
-        d.path(),
-        meta("s"),
-        &cfg(),
-        live.clone(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hooks(clock.clone())).await.unwrap();
     h.send(note("day1"));
     h.send(sample());
     wait_feed(&mut feed, 2).await;
@@ -214,18 +168,9 @@ async fn rotation_and_gzip_across_day_boundary() {
 
     let dir = d.path().join("s");
     for s in ["events", "samples"] {
-        assert!(
-            dir.join(format!("{s}-20260101.jsonl.gz")).exists(),
-            "{s} day1 gz"
-        );
-        assert!(
-            !dir.join(format!("{s}-20260101.jsonl")).exists(),
-            "{s} day1 plain removed"
-        );
-        assert!(
-            dir.join(format!("{s}-20260102.jsonl")).exists(),
-            "{s} day2 plain"
-        );
+        assert!(dir.join(format!("{s}-20260101.jsonl.gz")).exists(), "{s} day1 gz");
+        assert!(!dir.join(format!("{s}-20260101.jsonl")).exists(), "{s} day1 plain removed");
+        assert!(dir.join(format!("{s}-20260102.jsonl")).exists(), "{s} day2 plain");
     }
     let texts: Vec<String> = read::iter(&dir, Stream::Events)
         .filter_map(|e| match e.rec {
@@ -236,10 +181,7 @@ async fn rotation_and_gzip_across_day_boundary() {
     assert_eq!(texts, vec!["day1", "day2"]);
     let samples: Vec<Envelope> = read::iter(&dir, Stream::Samples).collect();
     assert_eq!(samples.len(), 2);
-    assert_eq!(
-        samples[0].ts.date_naive(),
-        t(2026, 1, 1, 0, 0, 0).date_naive()
-    );
+    assert_eq!(samples[0].ts.date_naive(), t(2026, 1, 1, 0, 0, 0).date_naive());
     assert_eq!(live.snapshot().events.len(), 2);
 }
 
@@ -247,15 +189,7 @@ async fn rotation_and_gzip_across_day_boundary() {
 async fn reader_merges_gz_and_plain_without_duplicates() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 2, 1, 10, 0, 0));
-    let (h, _) = open_with(
-        d.path(),
-        meta("s"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     for i in 0..3 {
         h.send(note(&i.to_string()));
     }
@@ -278,9 +212,7 @@ async fn reader_merges_gz_and_plain_without_duplicates() {
 
     // Reopen next day: the duplicate is removed by recovery, seq continues.
     clock.set(t(2026, 2, 2, 10, 0, 0));
-    let (h, info) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, info) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.next_seq, 3);
     assert!(!plain.exists());
     h.send(note("3"));
@@ -292,32 +224,14 @@ async fn reader_merges_gz_and_plain_without_duplicates() {
 async fn second_instance_is_refused() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
-    let (h, _) = open_with(
-        d.path(),
-        meta("a"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
-    let err = match open_with(
-        d.path(),
-        meta("b"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    {
+    let (h, _) = open_with(d.path(), meta("a"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
+    let err = match open_with(d.path(), meta("b"), &cfg(), Live::new(), hooks(clock.clone())).await {
         Ok(_) => panic!("second open must fail"),
         Err(e) => e.to_string(),
     };
     assert!(err.contains("another linkwatch instance"), "{err}");
     h.close(serde_json::json!({})).await.unwrap();
-    let (h, _) = open_with(d.path(), meta("b"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, _) = open_with(d.path(), meta("b"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     h.close(serde_json::json!({})).await.unwrap();
 }
 
@@ -327,9 +241,7 @@ async fn full_queue_counts_drops_and_reports_once() {
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let live = Live::new();
     let c = Storage { queue: 2, ..cfg() };
-    let (h, _) = open_with(d.path(), meta("s"), &c, live.clone(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, _) = open_with(d.path(), meta("s"), &c, live.clone(), hooks(clock)).await.unwrap();
     // The writer task cannot run between these calls (current-thread runtime, no await).
     for i in 0..10 {
         h.send(note(&i.to_string()));
@@ -356,15 +268,10 @@ async fn disk_pressure_drops_samples_keeps_events() {
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let free = Arc::new(AtomicU64::new(u64::MAX));
     let f2 = free.clone();
-    let hk = Hooks {
-        free_space: Arc::new(move |_| Some(f2.load(Ordering::Relaxed))),
-        ..hooks(clock)
-    };
+    let hk = Hooks { free_space: Arc::new(move |_| Some(f2.load(Ordering::Relaxed))), ..hooks(clock) };
     let live = Live::new();
     let mut feed = live.feed.subscribe();
-    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk)
-        .await
-        .unwrap();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
     h.send(sample());
     wait_feed(&mut feed, 1).await;
     free.store(cfg().min_free_bytes - 1, Ordering::Relaxed);
@@ -390,30 +297,18 @@ async fn disk_pressure_drops_samples_keeps_events() {
 async fn heartbeat_gives_gap_on_next_open() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
-    let (h, _) = open_with(
-        d.path(),
-        meta("s1"),
-        &cfg(),
-        Live::new(),
-        hooks(clock.clone()),
-    )
-    .await
-    .unwrap();
+    let (h, _) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     h.send(Record::Heartbeat { uptime_s: 1.0 });
     h.close(serde_json::json!({})).await.unwrap();
     assert!(d.path().join("s1").join(HEARTBEAT_FILE).exists());
 
     clock.set(t(2026, 3, 1, 12, 1, 40));
     // A new session must not report another session's downtime as its own gap.
-    let (h, info) = open_with(d.path(), meta("s2"), &cfg(), Live::new(), hooks(clock.clone()))
-        .await
-        .unwrap();
+    let (h, info) = open_with(d.path(), meta("s2"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     assert_eq!(info.gap_s, None);
     h.close(serde_json::json!({})).await.unwrap();
     // The same session reopened sees its own heartbeat.
-    let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.gap_s, Some(100.0));
     assert_eq!(info.prev_boot_id, Some(boot_id()));
     h.close(serde_json::json!({})).await.unwrap();
@@ -441,9 +336,7 @@ fn stream_file_names_roundtrip() {
 async fn host_stream_writes_recovers_and_reads() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 4, 1, 10, 0, 0));
-    let (h, _) = open_with(d.path(), meta("sh"), &cfg(), Live::new(), hooks(clock.clone()))
-        .await
-        .unwrap();
+    let (h, _) = open_with(d.path(), meta("sh"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     h.send(Record::Host(crate::model::HostSample {
         cpu_pct: Some(22.5),
         mem_used_pct: Some(45.0),
@@ -460,14 +353,9 @@ async fn host_stream_writes_recovers_and_reads() {
     extra.extend_from_slice(b"{\"v\":1,\"run\":\"x\",\"seq\":99,\"broken");
     fs::write(&host_file, &extra).unwrap();
 
-    let (h2, info) = open_with(d.path(), meta("sh"), &cfg(), Live::new(), hooks(clock))
-        .await
-        .unwrap();
+    let (h2, info) = open_with(d.path(), meta("sh"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.next_seq, 1);
-    h2.send(Record::Host(crate::model::HostSample {
-        cpu_pct: Some(30.0),
-        ..Default::default()
-    }));
+    h2.send(Record::Host(crate::model::HostSample { cpu_pct: Some(30.0), ..Default::default() }));
     h2.close(serde_json::json!({})).await.unwrap();
 
     let recs: Vec<Envelope> = read::iter(&dir, Stream::Host).collect();
@@ -482,10 +370,7 @@ async fn disk_pressure_stops_below_critical_and_recovers() {
     let clock = TestClock::at(t(2026, 4, 2, 10, 0, 0));
     let free = Arc::new(AtomicU64::new(u64::MAX));
     let f2 = free.clone();
-    let hk = Hooks {
-        free_space: Arc::new(move |_| Some(f2.load(Ordering::Relaxed))),
-        ..hooks(clock)
-    };
+    let hk = Hooks { free_space: Arc::new(move |_| Some(f2.load(Ordering::Relaxed))), ..hooks(clock) };
     let live = Live::new();
     let mut feed = live.feed.subscribe();
     let (h, _) = open_with(d.path(), meta("dp"), &cfg(), live, hk).await.unwrap();

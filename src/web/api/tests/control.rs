@@ -55,7 +55,11 @@ async fn control_post_rules() {
     assert_eq!(c, 200, "{body}");
     assert_eq!(json(&body)["session"], "new-1-B1_F2_K");
     // Rate limit: the next switch within 10 s is refused.
-    let r = raw(addr, &format!("POST {url} HTTP/1.1\r\nHost: {addr}\r\n{AUTH}\r\n{JSON}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}")).await;
+    let r = raw(
+        addr,
+        &format!("POST {url} HTTP/1.1\r\nHost: {addr}\r\n{AUTH}\r\n{JSON}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"),
+    )
+    .await;
     assert!(r.starts_with("HTTP/1.1 429"), "{r}");
     assert!(r.to_ascii_lowercase().contains("retry-after:"), "{r}");
     assert_eq!(switches(&count), 1);

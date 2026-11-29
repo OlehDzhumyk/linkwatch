@@ -153,7 +153,12 @@ mod tests {
 
     #[test]
     fn wan_down_samples_are_listed_and_counted() {
-        let samples = [rs(0, None, Some("Connected")), rs(10, None, Some("Disconnected")), rs(20, None, Some("Connected")), rs(30, None, Some("Unconfigured"))];
+        let samples = [
+            rs(0, None, Some("Connected")),
+            rs(10, None, Some("Disconnected")),
+            rs(20, None, Some("Connected")),
+            rs(30, None, Some("Unconfigured")),
+        ];
         assert_eq!(router_events(&samples).wan_down, vec![at(10), at(30)]);
         assert_eq!(router_report(&samples).expect("report").wan_down_samples, 2);
     }
