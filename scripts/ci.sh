@@ -65,6 +65,8 @@ step "privacy check (generic patterns; personal ones in .git/info/privacy-patter
 sh tools/privacy-check.sh
 step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
+step "agent hook tests (.claude/hooks)"
+sh .claude/hooks/guard.test.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
