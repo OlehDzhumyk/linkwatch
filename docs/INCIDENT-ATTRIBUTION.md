@@ -320,11 +320,11 @@ Note: Observer Trust already counts any Wi-Fi power-save as `polluted`, so M10 a
 Implemented in phase 1: `Finding.blinded: Vec<Blind>` with `Blind { element, by, msg }`;
 `Element` = `router | line`; `BlindCause` = `busy_channel | weak_signal | clock_unsynced`;
 `Attribution::Inconclusive`; the fact `IncidentFacts.clock_unsynced`. `Inconclusive` replaces
-`network` / `network_despite_host` only for a Wi-Fi incident with a blinding condition at or
+`network` / `network_despite_host` / `host_and_network` only for a Wi-Fi incident with a blinding condition at or
 above its threshold (`BUSY_CHANNEL_PCT`, `WEAK_SIGNAL_DBM`) and nothing independent: no
 comparable path, no other failed path, no trusted router log, router reboot or WAN-down, no AP
-disconnect or channel switch. Confidence is `low`. The engine counts it as a network incident
-(`IncidentOrigin::Network`), so totals do not change. Observer results never carry blinds.
+disconnect or channel switch. Confidence is `low`. The engine counts it apart
+(`Report.inconclusive_incidents`), never as a network incident. Observer results never carry blinds.
 
 Section 6 asks "who caused this incident". A second question is "what can this incident
 prove at all". Some conditions do not cause the outage but **blind** the measurement for one
