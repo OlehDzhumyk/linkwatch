@@ -1,11 +1,11 @@
 ---
 id: 0100
 title: G0: faster CI (no --release tests, one clippy run, nextest)
-status: doing
+status: done
 priority: p0
 size: s
 depends: 
-branch: 
+branch: t3/ci-speedup-nextest
 ---
 
 ## Why
@@ -14,10 +14,10 @@ CI is slow. Tests run with `--release`, clippy runs more than once, and the test
 
 ## Done when
 
-- [ ] Tests run without `--release`.
-- [ ] Clippy runs once and its output feeds the size ratchet.
-- [ ] Tests run with `cargo nextest`.
-- [ ] Full CI time is lower than before; the new time is in the commit message.
+- [x] Tests run without `--release`.
+- [x] Clippy runs once and its output feeds the size ratchet.
+- [x] Tests run with `cargo nextest`.
+- [x] Full CI time is lower than before; the new time is in the commit message.
 
 ## How to check
 
