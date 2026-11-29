@@ -182,3 +182,18 @@ fn session_events_from_a_long_session_are_the_newest_ones_and_the_cut_is_counted
     let (_, _, cut) = super::super::sessions::recent_events(d.path(), 3, 10);
     assert_eq!(cut, 0);
 }
+
+#[tokio::test]
+async fn the_support_dialog_says_what_standard_redaction_does_not_hide() {
+    let d = tempfile::tempdir().unwrap();
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    let (_, page) = get(addr, "/").await;
+    assert!(page.contains(r#"data-i18n="sup.red_note""#), "the dialog has the note next to the download buttons");
+    for (file, must_say) in [("locale_en.js", "Only Strict also hides IP addresses"), ("locale_uk.js", "лише сувора")] {
+        let (code, js) = get(addr, &format!("/js/{file}")).await;
+        assert_eq!(code, 200, "{file}");
+        let note = js.lines().find(|l| l.contains("sup.red_note")).unwrap_or_else(|| panic!("{file} has no sup.red_note"));
+        assert!(note.contains(must_say) && note.contains("SSID"), "{file}: {note}");
+    }
+    let _ = stop.send(());
+}

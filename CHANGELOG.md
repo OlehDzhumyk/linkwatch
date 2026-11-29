@@ -126,6 +126,10 @@ All notable changes to `linkwatch` are documented in this file.
   times.
 
 ### Changed
+- **The support dialog says what Standard redaction does not hide:** a note next to the
+  download buttons (English and Ukrainian) tells that Standard hides paths, secrets and the
+  device half of MAC addresses, and that only Strict also hides IP addresses, Wi-Fi names
+  (SSID) and the host name.
 - **The web report of a running session reads only new lines (R9).** `GET /api/report` and its
   export keep the analyzer of the running session and take the lines that the monitor wrote
   since the last request (`session::LiveSession`). Before, every rebuild re-read and parsed the
