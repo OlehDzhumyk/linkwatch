@@ -31,6 +31,8 @@ pub(in crate::analyze) struct BlindInput<'a> {
     /// Length of the session in hours.
     pub session_hours: f64,
     pub trust: TrustLevel,
+    /// The session's time zone ([`Opts::tz`]).
+    pub tz: FixedOffset,
 }
 
 /// The blinds of the whole session, in the order M4, M9, M10, M13, M6.
@@ -104,7 +106,7 @@ fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
         });
     }
     let evening_s = inp.ifs.values().map(evening_ticks).max().unwrap_or(0) as f64 * inp.tick_s;
-    let tests = inp.speedtests.iter().filter(|(t, _)| is_evening(*t)).count();
+    let tests = inp.speedtests.iter().filter(|(t, _)| is_evening(*t, inp.tz)).count();
     if tests >= EVENING_SPEEDTESTS_MIN && evening_s / (tests as f64) < EVENING_SPEEDTEST_EVERY_S {
         out.push(SessionBlind {
             element: E::Isp,
@@ -131,7 +133,7 @@ mod tests {
     use super::*;
 
     fn input<'a>(host: &'a HostAcc, events: &'a [(DateTime<Utc>, EventKind)], ifs: &'a BTreeMap<String, IfAcc>, speedtests: &'a [(DateTime<Utc>, String)], trust: TrustLevel) -> BlindInput<'a> {
-        BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust }
+        BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust, tz: utc() }
     }
 
     fn codes(b: &[SessionBlind]) -> Vec<&str> {
@@ -199,7 +201,7 @@ mod tests {
         hour_ticks[19] = 3600;
         let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, ..Default::default() })]);
         // Find a UTC instant whose local hour is in the evening, whatever the zone of the machine.
-        let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| is_evening(*t)).expect("an evening hour exists");
+        let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| is_evening(*t, utc())).expect("an evening hour exists");
         let tests = |n: usize| (0..n).map(|_| (evening, "wlo1".to_string())).collect::<Vec<_>>();
         let host = HostAcc::default();
         // 3600 evening ticks of 1 s = 1 h: two tests are one per 30 min (too often), one test never counts.

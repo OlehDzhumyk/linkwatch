@@ -201,18 +201,9 @@ fn wifi_retry_rate_ignores_gaps_and_none_counters_and_backfills_band() {
 #[test]
 fn congestion_airtime_and_router_telemetry_findings() {
     let mut a = Analyzer::new(Opts::default());
-    // Construct timestamps in local daytime (12:00) vs local evening (20:00) so peak vs off-peak check is timezone-safe.
-    let today = Local::now().date_naive();
-    let day_t0 = Local
-        .from_local_datetime(&today.and_hms_opt(12, 0, 0).unwrap())
-        .earliest()
-        .unwrap()
-        .with_timezone(&Utc);
-    let peak_t0 = Local
-        .from_local_datetime(&today.and_hms_opt(20, 0, 0).unwrap())
-        .earliest()
-        .unwrap()
-        .with_timezone(&Utc);
+    // Daytime (12:00) and evening (20:00) in the session's time zone (UTC with default options).
+    let day_t0 = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+    let peak_t0 = Utc.with_ymd_and_hms(2026, 6, 15, 20, 0, 0).unwrap();
 
     for i in 0..20 {
         let t = day_t0 + Duration::seconds(i);
@@ -334,8 +325,8 @@ fn dual_path_drop_during_own_speed_test_is_load_incident() {
 #[test]
 fn lan_samples_summarize_and_annotate_outage_context() {
     use chrono::TimeZone;
-    let day_t0 = Local.with_ymd_and_hms(2026, 6, 15, 11, 0, 0).unwrap().with_timezone(&Utc);
-    let peak_t0 = Local.with_ymd_and_hms(2026, 6, 15, 20, 0, 0).unwrap().with_timezone(&Utc);
+    let day_t0 = Utc.with_ymd_and_hms(2026, 6, 15, 11, 0, 0).unwrap();
+    let peak_t0 = Utc.with_ymd_and_hms(2026, 6, 15, 20, 0, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
 
     for i in 0..4 {

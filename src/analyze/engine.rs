@@ -18,7 +18,8 @@ pub struct Analyzer {
     speedtests: Vec<(DateTime<Utc>, String)>,
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
-    isp_seen: bool,
+    /// Time of the first sample in which the ISP hop answered (any interface).
+    first_isp_ok: Option<DateTime<Utc>>,
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
@@ -59,13 +60,14 @@ pub(super) fn minute(t: DateTime<Utc>) -> DateTime<Utc> {
     t.with_second(0).and_then(|t| t.with_nanosecond(0)).unwrap_or(t)
 }
 
-pub(super) fn local_hour(t: DateTime<Utc>) -> u32 {
-    t.with_timezone(&Local).hour()
+/// The hour of `t` in the session's time zone `tz` ([`Opts::tz`]).
+pub(super) fn local_hour(t: DateTime<Utc>, tz: FixedOffset) -> u32 {
+    t.with_timezone(&tz).hour()
 }
 
-/// `t` falls in the local evening hours ([`EVENING_HOURS`]).
-pub(super) fn is_evening(t: DateTime<Utc>) -> bool {
-    EVENING_HOURS.contains(&(local_hour(t) as usize))
+/// `t` falls in the local evening hours ([`EVENING_HOURS`]) of the session's time zone.
+pub(super) fn is_evening(t: DateTime<Utc>, tz: FixedOffset) -> bool {
+    EVENING_HOURS.contains(&(local_hour(t, tz) as usize))
 }
 
 impl Analyzer {
@@ -78,7 +80,7 @@ impl Analyzer {
             speedtests: vec![],
             from: None,
             to: None,
-            isp_seen: false,
+            first_isp_ok: None,
             host: HostAcc::default(),
             router_samples: vec![],
             lan_samples: vec![],
@@ -196,9 +198,9 @@ impl Analyzer {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
-        // Same rule as the live loop and `--reclassify`: the hop is known once it answered.
+        // Same rule as the live loop and `--reclassify`: the hop is known from the time it answered.
         if s.isp.as_ref().is_some_and(|i| i.ok) {
-            self.isp_seen = true;
+            self.first_isp_ok = Some(self.first_isp_ok.map_or(ts, |f| f.min(ts)));
         }
         let a = self.ifs.entry(s.iface.clone()).or_default();
         a.role = Some(s.role);
@@ -215,15 +217,13 @@ impl Analyzer {
             return;
         }
         a.ticks += 1;
+        super::ingest::record_coverage(a, ts, tick, gap);
         a.overrun_ticks += u64::from(s.overrun);
         if let Some(f) = s.freq_mhz {
             a.last_freq_mhz = Some(f);
         }
         let freq = s.freq_mhz.or(a.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        // Stalls: the path answers, but so late that users notice a freeze.
-        let gw_slow = s.gw.as_ref().and_then(|g| g.rtt_ms).is_some_and(|r| r > self.opts.stall_gw_ms);
-        let net_slow = s.net.rtt_ms.is_some_and(|r| r > self.opts.stall_net_ms);
         // The host's own load (outside our speed test) on this interface. The previous tick
         // counts too: a path that just failed carries no bytes, but the load caused it.
         let heavy = !s.speedtest_active
@@ -231,34 +231,18 @@ impl Analyzer {
                 || s.pkt_delta.is_some_and(|p| p as f64 / tick_s.max(0.2) >= self.opts.self_traffic_pps));
         if heavy {
             a.self_traffic_ticks += 1;
-            a.evening_self_ticks += u64::from(is_evening(ts));
+            a.evening_self_ticks += u64::from(is_evening(ts, self.opts.tz));
             a.last_self_traffic = Some(ts);
         }
         let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
-        if self_traffic && !s.speedtest_active && !s.scan_active && !is_bad(s.state) && (gw_slow || net_slow) {
-            if a.last_stall.is_none_or(|l| (ts - l).num_seconds() > gap) {
-                a.self_traffic_stalls += 1;
-            }
-            a.last_stall = Some(ts);
-        } else if !s.speedtest_active && !s.scan_active && !is_bad(s.state) && (gw_slow || net_slow) {
-            if a.last_stall.is_none_or(|l| (ts - l).num_seconds() > gap) {
-                a.stalls += 1;
-                a.stall_events.push((ts, s.rx_delta.saturating_add(s.tx_delta)));
-            }
-            a.last_stall = Some(ts);
-        }
+        super::ingest::record_stall(a, ts, s, self_traffic, &self.opts);
         if s.speedtest_active {
-            if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-                a.loaded_gw.push(r as f32);
-            }
-            if let Some(r) = s.net.rtt_ms {
-                a.loaded_net.push(r as f32);
-            }
+            super::ingest::record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
         let own_load = s.speedtest_active || s.scan_active || s.overrun || self_traffic;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
-        let h = local_hour(ts) as usize;
+        let h = local_hour(ts, self.opts.tz) as usize;
         a.hour_ticks[h] += 1;
         let bad = is_bad(s.state);
         if bad {
@@ -331,10 +315,8 @@ impl Analyzer {
         let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
-        let paths = cross_path::analyze(&episodes, &self.ifs, self.isp_seen, tick_s);
-        for ((ep, _), path) in episodes.iter_mut().zip(&paths) {
-            ep.cause = Some(path.cause);
-        }
+        let paths = cross_path::analyze(&episodes, &self.ifs, self.first_isp_ok, tick_s);
+        cross_path::set_causes(&mut episodes, &paths);
 
         // 3. facts + attribution: finding and origin
         let router_events = telemetry::router_events(&self.router_samples);
@@ -354,12 +336,13 @@ impl Analyzer {
                 router_log: router,
                 lan_samples: &self.lan_samples,
                 context_s: self.opts.context_s,
+                tz: self.opts.tz,
             },
         );
-        let notices = context::notices(&episodes, &self.events, router);
+        let notices = context::notices(&episodes, &self.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded)
-        let ifaces = iface_report::build(&mut self.ifs, &episodes, &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z });
+        let ifaces = iface_report::build(&mut self.ifs, &episodes, &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz });
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
 
         // 6. incidents: merge, observer/load split
@@ -367,7 +350,7 @@ impl Analyzer {
 
         // 7. telemetry reports, 8. observer trust
         let router_report = telemetry::router_report(&self.router_samples);
-        let lan_report = telemetry::lan_report(&self.lan_samples);
+        let lan_report = telemetry::lan_report(&self.lan_samples, self.opts.tz);
         let observer = observer::assess(&observer::ObserverInput {
             host: &self.host,
             ifaces: &ifaces.ifaces,
@@ -386,6 +369,7 @@ impl Analyzer {
             tick_s,
             session_hours: summary::session_hours(self.from, self.to),
             trust: observer.trust.level,
+            tz: self.opts.tz,
         });
         masking::cap_polluted(&mut episodes, observer.trust.level);
 
@@ -395,6 +379,7 @@ impl Analyzer {
             to: self.to,
             tick_s,
             micro_max_s,
+            tz: self.opts.tz,
             episodes,
             ifaces,
             counts,

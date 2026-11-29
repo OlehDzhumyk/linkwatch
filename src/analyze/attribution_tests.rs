@@ -563,6 +563,42 @@ fn m01_busy_channel_blinds_router_and_line() {
 }
 
 #[test]
+fn m01_busy_channel_blinds_a_host_and_network_finding_too() {
+    // Throttling explains a part of the 60 s drop (host and network); the busy channel still
+    // hides whether the router or the line failed.
+    let mut f = wifi(60);
+    f.throttled_near = true;
+    assert_eq!(attribute(&f).attribution, Attribution::HostAndNetwork);
+    f.busy_pct = Some(80.0);
+    let r = attribute(&f);
+    assert_eq!(r.attribution, Attribution::Inconclusive, "{r:#?}");
+    assert_eq!(r.confidence, Confidence::Low, "{r:#?}");
+    assert_eq!(blinded_elements(&r), vec![Element::Router, Element::Line], "{r:#?}");
+}
+
+#[test]
+fn m01_e2e_single_wifi_busy_channel_and_throttling_is_inconclusive() {
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..300 {
+        let t = t0() + Duration::seconds(i);
+        let w = if (100..160).contains(&i) { PathState::LanDown } else { PathState::Ok };
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
+        if i % 10 == 0 {
+            let load = ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, noise_dbm: None, busy_pct: 80.0, rx_pct: 10.0, tx_pct: 1.0, interval_ms: 10_000 };
+            a.push(&env(t, Record::ChannelLoad(load)));
+        }
+        if (100..112).contains(&i) {
+            a.push(&env(t, Record::Host(HostSample { throttled: true, ..Default::default() })));
+        }
+    }
+    let r = a.finish(&[]);
+    let f = &ep(&r, "wlo1").finding;
+    assert_eq!(f.attribution, Attribution::Inconclusive, "{f:#?}");
+    assert_eq!(r.network_incidents, 0, "{:#?}", r.incidents);
+    assert_eq!(r.inconclusive_incidents, 1);
+}
+
+#[test]
 fn m02_healthy_ethernet_unblinds() {
     let mut f = eth_ok(wifi(20));
     f.busy_pct = Some(90.0);

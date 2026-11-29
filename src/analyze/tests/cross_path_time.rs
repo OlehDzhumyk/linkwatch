@@ -1,0 +1,89 @@
+//! Cross-path facts are per time, the same in the report as in the live loop and in
+//! `--reclassify`: the ISP hop is known from the time it first answered, and another path is a
+//! witness only when it was present during the episode.
+use super::*;
+use crate::analyze::reclassify::Reclassifier;
+use std::net::Ipv4Addr;
+
+fn link_ok() -> LinkState {
+    LinkState {
+        present: true,
+        up: true,
+        carrier: true,
+        ipv4: Some(Ipv4Addr::new(192, 0, 2, 5)),
+        prefix_len: Some(24),
+        gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
+        rx_bytes: 0,
+        tx_bytes: 0,
+    }
+}
+
+/// One tick of `iface`: the gateway answers; the internet does not during the outage; the ISP
+/// hop fails during the outage and answers after it.
+fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
+    let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
+    let s = Sample {
+        iface: iface.into(),
+        role,
+        link: link_ok(),
+        gw: Some(probe(true)),
+        isp: Some(probe(!outage)),
+        net: MultiResult { ok: if outage { 0 } else { 3 }, of: 3, rtt_ms: (!outage).then_some(15.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state: if outage { PathState::WanDown } else { PathState::Ok },
+        speedtest_active: false,
+        overrun: false,
+        scan_active: false,
+        t: None,
+        freq_mhz: None,
+        pkt_delta: None,
+    };
+    env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), Record::Sample(s))
+}
+
+/// Both paths `WanDown` for the first 10 minutes; the ISP hop answers first after that.
+fn report(reclassify: bool) -> Report {
+    let mut rc = Reclassifier::new(crate::config::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    for sec in 0..900 {
+        for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
+            let mut e = tick(sec, iface, role, sec < 600);
+            if reclassify {
+                rc.apply(&mut e);
+            }
+            a.push(&e);
+        }
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn an_outage_before_the_first_isp_answer_is_a_line_problem_recorded_and_reclassified() {
+    for reclassify in [false, true] {
+        let r = report(reclassify);
+        assert!(!r.episodes.is_empty(), "reclassify {reclassify}: {:#?}", r.episodes);
+        for e in &r.episodes {
+            assert_eq!(e.state, PathState::WanDown, "reclassify {reclassify}: {e:#?}");
+            assert_eq!(e.cause, Some(Verdict::LineProblem), "reclassify {reclassify}: {e:#?}");
+        }
+        assert_eq!(r.incidents.get("line_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
+    }
+}
+
+/// Path presence is per time: a cable that appears on day 3 is no witness for a Wi-Fi outage on
+/// day 1 (both Wi-Fi ticks and cable ticks exist in the session, but not at the same time).
+#[test]
+fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
+    let mut a = Analyzer::new(Opts::default());
+    let day = 86_400;
+    for sec in 0..600 {
+        a.push(&tick(sec, "wlo1", IfaceRole::Wifi, (100..160).contains(&sec)));
+        a.push(&tick(2 * day + sec, "eth0", IfaceRole::Ethernet, false));
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
+    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath), "{:#?}", r.episodes[0]);
+}

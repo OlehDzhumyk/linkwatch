@@ -14,12 +14,6 @@ pub(super) struct BandAcc {
     pub(super) channels: BTreeSet<u32>,
 }
 
-#[derive(Default)]
-pub(super) struct MinuteAcc {
-    pub(super) gw: Vec<f64>,
-    pub(super) net: Vec<f64>,
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct PrevWifiCounters {
     pub(super) ts: DateTime<Utc>,
@@ -68,6 +62,9 @@ pub(super) struct IfAcc {
     /// up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).
     pub(super) no_link: Vec<NoLinkSpan>,
+    /// Merged time spans in which the path had ticks with link (start, end of the last tick).
+    /// Cross-path analysis compares an episode only with paths present during it.
+    pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) degraded: DegradedAcc,
     pub(super) open: OpenEp,
@@ -77,7 +74,8 @@ pub(super) struct IfAcc {
     /// off-peak lists of the report are pooled from these when needed, so each value is kept once.
     pub(super) hour_gw: [Vec<f32>; 24],
     pub(super) hour_net: [Vec<f32>; 24],
-    pub(super) minutes: BTreeMap<DateTime<Utc>, MinuteAcc>,
+    /// Per-minute RTT medians (raw values only for the newest minute).
+    pub(super) minutes: super::minutes::MinuteRtts,
     pub(super) signal: Vec<(DateTime<Utc>, i32)>,
     pub(super) busy: Vec<(DateTime<Utc>, f64)>,
     pub(super) rx_busy: Vec<(DateTime<Utc>, f64)>,

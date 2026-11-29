@@ -6,7 +6,7 @@ use super::*;
 pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;
     let mut s = String::new();
-    let lt = |t: DateTime<Utc>| t.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string();
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "# linkwatch report\n");
     if let (Some(a), Some(b)) = (r.from, r.to) {
         let _ = writeln!(s, "Period: {} – {} ({:.1} h, local time)\n", lt(a), lt(b), r.hours);
@@ -104,7 +104,7 @@ pub fn to_markdown(r: &Report) -> String {
     if !r.anomalies.is_empty() {
         let _ = writeln!(s, "\n## Anomalous periods\n");
         for a in r.anomalies.iter().take(100) {
-            let _ = writeln!(s, "- {} {} {}–{}: peak {:.1}, usual {:.1}", a.iface, a.metric, lt(a.start), a.end.with_timezone(&Local).format("%H:%M"), a.peak, a.baseline);
+            let _ = writeln!(s, "- {} {} {}–{}: peak {:.1}, usual {:.1}", a.iface, a.metric, lt(a.start), a.end.with_timezone(&r.tz()).format("%H:%M"), a.peak, a.baseline);
         }
     }
     if !r.router_log_matches.is_empty() {

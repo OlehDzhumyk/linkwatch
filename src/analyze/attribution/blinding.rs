@@ -37,7 +37,8 @@ pub(super) fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
         for element in [Element::Router, Element::Line] {
             r.blinded.push(Blind { element, by, msg: msg.clone() });
         }
-        if matches!(r.attribution, Attribution::Network | Attribution::NetworkDespiteHost) {
+        // A host share never makes the network blame stronger: host plus network is blinded too.
+        if matches!(r.attribution, Attribution::Network | Attribution::NetworkDespiteHost | Attribution::HostAndNetwork) {
             r.attribution = Attribution::Inconclusive;
             r.confidence = Confidence::Low;
             r.flip = Some(crate::msg!("a_flip_inconclusive", "A second path (for example Ethernet) or the router log would show whether the router or the line failed."));

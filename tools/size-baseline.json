@@ -4,10 +4,9 @@
   "test_file_max": 800,
   "functions": {
     "src/analyze/attribution.rs::attribute_core": 134,
-    "src/analyze/engine.rs::sample": 92,
     "src/analyze/markdown.rs::to_markdown": 147,
     "src/check/mod.rs::check": 200,
-    "src/compare.rs::compare": 268,
+    "src/compare.rs::compare": 266,
     "src/host.rs::evaluate": 83,
     "src/router/advice.rs::evaluate": 268,
     "src/router/cve.rs::lookup_cves": 107,
@@ -26,9 +25,8 @@
     "src/web/tests.rs::static_and_status_endpoints": 143
   },
   "files": {
-    "src/analyze/attribution.rs": 541,
     "src/check/host.rs": 543,
-    "src/compare.rs": 734,
+    "src/compare.rs": 572,
     "src/config.rs": 688,
     "src/host.rs": 626,
     "src/model.rs": 904,

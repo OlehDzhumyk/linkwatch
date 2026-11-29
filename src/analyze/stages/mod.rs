@@ -55,7 +55,7 @@ pub(super) mod fixtures {
             speedtest_active: false,
             context: vec![],
             context_msg: vec![],
-            finding: Default::default(),
+            finding: crate::analyze::attribution::Finding::network(),
         }
     }
 

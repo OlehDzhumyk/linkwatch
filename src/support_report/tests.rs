@@ -53,7 +53,7 @@ fn mk_ep(iface: &str, role: IfaceRole, start: DateTime<Utc>, secs: i64, state: P
         speedtest_active: speedtest,
         context: vec![],
         context_msg: vec![],
-        finding: Default::default(),
+        finding: crate::analyze::attribution::Finding::network(),
     }
 }
 
@@ -145,8 +145,9 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
         vec![mk_ep("eth0", IfaceRole::Ethernet, ep_ts, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)],
     );
     sv.report.router = Some(RouterReport { samples: 500, uptime_resets: 0, wan_down_samples: 3, ..Default::default() });
-    let docsis_line = format!("{} Critical SYNC Timing Synchronization failure", ep_ts.with_timezone(&Local).format("%m/%d/%Y %H:%M:%S"));
-    let router_log = parse_router_log(&docsis_line);
+    let tz = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+    let docsis_line = format!("{} Critical SYNC Timing Synchronization failure", ep_ts.with_timezone(&tz).format("%m/%d/%Y %H:%M:%S"));
+    let router_log = parse_router_log(&docsis_line, tz);
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &router_log },

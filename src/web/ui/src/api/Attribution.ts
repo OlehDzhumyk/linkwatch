@@ -2,5 +2,8 @@
 
 /**
  * Graded result of one incident.
+ *
+ * The default is `Inconclusive` (fail closed): an episode that no stage attributed is never
+ * counted as network-caused.
  */
 export type Attribution = "network" | "network_despite_host" | "host_and_network" | "observer_likely" | "observer_confirmed" | "inconclusive";

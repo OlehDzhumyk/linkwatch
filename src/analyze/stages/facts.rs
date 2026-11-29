@@ -23,8 +23,10 @@ pub(in crate::analyze) struct FactsInput<'a> {
 }
 
 /// Set `speedtest_active`, `finding` and `origin` of every episode. `paths` has one entry per
-/// episode (stage `cross_path`).
+/// episode (stage `cross_path`). Unequal lengths are a defect of the caller: a silent `zip`
+/// would leave the last episodes unattributed, so this stops instead.
 pub(in crate::analyze) fn attribute_all(episodes: &mut [Tracked], paths: &[PathContext], inp: &FactsInput) {
+    assert_eq!(episodes.len(), paths.len(), "facts: one cross-path result per episode");
     for ((ep, flags), path) in episodes.iter_mut().zip(paths) {
         let facts = incident_facts(ep, flags, path, inp);
         let finding = attribution::attribute(&facts);
@@ -212,5 +214,22 @@ mod tests {
         attribute_all(&mut eps, &[no_path()], &inp);
         assert!(eps[0].0.speedtest_active);
         assert_ne!(eps[0].0.origin, IncidentOrigin::Unknown);
+    }
+
+    #[test]
+    #[should_panic(expected = "one cross-path result per episode")]
+    fn attribute_all_stops_when_an_episode_has_no_cross_path_result() {
+        let mut eps = [tracked(episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown)), tracked(episode("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown))];
+        let ifs = BTreeMap::new();
+        let (host, re) = (HostAcc::default(), RouterEvents::default());
+        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
+        attribute_all(&mut eps, &[no_path()], &inp);
+    }
+
+    #[test]
+    fn an_episode_that_no_stage_attributed_is_not_network_caused() {
+        let ep = Episode { finding: Default::default(), ..episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown) };
+        assert_eq!(ep.finding.attribution, attribution::Attribution::Inconclusive);
+        assert!(!ep.is_network_caused());
     }
 }

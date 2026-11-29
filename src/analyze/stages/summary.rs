@@ -16,6 +16,8 @@ pub(in crate::analyze) struct Parts {
     pub to: Option<DateTime<Utc>>,
     pub tick_s: f64,
     pub micro_max_s: f64,
+    /// The session's time zone ([`Opts::tz`]).
+    pub tz: FixedOffset,
     /// Episodes sorted by start, with cause, origin, finding and context filled in.
     pub episodes: Vec<Episode>,
     pub ifaces: IfaceSummary,
@@ -42,6 +44,7 @@ pub(in crate::analyze) fn assemble(p: Parts) -> Report {
         hours: session_hours(p.from, p.to),
         tick_s: p.tick_s,
         micro_max_s: p.micro_max_s,
+        tz_offset_s: p.tz.local_minus_utc(),
         ifaces: p.ifaces.ifaces,
         anomalies: p.ifaces.anomalies,
         causes: incidents::cause_counts(&p.episodes),
@@ -62,7 +65,7 @@ pub(in crate::analyze) fn assemble(p: Parts) -> Report {
     rep.observer_findings = texts(&p.observer.findings);
     rep.observer_findings_msg = p.observer.findings;
     let net_eps: Vec<Episode> = p.episodes.iter().filter(|e| e.is_network_caused()).cloned().collect();
-    rep.patterns_msg = patterns(&net_eps, p.micro_max_s);
+    rep.patterns_msg = patterns(&net_eps, p.micro_max_s, p.tz);
     rep.patterns = texts(&rep.patterns_msg);
     rep.episodes = p.episodes;
     rep.findings_msg = findings(&rep);
@@ -81,6 +84,7 @@ mod tests {
             to: Some(t0() + Duration::seconds(7200)),
             tick_s: 1.0,
             micro_max_s: 2.5,
+            tz: utc(),
             episodes,
             ifaces: IfaceSummary::default(),
             counts: IncidentCounts::default(),

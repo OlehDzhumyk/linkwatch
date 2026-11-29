@@ -9,7 +9,7 @@
 use crate::analyze::{Episode, Msg};
 use crate::model::{IfaceRole, NetworkFingerprint, Verdict};
 use crate::session::SessionResult;
-use chrono::{DateTime, Duration, Local, Utc};
+use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -160,9 +160,16 @@ pub struct CompareReport {
     pub correlated: Vec<CorrelatedIncident>,
     pub findings: Vec<String>,
     pub findings_msg: Vec<Msg>,
+    /// UTC offset (s) of the first session; the Markdown report shows times in it.
+    #[serde(skip)]
+    pub tz_offset_s: i32,
 }
 
 impl CompareReport {
+    /// The time zone of the Markdown times (UTC when the first session has none).
+    fn tz(&self) -> FixedOffset {
+        FixedOffset::east_opt(self.tz_offset_s).unwrap_or_else(crate::analyze::utc)
+    }
     fn say(&mut self, m: Msg) {
         self.findings.push(m.text.clone());
         self.findings_msg.push(m);
@@ -174,10 +181,8 @@ impl CompareReport {
 }
 
 pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareReport {
-    let mut rep = CompareReport {
-        tolerance_s: opts.tolerance_s,
-        ..Default::default()
-    };
+    let tz_offset_s = crate::analyze::session_tz(sessions.first().and_then(|s| s.meta.as_ref())).local_minus_utc();
+    let mut rep = CompareReport { tolerance_s: opts.tolerance_s, tz_offset_s, ..Default::default() };
     if sessions.is_empty() {
         return rep;
     }
@@ -499,7 +504,7 @@ fn cell(s: &str) -> String {
 pub fn to_markdown(r: &CompareReport) -> String {
     use std::fmt::Write;
     let mut s = String::new();
-    let lt = |t: DateTime<Utc>| t.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string();
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "# linkwatch comparison report\n");
     if !r.clock_warnings.is_empty() {
         let _ = writeln!(s, "## Clock warnings\n");
@@ -551,7 +556,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
                 s,
                 "| {} | {} | {} | {} | {} | {} |",
                 lt(c.start),
-                c.end.with_timezone(&Local).format("%H:%M:%S"),
+                c.end.with_timezone(&r.tz()).format("%H:%M:%S"),
                 crate::analyze::snake(&c.kind),
                 cell(&c.affected.join(", ")),
                 if c.unaffected.is_empty() { "-".into() } else { cell(&c.unaffected.join(", ")) },
@@ -563,172 +568,5 @@ pub fn to_markdown(r: &CompareReport) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::analyze::{BandStats, IfaceReport, Report};
-    use crate::model::{IncidentOrigin, PathState};
-    use std::net::Ipv4Addr;
-
-    fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> NetworkFingerprint {
-        NetworkFingerprint {
-            gateway_ip: Some(Ipv4Addr::new(192, 168, 0, 1)),
-            gateway_mac: gw_mac.map(String::from),
-            subnet: subnet.map(String::from),
-            bssids: bssid.into_iter().map(String::from).collect(),
-            isp_hop: Some(Ipv4Addr::new(198, 51, 100, 1)),
-        }
-    }
-
-    fn mk_session(
-        label: &str,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
-        band: &str,
-        avail: f64,
-        eps: Vec<Episode>,
-        fp: NetworkFingerprint,
-    ) -> SessionResult {
-        SessionResult {
-            id: label.into(),
-            label: label.into(),
-            meta: None,
-            network: fp,
-            clock_synced: Some(true),
-            clock_jumps: 0,
-            gaps: vec![],
-            report: Report {
-                from: Some(from),
-                to: Some(to),
-                hours: (to - from).num_seconds() as f64 / 3600.0,
-                ifaces: vec![IfaceReport {
-                    iface: "wlo1".into(),
-                    role: Some(IfaceRole::Wifi),
-                    ticks: 3600,
-                    availability_pct: avail,
-                    episodes: eps.iter().filter(|e| e.origin != IncidentOrigin::Observer).count() as u32,
-                    bands: vec![BandStats { band: band.into(), ticks: 3600, availability_pct: avail, ..Default::default() }],
-                    ..Default::default()
-                }],
-                episodes: eps,
-                ..Default::default()
-            },
-        }
-    }
-
-    fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&str>) -> Episode {
-        Episode {
-            iface: "wlo1".into(),
-            role: IfaceRole::Wifi,
-            start,
-            end: start + Duration::seconds(secs),
-            duration_s: secs as f64,
-            ticks: secs as u32,
-            state: PathState::LanDown,
-            onset_state: PathState::LanDown,
-            cause: Some(Verdict::SinglePath),
-            origin,
-            band: band.map(String::from),
-            speedtest_active: false,
-            context: vec![],
-            context_msg: vec![],
-            finding: Default::default(),
-        }
-    }
-
-    #[test]
-    fn fingerprint_matching() {
-        let a = mk_fp(Some("02:00:00:00:00:04"), Some("02:00:00:00:00:10"), Some("192.168.0.0/24"));
-        let b = mk_fp(Some("02:00:00:00:00:04"), Some("02:00:00:00:00:11"), Some("192.168.0.0/24"));
-        assert_eq!(match_networks(&a, &b).0, NetworkMatch::Same);
-
-        let c = mk_fp(None, Some("02:00:00:00:00:10"), Some("192.168.0.0/24"));
-        assert_eq!(match_networks(&a, &c).0, NetworkMatch::Same);
-
-        let d = mk_fp(Some("02:00:00:00:00:99"), Some("02:00:00:00:00:98"), Some("192.168.0.0/24"));
-        assert_eq!(match_networks(&a, &d).0, NetworkMatch::Different);
-
-        let e = mk_fp(None, None, Some("192.168.0.0/24"));
-        let f = mk_fp(None, None, Some("192.168.0.0/24"));
-        assert_eq!(match_networks(&e, &f).0, NetworkMatch::Likely);
-    }
-
-    #[test]
-    fn concurrent_shared_vs_local_and_observer_excluded() {
-        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let t1 = t0 + Duration::hours(2);
-        let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24"));
-
-        // Shared outage at +600s with 1.5s clock offset (within default 2.0s tolerance).
-        // Local-only outage on R4 at +1200s. Observer fault on R1 at +2400s (ignored).
-        let s1 = mk_session(
-            "B1/F1/R1",
-            t0,
-            t1,
-            "5 GHz",
-            99.8,
-            vec![
-                mk_ep(t0 + Duration::seconds(600), 10, IncidentOrigin::Network, Some("5 GHz")),
-                mk_ep(t0 + Duration::seconds(2400), 6, IncidentOrigin::Observer, Some("5 GHz")),
-            ],
-            fp.clone(),
-        );
-        let s2 = mk_session(
-            "B1/F2/R4",
-            t0,
-            t1,
-            "5 GHz",
-            98.5,
-            vec![
-                mk_ep(t0 + Duration::milliseconds(601_500), 10, IncidentOrigin::Network, Some("5 GHz")),
-                mk_ep(t0 + Duration::seconds(1200), 15, IncidentOrigin::Network, Some("5 GHz")),
-            ],
-            fp,
-        );
-        let rep = compare(vec![s1, s2], &CompareOpts::default());
-        assert!(rep.overlap_hours > 1.9);
-        assert_eq!(rep.correlated.len(), 2, "{:#?}", rep.correlated);
-        assert_eq!(rep.correlated[0].kind, CorrelatedKind::SharedOutage);
-        assert_eq!(rep.correlated[1].kind, CorrelatedKind::LocalOnly);
-        assert_eq!(rep.correlated[1].affected, vec!["B1/F2/R4".to_string()]);
-    }
-
-    #[test]
-    fn sequential_comparison_and_unsynced_clock_warning() {
-        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24"));
-        let mut s1 = mk_session("2.4 GHz night", t0, t0 + Duration::hours(8), "2.4 GHz", 97.5, vec![], fp.clone());
-        s1.clock_synced = Some(false);
-        let s2 = mk_session("5 GHz night", t0 + Duration::hours(24), t0 + Duration::hours(32), "5 GHz", 99.9, vec![], fp);
-        let rep = compare(vec![s1, s2], &CompareOpts::default());
-        assert_eq!(rep.overlap_hours, 0.0);
-        assert!(!rep.clock_warnings.is_empty());
-        assert!(rep.findings.iter().any(|f| f.contains("Best vs worst")));
-    }
-
-    #[test]
-    fn wifi_only_outage_not_labeled_shared_and_gapped_observer_excluded() {
-        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let t1 = t0 + Duration::hours(2);
-        let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24"));
-
-        // Observer A (dual-interface: wired stayed up -> Verdict::WifiProblem) + Observer B (single Wi-Fi)
-        // both fail on 5 GHz at +600s -> WifiOnlyOutage, NOT SharedOutage.
-        let mut ep_a = mk_ep(t0 + Duration::seconds(600), 10, IncidentOrigin::Network, Some("5 GHz"));
-        ep_a.cause = Some(Verdict::WifiProblem);
-        let ep_a_local = mk_ep(t0 + Duration::seconds(1900), 10, IncidentOrigin::Network, Some("5 GHz"));
-        let ep_b = mk_ep(t0 + Duration::seconds(601), 10, IncidentOrigin::Network, Some("5 GHz"));
-
-        let s1 = mk_session("obs|A\nlab", t0, t1, "5 GHz", 99.0, vec![ep_a, ep_a_local], fp.clone());
-        let mut s2 = mk_session("obs-B", t0, t1, "5 GHz", 99.5, vec![ep_b], fp);
-        // Observer B had a monitor/suspend gap covering [t0 + 1800, t0 + 2100]: must not count as active at +1900.
-        s2.gaps.push((t0 + Duration::seconds(1800), t0 + Duration::seconds(2100)));
-
-        let rep = compare(vec![s1, s2], &CompareOpts::default());
-        assert_eq!(rep.correlated.len(), 1, "{:#?}", rep.correlated);
-        assert_eq!(rep.correlated[0].kind, CorrelatedKind::WifiOnlyOutage);
-        assert!(rep.findings.iter().any(|f| f.contains("Wi-Fi-only outage")));
-
-        let md = to_markdown(&rep);
-        assert!(md.contains("obs\\|A lab"), "table cell should escape pipe and newline:\n{md}");
-    }
-}
+#[path = "compare_tests.rs"]
+mod tests;
