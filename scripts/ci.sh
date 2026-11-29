@@ -1,5 +1,5 @@
 #!/bin/sh
-# The checks of .github/workflows/ci.yml (jobs "test" and "ui") on any Linux host with Rust
+# The checks of .github/workflows/ci.yml (jobs "test", "ui", "hygiene" and "deny") on any Linux host with Rust
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
@@ -8,10 +8,12 @@
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
-# The image has no nextest. Install it once into your own target volume (aarch64; use `linux` on
-# x86_64); the script finds it in $CARGO_TARGET_DIR/tools/bin:
-#   docker run --rm -v lw-target-<task>:/target deskd-dev-check:latest sh -c \
-#     'mkdir -p /target/tools/bin && curl -LsSf https://get.nexte.st/latest/linux-arm | tar zxf - -C /target/tools/bin'
+# The hygiene checks (cargo-machete, typos, actionlint, zizmor) run when installed, else they print
+# "skipped: <tool> not installed" (GitHub CI always runs them). The image has none of these and is
+# shared with other projects, so do not change it. Install them once into your own target volume;
+# the script finds them in $CARGO_TARGET_DIR/tools/bin:
+#   docker run --rm -v "$PWD:/repo:ro" -v lw-target-<task>:/target deskd-dev-check:latest \
+#     sh /repo/scripts/install-ci-tools.sh /target/tools/bin
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
@@ -35,6 +37,8 @@ else
   rm -rf "$work" && mkdir "$work"
   tar -C /repo --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
+  # A git worktree has a .git file that points to the owner's home path: no usable git data here.
+  if [ -f .git ]; then rm -f .git; fi
 fi
 
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
@@ -50,6 +54,9 @@ changed() {
   if [ -d .git ]; then git diff --exit-code -- "$@" && test -z "$(git status --porcelain -- "$@")"; fi
 }
 
+step "format (cargo fmt --all --check; rustfmt.toml)"
+cargo fmt --all --check
+
 # One clippy run for the default features. -D warnings fails the run. too_many_lines is only
 # force-warned (RUSTFLAGS "-D warnings" would make it an error): the size ratchet judges it.
 step "clippy"
@@ -62,6 +69,27 @@ step "privacy check (generic patterns; personal ones in .git/info/privacy-patter
 sh tools/privacy-check.sh
 step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
+# Hygiene tools (task G3): run when installed, else say so. zizmor runs offline here (no token);
+# GitHub CI also runs its online audits.
+hygiene() { # tool command...
+  tool=$1
+  shift
+  if command -v "$tool" >/dev/null 2>&1; then "$@"; else printf 'skipped: %s not installed\n' "$tool"; fi
+}
+step "unused dependencies (cargo-machete)"
+hygiene cargo-machete cargo-machete .
+step "spelling (typos; _typos.toml)"
+hygiene typos typos
+step "workflow lint (actionlint)"
+# The copy may have no .git, and actionlint finds the project through it: name the files.
+hygiene actionlint actionlint .github/workflows/*.yml
+step "workflow security (zizmor, offline)"
+hygiene zizmor zizmor --offline --no-progress .
+# cargo-deny (deny.toml) is in the image; the advisory database needs network access.
+step "dependency policy (cargo deny: advisories, licences, bans, sources)"
+hygiene cargo-deny cargo deny --locked check
+step "agent hook tests (.claude/hooks)"
+sh .claude/hooks/guard.test.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
@@ -81,7 +109,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm run check
 npm run build
 step "UI: CSP audit"
-! grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html
+# A bare `! grep` does not stop the script under `set -e`; test the result.
+if grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html; then exit 1; fi
 step "compiled UI is current"
 changed src/web/ui/dist src/web/ui/src/api
 printf '\nci: all checks passed\n'

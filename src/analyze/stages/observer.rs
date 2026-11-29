@@ -68,13 +68,24 @@ fn findings(inp: &ObserverInput) -> Vec<Msg> {
     let mut out = Vec::new();
     if !host.power_save_ifaces.is_empty() {
         let names: Vec<_> = host.power_save_ifaces.iter().cloned().collect();
-        out.push(crate::msg!("o_power_save", "Wi-Fi power-save was ON on {ifs} (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)", ifs = names.join(", ")));
+        out.push(crate::msg!(
+            "o_power_save",
+            "Wi-Fi power-save was ON on {ifs} (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)",
+            ifs = names.join(", ")
+        ));
     }
     if host.clock_unsynced {
-        out.push(crate::msg!("o_ntp", "Observer clock was not NTP-synchronized during part of the session; cross-device comparisons need care."));
+        out.push(crate::msg!(
+            "o_ntp",
+            "Observer clock was not NTP-synchronized during part of the session; cross-device comparisons need care."
+        ));
     }
     if !host.throttled_at.is_empty() {
-        out.push(crate::msg!("o_throttled", "Observer reported undervoltage or thermal throttling in {n} host samples.", n = host.throttled_at.len()));
+        out.push(crate::msg!(
+            "o_throttled",
+            "Observer reported undervoltage or thermal throttling in {n} host samples.",
+            n = host.throttled_at.len()
+        ));
     }
     if let Some(c) = host.max_cpu
         && c >= CPU_ALERT_PCT
@@ -102,7 +113,11 @@ fn findings(inp: &ObserverInput) -> Vec<Msg> {
         ));
     }
     if inp.observer_incidents > 0 {
-        out.push(crate::msg!("o_incidents", "{n} incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals.", n = inp.observer_incidents));
+        out.push(crate::msg!(
+            "o_incidents",
+            "{n} incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals.",
+            n = inp.observer_incidents
+        ));
     }
     out
 }
@@ -130,7 +145,11 @@ pub(in crate::analyze) fn observer_trust(i: &TrustInputs) -> ObserverTrust {
     let mut polluted = Vec::new();
     let mut caution = Vec::new();
     if !i.power_save_ifaces.is_empty() {
-        let m = crate::msg!("t_power_save", "Wi-Fi power-save was on ({ifs}) during the run: RTT and jitter are inflated.", ifs = i.power_save_ifaces.join(", "));
+        let m = crate::msg!(
+            "t_power_save",
+            "Wi-Fi power-save was on ({ifs}) during the run: RTT and jitter are inflated.",
+            ifs = i.power_save_ifaces.join(", ")
+        );
         // Same tolerance as the session blind (masking M4): a short power-save spell is a
         // caution, not a polluted observer.
         if i.power_save_pct.is_none_or(|p| p >= POWER_SAVE_BLIND_PCT) { polluted.push(m) } else { caution.push(m) }
@@ -147,13 +166,24 @@ pub(in crate::analyze) fn observer_trust(i: &TrustInputs) -> ObserverTrust {
         if share >= THROTTLED_POLLUTED_SHARE { polluted.push(m) } else { caution.push(m) }
     }
     if i.clock_unsynced {
-        caution.push(crate::msg!("t_ntp", "The clock was not NTP-synchronized for part of the run: compare times with other devices with care."));
+        caution.push(crate::msg!(
+            "t_ntp",
+            "The clock was not NTP-synchronized for part of the run: compare times with other devices with care."
+        ));
     }
     if i.self_traffic_s >= SELF_TRAFFIC_MIN_S {
-        caution.push(crate::msg!("t_self_traffic", "The host's own traffic was heavy for {min} min; stalls in that time are excluded.", min = format!("{:.0}", i.self_traffic_s / 60.0)));
+        caution.push(crate::msg!(
+            "t_self_traffic",
+            "The host's own traffic was heavy for {min} min; stalls in that time are excluded.",
+            min = format!("{:.0}", i.self_traffic_s / 60.0)
+        ));
     }
     if i.observer_incidents > 0 {
-        caution.push(crate::msg!("t_observer_incidents", "{n} incident(s) were caused by the measuring device and are excluded.", n = i.observer_incidents));
+        caution.push(crate::msg!(
+            "t_observer_incidents",
+            "{n} incident(s) were caused by the measuring device and are excluded.",
+            n = i.observer_incidents
+        ));
     }
     if let Some(c) = i.max_cpu.filter(|c| *c >= CPU_ALERT_PCT) {
         caution.push(crate::msg!("t_cpu", "Host CPU peaked at {v}%.", v = format!("{c:.0}")));
@@ -199,7 +229,11 @@ mod tests {
         let ifaces = [busy, idle];
         let inp = ObserverInput { observer_incidents: 2, ..input(&host, &ifaces) };
         let o = assess(&inp);
-        assert_eq!(codes(&o.findings), ["o_power_save", "o_ntp", "o_throttled", "o_cpu", "o_self_traffic", "o_incidents"], "74.9 °C is below the temperature alert");
+        assert_eq!(
+            codes(&o.findings),
+            ["o_power_save", "o_ntp", "o_throttled", "o_cpu", "o_self_traffic", "o_incidents"],
+            "74.9 °C is below the temperature alert"
+        );
         let st = o.findings.iter().find(|m| m.code == "o_self_traffic").expect("finding");
         assert!(st.text.contains("10 Mbit/s") && st.text.contains("2000 packets/s") && st.text.contains("wlo1 (2 min)"), "{}", st.text);
         assert!(!st.text.contains("eth0"));

@@ -1,15 +1,15 @@
 //! Tests of the report tab (`api/report.rs`): export, compare, the live report cache and the
 //! incremental report of the running session.
 
-use crate::live::Live;
 use crate::analyze::Report;
+use crate::live::Live;
 use crate::model::Verdict;
+use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
+use crate::store::synth::{self, SynthSession};
 use crate::web::api::report::{analyze_session_raw, build_report};
 use crate::web::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
 use crate::web::api::{ReportCache, RunningSession};
 use crate::web::demo::write_session;
-use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
-use crate::store::synth::{self, SynthSession};
 use crate::web::test_util::*;
 use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
 use std::sync::Arc;
@@ -24,7 +24,8 @@ async fn report_export_and_compare_endpoints() {
     write_session(d.path(), &meta_at("s2", Some("Room 2"), now - h(4)), now - h(2), None);
     let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
 
-    let raw_md = raw(addr, &format!("GET /api/report/export?session=s1&format=md HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
+    let raw_md =
+        raw(addr, &format!("GET /api/report/export?session=s1&format=md HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
     assert!(raw_md.starts_with("HTTP/1.1 200"), "{raw_md}");
     assert!(raw_md.contains("filename=\"linkwatch-s1.md\""), "{raw_md}");
     assert!(raw_md.contains("# linkwatch"), "{raw_md}");

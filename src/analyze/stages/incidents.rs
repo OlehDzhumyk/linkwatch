@@ -115,7 +115,8 @@ mod tests {
     #[test]
     fn overlapping_episodes_of_two_interfaces_are_one_incident_named_by_the_longest() {
         let w = with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
-        let e = with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::IspDown), Verdict::WiredProblem, IncidentOrigin::Network, false);
+        let e =
+            with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::IspDown), Verdict::WiredProblem, IncidentOrigin::Network, false);
         let far = with(episode("wlo1", IfaceRole::Wifi, 500, 4, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, false);
         let c = merge(&[w, e, far]);
         assert_eq!(c.network, 2);
@@ -126,8 +127,10 @@ mod tests {
 
     #[test]
     fn an_incident_with_one_network_episode_is_a_network_incident_named_by_that_episode() {
-        let obs = with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
-        let net = with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, false);
+        let obs =
+            with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
+        let net =
+            with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, false);
         let c = merge(&[obs, net]);
         assert_eq!((c.observer, c.load, c.inconclusive, c.network), (0, 0, 0, 1));
         assert_eq!(c.by_cause.get("wired_problem"), Some(&1), "an observer episode never names the cause, even when it is the longest");
@@ -137,7 +140,8 @@ mod tests {
     #[test]
     fn a_load_episode_never_names_the_cause_of_a_network_incident() {
         let load = with(episode("wlo1", IfaceRole::Wifi, 100, 40, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
-        let net = with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+        let net =
+            with(episode("eth0", IfaceRole::Ethernet, 110, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
         let c = merge(&[load, net]);
         assert_eq!(c.network, 1);
         assert_eq!(c.by_cause.get("line_problem"), Some(&1));
@@ -151,7 +155,12 @@ mod tests {
 
     #[test]
     fn an_inconclusive_incident_has_its_own_count_and_no_cause() {
-        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let inc = inconclusive(with(
+            episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown),
+            Verdict::RouterProblem,
+            IncidentOrigin::Network,
+            false,
+        ));
         let c = merge(&[inc]);
         assert_eq!((c.observer, c.load, c.inconclusive, c.network), (0, 0, 1, 0));
         assert!(c.by_cause.is_empty(), "an inconclusive incident is not a network fault of any layer");
@@ -159,8 +168,14 @@ mod tests {
 
     #[test]
     fn a_network_episode_makes_the_incident_a_network_incident_even_next_to_an_inconclusive_one() {
-        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 30, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
-        let net = with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+        let inc = inconclusive(with(
+            episode("wlo1", IfaceRole::Wifi, 100, 30, PathState::LanDown),
+            Verdict::RouterProblem,
+            IncidentOrigin::Network,
+            false,
+        ));
+        let net =
+            with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
         let c = merge(&[inc, net]);
         assert_eq!((c.inconclusive, c.network), (0, 1));
         assert_eq!(c.by_cause.get("line_problem"), Some(&1), "the inconclusive episode is longer but does not name the cause");
@@ -169,19 +184,31 @@ mod tests {
 
     #[test]
     fn an_inconclusive_episode_beats_a_load_episode_in_the_same_incident() {
-        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
-        let load = with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, true);
+        let inc = inconclusive(with(
+            episode("wlo1", IfaceRole::Wifi, 100, 20, PathState::LanDown),
+            Verdict::RouterProblem,
+            IncidentOrigin::Network,
+            false,
+        ));
+        let load =
+            with(episode("eth0", IfaceRole::Ethernet, 105, 5, PathState::LanDown), Verdict::WiredProblem, IncidentOrigin::Network, true);
         let c = merge(&[inc, load]);
         assert_eq!((c.load, c.inconclusive, c.network), (0, 1, 0));
     }
 
     #[test]
     fn observer_only_and_load_only_incidents_are_counted_apart() {
-        let obs = with(episode("wlo1", IfaceRole::Wifi, 100, 10, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
+        let obs =
+            with(episode("wlo1", IfaceRole::Wifi, 100, 10, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Observer, false);
         let load = with(episode("wlo1", IfaceRole::Wifi, 300, 10, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
-        let long_load = with(episode("wlo1", IfaceRole::Wifi, 600, 60, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
+        let long_load =
+            with(episode("wlo1", IfaceRole::Wifi, 600, 60, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
         let c = merge(&[obs, load, long_load]);
-        assert_eq!((c.observer, c.load, c.inconclusive, c.network), (1, 1, 0, 1), "a load drop longer than 45 s is not provoked by the test");
+        assert_eq!(
+            (c.observer, c.load, c.inconclusive, c.network),
+            (1, 1, 0, 1),
+            "a load drop longer than 45 s is not provoked by the test"
+        );
     }
 
     #[test]
@@ -196,7 +223,8 @@ mod tests {
             (A::Inconclusive, false, true),
         ];
         for (attribution, network, inconclusive) in cases {
-            let mut e = with(episode("eth0", IfaceRole::Ethernet, 0, 20, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
+            let mut e =
+                with(episode("eth0", IfaceRole::Ethernet, 0, 20, PathState::IspDown), Verdict::LineProblem, IncidentOrigin::Network, false);
             e.finding.attribution = attribution;
             assert_eq!((e.is_network_caused(), e.is_inconclusive()), (network, inconclusive), "{attribution:?}");
             // The origin `Observer` and the speed-test load take the episode out of both rules.
@@ -223,7 +251,12 @@ mod tests {
         let load = with(episode("wlo1", IfaceRole::Wifi, 200, 5, PathState::LanDown), Verdict::WifiProblem, IncidentOrigin::Network, true);
         let mut unknown = episode("wlo1", IfaceRole::Wifi, 300, 5, PathState::LanDown);
         unknown.origin = IncidentOrigin::Network;
-        let inc = inconclusive(with(episode("wlo1", IfaceRole::Wifi, 400, 5, PathState::LanDown), Verdict::RouterProblem, IncidentOrigin::Network, false));
+        let inc = inconclusive(with(
+            episode("wlo1", IfaceRole::Wifi, 400, 5, PathState::LanDown),
+            Verdict::RouterProblem,
+            IncidentOrigin::Network,
+            false,
+        ));
         let c = cause_counts(&[net, obs, load, unknown, inc]);
         assert_eq!(c.get("wifi_problem"), Some(&1));
         assert_eq!(c.get("unknown"), Some(&1));

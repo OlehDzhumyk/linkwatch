@@ -162,14 +162,8 @@ pub(super) struct MinutesQuery {
 /// Minute buckets per interface + LAN device counts: `{"hours": h, "ifaces": {...}, "lan": [...]}`.
 pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQuery>) -> ApiResult {
     let hours = q.hours.unwrap_or(24).clamp(1, MAX_HOURS);
-    let keep = q
-        .minutes
-        .map(|m| m.clamp(5, MAX_HOURS * 60) as usize)
-        .unwrap_or(hours as usize * 60);
-    let resp_hours = q
-        .hours
-        .unwrap_or_else(|| (keep as u32).div_ceil(60).max(1))
-        .clamp(1, MAX_HOURS);
+    let keep = q.minutes.map(|m| m.clamp(5, MAX_HOURS * 60) as usize).unwrap_or(hours as usize * 60);
+    let resp_hours = q.hours.unwrap_or_else(|| (keep as u32).div_ceil(60).max(1)).clamp(1, MAX_HOURS);
     let hist: CachedMinutes = match q.session {
         Some(id) => {
             let dir = session_dir(&st, &id)?;
@@ -189,18 +183,20 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
         }
         None => {
             let cutoff = Utc::now() - TimeDelta::minutes(keep as i64);
-            Arc::new(st.live.read(|snap| MinutesHistory {
-                ifaces: snap
-                    .ifaces
-                    .iter()
-                    .filter(|(name, _)| q.iface.as_ref().is_none_or(|i| i == *name))
-                    .map(|(name, i)| {
-                        let skip = i.minutes.len().saturating_sub(keep);
-                        (name.clone(), i.minutes.iter().skip(skip).cloned().collect())
-                    })
-                    .collect(),
-                lan: snap.lan_history.iter().filter(|p| p.t >= cutoff).cloned().collect(),
-                cut_lines: 0,
+            Arc::new(st.live.read(|snap| {
+                MinutesHistory {
+                    ifaces: snap
+                        .ifaces
+                        .iter()
+                        .filter(|(name, _)| q.iface.as_ref().is_none_or(|i| i == *name))
+                        .map(|(name, i)| {
+                            let skip = i.minutes.len().saturating_sub(keep);
+                            (name.clone(), i.minutes.iter().skip(skip).cloned().collect())
+                        })
+                        .collect(),
+                    lan: snap.lan_history.iter().filter(|p| p.t >= cutoff).cloned().collect(),
+                    cut_lines: 0,
+                }
             }))
         }
     };
@@ -210,18 +206,13 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
 /// Newest events first, from memory.
 pub(super) async fn events(State(st): State<AppState>, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
-    st.live.read(|snap| {
-        json_body(&EventsResponse { events: snap.events.iter().rev().take(limit).collect() })
-    })
+    st.live.read(|snap| json_body(&EventsResponse { events: snap.events.iter().rev().take(limit).collect() }))
 }
 
 /// Speed test results, newest first.
 pub(super) async fn speed(State(st): State<AppState>) -> Response {
-    st.live.read(|snap| {
-        json_body(&SpeedResponse {
-            speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect(),
-        })
-    })
+    st.live
+        .read(|snap| json_body(&SpeedResponse { speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect() }))
 }
 
 /// Last scan per interface, with the channel the interface uses now.
@@ -248,14 +239,9 @@ pub(super) async fn scan(State(st): State<AppState>) -> Response {
 
 /// Server-sent events: every envelope from the live feed as JSON `data`.
 /// A client that falls behind gets an `event: lagged` and continues with newer records.
-pub(super) async fn live_sse(
-    State(st): State<AppState>,
-) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
-    let permit = st
-        .sse
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
+pub(super) async fn live_sse(State(st): State<AppState>) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
+    let permit =
+        st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
     let rx = st.live.feed.subscribe();
     let mut stop = st.stop.clone();
     let stream = BroadcastStream::new(rx)

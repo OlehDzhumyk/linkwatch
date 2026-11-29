@@ -198,7 +198,11 @@ impl RunningSession {
     pub(super) fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
         let held = match &mut self.0 {
             Some(h) if h.dir == dir => h,
-            slot => slot.insert(Held { dir: dir.to_path_buf(), live: LiveSession::open(dir, LoadOpts::default())?, used: std::time::Instant::now() }),
+            slot => slot.insert(Held {
+                dir: dir.to_path_buf(),
+                live: LiveSession::open(dir, LoadOpts::default())?,
+                used: std::time::Instant::now(),
+            }),
         };
         held.used = std::time::Instant::now();
         held.live.refresh();

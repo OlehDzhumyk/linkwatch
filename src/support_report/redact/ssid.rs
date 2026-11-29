@@ -13,7 +13,8 @@ pub(super) fn mask_ssid_mentions(raw: &str) -> String {
     let mut pos = 0usize;
     while let Some(rel) = lower[pos..].find("ssid") {
         let word_end = pos + rel + 4;
-        let is_word = !raw[..word_end - 4].ends_with(|c: char| c.is_alphanumeric()) && !raw[word_end..].starts_with(|c: char| c.is_alphanumeric());
+        let is_word =
+            !raw[..word_end - 4].ends_with(|c: char| c.is_alphanumeric()) && !raw[word_end..].starts_with(|c: char| c.is_alphanumeric());
         match is_word.then(|| value_span(raw, word_end)).flatten() {
             Some((start, end)) => {
                 out.push_str(&raw[pos..start]);
@@ -55,7 +56,8 @@ fn value_span(raw: &str, p: usize) -> Option<(usize, usize)> {
         let inner_end = line[1..].find(q).map_or(line.len(), |k| k + 1);
         return Some((j + 1, j + inner_end)).filter(|(s, e)| e > s);
     }
-    let stops: &[char] = if sep == Some(b'=') { &[',', ';', ')', ']', '}', '(', '"', ' ', '\t'] } else { &[',', ';', ')', ']', '}', '(', '"'] };
+    let stops: &[char] =
+        if sep == Some(b'=') { &[',', ';', ')', ']', '}', '(', '"', ' ', '\t'] } else { &[',', ';', ')', ']', '}', '(', '"'] };
     let end = line.find(stops).unwrap_or(line.len());
     let trimmed = line[..end].trim_end().len();
     (trimmed > 0).then_some((j, j + trimmed))

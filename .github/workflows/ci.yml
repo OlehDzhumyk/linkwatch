@@ -1,4 +1,4 @@
-# CI: tests, lints, a static Linux build, dependency audit and a secret scan.
+# CI: tests, lints, a static Linux build, dependency policy (cargo-deny), hygiene and a secret scan.
 # Third-party actions are pinned to full commit SHAs (tag in the comment);
 # Dependabot below keeps the pins up to date.
 name: ci
@@ -36,6 +36,8 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
+      - name: Format
+        run: cargo fmt --all --check
       # One clippy run for the default features. -D warnings fails the step; too_many_lines is
       # force-warned (it must not become an error) and only the size ratchet judges it.
       - name: Clippy
@@ -48,6 +50,9 @@ jobs:
         run: sh tools/privacy-check.sh
       - name: Task files
         run: python3 tools/tasks.py check && python3 tools/test_tasks.py
+      # The agent hooks (.claude/hooks) fail closed; their table tests need no build.
+      - name: Agent hook tests
+        run: sh .claude/hooks/guard.test.sh
       # Every agent session reads AGENTS.md and CLAUDE.md: cut text before adding (raise the budget on purpose).
       - name: Agent context budget
         run: test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
@@ -105,17 +110,55 @@ jobs:
           git diff --exit-code -- src/web/ui/dist src/web/ui/src/api
           test -z "$(git status --porcelain -- src/web/ui/dist src/web/ui/src/api)" || { git status --porcelain -- src/web/ui/dist src/web/ui/src/api; exit 1; }
 
-  audit:
+  # Cheap checks with no build (task G3): unused dependencies, spelling, workflow lint and
+  # workflow security. Versions match scripts/install-ci-tools.sh (the Docker loop).
+  hygiene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: typos@1.52.2,cargo-machete@0.10.1,zizmor@1.33.1
+      # install-action has no actionlint: download the pinned release and check its hash.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/actionlint-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/actionlint-bin" actionlint
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
+      - name: Unused dependencies (cargo-machete)
+        run: cargo-machete .
+      - name: Spelling (typos; _typos.toml)
+        run: typos
+      - name: Workflow lint (actionlint)
+        run: actionlint
+      - name: Workflow security (zizmor)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress .
+
+  # cargo-deny (deny.toml) replaces cargo-audit: RustSec advisories, licences, banned crates
+  # (openssl: the project is pure Rust) and sources (crates.io only).
+  deny:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: cargo audit (RustSec advisories)
-        run: |
-          cargo install --locked cargo-audit
-          cargo audit --deny warnings
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.22.1
+      - name: cargo deny check
+        run: cargo deny --locked check
 
   secrets:
     runs-on: ubuntu-24.04

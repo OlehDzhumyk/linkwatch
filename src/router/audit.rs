@@ -80,9 +80,7 @@ impl fmt::Debug for RouterProbeRequest {
 /// to prevent using the probe endpoint for SSRF outside the local network.
 pub fn validate_local_host(raw: &str) -> anyhow::Result<Ipv4Addr> {
     let trimmed = raw.trim();
-    let ip: Ipv4Addr = trimmed
-        .parse()
-        .map_err(|_| anyhow::anyhow!("target host must be a local IPv4 address (got {trimmed:?})"))?;
+    let ip: Ipv4Addr = trimmed.parse().map_err(|_| anyhow::anyhow!("target host must be a local IPv4 address (got {trimmed:?})"))?;
     anyhow::ensure!(
         ip.is_private() || ip.is_loopback() || ip.is_link_local(),
         "refusing non-local address {ip} (must be RFC1918 private, loopback, or link-local)"
@@ -101,24 +99,14 @@ struct AdapterOut {
     warnings: Vec<String>,
 }
 
-const PORT_LIST: [(u16, &str); 8] = [
-    (21, "FTP"),
-    (22, "SSH"),
-    (23, "Telnet"),
-    (53, "DNS"),
-    (80, "HTTP"),
-    (443, "HTTPS"),
-    (49000, "TR-064"),
-    (8080, "HTTP-Alt"),
-];
+const PORT_LIST: [(u16, &str); 8] =
+    [(21, "FTP"), (22, "SSH"), (23, "Telnet"), (53, "DNS"), (80, "HTTP"), (443, "HTTPS"), (49000, "TR-064"), (8080, "HTTP-Alt")];
 
 /// Fast concurrent TCP connect scan of common gateway management ports.
 pub async fn probe_gateway_ports(gw: Ipv4Addr) -> Vec<PortCheck> {
     let futs = PORT_LIST.iter().map(|&(port, service)| async move {
         let addr = SocketAddr::V4(SocketAddrV4::new(gw, port));
-        let open = tokio::time::timeout(Duration::from_millis(650), TcpStream::connect(addr))
-            .await
-            .is_ok_and(|r| r.is_ok());
+        let open = tokio::time::timeout(Duration::from_millis(650), TcpStream::connect(addr)).await.is_ok_and(|r| r.is_ok());
         (port, service, open)
     });
     let raw = futures::future::join_all(futs).await;
@@ -134,12 +122,7 @@ pub async fn probe_gateway_ports(gw: Ipv4Addr) -> Vec<PortCheck> {
             } else {
                 "info"
             };
-            PortCheck {
-                port,
-                service: service.to_string(),
-                open,
-                risk: risk.to_string(),
-            }
+            PortCheck { port, service: service.to_string(), open, risk: risk.to_string() }
         })
         .collect()
 }
@@ -162,10 +145,7 @@ async fn run_upnp_adapter(gw: Ipv4Addr, upnp_url: Option<&str>) -> AdapterOut {
             push_opt(&mut out.details, "WAN status", m.wan_status);
             push_opt(&mut out.details, "WAN access", m.wan_access);
             if let (Some(d), Some(u)) = (m.link_down_mbps, m.link_up_mbps) {
-                out.details.push(AdapterExtra {
-                    label: "Link rate".into(),
-                    value: format!("{d:.1}↓ / {u:.1}↑ Mbit/s"),
-                });
+                out.details.push(AdapterExtra { label: "Link rate".into(), value: format!("{d:.1}↓ / {u:.1}↑ Mbit/s") });
             }
         }
         Err(e) => out.warnings.push(format!("UPnP: {e}")),
@@ -261,10 +241,7 @@ async fn run_snmp_adapter(gw: Ipv4Addr, community: Option<&str>) -> AdapterOut {
     if let Ok(Some(snr)) = snmp_get_val(&mut sess, &[1, 3, 6, 1, 2, 1, 10, 127, 1, 1, 4, 1, 5, 3]).await
         && let Ok(tenth_db) = snr.parse::<f64>()
     {
-        out.details.push(AdapterExtra {
-            label: "DOCSIS DS SNR (ch3)".into(),
-            value: format!("{:.1} dB", tenth_db / 10.0),
-        });
+        out.details.push(AdapterExtra { label: "DOCSIS DS SNR (ch3)".into(), value: format!("{:.1} dB", tenth_db / 10.0) });
     }
     if let Ok(Some(uncorr)) = snmp_get_val(&mut sess, &[1, 3, 6, 1, 2, 1, 10, 127, 1, 1, 4, 1, 4, 3]).await {
         push_opt(&mut out.details, "DOCSIS uncorr (ch3)", Some(uncorr));
@@ -273,10 +250,7 @@ async fn run_snmp_adapter(gw: Ipv4Addr, community: Option<&str>) -> AdapterOut {
 }
 
 pub fn parse_digest_challenge(header_val: &str) -> Option<HashMap<String, String>> {
-    let rest = header_val
-        .trim()
-        .strip_prefix("Digest ")
-        .or_else(|| header_val.trim().strip_prefix("digest "))?;
+    let rest = header_val.trim().strip_prefix("Digest ").or_else(|| header_val.trim().strip_prefix("digest "))?;
     let mut map = HashMap::new();
     for part in rest.split(',') {
         let Some((k, v)) = part.trim().split_once('=') else { continue };
@@ -287,35 +261,21 @@ pub fn parse_digest_challenge(header_val: &str) -> Option<HashMap<String, String
 }
 
 fn md5_hex(s: &str) -> String {
-    Md5::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    Md5::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn digest_auth_header(
-    method: &str,
-    uri: &str,
-    user: &str,
-    pass: &str,
-    ch: &HashMap<String, String>,
-    cnonce: &str,
-) -> Option<String> {
+pub fn digest_auth_header(method: &str, uri: &str, user: &str, pass: &str, ch: &HashMap<String, String>, cnonce: &str) -> Option<String> {
     let realm = ch.get("realm")?;
     let nonce = ch.get("nonce")?;
     let ha1 = md5_hex(&format!("{user}:{realm}:{pass}"));
     let ha2 = md5_hex(&format!("{method}:{uri}"));
-    let has_auth_qop = ch
-        .get("qop")
-        .is_some_and(|q| q.split(',').any(|p| p.trim().eq_ignore_ascii_case("auth")));
+    let has_auth_qop = ch.get("qop").is_some_and(|q| q.split(',').any(|p| p.trim().eq_ignore_ascii_case("auth")));
     let response = if has_auth_qop {
         md5_hex(&format!("{ha1}:{nonce}:00000001:{cnonce}:auth:{ha2}"))
     } else {
         md5_hex(&format!("{ha1}:{nonce}:{ha2}"))
     };
-    let mut hdr = format!(
-        "Digest username=\"{user}\", realm=\"{realm}\", nonce=\"{nonce}\", uri=\"{uri}\", response=\"{response}\""
-    );
+    let mut hdr = format!("Digest username=\"{user}\", realm=\"{realm}\", nonce=\"{nonce}\", uri=\"{uri}\", response=\"{response}\"");
     if has_auth_qop {
         hdr.push_str(&format!(", qop=auth, nc=00000001, cnonce=\"{cnonce}\""));
     }
@@ -337,7 +297,10 @@ async fn run_tr064_adapter(gw: Ipv4Addr, user: Option<&str>, pass: Option<&str>)
     let build_req = |auth: Option<&str>| -> Vec<u8> {
         let mut h = format!(
             "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"{st}#GetInfo\"\r\nContent-Length: {}\r\nConnection: close\r\n",
-            target.path, target.host, target.port, body.len()
+            target.path,
+            target.host,
+            target.port,
+            body.len()
         );
         if let Some(a) = auth {
             h.push_str(&format!("Authorization: {a}\r\n"));
@@ -406,11 +369,8 @@ pub fn parse_openwrt_board(v: &serde_json::Value) -> (Option<String>, Option<Str
         return (None, None, None);
     };
     let model = obj.get("model").and_then(|m| m.as_str()).map(str::to_string);
-    let fw = obj
-        .get("release")
-        .and_then(|r| r.get("description").or_else(|| r.get("version")))
-        .and_then(|s| s.as_str())
-        .map(str::to_string);
+    let fw =
+        obj.get("release").and_then(|r| r.get("description").or_else(|| r.get("version"))).and_then(|s| s.as_str()).map(str::to_string);
     let kernel = obj.get("kernel").and_then(|s| s.as_str()).map(str::to_string);
     (model, fw, kernel)
 }
@@ -419,7 +379,10 @@ async fn ubus_call(target: &HttpUrl, payload: serde_json::Value) -> anyhow::Resu
     let body = payload.to_string();
     let req = format!(
         "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        target.path, target.host, target.port, body.len()
+        target.path,
+        target.host,
+        target.port,
+        body.len()
     );
     let (code, _, resp_body) = http_exchange_raw(target, req.as_bytes(), Duration::from_secs(2)).await?;
     anyhow::ensure!((200..300).contains(&code), "HTTP {code}");
@@ -598,11 +561,21 @@ async fn run_http_adapter(gw: Ipv4Addr, user: Option<&str>, pass: Option<&str>) 
 }
 
 fn merge_out(audit: &mut RouterAudit, src: AdapterOut, keep_warnings: bool) {
-    if audit.vendor.is_none() { audit.vendor = src.vendor; }
-    if audit.model.is_none() { audit.model = src.model; }
-    if audit.firmware.is_none() { audit.firmware = src.firmware; }
-    if audit.admin_url.is_none() { audit.admin_url = src.admin_url; }
-    if audit.uptime_s.is_none() { audit.uptime_s = src.uptime_s; }
+    if audit.vendor.is_none() {
+        audit.vendor = src.vendor;
+    }
+    if audit.model.is_none() {
+        audit.model = src.model;
+    }
+    if audit.firmware.is_none() {
+        audit.firmware = src.firmware;
+    }
+    if audit.admin_url.is_none() {
+        audit.admin_url = src.admin_url;
+    }
+    if audit.uptime_s.is_none() {
+        audit.uptime_s = src.uptime_s;
+    }
     for d in src.details {
         if !audit.details.iter().any(|x| x.label == d.label && x.value == d.value) {
             audit.details.push(d);
@@ -613,12 +586,7 @@ fn merge_out(audit: &mut RouterAudit, src: AdapterOut, keep_warnings: bool) {
     }
 }
 
-pub async fn run_probe(
-    gw: Ipv4Addr,
-    gw_mac: Option<String>,
-    req: &RouterProbeRequest,
-    upnp_url: Option<&str>,
-) -> RouterAudit {
+pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRequest, upnp_url: Option<&str>) -> RouterAudit {
     let ports = probe_gateway_ports(gw).await;
     let mut audit = RouterAudit {
         probed_at: Utc::now(),
@@ -650,21 +618,29 @@ pub async fn run_probe(
 
             if c.is_some_and(|s| !s.is_empty()) {
                 let snmp = run_snmp_adapter(gw, c).await;
-                if !snmp.details.is_empty() { used.push("snmp"); }
+                if !snmp.details.is_empty() {
+                    used.push("snmp");
+                }
                 merge_out(&mut audit, snmp, true);
             }
             if p.is_some_and(|s| !s.is_empty()) {
                 let ow = run_openwrt_adapter(gw, u, p).await;
-                if ow.model.is_some() || ow.firmware.is_some() { used.push("openwrt"); }
+                if ow.model.is_some() || ow.firmware.is_some() {
+                    used.push("openwrt");
+                }
                 merge_out(&mut audit, ow, false);
 
                 let tr = run_tr064_adapter(gw, u, p).await;
-                if tr.model.is_some() || tr.firmware.is_some() { used.push("tr064"); }
+                if tr.model.is_some() || tr.firmware.is_some() {
+                    used.push("tr064");
+                }
                 merge_out(&mut audit, tr, false);
 
                 if audit.firmware.is_none() {
                     let mk = run_mikrotik_adapter(gw, u, p).await;
-                    if mk.model.is_some() || mk.firmware.is_some() { used.push("mikrotik"); }
+                    if mk.model.is_some() || mk.firmware.is_some() {
+                        used.push("mikrotik");
+                    }
                     merge_out(&mut audit, mk, false);
                 }
             }
@@ -680,15 +656,9 @@ pub async fn run_probe(
 
     for pck in &audit.ports {
         if pck.risk == "high" {
-            audit.warnings.push(format!(
-                "Insecure port {} ({}) is open on {}",
-                pck.port, pck.service, gw
-            ));
+            audit.warnings.push(format!("Insecure port {} ({}) is open on {}", pck.port, pck.service, gw));
         } else if pck.risk == "warn" {
-            audit.warnings.push(format!(
-                "Plain HTTP management on port {} without HTTPS on {}",
-                pck.port, gw
-            ));
+            audit.warnings.push(format!("Plain HTTP management on port {} without HTTPS on {}", pck.port, gw));
         }
     }
     audit
@@ -726,15 +696,7 @@ mod tests {
     fn digest_auth_matches_rfc2617_example() {
         let hdr = "Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"";
         let ch = parse_digest_challenge(hdr).unwrap();
-        let auth = digest_auth_header(
-            "GET",
-            "/dir/index.html",
-            "Mufasa",
-            "Circle Of Life",
-            &ch,
-            "0a4f113b",
-        )
-        .unwrap();
+        let auth = digest_auth_header("GET", "/dir/index.html", "Mufasa", "Circle Of Life", &ch, "0a4f113b").unwrap();
         assert!(auth.contains("response=\"6629fae49393a05397450978507c4ef1\""), "{auth}");
         assert!(auth.contains("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\""), "{auth}");
     }
@@ -750,7 +712,10 @@ mod tests {
             parse_openwrt_board(&board),
             (Some("Example Router A1".into()), Some("OpenWrt 24.10.0 r28000".into()), Some("6.6.10".into()))
         );
-        assert_eq!(parse_html_title("<html><head><TITLE> Router Admin \n Panel </title></head></html>").as_deref(), Some("Router Admin Panel"));
+        assert_eq!(
+            parse_html_title("<html><head><TITLE> Router Admin \n Panel </title></head></html>").as_deref(),
+            Some("Router Admin Panel")
+        );
     }
 
     #[test]

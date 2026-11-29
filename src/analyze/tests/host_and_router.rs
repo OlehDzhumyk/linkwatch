@@ -9,7 +9,9 @@ fn observer_incidents_excluded_and_disconnect_reason_recorded() {
         let t = t0 + Duration::seconds(i);
         // Scan-induced 4s outage (observer) at i=20..24.
         let mut r = samp("wlo1", IfaceRole::Wifi, if (20..24).contains(&i) { PathState::LanDown } else { PathState::Ok }, 3.0);
-        if let Record::Sample(s) = &mut r && (20..24).contains(&i) {
+        if let Record::Sample(s) = &mut r
+            && (20..24).contains(&i)
+        {
             s.scan_active = true;
         }
         a.push(&env(t, r));
@@ -98,52 +100,20 @@ fn throttling_driver_reset_and_corroborated_outage_attribution() {
         let t = t0 + Duration::seconds(i);
         let w_bad = (20..25).contains(&i) || (60..66).contains(&i) || (100..105).contains(&i);
         let e_bad = (60..66).contains(&i);
-        a.push(&env(
-            t,
-            samp(
-                "wlo1",
-                IfaceRole::Wifi,
-                if w_bad { PathState::WanDown } else { PathState::Ok },
-                3.0,
-            ),
-        ));
-        a.push(&env(
-            t,
-            samp(
-                "eth0",
-                IfaceRole::Ethernet,
-                if e_bad { PathState::WanDown } else { PathState::Ok },
-                1.0,
-            ),
-        ));
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if w_bad { PathState::WanDown } else { PathState::Ok }, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, if e_bad { PathState::WanDown } else { PathState::Ok }, 1.0)));
     }
     // Single-path throttling/undervoltage around i=20..25 -> Observer.
     a.push(&env(
         t0 + Duration::seconds(20),
-        Record::Host(HostSample {
-            throttled: true,
-            temp_c: Some(96.0),
-            rpi_throttled: Some(0x1),
-            ..Default::default()
-        }),
+        Record::Host(HostSample { throttled: true, temp_c: Some(96.0), rpi_throttled: Some(0x1), ..Default::default() }),
     ));
     a.push(&env(
         t0 + Duration::seconds(20),
-        Record::Event(EventKind::HostAlert {
-            alert: HostAlertKind::Undervoltage,
-            detail: "rpi_throttled=0x1".into(),
-            iface: None,
-        }),
+        Record::Event(EventKind::HostAlert { alert: HostAlertKind::Undervoltage, detail: "rpi_throttled=0x1".into(), iface: None }),
     ));
     // Corroborated dual-path WAN outage around i=60..66 while warm/throttled (not undervolt) -> stays Network!
-    a.push(&env(
-        t0 + Duration::seconds(62),
-        Record::Host(HostSample {
-            throttled: true,
-            temp_c: Some(96.0),
-            ..Default::default()
-        }),
-    ));
+    a.push(&env(t0 + Duration::seconds(62), Record::Host(HostSample { throttled: true, temp_c: Some(96.0), ..Default::default() })));
     // Unrelated eth0 driver_reset near i=100..105 must NOT mask wlo1 outage as Observer.
     a.push(&env(
         t0 + Duration::seconds(101),
@@ -182,13 +152,7 @@ fn wifi_retry_rate_ignores_gaps_and_none_counters_and_backfills_band() {
     for (sec, r) in [(0, None), (300, None), (310, Some(50))] {
         a.push(&env(
             t0 + Duration::seconds(sec),
-            Record::Wifi(WifiStation {
-                iface: "wlo1".into(),
-                connected: true,
-                freq_mhz: Some(5180),
-                tx_retries: r,
-                ..Default::default()
-            }),
+            Record::Wifi(WifiStation { iface: "wlo1".into(), connected: true, freq_mhz: Some(5180), tx_retries: r, ..Default::default() }),
         ));
     }
     let rep = a.finish(&[]);
@@ -332,14 +296,7 @@ fn lan_samples_summarize_and_annotate_outage_context() {
     for i in 0..4 {
         a.push(&env(
             day_t0 + Duration::minutes(i * 10),
-            Record::Lan(LanSample {
-                iface: "eth0".into(),
-                prefix_len: Some(24),
-                probed: 253,
-                ping_alive: 2,
-                arp_alive: 4,
-                unique_seen: 5,
-            }),
+            Record::Lan(LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 2, arp_alive: 4, unique_seen: 5 }),
         ));
     }
     for i in 0..4 {
@@ -370,11 +327,7 @@ fn lan_samples_summarize_and_annotate_outage_context() {
     assert_eq!(lr.peak_arp_alive_med, Some(12.0));
     assert!(rep.findings.iter().any(|f| f.contains("Active LAN devices")), "{:?}", rep.findings);
     assert!(rep.findings.iter().any(|f| f.contains("Evening client count increases")), "{:?}", rep.findings);
-    assert!(
-        rep.episodes.iter().any(|e| e.context.iter().any(|c| c.contains("LAN devices active: 18"))),
-        "{:?}",
-        rep.episodes
-    );
+    assert!(rep.episodes.iter().any(|e| e.context.iter().any(|c| c.contains("LAN devices active: 18"))), "{:?}", rep.episodes);
     let md = to_markdown(&rep);
     assert!(md.contains("## LAN devices"), "{md}");
     assert!(md.contains("Evening (18–24) median 12 vs off-peak 4"), "{md}");
@@ -401,7 +354,11 @@ fn roam_channel_change_overrun_and_suspend_attribution() {
     }
     a.push(&env(
         t0 + Duration::seconds(18),
-        Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) }),
+        Record::Event(EventKind::Roam {
+            iface: "wlo1".into(),
+            from_bssid: Some("02:00:00:00:00:01".into()),
+            to_bssid: Some("02:00:00:00:00:02".into()),
+        }),
     ));
     a.push(&env(
         t0 + Duration::seconds(19),
@@ -478,5 +435,3 @@ fn small_packet_storm_counts_as_host_traffic() {
     assert_eq!(w.self_traffic_stalls, 1, "{w:#?}");
     assert!((w.self_traffic_s - 70.0).abs() < 1.1, "{}", w.self_traffic_s);
 }
-
-

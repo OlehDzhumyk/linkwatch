@@ -3,14 +3,18 @@
 
 use super::index::index_sessions;
 use super::report::resolve_report_target;
-use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, blocking_build, build_permit, internal, json_body, safe_slug, session_dir, web_load_opts};
+use super::{
+    ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, blocking_build, build_permit, internal, json_body,
+    safe_slug, session_dir, web_load_opts,
+};
 use crate::live::EVENTS_KEPT;
 use crate::model::{Envelope, Record, Stream};
 use crate::session;
-use crate::support_report::{
-    RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html, render_markdown,
-};
 use crate::store::read;
+use crate::support_report::{
+    RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
+    render_markdown,
+};
 use crate::web::{AppState, Authed};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -97,11 +101,7 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
                     duration_s,
                     availability_pct: s.availability_pct(),
                     verdict: s.verdict(),
-                    drops_per_h: s
-                        .drops()
-                        .zip(s.recorded_s())
-                        .filter(|(_, d)| *d > 0.0)
-                        .map(|(n, d)| n as f64 / (d / 3600.0)),
+                    drops_per_h: s.drops().zip(s.recorded_s()).filter(|(_, d)| *d > 0.0).map(|(n, d)| n as f64 / (d / 3600.0)),
                     summary: s.summary.clone(),
                 }
             })
@@ -114,12 +114,7 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
 pub(super) async fn session_summary(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> ApiResult {
     let dir = session_dir(&st, &id)?;
     let s = blocking(&st, move || read::summary(&dir)).await?;
-    s.map(|v| Json(v).into_response()).ok_or_else(|| {
-        ApiError(
-            StatusCode::NOT_FOUND,
-            format!("session {id} has no summary yet"),
-        )
-    })
+    s.map(|v| Json(v).into_response()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("session {id} has no summary yet")))
 }
 
 /// The last `limit` events of a session, newest first (heartbeats excluded), from the newest
@@ -140,11 +135,7 @@ pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usiz
 }
 
 /// Last `limit` events of a session, newest first (heartbeats excluded).
-pub(super) async fn session_events(
-    State(st): State<AppState>,
-    UrlPath(id): UrlPath<String>,
-    Query(q): Query<LimitQuery>,
-) -> ApiResult {
+pub(super) async fn session_events(State(st): State<AppState>, UrlPath(id): UrlPath<String>, Query(q): Query<LimitQuery>) -> ApiResult {
     let dir = session_dir(&st, &id)?;
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
     let (events, skipped, cut) = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
@@ -281,9 +272,15 @@ fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, Api
 fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Response {
     match format {
         SupportFormat::Json => json_body(pack),
-        SupportFormat::Text => ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text.clone()).into_response(),
-        SupportFormat::Md => attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(pack).into_bytes()),
-        SupportFormat::Html => attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(pack).into_bytes()),
+        SupportFormat::Text => {
+            ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text.clone()).into_response()
+        }
+        SupportFormat::Md => {
+            attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(pack).into_bytes())
+        }
+        SupportFormat::Html => {
+            attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(pack).into_bytes())
+        }
     }
 }
 

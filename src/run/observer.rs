@@ -16,10 +16,7 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
         let wifi_ps: BTreeMap<String, bool> = ctx.live.read(|s| {
-            s.ifaces
-                .iter()
-                .filter_map(|(n, il)| il.wifi.as_ref().and_then(|w| w.power_save).map(|ps| (n.clone(), ps)))
-                .collect()
+            s.ifaces.iter().filter_map(|(n, il)| il.wifi.as_ref().and_then(|w| w.power_save).map(|ps| (n.clone(), ps))).collect()
         });
         let (sample, alerts) = mon.sample(&ctx.cfg.data_dir, &ctx.ifaces, wifi_ps);
         ctx.live.update(|s| s.host = Some(sample.clone()));
@@ -40,16 +37,23 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
 /// notifier cooldown never lets a repeat through.
 fn advisor_alert(ev: &EventKind) -> Option<notify::AlertMsg> {
     match ev {
-        EventKind::HostAlert { alert: alert @ (HostAlertKind::WifiPowerSave | HostAlertKind::ClockUnsynced), detail, iface } => Some(notify::AlertMsg {
-            key: format!("advisor:{}:{}", alert.as_str(), iface.as_deref().unwrap_or("-")),
-            title: format!("linkwatch: {}", alert.as_str()),
-            body: detail.clone(),
-            urgent: false,
-        }),
+        EventKind::HostAlert { alert: alert @ (HostAlertKind::WifiPowerSave | HostAlertKind::ClockUnsynced), detail, iface } => {
+            Some(notify::AlertMsg {
+                key: format!("advisor:{}:{}", alert.as_str(), iface.as_deref().unwrap_or("-")),
+                title: format!("linkwatch: {}", alert.as_str()),
+                body: detail.clone(),
+                urgent: false,
+            })
+        }
         EventKind::Note { text } => {
             let rest = text.strip_prefix(host::ADVISOR_CLEARED_PREFIX)?;
             let code = rest.split_whitespace().next()?;
-            Some(notify::AlertMsg { key: format!("advisor:{code}:cleared:{}", rest.len()), title: format!("linkwatch: {code} cleared"), body: rest.to_string(), urgent: false })
+            Some(notify::AlertMsg {
+                key: format!("advisor:{code}:cleared:{}", rest.len()),
+                title: format!("linkwatch: {code} cleared"),
+                body: rest.to_string(),
+                urgent: false,
+            })
         }
         _ => None,
     }
@@ -87,9 +91,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
                     if let (Some(prev), Some(cur)) = (prev_uptime, sample.uptime_s)
                         && cur + 30 < prev
                     {
-                        ctx.emit(EventKind::Note {
-                            text: format!("router WAN uptime reset ({prev}s -> {cur}s)"),
-                        });
+                        ctx.emit(EventKind::Note { text: format!("router WAN uptime reset ({prev}s -> {cur}s)") });
                     }
                     if let Some(u) = sample.uptime_s {
                         prev_uptime = Some(u);
@@ -120,9 +122,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut counters: HashMap<String, lan::DeviceCounter> = HashMap::new();
 
     loop {
-        if ctx.speedtest_active.load(Ordering::Relaxed)
-            || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
-        {
+        if ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
             if sleep_or_stop(&mut rx, Duration::from_secs(15)).await {
                 return Ok(());
             }
@@ -161,9 +161,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.stopping() {
                 return Ok(());
             }
-            if ctx.speedtest_active.load(Ordering::Relaxed)
-                || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
-            {
+            if ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
                 deferred = true;
                 break;
             }

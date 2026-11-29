@@ -1,8 +1,8 @@
 //! Server-level web tests over a real local socket: static files, the token and Host checks,
 //! the UI module table. The tests of each API tab are in `web/api/tests/`.
 
-use super::*;
 use super::test_util::{JSON, TOK, get, get_auth, json, meta_at, note_env, post, raw, start, status_and_body};
+use super::*;
 use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::{Envelope, EventKind, Record};
 
@@ -49,10 +49,7 @@ async fn static_and_status_endpoints() {
             ping_alive: 6,
             unique_seen: 19,
         });
-        let mut i = IfaceLive {
-            name: "wlan0".into(),
-            ..Default::default()
-        };
+        let mut i = IfaceLive { name: "wlan0".into(), ..Default::default() };
         for m in 0..120 {
             i.minutes.push_back(MinuteBucket {
                 t: chrono::Utc::now() - chrono::TimeDelta::minutes(120 - m),
@@ -187,7 +184,8 @@ async fn token_host_check_and_security_headers() {
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert!(r.to_ascii_lowercase().contains("set-cookie: linkwatch_token="), "{r}");
     assert!(r.to_ascii_lowercase().contains("content-security-policy"), "{r}");
-    let r = raw(addr, &format!("GET /api/status HTTP/1.1\r\nHost: x\r\nCookie: a=b; linkwatch_token={tok}\r\nConnection: close\r\n\r\n")).await;
+    let r =
+        raw(addr, &format!("GET /api/status HTTP/1.1\r\nHost: x\r\nCookie: a=b; linkwatch_token={tok}\r\nConnection: close\r\n\r\n")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     let r = raw(addr, &format!("GET /api/status HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nConnection: close\r\n\r\n")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
@@ -220,8 +218,7 @@ fn ui_module_table_matches_dist() {
             .filter_map(|n| n.strip_suffix(ext).map(str::to_string))
             .collect()
     };
-    let served: BTreeSet<String> =
-        UI_MODULES.iter().map(|(n, _)| n.strip_suffix(".js").unwrap().to_string()).collect();
+    let served: BTreeSet<String> = UI_MODULES.iter().map(|(n, _)| n.strip_suffix(".js").unwrap().to_string()).collect();
     assert_eq!(served, names("dist", ".js"), "UI_MODULES in src/web/mod.rs vs src/web/ui/dist");
     assert_eq!(served, names("src", ".ts"), "src/web/ui/src/*.ts vs src/web/ui/dist (run `npm run build`)");
     assert!(served.contains("main"));
@@ -231,10 +228,7 @@ fn ui_module_table_matches_dist() {
             let Some((_, spec)) = rest.split_once(" from \"") else { continue };
             let spec = spec.split('"').next().unwrap();
             let target = spec.strip_prefix("./").unwrap_or_else(|| panic!("{name}: import {spec:?} is not ./<module>.js"));
-            assert!(
-                UI_MODULES.iter().any(|(n, _)| *n == target),
-                "{name}: import {spec:?} is not a served module"
-            );
+            assert!(UI_MODULES.iter().any(|(n, _)| *n == target), "{name}: import {spec:?} is not a served module");
         }
     }
 }

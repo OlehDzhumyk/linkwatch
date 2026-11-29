@@ -116,13 +116,7 @@ impl DeviceCounter {
 
 /// One full measurement for an interface: sweep, read the neighbour table, update counts.
 /// `exclude` lists additional local IPs on sibling interfaces so they are neither probed nor counted.
-pub async fn count(
-    iface: &str,
-    ip: Ipv4Addr,
-    prefix: u8,
-    exclude: &[Ipv4Addr],
-    counter: &mut DeviceCounter,
-) -> Option<LanCount> {
+pub async fn count(iface: &str, ip: Ipv4Addr, prefix: u8, exclude: &[Ipv4Addr], counter: &mut DeviceCounter) -> Option<LanCount> {
     let mut targets = hosts(ip, prefix);
     targets.retain(|a| !exclude.contains(a));
     if targets.is_empty() {
@@ -187,10 +181,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "sends one echo to every address of the local /24"]
     async fn live_count() {
-        let (name, _) = link::list_candidates()
-            .into_iter()
-            .find(|(n, _)| link::read(n).gateway.is_some())
-            .expect("an interface with a gateway");
+        let (name, _) =
+            link::list_candidates().into_iter().find(|(n, _)| link::read(n).gateway.is_some()).expect("an interface with a gateway");
         let l = link::read(&name);
         let mut c = DeviceCounter::new();
         let r = count(&name, l.ipv4.unwrap(), l.prefix_len.unwrap(), &[], &mut c).await.unwrap();
@@ -198,4 +190,3 @@ mod tests {
         assert!(r.arp_alive >= 1, "at least the router");
     }
 }
-

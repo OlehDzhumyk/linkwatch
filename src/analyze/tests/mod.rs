@@ -1,9 +1,9 @@
 //! Analyzer tests. Shared builders are here; topics are in the submodules.
-use super::*;
-use super::detect::*;
 use super::accs::DegradedAcc;
+use super::detect::*;
 use super::engine::*;
 use super::stages::observer::{TrustInputs, observer_trust};
+use super::*;
 
 fn env(ts: DateTime<Utc>, rec: Record) -> Envelope {
     Envelope { v: 1, run: "r".into(), seq: 0, ts, mono_ns: 0, rec }
@@ -134,7 +134,13 @@ fn joint_outage_is_one_incident_and_blips_do_not_flip_cause() {
         let both = (50..70).contains(&i);
         let w = if both || (120..140).contains(&i) { PathState::IspDown } else { PathState::Ok };
         // Cable: the same line outage, plus a 1-tick blip inside the Wi-Fi-only outage.
-        let c = if both { PathState::IspDown } else if i == 130 { PathState::LanDown } else { PathState::Ok };
+        let c = if both {
+            PathState::IspDown
+        } else if i == 130 {
+            PathState::LanDown
+        } else {
+            PathState::Ok
+        };
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (120..140).contains(&i) { PathState::LanDown } else { w }, 3.0)));
         a.push(&env(t, samp("eth0", IfaceRole::Ethernet, c, 1.0)));
     }
@@ -153,10 +159,11 @@ fn stalls_and_latency_under_load() {
         let rtt = if i == 40 || i == 41 { 600.0 } else { 3.0 };
         let mut rec = samp("wlo1", IfaceRole::Wifi, PathState::Ok, rtt);
         if let Record::Sample(s) = &mut rec
-            && (70..80).contains(&i) {
-                s.speedtest_active = true;
-                s.net.rtt_ms = Some(400.0);
-            }
+            && (70..80).contains(&i)
+        {
+            s.speedtest_active = true;
+            s.net.rtt_ms = Some(400.0);
+        }
         a.push(&env(t, rec));
     }
     let r = a.finish(&[]);
@@ -211,7 +218,7 @@ fn periodic_pattern_found() {
     assert!(p.iter().any(|x| x.text.contains("every 30 min")), "{p:?}");
 }
 
-mod host_and_router;
-mod trust_masking_episodes;
-mod time_zone;
 mod cross_path_time;
+mod host_and_router;
+mod time_zone;
+mod trust_masking_episodes;

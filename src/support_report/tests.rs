@@ -1,9 +1,9 @@
 use super::*;
 use crate::analyze::{BandStats, IfaceReport, LanReport, Msg, Report, RouterReport, parse_router_log};
-use crate::session::SessionResult;
-use crate::router::types::CveItem;
-use crate::model::{IncidentOrigin, IfaceRole, NetworkFingerprint, PathState, SessionMeta, Verdict};
+use crate::model::{IfaceRole, IncidentOrigin, NetworkFingerprint, PathState, SessionMeta, Verdict};
 use crate::router::PortCheck;
+use crate::router::types::CveItem;
+use crate::session::SessionResult;
 use chrono::{Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -37,7 +37,16 @@ fn mk_meta(id: &str, point: Option<&str>, label: Option<&str>, note: Option<&str
 }
 
 #[allow(clippy::too_many_arguments)]
-fn mk_ep(iface: &str, role: IfaceRole, start: DateTime<Utc>, secs: i64, state: PathState, cause: Verdict, origin: IncidentOrigin, speedtest: bool) -> Episode {
+fn mk_ep(
+    iface: &str,
+    role: IfaceRole,
+    start: DateTime<Utc>,
+    secs: i64,
+    state: PathState,
+    cause: Verdict,
+    origin: IncidentOrigin,
+    speedtest: bool,
+) -> Episode {
     Episode {
         iface: iface.into(),
         role,
@@ -166,22 +175,29 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
 #[test]
 fn s2_wifi_only_negative_gating_and_landlord_poe_advice() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let mut sv_eth = mk_session(
-        "k",
-        "kitchen",
-        Some("B1/F1/K"),
-        8.0,
-        vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)],
-        vec![],
-    );
-    sv_eth.report.findings_msg.push(Msg { code: "f_lan".into(), text: "Active LAN devices: median 10, peak 15, distinct seen 20 (across 8 sweep(s)).".into(), args: BTreeMap::new() });
+    let mut sv_eth =
+        mk_session("k", "kitchen", Some("B1/F1/K"), 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+    sv_eth.report.findings_msg.push(Msg {
+        code: "f_lan".into(),
+        text: "Active LAN devices: median 10, peak 15, distinct seen 20 (across 8 sweep(s)).".into(),
+        args: BTreeMap::new(),
+    });
     let sv_wifi = mk_session(
         "r2",
         "Bedroom 2",
         Some("B1/F1/R2"),
         8.0,
         vec![mk_iface("wlo1", IfaceRole::Wifi, 98.4, 3, Some(-73.0), Some(240.0))],
-        vec![mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::hours(1), 8, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false)],
+        vec![mk_ep(
+            "wlo1",
+            IfaceRole::Wifi,
+            t0 + Duration::hours(1),
+            8,
+            PathState::LanDown,
+            Verdict::WifiProblem,
+            IncidentOrigin::Network,
+            false,
+        )],
     );
 
     let sessions = [sv_eth, sv_wifi];
@@ -215,7 +231,16 @@ fn s3_speedtest_load_only_suppressed_from_unprovoked_isp_ticket() {
         None,
         8.0,
         vec![eth],
-        vec![mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(1), 6, PathState::WanDown, Verdict::LineProblem, IncidentOrigin::Network, true)],
+        vec![mk_ep(
+            "eth0",
+            IfaceRole::Ethernet,
+            t0 + Duration::hours(1),
+            6,
+            PathState::WanDown,
+            Verdict::LineProblem,
+            IncidentOrigin::Network,
+            true,
+        )],
     );
 
     let pack = build_pack(
@@ -230,7 +255,16 @@ fn s3_speedtest_load_only_suppressed_from_unprovoked_isp_ticket() {
 #[test]
 fn an_inconclusive_line_outage_is_listed_as_not_attributed_and_never_sent_to_the_isp() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let mut blind = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let mut blind = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(2),
+        30,
+        PathState::IspDown,
+        Verdict::LineProblem,
+        IncidentOrigin::Network,
+        false,
+    );
     blind.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
     let sv = mk_session("s1b", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![blind]);
     assert_eq!((sv.report.network_incidents, sv.report.inconclusive_incidents), (0, 1));
@@ -250,7 +284,8 @@ fn an_inconclusive_line_outage_is_listed_as_not_attributed_and_never_sent_to_the
 fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
     use crate::analyze::attribution::Attribution;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let ifaces = || vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None), mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-55.0), None)];
+    let ifaces =
+        || vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None), mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-55.0), None)];
     let pack_of = |episodes: Vec<Episode>, audience| {
         let sv = mk_session("h1", "kitchen", None, 8.0, ifaces(), episodes);
         let web = crate::verdict::headline(&sv.report, None);
@@ -261,7 +296,8 @@ fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
         (web, pack)
     };
     let ep = |attribution, origin| {
-        let mut e = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, origin, false);
+        let mut e =
+            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, origin, false);
         e.finding.attribution = attribution;
         e
     };
@@ -308,13 +344,39 @@ fn s4_router_reboots_and_s5_household_surge_and_s6_dns() {
             mk_iface("wlo1", IfaceRole::Wifi, 98.0, 2, Some(-50.0), Some(10.0)),
         ],
         vec![
-            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(30), 15, PathState::LanDown, Verdict::RouterProblem, IncidentOrigin::Network, false),
-            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(90), 10, PathState::DnsDown, Verdict::Dns, IncidentOrigin::Network, false),
+            mk_ep(
+                "eth0",
+                IfaceRole::Ethernet,
+                t0 + Duration::minutes(30),
+                15,
+                PathState::LanDown,
+                Verdict::RouterProblem,
+                IncidentOrigin::Network,
+                false,
+            ),
+            mk_ep(
+                "eth0",
+                IfaceRole::Ethernet,
+                t0 + Duration::minutes(90),
+                10,
+                PathState::DnsDown,
+                Verdict::Dns,
+                IncidentOrigin::Network,
+                false,
+            ),
         ],
     );
     sv.report.router = Some(RouterReport { samples: 200, uptime_resets: 2, ..Default::default() });
-    sv.report.findings_msg.push(Msg { code: "f_evening_rtt".into(), text: "eth0: evening internet RTT spikes".into(), args: BTreeMap::new() });
-    sv.report.findings_msg.push(Msg { code: "f_lan_evening".into(), text: "Evening client count increases (median 12 vs 5).".into(), args: BTreeMap::new() });
+    sv.report.findings_msg.push(Msg {
+        code: "f_evening_rtt".into(),
+        text: "eth0: evening internet RTT spikes".into(),
+        args: BTreeMap::new(),
+    });
+    sv.report.findings_msg.push(Msg {
+        code: "f_lan_evening".into(),
+        text: "Evening client count increases (median 12 vs 5).".into(),
+        args: BTreeMap::new(),
+    });
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
@@ -356,7 +418,15 @@ fn s7_security_rogue_dhcp_cve_and_passive_scope() {
         query: "Router".into(),
         total: 1,
         kev_count: 1,
-        items: vec![CveItem { id: "CVE-2025-0001".into(), severity: "CRITICAL".into(), cvss: Some(9.8), kev: true, summary: "rce".into(), published: None, url: "".into() }],
+        items: vec![CveItem {
+            id: "CVE-2025-0001".into(),
+            severity: "CRITICAL".into(),
+            cvss: Some(9.8),
+            kev: true,
+            summary: "rce".into(),
+            published: None,
+            url: "".into(),
+        }],
         note: None,
     };
     let with_audit = build_pack(
@@ -371,7 +441,16 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut eps = Vec::new();
     for i in 0..100 {
-        eps.push(mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::seconds(i * 40), 5, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false));
+        eps.push(mk_ep(
+            "eth0",
+            IfaceRole::Ethernet,
+            t0 + Duration::seconds(i * 40),
+            5,
+            PathState::IspDown,
+            Verdict::LineProblem,
+            IncidentOrigin::Network,
+            false,
+        ));
     }
     let mut s_early = mk_session(
         "early",
@@ -382,10 +461,24 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
         eps,
     );
     s_early.label = "Living Room | <script>alert(1)</script>".into();
-    s_early.meta = Some(mk_meta("early", Some("B1/F1/R1"), Some("Living Room | <script>alert(1)</script>"), Some("token=secret123 path /home/alice/secret on 192.168.42.10 MAC aa:bb:cc:dd:ee:ff SSID \"MyPrivateWifi\""), Some(false)));
+    s_early.meta = Some(mk_meta(
+        "early",
+        Some("B1/F1/R1"),
+        Some("Living Room | <script>alert(1)</script>"),
+        Some("token=secret123 path /home/alice/secret on 192.168.42.10 MAC aa:bb:cc:dd:ee:ff SSID \"MyPrivateWifi\""),
+        Some(false),
+    ));
     s_early.clock_synced = Some(false);
-    s_early.report.observer_findings_msg.push(Msg { code: "o_power_save".into(), text: "Wi-Fi power-save was ON".into(), args: BTreeMap::new() });
-    s_early.report.findings_msg.push(Msg { code: "f_lan".into(), text: "Active LAN devices: median 9, peak 14".into(), args: BTreeMap::new() });
+    s_early.report.observer_findings_msg.push(Msg {
+        code: "o_power_save".into(),
+        text: "Wi-Fi power-save was ON".into(),
+        args: BTreeMap::new(),
+    });
+    s_early.report.findings_msg.push(Msg {
+        code: "f_lan".into(),
+        text: "Active LAN devices: median 9, peak 14".into(),
+        args: BTreeMap::new(),
+    });
     s_early.report.lan = Some(LanReport { samples: 10, arp_alive_med: Some(9.0), arp_alive_max: Some(14), ..Default::default() });
 
     let mut s_late = mk_session(
@@ -437,12 +530,10 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
 #[test]
 fn s11_different_networks_downgrade_readiness() {
     let s1 = mk_session("n1", "Flat 1", Some("B1/F1/R1"), 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![]);
-    let mut s2 = mk_session("n2", "Flat 2", Some("B1/F2/R1"), 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![]);
-    let diff_fp = NetworkFingerprint {
-        gateway_mac: Some("11:22:33:44:55:99".into()),
-        subnet: Some("10.20.0.0/24".into()),
-        ..Default::default()
-    };
+    let mut s2 =
+        mk_session("n2", "Flat 2", Some("B1/F2/R1"), 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![]);
+    let diff_fp =
+        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
     s2.network = diff_fp;
 
     let pack = build_pack(
@@ -460,19 +551,25 @@ fn polluted_observer_lowers_readiness() {
         "Hall",
         Some("B1/F1/R1"),
         8.0,
-        vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 0, None, None), mk_iface("wlo1", IfaceRole::Wifi, 99.9, 0, Some(-55.0), Some(5.0))],
+        vec![
+            mk_iface("eth0", IfaceRole::Ethernet, 99.9, 0, None, None),
+            mk_iface("wlo1", IfaceRole::Wifi, 99.9, 0, Some(-55.0), Some(5.0)),
+        ],
         vec![],
     );
     s.clock_synced = Some(true);
     s.meta = Some(mk_meta("late-ticks", Some("B1/F1/R1"), Some("Hall"), None, Some(true)));
-    let opts = SupportOpts { audience: SupportAudience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
-    let clean = build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
+    let opts =
+        SupportOpts { audience: SupportAudience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let clean =
+        build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert!(!clean.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
     s.report.observer_trust = crate::analyze::ObserverTrust {
         level: crate::analyze::TrustLevel::Polluted,
         reasons: vec![Msg { code: "t_overrun".into(), text: "2.0% of probe ticks were late".into(), args: BTreeMap::new() }],
     };
-    let p = build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
+    let p =
+        build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert_eq!(p.readiness.level, ReadinessLevel::Low, "{:?}", p.readiness);
     assert!(p.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
 }

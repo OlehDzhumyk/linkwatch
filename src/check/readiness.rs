@@ -16,22 +16,62 @@ pub struct Rule {
 }
 
 pub const RULES: &[Rule] = &[
-    Rule { code: "icmp_permission", spoils: "every probe (no ping is possible)", threshold: "gid inside net.ipv4.ping_group_range", blocking: true },
+    Rule {
+        code: "icmp_permission",
+        spoils: "every probe (no ping is possible)",
+        threshold: "gid inside net.ipv4.ping_group_range",
+        blocking: true,
+    },
     Rule { code: "data_dir", spoils: "recording (nothing can be saved)", threshold: "data_dir writable", blocking: true },
     Rule { code: "wifi_blocked", spoils: "the Wi-Fi path (radio is blocked)", threshold: "rfkill soft and hard block off", blocking: true },
-    Rule { code: "path_isolation", spoils: "Wi-Fi vs Ethernet separation (replies return on the wrong interface or path is dead)", threshold: "reply arrives on the sending interface, rp_filter < 1, arp_ignore=1 and arp_announce=2 on a shared subnet", blocking: true },
-    Rule { code: "no_wired_path", spoils: "Wi-Fi vs router/ISP separation (no wired reference)", threshold: "Ethernet present, carrier up, gateway answers", blocking: false },
-    Rule { code: "vpn_active", spoils: "ISP and internet verdicts (probes may leave through the tunnel)", threshold: "no tunnel interface up", blocking: false },
+    Rule {
+        code: "path_isolation",
+        spoils: "Wi-Fi vs Ethernet separation (replies return on the wrong interface or path is dead)",
+        threshold: "reply arrives on the sending interface, rp_filter < 1, arp_ignore=1 and arp_announce=2 on a shared subnet",
+        blocking: true,
+    },
+    Rule {
+        code: "no_wired_path",
+        spoils: "Wi-Fi vs router/ISP separation (no wired reference)",
+        threshold: "Ethernet present, carrier up, gateway answers",
+        blocking: false,
+    },
+    Rule {
+        code: "vpn_active",
+        spoils: "ISP and internet verdicts (probes may leave through the tunnel)",
+        threshold: "no tunnel interface up",
+        blocking: false,
+    },
     Rule { code: "clock_unsynced", spoils: "cross-device compare and router-log matching", threshold: "NTP synchronized", blocking: false },
     Rule { code: "wifi_power_save", spoils: "latency numbers (RTT inflated, jitter added)", threshold: "power_save off", blocking: false },
-    Rule { code: "bluetooth_24ghz", spoils: "Wi-Fi latency numbers (shared 2.4 GHz antenna)", threshold: "Bluetooth off, or Wi-Fi not on 2.4 GHz", blocking: false },
+    Rule {
+        code: "bluetooth_24ghz",
+        spoils: "Wi-Fi latency numbers (shared 2.4 GHz antenna)",
+        threshold: "Bluetooth off, or Wi-Fi not on 2.4 GHz",
+        blocking: false,
+    },
     Rule { code: "timer_jitter", spoils: "latency numbers (host wake-up delay)", threshold: "wake-up delay p99 < 5 ms", blocking: false },
-    Rule { code: "host_pressure", spoils: "latency numbers and loss (probe ticks run late)", threshold: "PSI some avg10 < 5%", blocking: false },
+    Rule {
+        code: "host_pressure",
+        spoils: "latency numbers and loss (probe ticks run late)",
+        threshold: "PSI some avg10 < 5%",
+        blocking: false,
+    },
     Rule { code: "conntrack_full", spoils: "loss figures (the host drops new flows)", threshold: "conntrack use < 70%", blocking: false },
-    Rule { code: "two_net_managers", spoils: "link-drop causes (managers re-apply routes or DHCP)", threshold: "one network manager per interface", blocking: false },
+    Rule {
+        code: "two_net_managers",
+        spoils: "link-drop causes (managers re-apply routes or DHCP)",
+        threshold: "one network manager per interface",
+        blocking: false,
+    },
     Rule { code: "random_mac", spoils: "router device counts and DHCP/ARP stability", threshold: "permanent MAC address", blocking: false },
     Rule { code: "clock_loose", spoils: "tight cross-device alignment", threshold: "clock max error <= 100 ms", blocking: false },
-    Rule { code: "disk_low", spoils: "run length (recording may stop early)", threshold: "free space >= [storage] min_free_bytes", blocking: false },
+    Rule {
+        code: "disk_low",
+        spoils: "run length (recording may stop early)",
+        threshold: "free space >= [storage] min_free_bytes",
+        blocking: false,
+    },
 ];
 
 /// Look up a rule by code.

@@ -23,10 +23,8 @@ use tokio::net::{TcpStream, UdpSocket};
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_HTTP_BYTES: usize = 128 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-const UPNP_IGD_TYPES: [&str; 2] = [
-    "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
-    "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
-];
+const UPNP_IGD_TYPES: [&str; 2] =
+    ["urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpUrl {
@@ -58,47 +56,29 @@ impl HttpUrl {
             };
             format!("{base_dir}{p}")
         };
-        Self {
-            host: self.host.clone(),
-            port: self.port,
-            path,
-        }
+        Self { host: self.host.clone(), port: self.port, path }
     }
 }
 
 /// Parses a plain `http://host[:port][/path]` URL.
 pub fn parse_http_url(url: &str) -> anyhow::Result<HttpUrl> {
     let trimmed = url.trim();
-    let rest = trimmed
-        .strip_prefix("http://")
-        .ok_or_else(|| anyhow::anyhow!("router URL must start with http:// : {trimmed}"))?;
-    anyhow::ensure!(
-        !rest.bytes().any(|b| b.is_ascii_control() || b == b' '),
-        "invalid characters in URL: {trimmed}"
-    );
+    let rest = trimmed.strip_prefix("http://").ok_or_else(|| anyhow::anyhow!("router URL must start with http:// : {trimmed}"))?;
+    anyhow::ensure!(!rest.bytes().any(|b| b.is_ascii_control() || b == b' '), "invalid characters in URL: {trimmed}");
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
-    anyhow::ensure!(
-        !authority.is_empty() && !authority.contains('@'),
-        "invalid authority in URL: {trimmed}"
-    );
+    anyhow::ensure!(!authority.is_empty() && !authority.contains('@'), "invalid authority in URL: {trimmed}");
     let (host, port) = match authority.rsplit_once(':') {
         Some((h, p)) => {
             anyhow::ensure!(!h.is_empty(), "empty host in URL: {trimmed}");
-            let port: u16 = p
-                .parse()
-                .with_context(|| format!("invalid port in URL: {trimmed}"))?;
+            let port: u16 = p.parse().with_context(|| format!("invalid port in URL: {trimmed}"))?;
             (h.to_string(), port)
         }
         None => (authority.to_string(), 80),
     };
-    Ok(HttpUrl {
-        host,
-        port,
-        path: if path.is_empty() { "/".into() } else { path.into() },
-    })
+    Ok(HttpUrl { host, port, path: if path.is_empty() { "/".into() } else { path.into() } })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,11 +137,7 @@ impl Default for Poller {
 
 impl Poller {
     pub fn new() -> Self {
-        Self {
-            endpoints: None,
-            prev: None,
-            fail_streak: 0,
-        }
+        Self { endpoints: None, prev: None, fail_streak: 0 }
     }
 
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
@@ -225,14 +201,7 @@ impl Poller {
                         }
                     }
                 }
-                self.prev = Some(PrevCounters {
-                    base: base_key,
-                    at: now,
-                    rx_bytes: rx_b,
-                    tx_bytes: tx_b,
-                    rx_pkts: rx_p,
-                    tx_pkts: tx_p,
-                });
+                self.prev = Some(PrevCounters { base: base_key, at: now, rx_bytes: rx_b, tx_bytes: tx_b, rx_pkts: rx_p, tx_pkts: tx_p });
                 Ok(sample)
             }
             Err(e) => {
@@ -247,14 +216,8 @@ impl Poller {
     }
 }
 
-async fn poll_endpoints(
-    eps: &IgdEndpoints,
-) -> anyhow::Result<(RouterSample, Option<u64>, Option<u64>, Option<u64>, Option<u64>)> {
-    let mut sample = RouterSample {
-        source: Some("upnp_igd".into()),
-        model: eps.model.clone(),
-        ..Default::default()
-    };
+async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<(RouterSample, Option<u64>, Option<u64>, Option<u64>, Option<u64>)> {
+    let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
     let mut any_ok = false;
     let mut rx_b = None;
     let mut tx_b = None;
@@ -306,8 +269,7 @@ async fn poll_endpoints(
     {
         any_ok = true;
         sample.wan_status = xml_tag_text(&xml, "NewConnectionStatus");
-        sample.last_error = xml_tag_text(&xml, "NewLastConnectionError")
-            .filter(|e| !e.eq_ignore_ascii_case("ERROR_NONE"));
+        sample.last_error = xml_tag_text(&xml, "NewLastConnectionError").filter(|e| !e.eq_ignore_ascii_case("ERROR_NONE"));
         sample.uptime_s = xml_tag_text(&xml, "NewUptime").and_then(|s| s.parse::<u64>().ok());
     }
 
@@ -332,28 +294,18 @@ pub fn counter_delta(prev: u64, cur: u64, dt_s: f64, max_rate: f64) -> CounterDe
         return CounterDelta::Reset;
     };
     let rate = delta as f64 / dt_s;
-    if rate.is_finite() && rate <= max_rate {
-        CounterDelta::Rate(rate)
-    } else {
-        CounterDelta::Reset
-    }
+    if rate.is_finite() && rate <= max_rate { CounterDelta::Rate(rate) } else { CounterDelta::Reset }
 }
 
 /// Discovers the gateway's UPnP IGD device description URL and optional SSDP `SERVER` header.
 pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> anyhow::Result<(String, Option<String>)> {
-    let sock = UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)))
-        .await
-        .context("bind UDP for SSDP")?;
+    let sock = UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))).await.context("bind UDP for SSDP")?;
     let half = (timeout / 2).max(Duration::from_millis(500));
 
     // Try direct unicast to the gateway first (no LAN multicast noise).
     for st in UPNP_IGD_TYPES {
-        let msg = format!(
-            "M-SEARCH * HTTP/1.1\r\nHOST: {gateway}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
-        );
-        let _ = sock
-            .send_to(msg.as_bytes(), SocketAddr::V4(SocketAddrV4::new(gateway, 1900)))
-            .await;
+        let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: {gateway}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
+        let _ = sock.send_to(msg.as_bytes(), SocketAddr::V4(SocketAddrV4::new(gateway, 1900))).await;
     }
     if let Some(hit) = recv_ssdp_location(&sock, gateway, half).await {
         return Ok(hit);
@@ -362,14 +314,10 @@ pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> a
     // Fallback: standard SSDP multicast, filtering replies strictly to the router IP.
     let mcast = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900));
     for st in UPNP_IGD_TYPES {
-        let msg = format!(
-            "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
-        );
+        let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
         let _ = sock.send_to(msg.as_bytes(), mcast).await;
     }
-    recv_ssdp_location(&sock, gateway, half)
-        .await
-        .ok_or_else(|| anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}"))
+    recv_ssdp_location(&sock, gateway, half).await.ok_or_else(|| anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}"))
 }
 
 /// Discovers the gateway's UPnP IGD device description URL via SSDP M-SEARCH.
@@ -460,19 +408,11 @@ pub fn ssdp_location(resp: &str, gateway: Ipv4Addr) -> Option<String> {
 }
 
 async fn http_get(url: &HttpUrl, timeout: Duration) -> anyhow::Result<String> {
-    let req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nUser-Agent: linkwatch\r\n\r\n",
-        url.path, url.host, url.port
-    );
+    let req = format!("GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nUser-Agent: linkwatch\r\n\r\n", url.path, url.host, url.port);
     http_exchange(url, req.as_bytes(), timeout).await
 }
 
-async fn soap_call(
-    base: &HttpUrl,
-    control_path: &str,
-    service_type: &str,
-    action: &str,
-) -> anyhow::Result<String> {
+async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {
     let target = base.with_path(control_path);
     let body = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
@@ -496,11 +436,7 @@ async fn http_exchange(target: &HttpUrl, req: &[u8], timeout: Duration) -> anyho
     Ok(body)
 }
 
-pub(crate) async fn http_exchange_raw(
-    target: &HttpUrl,
-    req: &[u8],
-    timeout: Duration,
-) -> anyhow::Result<(u16, String, String)> {
+pub(crate) async fn http_exchange_raw(target: &HttpUrl, req: &[u8], timeout: Duration) -> anyhow::Result<(u16, String, String)> {
     tokio::time::timeout(timeout, async {
         let mut s = TcpStream::connect((target.host.as_str(), target.port))
             .await
@@ -533,23 +469,13 @@ pub fn parse_http_raw(raw: &[u8]) -> anyhow::Result<(u16, String, String)> {
         .ok_or_else(|| anyhow::anyhow!("malformed HTTP response"))?;
     let head = String::from_utf8_lossy(&raw[..sep]).into_owned();
     let status_line = head.lines().next().unwrap_or_default();
-    let code: u16 = status_line
-        .split_whitespace()
-        .nth(1)
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(0);
+    let code: u16 = status_line.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
     let chunked = head.lines().any(|l| {
-        l.split_once(':').is_some_and(|(k, v)| {
-            k.trim().eq_ignore_ascii_case("transfer-encoding")
-                && v.to_ascii_lowercase().contains("chunked")
-        })
+        l.split_once(':')
+            .is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked"))
     });
     let body = &raw[sep + 4..];
-    let decoded = if chunked {
-        decode_chunked(body).ok_or_else(|| anyhow::anyhow!("invalid chunked HTTP body"))?
-    } else {
-        body.to_vec()
-    };
+    let decoded = if chunked { decode_chunked(body).ok_or_else(|| anyhow::anyhow!("invalid chunked HTTP body"))? } else { body.to_vec() };
     Ok((code, head, String::from_utf8_lossy(&decoded).into_owned()))
 }
 
@@ -583,14 +509,11 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
         None => xml,
     };
     let mfg = xml_tag_text(root_header, "manufacturer");
-    let model_name = xml_tag_text(root_header, "modelName")
-        .or_else(|| xml_tag_text(root_header, "friendlyName"));
+    let model_name = xml_tag_text(root_header, "modelName").or_else(|| xml_tag_text(root_header, "friendlyName"));
     let model_number = xml_tag_text(root_header, "modelNumber");
     let presentation_url = xml_tag_text(root_header, "presentationURL");
     let model = match (&mfg, &model_name) {
-        (Some(a), Some(b)) if !b.to_ascii_lowercase().contains(&a.to_ascii_lowercase()) => {
-            Some(format!("{a} {b}"))
-        }
+        (Some(a), Some(b)) if !b.to_ascii_lowercase().contains(&a.to_ascii_lowercase()) => Some(format!("{a} {b}")),
         (_, Some(b)) => Some(b.clone()),
         (Some(a), None) => Some(a.clone()),
         (None, None) => None,
@@ -605,27 +528,14 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
         let Some(ctrl) = xml_tag_text(svc, "controlURL") else {
             continue;
         };
-        if wan_common.is_none()
-            && stype.contains(":service:WANCommonInterfaceConfig:")
-        {
+        if wan_common.is_none() && stype.contains(":service:WANCommonInterfaceConfig:") {
             wan_common = Some((stype, ctrl));
-        } else if wan_conn.is_none()
-            && (stype.contains(":service:WANIPConnection:")
-                || stype.contains(":service:WANPPPConnection:"))
-        {
+        } else if wan_conn.is_none() && (stype.contains(":service:WANIPConnection:") || stype.contains(":service:WANPPPConnection:")) {
             wan_conn = Some((stype, ctrl));
         }
     }
 
-    IgdEndpoints {
-        base: base.clone(),
-        model,
-        manufacturer: mfg,
-        model_number,
-        presentation_url,
-        wan_common,
-        wan_conn,
-    }
+    IgdEndpoints { base: base.clone(), model, manufacturer: mfg, model_number, presentation_url, wan_common, wan_conn }
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
@@ -668,11 +578,7 @@ fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
 
 /// Extracts inner trimmed text of the first `<tag>...</tag>` (case-insensitive, non-nested).
 pub fn xml_tag_text(xml: &str, tag: &str) -> Option<String> {
-    xml_blocks(xml, tag)
-        .into_iter()
-        .next()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    xml_blocks(xml, tag).into_iter().next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 #[cfg(test)]
@@ -703,10 +609,7 @@ mod tests {
         assert_eq!(u.host, "192.168.0.1");
         assert_eq!(u.port, 49152);
         assert_eq!(u.path, "/IGDdevicedesc.xml");
-        assert_eq!(
-            u.with_path("/upnp/control/WANCommonInterfaceConfig0").path,
-            "/upnp/control/WANCommonInterfaceConfig0"
-        );
+        assert_eq!(u.with_path("/upnp/control/WANCommonInterfaceConfig0").path, "/upnp/control/WANCommonInterfaceConfig0");
         assert_eq!(u.with_path("ctl/WAN").path, "/ctl/WAN");
         assert!(parse_http_url("https://192.168.0.1/").is_err());
         assert!(parse_http_url("http://user:pw@192.168.0.1/").is_err());
@@ -716,10 +619,7 @@ mod tests {
     fn ssdp_location_filters_to_gateway_ip() {
         let gw = Ipv4Addr::new(192, 168, 0, 1);
         let good = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nlocation: http://192.168.0.1:49152/igd.xml\r\n\r\n";
-        assert_eq!(
-            ssdp_location(good, gw).as_deref(),
-            Some("http://192.168.0.1:49152/igd.xml")
-        );
+        assert_eq!(ssdp_location(good, gw).as_deref(), Some("http://192.168.0.1:49152/igd.xml"));
         let stranger = "HTTP/1.1 200 OK\r\nLOCATION: http://192.168.0.99:8080/igd.xml\r\n\r\n";
         assert_eq!(ssdp_location(stranger, gw), None);
     }
@@ -751,18 +651,9 @@ mod tests {
         assert_eq!(eps.model.as_deref(), Some("ExampleVendor GW-1000"));
         assert_eq!(
             eps.wan_common,
-            Some((
-                "urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1".into(),
-                "/upnp/control/WANCommon0".into()
-            ))
+            Some(("urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1".into(), "/upnp/control/WANCommon0".into()))
         );
-        assert_eq!(
-            eps.wan_conn,
-            Some((
-                "urn:schemas-upnp-org:service:WANIPConnection:1".into(),
-                "/upnp/control/WANIPConn0".into()
-            ))
-        );
+        assert_eq!(eps.wan_conn, Some(("urn:schemas-upnp-org:service:WANIPConnection:1".into(), "/upnp/control/WANIPConn0".into())));
 
         let soap = "<s:Body><u:GetStatusInfoResponse><NewConnectionStatus>Connected</NewConnectionStatus><NewLastConnectionError>ERROR_NONE</NewLastConnectionError><NewUptime>4200</NewUptime></u:GetStatusInfoResponse></s:Body>";
         assert_eq!(xml_tag_text(soap, "NewConnectionStatus").as_deref(), Some("Connected"));
@@ -776,27 +667,12 @@ mod tests {
         assert_eq!(code, 200);
         assert_eq!(body, "hello world");
 
-        assert_eq!(
-            counter_delta(1_000, 16_000, 15.0, 1e9),
-            CounterDelta::Rate(1000.0)
-        );
-        assert_eq!(
-            counter_delta(i32::MAX as u64, i32::MAX as u64, 15.0, 1e9),
-            CounterDelta::Saturated
-        );
-        assert_eq!(
-            counter_delta(u32::MAX as u64, u32::MAX as u64, 15.0, 1e9),
-            CounterDelta::Saturated
-        );
+        assert_eq!(counter_delta(1_000, 16_000, 15.0, 1e9), CounterDelta::Rate(1000.0));
+        assert_eq!(counter_delta(i32::MAX as u64, i32::MAX as u64, 15.0, 1e9), CounterDelta::Saturated);
+        assert_eq!(counter_delta(u32::MAX as u64, u32::MAX as u64, 15.0, 1e9), CounterDelta::Saturated);
         // 32-bit wraparound
-        assert_eq!(
-            counter_delta(u32::MAX as u64 - 99, 900, 10.0, 1e9),
-            CounterDelta::Rate(100.0)
-        );
+        assert_eq!(counter_delta(u32::MAX as u64 - 99, 900, 10.0, 1e9), CounterDelta::Rate(100.0));
         // Bogus jump above max_rate
-        assert_eq!(
-            counter_delta(0, 10_000_000_000_000, 1.0, 1e9),
-            CounterDelta::Reset
-        );
+        assert_eq!(counter_delta(0, 10_000_000_000_000, 1.0, 1e9), CounterDelta::Reset);
     }
 }

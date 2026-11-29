@@ -515,21 +515,74 @@ pub fn host_alert_iface<'a>(iface: Option<&'a str>, detail: &'a str) -> Option<&
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EventKind {
     /// Monitor started. `gap_s` = time since last heartbeat of a previous run in the same data dir.
-    Start { version: String, #[serde(skip_serializing_if = "Option::is_none")] gap_s: Option<f64>, boot_id: String, #[serde(skip_serializing_if = "Option::is_none")] prev_boot_id: Option<String> },
-    Stop { reason: String },
-    StateChange { iface: String, from: PathState, to: PathState, prev_duration_s: f64 },
-    VerdictChange { from: Verdict, to: Verdict, prev_duration_s: f64 },
-    LinkChange { iface: String, from: LinkState, to: LinkState },
-    Roam { iface: String, #[serde(skip_serializing_if = "Option::is_none")] from_bssid: Option<String>, #[serde(skip_serializing_if = "Option::is_none")] to_bssid: Option<String> },
-    ChannelChange { iface: String, #[serde(skip_serializing_if = "Option::is_none")] from_mhz: Option<u32>, #[serde(skip_serializing_if = "Option::is_none")] to_mhz: Option<u32> },
-    ClockJump { wall_delta_s: f64, mono_delta_s: f64 },
-    SuspendGap { secs: f64 },
-    DroppedRecords { count: u64 },
-    TaskRestart { task: String, error: String },
-    DiskPressure { free_bytes: u64, mode: String },
-    Note { text: String },
+    Start {
+        version: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        gap_s: Option<f64>,
+        boot_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        prev_boot_id: Option<String>,
+    },
+    Stop {
+        reason: String,
+    },
+    StateChange {
+        iface: String,
+        from: PathState,
+        to: PathState,
+        prev_duration_s: f64,
+    },
+    VerdictChange {
+        from: Verdict,
+        to: Verdict,
+        prev_duration_s: f64,
+    },
+    LinkChange {
+        iface: String,
+        from: LinkState,
+        to: LinkState,
+    },
+    Roam {
+        iface: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from_bssid: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to_bssid: Option<String>,
+    },
+    ChannelChange {
+        iface: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from_mhz: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to_mhz: Option<u32>,
+    },
+    ClockJump {
+        wall_delta_s: f64,
+        mono_delta_s: f64,
+    },
+    SuspendGap {
+        secs: f64,
+    },
+    DroppedRecords {
+        count: u64,
+    },
+    TaskRestart {
+        task: String,
+        error: String,
+    },
+    DiskPressure {
+        free_bytes: u64,
+        mode: String,
+    },
+    Note {
+        text: String,
+    },
     /// Wi-Fi re-associated (connection time went back) without a BSSID change.
-    Reconnect { iface: String, #[serde(skip_serializing_if = "Option::is_none")] bssid: Option<String> },
+    Reconnect {
+        iface: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bssid: Option<String>,
+    },
     /// Kernel nl80211 MLME disconnect/deauth/disassoc event with reason code.
     WifiDisconnect {
         iface: String,
@@ -563,7 +616,9 @@ pub enum EventKind {
         detail: String,
     },
     /// Updated network fingerprint discovered during a session.
-    NetworkInfo { fingerprint: NetworkFingerprint },
+    NetworkInfo {
+        fingerprint: NetworkFingerprint,
+    },
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -577,11 +632,16 @@ pub enum Record {
     Sample(Sample),
     Event(EventKind),
     Wifi(WifiStation),
-    Survey { iface: String, entries: Vec<SurveyEntry> },
+    Survey {
+        iface: String,
+        entries: Vec<SurveyEntry>,
+    },
     ChannelLoad(ChannelLoad),
     Scan(ScanReport),
     Speed(SpeedResult),
-    Heartbeat { uptime_s: f64 },
+    Heartbeat {
+        uptime_s: f64,
+    },
     Host(HostSample),
     Router(RouterSample),
     Lan(LanSample),
@@ -710,7 +770,8 @@ mod tests {
         let new = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "d".into(), iface: Some("wlo1".into()) };
         let json = serde_json::to_string(&new).unwrap();
         assert!(json.contains(r#""alert":"driver_reset""#) && json.contains(r#""iface":"wlo1""#));
-        let no_iface = serde_json::to_string(&EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "d".into(), iface: None }).unwrap();
+        let no_iface =
+            serde_json::to_string(&EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "d".into(), iface: None }).unwrap();
         assert!(!no_iface.contains("iface"));
     }
 
@@ -788,14 +849,7 @@ mod tests {
         };
         let rec = Record::Host(h.clone());
         assert_eq!(rec.stream(), Stream::Host);
-        let env = Envelope {
-            v: SCHEMA_VERSION,
-            run: "r1".into(),
-            seq: 1,
-            ts: chrono::Utc::now(),
-            mono_ns: 10,
-            rec,
-        };
+        let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 1, ts: chrono::Utc::now(), mono_ns: 10, rec };
         let s = serde_json::to_string(&env).unwrap();
         assert!(s.contains("\"type\":\"host\""));
         let back: Envelope = serde_json::from_str(&s).unwrap();
@@ -827,14 +881,7 @@ mod tests {
                 },
             },
         ] {
-            let e = Envelope {
-                v: SCHEMA_VERSION,
-                run: "r".into(),
-                seq: 2,
-                ts: chrono::Utc::now(),
-                mono_ns: 0,
-                rec: Record::Event(ev),
-            };
+            let e = Envelope { v: SCHEMA_VERSION, run: "r".into(), seq: 2, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(ev) };
             let json = serde_json::to_string(&e).unwrap();
             assert_eq!(serde_json::from_str::<Envelope>(&json).unwrap(), e);
         }
@@ -864,14 +911,7 @@ mod tests {
         };
         let rec = Record::Router(r);
         assert_eq!(rec.stream(), Stream::Host);
-        let env = Envelope {
-            v: SCHEMA_VERSION,
-            run: "r1".into(),
-            seq: 9,
-            ts: chrono::Utc::now(),
-            mono_ns: 10,
-            rec,
-        };
+        let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 9, ts: chrono::Utc::now(), mono_ns: 10, rec };
         let s = serde_json::to_string(&env).unwrap();
         assert!(s.contains("\"type\":\"router\""));
         assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);
@@ -879,24 +919,10 @@ mod tests {
 
     #[test]
     fn lan_sample_roundtrip_on_host_stream() {
-        let l = LanSample {
-            iface: "eth0".into(),
-            prefix_len: Some(24),
-            probed: 253,
-            ping_alive: 5,
-            arp_alive: 11,
-            unique_seen: 14,
-        };
+        let l = LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 };
         let rec = Record::Lan(l);
         assert_eq!(rec.stream(), Stream::Host);
-        let env = Envelope {
-            v: SCHEMA_VERSION,
-            run: "r1".into(),
-            seq: 10,
-            ts: chrono::Utc::now(),
-            mono_ns: 20,
-            rec,
-        };
+        let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 10, ts: chrono::Utc::now(), mono_ns: 20, rec };
         let s = serde_json::to_string(&env).unwrap();
         assert!(s.contains("\"type\":\"lan\""));
         assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);

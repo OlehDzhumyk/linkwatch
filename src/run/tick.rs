@@ -24,7 +24,14 @@ pub(super) fn note_link(
 
 /// Emits the suspend and clock-jump events of this tick and updates `last` (wall clock, monotonic
 /// and boot clock at the last tick). Returns whether the tick started late (`overrun`).
-fn note_clock(ctx: &Ctx, tick: u64, at: chrono::DateTime<chrono::Utc>, start_mono: u64, last: &mut (chrono::DateTime<chrono::Utc>, u64, u64), period: Duration) -> bool {
+fn note_clock(
+    ctx: &Ctx,
+    tick: u64,
+    at: chrono::DateTime<chrono::Utc>,
+    start_mono: u64,
+    last: &mut (chrono::DateTime<chrono::Utc>, u64, u64),
+    period: Duration,
+) -> bool {
     let (wall_d, mono_d, boot_d) = (
         (at - last.0).num_milliseconds() as f64 / 1000.0,
         start_mono.saturating_sub(last.1) as f64 / 1e9,
@@ -91,9 +98,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         for (name, role) in ctx.ifaces.iter() {
             let l = link::read(name);
             if let Some(prev) = prev_links.get(name)
-                && link_key(prev) != link_key(&l) {
-                    ctx.emit(EventKind::LinkChange { iface: name.clone(), from: prev.clone(), to: l.clone() });
-                }
+                && link_key(prev) != link_key(&l)
+            {
+                ctx.emit(EventKind::LinkChange { iface: name.clone(), from: prev.clone(), to: l.clone() });
+            }
             let rx_delta = prev_links.get(name).map_or(0, |p| l.rx_bytes.saturating_sub(p.rx_bytes));
             let tx_delta = prev_links.get(name).map_or(0, |p| l.tx_bytes.saturating_sub(p.tx_bytes));
             prev_links.insert(name.clone(), l.clone());
@@ -105,7 +113,11 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             if let Some(p) = pkts {
                 prev_pkts.insert(name.clone(), p);
             }
-            futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link: l, rx_delta, tx_delta, pkt_delta }));
+            futs.push(probe_iface(
+                ctx.cfg.clone(),
+                plan,
+                IfaceTick { iface: name.clone(), role: *role, link: l, rx_delta, tx_delta, pkt_delta },
+            ));
         }
         let samples = futures::future::join_all(futs).await;
 
@@ -118,11 +130,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             s.overrun = overrun;
             s.t = Some(at);
             if let Some((srv, ans)) = dns_ans {
-                let sec_evs = ctx
-                    .security
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
+                let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
                 ctx.emit_all(sec_evs);
             }
             // A DNS query lost while we saturate the link (speed test) or scan off-channel is
@@ -170,11 +178,14 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
 
         let v = hold.verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
-        *sum.verdict_s.entry(v.as_str().to_string()).or_default() +=
-            period.as_secs_f64();
+        *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
         drop(sum);
         if v != verdict {
-            ctx.emit(EventKind::VerdictChange { from: verdict, to: v, prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0 });
+            ctx.emit(EventKind::VerdictChange {
+                from: verdict,
+                to: v,
+                prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0,
+            });
             verdict = v;
             verdict_since = at;
         }
@@ -398,7 +409,11 @@ mod verdict_input_tests {
         assert_eq!(stalled, Verdict::RouterProblem);
         assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
         assert_eq!(OverrunHold::default().verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
-        assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, false), Verdict::RouterProblem, "on time: the verdict of the tick");
+        assert_eq!(
+            OverrunHold::default().verdict(Verdict::AllOk, stalled, false),
+            Verdict::RouterProblem,
+            "on time: the verdict of the tick"
+        );
     }
 
     #[test]
@@ -408,7 +423,11 @@ mod verdict_input_tests {
         for i in 0..limit {
             assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "late tick {i}: held");
         }
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::RouterProblem, "too many late ticks: the tick's verdict");
+        assert_eq!(
+            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true),
+            Verdict::RouterProblem,
+            "too many late ticks: the tick's verdict"
+        );
         // A tick on time starts the count again.
         assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false), Verdict::AllOk);
         assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "held again after a tick on time");

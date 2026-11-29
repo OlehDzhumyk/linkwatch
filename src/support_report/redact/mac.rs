@@ -35,7 +35,12 @@ fn mac_at(raw: &str, i: usize) -> Option<(usize, String)> {
         return Some((17, format!("{}{sep}xx{sep}xx{sep}xx", lower(0, 8))));
     }
     // `aabb.ccdd.eeff`: not part of a longer dotted number.
-    if is_cisco_form(&b[i..]) && !alnum(prev) && prev != Some(b'.') && !alnum(at(14)) && !(at(14) == Some(b'.') && at(15).is_some_and(|c| c.is_ascii_hexdigit())) {
+    if is_cisco_form(&b[i..])
+        && !alnum(prev)
+        && prev != Some(b'.')
+        && !alnum(at(14))
+        && !(at(14) == Some(b'.') && at(15).is_some_and(|c| c.is_ascii_hexdigit()))
+    {
         return Some((14, format!("{}.{}xx.xxxx", lower(0, 4), lower(5, 7))));
     }
     // `aabbccddeeff`: at least one letter, so that a 12-digit number (a date) is not a MAC.

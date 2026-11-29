@@ -12,21 +12,31 @@ pub fn headline_mismatch(lang: SupportLang) -> &'static str {
 pub fn headline_rogue_dhcp(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "A secondary DHCP server/router was detected on the LAN — fix local wiring before blaming the ISP.",
-        SupportLang::Uk => "У локальній мережі виявлено сторонній DHCP-сервер або другий роутер — усуньте це локально до звернення до провайдера.",
+        SupportLang::Uk => {
+            "У локальній мережі виявлено сторонній DHCP-сервер або другий роутер — усуньте це локально до звернення до провайдера."
+        }
     }
 }
 
 pub fn headline_wifi_only(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "The ISP cable connection at the router is stable (~100%); drops occur indoors over Wi-Fi due to walls and corner placement.",
-        SupportLang::Uk => "Кабельне підключення від провайдера на роутері стабільне (~100%); збої виникають усередині квартири на Wi-Fi через стіни та кутове розміщення.",
+        SupportLang::En => {
+            "The ISP cable connection at the router is stable (~100%); drops occur indoors over Wi-Fi due to walls and corner placement."
+        }
+        SupportLang::Uk => {
+            "Кабельне підключення від провайдера на роутері стабільне (~100%); збої виникають усередині квартири на Wi-Fi через стіни та кутове розміщення."
+        }
     }
 }
 
 pub fn headline_load_only(lang: SupportLang) -> &'static str {
     match lang {
-        SupportLang::En => "All monitored paths remained healthy when idle; brief stalls occurred only under full download saturation (bufferbloat).",
-        SupportLang::Uk => "У стані спокою мережа стабільна; короткі зависання виникали лише під максимальним завантаженням каналу (bufferbloat).",
+        SupportLang::En => {
+            "All monitored paths remained healthy when idle; brief stalls occurred only under full download saturation (bufferbloat)."
+        }
+        SupportLang::Uk => {
+            "У стані спокою мережа стабільна; короткі зависання виникали лише під максимальним завантаженням каналу (bufferbloat)."
+        }
     }
 }
 

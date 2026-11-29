@@ -176,23 +176,15 @@ impl Writer {
         self.publish_drop_total();
         let lost = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
         if lost > 0 || self.disk_skipped > 0 {
-            tracing::warn!(
-                lost,
-                disk_skipped = self.disk_skipped,
-                "store: closing with lost records"
-            );
+            tracing::warn!(lost, disk_skipped = self.disk_skipped, "store: closing with lost records");
         }
         for (_, f) in self.files.drain() {
             drop(f.w.into_parts());
         }
         if let Some(s) = summary {
             let bytes = serde_json::to_vec_pretty(&s)?;
-            write_atomic(&self.dir.join(SUMMARY_FILE), &bytes).map_err(|e| {
-                anyhow::anyhow!(
-                    "cannot write {}: {e}",
-                    self.dir.join(SUMMARY_FILE).display()
-                )
-            })?;
+            write_atomic(&self.dir.join(SUMMARY_FILE), &bytes)
+                .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", self.dir.join(SUMMARY_FILE).display()))?;
         }
         Ok(())
     }
@@ -217,14 +209,7 @@ impl Writer {
     }
 
     fn write_record(&mut self, rec: Record) {
-        let env = Envelope {
-            v: SCHEMA_VERSION,
-            run: self.run.clone(),
-            seq: self.next_seq,
-            ts: self.now(),
-            mono_ns: mono_ns(),
-            rec,
-        };
+        let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: self.now(), mono_ns: mono_ns(), rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
         if self.mode.allows(stream) {
@@ -269,11 +254,7 @@ impl Writer {
         if pending == 0 {
             return;
         }
-        if self
-            .retry
-            .get(&Stream::Events)
-            .is_some_and(|r| Instant::now() < r.at)
-        {
+        if self.retry.get(&Stream::Events).is_some_and(|r| Instant::now() < r.at) {
             return; // the event would be lost too; report when the events file works again
         }
         self.reported_drops = total;
@@ -319,26 +300,14 @@ impl Writer {
     }
 
     fn open_file(&mut self, stream: Stream, day: NaiveDate) -> Result<(), ()> {
-        if self
-            .retry
-            .get(&stream)
-            .is_some_and(|r| Instant::now() < r.at)
-        {
+        if self.retry.get(&stream).is_some_and(|r| Instant::now() < r.at) {
             return Err(());
         }
         let path = self.dir.join(stream_file_name(stream, day));
         match open_append(&path) {
             Ok(file) => {
-                self.files.insert(
-                    stream,
-                    OpenFile {
-                        day,
-                        path,
-                        w: BufWriter::with_capacity(64 * 1024, file),
-                        unflushed: 0,
-                        unsynced: false,
-                    },
-                );
+                self.files
+                    .insert(stream, OpenFile { day, path, w: BufWriter::with_capacity(64 * 1024, file), unflushed: 0, unsynced: false });
                 Ok(())
             }
             Err(e) => {
@@ -349,23 +318,14 @@ impl Writer {
     }
 
     fn schedule_retry(&mut self, stream: Stream, e: &io::Error, path: &Path) {
-        let delay = self
-            .retry
-            .get(&stream)
-            .map_or(BACKOFF_MIN, |r| (r.delay * 2).min(BACKOFF_MAX));
+        let delay = self.retry.get(&stream).map_or(BACKOFF_MIN, |r| (r.delay * 2).min(BACKOFF_MAX));
         tracing::warn!(
             path = %path.display(),
             error = %e,
             retry_in_s = delay.as_secs(),
             "store: write failed, will reopen"
         );
-        self.retry.insert(
-            stream,
-            Retry {
-                at: Instant::now() + delay,
-                delay,
-            },
-        );
+        self.retry.insert(stream, Retry { at: Instant::now() + delay, delay });
     }
 
     /// Drops a broken file without flushing its buffer and schedules a reopen.
@@ -402,12 +362,7 @@ impl Writer {
     /// Closes files of past days even when their stream is idle.
     fn rotate_idle(&mut self) {
         let today = self.now().date_naive();
-        let old: Vec<Stream> = self
-            .files
-            .iter()
-            .filter(|(_, f)| f.day < today)
-            .map(|(s, _)| *s)
-            .collect();
+        let old: Vec<Stream> = self.files.iter().filter(|(_, f)| f.day < today).map(|(s, _)| *s).collect();
         for s in old {
             self.close_file(s, true);
         }
@@ -461,10 +416,7 @@ impl Writer {
     }
 
     fn check_disk(&mut self) {
-        if self
-            .last_disk_check
-            .is_some_and(|t| t.elapsed() < self.hooks.disk_check_every)
-        {
+        if self.last_disk_check.is_some_and(|t| t.elapsed() < self.hooks.disk_check_every) {
             return;
         }
         self.last_disk_check = Some(Instant::now());
@@ -478,40 +430,21 @@ impl Writer {
         self.mode = mode;
         match mode {
             DiskMode::Stopped => {
-                tracing::error!(
-                    free_bytes = free,
-                    "store: disk almost full, writing stopped"
-                );
+                tracing::error!(free_bytes = free, "store: disk almost full, writing stopped");
             }
             DiskMode::EventsOnly => {
-                tracing::warn!(
-                    free_bytes = free,
-                    "store: low disk space, writing events only"
-                );
+                tracing::warn!(free_bytes = free, "store: low disk space, writing events only");
             }
             DiskMode::Normal => {
-                tracing::info!(
-                    free_bytes = free,
-                    skipped = self.disk_skipped,
-                    "store: disk space ok, writing all records"
-                );
+                tracing::info!(free_bytes = free, skipped = self.disk_skipped, "store: disk space ok, writing all records");
             }
         }
-        self.write_record(Record::Event(EventKind::DiskPressure {
-            free_bytes: free,
-            mode: mode.name().into(),
-        }));
+        self.write_record(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }));
     }
 
     fn write_heartbeat(&mut self, env: &Envelope) {
-        let hb = Heartbeat {
-            ts: env.ts,
-            boot_id: self.boot_id.clone(),
-            mono_ns: env.mono_ns,
-        };
-        let res = serde_json::to_vec(&hb)
-            .map_err(io::Error::other)
-            .and_then(|b| write_atomic(&self.dir.join(HEARTBEAT_FILE), &b));
+        let hb = Heartbeat { ts: env.ts, boot_id: self.boot_id.clone(), mono_ns: env.mono_ns };
+        let res = serde_json::to_vec(&hb).map_err(io::Error::other).and_then(|b| write_atomic(&self.dir.join(HEARTBEAT_FILE), &b));
         match res {
             Ok(()) => self.heartbeat_failing = false,
             Err(e) => {

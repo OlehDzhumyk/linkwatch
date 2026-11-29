@@ -75,11 +75,7 @@ impl<'a> Attr<'a> {
     }
     /// String without trailing NUL bytes, lossy UTF-8.
     pub fn string(&self) -> String {
-        let end = self
-            .data
-            .iter()
-            .position(|&b| b == 0)
-            .unwrap_or(self.data.len());
+        let end = self.data.iter().position(|&b| b == 0).unwrap_or(self.data.len());
         String::from_utf8_lossy(&self.data[..end]).into_owned()
     }
     pub fn nested(&self) -> Result<Vec<Attr<'a>>> {
@@ -94,23 +90,14 @@ pub fn parse_attrs(buf: &[u8]) -> Result<Vec<Attr<'_>>> {
     while off < buf.len() {
         let rest = &buf[off..];
         if rest.len() < NLA_HDRLEN {
-            bail!(
-                "netlink attribute header truncated ({} bytes left)",
-                rest.len()
-            );
+            bail!("netlink attribute header truncated ({} bytes left)", rest.len());
         }
         let len = usize::from(u16::from_ne_bytes([rest[0], rest[1]]));
         let kind = u16::from_ne_bytes([rest[2], rest[3]]) & NLA_TYPE_MASK;
         if len < NLA_HDRLEN || len > rest.len() {
-            bail!(
-                "netlink attribute {kind} has bad length {len} ({} bytes left)",
-                rest.len()
-            );
+            bail!("netlink attribute {kind} has bad length {len} ({} bytes left)", rest.len());
         }
-        out.push(Attr {
-            kind,
-            data: &rest[NLA_HDRLEN..len],
-        });
+        out.push(Attr { kind, data: &rest[NLA_HDRLEN..len] });
         off = off.saturating_add(align4(len)).min(buf.len());
     }
     Ok(out)
@@ -137,17 +124,11 @@ pub fn parse_messages(buf: &[u8]) -> Result<Vec<Msg<'_>>> {
     while off < buf.len() {
         let rest = &buf[off..];
         if rest.len() < NLMSG_HDRLEN {
-            bail!(
-                "netlink message header truncated ({} bytes left)",
-                rest.len()
-            );
+            bail!("netlink message header truncated ({} bytes left)", rest.len());
         }
         let len = u32::from_ne_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
         if len < NLMSG_HDRLEN || len > rest.len() {
-            bail!(
-                "netlink message has bad length {len} ({} bytes left)",
-                rest.len()
-            );
+            bail!("netlink message has bad length {len} ({} bytes left)", rest.len());
         }
         out.push(Msg {
             ty: u16::from_ne_bytes([rest[4], rest[5]]),
@@ -162,9 +143,7 @@ pub fn parse_messages(buf: &[u8]) -> Result<Vec<Msg<'_>>> {
 
 /// Payload of an NLMSG_ERROR message: 0 = ACK, otherwise a negative errno.
 pub fn error_code(payload: &[u8]) -> Result<i32> {
-    let b = payload
-        .get(..4)
-        .ok_or_else(|| anyhow!("NLMSG_ERROR payload truncated"))?;
+    let b = payload.get(..4).ok_or_else(|| anyhow!("NLMSG_ERROR payload truncated"))?;
     Ok(i32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
 }
 
@@ -225,21 +204,13 @@ pub struct GenlSocket {
 impl GenlSocket {
     pub fn open(timeout: Duration) -> Result<Self> {
         let sock = open_socket_with_timeout(None, timeout, true)?;
-        Ok(Self {
-            sock,
-            seq: 1,
-            buf: vec![0u8; RECV_BUF],
-        })
+        Ok(Self { sock, seq: 1, buf: vec![0u8; RECV_BUF] })
     }
 
     /// Opens a generic netlink socket subscribed to multicast group `group_id` (supports any group ID via NETLINK_ADD_MEMBERSHIP).
     pub fn open_multicast(group_id: u32, timeout: Duration) -> Result<Self> {
         let sock = open_socket_with_timeout(Some(group_id), timeout, false)?;
-        Ok(Self {
-            sock,
-            seq: 1,
-            buf: vec![0u8; RECV_BUF],
-        })
+        Ok(Self { sock, seq: 1, buf: vec![0u8; RECV_BUF] })
     }
 
     pub fn next_seq(&mut self) -> u32 {
@@ -274,12 +245,8 @@ impl GenlSocket {
     /// as `io::Error` inside the anyhow chain (downcast to inspect errno).
     pub fn request(&mut self, req: &[u8], seq: u32) -> Result<Vec<Vec<u8>>> {
         use nix::sys::socket::{MsgFlags, recv, send};
-        send(self.sock.as_raw_fd(), req, MsgFlags::empty())
-            .map_err(io::Error::from)
-            .context("netlink send failed")?;
-        let dump = req
-            .get(6..8)
-            .is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_DUMP != 0);
+        send(self.sock.as_raw_fd(), req, MsgFlags::empty()).map_err(io::Error::from).context("netlink send failed")?;
+        let dump = req.get(6..8).is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_DUMP != 0);
         let mut out = Vec::new();
         let mut seen = 0usize;
         loop {
@@ -325,18 +292,10 @@ impl GenlSocket {
     /// Resolves a generic-netlink family name to its id and multicast groups.
     pub fn family_info(&mut self, name: &str) -> Result<(u16, Vec<(String, u32)>)> {
         let seq = self.next_seq();
-        let req = MsgBuilder::new(
-            GENL_ID_CTRL,
-            NLM_F_REQUEST | NLM_F_ACK,
-            seq,
-            CTRL_CMD_GETFAMILY,
-            1,
-        )
-        .attr_str(CTRL_ATTR_FAMILY_NAME, name)
-        .finish();
-        let replies = self
-            .request(&req, seq)
-            .with_context(|| format!("generic netlink family {name:?} not found"))?;
+        let req = MsgBuilder::new(GENL_ID_CTRL, NLM_F_REQUEST | NLM_F_ACK, seq, CTRL_CMD_GETFAMILY, 1)
+            .attr_str(CTRL_ATTR_FAMILY_NAME, name)
+            .finish();
+        let replies = self.request(&req, seq).with_context(|| format!("generic netlink family {name:?} not found"))?;
         let mut id = None;
         let mut groups = Vec::new();
         for p in &replies {
@@ -358,30 +317,17 @@ impl GenlSocket {
     }
 }
 
-fn open_socket_with_timeout(
-    group_id: Option<u32>,
-    timeout: Duration,
-    set_send_timeout: bool,
-) -> Result<netlink_sys::Socket> {
+fn open_socket_with_timeout(group_id: Option<u32>, timeout: Duration, set_send_timeout: bool) -> Result<netlink_sys::Socket> {
     use nix::sys::socket::{setsockopt, sockopt};
-    let mut sock = netlink_sys::Socket::new(netlink_sys::protocols::NETLINK_GENERIC)
-        .context("cannot open netlink socket")?;
+    let mut sock = netlink_sys::Socket::new(netlink_sys::protocols::NETLINK_GENERIC).context("cannot open netlink socket")?;
     sock.bind_auto().context("cannot bind netlink socket")?;
     if let Some(id) = group_id {
-        sock.add_membership(id)
-            .with_context(|| format!("cannot subscribe to netlink multicast group {id}"))?;
+        sock.add_membership(id).with_context(|| format!("cannot subscribe to netlink multicast group {id}"))?;
     }
-    let tv = nix::sys::time::TimeVal::new(
-        timeout.as_secs().try_into().unwrap_or(i32::MAX.into()),
-        timeout.subsec_micros().into(),
-    );
-    setsockopt(&sock, sockopt::ReceiveTimeout, &tv)
-        .map_err(io::Error::from)
-        .context("cannot set netlink timeout")?;
+    let tv = nix::sys::time::TimeVal::new(timeout.as_secs().try_into().unwrap_or(i32::MAX.into()), timeout.subsec_micros().into());
+    setsockopt(&sock, sockopt::ReceiveTimeout, &tv).map_err(io::Error::from).context("cannot set netlink timeout")?;
     if set_send_timeout {
-        setsockopt(&sock, sockopt::SendTimeout, &tv)
-            .map_err(io::Error::from)
-            .context("cannot set netlink timeout")?;
+        setsockopt(&sock, sockopt::SendTimeout, &tv).map_err(io::Error::from).context("cannot set netlink timeout")?;
     }
     Ok(sock)
 }
@@ -391,10 +337,9 @@ pub fn parse_mcast_groups(attrs_buf: &[u8]) -> Result<Vec<(String, u32)>> {
     let mut out = Vec::new();
     for item in parse_attrs(attrs_buf)? {
         let nested = item.nested()?;
-        if let (Some(name), Some(id)) = (
-            find(&nested, CTRL_ATTR_MCAST_GRP_NAME).map(|a| a.string()),
-            find(&nested, CTRL_ATTR_MCAST_GRP_ID).and_then(|a| a.u32()),
-        ) && !name.is_empty()
+        if let (Some(name), Some(id)) =
+            (find(&nested, CTRL_ATTR_MCAST_GRP_NAME).map(|a| a.string()), find(&nested, CTRL_ATTR_MCAST_GRP_ID).and_then(|a| a.u32()))
+            && !name.is_empty()
         {
             out.push((name, id));
         }
@@ -403,15 +348,12 @@ pub fn parse_mcast_groups(attrs_buf: &[u8]) -> Result<Vec<(String, u32)>> {
 }
 
 fn req_wants_no_ack(req: &[u8]) -> bool {
-    req.get(6..8)
-        .is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_ACK == 0)
+    req.get(6..8).is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_ACK == 0)
 }
 
 /// Errno of a kernel error returned by [`GenlSocket::request`], if any.
 pub fn errno(e: &anyhow::Error) -> Option<i32> {
-    e.chain()
-        .find_map(|c| c.downcast_ref::<io::Error>())
-        .and_then(|io| io.raw_os_error())
+    e.chain().find_map(|c| c.downcast_ref::<io::Error>()).and_then(|io| io.raw_os_error())
 }
 
 #[cfg(test)]
@@ -484,17 +426,11 @@ pub(crate) mod tests {
 
     #[test]
     fn typed_getters_check_length() {
-        let a = Attr {
-            kind: 1,
-            data: &[1, 2],
-        };
+        let a = Attr { kind: 1, data: &[1, 2] };
         assert_eq!(a.u32(), None);
         assert!(a.u16().is_some());
         assert_eq!(a.u64(), None);
-        let b = Attr {
-            kind: 1,
-            data: &5u32.to_ne_bytes(),
-        };
+        let b = Attr { kind: 1, data: &5u32.to_ne_bytes() };
         assert_eq!(b.u64(), Some(5));
         let e = Attr { kind: 1, data: &[] };
         assert_eq!(e.u8(), None);
@@ -526,9 +462,7 @@ pub(crate) mod tests {
 
     #[test]
     fn builder_layout() {
-        let m = MsgBuilder::new(0x1c, NLM_F_REQUEST | NLM_F_DUMP, 9, 17, 0)
-            .attr_u32(3, 4)
-            .finish();
+        let m = MsgBuilder::new(0x1c, NLM_F_REQUEST | NLM_F_DUMP, 9, 17, 0).attr_u32(3, 4).finish();
         assert_eq!(m.len(), 16 + 4 + 8);
         let ms = parse_messages(&m).unwrap();
         assert_eq!(ms[0].ty, 0x1c);
@@ -536,9 +470,7 @@ pub(crate) mod tests {
         assert_eq!(ms[0].payload[0], 17);
         let a = parse_attrs(&ms[0].payload[GENL_HDRLEN..]).unwrap();
         assert_eq!(a[0].u32(), Some(4));
-        let s = MsgBuilder::new(1, 0, 1, 3, 1)
-            .attr_str(2, "nl80211")
-            .finish();
+        let s = MsgBuilder::new(1, 0, 1, 3, 1).attr_str(2, "nl80211").finish();
         assert_eq!(s.len() % 4, 0);
     }
 
@@ -547,10 +479,7 @@ pub(crate) mod tests {
         let g1 = [nla(CTRL_ATTR_MCAST_GRP_NAME, b"config\0"), nla(CTRL_ATTR_MCAST_GRP_ID, &22u32.to_ne_bytes())].concat();
         let g2 = [nla(CTRL_ATTR_MCAST_GRP_NAME, b"mlme\0"), nla(CTRL_ATTR_MCAST_GRP_ID, &25u32.to_ne_bytes())].concat();
         let buf = [nla(0x8000 | 1, &g1), nla(0x8000 | 2, &g2)].concat();
-        assert_eq!(
-            parse_mcast_groups(&buf).unwrap(),
-            vec![("config".into(), 22), ("mlme".into(), 25)]
-        );
+        assert_eq!(parse_mcast_groups(&buf).unwrap(), vec![("config".into(), 22), ("mlme".into(), 25)]);
         assert!(parse_mcast_groups(&[5, 0, 1, 0]).is_err());
     }
 }

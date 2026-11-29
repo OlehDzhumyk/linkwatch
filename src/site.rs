@@ -290,15 +290,13 @@ pub struct Site {
 impl Site {
     /// Reads and validates a site TOML file.
     pub fn load(path: &Path) -> anyhow::Result<Site> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| anyhow::anyhow!("cannot read site file {}: {e}", path.display()))?;
+        let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("cannot read site file {}: {e}", path.display()))?;
         Self::parse(&text).map_err(|e| anyhow::anyhow!("site file {}: {e}", path.display()))
     }
 
     /// Parses and validates site TOML text.
     pub fn parse(text: &str) -> anyhow::Result<Site> {
-        let file: SiteFile =
-            toml::from_str(text).map_err(|e| anyhow::anyhow!("invalid TOML: {e}"))?;
+        let file: SiteFile = toml::from_str(text).map_err(|e| anyhow::anyhow!("invalid TOML: {e}"))?;
         resolve(file)
     }
 
@@ -346,12 +344,7 @@ impl Site {
                     units: units.iter().map(|u| self.unit_view(u)).collect(),
                 })
                 .collect();
-            buildings.push(BuildingView {
-                id: &b.id,
-                name: b.name.as_deref().unwrap_or(&b.id),
-                address: b.address.as_deref(),
-                floors,
-            });
+            buildings.push(BuildingView { id: &b.id, name: b.name.as_deref().unwrap_or(&b.id), address: b.address.as_deref(), floors });
         }
         buildings
     }
@@ -547,10 +540,7 @@ fn orient(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
 }
 
 fn on_seg(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> bool {
-    c[0] >= a[0].min(b[0]) - EPS
-        && c[0] <= a[0].max(b[0]) + EPS
-        && c[1] >= a[1].min(b[1]) - EPS
-        && c[1] <= a[1].max(b[1]) + EPS
+    c[0] >= a[0].min(b[0]) - EPS && c[0] <= a[0].max(b[0]) + EPS && c[1] >= a[1].min(b[1]) - EPS && c[1] <= a[1].max(b[1]) + EPS
 }
 
 fn segments_intersect(a1: [f64; 2], a2: [f64; 2], b1: [f64; 2], b2: [f64; 2]) -> bool {
@@ -565,9 +555,7 @@ fn segments_intersect(a1: [f64; 2], a2: [f64; 2], b1: [f64; 2], b2: [f64; 2]) ->
     let d2 = orient(b1, b2, a2);
     let d3 = orient(a1, a2, b1);
     let d4 = orient(a1, a2, b2);
-    if ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS))
-        && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))
-    {
+    if ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS)) {
         return true;
     }
     (d1.abs() <= EPS && on_seg(b1, b2, a1))
@@ -594,11 +582,7 @@ impl Site {
         let rp = self
             .points
             .values()
-            .filter(|p| {
-                p.building == tp.building
-                    && matches!(p.kind, PointKind::Router | PointKind::Ap)
-                    && p.id != tp.id
-            })
+            .filter(|p| p.building == tp.building && matches!(p.kind, PointKind::Router | PointKind::Ap) && p.id != tp.id)
             .min_by(|a, b| {
                 let ka = (a.unit != tp.unit, (a.floor - tp.floor).unsigned_abs(), (a.x - tp.x).hypot(a.y - tp.y));
                 let kb = (b.unit != tp.unit, (b.floor - tp.floor).unsigned_abs(), (b.x - tp.x).hypot(b.y - tp.y));
@@ -619,10 +603,8 @@ impl Site {
             }
             for w in &u.walls {
                 // Skip exact endpoint touches (e.g. a wall segment starting at the router marker).
-                let near_src = (w.from[0] - src[0]).hypot(w.from[1] - src[1]) < 0.05
-                    || (w.to[0] - src[0]).hypot(w.to[1] - src[1]) < 0.05;
-                let near_dst = (w.from[0] - dst[0]).hypot(w.from[1] - dst[1]) < 0.05
-                    || (w.to[0] - dst[0]).hypot(w.to[1] - dst[1]) < 0.05;
+                let near_src = (w.from[0] - src[0]).hypot(w.from[1] - src[1]) < 0.05 || (w.to[0] - src[0]).hypot(w.to[1] - src[1]) < 0.05;
+                let near_dst = (w.from[0] - dst[0]).hypot(w.from[1] - dst[1]) < 0.05 || (w.to[0] - dst[0]).hypot(w.to[1] - dst[1]) < 0.05;
                 if !near_src && !near_dst && segments_intersect(src, dst, w.from, w.to) {
                     walls_crossed += 1;
                     loss_db += wall_attenuation_db(w.material, w.thickness_cm);
@@ -693,11 +675,7 @@ fn normalize_mac(what: &str, raw: &str) -> anyhow::Result<String> {
     Ok(parts.join(":").to_ascii_lowercase())
 }
 
-fn normalize_point_macs(
-    what: &str,
-    mac: Option<&str>,
-    bssids: &[String],
-) -> anyhow::Result<(Option<String>, Vec<String>)> {
+fn normalize_point_macs(what: &str, mac: Option<&str>, bssids: &[String]) -> anyhow::Result<(Option<String>, Vec<String>)> {
     let mac = mac.map(|m| normalize_mac(what, m)).transpose()?;
     let mut norm_bssids = Vec::with_capacity(bssids.len());
     for b in bssids {
@@ -710,10 +688,7 @@ fn normalize_point_macs(
 }
 
 fn finite(what: &str, vals: &[f64]) -> anyhow::Result<()> {
-    anyhow::ensure!(
-        vals.iter().all(|v| v.is_finite()),
-        "{what}: coordinates must be finite numbers"
-    );
+    anyhow::ensure!(vals.iter().all(|v| v.is_finite()), "{what}: coordinates must be finite numbers");
     Ok(())
 }
 
@@ -727,10 +702,7 @@ fn area_poly(what: &str, a: &Area, w: f64, d: f64) -> anyhow::Result<Vec<[f64; 2
         (Some(r), None) => {
             finite(what, r)?;
             let [x, y, rw, rh] = *r;
-            anyhow::ensure!(
-                rw > 0.0 && rh > 0.0,
-                "{what}: rect {r:?} needs positive width and height"
-            );
+            anyhow::ensure!(rw > 0.0 && rh > 0.0, "{what}: rect {r:?} needs positive width and height");
             anyhow::ensure!(
                 inside([x, y], w, d) && inside([x + rw, y + rh], w, d),
                 "{what}: rect {r:?} goes outside the unit (0..{w} x 0..{d} m)"
@@ -741,10 +713,7 @@ fn area_poly(what: &str, a: &Area, w: f64, d: f64) -> anyhow::Result<Vec<[f64; 2
             anyhow::ensure!(p.len() >= 3, "{what}: poly needs at least 3 points");
             for v in p {
                 finite(what, v)?;
-                anyhow::ensure!(
-                    inside(*v, w, d),
-                    "{what}: poly point {v:?} is outside the unit (0..{w} x 0..{d} m)"
-                );
+                anyhow::ensure!(inside(*v, w, d), "{what}: poly point {v:?} is outside the unit (0..{w} x 0..{d} m)");
             }
             anyhow::ensure!(polygon_area(p).abs() > EPS, "{what}: poly has zero area");
             p.clone()
@@ -757,10 +726,7 @@ fn area_poly(what: &str, a: &Area, w: f64, d: f64) -> anyhow::Result<Vec<[f64; 2
 
 fn polygon_area(p: &[[f64; 2]]) -> f64 {
     let n = p.len();
-    (0..n)
-        .map(|i| p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1])
-        .sum::<f64>()
-        / 2.0
+    (0..n).map(|i| p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1]).sum::<f64>() / 2.0
 }
 
 fn centroid(p: &[[f64; 2]]) -> [f64; 2] {
@@ -768,10 +734,7 @@ fn centroid(p: &[[f64; 2]]) -> [f64; 2] {
     let n = p.len();
     if a.abs() < EPS || n == 0 {
         let k = n.max(1) as f64;
-        return [
-            p.iter().map(|v| v[0]).sum::<f64>() / k,
-            p.iter().map(|v| v[1]).sum::<f64>() / k,
-        ];
+        return [p.iter().map(|v| v[0]).sum::<f64>() / k, p.iter().map(|v| v[1]).sum::<f64>() / k];
     }
     let (mut cx, mut cy) = (0.0, 0.0);
     for i in 0..n {
@@ -789,9 +752,7 @@ fn contains(poly: &[[f64; 2]], p: [f64; 2]) -> bool {
     let mut j = n.wrapping_sub(1);
     for i in 0..n {
         let (a, b) = (poly[i], poly[j]);
-        if (a[1] > p[1]) != (b[1] > p[1])
-            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
-        {
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
             inside = !inside;
         }
         j = i;
@@ -847,10 +808,7 @@ struct TypeGeom<'a> {
 fn validate_segment(what: &str, from: [f64; 2], to: [f64; 2], w: f64, d: f64) -> anyhow::Result<()> {
     finite(what, &from)?;
     finite(what, &to)?;
-    anyhow::ensure!(
-        inside(from, w, d) && inside(to, w, d),
-        "{what}: segment {from:?}..{to:?} goes outside the unit (0..{w} x 0..{d} m)"
-    );
+    anyhow::ensure!(inside(from, w, d) && inside(to, w, d), "{what}: segment {from:?}..{to:?} goes outside the unit (0..{w} x 0..{d} m)");
     let len = (to[0] - from[0]).hypot(to[1] - from[1]);
     anyhow::ensure!(len > EPS, "{what}: segment has zero length");
     Ok(())
@@ -867,40 +825,24 @@ fn validate_type(t: &UnitType) -> anyhow::Result<TypeGeom<'_>> {
     let mut ids = HashSet::new();
     let mut rooms = Vec::new();
     for (i, r) in t.rooms.iter().enumerate() {
-        let id =
-            r.id.clone()
-                .ok_or_else(|| anyhow::anyhow!("{what}: room #{} has no id", i + 1))?;
+        let id = r.id.clone().ok_or_else(|| anyhow::anyhow!("{what}: room #{} has no id", i + 1))?;
         let rw = format!("{what} room {id:?}");
         check_id(&rw, &id)?;
-        anyhow::ensure!(
-            ids.insert(id.clone()),
-            "{rw}: id used twice in this unit type"
-        );
+        anyhow::ensure!(ids.insert(id.clone()), "{rw}: id used twice in this unit type");
         let poly = area_poly(&rw, r, w, d)?;
         rooms.push((id.clone(), r.name.clone().unwrap_or(id), poly));
     }
     for p in &t.points {
         let pw = format!("{what} point {:?}", p.id);
         check_id(&pw, &p.id)?;
-        anyhow::ensure!(
-            ids.insert(p.id.clone()),
-            "{pw}: id already used by a room or point"
-        );
+        anyhow::ensure!(ids.insert(p.id.clone()), "{pw}: id already used by a room or point");
         finite(&pw, &p.at)?;
-        anyhow::ensure!(
-            inside(p.at, w, d),
-            "{pw}: at {:?} is outside the unit (0..{w} x 0..{d} m)",
-            p.at
-        );
+        anyhow::ensure!(inside(p.at, w, d), "{pw}: at {:?} is outside the unit (0..{w} x 0..{d} m)", p.at);
         normalize_point_macs(&pw, p.mac.as_deref(), &p.bssids)?;
     }
     let mut fixed = Vec::new();
     for (i, f) in t.fixed.iter().enumerate() {
-        let name = f
-            .name
-            .clone()
-            .or_else(|| f.id.clone())
-            .unwrap_or_else(|| format!("fixed #{}", i + 1));
+        let name = f.name.clone().or_else(|| f.id.clone()).unwrap_or_else(|| format!("fixed #{}", i + 1));
         let fw = format!("{what} fixed area {name:?}");
         fixed.push((name, area_poly(&fw, f, w, d)?));
     }
@@ -908,10 +850,7 @@ fn validate_type(t: &UnitType) -> anyhow::Result<TypeGeom<'_>> {
         let ww = format!("{what} wall #{}", i + 1);
         validate_segment(&ww, wall.from, wall.to, w, d)?;
         if let Some(th) = wall.thickness_cm {
-            anyhow::ensure!(
-                th.is_finite() && th > 0.0 && th <= 200.0,
-                "{ww}: thickness_cm must be between 0 and 200"
-            );
+            anyhow::ensure!(th.is_finite() && th > 0.0 && th <= 200.0, "{ww}: thickness_cm must be between 0 and 200");
         }
     }
     for (i, door) in t.doors.iter().enumerate() {
@@ -925,11 +864,7 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
     let mut types: HashMap<&str, TypeGeom<'_>> = HashMap::new();
     for t in &file.unit_type {
         let g = validate_type(t)?;
-        anyhow::ensure!(
-            types.insert(t.id.as_str(), g).is_none(),
-            "unit_type {:?} is defined twice",
-            t.id
-        );
+        anyhow::ensure!(types.insert(t.id.as_str(), g).is_none(), "unit_type {:?} is defined twice", t.id);
     }
 
     let mut units = Vec::new();
@@ -939,22 +874,13 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
     let mut next_x: HashMap<(String, i32), f64> = HashMap::new();
     for b in &file.building {
         check_id("building", &b.id)?;
-        anyhow::ensure!(
-            building_ids.insert(b.id.as_str()),
-            "building {:?} is defined twice",
-            b.id
-        );
+        anyhow::ensure!(building_ids.insert(b.id.as_str()), "building {:?} is defined twice", b.id);
         let mut unit_ids = HashSet::new();
         for u in &b.units {
             let uw = format!("building {:?} unit {:?}", b.id, u.id);
             check_id(&uw, &u.id)?;
-            anyhow::ensure!(
-                unit_ids.insert(u.id.as_str()),
-                "{uw}: unit id used twice in this building"
-            );
-            let g = types
-                .get(u.type_id.as_str())
-                .ok_or_else(|| anyhow::anyhow!("{uw}: unknown unit type {:?}", u.type_id))?;
+            anyhow::ensure!(unit_ids.insert(u.id.as_str()), "{uw}: unit id used twice in this building");
+            let g = types.get(u.type_id.as_str()).ok_or_else(|| anyhow::anyhow!("{uw}: unknown unit type {:?}", u.type_id))?;
             let (w, d) = (g.t.width_m, g.t.depth_m);
             let origin = match u.at {
                 Some(a) => {
@@ -976,13 +902,7 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
                 .map(|(id, name, poly)| {
                     let poly: Vec<[f64; 2]> = poly.iter().map(|p| tf(*p)).collect();
                     let c = centroid(&poly);
-                    ResolvedArea {
-                        id: Some(id.clone()),
-                        full_id: Some(format!("{prefix}/{id}")),
-                        name: name.clone(),
-                        poly,
-                        centroid: c,
-                    }
+                    ResolvedArea { id: Some(id.clone()), full_id: Some(format!("{prefix}/{id}")), name: name.clone(), poly, centroid: c }
                 })
                 .collect();
             let fixed: Vec<ResolvedArea> = g
@@ -991,21 +911,10 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
                 .map(|(name, poly)| {
                     let poly: Vec<[f64; 2]> = poly.iter().map(|p| tf(*p)).collect();
                     let c = centroid(&poly);
-                    ResolvedArea {
-                        id: None,
-                        full_id: None,
-                        name: name.clone(),
-                        poly,
-                        centroid: c,
-                    }
+                    ResolvedArea { id: None, full_id: None, name: name.clone(), poly, centroid: c }
                 })
                 .collect();
-            let room_of = |p: [f64; 2]| {
-                rooms
-                    .iter()
-                    .find(|r| contains(&r.poly, p))
-                    .and_then(|r| r.full_id.clone())
-            };
+            let room_of = |p: [f64; 2]| rooms.iter().find(|r| contains(&r.poly, p)).and_then(|r| r.full_id.clone());
             let mut ids = Vec::new();
             for r in &rooms {
                 let (Some(id), Some(full)) = (&r.id, &r.full_id) else {
@@ -1056,29 +965,22 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
                 );
                 ids.push(full);
             }
-            let walls = g
-                .t
-                .walls
-                .iter()
-                .map(|wall| WallView {
-                    from: tf(wall.from),
-                    to: tf(wall.to),
-                    material: wall.material,
-                    thickness_cm: wall.thickness_cm,
-                })
-                .collect();
-            let doors = g
-                .t
-                .doors
-                .iter()
-                .map(|door| DoorView {
-                    from: tf(door.from),
-                    to: tf(door.to),
-                    swing: door.swing,
-                    kind: door.kind,
-                    label: door.label.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
-                })
-                .collect();
+            let walls =
+                g.t.walls
+                    .iter()
+                    .map(|wall| WallView { from: tf(wall.from), to: tf(wall.to), material: wall.material, thickness_cm: wall.thickness_cm })
+                    .collect();
+            let doors =
+                g.t.doors
+                    .iter()
+                    .map(|door| DoorView {
+                        from: tf(door.from),
+                        to: tf(door.to),
+                        swing: door.swing,
+                        kind: door.kind,
+                        label: door.label.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+                    })
+                    .collect();
             units.push(ResolvedUnit {
                 building: b.id.clone(),
                 id: u.id.clone(),
@@ -1103,10 +1005,7 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
             anyhow::bail!("{what}: id must be <building>/<unit>/<point>");
         };
         check_id(&what, pid)?;
-        anyhow::ensure!(
-            !points.contains_key(&x.id),
-            "{what}: id already used by a room or point"
-        );
+        anyhow::ensure!(!points.contains_key(&x.id), "{what}: id already used by a room or point");
         let u = units
             .iter_mut()
             .find(|u| u.building == *bid && u.id == *uid)
@@ -1120,11 +1019,7 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
             u.size[1]
         );
         let at = [u.origin[0] + x.at[0], u.origin[1] + x.at[1]];
-        let room = u
-            .rooms
-            .iter()
-            .find(|r| contains(&r.poly, at))
-            .and_then(|r| r.full_id.clone());
+        let room = u.rooms.iter().find(|r| contains(&r.poly, at)).and_then(|r| r.full_id.clone());
         let (mac, bssids) = normalize_point_macs(&what, x.mac.as_deref(), &x.bssids)?;
         points.insert(
             x.id.clone(),
@@ -1167,12 +1062,7 @@ fn resolve(file: SiteFile) -> anyhow::Result<Site> {
         plan.push(PlanEntry { point: e.point.clone(), hours: e.hours, note: note.map(str::to_string) });
     }
 
-    Ok(Site {
-        file,
-        units,
-        points,
-        plan,
-    })
+    Ok(Site { file, units, points, plan })
 }
 
 #[cfg(test)]
@@ -1261,34 +1151,19 @@ kind = "probe"
         assert!(e.contains("wall #1") && e.contains("outside"), "{e}");
         let e = err(&base.replace("to = [0, 4]", "to = [0, 3]"));
         assert!(e.contains("door #1") && e.contains("zero length"), "{e}");
-        let e = err(&base.replace(
-            "type = \"flat\", floor = 0 }",
-            "type = \"nope\", floor = 0 }",
-        ));
-        assert!(
-            e.contains("unit \"F1\"") && e.contains("unknown unit type"),
-            "{e}"
-        );
+        let e = err(&base.replace("type = \"flat\", floor = 0 }", "type = \"nope\", floor = 0 }"));
+        assert!(e.contains("unit \"F1\"") && e.contains("unknown unit type"), "{e}");
         let e = err(&base.replace("id = \"F2\"", "id = \"F1\""));
         assert!(e.contains("used twice"), "{e}");
         let e = err(&base.replace("id = \"router\"", "id = \"R1\""));
         assert!(e.contains("already used"), "{e}");
-        let e = err(&format!(
-            "{base}\n[[point]]\nid = \"B1/F9/x\"\nat = [1, 1]\n"
-        ));
+        let e = err(&format!("{base}\n[[point]]\nid = \"B1/F9/x\"\nat = [1, 1]\n"));
         assert!(e.contains("no unit \"F9\""), "{e}");
-        let e = err(&format!(
-            "{base}\n[[point]]\nid = \"B1/F1/R1\"\nat = [1, 1]\n"
-        ));
+        let e = err(&format!("{base}\n[[point]]\nid = \"B1/F1/R1\"\nat = [1, 1]\n"));
         assert!(e.contains("already used"), "{e}");
-        let e = err(&base.replace(
-            "{ name = \"Bath\", rect = [0, 4, 4, 4] }",
-            "{ name = \"Bath\" }",
-        ));
+        let e = err(&base.replace("{ name = \"Bath\", rect = [0, 4, 4, 4] }", "{ name = \"Bath\" }"));
         assert!(e.contains("fixed area \"Bath\""), "{e}");
-        let e = err(&format!(
-            "{base}\n[[unit_type]]\nid = \"flat\"\nwidth_m = 1.0\ndepth_m = 1.0\n"
-        ));
+        let e = err(&format!("{base}\n[[unit_type]]\nid = \"flat\"\nwidth_m = 1.0\ndepth_m = 1.0\n"));
         assert!(e.contains("defined twice"), "{e}");
     }
 
@@ -1302,10 +1177,7 @@ kind = "probe"
         assert_eq!(b2.room.as_deref(), Some("B1/F2/K"));
         assert!(b2.x - 12.0 < 1.0, "{}", b2.x);
         assert_eq!(s.point("B2/F4/R3").unwrap().floor, 1);
-        assert_eq!(
-            s.points().filter(|p| p.kind == PointKind::Room).count(),
-            2 * 4 * 5
-        );
+        assert_eq!(s.points().filter(|p| p.kind == PointKind::Room).count(), 2 * 4 * 5);
         let j = s.to_json();
         assert_eq!(j["buildings"].as_array().unwrap().len(), 2);
         assert_eq!(j["buildings"][1]["floors"].as_array().unwrap().len(), 2);
@@ -1332,7 +1204,9 @@ kind = "probe"
     #[test]
     fn plan_is_validated() {
         let base = SMALL.split("[[point]]").next().unwrap();
-        let ok = format!("{base}\n[[plan]]\npoint = \"B1/F1/R1\"\nhours = 8\nnote = \" first night \"\n\n[[plan]]\npoint = \"B1/F2/K\"\nhours = 0.5\n");
+        let ok = format!(
+            "{base}\n[[plan]]\npoint = \"B1/F1/R1\"\nhours = 8\nnote = \" first night \"\n\n[[plan]]\npoint = \"B1/F2/K\"\nhours = 0.5\n"
+        );
         let s = Site::parse(&ok).unwrap();
         assert_eq!(s.plan().len(), 2);
         assert_eq!(s.plan()[0], PlanEntry { point: "B1/F1/R1".into(), hours: 8.0, note: Some("first night".into()) });

@@ -20,11 +20,18 @@ pub(super) struct IncidentRows {
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first).
 pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
-    let mut out = IncidentRows { rows: Vec::new(), docsis_matched_notes: Vec::new(), isp_timestamps: Vec::new(), dns_timestamps: Vec::new(), router_timestamps: Vec::new() };
+    let mut out = IncidentRows {
+        rows: Vec::new(),
+        docsis_matched_notes: Vec::new(),
+        isp_timestamps: Vec::new(),
+        dns_timestamps: Vec::new(),
+        router_timestamps: Vec::new(),
+    };
     for (idx, ep) in eps.iter().take(MAX_ROWS) {
         let utc_s = fmt_utc(ep.start);
         let loc_s = fmt_local(ep.start, input.sessions[*idx].report.tz());
-        let mut details: Vec<String> = ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
+        let mut details: Vec<String> =
+            ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
         for rl in input.router_log {
             if router_log_near(rl.ts, ep.start, ep.end) {
                 let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));

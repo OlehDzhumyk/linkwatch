@@ -450,12 +450,7 @@ fn t0() -> DateTime<Utc> {
 }
 
 /// 300 s of samples; `wifi_bad` and `eth_bad` are second ranges with state `bad`.
-fn run(
-    wifi_bad: std::ops::Range<i64>,
-    eth_bad: std::ops::Range<i64>,
-    bad: PathState,
-    extra: Vec<(i64, Record)>,
-) -> Report {
+fn run(wifi_bad: std::ops::Range<i64>, eth_bad: std::ops::Range<i64>, bad: PathState, extra: Vec<(i64, Record)>) -> Report {
     let mut a = Analyzer::new(Opts::default());
     for i in 0..300 {
         let t = t0() + Duration::seconds(i);
@@ -482,7 +477,14 @@ fn a10_e2e_driver_reset_after_start() {
         100..140,
         0..0,
         PathState::LanDown,
-        vec![(120, Record::Event(EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "wlo1: kernel ifindex changed 3 -> 7".into(), iface: None }))],
+        vec![(
+            120,
+            Record::Event(EventKind::HostAlert {
+                alert: HostAlertKind::DriverReset,
+                detail: "wlo1: kernel ifindex changed 3 -> 7".into(),
+                iface: None,
+            }),
+        )],
     );
     let f = &ep(&r, "wlo1").finding;
     assert_eq!(f.attribution, Attribution::Network, "{f:#?}");
@@ -584,7 +586,15 @@ fn m01_e2e_single_wifi_busy_channel_and_throttling_is_inconclusive() {
         let w = if (100..160).contains(&i) { PathState::LanDown } else { PathState::Ok };
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
         if i % 10 == 0 {
-            let load = ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, noise_dbm: None, busy_pct: 80.0, rx_pct: 10.0, tx_pct: 1.0, interval_ms: 10_000 };
+            let load = ChannelLoad {
+                iface: "wlo1".into(),
+                freq_mhz: 5180,
+                noise_dbm: None,
+                busy_pct: 80.0,
+                rx_pct: 10.0,
+                tx_pct: 1.0,
+                interval_ms: 10_000,
+            };
             a.push(&env(t, Record::ChannelLoad(load)));
         }
         if (100..112).contains(&i) {

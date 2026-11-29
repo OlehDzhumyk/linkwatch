@@ -90,10 +90,7 @@ pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -
 
     let mut buf = [0u8; 256];
     loop {
-        timeout_at(deadline, afd.ready(Interest::READABLE | Interest::ERROR))
-            .await
-            .ok()?
-            .ok()?;
+        timeout_at(deadline, afd.ready(Interest::READABLE | Interest::ERROR)).await.ok()?.ok()?;
         // Error queue first: a pending error would also fail a plain recv.
         while let Some(msg) = recv_errqueue(fd) {
             let quoted_seq = msg.data.get(6..8).map(|b| u16::from_be_bytes([b[0], b[1]]));
@@ -126,12 +123,9 @@ pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -
 
 /// Opens a non-blocking ping socket bound to `iface`.
 fn open(iface: &str) -> Result<Socket, &'static str> {
-    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4))
-        .map_err(|e| err_code(&e, "socket_failed"))?;
-    s.set_nonblocking(true)
-        .map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes()))
-        .map_err(|e| err_code(&e, "bind_failed"))?;
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4)).map_err(|e| err_code(&e, "socket_failed"))?;
+    s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
+    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
     Ok(s)
 }
 
@@ -193,9 +187,8 @@ fn recv_errqueue(fd: std::os::fd::RawFd) -> Option<ErrQueueMsg> {
     let mut found = None;
     for c in msg.cmsgs().ok()? {
         if let ControlMessageOwned::Ipv4RecvErr(ee, addr) = c {
-            let offender = addr
-                .filter(|a| i32::from(a.sin_family) == libc::AF_INET)
-                .map(|a| Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)));
+            let offender =
+                addr.filter(|a| i32::from(a.sin_family) == libc::AF_INET).map(|a| Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)));
             found = Some((ee.ee_origin, ee.ee_type, offender));
         }
     }
@@ -251,12 +244,7 @@ mod tests {
             assert!(r.ok, "{dst}: {r:?}");
         }
         // TEST-NET-1 never answers.
-        let r = ping(
-            "wlo1",
-            Ipv4Addr::new(192, 0, 2, 1),
-            Duration::from_millis(300),
-        )
-        .await;
+        let r = ping("wlo1", Ipv4Addr::new(192, 0, 2, 1), Duration::from_millis(300)).await;
         println!("ping 192.0.2.1: {r:?}");
         assert!(!r.ok);
     }
@@ -265,13 +253,7 @@ mod tests {
     #[ignore = "needs real network on wlo1"]
     async fn real_ttl_walk() {
         for ttl in 1..=4 {
-            let hop = probe_ttl(
-                "wlo1",
-                Ipv4Addr::new(1, 1, 1, 1),
-                ttl,
-                Duration::from_secs(1),
-            )
-            .await;
+            let hop = probe_ttl("wlo1", Ipv4Addr::new(1, 1, 1, 1), ttl, Duration::from_secs(1)).await;
             println!("ttl {ttl}: {hop:?}");
         }
         let hop1 = probe_ttl("wlo1", Ipv4Addr::new(1, 1, 1, 1), 1, Duration::from_secs(1)).await;

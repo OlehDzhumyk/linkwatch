@@ -17,38 +17,37 @@
 //! rebuilds this state from the session files and the web cache reuses the result for
 //! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
-
 mod accs;
 pub mod attribution;
+#[cfg(test)]
+mod attribution_tests;
 mod detect;
 mod engine;
+#[cfg(test)]
+pub(crate) mod golden_tests;
 mod ingest;
 pub mod limits;
 mod markdown;
 mod minutes;
-pub mod reclassify;
-mod stages;
-mod tz;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod attribution_tests;
 #[cfg(test)]
 mod perf_tests;
+pub mod reclassify;
+mod stages;
 #[cfg(test)]
-pub(crate) mod golden_tests;
+mod tests;
+mod tz;
 
-pub(crate) use markdown::snake;
-pub(crate) use stages::windows::router_log_near;
-pub use engine::Analyzer;
-pub use markdown::to_markdown;
-pub(crate) use tz::utc;
-pub use tz::{session_tz, zone_label};
 use crate::classify::{is_bad, is_no_link, median_of};
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
+pub use engine::Analyzer;
+pub(crate) use markdown::snake;
+pub use markdown::to_markdown;
 use serde::{Deserialize, Serialize};
+pub(crate) use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
+pub(crate) use tz::utc;
+pub use tz::{session_tz, zone_label};
 
 #[derive(Debug, Clone)]
 pub struct Opts {
@@ -79,18 +78,26 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Self {
-        Self { merge_gap_s: 5, micro_max_s: 2.5, z: 4.0, context_s: 60, tick_s: 1.0, stall_gw_ms: 200.0, stall_net_ms: 500.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0, tz: utc() }
+        Self {
+            merge_gap_s: 5,
+            micro_max_s: 2.5,
+            z: 4.0,
+            context_s: 60,
+            tick_s: 1.0,
+            stall_gw_ms: 200.0,
+            stall_net_ms: 500.0,
+            self_traffic_bps: 10e6,
+            self_traffic_pps: 2000.0,
+            tz: utc(),
+        }
     }
 }
 
 impl Opts {
     /// Options for a session, with the probe interval from its stored configuration.
     pub fn for_session(meta: Option<&SessionMeta>) -> Self {
-        let probe_ms = meta
-            .and_then(|m| m.config.pointer("/intervals/probe_ms"))
-            .and_then(|v| v.as_u64())
-            .filter(|v| *v > 0)
-            .unwrap_or(1000);
+        let probe_ms =
+            meta.and_then(|m| m.config.pointer("/intervals/probe_ms")).and_then(|v| v.as_u64()).filter(|v| *v > 0).unwrap_or(1000);
         let tick_s = probe_ms as f64 / 1000.0;
         let d = Self::default();
         // A micro-drop is at most two ticks; merging needs at least two ticks of gap.
@@ -164,7 +171,9 @@ impl Episode {
     /// (attribution `Inconclusive`), and the episode is neither an observer nor a load episode.
     /// Such an episode is counted on its own. It is never a network fault and never an ISP fault.
     pub fn is_inconclusive(&self) -> bool {
-        self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution == attribution::Attribution::Inconclusive
+        self.origin != IncidentOrigin::Observer
+            && !is_load_provoked(self)
+            && self.finding.attribution == attribution::Attribution::Inconclusive
     }
 }
 
@@ -486,7 +495,11 @@ fn find_date(line: &str) -> Option<usize> {
     }
     (0..=b.len() - 19).find(|&i| {
         let s = &b[i..i + 19];
-        s[2] == b'/' && s[5] == b'/' && s[10] == b' ' && s[13] == b':' && s[16] == b':'
+        s[2] == b'/'
+            && s[5] == b'/'
+            && s[10] == b' '
+            && s[13] == b':'
+            && s[16] == b':'
             && [0, 1, 3, 4, 6, 7, 8, 9, 11, 12, 14, 15, 17, 18].iter().all(|&k| s[k].is_ascii_digit())
     })
 }

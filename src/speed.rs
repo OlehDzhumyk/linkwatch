@@ -44,11 +44,7 @@ pub struct Opts {
 /// Tries `urls` in order; returns the first result without error, else the
 /// last failure. Each URL gets its own `opts.timeout` (whole request incl. redirects).
 pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult {
-    let mut last = SpeedResult {
-        iface: iface.to_string(),
-        err: Some("no_urls".into()),
-        ..Default::default()
-    };
+    let mut last = SpeedResult { iface: iface.to_string(), err: Some("no_urls".into()), ..Default::default() };
     for url in urls {
         let r = fetch(iface, url, opts).await;
         if r.err.is_none() {
@@ -62,11 +58,7 @@ pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult 
 
 async fn fetch(iface: &str, url: &str, opts: &Opts) -> SpeedResult {
     let deadline = Instant::now() + opts.timeout;
-    let mut res = SpeedResult {
-        iface: iface.to_string(),
-        url: url.to_string(),
-        ..Default::default()
-    };
+    let mut res = SpeedResult { iface: iface.to_string(), url: url.to_string(), ..Default::default() };
     let mut current = url.to_string();
     for hop in 0..=MAX_REDIRECTS {
         match get_once(iface, &current, opts, deadline).await {
@@ -119,20 +111,13 @@ enum Outcome {
 async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Result<Outcome, String> {
     let max_bytes = opts.max_bytes;
     let u = parse_url(url)?;
-    let addrs: Vec<SocketAddr> =
-        match timeout_at(deadline, tokio::net::lookup_host((u.host.as_str(), u.port))).await {
-            Ok(Ok(a)) => a.collect(),
-            Ok(Err(_)) => return Err("dns_failed".into()),
-            Err(_) => return Err("timeout".into()),
-        };
-    let addr = addrs
-        .iter()
-        .find(|a| a.is_ipv4())
-        .or_else(|| addrs.first())
-        .copied()
-        .ok_or_else(|| "dns_failed".to_string())?;
-    let sock =
-        bound_socket(iface, &addr).map_err(|r| r.err.unwrap_or_else(|| "bind_failed".into()))?;
+    let addrs: Vec<SocketAddr> = match timeout_at(deadline, tokio::net::lookup_host((u.host.as_str(), u.port))).await {
+        Ok(Ok(a)) => a.collect(),
+        Ok(Err(_)) => return Err("dns_failed".into()),
+        Err(_) => return Err("timeout".into()),
+    };
+    let addr = addrs.iter().find(|a| a.is_ipv4()).or_else(|| addrs.first()).copied().ok_or_else(|| "dns_failed".to_string())?;
+    let sock = bound_socket(iface, &addr).map_err(|r| r.err.unwrap_or_else(|| "bind_failed".into()))?;
     let mut stream = match timeout_at(deadline, sock.connect(addr)).await {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => return Err(crate::probe::err_code(&e, "connect_failed").into()),
@@ -171,9 +156,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
     }
     let head = parse_head(&head_buf[..head_end])?;
     if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
-        let loc = head
-            .header("location")
-            .ok_or_else(|| "redirect_without_location".to_string())?;
+        let loc = head.header("location").ok_or_else(|| "redirect_without_location".to_string())?;
         return Ok(Outcome::Redirect(resolve_location(&u, loc)?));
     }
     if !(200..300).contains(&head.status) {
@@ -220,19 +203,10 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
         let complete = eof || body.done();
         err = Some(if complete { "empty_body" } else { "timeout" }.into());
     }
-    Ok(Outcome::Body(BodyStats {
-        bytes: body.bytes,
-        secs,
-        warm,
-        err,
-    }))
+    Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err }))
 }
 
-async fn read_some(
-    stream: &mut TcpStream,
-    buf: &mut [u8],
-    deadline: Instant,
-) -> Result<usize, String> {
+async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<usize, String> {
     match timeout_at(deadline, stream.read(buf)).await {
         Ok(Ok(n)) => Ok(n),
         Ok(Err(e)) => Err(crate::probe::err_code(&e, "recv_failed").into()),
@@ -254,27 +228,14 @@ struct Url {
 
 impl Url {
     fn host_header(&self) -> String {
-        let h = if self.host.contains(':') {
-            format!("[{}]", self.host)
-        } else {
-            self.host.clone()
-        };
-        if self.port == 80 {
-            h
-        } else {
-            format!("{h}:{}", self.port)
-        }
+        let h = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        if self.port == 80 { h } else { format!("{h}:{}", self.port) }
     }
 }
 
 fn parse_url(s: &str) -> Result<Url, String> {
     let Some(rest) = s.strip_prefix("http://") else {
-        return Err(if s.starts_with("https://") {
-            "https_unsupported"
-        } else {
-            "bad_url"
-        }
-        .into());
+        return Err(if s.starts_with("https://") { "https_unsupported" } else { "bad_url" }.into());
     };
     let rest = rest.split('#').next().unwrap_or_default();
     let split = rest.find(['/', '?']).unwrap_or(rest.len());
@@ -337,10 +298,7 @@ struct Head {
 
 impl Head {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 }
 
@@ -412,11 +370,7 @@ struct BodyCounter {
 
 impl BodyCounter {
     fn new(kind: BodyKind) -> Self {
-        Self {
-            kind,
-            chunk: ChunkState::Size(Vec::new()),
-            bytes: 0,
-        }
+        Self { kind, chunk: ChunkState::Size(Vec::new()), bytes: 0 }
     }
 
     fn done(&self) -> bool {
@@ -461,11 +415,7 @@ impl BodyCounter {
                     }
                     if nl.is_some() {
                         let size = parse_chunk_size(line)?;
-                        self.chunk = if size == 0 {
-                            ChunkState::Done
-                        } else {
-                            ChunkState::Data(size)
-                        };
+                        self.chunk = if size == 0 { ChunkState::Done } else { ChunkState::Data(size) };
                     }
                 }
                 ChunkState::Data(left) => {
@@ -513,33 +463,14 @@ mod tests {
     fn url_parsing() {
         assert_eq!(
             parse_url("http://example.com/50MB.zip").unwrap(),
-            Url {
-                host: "example.com".into(),
-                port: 80,
-                path: "/50MB.zip".into()
-            }
+            Url { host: "example.com".into(), port: 80, path: "/50MB.zip".into() }
         );
-        assert_eq!(
-            parse_url("http://1.2.3.4:8080?x=1#frag").unwrap(),
-            Url {
-                host: "1.2.3.4".into(),
-                port: 8080,
-                path: "/?x=1".into()
-            }
-        );
+        assert_eq!(parse_url("http://1.2.3.4:8080?x=1#frag").unwrap(), Url { host: "1.2.3.4".into(), port: 8080, path: "/?x=1".into() });
         let v6 = parse_url("http://[::1]:81/a").unwrap();
         assert_eq!(v6.host, "::1");
         assert_eq!(v6.host_header(), "[::1]:81");
         assert_eq!(parse_url("https://x/").unwrap_err(), "https_unsupported");
-        for bad in [
-            "ftp://x",
-            "http://",
-            "http://:80/",
-            "http://h:x/",
-            "http://u@h/",
-            "http://h/a b",
-            "http://h:0/",
-        ] {
+        for bad in ["ftp://x", "http://", "http://:80/", "http://h:x/", "http://u@h/", "http://h/a b", "http://h:0/"] {
             assert!(parse_url(bad).is_err(), "{bad}");
         }
     }
@@ -549,15 +480,9 @@ mod tests {
         let base = parse_url("http://h:81/dir/file?q").unwrap();
         assert_eq!(resolve_location(&base, "http://o/x").unwrap(), "http://o/x");
         assert_eq!(resolve_location(&base, "/abs").unwrap(), "http://h:81/abs");
-        assert_eq!(
-            resolve_location(&base, "rel").unwrap(),
-            "http://h:81/dir/rel"
-        );
+        assert_eq!(resolve_location(&base, "rel").unwrap(), "http://h:81/dir/rel");
         assert_eq!(resolve_location(&base, "//cdn/y").unwrap(), "http://cdn/y");
-        assert_eq!(
-            resolve_location(&base, "https://s/").unwrap_err(),
-            "redirect_to_https"
-        );
+        assert_eq!(resolve_location(&base, "https://s/").unwrap_err(), "redirect_to_https");
         assert!(resolve_location(&base, "ftp://s/").is_err());
     }
 
@@ -571,13 +496,9 @@ mod tests {
         let h = parse_head(b"HTTP/1.0 404\r\n\r\n").unwrap();
         assert_eq!(h.status, 404);
         assert_eq!(body_kind(&h).unwrap(), BodyKind::UntilClose);
-        let h = parse_head(
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Length: 5\r\n\r\n",
-        )
-        .unwrap();
+        let h = parse_head(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Length: 5\r\n\r\n").unwrap();
         assert_eq!(body_kind(&h).unwrap(), BodyKind::Chunked);
-        let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n")
-            .unwrap();
+        let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n").unwrap();
         assert!(body_kind(&h).is_err());
         let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n").unwrap();
         assert!(body_kind(&h).is_err());
@@ -606,12 +527,7 @@ mod tests {
 
     #[test]
     fn chunked_errors() {
-        for bad in [
-            &b"zz\r\n"[..],
-            b"4\r\nWikiXX",
-            b"ffffffffffffffffff\r\n",
-            b";\r\n",
-        ] {
+        for bad in [&b"zz\r\n"[..], b"4\r\nWikiXX", b"ffffffffffffffffff\r\n", b";\r\n"] {
             let mut c = BodyCounter::new(BodyKind::Chunked);
             assert!(c.feed(bad).is_err(), "{:?}", String::from_utf8_lossy(bad));
         }
@@ -648,11 +564,7 @@ mod tests {
                             Ok(n) => req.extend_from_slice(&b[..n]),
                         }
                     }
-                    let line = String::from_utf8_lossy(&req)
-                        .lines()
-                        .next()
-                        .unwrap_or_default()
-                        .to_string();
+                    let line = String::from_utf8_lossy(&req).lines().next().unwrap_or_default().to_string();
                     let path = line.split(' ').nth(1).unwrap_or("/").to_string();
                     let big = vec![b'x'; 200_000];
                     let resp: Vec<u8> = match path.as_str() {
@@ -705,16 +617,9 @@ mod tests {
         let r = get(a, "/close", u64::MAX).await;
         assert_eq!((r.bytes, r.err.as_deref()), (200_000, None), "{r:?}");
         let r = get(a, "/len", 1000).await;
-        assert!(
-            r.err.is_none() && r.bytes >= 1000 && r.bytes < 200_000,
-            "{r:?}"
-        );
+        assert!(r.err.is_none() && r.bytes >= 1000 && r.bytes < 200_000, "{r:?}");
         let r = get(a, "/short", u64::MAX).await;
-        assert_eq!(
-            (r.bytes, r.err.as_deref()),
-            (3, Some("truncated_body")),
-            "{r:?}"
-        );
+        assert_eq!((r.bytes, r.err.as_deref()), (3, Some("truncated_body")), "{r:?}");
         let r = get(a, "/r1", u64::MAX).await;
         assert_eq!((r.bytes, r.err.as_deref()), (5, None), "{r:?}");
         let r = get(a, "/loop", u64::MAX).await;
@@ -746,11 +651,7 @@ mod tests {
     #[tokio::test]
     async fn falls_back_to_next_url() {
         let a = server().await;
-        let urls = vec![
-            "https://nope/".to_string(),
-            format!("http://{a}/missing"),
-            format!("http://{a}/chunked"),
-        ];
+        let urls = vec!["https://nope/".to_string(), format!("http://{a}/missing"), format!("http://{a}/chunked")];
         let r = download("lo", &urls, &opts(u64::MAX, 2000)).await;
         assert_eq!((r.bytes, r.err.as_deref()), (5, None), "{r:?}");
         let r = download("lo", &[], &opts(1, 1000)).await;
@@ -761,7 +662,12 @@ mod tests {
     #[ignore = "real download on wlo1 (max 8 s / 50 MB)"]
     async fn real_download() {
         let c = crate::config::Speed::default();
-        let o = Opts { max_bytes: c.max_bytes, timeout: Duration::from_secs(c.timeout_s), duration: Duration::from_secs(c.duration_s), warmup: Duration::from_millis(c.warmup_ms) };
+        let o = Opts {
+            max_bytes: c.max_bytes,
+            timeout: Duration::from_secs(c.timeout_s),
+            duration: Duration::from_secs(c.duration_s),
+            warmup: Duration::from_millis(c.warmup_ms),
+        };
         let r = download("wlo1", &c.urls, &o).await;
         println!("speed: {r:?}");
         assert!(r.err.is_none(), "{r:?}");

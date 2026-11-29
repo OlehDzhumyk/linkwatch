@@ -165,11 +165,12 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                         let st = s.ifaces.get(w).and_then(|i| i.wifi.as_ref());
                         (st.and_then(|x| x.ssid.clone()), st.and_then(|x| x.bssid.clone()))
                     });
-                    let sec_evs = ctx
-                        .security
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .check_scan(w, our_ssid.as_deref(), our_bssid.as_deref(), &rep);
+                    let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_scan(
+                        w,
+                        our_ssid.as_deref(),
+                        our_bssid.as_deref(),
+                        &rep,
+                    );
                     ctx.emit_all(sec_evs);
                     ctx.live.update(|s| {
                         s.last_scan.insert(w.clone(), rep.clone());
@@ -231,25 +232,14 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
                     }
                     let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
                     let reason = reason_code.map(|c| wifi::nl80211::reason_name(c).to_string());
-                    ctx.emit(EventKind::WifiDisconnect {
-                        iface,
-                        bssid,
-                        reason_code,
-                        reason,
-                        by_ap,
-                        timed_out,
-                    });
+                    ctx.emit(EventKind::WifiDisconnect { iface, bssid, reason_code, reason, by_ap, timed_out });
                 }
                 wifi::MlmeEvent::ChannelSwitch { ifindex, freq_mhz } => {
                     if !ifmap.contains_key(&ifindex) {
                         ifmap = build_ifindex_map(&ctx.ifaces);
                     }
                     let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
-                    ctx.emit(EventKind::ChannelChange {
-                        iface,
-                        from_mhz: None,
-                        to_mhz: Some(freq_mhz),
-                    });
+                    ctx.emit(EventKind::ChannelChange { iface, from_mhz: None, to_mhz: Some(freq_mhz) });
                 }
             }
         }

@@ -46,10 +46,7 @@ async fn router_audit_rules() {
     assert_eq!(post(addr_tok, "/api/router/probe", &[JSON], r#"{"adapter":"auto"}"#).await.0, 401);
 
     // Cross-origin refused (403).
-    assert_eq!(
-        post(addr_tok, "/api/router/probe", &[AUTH, JSON, "Origin: http://evil.example.com"], r#"{"adapter":"auto"}"#).await.0,
-        403
-    );
+    assert_eq!(post(addr_tok, "/api/router/probe", &[AUTH, JSON, "Origin: http://evil.example.com"], r#"{"adapter":"auto"}"#).await.0, 403);
 
     // Non-local target rejected before rate limiting / network I/O (400).
     let (c, body) = post(addr_tok, "/api/router/probe", &[AUTH, JSON], r#"{"host":"8.8.8.8"}"#).await;

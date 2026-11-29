@@ -29,9 +29,10 @@ pub fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>
     if net_ok {
         // The path works end to end. A router that ignores ICMP is not an outage.
         if let Some(d) = last_dns
-            && !d.ok {
-                return PathState::DnsDown;
-            }
+            && !d.ok
+        {
+            return PathState::DnsDown;
+        }
         return PathState::Ok;
     }
     if !gw_ok && gw_seen {
@@ -133,7 +134,9 @@ impl PathClassifier {
         // net_fail counts partial loss (one of three targets). Use a reduced weight for it.
         // One lost probe in a window is noise, whatever the percentage says.
         let gw_lost = obs.iter().filter(|o| o.gw_fail).count();
-        if (gw_lost >= limits::MIN_LOST_GW_PROBES && gw_loss > self.cfg.degraded_loss_pct) || net_loss * limits::PARTIAL_LOSS_WEIGHT > self.cfg.degraded_loss_pct {
+        if (gw_lost >= limits::MIN_LOST_GW_PROBES && gw_loss > self.cfg.degraded_loss_pct)
+            || net_loss * limits::PARTIAL_LOSS_WEIGHT > self.cfg.degraded_loss_pct
+        {
             return true;
         }
         let gw_med = median(obs.iter().filter_map(|o| o.gw_rtt).collect());
@@ -216,8 +219,7 @@ pub fn takes_part_in_verdict(
     last_carrier: Option<chrono::DateTime<chrono::Utc>>,
     at: chrono::DateTime<chrono::Utc>,
 ) -> bool {
-    carrier
-        || last_carrier.is_some_and(|last| role == IfaceRole::Wifi || (at - last).num_seconds() <= limits::WIRED_LINK_LOSS_WINDOW_S)
+    carrier || last_carrier.is_some_and(|last| role == IfaceRole::Wifi || (at - last).num_seconds() <= limits::WIRED_LINK_LOSS_WINDOW_S)
 }
 
 /// Cross-path verdict from the debounced states of all monitored interfaces.
@@ -233,10 +235,7 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     if states.len() >= limits::MIN_COMPARABLE_PATHS && states.iter().all(|(_, s)| lacks_link(*s)) {
         return Verdict::RouterProblem;
     }
-    let known: Vec<_> = states
-        .iter()
-        .filter(|(r, s)| *s != PathState::Unknown && !is_no_link(*r, *s))
-        .collect();
+    let known: Vec<_> = states.iter().filter(|(r, s)| *s != PathState::Unknown && !is_no_link(*r, *s)).collect();
     if known.is_empty() {
         return Verdict::Unknown;
     }

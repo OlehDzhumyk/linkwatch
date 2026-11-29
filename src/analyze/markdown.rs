@@ -23,10 +23,14 @@ pub fn to_markdown(r: &Report) -> String {
     }
     if r.ifaces.iter().any(|i| !i.bands.is_empty()) {
         let _ = writeln!(s, "\n## Per-band Wi-Fi breakdown\n");
-        let _ = writeln!(s, "| iface | band | avail % | outages | micro | router RTT | internet RTT | signal | channels |\n|---|---|---|---|---|---|---|---|---|");
+        let _ = writeln!(
+            s,
+            "| iface | band | avail % | outages | micro | router RTT | internet RTT | signal | channels |\n|---|---|---|---|---|---|---|---|---|"
+        );
         for i in &r.ifaces {
             for b in &i.bands {
-                let chs = if b.channels.is_empty() { "-".into() } else { b.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",") };
+                let chs =
+                    if b.channels.is_empty() { "-".into() } else { b.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",") };
                 let _ = writeln!(
                     s,
                     "| {} | {} | {:.3}% | {} | {} | {} | {} | {} | {} |",
@@ -98,13 +102,33 @@ pub fn to_markdown(r: &Report) -> String {
         let _ = writeln!(s, "| hour | loss % | router RTT med/p95 | internet RTT med/p95 | outages | micro |\n|---|---|---|---|---|---|");
         for h in &i.hours {
             let f = |v: Option<f64>| v.map_or("-".to_string(), |x| format!("{x:.1}"));
-            let _ = writeln!(s, "| {:02} | {:.3} | {}/{} | {}/{} | {} | {} |", h.hour, h.loss_pct, f(h.gw_rtt_med), f(h.gw_rtt_p95), f(h.net_rtt_med), f(h.net_rtt_p95), h.episodes, h.micro_drops);
+            let _ = writeln!(
+                s,
+                "| {:02} | {:.3} | {}/{} | {}/{} | {} | {} |",
+                h.hour,
+                h.loss_pct,
+                f(h.gw_rtt_med),
+                f(h.gw_rtt_p95),
+                f(h.net_rtt_med),
+                f(h.net_rtt_p95),
+                h.episodes,
+                h.micro_drops
+            );
         }
     }
     if !r.anomalies.is_empty() {
         let _ = writeln!(s, "\n## Anomalous periods\n");
         for a in r.anomalies.iter().take(100) {
-            let _ = writeln!(s, "- {} {} {}–{}: peak {:.1}, usual {:.1}", a.iface, a.metric, lt(a.start), a.end.with_timezone(&r.tz()).format("%H:%M"), a.peak, a.baseline);
+            let _ = writeln!(
+                s,
+                "- {} {} {}–{}: peak {:.1}, usual {:.1}",
+                a.iface,
+                a.metric,
+                lt(a.start),
+                a.end.with_timezone(&r.tz()).format("%H:%M"),
+                a.peak,
+                a.baseline
+            );
         }
     }
     if !r.router_log_matches.is_empty() {

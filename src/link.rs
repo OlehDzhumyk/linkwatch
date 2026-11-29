@@ -22,15 +22,11 @@ pub fn read(iface: &str) -> LinkState {
         return LinkState::default();
     }
     let operstate = read_trim(&base.join("operstate")).unwrap_or_default();
-    let flags = read_trim(&base.join("flags"))
-        .and_then(|s| parse_hex_u32(&s))
-        .unwrap_or(0);
+    let flags = read_trim(&base.join("flags")).and_then(|s| parse_hex_u32(&s)).unwrap_or(0);
     // `carrier` returns EINVAL while the interface is administratively down.
     let carrier = read_trim(&base.join("carrier")).is_some_and(|s| s == "1");
     let up = flags & IFF_UP != 0 && operstate == "up";
-    let gateway = std::fs::read_to_string("/proc/net/route")
-        .ok()
-        .and_then(|t| parse_route_gateway(&t, iface));
+    let gateway = std::fs::read_to_string("/proc/net/route").ok().and_then(|t| parse_route_gateway(&t, iface));
     let (ipv4, prefix_len) = match ipv4_of(iface, gateway) {
         Some((a, p)) => (Some(a), Some(p)),
         None => (None, None),
@@ -77,11 +73,7 @@ pub fn detect_role(iface: &str) -> IfaceRole {
     }
     // type 1 = ARPHRD_ETHER; a `device` link means real hardware.
     let is_ether = read_trim(&base.join("type")).is_some_and(|t| t == "1");
-    if is_ether && base.join("device").exists() {
-        IfaceRole::Ethernet
-    } else {
-        IfaceRole::Other
-    }
+    if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other }
 }
 
 /// Physical interfaces that are worth monitoring, sorted by name.
@@ -124,9 +116,7 @@ fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
     text.lines()
         .filter_map(|l| {
             let mut it = l.split_whitespace();
-            (it.next() == Some("nameserver"))
-                .then(|| it.next())
-                .flatten()
+            (it.next() == Some("nameserver")).then(|| it.next()).flatten()
         })
         .filter_map(|s| s.parse::<Ipv4Addr>().ok())
         .filter(|a| !a.is_loopback())
@@ -134,12 +124,7 @@ fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
 }
 
 fn is_virtual_name(n: &str) -> bool {
-    n == "lo"
-        || [
-            "docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc",
-        ]
-        .iter()
-        .any(|p| n.starts_with(p))
+    n == "lo" || ["docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc"].iter().any(|p| n.starts_with(p))
 }
 
 /// Interface names are at most 15 bytes and must not contain path parts.
@@ -148,9 +133,7 @@ fn valid_name(n: &str) -> bool {
 }
 
 fn read_trim(p: &Path) -> Option<String> {
-    std::fs::read_to_string(p)
-        .ok()
-        .map(|s| s.trim().to_string())
+    std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
 fn read_u64(p: &Path) -> u64 {
@@ -172,12 +155,9 @@ fn parse_route_gateway(text: &str, iface: &str) -> Option<Ipv4Addr> {
         if f.len() < 8 || f[0] != iface {
             continue;
         }
-        let (Some(dst), Some(gw), Some(flags), Some(mask)) = (
-            parse_hex_u32(f[1]),
-            parse_hex_u32(f[2]),
-            parse_hex_u32(f[3]),
-            parse_hex_u32(f[7]),
-        ) else {
+        let (Some(dst), Some(gw), Some(flags), Some(mask)) =
+            (parse_hex_u32(f[1]), parse_hex_u32(f[2]), parse_hex_u32(f[3]), parse_hex_u32(f[7]))
+        else {
             continue;
         };
         let metric: u32 = f[6].parse().unwrap_or(u32::MAX);
@@ -212,11 +192,7 @@ fn ipv4_of(iface: &str, gateway: Option<Ipv4Addr>) -> Option<(Ipv4Addr, u8)> {
         .filter(|a| a.interface_name == iface)
         .filter_map(|ifa| {
             let sin = ifa.address.as_ref().and_then(|a| a.as_sockaddr_in())?;
-            let prefix = ifa
-                .netmask
-                .as_ref()
-                .and_then(|m| m.as_sockaddr_in())
-                .map_or(32, |m| prefix_from_mask(m.ip()));
+            let prefix = ifa.netmask.as_ref().and_then(|m| m.as_sockaddr_in()).map_or(32, |m| prefix_from_mask(m.ip()));
             Some((sin.ip(), prefix))
         })
         .collect();
@@ -274,10 +250,7 @@ pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
 /// MAC address of `ip` from `/proc/net/arp`, optionally filtered to `iface`.
 pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
     let text = std::fs::read_to_string("/proc/net/arp").ok()?;
-    parse_arp_table(&text)
-        .into_iter()
-        .find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev))
-        .map(|(_, mac, _)| mac)
+    parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
 }
 
 /// Extracts `SERVER_ADDRESS=` from a systemd-networkd lease file.
@@ -317,45 +290,25 @@ bad line\n";
 
     #[test]
     fn route_gateway_per_iface() {
-        assert_eq!(
-            parse_route_gateway(ROUTE, "wlo1"),
-            Some(Ipv4Addr::new(192, 168, 0, 1))
-        );
-        assert_eq!(
-            parse_route_gateway(ROUTE, "enp1s0"),
-            Some(Ipv4Addr::new(192, 168, 1, 1))
-        );
+        assert_eq!(parse_route_gateway(ROUTE, "wlo1"), Some(Ipv4Addr::new(192, 168, 0, 1)));
+        assert_eq!(parse_route_gateway(ROUTE, "enp1s0"), Some(Ipv4Addr::new(192, 168, 1, 1)));
         assert_eq!(parse_route_gateway(ROUTE, "eth9"), None);
         assert_eq!(parse_route_gateway("", "wlo1"), None);
     }
 
     #[test]
     fn resolv_conf_skips_stub_and_junk() {
-        let t = "# comment\nnameserver 127.0.0.53\nnameserver 192.168.0.1\nnameserver ::1\nnameserver\nsearch lan\nnameserver 1.1.1.1 extra\n";
-        assert_eq!(
-            parse_resolv_conf(t),
-            vec![Ipv4Addr::new(192, 168, 0, 1), Ipv4Addr::new(1, 1, 1, 1)]
-        );
+        let t =
+            "# comment\nnameserver 127.0.0.53\nnameserver 192.168.0.1\nnameserver ::1\nnameserver\nsearch lan\nnameserver 1.1.1.1 extra\n";
+        assert_eq!(parse_resolv_conf(t), vec![Ipv4Addr::new(192, 168, 0, 1), Ipv4Addr::new(1, 1, 1, 1)]);
     }
 
     #[test]
     fn subnet_and_prefix() {
         assert_eq!(prefix_from_mask(Ipv4Addr::new(255, 255, 255, 0)), 24);
-        assert!(in_subnet(
-            Ipv4Addr::new(10, 0, 0, 5),
-            Ipv4Addr::new(10, 0, 0, 1),
-            24
-        ));
-        assert!(!in_subnet(
-            Ipv4Addr::new(10, 0, 0, 1),
-            Ipv4Addr::new(192, 168, 0, 1),
-            24
-        ));
-        assert!(in_subnet(
-            Ipv4Addr::new(1, 2, 3, 4),
-            Ipv4Addr::new(9, 9, 9, 9),
-            0
-        ));
+        assert!(in_subnet(Ipv4Addr::new(10, 0, 0, 5), Ipv4Addr::new(10, 0, 0, 1), 24));
+        assert!(!in_subnet(Ipv4Addr::new(10, 0, 0, 1), Ipv4Addr::new(192, 168, 0, 1), 24));
+        assert!(in_subnet(Ipv4Addr::new(1, 2, 3, 4), Ipv4Addr::new(9, 9, 9, 9), 0));
     }
 
     #[test]
@@ -396,18 +349,9 @@ bad line
 
     #[test]
     fn pick_ipv4_prefers_gateway_subnet() {
-        let addrs = [
-            (Ipv4Addr::new(10, 10, 0, 2), 24),
-            (Ipv4Addr::new(192, 168, 0, 250), 24),
-        ];
-        assert_eq!(
-            pick_ipv4(&addrs, Some(Ipv4Addr::new(192, 168, 0, 1))),
-            Some((Ipv4Addr::new(192, 168, 0, 250), 24))
-        );
-        assert_eq!(
-            pick_ipv4(&addrs, Some(Ipv4Addr::new(172, 16, 0, 1))),
-            Some((Ipv4Addr::new(10, 10, 0, 2), 24))
-        );
+        let addrs = [(Ipv4Addr::new(10, 10, 0, 2), 24), (Ipv4Addr::new(192, 168, 0, 250), 24)];
+        assert_eq!(pick_ipv4(&addrs, Some(Ipv4Addr::new(192, 168, 0, 1))), Some((Ipv4Addr::new(192, 168, 0, 250), 24)));
+        assert_eq!(pick_ipv4(&addrs, Some(Ipv4Addr::new(172, 16, 0, 1))), Some((Ipv4Addr::new(10, 10, 0, 2), 24)));
         assert_eq!(pick_ipv4(&addrs, None), Some((Ipv4Addr::new(10, 10, 0, 2), 24)));
         assert_eq!(pick_ipv4(&[], Some(Ipv4Addr::new(192, 168, 0, 1))), None);
     }

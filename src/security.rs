@@ -43,22 +43,13 @@ impl SecurityMonitor {
 
     /// Detects gateway MAC changes on one interface or conflicting MACs for the same gateway IP
     /// across different interfaces (deduplicated per transition).
-    pub fn check_gateway_mac(
-        &mut self,
-        iface: &str,
-        gw_ip: Ipv4Addr,
-        mac: &str,
-    ) -> Vec<EventKind> {
+    pub fn check_gateway_mac(&mut self, iface: &str, gw_ip: Ipv4Addr, mac: &str) -> Vec<EventKind> {
         let mac = mac.to_ascii_lowercase();
         let mut out = Vec::new();
         let key = (iface.to_string(), gw_ip);
         if let Some(prev) = self.gw_macs.get(&key)
             && prev != &mac
-            && insert_bounded(
-                &mut self.gw_mac_alerted,
-                (iface.to_string(), gw_ip, prev.clone(), mac.clone()),
-                CAP_TRANSITIONS,
-            )
+            && insert_bounded(&mut self.gw_mac_alerted, (iface.to_string(), gw_ip, prev.clone(), mac.clone()), CAP_TRANSITIONS)
         {
             out.push(EventKind::Security {
                 detector: "gateway_mac_change".into(),
@@ -71,19 +62,13 @@ impl SecurityMonitor {
 
         for ((other_if, g), other_mac) in &self.gw_macs {
             if *g == gw_ip && other_if != iface && other_mac != &mac {
-                let (a, b) = if other_mac < &mac {
-                    (other_mac.clone(), mac.clone())
-                } else {
-                    (mac.clone(), other_mac.clone())
-                };
+                let (a, b) = if other_mac < &mac { (other_mac.clone(), mac.clone()) } else { (mac.clone(), other_mac.clone()) };
                 if insert_bounded(&mut self.cross_iface_alerted, (gw_ip, a, b), CAP_TRANSITIONS) {
                     out.push(EventKind::Security {
                         detector: "gateway_mac_change".into(),
                         severity: "high".into(),
                         iface: Some(iface.to_string()),
-                        detail: format!(
-                            "gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac}"
-                        ),
+                        detail: format!("gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac}"),
                     });
                 }
             }
@@ -92,21 +77,12 @@ impl SecurityMonitor {
     }
 
     /// Detects mid-session default-gateway IP or DHCP server changes (deduplicated per transition).
-    pub fn check_gateway_dhcp(
-        &mut self,
-        iface: &str,
-        gw_ip: Option<Ipv4Addr>,
-        dhcp: Option<Ipv4Addr>,
-    ) -> Vec<EventKind> {
+    pub fn check_gateway_dhcp(&mut self, iface: &str, gw_ip: Option<Ipv4Addr>, dhcp: Option<Ipv4Addr>) -> Vec<EventKind> {
         let mut out = Vec::new();
         if let Some(gw) = gw_ip {
             if let Some(&prev) = self.iface_gw.get(iface)
                 && prev != gw
-                && insert_bounded(
-                    &mut self.rogue_gw_alerted,
-                    (iface.to_string(), prev, gw),
-                    CAP_TRANSITIONS,
-                )
+                && insert_bounded(&mut self.rogue_gw_alerted, (iface.to_string(), prev, gw), CAP_TRANSITIONS)
             {
                 out.push(EventKind::Security {
                     detector: "rogue_gateway".into(),
@@ -120,11 +96,7 @@ impl SecurityMonitor {
         if let Some(srv) = dhcp {
             if let Some(&prev) = self.iface_dhcp.get(iface)
                 && prev != srv
-                && insert_bounded(
-                    &mut self.rogue_dhcp_alerted,
-                    (iface.to_string(), prev, srv),
-                    CAP_TRANSITIONS,
-                )
+                && insert_bounded(&mut self.rogue_dhcp_alerted, (iface.to_string(), prev, srv), CAP_TRANSITIONS)
             {
                 out.push(EventKind::Security {
                     detector: "rogue_gateway".into(),
@@ -139,13 +111,7 @@ impl SecurityMonitor {
     }
 
     /// Detects a new BSSID advertising our current SSID from an unknown vendor/OUI.
-    pub fn check_scan(
-        &mut self,
-        iface: &str,
-        our_ssid: Option<&str>,
-        our_bssid: Option<&str>,
-        rep: &ScanReport,
-    ) -> Vec<EventKind> {
+    pub fn check_scan(&mut self, iface: &str, our_ssid: Option<&str>, our_bssid: Option<&str>, rep: &ScanReport) -> Vec<EventKind> {
         let Some(ssid) = our_ssid.filter(|s| !s.is_empty()) else {
             return Vec::new();
         };
@@ -185,13 +151,7 @@ impl SecurityMonitor {
 
     /// Detects private/CGNAT/loopback answers for public domains, and repeated completely disjoint
     /// /16 prefix sets across DNS servers (informational `low` severity after 3 checks to avoid CDN noise).
-    pub fn check_dns(
-        &mut self,
-        iface: &str,
-        server: Ipv4Addr,
-        name: &str,
-        answers: &[Ipv4Addr],
-    ) -> Vec<EventKind> {
+    pub fn check_dns(&mut self, iface: &str, server: Ipv4Addr, name: &str, answers: &[Ipv4Addr]) -> Vec<EventKind> {
         if answers.is_empty() || !is_public_domain(name) {
             return Vec::new();
         }
@@ -226,11 +186,7 @@ impl SecurityMonitor {
                 if other_srv == server || other_set.is_empty() || cur_set.is_empty() {
                     continue;
                 }
-                let (a, b) = if other_srv < server {
-                    (other_srv, server)
-                } else {
-                    (server, other_srv)
-                };
+                let (a, b) = if other_srv < server { (other_srv, server) } else { (server, other_srv) };
                 let key = (a, b, name_lc.clone());
                 if cur_set.is_disjoint(other_set) {
                     let n = self.dns_disjoint_streak.entry(key.clone()).or_default();
@@ -268,21 +224,13 @@ fn is_public_domain(name: &str) -> bool {
     let n = name.trim_end_matches('.').to_ascii_lowercase();
     !n.is_empty()
         && n.contains('.')
-        && ![".local", ".lan", ".home", ".home.arpa", ".internal", ".localhost", ".arpa"]
-            .iter()
-            .any(|s| n.ends_with(s))
+        && ![".local", ".lan", ".home", ".home.arpa", ".internal", ".localhost", ".arpa"].iter().any(|s| n.ends_with(s))
 }
 
 fn is_non_public_v4(ip: Ipv4Addr) -> bool {
     let o = ip.octets();
     let cgnat = o[0] == 100 && (o[1] & 0xc0) == 64;
-    ip.is_private()
-        || ip.is_loopback()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || ip.is_broadcast()
-        || cgnat
+    ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast() || cgnat
 }
 
 #[cfg(test)]

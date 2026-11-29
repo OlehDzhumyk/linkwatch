@@ -174,7 +174,9 @@ fn main() -> ExitCode {
     };
     let res = rt.block_on(async move {
         match cli.cmd {
-            Cmd::Run { point, label, new_session, no_web } => run::run(cfg, run::RunOpts { point, label, new_session, no_web }).await.map(|_| true),
+            Cmd::Run { point, label, new_session, no_web } => {
+                run::run(cfg, run::RunOpts { point, label, new_session, no_web }).await.map(|_| true)
+            }
             Cmd::Check { deep } => {
                 let mut items = check::check(&cfg).await;
                 if deep {
@@ -199,7 +201,10 @@ fn main() -> ExitCode {
                 let c = check::calibrate(&ifaces, cfg.targets.gateway, seconds).await;
                 let ok = check::print(&check::calibration_items(&c));
                 let path = cfg.data_dir.join("calibration.json");
-                match serde_json::to_vec_pretty(&c).map_err(anyhow::Error::from).and_then(|j| std::fs::write(&path, j).map_err(anyhow::Error::from)) {
+                match serde_json::to_vec_pretty(&c)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|j| std::fs::write(&path, j).map_err(anyhow::Error::from))
+                {
                     Ok(()) => println!("written: {}", path.display()),
                     Err(e) => eprintln!("could not write {}: {e:#}", path.display()),
                 }
@@ -225,7 +230,13 @@ fn main() -> ExitCode {
     }
 }
 
-fn analyze_cmd(cfg: &config::Config, session: Option<String>, router_log: Option<PathBuf>, json: bool, reclassify: bool) -> anyhow::Result<bool> {
+fn analyze_cmd(
+    cfg: &config::Config,
+    session: Option<String>,
+    router_log: Option<PathBuf>,
+    json: bool,
+    reclassify: bool,
+) -> anyhow::Result<bool> {
     let dir = match session {
         Some(s) if std::path::Path::new(&s).is_dir() => PathBuf::from(s),
         Some(s) => cfg.data_dir.join(s),
@@ -256,11 +267,7 @@ fn analyze_cmd(cfg: &config::Config, session: Option<String>, router_log: Option
 fn compare_cmd(cfg: &config::Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {
     let mut views = Vec::with_capacity(sessions.len());
     for s in sessions {
-        let dir = if std::path::Path::new(&s).is_dir() {
-            PathBuf::from(&s)
-        } else {
-            cfg.data_dir.join(&s)
-        };
+        let dir = if std::path::Path::new(&s).is_dir() { PathBuf::from(&s) } else { cfg.data_dir.join(&s) };
         views.push(session::load(&dir, &session::LoadOpts { reclassify, ..Default::default() })?);
     }
     let rep = compare::compare(views, &compare::CompareOpts { tolerance_s: tolerance_s.max(0.0) });
@@ -293,10 +300,7 @@ fn support_report_cmd(
             .ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))?;
         vec![newest]
     } else {
-        sessions
-            .into_iter()
-            .map(|s| if std::path::Path::new(&s).is_dir() { PathBuf::from(s) } else { cfg.data_dir.join(s) })
-            .collect()
+        sessions.into_iter().map(|s| if std::path::Path::new(&s).is_dir() { PathBuf::from(s) } else { cfg.data_dir.join(s) }).collect()
     };
     let mut views = Vec::with_capacity(dirs.len());
     for d in dirs {
@@ -311,13 +315,7 @@ fn support_report_cmd(
         None => vec![],
     };
     let pack = support_report::build_pack(
-        &support_report::SupportInput {
-            sessions: &views,
-            site: site.as_ref(),
-            router_audit: None,
-            cve: None,
-            router_log: &router_lines,
-        },
+        &support_report::SupportInput { sessions: &views, site: site.as_ref(), router_audit: None, cve: None, router_log: &router_lines },
         &support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0) },
     );
     match format {

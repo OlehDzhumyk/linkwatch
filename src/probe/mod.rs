@@ -108,11 +108,7 @@ async fn answers_echo(iface: &str, hop: Ipv4Addr) -> bool {
 /// silent, there is no ISP hop (`None`): the walk does not go on to a later
 /// router, which would not be the first hop.
 /// Returns `None` if nothing usable is found within `timeout` per TTL.
-pub async fn discover_isp_hop(
-    iface: &str,
-    gateway: Ipv4Addr,
-    timeout: Duration,
-) -> Option<Ipv4Addr> {
+pub async fn discover_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr> {
     let link = crate::link::read(iface);
     let lan = link.ipv4.zip(link.prefix_len);
     for ttl in 2..=4u8 {

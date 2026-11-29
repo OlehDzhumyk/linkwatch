@@ -113,11 +113,7 @@ fn last_line(f: &mut File, len: u64) -> io::Result<Tail> {
     } else {
         None
     };
-    Ok(Tail {
-        start,
-        bytes,
-        has_newline,
-    })
+    Ok(Tail { start, bytes, has_newline })
 }
 
 /// Last valid seq of a (possibly compressed) file, scanning it from the start.
@@ -203,11 +199,7 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
     out.next_seq = max_seq.map_or(0, |s| s.saturating_add(1));
     out.last_day = files.iter().map(|f| f.day).max();
     let current = out.last_day.map_or(today, |d| d.max(today));
-    out.old_files = plain
-        .into_iter()
-        .filter(|f| f.day < current)
-        .map(|f| f.path.clone())
-        .collect();
+    out.old_files = plain.into_iter().filter(|f| f.day < current).map(|f| f.path.clone()).collect();
     Ok(out)
 }
 
@@ -253,10 +245,7 @@ mod tests {
         let r = repair_tail(&p).unwrap();
         assert_eq!(r.last_seq, Some(2));
         assert_eq!(r.truncated_bytes, 10);
-        assert_eq!(
-            fs::read_to_string(&p).unwrap(),
-            format!("{}{}", line(1), line(2))
-        );
+        assert_eq!(fs::read_to_string(&p).unwrap(), format!("{}{}", line(1), line(2)));
     }
 
     #[test]
@@ -277,13 +266,7 @@ mod tests {
         let p = d.path().join("x.jsonl");
         fs::write(&p, "{\"seq\":9}").unwrap();
         let r = repair_tail(&p).unwrap();
-        assert_eq!(
-            r,
-            TailRepair {
-                last_seq: Some(9),
-                truncated_bytes: 0
-            }
-        );
+        assert_eq!(r, TailRepair { last_seq: Some(9), truncated_bytes: 0 });
         assert_eq!(fs::read_to_string(&p).unwrap(), "{\"seq\":9}\n");
     }
 

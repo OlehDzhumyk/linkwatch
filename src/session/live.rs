@@ -209,7 +209,8 @@ impl Cursor {
         let mut earlier = std::mem::take(&mut self.earlier);
         if let Some(left) = self.day {
             // The files are listed again: the writer may have gzipped the day since the last listing.
-            let files: Vec<StreamFile> = store::list_stream_files(dir).unwrap_or_default().into_iter().filter(|f| f.stream == stream).collect();
+            let files: Vec<StreamFile> =
+                store::list_stream_files(dir).unwrap_or_default().into_iter().filter(|f| f.stream == stream).collect();
             earlier.push((left, DaySizes::of(&files, left)));
         }
         *self = Cursor { day: Some(day), earlier, ..Default::default() };

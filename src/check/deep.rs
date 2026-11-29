@@ -42,12 +42,19 @@ async fn timer_jitter() -> Item {
     }
     let max = late.iter().copied().fold(0.0, f64::max);
     let p99 = quantile(&mut late, 0.99).unwrap_or(0.0);
-    let lvl = if p99 >= 20.0 { Level::Fail } else if p99 >= 5.0 { Level::Warn } else { Level::Ok };
+    let lvl = if p99 >= 20.0 {
+        Level::Fail
+    } else if p99 >= 5.0 {
+        Level::Warn
+    } else {
+        Level::Ok
+    };
     item(
         lvl,
         "timer jitter",
         format!("wake-up delay p99 {p99:.1} ms, max {max:.1} ms (100 x 20 ms)"),
-        (lvl != Level::Ok).then_some("the host is busy or throttled; stop heavy jobs (updates, builds, backups) or use a less loaded device"),
+        (lvl != Level::Ok)
+            .then_some("the host is busy or throttled; stop heavy jobs (updates, builds, backups) or use a less loaded device"),
     )
     .code("timer_jitter")
 }
@@ -91,14 +98,24 @@ fn pressure(dir: &std::path::Path) -> Option<Item> {
         return None;
     }
     let worst = cpu.unwrap_or(0.0).max(io.unwrap_or(0.0));
-    let lvl = if worst >= 25.0 { Level::Fail } else if worst >= 5.0 { Level::Warn } else { Level::Ok };
+    let lvl = if worst >= 25.0 {
+        Level::Fail
+    } else if worst >= 5.0 {
+        Level::Warn
+    } else {
+        Level::Ok
+    };
     let f = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.1}%"));
-    Some(item(
-        lvl,
-        "cpu/io pressure",
-        format!("cpu {} io {} (PSI some avg10)", f(cpu), f(io)),
-        (lvl != Level::Ok).then_some("tasks wait for CPU or disk; probe ticks will be late (overrun). Stop the busy job or use faster storage"),
-    ).code("host_pressure"))
+    Some(
+        item(
+            lvl,
+            "cpu/io pressure",
+            format!("cpu {} io {} (PSI some avg10)", f(cpu), f(io)),
+            (lvl != Level::Ok)
+                .then_some("tasks wait for CPU or disk; probe ticks will be late (overrun). Stop the busy job or use faster storage"),
+        )
+        .code("host_pressure"),
+    )
 }
 
 /// H8 / B11: 5 echoes to the gateway through `iface`; the interface's own receive counter

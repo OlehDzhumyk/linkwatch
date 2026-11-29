@@ -40,11 +40,7 @@ pub struct AdviceResponse {
 
 fn cleanest_channel(snap: &LiveSnapshot, iface: &str, band_5: bool, current_ch: Option<u32>) -> Option<(u32, usize)> {
     let report = snap.last_scan.get(iface)?;
-    let candidates: &[u32] = if band_5 {
-        &[36, 40, 44, 48, 149, 153, 157, 161]
-    } else {
-        &[1, 6, 11]
-    };
+    let candidates: &[u32] = if band_5 { &[36, 40, 44, 48, 149, 153, 157, 161] } else { &[1, 6, 11] };
     let mut best: Option<(u32, i32, usize)> = None;
     for &cand in candidates {
         let mut weight = 0i32;
@@ -54,11 +50,7 @@ fn cleanest_channel(snap: &LiveSnapshot, iface: &str, band_5: bool, current_ch: 
                 continue;
             }
             let Some(bch) = b.channel.or_else(|| freq_to_channel(b.freq_mhz)) else { continue };
-            let overlap = if band_5 {
-                bch == cand
-            } else {
-                cand.abs_diff(bch) <= 4
-            };
+            let overlap = if band_5 { bch == cand } else { cand.abs_diff(bch) <= 4 };
             if overlap {
                 count += 1;
                 let sig = b.signal_dbm.unwrap_or(-90.0).clamp(-95.0, -25.0);
@@ -112,7 +104,9 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
                     category: "wifi".into(),
                     title: format!("{name}: Wi-Fi power save is ON"),
                     evidence: "power_save enabled in nl80211 interface state".into(),
-                    recommendation: format!("Disable Wi-Fi power saving (`iw dev {name} set power_save off`) to prevent periodic 10–100 ms jitter spikes."),
+                    recommendation: format!(
+                        "Disable Wi-Fi power saving (`iw dev {name} set power_save off`) to prevent periodic 10–100 ms jitter spikes."
+                    ),
                 });
             }
 
@@ -157,7 +151,13 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
                 items.push(AdviceItem {
                     id: format!("wifi_congestion_{name}"),
                     code: "wifi_congestion".into(),
-                    args: args(&[("iface", name.to_string()), ("ch", c.to_string()), ("busy", format!("{:.0}", cl.busy_pct)), ("best", best.to_string()), ("n", cnt.to_string())]),
+                    args: args(&[
+                        ("iface", name.to_string()),
+                        ("ch", c.to_string()),
+                        ("busy", format!("{:.0}", cl.busy_pct)),
+                        ("best", best.to_string()),
+                        ("n", cnt.to_string()),
+                    ]),
                     severity: "warn".into(),
                     category: "wifi".into(),
                     title: format!("{name}: channel {c} is congested ({:.0}% busy)", cl.busy_pct),
@@ -314,13 +314,41 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     // The live verdict leads: the advisor must never say "no issues" while paths are failing.
     if let Some(v) = snap.verdict {
         let (severity, title, rec) = match v {
-            Verdict::WifiProblem => ("critical", "Wi-Fi is failing while the cable path works", "The fault is on the wireless hop: check signal, channel and interference for this room before blaming the line."),
-            Verdict::WiredProblem => ("warn", "The wired path is failing while Wi-Fi works", "Check the Ethernet cable, the router port and the observer's network adapter."),
-            Verdict::RouterProblem => ("critical", "All paths fail at the router", "The router stopped answering on the LAN: note the time, check its lights and logs, and whether it restarted."),
-            Verdict::LineProblem => ("critical", "The line to the provider is failing", "The router answers but the provider's first hop does not: report the times to the ISP."),
-            Verdict::InternetProblem => ("warn", "Internet targets fail beyond the provider", "The local network and the provider answer; the problem is further upstream."),
-            Verdict::Dns => ("warn", "Name resolution (DNS) is failing", "Addresses answer but names do not resolve: check the DNS servers the router hands out."),
-            Verdict::Mixed => ("warn", "Paths fail at different points", "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause."),
+            Verdict::WifiProblem => (
+                "critical",
+                "Wi-Fi is failing while the cable path works",
+                "The fault is on the wireless hop: check signal, channel and interference for this room before blaming the line.",
+            ),
+            Verdict::WiredProblem => (
+                "warn",
+                "The wired path is failing while Wi-Fi works",
+                "Check the Ethernet cable, the router port and the observer's network adapter.",
+            ),
+            Verdict::RouterProblem => (
+                "critical",
+                "All paths fail at the router",
+                "The router stopped answering on the LAN: note the time, check its lights and logs, and whether it restarted.",
+            ),
+            Verdict::LineProblem => (
+                "critical",
+                "The line to the provider is failing",
+                "The router answers but the provider's first hop does not: report the times to the ISP.",
+            ),
+            Verdict::InternetProblem => (
+                "warn",
+                "Internet targets fail beyond the provider",
+                "The local network and the provider answer; the problem is further upstream.",
+            ),
+            Verdict::Dns => (
+                "warn",
+                "Name resolution (DNS) is failing",
+                "Addresses answer but names do not resolve: check the DNS servers the router hands out.",
+            ),
+            Verdict::Mixed => (
+                "warn",
+                "Paths fail at different points",
+                "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause.",
+            ),
             Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown => ("", "", ""),
         };
         if !severity.is_empty() {
@@ -371,35 +399,41 @@ mod tests {
     #[test]
     fn flags_classic_wifi_and_port_misconfigurations() {
         let mut snap = LiveSnapshot::default();
-        snap.ifaces.insert("wlo1".into(), IfaceLive {
-            name: "wlo1".into(),
-            role: Some(IfaceRole::Wifi),
-            wifi: Some(WifiStation {
+        snap.ifaces.insert(
+            "wlo1".into(),
+            IfaceLive {
+                name: "wlo1".into(),
+                role: Some(IfaceRole::Wifi),
+                wifi: Some(WifiStation {
+                    iface: "wlo1".into(),
+                    connected: true,
+                    bssid: Some("02:00:00:00:00:01".into()),
+                    freq_mhz: Some(2422),
+                    channel: Some(3),
+                    width_mhz: Some(40),
+                    signal_avg_dbm: Some(-79),
+                    power_save: Some(true),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+        snap.last_scan.insert(
+            "wlo1".into(),
+            ScanReport {
                 iface: "wlo1".into(),
-                connected: true,
-                bssid: Some("02:00:00:00:00:01".into()),
-                freq_mhz: Some(2422),
-                channel: Some(3),
-                width_mhz: Some(40),
-                signal_avg_dbm: Some(-79),
-                power_save: Some(true),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
-        snap.last_scan.insert("wlo1".into(), ScanReport {
-            iface: "wlo1".into(),
-            fresh: true,
-            bss: vec![ScanBss {
-                bssid: "02:00:00:00:00:01".into(),
-                freq_mhz: 2422,
-                channel: Some(3),
-                security: Some("WEP".into()),
-                wps: true,
-                associated: true,
-                ..Default::default()
-            }],
-        });
+                fresh: true,
+                bss: vec![ScanBss {
+                    bssid: "02:00:00:00:00:01".into(),
+                    freq_mhz: 2422,
+                    channel: Some(3),
+                    security: Some("WEP".into()),
+                    wps: true,
+                    associated: true,
+                    ..Default::default()
+                }],
+            },
+        );
         let audit = RouterAudit {
             gateway_ip: Some("192.168.0.1".into()),
             ports: vec![PortCheck { port: 23, service: "Telnet".into(), open: true, risk: "high".into() }],

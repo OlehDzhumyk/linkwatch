@@ -7,10 +7,6 @@ mod observer;
 mod tick;
 mod wifi_tasks;
 
-use background::*;
-use observer::*;
-use tick::*;
-use wifi_tasks::*;
 use crate::agg::{self, BucketAcc};
 use crate::classify::{self, PathClassifier};
 use crate::config::Config;
@@ -19,7 +15,9 @@ use crate::live::{IfaceLive, Live, LiveSnapshot};
 use crate::model::*;
 use crate::{host, lan, link, notify, probe, router, security, site, speed, store, web, wifi};
 use anyhow::Context;
+use background::*;
 use futures::FutureExt;
+use observer::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::panic::AssertUnwindSafe;
@@ -27,8 +25,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
+use tick::*;
 use tokio::sync::{mpsc, watch};
 use tracing::{error, info, warn};
+use wifi_tasks::*;
 
 #[derive(Debug, Clone, Default)]
 pub struct RunOpts {
@@ -166,15 +166,8 @@ const CONTINUE_WITHIN_S: i64 = 12 * 3600;
 /// how often, and how a tick becomes a state. Everything else (speed tests, web, alerts,
 /// advisor, router telemetry, new sections with defaults after an upgrade) may change without
 /// splitting a night into two sessions.
-const MEASUREMENT_KEYS: [&str; 7] = [
-    "/interfaces",
-    "/targets",
-    "/intervals/probe_ms",
-    "/intervals/probe_timeout_ms",
-    "/intervals/dns_s",
-    "/intervals/tcp_s",
-    "/classify",
-];
+const MEASUREMENT_KEYS: [&str; 7] =
+    ["/interfaces", "/targets", "/intervals/probe_ms", "/intervals/probe_timeout_ms", "/intervals/dns_s", "/intervals/tcp_s", "/classify"];
 
 /// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]).
 pub(super) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
@@ -202,19 +195,18 @@ fn choose_session(
     let now = chrono::Utc::now();
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
-    if !new_session
-        && let Some((dir, meta)) = sessions.first() {
-            let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
-            let unfinished = !dir.join("summary.json").exists();
-            if (unfinished || recent)
-                && meta.point == params.point
-                && meta.label == params.label
-                && meta.note == params.note
-                && same_measurement(&meta.config, config)
-            {
-                return (meta.session.clone(), Some(meta.started), changed_sections(&meta.config, config));
-            }
+    if !new_session && let Some((dir, meta)) = sessions.first() {
+        let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
+        let unfinished = !dir.join("summary.json").exists();
+        if (unfinished || recent)
+            && meta.point == params.point
+            && meta.label == params.label
+            && meta.note == params.note
+            && same_measurement(&meta.config, config)
+        {
+            return (meta.session.clone(), Some(meta.started), changed_sections(&meta.config, config));
         }
+    }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
     if let Some(p) = &params.point {
         let slug: String = p.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
@@ -531,7 +523,7 @@ async fn run_session(
 /// Sends a stop reason for every SIGTERM/SIGINT/SIGHUP. The handlers are installed once, so
 /// no signal is lost between sessions.
 async fn signal_task(tx: mpsc::Sender<&'static str>) {
-    use tokio::signal::unix::{signal, SignalKind};
+    use tokio::signal::unix::{SignalKind, signal};
     let (Ok(mut term), Ok(mut int), Ok(mut hup)) =
         (signal(SignalKind::terminate()), signal(SignalKind::interrupt()), signal(SignalKind::hangup()))
     else {
@@ -598,10 +590,7 @@ fn state_name(s: PathState) -> String {
 }
 
 fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Option<NetworkFingerprint> {
-    let mut fp = NetworkFingerprint {
-        isp_hop: cfg.targets.isp_hop,
-        ..Default::default()
-    };
+    let mut fp = NetworkFingerprint { isp_hop: cfg.targets.isp_hop, ..Default::default() };
     let mut ordered: Vec<&(String, IfaceRole)> = ifaces.iter().collect();
     ordered.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in ordered {

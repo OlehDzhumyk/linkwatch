@@ -76,7 +76,10 @@ mod tests {
     fn config_defaults_use_these_limits() {
         let c = Classify::default();
         assert_eq!((c.debounce_ticks, c.window_ticks), (DEFAULT_DEBOUNCE_TICKS, DEFAULT_WINDOW_TICKS));
-        assert_eq!((c.degraded_loss_pct, c.degraded_gw_rtt_ms, c.degraded_net_rtt_ms), (DEGRADED_LOSS_PCT, DEGRADED_GW_RTT_MS, DEGRADED_NET_RTT_MS));
+        assert_eq!(
+            (c.degraded_loss_pct, c.degraded_gw_rtt_ms, c.degraded_net_rtt_ms),
+            (DEGRADED_LOSS_PCT, DEGRADED_GW_RTT_MS, DEGRADED_NET_RTT_MS)
+        );
         assert_eq!((Classify::DEFAULT_DEBOUNCE_S, Classify::DEFAULT_WINDOW_S), (DEFAULT_DEBOUNCE_S, DEFAULT_WINDOW_S));
     }
 

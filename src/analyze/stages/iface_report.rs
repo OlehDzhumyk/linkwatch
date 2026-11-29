@@ -60,11 +60,8 @@ pub(in crate::analyze) fn build(ifs: &mut BTreeMap<String, IfAcc>, episodes: &[T
     let mut out = IfaceSummary::default();
     for (name, a) in ifs.iter_mut() {
         let share = observer_share(episodes, name);
-        let eps: Vec<&Episode> = episodes
-            .iter()
-            .map(|(e, _)| e)
-            .filter(|e| e.iface == *name && e.origin != IncidentOrigin::Observer)
-            .collect();
+        let eps: Vec<&Episode> =
+            episodes.iter().map(|(e, _)| e).filter(|e| e.iface == *name && e.origin != IncidentOrigin::Observer).collect();
         let r = iface_report(name, a, &eps, &share, p);
         out.anomalies.extend(anomalies(name, a, p.z));
         out.ifaces.push(r);
@@ -90,7 +87,14 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     let micro = p.micro_max_s;
     let eff_ticks = a.ticks.saturating_sub(share.ticks);
     let eff_bad = a.bad_ticks.saturating_sub(share.ticks);
-    let mut r = IfaceReport { iface: name.to_string(), role: a.role, ticks: eff_ticks, no_link_ticks: a.no_link_ticks, had_link: a.had_link, ..Default::default() };
+    let mut r = IfaceReport {
+        iface: name.to_string(),
+        role: a.role,
+        ticks: eff_ticks,
+        no_link_ticks: a.no_link_ticks,
+        had_link: a.had_link,
+        ..Default::default()
+    };
     r.reconnects = a.reconnects;
     r.stalls = a.stalls;
     r.degraded_ticks = a.degraded.ticks;
@@ -213,7 +217,12 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
     let sig: Vec<(DateTime<Utc>, f64)> = a.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
     let busy: Vec<(DateTime<Utc>, f64)> = a.busy.clone();
     let mut out = Vec::new();
-    for (metric, series, sign) in [("router RTT ms", gw_min, 1.0), ("internet RTT ms", net_min, 1.0), ("signal dBm (weaker)", sig, -1.0), ("channel busy %", busy, 1.0)] {
+    for (metric, series, sign) in [
+        ("router RTT ms", gw_min, 1.0),
+        ("internet RTT ms", net_min, 1.0),
+        ("signal dBm (weaker)", sig, -1.0),
+        ("channel busy %", busy, 1.0),
+    ] {
         out.extend(robust_anomalies(name, metric, &series, z, sign));
     }
     out
@@ -221,9 +230,9 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::accs::BandAcc;
     use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
-    use super::super::super::accs::BandAcc;
     use super::*;
 
     fn params() -> IfaceParams {
@@ -267,7 +276,10 @@ mod tests {
     #[test]
     fn short_episodes_are_micro_drops() {
         let mut ifs = one_iface(100, 3);
-        let eps = [net(episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown)), net(episode("eth0", IfaceRole::Ethernet, 50, 3, PathState::LanDown))];
+        let eps = [
+            net(episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown)),
+            net(episode("eth0", IfaceRole::Ethernet, 50, 3, PathState::LanDown)),
+        ];
         let r = &build(&mut ifs, &eps, &params()).ifaces[0];
         assert_eq!((r.episodes, r.micro_drops), (1, 1), "2 s is at most the micro limit, 3 s is over it");
     }

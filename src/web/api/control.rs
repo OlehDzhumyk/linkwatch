@@ -5,9 +5,9 @@ use super::index::index_sessions;
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::control::{SendError, SessionRequest};
 use crate::web::{AppState, Authed};
+use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::Extension;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
@@ -52,7 +52,8 @@ pub(crate) struct ControlSessionResponse {
 pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(authed)): Extension<Authed>) -> ApiResult {
     let data_dir = st.data_dir.clone();
     let cache = st.index.clone();
-    let cur = st.live.read(|s| s.session.as_ref().map(|m| (m.session.clone(), m.point.clone(), m.label.clone(), m.note.clone(), m.started)));
+    let cur =
+        st.live.read(|s| s.session.as_ref().map(|m| (m.session.clone(), m.point.clone(), m.label.clone(), m.note.clone(), m.started)));
     let cur_point = cur.as_ref().and_then(|c| c.1.clone());
     let known_points = blocking(&st, move || {
         let mut out: Vec<String> = Vec::new();
@@ -101,8 +102,8 @@ pub(super) async fn control_session(State(st): State<AppState>, headers: HeaderM
         return Err(ApiError(StatusCode::FORBIDDEN, NO_TOKEN.into()));
     };
     require_post_auth(&st, &headers, NO_TOKEN)?;
-    let req: SessionRequest = serde_json::from_slice(&body)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
+    let req: SessionRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
     let req = req.validated(st.site.as_deref()).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
     if let Some(r) = rate_limited(&st.last_switch, SWITCH_MIN_INTERVAL, "switch") {
         return Ok(r);

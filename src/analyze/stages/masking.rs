@@ -73,7 +73,11 @@ fn monitor_gap_blind(events: &[(DateTime<Utc>, EventKind)], session_s: f64) -> O
         element: E::Timing,
         by: C::MonitorGap,
         share_pct: if session_s > 0.0 { (gap_s * 100.0 / session_s).min(100.0) } else { 0.0 },
-        msg: crate::msg!("sb_monitor_gap", "The monitor did not measure for {secs} s in total: nothing can be concluded inside these gaps (see monitor gaps).", secs = format!("{gap_s:.0}")),
+        msg: crate::msg!(
+            "sb_monitor_gap",
+            "The monitor did not measure for {secs} s in total: nothing can be concluded inside these gaps (see monitor gaps).",
+            secs = format!("{gap_s:.0}")
+        ),
     })
 }
 
@@ -132,7 +136,13 @@ mod tests {
     use super::super::fixtures::{episode, t0};
     use super::*;
 
-    fn input<'a>(host: &'a HostAcc, events: &'a [(DateTime<Utc>, EventKind)], ifs: &'a BTreeMap<String, IfAcc>, speedtests: &'a [(DateTime<Utc>, String)], trust: TrustLevel) -> BlindInput<'a> {
+    fn input<'a>(
+        host: &'a HostAcc,
+        events: &'a [(DateTime<Utc>, EventKind)],
+        ifs: &'a BTreeMap<String, IfAcc>,
+        speedtests: &'a [(DateTime<Utc>, String)],
+        trust: TrustLevel,
+    ) -> BlindInput<'a> {
         BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust, tz: utc() }
     }
 

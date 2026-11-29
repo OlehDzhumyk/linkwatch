@@ -182,16 +182,10 @@ impl Analyzer {
                     }
                 }
             }
-            a.prev_wifi_counters = Some(PrevWifiCounters {
-                ts,
-                retries: w.tx_retries,
-                failed: w.tx_failed,
-                beacon_loss: w.beacon_loss,
-            });
+            a.prev_wifi_counters = Some(PrevWifiCounters { ts, retries: w.tx_retries, failed: w.tx_failed, beacon_loss: w.beacon_loss });
         } else {
             a.prev_wifi_counters = None;
         }
-    
     }
 
     fn sample(&mut self, ts: DateTime<Utc>, s: &Sample) {
@@ -277,7 +271,6 @@ impl Analyzer {
         }
     }
 
-
     /// Time-order the lists that the stages search by binary search. Stable sorts, so equal
     /// timestamps keep their arrival order.
     fn seal(&mut self) {
@@ -323,7 +316,14 @@ impl Analyzer {
         facts::attribute_all(
             &mut episodes,
             &paths,
-            &facts::FactsInput { events: &self.events, host: &self.host, router_events: &router_events, router_log: router, ifs: &self.ifs, tick_s },
+            &facts::FactsInput {
+                events: &self.events,
+                host: &self.host,
+                router_events: &router_events,
+                router_log: router,
+                ifs: &self.ifs,
+                tick_s,
+            },
         );
 
         // 4. context: notes, router log matches, monitor gaps, security events
@@ -342,7 +342,11 @@ impl Analyzer {
         let notices = context::notices(&episodes, &self.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded)
-        let ifaces = iface_report::build(&mut self.ifs, &episodes, &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz });
+        let ifaces = iface_report::build(
+            &mut self.ifs,
+            &episodes,
+            &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
+        );
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
 
         // 6. incidents: merge, observer/load split

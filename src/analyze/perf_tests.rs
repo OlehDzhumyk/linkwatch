@@ -94,7 +94,12 @@ impl Gen {
         out.push(samp("wlo1", IfaceRole::Wifi, w, 3.0 + (i % 7) as f64));
         out.push(samp("eth0", IfaceRole::Ethernet, e, 1.0));
         if i % 10 == 0 {
-            out.push(Record::Host(HostSample { cpu_pct: Some(10.0 + (i % 13) as f64), mem_used_pct: Some(40.0), temp_c: Some(55.0), ..Default::default() }));
+            out.push(Record::Host(HostSample {
+                cpu_pct: Some(10.0 + (i % 13) as f64),
+                mem_used_pct: Some(40.0),
+                temp_c: Some(55.0),
+                ..Default::default()
+            }));
             if self.wifi_records {
                 out.push(Record::Wifi(WifiStation {
                     iface: "wlo1".into(),
@@ -106,12 +111,24 @@ impl Gen {
                     tx_retries: Some((i / 10) as u32),
                     ..Default::default()
                 }));
-                out.push(Record::ChannelLoad(ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, busy_pct: 20.0 + (i % 11) as f64, rx_pct: 10.0, tx_pct: 1.0, interval_ms: 10_000, ..Default::default() }));
+                out.push(Record::ChannelLoad(ChannelLoad {
+                    iface: "wlo1".into(),
+                    freq_mhz: 5180,
+                    busy_pct: 20.0 + (i % 11) as f64,
+                    rx_pct: 10.0,
+                    tx_pct: 1.0,
+                    interval_ms: 10_000,
+                    ..Default::default()
+                }));
             }
         }
         // Roams (~1 per 20 min) and host alerts (~1 per 40 min).
         if i % 1200 == 600 {
-            out.push(Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) }));
+            out.push(Record::Event(EventKind::Roam {
+                iface: "wlo1".into(),
+                from_bssid: Some("02:00:00:00:00:01".into()),
+                to_bssid: Some("02:00:00:00:00:02".into()),
+            }));
         }
         if i % 2400 == 1800 {
             out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }));
@@ -183,7 +200,11 @@ fn many_events_many_episodes() {
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, st, 3.0 + (i % 7) as f64)));
         if i % EVENT_EVERY == 5 {
             let ev = if (i / EVENT_EVERY) % 2 == 0 {
-                EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("02:00:00:00:00:01".into()), to_bssid: Some("02:00:00:00:00:02".into()) }
+                EventKind::Roam {
+                    iface: "wlo1".into(),
+                    from_bssid: Some("02:00:00:00:00:01".into()),
+                    to_bssid: Some("02:00:00:00:00:02".into()),
+                }
             } else {
                 EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }
             };

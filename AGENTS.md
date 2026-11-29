@@ -1,8 +1,7 @@
 # linkwatch: notes for AI agents
 
-Read the linked docs instead of asking for a recap. `CLAUDE.md` only imports
-this file. The size of this file is a budget (`tools/agent-context-budget.json`): cut text before
-you add text.
+Read the linked docs; do not ask for a recap. `CLAUDE.md` only imports this file.
+This file has a byte budget (`tools/agent-context-budget.json`): cut text before you add text.
 
 ## What this is
 
@@ -50,18 +49,18 @@ The core never imports an extension. A rule lives in exactly one place; search b
    `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
    LAN IPs, SSIDs, place names, router models in commits or fixtures.
 2. **Loading the measuring host.** Do not build, test or run anything on `ssh lab`. It records
-   a live session; a build there makes observer incidents. Lab is only for deploys the owner asks for.
+   a live session; a build there makes observer incidents. Lab is for deploys the owner asks for.
 3. **Changing golden files to make a test pass.** A refactor must not change any
-   `expect*.json` / `snapshot*.json`. Only an intended behaviour change may, and its diff must be
-   explained entry by entry in your report. Never run `LINKWATCH_UPDATE_GOLDEN=1` in a refactor.
+   `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain its diff
+   entry by entry in your report. Hooks block edits of these, `tools/size-baseline.json`,
+   workflows and `LINKWATCH_UPDATE_GOLDEN=1`, unless the owner sets `LW_ALLOW_GOLDEN=1`.
 4. **Touching other Docker containers or volumes.** Use only your own target volume.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
 6. **Secrets.** Never echo a password or token; never put one in a task text or a commit.
 
 ## Hit every surface
 
-A fix that works on one path only is the common defect. Before you call work done, say which
-of these applied:
+A fix on one path only is the common defect. Before you call work done, say which applied:
 
 - **Entry points**: CLI (`analyze`, `compare`, `support-report`, `check`), web API, live monitor.
 - **Verdicts**: a new `Verdict` or `Attribution` value reaches `verdict::headline`, Markdown,
@@ -76,11 +75,10 @@ of these applied:
 ## Verifying
 
 - The Mac cannot compile (netlink). Use Docker: commit, then
-  `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI: clippy, size ratchet,
-  tests with and without features, bindings, UI). Quick loop:
+  `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI). Quick loop:
   `docker run --rm -v "$PWD:/repo" -v lw-target-<task>:/target -v lw-cargo:/root/.cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=2 -w /repo deskd-dev-check:latest sh -c 'cargo test --locked 2>&1 | tail -15'`.
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
-  Never write a test that asserts a known defect; fix the defect or leave the case untested and say so.
+  Never test for a known defect; fix it, or leave the case untested and say so.
 - Test at the lowest layer that fails without your fix. Extend an existing table before adding a test.
 - Copy local fixtures into a worktree first: `cp -R <main checkout>/testdata/golden/local-* testdata/golden/`.
 

@@ -23,12 +23,7 @@ pub async fn query(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration)
 
 /// Sends one A query for `name` to `server:53` through `iface`, returning both the probe
 /// status and any IPv4 A-record answers parsed from the reply.
-pub async fn query_with_answers(
-    iface: &str,
-    server: Ipv4Addr,
-    name: &str,
-    timeout: Duration,
-) -> (ProbeResult, Vec<Ipv4Addr>) {
+pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> (ProbeResult, Vec<Ipv4Addr>) {
     let deadline = Instant::now() + timeout;
     let rnd = random_bytes();
     let id = u16::from_be_bytes([rnd[0], rnd[1]]);
@@ -135,14 +130,10 @@ fn skip_name(buf: &[u8], mut off: usize) -> Option<usize> {
 }
 
 fn open(iface: &str, server: Ipv4Addr) -> Result<tokio::net::UdpSocket, &'static str> {
-    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
-        .map_err(|e| err_code(&e, "socket_failed"))?;
-    s.set_nonblocking(true)
-        .map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes()))
-        .map_err(|e| err_code(&e, "bind_failed"))?;
-    s.connect(&SockAddr::from(SocketAddrV4::new(server, 53)))
-        .map_err(|e| err_code(&e, "connect_failed"))?;
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| err_code(&e, "socket_failed"))?;
+    s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
+    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    s.connect(&SockAddr::from(SocketAddrV4::new(server, 53))).map_err(|e| err_code(&e, "connect_failed"))?;
     let std_sock: std::net::UdpSocket = s.into();
     tokio::net::UdpSocket::from_std(std_sock).map_err(|e| err_code(&e, "socket_failed"))
 }
@@ -222,8 +213,7 @@ mod tests {
     fn query_bytes() {
         let q = build_query(0xabcd, "example.com.").unwrap();
         let want: &[u8] = &[
-            0xab, 0xcd, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 7, b'e', b'x', b'a', b'm', b'p', b'l',
-            b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1,
+            0xab, 0xcd, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1,
         ];
         assert_eq!(q, want);
         assert!(build_query(1, "").is_none());
@@ -287,22 +277,10 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_query() {
-        let r = query(
-            "wlo1",
-            Ipv4Addr::new(1, 1, 1, 1),
-            "example.com",
-            Duration::from_secs(1),
-        )
-        .await;
+        let r = query("wlo1", Ipv4Addr::new(1, 1, 1, 1), "example.com", Duration::from_secs(1)).await;
         println!("dns 1.1.1.1 example.com {r:?}");
         assert!(r.ok);
-        let r = query(
-            "wlo1",
-            Ipv4Addr::new(1, 1, 1, 1),
-            "nonexistent.invalid",
-            Duration::from_secs(1),
-        )
-        .await;
+        let r = query("wlo1", Ipv4Addr::new(1, 1, 1, 1), "nonexistent.invalid", Duration::from_secs(1)).await;
         println!("dns 1.1.1.1 nxdomain {r:?}");
         assert!(r.ok);
         for s in crate::link::resolv_conf_servers() {
