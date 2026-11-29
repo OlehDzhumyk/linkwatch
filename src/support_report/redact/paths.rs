@@ -1,0 +1,196 @@
+//! File paths and secrets in free text.
+//!
+//! One tokenizer reads the whole text. A token is a run of non-white-space characters, and every
+//! kind of white space (space, tab, new line) is kept as it was. A path or a secret can sit inside
+//! a token (`?a=1&token=x`, `path=/home/alice/x`, `file:///root/x`), so each token is scanned, not only
+//! its first characters.
+
+/// Directories whose paths name a user or a machine.
+const PATH_PREFIXES: [&str; 8] = ["/home/", "/Users/", "/var/", "/etc/", "/tmp/", "/root/", "/srv/", "~/"];
+
+/// Characters after which a path may start inside a token (`path=/home/u`, `(/tmp/x)`).
+const PATH_LEADERS: &str = "=:,;\"'(<[{|";
+
+/// A path ends at one of these.
+const PATH_STOPS: &str = "\"'<>,;)";
+
+/// Keys whose value is a secret. The value is masked even when it is empty in this token
+/// (`password: hunter2`: the secret is the next token).
+const STRONG_KEYS: [&str; 9] = ["token", "password", "passwd", "passphrase", "pwd", "secret", "psk", "apikey", "bearer"];
+
+/// Keys whose value is masked only when it follows in the same token (`key=x`, `"auth":"x"`).
+/// The words are common in plain text, so an empty value does not mask the next token.
+const WEAK_KEYS: [&str; 6] = ["key", "pass", "auth", "authorization", "sig", "signature"];
+
+/// What replaces a secret value.
+const SECRET_MASK: &str = "[redacted-token]";
+
+/// Characters that end an unquoted secret value.
+const VALUE_STOPS: &str = "&;,\"')>]}";
+
+/// Replaces paths and secret values with `[path]` and `[redacted-token]`.
+pub(super) fn strip_paths_and_secrets(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut state = State::default();
+    for (is_space, piece) in runs(raw) {
+        if is_space {
+            // White space inside an open quoted secret belongs to the secret.
+            if state.open_quote.is_none() {
+                out.push_str(piece);
+            }
+        } else {
+            state.token(piece, &mut out);
+        }
+    }
+    out
+}
+
+/// What an earlier token tells about the next ones.
+#[derive(Default)]
+struct State {
+    /// A quoted secret value that is still open: the quote character to wait for.
+    open_quote: Option<char>,
+    /// The next token is a secret (after `Bearer` or `password:`).
+    secret_next: bool,
+}
+
+impl State {
+    fn token(&mut self, tok: &str, out: &mut String) {
+        if let Some(q) = self.open_quote {
+            // The rest of a quoted secret: drop it up to the closing quote.
+            if let Some(p) = tok.find(q) {
+                out.push_str(&tok[p..]);
+                self.open_quote = None;
+            }
+            return;
+        }
+        let (lead, core, trail) = split_wrappers(tok);
+        if core.eq_ignore_ascii_case("bearer") {
+            out.push_str(tok);
+            self.secret_next = true;
+        } else if self.secret_next && !core.is_empty() {
+            self.secret_next = false;
+            // A quoted secret with white space inside: the following tokens belong to it.
+            self.open_quote = lead.chars().next_back().filter(|q| matches!(q, '"' | '\'') && !trail.contains(*q));
+            out.push_str(lead);
+            out.push_str(SECRET_MASK);
+            out.push_str(trail);
+        } else {
+            self.scan(tok, out);
+        }
+    }
+
+    /// Copies `tok` and masks the paths and secret values in it.
+    fn scan(&mut self, tok: &str, out: &mut String) {
+        let mut i = 0;
+        while i < tok.len() {
+            let rest = &tok[i..];
+            let prev = tok[..i].chars().next_back();
+            if prev.is_none_or(|p| PATH_LEADERS.contains(p)) && starts_path(rest) {
+                out.push_str("[path]");
+                i += path_len(rest);
+                continue;
+            }
+            if prev.is_none_or(|p| !is_key_char(p))
+                && let Some(hit) = secret_at(rest)
+            {
+                out.push_str(&rest[..hit.keep]);
+                out.push_str(SECRET_MASK);
+                if let Some(q) = hit.close_quote {
+                    out.push(q);
+                }
+                self.open_quote = hit.open_quote;
+                self.secret_next |= hit.wait_next;
+                i += hit.consumed;
+                continue;
+            }
+            let ch = rest.chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+}
+
+/// Splits white-space runs from the rest.
+fn runs(s: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut rest = s;
+    std::iter::from_fn(move || {
+        let space = rest.chars().next()?.is_whitespace();
+        let end = rest.find(|c: char| c.is_whitespace() != space).unwrap_or(rest.len());
+        let (head, tail) = rest.split_at(end);
+        rest = tail;
+        Some((space, head))
+    })
+}
+
+/// A token without the punctuation around it: `("abc",` gives `("`, `abc`, `",`.
+fn split_wrappers(tok: &str) -> (&str, &str, &str) {
+    let lead_end = tok.find(|c: char| !"(\"'<[{".contains(c)).unwrap_or(tok.len());
+    let core_end = tok[lead_end..].trim_end_matches(|c: char| ",;:)\"'>]}.!?".contains(c)).len() + lead_end;
+    (&tok[..lead_end], &tok[lead_end..core_end], &tok[core_end..])
+}
+
+fn starts_path(s: &str) -> bool {
+    if PATH_PREFIXES.iter().any(|p| s.starts_with(p)) || s.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:")) {
+        return true;
+    }
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
+}
+
+/// The length of the path at the start of `s`, without a closing full stop or similar.
+fn path_len(s: &str) -> usize {
+    let end = s.find(|c: char| PATH_STOPS.contains(c)).unwrap_or(s.len());
+    s[..end].trim_end_matches(['.', ':', '!', '?']).len().max(1)
+}
+
+fn is_key_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')
+}
+
+/// A secret value found at the start of a string.
+struct SecretHit {
+    /// Bytes copied as they are: the key, its separator and an opening quote.
+    keep: usize,
+    /// Bytes that the hit covers, `keep` included.
+    consumed: usize,
+    /// The closing quote to write after the mask.
+    close_quote: Option<char>,
+    /// The value is quoted and the token ends before the closing quote.
+    open_quote: Option<char>,
+    /// The value is empty here: the next token holds it.
+    wait_next: bool,
+}
+
+/// `password=hunter2`, `?token=x`, `"secret":"x"`, `key="a b"`.
+fn secret_at(s: &str) -> Option<SecretHit> {
+    let key_len = s.find(|c: char| !is_key_char(c)).unwrap_or(s.len());
+    let key = s[..key_len].to_ascii_lowercase();
+    let last = key.rsplit(['_', '-', '.']).next().unwrap_or("");
+    let strong = STRONG_KEYS.contains(&last);
+    if !strong && !WEAK_KEYS.contains(&last) {
+        return None;
+    }
+    let mut j = key_len;
+    if s[j..].starts_with(['"', '\'']) {
+        j += 1; // the closing quote of a JSON key
+    }
+    if !s[j..].starts_with(['=', ':']) {
+        return None;
+    }
+    j += 1;
+    let val = &s[j..];
+    let hit = |keep: usize, consumed: usize| SecretHit { keep, consumed, close_quote: None, open_quote: None, wait_next: false };
+    if val.is_empty() {
+        // `password:` at the end of a token: the value is the next token.
+        return strong.then(|| SecretHit { wait_next: true, ..hit(j, j) });
+    }
+    let Some(q) = val.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+        let end = val.find(|c: char| VALUE_STOPS.contains(c)).unwrap_or(val.len());
+        return (end > 0).then(|| hit(j, j + end));
+    };
+    Some(match val[1..].find(q) {
+        Some(p) => SecretHit { close_quote: Some(q), ..hit(j + 1, j + p + 2) },
+        None => SecretHit { open_quote: Some(q), ..hit(j + 1, s.len()) },
+    })
+}

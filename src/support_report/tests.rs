@@ -412,7 +412,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     let md_uk = render_markdown(&std_uk);
     assert!(md_uk.contains("Living Room \\|"));
     assert!(!md_uk.contains("aa:bb:cc:dd:ee:ff"));
-    assert!(md_uk.contains("xx:xx:xx:dd:ee:ff"));
+    assert!(md_uk.contains("aa:bb:cc:xx:xx:xx"));
     assert!(!md_uk.contains("/home/alice"));
     assert!(!md_uk.contains("token=secret123"));
     let html_uk = render_html(&std_uk);

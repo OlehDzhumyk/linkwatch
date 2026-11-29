@@ -1,0 +1,111 @@
+//! Tests for the free-text redaction. Only documentation addresses are used: 192.0.2.x,
+//! 2001:db8::, and locally administered MACs (02:00:...).
+
+use super::Redactor;
+use crate::support_report::RedactionLevel;
+
+fn red(level: RedactionLevel, raw: &str) -> String {
+    Redactor::new(level, &[]).text(raw)
+}
+fn standard(raw: &str) -> String {
+    red(RedactionLevel::Standard, raw)
+}
+fn strict(raw: &str) -> String {
+    red(RedactionLevel::Strict, raw)
+}
+
+#[test]
+fn mac_keeps_vendor_half_and_masks_device_half_in_every_form() {
+    assert_eq!(standard("gw 02:00:5e:11:22:33 up"), "gw 02:00:5e:xx:xx:xx up");
+    assert_eq!(standard("02-00-5E-AA-BB-CC"), "02-00-5e-xx-xx-xx");
+    assert_eq!(standard("mac 02005eaabbcc."), "mac 02005exxxxxx.");
+    assert_eq!(standard("0200.5eaa.bbcc"), "0200.5exx.xxxx");
+    // Not a MAC: a 12-digit date, a dotted version, a longer hex string.
+    assert_eq!(standard("at 202611291234 v1.2.3"), "at 202611291234 v1.2.3");
+    assert_eq!(standard("hash 02005eaabbcc00ff"), "hash 02005eaabbcc00ff");
+}
+
+#[test]
+fn ipv6_addresses_and_prefixes_are_masked_in_strict_only() {
+    let text = "wan 2001:db8:abcd:12::5, lan [2001:db8:ffff::7]:443, pd 2001:db8:1234::/56. ll fe80::1ff:fe23:4567:890a%wlo1 end";
+    let out = strict(text);
+    for leak in ["abcd", "ffff", "1234", "1ff", "890a", "wlo1"] {
+        assert!(!out.contains(leak), "{leak} leaked: {out}");
+    }
+    assert!(out.contains("2001:db8:1::10"), "{out}");
+    assert!(out.contains("2001:db8:1::/56"), "{out}");
+    assert!(out.contains("2001:db8::10"), "link-local keeps its own class: {out}");
+    assert!(out.contains("]:443") && out.ends_with(" end"), "{out}");
+    assert_eq!(standard(text), text, "standard keeps addresses");
+}
+
+#[test]
+fn ipv6_masking_leaves_other_text_alone() {
+    let text = "at 12:30:45.123 ::1 and :: in std::vector xcafe::1 done";
+    assert_eq!(strict(text), text);
+}
+
+#[test]
+fn ssid_forms_are_masked() {
+    for raw in [
+        r#"{"ssid":"HomeNet","signal":-50}"#,
+        "ssid=HomeNet signal=-50",
+        "SSID Home Network, signal -50",
+        "SSID: Home Network (5 GHz)",
+        r#"Ssid "Home Network" ok"#,
+        "the SSID is HomeNet",
+        "SSID\tHomeNet",
+    ] {
+        let out = strict(raw);
+        assert!(!out.contains("Home"), "{raw} -> {out}");
+        assert!(out.contains("[hidden-ssid]"), "{raw} -> {out}");
+    }
+    assert!(strict("ssid=HomeNet signal=-50").contains("signal=-50"));
+    assert!(strict("SSID Home Network, signal -50").contains(", signal -50"));
+    assert!(strict("SSID Home Net\nline two").contains("\nline two"));
+    // Standard keeps names; other words with `ssid` inside are not SSID mentions.
+    assert_eq!(standard("SSID HomeNet"), "SSID HomeNet");
+    assert_eq!(strict("bssid is 02:00:5e:11:22:33; SSIDs"), "bssid is 02:00:5e:xx:xx:xx; SSIDs");
+}
+
+#[test]
+fn query_secrets_bearer_and_password_are_removed() {
+    for (raw, secret) in [
+        ("GET /x?a=1&token=s3cr3t&b=2", "s3cr3t"),
+        ("Authorization: Bearer abc.def.ghi", "abc.def.ghi"),
+        ("login password=hunter2 failed", "hunter2"),
+        ("wifi password: hunter2 ok", "hunter2"),
+        (r#"{"password":"hunter2","a":1}"#, "hunter2"),
+        (r#"password="two words" next"#, "words"),
+        ("api_key=zzz&x=1", "zzz"),
+    ] {
+        let out = standard(raw);
+        assert!(!out.contains(secret), "{raw} -> {out}");
+        assert!(out.contains("[redacted-token]"), "{raw} -> {out}");
+    }
+    assert_eq!(standard("GET /x?a=1&token=s3cr3t&b=2"), "GET /x?a=1&token=[redacted-token]&b=2");
+    assert_eq!(standard(r#"password="two words" next"#), r#"password="[redacted-token]" next"#);
+    assert_eq!(standard("tokens=5 keyboard=us"), "tokens=5 keyboard=us");
+}
+
+#[test]
+fn more_path_forms_are_removed_after_any_white_space() {
+    for (raw, secret) in [
+        ("see file:/home/alice/x.log now", "alice"),
+        ("url file:///Users/name/x", "name"),
+        ("key at /root/.ssh/id", "ssh"),
+        ("data in /srv/linkwatch/db", "linkwatch"),
+        ("config ~/notes/wifi.txt", "notes"),
+        ("one\t/home/alice/a\n/var/lib/b\r\n/etc/c", "alice"),
+        ("path=/home/alice/a,next", "alice"),
+        ("(see /tmp/alice/a)", "alice"),
+        ("C:\\Users\\alice\\a", "alice"),
+    ] {
+        let out = standard(raw);
+        assert!(!out.contains(secret), "{raw} -> {out}");
+        assert!(out.contains("[path]"), "{raw} -> {out}");
+    }
+    assert_eq!(standard("one\t/home/alice/a\n/var/lib/b"), "one\t[path]\n[path]");
+    assert_eq!(standard("(see /tmp/alice/a)."), "(see [path]).");
+    assert_eq!(standard("see https://example.com/var/x and 3/4 of /dev/null"), "see https://example.com/var/x and 3/4 of /dev/null");
+}

@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack redaction gaps closed:** a MAC address now keeps the vendor half (first three
+  octets) and loses the device half (it kept the device half before), also without separators
+  (`aabbccddeeff`) and in the Cisco form (`aabb.ccdd.eeff`). The strict level masks every IPv6
+  address and prefix (`2001:db8::/56`) as it masks IPv4. SSIDs are masked after `"ssid":`,
+  `ssid=` and after `SSID` without quotes (to the end of the line, a comma or a bracket). Query
+  secrets (`?a=1&token=x`), `Bearer ...`, `password=...`, `file:` URLs, `/root/`, `/srv/` and
+  `~/` paths are removed, also after a tab or a new line. One tokenizer reads the whole text
+  (it split on spaces only).
 - Analysis no longer depends on the time zone of the host that runs it: hour rows, evening
   hours, hour patterns, note times, Markdown/compare times and router log times use the
   session's UTC offset (`tz_offset_s`; UTC when missing).
