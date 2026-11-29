@@ -12,7 +12,7 @@
     "src/router/cve.rs::lookup_cves": 107,
     "src/run/mod.rs::run_session": 142,
     "src/run/observer.rs::lan_loop": 96,
-    "src/run/tick.rs::tick_loop": 148,
+    "src/run/tick.rs::tick_loop": 136,
     "src/site.rs::resolve": 246,
     "src/site.rs::unit_view": 84,
     "src/support_report/mod.rs::build_pack": 595,
