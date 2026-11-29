@@ -1,0 +1,65 @@
+//! The incident table of the support pack: one row per episode, with its time in UTC and in the
+//! UTC offset of the session that recorded it, and the time lists that the asks quote.
+
+use super::{SupportIncidentRow, SupportInput, is_lan_finding_code, redact::Redactor};
+use crate::analyze::{Episode, router_log_near};
+use crate::model::Verdict;
+use chrono::{DateTime, FixedOffset, Utc};
+
+/// Rows of the incident table are limited to this many, newest first.
+const MAX_ROWS: usize = 50;
+
+/// The table and the evidence lists built from the same episodes.
+pub(super) struct IncidentRows {
+    pub rows: Vec<SupportIncidentRow>,
+    pub docsis_matched_notes: Vec<String>,
+    pub isp_timestamps: Vec<String>,
+    pub dns_timestamps: Vec<String>,
+    pub router_timestamps: Vec<String>,
+}
+
+/// Rows for `eps` (episode and index of its session in `input.sessions`, newest first).
+pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
+    let mut out = IncidentRows { rows: Vec::new(), docsis_matched_notes: Vec::new(), isp_timestamps: Vec::new(), dns_timestamps: Vec::new(), router_timestamps: Vec::new() };
+    for (idx, ep) in eps.iter().take(MAX_ROWS) {
+        let utc_s = fmt_utc(ep.start);
+        let loc_s = fmt_local(ep.start, input.sessions[*idx].report.tz());
+        let mut details: Vec<String> = ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
+        for rl in input.router_log {
+            if router_log_near(rl.ts, ep.start, ep.end) {
+                let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));
+                out.docsis_matched_notes.push(format!("{utc_s} ({txt})"));
+                details.push(txt);
+            }
+        }
+        let inconclusive = ep.is_inconclusive();
+        let stamp = format!("{utc_s} / {loc_s}");
+        match ep.cause.filter(|_| !inconclusive) {
+            Some(Verdict::LineProblem | Verdict::InternetProblem) => out.isp_timestamps.push(stamp),
+            Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
+            Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
+            _ => {}
+        }
+        out.rows.push(SupportIncidentRow {
+            start_utc: utc_s,
+            start_local: loc_s,
+            duration_s: ep.duration_s,
+            iface: ep.iface.clone(),
+            state: ep.state.as_str().into(),
+            cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
+            detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
+            inconclusive,
+        });
+    }
+    out
+}
+
+pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%d %H:%M:%S UTC").to_string()
+}
+
+/// A time in the UTC offset of the session (`Report::tz`), never in the one of the host that
+/// builds the pack: the same session gives the same pack on every host.
+fn fmt_local(t: DateTime<Utc>, tz: FixedOffset) -> String {
+    t.with_timezone(&tz).format("%H:%M:%S %:z").to_string()
+}

@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack shows incident times in the session's offset:** the "local time" of the
+  incident table and the evidence times of the asks used the time zone of the host that builds
+  the pack (`chrono::Local`). They now use the UTC offset of the session (`Report::tz`), so the
+  same session gives the same pack on every host. The table code moved to `incident_rows.rs`
+  (`support_report/mod.rs` is 44 lines shorter).
 - **Support pack redaction gaps closed:** a MAC address now keeps the vendor half (first three
   octets) and loses the device half (it kept the device half before), also without separators
   (`aabbccddeeff`) and in the Cisco form (`aabb.ccdd.eeff`). The strict level masks every IPv6
