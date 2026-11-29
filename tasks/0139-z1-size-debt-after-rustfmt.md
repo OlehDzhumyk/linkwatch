@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: Z1: pay the size debt that the rustfmt pass made
-status: doing
+status: done
 priority: p1
 size: s
 depends: 
@@ -17,12 +17,12 @@ functions went over 80 lines (`attribute_core` 212, `candidates` 87, `explain_wi
 
 ## Done when
 
-- [ ] `analyze/mod.rs`, `analyze/attribution.rs` and `support_report/i18n.rs` are at most 500 lines.
-- [ ] `attribute_core`, `candidates`, `explain_with` and `Config::validate` are at most 80 lines.
-- [ ] The evaluation order in `attribute_core` is unchanged (golden snapshots and attribution tests pass).
-- [ ] No golden file changes. No test is removed.
-- [ ] `tools/size-baseline.json` shrank through `tools/size-ratchet.py update`; the seven entries are gone.
-- [ ] `TARGET_VOLUME=lw-target-z1 scripts/ci.sh --docker` passes.
+- [x] `analyze/mod.rs`, `analyze/attribution.rs` and `support_report/i18n.rs` are at most 500 lines.
+- [x] `attribute_core`, `candidates`, `explain_with` and `Config::validate` are at most 80 lines.
+- [x] The evaluation order in `attribute_core` is unchanged (golden snapshots and attribution tests pass).
+- [x] No golden file changes. No test is removed.
+- [x] `tools/size-baseline.json` shrank through `tools/size-ratchet.py update`; the seven entries are gone.
+- [x] `TARGET_VOLUME=lw-target-z1 scripts/ci.sh --docker` passes.
 
 ## How to check
 
