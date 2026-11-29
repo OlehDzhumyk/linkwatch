@@ -6,6 +6,7 @@ use super::*;
 use crate::analyze::golden_tests::snapshot;
 use crate::model::*;
 use crate::store::synth::{self, SynthSession};
+use crate::store;
 use chrono::{Duration, TimeZone};
 use serde_json::{Value, json};
 use std::fs;

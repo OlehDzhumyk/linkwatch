@@ -5,4 +5,9 @@ import type { MinuteBucket } from "./MinuteBucket.js";
 /**
  * `GET /api/minutes`: minute buckets per interface and LAN sweep points, oldest first.
  */
-export type MinutesResponse = { hours: number, ifaces: { [key in string]: Array<MinuteBucket> }, lan: Array<LanPoint>, };
+export type MinutesResponse = { hours: number, ifaces: { [key in string]: Array<MinuteBucket> }, lan: Array<LanPoint>, 
+/**
+ * Older stream lines that were left out because the session is longer than
+ * `MAX_SCAN_LINES` lines per stream (the newest are kept). 0 when nothing was cut.
+ */
+cut_lines: number, };

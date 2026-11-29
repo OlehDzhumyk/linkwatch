@@ -167,3 +167,18 @@ async fn compare_and_support_pack_wait_for_the_build_permit() {
     }
     let _ = stop.send(());
 }
+
+#[test]
+fn session_events_from_a_long_session_are_the_newest_ones_and_the_cut_is_counted() {
+    let d = tempfile::tempdir().unwrap();
+    let lines: Vec<String> = (1..=10).map(|i| serde_json::to_string(&note_env(i, &format!("n{i}"))).unwrap()).collect();
+    let day = note_env(1, "x").ts.format("%Y%m%d").to_string();
+    std::fs::write(d.path().join(format!("events-{day}.jsonl")), lines.join("\n") + "\n").unwrap();
+
+    let (events, skipped, cut) = super::super::sessions::recent_events(d.path(), 3, 5);
+    let texts: Vec<String> = events.iter().map(|e| serde_json::to_value(&e.rec).unwrap()["text"].as_str().unwrap().to_string()).collect();
+    assert_eq!(texts, ["n10", "n9", "n8"], "newest first, from the newest lines");
+    assert_eq!((skipped, cut), (0, 5));
+    let (_, _, cut) = super::super::sessions::recent_events(d.path(), 3, 10);
+    assert_eq!(cut, 0);
+}

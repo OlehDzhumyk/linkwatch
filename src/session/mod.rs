@@ -6,13 +6,13 @@
 
 use crate::analyze::{Report, RouterLine};
 use crate::model::{NetworkFingerprint, SessionMeta, Stream};
-use crate::store;
 use acc::Acc;
 use chrono::{DateTime, Utc};
 use std::path::Path;
 
 mod acc;
 mod cap;
+pub(crate) use cap::Capped;
 mod live;
 pub use live::LiveSession;
 
@@ -60,25 +60,16 @@ pub fn load(dir: &Path, opts: &LoadOpts) -> anyhow::Result<SessionResult> {
     let mut acc = Acc::new(dir, opts)?;
     // Samples must be in order per interface; the other streams are used as sets.
     for st in Stream::ALL {
-        let cut = opts.max_lines.and_then(|max| cap::plan(dir, st, max));
-        let mut it = match &cut {
-            Some(c) => store::read::iter_since(dir, st, c.first_day),
-            None => store::read::iter(dir, st),
-        };
-        let mut left_out = cut.as_ref().map_or(0, |c| c.skip);
+        let mut it = cap::Capped::open(dir, st, opts.max_lines, None);
         let mut first_ts = None;
         for env in it.by_ref() {
-            if left_out > 0 {
-                left_out -= 1;
-                continue;
-            }
             first_ts.get_or_insert(env.ts);
             acc.push(env);
         }
         acc.skipped += it.skipped();
-        if let (Some(c), Some(max)) = (cut, opts.max_lines) {
-            tracing::warn!("session {}: stream {st:?} is longer than {max} lines; the oldest {} are left out", acc.id, c.dropped);
-            acc.note_cut(st, c.dropped, max, first_ts);
+        if let (dropped @ 1.., Some(max)) = (it.dropped(), opts.max_lines) {
+            tracing::warn!("session {}: stream {st:?} is longer than {max} lines; the oldest {dropped} are left out", acc.id);
+            acc.note_cut(st, dropped, max, first_ts);
         }
     }
     Ok(acc.result(opts))

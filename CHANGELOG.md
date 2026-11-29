@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A long session shows its newest data in the minute history and the event list:**
+  `GET /api/minutes?session=` and `GET /api/sessions/{id}/events` read the first
+  `MAX_SCAN_LINES` (3 million) lines of a stream, that is the oldest ones, and ignored the rest.
+  They now read the newest lines through the same cap as the report (`session::Capped`), and
+  say how many older lines were left out in a new field `cut_lines` of the response (0 when
+  nothing was cut). `minutes_from_disk` is split into one function per stream.
 - **Support pack shows incident times in the session's offset:** the "local time" of the
   incident table and the evidence times of the asks used the time zone of the host that builds
   the pack (`chrono::Local`). They now use the UTC offset of the session (`Report::tz`), so the

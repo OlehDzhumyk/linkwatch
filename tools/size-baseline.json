@@ -18,7 +18,6 @@
     "src/support_report/mod.rs::build_pack": 558,
     "src/support_report/render.rs::render_html": 142,
     "src/support_report/render.rs::render_markdown": 111,
-    "src/web/api/live.rs::minutes_from_disk": 100,
     "src/web/api/tests/live.rs::old_session_minutes_still_readable": 83,
     "src/web/demo.rs::demo_ui_server": 253,
     "src/web/tests.rs::static_and_status_endpoints": 143
