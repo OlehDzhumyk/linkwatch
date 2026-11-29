@@ -253,3 +253,51 @@ async fn a_busy_running_session_does_not_block_a_cached_report() {
     reader.join().unwrap();
     let _ = stop.send(());
 }
+
+#[tokio::test]
+async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict() {
+    // `S` has an outage; the monitor now runs another session (no files here) and says all is well.
+    let d = tempfile::tempdir().unwrap();
+    let dir = recorded_session(d.path()).await;
+    let live = Live::new();
+    live.update(|snap| snap.verdict = Some(Verdict::AllOk));
+    let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
+    let cli = build_report(loaded.clone(), "S".into(), None).response;
+    let with_live = build_report(loaded, "S".into(), Some(Verdict::AllOk)).response;
+    assert_ne!(cli.verdict_code, with_live.verdict_code, "the test needs a session whose headline the live verdict would change");
+    let (code, body) = get(addr, "/api/report?session=S").await;
+    assert_eq!(code, 200, "{body}");
+    let v = json(&body);
+    assert_eq!(v["verdict_code"], cli.verdict_code.as_str(), "{body}");
+    assert_eq!(v["verdict"], serde_json::to_value(cli.verdict).unwrap());
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn the_build_permit_stays_with_the_analysis_when_the_client_disconnects() {
+    // A blocking analysis cannot be cancelled. If its permit went away with the handler, the next
+    // request would start a second whole-session analysis while the first one still runs.
+    let d = tempfile::tempdir().unwrap();
+    recorded_session(d.path()).await;
+    let live = Live::new();
+    live.update(|snap| snap.session = Some(meta_at("S", None, base())));
+    let (addr, st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let slot = st.running.clone();
+    let reader = std::thread::spawn(move || {
+        let _reading = slot.lock().unwrap();
+        held_tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+    });
+    held_rx.recv().unwrap();
+    // The analysis of the running session waits for that lock; the client gives up first.
+    let gone = tokio::time::timeout(Duration::from_millis(300), get(addr, "/api/report")).await;
+    assert!(gone.is_err(), "the request should still be waiting");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(st.report_build.try_lock().is_err(), "the analysis still runs, so its permit is still taken");
+    tokio::task::spawn_blocking(move || reader.join().unwrap()).await.unwrap();
+    let freed = tokio::time::timeout(Duration::from_secs(5), st.report_build.lock()).await;
+    assert!(freed.is_ok(), "the permit is free when the analysis ends");
+    let _ = stop.send(());
+}

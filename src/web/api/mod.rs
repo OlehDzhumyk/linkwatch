@@ -137,10 +137,25 @@ const BUILD_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 /// comparison, a support pack. The analyzer of a long session is tens of megabytes, so these
 /// requests run one at a time; a viewer that arrives while one runs waits for it, then usually
 /// finds its result in the cache.
-async fn build_permit(st: &AppState) -> Result<tokio::sync::MutexGuard<'_, ()>, ApiError> {
-    tokio::time::timeout(BUILD_WAIT, st.report_build.lock())
+async fn build_permit(st: &AppState) -> Result<BuildPermit, ApiError> {
+    tokio::time::timeout(BUILD_WAIT, st.report_build.clone().lock_owned())
         .await
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: another report is being built, try again".into()))
+}
+
+/// The permit of [`build_permit`]. It is an owned guard, so it can move into the blocking task.
+type BuildPermit = tokio::sync::OwnedMutexGuard<()>;
+
+/// [`blocking`] for work that holds the build permit: the permit moves into the task and is freed
+/// when the task ends. A client that disconnects drops the handler, but not a running blocking
+/// task (it cannot be cancelled); if the permit stayed in the handler, the next request would
+/// start a second whole-session analysis while the first still runs.
+async fn blocking_build<T: Send + 'static>(st: &AppState, permit: BuildPermit, f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
+    blocking(st, move || {
+        let _build = permit;
+        f()
+    })
+    .await
 }
 
 #[derive(Deserialize)]

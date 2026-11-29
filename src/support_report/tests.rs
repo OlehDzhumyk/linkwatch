@@ -412,7 +412,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     let md_uk = render_markdown(&std_uk);
     assert!(md_uk.contains("Living Room \\|"));
     assert!(!md_uk.contains("aa:bb:cc:dd:ee:ff"));
-    assert!(md_uk.contains("xx:xx:xx:dd:ee:ff"));
+    assert!(md_uk.contains("aa:bb:cc:xx:xx:xx"));
     assert!(!md_uk.contains("/home/alice"));
     assert!(!md_uk.contains("token=secret123"));
     let html_uk = render_html(&std_uk);
@@ -475,4 +475,27 @@ fn polluted_observer_lowers_readiness() {
     let p = build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert_eq!(p.readiness.level, ReadinessLevel::Low, "{:?}", p.readiness);
     assert!(p.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
+}
+
+#[test]
+fn incident_local_time_uses_the_utc_offset_of_the_session_not_of_the_host() {
+    // 2027-01-15 08:00:00 UTC; the session was recorded at +05:30.
+    let ep_ts = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut sv = mk_session(
+        "tz",
+        "hall",
+        Some("B1/F1/H"),
+        8.0,
+        vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 1, None, None)],
+        vec![mk_ep("eth0", IfaceRole::Ethernet, ep_ts, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)],
+    );
+    sv.report.tz_offset_s = 19_800;
+    let pack = build_pack(
+        &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+    );
+    let want = ep_ts.with_timezone(&chrono::FixedOffset::east_opt(19_800).unwrap()).format("%H:%M:%S +05:30").to_string();
+    assert_eq!(pack.incidents[0].start_local, want);
+    let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("line ask");
+    assert!(ask.evidence_timestamps[0].ends_with(&want), "{:?}", ask.evidence_timestamps);
 }

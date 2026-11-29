@@ -8,4 +8,9 @@ export type SessionEventsResponse = { events: Array<Envelope>,
 /**
  * Lines that could not be parsed.
  */
-skipped_lines: number, };
+skipped_lines: number, 
+/**
+ * Older lines that were left out because the session has more than `MAX_SCAN_LINES` event
+ * lines (the newest are kept). 0 when nothing was cut.
+ */
+cut_lines: number, };

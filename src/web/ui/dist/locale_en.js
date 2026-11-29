@@ -868,6 +868,7 @@ export const EN = {
     "sup.red_standard": "Standard (safe share)",
     "sup.red_strict": "Strict (public / anonymous)",
     "sup.red_none": "None (internal only)",
+    "sup.red_note": "Standard hides file paths, passwords, tokens and the device half of MAC addresses. Only Strict also hides IP addresses, Wi-Fi names (SSID) and the host name. Check the files before you share them.",
     "sup.ready_high": "High confidence",
     "sup.ready_med": "Medium confidence",
     "sup.ready_low": "Low confidence",

@@ -5,6 +5,40 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
+  of the live report, the report export, the comparison and the support pack stayed in the
+  request handler. A client that disconnected dropped the handler and freed the permit while the
+  blocking analysis went on (it cannot be cancelled), so the next request started a second
+  analyzer of a whole session at the same time. The owned permit now moves into the blocking
+  task and is freed when the analysis ends.
+- **An old session shows its own headline:** `GET /api/report?session=<old>` applied the verdict
+  of the running monitor to the report of a session that is over, so a session with a Wi-Fi
+  problem showed "all paths healthy right now". The live verdict now applies only to the
+  session that is running (the CLI never applied one).
+- **The line cap counts what the loader reads:** the cap counted raw lines, so malformed lines,
+  blank lines and the lines of a `.jsonl` that are also in the `.gz` of its day made it
+  leave out too many valid lines, and the finding named a wrong number of them. It now counts
+  the lines that the reader returns (the same filter). The counting pass is skipped when the size
+  of the files shows that they cannot reach the limit (a session that fits is read once, not twice).
+- **A long session shows its newest data in the minute history and the event list:**
+  `GET /api/minutes?session=` and `GET /api/sessions/{id}/events` read the first
+  `MAX_SCAN_LINES` (3 million) lines of a stream, that is the oldest ones, and ignored the rest.
+  They now read the newest lines through the same cap as the report (`session::Capped`), and
+  say how many older lines were left out in a new field `cut_lines` of the response (0 when
+  nothing was cut). `minutes_from_disk` is split into one function per stream.
+- **Support pack shows incident times in the session's offset:** the "local time" of the
+  incident table and the evidence times of the asks used the time zone of the host that builds
+  the pack (`chrono::Local`). They now use the UTC offset of the session (`Report::tz`), so the
+  same session gives the same pack on every host. The table code moved to `incident_rows.rs`
+  (`support_report/mod.rs` is 44 lines shorter).
+- **Support pack redaction gaps closed:** a MAC address now keeps the vendor half (first three
+  octets) and loses the device half (it kept the device half before), also without separators
+  (`aabbccddeeff`) and in the Cisco form (`aabb.ccdd.eeff`). The strict level masks every IPv6
+  address and prefix (`2001:db8::/56`) as it masks IPv4. SSIDs are masked after `"ssid":`,
+  `ssid=` and after `SSID` without quotes (to the end of the line, a comma or a bracket). Query
+  secrets (`?a=1&token=x`), `Bearer ...`, `password=...`, `file:` URLs, `/root/`, `/srv/` and
+  `~/` paths are removed, also after a tab or a new line. One tokenizer reads the whole text
+  (it split on spaces only).
 - Analysis no longer depends on the time zone of the host that runs it: hour rows, evening
   hours, hour patterns, note times, Markdown/compare times and router log times use the
   session's UTC offset (`tz_offset_s`; UTC when missing).
@@ -92,6 +126,10 @@ All notable changes to `linkwatch` are documented in this file.
   times.
 
 ### Changed
+- **The support dialog says what Standard redaction does not hide:** a note next to the
+  download buttons (English and Ukrainian) tells that Standard hides paths, secrets and the
+  device half of MAC addresses, and that only Strict also hides IP addresses, Wi-Fi names
+  (SSID) and the host name.
 - **The web report of a running session reads only new lines (R9).** `GET /api/report` and its
   export keep the analyzer of the running session and take the lines that the monitor wrote
   since the last request (`session::LiveSession`). Before, every rebuild re-read and parsed the

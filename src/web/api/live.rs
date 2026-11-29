@@ -5,6 +5,7 @@ use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body
 use crate::agg::severity;
 use crate::live::{EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
+use crate::session::Capped;
 use crate::store::read;
 use crate::web::AppState;
 use axum::extract::{Query, State};
@@ -68,6 +69,9 @@ pub(crate) struct MinutesResponse<'a> {
     pub hours: u32,
     pub ifaces: &'a BTreeMap<String, Vec<MinuteBucket>>,
     pub lan: &'a [LanPoint],
+    /// Older stream lines that were left out because the session is longer than
+    /// `MAX_SCAN_LINES` lines per stream (the newest are kept). 0 when nothing was cut.
+    pub cut_lines: u64,
 }
 
 /// `GET /api/events`: newest first.
@@ -177,7 +181,7 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
                 if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
                     return hit;
                 }
-                let v = Arc::new(minutes_from_disk(&dir, iface.as_deref(), keep));
+                let v = Arc::new(minutes_from_disk(&dir, iface.as_deref(), keep, MAX_SCAN_LINES));
                 cache.lock().unwrap_or_else(|e| e.into_inner()).put(key, v.clone());
                 v
             })
@@ -196,10 +200,11 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
                     })
                     .collect(),
                 lan: snap.lan_history.iter().filter(|p| p.t >= cutoff).cloned().collect(),
+                cut_lines: 0,
             }))
         }
     };
-    Ok(json_body(&MinutesResponse { hours: resp_hours, ifaces: &hist.ifaces, lan: &hist.lan }))
+    Ok(json_body(&MinutesResponse { hours: resp_hours, ifaces: &hist.ifaces, lan: &hist.lan, cut_lines: hist.cut_lines as u64 }))
 }
 
 /// Newest events first, from memory.
@@ -302,13 +307,12 @@ fn bucket<'a>(
     Some(acc)
 }
 
+type MinuteMap = BTreeMap<String, BTreeMap<DateTime<Utc>, Acc>>;
+
 /// Downsamples a session's samples (and Wi-Fi / LAN records) into minute buckets + LAN points.
-pub(super) fn minutes_from_disk(
-    dir: &Path,
-    iface: Option<&str>,
-    keep: usize,
-) -> MinutesHistory {
-    let mut map: BTreeMap<String, BTreeMap<DateTime<Utc>, Acc>> = BTreeMap::new();
+/// Each stream is read from its newest `max_lines` lines; `cut_lines` of the result counts the
+/// older lines that were left out.
+pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, max_lines: usize) -> MinutesHistory {
     // Anchor `since` to the session's newest day (not wall-clock now) so querying older
     // recorded sessions still returns their minute buckets.
     let newest_day = crate::store::list_stream_files(dir)
@@ -317,13 +321,37 @@ pub(super) fn minutes_from_disk(
         .or_else(|| read::last_heartbeat(dir).map(|t| t.date_naive()))
         .unwrap_or_else(|| Utc::now().date_naive());
     let span_days = (keep as i64 / 1440) + 2;
-    let since = newest_day - TimeDelta::days(span_days);
-    for env in read::iter_since(dir, Stream::Samples, since).take(MAX_SCAN_LINES) {
+    let since = Some(newest_day - TimeDelta::days(span_days));
+    let open = |stream| Capped::open(dir, stream, Some(max_lines), since);
+    let mut map = MinuteMap::new();
+    let mut samples = open(Stream::Samples);
+    fold_samples(&mut map, &mut samples, iface, keep);
+    let mut wifi = open(Stream::Wifi);
+    fold_wifi(&mut map, &mut wifi, iface);
+    let mut host = open(Stream::Host);
+    let mut lan = lan_points(&mut host);
+    let cut_lines = samples.dropped() + wifi.dropped() + host.dropped();
+    let ifaces = finish_buckets(map);
+    let newest_ts = ifaces.values().filter_map(|v| v.last().map(|b| b.t)).chain(lan.iter().map(|p| p.t)).max();
+    if let Some(end_ts) = newest_ts {
+        let cutoff = end_ts - TimeDelta::minutes(keep as i64);
+        lan.retain(|p| p.t >= cutoff);
+    }
+    lan.sort_by_key(|p| p.t);
+    if lan.len() > LAN_HISTORY_KEPT {
+        let drop_n = lan.len() - LAN_HISTORY_KEPT;
+        lan.drain(..drop_n);
+    }
+    MinutesHistory { ifaces, lan, cut_lines }
+}
+
+fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, iface: Option<&str>, keep: usize) {
+    for env in lines {
         let Record::Sample(s) = env.rec else { continue };
         if iface.is_some_and(|i| i != s.iface) {
             continue;
         }
-        let Some(a) = bucket(&mut map, &s.iface, minute_of(env.ts), keep) else {
+        let Some(a) = bucket(map, &s.iface, minute_of(env.ts), keep) else {
             continue;
         };
         a.b.ticks += 1;
@@ -352,7 +380,11 @@ pub(super) fn minutes_from_disk(
         a.b.rx_bytes += s.rx_delta;
         a.b.tx_bytes += s.tx_delta;
     }
-    for env in read::iter_since(dir, Stream::Wifi, since).take(MAX_SCAN_LINES) {
+}
+
+/// Adds the signal and the channel load of Wi-Fi records to the minutes that exist already.
+fn fold_wifi(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, iface: Option<&str>) {
+    for env in lines {
         let t = minute_of(env.ts);
         match env.rec {
             Record::Wifi(w) if iface.is_none_or(|i| i == w.iface) => {
@@ -370,19 +402,19 @@ pub(super) fn minutes_from_disk(
             _ => {}
         }
     }
-    let mut lan: Vec<LanPoint> = Vec::new();
-    for env in read::iter_since(dir, Stream::Host, since).take(MAX_SCAN_LINES) {
-        if let Record::Lan(l) = env.rec {
-            lan.push(LanPoint {
-                t: env.ts,
-                arp_alive: l.arp_alive,
-                ping_alive: l.ping_alive,
-                unique_seen: l.unique_seen,
-            });
-        }
-    }
-    let ifaces: BTreeMap<String, Vec<MinuteBucket>> = map
-        .into_iter()
+}
+
+fn lan_points(lines: impl Iterator<Item = Envelope>) -> Vec<LanPoint> {
+    lines
+        .filter_map(|env| match env.rec {
+            Record::Lan(l) => Some(LanPoint { t: env.ts, arp_alive: l.arp_alive, ping_alive: l.ping_alive, unique_seen: l.unique_seen }),
+            _ => None,
+        })
+        .collect()
+}
+
+fn finish_buckets(map: MinuteMap) -> BTreeMap<String, Vec<MinuteBucket>> {
+    map.into_iter()
         .map(|(name, m)| {
             let v = m
                 .into_values()
@@ -394,22 +426,7 @@ pub(super) fn minutes_from_disk(
                 .collect();
             (name, v)
         })
-        .collect();
-    let newest_ts = ifaces
-        .values()
-        .filter_map(|v| v.last().map(|b| b.t))
-        .chain(lan.iter().map(|p| p.t))
-        .max();
-    if let Some(end_ts) = newest_ts {
-        let cutoff = end_ts - TimeDelta::minutes(keep as i64);
-        lan.retain(|p| p.t >= cutoff);
-    }
-    lan.sort_by_key(|p| p.t);
-    if lan.len() > LAN_HISTORY_KEPT {
-        let drop_n = lan.len() - LAN_HISTORY_KEPT;
-        lan.drain(..drop_n);
-    }
-    MinutesHistory { ifaces, lan }
+        .collect()
 }
 
 /// Small LRU of history results. Keys include a stamp of the session files (name, size,
@@ -418,6 +435,8 @@ pub(super) fn minutes_from_disk(
 pub(super) struct MinutesHistory {
     pub ifaces: BTreeMap<String, Vec<MinuteBucket>>,
     pub lan: Vec<LanPoint>,
+    /// Older lines left out at the old end of the streams (see [`minutes_from_disk`]).
+    pub cut_lines: usize,
 }
 
 type CachedMinutes = Arc<MinutesHistory>;

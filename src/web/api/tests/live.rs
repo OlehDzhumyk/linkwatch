@@ -133,3 +133,45 @@ async fn old_session_minutes_still_readable() {
     assert_eq!(rep["lan"]["arp_alive_max"], 9);
     let _ = stop.send(());
 }
+
+/// A samples line of `wlo1` at `ts`.
+fn sample_line(seq: u64, ts: chrono::DateTime<chrono::Utc>) -> String {
+    let rec = Record::Sample(crate::model::Sample {
+        iface: "wlo1".into(),
+        role: crate::model::IfaceRole::Wifi,
+        link: crate::model::LinkState::default(),
+        gw: Some(crate::model::ProbeResult::ok(4.0)),
+        isp: None,
+        net: crate::model::MultiResult { ok: 3, of: 3, rtt_ms: Some(12.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state: crate::model::PathState::Ok,
+        speedtest_active: false,
+        overrun: false,
+        scan_active: false,
+        t: Some(ts),
+        freq_mhz: Some(5180),
+        pkt_delta: None,
+    });
+    serde_json::to_string(&Envelope { v: 1, run: "r".into(), seq, ts, mono_ns: 0, rec }).unwrap()
+}
+
+#[test]
+fn minutes_from_a_long_session_keep_the_newest_lines_and_count_the_cut() {
+    let d = tempfile::tempdir().unwrap();
+    // A whole minute, so that the bucket times equal the line times.
+    let t0 = chrono::DateTime::from_timestamp(1_700_000_040, 0).unwrap();
+    let minute = |i: i64| t0 + chrono::TimeDelta::minutes(i);
+    let lines: Vec<String> = (0..10).map(|i| sample_line(i as u64 + 1, minute(i))).collect();
+    std::fs::write(d.path().join(format!("samples-{}.jsonl", t0.format("%Y%m%d"))), lines.join("\n") + "\n").unwrap();
+
+    let h = super::super::live::minutes_from_disk(d.path(), None, 60, 4);
+    let buckets = &h.ifaces["wlo1"];
+    let times: Vec<_> = buckets.iter().map(|b| b.t).collect();
+    assert_eq!(times, [minute(6), minute(7), minute(8), minute(9)], "the newest four lines stay, the oldest six go");
+    assert_eq!(h.cut_lines, 6);
+    let all = super::super::live::minutes_from_disk(d.path(), None, 60, 10);
+    assert_eq!((all.ifaces["wlo1"].len(), all.cut_lines), (10, 0));
+}

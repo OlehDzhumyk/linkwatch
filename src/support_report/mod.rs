@@ -8,20 +8,22 @@
 
 pub mod i18n;
 pub mod render;
+mod incident_rows;
 mod redact;
 
 #[cfg(test)]
 mod tests;
 
-use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked, router_log_near};
+use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked};
 use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, compare};
-use crate::model::{IncidentOrigin, IfaceRole, Verdict};
+use crate::model::{IncidentOrigin, IfaceRole};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
+use incident_rows::{IncidentRows, fmt_utc};
 use redact::Redactor;
 use crate::verdict;
 use crate::site::{RfPathEstimate, Site};
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -626,46 +628,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     unprovoked_eps.sort_by_key(|a| std::cmp::Reverse(a.1.start));
-    let mut incidents = Vec::new();
-    let mut docsis_matched_notes = Vec::new();
-    let mut isp_timestamps = Vec::new();
-    let mut dns_timestamps = Vec::new();
-    let mut router_timestamps = Vec::new();
-
-    for (_, ep) in unprovoked_eps.iter().take(50) {
-        let utc_s = fmt_utc(ep.start);
-        let loc_s = fmt_local(ep.start);
-        let mut details: Vec<String> = ep
-            .context_msg
-            .iter()
-            .filter(|m| !is_lan_finding_code(&m.code))
-            .map(|m| redactor.text(&m.text))
-            .collect();
-        for rl in input.router_log {
-            if router_log_near(rl.ts, ep.start, ep.end) {
-                let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));
-                docsis_matched_notes.push(format!("{utc_s} ({txt})"));
-                details.push(txt);
-            }
-        }
-        let inconclusive = ep.is_inconclusive();
-        match ep.cause.filter(|_| !inconclusive) {
-            Some(Verdict::LineProblem | Verdict::InternetProblem) => isp_timestamps.push(format!("{utc_s} / {loc_s}")),
-            Some(Verdict::RouterProblem) => router_timestamps.push(format!("{utc_s} / {loc_s}")),
-            Some(Verdict::Dns) => dns_timestamps.push(format!("{utc_s} / {loc_s}")),
-            _ => {}
-        }
-        incidents.push(SupportIncidentRow {
-            start_utc: utc_s,
-            start_local: loc_s,
-            duration_s: ep.duration_s,
-            iface: ep.iface.clone(),
-            state: ep.state.as_str().into(),
-            cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
-            detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
-            inconclusive,
-        });
-    }
+    let IncidentRows { rows: incidents, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
+        incident_rows::build(&unprovoked_eps, input, &redactor);
 
     // Evidence-gated asks (S1-S7).
     let mut asks = Vec::new();
@@ -938,12 +902,4 @@ fn before_after_deltas(rows: &[(usize, String, SessionRow)], lang: SupportLang) 
         }
     }
     out
-}
-
-fn fmt_utc(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%d %H:%M:%S UTC").to_string()
-}
-
-fn fmt_local(t: DateTime<Utc>) -> String {
-    t.with_timezone(&Local).format("%H:%M:%S %:z").to_string()
 }
