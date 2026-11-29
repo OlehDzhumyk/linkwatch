@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The line cap counts what the loader reads:** the cap counted raw lines, so malformed lines,
+  blank lines and the lines of a `.jsonl` that are also in the `.gz` of its day made it
+  leave out too many valid lines, and the finding named a wrong number of them. It now counts
+  the lines that the reader returns (the same filter). The counting pass is skipped when the size
+  of the files shows that they cannot reach the limit (a session that fits is read once, not twice).
 - **A long session shows its newest data in the minute history and the event list:**
   `GET /api/minutes?session=` and `GET /api/sessions/{id}/events` read the first
   `MAX_SCAN_LINES` (3 million) lines of a stream, that is the oldest ones, and ignored the rest.

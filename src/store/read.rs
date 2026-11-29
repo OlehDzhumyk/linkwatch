@@ -174,6 +174,11 @@ impl EnvelopeIter {
         self.skipped
     }
 
+    /// The day of the file that the last returned envelope came from (`None` before the first one).
+    pub fn day(&self) -> Option<NaiveDate> {
+        self.cur.as_ref().map(|(_, day, _)| *day)
+    }
+
     fn open_next(&mut self) -> bool {
         while let Some(f) = self.files.pop_front() {
             match open_lines(&f.path, f.gz) {
