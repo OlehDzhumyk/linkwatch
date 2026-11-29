@@ -1,0 +1,24 @@
+---
+id: 0115
+title: W3: lw-core crate (cut compare->session, move golden and perf tests out)
+status: todo
+priority: p1
+size: l
+depends: 0114
+branch: 
+---
+
+## Why
+
+Layers must be enforced by the compiler (ADR 0007), not by convention. Step: Cut the import from `compare` to `session`. Move the golden and perf tests out of the core crate. Then make `lw-core`.
+
+## Done when
+
+- [ ] Cut the import from `compare` to `session`.
+- [ ] `cargo test` passes; no `expect*.json` or `snapshot*.json` file changes.
+- [ ] `--no-default-features` build passes.
+- [ ] Size ratchet baseline is updated with `--rekey` after the pure move.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` passes. `git diff` shows no golden file change.
