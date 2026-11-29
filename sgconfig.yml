@@ -1,0 +1,10 @@
+# ast-grep: the pure core must stay pure (task G5; ADR 0001, AGENTS.md "Layers").
+# `ast-grep scan --error` checks the core (the files list of each rule); `ast-grep test` checks the rules.
+# This is the bridge until the cargo workspace split (ADR 0007): then crate boundaries and clippy
+# `disallowed-methods` take over and these rules go away. Details: rules/README.md.
+ruleDirs:
+  - rules
+utilDirs:
+  - rule-utils
+testConfigs:
+  - testDir: rule-tests

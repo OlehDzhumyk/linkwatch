@@ -1,0 +1,21 @@
+id: core-no-socket
+valid:
+  - "use std::net::{IpAddr, Ipv4Addr};"
+  - "fn f(a: Ipv4Addr) -> bool { a.is_private() }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use std::net::TcpListener;
+        fn t() { let _ = TcpListener::bind("127.0.0.1:0"); }
+    }
+  # a test-only import
+  - |
+    #[cfg(test)]
+    use reqwest::Client;
+invalid:
+  - "use std::net::TcpStream;"
+  - "use std::net::{Ipv4Addr, UdpSocket};"
+  - "fn f() { let s = std::net::TcpStream::connect(a); }"
+  - "fn f() { let l = TcpListener::bind(a); }"
+  - "use reqwest::Client;"
+  - "fn f() { let r = hyper::Client::new(); }"

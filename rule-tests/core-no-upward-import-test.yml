@@ -1,0 +1,26 @@
+id: core-no-upward-import
+valid:
+  - "use crate::model::Verdict;"
+  - "use crate::analyze::{Episode, Msg};"
+  - "use super::limits;"
+  - "use std::collections::BTreeMap;"
+  - "fn f() { crate::msg!(a); }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use crate::config::Classify;
+        use crate::session::SessionResult;
+    }
+  - |
+    #[cfg(test)]
+    use crate::config::Classify;
+invalid:
+  - "use crate::session::SessionResult;"
+  - "use crate::config::Classify as Cfg;"
+  - "use crate::wifi::{freq_to_channel, Band};"
+  - "use crate::{model::Verdict, config::Classify};"
+  - "use crate::{model::Verdict, wifi::{x, y}};"
+  - "fn f() { let c = crate::wifi::freq_to_channel(1); }"
+  - "fn f(r: crate::session::SessionResult) {}"
+  - "fn f() { let m = vec![crate::store::open()]; }"
+  - "use crate::run;"

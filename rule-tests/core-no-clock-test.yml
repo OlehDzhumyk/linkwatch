@@ -1,0 +1,26 @@
+id: core-no-clock
+valid:
+  - "fn at(ts: DateTime<Utc>) -> i64 { ts.timestamp() }"
+  - "fn f(now: SystemTime) -> Duration { now.duration_since(UNIX_EPOCH).unwrap() }"
+  - "use chrono::{DateTime, FixedOffset, Utc};"
+  # test code is not checked
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t() -> DateTime<Utc> { chrono::Utc::now() }
+    }
+invalid:
+  - "fn f() { let t = Utc::now(); }"
+  - "fn f() { let t = chrono::Utc::now(); }"
+  - "fn f() { let t = Local::now(); }"
+  - "fn f() { let t = std::time::SystemTime::now(); }"
+  - "fn f() { let t = Instant::now(); }"
+  - "use chrono::Local;"
+  - "use chrono::{DateTime, Local};"
+  - "fn f(t: chrono::Local) {}"
+  - 'fn f() { let m = format!("{}", Utc::now()); }'
+  # not test code: the attribute is on another item
+  - |
+    #[cfg(test)]
+    fn helper() {}
+    fn f() { let t = Utc::now(); }

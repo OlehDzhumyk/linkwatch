@@ -1,0 +1,12 @@
+# A path (`a::b::c`) in an expression or a type, taken once as a whole: not the inner `a::b`.
+id: outermost-path
+language: rust
+rule:
+  any:
+    - kind: scoped_identifier
+    - kind: scoped_type_identifier
+  not:
+    inside:
+      any:
+        - kind: scoped_identifier
+        - kind: scoped_type_identifier

@@ -1,0 +1,21 @@
+id: core-no-tokio
+valid:
+  - "use std::sync::Mutex;"
+  - "fn f() { let tokio_like = 1; }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[tokio::test]
+        async fn t() { tokio::time::sleep(d).await; }
+    }
+  # a test-only import
+  - |
+    #[cfg(test)]
+    use tokio::sync::Mutex;
+invalid:
+  - "use tokio::sync::Mutex;"
+  - "use tokio::{sync, time};"
+  - "async fn f() { tokio::time::sleep(d).await; }"
+  - "fn f(m: tokio::sync::Mutex<u8>) {}"
+  - "#[tokio::main] fn main() {}"
+  - "fn f() { let r = vec![tokio::spawn(a)]; }"
