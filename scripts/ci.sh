@@ -81,7 +81,8 @@ hygiene cargo-machete cargo-machete .
 step "spelling (typos; _typos.toml)"
 hygiene typos typos
 step "workflow lint (actionlint)"
-hygiene actionlint actionlint
+# The copy may have no .git, and actionlint finds the project through it: name the files.
+hygiene actionlint actionlint .github/workflows/*.yml
 step "workflow security (zizmor, offline)"
 hygiene zizmor zizmor --offline --no-progress .
 # cargo-deny (deny.toml) is in the image; the advisory database needs network access.
