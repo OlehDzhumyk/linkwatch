@@ -1,11 +1,11 @@
 ---
 id: 0108
 title: G7: determinism tests, proptest, locale-code coverage, no Russian letters in UK strings
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 
-branch: 
+branch: t3/determinism-locale-gates
 ---
 
 ## Why
