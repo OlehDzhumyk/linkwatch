@@ -186,6 +186,13 @@ Refactors without a behaviour change (the golden snapshots are not changed).
   changes; the live reader needs the result not to depend on the order of the streams.
 - Two stale comments are corrected (`verdict/mod.rs`, `analyze/mod.rs`: the analyzer keeps
   per-tick vectors, so its memory grows with the session).
+- **CI gates for the pure core and for golden changes (G5, G6):** ast-grep rules (`rules/`,
+  `sgconfig.yml`, tests in `rule-tests/`) fail on a clock, `std::fs`, tokio, a socket, a
+  subprocess, or an import of a service, surface, adapter or extension in `model`, `classify`,
+  `analyze`, `verdict` and `compare` (test code is not checked). The four imports that exist
+  today are an explicit allowlist, removed by the workspace split (W1, W2, W3).
+  `tools/check-trailers.py` fails a commit that changes golden files without a
+  `Golden-change:` trailer, or grows `tools/size-baseline.json` without `Baseline-change:`.
 ### Changed
 - **One rule "counts as network-caused":** `Episode::is_network_caused` (attribution `network`,
   `network_despite_host` or host plus network; origin not `observer`; not load-provoked) now
