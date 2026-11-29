@@ -1,7 +1,7 @@
 ---
 id: 0108
 title: G7: determinism tests, proptest, locale-code coverage, no Russian letters in UK strings
-status: doing
+status: done
 priority: p1
 size: m
 depends: 
@@ -14,10 +14,10 @@ Results must not depend on time zone or locale. Every message and verdict code n
 
 ## Done when
 
-- [ ] Golden tests also run under `TZ=Pacific/Chatham` and a non-C locale.
-- [ ] The first proptest invariants exist for the core.
-- [ ] A check fails when a `msg!` code or verdict code has no EN or UK key.
-- [ ] A check rejects `ы`, `э`, `ъ`, `ё` in `locale_uk.ts`.
+- [x] Golden tests also run under `TZ=Pacific/Chatham` and a non-C locale.
+- [x] The first proptest invariants exist for the core.
+- [x] A check fails when a `msg!` code or verdict code has no EN or UK key.
+- [x] A check rejects `ы`, `э`, `ъ`, `ё` in `locale_uk.ts`.
 
 ## How to check
 
