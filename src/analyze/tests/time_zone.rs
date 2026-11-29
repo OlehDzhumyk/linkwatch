@@ -72,6 +72,19 @@ fn hour_rows_patterns_and_notes_use_the_session_offset() {
 }
 
 #[test]
+fn the_period_header_names_the_zone_of_its_times() {
+    let period = |tz| {
+        let md = to_markdown(&evening_outages(tz));
+        md.lines().find(|l| l.starts_with("Period:")).expect("period line").to_string()
+    };
+    let (plus, utc) = (period(plus3()), period(utc()));
+    assert!(plus.contains("times in UTC+03:00)"), "{plus}");
+    assert!(utc.contains("times in UTC)"), "an unknown offset is UTC, and says so: {utc}");
+    assert!(!plus.contains("local time") && !utc.contains("local time"));
+    assert!(period(FixedOffset::west_opt(5 * 3600 + 1800).unwrap()).contains("times in UTC-05:30)"));
+}
+
+#[test]
 fn router_log_times_are_read_at_the_session_offset() {
     let lines = parse_router_log("03/02/2026 19:30:00 Critical SYNC Timing Synchronization failure", plus3());
     assert_eq!(lines.len(), 1);

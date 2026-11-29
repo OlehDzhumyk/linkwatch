@@ -61,6 +61,11 @@ pub const MIN_COMPARABLE_PATHS: usize = 2;
 /// Engineering estimate: a router failure drops all links within seconds, so a cable down for
 /// longer than this is an old unplug, not evidence against the router.
 pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
+/// The live verdict is held over at most this many late ticks in a row (`run::tick`).
+/// Engineering estimate: a stall of a few seconds is a hiccup of the host; if every tick is late
+/// for longer than this, the host is overloaded for good and a real outage must still be named
+/// and alerted.
+pub const MAX_HELD_OVERRUN_TICKS: u32 = 5;
 
 #[cfg(test)]
 mod tests {

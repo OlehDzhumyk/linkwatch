@@ -406,6 +406,26 @@ fn gzip_of_a_day_that_was_left_is_not_a_change() {
 }
 
 #[test]
+fn a_gzip_that_is_half_done_is_not_a_write_to_the_day() {
+    // `compress_file` renames the `.gz` into place, and only then removes the `.jsonl`. A refresh
+    // between the two steps sees a bigger `.gz` and an unchanged `.jsonl`.
+    let d = tempfile::tempdir().unwrap();
+    let mut live = open_empty(d.path());
+    let day1 = d.path().join("events-20260301.jsonl");
+    let text: String = (0..3).map(jump_line).collect();
+    fs::write(&day1, &text).unwrap();
+    fs::write(d.path().join("events-20260302.jsonl"), (3..5).map(jump_line).collect::<String>()).unwrap();
+    live.refresh();
+    let mut e = flate2::write::GzEncoder::new(fs::File::create(d.path().join("events-20260301.jsonl.gz")).unwrap(), flate2::Compression::fast());
+    e.write_all(text.as_bytes()).unwrap();
+    e.finish().unwrap();
+    assert_eq!(live.refresh(), 0, "both files exist: the same lines, nothing is read again");
+    fs::remove_file(&day1).unwrap();
+    assert_eq!(live.refresh(), 0, "the gzip is done: still nothing to read");
+    assert_same(&mut live, d.path(), &LoadOpts::default(), "day 1 gzipped in two steps");
+}
+
+#[test]
 fn a_partial_last_line_is_taken_once_it_is_complete() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path();

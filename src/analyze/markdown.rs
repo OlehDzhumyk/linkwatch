@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// `UTC` or `UTC+02:00`: the zone of the times in the report. A session without an offset is UTC.
+fn zone_label(tz: FixedOffset) -> String {
+    if tz.local_minus_utc() == 0 { "UTC".to_string() } else { format!("UTC{tz}") }
+}
+
 /// Markdown rendering for people and for handing to an assistant.
 pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;
@@ -9,7 +14,7 @@ pub fn to_markdown(r: &Report) -> String {
     let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "# linkwatch report\n");
     if let (Some(a), Some(b)) = (r.from, r.to) {
-        let _ = writeln!(s, "Period: {} – {} ({:.1} h, local time)\n", lt(a), lt(b), r.hours);
+        let _ = writeln!(s, "Period: {} – {} ({:.1} h, times in {})\n", lt(a), lt(b), r.hours, zone_label(r.tz()));
     }
     let _ = writeln!(s, "## Findings\n");
     for x in &r.findings {
