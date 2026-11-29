@@ -41,18 +41,24 @@ changed() {
   if [ -d .git ]; then git diff --exit-code -- "$@" && test -z "$(git status --porcelain -- "$@")"; fi
 }
 
+# One clippy run for the default features. -D warnings fails the run. too_many_lines is only
+# force-warned (RUSTFLAGS "-D warnings" would make it an error): the size ratchet judges it.
 step "clippy"
-cargo clippy --locked --all-targets -- -D warnings
+clippy_json=$(mktemp)
+rc=0
+cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
+python3 tools/size-ratchet.py render <"$clippy_json"
+test "$rc" -eq 0
 step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
 sh tools/privacy-check.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
-cargo clippy --locked --all-targets --message-format=json -- -W clippy::too_many_lines 2>/dev/null | python3 tools/size-ratchet.py check
+python3 tools/size-ratchet.py check <"$clippy_json"
 step "tests"
 cargo test --locked
-step "build without extension features"
-cargo build --locked --no-default-features
+# The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
+# so there is no separate build step.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
 step "tests without extension features"

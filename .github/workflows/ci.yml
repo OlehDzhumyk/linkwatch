@@ -32,27 +32,32 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+      # One clippy run for the default features. -D warnings fails the step; too_many_lines is
+      # force-warned (it must not become an error) and only the size ratchet judges it.
       - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
-      # No new function over 80 lines or file over 500 lines; old ones may only shrink.
+        run: |
+          rc=0
+          cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$RUNNER_TEMP/clippy.json" || rc=$?
+          python3 tools/size-ratchet.py render <"$RUNNER_TEMP/clippy.json"
+          exit $rc
       - name: Privacy check
         run: sh tools/privacy-check.sh
       # Every agent session reads AGENTS.md and CLAUDE.md: cut text before adding (raise the budget on purpose).
       - name: Agent context budget
         run: test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
+      # No new function over 80 lines or file over 500 lines; old ones may only shrink.
       - name: Size ratchet
-        run: cargo clippy --locked --all-targets --message-format=json -- -W clippy::too_many_lines 2>/dev/null | python3 tools/size-ratchet.py check
+        run: python3 tools/size-ratchet.py check <"$RUNNER_TEMP/clippy.json"
       - name: Tests
         run: cargo test --locked
       # The core alone must build, pass clippy and pass its tests: no TLS stack, no SNMP
       # (docs/ARCHITECTURE.md section 3.5). The `cfg(not(feature))` tests run only here.
-      - name: Build without extension features
-        run: cargo build --locked --no-default-features
+      # Clippy and the tests compile it, so there is no separate build step.
       - name: Clippy without extension features
         run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
       - name: Tests without extension features
         run: cargo test --locked --no-default-features
-      # cargo test rewrites the TypeScript bindings of the API (ts-rs); they must be committed.
+      # The tests rewrite the TypeScript bindings of the API (ts-rs); they must be committed.
       - name: API bindings are current
         run: |
           git diff --exit-code -- src/web/ui/src/api
