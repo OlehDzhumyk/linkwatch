@@ -1,6 +1,6 @@
 // UI automated checks: CSP hygiene, WCAG AA contrast + light-dark() parity,
 // EN/UK i18n parity & hygiene, message-code coverage (every Rust `msg!` code and verdict code
-// has an EN and a UK key), and UI_MODULES table parity.
+// has an EN and a UK key), no Russian-only letters in Ukrainian text, and UI_MODULES table parity.
 // Zero external dependencies (runs under Node >= 20).
 
 import fs from "node:fs";
@@ -211,7 +211,7 @@ function placeholdersOf(s) {
   return [...out].sort();
 }
 
-// 3b. Message codes (task G7)
+// 3b. Message codes and Ukrainian text (task G7)
 
 /** Every `.rs` file under `dir`, sorted. */
 function rustFiles(dir) {
@@ -291,6 +291,23 @@ function checkCodeCoverage(en, uk) {
   }
 }
 
+/** Russian-only letters. Ukrainian has none of them (it has і ї є ґ instead). */
+const RUSSIAN_ONLY_LETTERS = /[ыэъёЫЭЪЁ]/u;
+
+/** Fails for each line of `file` that has a Russian-only letter. Shows the place, not the line. */
+function checkNoRussianLetters(file) {
+  read(file).split(/\r?\n/).forEach((line, idx) => {
+    const m = RUSSIAN_ONLY_LETTERS.exec(line);
+    if (m) fail(`Russian-only letter "${m[0]}" in ${path.relative(ROOT, file)}:${idx + 1}:${m.index + 1} (Ukrainian text must not have it)`);
+  });
+}
+
+/** Ukrainian text is in `locale_uk.ts` and in the Rust sources (the support pack): any Cyrillic text there is Ukrainian. */
+function checkUkrainianText() {
+  checkNoRussianLetters(path.join(UI_SRC, "locale_uk.ts"));
+  for (const f of rustFiles(RUST_SRC)) checkNoRussianLetters(f);
+}
+
 function checkI18n() {
   const files = topLevelTsFiles();
   if (files.some((f) => /^locale_ru\./i.test(f))) {
@@ -305,6 +322,7 @@ function checkI18n() {
   const uk = extractLocaleDict(read(path.join(UI_SRC, "locale_uk.ts")));
   if (en.size < 100) fail(`Unexpectedly small EN dictionary (${en.size} keys)`);
   checkCodeCoverage(en, uk);
+  checkUkrainianText();
 
   // Allowed intentional alternate placeholders (e.g. floor numbering from 0 in EN vs 1 in UK).
   const ALLOWED_PLACEHOLDERS = {
@@ -396,5 +414,5 @@ if (failures > 0) {
   console.error(`\nUI checks failed with ${failures} error(s).`);
   process.exit(1);
 } else {
-  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, UI_MODULES.");
+  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, no Russian letters, UI_MODULES.");
 }
