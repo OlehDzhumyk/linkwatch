@@ -3,7 +3,7 @@
 
 use super::index::index_sessions;
 use super::report::resolve_report_target;
-use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, build_permit, internal, json_body, safe_slug, session_dir, web_load_opts};
+use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, blocking_build, build_permit, internal, json_body, safe_slug, session_dir, web_load_opts};
 use crate::live::EVENTS_KEPT;
 use crate::model::{Envelope, Record, Stream};
 use crate::session;
@@ -206,8 +206,8 @@ pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query
         return Err(ApiError(StatusCode::BAD_REQUEST, "sessions must list 2..=8 session ids".into()));
     }
     let site = st.site.clone();
-    let _build = build_permit(&st).await?;
-    let rep = blocking(&st, move || {
+    let build = build_permit(&st).await?;
+    let rep = blocking_build(&st, build, move || {
         let views = load_sessions(&dirs)?;
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
@@ -315,8 +315,8 @@ pub(super) async fn support_report(
 
     let audit = st.router_audit.lock().await.clone();
     let site = st.site.clone();
-    let _build = build_permit(&st).await?;
-    let pack = blocking(&st, move || {
+    let build = build_permit(&st).await?;
+    let pack = blocking_build(&st, build, move || {
         let views = load_sessions(&dirs)?;
         Ok::<_, anyhow::Error>(build_pack(
             &SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] },

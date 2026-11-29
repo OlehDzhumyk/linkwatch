@@ -2,7 +2,7 @@
 
 use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
-use super::{ApiError, ApiResult, blocking, build_permit, internal, safe_slug, session_dir, web_load_opts};
+use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::session;
@@ -194,14 +194,14 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
         return Ok(hit.json(live_verdict));
     }
     // One analysis at a time: viewers that arrive while it runs wait and then hit the cache.
-    let _build = build_permit(&st).await?;
+    let build = build_permit(&st).await?;
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
     if let Some(hit) = hit {
         return Ok(hit.json(live_verdict));
     }
     let cache = st.reports.clone();
     let running_slot = st.running.clone();
-    let rep = blocking(&st, move || {
+    let rep = blocking_build(&st, build, move || {
         if is_running {
             // The files change every few seconds: no file-state key, only the short reuse window.
             let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
@@ -250,14 +250,14 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     if let Some(hit) = hit {
         return Ok(hit.response());
     }
-    let _build = build_permit(&st).await?;
+    let build = build_permit(&st).await?;
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
     if let Some(hit) = hit {
         return Ok(hit.response());
     }
     let running = running_dir(&st).map(|(_, d)| d);
     let (cache, running_slot, json) = (st.reports.clone(), st.running.clone(), fmt == "json");
-    let export = blocking(&st, move || {
+    let export = blocking_build(&st, build, move || {
         let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
         let slug = safe_slug(&id, "session");
         let export = Arc::new(if json {

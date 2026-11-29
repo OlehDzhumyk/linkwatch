@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
+  of the live report, the report export, the comparison and the support pack stayed in the
+  request handler. A client that disconnected dropped the handler and freed the permit while the
+  blocking analysis went on (it cannot be cancelled), so the next request started a second
+  analyzer of a whole session at the same time. The owned permit now moves into the blocking
+  task and is freed when the analysis ends.
 - **An old session shows its own headline:** `GET /api/report?session=<old>` applied the verdict
   of the running monitor to the report of a session that is over, so a session with a Wi-Fi
   problem showed "all paths healthy right now". The live verdict now applies only to the
