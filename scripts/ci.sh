@@ -37,6 +37,8 @@ else
   rm -rf "$work" && mkdir "$work"
   tar -C /repo --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
+  # A git worktree has a .git file that points to the owner's home path: no usable git data here.
+  if [ -f .git ]; then rm -f .git; fi
 fi
 
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
