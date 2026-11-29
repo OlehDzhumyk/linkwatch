@@ -61,6 +61,7 @@ alerts = ["tls"]
 tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-roots"]
 
 [dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 # TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }

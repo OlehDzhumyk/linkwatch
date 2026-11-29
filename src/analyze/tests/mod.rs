@@ -219,6 +219,7 @@ fn periodic_pattern_found() {
 }
 
 mod cross_path_time;
+mod determinism;
 mod host_and_router;
 mod time_zone;
 mod trust_masking_episodes;
