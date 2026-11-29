@@ -3,6 +3,7 @@
 //! their fixtures through [`load`].
 
 use super::*;
+use std::io::Write;
 use std::path::Path;
 
 const META: &str = r#"{"v":1,"session":"S1","started":"2026-01-15T10:00:00.000Z","host":"h1","version":"0","point":"R1","config":{}}"#;
@@ -72,14 +73,56 @@ fn malformed_lines_are_counted_in_monitor_gaps() {
     assert!(r.report.monitor_gaps.iter().any(|g| g == "1 malformed lines skipped while reading"), "{:?}", r.report.monitor_gaps);
 }
 
+fn cut_opts(max: usize) -> LoadOpts {
+    LoadOpts { max_lines: Some(max), ..Default::default() }
+}
+
+/// The time at which each suspend gap ended (they are one second apart, 10 s long).
+fn gap_ends(r: &SessionResult) -> Vec<String> {
+    r.gaps.iter().map(|g| g.1.format("%H:%M:%S").to_string()).collect()
+}
+
 #[test]
-fn max_lines_cuts_each_stream() {
+fn max_lines_keeps_the_newest_lines_and_says_so() {
     let d = tempfile::tempdir().unwrap();
     write_session(d.path(), &[suspend(1), suspend(2), suspend(3)]);
     let all = load(d.path(), &LoadOpts::default()).unwrap();
-    assert_eq!(all.gaps.len(), 3);
-    let cut = load(d.path(), &LoadOpts { max_lines: Some(2), ..Default::default() }).unwrap();
-    assert_eq!(cut.gaps.len(), 2);
-    let exact = load(d.path(), &LoadOpts { max_lines: Some(3), ..Default::default() }).unwrap();
-    assert_eq!(exact.gaps.len(), 3);
+    assert_eq!(gap_ends(&all), ["10:00:01", "10:00:02", "10:00:03"]);
+    let cut = load(d.path(), &cut_opts(2)).unwrap();
+    assert_eq!(gap_ends(&cut), ["10:00:02", "10:00:03"], "the oldest line is left out, not the newest");
+    let note = cut.report.findings_msg.iter().find(|m| m.code == "f_lines_cut").expect("a finding says that lines were left out");
+    assert_eq!((note.args["stream"].as_str(), note.args["dropped"].as_str(), note.args["limit"].as_str()), ("events", "1", "2"));
+    assert!(note.text.contains("starts at 2026-01-15 10:00 UTC"), "{}", note.text);
+    assert!(cut.report.findings.contains(&note.text), "the plain findings list has it too");
+    assert!(cut.report.monitor_gaps.contains(&note.text), "{:?}", cut.report.monitor_gaps);
+    let exact = load(d.path(), &cut_opts(3)).unwrap();
+    assert_eq!(gap_ends(&exact).len(), 3);
+    assert!(exact.report.findings_msg.iter().all(|m| m.code != "f_lines_cut"), "no cut, no note");
+}
+
+#[test]
+fn max_lines_cuts_inside_day_files_and_between_them() {
+    let d = tempfile::tempdir().unwrap();
+    write_session(d.path(), &[suspend(1), suspend(2), suspend(3)]);
+    // A second day file with the next three lines (the loader orders them by the file name).
+    let next: Vec<String> = (4..=6).map(suspend).collect();
+    std::fs::write(d.path().join("events-20260116.jsonl"), next.join("\n") + "\n").unwrap();
+    for (max, kept) in [(6, 6), (4, 4), (3, 3), (2, 2), (1, 1)] {
+        let r = load(d.path(), &cut_opts(max)).unwrap();
+        let want: Vec<String> = (7 - kept..=6).map(|s| format!("10:00:0{s}")).collect();
+        assert_eq!(gap_ends(&r), want, "limit {max}");
+    }
+}
+
+#[test]
+fn a_live_session_has_no_line_limit() {
+    let d = tempfile::tempdir().unwrap();
+    write_session(d.path(), &[suspend(1), suspend(2), suspend(3)]);
+    let mut live = LiveSession::open(d.path(), cut_opts(2)).unwrap();
+    assert_eq!(live.refresh(), 3);
+    assert_eq!(gap_ends(&live.report()), ["10:00:01", "10:00:02", "10:00:03"]);
+    // New lines keep coming after the limit would have been reached.
+    std::fs::OpenOptions::new().append(true).open(d.path().join("events-20260115.jsonl")).unwrap().write_all((suspend(4) + "\n").as_bytes()).unwrap();
+    assert_eq!(live.refresh(), 1);
+    assert_eq!(gap_ends(&live.report()).len(), 4);
 }

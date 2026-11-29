@@ -2,10 +2,10 @@
 //! running session with its read positions (`RunningSession`).
 
 use super::report_types::ReportResponse;
-use super::{json_body, web_load_opts};
+use super::json_body;
 use crate::analyze::Report;
 use crate::model::Verdict;
-use crate::session::LiveSession;
+use crate::session::{LiveSession, LoadOpts};
 use crate::verdict;
 use axum::response::Response;
 use std::borrow::Cow;
@@ -138,7 +138,7 @@ impl RunningSession {
     pub(super) fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
         let live = match &mut self.0 {
             Some((d, live)) if d == dir => live,
-            slot => &mut slot.insert((dir.to_path_buf(), LiveSession::open(dir, web_load_opts())?)).1,
+            slot => &mut slot.insert((dir.to_path_buf(), LiveSession::open(dir, LoadOpts::default())?)).1,
         };
         live.refresh();
         Ok(live.report().report)

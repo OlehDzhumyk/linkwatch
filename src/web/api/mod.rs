@@ -40,11 +40,13 @@ pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
 pub(crate) use report_cache::{ReportCache, RunningSession};
 
-/// Most lines read from one session stream for one request.
+/// Most lines read from one session stream for one request that reads a whole session. A longer
+/// stream is read from its newest lines (`session::LoadOpts::max_lines`). The running session is
+/// read incrementally and has no limit.
 const MAX_SCAN_LINES: usize = 3_000_000;
 
-/// How the web reads a session: like `linkwatch analyze`, but with the line limit
-/// ([`MAX_SCAN_LINES`]) and without `--reclassify`.
+/// How the web reads a whole session: like `linkwatch analyze`, but with the line limit
+/// ([`MAX_SCAN_LINES`]; the report says when it cut something) and without `--reclassify`.
 fn web_load_opts() -> LoadOpts {
     LoadOpts { max_lines: Some(MAX_SCAN_LINES), ..Default::default() }
 }

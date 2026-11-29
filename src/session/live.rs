@@ -32,7 +32,7 @@ pub struct LiveSession {
     dir: PathBuf,
     opts: LoadOpts,
     acc: Acc,
-    cursors: [Cursor; 5],
+    cursors: [Cursor; Stream::ALL.len()],
 }
 
 /// How far one stream has been read.
@@ -48,10 +48,6 @@ struct Cursor {
     plain_bytes: u64,
     /// Highest `seq` taken from this day.
     max_seq: Option<u64>,
-    /// Envelopes taken from the whole stream (for `LoadOpts::max_lines`).
-    taken: usize,
-    /// `max_lines` was reached: the rest of the stream is ignored.
-    capped: bool,
 }
 
 enum Step {
@@ -70,7 +66,10 @@ impl LiveSession {
     ///
     /// `meta.json` is read here, once. Without it the analyzer cannot know the tick length, so
     /// the web opens only sessions that have it.
-    pub fn open(dir: &Path, opts: LoadOpts) -> anyhow::Result<Self> {
+    pub fn open(dir: &Path, mut opts: LoadOpts) -> anyhow::Result<Self> {
+        // The line limit protects a request that reads a whole session. This reader takes only
+        // new lines, and a limit would freeze the report for good once it was reached.
+        opts.max_lines = None;
         Ok(Self { dir: dir.to_path_buf(), acc: Acc::new(dir, &opts)?, opts, cursors: Default::default() })
     }
 
@@ -97,7 +96,7 @@ impl LiveSession {
         let before = self.acc.count;
         for (st, cur) in Stream::ALL.into_iter().zip(self.cursors.iter_mut()) {
             for _ in 0..RETRIES {
-                match cur.advance(&self.dir, st, &mut self.acc, self.opts.max_lines) {
+                match cur.advance(&self.dir, st, &mut self.acc) {
                     Step::Done => break,
                     Step::Retry => continue,
                     Step::Shrunk => return None,
@@ -118,10 +117,7 @@ impl LiveSession {
 
 impl Cursor {
     /// Reads what is new in the files of `stream`.
-    fn advance(&mut self, dir: &Path, stream: Stream, acc: &mut Acc, max_lines: Option<usize>) -> Step {
-        if self.capped {
-            return Step::Done;
-        }
+    fn advance(&mut self, dir: &Path, stream: Stream, acc: &mut Acc) -> Step {
         let Ok(all) = store::list_stream_files(dir) else { return Step::Done };
         let files: Vec<StreamFile> = all.into_iter().filter(|f| f.stream == stream).collect();
         let mut days: Vec<NaiveDate> = files.iter().map(|f| f.day).collect();
@@ -130,22 +126,19 @@ impl Cursor {
         let from_day = self.day;
         for day in days.into_iter().filter(|d| from_day.is_none_or(|c| *d >= c)) {
             if self.day != Some(day) {
-                *self = Cursor { day: Some(day), taken: self.taken, ..Default::default() };
+                *self = Cursor { day: Some(day), ..Default::default() };
             }
             let of_day = |gz: bool| files.iter().find(|f| f.day == day && f.gz == gz);
-            let step = self.read_day(of_day(true), of_day(false), day == newest, acc, max_lines);
+            let step = self.read_day(of_day(true), of_day(false), day == newest, acc);
             if !matches!(step, Step::Done) {
                 return step;
-            }
-            if self.capped {
-                break;
             }
         }
         Step::Done
     }
 
     /// The `.gz` part of the day first, then the `.jsonl` part.
-    fn read_day(&mut self, gz: Option<&StreamFile>, plain: Option<&StreamFile>, newest: bool, acc: &mut Acc, max_lines: Option<usize>) -> Step {
+    fn read_day(&mut self, gz: Option<&StreamFile>, plain: Option<&StreamFile>, newest: bool, acc: &mut Acc) -> Step {
         if let Some(f) = gz {
             let Ok(size) = std::fs::metadata(&f.path).map(|m| m.len()) else { return Step::Retry };
             if size < self.gz_size {
@@ -155,7 +148,7 @@ impl Cursor {
                 // New or grown: the writer appended what was in the `.jsonl` (all of it, so the
                 // bytes taken from the `.jsonl` are now bytes of the `.gz`).
                 let from = self.gz_bytes + self.plain_bytes;
-                match self.take_lines(&f.path, true, from, false, acc, max_lines, false) {
+                match self.take_lines(&f.path, true, from, false, acc, false) {
                     Ok(end) => {
                         self.gz_bytes = end;
                         self.plain_bytes = 0;
@@ -166,15 +159,12 @@ impl Cursor {
                 }
             }
         }
-        if self.capped {
-            return Step::Done;
-        }
         if let Some(f) = plain {
             let Ok(len) = std::fs::metadata(&f.path).map(|m| m.len()) else { return Step::Retry };
             if len < self.plain_bytes {
                 return Step::Shrunk;
             }
-            match self.take_lines(&f.path, false, self.plain_bytes, newest, acc, max_lines, self.gz_size > 0) {
+            match self.take_lines(&f.path, false, self.plain_bytes, newest, acc, self.gz_size > 0) {
                 Ok(end) => self.plain_bytes = end,
                 Err(other) => return other,
             }
@@ -184,11 +174,10 @@ impl Cursor {
 
     /// Takes the lines of one file from byte `from`. Returns the offset after the last line taken.
     /// `dedup`: skip lines whose `seq` the day already has (a `.jsonl` next to its `.gz`).
-    #[allow(clippy::too_many_arguments)]
-    fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, acc: &mut Acc, max_lines: Option<usize>, dedup: bool) -> Result<u64, Step> {
+    fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, acc: &mut Acc, dedup: bool) -> Result<u64, Step> {
         let known = if dedup { self.max_seq } else { None };
         let mut skipped = 0u64;
-        let (mut taken, mut max_seq, mut capped) = (self.taken, self.max_seq, false);
+        let mut max_seq = self.max_seq;
         let chunk = read::read_range(path, gz, from, hold_partial, |line| {
             let read::Line::Ok(bytes) = line else {
                 skipped += 1;
@@ -204,20 +193,12 @@ impl Cursor {
             if known.is_some_and(|m| env.seq <= m) {
                 return true;
             }
-            if max_lines.is_some_and(|max| taken >= max) {
-                tracing::warn!("session {}: stream is longer than {taken} lines; the rest is ignored", acc.id);
-                capped = true;
-                return false;
-            }
             max_seq = Some(max_seq.map_or(env.seq, |m| m.max(env.seq)));
-            taken += 1;
             acc.push(env);
             true
         });
         acc.skipped += skipped;
-        self.taken = taken;
         self.max_seq = max_seq;
-        self.capped |= capped;
         match chunk {
             Ok(c) => {
                 if c.failed {

@@ -8,10 +8,10 @@
 //! session reads all of them a little at a time. Both end in the same state.
 
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
-use crate::analyze::{self, Analyzer};
+use crate::analyze::{self, Analyzer, Msg};
 use crate::classify;
 use crate::link;
-use crate::model::{Envelope, EventKind, NetworkFingerprint, Record, SessionMeta};
+use crate::model::{Envelope, EventKind, NetworkFingerprint, Record, SessionMeta, Stream};
 use crate::store;
 use chrono::{DateTime, Duration, Utc};
 use std::path::Path;
@@ -57,6 +57,8 @@ pub(super) struct Acc {
     pub(super) skipped: u64,
     /// Envelopes taken.
     pub(super) count: usize,
+    /// Streams that were cut at the line limit (see `cap`), one message each.
+    cuts: Vec<Msg>,
 }
 
 impl Acc {
@@ -88,6 +90,7 @@ impl Acc {
             wifi_bssids: Vec::new(),
             skipped: 0,
             count: 0,
+            cuts: Vec::new(),
         })
     }
 
@@ -154,6 +157,20 @@ impl Acc {
         self.analyzer.push(&env);
     }
 
+    /// Notes that `stream` was cut at the line limit: `dropped` oldest lines were left out, and the
+    /// analysis starts at `from`. The report says so (`result`).
+    pub(super) fn note_cut(&mut self, stream: Stream, dropped: usize, limit: usize, from: Option<DateTime<Utc>>) {
+        let from = from.map_or_else(|| "-".to_string(), |t| t.format("%Y-%m-%d %H:%M").to_string());
+        self.cuts.push(crate::msg!(
+            "f_lines_cut",
+            "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from} UTC.",
+            stream = stream.name(),
+            limit = limit,
+            dropped = dropped,
+            from = from,
+        ));
+    }
+
     /// The result for everything pushed so far. Can be called again after more pushes.
     pub(super) fn result(&mut self, opts: &LoadOpts) -> SessionResult {
         // Order of `Stream::ALL`: samples, events, Wi-Fi.
@@ -183,6 +200,11 @@ impl Acc {
         let mut report = self.analyzer.report(&opts.router_log);
         if self.skipped > 0 {
             report.monitor_gaps.push(format!("{} malformed lines skipped while reading", self.skipped));
+        }
+        for m in &self.cuts {
+            report.monitor_gaps.push(m.text.clone());
+            report.findings.push(m.text.clone());
+            report.findings_msg.push(m.clone());
         }
         SessionResult {
             id: self.id.clone(),

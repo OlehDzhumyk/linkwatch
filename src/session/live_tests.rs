@@ -117,9 +117,15 @@ fn golden_fixtures_cut_inside_lines_equal_a_full_load_of_the_complete_lines() {
 }
 
 #[test]
-fn line_limit_cuts_each_stream_like_a_full_load() {
+fn the_line_limit_does_not_stop_a_live_session() {
+    // A full load with a limit leaves out old lines; a live session takes every line, so it
+    // equals a full load without the limit.
     let dir = golden_dirs().remove(0);
-    replay(&dir, 3, false, &LoadOpts { max_lines: Some(500), ..Default::default() });
+    let longest = stream_files(&dir).iter().map(|(_, b)| b.iter().filter(|&&c| c == b'\n').count()).max().unwrap();
+    assert!(longest > 500, "the fixture must be longer than the limit: {longest} lines");
+    let mut live = LiveSession::open(&dir, LoadOpts { max_lines: Some(500), ..Default::default() }).unwrap();
+    live.refresh();
+    assert_same(&mut live, &dir, &LoadOpts::default(), "capped options");
 }
 
 // ---------- a synthetic session written by the store writer ----------

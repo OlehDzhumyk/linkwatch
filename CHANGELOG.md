@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The web report no longer freezes at the line limit:** the live report read at most 3,000,000
+  lines per stream and kept the oldest ones. A session with 2 interfaces reaches that on day
+  about 17, and from then on the report stopped changing, with no sign of it. The running
+  session (`LiveSession`) reads only new lines, so it has no limit now. A full load with a
+  limit (finished sessions, compare, support pack) keeps the newest lines and leaves out the
+  oldest. The report says so: a finding `f_lines_cut` ("... the oldest N lines were left out.
+  This report starts at ...") and an entry in `monitor_gaps`. No golden fixture changes (no
+  fixture is near the limit).
 - **Live verdict guards:** a tick that started late (host stall: `overrun`) has probes that timed
   out because the measuring host was slow. Its verdict is no longer used: the monitor keeps the
   verdict it held, so the live status, the verdict-change events and the alerts do not report a
