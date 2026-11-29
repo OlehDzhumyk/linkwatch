@@ -1,5 +1,5 @@
 #!/bin/sh
-# The checks of .github/workflows/ci.yml (jobs "test" and "ui") on any Linux host with Rust
+# The checks of .github/workflows/ci.yml (jobs "test", "ui", "hygiene" and "deny") on any Linux host with Rust
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
@@ -70,7 +70,9 @@ python3 tools/tasks.py check && python3 tools/test_tasks.py
 # Hygiene tools (task G3): run when installed, else say so. zizmor runs offline here (no token);
 # GitHub CI also runs its online audits.
 hygiene() { # tool command...
-  if command -v "$1" >/dev/null 2>&1; then "$@"; else printf 'skipped: %s not installed\n' "$1"; fi
+  tool=$1
+  shift
+  if command -v "$tool" >/dev/null 2>&1; then "$@"; else printf 'skipped: %s not installed\n' "$tool"; fi
 }
 step "unused dependencies (cargo-machete)"
 hygiene cargo-machete cargo-machete .
@@ -80,6 +82,9 @@ step "workflow lint (actionlint)"
 hygiene actionlint actionlint
 step "workflow security (zizmor, offline)"
 hygiene zizmor zizmor --offline --no-progress .
+# cargo-deny (deny.toml) is in the image; the advisory database needs network access.
+step "dependency policy (cargo deny: advisories, licences, bans, sources)"
+hygiene cargo-deny cargo deny --locked check
 step "agent hook tests (.claude/hooks)"
 sh .claude/hooks/guard.test.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"

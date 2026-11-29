@@ -1,4 +1,4 @@
-# CI: tests, lints, a static Linux build, dependency audit and a secret scan.
+# CI: tests, lints, a static Linux build, dependency policy (cargo-deny), hygiene and a secret scan.
 # Third-party actions are pinned to full commit SHAs (tag in the comment);
 # Dependabot below keeps the pins up to date.
 name: ci
@@ -145,17 +145,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  audit:
+  # cargo-deny (deny.toml) replaces cargo-audit: RustSec advisories, licences, banned crates
+  # (openssl: the project is pure Rust) and sources (crates.io only).
+  deny:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: cargo audit (RustSec advisories)
-        run: |
-          cargo install --locked cargo-audit
-          cargo audit --deny warnings
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.22.1
+      - name: cargo deny check
+        run: cargo deny --locked check
 
   secrets:
     runs-on: ubuntu-24.04

@@ -1,11 +1,11 @@
 ---
 id: 0105
 title: G4: cargo-deny replaces cargo-audit
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch: 
+branch: t3/ci-gates-fmt-guard-deny
 ---
 
 ## Why
@@ -14,9 +14,9 @@ cargo-deny checks advisories and also bans crates and sources. The project must 
 
 ## Done when
 
-- [ ] `deny.toml` bans `openssl` and unknown sources and keeps the advisory check.
-- [ ] `cargo-audit` is removed from CI and scripts.
-- [ ] CI runs `cargo deny check`.
+- [x] `deny.toml` bans `openssl` and unknown sources and keeps the advisory check.
+- [x] `cargo-audit` is removed from CI and scripts.
+- [x] CI runs `cargo deny check`.
 
 ## How to check
 
