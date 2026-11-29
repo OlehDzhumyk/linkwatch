@@ -108,7 +108,7 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   ```
   The CLI, `compare`, the web and the support pack call it. `LiveSession` (R9) keeps the
   analyzer and one read position per stream, so a live report reads only new lines
-  (ROADMAP §9). The web cache (`REPORT_FRESH`) stays in `web/api/report.rs`.
+  (ROADMAP §9). The web cache (`REPORT_FRESH`) stays in `web/api/report_cache.rs`.
 - `run/`: live measurement. It already separates tick logic (`run/tick.rs`) from tasks. No
   large change. It uses `classify` and writes through `store`.
 - `check/` (merge of `check.rs`, `hostcheck.rs`, `deepcheck.rs`, `readiness.rs`, P6):
