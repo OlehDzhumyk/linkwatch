@@ -110,6 +110,41 @@ jobs:
           git diff --exit-code -- src/web/ui/dist src/web/ui/src/api
           test -z "$(git status --porcelain -- src/web/ui/dist src/web/ui/src/api)" || { git status --porcelain -- src/web/ui/dist src/web/ui/src/api; exit 1; }
 
+  # Cheap checks with no build (task G3): unused dependencies, spelling, workflow lint and
+  # workflow security. Versions match scripts/install-ci-tools.sh (the Docker loop).
+  hygiene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: typos@1.52.2,cargo-machete@0.10.1,zizmor@1.33.1
+      # install-action has no actionlint: download the pinned release and check its hash.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/actionlint-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/actionlint-bin" actionlint
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
+      - name: Unused dependencies (cargo-machete)
+        run: cargo-machete .
+      - name: Spelling (typos; _typos.toml)
+        run: typos
+      - name: Workflow lint (actionlint)
+        run: actionlint
+      - name: Workflow security (zizmor)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress .
+
   audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
