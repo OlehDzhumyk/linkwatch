@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Lines written to an earlier day are no longer lost in the live report:** the live reader
+  never looked at a day older than the one it was reading. A host with no real-time clock
+  (Raspberry Pi without RTC) restarts with its clock on the day before and appends to the
+  files of that day, so those lines never reached the live report, and the order of lines was
+  no longer the one of a full load. The reader now remembers the sizes of the files of every
+  day it left. A change (new lines, or a new `.jsonl` next to the `.gz` of that day) starts a
+  full re-read, as a shrunk file does. Gzip of a left day is not a change. The cursors are an
+  array of `Stream::ALL.len()` (was a fixed 5).
 - **The web report no longer freezes at the line limit:** the live report read at most 3,000,000
   lines per stream and kept the oldest ones. A session with 2 interfaces reaches that on day
   about 17, and from then on the report stopped changing, with no sign of it. The running

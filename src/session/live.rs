@@ -18,6 +18,12 @@
 //!   `.jsonl` with a `seq` that the `.gz` already has are skipped, as `store::read::iter` does.
 //! - A file that shrank is not what this reader saw before. The session is then read again
 //!   from the start.
+//! - A day that the reader has left is final, unless something writes to it again. A host with no
+//!   real-time clock can do that: after a restart its clock is still on the day before, and the
+//!   writer appends to the files of that day. The reader remembers the sizes of the files of
+//!   every day it left. If one changed (a new line, or a new `.jsonl` next to the `.gz`), the
+//!   lines are not in the order in which a full load reads them, so the session is read again
+//!   from the start. Gzip of a left day (the `.jsonl` becomes a `.gz`) is not a change.
 
 use super::acc::Acc;
 use super::{LoadOpts, SessionResult};
@@ -48,6 +54,48 @@ struct Cursor {
     plain_bytes: u64,
     /// Highest `seq` taken from this day.
     max_seq: Option<u64>,
+    /// The days that were read to their end and left, with the sizes of their files then.
+    earlier: Vec<(NaiveDate, DaySizes)>,
+}
+
+/// The sizes of the files of one day. `None`: no such file, or an empty one.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct DaySizes {
+    gz: Option<u64>,
+    plain: Option<u64>,
+}
+
+/// What happened to the files of a day that was left.
+#[derive(PartialEq)]
+enum Change {
+    None,
+    /// The `.jsonl` was gzipped: the same lines in another file.
+    Gzipped,
+    /// Lines were added to the day.
+    Written,
+}
+
+impl DaySizes {
+    /// The sizes of the files of `day` among `files` now.
+    fn of(files: &[StreamFile], day: NaiveDate) -> Self {
+        let size = |gz: bool| {
+            let f = files.iter().find(|f| f.day == day && f.gz == gz)?;
+            std::fs::metadata(&f.path).ok().map(|m| m.len()).filter(|n| *n > 0)
+        };
+        Self { gz: size(true), plain: size(false) }
+    }
+
+    /// How `self` (now) differs from `was`.
+    fn since(self, was: Self) -> Change {
+        if self == was || self == Self::default() {
+            // Same, or removed (retention): what the reader has stays valid.
+            Change::None
+        } else if was.plain.is_some() && self.plain.is_none() && self.gz >= was.gz {
+            Change::Gzipped
+        } else {
+            Change::Written
+        }
+    }
 }
 
 enum Step {
@@ -123,10 +171,13 @@ impl Cursor {
         let mut days: Vec<NaiveDate> = files.iter().map(|f| f.day).collect();
         days.dedup();
         let Some(&newest) = days.last() else { return Step::Done };
+        if self.earlier_days_written(&files, &days) {
+            return Step::Shrunk;
+        }
         let from_day = self.day;
         for day in days.into_iter().filter(|d| from_day.is_none_or(|c| *d >= c)) {
             if self.day != Some(day) {
-                *self = Cursor { day: Some(day), ..Default::default() };
+                self.leave_day(dir, stream, day);
             }
             let of_day = |gz: bool| files.iter().find(|f| f.day == day && f.gz == gz);
             let step = self.read_day(of_day(true), of_day(false), day == newest, acc);
@@ -135,6 +186,32 @@ impl Cursor {
             }
         }
         Step::Done
+    }
+
+    /// Whether a day that was left has new lines, or a day older than the one being read appeared.
+    /// Gzip of a left day is not new data; the sizes are then updated.
+    fn earlier_days_written(&mut self, files: &[StreamFile], days: &[NaiveDate]) -> bool {
+        for (day, was) in &mut self.earlier {
+            let now = DaySizes::of(files, *day);
+            match now.since(*was) {
+                Change::None => {}
+                Change::Gzipped => *was = now,
+                Change::Written => return true,
+            }
+        }
+        let unknown = |d: &NaiveDate| self.day.is_some_and(|c| *d < c) && !self.earlier.iter().any(|(e, _)| e == d);
+        days.iter().any(unknown)
+    }
+
+    /// Moves to `day`: the day that was read until now is final, so its file sizes are noted.
+    fn leave_day(&mut self, dir: &Path, stream: Stream, day: NaiveDate) {
+        let mut earlier = std::mem::take(&mut self.earlier);
+        if let Some(left) = self.day {
+            // The files are listed again: the writer may have gzipped the day since the last listing.
+            let files: Vec<StreamFile> = store::list_stream_files(dir).unwrap_or_default().into_iter().filter(|f| f.stream == stream).collect();
+            earlier.push((left, DaySizes::of(&files, left)));
+        }
+        *self = Cursor { day: Some(day), earlier, ..Default::default() };
     }
 
     /// The `.gz` part of the day first, then the `.jsonl` part.
