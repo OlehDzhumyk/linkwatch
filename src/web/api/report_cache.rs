@@ -2,7 +2,7 @@
 //! running session with its read positions (`RunningSession`).
 
 use super::report_types::ReportResponse;
-use super::json_body;
+use super::{attachment_response, json_body};
 use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::session::{LiveSession, LoadOpts};
@@ -43,6 +43,23 @@ impl CachedReport {
 
 const REPORT_CACHE_ENTRIES: usize = 8;
 
+/// Rendered exports kept. An export is the whole report as Markdown or JSON, so it is larger than
+/// a [`ReportResponse`]; two cover one session in both formats, which is what a viewer asks for.
+const EXPORT_CACHE_ENTRIES: usize = 2;
+
+/// A report export, ready to send.
+pub(crate) struct Export {
+    pub content_type: &'static str,
+    pub filename: String,
+    pub body: Vec<u8>,
+}
+
+impl Export {
+    pub(crate) fn response(&self) -> Response {
+        attachment_response(self.content_type, &self.filename, self.body.clone())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ReportCache {
     entries: VecDeque<(String, Arc<CachedReport>)>,
@@ -51,6 +68,8 @@ pub(crate) struct ReportCache {
     /// for [`REPORT_FRESH`] instead of re-reading the whole session. It holds no verdict: each
     /// request puts its own live verdict on the report ([`CachedReport::with_live`]).
     fresh: HashMap<String, (std::time::Instant, Arc<CachedReport>)>,
+    /// Newest exports with their build time; reused for [`REPORT_FRESH`], like `fresh`.
+    exports: VecDeque<(String, std::time::Instant, Arc<Export>)>,
 }
 
 /// How long a report of a growing session is reused (1 min).
@@ -72,6 +91,18 @@ impl ReportCache {
     pub(crate) fn put_fresh(&mut self, key: String, v: Arc<CachedReport>) {
         self.fresh.retain(|_, (t, _)| t.elapsed() < REPORT_FRESH);
         self.fresh.insert(key, (std::time::Instant::now(), v));
+    }
+
+    pub(crate) fn get_export(&self, key: &str) -> Option<Arc<Export>> {
+        self.exports.iter().find(|(k, t, _)| k == key && t.elapsed() < REPORT_FRESH).map(|(_, _, e)| e.clone())
+    }
+
+    pub(crate) fn put_export(&mut self, key: String, v: Arc<Export>) {
+        self.exports.retain(|(k, t, _)| *k != key && t.elapsed() < REPORT_FRESH);
+        self.exports.push_back((key, std::time::Instant::now(), v));
+        while self.exports.len() > EXPORT_CACHE_ENTRIES {
+            self.exports.pop_front();
+        }
     }
 
     /// Test helper: make a fresh entry look `age` old.
@@ -114,19 +145,48 @@ pub(super) fn all_stream_files_stamp(dir: &Path) -> String {
     parts.join(",")
 }
 
+/// How long the running session stays in memory without a request for its report (10 min).
+///
+/// The analyzer of a long session is tens of megabytes. A viewer that has the page open asks for
+/// the report about once a minute ([`REPORT_FRESH`]), so ten minutes without a request mean that
+/// nobody looks. The analyzer is then dropped; the next request reads the session again from the
+/// start, which takes a few seconds (docs/ROADMAP.md, "Live report cost").
+pub(crate) const RUNNING_IDLE_MAX: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// How often [`sweep_idle`] looks at the running session (1 min): small against
+/// [`RUNNING_IDLE_MAX`], so an idle session is dropped at most a minute late.
+const RUNNING_SWEEP: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// The running session, read incrementally: each request reads only the lines that the monitor
 /// wrote since the last one, instead of the whole session (docs/ROADMAP.md, "Live report cost").
 /// Holds one session. It is dropped when another session is current, so a finished session
-/// does not keep its analyzer in memory.
+/// does not keep its analyzer in memory, and when nobody asks for it ([`RUNNING_IDLE_MAX`]).
 #[derive(Default)]
-pub(crate) struct RunningSession(Option<(PathBuf, LiveSession)>);
+pub(crate) struct RunningSession(Option<Held>);
+
+struct Held {
+    dir: PathBuf,
+    live: LiveSession,
+    /// The last request for the report.
+    used: std::time::Instant,
+}
 
 impl RunningSession {
     /// Forgets the session unless its folder is `running`.
     pub(super) fn keep_only(&mut self, running: Option<&Path>) {
-        if self.0.as_ref().is_some_and(|(d, _)| Some(d.as_path()) != running) {
+        if self.0.as_ref().is_some_and(|h| Some(h.dir.as_path()) != running) {
             self.0 = None;
         }
+    }
+
+    /// Forgets the session when it was not asked for during `max_idle` before `now`.
+    /// Returns whether it did.
+    pub(super) fn drop_if_idle(&mut self, now: std::time::Instant, max_idle: std::time::Duration) -> bool {
+        let idle = self.0.as_ref().is_some_and(|h| now.saturating_duration_since(h.used) >= max_idle);
+        if idle {
+            self.0 = None;
+        }
+        idle
     }
 
     #[cfg(test)]
@@ -136,11 +196,37 @@ impl RunningSession {
 
     /// Reads the new lines of the session in `dir` and returns its report.
     pub(super) fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
-        let live = match &mut self.0 {
-            Some((d, live)) if d == dir => live,
-            slot => &mut slot.insert((dir.to_path_buf(), LiveSession::open(dir, LoadOpts::default())?)).1,
+        let held = match &mut self.0 {
+            Some(h) if h.dir == dir => h,
+            slot => slot.insert(Held { dir: dir.to_path_buf(), live: LiveSession::open(dir, LoadOpts::default())?, used: std::time::Instant::now() }),
         };
-        live.refresh();
-        Ok(live.report().report)
+        held.used = std::time::Instant::now();
+        held.live.refresh();
+        Ok(held.live.report().report)
+    }
+}
+
+/// One look at the running session: drops it when it is idle. A session that a request is
+/// reading right now holds the lock; it is in use, so it is left alone. Returns whether it dropped.
+pub(super) fn sweep(slot: &std::sync::Mutex<RunningSession>, now: std::time::Instant) -> bool {
+    match slot.try_lock() {
+        Ok(mut r) => r.drop_if_idle(now, RUNNING_IDLE_MAX),
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner().drop_if_idle(now, RUNNING_IDLE_MAX),
+        Err(std::sync::TryLockError::WouldBlock) => false,
+    }
+}
+
+/// Task of the server: every [`RUNNING_SWEEP`] it drops the running session when it is idle.
+/// It ends when the server stops or when the state is gone.
+pub(crate) async fn sweep_idle(running: std::sync::Weak<std::sync::Mutex<RunningSession>>, mut stop: tokio::sync::watch::Receiver<bool>) {
+    loop {
+        tokio::select! {
+            _ = tokio::time::sleep(RUNNING_SWEEP) => {}
+            _ = stop.wait_for(|v| *v) => return,
+        }
+        let Some(slot) = running.upgrade() else { return };
+        if sweep(&slot, std::time::Instant::now()) {
+            tracing::debug!("web: the running session was not asked for; its analyzer is dropped");
+        }
     }
 }

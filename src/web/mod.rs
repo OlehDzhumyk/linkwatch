@@ -238,7 +238,8 @@ pub(crate) async fn serve_on_with_opts(
 ) -> anyhow::Result<()> {
     let (stop_tx, stop_rx) = watch::channel(false);
     let mut stop_wait = stop_rx.clone();
-    let state = AppState::new(live, data_dir, site, token, control, opts, stop_rx);
+    let state = AppState::new(live, data_dir, site, token, control, opts, stop_rx.clone());
+    tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx));
     let server = axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
             shutdown.await;

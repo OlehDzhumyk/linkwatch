@@ -5,6 +5,7 @@ use crate::live::Live;
 use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::web::api::report::{REPORT_FRESH, analyze_session_raw, build_report};
+use crate::web::api::report_cache::{RUNNING_IDLE_MAX, sweep};
 use crate::web::api::{ReportCache, RunningSession};
 use crate::web::demo::write_session;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
@@ -163,4 +164,92 @@ fn running_session_is_forgotten_when_another_session_is_current() {
     assert!(!running.is_held());
     assert!(running.report(&d.path().join("missing")).is_err());
     s.finish().unwrap();
+}
+
+#[test]
+fn the_running_session_is_dropped_when_nobody_asks_for_it() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    write(&mut s, 0, 20);
+    let dir = s.dir().to_path_buf();
+    let slot = std::sync::Mutex::new(RunningSession::default());
+    assert!(!sweep(&slot, std::time::Instant::now() + RUNNING_IDLE_MAX), "nothing held, nothing dropped");
+    slot.lock().unwrap().report(&dir).unwrap();
+    let asked = std::time::Instant::now();
+    assert!(!sweep(&slot, asked + RUNNING_IDLE_MAX - Duration::from_secs(1)), "asked for a short time ago");
+    assert!(slot.lock().unwrap().is_held());
+    // A request that is reading the session holds the lock: the sweep neither waits nor drops.
+    let reading = slot.lock().unwrap();
+    assert!(!sweep(&slot, asked + 2 * RUNNING_IDLE_MAX));
+    drop(reading);
+    assert!(sweep(&slot, asked + RUNNING_IDLE_MAX + Duration::from_secs(5)), "idle for the whole period");
+    assert!(!slot.lock().unwrap().is_held());
+    // It comes back with the next request, from the start, with the same result.
+    let again = slot.lock().unwrap().report(&dir).unwrap();
+    assert_eq!(as_json(&again), as_json(&analyze_session_raw(&dir).unwrap()));
+    s.finish().unwrap();
+}
+
+/// A recorded session `S` of 400 ticks (one outage and one host alert per 300 ticks) in `d`.
+/// The synthetic writer has its own runtime, so it runs off the async test threads.
+async fn recorded_session(d: &std::path::Path) -> std::path::PathBuf {
+    let d = d.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut s = SynthSession::create(&d, &synth::meta("S", base()), base()).unwrap();
+        write(&mut s, 0, 400);
+        let dir = s.dir().to_path_buf();
+        s.finish().unwrap();
+        dir
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn report_export_waits_for_the_build_permit_and_is_reused_for_a_minute() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = recorded_session(d.path()).await;
+    let (addr, st, stop) = start_with_state(Live::new(), d.path().to_path_buf()).await;
+    let url = "/api/report/export?session=S&format=json";
+    let busy = st.report_build.lock().await;
+    let waiting = tokio::time::timeout(Duration::from_millis(400), get(addr, url)).await;
+    assert!(waiting.is_err(), "an export waits while another report is being built");
+    drop(busy);
+    let (code, first) = get(addr, url).await;
+    assert_eq!(code, 200, "{first}");
+    assert!(!json(&first)["ifaces"].as_array().unwrap().is_empty(), "{first}");
+    // The session changes (here: its files are gone); the export is still the one of a minute ago.
+    for f in crate::store::list_stream_files(&dir).unwrap() {
+        std::fs::remove_file(f.path).unwrap();
+    }
+    let (_, second) = get(addr, url).await;
+    assert_eq!(second, first, "the second export is the cached first one");
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn a_busy_running_session_does_not_block_a_cached_report() {
+    // The report of the running session is read under the `running` lock for seconds. A request
+    // that is answered from the cache must not wait for that lock: it would hold an async thread.
+    let d = tempfile::tempdir().unwrap();
+    recorded_session(d.path()).await;
+    let live = Live::new();
+    live.update(|snap| snap.session = Some(meta_at("S", None, base())));
+    let (addr, st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    let (code, _) = get(addr, "/api/report").await;
+    assert_eq!(code, 200, "the first request builds and caches the report");
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let slot = st.running.clone();
+    let reader = std::thread::spawn(move || {
+        let _reading = slot.lock().unwrap();
+        held_tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+    });
+    held_rx.recv().unwrap();
+    let started = std::time::Instant::now();
+    let (code, _) = get(addr, "/api/report").await;
+    assert_eq!(code, 200);
+    assert!(started.elapsed() < Duration::from_millis(700), "a cached report waited {:?} for the running session", started.elapsed());
+    reader.join().unwrap();
+    let _ = stop.send(());
 }

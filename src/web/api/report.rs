@@ -1,8 +1,8 @@
 //! Report tab: the structured session report, its cache and the report export.
 
-use super::report_cache::{CachedReport, RunningSession, all_stream_files_stamp};
+use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
-use super::{ApiError, ApiResult, attachment_response, blocking, build_permit, internal, safe_slug, session_dir, web_load_opts};
+use super::{ApiError, ApiResult, blocking, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::session;
@@ -28,13 +28,18 @@ pub(super) fn analyze_session_raw(dir: &Path) -> anyhow::Result<Report> {
     Ok(session::load(dir, &web_load_opts())?.report)
 }
 
-/// The report of `dir`: incremental when it is the running session, else a full read.
-fn analyze_report(running: &Arc<std::sync::Mutex<RunningSession>>, dir: &Path, is_running: bool) -> anyhow::Result<Report> {
-    if is_running {
-        running.lock().unwrap_or_else(|e| e.into_inner()).report(dir)
-    } else {
-        analyze_session_raw(dir)
+/// The report of `dir`: incremental when it is the running session (`running` is its folder), else
+/// a full read. Runs on a blocking thread: the running session is locked while it is read, which
+/// takes seconds for a long session, so no async code may take that lock.
+fn analyze_report(running_slot: &Arc<std::sync::Mutex<RunningSession>>, dir: &Path, running: Option<&Path>) -> anyhow::Result<Report> {
+    let mut slot = running_slot.lock().unwrap_or_else(|e| e.into_inner());
+    // Another session is current now: its analyzer is not needed any more.
+    slot.keep_only(running);
+    if running == Some(dir) {
+        return slot.report(dir);
     }
+    drop(slot);
+    analyze_session_raw(dir)
 }
 
 fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
@@ -178,9 +183,8 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
         return Ok(build_report(Report::default(), id, live_verdict).json(live_verdict));
     };
     // The running session is read incrementally; any other session is read whole and cached by file state.
-    let running = running_dir(&st);
-    st.running.lock().unwrap_or_else(|e| e.into_inner()).keep_only(running.as_ref().map(|(_, d)| d.as_path()));
-    let is_running = running.as_ref().is_some_and(|(_, d)| *d == dir);
+    let running = running_dir(&st).map(|(_, d)| d);
+    let is_running = running.as_ref() == Some(&dir);
     // No verdict in this key: a flapping live verdict must not defeat the rate limit.
     let fresh_key = dir.display().to_string();
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
@@ -198,7 +202,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
     let rep = blocking(&st, move || {
         if is_running {
             // The files change every few seconds: no file-state key, only the short reuse window.
-            let built = Arc::new(build_report(analyze_report(&running_slot, &dir, true)?, id, live_verdict));
+            let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
             cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
             return Ok::<_, anyhow::Error>(built);
         }
@@ -208,7 +212,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
             Some(hit) => hit,
             None => {
                 drop(c);
-                let built = Arc::new(build_report(analyze_session_raw(&dir)?, id, live_verdict));
+                let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());
                 built
@@ -228,6 +232,8 @@ pub(super) struct ExportQuery {
     format: Option<String>,
 }
 
+/// `GET /api/report/export`: the report as Markdown or JSON. It is built like the report itself:
+/// one analysis at a time ([`build_permit`]), and the result is reused for [`REPORT_FRESH`].
 pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<ExportQuery>) -> ApiResult {
     let fmt = q.format.as_deref().unwrap_or("md");
     if !matches!(fmt, "md" | "json") {
@@ -237,15 +243,30 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let is_running = running_dir(&st).is_some_and(|(_, d)| d == dir);
-    let running_slot = st.running.clone();
-    let rep = blocking(&st, move || analyze_report(&running_slot, &dir, is_running)).await?.map_err(internal)?;
-    let slug = safe_slug(&id, "session");
-    if fmt == "json" {
-        let bytes = serde_json::to_vec_pretty(&rep).map_err(internal)?;
-        Ok(attachment_response("application/json", &format!("linkwatch-{slug}.json"), bytes))
-    } else {
-        let md = crate::analyze::to_markdown(&rep);
-        Ok(attachment_response("text/markdown; charset=utf-8", &format!("linkwatch-{slug}.md"), md.into_bytes()))
+    let key = format!("{}|{fmt}", dir.display());
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
+    if let Some(hit) = hit {
+        return Ok(hit.response());
     }
+    let _build = build_permit(&st).await?;
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
+    if let Some(hit) = hit {
+        return Ok(hit.response());
+    }
+    let running = running_dir(&st).map(|(_, d)| d);
+    let (cache, running_slot, json) = (st.reports.clone(), st.running.clone(), fmt == "json");
+    let export = blocking(&st, move || {
+        let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
+        let slug = safe_slug(&id, "session");
+        let export = Arc::new(if json {
+            Export { content_type: "application/json", filename: format!("linkwatch-{slug}.json"), body: serde_json::to_vec_pretty(&rep)? }
+        } else {
+            Export { content_type: "text/markdown; charset=utf-8", filename: format!("linkwatch-{slug}.md"), body: crate::analyze::to_markdown(&rep).into_bytes() }
+        });
+        cache.lock().unwrap_or_else(|e| e.into_inner()).put_export(key, export.clone());
+        Ok::<_, anyhow::Error>(export)
+    })
+    .await?
+    .map_err(internal)?;
+    Ok(export.response())
 }

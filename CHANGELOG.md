@@ -5,6 +5,15 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **No blocking lock in the report handler; the export is built like the report; the live
+  analyzer is not kept for nobody:** `GET /api/report` locked a `std::sync::Mutex` inside the
+  async handler while a blocking task held it for the whole read of a long session, so one
+  request could hold an async thread for seconds. The lock is now taken only on the blocking
+  thread (`analyze_report` also drops the analyzer of a session that is not running any more).
+  `GET /api/report/export` read the whole session on every request, with no permit and no
+  cache; it now takes the `report_build` permit and its result is reused for 60 s, like the
+  report (two exports are kept, one per format). The running session's analyzer is dropped after
+  10 minutes without a request (`RUNNING_IDLE_MAX`); the next request reads the session again.
 - **Support pack and comparison take turns:** `GET /api/support-report` and `GET /api/compare`
   (no token needed by default) each read up to 8 whole sessions, and parallel requests did that
   at the same time, so their analyzers added up in memory. They now take the same one permit as

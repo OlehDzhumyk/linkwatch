@@ -38,7 +38,7 @@ use std::path::PathBuf;
 
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
-pub(crate) use report_cache::{ReportCache, RunningSession};
+pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};
 
 /// Most lines read from one session stream for one request that reads a whole session. A longer
 /// stream is read from its newest lines (`session::LoadOpts::max_lines`). The running session is
