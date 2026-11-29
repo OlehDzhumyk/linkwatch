@@ -6,11 +6,14 @@ Limits (see AGENTS.md, "Size rules"):
   * a source file: at most `file_max` lines (`test_file_max` for test files).
 Old offenders are listed in tools/size-baseline.json with their current size.
 
-Usage:
-  cargo clippy --all-targets --message-format=json -- -W clippy::too_many_lines \
-      | tools/size-ratchet.py check        # CI: fail on a new or grown offender
-  ... | tools/size-ratchet.py update       # after a fix: write the smaller sizes
-  ... | tools/size-ratchet.py update --rekey   # after a pure move: new paths, same sizes
+Usage (one clippy run feeds all three; --force-warn keeps "-D warnings" from turning the size
+lint into an error, so only this script judges it):
+  cargo clippy --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines \
+      >clippy.json
+  tools/size-ratchet.py render < clippy.json   # print the human diagnostics (not the size lint)
+  tools/size-ratchet.py check < clippy.json    # CI: fail on a new or grown offender
+  tools/size-ratchet.py update < clippy.json   # after a fix: write the smaller sizes
+  tools/size-ratchet.py update --rekey < clippy.json   # after a pure move: new paths, same sizes
 
 Standard library only.
 """
@@ -37,11 +40,7 @@ def is_test(path: str) -> bool:
 def long_functions(clippy_json: str) -> dict[str, int]:
     """`path::fn` -> lines, from clippy JSON messages (same name twice in a file gets `#2`)."""
     found: dict[tuple[str, int], tuple[str, int]] = {}
-    for line in clippy_json.splitlines():
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            continue
+    for msg in messages(clippy_json):
         if msg.get("reason") != "compiler-message":
             continue
         m = msg["message"]
@@ -62,6 +61,25 @@ def long_functions(clippy_json: str) -> dict[str, int]:
             key, k = f"{path}::{name}#{k}", k + 1
         out[key] = lines
     return out
+
+
+def messages(clippy_json: str):
+    """The JSON objects of cargo's output (other lines are skipped)."""
+    for line in clippy_json.splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def render(clippy_json: str) -> None:
+    """Print the rendered compiler diagnostics, except the size lint, as plain cargo would."""
+    for msg in messages(clippy_json):
+        if msg.get("reason") != "compiler-message":
+            continue
+        m = msg["message"]
+        if (m.get("code") or {}).get("code") != "clippy::too_many_lines" and m.get("rendered"):
+            print(m["rendered"], end="", file=sys.stderr)
 
 
 def long_files(cfg: dict) -> dict[str, int]:
@@ -90,8 +108,15 @@ def compare(kind: str, now: dict[str, int], allowed: dict[str, int]) -> list[str
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
+    text = sys.stdin.read()
+    if mode == "render":
+        render(text)
+        return 0
+    if not any(m.get("reason") == "build-finished" for m in messages(text)):
+        print("size-ratchet: no clippy JSON on stdin (did cargo clippy run with --message-format=json?)")
+        return 2
     cfg = json.loads(BASELINE.read_text(encoding="utf-8"))
-    fns, files = long_functions(sys.stdin.read()), long_files(cfg)
+    fns, files = long_functions(text), long_files(cfg)
     if mode == "update":
         rekey = "--rekey" in sys.argv
         for kind, now in (("functions", fns), ("files", files)):
