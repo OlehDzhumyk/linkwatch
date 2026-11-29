@@ -28,6 +28,7 @@ mod markdown;
 mod minutes;
 pub mod reclassify;
 mod stages;
+mod tz;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -41,6 +42,8 @@ pub(crate) use markdown::snake;
 pub(crate) use stages::windows::router_log_near;
 pub use engine::Analyzer;
 pub use markdown::to_markdown;
+pub(crate) use tz::utc;
+pub use tz::{session_tz, zone_label};
 use crate::classify::{is_bad, is_no_link, median_of};
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
@@ -78,22 +81,6 @@ impl Default for Opts {
     fn default() -> Self {
         Self { merge_gap_s: 5, micro_max_s: 2.5, z: 4.0, context_s: 60, tick_s: 1.0, stall_gw_ms: 200.0, stall_net_ms: 500.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0, tz: utc() }
     }
-}
-
-pub(crate) fn utc() -> FixedOffset {
-    use chrono::Offset;
-    Utc.fix()
-}
-
-/// The fixed UTC offset of a session: `tz_offset_s` from its meta. A session without it (older
-/// recordings) or with an impossible value is read in UTC.
-pub fn session_tz(meta: Option<&SessionMeta>) -> FixedOffset {
-    meta.and_then(|m| m.tz_offset_s).and_then(FixedOffset::east_opt).unwrap_or_else(utc)
-}
-
-/// `UTC` or `UTC+02:00`: the zone of times shown in session time. A session without an offset is UTC.
-pub fn zone_label(tz: FixedOffset) -> String {
-    if tz.local_minus_utc() == 0 { "UTC".to_string() } else { format!("UTC{tz}") }
 }
 
 impl Opts {
