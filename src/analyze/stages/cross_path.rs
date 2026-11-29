@@ -86,13 +86,23 @@ fn overlap_s(a: &Episode, b: &Episode) -> f64 {
     (a.end.min(b.end) - a.start.max(b.start)).num_milliseconds() as f64 / 1000.0
 }
 
+/// The `spans` that overlap `ep`, in order. `bounds` gives (start, end) of a span. The spans of one
+/// path are sorted and do not overlap (the engine starts a new span only after the end of the last
+/// one), so their ends rise too: two binary searches find the first and the end of the overlap,
+/// not one pass over all spans of the session per episode.
+fn overlapping<'a, T>(spans: &'a [T], ep: &Episode, bounds: impl Fn(&T) -> (DateTime<Utc>, DateTime<Utc>)) -> impl Iterator<Item = &'a T> {
+    let from = spans.partition_point(|sp| bounds(sp).1 <= ep.start);
+    let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < ep.end);
+    spans[from..to].iter()
+}
+
 /// Other paths that were connected during this episode (ticks with link in its time, and no
 /// span without link in it), with the role of each. A path that had ticks only on another day
 /// says nothing about this episode.
 fn comparable_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>) -> Vec<(&'a str, IfaceRole)> {
     ifs.iter()
-        .filter(|(n, a)| **n != ep.iface && a.coverage.iter().any(|(s, e)| *s < ep.end && ep.start < *e))
-        .filter(|(_, a)| !a.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e))
+        .filter(|(n, a)| **n != ep.iface && overlapping(&a.coverage, ep, |(s, e)| (*s, *e)).next().is_some())
+        .filter(|(_, a)| overlapping(&a.no_link, ep, |(s, e, _)| (*s, *e)).next().is_none())
         .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
         .collect()
 }
@@ -108,7 +118,7 @@ fn link_lost_paths<'a>(ep: &Episode, ifs: &'a BTreeMap<String, IfAcc>, failing: 
         .filter(|(_, a)| {
             let role = a.role.unwrap_or(IfaceRole::Other);
             // The earliest tick of the overlap is the most favourable one: the window only closes.
-            a.no_link.iter().any(|(s, e, last)| *s < ep.end && ep.start < *e && crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
+            overlapping(&a.no_link, ep, |(s, e, _)| (*s, *e)).any(|(s, _, last)| crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
         })
         .map(|(n, a)| (n.as_str(), a.role.unwrap_or(IfaceRole::Other)))
         .collect()
@@ -166,6 +176,29 @@ mod tests {
         ifs.insert("wlo2".to_string(), acc_role(100, IfaceRole::Wifi));
         ifs.insert("eth0".to_string(), acc_role(100, IfaceRole::Ethernet));
         ifs
+    }
+
+    #[test]
+    fn overlapping_spans_are_found_without_a_pass_over_all_of_them() {
+        // 10 000 spans of 30 s every minute.
+        let spans: Vec<(DateTime<Utc>, DateTime<Utc>)> =
+            (0..10_000).map(|i| (t0() + Duration::seconds(60 * i), t0() + Duration::seconds(60 * i + 30))).collect();
+        let calls = std::cell::Cell::new(0);
+        let found = |a: i64, b: i64| {
+            calls.set(0);
+            let ep = episode("eth0", IfaceRole::Ethernet, a, b - a, PathState::LanDown);
+            let bounds = |(s, e): &(DateTime<Utc>, DateTime<Utc>)| {
+                calls.set(calls.get() + 1);
+                (*s, *e)
+            };
+            (overlapping(&spans, &ep, bounds).count(), calls.get())
+        };
+        assert_eq!(found(60 * 5_000 + 10, 60 * 5_000 + 20).0, 1, "inside one span");
+        assert_eq!(found(60 * 5_000 + 30, 60 * 5_000 + 60).0, 0, "between two spans: touching is not overlap");
+        assert_eq!(found(60 * 5_000 + 20, 60 * 5_003 + 10).0, 4, "across four spans");
+        assert_eq!(found(-100, 0).0, 0, "before all of them");
+        assert_eq!(found(60 * 10_000, 60 * 10_001).0, 0, "after all of them");
+        assert!(found(60 * 7_000 + 10, 60 * 7_000 + 20).1 < 100, "binary search: a few calls, not 10 000");
     }
 
     #[test]
