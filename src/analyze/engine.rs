@@ -18,7 +18,8 @@ pub struct Analyzer {
     speedtests: Vec<(DateTime<Utc>, String)>,
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
-    isp_seen: bool,
+    /// Time of the first sample in which the ISP hop answered (any interface).
+    first_isp_ok: Option<DateTime<Utc>>,
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
@@ -79,7 +80,7 @@ impl Analyzer {
             speedtests: vec![],
             from: None,
             to: None,
-            isp_seen: false,
+            first_isp_ok: None,
             host: HostAcc::default(),
             router_samples: vec![],
             lan_samples: vec![],
@@ -197,9 +198,9 @@ impl Analyzer {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
-        // Same rule as the live loop and `--reclassify`: the hop is known once it answered.
+        // Same rule as the live loop and `--reclassify`: the hop is known from the time it answered.
         if s.isp.as_ref().is_some_and(|i| i.ok) {
-            self.isp_seen = true;
+            self.first_isp_ok = Some(self.first_isp_ok.map_or(ts, |f| f.min(ts)));
         }
         let a = self.ifs.entry(s.iface.clone()).or_default();
         a.role = Some(s.role);
@@ -332,7 +333,7 @@ impl Analyzer {
         let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
-        let paths = cross_path::analyze(&episodes, &self.ifs, self.isp_seen, tick_s);
+        let paths = cross_path::analyze(&episodes, &self.ifs, self.first_isp_ok, tick_s);
         cross_path::set_causes(&mut episodes, &paths);
 
         // 3. facts + attribution: finding and origin
