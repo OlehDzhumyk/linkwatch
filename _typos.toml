@@ -1,0 +1,25 @@
+# typos settings (CI: hygiene job; scripts/ci.sh). Add a word only for a real false positive,
+# with its reason. Fix a real typo in the file instead.
+[files]
+extend-exclude = [
+  # Compiled from src/web/ui/src, which is checked.
+  "src/web/ui/dist/",
+  "package-lock.json",
+]
+
+[default.extend-identifiers]
+# "UPnP" splits into the words "U", "Pn", "P".
+UPnP = "UPnP"
+
+[default.extend-words]
+# Short variable names and placeholders.
+ba = "ba"
+iy = "iy"
+thr = "thr"
+cna = "cna"
+# Test data: a Wi-Fi SSID "Caf\xE9", a hex model string, `grep -IinEH` flags.
+caf = "caf"
+hax = "hax"
+iin = "iin"
+# The crate flate2.
+flate = "flate"
