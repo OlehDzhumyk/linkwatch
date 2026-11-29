@@ -26,7 +26,6 @@
     "src/web/tests.rs::static_and_status_endpoints": 143
   },
   "files": {
-    "src/analyze/attribution.rs": 541,
     "src/check/host.rs": 543,
     "src/compare.rs": 572,
     "src/config.rs": 688,

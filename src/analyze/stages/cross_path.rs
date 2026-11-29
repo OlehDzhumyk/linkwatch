@@ -49,6 +49,16 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
         .collect()
 }
 
+/// Sets the `cause` of every episode. `paths` is the result of [`analyze`] on the same
+/// episodes; unequal lengths are a defect of the caller, so this stops instead of leaving the
+/// last episodes without a cause.
+pub(in crate::analyze) fn set_causes(episodes: &mut [Tracked], paths: &[PathContext]) {
+    assert_eq!(episodes.len(), paths.len(), "cross_path: one result per episode");
+    for ((ep, _), path) in episodes.iter_mut().zip(paths) {
+        ep.cause = Some(path.cause);
+    }
+}
+
 /// Seconds of overlap another path's episode needs to count as "failing too".
 fn overlap_needed_s(duration_s: f64, tick_s: f64) -> f64 {
     (duration_s / 2.0).min(3.0 * tick_s).max(tick_s * 0.99)
@@ -280,6 +290,13 @@ mod tests {
         assert_eq!(out[0].others.len(), 1, "the cable counts as failing too for the attribution");
         assert_eq!(out[0].others[0].iface, "eth0");
         assert_eq!(out[0].comparable, 0, "it is not a fine path");
+    }
+
+    #[test]
+    #[should_panic(expected = "one result per episode")]
+    fn set_causes_stops_when_an_episode_has_no_result() {
+        let mut eps = [tracked(episode("wlo1", IfaceRole::Wifi, 200, 20, PathState::LinkDown))];
+        set_causes(&mut eps, &[]);
     }
 
     #[test]

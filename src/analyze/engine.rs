@@ -333,9 +333,7 @@ impl Analyzer {
 
         // 2. cross_path: the episode cause
         let paths = cross_path::analyze(&episodes, &self.ifs, self.isp_seen, tick_s);
-        for ((ep, _), path) in episodes.iter_mut().zip(&paths) {
-            ep.cause = Some(path.cause);
-        }
+        cross_path::set_causes(&mut episodes, &paths);
 
         // 3. facts + attribution: finding and origin
         let router_events = telemetry::router_events(&self.router_samples);

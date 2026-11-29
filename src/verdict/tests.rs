@@ -27,7 +27,7 @@ fn ep(cause: Option<Verdict>, secs: i64, origin: IncidentOrigin, speedtest: bool
         speedtest_active: speedtest,
         context: vec![],
         context_msg: vec![],
-        finding: Default::default(),
+        finding: crate::analyze::attribution::Finding::network(),
     }
 }
 

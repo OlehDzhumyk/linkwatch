@@ -17,12 +17,14 @@ mod limits;
 pub use facts::{IncidentFacts, OtherFailure};
 
 /// Graded result of one incident.
+///
+/// The default is `Inconclusive` (fail closed): an episode that no stage attributed is never
+/// counted as network-caused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Attribution {
     /// No host effect applies.
-    #[default]
     Network,
     /// Host effects were present but cannot explain this outage (scope, dose or timing).
     NetworkDespiteHost,
@@ -36,8 +38,10 @@ pub enum Attribution {
     /// A strong or certain host effect covers the outage and nothing contradicts it.
     ObserverConfirmed,
     /// A condition blinds the element the verdict would blame (router or line) and no
-    /// independent path or log sees past it (section 10, M1/M3). Counted as a network incident
-    /// with low confidence.
+    /// independent path or log sees past it (section 10, M1/M3). Not a network incident: it is
+    /// counted in `Report::inconclusive_incidents`. Also the value of an episode that no stage
+    /// attributed.
+    #[default]
     Inconclusive,
 }
 
@@ -206,6 +210,15 @@ pub struct Finding {
     /// Elements this incident cannot judge (section 10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blinded: Vec<Blind>,
+}
+
+impl Finding {
+    /// A test finding with attribution `Network` and nothing else, for fixtures of episodes that
+    /// the attribution already kept as network-caused.
+    #[cfg(test)]
+    pub fn network() -> Self {
+        Self { attribution: Attribution::Network, ..Default::default() }
+    }
 }
 
 struct Candidate {
