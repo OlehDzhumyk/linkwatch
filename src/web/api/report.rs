@@ -14,8 +14,6 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub(crate) use super::report_cache::REPORT_FRESH;
-
 #[derive(Deserialize)]
 pub(super) struct ReportQuery {
     session: Option<String>,
