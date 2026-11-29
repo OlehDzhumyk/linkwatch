@@ -253,3 +253,23 @@ async fn a_busy_running_session_does_not_block_a_cached_report() {
     reader.join().unwrap();
     let _ = stop.send(());
 }
+
+#[tokio::test]
+async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict() {
+    // `S` has an outage; the monitor now runs another session (no files here) and says all is well.
+    let d = tempfile::tempdir().unwrap();
+    let dir = recorded_session(d.path()).await;
+    let live = Live::new();
+    live.update(|snap| snap.verdict = Some(Verdict::AllOk));
+    let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
+    let cli = build_report(loaded.clone(), "S".into(), None).response;
+    let with_live = build_report(loaded, "S".into(), Some(Verdict::AllOk)).response;
+    assert_ne!(cli.verdict_code, with_live.verdict_code, "the test needs a session whose headline the live verdict would change");
+    let (code, body) = get(addr, "/api/report?session=S").await;
+    assert_eq!(code, 200, "{body}");
+    let v = json(&body);
+    assert_eq!(v["verdict_code"], cli.verdict_code.as_str(), "{body}");
+    assert_eq!(v["verdict"], serde_json::to_value(cli.verdict).unwrap());
+    let _ = stop.send(());
+}

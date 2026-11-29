@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **An old session shows its own headline:** `GET /api/report?session=<old>` applied the verdict
+  of the running monitor to the report of a session that is over, so a session with a Wi-Fi
+  problem showed "all paths healthy right now". The live verdict now applies only to the
+  session that is running (the CLI never applied one).
 - **The line cap counts what the loader reads:** the cap counted raw lines, so malformed lines,
   blank lines and the lines of a `.jsonl` that are also in the `.gz` of its day made it
   leave out too many valid lines, and the finding named a wrong number of them. It now counts

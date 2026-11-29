@@ -175,14 +175,18 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
-    let live_verdict = st.live.read(|s| s.verdict);
+    let monitor_verdict = st.live.read(|s| s.verdict);
     let (id, dir) = resolve_report_target(&st, q.session)?;
     let Some(dir) = dir else {
-        return Ok(build_report(Report::default(), id, live_verdict).json(live_verdict));
+        // The running session before its first file, or no session at all.
+        return Ok(build_report(Report::default(), id, monitor_verdict).json(monitor_verdict));
     };
     // The running session is read incrementally; any other session is read whole and cached by file state.
     let running = running_dir(&st).map(|(_, d)| d);
     let is_running = running.as_ref() == Some(&dir);
+    // The verdict of the monitor says how the running session is now. It does not describe a session
+    // that is over, so an old session gets the headline of its own data, as in the CLI.
+    let live_verdict = is_running.then_some(monitor_verdict).flatten();
     // No verdict in this key: a flapping live verdict must not defeat the rate limit.
     let fresh_key = dir.display().to_string();
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
