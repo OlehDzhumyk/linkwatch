@@ -11,6 +11,8 @@ mod control;
 mod index;
 mod live;
 mod report;
+mod report_cache;
+mod report_types;
 mod router;
 mod sessions;
 mod site;
@@ -36,7 +38,7 @@ use std::path::PathBuf;
 
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
-pub(crate) use report::{ReportCache, RunningSession};
+pub(crate) use report_cache::{ReportCache, RunningSession};
 
 /// Most lines read from one session stream for one request.
 const MAX_SCAN_LINES: usize = 3_000_000;

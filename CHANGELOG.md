@@ -5,6 +5,15 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One headline rule on the web:** the cached web report put the live verdict on its headline
+  with `verdict::explain`, which knew nothing about incidents that could not be attributed or
+  about a long degraded path. A report with 2 such incidents said "all healthy" as soon as the
+  live verdict was `all_ok`, but a fresh build said "2 incident(s) could not be attributed".
+  The cache now keeps `verdict::Basis` and asks it for the headline of each request, so both
+  paths give the same sentence. `verdict::explain` and the second Wi-Fi signal lookup are gone,
+  and the live verdict is set as a typed field, not by patching JSON. `GET /api/report` has a
+  new field `inconclusive_incidents`; the report tab shows it as a card "Not attributed". No
+  golden fixture changes.
 - **Onset state follows the noise rule:** `onset_state` was the first bad state, even when it
   was a one-tick blip that `dominant_state` rejects. It is now the first state (in order of
   first appearance) that has at least a quarter of the bad ticks or is the most frequent one,

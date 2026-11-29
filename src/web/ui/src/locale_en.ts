@@ -422,6 +422,8 @@ export const EN = {
   "report.ncause.dhcp": "No DHCP address",
   "report.ncause.weak_signal": "Weak Wi-Fi signal",
   "report.ncause.busy_channel": "Busy Wi-Fi channel",
+  "report.inc_inc": "Not attributed",
+  "report.inc_excluded": "could not be judged; not counted as network faults",
   "report.obs_inc": "Observer incidents",
   "report.obs_excluded": "excluded from the totals",
   "report.hour_tip": "loss {loss}% · {ep} outages · {micro} micro-drops",

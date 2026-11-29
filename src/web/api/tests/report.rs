@@ -2,7 +2,10 @@
 //! incremental report of the running session.
 
 use crate::live::Live;
-use crate::web::api::report::{REPORT_FRESH, ReportCache, ReportResponse, RunningSession, analyze_session_raw};
+use crate::analyze::Report;
+use crate::model::Verdict;
+use crate::web::api::report::{REPORT_FRESH, analyze_session_raw, build_report};
+use crate::web::api::{ReportCache, RunningSession};
 use crate::web::demo::write_session;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
 use crate::store::synth::{self, SynthSession};
@@ -43,28 +46,7 @@ async fn report_export_and_compare_endpoints() {
 
 #[test]
 fn live_report_is_reused_for_one_minute() {
-    let rep = Arc::new(ReportResponse {
-        session: "s".into(),
-        from: None,
-        to: None,
-        hours: 0.0,
-        verdict: None,
-        verdict_summary: String::new(),
-        verdict_code: String::new(),
-        verdict_args: Default::default(),
-        network_incidents: 0,
-        load_incidents: 0,
-        observer_incidents: 0,
-        ifaces: Vec::new(),
-        episodes: Vec::new(),
-        findings: Vec::new(),
-        patterns: Vec::new(),
-        observer_findings: Vec::new(),
-        observer_trust: Default::default(),
-        session_blinds: Vec::new(),
-        router: None,
-        lan: None,
-    });
+    let rep = Arc::new(build_report(Report::default(), "s".into(), None));
     assert_eq!(REPORT_FRESH, Duration::from_secs(60));
     let mut c = ReportCache::default();
     assert!(c.get_fresh("k").is_none());
@@ -73,6 +55,32 @@ fn live_report_is_reused_for_one_minute() {
     assert!(c.get_fresh("k").is_some(), "reused inside the window");
     c.age_fresh("k", Duration::from_secs(61));
     assert!(c.get_fresh("k").is_none(), "rebuilt after the window");
+}
+
+/// A report with two interfaces and two incidents that could not be attributed.
+fn inconclusive_report() -> Report {
+    let iface = |name: &str, role| crate::analyze::IfaceReport { iface: name.into(), role: Some(role), ..Default::default() };
+    Report {
+        ifaces: vec![iface("eth0", IfaceRole::Ethernet), iface("wlo1", IfaceRole::Wifi)],
+        inconclusive_incidents: 2,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_cached_report_gets_the_headline_of_a_fresh_build_when_the_live_verdict_changes() {
+    // Built while the monitor said Wi-Fi problem; now the paths are healthy again.
+    let cached = build_report(inconclusive_report(), "s".into(), Some(Verdict::WifiProblem));
+    assert_eq!(cached.response.inconclusive_incidents, 2);
+    let fresh = build_report(inconclusive_report(), "s".into(), Some(Verdict::AllOk)).response;
+    assert_eq!(fresh.verdict_code, "inconclusive", "the fresh build names the incidents it could not attribute");
+    for live in [Some(Verdict::AllOk), Some(Verdict::Unknown), None] {
+        let now = cached.with_live(live);
+        let fresh = build_report(inconclusive_report(), "s".into(), live).response;
+        assert_eq!(serde_json::to_value(&*now).unwrap(), serde_json::to_value(&fresh).unwrap(), "live {live:?}");
+    }
+    // The cached copy itself keeps the headline of its own build.
+    assert_eq!(cached.response.verdict, Some(Verdict::WifiProblem));
 }
 
 // ---------- the running session is read incrementally ----------

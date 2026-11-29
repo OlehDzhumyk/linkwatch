@@ -421,6 +421,8 @@ export const UK: Record<MsgKey, string> = {
   "report.ncause.dhcp": "Немає адреси DHCP",
   "report.ncause.weak_signal": "Слабкий сигнал Wi-Fi",
   "report.ncause.busy_channel": "Зайнятий канал Wi-Fi",
+  "report.inc_inc": "Без висновку",
+  "report.inc_excluded": "причину не вдалося визначити; не враховано як збої мережі",
   "report.obs_inc": "Інциденти спостерігача",
   "report.obs_excluded": "не входять у підсумок",
   "report.hour_tip": "втрати {loss}% · обривів {ep} · мікрообривів {micro}",

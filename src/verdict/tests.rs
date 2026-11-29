@@ -73,8 +73,8 @@ fn all_ok_recorded_without_a_live_verdict_does_not_say_right_now() {
     assert_eq!(h.verdict, Some(Verdict::AllOk));
     check(&h, "all_ok_recorded", &[("n", "3")], "3 incident(s) recorded in this session; no single failing layer stands out.");
     assert!(!h.text.contains("right now"));
-    // `explain` is the live form: its verdict comes from the running monitor.
-    check(&explain(Some(Verdict::AllOk), 3, 0, 0, None), "all_ok_earlier", &[("n", "3")], "Paths are healthy right now; 3 earlier incident(s) recorded in this session.");
+    // A live verdict makes the same report say "right now".
+    check(&basis(&r).headline(Some(Verdict::AllOk)), "all_ok_earlier", &[("n", "3")], "Paths are healthy right now; 3 earlier incident(s) recorded in this session.");
 }
 
 fn inconclusive_report(ifaces: Vec<IfaceReport>, n: u32) -> Report {
@@ -204,14 +204,14 @@ fn single_path_with_incidents() {
 }
 
 #[test]
-fn waiting_without_interfaces_or_with_unknown() {
+fn waiting_without_interfaces() {
     let text = "Waiting for enough samples to classify path health.";
     let h = headline(&Report::default(), None);
     assert_eq!(h.verdict, None);
     check(&h, "waiting", &[], text);
-    let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![], 0, 0);
-    let h = headline(&r, Some(Verdict::Unknown));
-    assert_eq!(h.verdict, Some(Verdict::Unknown));
+    // A live `Unknown` is no live verdict: with no interface there is still nothing to say.
+    let h = headline(&Report::default(), Some(Verdict::Unknown));
+    assert_eq!(h.verdict, None);
     check(&h, "waiting", &[], text);
 }
 
@@ -228,12 +228,32 @@ fn live_verdict_wins_over_the_dominant_cause() {
 }
 
 #[test]
-fn explain_puts_a_live_verdict_on_a_cached_report() {
-    // The caller keeps the counts and the signal of the cached report; there is no fallback.
-    check(&explain(Some(Verdict::RouterProblem), 5, 0, 0, None), "router", &[], "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.");
-    let h = explain(None, 5, 0, 0, Some(-90.0));
-    assert_eq!(h.verdict, None);
-    assert_eq!(h.code, "waiting");
+fn a_cached_basis_gives_the_headline_of_a_fresh_build_for_every_live_verdict() {
+    // The web keeps the basis of a report and asks it again for each request. Two incidents
+    // could not be attributed; the live verdict then flips between values.
+    let mut r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(-90.0))], vec![], 0, 0);
+    r.inconclusive_incidents = 2;
+    let cached = basis(&r);
+    for live in [None, Some(Verdict::Unknown), Some(Verdict::AllOk), Some(Verdict::WifiProblem), Some(Verdict::RouterProblem)] {
+        assert_eq!(cached.headline(live), headline(&r, live), "live {live:?}");
+    }
+    check(&cached.headline(Some(Verdict::AllOk)), "inconclusive", &[("n", "2")], "2 incident(s) could not be attributed — see the limits listed in the report.");
+    // No live verdict: the layer of the report, not "waiting".
+    assert_eq!(cached.headline(None).verdict, Some(Verdict::AllOk));
+    // A weak Wi-Fi signal still reaches the sentence of a live Wi-Fi verdict.
+    assert_eq!(cached.headline(Some(Verdict::WifiProblem)).code, "wifi_weak");
+}
+
+#[test]
+fn an_unknown_live_verdict_is_no_live_verdict() {
+    // The monitor starts with `Unknown`: it must not hide what the report knows.
+    let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![net_ep(Verdict::RouterProblem, 60)], 1, 0);
+    let h = headline(&r, Some(Verdict::Unknown));
+    assert_eq!(h.verdict, Some(Verdict::RouterProblem));
+    assert_eq!(h.code, "router");
+    // And it does not make "all_ok_earlier" say "right now": there is no live verdict.
+    let ok = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 3, 0);
+    assert_eq!(headline(&ok, Some(Verdict::Unknown)).code, "all_ok_recorded");
 }
 
 #[test]

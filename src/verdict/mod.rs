@@ -1,8 +1,8 @@
 //! The one place that turns a [`Report`] into the headline a person reads
 //! (docs/ARCHITECTURE.md §3.1, problems P2 and P4).
 //!
-//! Pure: no IO, no clock. The web report calls [`headline`] and [`explain`]. The Markdown report
-//! shows no headline verdict. The support pack calls [`headline`] over all its sessions, after its
+//! Pure: no IO, no clock. The web report calls [`headline`], and [`Basis::headline`] for a report
+//! that it cached earlier. The Markdown report shows no headline verdict. The support pack calls [`headline`] over all its sessions, after its
 //! own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
 //! see `support_report::build_pack`).
 //!
@@ -12,7 +12,8 @@
 //! whether the network is to blame and how sure the analyzer is. The headline uses the layer
 //! verdict of the incidents that the attribution keeps as network-caused.
 //!
-//! 1. The layer verdict is the live verdict, if the caller has one.
+//! 1. The layer verdict is the live verdict, if the caller has one. `Unknown` is not a verdict:
+//!    the monitor has not classified anything yet, so it counts as no live verdict.
 //! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
 //!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
 //!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
@@ -55,12 +56,31 @@ pub struct Headline {
 
 /// Headline of a report. `live` is the verdict of the running monitor; it wins when present.
 pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
-    let verdict = live.or_else(|| dominant_cause(report)).or(match report.ifaces.len() {
+    basis(report).headline(live)
+}
+
+/// Everything about a report that its headline needs, except the live verdict.
+///
+/// A caller that keeps a report for a while (the web cache) keeps this small value instead, and
+/// asks it for the headline of each request with the live verdict of that moment. The result is
+/// the headline that a fresh build of the same report would give.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Basis {
+    /// The layer verdict without a live verdict: the dominant cause, else the default for the
+    /// number of interfaces.
+    pub layer: Option<Verdict>,
+    /// The counts and facts for the sentence. `live` is set by [`Basis::headline`].
+    pub counts: Counts,
+}
+
+/// The [`Basis`] of a report.
+pub fn basis(report: &Report) -> Basis {
+    let layer = dominant_cause(report).or(match report.ifaces.len() {
         0 => None,
         1 => Some(Verdict::SinglePath),
         _ => Some(Verdict::AllOk),
     });
-    let wifi_signal = report
+    let wifi_signal_med = report
         .ifaces
         .iter()
         .find(|i| i.role == Some(IfaceRole::Wifi))
@@ -70,11 +90,19 @@ pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
         observer: report.observer_incidents,
         load: report.load_incidents,
         inconclusive: report.inconclusive_incidents,
-        live: live.is_some(),
+        live: false,
         degraded: worst_degraded(report),
-        wifi_signal_med: wifi_signal,
+        wifi_signal_med,
     };
-    explain_with(verdict, &counts)
+    Basis { layer, counts }
+}
+
+impl Basis {
+    /// The headline with the live verdict `live` (see [`headline`]).
+    pub fn headline(&self, live: Option<Verdict>) -> Headline {
+        let live = live.filter(|v| *v != Verdict::Unknown);
+        explain_with(live.or(self.layer), &Counts { live: live.is_some(), ..self.counts.clone() })
+    }
 }
 
 /// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
@@ -143,18 +171,9 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
         .map(|(_, d)| d)
 }
 
-/// The sentence for one verdict, without choosing the verdict.
-///
-/// Use it to put the live verdict on a report that was built earlier: the caller keeps the
-/// incident counts and the Wi-Fi signal of that report. `wifi_signal_med` is the median signal
-/// (dBm) of the first Wi-Fi interface. `load_inc` counts drops under our own speed test.
-/// A verdict given here is a live verdict. This form knows nothing about inconclusive incidents
-/// or a degraded path; use [`explain_with`] for the full sentence.
-pub fn explain(verdict: Option<Verdict>, net_inc: u32, obs_inc: u32, load_inc: u32, wifi_signal_med: Option<f64>) -> Headline {
-    explain_with(verdict, &Counts { net: net_inc, observer: obs_inc, load: load_inc, live: verdict.is_some(), wifi_signal_med, ..Default::default() })
-}
-
 /// The sentence for one verdict and the counts of its report, without choosing the verdict.
+///
+/// `c.live` says that the verdict comes from the running monitor.
 ///
 /// A report without network incidents may still have something to say next to a healthy or
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
