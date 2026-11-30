@@ -7,7 +7,6 @@
 
 use super::super::engine::IfAcc;
 use super::super::*;
-use super::cross_path::overlapping;
 use super::episodes::Tracked;
 use super::windows::*;
 
@@ -52,10 +51,33 @@ pub(in crate::analyze) struct Notices {
     pub security_events: Vec<String>,
 }
 
+/// The usual Wi-Fi levels of one interface over the session: the signal and busy notes compare
+/// the episode window with them. The same for every episode, so computed once.
+#[derive(Debug, Clone, Copy, Default)]
+struct WifiBaseline {
+    /// Median signal (dBm).
+    signal: Option<f64>,
+    /// Median channel busy share (%).
+    busy: Option<f64>,
+}
+
+impl WifiBaseline {
+    fn of(a: &IfAcc) -> Self {
+        Self { signal: median(a.signal.iter().map(|(_, s)| f64::from(*s))), busy: median(a.busy.iter().map(|(_, b)| *b)) }
+    }
+}
+
+/// Session-wide medians the notes compare with, computed once in [`annotate`].
+struct Baselines<'a> {
+    lan: Option<f64>,
+    wifi: BTreeMap<&'a str, WifiBaseline>,
+}
+
 /// Add the context notes to every episode.
 pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput) {
-    let lan_med = lan_baseline(inp.lan_samples);
-    let notes: Vec<Vec<Msg>> = episodes.iter().map(|(ep, _)| episode_notes(ep, episodes, inp, lan_med)).collect();
+    let base =
+        Baselines { lan: lan_baseline(inp.lan_samples), wifi: inp.ifs.iter().map(|(n, a)| (n.as_str(), WifiBaseline::of(a))).collect() };
+    let notes: Vec<Vec<Msg>> = episodes.iter().map(|(ep, _)| episode_notes(ep, episodes, inp, &base)).collect();
     for ((ep, _), list) in episodes.iter_mut().zip(notes) {
         for m in list {
             ep.note(m);
@@ -69,7 +91,7 @@ fn lan_baseline(samples: &[(DateTime<Utc>, LanSample)]) -> Option<f64> {
 }
 
 /// The notes for one episode. `all` is the whole episode list (for the other-path notes).
-fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Option<f64>) -> Vec<Msg> {
+fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, base: &Baselines) -> Vec<Msg> {
     let mut out = Vec::new();
     let w0 = ep.start - Duration::seconds(inp.context_s);
     let w1 = ep.end + Duration::seconds(inp.context_s);
@@ -82,14 +104,14 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, lan_med: Opt
     if inp.speedtests.iter().any(|(t, _)| *t >= w0 - Duration::seconds(SPEEDTEST_LEAD_S) && *t <= w1) {
         out.push(crate::msg!("c_speedtest", "speed test running nearby"));
     }
-    if let Some(a) = inp.ifs.get(&ep.iface) {
-        out.extend(signal_note(a, w0, w1));
-        out.extend(busy_note(a, w0, w1));
+    if let (Some(a), Some(b)) = (inp.ifs.get(&ep.iface), base.wifi.get(ep.iface.as_str())) {
+        out.extend(signal_note(a, b.signal, w0, w1));
+        out.extend(busy_note(a, b.busy, w0, w1));
     }
     for r in inp.router_log.iter().filter(|r| router_log_near(r.ts, w0, w1)) {
         out.push(crate::msg!("c_router_log", "router log: {prio} {line}", prio = r.priority, line = r.text));
     }
-    out.extend(lan_note(ep, inp.lan_samples, lan_med));
+    out.extend(lan_note(ep, inp.lan_samples, base.lan));
     out
 }
 
@@ -183,22 +205,17 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
     out
 }
 
-/// The signal fell well below its usual level around the episode.
-fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
-    let near: Vec<i32> = in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).collect();
-    let (Some(min), Some(base)) = (near.iter().min(), median(a.signal.iter().map(|(_, s)| f64::from(*s)))) else { return None };
-    ((*min as f64) < base - SIGNAL_DROP_DB)
+/// The signal fell well below its usual level (`base`, the session median) around the episode.
+fn signal_note(a: &IfAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
+    let (Some(min), Some(base)) = (in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).min(), base) else { return None };
+    (f64::from(min) < base - SIGNAL_DROP_DB)
         .then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
 }
 
-/// The channel was much busier than usual around the episode.
-fn busy_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
-    let busy: Vec<f64> = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect();
-    let (Some(mx), Some(base)) =
-        (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median(a.busy.iter().map(|(_, b)| *b)))
-    else {
-        return None;
-    };
+/// The channel was much busier than usual (`base`, the session median) around the episode.
+fn busy_note(a: &IfAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
+    let mx = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+    let (Some(mx), Some(base)) = (mx, base) else { return None };
     (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT))
         .then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
 }

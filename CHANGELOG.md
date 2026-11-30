@@ -9,6 +9,9 @@ All notable changes to `linkwatch` are documented in this file.
   `psk :hunter2`, `"password" :"hunter2"` and `x-api-key =zzz` kept the value, because the
   separator was glued to the value and not to the key. The value is now masked (a strong key
   word, or a compound or quoted weak one). `the key =5` stays plain text.
+- **Reports with many episodes and Wi-Fi samples finish faster:** the signal and busy-channel
+  notes sorted all Wi-Fi samples of the interface once per episode. The usual levels are now
+  computed once per interface. The notes do not change.
 - **An unseen ISP hop no longer names the line:** when every path reached the router and failed
   beyond it, and the ISP hop never answered (or was not found), the verdict was `line_problem`
   without proof. It is now the new verdict `upstream_problem`: beyond the router, line or internet

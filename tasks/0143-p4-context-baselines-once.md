@@ -1,11 +1,11 @@
 ---
 id: 0143
 title: P4: context notes sort the whole session once per episode (review of 893adbd..f7b6fa5)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch: 
+branch: t3/context-baselines-once-perf
 ---
 
 ## Why
@@ -30,15 +30,15 @@ Files: `src/analyze/stages/context.rs`, `src/analyze/stages/cross_path.rs`,
 
 ## Done when
 
-- [ ] `annotate` computes the signal and busy median once per interface (a small typed struct,
+- [x] `annotate` computes the signal and busy median once per interface (a small typed struct,
       not a map of strings) and the notes read it.
-- [ ] `overlapping()` moves to `stages/windows.rs` (pure move); `cross_path.rs` and `context.rs`
+- [x] `overlapping()` moves to `stages/windows.rs` (pure move); `cross_path.rs` and `context.rs`
       import it from there.
-- [ ] `perf-many` (or a new ignored perf test) pushes Wi-Fi station samples with a signal and a
+- [x] `perf-many` (or a new ignored perf test) pushes Wi-Fi station samples with a signal and a
       busy value next to its episodes, and prints the `finish` time.
-- [ ] The perf test `finish` time on the Docker quick loop (`--release -- --ignored`) is reported
+- [x] The perf test `finish` time on the Docker quick loop (`--release -- --ignored`) is reported
       before and after in the hand-off.
-- [ ] No golden file changes (the notes are the same).
+- [x] No golden file changes (the notes are the same).
 
 ## How to check
 
