@@ -1,7 +1,7 @@
 ---
 id: 0140
 title: F5: redaction leaks, disk permit, no-link span after a clock step (quality review of 76cb64e..893adbd)
-status: doing
+status: done
 priority: p0
 size: m
 depends: 
@@ -15,15 +15,15 @@ freed while a read goes on, and a refactor that changes a verdict after a clock 
 
 ## Done when
 
-- [ ] `redact/paths.rs`: `password = x` and `"password" : "x"` are masked (key, then a token that is only `=` or `:`).
-- [ ] `redact/paths.rs`: `scheme://user:pass@host` masks `user:pass`, in Standard and Strict.
-- [ ] `redact/ip.rs`: Strict masks an IPv4 address followed by a full stop.
-- [ ] `redact/paths.rs`: compound keys (`api_key`, `x-api-key`, `"auth": "v"`) mask a value after a space.
-- [ ] `redact/ssid.rs`: `ssid=My Home WiFi` masks the whole SSID (stop at the next ` key=`).
-- [ ] `web/api/mod.rs`: the disk permit moves into the `spawn_blocking` closure.
-- [ ] `analyze/engine.rs`: a no-link span end never goes back (`iv.1 = iv.1.max(ts + tick)`); `context.rs` uses the same `overlapping()` lookup as `cross_path.rs`; a table case covers the clock step.
-- [ ] `session/cap.rs`: the counting pass does not parse envelopes (byte scan, dedupe by `seq` only), or the counts are cached per day file and size.
-- [ ] Each item has a test that fails without the fix.
+- [x] `redact/paths.rs`: `password = x` and `"password" : "x"` are masked (key, then a token that is only `=` or `:`).
+- [x] `redact/paths.rs`: `scheme://user:pass@host` masks `user:pass`, in Standard and Strict.
+- [x] `redact/ip.rs`: Strict masks an IPv4 address followed by a full stop.
+- [x] `redact/paths.rs`: compound keys (`api_key`, `x-api-key`, `"auth": "v"`) mask a value after a space.
+- [x] `redact/ssid.rs`: `ssid=My Home WiFi` masks the whole SSID (stop at the next ` key=`).
+- [x] `web/api/mod.rs`: the disk permit moves into the `spawn_blocking` closure.
+- [x] `analyze/engine.rs`: a no-link span end never goes back (`iv.1 = iv.1.max(ts + tick)`); `context.rs` uses the same `overlapping()` lookup as `cross_path.rs`; a table case covers the clock step.
+- [x] `session/cap.rs`: the counting pass does not parse envelopes (byte scan, dedupe by `seq` only), or the counts are cached per day file and size.
+- [x] Each item has a test that fails without the fix.
 
 ## How to check
 
