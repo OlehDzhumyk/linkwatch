@@ -157,6 +157,9 @@ step "privacy check (generic patterns; personal ones in .git/info/privacy-patter
 sh tools/privacy-check.sh
 step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
+step "scenario tables against tests (tools/check-scenarios.py)"
+python3 tools/test_check_scenarios.py
+python3 tools/check-scenarios.py
 # Core purity (task G5): ast-grep rules for the pure core, and the tests of the rules.
 step "core purity (ast-grep scan and rule tests; rules/README.md)"
 # Every core rule checks some file and every core file has its rules (no ast-grep needed).

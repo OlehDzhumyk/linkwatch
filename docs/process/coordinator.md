@@ -10,8 +10,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
    four agents may work at once; the limit is how many branches the owner can read, not memory.
 3. Do not give two parallel agents the same file. Name the files each one owns.
-4. Merge one branch at a time into `master`; run `scripts/ci.sh --docker` after each merge,
-   then push. CI on GitHub must be green before the next release. Before each merge, read the
+4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
+   as a series: each with `merge.sh <branch> --no-ci`, then one `merge.sh --finish` (one full CI,
+   push, worktree removal). A red series is bisected per merge (`git bisect start --first-parent`)
+   and only the bad merge is reverted and sent back. A single branch still gets `merge.sh <branch>`. CI on GitHub must be green before the next release. Before each merge, read the
    file list that the merge script prints: a file outside "Files you own" or a removed test
    means the branch goes back, not a fix on master (tests that pass are not proof of a mergeable
    change).
@@ -34,8 +36,12 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 - `/brief <id>...` (`.claude/skills/brief`): writes the brief below from task files.
 - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one
-  script: merge, file list and removed-test warning, local golden copy, CI (log to a file,
+  script: merge, file list and removed-test stop, local golden copy, CI (log to a file,
   only the result is printed), push, worktree removal. It stops at the first failure.
+  Series: `--no-ci` per branch, then `--finish` once.
+- `tools/check-scenarios.py` (CI): every row of an enforced scenario table has a test named after
+  its id (`fn a07_…` for INCIDENT-ATTRIBUTION §7) and back. FAILURE-SCENARIOS is report-only
+  until its tests carry `fs_<id>_` names (task 0151).
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 - Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor`
