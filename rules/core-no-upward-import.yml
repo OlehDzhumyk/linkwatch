@@ -24,8 +24,6 @@ ignores:
   - "**/test_util.rs"
   # Known debt, own rules.
   - src/compare.rs
-  - src/classify.rs
-  - src/analyze/reclassify.rs
 rule:
   matches: upward-path-crate
   all:

@@ -23,7 +23,7 @@
 //! `isp_down`, also during a very long outage (a time window would hide that).
 
 use crate::classify::{DnsMemory, PathClassifier};
-use crate::config::Classify;
+use crate::model::Classify;
 use crate::model::{Envelope, Record, SessionMeta};
 use std::collections::HashMap;
 

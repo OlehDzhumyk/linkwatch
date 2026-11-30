@@ -107,13 +107,13 @@ impl Config {
         }
         anyhow::ensure!((5..=3600).contains(&self.router.interval_s), "router.interval_s must be 5..=3600");
         if let Some(u) = &self.router.upnp_url {
-            crate::router::parse_http_url(u)?;
+            super::parse_http_url(u)?;
         }
         for code in &self.advisor.accept {
             anyhow::ensure!(
-                crate::check::readiness::is_acceptable(code),
+                super::risks::is_acceptable(code),
                 "advisor.accept: {code:?} is not an acceptable risk code (acceptable: {})",
-                crate::check::readiness::acceptable_codes().join(", ")
+                super::risks::acceptable_codes().join(", ")
             );
         }
         anyhow::ensure!((5..=86_400).contains(&self.alerts.min_outage_s), "alerts.min_outage_s must be 5..=86400");

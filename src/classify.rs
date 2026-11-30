@@ -1,7 +1,7 @@
 //! Turns raw per-tick observations into debounced path states and a cross-path verdict.
 //! Pure logic: no IO, no clocks except the timestamps passed in. Fully unit-tested.
 
-use crate::config::Classify as Cfg;
+use crate::model::Classify as Cfg;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample, Verdict};
 use std::collections::VecDeque;
 

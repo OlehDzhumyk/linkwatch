@@ -1,6 +1,6 @@
 //! Configuration (TOML). Every field has a default so an empty file works.
 
-use crate::classify::limits;
+pub use crate::model::Classify;
 use crate::model::IfaceRole;
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, SocketAddr};
@@ -105,31 +105,6 @@ pub struct Intervals {
     pub host_s: u64,
     /// Active LAN device count interval in seconds (0 = off; minimum 60 when enabled).
     pub lan_s: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Classify {
-    /// Time in seconds a new state must hold before a state change is recorded (default 3.0).
-    /// Independent of the probe interval: the tick count is derived from it.
-    /// Precedence: `debounce_s` if set, else the deprecated `debounce` (ticks), else 3.0 s.
-    pub debounce_s: Option<f64>,
-    /// Time in seconds of the loss/latency window for Degraded (default 30.0).
-    /// Precedence: `window_s` if set, else the deprecated `window` (ticks), else 30.0 s.
-    pub window_s: Option<f64>,
-    /// DEPRECATED. Debounce in probe ticks. Used only when `debounce_s` is not set.
-    pub debounce: Option<u32>,
-    /// DEPRECATED. Window in probe ticks. Used only when `window_s` is not set.
-    pub window: Option<u32>,
-    /// Effective debounce in ticks. Computed by `resolve`; not a config key.
-    #[serde(skip)]
-    pub debounce_ticks: u32,
-    /// Effective window in ticks. Computed by `resolve`; not a config key.
-    #[serde(skip)]
-    pub window_ticks: u32,
-    pub degraded_loss_pct: f64,
-    pub degraded_gw_rtt_ms: f64,
-    pub degraded_net_rtt_ms: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,57 +283,6 @@ impl Default for Intervals {
     }
 }
 
-impl Default for Classify {
-    fn default() -> Self {
-        Self {
-            debounce_s: None,
-            window_s: None,
-            debounce: None,
-            window: None,
-            debounce_ticks: limits::DEFAULT_DEBOUNCE_TICKS,
-            window_ticks: limits::DEFAULT_WINDOW_TICKS,
-            degraded_loss_pct: limits::DEGRADED_LOSS_PCT,
-            degraded_gw_rtt_ms: limits::DEGRADED_GW_RTT_MS,
-            degraded_net_rtt_ms: limits::DEGRADED_NET_RTT_MS,
-        }
-    }
-}
-
-impl Classify {
-    pub const DEFAULT_DEBOUNCE_S: f64 = limits::DEFAULT_DEBOUNCE_S;
-    pub const DEFAULT_WINDOW_S: f64 = limits::DEFAULT_WINDOW_S;
-
-    /// Effective debounce in seconds (see the precedence rule on the fields).
-    pub fn debounce_secs(&self, probe_ms: u64) -> f64 {
-        Self::secs(self.debounce_s, self.debounce, Self::DEFAULT_DEBOUNCE_S, probe_ms)
-    }
-
-    /// Effective window in seconds (see the precedence rule on the fields).
-    pub fn window_secs(&self, probe_ms: u64) -> f64 {
-        Self::secs(self.window_s, self.window, Self::DEFAULT_WINDOW_S, probe_ms)
-    }
-
-    fn secs(secs: Option<f64>, ticks: Option<u32>, default: f64, probe_ms: u64) -> f64 {
-        match (secs, ticks) {
-            (Some(s), _) => s,
-            (None, Some(t)) => f64::from(t) * probe_ms as f64 / 1000.0,
-            (None, None) => default,
-        }
-    }
-
-    fn to_ticks(secs: f64, probe_ms: u64) -> u32 {
-        let tick_s = (probe_ms.max(1)) as f64 / 1000.0;
-        // `as` saturates; NaN becomes 0 and is raised to 1. validate() rejects such values.
-        ((secs / tick_s).round() as u32).max(1)
-    }
-
-    /// Compute the tick counts the classifier uses: max(1, round(seconds / tick_s)).
-    pub fn resolve(&mut self, probe_ms: u64) {
-        self.debounce_ticks = Self::to_ticks(self.debounce_secs(probe_ms), probe_ms);
-        self.window_ticks = Self::to_ticks(self.window_secs(probe_ms), probe_ms);
-    }
-}
-
 impl Default for Speed {
     fn default() -> Self {
         Self {
@@ -393,7 +317,12 @@ impl Default for Storage {
     }
 }
 
+mod http_url;
+mod risks;
 mod validate;
+
+pub use http_url::{HttpUrl, parse_http_url};
+pub use risks::RULES;
 
 impl Config {
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
