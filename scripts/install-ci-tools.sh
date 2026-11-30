@@ -1,8 +1,10 @@
 #!/bin/sh
-# Install the prebuilt tools that scripts/ci.sh uses when it finds them: cargo-nextest, typos,
-# cargo-machete, zizmor, actionlint and ast-grep. Linux only (x86_64 or aarch64). The image
-# deskd-dev-check is shared with other projects, so do not change it: install into your own
-# target volume, where ci.sh looks ($CARGO_TARGET_DIR/tools/bin):
+# Install the prebuilt tools that scripts/ci.sh uses: cargo-nextest, typos, cargo-machete,
+# zizmor, actionlint and ast-grep. Linux only (x86_64 or aarch64). The image deskd-dev-check is
+# shared with other projects, so do not change it: install into your own target volume, where
+# ci.sh looks ($CARGO_TARGET_DIR/tools/bin). `scripts/ci.sh --docker` runs this script for you.
+# A later run does nothing while the tools are present and this script is unchanged (a stamp
+# file holds the checksum of the script, so a new version number installs again).
 #   docker run --rm -v "$PWD:/repo:ro" -v lw-target-<task>:/target deskd-dev-check:latest \
 #     sh /repo/scripts/install-ci-tools.sh /target/tools/bin
 # GitHub CI installs the same versions with taiki-e/install-action (.github/workflows/ci.yml,
@@ -21,6 +23,15 @@ case "$(uname -m)" in
   x86_64) arch=x86_64 go=amd64 nextest=linux actionlint_sha=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 astgrep_sha=22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47 ;;
   *) echo "install-ci-tools: unsupported CPU $(uname -m)" >&2; exit 1 ;;
 esac
+
+tools="cargo-nextest typos cargo-machete zizmor actionlint ast-grep"
+stamp=$(cksum <"$0")
+current=1
+for t in $tools; do [ -x "$dest/$t" ] || current=0; done
+if [ "$current" = 1 ] && [ "$(cat "$dest/.install-stamp" 2>/dev/null)" = "$stamp" ]; then
+  echo "tools are current in $dest"
+  exit 0
+fi
 
 mkdir -p "$dest"
 work=$(mktemp -d)
@@ -51,3 +62,4 @@ echo "$astgrep_sha  $work/ast-grep.zip" | sha256sum -c - >/dev/null
 python3 -I -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extract("ast-grep", sys.argv[2])' "$work/ast-grep.zip" "$dest"
 chmod +x "$dest/ast-grep"
 echo "installed ast-grep"
+printf '%s\n' "$stamp" >"$dest/.install-stamp"
