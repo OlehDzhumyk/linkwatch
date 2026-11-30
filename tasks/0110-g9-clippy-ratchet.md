@@ -1,7 +1,7 @@
 ---
 id: 0110
 title: G9: clippy ratchet (deny lints, then per-file baseline)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -14,9 +14,9 @@ Debug leftovers and unchecked `unwrap` or casts cause field defects. The ratchet
 
 ## Done when
 
-- [ ] `dbg_macro`, `todo`, `unimplemented` and `allow_attributes_without_reason` are denied.
-- [ ] `unwrap_used`, `expect_used` and cast lints run with a per-file baseline that can only shrink.
-- [ ] CI enforces both.
+- [x] `dbg_macro`, `todo`, `unimplemented` and `allow_attributes_without_reason` are denied.
+- [x] `unwrap_used`, `expect_used` and cast lints run with a per-file baseline that can only shrink.
+- [x] CI enforces both.
 
 ## How to check
 

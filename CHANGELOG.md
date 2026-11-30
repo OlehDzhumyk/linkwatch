@@ -184,6 +184,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Clippy ratchet (G9):** `dbg!`, `todo!`, `unimplemented!` and an `#[allow]` without a `reason`
+  are errors (`[lints.clippy]`). `tools/clippy-ratchet.py` counts `unwrap`, `expect` and the lossy
+  casts per file outside tests in `tools/clippy-baseline.json`; a count may only shrink, and
+  growth needs a `Baseline-change:` trailer. It reuses the one clippy run of CI.
 - **One definition each:** "path state is bad" (`classify::is_bad`), "wired path without link"
   (`classify::is_no_link`, `lacks_link`) and the median (`classify::median_of`, used by
   `classify::median` and by the analyzer) are used by the classifier, the analyzer, `run/tick.rs`

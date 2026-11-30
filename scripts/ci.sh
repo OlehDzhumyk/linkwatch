@@ -82,13 +82,15 @@ changed() { # HASH_BEFORE PATH...: fail when the run changed the committed gener
 step "format (cargo fmt --all --check; rustfmt.toml)"
 cargo fmt --all --check
 
-# One clippy run for the default features. -D warnings fails the run. too_many_lines is only
-# force-warned (RUSTFLAGS "-D warnings" would make it an error): the size ratchet judges it.
+# One clippy run for the default features. -D warnings fails the run. too_many_lines and the
+# unwrap/expect/cast lints are only force-warned (RUSTFLAGS "-D warnings" would make them errors):
+# the size ratchet and the clippy ratchet judge them. Their diagnostics are not printed.
 step "clippy"
 clippy_json=$(mktemp)
 rc=0
-cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
-python3 tools/size-ratchet.py render <"$clippy_json"
+# shellcheck disable=SC2046 # the flags are separate words on purpose
+cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines $(python3 tools/clippy-ratchet.py flags) >"$clippy_json" || rc=$?
+python3 tools/clippy-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
 step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
 sh tools/privacy-check.sh
@@ -149,6 +151,9 @@ step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
+step "clippy ratchet (unwrap, expect, lossy casts outside tests; AGENTS.md, Size rules)"
+python3 tools/test_clippy_ratchet.py
+python3 tools/clippy-ratchet.py check <"$clippy_json"
 step "tests ($runner)"
 tests
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
