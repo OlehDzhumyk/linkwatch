@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn short_episodes_are_micro_drops() {
+    fn fs_a01_short_episodes_are_micro_drops() {
         let mut ifs = one_iface(100, 3);
         let eps = [
             net(episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown)),

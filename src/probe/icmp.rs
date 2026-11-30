@@ -211,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn reply_matching() {
+    fn fs_c03_reply_matching() {
         let token = [9u8; TOKEN_LEN];
         let mut r = echo_request(42, &token);
         r[0] = ICMP_ECHO_REPLY;

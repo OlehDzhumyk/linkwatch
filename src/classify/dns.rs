@@ -49,7 +49,7 @@ mod tests {
     }
 
     #[test]
-    fn one_failure_is_not_counted_two_in_a_row_are() {
+    fn fs_a06_one_failure_is_not_counted_two_in_a_row_are() {
         let mut m = DnsMemory::default();
         m.record(Some(&ProbeResult::ok(5.0)), false, true);
         assert!(m.for_state().is_some_and(|d| d.ok));

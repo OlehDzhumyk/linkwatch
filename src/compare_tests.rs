@@ -71,7 +71,7 @@ fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&
 }
 
 #[test]
-fn fingerprint_matching() {
+fn fs_a18_fingerprint_matching() {
     let a = mk_fp(Some("02:00:00:00:00:04"), Some("02:00:00:00:00:10"), Some("192.168.0.0/24"));
     let b = mk_fp(Some("02:00:00:00:00:04"), Some("02:00:00:00:00:11"), Some("192.168.0.0/24"));
     assert_eq!(match_networks(&a, &b).0, NetworkMatch::Same);
@@ -128,7 +128,7 @@ fn concurrent_shared_vs_local_and_observer_excluded() {
 }
 
 #[test]
-fn sequential_comparison_and_unsynced_clock_warning() {
+fn fs_b12_sequential_comparison_and_unsynced_clock_warning() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24"));
     let mut s1 = mk_session("2.4 GHz night", t0, t0 + Duration::hours(8), "2.4 GHz", 97.5, vec![], fp.clone());

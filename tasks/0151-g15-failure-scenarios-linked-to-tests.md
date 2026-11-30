@@ -1,7 +1,7 @@
 ---
 id: 0151
 title: G15: link FAILURE-SCENARIOS rows to tests by id and enforce it
-status: todo
+status: done
 priority: p2
 size: m
 depends:
@@ -16,13 +16,13 @@ in prose, so a row can say tested after its test is gone. 19 rows are `handled` 
 
 ## Done when
 
-- [ ] Every `tested` row of FAILURE-SCENARIOS has a test whose name starts with `fs_<letter><nn>_`
+- [x] Every `tested` row of FAILURE-SCENARIOS has a test whose name starts with `fs_<letter><nn>_`
       (ids collide with INCIDENT-ATTRIBUTION, so the `fs_` prefix is required), by renaming or adding
       a thin test that names the existing behaviour.
-- [ ] `tools/check-scenarios.py` reports 42 or more rows with a test for FAILURE-SCENARIOS.
-- [ ] The FAILURE-SCENARIOS entry in `TABLES` is switched to enforced only for rows marked `tested`
+- [x] `tools/check-scenarios.py` reports 42 or more rows with a test for FAILURE-SCENARIOS.
+- [x] The FAILURE-SCENARIOS entry in `TABLES` is switched to enforced only for rows marked `tested`
       (extend the checker: a `status` column filter), and CI passes.
-- [ ] No test logic changes in this task: renames and new thin tests only (refactor kind).
+- [x] No test logic changes in this task: renames and new thin tests only (refactor kind).
 
 ## How to check
 
@@ -30,4 +30,5 @@ in prose, so a row can say tested after its test is gone. 19 rows are `handled` 
 
 ## Notes
 
-Rows `handled` (19) become a follow-up task: add real tests, 4–6 rows per task, Sonnet.
+Rows `handled` (15 without a test) became task 0152: add real tests, 4–6 rows per batch, Sonnet.
+The filter matches the word `tested` in the status cell, so B7 and B12 (`handled`, with a `tested` part) count: 42 rows.

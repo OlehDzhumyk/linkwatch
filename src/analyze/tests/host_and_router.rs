@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn observer_incidents_excluded_and_disconnect_reason_recorded() {
+fn fs_a13_observer_incidents_excluded_and_disconnect_reason_recorded() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..100 {
@@ -46,7 +46,7 @@ fn observer_incidents_excluded_and_disconnect_reason_recorded() {
 }
 
 #[test]
-fn per_band_stats_retry_rates_and_security() {
+fn fs_a17_per_band_stats_retry_rates_and_security() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..40 {
@@ -132,7 +132,7 @@ fn throttling_driver_reset_and_corroborated_outage_attribution() {
 }
 
 #[test]
-fn wifi_retry_rate_ignores_gaps_and_none_counters_and_backfills_band() {
+fn fs_a12_wifi_retry_rate_ignores_gaps_and_none_counters_and_backfills_band() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..30 {
@@ -334,7 +334,7 @@ fn lan_samples_summarize_and_annotate_outage_context() {
 }
 
 #[test]
-fn roam_channel_change_overrun_and_suspend_attribution() {
+fn fs_a10_roam_channel_change_overrun_and_suspend_attribution() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
 
@@ -434,4 +434,40 @@ fn small_packet_storm_counts_as_host_traffic() {
     assert_eq!(w.stalls, 0, "{w:#?}");
     assert_eq!(w.self_traffic_stalls, 1, "{w:#?}");
     assert!((w.self_traffic_s - 70.0).abs() < 1.1, "{}", w.self_traffic_s);
+}
+
+/// A 10 s Wi-Fi outage (ticks 20..30) next to a good cable, with one host event at tick `at`.
+fn wifi_outage_with_event(at: i64, ev: EventKind) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..60 {
+        let t = t0 + Duration::seconds(i);
+        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (20..30).contains(&i) { PathState::LanDown } else { PathState::Ok }, 3.0)));
+        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+    }
+    a.push(&env(t0 + Duration::seconds(at), Record::Event(ev)));
+    a.finish(&[])
+}
+
+#[test]
+fn fs_a11_channel_change_before_the_outage_is_context_of_a_network_episode() {
+    let ev = EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260) };
+    let r = wifi_outage_with_event(18, ev);
+    assert_eq!(r.network_incidents, 1, "{r:#?}");
+    assert!(r.episodes[0].context.iter().any(|c| c.contains("channel changed")), "{:?}", r.episodes[0].context);
+}
+
+#[test]
+fn fs_b01_driver_reset_of_the_interface_makes_the_outage_an_observer_incident() {
+    let ev = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "ifindex 3 -> 7".into(), iface: Some("wlo1".into()) };
+    let r = wifi_outage_with_event(19, ev);
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 0, "{r:#?}");
+}
+
+#[test]
+fn fs_b06_suspend_during_the_outage_makes_it_an_observer_incident() {
+    let r = wifi_outage_with_event(25, EventKind::SuspendGap { secs: 12.0 });
+    assert_eq!(r.observer_incidents, 1, "{r:#?}");
+    assert_eq!(r.network_incidents, 0, "{r:#?}");
 }

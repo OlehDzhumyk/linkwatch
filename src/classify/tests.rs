@@ -117,7 +117,7 @@ fn mixed_failures_do_not_reset_wrongly() {
 }
 
 #[test]
-fn degraded_by_loss_and_latency() {
+fn fs_a08_degraded_by_loss_and_latency() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     // 20 % gateway loss (2 of 10) with internet still answering => Degraded.
@@ -147,7 +147,7 @@ fn single_lost_gateway_ping_is_not_degraded() {
 }
 
 #[test]
-fn gateway_never_answering_icmp_is_not_lan_down() {
+fn fs_a07_gateway_never_answering_icmp_is_not_lan_down() {
     let s = sample(false, true, 0);
     assert_eq!(instant_state(&s, true, None, false), PathState::WanDown);
     assert_eq!(instant_state(&sample(false, false, 0), true, None, false), PathState::IspDown);
@@ -178,7 +178,7 @@ fn gateway_never_answering_icmp_is_not_lan_down() {
 }
 
 #[test]
-fn router_ignoring_icmp_is_not_degraded() {
+fn fs_c02_router_ignoring_icmp_is_not_degraded() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     for i in 0..10 {
@@ -188,7 +188,7 @@ fn router_ignoring_icmp_is_not_degraded() {
 }
 
 #[test]
-fn speedtest_ticks_ignored_for_degraded() {
+fn fs_b08_speedtest_ticks_ignored_for_degraded() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     for i in 0..10 {
@@ -201,7 +201,7 @@ fn speedtest_ticks_ignored_for_degraded() {
 }
 
 #[test]
-fn own_speed_test_or_scan_does_not_open_an_outage() {
+fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     c.feed(&sample(true, true, 3), true, None, sec(0));
@@ -390,4 +390,17 @@ fn median_works() {
     assert_eq!(median(vec![3.0, 1.0, 2.0]), Some(2.0));
     assert_eq!(median(vec![4.0, 1.0, 2.0, 3.0]), Some(2.5));
     assert_eq!(median(vec![f64::NAN, 1.0]), Some(1.0));
+}
+
+#[test]
+fn fs_a05_internet_down_beyond_the_first_hop_on_both_paths_is_an_internet_problem() {
+    use IfaceRole::{Ethernet, Wifi};
+    assert_eq!(verdict(&[(Wifi, PathState::WanDown), (Ethernet, PathState::WanDown)], true), Verdict::InternetProblem);
+}
+
+#[test]
+fn fs_c01_one_internet_target_down_is_not_an_outage_but_all_down_is() {
+    assert_eq!(instant_state(&sample(true, true, 2), true, None, true), PathState::Ok);
+    assert_eq!(instant_state(&sample(true, true, 1), true, None, true), PathState::Ok);
+    assert_eq!(instant_state(&sample(true, true, 0), true, None, true), PathState::WanDown);
 }

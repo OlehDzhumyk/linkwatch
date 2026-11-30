@@ -68,7 +68,7 @@ fn episodes_merge_and_cause() {
 }
 
 #[test]
-fn unplugged_cable_is_not_an_outage_and_not_a_witness() {
+fn fs_b10_unplugged_cable_is_not_an_outage_and_not_a_witness() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..120 {
@@ -84,7 +84,7 @@ fn unplugged_cable_is_not_an_outage_and_not_a_witness() {
 }
 
 #[test]
-fn wifi_disassociation_is_a_wifi_outage() {
+fn fs_a02_wifi_disassociation_is_a_wifi_outage() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..120 {
@@ -100,7 +100,7 @@ fn wifi_disassociation_is_a_wifi_outage() {
 }
 
 #[test]
-fn durations_follow_the_probe_interval() {
+fn fs_c04_durations_follow_the_probe_interval() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let meta = SessionMeta {
         v: 1,
@@ -159,7 +159,7 @@ fn joint_outage_is_one_incident_and_blips_do_not_flip_cause() {
 }
 
 #[test]
-fn stalls_and_latency_under_load() {
+fn fs_a09_stalls_and_latency_under_load() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..100 {

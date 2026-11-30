@@ -220,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn joint_outage_gives_a_line_problem_and_names_the_other_path() {
+    fn fs_a04_joint_outage_gives_a_line_problem_and_names_the_other_path() {
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));

@@ -649,7 +649,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn falls_back_to_next_url() {
+    async fn fs_c08_falls_back_to_next_url() {
         let a = server().await;
         let urls = vec!["https://nope/".to_string(), format!("http://{a}/missing"), format!("http://{a}/chunked")];
         let r = download("lo", &urls, &opts(u64::MAX, 2000)).await;

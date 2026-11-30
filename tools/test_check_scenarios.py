@@ -62,6 +62,25 @@ class CheckScenarios(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("0 with a test (report only)", out)
 
+    def test_status_filter_needs_tests_only_for_matching_rows(self):
+        doc = "| A1 | one | x | tested (m) |\n| A2 | two | x | handled (no test) |\n| A3 | three | x | handled; part tested |\n"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "X.md").write_text(doc)
+            (root / "t.rs").write_text("fn a01_x() {}\nfn a03_y() {}\n")
+            self.assertEqual(cs.rows(doc, "", "A", "tested"), [("A", 1), ("A", 3)])
+            cs.TABLES = [("X.md", "", "A", ["*.rs"], "a", True, "tested")]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = cs.check(root)
+            self.assertEqual(rc, 0, out.getvalue())
+            self.assertIn("3 rows, 2 with a test; 2 rows need one", out.getvalue())
+            (root / "t.rs").write_text("fn a01_x() {}\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out2:
+                rc = cs.check(root)
+            self.assertEqual(rc, 1)
+            self.assertIn("A3", out2.getvalue())
+
     def test_letter_placeholder_in_prefix(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
