@@ -45,7 +45,7 @@ an inline non-test `mod x { ... }` adds a level the rules do not see (the core h
 
 ## The allowlist (known debt)
 
-`core-no-upward-import-debt-<name>` hold the imports that exist today, one rule per debt path.
+`core-no-upward-import-debt-<name>` held the imports that existed, one rule per debt path. None is left (W3).
 Each covers only the files that hold that import, and allows only that exact path there. Every
 other import in those files fails, and `core-no-upward-import` covers all other core files. Each
 rule names the task that removes it. Rules for the list:

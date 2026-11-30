@@ -1,13 +1,14 @@
 //! The one loader that turns a session folder into results (docs/ARCHITECTURE.md §3.2, P1).
 //!
 //! `linkwatch analyze`, `compare`, `support-report`, the web report, the web compare and the web
-//! support pack all call [`load`]. The same session gives the same [`Report`] on every surface.
-//! Surfaces keep their own formatting; they hold no loading code.
+//! support pack all call [`load`]. The same session gives the same report on every surface.
+//! Surfaces keep their own formatting; they hold no loading code. The result type,
+//! [`SessionResult`], is a plain value of the core (`analyze`), so `compare` needs no loader.
 
-use crate::analyze::{Report, RouterLine};
+use crate::analyze::RouterLine;
+pub use crate::analyze::SessionResult;
 use crate::model::{NetworkFingerprint, SessionMeta, Stream};
 use acc::Acc;
-use chrono::{DateTime, Utc};
 use std::path::Path;
 
 mod acc;
@@ -36,20 +37,6 @@ pub struct LoadOpts {
     /// the oldest are left out (`cap`). The report says so in `monitor_gaps` and in a finding
     /// (`f_lines_cut`). [`LiveSession`] reads only new lines, so it has no limit and ignores this.
     pub max_lines: Option<usize>,
-}
-
-/// What one session folder gives: its identity, the network fingerprint, the clock facts, the
-/// time ranges with no data, and the analyzer [`Report`].
-#[derive(Debug, Clone)]
-pub struct SessionResult {
-    pub id: String,
-    pub label: String,
-    pub meta: Option<SessionMeta>,
-    pub network: NetworkFingerprint,
-    pub clock_synced: Option<bool>,
-    pub clock_jumps: usize,
-    pub gaps: Vec<(DateTime<Utc>, DateTime<Utc>)>,
-    pub report: Report,
 }
 
 /// Reads the session in `dir` and analyses it.

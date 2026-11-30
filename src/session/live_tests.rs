@@ -7,7 +7,7 @@ use crate::analyze::golden_tests::snapshot;
 use crate::model::*;
 use crate::store;
 use crate::store::synth::{self, SynthSession};
-use chrono::{Duration, TimeZone};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Write;

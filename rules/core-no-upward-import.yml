@@ -1,6 +1,5 @@
 # Every core file: `crate::` paths (and chains of three or more `super`, the root from any depth).
-# The files that hold known debt are not listed here: each has its own rule,
-# core-no-upward-import-debt-*, which still catches every import but its own listed one.
+# No known debt is left (W3 cut compare -> session), so no core file is in the ignores.
 # `super` chains that reach the root from a shallower file: core-no-upward-import-super1/-super2.
 id: core-no-upward-import
 language: rust
@@ -22,8 +21,6 @@ ignores:
   - "**/*_tests.rs"
   - "**/tests/**"
   - "**/test_util.rs"
-  # Known debt, own rules.
-  - src/compare.rs
 rule:
   matches: upward-path-crate
   all:

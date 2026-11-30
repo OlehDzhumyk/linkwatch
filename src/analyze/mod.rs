@@ -33,6 +33,7 @@ mod opts;
 #[cfg(test)]
 mod perf_tests;
 pub mod reclassify;
+mod session_result;
 mod stages;
 #[cfg(test)]
 mod tests;
@@ -46,6 +47,7 @@ pub(crate) use markdown::snake;
 pub use markdown::to_markdown;
 pub use opts::Opts;
 use serde::{Deserialize, Serialize};
+pub use session_result::SessionResult;
 pub(crate) use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use tz::utc;
