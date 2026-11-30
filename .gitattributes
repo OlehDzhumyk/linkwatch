@@ -1,0 +1,3 @@
+# CHANGELOG: parallel branches each add lines under [Unreleased]; keep both sides instead of a conflict.
+# Check the result for a repeated "### Fixed"-style heading after a merge.
+CHANGELOG.md merge=union

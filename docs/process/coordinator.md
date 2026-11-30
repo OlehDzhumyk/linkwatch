@@ -21,6 +21,18 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 10. A commit that changes golden files or grows `tools/size-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 
+## Tools
+
+- `/brief <id>...` (`.claude/skills/brief`): writes the brief below from task files.
+- `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one
+  script: merge, local golden copy, CI, push, worktree removal. It stops at the first failure.
+- Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor`
+  (every branch, cheap) in `.claude/agents/`.
+- `CHANGELOG.md` merges with `merge=union` (`.gitattributes`): no conflict, but check for a
+  repeated `###` heading (the merge script warns).
+- After every `git commit` or `git merge`, the hook `.claude/hooks/check-trailers.sh` runs the
+  trailer gate on the branch, so a missing trailer shows at once.
+
 ## Brief template
 
 ```

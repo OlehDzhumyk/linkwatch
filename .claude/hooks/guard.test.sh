@@ -1,6 +1,6 @@
 #!/bin/sh
-# Table tests for the Claude Code hooks in this folder: guard.sh (Bash), guard-edit.sh (Edit|Write)
-# and format-rs.sh (PostToolUse). They feed sample hook JSON on stdin and compare the exit code.
+# Table tests for the Claude Code hooks in this folder: guard.sh (Bash), guard-edit.sh (Edit|Write),
+# format-rs.sh and check-trailers.sh (PostToolUse). They feed sample hook JSON on stdin and compare the exit code.
 # No compile, no network, no Docker: python3 and a POSIX shell only. CI runs it (scripts/ci.sh,
 # .github/workflows/ci.yml). Run it by hand: sh .claude/hooks/guard.test.sh
 set -u
@@ -125,6 +125,25 @@ fmt_in "$tmp/missing.rs" ""
 fmt_check 'not JSON' "" 'this is not json' PATH="$tmp/bin:$PATH"
 fmt_check 'no tool_input' "" '{}' PATH="$tmp/bin:$PATH"
 fmt_check 'no rustfmt on PATH' "" "$(json Edit "$repo" file_path "$tmp/a.rs")" PATH=/nonexistent
+
+# --- check-trailers.sh: a scratch repo with a master and a branch ------------------------
+g="$tmp/repo"
+mkdir -p "$g/tools" "$g/testdata/golden/x"
+cp "$here/../../tools/check-trailers.py" "$g/tools/"
+gq() { git -C "$g" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+gq init -q -b master && echo '{}' >"$g/testdata/golden/x/expect.json" && gq add -A && gq commit -qm base
+gq checkout -qb task
+tr_in() { check "$1" "$2" check-trailers.sh "$(json Bash "$g" command "$1")"; }
+tr_in 'git commit -m clean branch' 0
+echo '{"a":1}' >"$g/testdata/golden/x/expect.json" && gq commit -qam 'golden, no trailer'
+tr_in 'git commit -m "golden, no trailer"' 2
+tr_in "git -C $g merge task" 2
+tr_in 'git status' 0
+tr_in 'echo git commit is a phrase' 0
+gq commit -q --amend -m 'golden' -m 'Golden-change: test reason'
+tr_in 'git commit --amend' 0
+check 'not JSON' 0 check-trailers.sh 'this is not json'
+check 'no python3 on PATH' 0 check-trailers.sh "$(json Bash "$g" command 'git commit')" PATH=/nonexistent
 
 [ "$fail" = 0 ] && echo "guard tests: $count ok"
 exit "$fail"

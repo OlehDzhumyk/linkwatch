@@ -1,0 +1,23 @@
+---
+name: brief
+description: Write a delegate brief for one or more linkwatch task files (tasks/NNNN-*.md) from the coordinator template, with owned files, the agent's CI volume and the report format. Use before delegate_task.
+argument-hint: <task id> [<task id> ...]
+---
+
+Write the brief for task(s) `$ARGUMENTS`.
+
+1. Read each `tasks/<id>-*.md` and the template in docs/process/coordinator.md ("Brief template").
+2. Read `HANDOFF.md` ("Running now") to learn which files other agents own now.
+3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
+   running agent, say so and stop: the tasks cannot run in parallel.
+4. Fill the template exactly. Add these lines every time:
+   - `Kind:` refactor (no golden change) or behaviour change (golden diff explained per entry,
+     `Golden-change:` trailer).
+   - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
+     checkout path from the first line of `git worktree list`.
+   - `Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker` (the first id if several).
+   - `Set status: done in each task file on your branch. Commit; do not push or merge.`
+   - Report: commits, test count, CI result, golden diff explanation, surfaces hit (AGENTS.md
+     "Hit every surface"), what is left.
+5. Keep it short: the agent reads AGENTS.md itself. Do not copy the task text; name the file.
+6. Print the brief. Do not start the agent unless the user asked for it.
