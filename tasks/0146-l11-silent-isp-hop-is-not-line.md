@@ -1,11 +1,11 @@
 ---
 id: 0146
 title: L11: a silent ISP hop still gives line_problem without --reclassify (review of f7b6fa5..90983be)
-status: todo
+status: done
 priority: p0
 size: s
 depends: 
-branch:
+branch: t3/isp-hop-known-per-run
 ---
 
 ## Why

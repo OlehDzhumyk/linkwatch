@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A configured ISP hop that never answers no longer names the line:** the live loop counted a
+  hop set in the config (or found once) as known from the first tick, so every failure beyond the
+  router was `isp_down` and the live verdict, the alert, the advisor and the live hero said
+  `line_problem`. The hop now counts as known only after it answered echo in this run. The
+  analysis without `--reclassify` treats a recorded `isp_down` episode that started before the
+  hop first answered as `wan_down` (cause `upstream_problem`), so the web report, the Markdown,
+  the support pack row and its ISP ask agree with `--reclassify`. `--reclassify` forgets the hop
+  at the start of a new run, as the live loop does (ADR 0009).
 - **An alert after a long host stall no longer blames the network:** when every tick ran late
   for longer than the overrun hold, the verdict of those ticks went out as an urgent outage alert.
   It now says that the measuring host stalled and the fault is not confirmed as a network fault
