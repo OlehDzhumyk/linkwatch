@@ -102,6 +102,15 @@ impl State {
                 i += path_len(rest);
                 continue;
             }
+            if rest.starts_with("://")
+                && prev.is_some_and(|p| p.is_ascii_alphanumeric())
+                && let Some(len) = userinfo_len(&rest[3..])
+            {
+                out.push_str("://");
+                out.push_str(SECRET_MASK);
+                i += 3 + len;
+                continue;
+            }
             if prev.is_none_or(|p| !is_key_char(p))
                 && let Some(hit) = secret_at(rest)
             {
@@ -120,6 +129,13 @@ impl State {
             i += ch.len_utf8();
         }
     }
+}
+
+/// The length of the user information in `user:pass@host/...` (the text after `scheme://`), or
+/// `None` when the address has none. The whole `user:pass` is a secret, as a user name can be.
+fn userinfo_len(after: &str) -> Option<usize> {
+    let authority_end = after.find(|c: char| "/?#\"'<>".contains(c)).unwrap_or(after.len());
+    after[..authority_end].rfind('@').filter(|at| *at > 0)
 }
 
 /// Splits white-space runs from the rest.

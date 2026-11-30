@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack hides the user and password of a URL:** `scheme://user:pass@host` kept
+  `user:pass` in Standard and Strict. The user information is now masked.
 - **Support pack hides values of compound and quoted keys:** `api_key: x`, `x-api-key: x` and
   `"auth": "x"` kept the value when it came after a space. A weak word (`key`, `auth`) is now a
   secret key when it ends a compound key or is quoted as a key.
