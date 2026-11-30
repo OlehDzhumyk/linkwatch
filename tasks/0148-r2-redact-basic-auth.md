@@ -1,7 +1,7 @@
 ---
 id: 0148
 title: R2: redaction keeps `Authorization: Basic <credentials>` (review of f7b6fa5..90983be)
-status: todo
+status: done
 priority: p2
 size: xs
 depends: 
@@ -27,11 +27,11 @@ Files: `src/support_report/redact/paths.rs`, `src/support_report/redact/tests.rs
 
 ## Done when
 
-- [ ] `Basic` and `Digest` after `Authorization:` (any case, also `"Authorization": "Basic x"`)
+- [x] `Basic` and `Digest` after `Authorization:` (any case, also `"Authorization": "Basic x"`)
       mask the next token, as `Bearer` does. A row for each form in
       `query_secrets_bearer_and_password_are_removed` fails without the fix.
-- [ ] A sentence with the plain word `basic` (`basic setup done`) stays unchanged.
-- [ ] The linear-time test does not depend on the wall clock of a busy host.
+- [x] A sentence with the plain word `basic` (`basic setup done`) stays unchanged.
+- [x] The linear-time test does not depend on the wall clock of a busy host.
 
 ## How to check
 
