@@ -24,7 +24,7 @@ impl Default for CompareOpts {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum NetworkMatch {
     Same,
@@ -76,7 +76,7 @@ pub fn match_networks(a: &NetworkFingerprint, b: &NetworkFingerprint) -> (Networ
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct PairMatch {
     pub a: String,
     pub b: String,
@@ -86,7 +86,7 @@ pub struct PairMatch {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionRow {
     pub id: String,
     pub label: String,
@@ -116,7 +116,7 @@ pub struct SessionRow {
 
 /// RF obstacle attenuation estimate from the nearest router/AP in the same building.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RfPathEstimate {
     pub router_point: String,
     pub distance_m: f64,
@@ -126,7 +126,7 @@ pub struct RfPathEstimate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum CorrelatedKind {
     SharedOutage,
@@ -137,7 +137,7 @@ pub enum CorrelatedKind {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct CorrelatedIncident {
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
@@ -148,7 +148,7 @@ pub struct CorrelatedIncident {
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct CompareReport {
     pub tolerance_s: f64,
     pub network_matches: Vec<PairMatch>,

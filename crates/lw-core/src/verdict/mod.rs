@@ -108,7 +108,7 @@ impl Basis {
 /// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
 /// support pack has a Ukrainian text for each (`support_report::i18n::headline_text`). A test
 /// keeps this list equal to what `explain_with` returns.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub const CODES: &[&str] = &[
     "all_ok_observer",
     "all_ok_earlier",

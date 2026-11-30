@@ -287,7 +287,7 @@ impl Analyzer {
 
     /// Run the stages in order and build the report. Consumes the analyzer. The loaders use
     /// [`Analyzer::report`], which keeps the analyzer; this form is for tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-util"))]
     pub fn finish(mut self, router: &[RouterLine]) -> Report {
         self.report(router)
     }
