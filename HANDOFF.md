@@ -22,14 +22,16 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Wave of 2026-11-30 (base fcfaccc; 0146 merged, CI green, pushed). Merge as one series.
-- 0147+0148+0149 review fixes (Sonnet), branch `t3/review-fixes-stall-basic-auth`.
-- 0150 L13 support wording, headline rule, O(n²) scan (Opus), branch `t3/review-nits-support-headline-perf`.
-- 0151 FAILURE-SCENARIOS `fs_` test ids (Sonnet), branch `t3/failure-scenarios-linked-to-tests`.
+Master 6e80c0b pushed (0146, 0147-0149, 0150, 0151 merged; CI green, 631 tests). Opus review of
+90983be..6e80c0b: 4 must-fix -> fix wave (base 03fd16e), merge as one series:
+- 0153 analyze hop per run, stall-mark end, hop flag lifetime (Opus).
+- 0154 headline located-layer rule (coordinator decision in the task, owner may override), ISP ask (Opus).
+- 0155 redaction glued/Digest, small items (Sonnet).
+Counts: branches sent back 0; merges with red CI 0.
 
 ## Next
 
-1. Series-merge the wave above, then W3 (0115, Opus, alone: it moves core files). Merged since the last review (90983be): W1+W2, 0146. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
+1. Series-merge the fix wave, then W3 (0115, Opus, alone: it moves core files), then 0152 batches (Sonnet). Last review: 90983be..6e80c0b; count merges from 6e80c0b. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
 2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
