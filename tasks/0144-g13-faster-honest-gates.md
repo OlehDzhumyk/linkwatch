@@ -30,8 +30,7 @@ Files: `scripts/ci.sh`, `scripts/install-ci-tools.sh`, `.github/workflows/ci.yml
 `tools/clippy-baseline.json`, `tools/check-trailers.py`, `tools/test_check_trailers.py`,
 `AGENTS.md`, `docs/adr/0008-deterministic-gates.md`, `CHANGELOG.md`.
 
-The owner decides item 2 before work starts (casts: drop the gate, or `#[expect(…, reason)]` at
-each site and deny the three cast lints).
+Owner decision (2026-11-30): casts are not checked; the cast gate is dropped.
 
 ## Done when
 
@@ -44,8 +43,7 @@ each site and deny the three cast lints).
 - [ ] The source of the 4 `unwrap_used` hits in `src/main.rs` is named in the hand-off. When it
       is generated code, one `#[expect(clippy::unwrap_used, reason = …)]` on that item covers it.
       `[lints.clippy]` denies `unwrap_used` and `expect_used`.
-- [ ] Per the owner's choice: the cast lints are denied with `#[expect(…, reason)]` at each old
-      site, or they are not checked. Either way `tools/clippy-ratchet.py`, its test and
+- [ ] The cast lints are not checked. `tools/clippy-ratchet.py`, its test and
       `tools/clippy-baseline.json` are deleted, and `check-trailers.py` checks only the size
       baseline.
 - [ ] CI (`ci.yml`) and `ci.sh` run the same list of steps; AGENTS.md (byte budget: net smaller)
