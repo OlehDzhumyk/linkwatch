@@ -3,6 +3,10 @@ valid:
   - "fn at(ts: DateTime<Utc>) -> i64 { ts.timestamp() }"
   - "fn f(now: SystemTime) -> Duration { now.duration_since(UNIX_EPOCH).unwrap() }"
   - "use chrono::{DateTime, FixedOffset, Utc};"
+  - "use chrono::prelude::DateTime;"
+  - "fn f(t: DateTime<Utc>, s: DateTime<Utc>) -> i64 { (t - s).num_seconds() }"
+  - "fn f(d: Duration) -> u64 { d.as_secs() }"
+  - "fn now_or(x: i64) -> i64 { x }"
   # test code is not checked
   - |
     #[cfg(test)]
@@ -19,6 +23,21 @@ invalid:
   - "use chrono::{DateTime, Local};"
   - "fn f(t: chrono::Local) {}"
   - 'fn f() { let m = format!("{}", Utc::now()); }'
+  # aliases and globs
+  - |
+    use chrono::Utc as Clock;
+    fn f() { let t = Clock::now(); }
+  - "fn f() { let t = U::today(); }"
+  - "use chrono::Local as L;"
+  - "use chrono::{offset::Local as L};"
+  - "use chrono::prelude::*;"
+  - "use chrono::*;"
+  - "fn f() { let s = std::time::UNIX_EPOCH.elapsed(); }"
+  - "fn f(t0: Instant) -> Duration { t0.elapsed() }"
+  # jiff
+  - "fn f() { let t = jiff::Timestamp::now(); }"
+  - "fn f() { let z = Zoned::now(); }"
+  - "fn f() { let tz = jiff::tz::TimeZone::system(); }"
   # not test code: the attribute is on another item
   - |
     #[cfg(test)]

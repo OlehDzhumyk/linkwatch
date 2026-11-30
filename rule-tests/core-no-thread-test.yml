@@ -1,0 +1,15 @@
+id: core-no-thread
+valid:
+  - "fn thread(x: u8) -> u8 { x }"
+  - "use std::sync::Arc;"
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t() { std::thread::sleep(d); }
+    }
+invalid:
+  - "use std::thread;"
+  - "use std::thread::sleep;"
+  - "use std::{thread, fmt};"
+  - "fn f() { std::thread::sleep(d); }"
+  - "fn f() { let h = std::thread::spawn(g); }"

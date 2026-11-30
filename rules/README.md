@@ -6,10 +6,12 @@ no service, surface, adapter or extension (ADR 0001). One rule file bans one thi
 
 | rule | bans |
 |---|---|
-| `core-no-clock` | `Utc::now`, `Local::now`, `SystemTime::now`, `Instant::now`, any `chrono::Local` |
-| `core-no-fs` | `std::fs` (and so `File`) |
+| `core-no-clock` | any `<type>::now`/`::today` (chrono, std, jiff, aliases), `.elapsed()`, any `chrono::Local`, `chrono::prelude::*`, jiff `TimeZone::system` |
+| `core-no-fs` | `std::fs` (and so `File`), `Path` calls that ask the file system (`exists`, `metadata`, `read_dir`, ...) |
+| `core-no-env` | `std::env` |
+| `core-no-thread` | `std::thread` |
 | `core-no-tokio` | `tokio` |
-| `core-no-socket` | `TcpStream`, `UdpSocket`, `TcpListener`, `reqwest`, `hyper` |
+| `core-no-socket` | `TcpStream`, `UdpSocket`, `TcpListener`, `reqwest`, `hyper`, `socket2` |
 | `core-no-process` | `std::process` |
 | `core-no-upward-import*` | a path from the crate root that goes on into anything but the core (below) |
 

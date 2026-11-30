@@ -1,7 +1,7 @@
 id: core-no-fs
 language: rust
 severity: error
-message: The pure core must not use std::fs or File. Read files in a service (src/session) and pass the data in.
+message: The pure core must not use std::fs, File or ask the file system about a path (exists, metadata, read_dir). Read files in a service (src/session) and pass the data in.
 note: See docs/adr/0001.
 files:
   - src/model.rs
@@ -19,6 +19,16 @@ ignores:
   - "**/test_util.rs"
 rule:
   any:
+    # std::path::Path asks the file system too: p.exists(), p.metadata(), Path::read_dir(p).
+    - kind: call_expression
+      has:
+        field: function
+        kind: field_expression
+        has:
+          field: field
+          regex: '^(exists|try_exists|metadata|symlink_metadata|read_dir|read_link|canonicalize|is_file|is_dir|is_symlink)$'
+    - matches: outermost-path
+      regex: '(^|::)(Path|PathBuf)::(exists|try_exists|metadata|symlink_metadata|read_dir|read_link|canonicalize|is_file|is_dir|is_symlink)$'
     - matches: outermost-path
       regex: '^(::)?std::fs\b'
       not:
