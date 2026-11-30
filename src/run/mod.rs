@@ -45,9 +45,7 @@ struct Ctx {
     store: Arc<store::StoreHandle>,
     live: Live,
     ifaces: Arc<Vec<(String, IfaceRole)>>,
-    /// The ISP hop and whether it answered in this run (`tick::IspHop`). It lives here, not in
-    /// the tick loop, so a loop that `supervise` restarts keeps it.
-    isp_hop: Arc<RwLock<tick::IspHop>>,
+    isp_hop: Arc<RwLock<tick::IspHop>>, // here, not in the tick loop: a restarted loop keeps it
     speedtest_active: Arc<AtomicBool>,
     /// Interfaces currently running an active (off-channel) Wi-Fi scan.
     scanning_ifaces: Arc<Mutex<HashSet<String>>>,
