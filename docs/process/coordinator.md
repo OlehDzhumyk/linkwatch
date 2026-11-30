@@ -6,10 +6,17 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 ## Rules for the coordinator
 
 1. One task = one agent = one worktree branch. The brief follows the template below.
-2. At most two agents compile at the same time (Docker on the Mac has about 8 GB).
+2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
+   `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
+   four agents may work at once; the limit is how many branches the owner can read, not memory.
 3. Do not give two parallel agents the same file. Name the files each one owns.
-4. Merge one branch at a time into `master`; run `scripts/ci.sh --docker` after each merge,
-   then push. CI on GitHub must be green before the next release.
+4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
+   as a series: each with `merge.sh <branch> --no-ci`, then one `merge.sh --finish` (one full CI,
+   push, worktree removal). A red series is bisected per merge (`git bisect start --first-parent`)
+   and only the bad merge is reverted and sent back. A single branch still gets `merge.sh <branch>`. CI on GitHub must be green before the next release. Before each merge, read the
+   file list that the merge script prints: a file outside "Files you own" or a removed test
+   means the branch goes back, not a fix on master (tests that pass are not proof of a mergeable
+   change).
 5. After every 3–4 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work.
@@ -17,7 +24,11 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005).
 8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
+   If the thread is lost, start a new agent in the same worktree with the same brief: the brief's
+   `Resume:` line makes it continue from the first item without a commit.
 9. Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
+   Keep two counts there: branches sent back, and merges with red CI. If either grows, the
+   briefs or the task size are wrong.
 10. A commit that changes golden files or grows `tools/size-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 
@@ -25,7 +36,14 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 - `/brief <id>...` (`.claude/skills/brief`): writes the brief below from task files.
 - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one
-  script: merge, local golden copy, CI, push, worktree removal. It stops at the first failure.
+  script: merge, file list and removed-test stop, local golden copy, CI (log to a file,
+  only the result is printed), push, worktree removal. It stops at the first failure.
+  Series: `--no-ci` per branch, then `--finish` once.
+- `tools/check-scenarios.py` (CI): every row of an enforced scenario table has a test named after
+  its id (`fn a07_…` for INCIDENT-ATTRIBUTION §7) and back. FAILURE-SCENARIOS is report-only
+  until its tests carry `fs_<id>_` names (task 0151).
+- `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
+  T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 - Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor`
   (every branch, cheap) in `.claude/agents/`.
 - `CHANGELOG.md` merges with `merge=union` (`.gitattributes`): no conflict, but check for a
@@ -42,5 +60,9 @@ Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: <list>. Other agents work on: <list>; do not edit those.
 Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
+Stop when: all items are committed and CI is green. Also stop and report when the same check
+fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
+Resume: if you start in a worktree that has commits, run `git log --oneline master..HEAD` and
+`git status`, commit or stash what is left, and continue from the first item without a commit.
 Report: commits, test counts, CI result, golden diff explanation, surfaces hit, what is left.
 ```

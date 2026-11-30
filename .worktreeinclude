@@ -1,0 +1,3 @@
+# Gitignored files that `claude -w` and subagent worktrees (isolation: worktree) copy from the
+# main checkout. gitignore syntax. T3 worktrees may not read this file; briefs keep the cp line.
+testdata/golden/local-*/**
