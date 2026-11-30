@@ -154,8 +154,7 @@ pub struct EnvelopeIter {
     files: VecDeque<StreamFile>,
     /// Open file: reader, its day, whether it is gzip.
     cur: Option<(FileLines, NaiveDate, bool)>,
-    /// Highest seq read from a `.gz` file of `day_gz_max.0`.
-    day_gz_max: Option<(NaiveDate, u64)>,
+    dedupe: GzDedupe,
     skipped: u64,
 }
 
@@ -163,11 +162,6 @@ impl EnvelopeIter {
     /// Number of malformed lines and unreadable files skipped so far.
     pub fn skipped(&self) -> u64 {
         self.skipped
-    }
-
-    /// The day of the file that the last returned envelope came from (`None` before the first one).
-    pub fn day(&self) -> Option<NaiveDate> {
-        self.cur.as_ref().map(|(_, day, _)| *day)
     }
 
     fn open_next(&mut self) -> bool {
@@ -184,6 +178,31 @@ impl EnvelopeIter {
             }
         }
         false
+    }
+}
+
+/// The rule for a day that exists as `.gz` and as `.jsonl` (crash during compression): a line of
+/// the `.jsonl` whose `seq` is already in the `.gz` is a copy. Files come oldest first and the
+/// `.gz` of a day before its `.jsonl`. The one place of this rule: [`EnvelopeIter`] and the line
+/// count of [`crate::session::Capped`] both use it.
+#[derive(Default)]
+pub(crate) struct GzDedupe {
+    /// Highest seq read from a `.gz` file of this day.
+    gz_max: Option<(NaiveDate, u64)>,
+}
+
+impl GzDedupe {
+    /// Whether the line with `seq` in the file of `day` is returned (`gz`: the file is a `.gz`).
+    pub(crate) fn keep(&mut self, day: NaiveDate, gz: bool, seq: u64) -> bool {
+        if gz {
+            let max = match self.gz_max {
+                Some((d, m)) if d == day => m.max(seq),
+                _ => seq,
+            };
+            self.gz_max = Some((day, max));
+            return true;
+        }
+        !matches!(self.gz_max, Some((d, m)) if d == day && seq <= m)
     }
 }
 
@@ -233,16 +252,7 @@ impl Iterator for EnvelopeIter {
                 Step::Blank => continue,
                 Step::Env(env) => *env,
             };
-            if gz {
-                let max = match self.day_gz_max {
-                    Some((d, m)) if d == day => m.max(env.seq),
-                    _ => env.seq,
-                };
-                self.day_gz_max = Some((day, max));
-            } else if let Some((d, m)) = self.day_gz_max
-                && d == day
-                && env.seq <= m
-            {
+            if !self.dedupe.keep(day, gz, env.seq) {
                 continue;
             }
             return Some(env);
@@ -257,7 +267,7 @@ pub fn iter(session_dir: &Path, stream: Stream) -> EnvelopeIter {
         Ok(v) => v.into_iter().filter(|f| f.stream == stream).collect(),
         Err(_) => VecDeque::new(),
     };
-    EnvelopeIter { files, cur: None, day_gz_max: None, skipped: 0 }
+    EnvelopeIter { files, cur: None, dedupe: GzDedupe::default(), skipped: 0 }
 }
 
 /// Like [`iter`], but skips day files before `since`.

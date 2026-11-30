@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A long session loads faster:** the counting pass of the line cap parsed every line as a full
+  record, and the reader then parsed it again. The counting pass now reads only the `seq` of each
+  line (the same filter: bad and blank lines and copies of a `.gz` day do not count).
 - **A clock step back keeps the span without link whole:** the end of a span without link
   (a cable that lost carrier) was set to the time of the last sample, so a sample with an earlier
   time cut the span short. The Wi-Fi episode next to it then lost its witness, and a router
