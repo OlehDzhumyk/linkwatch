@@ -21,6 +21,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # A fixed proptest seed (ProptestConfig::default reads it): a red build gives the same cases
+  # again. Keep it equal to scripts/ci.sh.
+  PROPTEST_RNG_SEED: "20261130"
 
 jobs:
   test:

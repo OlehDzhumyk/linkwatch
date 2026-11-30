@@ -42,6 +42,9 @@ else
 fi
 
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
+# Proptests take their seed from here (ProptestConfig::default reads it), so a red run gives the
+# same cases again: rerun with the same value. Set another value to explore other cases.
+export PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
 # The copy belongs to another user inside a container.
 git config --global --add safe.directory "$work" 2>/dev/null || true
 # Tests: cargo-nextest when installed, else cargo test. No doctests: the crate has no library target.
