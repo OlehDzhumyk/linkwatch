@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A real outage after a host stall alerts as an outage:** the host-stall mark stayed on a
+  verdict that began on a late tick, also when the host had recovered and the outage went on over
+  many ticks on time, so a confirmed outage was sent as "measuring host stalled" (not urgent). A
+  tick on time now clears the mark; the host-stall alert stays only while every tick is late.
+- **Support pack masks `Authorization: Basic` and `Digest` credentials:** the token after
+  `Basic` or `Digest` (any case, also `Proxy-Authorization`) is masked like the one after
+  `Bearer`. The plain word `basic` in a sentence stays.
 - **A configured ISP hop that never answers no longer names the line:** the live loop counted a
   hop set in the config (or found once) as known from the first tick, so every failure beyond the
   router was `isp_down` and the live verdict, the alert, the advisor and the live hero said

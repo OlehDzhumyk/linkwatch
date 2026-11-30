@@ -1,7 +1,7 @@
 ---
 id: 0147
 title: L12: the host-stall mark stays on a real outage after the host recovers (review of f7b6fa5..90983be)
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 
@@ -25,10 +25,10 @@ Files: `src/run/tick/overrun.rs` only.
 
 ## Done when
 
-- [ ] An on-time tick that gives the same bad verdict clears the mark (or: the mark clears after
+- [x] An on-time tick that gives the same bad verdict clears the mark (or: the mark clears after
       a named number of on-time ticks in a row, a constant in `classify::limits` with its
       reason).
-- [ ] The test asserts the new rule: the alert sent after on-time ticks is the urgent network
+- [x] The test asserts the new rule: the alert sent after on-time ticks is the urgent network
       outage; the alert sent while every tick is still late is the host stall.
 
 ## How to check

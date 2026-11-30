@@ -50,8 +50,11 @@ pub(super) fn strip_paths_and_secrets(raw: &str) -> String {
 struct State {
     /// A quoted secret value that is still open: the quote character to wait for.
     open_quote: Option<char>,
-    /// The next token is a secret (after `Bearer` or `password:`).
+    /// The next token is a secret (after `Bearer`, `Basic` or `password:`).
     secret_next: bool,
+    /// The last token was an `Authorization:` key: a scheme word after it (`Basic`, `Digest`)
+    /// is followed by the credentials.
+    auth_key: bool,
     /// The last token was a secret key without its separator (`password`, `"api_key"`): a
     /// following token that is only `=` or `:` makes the token after it a secret, and a
     /// following token that starts with the separator (`=hunter2`) holds the secret itself.
@@ -69,6 +72,7 @@ impl State {
             return;
         }
         let pending = self.key_pending.take();
+        let after_auth_key = std::mem::take(&mut self.auth_key);
         if let Some(strength) = pending
             && is_separator_token(tok, strength)
         {
@@ -77,7 +81,7 @@ impl State {
             return;
         }
         let (lead, core, trail) = split_wrappers(tok);
-        if core.eq_ignore_ascii_case("bearer") {
+        if core.eq_ignore_ascii_case("bearer") || (after_auth_key && is_credential_scheme(core)) {
             out.push_str(tok);
             self.secret_next = true;
         } else if self.secret_next && !core.is_empty() {
@@ -90,6 +94,7 @@ impl State {
         } else {
             self.scan(tok, out, pending);
             self.key_pending = bare_key_strength(core, trail);
+            self.auth_key = trail.contains(':') && is_authorization_key(core);
         }
     }
 
@@ -197,6 +202,16 @@ enum Strength {
     Strong,
     /// A common word (`key`, `auth`): a secret only when `=` or a quote shows it is a key.
     Weak,
+}
+
+/// `Basic` and `Digest`: the scheme words whose next token is a credential, like `Bearer`.
+fn is_credential_scheme(core: &str) -> bool {
+    core.eq_ignore_ascii_case("basic") || core.eq_ignore_ascii_case("digest")
+}
+
+/// `Authorization` or a compound of it (`Proxy-Authorization`), case does not matter.
+fn is_authorization_key(core: &str) -> bool {
+    core.rsplit(['_', '-', '.']).next().is_some_and(|last| last.eq_ignore_ascii_case("authorization"))
 }
 
 /// The strength of a key word (case does not matter), or `None` when it is no secret key.

@@ -100,6 +100,12 @@ fn query_secrets_bearer_and_password_are_removed() {
     for (raw, secret) in [
         ("GET /x?a=1&token=s3cr3t&b=2", "s3cr3t"),
         ("Authorization: Bearer abc.def.ghi", "abc.def.ghi"),
+        ("GET /cgi Authorization: Basic dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
+        ("authorization: basic dXNlcjpodW50ZXIy ok", "dXNlcjpodW50ZXIy"),
+        ("Proxy-Authorization: BASIC dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
+        ("Authorization: Digest dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
+        (r#"{"Authorization": "Basic dXNlcjpodW50ZXIy"}"#, "dXNlcjpodW50ZXIy"),
+        (r#"{"Authorization": Basic dXNlcjpodW50ZXIy}"#, "dXNlcjpodW50ZXIy"),
         ("login password=hunter2 failed", "hunter2"),
         ("wifi password: hunter2 ok", "hunter2"),
         (r#"{"password":"hunter2","a":1}"#, "hunter2"),
@@ -145,6 +151,10 @@ fn query_secrets_bearer_and_password_are_removed() {
     assert_eq!(standard("GET /x?a=1&token=s3cr3t&b=2"), "GET /x?a=1&token=[redacted-token]&b=2");
     assert_eq!(standard(r#"password="two words" next"#), r#"password="[redacted-token]" next"#);
     assert_eq!(standard("tokens=5 keyboard=us"), "tokens=5 keyboard=us");
+    // The scheme word stays; only a word after `Authorization:` triggers the mask.
+    assert_eq!(standard("Authorization: Basic dXNlcjpodW50ZXIy"), "Authorization: Basic [redacted-token]");
+    assert_eq!(standard("basic setup done"), "basic setup done");
+    assert_eq!(standard("the digest basic check is done"), "the digest basic check is done");
     // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
     assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
     assert_eq!(standard("password = hunter2 ok"), "password = [redacted-token] ok");
@@ -186,11 +196,12 @@ fn host_name_replacement_is_whole_word_and_linear_in_the_text() {
     assert_eq!(rep("Host-1 and xhost-1 and HOST-1.", "host-1", "[host]"), "[host] and xhost-1 and [host].");
     assert_eq!(rep("ünï host-1", "host-1", "[host]"), "ünï [host]", "non-ASCII text before the match");
     // A long run before a non-word match and a word match after it. A search that steps one
-    // character at a time through the gap needs about 10^11 byte compares here (many seconds).
-    let gap = "-".repeat(400_000);
+    // character at a time through the gap needs about 10^13 byte compares here (hours), the
+    // linear search a few milliseconds. The limit is far from both: a busy host cannot fail it.
+    let gap = "-".repeat(4_000_000);
     let hay = format!("{gap}xhost-1 host-1");
     let start = std::time::Instant::now();
     let out = rep(&hay, "host-1", "[host]");
     assert!(out.ends_with("xhost-1 [host]"));
-    assert!(start.elapsed() < std::time::Duration::from_secs(2), "took {:?}", start.elapsed());
+    assert!(start.elapsed() < std::time::Duration::from_secs(60), "took {:?}", start.elapsed());
 }

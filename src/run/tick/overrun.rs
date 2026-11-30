@@ -12,11 +12,12 @@ use super::*;
 /// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
 /// overloaded host every tick is late, and a real outage must not stay hidden. A verdict taken
 /// from a late tick after the hold is marked (`host_stalled`): the alert must not blame the
-/// network for what can be a host stall.
+/// network for what can be a host stall. A tick on time clears the mark: an outage that goes on
+/// over ticks on time is a network outage, whatever the host did when it started.
 #[derive(Default)]
 pub(super) struct OverrunHold {
     late_in_row: u32,
-    /// The current verdict started, or continued, on a late tick after the hold ended.
+    /// The current verdict was taken on a late tick after the hold ended, and no tick on time came since.
     stalled: bool,
 }
 
@@ -31,7 +32,7 @@ impl OverrunHold {
         } else {
             (of_tick, true)
         };
-        self.stalled = past_hold || (v == held && self.stalled);
+        self.stalled = past_hold || (overrun && v == held && self.stalled);
         v
     }
 
@@ -129,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn an_outage_seen_after_the_hold_alerts_as_a_host_stall() {
+    fn an_outage_alerts_as_a_host_stall_only_while_every_tick_is_late() {
         let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
         let mut hold = OverrunHold::default();
         for _ in 0..limit {
@@ -139,17 +140,19 @@ mod tests {
         let v = hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true);
         assert_eq!(v, Verdict::RouterProblem);
         assert!(hold.host_stalled(), "the verdict came from a late tick after the hold");
-        // The same verdict on time ticks: it started on a stalled host, the mark stays.
-        assert_eq!(hold.verdict(v, Verdict::RouterProblem, false), Verdict::RouterProblem);
-        assert!(hold.host_stalled());
+        // The host is still late: the outage is not confirmed, the alert names the host.
+        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true), Verdict::RouterProblem);
         let msg = outage_msg(v, 60, hold.host_stalled());
         assert!(msg.title.contains("host stalled") && msg.title.contains("not confirmed"), "{}", msg.title);
         assert!(!msg.urgent, "a host stall is not an urgent network outage");
-        // A new verdict on time drops the mark; its alert blames the network as before.
-        assert_eq!(hold.verdict(v, Verdict::LineProblem, false), Verdict::LineProblem);
-        assert!(!hold.host_stalled());
-        let msg = outage_msg(Verdict::LineProblem, 60, hold.host_stalled());
-        assert_eq!(msg.title, "linkwatch outage: line_problem");
+        // The host recovers and the outage goes on over ticks on time: it is a network outage.
+        assert_eq!(hold.verdict(v, Verdict::RouterProblem, false), Verdict::RouterProblem);
+        assert!(!hold.host_stalled(), "a tick on time with the same verdict clears the mark");
+        let msg = outage_msg(v, 60, hold.host_stalled());
+        assert_eq!(msg.title, "linkwatch outage: router_problem");
         assert!(msg.urgent);
+        // A late tick after that is held again: the mark does not come back.
+        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true), Verdict::RouterProblem);
+        assert!(!hold.host_stalled());
     }
 }
