@@ -6,7 +6,7 @@ use crate::live::Live;
 use crate::model::Verdict;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
 use crate::store::synth::{self, SynthSession};
-use crate::web::api::report::{analyze_session_raw, build_report};
+use crate::web::api::report::{analyze_session_raw, build_report, report_episodes};
 use crate::web::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
 use crate::web::api::{ReportCache, RunningSession};
 use crate::web::demo::write_session;
@@ -92,10 +92,14 @@ fn base() -> DateTime<Utc> {
 }
 
 fn sample(state: PathState) -> Record {
+    sample_on("wlo1", IfaceRole::Wifi, state)
+}
+
+fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
     let bad = state == PathState::LanDown;
     Record::Sample(Sample {
-        iface: "wlo1".into(),
-        role: IfaceRole::Wifi,
+        iface: iface.into(),
+        role,
         link: LinkState::default(),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(4.0) }),
         isp: None,
@@ -301,4 +305,25 @@ async fn the_build_permit_stays_with_the_analysis_when_the_client_disconnects() 
     let freed = tokio::time::timeout(Duration::from_secs(5), st.report_build.lock()).await;
     assert!(freed.is_ok(), "the permit is free when the analysis ends");
     let _ = stop.send(());
+}
+
+#[test]
+fn report_episodes_are_the_reverse_of_the_time_order_of_the_analysis() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    // Outages of 10 s: eth0 at 100 and 200, wlo1 at 100 and 300. Two paths fail in second 100.
+    let down = |i: i64, from: i64| (from..from + 10).contains(&i);
+    for i in 0..400 {
+        let state = |from: &[i64]| if from.iter().any(|f| down(i, *f)) { PathState::LanDown } else { PathState::Ok };
+        let recs = vec![sample_on("wlo1", IfaceRole::Wifi, state(&[100, 300])), sample_on("eth0", IfaceRole::Ethernet, state(&[100, 200]))];
+        s.write(base() + TimeDelta::seconds(i), recs);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let rep = analyze_session_raw(&dir).unwrap();
+    let key = |iface: &str, start: &DateTime<Utc>| format!("{iface}@{}", (*start - base()).num_seconds());
+    let in_time_order: Vec<String> = rep.episodes.iter().map(|e| key(&e.iface, &e.start)).collect();
+    assert_eq!(in_time_order, ["eth0@100", "wlo1@100", "eth0@200", "wlo1@300"], "start, then interface name");
+    let listed: Vec<String> = report_episodes(&rep).iter().map(|e| key(&e.iface, &e.start)).collect();
+    assert_eq!(listed, ["wlo1@300", "eth0@200", "wlo1@100", "eth0@100"], "newest first, the reverse of the time order");
 }
