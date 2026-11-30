@@ -26,12 +26,7 @@ pub(in crate::analyze) struct PathContext {
 /// before the episode counts as failing (`LinkDown`): see [`link_lost_paths`].
 ///
 /// `hop` tells for each episode start whether the ISP hop was known then ([`HopKnown`]).
-pub(in crate::analyze) fn analyze(
-    episodes: &[Tracked],
-    ifs: &BTreeMap<String, IfAcc>,
-    hop: &HopKnown,
-    tick_s: f64,
-) -> Vec<PathContext> {
+pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, hop: &HopKnown, tick_s: f64) -> Vec<PathContext> {
     let sorted = episodes.windows(2).all(|w| w[0].0.start <= w[1].0.start);
     let longest = episodes.iter().map(|(e, _)| e.end - e.start).max().unwrap_or_else(Duration::zero);
     episodes
