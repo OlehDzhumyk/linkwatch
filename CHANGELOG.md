@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **An unseen ISP hop no longer names the line:** when every path reached the router and failed
+  beyond it, and the ISP hop never answered (or was not found), the verdict was `line_problem`
+  without proof. It is now the new verdict `upstream_problem`: beyond the router, line or internet
+  unknown (ADR 0009). The headline, the Markdown and web reports, the support pack (it still asks
+  the ISP and quotes the times), the advisor, the alerts and the incident totals show it.
 - **A long session loads faster:** the counting pass of the line cap parsed every line as a full
   record, and the reader then parsed it again. The counting pass now reads only the `seq` of each
   line (the same filter: bad and blank lines and copies of a `.gz` day do not count).

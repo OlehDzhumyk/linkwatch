@@ -262,7 +262,7 @@ as a named cause; "no" = not detected.
 | 5 | DFS radar channel switch on 5 GHz | Wi-Fi | yes (`channel_switch`) |
 | 6 | Router reboot / firmware crash | router | yes (`router_reboot`, needs `[router]`) |
 | 7 | Router WAN / modem sync loss (DOCSIS T3/T4, DSL resync) | line | yes (`router_wan_down`, `router_log`) |
-| 8 | ISP outage or maintenance | ISP | partial (cause `line_problem` / `internet_problem`) |
+| 8 | ISP outage or maintenance | ISP | partial (cause `line_problem` / `internet_problem`; `upstream_problem` when the ISP hop is not seen) |
 | 9 | DHCP lease failure | router | yes (`dhcp`) |
 | 10 | Bufferbloat under load | line | yes (load incidents, loaded RTT) |
 | 11 | Evening congestion | ISP | partial (peak/off-peak RTT, hourly profile) |

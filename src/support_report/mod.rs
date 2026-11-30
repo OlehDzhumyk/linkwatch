@@ -373,7 +373,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         total_load_incidents += s.report.load_incidents;
         line_incidents += s.report.incidents.get("line_problem").copied().unwrap_or(0);
         router_incidents += s.report.incidents.get("router_problem").copied().unwrap_or(0);
-        inet_incidents += s.report.incidents.get("internet_problem").copied().unwrap_or(0);
+        inet_incidents += incident_rows::beyond_router_incidents(&s.report);
         dns_incidents += s.report.incidents.get("dns").copied().unwrap_or(0);
         wifi_incidents += s.report.incidents.get("wifi_problem").copied().unwrap_or(0);
         mixed_incidents += s.report.incidents.get("mixed").copied().unwrap_or(0);

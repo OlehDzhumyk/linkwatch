@@ -2,7 +2,7 @@
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
 use super::{SupportIncidentRow, SupportInput, is_lan_finding_code, redact::Redactor};
-use crate::analyze::{Episode, router_log_near};
+use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
 
@@ -42,7 +42,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let inconclusive = ep.is_inconclusive();
         let stamp = format!("{utc_s} / {loc_s}");
         match ep.cause.filter(|_| !inconclusive) {
-            Some(Verdict::LineProblem | Verdict::InternetProblem) => out.isp_timestamps.push(stamp),
+            Some(Verdict::LineProblem | Verdict::InternetProblem | Verdict::UpstreamProblem) => out.isp_timestamps.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}
@@ -69,4 +69,11 @@ pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {
 /// builds the pack: the same session gives the same pack on every host.
 fn fmt_local(t: DateTime<Utc>, tz: FixedOffset) -> String {
     t.with_timezone(&tz).format("%H:%M:%S %:z").to_string()
+}
+
+/// Incidents beyond the router besides `line_problem` that the access-line ask covers: the
+/// internet beyond the ISP hop, and failures upstream of the router with the ISP hop unseen
+/// (line or internet, ADR 0009).
+pub(super) fn beyond_router_incidents(r: &Report) -> u32 {
+    ["internet_problem", "upstream_problem"].iter().map(|k| r.incidents.get(*k).copied().unwrap_or(0)).sum()
 }
