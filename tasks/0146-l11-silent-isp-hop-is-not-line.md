@@ -38,22 +38,22 @@ Do not touch `src/run/tick/overrun.rs` (task 0147).
 
 ## Done when
 
-- [ ] "ISP hop known" means "the hop answered echo in this run" on every path: the live loop
+- [x] "ISP hop known" means "the hop answered echo in this run" on every path: the live loop
       keeps a per-run flag set by the first `s.isp.ok` (like `gw_seen`), and passes it to
       `instant_state` and `classify::verdict`. A configured hop that never answered gives
       `wan_down` and `upstream_problem` live.
-- [ ] `analyze` without `--reclassify` treats a stored `isp_down` episode that starts before
+- [x] `analyze` without `--reclassify` treats a stored `isp_down` episode that starts before
       `first_isp_ok` (or with no `first_isp_ok`) as `wan_down` for its cause and its shown
       state, so the support pack row does not say `isp_down` either.
-- [ ] `Reclassifier` resets `isp_known` when a new run starts, as the live loop does.
-- [ ] A test at the lowest layer fails without the fix: two paths `IspDown` with the hop never
+- [x] `Reclassifier` resets `isp_known` when a new run starts, as the live loop does.
+- [x] A test at the lowest layer fails without the fix: two paths `IspDown` with the hop never
       answered give `UpstreamProblem` (cross_path or engine test), and a live-loop test with a
       configured silent hop gives `WanDown`.
-- [ ] `synthetic-dual-path/expect.json` and `snapshot.json` change to `upstream_problem`; the
+- [x] `synthetic-dual-path/expect.json` and `snapshot.json` change to `upstream_problem`; the
       commit has `Golden-change:` and explains each entry. `expect.json` and
       `expect-reclassified.json` agree on the cause. `synthetic-three-paths` (hop answered) does
       not change.
-- [ ] CHANGELOG `Unreleased` names the fix.
+- [x] CHANGELOG `Unreleased` names the fix.
 
 ## How to check
 
