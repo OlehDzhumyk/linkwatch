@@ -1,0 +1,28 @@
+---
+id: 0156
+title: L16: leftovers of the fix wave 0153-0155
+status: todo
+priority: p3
+size: s
+depends:
+branch:
+---
+
+## Why
+
+Items the agents of 0153-0155 named and left (none changes a verdict on normal input).
+
+1. Redaction: `Authorization= Basic x` (space after `=`) is not masked (`support_report/redact/paths.rs`).
+2. `analyze::stages::cross_path::HopKnown` decides by time; after a backward clock step one run can
+   overlap an earlier run. Store the run on each episode (`analyze/stages/episodes.rs`) and look it up.
+3. `tools/size-baseline.json` keeps `src/run/tick.rs::tick_loop` at 140; it is 138. Run `update`.
+
+## Done when
+
+- [ ] A test row for item 1 fails without the fix.
+- [ ] An engine test with two runs that overlap in time gives the per-run answer.
+- [ ] The baseline matches.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0156 scripts/ci.sh --docker` passes. No golden change.
