@@ -53,7 +53,8 @@ struct State {
     /// The next token is a secret (after `Bearer` or `password:`).
     secret_next: bool,
     /// The last token was a secret key without its separator (`password`, `"api_key"`): a
-    /// following token that is only `=` or `:` makes the token after it a secret.
+    /// following token that is only `=` or `:` makes the token after it a secret, and a
+    /// following token that starts with the separator (`=hunter2`) holds the secret itself.
     key_pending: Option<Strength>,
 }
 
@@ -67,7 +68,8 @@ impl State {
             }
             return;
         }
-        if let Some(strength) = self.key_pending.take()
+        let pending = self.key_pending.take();
+        if let Some(strength) = pending
             && is_separator_token(tok, strength)
         {
             out.push_str(tok);
@@ -86,17 +88,25 @@ impl State {
             out.push_str(SECRET_MASK);
             out.push_str(trail);
         } else {
-            self.scan(tok, out);
+            self.scan(tok, out, pending);
             self.key_pending = bare_key_strength(core, trail);
         }
     }
 
-    /// Copies `tok` and masks the paths and secret values in it.
-    fn scan(&mut self, tok: &str, out: &mut String) {
+    /// Copies `tok` and masks the paths and secret values in it. `pending` is the strength of a
+    /// secret key that ended the token before: a value glued to its separator (`=hunter2`)
+    /// is then a secret.
+    fn scan(&mut self, tok: &str, out: &mut String, pending: Option<Strength>) {
         let mut i = 0;
         while i < tok.len() {
             let rest = &tok[i..];
             let prev = tok[..i].chars().next_back();
+            if i == 0
+                && let Some(hit) = pending.and_then(|strength| glued_value(rest, strength))
+            {
+                i += self.mask(rest, hit, out);
+                continue;
+            }
             if prev.is_none_or(|p| PATH_LEADERS.contains(p)) && starts_path(rest) {
                 out.push_str("[path]");
                 i += path_len(rest);
@@ -114,20 +124,25 @@ impl State {
             if prev.is_none_or(|p| !is_key_char(p))
                 && let Some(hit) = secret_at(rest)
             {
-                out.push_str(&rest[..hit.keep]);
-                out.push_str(SECRET_MASK);
-                if let Some(q) = hit.close_quote {
-                    out.push(q);
-                }
-                self.open_quote = hit.open_quote;
-                self.secret_next |= hit.wait_next;
-                i += hit.consumed;
+                i += self.mask(rest, hit, out);
                 continue;
             }
             let ch = rest.chars().next().unwrap_or(' ');
             out.push(ch);
             i += ch.len_utf8();
         }
+    }
+
+    /// Writes the kept part of `rest` and the mask for `hit`. Returns the bytes of `rest` it covers.
+    fn mask(&mut self, rest: &str, hit: SecretHit, out: &mut String) -> usize {
+        out.push_str(&rest[..hit.keep]);
+        out.push_str(SECRET_MASK);
+        if let Some(q) = hit.close_quote {
+            out.push(q);
+        }
+        self.open_quote = hit.open_quote;
+        self.secret_next |= hit.wait_next;
+        hit.consumed
     }
 }
 
@@ -212,6 +227,15 @@ fn is_separator_token(tok: &str, key: Strength) -> bool {
     tok == "=" || (tok == ":" && key == Strength::Strong)
 }
 
+/// A value glued to its separator in a token that follows a bare key (`password =hunter2`,
+/// `psk :hunter2`, `"password" :"hunter2"`). Only a strong key gives it: for a weak word (`key`)
+/// the text `key =5` stays a plain sentence.
+fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
+    (key == Strength::Strong && tok.starts_with(['=', ':']))
+        .then(|| value_hit(tok, 1, true))
+        .flatten()
+}
+
 /// A secret value found at the start of a string.
 struct SecretHit {
     /// Bytes copied as they are: the key, its separator and an opening quote.
@@ -237,7 +261,11 @@ fn secret_at(s: &str) -> Option<SecretHit> {
     if !s[j..].starts_with(['=', ':']) {
         return None;
     }
-    j += 1;
+    value_hit(s, j + 1, strong)
+}
+
+/// The value that starts at byte `j` of `s`, right after the separator of a secret key.
+fn value_hit(s: &str, j: usize, strong: bool) -> Option<SecretHit> {
     let val = &s[j..];
     let hit = |keep: usize, consumed: usize| SecretHit { keep, consumed, close_quote: None, open_quote: None, wait_next: false };
     if val.is_empty() {

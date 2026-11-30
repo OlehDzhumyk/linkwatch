@@ -110,6 +110,16 @@ fn query_secrets_bearer_and_password_are_removed() {
         ("wifi psk : hunter2 ok", "hunter2"),
         (r#"{"password" : "hunter2", "a": 1}"#, "hunter2"),
         ("x=1 token\t=\ts3cr3t", "s3cr3t"),
+        // The separator is glued to the value, not to the key.
+        ("login password =hunter2 failed", "hunter2"),
+        ("wifi psk :hunter2 ok", "hunter2"),
+        (r#"{"password" :"hunter2"}"#, "hunter2"),
+        ("x-api-key =zzz", "zzz"),
+        ("x=1 token\t=s3cr3t", "s3cr3t"),
+        ("login password= hunter2 failed", "hunter2"),
+        ("wifi psk:\thunter2 ok", "hunter2"),
+        (r#"password =" two words" next"#, "words"),
+        ("GET /x?password =s3cr3t&b=2", "s3cr3t"),
         // Compound keys and quoted keys: the value is the next token.
         ("api_key: zzz ok", "zzz"),
         ("x-api-key: zzz ok", "zzz"),
@@ -139,6 +149,13 @@ fn query_secrets_bearer_and_password_are_removed() {
     // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
     assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
     assert_eq!(standard("password = hunter2 ok"), "password = [redacted-token] ok");
+    assert_eq!(standard("login password =hunter2 failed"), "login password =[redacted-token] failed");
+    assert_eq!(standard("psk :hunter2&x=1 ok"), "psk :[redacted-token]&x=1 ok");
+    assert_eq!(standard(r#"{"password" :"hunter2"}"#), r#"{"password" :"[redacted-token]"}"#);
+    assert_eq!(standard(r#"password =" two words" next"#), r#"password =" [redacted-token]" next"#);
+    // A weak word or a non-key word with a glued separator is a plain sentence.
+    assert_eq!(standard("the key =5 here, tokens =5"), "the key =5 here, tokens =5");
+    assert_eq!(standard("password then =5 and psk is :ok"), "password then =5 and psk is :ok");
     assert_eq!(standard(r#"{"password" : "hunter2"}"#), r#"{"password" : "[redacted-token]"}"#);
 }
 
