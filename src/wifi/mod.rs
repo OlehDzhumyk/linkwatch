@@ -9,7 +9,7 @@
 pub mod netlink;
 pub mod nl80211;
 
-use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation};
+use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation, freq_to_channel};
 use anyhow::{Context, Result, bail};
 use netlink::{Attr, GENL_HDRLEN, GenlSocket, MsgBuilder, NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST, errno, find, parse_attrs};
 use nl80211::*;
@@ -585,8 +585,6 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
         interval_ms: interval,
     })
 }
-
-pub use lw_model::freq_to_channel;
 
 #[cfg(test)]
 mod tests {

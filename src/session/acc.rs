@@ -8,10 +8,9 @@
 //! session reads all of them a little at a time. Both end in the same state.
 
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
-use crate::analyze::{self, Analyzer, Msg};
+use crate::analyze::{self, Analyzer};
 use crate::classify;
-use crate::link;
-use crate::model::{Envelope, EventKind, NetworkFingerprint, Record, SessionMeta, Stream};
+use crate::model::{Envelope, EventKind, Msg, NetworkFingerprint, Record, SessionMeta, Stream, subnet_cidr};
 use crate::store;
 use chrono::{DateTime, Duration, Utc};
 use std::path::Path;
@@ -120,7 +119,7 @@ impl Acc {
                     sa.gateway_ip = s.link.gateway;
                 }
                 if sa.subnet.is_none() {
-                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
+                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
                 }
                 if !classify::is_no_link(s.role, s.state) {
                     let ts = s.t.unwrap_or(env.ts);

@@ -209,8 +209,6 @@ pub fn in_subnet(addr: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
     u32::from(addr) & mask == u32::from(net) & mask
 }
 
-pub use lw_model::subnet_cidr;
-
 /// Interface kernel index from `/sys/class/net/<iface>/ifindex`.
 pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
     if !valid_name(iface) {

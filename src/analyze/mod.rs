@@ -278,8 +278,6 @@ pub struct LanReport {
     pub offpeak_arp_alive_med: Option<f64>,
 }
 
-pub use lw_model::{Msg, texts};
-
 /// How far the measuring host itself can be trusted for this session
 /// (docs/HOST-ISOLATION-SCENARIOS.md section 3.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]

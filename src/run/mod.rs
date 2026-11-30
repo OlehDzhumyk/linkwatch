@@ -604,7 +604,7 @@ fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Option<N
                 fp.gateway_mac = gw.and_then(|g| link::arp_mac(g, Some(name)).or_else(|| link::arp_mac(g, None)));
             }
             if fp.subnet.is_none() {
-                fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| link::subnet_cidr(ip, p));
+                fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
             }
         }
     }

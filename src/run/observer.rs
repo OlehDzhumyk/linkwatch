@@ -149,7 +149,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
                 && let (Some(ip), Some(prefix)) = (l.ipv4, l.prefix_len)
                 && (lan::MIN_PREFIX..=30).contains(&prefix)
             {
-                let cidr = link::subnet_cidr(ip, prefix);
+                let cidr = subnet_cidr(ip, prefix);
                 if seen_subnets.insert(cidr.clone()) {
                     targets.push((iface, ip, prefix, cidr));
                 }

@@ -1,8 +1,7 @@
 //! Body of `GET /api/report`: the structured report that the UI shows. `cargo test` writes its
 //! TypeScript declarations to `src/web/ui/src/api/`.
 
-use crate::analyze::Msg;
-use crate::model::{IfaceRole, IncidentOrigin, PathState, Verdict};
+use crate::model::{IfaceRole, IncidentOrigin, Msg, PathState, Verdict};
 use crate::verdict::Headline;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
