@@ -1,5 +1,5 @@
 //! Loader tests on small hand-written session folders. Whole-report parity with
-//! `linkwatch analyze` is covered by the golden tests (`analyze::golden_tests`), which load
+//! `linkwatch analyze` is covered by the golden tests (`analysis_tests::golden_tests`), which load
 //! their fixtures through [`load`].
 
 use super::*;

@@ -41,7 +41,7 @@ pub(in crate::analyze) const EVENING_HOURS: std::ops::Range<usize> = 18..24;
 /// A router log line at `ts` is near the span `lo..=hi` (an episode or a context window): it is
 /// at most [`ROUTER_LOG_WINDOW_S`] before `lo` or after `hi`. The one rule for the facts stage,
 /// the context stage and the support report.
-pub(crate) fn router_log_near(ts: DateTime<Utc>, lo: DateTime<Utc>, hi: DateTime<Utc>) -> bool {
+pub fn router_log_near(ts: DateTime<Utc>, lo: DateTime<Utc>, hi: DateTime<Utc>) -> bool {
     ts >= lo - Duration::seconds(ROUTER_LOG_WINDOW_S) && ts <= hi + Duration::seconds(ROUTER_LOG_WINDOW_S)
 }
 

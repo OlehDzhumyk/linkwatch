@@ -1,6 +1,6 @@
 # Incident Attribution ("Detective")
 
-> Status: design for `src/analyze/attribution.rs` (replaces the boolean block in
+> Status: design for `crates/lw-core/src/analyze/attribution.rs` (replaces the boolean block in
 > `Analyzer::finish`). Audience: maintainers and agents that change the analyzer.
 
 ## 1. Problem
@@ -156,7 +156,7 @@ Confidence of `network`, `network_despite_host` and `host_and_network`:
 
 ### 6a. Thresholds and why
 
-All values live in `mod limits` in `src/analyze/attribution.rs`. "Engineering estimate" means
+All values live in `mod limits` in `crates/lw-core/src/analyze/attribution.rs`. "Engineering estimate" means
 there is no measured source: the value is a judgement and can be tuned.
 
 | Constant | Value | Reason |

@@ -5,12 +5,7 @@ message: The pure core must not start or park threads (std::thread). Keep it syn
 note: See docs/adr/0001.
 files:
   - crates/lw-model/src/**
-  - src/classify.rs
-  - src/classify/**
-  - src/analyze/**
-  - src/verdict/**
-  - src/compare.rs
-  - src/compare/**
+  - crates/lw-core/src/**
 ignores:
   - "**/tests.rs"
   - "**/*_tests.rs"

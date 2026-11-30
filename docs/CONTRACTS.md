@@ -1,7 +1,8 @@
 # linkwatch module contracts
 
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
-Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, `src/live.rs` (owned by the coordinator, do not edit;
+Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
+`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), `src/live.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change).
 
 Rules for every module:

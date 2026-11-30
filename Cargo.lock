@@ -1157,6 +1157,7 @@ dependencies = [
  "futures",
  "libc",
  "lw-config",
+ "lw-core",
  "lw-model",
  "md-5 0.11.0",
  "netlink-sys",
@@ -1211,6 +1212,18 @@ dependencies = [
  "serde",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "lw-core"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "lw-model",
+ "proptest",
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]

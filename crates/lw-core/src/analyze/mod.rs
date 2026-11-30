@@ -23,16 +23,13 @@ pub mod attribution;
 mod attribution_tests;
 mod detect;
 mod engine;
-#[cfg(test)]
-pub(crate) mod golden_tests;
 mod ingest;
 pub mod limits;
 mod markdown;
 mod minutes;
 mod opts;
-#[cfg(test)]
-mod perf_tests;
 pub mod reclassify;
+mod session_result;
 mod stages;
 #[cfg(test)]
 mod tests;
@@ -46,7 +43,8 @@ pub(crate) use markdown::snake;
 pub use markdown::to_markdown;
 pub use opts::Opts;
 use serde::{Deserialize, Serialize};
-pub(crate) use stages::windows::router_log_near;
+pub use session_result::SessionResult;
+pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use tz::utc;
 pub use tz::{session_tz, zone_label};
@@ -281,7 +279,7 @@ pub struct LanReport {
 /// How far the measuring host itself can be trusted for this session
 /// (docs/HOST-ISOLATION-SCENARIOS.md section 3.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum TrustLevel {
     /// No host problem seen: every verdict is about the network.
@@ -294,7 +292,7 @@ pub enum TrustLevel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ObserverTrust {
     pub level: TrustLevel,
     /// Why the level is not `clean` (most serious first).
@@ -365,7 +363,7 @@ impl Report {
 
 /// A condition that hides one element for the whole session (docs/INCIDENT-ATTRIBUTION.md, section 10).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionBlind {
     pub element: attribution::Element,
     pub by: attribution::BlindCause,

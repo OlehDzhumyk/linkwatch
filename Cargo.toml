@@ -29,12 +29,14 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.3"
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
 lw-config = { path = "crates/lw-config" }
+lw-core = { path = "crates/lw-core" }
 lw-model = { path = "crates/lw-model" }
 
 # Lints that leave no trace in a release: debug leftovers, unexplained allows, and `unwrap` or
@@ -58,6 +60,7 @@ flate2 = "1.1.11"
 futures = "0.3.34"
 libc = "0.2.191"
 lw-config = { workspace = true }
+lw-core = { workspace = true }
 lw-model = { workspace = true }
 netlink-sys = "0.8.8"
 nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
@@ -104,11 +107,13 @@ tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-ro
 workspace = true
 
 [dev-dependencies]
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 tempfile = "3.27.0"
 # TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
-# The `ts` feature of lw-model derives the bindings of the shared types for the same run.
+# The `ts` feature of lw-model and lw-core derives the bindings of their types for the same run;
+# `test-util` gives the tests here the core's test helpers.
 ts-rs = { workspace = true }
+lw-core = { workspace = true, features = ["ts", "test-util"] }
 lw-model = { workspace = true, features = ["ts"] }
 
 # cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.

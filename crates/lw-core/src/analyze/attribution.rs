@@ -23,7 +23,7 @@ pub use facts::{IncidentFacts, OtherFailure};
 /// The default is `Inconclusive` (fail closed): an episode that no stage attributed is never
 /// counted as network-caused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Attribution {
     /// No host effect applies.
@@ -61,7 +61,7 @@ impl Attribution {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Confidence {
     #[default]
@@ -72,7 +72,7 @@ pub enum Confidence {
 
 /// Host effects the detective knows (section 4 of the design).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Suspect {
     Scan,
@@ -90,7 +90,7 @@ pub enum Suspect {
 
 /// What in the network most likely caused an incident (hints; several can apply).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum NetworkCause {
     /// The router's uptime went back: it rebooted.
@@ -117,7 +117,7 @@ pub enum NetworkCause {
 
 /// A network element a masking condition can hide from this incident (section 10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Element {
     /// The home router (everything behind the Wi-Fi access point).
@@ -136,7 +136,7 @@ pub enum Element {
 
 /// The condition that hides an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum BlindCause {
     /// The Wi-Fi channel was very busy.
@@ -161,7 +161,7 @@ pub enum BlindCause {
 
 /// One element this incident cannot judge, and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Blind {
     pub element: Element,
     pub by: BlindCause,
@@ -177,7 +177,7 @@ enum Strength {
 
 /// One line of the evidence list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Evidence {
     /// The host effect this line is about; `None` for network evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,7 +191,7 @@ pub struct Evidence {
 
 /// The detective's result for one incident.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Finding {
     pub attribution: Attribution,
     pub confidence: Confidence,
@@ -217,7 +217,7 @@ pub struct Finding {
 impl Finding {
     /// A test finding with attribution `Network` and nothing else, for fixtures of episodes that
     /// the attribution already kept as network-caused.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-util"))]
     pub fn network() -> Self {
         Self { attribution: Attribution::Network, ..Default::default() }
     }

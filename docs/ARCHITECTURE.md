@@ -63,11 +63,17 @@ crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. Do
   clock (its `clippy.toml` bans them). ts-rs is behind the `ts` feature.
 - `crates/lw-config` (W2): the config file, defaults and validation, with `HttpUrl` and the
   readiness risk codes. It depends only on lw-model.
+- `crates/lw-core` (W3): the pure core, `classify`, `analyze`, `verdict` and `compare`. It
+  depends only on lw-model (not on lw-config: `Classify` is in lw-model). Its `clippy.toml` bans
+  the clock, files, the environment and subprocesses, like lw-model. `compare` takes
+  `SessionResult` values, a plain type of `analyze`; `session::load` fills them. ts-rs is behind
+  its `ts` feature; the test helpers that the root tests use are behind `test-util`. The golden
+  and perf tests read files, so they are in the root crate (`src/session/analysis_tests/`).
 
 Everything else is still in the root crate. It keeps the old paths: `use lw_model as model`,
-`use lw_config as config` and `use lw_model::msg` in `main.rs`. The host clock readers
-(`mono_ns`, `boot_ns`) are the adapter `src/clock.rs`. Next: W3 `lw-core` (classify, analyze,
-verdict, compare) after `compare -> session` is cut.
+`use lw_config as config`, `use lw_core::{analyze, classify, compare, verdict}` and
+`use lw_model::msg` in `main.rs`. The host clock readers (`mono_ns`, `boot_ns`) are the adapter
+`src/clock.rs`. Next: W4 `lw-sense` (`probe`, `link`, `wifi`, `host`, `lan`).
 
 ### 3.1 Core (pure)
 
@@ -113,7 +119,8 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   - Text comes from message codes (`Msg`), so the CLI, Markdown, web and support pack use the
     same words in every language.
 
-- `compare`: multi-session logic on `Report` values only. Session loading moves out (P1).
+- `compare`: multi-session logic on `SessionResult` values only (identity, fingerprint, clock
+  facts, `Report`). It loads nothing; `session::load` does (P1, W3).
 
 ### 3.2 Services
 

@@ -1,7 +1,7 @@
 # Golden sessions
 
 Each subdirectory with an `expect.json` is a recorded session. The test
-`analyze::golden_tests` runs the real analyzer on it and compares two files:
+`session::analysis_tests::golden_tests` runs the real analyzer on it and compares two files:
 
 - `expect.json`: a short summary for review. Episodes per interface, incident counts,
   causes, the Observer Trust level, session-wide blinds, and for every episode

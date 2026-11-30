@@ -3,11 +3,8 @@
 #![forbid(unsafe_code)]
 
 mod agg;
-mod analyze;
 mod check;
-mod classify;
 mod clock;
-mod compare;
 mod control;
 mod host;
 mod lan;
@@ -28,16 +25,17 @@ mod site;
 mod speed;
 mod store;
 mod support_report;
-mod verdict;
 // The TLS client of `cve` and `alerts`.
 #[cfg(feature = "tls")]
 mod tls;
 mod web;
 mod wifi;
 
-// The shared types live in crates/lw-model and the configuration in crates/lw-config (ADR 0007);
-// `crate::model::..`, `crate::config::..` and `crate::msg!` keep their paths.
+// The shared types live in crates/lw-model, the configuration in crates/lw-config and the pure
+// core in crates/lw-core (ADR 0007); `crate::model::..`, `crate::config::..`, `crate::analyze::..`
+// (and classify, compare, verdict) and `crate::msg!` keep their paths.
 use lw_config as config;
+use lw_core::{analyze, classify, compare, verdict};
 use lw_model as model;
 use lw_model::msg;
 

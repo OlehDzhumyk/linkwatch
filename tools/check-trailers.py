@@ -6,7 +6,7 @@
 Rules, per commit:
   - A change to any file of a golden fixture (testdata/golden/<name>/..., not a README) needs
     `Golden-change: <reason>`: the expectations, and also the recorded inputs they were made from.
-  - So does a change to the comparator src/analyze/golden_tests.rs (rounding, skipped fields,
+  - So does a change to the comparator golden_tests.rs (rounding, skipped fields,
     update mode decide what a golden test can catch). A pure move (same content under a new
     path, the old one deleted) needs nothing.
   - A change to tools/size-baseline.json that adds an entry or makes a number larger needs

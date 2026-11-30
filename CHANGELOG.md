@@ -304,6 +304,13 @@ Refactors without a behaviour change (the golden snapshots are not changed).
   subprocesses. `crates/lw-config` holds the configuration; it no longer imports `classify`,
   `router` or `check` (`HttpUrl` and the readiness risk codes moved into it). The host clock
   readers `mono_ns` and `boot_ns` moved from the model to the adapter `src/clock.rs`.
+- **Cargo workspace, the pure core crate (W3; ADR 0007):** `crates/lw-core` holds `classify`,
+  `analyze`, `verdict` and `compare` and depends only on lw-model, so a core import of a service,
+  adapter or extension does not compile. `compare` takes `SessionResult`, now a plain type of
+  `analyze`, and no longer imports `session`. The golden and perf tests read files, so they moved
+  unchanged to `src/session/analysis_tests/`. Its `clippy.toml` bans the clock, files, the
+  environment and subprocesses. The ast-grep upward-import rules are gone (the crate boundary
+  replaces them); the purity rules check lw-core. The bindings do not change.
 - **Local CI checks what GitHub checks (G13):** `scripts/ci.sh --docker` runs the commit trailer
   check on the host before the container starts, installs the hygiene tools into the target
   volume instead of skipping them, and ends with `passed with N skipped gates` when `OFFLINE=1`
