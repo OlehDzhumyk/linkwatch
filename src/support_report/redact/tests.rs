@@ -154,6 +154,16 @@ fn query_secrets_bearer_and_password_are_removed() {
     // The scheme word stays; only a word after `Authorization:` triggers the mask.
     assert_eq!(standard("Authorization: Basic dXNlcjpodW50ZXIy"), "Authorization: Basic [redacted-token]");
     assert_eq!(standard("basic setup done"), "basic setup done");
+    // Key, separator and scheme word without a space: the credential is the next token.
+    assert_eq!(standard("Authorization:Basic dXNlcjpodW50ZXIy ok"), "Authorization:Basic [redacted-token] ok");
+    assert_eq!(standard("Authorization=Basic dXNlcjpodW50ZXIy ok"), "Authorization=Basic [redacted-token] ok");
+    assert_eq!(standard("Proxy-Authorization:Bearer abc.def ok"), "Proxy-Authorization:Bearer [redacted-token] ok");
+    // After `Digest` the whole header value is one secret (`response` allows an offline guess).
+    let digest = r#"Authorization: Digest username="admin", realm="my realm", nonce="n", uri="/", response="6629fae49393a05397450978507c4ef1""#;
+    assert_eq!(standard(digest), "Authorization: Digest [redacted-token]");
+    assert_eq!(standard(&format!("{digest}\r\nHost: x.test\nnext")), "Authorization: Digest [redacted-token]\r\nHost: x.test\nnext");
+    assert_eq!(standard("Authorization:Digest username=\"a\", cnonce=\"c\"\nok"), "Authorization:Digest [redacted-token]\nok");
+    assert_eq!(standard("Authorization: Digest\nok"), "Authorization: Digest\nok");
     assert_eq!(standard("the digest basic check is done"), "the digest basic check is done");
     // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
     assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
