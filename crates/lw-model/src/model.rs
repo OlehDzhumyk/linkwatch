@@ -244,25 +244,6 @@ impl PathState {
     }
 }
 
-impl Verdict {
-    /// Name as written in JSON (snake_case), without serialising.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Verdict::AllOk => "all_ok",
-            Verdict::WifiProblem => "wifi_problem",
-            Verdict::WiredProblem => "wired_problem",
-            Verdict::RouterProblem => "router_problem",
-            Verdict::LineProblem => "line_problem",
-            Verdict::InternetProblem => "internet_problem",
-            Verdict::UpstreamProblem => "upstream_problem",
-            Verdict::Dns => "dns",
-            Verdict::Mixed => "mixed",
-            Verdict::SinglePath => "single_path",
-            Verdict::Unknown => "unknown",
-        }
-    }
-}
-
 /// Cross-interface verdict for one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -732,6 +713,8 @@ pub struct SessionMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<NetworkFingerprint>,
 }
+
+mod verdict;
 
 #[cfg(test)]
 mod tests;

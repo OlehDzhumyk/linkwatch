@@ -1,0 +1,63 @@
+//! Names and layer groups of [`Verdict`]: the one place that says which verdicts are beyond
+//! the router, so no caller keeps its own list (ADR 0009).
+
+use super::Verdict;
+
+impl Verdict {
+    /// Every value, in declaration order.
+    pub const ALL: [Verdict; 11] = [
+        Verdict::AllOk,
+        Verdict::WifiProblem,
+        Verdict::WiredProblem,
+        Verdict::RouterProblem,
+        Verdict::LineProblem,
+        Verdict::InternetProblem,
+        Verdict::UpstreamProblem,
+        Verdict::Dns,
+        Verdict::Mixed,
+        Verdict::SinglePath,
+        Verdict::Unknown,
+    ];
+
+    /// Name as written in JSON (snake_case), without serialising.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Verdict::AllOk => "all_ok",
+            Verdict::WifiProblem => "wifi_problem",
+            Verdict::WiredProblem => "wired_problem",
+            Verdict::RouterProblem => "router_problem",
+            Verdict::LineProblem => "line_problem",
+            Verdict::InternetProblem => "internet_problem",
+            Verdict::UpstreamProblem => "upstream_problem",
+            Verdict::Dns => "dns",
+            Verdict::Mixed => "mixed",
+            Verdict::SinglePath => "single_path",
+            Verdict::Unknown => "unknown",
+        }
+    }
+
+    /// Every path reached the router and failed beyond it: the access line, the internet, or
+    /// one of the two with the ISP hop unseen (`UpstreamProblem`).
+    pub fn is_beyond_router(self) -> bool {
+        self.locates_beyond_router() || self == Verdict::UpstreamProblem
+    }
+
+    /// Beyond the router, and the ISP hop tells which layer: seen down (`LineProblem`) or seen
+    /// up while the internet fails (`InternetProblem`).
+    pub fn locates_beyond_router(self) -> bool {
+        matches!(self, Verdict::LineProblem | Verdict::InternetProblem)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Verdict::{self, InternetProblem, LineProblem, UpstreamProblem};
+
+    #[test]
+    fn beyond_router_groups() {
+        let beyond: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.is_beyond_router()).collect();
+        assert_eq!(beyond, [LineProblem, InternetProblem, UpstreamProblem]);
+        let located: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.locates_beyond_router()).collect();
+        assert_eq!(located, [LineProblem, InternetProblem]);
+    }
+}

@@ -346,20 +346,38 @@ fn mixed_loses_a_tie_to_a_concrete_layer() {
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
     let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::UpstreamProblem, 10)];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
-    // ADR 0009 addendum: once a counted episode located the fault beyond the router, the
-    // episodes with the hop unseen do not vote, however many there are.
-    let up = || net_ep(Verdict::UpstreamProblem, 60);
-    for located in [Verdict::LineProblem, Verdict::InternetProblem] {
-        let eps = vec![up(), up(), up(), net_ep(located, 10)];
-        let r = report(vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)], eps, 4, 0);
-        assert_eq!(headline(&r, None).verdict, Some(located));
-    }
-    // They still outvote a layer that is not beyond the router, and a line episode that the
-    // observer explains does not count as a located fault.
-    let eps = vec![up(), up(), net_ep(Verdict::RouterProblem, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
-    let eps = vec![up(), attributed(Verdict::LineProblem, 10, Attribution::ObserverConfirmed)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
+}
+
+/// ADR 0009 addendum: `UpstreamProblem` keeps its vote against layers inside the router, and the
+/// headline names a located layer beyond the router only when located episodes are at least
+/// `LOCATED_SHARE_MIN` of all episodes beyond the router.
+#[test]
+fn an_upstream_winner_yields_to_a_located_layer_only_with_a_fair_share() {
+    let n = |v: Verdict, k: usize| (0..k).map(move |_| net_ep(v, 10));
+    let cause = |groups: Vec<(Verdict, usize)>| {
+        let eps: Vec<Episode> = groups.into_iter().flat_map(|(v, k)| n(v, k)).collect();
+        dominant_cause(&report(vec![], eps, 0, 0))
+    };
+    use Verdict::{InternetProblem as Internet, LineProblem as Line, RouterProblem as Router, UpstreamProblem as Up};
+    // One located episode in four or more beyond the router: too small a share.
+    assert_eq!(cause(vec![(Up, 3), (Internet, 1), (Router, 2)]), Some(Up));
+    assert_eq!(cause(vec![(Up, 10), (Line, 1), (Router, 4)]), Some(Up));
+    assert_eq!(cause(vec![(Up, 20), (Internet, 1)]), Some(Up));
+    assert_eq!(cause(vec![(Up, 3), (Line, 1)]), Some(Up));
+    // Two in five: the headline names the located layer.
+    assert_eq!(cause(vec![(Up, 3), (Line, 2)]), Some(Line));
+    // Exactly the share (1 in 3) passes; the located layer with the most votes wins.
+    assert_eq!(cause(vec![(Up, 2), (Internet, 1)]), Some(Internet));
+    assert_eq!(cause(vec![(Up, 4), (Line, 1), (Internet, 2)]), Some(Internet));
+    // The rule applies only when `UpstreamProblem` wins: a router winner stays.
+    assert_eq!(cause(vec![(Up, 2), (Line, 2), (Router, 3)]), Some(Router));
+    // A located episode that the observer explains does not count.
+    let eps = vec![net_ep(Up, 60), attributed(Line, 10, Attribution::ObserverConfirmed)];
+    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Up));
+    // The headline uses the same rule.
+    let ifaces = vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)];
+    let eps = vec![net_ep(Up, 60), net_ep(Up, 60), net_ep(Line, 10)];
+    assert_eq!(headline(&report(ifaces, eps, 3, 0), None).verdict, Some(Line));
 }
 
 fn attributed(cause: Verdict, secs: i64, attribution: Attribution) -> Episode {

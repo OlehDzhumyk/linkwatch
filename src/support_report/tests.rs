@@ -210,6 +210,43 @@ fn an_upstream_outage_with_an_unseen_isp_hop_asks_the_isp_and_quotes_its_time() 
 }
 
 #[test]
+fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
+    // One line episode (hop seen down), then 5 upstream episodes (hop unseen, ADR 0009). The ask
+    // names the access line, so it quotes only the line time, not the 5 newer upstream times.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = |h: i64, state: PathState, cause: Verdict| {
+        mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(h), 30, state, cause, IncidentOrigin::Network, false)
+    };
+    let mut eps = vec![at(1, PathState::IspDown, Verdict::LineProblem)];
+    eps.extend((2..7).map(|h| at(h, PathState::WanDown, Verdict::UpstreamProblem)));
+    let ifaces = || {
+        vec![
+            mk_iface("eth0", IfaceRole::Ethernet, 98.5, 6, None, None),
+            mk_iface("wlo1", IfaceRole::Wifi, 98.5, 6, Some(-52.0), Some(12.0)),
+        ]
+    };
+    let sv = mk_session("s1", "kitchen", None, 8.0, ifaces(), eps);
+    let line_stamp = fmt_stamp(t0 + Duration::hours(1), sv.report.tz());
+    for (lang, line_word, only_note) in
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+    {
+        let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let pack = build_pack(&input, &opts);
+        let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
+        assert!(ask.summary.contains(line_word), "{lang:?}: {ask:?}");
+        assert_eq!(ask.evidence_timestamps, std::slice::from_ref(&line_stamp), "{lang:?}");
+        assert!(ask.rationale.contains(only_note), "{lang:?}: {ask:?}");
+    }
+    // The ISP hop answered in an `internet_problem` incident: no access-line ask.
+    let eps = (1..4).map(|h| at(h, PathState::WanDown, Verdict::InternetProblem)).collect();
+    let sv = mk_session("s2", "kitchen", None, 8.0, ifaces(), eps);
+    let opts = SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let pack = build_pack(&SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
+    assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
+}
+
+#[test]
 fn s2_wifi_only_negative_gating_and_landlord_poe_advice() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut sv_eth =

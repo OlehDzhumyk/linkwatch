@@ -20,8 +20,9 @@ pub fn ask_rogue_dhcp_rat(lang: SupportLang) -> &'static str {
     }
 }
 
-/// The ISP ask names the access line only when an episode saw the ISP hop down (`line_proven`);
-/// otherwise the fault is somewhere beyond the router, line or ISP network (ADR 0009).
+/// The ISP ask names the access line only when an episode saw the ISP hop down (`line_proven`),
+/// and then quotes only those times; otherwise the fault is somewhere beyond the router, line or
+/// ISP network (ADR 0009).
 pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
     match (lang, line_proven) {
         (SupportLang::En, true) => "Escalate to L2/NOC to inspect access line, CMTS/ONT signal/T3-T4 counters at listed UTC timestamps",
@@ -35,8 +36,10 @@ pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
     }
 }
 
-pub fn ask_isp_line_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
-    match (lang, has_docsis) {
+/// `n` outages beyond the router that the ask covers; `line_n` of them saw the ISP hop down. When
+/// the ask names the line it quotes only those times, so the rationale says so when `n` is more.
+pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool) -> String {
+    let mut text = match (lang, has_docsis) {
         (SupportLang::En, true) => format!(
             "{n} unprovoked outage(s) beyond the router hit every monitored path together while router LAN answered normally, matching DOCSIS event log entries."
         ),
@@ -48,6 +51,21 @@ pub fn ask_isp_line_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
         ),
         (SupportLang::Uk, false) => format!(
             "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; збої періодичні."
+        ),
+    };
+    if line_n > 0 && line_n < n {
+        text.push_str(&isp_line_only_line_times(lang, line_n));
+    }
+    text
+}
+
+fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {
+    match lang {
+        SupportLang::En => format!(
+            " The listed times are only the {line_n} outage(s) in which the ISP hop did not answer; in the other outages the ISP hop could not be checked."
+        ),
+        SupportLang::Uk => format!(
+            " Наведено час лише {line_n} збоїв, під час яких вузол провайдера не відповідав; під час решти збоїв вузол провайдера не вдалося перевірити."
         ),
     }
 }

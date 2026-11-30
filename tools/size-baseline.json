@@ -23,7 +23,7 @@
   },
   "files": {
     "crates/lw-config/src/config.rs": 558,
-    "crates/lw-model/src/model.rs": 737,
+    "crates/lw-model/src/model.rs": 720,
     "src/check/host.rs": 584,
     "src/compare.rs": 582,
     "src/host.rs": 605,

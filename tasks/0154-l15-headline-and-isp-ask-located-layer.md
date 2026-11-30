@@ -1,11 +1,11 @@
 ---
 id: 0154
 title: L15: headline and ISP ask after 0150 name a layer the evidence does not support (review of 90983be..6e80c0b)
-status: todo
+status: done
 priority: p0
 size: m
 depends:
-branch:
+branch: t3/headline-isp-ask-located-layer
 ---
 
 ## Why
@@ -37,16 +37,16 @@ with its reason (one short located episode must not speak for many unlocated one
 
 ## Done when
 
-- [ ] The rule above in `verdict/mod.rs`, the ADR 0009 addendum rewritten to match, and a
+- [x] The rule above in `verdict/mod.rs`, the ADR 0009 addendum rewritten to match, and a
       separate test named for the rule with the three failing inputs above plus a case where the
       located share passes (3 upstream + 2 line gives `line_problem`).
-- [ ] The ISP ask quotes only line timestamps when it names the access line; other stamps use the
+- [x] The ISP ask quotes only line timestamps when it names the access line; other stamps use the
       neutral "beyond the router" text. `internet_problem` incidents do not trigger the
       access-line ask. A support-pack test for the 5-upstream-then-1-line input fails without
       the fix. EN and natural Ukrainian.
-- [ ] `Verdict::is_beyond_router()` / `Verdict::locates_beyond_router()` in lw-model replace the
+- [x] `Verdict::is_beyond_router()` / `Verdict::locates_beyond_router()` in lw-model replace the
       three copies; no string keys for verdicts.
-- [ ] Golden changes, if any, explained with `Golden-change:`. CHANGELOG `Unreleased`.
+- [x] Golden changes, if any, explained with `Golden-change:`. CHANGELOG `Unreleased`.
 
 ## How to check
 

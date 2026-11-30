@@ -25,15 +25,19 @@ All notable changes to `linkwatch` are documented in this file.
   the support pack row and its ISP ask agree with `--reclassify`. `--reclassify` forgets the hop
   at the start of a new run, as the live loop does (ADR 0009).
 - **The support pack ISP ask names the access line only when the hop was seen down:** a pack
-  with only `upstream_problem` (or `internet_problem`) incidents asked the ISP to inspect the
-  access line and CMTS/ONT signal. It now asks to inspect the path beyond the router (line or ISP
-  network). The rationale says "every monitored path", not "wired Ethernet and Wi-Fi" (two Wi-Fi
-  paths also give the verdict). English and Ukrainian.
+  with only `upstream_problem` incidents asked the ISP to inspect the access line and CMTS/ONT
+  signal. It now asks to inspect the path beyond the router (line or ISP network). When it names
+  the access line, it quotes only the times with the hop seen down, not the newer
+  `upstream_problem` times, and the rationale says so. `internet_problem` incidents (the hop
+  answered) no longer trigger the ask. The rationale says "every monitored path", not "wired
+  Ethernet and Wi-Fi" (two Wi-Fi paths also give the verdict). English and Ukrainian.
 - **The headline names a located fault beyond the router:** three `upstream_problem` episodes
-  (ISP hop not yet known) outvoted one `line_problem` episode, and the headline said the hop was
-  not seen in a session that saw it down. When an episode is `line_problem` or
-  `internet_problem`, the `upstream_problem` episodes no longer vote for the headline; they keep
-  their cause everywhere else (ADR 0009 addendum).
+  (ISP hop not yet known) outvoted two `line_problem` episodes, and the headline said the hop was
+  not seen in a session that saw it down. When `upstream_problem` wins the vote and located
+  episodes (`line_problem`, `internet_problem`) are at least 1/3 of the episodes beyond the
+  router, the headline names the located layer. `upstream_problem` episodes still vote against
+  the router and Wi-Fi layers, and one short located episode does not outvote many unlocated
+  ones (ADR 0009 addendum).
 - **An alert after a long host stall no longer blames the network:** when every tick ran late
   for longer than the overrun hold, the verdict of those ticks went out as an urgent outage alert.
   It now says that the measuring host stalled and the fault is not confirmed as a network fault
