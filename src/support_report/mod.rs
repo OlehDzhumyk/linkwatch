@@ -482,8 +482,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         .as_ref()
         .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
-    let no_upstream_outages =
-        router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
+    let no_upstream_outages = router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
     let wifi_symptoms =
         wifi_incidents > 0 || wifi_only_corr || worst_signal.is_some_and(|s| s < -70.0) || max_retry_rate.is_some_and(|r| r >= 60.0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
