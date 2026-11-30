@@ -170,11 +170,12 @@ const MAX_DISK_READS: usize = 2;
 const MAX_SSE: usize = 16;
 const TOKEN_COOKIE: &str = "linkwatch_token";
 
-/// Serves the UI and API on `listen` until `shutdown` completes.
+/// Serves the UI and API on `listen` until `shutdown` completes. Tests only: the binary calls
+/// [`serve_with_router`].
 ///
 /// Returns an error when the address cannot be bound (the caller logs it and the
 /// monitor keeps running).
-#[allow(dead_code, reason = "no caller in the binary; kept as the simple entry point of the web API")]
+#[cfg(test)]
 pub async fn serve(
     listen: SocketAddr,
     live: Live,

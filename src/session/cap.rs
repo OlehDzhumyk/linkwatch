@@ -7,9 +7,13 @@
 //! The cut is made in whole day files, and inside the first day file that is read, by leaving out
 //! its oldest lines.
 //!
-//! A line counts when the reader would return it: a malformed line, a blank line and a line of a
-//! `.jsonl` whose `seq` is already in the `.gz` of that day do not count, so the number of lines
-//! left out is the number of lines that the reader would have returned.
+//! The count is an estimate that is close to what the reader returns. A line counts when it is a
+//! JSON object with a `seq`; a malformed line, a blank line and a line of a `.jsonl` whose `seq`
+//! is already in the `.gz` of that day do not count. The count does not parse the whole record,
+//! so a line with a valid `seq` that the reader still rejects (an unknown `type`, a field of the
+//! wrong type) counts, and a `.gz` line like that can raise the `seq` that the dedupe uses. Such
+//! lines are rare. The cut can then be a few lines off: it can leave out a few more or fewer old
+//! lines than needed, and the stream can hold a few lines more or fewer than `max`.
 
 use crate::model::{Envelope, Stream};
 use crate::store::{self, read};
@@ -106,6 +110,7 @@ struct SeqOnly {
 /// line as `{"seq": …}` and skips the rest of it: a whole [`Envelope`] (a tagged record with many
 /// fields) is parsed once, by the reader that follows, not twice. A line counts when it is a JSON
 /// object with a `seq` and is not a copy of a line of the `.gz` of its day ([`read::GzDedupe`]).
+/// The count can differ from the reader's by the lines that have a `seq` but fail the full parse.
 fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<(NaiveDate, usize)> {
     let mut days: Vec<(NaiveDate, usize)> = Vec::new();
     let Ok(files) = store::list_stream_files(dir) else { return days };

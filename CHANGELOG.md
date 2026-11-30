@@ -205,6 +205,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Review nits (L10):** the unused `dns::query`, and `serve` and `IncidentFacts::new` (tests
+  only), no longer sit behind `allow(dead_code)`. The report episode list reverses the one
+  `time_order` instead of sorting again, and a test pins the order. The doc of the line cap says
+  that its count is an estimate.
 - **Local CI checks what GitHub checks (G13):** `scripts/ci.sh --docker` runs the commit trailer
   check on the host before the container starts, installs the hygiene tools into the target
   volume instead of skipping them, and ends with `passed with N skipped gates` when `OFFLINE=1`

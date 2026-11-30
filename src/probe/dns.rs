@@ -15,12 +15,6 @@ const QTYPE_A: u16 = 1;
 const QCLASS_IN: u16 = 1;
 const HEADER_LEN: usize = 12;
 
-/// Sends one A query for `name` to `server:53` through `iface`.
-#[allow(dead_code, reason = "no caller in the binary; the probe uses query_with_answers")]
-pub async fn query(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> ProbeResult {
-    query_with_answers(iface, server, name, timeout).await.0
-}
-
 /// Sends one A query for `name` to `server:53` through `iface`, returning both the probe
 /// status and any IPv4 A-record answers parsed from the reply.
 pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> (ProbeResult, Vec<Ipv4Addr>) {
@@ -277,14 +271,14 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_query() {
-        let r = query("wlo1", Ipv4Addr::new(1, 1, 1, 1), "example.com", Duration::from_secs(1)).await;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1), "example.com", Duration::from_secs(1)).await.0;
         println!("dns 1.1.1.1 example.com {r:?}");
         assert!(r.ok);
-        let r = query("wlo1", Ipv4Addr::new(1, 1, 1, 1), "nonexistent.invalid", Duration::from_secs(1)).await;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1), "nonexistent.invalid", Duration::from_secs(1)).await.0;
         println!("dns 1.1.1.1 nxdomain {r:?}");
         assert!(r.ok);
         for s in crate::link::resolv_conf_servers() {
-            let r = query("wlo1", s, "example.com", Duration::from_secs(1)).await;
+            let r = query_with_answers("wlo1", s, "example.com", Duration::from_secs(1)).await.0;
             println!("dns {s} {r:?}");
         }
     }

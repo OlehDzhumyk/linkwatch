@@ -3,7 +3,7 @@
 use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
-use crate::analyze::{Episode, Report};
+use crate::analyze::Report;
 use crate::model::Verdict;
 use crate::session;
 use crate::verdict;
@@ -81,13 +81,12 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
         .collect()
 }
 
-/// The newest episodes, newest first.
-fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
-    // Newest first, by the reverse of the one episode order.
-    let mut newest_first: Vec<&Episode> = rep.episodes.iter().collect();
-    newest_first.sort_by(|a, b| b.time_order(a));
-    newest_first
-        .into_iter()
+/// The newest episodes, newest first. `rep.episodes` is already in `Episode::time_order`
+/// (`stages::episodes::finalize`), so the newest first is its reverse.
+pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
+    rep.episodes
+        .iter()
+        .rev()
         .take(MAX_REPORT_EPISODES)
         .map(|ep| ReportEpisode {
             iface: ep.iface.clone(),
