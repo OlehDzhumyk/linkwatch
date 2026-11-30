@@ -19,28 +19,27 @@ pub(super) fn mask_ipv4s(raw: &str) -> String {
         if b[i].is_ascii_digit()
             && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'.'))
             && let Some((end, octets, prefix)) = parse_ipv4_prefix(&raw[i..])
+            && ends_address(b, i + end)
         {
-            if ends_address(b, i + end) {
-                if is_private_v4(octets) {
-                    if prefix.is_some() {
-                        out.push_str("192.0.2.0");
-                    } else if octets[3] == 1 || octets[3] == 254 {
-                        out.push_str("192.0.2.1");
-                    } else {
-                        out.push_str("192.0.2.10");
-                    }
-                } else if prefix.is_some() {
-                    out.push_str("198.51.100.0");
+            if is_private_v4(octets) {
+                if prefix.is_some() {
+                    out.push_str("192.0.2.0");
+                } else if octets[3] == 1 || octets[3] == 254 {
+                    out.push_str("192.0.2.1");
                 } else {
-                    out.push_str("198.51.100.1");
+                    out.push_str("192.0.2.10");
                 }
-                if let Some(p) = prefix {
-                    out.push('/');
-                    out.push_str(&p);
-                }
-                i += end;
-                continue;
+            } else if prefix.is_some() {
+                out.push_str("198.51.100.0");
+            } else {
+                out.push_str("198.51.100.1");
             }
+            if let Some(p) = prefix {
+                out.push('/');
+                out.push_str(&p);
+            }
+            i += end;
+            continue;
         }
         let ch = raw[i..].chars().next().unwrap_or(' ');
         out.push(ch);
