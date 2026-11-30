@@ -75,10 +75,8 @@ struct Baselines<'a> {
 
 /// Add the context notes to every episode.
 pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput) {
-    let base = Baselines {
-        lan: lan_baseline(inp.lan_samples),
-        wifi: inp.ifs.iter().map(|(n, a)| (n.as_str(), WifiBaseline::of(a))).collect(),
-    };
+    let base =
+        Baselines { lan: lan_baseline(inp.lan_samples), wifi: inp.ifs.iter().map(|(n, a)| (n.as_str(), WifiBaseline::of(a))).collect() };
     let notes: Vec<Vec<Msg>> = episodes.iter().map(|(ep, _)| episode_notes(ep, episodes, inp, &base)).collect();
     for ((ep, _), list) in episodes.iter_mut().zip(notes) {
         for m in list {
