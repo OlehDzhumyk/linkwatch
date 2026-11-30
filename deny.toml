@@ -48,6 +48,8 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Path dependencies between the private workspace crates (publish = false) carry no version.
+allow-wildcard-paths = true
 highlight = "all"
 deny = [
   { crate = "openssl", reason = "pure Rust only: TLS is rustls (docs/ARCHITECTURE.md); OpenSSL means a C build and a system library" },

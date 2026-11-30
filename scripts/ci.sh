@@ -79,7 +79,8 @@ export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
 export PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
 # The copy belongs to another user inside a container.
 git config --global --add safe.directory "$work" 2>/dev/null || true
-# Tests: cargo-nextest when installed, else cargo test. No doctests: the crate has no library target.
+# Tests: cargo-nextest when installed, else cargo test. No doctests (`doctest = false` in each library
+# crate). The root Cargo.toml lists every crate in `default-members`, so no command needs `--workspace`.
 if [ -d "${CARGO_TARGET_DIR:-/nonexistent}/tools/bin" ]; then PATH="$CARGO_TARGET_DIR/tools/bin:$PATH"; fi
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
