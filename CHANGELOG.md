@@ -205,7 +205,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
-- **Clippy ratchet (G9):** `dbg!`, `todo!`, `unimplemented!` and an `#[allow]` without a `reason`
+- **Local CI checks what GitHub checks (G13):** `scripts/ci.sh --docker` runs the commit trailer
+  check on the host before the container starts, installs the hygiene tools into the target
+  volume instead of skipping them, and ends with `passed with N skipped gates` when `OFFLINE=1`
+  skips some. The clippy ratchet is replaced by two deny lints, `unwrap_used` and `expect_used`;
+  lossy casts are no longer checked (ADR 0008).
+- **Clippy ratchet (G9, replaced by G13):** `dbg!`, `todo!`, `unimplemented!` and an `#[allow]` without a `reason`
   are errors (`[lints.clippy]`). `tools/clippy-ratchet.py` counts `unwrap`, `expect` and the lossy
   casts per file outside tests in `tools/clippy-baseline.json`; a count may only shrink, and
   growth needs a `Baseline-change:` trailer. It reuses the one clippy run of CI.

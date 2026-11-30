@@ -1,11 +1,11 @@
 ---
 id: 0144
 title: G13: local CI checks what GitHub checks; the clippy ratchet becomes two deny lints (review of 893adbd..f7b6fa5)
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch: 
+branch: t3/ci-gate-hygiene-cleanup
 ---
 
 ## Why
@@ -34,19 +34,19 @@ Owner decision (2026-11-30): casts are not checked; the cast gate is dropped.
 
 ## Done when
 
-- [ ] `scripts/ci.sh --docker` runs `tools/check-trailers.py` on the host (python3 and git are on
+- [x] `scripts/ci.sh --docker` runs `tools/check-trailers.py` on the host (python3 and git are on
       the Mac) for `merge-base(master)..HEAD` before it starts the container; a violation stops
       the run.
-- [ ] `scripts/ci.sh --docker` installs the missing hygiene tools into the target volume (one
+- [x] `scripts/ci.sh --docker` installs the missing hygiene tools into the target volume (one
       `install-ci-tools.sh` run, cached in the volume) instead of skipping them; `OFFLINE=1`
       keeps today's skip and the final line then says `passed with N skipped gates`.
-- [ ] The source of the 4 `unwrap_used` hits in `src/main.rs` is named in the hand-off. When it
+- [x] The source of the 4 `unwrap_used` hits in `src/main.rs` is named in the hand-off. When it
       is generated code, one `#[expect(clippy::unwrap_used, reason = …)]` on that item covers it.
       `[lints.clippy]` denies `unwrap_used` and `expect_used`.
-- [ ] The cast lints are not checked. `tools/clippy-ratchet.py`, its test and
+- [x] The cast lints are not checked. `tools/clippy-ratchet.py`, its test and
       `tools/clippy-baseline.json` are deleted, and `check-trailers.py` checks only the size
       baseline.
-- [ ] CI (`ci.yml`) and `ci.sh` run the same list of steps; AGENTS.md (byte budget: net smaller)
+- [x] CI (`ci.yml`) and `ci.sh` run the same list of steps; AGENTS.md (byte budget: net smaller)
       and ADR 0008 say what changed.
 
 ## How to check

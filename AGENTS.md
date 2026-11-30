@@ -39,7 +39,7 @@ The core never imports an extension. A rule lives in exactly one place; search b
 - `tools/size-ratchet.py` fails CI on a new long function or file, or when a listed old one grows.
   Old ones are in `tools/size-baseline.json`. When you touch one, make it smaller, then run
   `... | tools/size-ratchet.py update`. After a pure move, use `update --rekey`.
-- `tools/clippy-ratchet.py`: the same for `unwrap`, `expect`, lossy casts outside tests.
+- `unwrap` and `expect` outside tests are deny lints (`Cargo.toml`); casts are not checked.
 - Before you add a branch to a long `match` or a step to a long function, extract a function.
 - New code: one concept per file; small structs with typed fields, not maps of strings.
 - Thresholds are named constants in a `limits` module, each with a reason.
@@ -61,7 +61,7 @@ The core never imports an extension. A rule lives in exactly one place; search b
 
 ## Hit every surface
 
-A fix on one path only is the common defect. Before you finish, say which applied:
+A fix on one path only is the common defect. Say which applied:
 
 - **Entry points**: CLI (`analyze`, `compare`, `support-report`, `check`), web API, live monitor.
 - **Verdicts**: a new `Verdict` or `Attribution` value reaches `verdict::headline`, Markdown,
@@ -76,7 +76,8 @@ A fix on one path only is the common defect. Before you finish, say which applie
 ## Verifying
 
 - The Mac cannot compile (netlink). Use Docker: commit, then
-  `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI). Quick loop:
+  `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI; it checks trailers on the
+  host and installs hygiene tools; `OFFLINE=1` skips them). Quick loop:
   `docker run --rm -v "$PWD:/repo" -v lw-target-<task>:/target -v lw-cargo:/root/.cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=2 -w /repo deskd-dev-check:latest sh -c 'cargo test --locked 2>&1 | tail -15'`.
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
   Never test for a known defect; fix it, or leave it untested and say so.
@@ -87,5 +88,4 @@ A fix on one path only is the common defect. Before you finish, say which applie
 
 Coordinator rules and brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
 Your task is a file in [tasks/](tasks/README.md): set its `status` in your branch.
-Small logical commits (what and why). Report: commits, test counts, CI result,
-golden diffs explained, surfaces hit, anything left undone. Leave no scratch notes.
+Small commits (what and why). Report as the brief template says. Leave no scratch notes.

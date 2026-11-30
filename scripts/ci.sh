@@ -8,21 +8,53 @@
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
-# The hygiene checks (cargo-machete, typos, actionlint, zizmor, ast-grep) run when installed, else they print
-# "skipped: <tool> not installed" (GitHub CI always runs them). The image has none of these and is
-# shared with other projects, so do not change it. Install them once into your own target volume;
-# the script finds them in $CARGO_TARGET_DIR/tools/bin:
-#   docker run --rm -v "$PWD:/repo:ro" -v lw-target-<task>:/target deskd-dev-check:latest \
-#     sh /repo/scripts/install-ci-tools.sh /target/tools/bin
+# The hygiene checks (cargo-machete, typos, actionlint, zizmor, ast-grep) need tools that the image
+# does not have, and the image is shared with other projects, so it stays as it is. With --docker
+# the script installs them into your target volume ($CARGO_TARGET_DIR/tools/bin, one run of
+# scripts/install-ci-tools.sh; a later run finds them and does nothing). OFFLINE=1 skips the
+# install: a missing tool then prints "skipped: <tool> not installed", and the last line says
+# "passed with N skipped gates". Without --docker the script uses the tools it finds.
+# --docker also checks the commit trailers on the host first: a Docker copy of a worktree has no
+# git data, and a missing trailer must stop the run before a merge, not after the push.
+# The same steps run in .github/workflows/ci.yml. Only GitHub runs: the static musl builds and
+# Debian packages, gitleaks, and the online audits of zizmor.
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 
+# Commit trailers (task G6): the range is the commits of this branch, from the merge-base with
+# origin/master (what CI compares with), else with the local master. Needs git data and python3.
+# Sets host_skips when the check cannot run.
+host_skips=0
+trailers() {
+  base= used=
+  for ref in origin/master master; do
+    if base=$(git merge-base "$ref" HEAD 2>/dev/null); then used=$ref; break; fi
+  done
+  if [ -z "$used" ]; then
+    echo "skipped: commit trailers (no origin/master or master to compare with)"
+    host_skips=$((host_skips + 1))
+  else
+    echo "range: $base..HEAD (merge-base with $used)"
+    python3 tools/check-trailers.py "$base..HEAD"
+  fi
+}
+
 if [ "${1:-}" = "--docker" ]; then
   image=${IMAGE:-deskd-dev-check:latest}
-  exec docker run --rm -v "$root:/repo:ro" -v "${TARGET_VOLUME:-lw-target-ci}:/target" -v lw-cargo:/root/.cargo/registry \
-    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" "$image" sh /repo/scripts/ci.sh --in-copy
+  volume=${TARGET_VOLUME:-lw-target-ci}
+  printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
+  cd "$root"
+  trailers || exit 1
+  if [ -z "${OFFLINE:-}" ]; then
+    printf '\n== hygiene tools (scripts/install-ci-tools.sh, cached in volume %s)\n' "$volume"
+    docker run --rm -v "$root:/repo:ro" -v "$volume:/target" "$image" sh /repo/scripts/install-ci-tools.sh /target/tools/bin ||
+      { echo "FAIL: the tools did not install (no network?). Use OFFLINE=1 to run without them."; exit 1; }
+  fi
+  exec docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
+    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" \
+    "$image" sh /repo/scripts/ci.sh --in-copy
 fi
 
 if [ "${1:-}" != "--in-copy" ]; then
@@ -52,6 +84,8 @@ if [ -d "${CARGO_TARGET_DIR:-/nonexistent}/tools/bin" ]; then PATH="$CARGO_TARGE
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 step() { printf '\n== %s\n' "$*"; }
+skipped=${CI_HOST_SKIPS:-0}
+skip() { printf 'skipped: %s\n' "$*"; skipped=$((skipped + 1)); }
 # Git data is usable only when this copy is the top of its own work tree (a Docker copy of a
 # worktree has none). Without it, generated files are compared by a hash taken before the run.
 has_git() { [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; }
@@ -82,15 +116,14 @@ changed() { # HASH_BEFORE PATH...: fail when the run changed the committed gener
 step "format (cargo fmt --all --check; rustfmt.toml)"
 cargo fmt --all --check
 
-# One clippy run for the default features. -D warnings fails the run. too_many_lines and the
-# unwrap/expect/cast lints are only force-warned (RUSTFLAGS "-D warnings" would make them errors):
-# the size ratchet and the clippy ratchet judge them. Their diagnostics are not printed.
+# One clippy run for the default features. -D warnings fails the run. too_many_lines is only
+# force-warned (RUSTFLAGS "-D warnings" would make it an error): the size ratchet judges it and its
+# diagnostics are not printed. unwrap_used and expect_used are plain deny lints (Cargo.toml).
 step "clippy"
 clippy_json=$(mktemp)
 rc=0
-# shellcheck disable=SC2046 # the flags are separate words on purpose
-cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines $(python3 tools/clippy-ratchet.py flags) >"$clippy_json" || rc=$?
-python3 tools/clippy-ratchet.py render <"$clippy_json"
+cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
+python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
 step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
 sh tools/privacy-check.sh
@@ -105,33 +138,24 @@ if command -v ast-grep >/dev/null 2>&1; then
   ast-grep test --skip-snapshot-tests
   ast-grep scan --error
 else
-  echo "skipped: ast-grep not installed"
+  skip "ast-grep not installed"
 fi
-# Commit trailers (task G6). The range is the commits of this branch: from the merge-base with
-# origin/master (what CI compares with), else with the local master. A worktree copy in Docker
-# has no usable git data: the check then says it skipped (CI and a host run do check).
 step "commit trailers (tools/check-trailers.py)"
 python3 tools/test_check_trailers.py
-if ! has_git; then
-  echo "skipped: commit trailers (no git data)"
+if [ -n "${CI_TRAILERS_ON_HOST:-}" ]; then
+  echo "checked on the host before the container started"
+elif has_git; then
+  trailers
+  skipped=$((skipped + host_skips))
 else
-  base= used=
-  for ref in origin/master master; do
-    if base=$(git merge-base "$ref" HEAD 2>/dev/null); then used=$ref; break; fi
-  done
-  if [ -z "$used" ]; then
-    echo "skipped: commit trailers (no origin/master or master to compare with)"
-  else
-    echo "range: $base..HEAD (merge-base with $used)"
-    python3 tools/check-trailers.py "$base..HEAD"
-  fi
+  skip "commit trailers (no git data)"
 fi
-# Hygiene tools (task G3): run when installed, else say so. zizmor runs offline here (no token);
-# GitHub CI also runs its online audits.
+# Hygiene tools (task G3): run when installed, else say so and count it. zizmor runs offline here
+# (no token); GitHub CI also runs its online audits.
 hygiene() { # tool command...
   tool=$1
   shift
-  if command -v "$tool" >/dev/null 2>&1; then "$@"; else printf 'skipped: %s not installed\n' "$tool"; fi
+  if command -v "$tool" >/dev/null 2>&1; then "$@"; else skip "$tool not installed"; fi
 }
 step "unused dependencies (cargo-machete)"
 hygiene cargo-machete cargo-machete .
@@ -151,9 +175,6 @@ step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
-step "clippy ratchet (unwrap, expect, lossy casts outside tests; AGENTS.md, Size rules)"
-python3 tools/test_clippy_ratchet.py
-python3 tools/clippy-ratchet.py check <"$clippy_json"
 step "tests ($runner)"
 tests
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
@@ -183,4 +204,4 @@ step "UI: CSP audit"
 if grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html; then exit 1; fi
 step "compiled UI is current"
 changed "$ui_before" src/web/ui/dist src/web/ui/src/api
-printf '\nci: all checks passed\n'
+if [ "$skipped" -eq 0 ]; then printf '\nci: all checks passed\n'; else printf '\nci: passed with %s skipped gates\n' "$skipped"; fi

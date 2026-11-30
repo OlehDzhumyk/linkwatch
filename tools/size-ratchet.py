@@ -6,7 +6,7 @@ Limits (see AGENTS.md, "Size rules"):
   * a source file: at most `file_max` lines (`test_file_max` for test files).
 Old offenders are listed in tools/size-baseline.json with their current size.
 
-Usage (one clippy run feeds all three; --force-warn keeps "-D warnings" from turning the size
+Usage (one clippy run feeds all steps; --force-warn keeps "-D warnings" from turning the size
 lint into an error, so only this script judges it):
   cargo clippy --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines \
       >clippy.json
@@ -73,8 +73,7 @@ def messages(clippy_json: str):
 
 
 def render(clippy_json: str, quiet=frozenset({"clippy::too_many_lines"})) -> None:
-    """Print the rendered compiler diagnostics, except the `quiet` lints, as plain cargo would.
-    tools/clippy-ratchet.py also silences its own lints (the CI step uses its `render`)."""
+    """Print the rendered compiler diagnostics, except the `quiet` lints, as plain cargo would."""
     for msg in messages(clippy_json):
         if msg.get("reason") != "compiler-message":
             continue
