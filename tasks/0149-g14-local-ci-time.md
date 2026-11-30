@@ -25,12 +25,14 @@ Files: `scripts/ci.sh`, `.github/workflows/ci.yml` (comment only, if needed),
 
 ## Done when
 
-- [ ] Local `ci.sh` keeps `cargo clippy --all-targets --no-default-features` and drops the
+- [x] Local `ci.sh` keeps `cargo clippy --all-targets --no-default-features` and drops the
       `--no-default-features` test run (GitHub CI keeps it), or runs it only with `FULL=1`.
       ADR 0008 says which gate runs where.
 - [ ] The permit test loop has a bound (a count or a timeout) and fails with a message when the
       permit is never taken.
-- [ ] The time of a warm `scripts/ci.sh --docker` run before and after is in the commit message.
+- [x] The time of a warm `scripts/ci.sh --docker` run before and after is in the commit message.
+
+Coordinator, df6505d: warm `scripts/ci.sh --docker` on master took 21 s after the change (no source change since the last build).
 
 ## How to check
 
