@@ -19,6 +19,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
 9. Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
 10. A commit that changes golden files or grows `tools/size-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
+11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 
 ## Brief template
 

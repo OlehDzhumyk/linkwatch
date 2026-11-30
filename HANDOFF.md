@@ -17,12 +17,12 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0126 L1: honest upstream verdict (Opus).
-- Opus review of 893adbd..f7b6fa5 (Z1, G12, F5, L8+L5, G9).
+- 0142 redaction leak `key =value` (Sonnet).
+- 0143 context baselines once (Opus).
 
 ## Next
 
-1. Merge L1; CI after the merge. G9 merged; CI green at f7b6fa5.
-2. Opus quality review (due after L8+L5 and G9: Z1, G12, F5, L8, G9 since the last one) after 4-5 merged branches (owner rule, 2026-11-30).
+1. Merge 0142, 0143; then 0144 (honest local CI, ratchet removed) and 0145 (nits). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
+2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
