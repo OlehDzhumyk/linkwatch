@@ -99,13 +99,14 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         // `discover_isp_hop` returns only hops that answered echo; a silent or
         // private (second NAT) hop is logged there. The hop counts as known only after it
         // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.
-        let prev = ctx.isp();
+        let prev = ctx.isp().addr();
         if let Some(h) = found
             && prev != Some(h)
         {
             info!(hop = %h, "ISP first hop");
             ctx.emit(EventKind::Note { text: format!("isp hop {} (was {:?})", h, prev) });
-            *ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()) = Some(h);
+            // A new address resets "known": it must answer in the tick loop first.
+            ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).set(h);
             ctx.update_fingerprint(|fp| {
                 if fp.isp_hop != Some(h) {
                     fp.isp_hop = Some(h);
@@ -116,7 +117,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
             });
         }
         // Retry soon while unknown (with backoff), rarely once found.
-        let wait = if ctx.isp().is_some() {
+        let wait = if ctx.isp().addr().is_some() {
             miss_wait = ISP_RETRY_MIN_S;
             ctx.cfg.intervals.isp_rediscover_s.max(60)
         } else {

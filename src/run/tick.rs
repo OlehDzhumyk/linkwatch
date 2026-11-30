@@ -5,6 +5,7 @@ use crate::clock::{boot_ns, mono_ns};
 
 mod hop;
 mod overrun;
+pub(super) use hop::IspHop;
 use hop::*;
 use overrun::*;
 
@@ -63,21 +64,23 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut rx = ctx.shutdown.clone();
 
     let now = chrono::Utc::now();
-    let mut classifiers: HashMap<String, PathClassifier> =
-        ctx.ifaces.iter().map(|(n, _)| (n.clone(), PathClassifier::new(cfg.classify.clone(), now))).collect();
+    // Per interface: the path classifier and the DNS memory (one lost UDP query is not an outage,
+    // `classify::DnsMemory`). Made once here, so a tick allocates no key.
+    let mut classifiers: HashMap<String, (PathClassifier, classify::DnsMemory)> = ctx
+        .ifaces
+        .iter()
+        .map(|(n, _)| (n.clone(), (PathClassifier::new(cfg.classify.clone(), now), classify::DnsMemory::default())))
+        .collect();
     let mut accs: HashMap<String, BucketAcc> = HashMap::new();
     let mut prev_links: HashMap<String, LinkState> = HashMap::new();
     let mut prev_pkts: HashMap<String, u64> = HashMap::new();
-    // DNS memory per interface: one lost UDP query is not an outage (`classify::DnsMemory`).
-    let mut dns_mem: HashMap<String, classify::DnsMemory> = HashMap::new();
     // Interfaces that had carrier at least once in this run. A path that never had link
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
     let mut verdict = Verdict::Unknown;
-    let mut hold = OverrunHold::default();
+    let mut hold = OverrunHold::new(cfg.classify.debounce_ticks);
     let mut verdict_since = now;
-    let mut alert_sent_for: Option<Verdict> = None;
-    let mut isp_seen = IspHopSeen::default();
+    let mut alert = OutageAlert::default();
     let mut tick: u64 = 0;
     let mut clock = (chrono::Utc::now(), mono_ns(), boot_ns());
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
@@ -95,11 +98,12 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         let do_dns = tick.is_multiple_of(dns_every);
         let do_tcp = tick.is_multiple_of(tcp_every);
-        let isp = ctx.isp();
+        // This tick's copy of the hop: the probes use its address, the answers go back below.
+        let mut hop = ctx.isp();
         let st_active = ctx.speedtest_active.load(Ordering::Relaxed);
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
-        let plan = TickPlan { isp, do_dns, do_tcp, tick, dns_every, timeout };
+        let plan = TickPlan { isp: hop.addr(), do_dns, do_tcp, tick, dns_every, timeout };
         // Probe all interfaces concurrently.
         let mut futs = Vec::new();
         for (name, role) in ctx.ifaces.iter() {
@@ -140,8 +144,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
                 let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
                 ctx.emit_all(sec_evs);
             }
-            let Some(c) = classifiers.get_mut(&s.iface) else { continue };
-            let (inst, tr) = classify_sample(c, dns_mem.entry(s.iface.clone()).or_default(), &mut isp_seen, &s, at);
+            let Some((c, dns)) = classifiers.get_mut(&s.iface) else { continue };
+            let (inst, tr) = classify_sample(c, dns, &mut hop, &s, at);
             s.state = inst;
             if let Some(t) = &tr {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
@@ -179,7 +183,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             ctx.store.send(Record::Sample(s));
         }
 
-        let v = hold.verdict(verdict, classify::verdict(&states, isp_seen.known()), overrun);
+        ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
+        let v = hold.verdict(verdict, classify::verdict(&states, hop.known()), overrun, at);
         *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
         drop(sum);
         if v != verdict {
@@ -192,12 +197,12 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             verdict_since = at;
         }
         if let Some(tx) = &ctx.notifier {
-            alert_on_verdict(tx, verdict, verdict_since, hold.host_stalled(), at, cfg.alerts.min_outage_s, &mut alert_sent_for);
+            alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), hold.host_stalled(), at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);
             snap.verdict_since = Some(verdict_since);
-            snap.isp_hop = isp;
+            snap.isp_hop = hop.addr();
         });
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;

@@ -1,11 +1,11 @@
 ---
 id: 0153
 title: L14: analyze knows the ISP hop per run; the host-stall mark clears only after on-time ticks (review of 90983be..6e80c0b)
-status: todo
+status: done
 priority: p0
 size: m
 depends:
-branch:
+branch: t3/task-0153-hop-per-run-stall
 ---
 
 ## Why
@@ -32,17 +32,17 @@ Both Opus reviewers of 90983be..6e80c0b (must-fix).
 
 ## Done when
 
-- [ ] `analyze` decides `isp_known` for an episode from the first hop answer in that episode's
+- [x] `analyze` decides `isp_known` for an episode from the first hop answer in that episode's
       run. An engine test with two runs (hop answers in r1, silent in r2) gives
       `upstream_problem` for r2 and fails without the fix; default and `--reclassify` agree.
-- [ ] The stall mark clears only after N consecutive on-time ticks (N >= `debounce_ticks`, a
+- [x] The stall mark clears only after N consecutive on-time ticks (N >= `debounce_ticks`, a
       named constant in `classify/limits.rs` with its reason), and when it clears the outage
       timer used by the alert restarts. The overrun test gets the sequence above.
-- [ ] The hop flag survives a `tick_loop` restart in the same run and resets when the hop
+- [x] The hop flag survives a `tick_loop` restart in the same run and resets when the hop
       address changes; a test for each.
-- [ ] `dns_mem` uses `get_mut` before `entry`. Comments fixed.
-- [ ] No golden change expected; any change is explained with `Golden-change:`.
-- [ ] CHANGELOG `Unreleased`.
+- [x] `dns_mem` uses `get_mut` before `entry`. Comments fixed.
+- [x] No golden change expected; any change is explained with `Golden-change:`.
+- [x] CHANGELOG `Unreleased`.
 
 ## How to check
 

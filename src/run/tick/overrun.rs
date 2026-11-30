@@ -12,42 +12,70 @@ use super::*;
 /// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
 /// overloaded host every tick is late, and a real outage must not stay hidden. A verdict taken
 /// from a late tick after the hold is marked (`host_stalled`): the alert must not blame the
-/// network for what can be a host stall. A tick on time clears the mark: an outage that goes on
-/// over ticks on time is a network outage, whatever the host did when it started.
-#[derive(Default)]
+/// network for what can be a host stall.
+///
+/// The mark clears only after `clear_after` ticks on time in a row (at least
+/// [`classify::limits::STALL_CLEAR_ON_TIME_TICKS`] and the debounce of the path states): the
+/// verdict comes from debounced states, which keep the stall for `debounce_ticks` after the host
+/// is on time again. When the mark clears, the outage time of the alert starts again
+/// ([`OverrunHold::outage_since`]): the time of the stall is no evidence of a network outage.
 pub(super) struct OverrunHold {
     late_in_row: u32,
-    /// The current verdict was taken on a late tick after the hold ended, and no tick on time came since.
+    on_time_in_row: u32,
+    clear_after: u32,
+    /// The current verdict was taken on a late tick after the hold ended, and not enough ticks
+    /// on time came since.
     stalled: bool,
+    /// When the mark last cleared.
+    cleared_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl OverrunHold {
-    pub(super) fn verdict(&mut self, held: Verdict, of_tick: Verdict, overrun: bool) -> Verdict {
-        let (v, past_hold) = if !overrun {
-            self.late_in_row = 0;
-            (of_tick, false)
-        } else if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS {
-            self.late_in_row += 1;
-            (held, false)
-        } else {
-            (of_tick, true)
-        };
-        self.stalled = past_hold || (overrun && v == held && self.stalled);
-        v
+    /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
+    pub(super) fn new(debounce_ticks: u32) -> Self {
+        let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(debounce_ticks);
+        Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None }
     }
 
-    /// True when the current verdict was seen on a late tick after the hold ended.
+    pub(super) fn verdict(&mut self, held: Verdict, of_tick: Verdict, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> Verdict {
+        if !overrun {
+            self.late_in_row = 0;
+            self.on_time_in_row = self.on_time_in_row.saturating_add(1);
+            if self.stalled && self.on_time_in_row >= self.clear_after {
+                self.stalled = false;
+                self.cleared_at = Some(at);
+            }
+            return of_tick;
+        }
+        self.on_time_in_row = 0;
+        if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS {
+            self.late_in_row += 1;
+            return held;
+        }
+        self.stalled = true;
+        of_tick
+    }
+
+    /// True when the current verdict can come from a host stall: it was seen on a late tick after
+    /// the hold ended, and not enough ticks on time came since.
     pub(super) fn host_stalled(&self) -> bool {
         self.stalled
     }
+
+    /// The start of the outage time for the alert: the start of the verdict (`verdict_since`), or
+    /// the time the stall mark cleared, whichever is later.
+    pub(super) fn outage_since(&self, verdict_since: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc> {
+        self.cleared_at.map_or(verdict_since, |c| c.max(verdict_since))
+    }
 }
 
-/// The outage alert. When the host ran late, the alert names the host, not the network.
+/// The outage alert. When the host ran late, the alert names the host, not the network, and has
+/// its own key: the urgent alert that can follow it is not held back by its cooldown.
 fn outage_msg(verdict: Verdict, min_outage_s: u64, host_stalled: bool) -> notify::AlertMsg {
     let v_str = verdict.as_str();
     if host_stalled {
         return notify::AlertMsg {
-            key: format!("outage:{v_str}"),
+            key: format!("outage:{v_str}:host_stalled"),
             title: format!("linkwatch: measuring host stalled ({v_str}, not confirmed as a network fault)"),
             body: format!(
                 "Verdict {v_str} persisted for >= {min_outage_s} s while the measuring host started its ticks late. \
@@ -64,95 +92,180 @@ fn outage_msg(verdict: Verdict, min_outage_s: u64, host_stalled: bool) -> notify
     }
 }
 
-/// Sends the outage alert once a bad verdict lasted `min_outage_s`, and the recovery message when
-/// the paths are healthy again. `alert_sent_for` is the verdict of the outage alert still open.
-/// `host_stalled`: the measuring host ran late during this verdict (`OverrunHold::host_stalled`).
-pub(super) fn alert_on_verdict(
-    tx: &notify::Notifier,
-    verdict: Verdict,
-    verdict_since: chrono::DateTime<chrono::Utc>,
-    host_stalled: bool,
-    at: chrono::DateTime<chrono::Utc>,
-    min_outage_s: u64,
-    alert_sent_for: &mut Option<Verdict>,
-) {
-    // Every verdict but these names a failure. SinglePath is only returned when the single
-    // comparable path is failing.
-    let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
-    if is_bad && alert_sent_for.is_none() && (at - verdict_since).num_seconds() >= min_outage_s as i64 {
-        tx.send(outage_msg(verdict, min_outage_s, host_stalled));
-        *alert_sent_for = Some(verdict);
-    } else if verdict == Verdict::AllOk
-        && let Some(prev) = alert_sent_for.take()
-    {
-        tx.send(notify::AlertMsg {
+/// The outage alert that is still open (sent, no recovery yet).
+#[derive(Default)]
+pub(super) struct OutageAlert {
+    sent_for: Option<Verdict>,
+    /// The open alert named a host stall. An outage that goes on after the stall mark cleared
+    /// still gets the urgent alert.
+    as_stall: bool,
+}
+
+impl OutageAlert {
+    /// Sends the outage alert once a bad verdict lasted `min_outage_s` since `since`
+    /// ([`OverrunHold::outage_since`]), and the recovery message when the paths are healthy
+    /// again. `host_stalled`: [`OverrunHold::host_stalled`].
+    pub(super) fn on_verdict(
+        &mut self,
+        tx: &notify::Notifier,
+        verdict: Verdict,
+        since: chrono::DateTime<chrono::Utc>,
+        host_stalled: bool,
+        at: chrono::DateTime<chrono::Utc>,
+        min_outage_s: u64,
+    ) {
+        if let Some(msg) = self.decide(verdict, since, host_stalled, at, min_outage_s) {
+            tx.send(msg);
+        }
+    }
+
+    fn decide(
+        &mut self,
+        verdict: Verdict,
+        since: chrono::DateTime<chrono::Utc>,
+        host_stalled: bool,
+        at: chrono::DateTime<chrono::Utc>,
+        min_outage_s: u64,
+    ) -> Option<notify::AlertMsg> {
+        // Every verdict but these names a failure. SinglePath is only returned when the single
+        // comparable path is failing.
+        let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
+        let open = self.sent_for.is_some() && !(self.as_stall && !host_stalled);
+        if is_bad && !open && (at - since).num_seconds() >= min_outage_s as i64 {
+            self.sent_for = Some(verdict);
+            self.as_stall = host_stalled;
+            return Some(outage_msg(verdict, min_outage_s, host_stalled));
+        }
+        if verdict != Verdict::AllOk {
+            return None;
+        }
+        let prev = self.sent_for.take()?;
+        Some(notify::AlertMsg {
             key: "outage:recovery".into(),
             title: "linkwatch recovered: all_ok".into(),
             body: format!("Recovered from {}", prev.as_str()),
             urgent: false,
-        });
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{DateTime, Duration, Utc};
+
+    fn t0() -> DateTime<Utc> {
+        DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default()
+    }
+
+    /// A hold with the default debounce (3 ticks).
+    fn hold() -> OverrunHold {
+        OverrunHold::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS)
+    }
 
     #[test]
     fn a_late_tick_does_not_change_the_live_verdict() {
         // The host stalled: every probe of this tick timed out and the paths look dead.
         let stalled = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::LanDown)], true);
         assert_eq!(stalled, Verdict::RouterProblem);
-        assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
-        assert_eq!(OverrunHold::default().verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
-        assert_eq!(
-            OverrunHold::default().verdict(Verdict::AllOk, stalled, false),
-            Verdict::RouterProblem,
-            "on time: the verdict of the tick"
-        );
+        assert_eq!(hold().verdict(Verdict::AllOk, stalled, true, t0()), Verdict::AllOk, "late tick: the held verdict stays");
+        assert_eq!(hold().verdict(Verdict::Unknown, stalled, true, t0()), Verdict::Unknown, "also before the first verdict");
+        assert_eq!(hold().verdict(Verdict::AllOk, stalled, false, t0()), Verdict::RouterProblem, "on time: the verdict of the tick");
     }
 
     #[test]
     fn an_outage_is_not_hidden_when_every_tick_is_late() {
         let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
-        let mut hold = OverrunHold::default();
+        let mut hold = hold();
         for i in 0..limit {
-            assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "late tick {i}: held");
+            assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "late tick {i}: held");
         }
         assert_eq!(
-            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true),
+            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()),
             Verdict::RouterProblem,
             "too many late ticks: the tick's verdict"
         );
         // A tick on time starts the count again.
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false), Verdict::AllOk);
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "held again after a tick on time");
+        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false, t0()), Verdict::AllOk);
+        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "held again after a tick on time");
+    }
+
+    /// Feeds ticks (`(verdict of the tick, late)`, one per second) to a hold and an outage alert
+    /// as `tick_loop` does. Returns the alerts with the index of their tick.
+    fn alerts(ticks: impl IntoIterator<Item = (Verdict, bool)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
+        let (mut hold, mut alert) = (hold(), OutageAlert::default());
+        let (mut verdict, mut since) = (Verdict::Unknown, t0());
+        let mut out = vec![];
+        for (i, (of_tick, late)) in (0i64..).zip(ticks) {
+            let at = t0() + Duration::seconds(i);
+            let v = hold.verdict(verdict, of_tick, late, at);
+            if v != verdict {
+                (verdict, since) = (v, at);
+            }
+            out.extend(alert.decide(verdict, hold.outage_since(since), hold.host_stalled(), at, min_outage_s).map(|m| (i, m)));
+        }
+        out
     }
 
     #[test]
-    fn an_outage_alerts_as_a_host_stall_only_while_every_tick_is_late() {
+    fn an_outage_alerts_as_a_host_stall_until_enough_ticks_are_on_time() {
+        // The task 0147 hole: the host is late for the hold plus 58 ticks, then on time; the
+        // verdict goes on. One tick on time used to clear the mark: the urgent "outage" alert
+        // came at 60 s, of which 59 s were a stalled host.
+        let late = classify::limits::MAX_HELD_OVERRUN_TICKS + 58;
+        let ok = std::iter::once((Verdict::AllOk, false));
+        let stall = std::iter::repeat_n((Verdict::RouterProblem, true), late as usize);
+        let on_time = std::iter::repeat_n((Verdict::RouterProblem, false), 200);
+        let recovery = std::iter::once((Verdict::AllOk, false));
+        let got = alerts(ok.chain(stall).chain(on_time).chain(recovery), 60);
+        let sum: Vec<(i64, &str, bool)> = got.iter().map(|(i, m)| (*i, m.key.as_str(), m.urgent)).collect();
+        // The verdict starts on the first late tick after the hold (tick 6); 60 s later the host
+        // is not yet on time for 5 ticks: the alert names the host.
+        let first_on_time = 1 + i64::from(late);
+        let cleared = first_on_time + i64::from(classify::limits::STALL_CLEAR_ON_TIME_TICKS) - 1;
+        let end = first_on_time + 200;
+        assert_eq!(
+            sum,
+            [
+                (66, "outage:router_problem:host_stalled", false),
+                (cleared + 60, "outage:router_problem", true),
+                (end, "outage:recovery", false),
+            ],
+            "the urgent alert comes 60 s after the mark cleared"
+        );
+        assert!(got[0].1.title.contains("host stalled") && got[0].1.title.contains("not confirmed"), "{}", got[0].1.title);
+        assert_eq!(got[1].1.title, "linkwatch outage: router_problem");
+    }
+
+    #[test]
+    fn the_stall_mark_needs_every_tick_on_time_and_does_not_come_back_on_held_ticks() {
         let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
-        let mut hold = OverrunHold::default();
+        let need = classify::limits::STALL_CLEAR_ON_TIME_TICKS;
+        let mut hold = hold();
         for _ in 0..limit {
-            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true);
+            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0());
             assert!(!hold.host_stalled(), "held ticks keep the old verdict: nothing to mark");
         }
-        let v = hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true);
-        assert_eq!(v, Verdict::RouterProblem);
+        let v = hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0());
         assert!(hold.host_stalled(), "the verdict came from a late tick after the hold");
-        // The host is still late: the outage is not confirmed, the alert names the host.
-        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true), Verdict::RouterProblem);
-        let msg = outage_msg(v, 60, hold.host_stalled());
-        assert!(msg.title.contains("host stalled") && msg.title.contains("not confirmed"), "{}", msg.title);
-        assert!(!msg.urgent, "a host stall is not an urgent network outage");
-        // The host recovers and the outage goes on over ticks on time: it is a network outage.
-        assert_eq!(hold.verdict(v, Verdict::RouterProblem, false), Verdict::RouterProblem);
-        assert!(!hold.host_stalled(), "a tick on time with the same verdict clears the mark");
-        let msg = outage_msg(v, 60, hold.host_stalled());
-        assert_eq!(msg.title, "linkwatch outage: router_problem");
-        assert!(msg.urgent);
+        // Ticks on time, broken by one late tick: the count starts again.
+        for _ in 1..need {
+            hold.verdict(v, v, false, t0());
+        }
+        hold.verdict(v, v, true, t0());
+        for _ in 1..need {
+            hold.verdict(v, v, false, t0());
+            assert!(hold.host_stalled(), "fewer than {need} ticks on time in a row");
+        }
+        let at = t0() + Duration::seconds(100);
+        hold.verdict(v, v, false, at);
+        assert!(!hold.host_stalled(), "{need} ticks on time in a row clear the mark");
+        assert_eq!(hold.outage_since(t0()), at, "the outage time of the alert starts again");
+        assert_eq!(hold.outage_since(at + Duration::seconds(1)), at + Duration::seconds(1), "a later verdict keeps its start");
         // A late tick after that is held again: the mark does not come back.
-        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true), Verdict::RouterProblem);
+        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true, t0()), Verdict::RouterProblem);
         assert!(!hold.host_stalled());
+        // A slower debounce needs more ticks on time.
+        assert_eq!(OverrunHold::new(need + 4).clear_after, need + 4);
     }
 }

@@ -45,7 +45,7 @@ struct Ctx {
     store: Arc<store::StoreHandle>,
     live: Live,
     ifaces: Arc<Vec<(String, IfaceRole)>>,
-    isp_hop: Arc<RwLock<Option<Ipv4Addr>>>,
+    isp_hop: Arc<RwLock<tick::IspHop>>, // here, not in the tick loop: a restarted loop keeps it
     speedtest_active: Arc<AtomicBool>,
     /// Interfaces currently running an active (off-channel) Wi-Fi scan.
     scanning_ifaces: Arc<Mutex<HashSet<String>>>,
@@ -79,7 +79,7 @@ impl Ctx {
     fn stopping(&self) -> bool {
         *self.shutdown.borrow()
     }
-    fn isp(&self) -> Option<Ipv4Addr> {
+    fn isp(&self) -> tick::IspHop {
         *self.isp_hop.read().unwrap_or_else(|e| e.into_inner())
     }
     fn update_fingerprint(&self, f: impl FnOnce(&mut NetworkFingerprint) -> bool) {
@@ -432,7 +432,7 @@ async fn run_session(
         store: store.clone(),
         live: live.clone(),
         ifaces: p.ifaces.clone(),
-        isp_hop: Arc::new(RwLock::new(cfg.targets.isp_hop)),
+        isp_hop: Arc::new(RwLock::new(tick::IspHop::new(cfg.targets.isp_hop))),
         speedtest_active: Arc::new(AtomicBool::new(false)),
         scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
         last_tick_mono: Arc::new(AtomicU64::new(clock::mono_ns())),

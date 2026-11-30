@@ -18,9 +18,10 @@
 //!
 //! `isp_known` rule: it is true from the first sample in which the ISP hop answered, and then
 //! stays true for the rest of the run (all interfaces); a new run starts without it, as the live
-//! loop does. The rule is causal, so one pass is enough. On a DOCSIS line the first hop never answers: `isp_known` stays false and an
-//! internet outage is `wan_down`, not `isp_down`. A hop that answered once and fails later is
-//! `isp_down`, also during a very long outage (a time window would hide that).
+//! loop and the analyzer (`cross_path::HopKnown`) do. The rule is causal, so one pass is enough.
+//! On a DOCSIS line the first hop never answers: `isp_known` stays false and an internet outage
+//! is `wan_down`, not `isp_down`. A hop that answered once and fails later is `isp_down`, also
+//! during a very long outage (a time window would hide that).
 
 use crate::classify::{DnsMemory, PathClassifier};
 use crate::model::Classify;

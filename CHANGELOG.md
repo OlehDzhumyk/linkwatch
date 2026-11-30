@@ -7,8 +7,16 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 - **A real outage after a host stall alerts as an outage:** the host-stall mark stayed on a
   verdict that began on a late tick, also when the host had recovered and the outage went on over
-  many ticks on time, so a confirmed outage was sent as "measuring host stalled" (not urgent). A
-  tick on time now clears the mark; the host-stall alert stays only while every tick is late.
+  many ticks on time, so a confirmed outage was sent as "measuring host stalled" (not urgent).
+  The mark now clears after 5 ticks on time in a row (never fewer than the debounce), and the
+  outage time of the alert starts again at that moment: a stall of 59 s plus one tick on time no
+  longer sends the urgent outage alert. A host-stall alert has its own key and does not hold
+  back the urgent alert of an outage that goes on after the host is on time.
+- **The ISP hop is known per run in every analysis:** the analysis without `--reclassify` kept
+  one first hop answer for the whole session, so an outage in a later run where the hop never
+  answered was `internet_problem` (or `line_problem` for an old recorded `isp_down`), while the
+  live loop and `--reclassify` said `upstream_problem`. The live loop keeps the hop memory when a
+  restarted tick loop continues the run, and forgets it when discovery finds a new hop address.
 - **Support pack masks `Authorization: Basic` and `Digest` credentials:** the token after
   `Basic` or `Digest` (any case, also `Proxy-Authorization`) is masked like the one after
   `Bearer`. The plain word `basic` in a sentence stays.

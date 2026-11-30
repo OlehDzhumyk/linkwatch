@@ -1,6 +1,6 @@
 //! Cross-path facts are per time, the same in the report as in the live loop and in
-//! `--reclassify`: the ISP hop is known from the time it first answered, and another path is a
-//! witness only when it was present during the episode.
+//! `--reclassify`: the ISP hop is known from the time it first answered in the same run, and
+//! another path is a witness only when it was present during the episode.
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
@@ -70,6 +70,47 @@ fn an_outage_before_the_first_isp_answer_is_an_upstream_problem_recorded_and_rec
             assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "reclassify {reclassify}: {e:#?}");
         }
         assert_eq!(r.incidents.get("upstream_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
+    }
+}
+
+/// Run `r1`: 5 minutes, both paths fine, the ISP hop answers. Run `r2` (a restart): the hop never
+/// answers; both paths lose the internet for 2 minutes, recorded as `down`.
+fn two_runs(down: PathState, reclassify: bool) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    for sec in 0..600 {
+        for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
+            let outage = (400..520).contains(&sec);
+            let mut e = tick(sec, iface, role, outage);
+            if sec >= 300 {
+                e.run = "r2".into();
+                if let Record::Sample(s) = &mut e.rec {
+                    s.isp = Some(ProbeResult::fail("timeout"));
+                    s.state = if outage { down } else { PathState::Ok };
+                }
+            }
+            if reclassify {
+                rc.apply(&mut e);
+            }
+            a.push(&e);
+        }
+    }
+    a.finish(&[])
+}
+
+/// The hop seen in an earlier run is not known in the next one: the default analysis and
+/// `--reclassify` agree with the live loop, also for an `isp_down` recorded by an older version.
+#[test]
+fn an_isp_hop_seen_only_in_an_earlier_run_is_not_known_in_the_next_run() {
+    for down in [PathState::WanDown, PathState::IspDown] {
+        for reclassify in [false, true] {
+            let r = two_runs(down, reclassify);
+            assert_eq!(r.episodes.len(), 2, "{down:?}, reclassify {reclassify}: {:#?}", r.episodes);
+            for e in &r.episodes {
+                assert_eq!(e.state, PathState::WanDown, "{down:?}, reclassify {reclassify}: {e:#?}");
+                assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "{down:?}, reclassify {reclassify}: {e:#?}");
+            }
+        }
     }
 }
 
