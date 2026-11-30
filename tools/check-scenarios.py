@@ -22,7 +22,7 @@ from pathlib import Path
 # doc, section heading the table starts under ("" = whole file), id letters, test files, fn prefix, enforced,
 # optional status filter (a word in the last column: only the rows with it need a test)
 TABLES = [
-    ("docs/INCIDENT-ATTRIBUTION.md", "## 7. Scenarios", "A", ["src/analyze/attribution_tests.rs"], "a", True),
+    ("docs/INCIDENT-ATTRIBUTION.md", "## 7. Scenarios", "A", ["crates/lw-core/src/analyze/attribution_tests.rs"], "a", True),
     # FAILURE-SCENARIOS ids collide with the ones above (A1..), so its tests use the `fs_` prefix:
     # fn fs_a01_..., fs_b03_... Enforced for the rows whose status says `tested`; `handled` rows
     # get a test in follow-up tasks (0152 and on), then the filter goes away.

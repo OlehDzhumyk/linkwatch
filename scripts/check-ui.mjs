@@ -11,8 +11,9 @@ const UI_SRC = path.join(ROOT, "src/web/ui/src");
 const INDEX_HTML = path.join(ROOT, "src/web/ui/index.html");
 const STYLE_CSS = path.join(ROOT, "src/web/ui/style.css");
 const MOD_RS = path.join(ROOT, "src/web/mod.rs");
-const RUST_SRC = path.join(ROOT, "src");
-const VERDICT_RS = path.join(ROOT, "src/verdict/mod.rs");
+// The Rust sources: the root crate and the workspace crates (crates/lw-core holds the core).
+const RUST_DIRS = [path.join(ROOT, "src"), path.join(ROOT, "crates")];
+const VERDICT_RS = path.join(ROOT, "crates/lw-core/src/verdict/mod.rs");
 
 let failures = 0;
 function fail(msg) {
@@ -240,7 +241,7 @@ function withoutRustComments(src) {
 /** `msg!("code", ...)` codes of the Rust sources: code -> first file that builds it. */
 function rustMsgCodes() {
   const codes = new Map();
-  for (const f of rustFiles(RUST_SRC)) {
+  for (const f of RUST_DIRS.flatMap(rustFiles)) {
     const rel = path.relative(ROOT, f);
     if (RUST_TEST_FILE.test(rel)) continue;
     const re = /\bmsg!\(\s*"([A-Za-z0-9_.]+)"/g;
@@ -255,7 +256,7 @@ function rustMsgCodes() {
 function rustVerdictCodes() {
   const m = /pub const CODES:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/.exec(read(VERDICT_RS));
   if (!m) {
-    fail("Could not locate `pub const CODES` in src/verdict/mod.rs");
+    fail("Could not locate `pub const CODES` in crates/lw-core/src/verdict/mod.rs");
     return new Set();
   }
   return new Set([...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]));
@@ -269,11 +270,11 @@ function rustVerdictCodes() {
 function checkCodeCoverage(en, uk) {
   const msgCodes = rustMsgCodes();
   const verdictCodes = rustVerdictCodes();
-  if (msgCodes.size < 50) fail(`Only ${msgCodes.size} msg! codes found in src/: the scan is broken`);
+  if (msgCodes.size < 50) fail(`Only ${msgCodes.size} msg! codes found in src/ and crates/: the scan is broken`);
   if (verdictCodes.size > 0 && verdictCodes.size < 10) fail(`Only ${verdictCodes.size} verdict codes found: the scan is broken`);
   const groups = [
     ["m", "msg!", new Set(msgCodes.keys()), (c) => msgCodes.get(c)],
-    ["vc", "verdict::CODES", verdictCodes, () => "src/verdict/mod.rs"],
+    ["vc", "verdict::CODES", verdictCodes, () => "crates/lw-core/src/verdict/mod.rs"],
   ];
   for (const [prefix, what, codes, whereOf] of groups) {
     for (const code of codes) {
@@ -305,7 +306,7 @@ function checkNoRussianLetters(file) {
 /** Ukrainian text is in `locale_uk.ts` and in the Rust sources (the support pack): any Cyrillic text there is Ukrainian. */
 function checkUkrainianText() {
   checkNoRussianLetters(path.join(UI_SRC, "locale_uk.ts"));
-  for (const f of rustFiles(RUST_SRC)) checkNoRussianLetters(f);
+  for (const f of RUST_DIRS.flatMap(rustFiles)) checkNoRussianLetters(f);
 }
 
 function checkI18n() {

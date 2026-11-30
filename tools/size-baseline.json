@@ -3,9 +3,9 @@
   "file_max": 500,
   "test_file_max": 800,
   "functions": {
-    "src/analyze/markdown.rs::to_markdown": 171,
+    "crates/lw-core/src/analyze/markdown.rs::to_markdown": 171,
+    "crates/lw-core/src/compare.rs::compare": 276,
     "src/check/mod.rs::check": 257,
-    "src/compare.rs::compare": 276,
     "src/router/advice.rs::evaluate": 267,
     "src/router/cve.rs::lookup_cves": 91,
     "src/run/mod.rs::run_session": 142,
@@ -23,9 +23,9 @@
   },
   "files": {
     "crates/lw-config/src/config.rs": 558,
+    "crates/lw-core/src/compare.rs": 581,
     "crates/lw-model/src/model.rs": 720,
     "src/check/host.rs": 584,
-    "src/compare.rs": 582,
     "src/host.rs": 605,
     "src/router/audit.rs": 751,
     "src/router/cve.rs": 700,
