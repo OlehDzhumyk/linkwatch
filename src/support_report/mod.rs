@@ -22,7 +22,7 @@ use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
 use crate::verdict;
 use chrono::{DateTime, Utc};
-use incident_rows::{IncidentRows, fmt_utc};
+use incident_rows::{IncidentRows, fmt_stamp};
 use redact::Redactor;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -456,7 +456,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
                 continue;
             }
             if is_load_provoked(ep) {
-                load_eps_ts.push(fmt_utc(ep.start));
+                load_eps_ts.push(fmt_stamp(ep.start, s.report.tz()));
             } else if ep.is_network_caused() || ep.is_inconclusive() {
                 // Inconclusive episodes stay in the log, marked as such. They never reach the
                 // ISP, router or DNS timestamps below.

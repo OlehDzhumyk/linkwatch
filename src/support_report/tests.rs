@@ -625,3 +625,23 @@ fn incident_local_time_uses_the_utc_offset_of_the_session_not_of_the_host() {
     let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("line ask");
     assert!(ask.evidence_timestamps[0].ends_with(&want), "{:?}", ask.evidence_timestamps);
 }
+
+#[test]
+fn session_time_shows_the_date_when_it_is_another_day_than_utc() {
+    // 2027-01-15 08:00:00 UTC is 2027-01-14 22:00:00 at -10:00.
+    let ep_ts = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let net = mk_ep("eth0", IfaceRole::Ethernet, ep_ts, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    // A short outage during a speed test is load-provoked: it goes to the bufferbloat ask.
+    let load_ts = ep_ts + Duration::hours(1);
+    let load = mk_ep("eth0", IfaceRole::Ethernet, load_ts, 20, PathState::WanDown, Verdict::LineProblem, IncidentOrigin::Network, true);
+    let mut sv = mk_session("tz", "hall", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 1, None, None)], vec![net, load]);
+    sv.report.tz_offset_s = -36_000;
+    sv.report.load_incidents = 1;
+    let pack = build_pack(
+        &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+    );
+    assert_eq!(pack.incidents[0].start_local, "2027-01-14 22:00:00 -10:00");
+    let sqm = pack.asks.iter().find(|a| a.code == "sqm_or_bridge_mode").expect("bufferbloat ask");
+    assert_eq!(sqm.evidence_timestamps, vec!["2027-01-15 09:00:00 UTC / 2027-01-14 23:00:00 -10:00".to_string()], "session time too");
+}
