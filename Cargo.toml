@@ -25,6 +25,14 @@ license-file = "LICENSE.md"
 repository = "https://github.com/OlehDzhumyk/linkwatch"
 publish = false
 
+# Versions shared by several crates of the workspace.
+[workspace.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
+lw-model = { path = "crates/lw-model" }
+
 # Lints that leave no trace in a release: debug leftovers, unexplained allows, and `unwrap` or
 # `expect` outside tests (clippy.toml allows them in tests). Each is a hard error in CI. Lossy
 # casts are not checked (ADR 0008).
@@ -39,17 +47,18 @@ allow_attributes_without_reason = "deny"
 [dependencies]
 anyhow = "1.0.105"
 axum = "0.8"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+chrono = { workspace = true }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 fd-lock = "4.0.4"
 flate2 = "1.1.11"
 futures = "0.3.34"
 libc = "0.2.191"
+lw-model = { workspace = true }
 netlink-sys = "0.8.8"
 nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
 sd-notify = "0.5.0"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { workspace = true }
+serde_json = { workspace = true }
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
@@ -93,7 +102,9 @@ workspace = true
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 # TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
-ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
+# The `ts` feature of lw-model derives the bindings of the shared types for the same run.
+ts-rs = { workspace = true }
+lw-model = { workspace = true, features = ["ts"] }
 
 # cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.
 [package.metadata.cargo-machete]

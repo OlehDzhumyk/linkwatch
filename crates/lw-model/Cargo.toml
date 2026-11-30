@@ -7,6 +7,17 @@ license-file.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# TypeScript bindings of the web API (src/web/ui/src/api/). The root crate turns `ts` on for its
+# tests, so `cargo test` writes the bindings of these types too.
+ts-rs = { workspace = true, optional = true }
+
+[features]
+ts = ["dep:ts-rs"]
+
 [lints]
 workspace = true
 

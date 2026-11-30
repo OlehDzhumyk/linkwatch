@@ -1,6 +1,7 @@
 //! Periodic background tasks: security checks, heartbeat, ISP hop discovery, speed tests.
 
 use super::*;
+use crate::clock::mono_ns;
 
 /// Gateway / DHCP-server / gateway-MAC checks and the network fingerprint, every few seconds.
 /// Kept out of the per-second probe loop: it reads lease files and the ARP table.

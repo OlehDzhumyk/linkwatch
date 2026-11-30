@@ -209,13 +209,7 @@ pub fn in_subnet(addr: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
     u32::from(addr) & mask == u32::from(net) & mask
 }
 
-/// Canonical CIDR string for `ip/prefix`, e.g. `"192.168.0.0/24"`.
-pub fn subnet_cidr(ip: Ipv4Addr, prefix: u8) -> String {
-    let p = prefix.min(32);
-    let mask = if p == 0 { 0 } else { u32::MAX << (32 - u32::from(p)) };
-    let net = Ipv4Addr::from(u32::from(ip) & mask);
-    format!("{net}/{p}")
-}
+pub use lw_model::subnet_cidr;
 
 /// Interface kernel index from `/sys/class/net/<iface>/ifindex`.
 pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
@@ -324,9 +318,7 @@ bad line\n";
     }
 
     #[test]
-    fn arp_and_lease_and_cidr_parsing() {
-        assert_eq!(subnet_cidr(Ipv4Addr::new(192, 168, 0, 118), 24), "192.168.0.0/24");
-        assert_eq!(subnet_cidr(Ipv4Addr::new(10, 20, 30, 40), 0), "0.0.0.0/0");
+    fn arp_and_lease_parsing() {
         let arp = "\
 IP address       HW type     Flags       HW address            Mask     Device
 192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        wlo1

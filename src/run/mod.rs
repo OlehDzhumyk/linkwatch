@@ -13,7 +13,7 @@ use crate::config::Config;
 use crate::control::{self, SessionRequest};
 use crate::live::{IfaceLive, Live, LiveSnapshot};
 use crate::model::*;
-use crate::{host, lan, link, notify, probe, router, security, site, speed, store, web, wifi};
+use crate::{clock, host, lan, link, notify, probe, router, security, site, speed, store, web, wifi};
 use anyhow::Context;
 use background::*;
 use futures::FutureExt;
@@ -435,9 +435,9 @@ async fn run_session(
         isp_hop: Arc::new(RwLock::new(cfg.targets.isp_hop)),
         speedtest_active: Arc::new(AtomicBool::new(false)),
         scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
-        last_tick_mono: Arc::new(AtomicU64::new(mono_ns())),
+        last_tick_mono: Arc::new(AtomicU64::new(clock::mono_ns())),
         shutdown: stop_rx_tasks,
-        started_mono: mono_ns(),
+        started_mono: clock::mono_ns(),
         security: Arc::new(Mutex::new(security::SecurityMonitor::new())),
         fingerprint: Arc::new(Mutex::new(init_fp.unwrap_or_default())),
         notifier,
@@ -573,7 +573,7 @@ impl Summary {
             "ended": chrono::Utc::now(),
             "session": snap.session.as_ref().map(|s| s.session.clone()),
             "point": snap.session.as_ref().and_then(|s| s.point.clone()),
-            "uptime_s": (mono_ns().saturating_sub(ctx.started_mono)) as f64 / 1e9,
+            "uptime_s": (clock::mono_ns().saturating_sub(ctx.started_mono)) as f64 / 1e9,
             "ticks": self.ticks,
             "state_seconds": self.state_s,
             "verdict_seconds": self.verdict_s,

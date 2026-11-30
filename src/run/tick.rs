@@ -1,6 +1,7 @@
 //! Per-tick probing of every interface, classification and live/state updates.
 
 use super::*;
+use crate::clock::{boot_ns, mono_ns};
 
 /// Comparable part of a link state (bytes counters excluded).
 pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) {

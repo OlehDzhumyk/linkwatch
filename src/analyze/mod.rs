@@ -278,34 +278,7 @@ pub struct LanReport {
     pub offpeak_arp_alive_med: Option<f64>,
 }
 
-/// A translatable sentence: a stable code, its named values (already formatted), and the
-/// English text. The web UI translates `code` with `args`; files and the CLI use `text`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-pub struct Msg {
-    pub code: String,
-    pub args: BTreeMap<String, String>,
-    pub text: String,
-}
-
-/// Builds a [`Msg`]: `msg!("code", "English {name} text", name = value, ...)`. Every value is
-/// turned into a string once, so the English text and the UI translation show the same digits.
-#[macro_export]
-macro_rules! msg {
-    ($code:literal, $fmt:literal $(, $k:ident = $v:expr)* $(,)?) => {{
-        $(let $k: String = ($v).to_string();)*
-        $crate::analyze::Msg {
-            code: $code.to_string(),
-            text: format!($fmt $(, $k = $k)*),
-            args: [$((stringify!($k).to_string(), $k.clone())),*].into_iter().collect(),
-        }
-    }};
-}
-
-/// English texts of a list of messages (for the Markdown report and the CLI).
-pub fn texts(m: &[Msg]) -> Vec<String> {
-    m.iter().map(|x| x.text.clone()).collect()
-}
+pub use lw_model::{Msg, texts};
 
 /// How far the measuring host itself can be trusted for this session
 /// (docs/HOST-ISOLATION-SCENARIOS.md section 3.4).

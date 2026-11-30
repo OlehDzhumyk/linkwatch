@@ -1,5 +1,5 @@
 # The crate root as one or more `super`: the root from a file one level below it
-# (src/model.rs, src/analyze/mod.rs). Used by core-no-upward-import-super1.
+# (src/classify.rs, src/analyze/mod.rs). Used by core-no-upward-import-super1.
 # A path from the root may only go on into the core: model, classify, analyze, verdict, compare,
 # msg (the msg! macro). Everything else from the root is a service, surface, adapter, extension or
 # config module (docs/ARCHITECTURE.md; AGENTS.md "Layers"). The three upward-path-* utils differ

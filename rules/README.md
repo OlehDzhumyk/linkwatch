@@ -1,8 +1,10 @@
 # Core purity rules (ast-grep)
 
-The core is `src/model.rs`, `src/classify.rs`, `src/classify/`, `src/analyze/`, `src/verdict/` and
-`src/compare.rs`. It has no clock, no files, no tokio, no sockets, no subprocesses, and it imports
-no service, surface, adapter or extension (ADR 0001). One rule file bans one thing:
+The core is the crate `crates/lw-model/` and, in the root crate, `src/classify.rs`, `src/classify/`,
+`src/analyze/`, `src/verdict/` and `src/compare.rs`. It has no clock, no files, no tokio, no
+sockets, no subprocesses, and it imports no service, surface, adapter or extension (ADR 0001).
+A core crate needs no upward-import rule: its `Cargo.toml` has no upward dependency, so a wrong
+import does not compile (ADR 0007). The purity rules still check it. One rule file bans one thing:
 
 | rule | bans |
 |---|---|
@@ -31,7 +33,7 @@ Where a `super::` chain ends depends on the file, so one rule covers one depth
 | rule | files | root |
 |---|---|---|
 | `core-no-upward-import` | every core file | `crate::`, three or more `super::` |
-| `core-no-upward-import-super1` | `src/model.rs`, `src/<core>/mod.rs` (one level down) | `super::` |
+| `core-no-upward-import-super1` | `src/classify.rs`, `src/compare.rs`, `src/<core>/mod.rs` (one level down) | `super::` |
 | `core-no-upward-import-super2` | `src/<core>/<file>.rs` (two levels down) | `super::super::` |
 | `core-no-upward-import-super2-mod` | `src/<core>/<dir>/mod.rs` (two levels down) | `super::super::` |
 
