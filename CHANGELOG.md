@@ -192,6 +192,15 @@ Refactors without a behaviour change (the golden snapshots are not changed).
   changes; the live reader needs the result not to depend on the order of the streams.
 - Two stale comments are corrected (`verdict/mod.rs`, `analyze/mod.rs`: the analyzer keeps
   per-tick vectors, so its memory grows with the session).
+- **Gate bypasses closed (G12):** the upward-import rules judge every path from the crate root,
+  `super::` chains and globs included (one rule per depth; debt allowed only in its own file);
+  `tools/check-rule-globs.py` fails when a core rule matches no file or a core file misses a rule;
+  the clock rule catches aliases, jiff and `.elapsed()`, new rules ban `std::env` and
+  `std::thread`, the fs rule bans `Path::exists`/`metadata`/`read_dir`; clippy bans
+  `Command::new`. The trailer check also covers fixture inputs and `golden_tests.rs`, treats a
+  baseline re-key as no growth, fails on an unknown or empty push range, and master runs are no
+  longer cancelled. Proptests use a fixed seed in CI; `scripts/ci.sh` prints its trailer range
+  and checks generated files without `.git`. ADR 0008.
 - **CI gates for the pure core and for golden changes (G5, G6):** ast-grep rules (`rules/`,
   `sgconfig.yml`, tests in `rule-tests/`) fail on a clock, `std::fs`, tokio, a socket, a
   subprocess, or an import of a service, surface, adapter or extension in `model`, `classify`,
