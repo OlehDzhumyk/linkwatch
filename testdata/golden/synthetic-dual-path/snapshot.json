@@ -40,20 +40,20 @@
             "host": false,
             "msg": {
               "args": {
-                "ifs": "eth0"
+                "ifs": "wlo1"
               },
               "code": "a_other_path",
-              "text": "eth0 failed at the same time."
+              "text": "wlo1 failed at the same time."
             }
           }
         ],
         "host_s": 0.0,
         "network_s": 20.0
       },
-      "iface": "wlo1",
+      "iface": "eth0",
       "onset_state": "isp_down",
       "origin": "network",
-      "role": "wifi",
+      "role": "ethernet",
       "speedtest_active": false,
       "start": "2026-01-15T10:05:00Z",
       "state": "isp_down",
@@ -73,20 +73,20 @@
             "host": false,
             "msg": {
               "args": {
-                "ifs": "wlo1"
+                "ifs": "eth0"
               },
               "code": "a_other_path",
-              "text": "wlo1 failed at the same time."
+              "text": "eth0 failed at the same time."
             }
           }
         ],
         "host_s": 0.0,
         "network_s": 20.0
       },
-      "iface": "eth0",
+      "iface": "wlo1",
       "onset_state": "isp_down",
       "origin": "network",
-      "role": "ethernet",
+      "role": "wifi",
       "speedtest_active": false,
       "start": "2026-01-15T10:05:00Z",
       "state": "isp_down",
