@@ -56,8 +56,10 @@ if [ "${1:-}" = "--docker" ]; then
   fi
   # Build slots: at most CI_SLOTS (default 2) Docker builds at a time, from any worktree, so more
   # agents can work than can compile (Docker on the Mac has about 8 GB). A slot is a directory with
-  # the owner's pid; a slot whose pid is gone is taken over. Clear all: rm -rf /tmp/lw-ci-slots.
-  slots=${CI_SLOTS:-2} slot_dir=${CI_SLOT_DIR:-/tmp/lw-ci-slots} slot='' waited=no
+  # the owner's pid; a slot whose pid is gone is taken over. The slots live in the git common dir, which
+  # every worktree shares and a Claude Code sandbox may write (/tmp is not writable there).
+  # Clear all: rm -rf "$(git rev-parse --git-common-dir)/lw-ci-slots".
+  slots=${CI_SLOTS:-2} slot_dir=${CI_SLOT_DIR:-$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo /tmp)/lw-ci-slots} slot='' waited=no
   mkdir -p "$slot_dir"
   while [ -z "$slot" ]; do
     i=1
