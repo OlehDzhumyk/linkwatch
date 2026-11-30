@@ -23,14 +23,28 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    boundaries and per-crate clippy `disallowed-methods`.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
-   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` needs
+   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` (the only baseline file) needs
    `Baseline-change: <reason>` (a re-key after a move is not growth). CI checks every commit of a
    pull request and of a push to master; an unknown or empty push range fails.
 3. **Hooks are a seatbelt, not a gate.** `.claude/hooks` stop common accidents in an agent
    session. They can be bypassed and are not trusted; CI is.
-4. **Reproducible and honest.** Proptests run with a fixed seed in CI. A local check that cannot
-   run says `skipped: <what> (<why>)`; generated files are compared even without `.git`.
-   Master runs are never cancelled.
+4. **Reproducible and honest.** Proptests run with a fixed seed in CI. Master runs are never
+   cancelled. Generated files are compared even without `.git`. The local run checks what GitHub
+   checks (task 0144): `scripts/ci.sh --docker` runs the trailer check on the host before the
+   container starts (a Docker copy of a worktree has no git data, so a missing trailer would show
+   only after the push), and installs the hygiene tools into the target volume
+   (`scripts/install-ci-tools.sh`, cached). `OFFLINE=1` keeps the skip: each skipped gate prints
+   `skipped: <what>` and the last line is `ci: passed with N skipped gates`, never `all checks
+   passed`. `ci.sh` and `ci.yml` run the same steps; only GitHub runs the static builds, gitleaks
+   and the online zizmor audits.
+5. **`unwrap` and `expect` are deny lints; casts are not checked.** A per-file clippy ratchet
+   (task G9: `tools/clippy-ratchet.py`, a baseline, a source parser for test code) guarded 4
+   `unwrap` calls and about 55 lossy casts that never caused a defect. It is gone. `Cargo.toml`
+   denies `clippy::unwrap_used` and `clippy::expect_used` (`clippy.toml` allows both in tests), and
+   the cast lints are off by owner decision (2026-11-30). The 4 old baseline hits in `src/main.rs`
+   were not code of ours: the ratchet forced the lints with `--force-warn`, which also reports in
+   code that a derive macro makes (clap `Subcommand`, `value_enum` with `default_value_t`). A plain
+   deny lint does not report there, so no `#[expect]` is needed.
 
 ## Consequences
 
@@ -40,9 +54,12 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
   they do not see. Tests and helpers for the rules must be kept; they go away with W11.
 * Bad / cost: a forced push to master fails the trailer check unless the merge-base range is
   non-empty; check that range by hand.
+* Bad / cost: the first `--docker` run on a new volume needs network access and downloads the
+  tools (about a minute); later runs use the cache. Lossy casts are not checked any more.
 
 ## Alternatives considered
 
 * Wait for the workspace split: the core would stay unguarded for weeks of agent work.
 * Rely on hooks: they run only in agent sessions and can be bypassed.
+* Keep the clippy ratchet for casts: 500 lines of tooling for counts that never mattered.
 * Grep scripts for `use crate::`: missed `super::`, globs and macros; ast-grep sees the syntax tree.
