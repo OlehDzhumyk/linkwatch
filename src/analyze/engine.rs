@@ -205,7 +205,8 @@ impl Analyzer {
         if is_no_link(s.role, s.state) {
             a.no_link_ticks += 1;
             match a.no_link.last_mut() {
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (ts + tick, a.last_carrier),
+                // The end never goes back: after a clock step back, `ts + tick` is before it.
+                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), a.last_carrier),
                 _ => a.no_link.push((ts, ts + tick, a.last_carrier)),
             }
             return;

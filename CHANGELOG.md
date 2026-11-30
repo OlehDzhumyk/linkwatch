@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A clock step back keeps the span without link whole:** the end of a span without link
+  (a cable that lost carrier) was set to the time of the last sample, so a sample with an earlier
+  time cut the span short. The Wi-Fi episode next to it then lost its witness, and a router
+  problem showed as a single-path problem. The end now never goes back.
 - **History reads keep their disk permit until the read ends:** the permit that limits parallel
   history reads (`MAX_DISK_READS`) stayed in the request handler. A client that disconnected freed
   it while the blocking read went on, so more reads than the limit could run together. The permit
