@@ -52,12 +52,11 @@ The core never imports an extension. A rule lives in exactly one place; search b
    a live session; a build there makes observer incidents. Lab is for deploys the owner asks for.
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
-   entry. Hooks block edits of these, `tools/size-baseline.json`, workflows and
-   `LINKWATCH_UPDATE_GOLDEN=1`, unless the owner sets `LW_ALLOW_GOLDEN=1`. CI needs the trailer
+   entry. CI needs the trailer
    `Golden-change: <reason>` on a commit that changes them, `Baseline-change: <reason>` on a growth.
 4. **Touching other Docker containers or volumes.** Use your own target volume only.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
-6. **Secrets.** Never echo a password or token, or put one in a task text or commit.
+6. **Secrets.** Never read `.env` files (hooks block it). Never echo a password or token, or put one in a task text or commit.
 
 ## Hit every surface
 

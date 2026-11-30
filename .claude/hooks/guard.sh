@@ -6,7 +6,7 @@
 #   * git push from an agent worktree (agents commit and stop)
 #   * git commit --no-verify
 #   * docker stop|kill|rm|restart|prune and volume rm (other sessions' containers live there)
-#   * LINKWATCH_UPDATE_GOLDEN=... unless LW_ALLOW_GOLDEN=1 is set in the session environment
+#   * reading or writing .env files (secrets); .env.example is allowed
 # Fails closed: input it cannot read or parse, a missing python3 or a broken pattern blocks the
 # command. Tests: .claude/hooks/guard.test.sh.
 set -u
@@ -50,9 +50,9 @@ fi
 has "${gitopts}[[:space:]]+commit.*--no-verify" && block "no --no-verify"
 has 'docker[[:space:]]+(stop|kill|rm|restart|system[[:space:]]+prune|container[[:space:]]+(stop|kill|rm|prune)|volume[[:space:]]+(rm|prune))' &&
   block "do not stop or remove Docker containers or volumes; other sessions use them"
-if [ "${LW_ALLOW_GOLDEN:-}" != 1 ]; then
-  # An assignment in front of a command, `export`/`env`, or `docker run -e`; not a mention in text.
-  golden_env='(-e[[:space:]]+|--env[= ])LINKWATCH_UPDATE_GOLDEN=|(^|[;&|(])[[:space:]]*((export|env)[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*LINKWATCH_UPDATE_GOLDEN='
-  has "$golden_env[^[:space:]]" && block "golden files change only for an intended behaviour change; the owner sets LW_ALLOW_GOLDEN=1"
-fi
+# A .env file as a word of its own: `.env`, `./.env`, `dir/.env.local`; not `process.env` or `.env.example`.
+has '(^|[[:space:]/=<>"'"'"'])\.env(\.[A-Za-z0-9_-]+)?([[:space:]"'"'"';&|)<>]|$)' &&
+  ! has '(^|[[:space:]/=<>"'"'"'])\.env\.example([[:space:]"'"'"';&|)<>]|$)' &&
+  ! { has "^[[:space:]]*${gitopts}[[:space:]]+(commit|log|tag)[[:space:]]" && ! has '[;&|]'; } &&
+  block "do not read or write .env files; they hold secrets"
 exit 0

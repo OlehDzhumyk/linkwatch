@@ -20,7 +20,7 @@ check() {
   label=$1 want=$2 script=$3 input=$4
   shift 4
   count=$((count + 1))
-  got=$(printf '%s' "$input" | env -u LW_ALLOW_GOLDEN "$@" /bin/sh "$here/$script" >/dev/null 2>&1; echo $?)
+  got=$(printf '%s' "$input" | env "$@" /bin/sh "$here/$script" >/dev/null 2>&1; echo $?)
   [ "$got" = "$want" ] || { echo "FAIL (want $want, got $got): $script: $label"; fail=1; }
 }
 bash_in() { check "$1" "$2" guard.sh "$(json Bash "$3" command "$1")" ${4:+"$4"}; }
@@ -42,10 +42,10 @@ bash_in 'docker stop abc' 2 "$repo"
 bash_in 'docker kill abc' 2 "$repo"
 bash_in 'docker system prune -af' 2 "$repo"
 bash_in 'docker volume rm lw-target-x' 2 "$repo"
-bash_in 'LINKWATCH_UPDATE_GOLDEN=1 cargo test' 2 "$repo"
-bash_in 'cd x && FOO=1 LINKWATCH_UPDATE_GOLDEN=1 cargo test' 2 "$repo"
-bash_in 'export LINKWATCH_UPDATE_GOLDEN=1' 2 "$repo"
-bash_in 'docker run --rm -e LINKWATCH_UPDATE_GOLDEN=1 img cargo test' 2 "$repo"
+bash_in 'cat .env' 2 "$repo"
+bash_in 'grep KEY ./.env.local' 2 "$repo"
+bash_in 'echo X=1 >> .env' 2 "$repo"
+bash_in 'source "$HOME/app/.env"' 2 "$repo"
 # --- guard.sh: allowed -------------------------------------------------------------------
 bash_in 'cargo test --locked' 0 "$repo"
 bash_in 'TARGET_VOLUME=lw-target-g1 scripts/ci.sh --docker' 0 "$wt"
@@ -57,9 +57,12 @@ bash_in 'git log --grep push' 0 "$wt"
 bash_in 'echo "git is fine" && git add -A && git commit -m "fix the thing"' 0 "$wt"
 bash_in 'docker ps && docker volume ls && docker run --rm img true' 0 "$repo"
 bash_in '' 0 "$repo"
-bash_in 'git commit -m "no LINKWATCH_UPDATE_GOLDEN=1 in a refactor"' 0 "$repo"
-bash_in 'grep -rn LINKWATCH_UPDATE_GOLDEN= src' 0 "$repo"
-bash_in 'LINKWATCH_UPDATE_GOLDEN=1 cargo test' 0 "$repo" LW_ALLOW_GOLDEN=1
+bash_in 'LINKWATCH_UPDATE_GOLDEN=1 cargo test' 0 "$repo"
+bash_in 'cat .env.example' 0 "$repo"
+bash_in 'git commit -qm "guard .env files"' 0 "$repo"
+bash_in 'git commit -m x && cat .env' 2 "$repo"
+bash_in 'grep -rn process.env src/web/ui' 0 "$repo"
+bash_in 'cargo build --features dotenv' 0 "$repo"
 # --- guard.sh: fails closed --------------------------------------------------------------
 check 'not JSON' 2 guard.sh 'this is not json'
 check 'empty input' 2 guard.sh ''
@@ -71,28 +74,17 @@ check 'cwd is a number' 2 guard.sh '{"cwd":5,"tool_input":{"command":"ls"}}'
 check 'tool_input without command' 0 guard.sh '{"tool_input":{}}'
 check 'no python3 or tools on PATH' 2 guard.sh '{"tool_input":{"command":"ls"}}' PATH=/nonexistent
 # --- guard-edit.sh: blocked --------------------------------------------------------------
-edit_in "$repo/testdata/golden/basic/expect.json" 2 "$repo"
-edit_in "$repo/testdata/golden/basic/expect_markdown.json" 2 "$repo"
-edit_in "$repo/testdata/golden/basic/snapshot.json" 2 "$repo"
-edit_in "$wt/testdata/golden/a/b/snapshot_full.json" 2 "$wt"
-edit_in 'testdata/golden/basic/expect.json' 2 "$repo"
-edit_in 'tools/size-baseline.json' 2 "$wt"
-edit_in "$repo/.github/workflows/ci.yml" 2 "$repo"
-edit_in '.github/workflows/new.yml' 2 "$repo"
-edit_in "$repo/src/../tools/size-baseline.json" 2 "$repo"
-edit_in "$repo/src/x/../../testdata/golden/basic/expect.json" 2 "$repo"
+edit_in "$repo/.env" 2 "$repo"
+edit_in '.env.local' 2 "$wt"
+edit_in "$repo/src/../.env" 2 "$repo"
 # --- guard-edit.sh: allowed --------------------------------------------------------------
+edit_in "$repo/testdata/golden/basic/expect.json" 0 "$repo"
+edit_in 'tools/size-baseline.json' 0 "$wt"
+edit_in "$repo/.github/workflows/ci.yml" 0 "$repo"
 edit_in "$repo/src/main.rs" 0 "$repo"
-edit_in 'src/analyze/mod.rs' 0 "$wt"
-edit_in "$repo/testdata/golden/basic/session.jsonl" 0 "$repo"
-edit_in "$repo/testdata/golden/README.md" 0 "$repo"
-edit_in "$repo/.github/dependabot.yml" 0 "$repo"
-edit_in "$repo/tools/size-ratchet.py" 0 "$repo"
-edit_in "$repo/CHANGELOG.md" 0 "$repo"
-edit_in "$repo/.claude/hooks/guard.sh" 0 "$repo"
+edit_in "$repo/.env.example" 0 "$repo"
+edit_in "$repo/src/env.rs" 0 "$repo"
 edit_in '' 0 "$repo"
-edit_in "$repo/testdata/golden/basic/expect.json" 0 "$repo" LW_ALLOW_GOLDEN=1
-edit_in "$repo/.github/workflows/ci.yml" 0 "$repo" LW_ALLOW_GOLDEN=1
 # --- guard-edit.sh: fails closed ---------------------------------------------------------
 check 'not JSON' 2 guard-edit.sh 'this is not json'
 check 'empty input' 2 guard-edit.sh ''

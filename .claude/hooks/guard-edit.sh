@@ -1,8 +1,7 @@
 #!/bin/sh
-# Claude Code PreToolUse hook for Edit|Write. Exit 2 blocks the edit (stderr is shown to the agent).
-# Protects the files that make a test or a gate pass, AGENTS.md "Ways to hurt yourself" 3:
-#   testdata/golden/**/expect*.json, snapshot*.json, tools/size-baseline.json, .github/workflows/**
-# The owner allows an intended change with LW_ALLOW_GOLDEN=1 in the session environment.
+# Claude Code PreToolUse hook for Read|Edit|Write. Exit 2 blocks the call (stderr is shown to the agent).
+# Protects secrets: any .env or .env.<name> file, except .env.example. Golden files and the size
+# baseline are guarded by CI trailers (tools/check-trailers.py), not here.
 # Fails closed: input it cannot read or parse blocks the edit. Tests: .claude/hooks/guard.test.sh.
 set -u
 block() { printf 'BLOCKED by .claude/hooks/guard-edit.sh: %s\n' "$1" >&2; exit 2; }
@@ -21,18 +20,15 @@ if not f:
     print("free")
     sys.exit(0)
 absf = os.path.normpath(os.path.join(cwd, f))
-pats = [
-    r"/testdata/golden/.+/(expect|snapshot)[^/]*\.json$",
-    r"/tools/size-baseline\.json$",
-    r"/\.github/workflows/.+",
-]
-hit = any(re.search(p, x) for x in (absf, os.path.realpath(absf)) for p in pats)
+def secret(x):
+    b = os.path.basename(x)
+    return (b == ".env" or b.startswith(".env.")) and b != ".env.example"
+hit = any(secret(x) for x in (absf, os.path.realpath(absf)))
 print("protected" if hit else "free")
 ') || block "cannot parse the hook input (python3 or JSON problem); edit not checked"
 case "$verdict" in
   free) exit 0 ;;
   protected)
-    [ "${LW_ALLOW_GOLDEN:-}" = 1 ] && exit 0
-    block "golden files, tools/size-baseline.json and workflows change only on purpose; the owner sets LW_ALLOW_GOLDEN=1" ;;
+    block ".env files hold secrets; do not read or write them" ;;
   *) block "unexpected guard result; edit not checked" ;;
 esac

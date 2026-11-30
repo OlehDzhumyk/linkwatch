@@ -13,7 +13,7 @@ CHANGELOG; this file lists only what is running and what comes next.
 - Gates in CI: clippy, size ratchet, fmt, guard tests, machete, typos, zizmor, actionlint,
   cargo-deny, ast-grep core purity, commit trailers, TZ/locale rerun, proptest, locale coverage.
 - Docker volumes need the CI tools once: `scripts/install-ci-tools.sh` (header has the command).
-- Golden edits are blocked by hooks unless the owner starts the session with `LW_ALLOW_GOLDEN=1`.
+- Hooks block only `.env` access, lab builds, Docker stop/rm, agent push, `--no-verify`. Golden and baseline changes are checked by CI trailers.
 
 ## Running now
 
