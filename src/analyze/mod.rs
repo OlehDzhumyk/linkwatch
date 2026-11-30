@@ -23,15 +23,11 @@ pub mod attribution;
 mod attribution_tests;
 mod detect;
 mod engine;
-#[cfg(test)]
-pub(crate) mod golden_tests;
 mod ingest;
 pub mod limits;
 mod markdown;
 mod minutes;
 mod opts;
-#[cfg(test)]
-mod perf_tests;
 pub mod reclassify;
 mod session_result;
 mod stages;

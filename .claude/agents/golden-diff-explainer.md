@@ -10,7 +10,7 @@ Read AGENTS.md ("Ways to hurt yourself" 3) and docs/adr/0003-*.md first.
 
 Input: a branch or range (default: `master..HEAD`), in a given checkout.
 
-1. `git diff --stat <range> -- testdata/golden src/analyze/golden_tests.rs`. Public fixtures only:
+1. `git diff --stat <range> -- testdata/golden src/session/analysis_tests/golden_tests.rs`. Public fixtures only:
    `testdata/golden/local-*` is private and gitignored. You may diff those outputs, but never
    quote their raw lines, names, addresses or SSIDs; describe them by field name and kind only.
 2. For each changed fixture file and each changed field: find the code commit in the range that

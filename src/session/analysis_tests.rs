@@ -1,0 +1,13 @@
+//! Tests that run the analyzer on whole sessions: the golden fixtures, loaded through
+//! [`super::load`], and the perf runs. They read files, the environment and the clock, so they
+//! live here on the service side and not in the pure core (ADR 0007, task 0115). Both files
+//! start with `use super::*`: the imports below are what they use.
+
+use crate::analyze::*;
+use crate::model::*;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+pub(crate) mod golden_tests;
+mod perf_tests;

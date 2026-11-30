@@ -2,8 +2,8 @@
 //! fixtures replayed in steps, a synthetic session written through the real store writer (day
 //! rotation, gzip), and hand-made file states (partial line, gzip next to plain, shrunk file).
 
+use super::analysis_tests::golden_tests::snapshot;
 use super::*;
-use crate::analyze::golden_tests::snapshot;
 use crate::model::*;
 use crate::store;
 use crate::store::synth::{self, SynthSession};

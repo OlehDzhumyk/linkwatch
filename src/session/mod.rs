@@ -18,6 +18,8 @@ mod live;
 pub use live::LiveSession;
 
 #[cfg(test)]
+pub(crate) mod analysis_tests;
+#[cfg(test)]
 mod live_tests;
 #[cfg(test)]
 mod tests;
