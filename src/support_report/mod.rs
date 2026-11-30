@@ -16,7 +16,7 @@ mod tests;
 
 use crate::analyze::{Episode, IfaceReport, Report, RouterLine, is_load_provoked};
 use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, SessionRow, compare};
-use crate::model::{IfaceRole, IncidentOrigin};
+use crate::model::{IfaceRole, IncidentOrigin, Verdict};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
@@ -371,12 +371,12 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         total_net_incidents += s.report.network_incidents;
         total_obs_incidents += s.report.observer_incidents;
         total_load_incidents += s.report.load_incidents;
-        line_incidents += s.report.incidents.get("line_problem").copied().unwrap_or(0);
-        router_incidents += s.report.incidents.get("router_problem").copied().unwrap_or(0);
+        line_incidents += incident_rows::incidents_of(&s.report, Verdict::LineProblem);
+        router_incidents += incident_rows::incidents_of(&s.report, Verdict::RouterProblem);
         beyond_router += incident_rows::beyond_router_incidents(&s.report);
-        dns_incidents += s.report.incidents.get("dns").copied().unwrap_or(0);
-        wifi_incidents += s.report.incidents.get("wifi_problem").copied().unwrap_or(0);
-        mixed_incidents += s.report.incidents.get("mixed").copied().unwrap_or(0);
+        dns_incidents += incident_rows::incidents_of(&s.report, Verdict::Dns);
+        wifi_incidents += incident_rows::incidents_of(&s.report, Verdict::WifiProblem);
+        mixed_incidents += incident_rows::incidents_of(&s.report, Verdict::Mixed);
 
         if s.clock_synced != Some(true) || s.report.observer_findings_msg.iter().any(|m| m.code == "o_ntp") {
             all_ntp_synced = false;
@@ -482,7 +482,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
     let no_upstream_outages =
-        line_incidents == 0 && router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
+        router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
     let wifi_symptoms =
         wifi_incidents > 0 || wifi_only_corr || worst_signal.is_some_and(|s| s < -70.0) || max_retry_rate.is_some_and(|r| r >= 60.0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
@@ -617,14 +617,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let line_or_shared = line_incidents > 0 || beyond_router > 0 || (shared_or_line_corr && total_net_incidents > 0);
+    let line_or_shared = beyond_router > 0 || (shared_or_line_corr && total_net_incidents > 0);
     if line_or_shared && !wifi_only_fault && !load_only_fault && !network_mismatch {
         asks.push(SupportAsk {
             code: "isp_check_access_line".into(),
             severity: AskSeverity::High,
             target: SupportAudience::Isp,
             summary: i18n::ask_isp_line_sum(lang, line_incidents > 0).into(),
-            rationale: i18n::ask_isp_line_rat(lang, line_incidents + beyond_router, !docsis_matched_notes.is_empty()),
+            rationale: i18n::ask_isp_line_rat(lang, beyond_router, !docsis_matched_notes.is_empty()),
             evidence_timestamps: isp_timestamps.iter().take(5).cloned().collect(),
         });
     }

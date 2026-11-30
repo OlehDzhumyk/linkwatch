@@ -42,7 +42,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let inconclusive = ep.is_inconclusive();
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
         match ep.cause.filter(|_| !inconclusive) {
-            Some(Verdict::LineProblem | Verdict::InternetProblem | Verdict::UpstreamProblem) => out.isp_timestamps.push(stamp),
+            Some(c) if c.is_beyond_router() => out.isp_timestamps.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}
@@ -82,9 +82,13 @@ pub(super) fn fmt_stamp(t: DateTime<Utc>, tz: FixedOffset) -> String {
     format!("{} / {}", fmt_utc(t), fmt_local(t, tz))
 }
 
-/// Incidents beyond the router besides `line_problem` that the access-line ask covers: the
-/// internet beyond the ISP hop, and failures upstream of the router with the ISP hop unseen
-/// (line or internet, ADR 0009).
+/// Incidents of `r` whose layer verdict is `v`.
+pub(super) fn incidents_of(r: &Report, v: Verdict) -> u32 {
+    r.incidents.get(v.as_str()).copied().unwrap_or(0)
+}
+
+/// Incidents beyond the router: the access line, the internet beyond the ISP hop, and failures
+/// upstream of the router with the ISP hop unseen (line or internet, ADR 0009).
 pub(super) fn beyond_router_incidents(r: &Report) -> u32 {
-    ["internet_problem", "upstream_problem"].iter().map(|k| r.incidents.get(*k).copied().unwrap_or(0)).sum()
+    Verdict::ALL.into_iter().filter(|v| v.is_beyond_router()).map(|v| incidents_of(r, v)).sum()
 }

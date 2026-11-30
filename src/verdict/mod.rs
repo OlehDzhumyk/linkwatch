@@ -337,7 +337,7 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
     }
     // ADR 0009 addendum: an episode with the ISP hop unseen does not vote against one that
     // located the fault beyond the router; it is consistent with either layer.
-    if [Verdict::LineProblem, Verdict::InternetProblem].iter().any(|v| counts.contains_key(&key_of(*v))) {
+    if counts.values().any(|(v, _, _)| v.locates_beyond_router()) {
         counts.remove(&key_of(Verdict::UpstreamProblem));
     }
     counts.into_values().max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|(c, _, _)| c)
