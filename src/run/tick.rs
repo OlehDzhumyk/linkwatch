@@ -2,6 +2,9 @@
 
 use super::*;
 
+mod overrun;
+use overrun::*;
+
 /// Comparable part of a link state (bytes counters excluded).
 pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) {
     (l.present, l.up, l.carrier, l.ipv4, l.prefix_len, l.gateway)
@@ -190,7 +193,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             verdict_since = at;
         }
         if let Some(tx) = &ctx.notifier {
-            alert_on_verdict(tx, verdict, verdict_since, at, cfg.alerts.min_outage_s, &mut alert_sent_for);
+            alert_on_verdict(tx, verdict, verdict_since, hold.host_stalled(), at, cfg.alerts.min_outage_s, &mut alert_sent_for);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);
@@ -199,69 +202,6 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         });
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
-    }
-}
-
-/// The live verdict over late ticks.
-///
-/// A tick that started late (`overrun`: CPU or disk stall, a slow host) has probes that timed out
-/// because the measuring host was slow, not because the network failed. The verdict of such a
-/// tick is not used: it would show a network fault in the live status, in the verdict-change
-/// events and in the alerts, and the report headline would follow it. The held verdict stays.
-///
-/// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
-/// overloaded host every tick is late, and a real outage must not stay hidden.
-#[derive(Default)]
-struct OverrunHold {
-    late_in_row: u32,
-}
-
-impl OverrunHold {
-    fn verdict(&mut self, held: Verdict, of_tick: Verdict, overrun: bool) -> Verdict {
-        if !overrun {
-            self.late_in_row = 0;
-            return of_tick;
-        }
-        if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS {
-            self.late_in_row += 1;
-            held
-        } else {
-            of_tick
-        }
-    }
-}
-
-/// Sends the outage alert once a bad verdict lasted `min_outage_s`, and the recovery message when
-/// the paths are healthy again. `alert_sent_for` is the verdict of the outage alert still open.
-fn alert_on_verdict(
-    tx: &notify::Notifier,
-    verdict: Verdict,
-    verdict_since: chrono::DateTime<chrono::Utc>,
-    at: chrono::DateTime<chrono::Utc>,
-    min_outage_s: u64,
-    alert_sent_for: &mut Option<Verdict>,
-) {
-    // Every verdict but these names a failure. SinglePath is only returned when the single
-    // comparable path is failing.
-    let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
-    if is_bad && alert_sent_for.is_none() && (at - verdict_since).num_seconds() >= min_outage_s as i64 {
-        let v_str = verdict.as_str();
-        tx.send(notify::AlertMsg {
-            key: format!("outage:{v_str}"),
-            title: format!("linkwatch outage: {v_str}"),
-            body: format!("Verdict {v_str} persisted for >= {min_outage_s} s"),
-            urgent: true,
-        });
-        *alert_sent_for = Some(verdict);
-    } else if verdict == Verdict::AllOk
-        && let Some(prev) = alert_sent_for.take()
-    {
-        tx.send(notify::AlertMsg {
-            key: "outage:recovery".into(),
-            title: "linkwatch recovered: all_ok".into(),
-            body: format!("Recovered from {}", prev.as_str()),
-            urgent: false,
-        });
     }
 }
 
@@ -391,37 +331,6 @@ mod verdict_input_tests {
 
     fn t0() -> chrono::DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
-    }
-
-    #[test]
-    fn a_late_tick_does_not_change_the_live_verdict() {
-        // The host stalled: every probe of this tick timed out and the paths look dead.
-        let stalled = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::LanDown)], true);
-        assert_eq!(stalled, Verdict::RouterProblem);
-        assert_eq!(OverrunHold::default().verdict(Verdict::AllOk, stalled, true), Verdict::AllOk, "late tick: the held verdict stays");
-        assert_eq!(OverrunHold::default().verdict(Verdict::Unknown, stalled, true), Verdict::Unknown, "also before the first verdict");
-        assert_eq!(
-            OverrunHold::default().verdict(Verdict::AllOk, stalled, false),
-            Verdict::RouterProblem,
-            "on time: the verdict of the tick"
-        );
-    }
-
-    #[test]
-    fn an_outage_is_not_hidden_when_every_tick_is_late() {
-        let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
-        let mut hold = OverrunHold::default();
-        for i in 0..limit {
-            assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "late tick {i}: held");
-        }
-        assert_eq!(
-            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true),
-            Verdict::RouterProblem,
-            "too many late ticks: the tick's verdict"
-        );
-        // A tick on time starts the count again.
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false), Verdict::AllOk);
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true), Verdict::AllOk, "held again after a tick on time");
     }
 
     #[test]

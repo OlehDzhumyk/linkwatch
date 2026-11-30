@@ -5,6 +5,18 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **An alert after a long host stall no longer blames the network:** when every tick ran late
+  for longer than the overrun hold, the verdict of those ticks went out as an urgent outage alert.
+  It now says that the measuring host stalled and the fault is not confirmed as a network fault
+  (not urgent). A verdict that starts on time ticks alerts as before.
+- **A minute re-opened after a clock step back keeps its weight:** its old median came back as
+  one value, so one new RTT moved the minute as much as all old ones. The old median now counts
+  once for each value it was made of.
+- **Support pack session time across midnight:** the local time of an incident now shows the
+  date when it is not the UTC date. The bufferbloat ask quotes its times as `UTC / session time`,
+  like the other asks (it showed UTC only).
+- **Strict redaction of the host name is linear:** a host name inside a word made the search
+  scan the text before it again for every character (quadratic on long notes).
 - **Support pack masks a secret written as `key =value` or `key :value`:** `password =hunter2`,
   `psk :hunter2`, `"password" :"hunter2"` and `x-api-key =zzz` kept the value, because the
   separator was glued to the value and not to the key. The value is now masked (a strong key

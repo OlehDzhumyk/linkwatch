@@ -40,7 +40,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
             }
         }
         let inconclusive = ep.is_inconclusive();
-        let stamp = format!("{utc_s} / {loc_s}");
+        let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
         match ep.cause.filter(|_| !inconclusive) {
             Some(Verdict::LineProblem | Verdict::InternetProblem | Verdict::UpstreamProblem) => out.isp_timestamps.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
@@ -66,9 +66,20 @@ pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {
 }
 
 /// A time in the UTC offset of the session (`Report::tz`), never in the one of the host that
-/// builds the pack: the same session gives the same pack on every host.
+/// builds the pack: the same session gives the same pack on every host. The date is shown when
+/// it is not the UTC date (a time near midnight), so the reader does not take the wrong day.
 fn fmt_local(t: DateTime<Utc>, tz: FixedOffset) -> String {
-    t.with_timezone(&tz).format("%H:%M:%S %:z").to_string()
+    let local = t.with_timezone(&tz);
+    if local.date_naive() == t.date_naive() {
+        local.format("%H:%M:%S %:z").to_string()
+    } else {
+        local.format("%Y-%m-%d %H:%M:%S %:z").to_string()
+    }
+}
+
+/// `UTC time / session time`: how the asks quote the time of an episode.
+pub(super) fn fmt_stamp(t: DateTime<Utc>, tz: FixedOffset) -> String {
+    format!("{} / {}", fmt_utc(t), fmt_local(t, tz))
 }
 
 /// Incidents beyond the router besides `line_problem` that the access-line ask covers: the
