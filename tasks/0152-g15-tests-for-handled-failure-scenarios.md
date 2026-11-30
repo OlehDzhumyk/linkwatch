@@ -1,0 +1,54 @@
+---
+id: 0152
+title: G15: real tests for the handled rows of FAILURE-SCENARIOS
+status: todo
+priority: p3
+size: m
+depends: 0151
+branch:
+---
+
+## Why
+
+Task 0151 linked every `tested` row of `docs/FAILURE-SCENARIOS.md` to a test named
+`fs_<letter><nn>_...`. 15 rows are still `handled`: a code path exists, no test proves it.
+A `handled` row can break without a failing test. Each row below needs a real test, then
+status `tested`.
+
+## Rows and batches
+
+One delegate per batch (4–6 rows each). Model: Sonnet. Do the batches in order; they do not
+depend on each other.
+
+1. **Network facts** (adapters, `link`, `probe`, `check`): A14 DHCP lease or IP change,
+   B11 two interfaces in one subnet (`check` rp_filter and gateway MAC cross-check),
+   C5 probe rate per profile, C6 ISP first hop changes, C7 DNS stub resolver is skipped.
+2. **Process and operations** (`run`, `main.rs`, packaging): E1 panic in a task (supervisor
+   restarts it, `task_restart` event), E2 tick loop hangs (watchdog not fed), E3 web port in
+   use (monitor continues), E5 package upgrade during a session, E6 interface renamed or re-plugged.
+3. **Web UI** (`src/web`, `src/web/ui`): F2 hostile SSID text, F4 many or slow SSE clients,
+   F5 SSE stall (reconnect, stale badge), F6 report API errors (banner and retry),
+   F7 narrow screen and live EN/UK switch. F2 already has a check in
+   `static_and_status_endpoints` (no `innerHTML` in any UI module): make it a named `fs_f02_`
+   test. F5–F7 are browser behaviour: if no UI test runner exists, write the cheapest
+   one (a pure-function test in the UI package) and say so; do not add a new heavy dependency.
+
+## Done when
+
+- [ ] Each row of the batch has a test whose name starts with `fs_<letter><nn>_`.
+- [ ] The test fails when the behaviour is wrong (check it once against a broken copy of the code).
+- [ ] The row status in `docs/FAILURE-SCENARIOS.md` is `tested (<module>)`.
+- [ ] `python3 tools/check-scenarios.py` exits 0.
+- [ ] After the last batch: remove the status filter (`"tested"`) from the FAILURE-SCENARIOS
+      entry of `TABLES` in `tools/check-scenarios.py`, so every row needs a test.
+
+## How to check
+
+`python3 tools/check-scenarios.py` and `scripts/ci.sh --docker`.
+
+## Notes
+
+- Rows D6 and D8 are `partial` (not `handled`): they need a design decision, not only a test.
+  Leave them for the owner.
+- Real code paths with `ssh lab`, namespaces or `sudo` are out of scope. Use injected clocks and
+  fakes, as the store tests do.
