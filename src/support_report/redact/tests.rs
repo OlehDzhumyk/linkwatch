@@ -40,6 +40,27 @@ fn ipv6_addresses_and_prefixes_are_masked_in_strict_only() {
 }
 
 #[test]
+fn ipv4_addresses_and_prefixes_are_masked_in_strict_only() {
+    for (raw, want) in [
+        ("gw 10.1.2.1 up", "gw 192.0.2.1 up"),
+        ("host 10.1.2.77, next", "host 192.0.2.10, next"),
+        ("net 10.1.2.0/24 ok", "net 192.0.2.0/24 ok"),
+        ("wan 203.0.113.9 ok", "wan 198.51.100.1 ok"),
+        // A full stop at the end of a sentence does not hide the address.
+        ("lost 10.1.2.77.", "lost 192.0.2.10."),
+        ("lost 10.1.2.77. Next 203.0.113.9.", "lost 192.0.2.10. Next 198.51.100.1."),
+        ("net 10.1.2.0/24.", "net 192.0.2.0/24."),
+        ("(10.1.2.77.)", "(192.0.2.10.)"),
+        ("dns 10.1.2.77..\n", "dns 192.0.2.10..\n"),
+        // Not an address: a version, a longer dotted number, a host name.
+        ("v1.2.3.4.5 and 10.1.2.77.example", "v1.2.3.4.5 and 10.1.2.77.example"),
+    ] {
+        assert_eq!(strict(raw), want, "{raw}");
+        assert_eq!(standard(raw), raw, "standard keeps addresses: {raw}");
+    }
+}
+
+#[test]
 fn ipv6_masking_leaves_other_text_alone() {
     let text = "at 12:30:45.123 ::1 and :: in std::vector xcafe::1 done";
     assert_eq!(strict(text), text);

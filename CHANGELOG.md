@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Strict support pack masks an IPv4 address at the end of a sentence:** `lost 10.1.2.77.`
+  kept the address, because the full stop was read as part of it.
 - **Support pack hides the user and password of a URL:** `scheme://user:pass@host` kept
   `user:pass` in Standard and Strict. The user information is now masked.
 - **Support pack hides values of compound and quoted keys:** `api_key: x`, `x-api-key: x` and
