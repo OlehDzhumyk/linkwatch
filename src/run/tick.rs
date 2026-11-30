@@ -74,9 +74,9 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
     let mut verdict = Verdict::Unknown;
-    let mut hold = OverrunHold::default();
+    let mut hold = OverrunHold::new(cfg.classify.debounce_ticks);
     let mut verdict_since = now;
-    let mut alert_sent_for: Option<Verdict> = None;
+    let mut alert = OutageAlert::default();
     let mut isp_seen = IspHopSeen::default();
     let mut tick: u64 = 0;
     let mut clock = (chrono::Utc::now(), mono_ns(), boot_ns());
@@ -179,7 +179,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             ctx.store.send(Record::Sample(s));
         }
 
-        let v = hold.verdict(verdict, classify::verdict(&states, isp_seen.known()), overrun);
+        let v = hold.verdict(verdict, classify::verdict(&states, isp_seen.known()), overrun, at);
         *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
         drop(sum);
         if v != verdict {
@@ -192,7 +192,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             verdict_since = at;
         }
         if let Some(tx) = &ctx.notifier {
-            alert_on_verdict(tx, verdict, verdict_since, hold.host_stalled(), at, cfg.alerts.min_outage_s, &mut alert_sent_for);
+            alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), hold.host_stalled(), at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);

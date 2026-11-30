@@ -41,6 +41,12 @@ pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
 /// for longer than this, the host is overloaded for good and a real outage must still be named
 /// and alerted.
 pub const MAX_HELD_OVERRUN_TICKS: u32 = 5;
+/// A verdict marked as a possible host stall (`run::tick`) loses the mark only after this many
+/// ticks on time in a row (and never fewer than `Classify::debounce_ticks`).
+/// Rule plus estimate: the verdict comes from debounced path states, which keep the stall for
+/// the debounce (3 ticks by default) after the host is on time again; 2 more ticks let a host
+/// that just came back show that it stays on time.
+pub const STALL_CLEAR_ON_TIME_TICKS: u32 = 5;
 
 #[cfg(test)]
 mod tests {
@@ -52,6 +58,7 @@ mod tests {
         const { assert!(MIN_EVIDENCE_TICKS >= MIN_LOST_GW_PROBES) };
         const { assert!(EVIDENCE_WINDOW_DIVISOR >= 1) };
         const { assert!(MIN_COMPARABLE_PATHS >= 2) };
+        const { assert!(STALL_CLEAR_ON_TIME_TICKS >= crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
         const { assert!(PARTIAL_LOSS_WEIGHT > 0.0 && PARTIAL_LOSS_WEIGHT <= 1.0) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
