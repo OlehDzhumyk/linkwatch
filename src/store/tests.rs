@@ -122,7 +122,7 @@ async fn seq_continues_across_reopen() {
 }
 
 #[tokio::test]
-async fn truncated_line_is_recovered() {
+async fn fs_d01_truncated_line_is_recovered() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
@@ -186,7 +186,7 @@ async fn rotation_and_gzip_across_day_boundary() {
 }
 
 #[tokio::test]
-async fn reader_merges_gz_and_plain_without_duplicates() {
+async fn fs_d02_reader_merges_gz_and_plain_without_duplicates() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 2, 1, 10, 0, 0));
     let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
@@ -221,7 +221,7 @@ async fn reader_merges_gz_and_plain_without_duplicates() {
 }
 
 #[tokio::test]
-async fn second_instance_is_refused() {
+async fn fs_d05_second_instance_is_refused() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let (h, _) = open_with(d.path(), meta("a"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
@@ -236,7 +236,7 @@ async fn second_instance_is_refused() {
 }
 
 #[tokio::test]
-async fn full_queue_counts_drops_and_reports_once() {
+async fn fs_d04_full_queue_counts_drops_and_reports_once() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let live = Live::new();
@@ -263,7 +263,7 @@ async fn full_queue_counts_drops_and_reports_once() {
 }
 
 #[tokio::test]
-async fn disk_pressure_drops_samples_keeps_events() {
+async fn fs_d03_disk_pressure_drops_samples_keeps_events() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let free = Arc::new(AtomicU64::new(u64::MAX));
@@ -294,7 +294,7 @@ async fn disk_pressure_drops_samples_keeps_events() {
 }
 
 #[tokio::test]
-async fn heartbeat_gives_gap_on_next_open() {
+async fn fs_b07_heartbeat_gives_gap_on_next_open() {
     let d = tempfile::tempdir().unwrap();
     let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
     let (h, _) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
@@ -397,4 +397,36 @@ async fn disk_pressure_stops_below_critical_and_recovers() {
         })
         .collect();
     assert_eq!(modes, vec!["normal"]);
+}
+
+#[tokio::test]
+async fn fs_d07_clock_going_back_does_not_rotate_backwards() {
+    let d = tempfile::tempdir().unwrap();
+    let clock = TestClock::at(t(2026, 1, 2, 0, 0, 1));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hooks(clock.clone())).await.unwrap();
+    h.send(note("day2"));
+    h.send(sample());
+    wait_feed(&mut feed, 2).await;
+
+    clock.set(t(2026, 1, 1, 23, 59, 58));
+    h.send(note("back"));
+    h.send(sample());
+    wait_feed(&mut feed, 2).await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    let dir = d.path().join("s");
+    for s in ["events", "samples"] {
+        assert!(dir.join(format!("{s}-20260102.jsonl")).exists(), "{s} day2 plain");
+        assert!(!dir.join(format!("{s}-20260101.jsonl")).exists(), "{s} no day1 file");
+        assert!(!dir.join(format!("{s}-20260101.jsonl.gz")).exists(), "{s} no day1 gz");
+    }
+    let texts: Vec<String> = read::iter(&dir, Stream::Events)
+        .filter_map(|e| match e.rec {
+            Record::Event(EventKind::Note { text }) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, vec!["day2", "back"]);
 }

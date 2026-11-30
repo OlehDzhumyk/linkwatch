@@ -18,7 +18,7 @@ fn observer_trust_levels() {
 }
 
 #[test]
-fn late_ticks_lower_observer_trust_in_report() {
+fn fs_b04_late_ticks_lower_observer_trust_in_report() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..200 {
@@ -546,7 +546,7 @@ fn wifi_and_cable_with_step(wifi: impl Fn(i64) -> PathState, cable: impl Fn(i64)
 }
 
 #[test]
-fn router_reboot_that_drops_both_links_is_a_router_problem() {
+fn fs_a03_router_reboot_that_drops_both_links_is_a_router_problem() {
     // Wi-Fi disassociates for 40 s; the cable loses carrier at the same second and stays down 60 s.
     let r = wifi_and_cable(
         |i| if (100..140).contains(&i) { PathState::LinkDown } else { PathState::Ok },

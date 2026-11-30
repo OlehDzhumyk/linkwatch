@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn late_ticks_and_throttling_have_two_levels() {
+    fn fs_b03_late_ticks_and_throttling_have_two_levels() {
         let level = |i: TrustInputs| observer_trust(&i).level;
         assert_eq!(level(TrustInputs { overrun_pct: 0.09, ..Default::default() }), TrustLevel::Clean);
         assert_eq!(level(TrustInputs { overrun_pct: 0.1, ..Default::default() }), TrustLevel::Caution);

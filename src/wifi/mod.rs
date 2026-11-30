@@ -866,7 +866,7 @@ mod tests {
     }
 
     #[test]
-    fn power_save_and_mlme_parse() {
+    fn fs_b02_power_save_and_mlme_parse() {
         assert_eq!(parse_power_save(&nla(ATTR_PS_STATE, &PS_ENABLED.to_ne_bytes())).unwrap(), Some(true));
         assert_eq!(parse_power_save(&nla(ATTR_PS_STATE, &PS_DISABLED.to_ne_bytes())).unwrap(), Some(false));
         assert_eq!(parse_power_save(&[]).unwrap(), None);

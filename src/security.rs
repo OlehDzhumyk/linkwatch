@@ -239,7 +239,7 @@ mod tests {
     use crate::model::ScanBss;
 
     #[test]
-    fn gateway_mac_change_dedup_and_cross_iface_conflict() {
+    fn fs_a15_gateway_mac_change_dedup_and_cross_iface_conflict() {
         let mut m = SecurityMonitor::new();
         let gw = Ipv4Addr::new(192, 168, 0, 1);
         assert!(m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:04").is_empty());
@@ -254,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn rogue_gateway_and_dhcp_change_dedup() {
+    fn fs_a16_rogue_gateway_and_dhcp_change_dedup() {
         let mut m = SecurityMonitor::new();
         assert!(m.check_gateway_dhcp("wlo1", Some(Ipv4Addr::new(192, 168, 0, 1)), Some(Ipv4Addr::new(192, 168, 0, 1))).is_empty());
         let ev = m.check_gateway_dhcp("wlo1", Some(Ipv4Addr::new(192, 168, 0, 254)), Some(Ipv4Addr::new(192, 168, 0, 254)));

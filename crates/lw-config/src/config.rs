@@ -488,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn out_of_range_values_rejected() {
+    fn fs_e04_out_of_range_values_rejected() {
         for t in [
             "[speed]\nfirst_after_s = 100000000000000000",
             "[speed]\ninterval_min = 0",

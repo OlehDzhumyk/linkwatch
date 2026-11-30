@@ -520,7 +520,7 @@ mod tests {
     }
 
     #[test]
-    fn monitor_emits_alerts_on_transitions() {
+    fn fs_b05_monitor_emits_alerts_on_transitions() {
         let mut m = HostMonitor::new();
         let mut ps = BTreeMap::new();
         ps.insert("wlo1".into(), true);

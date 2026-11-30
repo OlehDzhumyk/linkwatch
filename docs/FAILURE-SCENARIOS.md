@@ -4,6 +4,9 @@ What can go wrong during a multi-night measurement, what linkwatch should do, an
 stands today. Status: **tested** (automated test exists), **handled** (code path exists, no
 automated test), **partial**, **missing**. Updated as fixes land.
 
+A row marked **tested** has a test whose name starts with `fs_<letter><nn>_` (`fs_a05_...` for
+A5). `tools/check-scenarios.py` checks this in CI. A **handled** row gets such a test when it is written.
+
 Two goals for every row:
 1. the monitor keeps running and keeps writing usable data;
 2. the report does not blame the network for something the observer did, and vice versa.
@@ -37,7 +40,7 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| B1 | Wi-Fi driver/firmware reset on the observer | `host` stream `driver_reset` alert (`ifindex` change), observer origin | tested (host) |
+| B1 | Wi-Fi driver/firmware reset on the observer | `host` stream `driver_reset` alert (`ifindex` change), observer origin | tested (host, analyze) |
 | B2 | Power-save of the observer's Wi-Fi adds latency | `power_save` read via nl80211, `HostAlert`, `check` & UI & report warning | tested (wifi, host, analyze) |
 | B3 | Raspberry Pi undervoltage / thermal throttling | `host` stream + `HostAlert`, observer incident excluded from network totals | tested (host, analyze) |
 | B4 | CPU starvation: tick loop late | `overrun` flag; observer origin when majority overrun; stalled loop stops watchdog | tested (analyze) |

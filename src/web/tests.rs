@@ -173,7 +173,7 @@ async fn bind_failure_is_an_error() {
 }
 
 #[tokio::test]
-async fn token_host_check_and_security_headers() {
+async fn fs_f01_token_host_check_and_security_headers() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let tok = "abcdefghijklmnop1234".to_string();
@@ -269,4 +269,13 @@ async fn open_view_reads_without_token_but_changes_need_it() {
     // Open view still refuses foreign Host names (DNS rebinding).
     let r = raw(addr, "GET /api/status HTTP/1.1\r\nHost: evil.example.com\r\nConnection: close\r\n\r\n").await;
     assert_eq!(status_and_body(&r).0, 403);
+}
+
+#[tokio::test]
+async fn fs_f03_session_ids_with_path_parts_are_refused() {
+    let (addr, stop) = start(Live::new(), PathBuf::from("/nonexistent"), None).await;
+    assert_eq!(get(addr, "/api/sessions/..%2Fetc/summary").await.0, 400);
+    assert_eq!(get(addr, "/api/sessions/.hidden/summary").await.0, 400);
+    assert_eq!(get(addr, "/api/sessions/missing/summary").await.0, 404);
+    let _ = stop.send(());
 }
