@@ -53,7 +53,7 @@ The core never imports an extension. A rule lives in exactly one place; search b
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
    entry. CI needs the trailer
-   `Golden-change: <reason>` on a commit that changes them, `Baseline-change: <reason>` on a growth.
+   `Golden-change: <reason>` on a commit that changes any fixture file, `Baseline-change: <reason>` on a growth.
 4. **Touching other Docker containers or volumes.** Use your own target volume only.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
 6. **Secrets.** Never read `.env` files (hooks block it). Never echo a password or token, or put one in a task text or commit.
