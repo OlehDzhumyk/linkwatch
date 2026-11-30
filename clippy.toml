@@ -1,2 +1,8 @@
 # Function size limit for clippy::too_many_lines (see tools/size-ratchet.py and AGENTS.md).
 too-many-lines-threshold = 80
+
+# The project starts no subprocesses (AGENTS.md "What this is"); everything is done in Rust with
+# explicit timeouts. Crate-wide, tests included. Per-crate lists come with W11 (ADR 0007, 0008).
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+]

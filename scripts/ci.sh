@@ -42,6 +42,9 @@ else
 fi
 
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
+# Proptests take their seed from here (ProptestConfig::default reads it), so a red run gives the
+# same cases again: rerun with the same value. Set another value to explore other cases.
+export PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
 # The copy belongs to another user inside a container.
 git config --global --add safe.directory "$work" 2>/dev/null || true
 # Tests: cargo-nextest when installed, else cargo test. No doctests: the crate has no library target.
@@ -49,9 +52,31 @@ if [ -d "${CARGO_TARGET_DIR:-/nonexistent}/tools/bin" ]; then PATH="$CARGO_TARGE
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 step() { printf '\n== %s\n' "$*"; }
-changed() {
-  # Compare generated files with the committed copy (the tree is a copy, so plain diff).
-  if [ -d .git ]; then git diff --exit-code -- "$@" && test -z "$(git status --porcelain -- "$@")"; fi
+# Git data is usable only when this copy is the top of its own work tree (a Docker copy of a
+# worktree has none). Without it, generated files are compared by a hash taken before the run.
+has_git() { [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; }
+tree_hash() { # PATH...: one hash of the names and contents of every file below the paths
+  python3 -I -c 'import hashlib, os, sys
+h = hashlib.sha256()
+for top in sys.argv[1:]:
+    for d, dirs, files in os.walk(top):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            h.update(p.encode() + b"\0" + open(p, "rb").read() + b"\0")
+print(h.hexdigest())' "$@"
+}
+bindings_before=$(tree_hash src/web/ui/src/api)
+ui_before=$(tree_hash src/web/ui/dist src/web/ui/src/api)
+changed() { # HASH_BEFORE PATH...: fail when the run changed the committed generated files
+  before=$1
+  shift
+  if has_git; then
+    git diff --exit-code -- "$@" && test -z "$(git status --porcelain -- "$@")"
+  else
+    echo "no git data: comparing a hash of $* before and after the run"
+    test "$(tree_hash "$@")" = "$before" || { echo "FAIL: the run changed $*; regenerate and commit them"; return 1; }
+  fi
 }
 
 step "format (cargo fmt --all --check; rustfmt.toml)"
@@ -71,20 +96,33 @@ step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
 # Core purity (task G5): ast-grep rules for the pure core, and the tests of the rules.
 step "core purity (ast-grep scan and rule tests; rules/README.md)"
+# Every core rule checks some file and every core file has its rules (no ast-grep needed).
+python3 tools/test_check_rule_globs.py
+python3 tools/check-rule-globs.py
 if command -v ast-grep >/dev/null 2>&1; then
   ast-grep test --skip-snapshot-tests
   ast-grep scan --error
 else
   echo "skipped: ast-grep not installed"
 fi
-# Commit trailers (task G6). The range is the commits of this branch: from the merge-base with master.
-# A worktree copy in Docker has no usable git data: the check then skips (run it on the host).
+# Commit trailers (task G6). The range is the commits of this branch: from the merge-base with
+# origin/master (what CI compares with), else with the local master. A worktree copy in Docker
+# has no usable git data: the check then says it skipped (CI and a host run do check).
 step "commit trailers (tools/check-trailers.py)"
 python3 tools/test_check_trailers.py
-if base=$(git merge-base master HEAD 2>/dev/null || git merge-base origin/master HEAD 2>/dev/null); then
-  python3 tools/check-trailers.py "$base..HEAD"
+if ! has_git; then
+  echo "skipped: commit trailers (no git data)"
 else
-  echo "skipped: no git data or no master branch to compare with"
+  base= used=
+  for ref in origin/master master; do
+    if base=$(git merge-base "$ref" HEAD 2>/dev/null); then used=$ref; break; fi
+  done
+  if [ -z "$used" ]; then
+    echo "skipped: commit trailers (no origin/master or master to compare with)"
+  else
+    echo "range: $base..HEAD (merge-base with $used)"
+    python3 tools/check-trailers.py "$base..HEAD"
+  fi
 fi
 # Hygiene tools (task G3): run when installed, else say so. zizmor runs offline here (no token);
 # GitHub CI also runs its online audits.
@@ -130,7 +168,7 @@ cargo clippy --locked --all-targets --no-default-features -- -D warnings
 step "tests without extension features ($runner)"
 tests --no-default-features
 step "API bindings are current"
-changed src/web/ui/src/api
+changed "$bindings_before" src/web/ui/src/api
 step "UI: install, type check, build"
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check
@@ -139,5 +177,5 @@ step "UI: CSP audit"
 # A bare `! grep` does not stop the script under `set -e`; test the result.
 if grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html; then exit 1; fi
 step "compiled UI is current"
-changed src/web/ui/dist src/web/ui/src/api
+changed "$ui_before" src/web/ui/dist src/web/ui/src/api
 printf '\nci: all checks passed\n'

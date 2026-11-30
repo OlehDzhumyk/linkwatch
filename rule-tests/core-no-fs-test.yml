@@ -3,6 +3,8 @@ valid:
   - "use std::path::Path;"
   - "use std::io::Write;"
   - "fn f(data: &str) -> usize { data.len() }"
+  - "fn f(p: &Path) -> Option<&str> { p.file_name()?.to_str() }"
+  - "fn f(m: &Meta) -> bool { m.exists }"
   - |
     #[cfg(test)]
     mod tests {
@@ -20,3 +22,9 @@ invalid:
   - "fn f() { let s = std::fs::read_to_string(\"x\"); }"
   - "fn f() -> std::fs::File { todo!() }"
   - 'fn f() { let m = format!("{:?}", std::fs::read("x")); }'
+  # a Path asks the file system too
+  - "fn f(p: &Path) -> bool { p.exists() }"
+  - "fn f(p: &Path) -> u64 { p.metadata().map_or(0, |m| m.len()) }"
+  - "fn f(p: &Path) -> usize { p.read_dir().map_or(0, |d| d.count()) }"
+  - "fn f(p: &Path) -> bool { p.is_dir() }"
+  - "fn f(p: &Path) -> bool { Path::exists(p) }"

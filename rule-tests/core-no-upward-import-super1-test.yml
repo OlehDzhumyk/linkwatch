@@ -1,0 +1,22 @@
+id: core-no-upward-import-super1
+valid:
+  # one level below the root, `super::` is the root: the core modules are fine
+  - "use super::model::Verdict;"
+  - "use super::analyze::{Episode, Msg};"
+  - "use super::{model::Sample, classify};"
+  - "use self::inner::Thing;"
+  - "fn f() { super::msg!(a); }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+    }
+invalid:
+  - "use super::session::load;"
+  - "use super::*;"
+  - "use super::{model::Sample, session::load};"
+  - "use super as root;"
+  - "use super::super::session;"
+  - "fn f() { super::wifi::scan(); }"
+  - "fn f(db: super::store::Db) {}"
+  - 'fn f() { let m = format!("{:?}", super::config::Classify::default()); }'

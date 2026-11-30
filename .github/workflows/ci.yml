@@ -12,13 +12,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. A push to master never cancels or
+# replaces another: each pushed commit gets its own group, so every master commit is checked.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # A fixed proptest seed (ProptestConfig::default reads it): a red build gives the same cases
+  # again. Keep it equal to scripts/ci.sh.
+  PROPTEST_RNG_SEED: "20261130"
 
 jobs:
   test:
@@ -180,6 +185,9 @@ jobs:
           mkdir "$RUNNER_TEMP/ast-grep-bin"
           unzip -q "$archive" ast-grep -d "$RUNNER_TEMP/ast-grep-bin"
           echo "$RUNNER_TEMP/ast-grep-bin" >> "$GITHUB_PATH"
+      # A rule whose globs match no file passes the scan silently (a moved core): check the coverage.
+      - name: Core rule coverage (every rule checks a file, every core file has its rules)
+        run: python3 tools/test_check_rule_globs.py && python3 tools/check-rule-globs.py
       - name: Core purity rule tests
         run: ast-grep test --skip-snapshot-tests
       - name: Core purity scan
@@ -188,14 +196,29 @@ jobs:
         run: python3 tools/test_check_trailers.py
       - name: Commit trailers (Golden-change, Baseline-change)
         # A push to master checks the pushed commits (BEFORE..HEAD); a pull request checks its branch.
+        # A push range that is unknown (new branch), rewritten (forced push) or empty fails, unless
+        # the merge-base of the old and the new master still gives a non-empty range.
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              echo "::error::push range unknown: the previous master ($BEFORE) is not in the history. Check the range by hand: python3 tools/check-trailers.py <old master>..HEAD"
+              exit 1
+            fi
             base=$BEFORE
+            if ! git merge-base --is-ancestor "$BEFORE" HEAD; then
+              base=$(git merge-base "$BEFORE" HEAD || true)
+              echo "forced push: $BEFORE is not an ancestor of HEAD; using the merge-base ${base:-none}"
+            fi
+            if [ -z "$base" ] || [ -z "$(git rev-list "$base..HEAD")" ]; then
+              echo "::error::push range ${base:-?}..HEAD is empty: no pushed commit can be checked (history rewrite?). Check the range by hand."
+              exit 1
+            fi
           else
             base=$(git merge-base origin/master HEAD)
           fi
+          echo "range: $base..HEAD"
           python3 tools/check-trailers.py "$base..HEAD"
 
   # cargo-deny (deny.toml) replaces cargo-audit: RustSec advisories, licences, banned crates

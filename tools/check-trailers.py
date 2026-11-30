@@ -4,9 +4,15 @@
   tools/check-trailers.py BASE..HEAD     check every commit of the range; exit 1 on a violation
 
 Rules, per commit:
-  - A change to testdata/golden/*/expect*.json or snapshot*.json needs `Golden-change: <reason>`.
+  - A change to any file of a golden fixture (testdata/golden/<name>/..., not a README) needs
+    `Golden-change: <reason>`: the expectations, and also the recorded inputs they were made from.
+  - So does a change to the comparator src/analyze/golden_tests.rs (rounding, skipped fields,
+    update mode decide what a golden test can catch). A pure move (same content under a new
+    path, the old one deleted) needs nothing.
   - A change to tools/size-baseline.json that adds an entry or makes a number larger needs
-    `Baseline-change: <reason>`. A smaller number or a removed entry needs nothing.
+    `Baseline-change: <reason>`. A smaller number or a removed entry needs nothing. Neither does
+    a re-key (`size-ratchet.py update --rekey` after a move): new keys whose values each fit a
+    removed key of the same section with a value at least as large.
   - The reason must not be empty. A trailer of the other kind does not count.
   - A merge commit is checked only for what the merge itself introduced: a path whose content
     equals the content in one of the parents came with that parent, and the commits of the range
@@ -20,7 +26,8 @@ import re
 import subprocess
 import sys
 
-GOLDEN = re.compile(r"^testdata/golden/.+/(expect|snapshot)[^/]*\.json$")
+GOLDEN = re.compile(r"^testdata/golden/[^/]+/(.+/)?(?!README)[^/]+$")
+ORACLE = re.compile(r"(^|/)golden_tests\.rs$")
 BASELINE = "tools/size-baseline.json"
 GOLDEN_TRAILER = "Golden-change"
 BASELINE_TRAILER = "Baseline-change"
@@ -93,17 +100,46 @@ def numbers(rev, path):
     return flat
 
 
+def grown_vs(after, before):
+    """Keys of `after` that are new or larger than in `before`, less a re-key: in each section
+    (the first key part), new keys are no growth when their values, largest first, each fit a
+    removed key's value, largest first."""
+    grown = {k for k, v in after.items() if v > before.get(k, float("-inf"))}
+    for section in {k[0] for k in grown}:
+        new = sorted((after[k] for k in grown if k[0] == section), reverse=True)
+        gone = sorted((v for k, v in before.items() if k[0] == section and k not in after), reverse=True)
+        added_only = all(k in grown and k not in before for k in grown if k[0] == section)
+        if added_only and len(gone) >= len(new) and all(g >= n for g, n in zip(gone, new)):
+            grown = {k for k in grown if k[0] != section}
+    return grown
+
+
 def grown_entries(sha, parents):
-    """Baseline entries that are new or larger than in every parent."""
+    """Baseline entries that grew against every parent (a re-key is not growth)."""
     after = numbers(sha, BASELINE)
     before = [numbers(p, BASELINE) for p in parents] or [{}]
-    return sorted("/".join(k) for k, v in after.items() if all(v > b.get(k, float("-inf")) for b in before))
+    return sorted("/".join(k) for k in set.intersection(*[grown_vs(after, b) for b in before]))
+
+
+def oracle_blobs(rev):
+    """Object ids of every golden_tests.rs in `rev`."""
+    out = git("ls-tree", "-r", rev)
+    return {line.split()[2] for line in out.splitlines() if ORACLE.search(line.split("\t", 1)[1])}
+
+
+def oracle_changes(sha, parents, paths):
+    """Comparator files that are new content, not a pure move or a deletion."""
+    hits = [p for p in paths if ORACLE.search(p) and blob(sha, p)]
+    if not hits:
+        return []
+    old = set().union(*[oracle_blobs(q) for q in parents]) if parents else set()
+    return [p for p in hits if blob(sha, p) not in old]
 
 
 def violations(sha, parents, subject):
     found = []
     paths = new_paths(sha, parents)
-    golden = [p for p in paths if GOLDEN.match(p)]
+    golden = [p for p in paths if GOLDEN.match(p)] + oracle_changes(sha, parents, paths)
     if golden and not trailer(sha, GOLDEN_TRAILER):
         found.append(f"changes golden files without a `{GOLDEN_TRAILER}: <reason>` trailer: " + ", ".join(golden))
     if BASELINE in paths:

@@ -1,15 +1,17 @@
 id: core-no-socket
 language: rust
 severity: error
-message: The pure core must not open sockets or use an HTTP client (TcpStream, UdpSocket, TcpListener, reqwest, hyper). Probes and the web server do that.
+message: The pure core must not open sockets or use an HTTP client (TcpStream, UdpSocket, TcpListener, reqwest, hyper, socket2). Probes and the web server do that.
 note: std::net address types such as Ipv4Addr are fine. See docs/adr/0001.
 files:
   - src/model.rs
+  - src/model/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**
   - src/verdict/**
   - src/compare.rs
+  - src/compare/**
 ignores:
   - "**/tests.rs"
   - "**/*_tests.rs"
@@ -22,21 +24,21 @@ rule:
         - kind: type_identifier
       regex: '^(TcpStream|UdpSocket|TcpListener)$'
     - matches: outermost-path
-      regex: '^(::)?(reqwest|hyper)\b'
+      regex: '^(::)?(reqwest|hyper|socket2)\b'
       not:
         inside:
           any:
             - kind: use_declaration
             - kind: scoped_use_list
     - kind: use_declaration
-      regex: '^(pub(\([^)]*\))?\s+)?use\s+(::)?(reqwest|hyper)\b'
+      regex: '^(pub(\([^)]*\))?\s+)?use\s+(::)?(reqwest|hyper|socket2)\b'
     - kind: token_tree
-      regex: '\b(TcpStream|UdpSocket|TcpListener)\b|\b(reqwest|hyper)\s*::'
+      regex: '\b(TcpStream|UdpSocket|TcpListener)\b|\b(reqwest|hyper|socket2)\s*::'
       not:
         has:
           stopBy: end
           kind: token_tree
-          regex: '\b(TcpStream|UdpSocket|TcpListener)\b|\b(reqwest|hyper)\s*::'
+          regex: '\b(TcpStream|UdpSocket|TcpListener)\b|\b(reqwest|hyper|socket2)\s*::'
   # Not an item marked #[cfg(test)], and not inside one (inline test module, test helper, test-only import).
   not:
     any:
