@@ -231,9 +231,7 @@ fn is_separator_token(tok: &str, key: Strength) -> bool {
 /// `psk :hunter2`, `"password" :"hunter2"`). Only a strong key gives it: for a weak word (`key`)
 /// the text `key =5` stays a plain sentence.
 fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
-    (key == Strength::Strong && tok.starts_with(['=', ':']))
-        .then(|| value_hit(tok, 1, true))
-        .flatten()
+    (key == Strength::Strong && tok.starts_with(['=', ':'])).then(|| value_hit(tok, 1, true)).flatten()
 }
 
 /// A secret value found at the start of a string.
