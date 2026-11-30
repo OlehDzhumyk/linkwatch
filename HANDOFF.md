@@ -17,12 +17,12 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0145 L10 review nits (Sonnet).
+- 0141 L9 later review items (Opus).
 - 0113 W1 lw-model crate (Opus).
 
 ## Next
 
-1. Merge 0145 and W1. 0142, 0143, 0144 merged; CI green at c4ff7b8. L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
+1. Merge W1+W2 and L9. 0145 merged; CI green at 3fea85d (615 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
 2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
