@@ -174,7 +174,7 @@ const TOKEN_COOKIE: &str = "linkwatch_token";
 ///
 /// Returns an error when the address cannot be bound (the caller logs it and the
 /// monitor keeps running).
-#[allow(dead_code)]
+#[allow(dead_code, reason = "no caller in the binary; kept as the simple entry point of the web API")]
 pub async fn serve(
     listen: SocketAddr,
     live: Live,
@@ -188,7 +188,7 @@ pub async fn serve(
 }
 
 /// Serves the UI and API on `listen` with router diagnostics options until `shutdown` completes.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
 pub async fn serve_with_router(
     listen: SocketAddr,
     live: Live,
@@ -223,7 +223,7 @@ pub(crate) async fn serve_on(
     serve_on_with_opts(listener, live, data_dir, site, token, control, WebRouterOpts::default(), shutdown).await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
 pub(crate) async fn serve_on_with_opts(
     listener: TcpListener,
     live: Live,

@@ -60,6 +60,15 @@ alerts = ["tls"]
 # Internal: the TLS stack. Do not select it; `cve` and `alerts` turn it on.
 tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-roots"]
 
+# Lints that leave no trace in a release: debug leftovers and unexplained allows. Each stays a
+# hard error in CI. The per-file unwrap/expect/cast counts are a ratchet, not a deny
+# (tools/clippy-ratchet.py).
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+allow_attributes_without_reason = "deny"
+
 [dev-dependencies]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = "3.27.0"

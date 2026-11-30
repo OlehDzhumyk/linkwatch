@@ -279,7 +279,7 @@ fn compare_cmd(cfg: &config::Config, sessions: Vec<String>, tolerance_s: f64, js
     Ok(true)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one parameter per CLI option of support-report")]
 fn support_report_cmd(
     cfg: &config::Config,
     sessions: Vec<String>,

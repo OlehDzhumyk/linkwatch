@@ -52,7 +52,7 @@ pub struct IncidentFacts {
 
 impl IncidentFacts {
     /// An incident lasting `ticks` bad ticks of 1 s, with no host effects and no hints.
-    #[allow(dead_code)] // used by tests and future callers
+    #[allow(dead_code, reason = "used by tests and future callers")]
     pub fn new(role: IfaceRole, ticks: u32) -> Self {
         Self {
             role,
