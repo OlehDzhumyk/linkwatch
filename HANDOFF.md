@@ -22,12 +22,14 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0146 L11 silent ISP hop is not line (Opus, p0).
-- 0113 W1 lw-model crate (Opus).
+Wave of 2026-11-30 (base fcfaccc; 0146 merged, CI green, pushed). Merge as one series.
+- 0147+0148+0149 review fixes (Sonnet), branch `t3/review-fixes-stall-basic-auth`.
+- 0150 L13 support wording, headline rule, O(n²) scan (Opus), branch `t3/review-nits-support-headline-perf`.
+- 0151 FAILURE-SCENARIOS `fs_` test ids (Sonnet), branch `t3/failure-scenarios-linked-to-tests`.
 
 ## Next
 
-1. W1+W2 merged; CI green (619 tests). Merge 0146 when its agent reports (thread may have stopped on the usage limit: resume it with t3_thread_send). Then one agent for 0147+0148+0149 (permit-test bound); 0150 after 0146. Then W3. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
+1. Series-merge the wave above, then W3 (0115, Opus, alone: it moves core files). Merged since the last review (90983be): W1+W2, 0146. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
 2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
