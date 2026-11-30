@@ -9,7 +9,7 @@
 //! closed before, its two medians come back as one value each: the raw RTTs are gone, so the
 //! new median is an estimate. In-order data never takes this path.
 
-use crate::classify::median_of;
+use crate::classify::median;
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
@@ -26,6 +26,12 @@ struct Open {
     at: DateTime<Utc>,
     gw: Vec<f64>,
     net: Vec<f64>,
+}
+
+impl Open {
+    fn medians(&self) -> Medians {
+        Medians { gw: median(self.gw.iter().copied()), net: median(self.net.iter().copied()) }
+    }
 }
 
 /// A time series of per-minute medians.
@@ -56,15 +62,15 @@ impl MinuteRtts {
 
     /// Closes the open minute: it keeps only its medians.
     fn close_open(&mut self) {
-        if let Some(mut o) = self.open.take() {
-            self.closed.insert(o.at, Medians { gw: median_of(&mut o.gw), net: median_of(&mut o.net) });
+        if let Some(o) = self.open.take() {
+            self.closed.insert(o.at, o.medians());
         }
     }
 
     /// The per-minute medians of the router and the internet RTT, in time order. Minutes without
-    /// a value of that kind are left out. Sorts the open minute's values in place.
-    pub(super) fn series(&mut self) -> (Series, Series) {
-        let open = self.open.as_mut().map(|o| (o.at, Medians { gw: median_of(&mut o.gw), net: median_of(&mut o.net) }));
+    /// a value of that kind are left out.
+    pub(super) fn series(&self) -> (Series, Series) {
+        let open = self.open.as_ref().map(|o| (o.at, o.medians()));
         let mut all: Vec<(DateTime<Utc>, Medians)> = self.closed.iter().map(|(t, m)| (*t, *m)).chain(open).collect();
         // The open minute is the newest, unless the clock stepped back. The data is nearly sorted.
         all.sort_by_key(|(t, _)| *t);
@@ -84,7 +90,9 @@ mod tests {
     #[test]
     fn closed_minutes_keep_the_median_of_their_values() {
         let mut m = MinuteRtts::default();
-        for (gw, net) in [(Some(1.0), Some(10.0)), (Some(3.0), None), (Some(2.0), Some(30.0)), (None, Some(20.0))] {
+        // A NaN RTT (a broken sample) does not count: with it, minute 0 would give 2.5.
+        let ticks = [(Some(1.0), Some(10.0)), (Some(3.0), None), (Some(f64::NAN), None), (Some(2.0), Some(30.0)), (None, Some(20.0))];
+        for (gw, net) in ticks {
             m.push(at(0), gw, net);
         }
         m.push(at(1), Some(5.0), None);

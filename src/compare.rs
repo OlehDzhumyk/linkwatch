@@ -297,7 +297,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             }
         }
     }
-    all_eps.sort_by_key(|(_, ep)| ep.start);
+    all_eps.sort_by(|(ia, a), (ib, b)| a.time_order(b).then(ia.cmp(ib)));
 
     struct Cluster<'a> {
         start: DateTime<Utc>,

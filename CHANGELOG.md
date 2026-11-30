@@ -27,6 +27,15 @@ All notable changes to `linkwatch` are documented in this file.
   secret key when it ends a compound key or is quoted as a key.
 - **Support pack hides `password = x` and `"password" : "x"`:** a secret key followed by a
   separate `=` or `:` token left the value in the text. The value is now masked.
+- **Episodes that start in the same second have one order:** the episode list was sorted by
+  start time only, so two paths that failed in the same second were listed in the order their
+  samples arrived. The order of `episodes`, of the incidents and of the `a_other_path` evidence
+  could change between two analyses of the same data. One key (`Episode::time_order`: start,
+  then interface name, then end) now orders the analyzer, the comparison, the web report and
+  the support pack.
+- **One median, without NaN:** the analyzer used a second median function that did not drop
+  non-finite values, so a NaN value moved the median (a NaN sorts last). There is now one
+  `classify::median`; it drops NaN and infinite values in one place.
 - **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
   of the live report, the report export, the comparison and the support pack stayed in the
   request handler. A client that disconnected dropped the handler and freed the permit while the

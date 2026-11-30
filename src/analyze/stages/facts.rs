@@ -108,8 +108,8 @@ pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, 
     };
     if let Some(a) = inp.ifs.get(&ep.iface) {
         let (w0, w1) = (ep.start - Duration::seconds(SIGNAL_WINDOW_S), ep.end + Duration::seconds(SIGNAL_WINDOW_S));
-        facts.signal_dbm = median_of(&mut in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)).collect::<Vec<_>>());
-        facts.busy_pct = median_of(&mut in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect::<Vec<_>>());
+        facts.signal_dbm = median(in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)));
+        facts.busy_pct = median(in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b));
     }
     facts
 }

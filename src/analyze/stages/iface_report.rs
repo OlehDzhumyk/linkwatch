@@ -114,9 +114,9 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
     r.gw_rtt_med = pct(&mut pooled(&a.hour_gw, 0..24), 0.5);
     r.net_rtt_med = pct(&mut pooled(&a.hour_net, 0..24), 0.5);
-    r.signal_med = median_of(&mut a.signal.iter().map(|(_, s)| *s as f64).collect::<Vec<_>>());
-    r.busy_med = median_of(&mut a.busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
-    r.rx_busy_med = median_of(&mut a.rx_busy.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    r.signal_med = median(a.signal.iter().map(|(_, s)| f64::from(*s)));
+    r.busy_med = median(a.busy.iter().map(|(_, b)| *b));
+    r.rx_busy_med = median(a.rx_busy.iter().map(|(_, b)| *b));
     let peak = a.hour_net[PEAK_HOURS].iter().map(Vec::len).sum::<usize>();
     if peak >= PERCENTILE_MIN_SAMPLES {
         r.peak_net_rtt_p95 = pct(&mut pooled(&a.hour_net, PEAK_HOURS), 0.95);
@@ -131,8 +131,8 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
     }
     r.speed_tests = a.speed.len() as u32;
-    r.speed_med_mbps = median_of(&mut a.speed.iter().map(|(_, m)| *m).collect::<Vec<_>>());
-    r.speed_peak_med_mbps = median_of(&mut a.speed.iter().filter(|(t, _)| is_evening(*t, p.tz)).map(|(_, m)| *m).collect::<Vec<_>>());
+    r.speed_med_mbps = median(a.speed.iter().map(|(_, m)| *m));
+    r.speed_peak_med_mbps = median(a.speed.iter().filter(|(t, _)| is_evening(*t, p.tz)).map(|(_, m)| *m));
     r.roams = a.roams;
     r.self_traffic_s = a.self_traffic_ticks as f64 * p.tick_s;
     r.self_traffic_stalls = a.self_traffic_stalls;
@@ -170,7 +170,7 @@ fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
         let beps: Vec<&&Episode> = eps.iter().filter(|e| e.band.as_deref() == Some(bname.as_str())).collect();
         let bmicro = beps.iter().filter(|e| e.duration_s <= micro).count() as u32;
         let bep = beps.len() as u32 - bmicro;
-        let sig_med = median_of(&mut ba.signal.iter().map(|s| *s as f64).collect::<Vec<_>>());
+        let sig_med = median(ba.signal.iter().map(|s| f64::from(*s)));
         rows.push(BandStats {
             band: bname.clone(),
             ticks: bt,

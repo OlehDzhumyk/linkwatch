@@ -23,12 +23,6 @@ fn any_state() -> impl Strategy<Value = PathState> {
 
 /// The states of one path, tick by tick: up to 6 runs of 1 to 8 pairs of ticks. Runs have an even
 /// length, so the path changes state only at even seconds from its first tick.
-///
-/// KNOWN DEFECT, left untested here: two episodes that start in the same second are listed in
-/// the order in which the samples arrived (`stages::episodes::finalize` sorts by start time only,
-/// and the first one closed comes first). A tie-break by interface name fixes it, but it reorders
-/// the golden snapshots, so it needs the owner's review (ADR 0003). The wired path starts one
-/// second later than the Wi-Fi path (see [`stream`]), so no two episodes start together.
 fn run_lengths() -> impl Strategy<Value = Vec<PathState>> {
     prop::collection::vec((any_state(), 1usize..=8), 1..=6)
         .prop_map(|runs| runs.into_iter().flat_map(|(state, pairs)| std::iter::repeat_n(state, 2 * pairs)).collect())
@@ -80,15 +74,17 @@ proptest! {
     #![proptest_config(config())]
 
     /// The whole report (episodes, incidents, findings, verdict basis) is the same for tick-major
-    /// order and for any other interleaving of the two interfaces.
+    /// order and for any other interleaving of the two interfaces. With both paths starting at the
+    /// same second, two episodes often start together: their order must not depend on arrival.
     #[test]
     fn the_report_does_not_depend_on_how_two_interfaces_are_interleaved(
         wifi in run_lengths(),
         wired in run_lengths(),
         take_first in prop::collection::vec(any::<bool>(), 1..=64),
+        wired_offset_s in 0i64..=1,
     ) {
         let w = stream("wlo1", IfaceRole::Wifi, 0, &wifi);
-        let e = stream("eth0", IfaceRole::Ethernet, 1, &wired);
+        let e = stream("eth0", IfaceRole::Ethernet, wired_offset_s, &wired);
         // Time order: the live loop writes both interfaces second by second.
         let reference = interleave(&w, &e, &[true, false]);
         let shuffled = interleave(&w, &e, &take_first);

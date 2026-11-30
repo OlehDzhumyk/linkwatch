@@ -9,10 +9,8 @@ pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Ut
     if series.len() < 30 {
         return vec![];
     }
-    let mut v: Vec<f64> = series.iter().map(|(_, x)| *x).collect();
-    let Some(med) = median_of(&mut v) else { return vec![] };
-    let mut dev: Vec<f64> = series.iter().map(|(_, x)| (x - med).abs()).collect();
-    let mad = median_of(&mut dev).unwrap_or(0.0).max(1e-6) * 1.4826;
+    let Some(med) = median(series.iter().map(|(_, x)| *x)) else { return vec![] };
+    let mad = median(series.iter().map(|(_, x)| (x - med).abs())).unwrap_or(0.0).max(1e-6) * 1.4826;
     let mut out: Vec<Anomaly> = vec![];
     for (t, x) in series {
         if (x - med) / mad <= z {

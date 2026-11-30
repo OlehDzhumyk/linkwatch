@@ -3,7 +3,7 @@
 use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
-use crate::analyze::Report;
+use crate::analyze::{Episode, Report};
 use crate::model::Verdict;
 use crate::session;
 use crate::verdict;
@@ -83,10 +83,11 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
 
 /// The newest episodes, newest first.
 fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
-    let mut episodes: Vec<ReportEpisode> = rep
-        .episodes
-        .iter()
-        .rev()
+    // Newest first, by the reverse of the one episode order.
+    let mut newest_first: Vec<&Episode> = rep.episodes.iter().collect();
+    newest_first.sort_by(|a, b| b.time_order(a));
+    newest_first
+        .into_iter()
         .take(MAX_REPORT_EPISODES)
         .map(|ep| ReportEpisode {
             iface: ep.iface.clone(),
@@ -103,10 +104,7 @@ fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
             context: ep.context_msg.clone(),
             finding: ep.finding.clone(),
         })
-        .collect();
-    // Ensure strict newest-first order when multiple interfaces had interleaved episodes.
-    episodes.sort_by_key(|a| std::cmp::Reverse(a.start));
-    episodes
+        .collect()
 }
 
 /// The report as the UI gets it. `live_verdict` is the verdict of the running monitor, if any.
