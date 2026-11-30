@@ -30,6 +30,14 @@ fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
     })
 }
 
+/// `rec` with an ISP-hop result: it answers when the path is fine and times out when the path
+/// fails. A recorded `isp_down` is evidence only after the hop answered (ADR 0009).
+fn with_isp_hop(rec: Record) -> Record {
+    let Record::Sample(mut s) = rec else { return rec };
+    s.isp = Some(if is_bad(s.state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(9.0) });
+    Record::Sample(s)
+}
+
 #[test]
 fn episodes_merge_and_cause() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
@@ -41,10 +49,10 @@ fn episodes_merge_and_cause() {
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, w, 3.0)));
         // Cable: outage 400..420 together with Wi-Fi below.
         let c = if (400..420).contains(&i) { PathState::IspDown } else { PathState::Ok };
-        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, c, 1.0)));
+        a.push(&env(t, with_isp_hop(samp("eth0", IfaceRole::Ethernet, c, 1.0))));
         if (400..420).contains(&i) {
             // Overwrite Wi-Fi with line failure as well (second sample same tick is fine for the test).
-            a.push(&env(t, samp("wlo1", IfaceRole::Wifi, PathState::IspDown, 3.0)));
+            a.push(&env(t, with_isp_hop(samp("wlo1", IfaceRole::Wifi, PathState::IspDown, 3.0))));
         }
     }
     let r = a.finish(&[]);
@@ -142,7 +150,7 @@ fn joint_outage_is_one_incident_and_blips_do_not_flip_cause() {
             PathState::Ok
         };
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (120..140).contains(&i) { PathState::LanDown } else { w }, 3.0)));
-        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, c, 1.0)));
+        a.push(&env(t, with_isp_hop(samp("eth0", IfaceRole::Ethernet, c, 1.0))));
     }
     let r = a.finish(&[]);
     assert_eq!(r.incidents.get("line_problem"), Some(&1), "{:?}", r.incidents);

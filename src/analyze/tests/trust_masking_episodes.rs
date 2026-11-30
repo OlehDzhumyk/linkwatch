@@ -409,19 +409,41 @@ fn samp_isp(iface: &str, role: IfaceRole, state: PathState, isp_ok: Option<bool>
     Record::Sample(s)
 }
 
-/// Both paths lose the internet for 20 s. `isp(i)` is the ISP-hop result of tick `i`.
-fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> {
+/// Both paths lose the internet for 20 s, recorded as `down`. `isp(i)` is the ISP-hop result of
+/// tick `i`. Returns the two episodes.
+fn joint_outage(down: PathState, isp: impl Fn(i64) -> Option<bool>) -> Vec<Episode> {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..100 {
-        let st = if (40..60).contains(&i) { PathState::WanDown } else { PathState::Ok };
+        let st = if (40..60).contains(&i) { down } else { PathState::Ok };
         a.push(&env(t0 + Duration::seconds(i), samp_isp("wlo1", IfaceRole::Wifi, st, isp(i))));
         a.push(&env(t0 + Duration::seconds(i), samp_isp("eth0", IfaceRole::Ethernet, st, isp(i))));
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
     assert_eq!(r.episodes[0].cause, r.episodes[1].cause);
-    r.episodes[0].cause
+    r.episodes
+}
+
+fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> {
+    joint_outage(PathState::WanDown, isp)[0].cause
+}
+
+#[test]
+fn a_recorded_isp_down_before_the_hop_answered_is_wan_down() {
+    // An older version counted a configured hop as known from the first tick and recorded
+    // `isp_down` although the hop never answered. That is no evidence against the line.
+    let unseen: [fn(i64) -> Option<bool>; 3] = [|_| Some(false), |_| None, |i| (i >= 60).then_some(true)];
+    for isp in unseen {
+        let eps = joint_outage(PathState::IspDown, isp);
+        for ep in &eps {
+            assert_eq!(ep.cause, Some(Verdict::UpstreamProblem), "{ep:#?}");
+            assert_eq!((ep.state, ep.onset_state), (PathState::WanDown, PathState::WanDown), "{ep:#?}");
+        }
+    }
+    // The hop answered before the outage: the recorded `isp_down` is evidence.
+    let eps = joint_outage(PathState::IspDown, |i| Some(i < 40));
+    assert_eq!((eps[0].cause, eps[0].state), (Some(Verdict::LineProblem), PathState::IspDown));
 }
 
 #[test]

@@ -65,6 +65,18 @@ pub(in crate::analyze) fn analyze(
         .collect()
 }
 
+/// Rewrites the shown state of every episode that started before the ISP hop first answered
+/// (or in a session where it never answered): a recorded `isp_down` there is `wan_down`, as the
+/// live loop and `--reclassify` now record it (ADR 0009). Call it before [`analyze`], so the
+/// cause, the incident and every surface see the same state.
+pub(in crate::analyze) fn demote_unseen_hop(episodes: &mut [Tracked], first_isp_ok: Option<DateTime<Utc>>) {
+    for (ep, _) in episodes.iter_mut() {
+        let isp_known = first_isp_ok.is_some_and(|f| ep.start >= f);
+        ep.state = crate::classify::without_unseen_hop(ep.state, isp_known);
+        ep.onset_state = crate::classify::without_unseen_hop(ep.onset_state, isp_known);
+    }
+}
+
 /// The episodes that can overlap `ep`, in their order. With episodes sorted by start (as stage
 /// `episodes` leaves them), only those that start before `ep` ends and at most `longest` before
 /// it starts can; the caller still checks the overlap. Unsorted input gets the whole list.

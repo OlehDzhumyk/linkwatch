@@ -1,6 +1,6 @@
 {
   "causes": {
-    "line_problem": 2,
+    "upstream_problem": 2,
     "wifi_problem": 1
   },
   "episodes": [
@@ -20,28 +20,28 @@
     {
       "attribution": "network",
       "blinded": [],
-      "cause": "line_problem",
+      "cause": "upstream_problem",
       "confidence": "high",
       "duration_s": 20,
       "end": "2026-01-15T10:05:20Z",
       "iface": "eth0",
-      "onset_state": "isp_down",
+      "onset_state": "wan_down",
       "origin": "network",
       "start": "2026-01-15T10:05:00Z",
-      "state": "isp_down"
+      "state": "wan_down"
     },
     {
       "attribution": "network",
       "blinded": [],
-      "cause": "line_problem",
+      "cause": "upstream_problem",
       "confidence": "high",
       "duration_s": 20,
       "end": "2026-01-15T10:05:20Z",
       "iface": "wlo1",
-      "onset_state": "isp_down",
+      "onset_state": "wan_down",
       "origin": "network",
       "start": "2026-01-15T10:05:00Z",
-      "state": "isp_down"
+      "state": "wan_down"
     },
     {
       "attribution": "observer_confirmed",
@@ -62,11 +62,11 @@
     "wlo1": 3
   },
   "headline": {
-    "code": "line",
-    "verdict": "line_problem"
+    "code": "upstream",
+    "verdict": "upstream_problem"
   },
   "incidents": {
-    "line_problem": 1,
+    "upstream_problem": 1,
     "wifi_problem": 1
   },
   "load_incidents": 0,

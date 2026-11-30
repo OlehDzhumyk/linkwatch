@@ -44,6 +44,13 @@ pub fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>
     }
 }
 
+/// A recorded `IspDown` taken while the ISP hop was not known (it had not answered yet) is a
+/// `WanDown`: the same rule as [`instant_state`], for states recorded by an older version that
+/// counted a configured hop as known (ADR 0009).
+pub fn without_unseen_hop(state: PathState, isp_known: bool) -> PathState {
+    if state == PathState::IspDown && !isp_known { PathState::WanDown } else { state }
+}
+
 /// Per-tick observation kept in the sliding window for Degraded detection.
 #[derive(Debug, Clone, Copy)]
 struct Obs {
