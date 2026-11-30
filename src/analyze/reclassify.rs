@@ -17,8 +17,8 @@
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop.
 //!
 //! `isp_known` rule: it is true from the first sample in which the ISP hop answered, and then
-//! stays true for the rest of the session (all interfaces, all runs). The rule is causal, so one
-//! pass is enough. On a DOCSIS line the first hop never answers: `isp_known` stays false and an
+//! stays true for the rest of the run (all interfaces); a new run starts without it, as the live
+//! loop does. The rule is causal, so one pass is enough. On a DOCSIS line the first hop never answers: `isp_known` stays false and an
 //! internet outage is `wan_down`, not `isp_down`. A hop that answered once and fails later is
 //! `isp_down`, also during a very long outage (a time window would hide that).
 
@@ -68,6 +68,7 @@ impl Reclassifier {
             // A new run starts its classifiers from nothing.
             self.run = Some(env.run.clone());
             self.ifaces.clear();
+            self.isp_known = false;
         }
         if s.isp.as_ref().is_some_and(|i| i.ok) {
             self.isp_known = true;
@@ -172,6 +173,15 @@ mod tests {
         v.push(env(1, Some(true), Some(false), 0, PathState::IspDown));
         let mut rc = Reclassifier::new(Classify::default());
         assert_eq!(run(&mut rc, v), vec![PathState::Ok, PathState::IspDown]);
+    }
+
+    #[test]
+    fn isp_hop_seen_in_an_earlier_run_is_not_known_in_the_next_run() {
+        let mut later = env(2, Some(true), Some(false), 0, PathState::IspDown);
+        later.run = "r2".into();
+        let v = vec![env(0, Some(true), Some(true), 3, PathState::Ok), env(1, Some(true), Some(false), 0, PathState::IspDown), later];
+        let mut rc = Reclassifier::new(Classify::default());
+        assert_eq!(run(&mut rc, v), vec![PathState::Ok, PathState::IspDown, PathState::WanDown]);
     }
 
     #[test]

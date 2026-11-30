@@ -309,6 +309,7 @@ impl Analyzer {
         let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
+        cross_path::demote_unseen_hop(&mut episodes, self.first_isp_ok);
         let paths = cross_path::analyze(&episodes, &self.ifs, self.first_isp_ok, tick_s);
         cross_path::set_causes(&mut episodes, &paths);
 
