@@ -10,6 +10,8 @@ two digits). For an enforced table the check fails when:
   - a row has no test function with its prefix and number;
   - a test function with the prefix has no row.
 A table that is not enforced yet is only reported (coverage line), so a migration can land in steps.
+An entry may add a status filter (a word searched in the last column of a row): only the rows that
+match must have a test. A row that does not match may have one too; a test never needs a match.
 
 Standard library only. Self-test: python3 tools/test_check_scenarios.py.
 """
@@ -17,19 +19,22 @@ import re
 import sys
 from pathlib import Path
 
-# doc, section heading the table starts under ("" = whole file), id letters, test files, fn prefix, enforced
+# doc, section heading the table starts under ("" = whole file), id letters, test files, fn prefix, enforced,
+# optional status filter (a word in the last column: only the rows with it need a test)
 TABLES = [
     ("docs/INCIDENT-ATTRIBUTION.md", "## 7. Scenarios", "A", ["src/analyze/attribution_tests.rs"], "a", True),
     # FAILURE-SCENARIOS ids collide with the ones above (A1..), so its tests use the `fs_` prefix:
-    # fn fs_a01_..., fs_b03_... Enforce once every `tested` row has such a test (task 0151).
-    ("docs/FAILURE-SCENARIOS.md", "", "ABCDEF", ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs"], "fs_{l}", False),
+    # fn fs_a01_..., fs_b03_... Enforced for the rows whose status says `tested`; `handled` rows
+    # get a test in follow-up tasks (0152 and on), then the filter goes away.
+    ("docs/FAILURE-SCENARIOS.md", "", "ABCDEF", ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs"], "fs_{l}", True, "tested"),
 ]
 
 ROW = re.compile(r"^\|\s*([A-Z])(\d{1,2})\s*\|")
 
 
-def rows(text, section, letters):
-    """Ids like ('A', 7) from table rows, under `section` until the next heading of the same level."""
+def rows(text, section, letters, status=None):
+    """Ids like ('A', 7) from table rows, under `section` until the next heading of the same level.
+    With `status`, only rows whose last cell contains that word."""
     if section:
         start = text.find(section)
         if start < 0:
@@ -41,7 +46,9 @@ def rows(text, section, letters):
     for line in text.splitlines():
         m = ROW.match(line)
         if m and m.group(1) in letters:
-            out.append((m.group(1), int(m.group(2))))
+            last_cell = line.rstrip().rstrip("|").rsplit("|", 1)[-1]
+            if status is None or re.search(r"\b" + re.escape(status) + r"\b", last_cell):
+                out.append((m.group(1), int(m.group(2))))
     return out
 
 
@@ -60,22 +67,30 @@ def test_ids(root, globs, prefix, letters):
 
 def check(root):
     failed = False
-    for doc, section, letters, globs, prefix, enforced in TABLES:
+    for doc, section, letters, globs, prefix, enforced, *rest in TABLES:
+        status = rest[0] if rest else None
         path = root / doc
         if not path.exists():
             print(f"{doc}: missing file")
             failed = True
             continue
-        ids = rows(path.read_text(encoding="utf-8"), section, letters)
+        text = path.read_text(encoding="utf-8")
+        all_ids = rows(text, section, letters)
+        ids = rows(text, section, letters, status)
         if ids is None:
             print(f"{doc}: section {section!r} not found")
             failed = True
             continue
         tests = test_ids(root, globs, prefix, letters)
         no_test = [f"{l}{n}" for l, n in ids if (l, n) not in tests]
-        no_row = sorted(f"{l}{n}" for l, n in tests - set(ids))
+        no_row = sorted(f"{l}{n}" for l, n in tests - set(all_ids))
         mode = "enforced" if enforced else "report only"
-        print(f"{doc}: {len(ids)} rows, {len(ids) - len(no_test)} with a test ({mode})")
+        if status:
+            mode += f" for rows with '{status}'"
+            with_test = len([i for i in all_ids if i in tests])
+            print(f"{doc}: {len(all_ids)} rows, {with_test} with a test; {len(ids)} rows need one ({mode})")
+        else:
+            print(f"{doc}: {len(ids)} rows, {len(ids) - len(no_test)} with a test ({mode})")
         if enforced and (no_test or no_row):
             failed = True
             if no_test:
