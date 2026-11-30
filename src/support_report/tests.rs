@@ -36,7 +36,7 @@ fn mk_meta(id: &str, point: Option<&str>, label: Option<&str>, note: Option<&str
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test builder: one argument per episode field")]
 fn mk_ep(
     iface: &str,
     role: IfaceRole,

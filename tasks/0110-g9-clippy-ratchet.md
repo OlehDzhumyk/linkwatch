@@ -1,11 +1,11 @@
 ---
 id: 0110
 title: G9: clippy ratchet (deny lints, then per-file baseline)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
-branch: 
+branch: t3/clippy-ratchet-gate
 ---
 
 ## Why

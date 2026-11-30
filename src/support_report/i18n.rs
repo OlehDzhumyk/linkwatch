@@ -256,7 +256,7 @@ pub fn finding_household_evening_surge(lang: SupportLang) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the summary takes the measured numbers of both sessions one by one")]
 pub fn before_after_summary(
     lang: SupportLang,
     label: &str,
