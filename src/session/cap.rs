@@ -216,7 +216,11 @@ mod tests {
             &[event(4), "[1,2]".into(), r#"{"seq":"x"}"#.into(), "   ".into(), tricky.into(), event(8), "{\"seq\":9".into()],
         );
         let counted = count_days(d.path(), Stream::Events, None);
-        assert_eq!(counted.iter().map(|c| c.1).collect::<Vec<_>>(), [3, 3], "day 1: seq 1, 2, 3; day 2: seq 4, 7, 8 and none of the bad lines");
+        assert_eq!(
+            counted.iter().map(|c| c.1).collect::<Vec<_>>(),
+            [3, 3],
+            "day 1: seq 1, 2, 3; day 2: seq 4, 7, 8 and none of the bad lines"
+        );
         let total: usize = counted.iter().map(|c| c.1).sum();
         assert_eq!(total, read::iter(d.path(), Stream::Events).count(), "the same lines as the reader");
     }
