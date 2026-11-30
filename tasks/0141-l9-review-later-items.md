@@ -1,11 +1,11 @@
 ---
 id: 0141
 title: L9: later items of the quality review of 76cb64e..893adbd
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0125
-branch: 
+branch: t3/task-0141-l9-fixes
 ---
 
 ## Why
