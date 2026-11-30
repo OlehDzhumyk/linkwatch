@@ -2,7 +2,9 @@
 
 use super::*;
 
+mod hop;
 mod overrun;
+use hop::*;
 use overrun::*;
 
 /// Comparable part of a link state (bytes counters excluded).
@@ -74,6 +76,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut hold = OverrunHold::default();
     let mut verdict_since = now;
     let mut alert_sent_for: Option<Verdict> = None;
+    let mut isp_seen = IspHopSeen::default();
     let mut tick: u64 = 0;
     let mut clock = (chrono::Utc::now(), mono_ns(), boot_ns());
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
@@ -136,13 +139,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
                 let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
                 ctx.emit_all(sec_evs);
             }
-            // A DNS query lost while we saturate the link (speed test) or scan off-channel is
-            // our own doing: keep it in the sample, but do not let it count towards DnsDown.
-            let own_activity = s.speedtest_active || s.scan_active;
-            let dns = dns_mem.entry(s.iface.clone()).or_default();
-            dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
             let Some(c) = classifiers.get_mut(&s.iface) else { continue };
-            let (inst, tr) = c.feed(&s, isp.is_some(), dns.for_state(), at);
+            let (inst, tr) = classify_sample(c, dns_mem.entry(s.iface.clone()).or_default(), &mut isp_seen, &s, at);
             s.state = inst;
             if let Some(t) = &tr {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
@@ -180,7 +178,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             ctx.store.send(Record::Sample(s));
         }
 
-        let v = hold.verdict(verdict, classify::verdict(&states, isp.is_some()), overrun);
+        let v = hold.verdict(verdict, classify::verdict(&states, isp_seen.known()), overrun);
         *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
         drop(sum);
         if v != verdict {

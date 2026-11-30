@@ -96,7 +96,8 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
             }
         }
         // `discover_isp_hop` returns only hops that answered echo; a silent or
-        // private (second NAT) hop is logged there and leaves `isp_known = false`.
+        // private (second NAT) hop is logged there. The hop counts as known only after it
+        // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.
         let prev = ctx.isp();
         if let Some(h) = found
             && prev != Some(h)
