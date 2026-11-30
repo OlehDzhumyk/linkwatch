@@ -38,13 +38,23 @@ internet fails (`internet_problem`). The headline counts episodes, so three earl
 `upstream_problem` episodes outvoted one `line_problem` episode, and the headline said "the ISP
 hop was not seen" for a session that saw it down.
 
-Rule: when at least one counted episode is `line_problem` or `internet_problem`,
-`verdict::dominant_cause` does not count the `upstream_problem` episodes. They keep their cause
-in the incident list, the Markdown and the support pack; only the headline vote ignores them.
+Rule: `verdict::dominant_cause` picks the winner with every counted episode, `upstream_problem`
+included, so it votes against layers inside the router (`router_problem`, `wifi_problem`) as
+before. Only when the winner is `upstream_problem` and the located episodes (`line_problem` and
+`internet_problem`) are at least `LOCATED_SHARE_MIN` (1/3, `verdict::limits`) of all episodes
+beyond the router (located plus `upstream_problem`), the headline names the located layer with
+the most votes. Every episode keeps its own cause in the incident list, the Markdown and the
+support pack.
 
-Reason: an `upstream_problem` episode has no evidence about the layer beyond the router, so it
-agrees with both `line_problem` and `internet_problem` and is no evidence against either. The
-headline then names the one layer that the session proved, and it does not say "not seen" about
-a hop that the session saw. The episodes are not moved to the line: no surface names the line
-for an episode without the hop seen down. With no located episode, `upstream_problem` votes as
-before, also against layers inside the router (`router_problem`, `wifi_problem`).
+Reason: an `upstream_problem` episode has no evidence about the layer beyond the router, but it
+is evidence that the fault is beyond the router. So it keeps its vote against the router and
+Wi-Fi layers. A located episode tells the layer only for its own time: when the session saw the
+hop in a fair share of its beyond-router episodes, the headline names that layer and does not
+say "not seen" about a hop that the session saw. One short located episode does not speak for
+many unlocated ones: 20 `upstream_problem` episodes and 1 `internet_problem` episode stay
+`upstream_problem`. The episodes are not moved to the line: no surface names the line for an
+episode without the hop seen down.
+
+The first form of this addendum (task 0150) dropped the `upstream_problem` votes when any
+episode was located. That also changed the vote against the router (3 upstream + 1 internet +
+2 router gave `router_problem`) and let one short episode set the headline (task 0154).

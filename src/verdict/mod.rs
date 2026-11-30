@@ -16,8 +16,9 @@
 //!    the monitor has not classified anything yet, so it counts as no live verdict.
 //! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
 //!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
-//!    `UpstreamProblem` (ISP hop unseen) does not count when a counted episode is `LineProblem`
-//!    or `InternetProblem`: the session located the fault beyond the router (ADR 0009 addendum).
+//!    When the winner is `UpstreamProblem` (ISP hop unseen) and located episodes (`LineProblem`,
+//!    `InternetProblem`) are at least `limits::LOCATED_SHARE_MIN` of all episodes beyond the
+//!    router, the headline names the located layer with the most votes (ADR 0009 addendum).
 //!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
 //!    surface shares) and its cause is neither `AllOk` nor `Unknown`. `is_network_caused` holds
 //!    when all of these are true:
@@ -40,6 +41,7 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
+mod limits;
 #[cfg(test)]
 mod tests;
 
@@ -308,8 +310,25 @@ fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
 
 /// The failing layer that most episodes name: step 2 of the Rule in the module comment above.
 fn dominant_cause(rep: &Report) -> Option<Verdict> {
+    let counts = tally(rep);
+    let winner = most_votes(counts.iter())?;
+    if winner != Verdict::UpstreamProblem {
+        return Some(winner);
+    }
+    // ADR 0009 addendum: name the located layer only when the located episodes are a fair share
+    // of the episodes beyond the router; one short located episode does not speak for many.
+    let votes = |pick: fn(Verdict) -> bool| counts.iter().filter(|t| pick(t.0)).map(|t| t.1).sum::<u32>();
+    let located = votes(Verdict::locates_beyond_router);
+    if f64::from(located) / f64::from(votes(Verdict::is_beyond_router)) >= limits::LOCATED_SHARE_MIN {
+        return most_votes(counts.iter().filter(|t| t.0.locates_beyond_router()));
+    }
+    Some(winner)
+}
+
+/// Layer, episode count and outage seconds of every cause that counts, in tie order: the vaguest
+/// verdict first, so it loses every tie.
+fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     let mut counts: BTreeMap<usize, (Verdict, u32, f64)> = BTreeMap::new();
-    // Ties go to the later key, so the vaguest verdict has the lowest key.
     let key_of = |v: Verdict| match v {
         Verdict::Mixed => 0,
         Verdict::UpstreamProblem => 1,
@@ -335,10 +354,10 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         e.1 += 1;
         e.2 += ep.duration_s;
     }
-    // ADR 0009 addendum: an episode with the ISP hop unseen does not vote against one that
-    // located the fault beyond the router; it is consistent with either layer.
-    if counts.values().any(|(v, _, _)| v.locates_beyond_router()) {
-        counts.remove(&key_of(Verdict::UpstreamProblem));
-    }
-    counts.into_values().max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|(c, _, _)| c)
+    counts.into_values().collect()
+}
+
+/// The most episodes, then the most outage seconds, then the later entry in tie order.
+fn most_votes<'a>(it: impl Iterator<Item = &'a (Verdict, u32, f64)>) -> Option<Verdict> {
+    it.max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|t| t.0)
 }
