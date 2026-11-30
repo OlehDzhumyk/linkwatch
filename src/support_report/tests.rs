@@ -235,7 +235,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
         let pack = build_pack(&input, &opts);
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
         assert!(ask.summary.contains(line_word), "{lang:?}: {ask:?}");
-        assert_eq!(ask.evidence_timestamps, [line_stamp.clone()], "{lang:?}");
+        assert_eq!(ask.evidence_timestamps, std::slice::from_ref(&line_stamp), "{lang:?}");
         assert!(ask.rationale.contains(only_note), "{lang:?}: {ask:?}");
     }
     // The ISP hop answered in an `internet_problem` incident: no access-line ask.
