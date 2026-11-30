@@ -15,7 +15,7 @@ Two goals for every row:
 | A1 | Wi-Fi drops 1–2 s ("freezes for a moment") | each lost probe in samples; micro-drop in report; no state flapping | tested (classify, analyze) |
 | A2 | Wi-Fi down for minutes, cable fine | `wifi_problem` verdict and episode cause | tested |
 | A3 | Router reboots | both paths LinkDown/NoIp/LanDown, DHCP renew, `router_problem`; recovery recorded | tested (`verdict`) |
-| A4 | DOCSIS line loss (T3/T4 timeouts, resync) | both paths fail beyond router, `line_problem`; router log matched | tested (cause), handled (log match) |
+| A4 | DOCSIS line loss (T3/T4 timeouts, resync) | both paths fail beyond router, `line_problem` (`upstream_problem` when the ISP hop never answers); router log matched | tested (cause), handled (log match) |
 | A5 | ISP core/internet beyond first hop down | `internet_problem` | tested (verdict) |
 | A6 | DNS only broken | `dns` verdict (2+ failed queries) | tested (verdict) |
 | A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer | tested |

@@ -173,6 +173,35 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
 }
 
 #[test]
+fn an_upstream_outage_with_an_unseen_isp_hop_asks_the_isp_and_quotes_its_time() {
+    // Both paths fail beyond the router and the ISP hop never answered (ADR 0009): the pack does
+    // not call it a line fault, but it still sends the times to the ISP.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let ep = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(2),
+        30,
+        PathState::WanDown,
+        Verdict::UpstreamProblem,
+        IncidentOrigin::Network,
+        false,
+    );
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 98.5, 1, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 98.5, 1, Some(-52.0), Some(12.0)),
+    ];
+    let sv = mk_session("s1", "kitchen", None, 8.0, ifaces, vec![ep]);
+    let pack = build_pack(
+        &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+    );
+    let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
+    assert_eq!(ask.evidence_timestamps.len(), 1, "{ask:?}");
+    assert_eq!(pack.incidents[0].cause, "upstream_problem");
+}
+
+#[test]
 fn s2_wifi_only_negative_gating_and_landlord_poe_advice() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut sv_eth =

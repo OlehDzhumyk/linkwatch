@@ -198,6 +198,11 @@ fn layer_causes_name_their_code() {
         ),
         (Verdict::LineProblem, "line", "All paths reached the router but failed at the ISP hop — issue is on the access line."),
         (Verdict::InternetProblem, "internet", "Local network and ISP hop answered, but external internet targets timed out."),
+        (
+            Verdict::UpstreamProblem,
+            "upstream",
+            "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+        ),
         (Verdict::Dns, "dns", "IP probes succeeded, but DNS name resolution failed."),
     ];
     for (cause, code, text) in cases {
@@ -335,6 +340,12 @@ fn mixed_loses_a_tie_to_a_concrete_layer() {
     // More Mixed episodes beat one concrete episode.
     let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::Mixed, 10), net_ep(Verdict::LineProblem, 10)];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::Mixed));
+    // `UpstreamProblem` names no single layer beyond the router: it loses a tie to the line and
+    // wins one against `Mixed`.
+    let eps = vec![net_ep(Verdict::UpstreamProblem, 10), net_ep(Verdict::LineProblem, 10)];
+    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
+    let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::UpstreamProblem, 10)];
+    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
 }
 
 fn attributed(cause: Verdict, secs: i64, attribution: Attribution) -> Episode {
@@ -399,6 +410,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
         Some(Verdict::RouterProblem),
         Some(Verdict::LineProblem),
         Some(Verdict::InternetProblem),
+        Some(Verdict::UpstreamProblem),
         Some(Verdict::Dns),
         Some(Verdict::Mixed),
         Some(Verdict::SinglePath),

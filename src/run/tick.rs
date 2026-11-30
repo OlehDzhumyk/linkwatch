@@ -241,18 +241,9 @@ fn alert_on_verdict(
     min_outage_s: u64,
     alert_sent_for: &mut Option<Verdict>,
 ) {
-    let is_bad = matches!(
-        verdict,
-        Verdict::WifiProblem
-            | Verdict::WiredProblem
-            | Verdict::RouterProblem
-            | Verdict::LineProblem
-            | Verdict::InternetProblem
-            | Verdict::Dns
-            | Verdict::Mixed
-            // SinglePath is only returned when the single comparable path is failing.
-            | Verdict::SinglePath
-    );
+    // Every verdict but these names a failure. SinglePath is only returned when the single
+    // comparable path is failing.
+    let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
     if is_bad && alert_sent_for.is_none() && (at - verdict_since).num_seconds() >= min_outage_s as i64 {
         let v_str = verdict.as_str();
         tx.send(notify::AlertMsg {

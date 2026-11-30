@@ -240,7 +240,7 @@ mod tests {
     fn cause_of_a_joint_failure_comes_from_the_layer_verdict() {
         let others = [(IfaceRole::Ethernet, PathState::WanDown)];
         assert_eq!(decide(IfaceRole::Wifi, PathState::WanDown, &others, 1, true), Verdict::InternetProblem);
-        assert_eq!(decide(IfaceRole::Wifi, PathState::WanDown, &others, 1, false), Verdict::LineProblem);
+        assert_eq!(decide(IfaceRole::Wifi, PathState::WanDown, &others, 1, false), Verdict::UpstreamProblem);
     }
 
     #[test]
@@ -272,8 +272,8 @@ mod tests {
             tracked(episode("eth0", IfaceRole::Ethernet, 0, 600, PathState::WanDown)),
         ];
         let later = Some(t0() + Duration::seconds(600));
-        assert_eq!(analyze(&eps, &ifs, later, 1.0)[0].cause, Verdict::LineProblem, "the hop answered only after the episode");
-        assert_eq!(analyze(&eps, &ifs, None, 1.0)[0].cause, Verdict::LineProblem);
+        assert_eq!(analyze(&eps, &ifs, later, 1.0)[0].cause, Verdict::UpstreamProblem, "the hop answered only after the episode");
+        assert_eq!(analyze(&eps, &ifs, None, 1.0)[0].cause, Verdict::UpstreamProblem);
         assert_eq!(analyze(&eps, &ifs, Some(t0()), 1.0)[0].cause, Verdict::InternetProblem, "known from the episode start");
     }
 

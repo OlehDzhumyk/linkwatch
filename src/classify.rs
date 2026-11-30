@@ -260,13 +260,16 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
         // If even the cable cannot reach the router, the router (or its LAN side) is the problem.
         return Verdict::RouterProblem;
     }
-    // One path reaches the router but not the ISP hop; the others fail at the ISP hop or beyond
-    // it. They all point at the access line.
+    // Every path reaches the router and fails beyond it. Only the ISP hop tells the line from the
+    // internet: seen down on one path, the line; seen and answering, the internet; never seen,
+    // neither can be named (ADR 0009).
     if all(&|s| matches!(s, PathState::IspDown | PathState::WanDown)) {
-        return if bad.iter().any(|(_, s)| *s == PathState::IspDown) || !isp_known {
+        return if bad.iter().any(|(_, s)| *s == PathState::IspDown) {
             Verdict::LineProblem
-        } else {
+        } else if isp_known {
             Verdict::InternetProblem
+        } else {
+            Verdict::UpstreamProblem
         };
     }
     // The failures sit at different layers (router side, ISP side, DNS, ...).

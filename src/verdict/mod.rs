@@ -119,6 +119,7 @@ pub const CODES: &[&str] = &[
     "router",
     "line",
     "internet",
+    "upstream",
     "dns",
     "mixed",
     "single_clean",
@@ -194,6 +195,10 @@ pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
         }
         Some(Verdict::LineProblem) => one("line", "All paths reached the router but failed at the ISP hop — issue is on the access line."),
         Some(Verdict::InternetProblem) => one("internet", "Local network and ISP hop answered, but external internet targets timed out."),
+        Some(Verdict::UpstreamProblem) => one(
+            "upstream",
+            "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+        ),
         Some(Verdict::Dns) => one("dns", "IP probes succeeded, but DNS name resolution failed."),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
         Some(Verdict::SinglePath) => single_path_headline(verdict, c),
@@ -305,15 +310,16 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
     // Ties go to the later key, so the vaguest verdict has the lowest key.
     let key_of = |v: Verdict| match v {
         Verdict::Mixed => 0,
-        Verdict::AllOk => 1,
-        Verdict::WifiProblem => 2,
-        Verdict::WiredProblem => 3,
-        Verdict::RouterProblem => 4,
-        Verdict::LineProblem => 5,
-        Verdict::InternetProblem => 6,
-        Verdict::Dns => 7,
-        Verdict::SinglePath => 8,
-        Verdict::Unknown => 9,
+        Verdict::UpstreamProblem => 1,
+        Verdict::AllOk => 2,
+        Verdict::WifiProblem => 3,
+        Verdict::WiredProblem => 4,
+        Verdict::RouterProblem => 5,
+        Verdict::LineProblem => 6,
+        Verdict::InternetProblem => 7,
+        Verdict::Dns => 8,
+        Verdict::SinglePath => 9,
+        Verdict::Unknown => 10,
     };
     for ep in &rep.episodes {
         if !ep.is_network_caused() {

@@ -61,15 +61,15 @@ fn report(reclassify: bool) -> Report {
 }
 
 #[test]
-fn an_outage_before_the_first_isp_answer_is_a_line_problem_recorded_and_reclassified() {
+fn an_outage_before_the_first_isp_answer_is_an_upstream_problem_recorded_and_reclassified() {
     for reclassify in [false, true] {
         let r = report(reclassify);
         assert!(!r.episodes.is_empty(), "reclassify {reclassify}: {:#?}", r.episodes);
         for e in &r.episodes {
             assert_eq!(e.state, PathState::WanDown, "reclassify {reclassify}: {e:#?}");
-            assert_eq!(e.cause, Some(Verdict::LineProblem), "reclassify {reclassify}: {e:#?}");
+            assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "reclassify {reclassify}: {e:#?}");
         }
-        assert_eq!(r.incidents.get("line_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
+        assert_eq!(r.incidents.get("upstream_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
     }
 }
 
