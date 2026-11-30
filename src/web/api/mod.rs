@@ -111,13 +111,20 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
-/// Runs blocking file reads off the async threads, at most `MAX_DISK_READS` at a time.
+/// Runs blocking file reads off the async threads, at most `MAX_DISK_READS` at a time. The permit
+/// moves into the blocking task: a client that disconnects drops the handler, but the read goes
+/// on, so the permit must stay until it ends.
 async fn blocking<T: Send + 'static>(st: &AppState, f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
-    let _permit = tokio::time::timeout(std::time::Duration::from_secs(10), st.disk.clone().acquire_owned())
+    let permit = tokio::time::timeout(std::time::Duration::from_secs(10), st.disk.clone().acquire_owned())
         .await
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: too many history requests".into()))?
         .map_err(internal)?;
-    tokio::task::spawn_blocking(f).await.map_err(internal)
+    tokio::task::spawn_blocking(move || {
+        let _disk = permit;
+        f()
+    })
+    .await
+    .map_err(internal)
 }
 
 /// How long a request waits for its turn to read whole sessions ([`build_permit`]).

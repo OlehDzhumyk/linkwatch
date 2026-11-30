@@ -188,3 +188,35 @@ async fn the_support_dialog_says_what_standard_redaction_does_not_hide() {
     }
     let _ = stop.send(());
 }
+
+#[tokio::test]
+async fn the_disk_permit_stays_with_the_read_when_the_client_disconnects() {
+    // A blocking read cannot be cancelled. If its permit went away with the handler, more reads
+    // than `MAX_DISK_READS` would run at the same time.
+    let d = tempfile::tempdir().unwrap();
+    let (_addr, st, stop) = start_with_state(Live::new(), d.path().to_path_buf()).await;
+    let all = st.disk.available_permits();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let handler_state = st.clone();
+    let handler = tokio::spawn(async move {
+        super::super::blocking(&handler_state, move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        })
+        .await
+    });
+    tokio::task::spawn_blocking(move || started_rx.recv().unwrap()).await.unwrap();
+    handler.abort(); // the client is gone
+    let _ = handler.await;
+    assert_eq!(st.disk.available_permits(), all - 1, "the read still runs, so its permit is still taken");
+    release_tx.send(()).unwrap();
+    let freed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while st.disk.available_permits() != all {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(freed.is_ok(), "the permit is free when the read ends");
+    let _ = stop.send(());
+}

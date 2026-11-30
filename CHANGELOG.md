@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **History reads keep their disk permit until the read ends:** the permit that limits parallel
+  history reads (`MAX_DISK_READS`) stayed in the request handler. A client that disconnected freed
+  it while the blocking read went on, so more reads than the limit could run together. The permit
+  now moves into the blocking task.
 - **Strict support pack masks a whole SSID after `ssid=`:** `ssid=My Home WiFi` hid only `My`.
   The name now runs up to the next ` key=` (or a comma, a bracket or the end of the line).
 - **Strict support pack masks an IPv4 address at the end of a sentence:** `lost 10.1.2.77.`
