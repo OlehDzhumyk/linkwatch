@@ -14,6 +14,8 @@ GOLDEN = "testdata/golden/net-a/expect.json"
 SNAPSHOT = "testdata/golden/net-a/snapshot.json"
 ORACLE = "src/analyze/golden_tests.rs"
 BASELINE = "tools/size-baseline.json"
+CLIPPY = "tools/clippy-baseline.json"
+CLIPPY_JSON = {"unwrap_used": {"src/a.rs": 3, "src/b.rs": 2}, "expect_used": {}, "cast_sign_loss": {"src/a.rs": 5}}
 BASE_JSON = {"fn_max": 80, "functions": {"src/a.rs::f": 100, "src/a.rs::g": 90}, "files": {"src/a.rs": 600}}
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
@@ -56,6 +58,7 @@ class TrailersTest(unittest.TestCase):
         self.repo.write(GOLDEN, "{}")
         self.repo.write(SNAPSHOT, "{}")
         self.repo.write(BASELINE, json.dumps(BASE_JSON))
+        self.repo.write(CLIPPY, json.dumps(CLIPPY_JSON))
         self.repo.commit("start")
         self.base = self.repo.git("rev-parse", "HEAD")
 
@@ -166,6 +169,37 @@ class TrailersTest(unittest.TestCase):
                 self.assertEqual(code, 1 if must_fail else 0, out)
                 if must_fail:
                     self.assertIn("Baseline-change", out)
+
+    def test_clippy_baseline_cases(self):
+        cases = [
+            ("a count grows", {"unwrap_used": {"src/a.rs": 4, "src/b.rs": 2}}, True),
+            ("a file is added", {"unwrap_used": {"src/a.rs": 3, "src/b.rs": 2, "src/c.rs": 1}}, True),
+            ("a lint gets its first entry", {"expect_used": {"src/a.rs": 1}}, True),
+            ("a count shrinks", {"unwrap_used": {"src/a.rs": 2, "src/b.rs": 2}}, False),
+            ("an entry is removed", {"unwrap_used": {"src/a.rs": 3}}, False),
+            ("nothing changes", {}, False),
+            ("a re-key", {"unwrap_used": {"src/c.rs": 3, "src/b.rs": 2}}, False),
+            ("a re-key that grows", {"unwrap_used": {"src/c.rs": 4, "src/b.rs": 2}}, True),
+            # the same count under another lint is a new entry, not a re-key of the old lint
+            ("a hit moves to another lint", {"unwrap_used": {"src/b.rs": 2}, "expect_used": {"src/a.rs": 3}}, True),
+        ]
+        for name, change, must_fail in cases:
+            with self.subTest(name):
+                data = json.loads(json.dumps(CLIPPY_JSON))
+                data.update(change)
+                self.repo.git("checkout", "-q", "-B", "case", self.base)
+                self.put(name, CLIPPY, json.dumps(data, indent=2))
+                code, out = self.run_check()
+                self.assertEqual(code, 1 if must_fail else 0, out)
+                if must_fail:
+                    self.assertIn("Baseline-change", out)
+                    self.assertIn(CLIPPY, out)
+
+    def test_clippy_baseline_growth_with_trailer_passes(self):
+        data = json.loads(json.dumps(CLIPPY_JSON))
+        data["unwrap_used"]["src/a.rs"] = 9
+        self.put("allow more\n\nBaseline-change: a new feature needs them", CLIPPY, data)
+        self.assertPasses()
 
     def test_baseline_growth_with_trailer_passes(self):
         data = baseline()

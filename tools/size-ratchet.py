@@ -72,13 +72,14 @@ def messages(clippy_json: str):
             continue
 
 
-def render(clippy_json: str) -> None:
-    """Print the rendered compiler diagnostics, except the size lint, as plain cargo would."""
+def render(clippy_json: str, quiet=frozenset({"clippy::too_many_lines"})) -> None:
+    """Print the rendered compiler diagnostics, except the `quiet` lints, as plain cargo would.
+    tools/clippy-ratchet.py also silences its own lints (the CI step uses its `render`)."""
     for msg in messages(clippy_json):
         if msg.get("reason") != "compiler-message":
             continue
         m = msg["message"]
-        if (m.get("code") or {}).get("code") != "clippy::too_many_lines" and m.get("rendered"):
+        if (m.get("code") or {}).get("code") not in quiet and m.get("rendered"):
             print(m["rendered"], end="", file=sys.stderr)
 
 
