@@ -280,27 +280,35 @@ async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict()
 }
 
 #[tokio::test]
-async fn the_build_permit_stays_with_the_analysis_when_the_client_disconnects() {
-    // A blocking analysis cannot be cancelled. If its permit went away with the handler, the next
-    // request would start a second whole-session analysis while the first one still runs.
+async fn the_build_permit_stays_with_the_analysis_when_the_handler_is_dropped() {
+    // A blocking analysis cannot be cancelled. If its permit went away with the handler (a client
+    // that disconnects drops it), the next request would start a second whole-session analysis
+    // while the first one still runs.
     let d = tempfile::tempdir().unwrap();
     recorded_session(d.path()).await;
     let live = Live::new();
     live.update(|snap| snap.session = Some(meta_at("S", None, base())));
-    let (addr, st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    let (_addr, st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+    // Another reader holds the running session until the test lets it go.
     let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
     let slot = st.running.clone();
     let reader = std::thread::spawn(move || {
         let _reading = slot.lock().unwrap();
         held_tx.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(1200));
+        let _ = release_rx.recv();
     });
     held_rx.recv().unwrap();
-    // The analysis of the running session waits for that lock; the client gives up first.
-    let gone = tokio::time::timeout(Duration::from_millis(300), get(addr, "/api/report")).await;
-    assert!(gone.is_err(), "the request should still be waiting");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let query = serde_json::from_value(serde_json::json!({})).unwrap();
+    let mut handler = Box::pin(crate::web::api::report::report(axum::extract::State(st.clone()), axum::extract::Query(query)));
+    // Poll the handler until its analysis holds the permit; the analysis then waits for the reader.
+    while st.report_build.try_lock().is_ok() {
+        assert!(futures::poll!(handler.as_mut()).is_pending(), "the analysis must wait for the running session");
+        tokio::task::yield_now().await;
+    }
+    drop(handler);
     assert!(st.report_build.try_lock().is_err(), "the analysis still runs, so its permit is still taken");
+    release_tx.send(()).unwrap();
     tokio::task::spawn_blocking(move || reader.join().unwrap()).await.unwrap();
     let freed = tokio::time::timeout(Duration::from_secs(5), st.report_build.lock()).await;
     assert!(freed.is_ok(), "the permit is free when the analysis ends");
