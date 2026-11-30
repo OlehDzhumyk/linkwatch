@@ -4,7 +4,8 @@
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
 #                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
-#                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory)
+#                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
+#                            # CI_SLOTS=..., default 2: Docker builds at a time, others wait)
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
@@ -53,9 +54,32 @@ if [ "${1:-}" = "--docker" ]; then
     docker run --rm -v "$root:/repo:ro" -v "$volume:/target" "$image" sh /repo/scripts/install-ci-tools.sh /target/tools/bin ||
       { echo "FAIL: the tools did not install (no network?). Use OFFLINE=1 to run without them."; exit 1; }
   fi
-  exec docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
+  # Build slots: at most CI_SLOTS (default 2) Docker builds at a time, from any worktree, so more
+  # agents can work than can compile (Docker on the Mac has about 8 GB). A slot is a directory with
+  # the owner's pid; a slot whose pid is gone is taken over. Clear all: rm -rf /tmp/lw-ci-slots.
+  slots=${CI_SLOTS:-2} slot_dir=${CI_SLOT_DIR:-/tmp/lw-ci-slots} slot='' waited=no
+  mkdir -p "$slot_dir"
+  while [ -z "$slot" ]; do
+    i=1
+    while [ "$i" -le "$slots" ]; do
+      if mkdir "$slot_dir/$i" 2>/dev/null; then
+        echo $$ >"$slot_dir/$i/pid"; slot=$slot_dir/$i; break
+      fi
+      pid=$(cat "$slot_dir/$i/pid" 2>/dev/null || true)
+      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "${slot_dir:?}/$i"; continue; fi
+      i=$((i + 1))
+    done
+    if [ -z "$slot" ]; then
+      [ "$waited" = yes ] || printf '\n== waiting for a build slot (CI_SLOTS=%s busy: %s)\n' "$slots" "$slot_dir"
+      waited=yes; sleep 5
+    fi
+  done
+  trap 'rm -rf "$slot"' EXIT
+  trap 'exit 130' INT TERM
+  docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
     "$image" sh /repo/scripts/ci.sh --in-copy
+  exit 0
 fi
 
 if [ "${1:-}" != "--in-copy" ]; then

@@ -17,6 +17,7 @@ Write the brief for task(s) `$ARGUMENTS`.
      checkout path from the first line of `git worktree list`.
    - `Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker` (the first id if several).
    - `Set status: done in each task file on your branch. Commit; do not push or merge.`
+   - The `Stop when:` and `Resume:` lines of the template, unchanged.
    - Report: commits, test count, CI result, golden diff explanation, surfaces hit (AGENTS.md
      "Hit every surface"), what is left.
 5. Keep it short: the agent reads AGENTS.md itself. Do not copy the task text; name the file.

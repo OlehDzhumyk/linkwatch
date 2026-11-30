@@ -3,20 +3,22 @@
 #   1. checks: main checkout, on master, clean tree, branch exists
 #   2. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   3. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
-#   4. full Docker CI on lw-target-master
+#   3b. prints the changed files; stops if the merge removes tests
+#   4. full Docker CI on lw-target-master (full log to a file; prints only the result)
 #   5. git push origin master
 #   6. removes the agent worktree and deletes the merged branch
-# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--no-push] [--keep-worktree] [-m <message>]
+# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>]
 # Stops at the first failure and prints what is left to do. Never force-pushes.
 set -eu
 die() { printf 'merge-agent: %s\n' "$1" >&2; exit 1; }
-[ $# -ge 1 ] || die "usage: merge.sh <branch> [--no-push] [--keep-worktree] [-m <message>]"
+[ $# -ge 1 ] || die "usage: merge.sh <branch> [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>]"
 branch=$1; shift
-push=yes keep=no msg=
+push=yes keep=no msg= allow_test_removal=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-push) push=no ;;
     --keep-worktree) keep=yes ;;
+    --allow-test-removal) allow_test_removal=yes ;;
     -m) [ $# -ge 2 ] || die "-m needs a message"; msg=$2; shift ;;
     *) die "unknown option: $1" ;;
   esac
@@ -65,12 +67,30 @@ if [ -n "$wt" ]; then
   done
 fi
 
-# 4. CI.
-echo "== CI on the merged master"
-if ! TARGET_VOLUME=lw-target-master sh "$root/scripts/ci.sh" --docker; then
-  echo "merge-agent: CI failed on the merge. Not pushed. Fix it on master, or undo with: git reset --merge ORIG_HEAD" >&2
+# 3b. Scan for the coordinator: files changed (compare with "Files you own" in the brief) and
+# removed tests. Fewer #[test] lines after the merge stops the script (--allow-test-removal).
+echo "== files changed by the merge (compare with the brief):"
+git diff --name-status ORIG_HEAD HEAD | head -n 60
+removed=$(git diff ORIG_HEAD HEAD -- '*.rs' | grep -cE '^-[[:space:]]*#\[(test|tokio::test)' || true)
+added=$(git diff ORIG_HEAD HEAD -- '*.rs' | grep -cE '^\+[[:space:]]*#\[(test|tokio::test)' || true)
+if [ "$removed" -gt "$added" ] && [ "$allow_test_removal" = no ]; then
+  echo "merge-agent: the merge removes $removed test attributes and adds $added. Not pushed." >&2
+  echo "merge-agent: undo with: git reset --merge ORIG_HEAD; or rerun with --allow-test-removal if the owner agrees" >&2
   exit 1
 fi
+
+# 4. CI. The full log goes to a file, so the coordinator's context gets only the result.
+echo "== CI on the merged master"
+ci_log=$(mktemp "${TMPDIR:-/tmp}/merge-agent-ci.XXXXXX")
+ci_rc=0
+TARGET_VOLUME=lw-target-master sh "$root/scripts/ci.sh" --docker >"$ci_log" 2>&1 || ci_rc=$?
+if [ "$ci_rc" -ne 0 ]; then
+  echo "merge-agent: CI failed on the merge. Not pushed. Full log: $ci_log. Last lines:" >&2
+  tail -n 25 "$ci_log" >&2
+  echo "merge-agent: fix it on master, or undo with: git reset --merge ORIG_HEAD" >&2
+  exit 1
+fi
+echo "CI green (full log: $ci_log): $(tail -n 1 "$ci_log")"
 
 # 5. Push.
 if [ "$push" = no ]; then echo "== merged and CI green; not pushed (--no-push)"; exit 0; fi
