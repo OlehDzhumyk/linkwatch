@@ -85,7 +85,7 @@ All new adapters must enforce `validate_local_host()` (private/loopback IPv4 onl
 
 **Goal & Module Boundary:** Turn raw diagnostics into an actionable, redacted, audience-specific escalation package without duplicating any detection logic.
 - Implement a dedicated pure-Rust synthesis and redaction module `src/support_report.rs` (`#![forbid(unsafe_code)]`, offline-first, CSP-safe).
-- Keep `src/analyze/` and `src/compare.rs` strictly as forensic detection engines, and `src/router/advice.rs`, `src/router/audit.rs`, and `src/router/cve.rs` strictly as diagnostic producers. `support_report` consumes their typed outputs (`Report`, `CompareReport`, `AdviceResponse`, `RouterAudit`, `CveLookupResponse`, `RfPathEstimate`) and formats them for external recipients.
+- Keep `analyze` and `compare` (`crates/lw-core`) strictly as forensic detection engines, and `src/router/advice.rs`, `src/router/audit.rs`, and `src/router/cve.rs` strictly as diagnostic producers. `support_report` consumes their typed outputs (`Report`, `CompareReport`, `AdviceResponse`, `RouterAudit`, `CveLookupResponse`, `RfPathEstimate`) and formats them for external recipients.
 
 ### Audience Profiles (`SupportAudience`)
 1. **`isp` — ISP Support Ticket** (built to skip tier-1 reboot scripts):
