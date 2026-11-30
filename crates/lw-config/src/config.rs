@@ -1,7 +1,7 @@
 //! Configuration (TOML). Every field has a default so an empty file works.
 
-pub use crate::model::Classify;
-use crate::model::IfaceRole;
+pub use lw_model::Classify;
+use lw_model::IfaceRole;
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -221,7 +221,7 @@ pub struct Alerts {
 #[serde(default, deny_unknown_fields)]
 pub struct Advisor {
     /// Risk codes the user accepts. An accepted risk is never reported (`linkwatch check`, run events).
-    /// Blocking items cannot be accepted. Codes: see `check::readiness::CODES`.
+    /// Blocking items cannot be accepted. Codes: see `RULES` (config/risks.rs).
     pub accept: Vec<String>,
 }
 
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn shipped_configs_are_valid() {
-        for t in [include_str!("../examples/linkwatch.toml"), include_str!("../packaging/linkwatch.toml")] {
+        for t in [include_str!("../../../examples/linkwatch.toml"), include_str!("../../../packaging/linkwatch.toml")] {
             Config::from_toml(t).unwrap().validate().unwrap();
         }
     }

@@ -8,7 +8,6 @@ mod check;
 mod classify;
 mod clock;
 mod compare;
-mod config;
 mod control;
 mod host;
 mod lan;
@@ -36,8 +35,9 @@ mod tls;
 mod web;
 mod wifi;
 
-// The shared types live in crates/lw-model (ADR 0007); `crate::model::..` and `crate::msg!` keep
-// their paths.
+// The shared types live in crates/lw-model and the configuration in crates/lw-config (ADR 0007);
+// `crate::model::..`, `crate::config::..` and `crate::msg!` keep their paths.
+use lw_config as config;
 use lw_model as model;
 use lw_model::msg;
 

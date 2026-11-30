@@ -22,10 +22,10 @@
     "src/web/tests.rs::static_and_status_endpoints": 140
   },
   "files": {
+    "crates/lw-config/src/config.rs": 558,
     "crates/lw-model/src/model.rs": 737,
     "src/check/host.rs": 584,
     "src/compare.rs": 582,
-    "src/config.rs": 558,
     "src/host.rs": 605,
     "src/router/audit.rs": 751,
     "src/router/cve.rs": 700,
