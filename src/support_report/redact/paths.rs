@@ -169,20 +169,26 @@ enum Strength {
 }
 
 /// The strength of a key word (case does not matter), or `None` when it is no secret key.
-fn key_strength(key: &str) -> Option<Strength> {
+/// A weak word is strong when it ends a compound key (`api_key`, `x-api-key`) or is quoted as a
+/// key (`"auth":`): then it is a name in structured data, not a word in a sentence.
+fn key_strength(key: &str, quoted: bool) -> Option<Strength> {
     let key = key.to_ascii_lowercase();
-    let last = key.rsplit(['_', '-', '.']).next().unwrap_or("");
+    let mut parts = key.rsplit(['_', '-', '.']);
+    let last = parts.next().unwrap_or("");
     if STRONG_KEYS.contains(&last) {
         Some(Strength::Strong)
+    } else if WEAK_KEYS.contains(&last) {
+        let compound = parts.next().is_some_and(|p| !p.is_empty());
+        Some(if compound || quoted { Strength::Strong } else { Strength::Weak })
     } else {
-        WEAK_KEYS.contains(&last).then_some(Strength::Weak)
+        None
     }
 }
 
 /// A key token with no separator (`password`, `"password"`): what it is when `=` or `:` follows.
 fn bare_key_strength(core: &str, trail: &str) -> Option<Strength> {
     let quotes_only = trail.chars().all(|c| matches!(c, '"' | '\''));
-    (quotes_only && !core.is_empty() && core.chars().all(is_key_char)).then(|| key_strength(core)).flatten()
+    (quotes_only && !core.is_empty() && core.chars().all(is_key_char)).then(|| key_strength(core, !trail.is_empty())).flatten()
 }
 
 /// A token that is only the separator after a key: `=`, or `:` after a strong key.
@@ -207,11 +213,11 @@ struct SecretHit {
 /// `password=hunter2`, `?token=x`, `"secret":"x"`, `key="a b"`.
 fn secret_at(s: &str) -> Option<SecretHit> {
     let key_len = s.find(|c: char| !is_key_char(c)).unwrap_or(s.len());
-    let strong = key_strength(&s[..key_len])? == Strength::Strong;
     let mut j = key_len;
     if s[j..].starts_with(['"', '\'']) {
         j += 1; // the closing quote of a JSON key
     }
+    let strong = key_strength(&s[..key_len], j > key_len)? == Strength::Strong;
     if !s[j..].starts_with(['=', ':']) {
         return None;
     }

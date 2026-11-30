@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack hides values of compound and quoted keys:** `api_key: x`, `x-api-key: x` and
+  `"auth": "x"` kept the value when it came after a space. A weak word (`key`, `auth`) is now a
+  secret key when it ends a compound key or is quoted as a key.
 - **Support pack hides `password = x` and `"password" : "x"`:** a secret key followed by a
   separate `=` or `:` token left the value in the text. The value is now masked.
 - **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit

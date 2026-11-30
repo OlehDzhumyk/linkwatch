@@ -83,6 +83,13 @@ fn query_secrets_bearer_and_password_are_removed() {
         ("wifi psk : hunter2 ok", "hunter2"),
         (r#"{"password" : "hunter2", "a": 1}"#, "hunter2"),
         ("x=1 token\t=\ts3cr3t", "s3cr3t"),
+        // Compound keys and quoted keys: the value is the next token.
+        ("api_key: zzz ok", "zzz"),
+        ("x-api-key: zzz ok", "zzz"),
+        ("API_KEY = zzz ok", "zzz"),
+        (r#"{"auth": "zzz", "a": 1}"#, "zzz"),
+        (r#"{"auth" : "zzz"}"#, "zzz"),
+        (r#"{"key": "zzz"}"#, "zzz"),
     ] {
         let out = standard(raw);
         assert!(!out.contains(secret), "{raw} -> {out}");
@@ -91,6 +98,8 @@ fn query_secrets_bearer_and_password_are_removed() {
     assert_eq!(standard("GET /x?a=1&token=s3cr3t&b=2"), "GET /x?a=1&token=[redacted-token]&b=2");
     assert_eq!(standard(r#"password="two words" next"#), r#"password="[redacted-token]" next"#);
     assert_eq!(standard("tokens=5 keyboard=us"), "tokens=5 keyboard=us");
+    // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
+    assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
     assert_eq!(standard("password = hunter2 ok"), "password = [redacted-token] ok");
     assert_eq!(standard(r#"{"password" : "hunter2"}"#), r#"{"password" : "[redacted-token]"}"#);
 }
