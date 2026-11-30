@@ -45,6 +45,9 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    were not code of ours: the ratchet forced the lints with `--force-warn`, which also reports in
    code that a derive macro makes (clap `Subcommand`, `value_enum` with `default_value_t`). A plain
    deny lint does not report there, so no `#[expect]` is needed.
+6. **Local CI skips the feature-less test run; GitHub CI runs it.** It needs a second full debug
+   build, the largest cost of a local run, and `cargo clippy --all-targets --no-default-features`
+   already type-checks every target. `FULL=1 scripts/ci.sh --docker` runs it locally (task 0149).
 
 ## Consequences
 

@@ -16,7 +16,8 @@
 # "passed with N skipped gates". Without --docker the script uses the tools it finds.
 # --docker also checks the commit trailers on the host first: a Docker copy of a worktree has no
 # git data, and a missing trailer must stop the run before a merge, not after the push.
-# The same steps run in .github/workflows/ci.yml. Only GitHub runs: the static musl builds and
+# The same steps run in .github/workflows/ci.yml. Only GitHub (or FULL=1) runs the tests without
+# extension features. Only GitHub runs: the static musl builds and
 # Debian packages, gitleaks, and the online audits of zizmor.
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
@@ -53,7 +54,7 @@ if [ "${1:-}" = "--docker" ]; then
       { echo "FAIL: the tools did not install (no network?). Use OFFLINE=1 to run without them."; exit 1; }
   fi
   exec docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
-    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" \
+    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
     "$image" sh /repo/scripts/ci.sh --in-copy
 fi
 
@@ -191,8 +192,15 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 # so there is no separate build step.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
-step "tests without extension features ($runner)"
-tests --no-default-features
+# The feature-less test run needs a second full debug build (the most time and memory of a local
+# run); clippy above already type-checks every target without features. GitHub CI always runs
+# it; locally only FULL=1 does.
+if [ -n "${FULL:-}" ]; then
+  step "tests without extension features ($runner)"
+  tests --no-default-features
+else
+  echo "note: tests without extension features run on GitHub CI (FULL=1 runs them here)"
+fi
 step "API bindings are current"
 changed "$bindings_before" src/web/ui/src/api
 step "UI: install, type check, build"
