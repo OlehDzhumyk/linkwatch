@@ -6,10 +6,10 @@ Write no personal data here (the repository is public).
 
 ## State
 
-Updated: 2026-11-29. Done work is in the task files (`tools/tasks.py list --status done`) and
+Updated: 2026-11-30. Done work is in the task files (`tools/tasks.py list --status done`) and
 CHANGELOG; this file lists only what is running and what comes next.
 
-- `master` is at 893adbd and is pushed. Docker CI green: 609 tests (596 without features).
+- `master` is at 44d975c and is pushed. Docker CI green at ff716d1: 609 tests (596 without features).
 - Gates in CI: clippy, size ratchet, fmt, guard tests, machete, typos, zizmor, actionlint,
   cargo-deny, ast-grep core purity, commit trailers, TZ/locale rerun, proptest, locale coverage.
 - Docker volumes need the CI tools once: `scripts/install-ci-tools.sh` (header has the command).
@@ -17,12 +17,13 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0138 G12: close the gate bypasses found by the architecture review (Opus).
-- 0139 Z1: size debt after rustfmt (analyze/mod.rs, attribution.rs, i18n.rs, long functions).
-- Opus quality review of 76cb64e..893adbd.
+- 0138 G12: close the CI-gate bypasses (guard-hook items dropped by the owner).
+- 0140 F5: redaction leaks, disk permit, no-link span.
 
 ## Next
 
-1. Merge G12 and Z1; CI after each merge.
-2. Owner decision on 0137 L8 (golden change). Then L8 and L5 before W3.
-3. G8-G11, then the workspace split W1-W11 (`tools/tasks.py next`).
+1. Merge G12 and F5; CI after each merge.
+2. L8 + L5 (one agent; L8 golden diff explained entry by entry) and G9 clippy ratchet.
+3. Opus quality review after 4-5 merged branches (owner rule, 2026-11-30).
+4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
+5. G8, G10, G11 only if cheap; they are p3.
