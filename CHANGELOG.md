@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack hides `password = x` and `"password" : "x"`:** a secret key followed by a
+  separate `=` or `:` token left the value in the text. The value is now masked.
 - **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
   of the live report, the report export, the comparison and the support pack stayed in the
   request handler. A client that disconnected dropped the handler and freed the permit while the

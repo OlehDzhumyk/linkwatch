@@ -78,6 +78,11 @@ fn query_secrets_bearer_and_password_are_removed() {
         (r#"{"password":"hunter2","a":1}"#, "hunter2"),
         (r#"password="two words" next"#, "words"),
         ("api_key=zzz&x=1", "zzz"),
+        // The separator is a token of its own.
+        ("login password = hunter2 failed", "hunter2"),
+        ("wifi psk : hunter2 ok", "hunter2"),
+        (r#"{"password" : "hunter2", "a": 1}"#, "hunter2"),
+        ("x=1 token\t=\ts3cr3t", "s3cr3t"),
     ] {
         let out = standard(raw);
         assert!(!out.contains(secret), "{raw} -> {out}");
@@ -86,6 +91,8 @@ fn query_secrets_bearer_and_password_are_removed() {
     assert_eq!(standard("GET /x?a=1&token=s3cr3t&b=2"), "GET /x?a=1&token=[redacted-token]&b=2");
     assert_eq!(standard(r#"password="two words" next"#), r#"password="[redacted-token]" next"#);
     assert_eq!(standard("tokens=5 keyboard=us"), "tokens=5 keyboard=us");
+    assert_eq!(standard("password = hunter2 ok"), "password = [redacted-token] ok");
+    assert_eq!(standard(r#"{"password" : "hunter2"}"#), r#"{"password" : "[redacted-token]"}"#);
 }
 
 #[test]

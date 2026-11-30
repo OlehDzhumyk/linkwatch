@@ -1,11 +1,11 @@
 ---
 id: 0140
 title: F5: redaction leaks, disk permit, no-link span after a clock step (quality review of 76cb64e..893adbd)
-status: todo
+status: doing
 priority: p0
 size: m
 depends: 
-branch: 
+branch: t3/f5-redaction-permit-review-fixes
 ---
 
 ## Why
