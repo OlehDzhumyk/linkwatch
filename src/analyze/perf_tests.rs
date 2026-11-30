@@ -175,7 +175,23 @@ fn week_long_session_two_ifaces() {
     assert!(!rep.episodes.is_empty());
 }
 
+/// A Wi-Fi station record and a channel load record of `wlo1` at second `i` (signal and busy wobble).
+fn wifi_pair(i: i64) -> [Record; 2] {
+    [
+        Record::Wifi(WifiStation {
+            iface: "wlo1".into(),
+            connected: true,
+            freq_mhz: Some(5180),
+            signal_dbm: Some(-55 - (i % 9) as i32),
+            ..Default::default()
+        }),
+        Record::ChannelLoad(ChannelLoad { iface: "wlo1".into(), freq_mhz: 5180, busy_pct: 20.0 + (i % 11) as f64, ..Default::default() }),
+    ]
+}
+
 /// Many events and many episodes: the episode-to-event comparison must not be O(episodes x events).
+/// A Wi-Fi station and channel load record every 5 s (120 000 each): the per-episode signal and
+/// busy notes must not sort all of them once per episode.
 #[test]
 #[ignore = "perf measurement; run explicitly"]
 fn many_events_many_episodes() {
@@ -183,6 +199,7 @@ fn many_events_many_episodes() {
     const STEP: i64 = 300; // one 8 s outage per 300 s
     const SECS: i64 = EPISODES * STEP;
     const EVENT_EVERY: i64 = 12; // 50 000 events over the session
+    const WIFI_EVERY: i64 = 5;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let started = std::time::Instant::now();
     let mut a = Analyzer::new(Opts::default());
@@ -198,6 +215,9 @@ fn many_events_many_episodes() {
         }
         let st = if bad { PathState::LanDown } else { PathState::Ok };
         a.push(&env(t, samp("wlo1", IfaceRole::Wifi, st, 3.0 + (i % 7) as f64)));
+        if i % WIFI_EVERY == 0 {
+            wifi_pair(i).into_iter().for_each(|rec| a.push(&env(t, rec)));
+        }
         if i % EVENT_EVERY == 5 {
             let ev = if (i / EVENT_EVERY) % 2 == 0 {
                 EventKind::Roam {
