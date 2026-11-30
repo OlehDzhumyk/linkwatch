@@ -296,10 +296,13 @@ fn verdicts() {
     assert_eq!(verdict(&[(Wifi, LinkDown), (Ethernet, NoIp), (Ethernet, Ok)], true), Verdict::WifiProblem);
     assert_eq!(verdict(&[(Ethernet, LinkDown)], true), Verdict::Unknown);
     assert_eq!(verdict(&[(Wifi, IspDown), (Ethernet, IspDown)], true), Verdict::LineProblem);
+    // The ISP hop is seen down on one path: the line, whether or not the hop is known now.
+    assert_eq!(verdict(&[(Wifi, IspDown), (Ethernet, WanDown)], false), Verdict::LineProblem);
     // The router is unreachable over Wi-Fi but reachable over the cable: two layers.
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, IspDown)], true), Verdict::Mixed);
     assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, WanDown)], true), Verdict::InternetProblem);
-    assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, WanDown)], false), Verdict::LineProblem);
+    // The ISP hop was never seen: beyond the router, but the line and the internet look alike.
+    assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, WanDown)], false), Verdict::UpstreamProblem);
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, LanDown)], true), Verdict::RouterProblem);
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, LinkDown)], true), Verdict::SinglePath);
     assert_eq!(verdict(&[(Wifi, DnsDown), (Ethernet, DnsDown)], true), Verdict::Dns);
@@ -323,7 +326,8 @@ fn verdicts() {
 /// - A with A: both cannot reach the router: `RouterProblem`. A with I, W or D: the router
 ///   answers on one path only: `Mixed` (A with I was `LineProblem` before this rule).
 /// - I with I, I with W: ISP hop down on at least one path, the rest beyond it: `LineProblem`.
-/// - W with W: `InternetProblem` when the ISP hop is known and answers, else `LineProblem`.
+/// - W with W: `InternetProblem` when the ISP hop is known and answers, else `UpstreamProblem`
+///   (the hop was never seen, so the line and the internet cannot be told apart).
 /// - D with D: `Dns`. D with I or W: IP traffic works on one path and not on the other:
 ///   `Mixed`.
 /// - Degraded (G) is not bad: G with a bad path blames the bad role; G with G or O is `AllOk`.
@@ -335,11 +339,11 @@ fn verdict_for_every_pair_of_states() {
     use PathState::*;
     use Verdict::{
         AllOk, Dns as DnsV, InternetProblem as Net, LineProblem as Line, Mixed, RouterProblem as Router, SinglePath as Single,
-        WifiProblem as WifiV, WiredProblem as Wired,
+        UpstreamProblem as Up, WifiProblem as WifiV, WiredProblem as Wired,
     };
     const U: Verdict = Verdict::Unknown;
     let states = [Ok, LinkDown, NoIp, LanDown, IspDown, WanDown, DnsDown, Degraded, PathState::Unknown];
-    // `W/W` is written as `Net` here and becomes `Line` when the ISP hop is unknown.
+    // `W/W` is written as `Net` here and becomes `Up` when the ISP hop is unknown.
     #[rustfmt::skip]
     let table: [[Verdict; 9]; 9] = [
         //            O       K       N       A       I       W       D       G       U
@@ -358,7 +362,7 @@ fn verdict_for_every_pair_of_states() {
             for isp_known in [true, false] {
                 let mut want = table[i][j];
                 if want == Net && !isp_known {
-                    want = Line;
+                    want = Up;
                 }
                 assert_eq!(
                     verdict(&[(Wifi, *wifi), (Ethernet, *wired)], isp_known),

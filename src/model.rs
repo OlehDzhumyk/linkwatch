@@ -254,6 +254,7 @@ impl Verdict {
             Verdict::RouterProblem => "router_problem",
             Verdict::LineProblem => "line_problem",
             Verdict::InternetProblem => "internet_problem",
+            Verdict::UpstreamProblem => "upstream_problem",
             Verdict::Dns => "dns",
             Verdict::Mixed => "mixed",
             Verdict::SinglePath => "single_path",
@@ -274,10 +275,13 @@ pub enum Verdict {
     WiredProblem,
     /// All paths fail at the router.
     RouterProblem,
-    /// All paths fail beyond the router (cable line / ISP).
+    /// All paths fail beyond the router, and the ISP hop is seen down (cable line / ISP).
     LineProblem,
     /// All paths fail beyond the ISP hop.
     InternetProblem,
+    /// All paths fail beyond the router, but the ISP hop was never seen, so the line and the
+    /// internet cannot be told apart (ADR 0009).
+    UpstreamProblem,
     Dns,
     /// Paths fail at different layers at the same time (for example Wi-Fi cannot reach the
     /// router while the cable reaches it but not the internet), so no single layer explains
@@ -799,7 +803,19 @@ mod tests {
             assert_eq!(serde_json::to_value(p).unwrap(), p.as_str());
         }
         use Verdict::*;
-        for v in [AllOk, WifiProblem, WiredProblem, RouterProblem, LineProblem, InternetProblem, Dns, Mixed, SinglePath, Verdict::Unknown] {
+        for v in [
+            AllOk,
+            WifiProblem,
+            WiredProblem,
+            RouterProblem,
+            LineProblem,
+            InternetProblem,
+            UpstreamProblem,
+            Dns,
+            Mixed,
+            SinglePath,
+            Verdict::Unknown,
+        ] {
             assert_eq!(serde_json::to_value(v).unwrap(), v.as_str());
         }
     }

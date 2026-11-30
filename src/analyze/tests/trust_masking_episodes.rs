@@ -428,10 +428,10 @@ fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> 
 fn an_isp_hop_that_never_answered_is_not_known() {
     // The samples carry an `isp` result, but it is a timeout every time (DOCSIS first hop).
     // Live and `--reclassify` call this `wan_down`; the analyzer must not call it
-    // `internet_problem` as if the hop were known.
-    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Some(Verdict::LineProblem));
+    // `internet_problem` as if the hop were known, nor `line_problem` without seeing the hop.
+    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Some(Verdict::UpstreamProblem));
     // No `isp` field at all: also not known.
-    assert_eq!(joint_wan_outage_cause(|_| None), Some(Verdict::LineProblem));
+    assert_eq!(joint_wan_outage_cause(|_| None), Some(Verdict::UpstreamProblem));
 }
 
 #[test]

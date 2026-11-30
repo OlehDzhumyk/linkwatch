@@ -313,44 +313,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
 
     // The live verdict leads: the advisor must never say "no issues" while paths are failing.
     if let Some(v) = snap.verdict {
-        let (severity, title, rec) = match v {
-            Verdict::WifiProblem => (
-                "critical",
-                "Wi-Fi is failing while the cable path works",
-                "The fault is on the wireless hop: check signal, channel and interference for this room before blaming the line.",
-            ),
-            Verdict::WiredProblem => (
-                "warn",
-                "The wired path is failing while Wi-Fi works",
-                "Check the Ethernet cable, the router port and the observer's network adapter.",
-            ),
-            Verdict::RouterProblem => (
-                "critical",
-                "All paths fail at the router",
-                "The router stopped answering on the LAN: note the time, check its lights and logs, and whether it restarted.",
-            ),
-            Verdict::LineProblem => (
-                "critical",
-                "The line to the provider is failing",
-                "The router answers but the provider's first hop does not: report the times to the ISP.",
-            ),
-            Verdict::InternetProblem => (
-                "warn",
-                "Internet targets fail beyond the provider",
-                "The local network and the provider answer; the problem is further upstream.",
-            ),
-            Verdict::Dns => (
-                "warn",
-                "Name resolution (DNS) is failing",
-                "Addresses answer but names do not resolve: check the DNS servers the router hands out.",
-            ),
-            Verdict::Mixed => (
-                "warn",
-                "Paths fail at different points",
-                "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause.",
-            ),
-            Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown => ("", "", ""),
-        };
+        let (severity, title, rec) = verdict_advice(v);
         if !severity.is_empty() {
             let since = snap.verdict_since.map(|t| t.to_rfc3339()).unwrap_or_default();
             items.push(AdviceItem {
@@ -387,6 +350,53 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     }
 
     AdviceResponse { generated_at: Utc::now(), items }
+}
+
+/// Severity, title and recommendation for a live layer verdict; empty for a healthy one.
+fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
+    match v {
+        Verdict::WifiProblem => (
+            "critical",
+            "Wi-Fi is failing while the cable path works",
+            "The fault is on the wireless hop: check signal, channel and interference for this room before blaming the line.",
+        ),
+        Verdict::WiredProblem => (
+            "warn",
+            "The wired path is failing while Wi-Fi works",
+            "Check the Ethernet cable, the router port and the observer's network adapter.",
+        ),
+        Verdict::RouterProblem => (
+            "critical",
+            "All paths fail at the router",
+            "The router stopped answering on the LAN: note the time, check its lights and logs, and whether it restarted.",
+        ),
+        Verdict::LineProblem => (
+            "critical",
+            "The line to the provider is failing",
+            "The router answers but the provider's first hop does not: report the times to the ISP.",
+        ),
+        Verdict::InternetProblem => (
+            "warn",
+            "Internet targets fail beyond the provider",
+            "The local network and the provider answer; the problem is further upstream.",
+        ),
+        Verdict::UpstreamProblem => (
+            "critical",
+            "Every path fails beyond the router",
+            "The router answers but nothing beyond it does; the provider's first hop does not reply, so line and internet look alike: report the times to the ISP.",
+        ),
+        Verdict::Dns => (
+            "warn",
+            "Name resolution (DNS) is failing",
+            "Addresses answer but names do not resolve: check the DNS servers the router hands out.",
+        ),
+        Verdict::Mixed => (
+            "warn",
+            "Paths fail at different points",
+            "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause.",
+        ),
+        Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown => ("", "", ""),
+    }
 }
 
 #[cfg(test)]
@@ -453,11 +463,13 @@ mod tests {
 
     #[test]
     fn failing_verdict_is_never_reported_as_clean() {
-        let snap = LiveSnapshot { verdict: Some(Verdict::WifiProblem), ..Default::default() };
-        let res = evaluate(&snap, None);
-        assert_eq!(res.items[0].code, "verdict_wifi_problem");
-        assert_eq!(res.items[0].severity, "critical");
-        assert!(res.items.iter().all(|i| i.code != "all_clean"));
+        for v in [Verdict::WifiProblem, Verdict::UpstreamProblem] {
+            let snap = LiveSnapshot { verdict: Some(v), ..Default::default() };
+            let res = evaluate(&snap, None);
+            assert_eq!(res.items[0].code, format!("verdict_{}", v.as_str()));
+            assert_eq!(res.items[0].severity, "critical");
+            assert!(res.items.iter().all(|i| i.code != "all_clean"));
+        }
     }
 
     #[test]
