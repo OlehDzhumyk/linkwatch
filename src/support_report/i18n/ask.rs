@@ -20,27 +20,35 @@ pub fn ask_rogue_dhcp_rat(lang: SupportLang) -> &'static str {
     }
 }
 
-pub fn ask_isp_line_sum(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Escalate to L2/NOC to inspect access line, CMTS/ONT signal/T3-T4 counters at listed UTC timestamps",
-        SupportLang::Uk => "Передайте заявку до L2/NOC для перевірки лінії доступу та лічильників на вузлі в наведені UTC-вікна",
+/// The ISP ask names the access line only when an episode saw the ISP hop down (`line_proven`);
+/// otherwise the fault is somewhere beyond the router, line or ISP network (ADR 0009).
+pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
+    match (lang, line_proven) {
+        (SupportLang::En, true) => "Escalate to L2/NOC to inspect access line, CMTS/ONT signal/T3-T4 counters at listed UTC timestamps",
+        (SupportLang::En, false) => {
+            "Escalate to L2/NOC to inspect the path beyond the router (line or ISP network) at listed UTC timestamps"
+        }
+        (SupportLang::Uk, true) => "Передайте заявку до L2/NOC для перевірки лінії доступу та лічильників на вузлі в наведені UTC-вікна",
+        (SupportLang::Uk, false) => {
+            "Передайте заявку до L2/NOC для перевірки ділянки за роутером (лінія або мережа провайдера) в наведені UTC-вікна"
+        }
     }
 }
 
 pub fn ask_isp_line_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
     match (lang, has_docsis) {
         (SupportLang::En, true) => format!(
-            "{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally, matching DOCSIS event log entries."
+            "{n} unprovoked outage(s) beyond the router hit every monitored path together while router LAN answered normally, matching DOCSIS event log entries."
         ),
         (SupportLang::En, false) => format!(
-            "{n} unprovoked upstream/line outage(s) hit wired Ethernet and Wi-Fi together while router LAN answered normally; issue is intermittent beyond the router."
+            "{n} unprovoked outage(s) beyond the router hit every monitored path together while router LAN answered normally; issue is intermittent beyond the router."
         ),
         (SupportLang::Uk, true) => format!(
-            "Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при живому локальному роутері, що збігається з журналом модема."
+            "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; це збігається з журналом модема."
         ),
-        (SupportLang::Uk, false) => {
-            format!("Зафіксовано {n} неспровокованих збоїв лінії/провайдера одночасно на кабелі та Wi-Fi при стабільному роутері.")
-        }
+        (SupportLang::Uk, false) => format!(
+            "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; збої періодичні."
+        ),
     }
 }
 

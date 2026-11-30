@@ -166,7 +166,8 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
     assert!(!pack.readiness.do_not_file_isp_line_ticket);
     assert!(pack.ruled_out.wired_ethernet_tested);
     assert!(pack.ruled_out.router_zero_reboots);
-    assert!(pack.asks.iter().any(|a| a.code == "isp_check_access_line"));
+    let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
+    assert!(ask.summary.contains("access line"), "the hop was seen down: {ask:?}");
     assert_eq!(pack.incidents.len(), 1);
     assert!(pack.incidents[0].detail.contains("DOCSIS"));
     assert!(pack.short_text.contains("UTC"));
@@ -192,13 +193,20 @@ fn an_upstream_outage_with_an_unseen_isp_hop_asks_the_isp_and_quotes_its_time() 
         mk_iface("wlo1", IfaceRole::Wifi, 98.5, 1, Some(-52.0), Some(12.0)),
     ];
     let sv = mk_session("s1", "kitchen", None, 8.0, ifaces, vec![ep]);
-    let pack = build_pack(
-        &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
-    );
-    let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
-    assert_eq!(ask.evidence_timestamps.len(), 1, "{ask:?}");
-    assert_eq!(pack.incidents[0].cause, "upstream_problem");
+    for (lang, line_words) in [(SupportLang::En, ["access line", "CMTS"]), (SupportLang::Uk, ["лінії доступу", "лічильників на вузлі"])]
+    {
+        let pack = build_pack(
+            &SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] },
+            &SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        );
+        let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
+        assert_eq!(ask.evidence_timestamps.len(), 1, "{ask:?}");
+        assert_eq!(pack.incidents[0].cause, "upstream_problem");
+        // Not proven a line fault: the ask does not send the ISP to the access line.
+        for w in line_words {
+            assert!(!ask.summary.contains(w) && !ask.rationale.contains(w), "{lang:?}: {ask:?}");
+        }
+    }
 }
 
 #[test]
