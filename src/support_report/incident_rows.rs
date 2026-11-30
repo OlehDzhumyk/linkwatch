@@ -8,14 +8,34 @@ use chrono::{DateTime, FixedOffset, Utc};
 
 /// Rows of the incident table are limited to this many, newest first.
 const MAX_ROWS: usize = 50;
+/// An ask quotes at most this many times, newest first.
+const MAX_QUOTED: usize = 5;
 
 /// The table and the evidence lists built from the same episodes.
 pub(super) struct IncidentRows {
     pub rows: Vec<SupportIncidentRow>,
     pub docsis_matched_notes: Vec<String>,
-    pub isp_timestamps: Vec<String>,
+    pub isp_timestamps: IspStamps,
     pub dns_timestamps: Vec<String>,
     pub router_timestamps: Vec<String>,
+}
+
+/// Times of the episodes that the ISP ask can quote, newest first. `internet_problem` episodes
+/// are not here: the ISP hop answered, so the ask has nothing to send to the access line.
+#[derive(Default)]
+pub(super) struct IspStamps {
+    line: Vec<String>,
+    upstream: Vec<String>,
+}
+
+impl IspStamps {
+    /// The times the ISP ask quotes. When it names the access line (`names_line`), only the
+    /// `line_problem` times, where the hop was seen down; otherwise the `upstream_problem` times,
+    /// with the neutral "beyond the router" text (ADR 0009).
+    pub fn quoted(&self, names_line: bool) -> Vec<String> {
+        let all = if names_line { &self.line } else { &self.upstream };
+        all.iter().take(MAX_QUOTED).cloned().collect()
+    }
 }
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first).
@@ -23,7 +43,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
     let mut out = IncidentRows {
         rows: Vec::new(),
         docsis_matched_notes: Vec::new(),
-        isp_timestamps: Vec::new(),
+        isp_timestamps: IspStamps::default(),
         dns_timestamps: Vec::new(),
         router_timestamps: Vec::new(),
     };
@@ -42,7 +62,8 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let inconclusive = ep.is_inconclusive();
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
         match ep.cause.filter(|_| !inconclusive) {
-            Some(c) if c.is_beyond_router() => out.isp_timestamps.push(stamp),
+            Some(Verdict::LineProblem) => out.isp_timestamps.line.push(stamp),
+            Some(Verdict::UpstreamProblem) => out.isp_timestamps.upstream.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}

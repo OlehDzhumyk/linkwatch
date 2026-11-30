@@ -346,7 +346,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut total_load_incidents = 0u32;
     let mut line_incidents = 0u32;
     let mut router_incidents = 0u32;
-    let mut beyond_router = 0u32;
+    let (mut beyond_router, mut upstream_incidents) = (0u32, 0u32);
     let mut dns_incidents = 0u32;
     let mut wifi_incidents = 0u32;
     let mut mixed_incidents = 0u32;
@@ -374,6 +374,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         line_incidents += incident_rows::incidents_of(&s.report, Verdict::LineProblem);
         router_incidents += incident_rows::incidents_of(&s.report, Verdict::RouterProblem);
         beyond_router += incident_rows::beyond_router_incidents(&s.report);
+        upstream_incidents += incident_rows::incidents_of(&s.report, Verdict::UpstreamProblem);
         dns_incidents += incident_rows::incidents_of(&s.report, Verdict::Dns);
         wifi_incidents += incident_rows::incidents_of(&s.report, Verdict::WifiProblem);
         mixed_incidents += incident_rows::incidents_of(&s.report, Verdict::Mixed);
@@ -617,15 +618,15 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let line_or_shared = beyond_router > 0 || (shared_or_line_corr && total_net_incidents > 0);
-    if line_or_shared && !wifi_only_fault && !load_only_fault && !network_mismatch {
+    let isp_n = line_incidents + upstream_incidents; // not `internet_problem`: the ISP hop answered
+    if (isp_n > 0 || (shared_or_line_corr && total_net_incidents > 0)) && !wifi_only_fault && !load_only_fault && !network_mismatch {
         asks.push(SupportAsk {
             code: "isp_check_access_line".into(),
             severity: AskSeverity::High,
             target: SupportAudience::Isp,
             summary: i18n::ask_isp_line_sum(lang, line_incidents > 0).into(),
-            rationale: i18n::ask_isp_line_rat(lang, beyond_router, !docsis_matched_notes.is_empty()),
-            evidence_timestamps: isp_timestamps.iter().take(5).cloned().collect(),
+            rationale: i18n::ask_isp_line_rat(lang, isp_n, line_incidents, !docsis_matched_notes.is_empty()),
+            evidence_timestamps: isp_timestamps.quoted(line_incidents > 0),
         });
     }
 
