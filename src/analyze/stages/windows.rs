@@ -1,5 +1,5 @@
 //! Time windows around an episode, and the sorted-slice lookups that use them.
-//! Used by the `facts` stage (what explains an episode) and the `context` stage (what to show).
+//! Used by the `facts`, `context` and `cross_path` stages.
 
 use super::super::*;
 
@@ -59,9 +59,23 @@ pub(super) fn in_window_times(v: &[DateTime<Utc>], lo: DateTime<Utc>, hi: DateTi
     &v[a..b.max(a)]
 }
 
+/// The `spans` that overlap `ep`, in order. `bounds` gives (start, end) of a span. The spans of one
+/// path are sorted and do not overlap (the engine starts a new span only after the end of the last
+/// one), so their ends rise too: two binary searches find the first and the end of the overlap,
+/// not one pass over all spans of the session per episode.
+pub(super) fn overlapping<'a, T>(
+    spans: &'a [T],
+    ep: &Episode,
+    bounds: impl Fn(&T) -> (DateTime<Utc>, DateTime<Utc>),
+) -> impl Iterator<Item = &'a T> {
+    let from = spans.partition_point(|sp| bounds(sp).1 <= ep.start);
+    let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < ep.end);
+    spans[from..to].iter()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::t0;
+    use super::super::fixtures::{episode, t0};
     use super::*;
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -88,5 +102,28 @@ mod tests {
         let v: Vec<DateTime<Utc>> = (0..10).map(at).collect();
         assert_eq!(in_window_times(&v, at(2), at(2)), &[at(2)]);
         assert_eq!(in_window_times(&v, at(8), at(30)).len(), 2);
+    }
+
+    #[test]
+    fn overlapping_spans_are_found_without_a_pass_over_all_of_them() {
+        // 10 000 spans of 30 s every minute.
+        let spans: Vec<(DateTime<Utc>, DateTime<Utc>)> =
+            (0..10_000).map(|i| (t0() + Duration::seconds(60 * i), t0() + Duration::seconds(60 * i + 30))).collect();
+        let calls = std::cell::Cell::new(0);
+        let found = |a: i64, b: i64| {
+            calls.set(0);
+            let ep = episode("eth0", IfaceRole::Ethernet, a, b - a, PathState::LanDown);
+            let bounds = |(s, e): &(DateTime<Utc>, DateTime<Utc>)| {
+                calls.set(calls.get() + 1);
+                (*s, *e)
+            };
+            (overlapping(&spans, &ep, bounds).count(), calls.get())
+        };
+        assert_eq!(found(60 * 5_000 + 10, 60 * 5_000 + 20).0, 1, "inside one span");
+        assert_eq!(found(60 * 5_000 + 30, 60 * 5_000 + 60).0, 0, "between two spans: touching is not overlap");
+        assert_eq!(found(60 * 5_000 + 20, 60 * 5_003 + 10).0, 4, "across four spans");
+        assert_eq!(found(-100, 0).0, 0, "before all of them");
+        assert_eq!(found(60 * 10_000, 60 * 10_001).0, 0, "after all of them");
+        assert!(found(60 * 7_000 + 10, 60 * 7_000 + 20).1 < 100, "binary search: a few calls, not 10 000");
     }
 }

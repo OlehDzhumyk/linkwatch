@@ -7,7 +7,6 @@
 
 use super::super::engine::IfAcc;
 use super::super::*;
-use super::cross_path::overlapping;
 use super::episodes::Tracked;
 use super::windows::*;
 
