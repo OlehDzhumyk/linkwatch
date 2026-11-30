@@ -113,12 +113,12 @@ pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)], tz:
     }
     Some(LanReport {
         samples: samples.len() as u64,
-        arp_alive_med: median_of(&mut arp_all),
+        arp_alive_med: median(arp_all),
         arp_alive_max: arp_max,
-        ping_alive_med: median_of(&mut ping_all),
+        ping_alive_med: median(ping_all),
         unique_seen_max: unique_max,
-        peak_arp_alive_med: (peak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median_of(&mut peak_arp)).flatten(),
-        offpeak_arp_alive_med: (offpeak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median_of(&mut offpeak_arp)).flatten(),
+        peak_arp_alive_med: (peak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median(peak_arp)).flatten(),
+        offpeak_arp_alive_med: (offpeak_arp.len() >= LAN_MIN_SAMPLES_PER_PERIOD).then(|| median(offpeak_arp)).flatten(),
     })
 }
 

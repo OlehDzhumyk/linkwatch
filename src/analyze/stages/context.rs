@@ -64,9 +64,7 @@ pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput)
 
 /// Median number of active LAN devices over the session, when there are enough samples.
 fn lan_baseline(samples: &[(DateTime<Utc>, LanSample)]) -> Option<f64> {
-    (samples.len() >= LAN_BASELINE_MIN_SAMPLES)
-        .then(|| median_of(&mut samples.iter().map(|(_, l)| f64::from(l.arp_alive)).collect::<Vec<_>>()))
-        .flatten()
+    (samples.len() >= LAN_BASELINE_MIN_SAMPLES).then(|| median(samples.iter().map(|(_, l)| f64::from(l.arp_alive)))).flatten()
 }
 
 /// The notes for one episode. `all` is the whole episode list (for the other-path notes).
@@ -187,8 +185,7 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
 /// The signal fell well below its usual level around the episode.
 fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let near: Vec<i32> = in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).collect();
-    let mut all: Vec<f64> = a.signal.iter().map(|(_, s)| *s as f64).collect();
-    let (Some(min), Some(base)) = (near.iter().min(), median_of(&mut all)) else { return None };
+    let (Some(min), Some(base)) = (near.iter().min(), median(a.signal.iter().map(|(_, s)| f64::from(*s)))) else { return None };
     ((*min as f64) < base - SIGNAL_DROP_DB)
         .then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
 }
@@ -196,9 +193,8 @@ fn signal_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
 /// The channel was much busier than usual around the episode.
 fn busy_note(a: &IfAcc, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
     let busy: Vec<f64> = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).collect();
-    let mut ball: Vec<f64> = a.busy.iter().map(|(_, b)| *b).collect();
     let (Some(mx), Some(base)) =
-        (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median_of(&mut ball))
+        (busy.iter().cloned().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x)))), median(a.busy.iter().map(|(_, b)| *b)))
     else {
         return None;
     };

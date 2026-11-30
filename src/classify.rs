@@ -139,8 +139,8 @@ impl PathClassifier {
         {
             return true;
         }
-        let gw_med = median(obs.iter().filter_map(|o| o.gw_rtt).collect());
-        let net_med = median(obs.iter().filter_map(|o| o.net_rtt).collect());
+        let gw_med = median(obs.iter().filter_map(|o| o.gw_rtt));
+        let net_med = median(obs.iter().filter_map(|o| o.net_rtt));
         gw_med.is_some_and(|m| m > self.cfg.degraded_gw_rtt_ms) || net_med.is_some_and(|m| m > self.cfg.degraded_net_rtt_ms)
     }
 
@@ -172,19 +172,14 @@ impl PathClassifier {
     }
 }
 
-/// Median of `v` without the non-finite values; `None` when no finite value is left.
-pub fn median(mut v: Vec<f64>) -> Option<f64> {
-    v.retain(|x| x.is_finite());
-    median_of(&mut v)
-}
-
-/// Median of `v` (sorts it in place); `None` when `v` is empty. It does not filter non-finite
-/// values (`f64::total_cmp` orders them); use [`median`] when the input can hold them.
-pub fn median_of(v: &mut [f64]) -> Option<f64> {
+/// Median of the finite values of `v`; `None` when no finite value is left. The only median in
+/// the crate: a NaN or an infinity (a broken sample) never moves it.
+pub fn median(v: impl IntoIterator<Item = f64>) -> Option<f64> {
+    let mut v: Vec<f64> = v.into_iter().filter(|x| x.is_finite()).collect();
     if v.is_empty() {
         return None;
     }
-    v.sort_by(|a, b| a.total_cmp(b));
+    v.sort_by(f64::total_cmp);
     let m = v.len() / 2;
     Some(if v.len().is_multiple_of(2) { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
 }

@@ -375,7 +375,7 @@ pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
     MultiResult {
         ok: rs.iter().filter(|r| r.ok).count() as u8,
         of: rs.len() as u8,
-        rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms).collect()),
+        rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms)),
     }
 }
 

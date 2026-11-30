@@ -1,11 +1,11 @@
 ---
 id: 0130
 title: L5: classify::median filters NaN but analyzer median_of does not
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 0125
-branch: 
+branch: t3/stable-episode-order-median-nan
 ---
 
 ## Why
@@ -14,8 +14,8 @@ Two median functions differ. A NaN can change a median in the analyzer.
 
 ## Done when
 
-- [ ] One median function, NaN handled in one place.
-- [ ] A test with a NaN input fails without the fix.
+- [x] One median function, NaN handled in one place.
+- [x] A test with a NaN input fails without the fix.
 
 ## How to check
 

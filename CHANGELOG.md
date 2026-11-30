@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One median, without NaN:** the analyzer used a second median function that did not drop
+  non-finite values, so a NaN value moved the median (a NaN sorts last). There is now one
+  `classify::median`; it drops NaN and infinite values in one place.
 - **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
   of the live report, the report export, the comparison and the support pack stayed in the
   request handler. A client that disconnected dropped the handler and freed the permit while the

@@ -38,7 +38,7 @@ mod stages;
 mod tests;
 mod tz;
 
-use crate::classify::{is_bad, is_no_link, median_of};
+use crate::classify::{is_bad, is_no_link, median};
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 pub use engine::Analyzer;
