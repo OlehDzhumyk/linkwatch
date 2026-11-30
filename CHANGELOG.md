@@ -12,6 +12,10 @@ All notable changes to `linkwatch` are documented in this file.
 - **Support pack masks `Authorization: Basic` and `Digest` credentials:** the token after
   `Basic` or `Digest` (any case, also `Proxy-Authorization`) is masked like the one after
   `Bearer`. The plain word `basic` in a sentence stays.
+- **Support pack masks glued and `Digest` credentials in full:** `Authorization:Basic x` and
+  `Authorization=Basic x` (no space) masked only the word `Basic`, so the credential stayed. After
+  `Digest` only one token was masked, so `response`, `nonce` and `cnonce` stayed (an offline guess
+  of the password). The credential, and the rest of a `Digest` header line, is now masked.
 - **A configured ISP hop that never answers no longer names the line:** the live loop counted a
   hop set in the config (or found once) as known from the first tick, so every failure beyond the
   router was `isp_down` and the live verdict, the alert, the advisor and the live hero said

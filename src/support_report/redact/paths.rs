@@ -34,10 +34,7 @@ pub(super) fn strip_paths_and_secrets(raw: &str) -> String {
     let mut state = State::default();
     for (is_space, piece) in runs(raw) {
         if is_space {
-            // White space inside an open quoted secret belongs to the secret.
-            if state.open_quote.is_none() {
-                out.push_str(piece);
-            }
+            state.space(piece, &mut out);
         } else {
             state.token(piece, &mut out);
         }
@@ -59,10 +56,46 @@ struct State {
     /// following token that is only `=` or `:` makes the token after it a secret, and a
     /// following token that starts with the separator (`=hunter2`) holds the secret itself.
     key_pending: Option<Strength>,
+    /// After `Digest`: the rest of the header value (to the end of the line) is one secret.
+    header_rest: HeaderRest,
+}
+
+/// How much of a `Digest` header value is masked.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum HeaderRest {
+    #[default]
+    Off,
+    /// `Digest` was the last token: the next token starts the masked value.
+    Pending,
+    /// The mask is written: drop all text up to the end of the line.
+    Masked,
 }
 
 impl State {
+    /// Copies a white-space run, unless it lies inside a secret. A line break ends a `Digest` value.
+    fn space(&mut self, piece: &str, out: &mut String) {
+        if self.header_rest == HeaderRest::Masked && !piece.contains(['\n', '\r']) {
+            return;
+        }
+        if piece.contains(['\n', '\r']) {
+            self.header_rest = HeaderRest::Off;
+        }
+        // White space inside an open quoted secret belongs to the secret.
+        if self.open_quote.is_none() {
+            out.push_str(piece);
+        }
+    }
+
     fn token(&mut self, tok: &str, out: &mut String) {
+        match self.header_rest {
+            HeaderRest::Off => {}
+            HeaderRest::Pending => {
+                out.push_str(SECRET_MASK);
+                self.header_rest = HeaderRest::Masked;
+                return;
+            }
+            HeaderRest::Masked => return,
+        }
         if let Some(q) = self.open_quote {
             // The rest of a quoted secret: drop it up to the closing quote.
             if let Some(p) = tok.find(q) {
@@ -81,9 +114,14 @@ impl State {
             return;
         }
         let (lead, core, trail) = split_wrappers(tok);
-        if core.eq_ignore_ascii_case("bearer") || (after_auth_key && is_credential_scheme(core)) {
+        let scheme = if after_auth_key && is_credential_scheme(core) { Some(core) } else { glued_scheme(core) };
+        if let Some(scheme) = scheme.or_else(|| core.eq_ignore_ascii_case("bearer").then_some(core)) {
             out.push_str(tok);
-            self.secret_next = true;
+            if scheme.eq_ignore_ascii_case("digest") {
+                self.header_rest = HeaderRest::Pending;
+            } else {
+                self.secret_next = true;
+            }
         } else if self.secret_next && !core.is_empty() {
             self.secret_next = false;
             // A quoted secret with white space inside: the following tokens belong to it.
@@ -209,22 +247,35 @@ fn is_credential_scheme(core: &str) -> bool {
     core.eq_ignore_ascii_case("basic") || core.eq_ignore_ascii_case("digest")
 }
 
+/// `Authorization:Basic` or `Authorization=Digest`: key, separator and scheme word in one token.
+/// Returns the scheme word.
+fn glued_scheme(core: &str) -> Option<&str> {
+    let (key, scheme) = core.split_once([':', '='])?;
+    (is_authorization_key(key) && (is_credential_scheme(scheme) || scheme.eq_ignore_ascii_case("bearer"))).then_some(scheme)
+}
+
 /// `Authorization` or a compound of it (`Proxy-Authorization`), case does not matter.
 fn is_authorization_key(core: &str) -> bool {
-    core.rsplit(['_', '-', '.']).next().is_some_and(|last| last.eq_ignore_ascii_case("authorization"))
+    key_parts(core).0.eq_ignore_ascii_case("authorization")
+}
+
+/// Splits a key at `_`, `-` and `.`: the last part, and whether a non-empty part comes before it.
+fn key_parts(key: &str) -> (&str, bool) {
+    let mut parts = key.rsplit(['_', '-', '.']);
+    let last = parts.next().unwrap_or("");
+    (last, parts.next().is_some_and(|p| !p.is_empty()))
 }
 
 /// The strength of a key word (case does not matter), or `None` when it is no secret key.
 /// A weak word is strong when it ends a compound key (`api_key`, `x-api-key`) or is quoted as a
 /// key (`"auth":`): then it is a name in structured data, not a word in a sentence.
 fn key_strength(key: &str, quoted: bool) -> Option<Strength> {
-    let key = key.to_ascii_lowercase();
-    let mut parts = key.rsplit(['_', '-', '.']);
-    let last = parts.next().unwrap_or("");
+    let (last, compound) = key_parts(key);
+    let last = last.to_ascii_lowercase();
+    let last = last.as_str();
     if STRONG_KEYS.contains(&last) {
         Some(Strength::Strong)
     } else if WEAK_KEYS.contains(&last) {
-        let compound = parts.next().is_some_and(|p| !p.is_empty());
         Some(if compound || quoted { Strength::Strong } else { Strength::Weak })
     } else {
         None

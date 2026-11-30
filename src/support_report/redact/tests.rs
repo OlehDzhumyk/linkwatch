@@ -154,6 +154,17 @@ fn query_secrets_bearer_and_password_are_removed() {
     // The scheme word stays; only a word after `Authorization:` triggers the mask.
     assert_eq!(standard("Authorization: Basic dXNlcjpodW50ZXIy"), "Authorization: Basic [redacted-token]");
     assert_eq!(standard("basic setup done"), "basic setup done");
+    // Key, separator and scheme word without a space: the credential is the next token.
+    assert_eq!(standard("Authorization:Basic dXNlcjpodW50ZXIy ok"), "Authorization:Basic [redacted-token] ok");
+    assert_eq!(standard("Authorization=Basic dXNlcjpodW50ZXIy ok"), "Authorization=Basic [redacted-token] ok");
+    assert_eq!(standard("Proxy-Authorization:Bearer abc.def ok"), "Proxy-Authorization:Bearer [redacted-token] ok");
+    // After `Digest` the whole header value is one secret (`response` allows an offline guess).
+    let digest =
+        r#"Authorization: Digest username="admin", realm="my realm", nonce="n", uri="/", response="6629fae49393a05397450978507c4ef1""#;
+    assert_eq!(standard(digest), "Authorization: Digest [redacted-token]");
+    assert_eq!(standard(&format!("{digest}\r\nHost: x.test\nnext")), "Authorization: Digest [redacted-token]\r\nHost: x.test\nnext");
+    assert_eq!(standard("Authorization:Digest username=\"a\", cnonce=\"c\"\nok"), "Authorization:Digest [redacted-token]\nok");
+    assert_eq!(standard("Authorization: Digest\nok"), "Authorization: Digest\nok");
     assert_eq!(standard("the digest basic check is done"), "the digest basic check is done");
     // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
     assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
@@ -196,12 +207,15 @@ fn host_name_replacement_is_whole_word_and_linear_in_the_text() {
     assert_eq!(rep("Host-1 and xhost-1 and HOST-1.", "host-1", "[host]"), "[host] and xhost-1 and [host].");
     assert_eq!(rep("ünï host-1", "host-1", "[host]"), "ünï [host]", "non-ASCII text before the match");
     // A long run before a non-word match and a word match after it. A search that steps one
-    // character at a time through the gap needs about 10^13 byte compares here (hours), the
-    // linear search a few milliseconds. The limit is far from both: a busy host cannot fail it.
-    let gap = "-".repeat(4_000_000);
-    let hay = format!("{gap}xhost-1 host-1");
-    let start = std::time::Instant::now();
-    let out = rep(&hay, "host-1", "[host]");
+    // character at a time through the gap reads the gap again at every step: about 5*10^11 byte
+    // compares for this input (minutes). The linear search needs a few milliseconds. The test runs
+    // it in a thread and waits a fixed time, so a quadratic version fails after that time and
+    // does not hang the run. The wait is 1000 times the linear time: a busy host cannot fail it.
+    let hay = format!("{}xhost-1 host-1", "-".repeat(1_000_000));
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(rep(&hay, "host-1", "[host]"));
+    });
+    let out = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the replacement is not linear in the text");
     assert!(out.ends_with("xhost-1 [host]"));
-    assert!(start.elapsed() < std::time::Duration::from_secs(60), "took {:?}", start.elapsed());
 }
