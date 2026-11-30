@@ -16,6 +16,8 @@
 //!    the monitor has not classified anything yet, so it counts as no live verdict.
 //! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
 //!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
+//!    `UpstreamProblem` (ISP hop unseen) does not count when a counted episode is `LineProblem`
+//!    or `InternetProblem`: the session located the fault beyond the router (ADR 0009 addendum).
 //!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
 //!    surface shares) and its cause is neither `AllOk` nor `Unknown`. `is_network_caused` holds
 //!    when all of these are true:
@@ -332,6 +334,11 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         let e = counts.entry(key_of(c)).or_insert((c, 0, 0.0));
         e.1 += 1;
         e.2 += ep.duration_s;
+    }
+    // ADR 0009 addendum: an episode with the ISP hop unseen does not vote against one that
+    // located the fault beyond the router; it is consistent with either layer.
+    if [Verdict::LineProblem, Verdict::InternetProblem].iter().any(|v| counts.contains_key(&key_of(*v))) {
+        counts.remove(&key_of(Verdict::UpstreamProblem));
     }
     counts.into_values().max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|(c, _, _)| c)
 }

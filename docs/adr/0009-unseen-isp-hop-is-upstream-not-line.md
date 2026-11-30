@@ -29,3 +29,22 @@ hop is not known. `line_problem` needs the hop seen down (`isp_down`) on at leas
 * `LineProblem` with a "hop unseen" qualifier: every surface would need to read the flag, and
   one that forgets it repeats the false claim.
 * `Mixed`: it means "different layers at the same time", which is not this case.
+
+## Addendum (2026-11-30): the headline of a session with a located fault
+
+An `upstream_problem` episode comes from a time when the ISP hop was not known in that run. A
+later episode of the same session can see the hop: down (`line_problem`) or up while the
+internet fails (`internet_problem`). The headline counts episodes, so three early
+`upstream_problem` episodes outvoted one `line_problem` episode, and the headline said "the ISP
+hop was not seen" for a session that saw it down.
+
+Rule: when at least one counted episode is `line_problem` or `internet_problem`,
+`verdict::dominant_cause` does not count the `upstream_problem` episodes. They keep their cause
+in the incident list, the Markdown and the support pack; only the headline vote ignores them.
+
+Reason: an `upstream_problem` episode has no evidence about the layer beyond the router, so it
+agrees with both `line_problem` and `internet_problem` and is no evidence against either. The
+headline then names the one layer that the session proved, and it does not say "not seen" about
+a hop that the session saw. The episodes are not moved to the line: no surface names the line
+for an episode without the hop seen down. With no located episode, `upstream_problem` votes as
+before, also against layers inside the router (`router_problem`, `wifi_problem`).
