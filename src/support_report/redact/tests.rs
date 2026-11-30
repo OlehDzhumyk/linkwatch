@@ -40,6 +40,27 @@ fn ipv6_addresses_and_prefixes_are_masked_in_strict_only() {
 }
 
 #[test]
+fn ipv4_addresses_and_prefixes_are_masked_in_strict_only() {
+    for (raw, want) in [
+        ("gw 10.1.2.1 up", "gw 192.0.2.1 up"),
+        ("host 10.1.2.77, next", "host 192.0.2.10, next"),
+        ("net 10.1.2.0/24 ok", "net 192.0.2.0/24 ok"),
+        ("wan 203.0.113.9 ok", "wan 198.51.100.1 ok"),
+        // A full stop at the end of a sentence does not hide the address.
+        ("lost 10.1.2.77.", "lost 192.0.2.10."),
+        ("lost 10.1.2.77. Next 203.0.113.9.", "lost 192.0.2.10. Next 198.51.100.1."),
+        ("net 10.1.2.0/24.", "net 192.0.2.0/24."),
+        ("(10.1.2.77.)", "(192.0.2.10.)"),
+        ("dns 10.1.2.77..\n", "dns 192.0.2.10..\n"),
+        // Not an address: a version, a longer dotted number, a host name.
+        ("v1.2.3.4.5 and 10.1.2.77.example", "v1.2.3.4.5 and 10.1.2.77.example"),
+    ] {
+        assert_eq!(strict(raw), want, "{raw}");
+        assert_eq!(standard(raw), raw, "standard keeps addresses: {raw}");
+    }
+}
+
+#[test]
 fn ipv6_masking_leaves_other_text_alone() {
     let text = "at 12:30:45.123 ::1 and :: in std::vector xcafe::1 done";
     assert_eq!(strict(text), text);
@@ -55,12 +76,18 @@ fn ssid_forms_are_masked() {
         r#"Ssid "Home Network" ok"#,
         "the SSID is HomeNet",
         "SSID\tHomeNet",
+        "ssid=My Home WiFi signal=-50",
+        "ssid=My Home WiFi",
+        "ssid=Home Net\tfreq=5180",
+        "ssid=Home Net, ok",
     ] {
         let out = strict(raw);
         assert!(!out.contains("Home"), "{raw} -> {out}");
         assert!(out.contains("[hidden-ssid]"), "{raw} -> {out}");
     }
     assert!(strict("ssid=HomeNet signal=-50").contains("signal=-50"));
+    assert_eq!(strict("ssid=My Home WiFi signal=-50 bssid=02:00:5e:11:22:33"), "ssid=[hidden-ssid] signal=-50 bssid=02:00:5e:xx:xx:xx");
+    assert_eq!(strict("ssid=My Home WiFi"), "ssid=[hidden-ssid]");
     assert!(strict("SSID Home Network, signal -50").contains(", signal -50"));
     assert!(strict("SSID Home Net\nline two").contains("\nline two"));
     // Standard keeps names; other words with `ssid` inside are not SSID mentions.
@@ -78,14 +105,41 @@ fn query_secrets_bearer_and_password_are_removed() {
         (r#"{"password":"hunter2","a":1}"#, "hunter2"),
         (r#"password="two words" next"#, "words"),
         ("api_key=zzz&x=1", "zzz"),
+        // The separator is a token of its own.
+        ("login password = hunter2 failed", "hunter2"),
+        ("wifi psk : hunter2 ok", "hunter2"),
+        (r#"{"password" : "hunter2", "a": 1}"#, "hunter2"),
+        ("x=1 token\t=\ts3cr3t", "s3cr3t"),
+        // Compound keys and quoted keys: the value is the next token.
+        ("api_key: zzz ok", "zzz"),
+        ("x-api-key: zzz ok", "zzz"),
+        ("API_KEY = zzz ok", "zzz"),
+        (r#"{"auth": "zzz", "a": 1}"#, "zzz"),
+        (r#"{"auth" : "zzz"}"#, "zzz"),
+        (r#"{"key": "zzz"}"#, "zzz"),
+        // User and password in a URL.
+        ("fetch https://admin:hunter2@192.0.2.1/cfg now", "hunter2"),
+        ("ftp://u:p%40ss@example.com:21/x", "p%40ss"),
+        ("(see http://bob:hunter2@host.example/a?b=1)", "hunter2"),
+        ("mqtt://bob:p@ss@192.0.2.1", "p@ss"),
+        (r#"u="https://token123@example.com""#, "token123"),
     ] {
-        let out = standard(raw);
-        assert!(!out.contains(secret), "{raw} -> {out}");
-        assert!(out.contains("[redacted-token]"), "{raw} -> {out}");
+        for out in [standard(raw), strict(raw)] {
+            assert!(!out.contains(secret), "{raw} -> {out}");
+            assert!(out.contains("[redacted-token]"), "{raw} -> {out}");
+        }
     }
+    assert_eq!(standard("get https://admin:hunter2@example.com/x ok"), "get https://[redacted-token]@example.com/x ok");
+    // No user information: an @ in the path or the query is not a user.
+    let plain = "see https://example.com/a@b and http://192.0.2.1:8080/x?mail=a@b.example done";
+    assert_eq!(standard(plain), plain);
     assert_eq!(standard("GET /x?a=1&token=s3cr3t&b=2"), "GET /x?a=1&token=[redacted-token]&b=2");
     assert_eq!(standard(r#"password="two words" next"#), r#"password="[redacted-token]" next"#);
     assert_eq!(standard("tokens=5 keyboard=us"), "tokens=5 keyboard=us");
+    // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
+    assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
+    assert_eq!(standard("password = hunter2 ok"), "password = [redacted-token] ok");
+    assert_eq!(standard(r#"{"password" : "hunter2"}"#), r#"{"password" : "[redacted-token]"}"#);
 }
 
 #[test]

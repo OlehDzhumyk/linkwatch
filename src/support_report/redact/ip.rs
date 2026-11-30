@@ -19,35 +19,45 @@ pub(super) fn mask_ipv4s(raw: &str) -> String {
         if b[i].is_ascii_digit()
             && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'.'))
             && let Some((end, octets, prefix)) = parse_ipv4_prefix(&raw[i..])
+            && ends_address(b, i + end)
         {
-            let next_ok = i + end >= b.len() || !(b[i + end].is_ascii_alphanumeric() || b[i + end] == b'.');
-            if next_ok {
-                if is_private_v4(octets) {
-                    if prefix.is_some() {
-                        out.push_str("192.0.2.0");
-                    } else if octets[3] == 1 || octets[3] == 254 {
-                        out.push_str("192.0.2.1");
-                    } else {
-                        out.push_str("192.0.2.10");
-                    }
-                } else if prefix.is_some() {
-                    out.push_str("198.51.100.0");
+            if is_private_v4(octets) {
+                if prefix.is_some() {
+                    out.push_str("192.0.2.0");
+                } else if octets[3] == 1 || octets[3] == 254 {
+                    out.push_str("192.0.2.1");
                 } else {
-                    out.push_str("198.51.100.1");
+                    out.push_str("192.0.2.10");
                 }
-                if let Some(p) = prefix {
-                    out.push('/');
-                    out.push_str(&p);
-                }
-                i += end;
-                continue;
+            } else if prefix.is_some() {
+                out.push_str("198.51.100.0");
+            } else {
+                out.push_str("198.51.100.1");
             }
+            if let Some(p) = prefix {
+                out.push('/');
+                out.push_str(&p);
+            }
+            i += end;
+            continue;
         }
         let ch = raw[i..].chars().next().unwrap_or(' ');
         out.push(ch);
         i += ch.len_utf8();
     }
     out
+}
+
+/// Whether an address that ends at `end` is complete. A letter, a digit or a dot that goes on
+/// into a word (`1.2.3.4.example`, `1.2.3.4.5`) means it is part of something else; a full stop
+/// at the end of a sentence (`at 192.0.2.5.`) does not.
+fn ends_address(b: &[u8], end: usize) -> bool {
+    match b.get(end) {
+        None => true,
+        Some(c) if c.is_ascii_alphanumeric() => false,
+        Some(b'.') => !b.get(end + 1).is_some_and(u8::is_ascii_alphanumeric),
+        Some(_) => true,
+    }
 }
 
 fn parse_ipv4_prefix(s: &str) -> Option<(usize, [u8; 4], Option<String>)> {
@@ -59,6 +69,8 @@ fn parse_ipv4_prefix(s: &str) -> Option<(usize, [u8; 4], Option<String>)> {
             break;
         }
     }
+    // A full stop after the digits ends the sentence; it is not part of the address.
+    let end = s[..end].trim_end_matches('.').len();
     let ip_part = &s[..end];
     let parts: Vec<&str> = ip_part.split('.').collect();
     if parts.len() != 4 {

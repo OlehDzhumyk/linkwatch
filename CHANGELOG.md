@@ -5,6 +5,28 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A long session loads faster:** the counting pass of the line cap parsed every line as a full
+  record, and the reader then parsed it again. The counting pass now reads only the `seq` of each
+  line (the same filter: bad and blank lines and copies of a `.gz` day do not count).
+- **A clock step back keeps the span without link whole:** the end of a span without link
+  (a cable that lost carrier) was set to the time of the last sample, so a sample with an earlier
+  time cut the span short. The Wi-Fi episode next to it then lost its witness, and a router
+  problem showed as a single-path problem. The end now never goes back.
+- **History reads keep their disk permit until the read ends:** the permit that limits parallel
+  history reads (`MAX_DISK_READS`) stayed in the request handler. A client that disconnected freed
+  it while the blocking read went on, so more reads than the limit could run together. The permit
+  now moves into the blocking task.
+- **Strict support pack masks a whole SSID after `ssid=`:** `ssid=My Home WiFi` hid only `My`.
+  The name now runs up to the next ` key=` (or a comma, a bracket or the end of the line).
+- **Strict support pack masks an IPv4 address at the end of a sentence:** `lost 10.1.2.77.`
+  kept the address, because the full stop was read as part of it.
+- **Support pack hides the user and password of a URL:** `scheme://user:pass@host` kept
+  `user:pass` in Standard and Strict. The user information is now masked.
+- **Support pack hides values of compound and quoted keys:** `api_key: x`, `x-api-key: x` and
+  `"auth": "x"` kept the value when it came after a space. A weak word (`key`, `auth`) is now a
+  secret key when it ends a compound key or is quoted as a key.
+- **Support pack hides `password = x` and `"password" : "x"`:** a secret key followed by a
+  separate `=` or `:` token left the value in the text. The value is now masked.
 - **One whole-session analysis at a time, also after a client leaves:** the `report_build` permit
   of the live report, the report export, the comparison and the support pack stayed in the
   request handler. A client that disconnected dropped the handler and freed the permit while the

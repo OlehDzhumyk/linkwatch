@@ -504,12 +504,21 @@ fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
 
 /// 200 ticks of Wi-Fi and cable. `wifi(i)` and `cable(i)` give the state at tick `i`.
 fn wifi_and_cable(wifi: impl Fn(i64) -> PathState, cable: impl Fn(i64) -> PathState) -> Report {
+    wifi_and_cable_with_step(wifi, cable, None)
+}
+
+/// [`wifi_and_cable`]; `step_back` is `(tick, to)`: at that tick the clock of the cable's sample
+/// reads `to` seconds, an earlier time (a clock step back), and goes on from the real time.
+fn wifi_and_cable_with_step(wifi: impl Fn(i64) -> PathState, cable: impl Fn(i64) -> PathState, step_back: Option<(i64, i64)>) -> Report {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for i in 0..200 {
         let t = t0 + Duration::seconds(i);
         a.push(&env(t, samp_link("wlo1", IfaceRole::Wifi, wifi(i))));
         a.push(&env(t, samp_link("eth0", IfaceRole::Ethernet, cable(i))));
+        if let Some((at, to)) = step_back.filter(|(at, _)| *at == i) {
+            a.push(&env(t0 + Duration::seconds(to), samp_link("eth0", IfaceRole::Ethernet, cable(at))));
+        }
     }
     a.finish(&[])
 }
@@ -524,6 +533,20 @@ fn router_reboot_that_drops_both_links_is_a_router_problem() {
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
     assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem));
     assert_eq!(r.incidents.get("router_problem"), Some(&1), "{:?}", r.incidents);
+}
+
+#[test]
+fn a_clock_step_back_does_not_shorten_the_cable_span_without_link() {
+    // The cable loses carrier at 100 s and is down to 160 s. The Wi-Fi drops at 102 s. At 150 s
+    // one cable sample reads 101 s (the clock stepped back). The span without link must still
+    // reach 160 s: a span cut at 102 s ends before the Wi-Fi episode and the cable is no witness.
+    let wifi = |i: i64| if (102..140).contains(&i) { PathState::LinkDown } else { PathState::Ok };
+    let cable = |i: i64| if (100..160).contains(&i) { PathState::LinkDown } else { PathState::Ok };
+    for (name, step) in [("no step", None), ("clock step back", Some((150, 101)))] {
+        let r = wifi_and_cable_with_step(wifi, cable, step);
+        assert_eq!(r.episodes.len(), 1, "{name}: {:#?}", r.episodes);
+        assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem), "{name}");
+    }
 }
 
 #[test]

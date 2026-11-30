@@ -99,7 +99,11 @@ fn overlap_s(a: &Episode, b: &Episode) -> f64 {
 /// path are sorted and do not overlap (the engine starts a new span only after the end of the last
 /// one), so their ends rise too: two binary searches find the first and the end of the overlap,
 /// not one pass over all spans of the session per episode.
-fn overlapping<'a, T>(spans: &'a [T], ep: &Episode, bounds: impl Fn(&T) -> (DateTime<Utc>, DateTime<Utc>)) -> impl Iterator<Item = &'a T> {
+pub(super) fn overlapping<'a, T>(
+    spans: &'a [T],
+    ep: &Episode,
+    bounds: impl Fn(&T) -> (DateTime<Utc>, DateTime<Utc>),
+) -> impl Iterator<Item = &'a T> {
     let from = spans.partition_point(|sp| bounds(sp).1 <= ep.start);
     let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < ep.end);
     spans[from..to].iter()

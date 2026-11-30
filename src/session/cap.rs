@@ -14,6 +14,7 @@
 use crate::model::{Envelope, Stream};
 use crate::store::{self, read};
 use chrono::NaiveDate;
+use serde::Deserialize;
 use std::path::Path;
 
 /// The shortest line the reader returns (`{"v":1,"seq":1,"ts":"…","type":"…"}`) is longer than
@@ -82,18 +83,7 @@ fn plan(dir: &Path, stream: Stream, max: usize, since: Option<NaiveDate>) -> Opt
     if !may_exceed(dir, stream, max, since) {
         return None;
     }
-    let mut it = match since {
-        Some(day) => read::iter_since(dir, stream, day),
-        None => read::iter(dir, stream),
-    };
-    let mut days: Vec<(NaiveDate, usize)> = Vec::new();
-    while it.next().is_some() {
-        let day = it.day()?;
-        match days.last_mut() {
-            Some((d, n)) if *d == day => *n += 1,
-            _ => days.push((day, 1)),
-        }
-    }
+    let days = count_days(dir, stream, since);
     let total: usize = days.iter().map(|d| d.1).sum();
     let dropped = total.checked_sub(max).filter(|d| *d > 0)?;
     let mut before = 0;
@@ -104,6 +94,38 @@ fn plan(dir: &Path, stream: Stream, max: usize, since: Option<NaiveDate>) -> Opt
         before += n;
     }
     None
+}
+
+/// What the counting pass reads of a line: only the `seq`.
+#[derive(Deserialize)]
+struct SeqOnly {
+    seq: u64,
+}
+
+/// The number of lines per day that the reader would return, oldest day first. The pass reads each
+/// line as `{"seq": …}` and skips the rest of it: a whole [`Envelope`] (a tagged record with many
+/// fields) is parsed once, by the reader that follows, not twice. A line counts when it is a JSON
+/// object with a `seq` and is not a copy of a line of the `.gz` of its day ([`read::GzDedupe`]).
+fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<(NaiveDate, usize)> {
+    let mut days: Vec<(NaiveDate, usize)> = Vec::new();
+    let Ok(files) = store::list_stream_files(dir) else { return days };
+    let mut dedupe = read::GzDedupe::default();
+    for f in files.into_iter().filter(|f| f.stream == stream && since.is_none_or(|d| f.day >= d)) {
+        let Ok(mut lines) = read::open_lines(&f.path, f.gz) else { continue };
+        // A read error (a truncated `.gz`) ends the file, as it does for the reader.
+        while let Ok(Some(line)) = lines.next_line() {
+            let read::Line::Ok(bytes) = line else { continue };
+            let Ok(SeqOnly { seq }) = serde_json::from_slice(bytes) else { continue };
+            if !dedupe.keep(f.day, f.gz, seq) {
+                continue;
+            }
+            match days.last_mut() {
+                Some((d, n)) if *d == f.day => *n += 1,
+                _ => days.push((f.day, 1)),
+            }
+        }
+    }
+    days
 }
 
 /// Whether the files of `stream` can hold more than `max` lines, judged by their size alone. When
@@ -176,6 +198,31 @@ mod tests {
         let c = Capped::open(d.path(), Stream::Events, Some(3), None);
         assert_eq!(c.dropped(), 2, "five different lines, not seven");
         assert_eq!(seqs(c), [3, 4, 5]);
+    }
+
+    #[test]
+    fn the_counting_pass_counts_what_the_reader_returns_without_reading_the_records() {
+        use std::io::Write;
+        let d = tempfile::tempdir().unwrap();
+        // A `seq` inside the text of a record is not the seq of its line.
+        let tricky = r#"{"v":1,"run":"r","seq":7,"ts":"2026-01-15T10:00:07.000Z","mono_ns":0,"type":"event","kind":"note","text":"a \"seq\":99, {\"seq\":98}"}"#;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(([event(1), event(2)].join("\n") + "\n").as_bytes()).unwrap();
+        std::fs::write(d.path().join("events-20260114.jsonl.gz"), gz.finish().unwrap()).unwrap();
+        write(d.path(), "events-20260114.jsonl", &[event(2), event(3)]);
+        write(
+            d.path(),
+            "events-20260115.jsonl",
+            &[event(4), "[1,2]".into(), r#"{"seq":"x"}"#.into(), "   ".into(), tricky.into(), event(8), "{\"seq\":9".into()],
+        );
+        let counted = count_days(d.path(), Stream::Events, None);
+        assert_eq!(
+            counted.iter().map(|c| c.1).collect::<Vec<_>>(),
+            [3, 3],
+            "day 1: seq 1, 2, 3; day 2: seq 4, 7, 8 and none of the bad lines"
+        );
+        let total: usize = counted.iter().map(|c| c.1).sum();
+        assert_eq!(total, read::iter(d.path(), Stream::Events).count(), "the same lines as the reader");
     }
 
     #[test]

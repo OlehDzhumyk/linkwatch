@@ -52,6 +52,9 @@ struct State {
     open_quote: Option<char>,
     /// The next token is a secret (after `Bearer` or `password:`).
     secret_next: bool,
+    /// The last token was a secret key without its separator (`password`, `"api_key"`): a
+    /// following token that is only `=` or `:` makes the token after it a secret.
+    key_pending: Option<Strength>,
 }
 
 impl State {
@@ -62,6 +65,13 @@ impl State {
                 out.push_str(&tok[p..]);
                 self.open_quote = None;
             }
+            return;
+        }
+        if let Some(strength) = self.key_pending.take()
+            && is_separator_token(tok, strength)
+        {
+            out.push_str(tok);
+            self.secret_next = true;
             return;
         }
         let (lead, core, trail) = split_wrappers(tok);
@@ -77,6 +87,7 @@ impl State {
             out.push_str(trail);
         } else {
             self.scan(tok, out);
+            self.key_pending = bare_key_strength(core, trail);
         }
     }
 
@@ -89,6 +100,15 @@ impl State {
             if prev.is_none_or(|p| PATH_LEADERS.contains(p)) && starts_path(rest) {
                 out.push_str("[path]");
                 i += path_len(rest);
+                continue;
+            }
+            if rest.starts_with("://")
+                && prev.is_some_and(|p| p.is_ascii_alphanumeric())
+                && let Some(len) = userinfo_len(&rest[3..])
+            {
+                out.push_str("://");
+                out.push_str(SECRET_MASK);
+                i += 3 + len;
                 continue;
             }
             if prev.is_none_or(|p| !is_key_char(p))
@@ -109,6 +129,13 @@ impl State {
             i += ch.len_utf8();
         }
     }
+}
+
+/// The length of the user information in `user:pass@host/...` (the text after `scheme://`), or
+/// `None` when the address has none. The whole `user:pass` is a secret, as a user name can be.
+fn userinfo_len(after: &str) -> Option<usize> {
+    let authority_end = after.find(|c: char| "/?#\"'<>".contains(c)).unwrap_or(after.len());
+    after[..authority_end].rfind('@').filter(|at| *at > 0)
 }
 
 /// Splits white-space runs from the rest.
@@ -148,6 +175,43 @@ fn is_key_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')
 }
 
+/// How sure a key word is a secret key.
+#[derive(Clone, Copy, PartialEq)]
+enum Strength {
+    /// The key is a secret key in any form (`password`, `token`).
+    Strong,
+    /// A common word (`key`, `auth`): a secret only when `=` or a quote shows it is a key.
+    Weak,
+}
+
+/// The strength of a key word (case does not matter), or `None` when it is no secret key.
+/// A weak word is strong when it ends a compound key (`api_key`, `x-api-key`) or is quoted as a
+/// key (`"auth":`): then it is a name in structured data, not a word in a sentence.
+fn key_strength(key: &str, quoted: bool) -> Option<Strength> {
+    let key = key.to_ascii_lowercase();
+    let mut parts = key.rsplit(['_', '-', '.']);
+    let last = parts.next().unwrap_or("");
+    if STRONG_KEYS.contains(&last) {
+        Some(Strength::Strong)
+    } else if WEAK_KEYS.contains(&last) {
+        let compound = parts.next().is_some_and(|p| !p.is_empty());
+        Some(if compound || quoted { Strength::Strong } else { Strength::Weak })
+    } else {
+        None
+    }
+}
+
+/// A key token with no separator (`password`, `"password"`): what it is when `=` or `:` follows.
+fn bare_key_strength(core: &str, trail: &str) -> Option<Strength> {
+    let quotes_only = trail.chars().all(|c| matches!(c, '"' | '\''));
+    (quotes_only && !core.is_empty() && core.chars().all(is_key_char)).then(|| key_strength(core, !trail.is_empty())).flatten()
+}
+
+/// A token that is only the separator after a key: `=`, or `:` after a strong key.
+fn is_separator_token(tok: &str, key: Strength) -> bool {
+    tok == "=" || (tok == ":" && key == Strength::Strong)
+}
+
 /// A secret value found at the start of a string.
 struct SecretHit {
     /// Bytes copied as they are: the key, its separator and an opening quote.
@@ -165,16 +229,11 @@ struct SecretHit {
 /// `password=hunter2`, `?token=x`, `"secret":"x"`, `key="a b"`.
 fn secret_at(s: &str) -> Option<SecretHit> {
     let key_len = s.find(|c: char| !is_key_char(c)).unwrap_or(s.len());
-    let key = s[..key_len].to_ascii_lowercase();
-    let last = key.rsplit(['_', '-', '.']).next().unwrap_or("");
-    let strong = STRONG_KEYS.contains(&last);
-    if !strong && !WEAK_KEYS.contains(&last) {
-        return None;
-    }
     let mut j = key_len;
     if s[j..].starts_with(['"', '\'']) {
         j += 1; // the closing quote of a JSON key
     }
+    let strong = key_strength(&s[..key_len], j > key_len)? == Strength::Strong;
     if !s[j..].starts_with(['=', ':']) {
         return None;
     }
