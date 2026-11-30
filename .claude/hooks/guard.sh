@@ -21,11 +21,19 @@ c = t.get("command", "")
 w = d.get("cwd", "")
 if not isinstance(c, str) or not isinstance(w, str):
     raise TypeError("command and cwd must be strings")
+import re
+# A dotenv file named as a path: `.env`, `./.env`, `dir/.env.local`; not `process.env` and not
+# `.env.example`. Heredoc bodies and quoted prose (a quoted string with a space) are not paths.
+s = re.sub(r"<<-?\s*([\x27\x22]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", "", c, flags=re.S | re.M)
+s = re.sub(r"\x22[^\x22]*\s[^\x22]*\x22|\x27[^\x27]*\s[^\x27]*\x27", "", s)
+pat = r"(?:^|[\s/=<>\x22\x27(])\.env(?:\.(?!example(?:[\s\x22\x27;&|)<>]|$))[\w-]+)?(?=[\s\x22\x27;&|)<>]|$)"
 print(w.replace("\n", " "))
+print("secret" if re.search(pat, s) else "ok")
 print(c)
 ') || block "cannot parse the hook input (python3 or JSON problem); command not checked"
 cwd=$(printf '%s\n' "$parsed" | sed -n 1p)
-cmd=$(printf '%s\n' "$parsed" | sed 1d)
+secret=$(printf '%s\n' "$parsed" | sed -n 2p)
+cmd=$(printf '%s\n' "$parsed" | sed 1,2d)
 [ -n "$cmd" ] || exit 0
 [ -n "$cwd" ] || cwd=$(pwd)
 
@@ -50,9 +58,5 @@ fi
 has "${gitopts}[[:space:]]+commit.*--no-verify" && block "no --no-verify"
 has 'docker[[:space:]]+(stop|kill|rm|restart|system[[:space:]]+prune|container[[:space:]]+(stop|kill|rm|prune)|volume[[:space:]]+(rm|prune))' &&
   block "do not stop or remove Docker containers or volumes; other sessions use them"
-# A .env file as a word of its own: `.env`, `./.env`, `dir/.env.local`; not `process.env` or `.env.example`.
-has '(^|[[:space:]/=<>"'"'"'])\.env(\.[A-Za-z0-9_-]+)?([[:space:]"'"'"';&|)<>]|$)' &&
-  ! has '(^|[[:space:]/=<>"'"'"'])\.env\.example([[:space:]"'"'"';&|)<>]|$)' &&
-  ! { has "^[[:space:]]*${gitopts}[[:space:]]+(commit|log|tag)[[:space:]]" && ! has '[;&|]'; } &&
-  block "do not read or write .env files; they hold secrets"
+[ "$secret" = ok ] || block "do not read or write .env files; they hold secrets"
 exit 0

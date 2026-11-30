@@ -59,8 +59,14 @@ bash_in 'docker ps && docker volume ls && docker run --rm img true' 0 "$repo"
 bash_in '' 0 "$repo"
 bash_in 'LINKWATCH_UPDATE_GOLDEN=1 cargo test' 0 "$repo"
 bash_in 'cat .env.example' 0 "$repo"
+bash_in "sed -i 's/only .env off-limits/x/' MEMORY.md" 0 "$repo"
+bash_in "python3 - <<'EOF'
+s = 'except .env files'
+EOF" 0 "$repo"
 bash_in 'git commit -qm "guard .env files"' 0 "$repo"
 bash_in 'git commit -m x && cat .env' 2 "$repo"
+bash_in 'cat ".env"' 2 "$repo"
+bash_in 'cp .env.prod /tmp/x' 2 "$repo"
 bash_in 'grep -rn process.env src/web/ui' 0 "$repo"
 bash_in 'cargo build --features dotenv' 0 "$repo"
 # --- guard.sh: fails closed --------------------------------------------------------------
