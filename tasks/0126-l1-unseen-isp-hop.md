@@ -1,11 +1,11 @@
 ---
 id: 0126
 title: L1: unseen ISP hop gives line_problem; honest verdict for upstream of router
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0125
-branch: 
+branch: t3/unseen-isp-hop-verdict
 ---
 
 ## Why
@@ -14,8 +14,8 @@ An unseen ISP hop can give `line_problem` without proof. The honest verdict is: 
 
 ## Done when
 
-- [ ] Verdict and headline say "upstream of router, line vs internet unknown" when the ISP hop is unseen.
-- [ ] Golden diff explained entry by entry.
+- [x] Verdict and headline say "upstream of router, line vs internet unknown" when the ISP hop is unseen.
+- [x] Golden diff explained entry by entry.
 
 ## How to check
 
