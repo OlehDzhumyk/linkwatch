@@ -1,11 +1,11 @@
 ---
 id: 0150
 title: L13: small items of the review of f7b6fa5..90983be
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0146
-branch:
+branch: t3/review-nits-support-headline-perf
 ---
 
 ## Why
@@ -35,12 +35,12 @@ Files: `src/support_report/mod.rs`, `src/support_report/i18n/ask.rs`,
 
 ## Done when
 
-- [ ] Item 1: a pack with only `upstream_problem` incidents has an ISP ask that does not name
+- [x] Item 1: a pack with only `upstream_problem` incidents has an ISP ask that does not name
       the access line; a test fails without the change. EN and UK texts.
-- [ ] Item 2: the rule is written in ADR 0009 and pinned by a test.
-- [ ] Item 3: `other_wifi_notes` does not scan the whole episode list per episode; existing
+- [x] Item 2: the rule is written in ADR 0009 and pinned by a test.
+- [x] Item 3: `other_wifi_notes` does not scan the whole episode list per episode; existing
       tests pass unchanged.
-- [ ] No golden file changes, or each change is explained with `Golden-change:`.
+- [x] No golden file changes, or each change is explained with `Golden-change:`.
 
 ## How to check
 

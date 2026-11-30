@@ -67,17 +67,46 @@ impl WifiBaseline {
     }
 }
 
-/// Session-wide medians the notes compare with, computed once in [`annotate`].
+/// Session-wide data the notes compare with, computed once in [`annotate`].
 struct Baselines<'a> {
     lan: Option<f64>,
     wifi: BTreeMap<&'a str, WifiBaseline>,
+    /// The episode spans of each interface ([`bad_spans`]).
+    bad: BTreeMap<&'a str, Vec<Span>>,
+}
+
+/// Start and end of a time span.
+type Span = (DateTime<Utc>, DateTime<Utc>);
+
+/// The episode spans of each interface, sorted and merged where they overlap, so that
+/// [`overlapping`] finds the ones near an episode with two binary searches.
+fn bad_spans(episodes: &[Tracked]) -> BTreeMap<&str, Vec<Span>> {
+    let mut by_if: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+    for (e, _) in episodes {
+        by_if.entry(e.iface.as_str()).or_default().push((e.start, e.end));
+    }
+    for spans in by_if.values_mut() {
+        spans.sort_unstable();
+        let mut merged: Vec<Span> = Vec::with_capacity(spans.len());
+        for &(s, e) in spans.iter() {
+            match merged.last_mut() {
+                Some(last) if s < last.1 => last.1 = last.1.max(e),
+                _ => merged.push((s, e)),
+            }
+        }
+        *spans = merged;
+    }
+    by_if
 }
 
 /// Add the context notes to every episode.
 pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput) {
-    let base =
-        Baselines { lan: lan_baseline(inp.lan_samples), wifi: inp.ifs.iter().map(|(n, a)| (n.as_str(), WifiBaseline::of(a))).collect() };
-    let notes: Vec<Vec<Msg>> = episodes.iter().map(|(ep, _)| episode_notes(ep, episodes, inp, &base)).collect();
+    let base = Baselines {
+        lan: lan_baseline(inp.lan_samples),
+        wifi: inp.ifs.iter().map(|(n, a)| (n.as_str(), WifiBaseline::of(a))).collect(),
+        bad: bad_spans(episodes),
+    };
+    let notes: Vec<Vec<Msg>> = episodes.iter().map(|(ep, _)| episode_notes(ep, inp, &base)).collect();
     for ((ep, _), list) in episodes.iter_mut().zip(notes) {
         for m in list {
             ep.note(m);
@@ -90,8 +119,8 @@ fn lan_baseline(samples: &[(DateTime<Utc>, LanSample)]) -> Option<f64> {
     (samples.len() >= LAN_BASELINE_MIN_SAMPLES).then(|| median(samples.iter().map(|(_, l)| f64::from(l.arp_alive)))).flatten()
 }
 
-/// The notes for one episode. `all` is the whole episode list (for the other-path notes).
-fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, base: &Baselines) -> Vec<Msg> {
+/// The notes for one episode.
+fn episode_notes(ep: &Episode, inp: &ContextInput, base: &Baselines) -> Vec<Msg> {
     let mut out = Vec::new();
     let w0 = ep.start - Duration::seconds(inp.context_s);
     let w1 = ep.end + Duration::seconds(inp.context_s);
@@ -99,7 +128,7 @@ fn episode_notes(ep: &Episode, all: &[Tracked], inp: &ContextInput, base: &Basel
         out.extend(event_note(ep, *t, ev, inp.tz));
     }
     if ep.role == IfaceRole::Wifi {
-        out.extend(other_wifi_notes(ep, all, inp.ifs));
+        out.extend(other_wifi_notes(ep, &base.bad, inp.ifs));
     }
     if inp.speedtests.iter().any(|(t, _)| *t >= w0 - Duration::seconds(SPEEDTEST_LEAD_S) && *t <= w1) {
         out.push(crate::msg!("c_speedtest", "speed test running nearby"));
@@ -188,15 +217,16 @@ fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind, tz: FixedOffset) -
     }
 }
 
-/// Other Wi-Fi interfaces that had link and did not fail while this one did.
-fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>) -> Vec<Msg> {
+/// Other Wi-Fi interfaces that had link and did not fail while this one did. `bad` holds the
+/// episode spans of each interface.
+fn other_wifi_notes(ep: &Episode, bad: &BTreeMap<&str, Vec<Span>>, ifs: &BTreeMap<String, IfAcc>) -> Vec<Msg> {
     let mut out = Vec::new();
     for (other_if, oa) in ifs {
         if *other_if != ep.iface
             && oa.role == Some(IfaceRole::Wifi)
             && oa.ticks > 0
             && overlapping(&oa.no_link, ep, |(s, e, _)| (*s, *e)).next().is_none()
-            && !all.iter().any(|(o, _)| o.iface == *other_if && o.start < ep.end && ep.start < o.end)
+            && bad.get(other_if.as_str()).is_none_or(|spans| overlapping(spans, ep, |sp| *sp).next().is_none())
         {
             let b = if oa.bands.is_empty() { "unknown band".to_string() } else { oa.bands.keys().cloned().collect::<Vec<_>>().join("/") };
             out.push(crate::msg!("c_other_wifi", "other Wi-Fi {other} ({band}) was OK", other = other_if, band = b));
@@ -386,6 +416,18 @@ mod tests {
         let ep = annotated(vec![], ifs, vec![], vec![]);
         assert_eq!(codes(&ep), ["c_other_wifi"], "a wired path is not a Wi-Fi witness");
         assert!(ep.context[0].contains("wlan1 (5 GHz)"), "{:?}", ep.context);
+    }
+
+    #[test]
+    fn other_wifi_that_failed_at_the_same_time_is_no_witness() {
+        // wlo1 fails at 1000..1008. The wlan1 episodes come in no order; only one that overlaps
+        // wlo1 removes the note, also when it began long before and a short one sits inside it.
+        let ifs = BTreeMap::from([("wlan1".to_string(), IfAcc { role: Some(IfaceRole::Wifi), ticks: 100, ..Default::default() })]);
+        let ep = episode("wlo1", IfaceRole::Wifi, 1000, 8, PathState::LanDown);
+        let other = |s, d| tracked(episode("wlan1", IfaceRole::Wifi, s, d, PathState::LanDown));
+        let notes = |eps: &[Tracked]| other_wifi_notes(&ep, &bad_spans(eps), &ifs).len();
+        assert_eq!(notes(&[other(5000, 8), other(990, 10)]), 1, "ends when wlo1 starts");
+        assert_eq!(notes(&[other(5000, 8), other(950, 10), other(900, 200)]), 0, "a long earlier episode covers it");
     }
 
     #[test]

@@ -346,6 +346,20 @@ fn mixed_loses_a_tie_to_a_concrete_layer() {
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
     let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::UpstreamProblem, 10)];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
+    // ADR 0009 addendum: once a counted episode located the fault beyond the router, the
+    // episodes with the hop unseen do not vote, however many there are.
+    let up = || net_ep(Verdict::UpstreamProblem, 60);
+    for located in [Verdict::LineProblem, Verdict::InternetProblem] {
+        let eps = vec![up(), up(), up(), net_ep(located, 10)];
+        let r = report(vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)], eps, 4, 0);
+        assert_eq!(headline(&r, None).verdict, Some(located));
+    }
+    // They still outvote a layer that is not beyond the router, and a line episode that the
+    // observer explains does not count as a located fault.
+    let eps = vec![up(), up(), net_ep(Verdict::RouterProblem, 10)];
+    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
+    let eps = vec![up(), attributed(Verdict::LineProblem, 10, Attribution::ObserverConfirmed)];
+    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
 }
 
 fn attributed(cause: Verdict, secs: i64, attribution: Attribution) -> Episode {

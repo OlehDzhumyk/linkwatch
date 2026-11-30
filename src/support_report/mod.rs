@@ -346,7 +346,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut total_load_incidents = 0u32;
     let mut line_incidents = 0u32;
     let mut router_incidents = 0u32;
-    let mut inet_incidents = 0u32;
+    let mut beyond_router = 0u32;
     let mut dns_incidents = 0u32;
     let mut wifi_incidents = 0u32;
     let mut mixed_incidents = 0u32;
@@ -373,7 +373,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         total_load_incidents += s.report.load_incidents;
         line_incidents += s.report.incidents.get("line_problem").copied().unwrap_or(0);
         router_incidents += s.report.incidents.get("router_problem").copied().unwrap_or(0);
-        inet_incidents += incident_rows::beyond_router_incidents(&s.report);
+        beyond_router += incident_rows::beyond_router_incidents(&s.report);
         dns_incidents += s.report.incidents.get("dns").copied().unwrap_or(0);
         wifi_incidents += s.report.incidents.get("wifi_problem").copied().unwrap_or(0);
         mixed_incidents += s.report.incidents.get("mixed").copied().unwrap_or(0);
@@ -482,7 +482,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
     let no_upstream_outages =
-        line_incidents == 0 && router_incidents == 0 && inet_incidents == 0 && dns_incidents == 0 && !shared_or_line_corr;
+        line_incidents == 0 && router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
     let wifi_symptoms =
         wifi_incidents > 0 || wifi_only_corr || worst_signal.is_some_and(|s| s < -70.0) || max_retry_rate.is_some_and(|r| r >= 60.0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
@@ -617,14 +617,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let line_or_shared = line_incidents > 0 || inet_incidents > 0 || (shared_or_line_corr && total_net_incidents > 0);
+    let line_or_shared = line_incidents > 0 || beyond_router > 0 || (shared_or_line_corr && total_net_incidents > 0);
     if line_or_shared && !wifi_only_fault && !load_only_fault && !network_mismatch {
         asks.push(SupportAsk {
             code: "isp_check_access_line".into(),
             severity: AskSeverity::High,
             target: SupportAudience::Isp,
-            summary: i18n::ask_isp_line_sum(lang).into(),
-            rationale: i18n::ask_isp_line_rat(lang, line_incidents + inet_incidents, !docsis_matched_notes.is_empty()),
+            summary: i18n::ask_isp_line_sum(lang, line_incidents > 0).into(),
+            rationale: i18n::ask_isp_line_rat(lang, line_incidents + beyond_router, !docsis_matched_notes.is_empty()),
             evidence_timestamps: isp_timestamps.iter().take(5).cloned().collect(),
         });
     }
