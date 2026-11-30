@@ -1,11 +1,11 @@
 ---
 id: 0137
 title: L8: episodes that start in the same second are ordered by arrival, not by a stable key
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch: 
+branch: t3/stable-episode-order-median-nan
 ---
 
 ## Why
@@ -17,9 +17,9 @@ found it; the test now avoids equal starts.
 
 ## Done when
 
-- [ ] Episodes sort by (start, interface name) or another stable key, in one place.
-- [ ] The G7 determinism proptest allows equal starts again and passes.
-- [ ] Every golden diff is explained entry by entry (`Golden-change:` trailer).
+- [x] Episodes sort by (start, interface name) or another stable key, in one place.
+- [x] The G7 determinism proptest allows equal starts again and passes.
+- [x] Every golden diff is explained entry by entry (`Golden-change:` trailer).
 
 ## How to check
 

@@ -2,7 +2,7 @@
 //!
 //! The streaming half ([`OpenEp`]) collects the bad ticks of one interface while samples arrive.
 //! The finishing half ([`finalize`]) closes the episodes that are still open, backfills the
-//! Wi-Fi band from the Wi-Fi stream and sorts the list by start time.
+//! Wi-Fi band from the Wi-Fi stream and sorts the list by [`Episode::time_order`].
 
 use super::super::engine::IfAcc;
 use super::super::*;
@@ -126,7 +126,7 @@ fn open_context(o: &OpenEp) -> Vec<Msg> {
 }
 
 /// Close the episodes that are still open at the end of the data, backfill the Wi-Fi band of
-/// episodes whose samples carried no frequency, and sort by start time (stable).
+/// episodes whose samples carried no frequency, and sort by [`Episode::time_order`].
 ///
 /// The open episodes are closed on a copy: the interfaces keep them, because more samples may
 /// still extend them (live report).
@@ -137,7 +137,7 @@ pub(in crate::analyze) fn finalize(mut episodes: Vec<Tracked>, ifs: &BTreeMap<St
         }
     }
     backfill_bands(&mut episodes, ifs);
-    episodes.sort_by_key(|(e, _)| e.start);
+    episodes.sort_by(|(a, _), (b, _)| a.time_order(b));
     episodes
 }
 
@@ -325,14 +325,18 @@ mod tests {
         let e = ifs.entry("eth0".into()).or_default();
         e.role = Some(IfaceRole::Ethernet);
         e.open.add_bad_tick(at(50), tick(PathState::LanDown));
-        let done =
-            vec![super::super::fixtures::tracked(super::super::fixtures::episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown))];
+        // Two closed episodes start in the same second; the Wi-Fi one was closed first.
+        use super::super::fixtures::{episode, tracked};
+        let done = vec![
+            tracked(episode("wlo1", IfaceRole::Wifi, 10, 2, PathState::WanDown)),
+            tracked(episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown)),
+        ];
         let out = finalize(done, &ifs, Duration::seconds(1), 1.0);
         let order: Vec<(&str, i64)> = out.iter().map(|(e, _)| (e.iface.as_str(), (e.start - t0()).num_seconds())).collect();
-        assert_eq!(order, [("eth0", 10), ("eth0", 50), ("wlo1", 100)], "sorted by start");
-        let wifi = &out[2].0;
+        assert_eq!(order, [("eth0", 10), ("wlo1", 10), ("eth0", 50), ("wlo1", 100)], "sorted by start, then interface");
+        let wifi = &out[3].0;
         assert_eq!(wifi.band.as_deref(), Some("5 GHz"));
-        assert_eq!(out[1].0.band, None, "wired episodes get no band");
+        assert_eq!(out[2].0.band, None, "wired episodes get no band");
         assert!(
             ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_some(),
             "the open episode stays open"

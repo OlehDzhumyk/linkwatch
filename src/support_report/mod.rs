@@ -600,7 +600,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     }
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
-    unprovoked_eps.sort_by_key(|a| std::cmp::Reverse(a.1.start));
+    unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
     let IncidentRows { rows: incidents, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
         incident_rows::build(&unprovoked_eps, input, &redactor);
 
