@@ -159,7 +159,8 @@ fn query_secrets_bearer_and_password_are_removed() {
     assert_eq!(standard("Authorization=Basic dXNlcjpodW50ZXIy ok"), "Authorization=Basic [redacted-token] ok");
     assert_eq!(standard("Proxy-Authorization:Bearer abc.def ok"), "Proxy-Authorization:Bearer [redacted-token] ok");
     // After `Digest` the whole header value is one secret (`response` allows an offline guess).
-    let digest = r#"Authorization: Digest username="admin", realm="my realm", nonce="n", uri="/", response="6629fae49393a05397450978507c4ef1""#;
+    let digest =
+        r#"Authorization: Digest username="admin", realm="my realm", nonce="n", uri="/", response="6629fae49393a05397450978507c4ef1""#;
     assert_eq!(standard(digest), "Authorization: Digest [redacted-token]");
     assert_eq!(standard(&format!("{digest}\r\nHost: x.test\nnext")), "Authorization: Digest [redacted-token]\r\nHost: x.test\nnext");
     assert_eq!(standard("Authorization:Digest username=\"a\", cnonce=\"c\"\nok"), "Authorization:Digest [redacted-token]\nok");
