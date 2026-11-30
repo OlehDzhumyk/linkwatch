@@ -7,6 +7,7 @@
 
 use super::super::engine::IfAcc;
 use super::super::*;
+use super::cross_path::overlapping;
 use super::episodes::Tracked;
 use super::windows::*;
 
@@ -174,7 +175,7 @@ fn other_wifi_notes(ep: &Episode, all: &[Tracked], ifs: &BTreeMap<String, IfAcc>
         if *other_if != ep.iface
             && oa.role == Some(IfaceRole::Wifi)
             && oa.ticks > 0
-            && !oa.no_link.iter().any(|(s, e, _)| *s < ep.end && ep.start < *e)
+            && overlapping(&oa.no_link, ep, |(s, e, _)| (*s, *e)).next().is_none()
             && !all.iter().any(|(o, _)| o.iface == *other_if && o.start < ep.end && ep.start < o.end)
         {
             let b = if oa.bands.is_empty() { "unknown band".to_string() } else { oa.bands.keys().cloned().collect::<Vec<_>>().join("/") };
