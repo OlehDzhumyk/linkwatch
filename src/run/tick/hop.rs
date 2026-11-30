@@ -3,7 +3,7 @@
 //! "ISP hop known" means "the hop answered echo in this run" (ADR 0009). A hop set in the config
 //! or found by discovery that never answers says nothing about the line: a failure beyond the
 //! router is then `wan_down`, not `isp_down`. `--reclassify` (`analyze::reclassify`) and the
-//! analyzer (`cross_path::demote_unseen_hop`) apply the same rule to recorded sessions.
+//! analyzer (`cross_path::HopKnown`) apply the same per-run rule to recorded sessions.
 
 use crate::classify::{DnsMemory, PathClassifier, Transition};
 use crate::model::Sample;

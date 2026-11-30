@@ -18,8 +18,8 @@ pub struct Analyzer {
     speedtests: Vec<(DateTime<Utc>, String)>,
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
-    /// Time of the first sample in which the ISP hop answered (any interface).
-    first_isp_ok: Option<DateTime<Utc>>,
+    /// When the ISP hop was known, run by run (any interface).
+    hop: cross_path::HopKnown,
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
@@ -80,7 +80,7 @@ impl Analyzer {
             speedtests: vec![],
             from: None,
             to: None,
-            first_isp_ok: None,
+            hop: cross_path::HopKnown::default(),
             host: HostAcc::default(),
             router_samples: vec![],
             lan_samples: vec![],
@@ -91,7 +91,11 @@ impl Analyzer {
         self.from = Some(self.from.map_or(e.ts, |f| f.min(e.ts)));
         self.to = Some(self.to.map_or(e.ts, |t| t.max(e.ts)));
         match &e.rec {
-            Record::Sample(s) => self.sample(s.t.unwrap_or(e.ts), s),
+            Record::Sample(s) => {
+                let ts = s.t.unwrap_or(e.ts);
+                self.hop.feed(&e.run, ts, s.isp.as_ref().is_some_and(|i| i.ok));
+                self.sample(ts, s);
+            }
             Record::Event(ev) => {
                 match ev {
                     EventKind::Roam { iface, .. } => self.ifs.entry(iface.clone()).or_default().roams += 1,
@@ -192,10 +196,6 @@ impl Analyzer {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
-        // Same rule as the live loop and `--reclassify`: the hop is known from the time it answered.
-        if s.isp.as_ref().is_some_and(|i| i.ok) {
-            self.first_isp_ok = Some(self.first_isp_ok.map_or(ts, |f| f.min(ts)));
-        }
         let a = self.ifs.entry(s.iface.clone()).or_default();
         a.role = Some(s.role);
         if s.link.carrier {
@@ -309,8 +309,8 @@ impl Analyzer {
         let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
-        cross_path::demote_unseen_hop(&mut episodes, self.first_isp_ok);
-        let paths = cross_path::analyze(&episodes, &self.ifs, self.first_isp_ok, tick_s);
+        cross_path::demote_unseen_hop(&mut episodes, &self.hop);
+        let paths = cross_path::analyze(&episodes, &self.ifs, &self.hop, tick_s);
         cross_path::set_causes(&mut episodes, &paths);
 
         // 3. facts + attribution: finding and origin

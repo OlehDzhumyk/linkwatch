@@ -457,7 +457,7 @@ fn an_isp_hop_that_never_answered_is_not_known() {
 }
 
 #[test]
-fn an_isp_hop_that_answered_once_is_known_for_the_whole_session() {
+fn an_isp_hop_that_answered_once_is_known_for_the_rest_of_the_run() {
     // It answers before the outage and times out during it.
     assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Some(Verdict::InternetProblem));
 }
