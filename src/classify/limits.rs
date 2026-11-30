@@ -4,33 +4,8 @@
 //! "Engineering estimate" means that no measurement backs the value yet. Such a value can
 //! change when a labelled session shows it is wrong (docs/ARCHITECTURE.md §4.3).
 //!
-//! The first group holds the defaults of the `[classify]` config keys (`config::Classify`
-//! uses them). The second group holds the thresholds that are not configurable.
-
-// ---------- defaults of the `[classify]` config keys ----------
-
-/// A new state must hold this long (s) before a state change is recorded.
-/// Engineering estimate: three seconds hides a single lost burst and still names a real outage
-/// within one user-visible freeze.
-pub const DEFAULT_DEBOUNCE_S: f64 = 3.0;
-/// Loss and latency are judged over this window (s) for `Degraded`.
-/// Engineering estimate: long enough for a stable median at one probe per second, short enough
-/// to follow a degrading link within half a minute.
-pub const DEFAULT_WINDOW_S: f64 = 30.0;
-/// [`DEFAULT_DEBOUNCE_S`] in ticks at the default probe interval (1 s).
-pub const DEFAULT_DEBOUNCE_TICKS: u32 = 3;
-/// [`DEFAULT_WINDOW_S`] in ticks at the default probe interval (1 s).
-pub const DEFAULT_WINDOW_TICKS: u32 = 30;
-/// Loss above this share (%) of the window makes a path `Degraded`.
-/// Engineering estimate: video calls and games notice 2 % loss; TCP throughput starts to fall.
-pub const DEGRADED_LOSS_PCT: f64 = 2.0;
-/// A median router RTT above this (ms) makes a path `Degraded`.
-/// Engineering estimate: a healthy wired or Wi-Fi hop to the router answers in a few
-/// milliseconds; 50 ms means a busy channel or a failing link.
-pub const DEGRADED_GW_RTT_MS: f64 = 50.0;
-/// A median internet RTT above this (ms) makes a path `Degraded`.
-/// Engineering estimate: a typical home line answers in 10–40 ms; 150 ms is felt in calls.
-pub const DEGRADED_NET_RTT_MS: f64 = 150.0;
+//! The defaults of the `[classify]` config keys live with their struct in the shared types
+//! (`model::classify_cfg`, ADR 0007). The thresholds here are not configurable.
 
 // ---------- thresholds in the code ----------
 
@@ -70,26 +45,7 @@ pub const MAX_HELD_OVERRUN_TICKS: u32 = 5;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Classify;
-
-    #[test]
-    fn config_defaults_use_these_limits() {
-        let c = Classify::default();
-        assert_eq!((c.debounce_ticks, c.window_ticks), (DEFAULT_DEBOUNCE_TICKS, DEFAULT_WINDOW_TICKS));
-        assert_eq!(
-            (c.degraded_loss_pct, c.degraded_gw_rtt_ms, c.degraded_net_rtt_ms),
-            (DEGRADED_LOSS_PCT, DEGRADED_GW_RTT_MS, DEGRADED_NET_RTT_MS)
-        );
-        assert_eq!((Classify::DEFAULT_DEBOUNCE_S, Classify::DEFAULT_WINDOW_S), (DEFAULT_DEBOUNCE_S, DEFAULT_WINDOW_S));
-    }
-
-    #[test]
-    fn default_ticks_match_the_default_seconds_at_one_probe_per_second() {
-        let mut c = Classify::default();
-        c.resolve(1000);
-        assert_eq!((f64::from(c.debounce_ticks), f64::from(c.window_ticks)), (DEFAULT_DEBOUNCE_S, DEFAULT_WINDOW_S));
-        assert_eq!((c.debounce_ticks, c.window_ticks), (DEFAULT_DEBOUNCE_TICKS, DEFAULT_WINDOW_TICKS));
-    }
+    use crate::model::classify_cfg::{DEGRADED_GW_RTT_MS, DEGRADED_NET_RTT_MS};
 
     #[test]
     fn limits_keep_their_documented_relations() {

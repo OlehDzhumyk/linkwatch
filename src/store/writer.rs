@@ -5,9 +5,10 @@
 
 use super::recover::{self, Heartbeat};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, compress, stream_file_name, write_atomic};
+use crate::clock::mono_ns;
 use crate::config::Storage;
 use crate::live::{EVENTS_KEPT, Live};
-use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream, mono_ns};
+use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
 use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};

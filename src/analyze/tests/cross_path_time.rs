@@ -46,7 +46,7 @@ fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
 
 /// Both paths `WanDown` for the first 10 minutes; the ISP hop answers first after that.
 fn report(reclassify: bool) -> Report {
-    let mut rc = Reclassifier::new(crate::config::Classify::default());
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
     let mut a = Analyzer::new(Opts::default());
     for sec in 0..900 {
         for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {

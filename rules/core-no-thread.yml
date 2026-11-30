@@ -4,8 +4,7 @@ severity: error
 message: The pure core must not start or park threads (std::thread). Keep it synchronous; the services own concurrency.
 note: See docs/adr/0001.
 files:
-  - src/model.rs
-  - src/model/**
+  - crates/lw-model/src/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**

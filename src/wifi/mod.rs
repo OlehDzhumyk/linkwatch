@@ -9,7 +9,7 @@
 pub mod netlink;
 pub mod nl80211;
 
-use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation};
+use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation, freq_to_channel};
 use anyhow::{Context, Result, bail};
 use netlink::{Attr, GENL_HDRLEN, GenlSocket, MsgBuilder, NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST, errno, find, parse_attrs};
 use nl80211::*;
@@ -586,19 +586,6 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
     })
 }
 
-/// IEEE channel number for a centre frequency in the 2.4, 4.9/5 and 6 GHz bands.
-pub fn freq_to_channel(mhz: u32) -> Option<u32> {
-    match mhz {
-        2484 => Some(14),
-        2412..=2472 if (mhz - 2407).is_multiple_of(5) => Some((mhz - 2407) / 5),
-        5935 => Some(2),
-        5955..=7115 if (mhz - 5950).is_multiple_of(5) => Some((mhz - 5950) / 5),
-        4910..=4980 if (mhz - 4000).is_multiple_of(5) => Some((mhz - 4000) / 5),
-        5150..=5895 if (mhz - 5000).is_multiple_of(5) => Some((mhz - 5000) / 5),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::netlink::tests::nla;
@@ -606,22 +593,6 @@ mod tests {
 
     fn genl(attrs: &[u8]) -> Vec<u8> {
         [&[0u8, 0, 0, 0][..], attrs].concat()
-    }
-
-    #[test]
-    fn channels() {
-        assert_eq!(freq_to_channel(2412), Some(1));
-        assert_eq!(freq_to_channel(2437), Some(6));
-        assert_eq!(freq_to_channel(2484), Some(14));
-        assert_eq!(freq_to_channel(5180), Some(36));
-        assert_eq!(freq_to_channel(5500), Some(100));
-        assert_eq!(freq_to_channel(5825), Some(165));
-        assert_eq!(freq_to_channel(5955), Some(1));
-        assert_eq!(freq_to_channel(6115), Some(33));
-        assert_eq!(freq_to_channel(5935), Some(2));
-        assert_eq!(freq_to_channel(2413), None);
-        assert_eq!(freq_to_channel(0), None);
-        assert_eq!(freq_to_channel(60480), None);
     }
 
     fn survey(t: u64, busy: u64, rx: u64, tx: u64) -> SurveyEntry {

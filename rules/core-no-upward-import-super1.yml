@@ -9,10 +9,9 @@ note: |
   chain that reaches it) may only go on into model, classify, analyze, verdict, compare or msg.
   No glob or alias of the root. Do not add an entry to the allowlist (rules/README.md).
 files:
-  - src/model.rs
   - src/classify.rs
   - src/compare.rs
-  - src/{analyze,classify,compare,model,verdict}/mod.rs
+  - src/{analyze,classify,compare,verdict}/mod.rs
 ignores:
   - "**/tests.rs"
   - "**/*_tests.rs"

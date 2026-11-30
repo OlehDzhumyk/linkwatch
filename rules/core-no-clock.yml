@@ -11,8 +11,7 @@ note: |
   TimeZone::system. Pass the time in as an argument; the live service (src/run) reads the
   clock. See docs/adr/0001.
 files:
-  - src/model.rs
-  - src/model/**
+  - crates/lw-model/src/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**

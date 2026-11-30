@@ -3,8 +3,7 @@
 
 use super::RouterAudit;
 use crate::live::LiveSnapshot;
-use crate::model::Verdict;
-use crate::wifi::freq_to_channel;
+use crate::model::{Verdict, freq_to_channel};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::BTreeMap;

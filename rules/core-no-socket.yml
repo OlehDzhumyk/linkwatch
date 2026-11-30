@@ -4,8 +4,7 @@ severity: error
 message: The pure core must not open sockets or use an HTTP client (TcpStream, UdpSocket, TcpListener, reqwest, hyper, socket2). Probes and the web server do that.
 note: std::net address types such as Ipv4Addr are fine. See docs/adr/0001.
 files:
-  - src/model.rs
-  - src/model/**
+  - crates/lw-model/src/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**

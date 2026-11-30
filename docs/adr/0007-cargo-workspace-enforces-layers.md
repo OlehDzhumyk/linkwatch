@@ -1,6 +1,6 @@
 # 0007. A cargo workspace enforces the layers
 
-* Status: accepted (migration in progress)
+* Status: accepted (migration in progress: W1, W2 done)
 * Date: 2026-11-28
 
 ## Context
@@ -13,6 +13,16 @@ Split into crates whose dependencies follow the layers: `lw-model` (types), `lw-
 analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, netlink, sysfs),
 `lw-session`, `lw-run`, `lw-web`, extension crates, and the `linkwatch` binary that wires them.
 `lw-core` bans `Utc::now` and `std::fs` with clippy `disallowed-methods`.
+
+## Progress
+
+* W1: `crates/lw-model` (shared types, `Msg` and `msg!`, `freq_to_channel`, `subnet_cidr`). ts-rs
+  behind its `ts` feature; the root enables it for tests. A per-crate `clippy.toml` bans the
+  clock, files, the environment and subprocesses.
+* W2: `crates/lw-config`. `Classify` and its defaults moved to lw-model; `HttpUrl` and the
+  readiness risk codes moved into config, so config imports no `classify`, `router` or `check`.
+* The root crate keeps the old paths with `use lw_model as model` and `use lw_config as config`
+  until the core moves out (W3).
 
 ## Consequences
 

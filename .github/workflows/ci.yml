@@ -38,6 +38,7 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
       # Tests run in the dev profile and use cargo-nextest (same tests; `cargo test` also works).
+      # The root Cargo.toml lists every workspace crate in `default-members`: no `--workspace` needed.
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest

@@ -1,6 +1,7 @@
 //! Per-tick probing of every interface, classification and live/state updates.
 
 use super::*;
+use crate::clock::{boot_ns, mono_ns};
 
 mod overrun;
 use overrun::*;

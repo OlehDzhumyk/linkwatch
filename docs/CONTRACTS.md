@@ -1,7 +1,7 @@
 # linkwatch module contracts
 
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
-Shared types: `src/model.rs`, `src/config.rs`, `src/live.rs` (owned by the coordinator, do not edit;
+Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `src/config.rs`, `src/live.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change).
 
 Rules for every module:
@@ -57,7 +57,7 @@ impl Nl80211 {
     pub fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>>;
 }
 pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset
-pub fn freq_to_channel(mhz: u32) -> Option<u32>;  // 2.4, 5, 6 GHz
+pub use lw_model::freq_to_channel;  // 2.4, 5, 6 GHz (in crates/lw-model)
 
 // src/speed.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
 // stops at max_bytes or timeout; handles Content-Length, chunked, redirects (max 3, http only),

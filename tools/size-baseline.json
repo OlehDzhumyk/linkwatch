@@ -22,14 +22,14 @@
     "src/web/tests.rs::static_and_status_endpoints": 140
   },
   "files": {
+    "crates/lw-config/src/config.rs": 558,
+    "crates/lw-model/src/model.rs": 737,
     "src/check/host.rs": 584,
     "src/compare.rs": 582,
-    "src/config.rs": 629,
     "src/host.rs": 605,
-    "src/model.rs": 761,
     "src/router/audit.rs": 751,
     "src/router/cve.rs": 700,
-    "src/router/mod.rs": 678,
+    "src/router/mod.rs": 612,
     "src/run/mod.rs": 638,
     "src/site.rs": 1340,
     "src/speed.rs": 675,
@@ -37,6 +37,6 @@
     "src/web/ui/src/site.ts": 736,
     "src/web/ui/src/timeline.ts": 852,
     "src/web/ui/src/wifi.ts": 614,
-    "src/wifi/mod.rs": 953
+    "src/wifi/mod.rs": 924
   }
 }

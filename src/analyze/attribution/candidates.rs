@@ -1,8 +1,7 @@
 //! Host effects that apply to one incident, with what each can explain (section 4 of the design).
 
 use super::{Evidence, IncidentFacts, Strength, Suspect, limits};
-use crate::analyze::Msg;
-use crate::model::IfaceRole;
+use crate::model::{IfaceRole, Msg};
 
 pub(super) struct Candidate {
     pub suspect: Suspect,

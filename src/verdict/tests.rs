@@ -111,7 +111,7 @@ fn network_incidents_and_a_live_layer_verdict_win_over_inconclusive() {
     assert_eq!(headline(&r, Some(Verdict::Dns)).code, "dns");
 }
 
-fn degraded_msg(iface: &str, pct: &str) -> crate::analyze::Msg {
+fn degraded_msg(iface: &str, pct: &str) -> crate::model::Msg {
     crate::msg!("f_degraded", "{iface}: degraded for {pct}% of the time", iface = iface, pct = pct)
 }
 

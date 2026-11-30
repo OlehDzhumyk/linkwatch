@@ -19,7 +19,7 @@ pub fn wifi_band(freq_mhz: u32) -> &'static str {
 
 /// Identifying network fingerprint used to match sessions recorded on the same network.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct NetworkFingerprint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gateway_ip: Option<Ipv4Addr>,
@@ -28,7 +28,7 @@ pub struct NetworkFingerprint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subnet: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub bssids: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isp_hop: Option<Ipv4Addr>,
@@ -36,7 +36,7 @@ pub struct NetworkFingerprint {
 
 /// Whether an outage episode was caused by the network or by the measuring device itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum IncidentOrigin {
     Network,
@@ -47,7 +47,7 @@ pub enum IncidentOrigin {
 
 /// Health metrics of the measuring host itself (recorded on the `host` stream).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct HostSample {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_pct: Option<f64>,
@@ -64,18 +64,18 @@ pub struct HostSample {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rpi_throttled: Option<u32>,
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub throttled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_synced: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub wifi_power_save: BTreeMap<String, bool>,
 }
 
 /// Read-only router telemetry collected via UPnP IGD (optional, disabled by default).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct RouterSample {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -105,7 +105,7 @@ pub struct RouterSample {
     pub wan_tx_pps: Option<f64>,
     /// True when the router's cumulative byte counter is clamped at i32/u32 MAX.
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub bytes_saturated: bool,
 }
 
@@ -127,7 +127,7 @@ impl RouterSample {
 
 /// Active device count on the local subnet (counts only; no addresses or MACs).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LanSample {
     pub iface: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -140,7 +140,7 @@ pub struct LanSample {
 
 /// Role of a monitored interface. Free-form name lives in `IfaceId`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum IfaceRole {
     Wifi,
@@ -150,7 +150,7 @@ pub enum IfaceRole {
 
 /// Result of one active probe (ICMP echo, TCP connect, DNS query).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ProbeResult {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -172,7 +172,7 @@ impl ProbeResult {
 
 /// Aggregate over several internet targets probed in the same second.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct MultiResult {
     pub ok: u8,
     pub of: u8,
@@ -183,7 +183,7 @@ pub struct MultiResult {
 
 /// Layer-1/3 state of an interface, read from the kernel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LinkState {
     /// Interface exists in the kernel.
     pub present: bool,
@@ -204,7 +204,7 @@ pub struct LinkState {
 
 /// Classified state of one interface path at one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum PathState {
     /// Everything answers within thresholds.
@@ -265,7 +265,7 @@ impl Verdict {
 
 /// Cross-interface verdict for one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     AllOk,
@@ -294,7 +294,7 @@ pub enum Verdict {
 
 /// One line per interface per probe tick.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Sample {
     pub iface: String,
     pub role: IfaceRole,
@@ -316,11 +316,11 @@ pub struct Sample {
     pub speedtest_active: bool,
     /// The tick started late or was skipped because the previous one overran.
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub overrun: bool,
     /// The monitor's own Wi-Fi scan (off-channel) was running during this tick.
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub scan_active: bool,
     /// Wall-clock time of the tick start (when the probes were sent). The envelope `ts` is the
     /// time the record was written, which is later by up to the probe timeout.
@@ -341,7 +341,7 @@ fn is_false(b: &bool) -> bool {
 
 /// Wi-Fi station statistics (nl80211 GET_STATION + GET_INTERFACE).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct WifiStation {
     pub iface: String,
     pub connected: bool,
@@ -379,7 +379,7 @@ pub struct WifiStation {
 
 /// Channel survey for one frequency (nl80211 GET_SURVEY). Times are cumulative ms.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SurveyEntry {
     pub freq_mhz: u32,
     /// True for the channel the interface currently uses.
@@ -398,7 +398,7 @@ pub struct SurveyEntry {
 
 /// Derived utilisation over the interval between two surveys of the in-use channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ChannelLoad {
     pub iface: String,
     pub freq_mhz: u32,
@@ -415,7 +415,7 @@ pub struct ChannelLoad {
 
 /// One neighbouring network from a scan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ScanBss {
     pub bssid: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -432,19 +432,19 @@ pub struct ScanBss {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen_ms_ago: Option<u32>,
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub associated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub wps: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pmf: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ScanReport {
     pub iface: String,
     pub bss: Vec<ScanBss>,
@@ -453,7 +453,7 @@ pub struct ScanReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SpeedResult {
     pub iface: String,
     pub url: String,
@@ -474,7 +474,7 @@ pub struct SpeedResult {
 
 /// Kind of an observer (host) alert. The JSON strings are the same as in old session files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum HostAlertKind {
     HighCpu,
@@ -515,7 +515,7 @@ pub fn host_alert_iface<'a>(iface: Option<&'a str>, detail: &'a str) -> Option<&
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EventKind {
     /// Monitor started. `gap_s` = time since last heartbeat of a previous run in the same data dir.
@@ -599,7 +599,7 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by_ap: Option<bool>,
         #[serde(default, skip_serializing_if = "is_false")]
-        #[cfg_attr(test, ts(optional = nullable))]
+        #[cfg_attr(feature = "ts", ts(optional = nullable))]
         timed_out: bool,
     },
     /// Observer (measuring host) health alert (throttling, high CPU, low RAM, driver reset, power-save).
@@ -630,7 +630,7 @@ pub enum EventKind {
 
 /// Everything written to disk is a Record inside an Envelope.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Record {
     Sample(Sample),
@@ -693,7 +693,7 @@ impl Stream {
 /// On-disk line. `seq` is assigned by the writer and is gap-free per data dir
 /// across restarts; a gap in seq means lost records.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Envelope {
     pub v: u32,
     pub run: String,
@@ -731,30 +731,6 @@ pub struct SessionMeta {
     pub clock_synced: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<NetworkFingerprint>,
-}
-
-/// CLOCK_MONOTONIC in ns.
-pub fn mono_ns() -> u64 {
-    clock_ns(nix::time::ClockId::CLOCK_MONOTONIC)
-}
-
-/// CLOCK_BOOTTIME in ns (includes suspend) on Linux; MONOTONIC elsewhere.
-pub fn boot_ns() -> u64 {
-    #[cfg(target_os = "linux")]
-    {
-        clock_ns(nix::time::ClockId::CLOCK_BOOTTIME)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        clock_ns(nix::time::ClockId::CLOCK_MONOTONIC)
-    }
-}
-
-fn clock_ns(clock: nix::time::ClockId) -> u64 {
-    match nix::time::clock_gettime(clock) {
-        Ok(ts) => (ts.tv_sec().max(0) as u64).saturating_mul(1_000_000_000).saturating_add(ts.tv_nsec().max(0) as u64),
-        Err(_) => 0,
-    }
 }
 
 #[cfg(test)]

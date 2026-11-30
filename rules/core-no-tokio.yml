@@ -4,8 +4,7 @@ severity: error
 message: The pure core must not use tokio. Keep it synchronous; the services (src/run, src/web) own the runtime.
 note: See docs/adr/0001.
 files:
-  - src/model.rs
-  - src/model/**
+  - crates/lw-model/src/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**

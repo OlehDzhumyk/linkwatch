@@ -11,8 +11,6 @@ note: |
   chain that reaches it) may only go on into model, classify, analyze, verdict, compare or msg.
   No glob or alias of the root. Do not add an entry to the allowlist (rules/README.md).
 files:
-  - src/model.rs
-  - src/model/**
   - src/classify.rs
   - src/classify/**
   - src/analyze/**
@@ -26,9 +24,6 @@ ignores:
   - "**/test_util.rs"
   # Known debt, own rules.
   - src/compare.rs
-  - src/analyze/ingest.rs
-  - src/classify.rs
-  - src/analyze/reclassify.rs
 rule:
   matches: upward-path-crate
   all:

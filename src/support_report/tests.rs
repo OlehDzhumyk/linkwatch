@@ -1,6 +1,6 @@
 use super::*;
-use crate::analyze::{BandStats, IfaceReport, LanReport, Msg, Report, RouterReport, parse_router_log};
-use crate::model::{IfaceRole, IncidentOrigin, NetworkFingerprint, PathState, SessionMeta, Verdict};
+use crate::analyze::{BandStats, IfaceReport, LanReport, Report, RouterReport, parse_router_log};
+use crate::model::{IfaceRole, IncidentOrigin, Msg, NetworkFingerprint, PathState, SessionMeta, Verdict};
 use crate::router::PortCheck;
 use crate::router::types::CveItem;
 use crate::session::SessionResult;

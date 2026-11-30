@@ -53,6 +53,22 @@ Four layers. A layer may use only the layers below it.
                (done in R6: `router-audit`, `cve`, `alerts`; the others are still to do)
 ```
 
+### 3.0 Crates (ADR 0007, migration in progress)
+
+The root `Cargo.toml` is a workspace and the `linkwatch` binary. `default-members` lists every
+crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. Done:
+
+- `crates/lw-model` (W1): the shared types (`model`), `Msg` and `msg!`, `freq_to_channel`,
+  `subnet_cidr`, and the `[classify]` settings with their defaults (`classify_cfg`). No IO, no
+  clock (its `clippy.toml` bans them). ts-rs is behind the `ts` feature.
+- `crates/lw-config` (W2): the config file, defaults and validation, with `HttpUrl` and the
+  readiness risk codes. It depends only on lw-model.
+
+Everything else is still in the root crate. It keeps the old paths: `use lw_model as model`,
+`use lw_config as config` and `use lw_model::msg` in `main.rs`. The host clock readers
+(`mono_ns`, `boot_ns`) are the adapter `src/clock.rs`. Next: W3 `lw-core` (classify, analyze,
+verdict, compare) after `compare -> session` is cut.
+
 ### 3.1 Core (pure)
 
 Rules: no sockets, no files, no `Utc::now()`. Time comes in the data. Every threshold is a

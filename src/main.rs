@@ -6,14 +6,13 @@ mod agg;
 mod analyze;
 mod check;
 mod classify;
+mod clock;
 mod compare;
-mod config;
 mod control;
 mod host;
 mod lan;
 mod link;
 mod live;
-mod model;
 #[cfg(feature = "alerts")]
 mod notify;
 // Same API without the TLS stack, so `run` has one code path (see the file header).
@@ -35,6 +34,12 @@ mod verdict;
 mod tls;
 mod web;
 mod wifi;
+
+// The shared types live in crates/lw-model and the configuration in crates/lw-config (ADR 0007);
+// `crate::model::..`, `crate::config::..` and `crate::msg!` keep their paths.
+use lw_config as config;
+use lw_model as model;
+use lw_model::msg;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

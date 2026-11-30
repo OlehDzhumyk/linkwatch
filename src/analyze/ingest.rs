@@ -61,7 +61,7 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq
             ba.net.push(r as f32);
         }
     }
-    if let Some(ch) = freq.and_then(crate::wifi::freq_to_channel) {
+    if let Some(ch) = freq.and_then(crate::model::freq_to_channel) {
         ba.channels.insert(ch);
     }
 }

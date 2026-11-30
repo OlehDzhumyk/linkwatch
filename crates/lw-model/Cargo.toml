@@ -1,0 +1,26 @@
+[package]
+name = "lw-model"
+version = "0.13.0"
+description = "linkwatch shared types: the on-disk records, message codes and small pure helpers."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# TypeScript bindings of the web API (src/web/ui/src/api/). The root crate turns `ts` on for its
+# tests, so `cargo test` writes the bindings of these types too.
+ts-rs = { workspace = true, optional = true }
+
+[features]
+ts = ["dep:ts-rs"]
+
+[lints]
+workspace = true
+
+# No doctests: nextest does not run them, and `cargo test` must run the same tests (scripts/ci.sh).
+[lib]
+doctest = false
