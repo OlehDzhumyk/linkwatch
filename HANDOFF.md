@@ -17,12 +17,11 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0137+0130 L8+L5: stable episode order, one median (Opus).
 - 0110 G9: clippy ratchet.
 
 ## Next
 
-1. Merge L8+L5 and G9; CI after each merge. G12 and F5 merged; CI green at d53b303 (613 tests).
+1. Merge G9; CI after the merge. G12, F5, L8+L5 merged; CI green at f201a14.
 2. Opus quality review (due after L8+L5 and G9: Z1, G12, F5, L8, G9 since the last one) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
