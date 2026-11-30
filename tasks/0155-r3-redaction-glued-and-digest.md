@@ -1,7 +1,7 @@
 ---
 id: 0155
 title: R3: redaction leaks glued Basic credentials and Digest parameters; small review items (review of 90983be..6e80c0b)
-status: todo
+status: done
 priority: p1
 size: s
 depends:
