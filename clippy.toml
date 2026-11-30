@@ -7,6 +7,6 @@ disallowed-methods = [
   { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
 ]
 
-# The unwrap/expect ratchet (tools/clippy-ratchet.py) counts non-test code only.
+# `unwrap_used` and `expect_used` are denied in Cargo.toml for non-test code only.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

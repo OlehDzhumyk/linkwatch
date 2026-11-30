@@ -60,10 +60,12 @@ alerts = ["tls"]
 # Internal: the TLS stack. Do not select it; `cve` and `alerts` turn it on.
 tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-roots"]
 
-# Lints that leave no trace in a release: debug leftovers and unexplained allows. Each stays a
-# hard error in CI. The per-file unwrap/expect/cast counts are a ratchet, not a deny
-# (tools/clippy-ratchet.py).
+# Lints that leave no trace in a release: debug leftovers, unexplained allows, and `unwrap` or
+# `expect` outside tests (clippy.toml allows them in tests). Each is a hard error in CI. Lossy
+# casts are not checked (ADR 0008).
 [lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"

@@ -43,15 +43,14 @@ jobs:
           tool: nextest
       - name: Format
         run: cargo fmt --all --check
-      # One clippy run for the default features. -D warnings fails the step; too_many_lines and
-      # the unwrap/expect/cast lints are force-warned (they must not become errors) and only the
-      # size ratchet and the clippy ratchet judge them. The flags come from tools/clippy-ratchet.py.
+      # One clippy run for the default features. -D warnings fails the step; too_many_lines is
+      # force-warned (it must not become an error) and only the size ratchet judges it.
+      # unwrap_used and expect_used are plain deny lints (Cargo.toml).
       - name: Clippy
         run: |
           rc=0
-          # shellcheck disable=SC2046 # the flags are separate words on purpose
-          cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines $(python3 tools/clippy-ratchet.py flags) >"$RUNNER_TEMP/clippy.json" || rc=$?
-          python3 tools/clippy-ratchet.py render <"$RUNNER_TEMP/clippy.json"
+          cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$RUNNER_TEMP/clippy.json" || rc=$?
+          python3 tools/size-ratchet.py render <"$RUNNER_TEMP/clippy.json"
           exit $rc
       - name: Privacy check
         run: sh tools/privacy-check.sh
@@ -66,9 +65,6 @@ jobs:
       # No new function over 80 lines or file over 500 lines; old ones may only shrink.
       - name: Size ratchet
         run: python3 tools/size-ratchet.py check <"$RUNNER_TEMP/clippy.json"
-      # No new unwrap, expect or lossy cast outside tests; the old counts may only shrink.
-      - name: Clippy ratchet
-        run: python3 tools/clippy-ratchet.py check <"$RUNNER_TEMP/clippy.json"
       - name: Tests
         run: cargo nextest run --locked
       # Results must not depend on the time zone or the locale (task G7). Pacific/Chatham has a
@@ -199,8 +195,6 @@ jobs:
         run: ast-grep scan --error
       - name: Commit trailer check tests
         run: python3 tools/test_check_trailers.py
-      - name: Clippy ratchet tests
-        run: python3 tools/test_clippy_ratchet.py
       - name: Commit trailers (Golden-change, Baseline-change)
         # A push to master checks the pushed commits (BEFORE..HEAD); a pull request checks its branch.
         # A push range that is unknown (new branch), rewritten (forced push) or empty fails, unless
