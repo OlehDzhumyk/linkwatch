@@ -205,6 +205,14 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Cargo workspace, first two crates (W1, W2; ADR 0007):** the root package is still the
+  `linkwatch` binary; `default-members` makes `cargo test`, `clippy` and `build` at the root cover
+  every crate. `crates/lw-model` holds the shared types, `Msg` and `msg!`, `freq_to_channel`,
+  `subnet_cidr` and the `[classify]` settings; ts-rs sits behind its `ts` feature and the
+  bindings do not change. Its `clippy.toml` bans the clock, files, the environment and
+  subprocesses. `crates/lw-config` holds the configuration; it no longer imports `classify`,
+  `router` or `check` (`HttpUrl` and the readiness risk codes moved into it). The host clock
+  readers `mono_ns` and `boot_ns` moved from the model to the adapter `src/clock.rs`.
 - **Local CI checks what GitHub checks (G13):** `scripts/ci.sh --docker` runs the commit trailer
   check on the host before the container starts, installs the hygiene tools into the target
   volume instead of skipping them, and ends with `passed with N skipped gates` when `OFFLINE=1`
