@@ -17,7 +17,7 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0142 redaction leak `key =value` (Sonnet).
+- 0144 G13 honest local CI, ratchet removed (Sonnet).
 - 0143 context baselines once (Opus).
 
 ## Next
