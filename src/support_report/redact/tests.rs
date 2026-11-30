@@ -179,3 +179,18 @@ fn more_path_forms_are_removed_after_any_white_space() {
     assert_eq!(standard("(see /tmp/alice/a)."), "(see [path]).");
     assert_eq!(standard("see https://example.com/var/x and 3/4 of /dev/null"), "see https://example.com/var/x and 3/4 of /dev/null");
 }
+
+#[test]
+fn host_name_replacement_is_whole_word_and_linear_in_the_text() {
+    use super::replace_case_insensitive as rep;
+    assert_eq!(rep("Host-1 and xhost-1 and HOST-1.", "host-1", "[host]"), "[host] and xhost-1 and [host].");
+    assert_eq!(rep("ünï host-1", "host-1", "[host]"), "ünï [host]", "non-ASCII text before the match");
+    // A long run before a non-word match and a word match after it. A search that steps one
+    // character at a time through the gap needs about 10^11 byte compares here (many seconds).
+    let gap = "-".repeat(400_000);
+    let hay = format!("{gap}xhost-1 host-1");
+    let start = std::time::Instant::now();
+    let out = rep(&hay, "host-1", "[host]");
+    assert!(out.ends_with("xhost-1 [host]"));
+    assert!(start.elapsed() < std::time::Duration::from_secs(2), "took {:?}", start.elapsed());
+}

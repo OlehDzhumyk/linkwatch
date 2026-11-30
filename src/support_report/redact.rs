@@ -60,6 +60,8 @@ impl Redactor {
     }
 }
 
+/// Replaces every whole-word, ASCII case-insensitive `needle` in `hay`. Each search starts after
+/// the previous match start, so the work grows linearly with `hay` for a given `needle`.
 fn replace_case_insensitive(hay: &str, needle: &str, repl: &str) -> String {
     if needle.is_empty() {
         return hay.to_string();
@@ -79,9 +81,12 @@ fn replace_case_insensitive(hay: &str, needle: &str, repl: &str) -> String {
             out.push_str(repl);
             pos = right;
         } else {
-            let next = hay[pos..].chars().next().map_or(1, char::len_utf8);
-            out.push_str(&hay[pos..pos + next]);
-            pos += next;
+            // Not a whole word: keep the text up to one character past the match start and search
+            // on from there. Stepping one character from `pos` instead searched the same gap again
+            // for every character before the match (quadratic in the text length).
+            let next = abs + hay[abs..].chars().next().map_or(1, char::len_utf8);
+            out.push_str(&hay[pos..next]);
+            pos = next;
         }
     }
     out.push_str(&hay[pos..]);
