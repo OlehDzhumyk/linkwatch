@@ -1,7 +1,8 @@
 //! Network names (SSIDs) in free text.
 //!
 //! A name has no fixed end when it is not quoted, so the mask errs on the side of privacy: an
-//! unquoted name runs to the end of the line, or to a comma, a semicolon or a bracket.
+//! unquoted name runs to the end of the line, or to a comma, a semicolon or a bracket. After `=`
+//! it also stops before the next ` key=`.
 
 const MASK: &str = "[hidden-ssid]";
 
@@ -56,9 +57,20 @@ fn value_span(raw: &str, p: usize) -> Option<(usize, usize)> {
         let inner_end = line[1..].find(q).map_or(line.len(), |k| k + 1);
         return Some((j + 1, j + inner_end)).filter(|(s, e)| e > s);
     }
-    let stops: &[char] =
-        if sep == Some(b'=') { &[',', ';', ')', ']', '}', '(', '"', ' ', '\t'] } else { &[',', ';', ')', ']', '}', '(', '"'] };
-    let end = line.find(stops).unwrap_or(line.len());
+    let mut end = line.find([',', ';', ')', ']', '}', '(', '"']).unwrap_or(line.len());
+    if sep == Some(b'=') {
+        // `ssid=My Home WiFi signal=-50`: a name with spaces runs up to the next `key=`.
+        end = next_assignment(&line[..end]).unwrap_or(end);
+    }
     let trimmed = line[..end].trim_end().len();
     (trimmed > 0).then_some((j, j + trimmed))
+}
+
+/// Where the next ` key=` starts in `s`: the white space before a key word and an equals sign.
+fn next_assignment(s: &str) -> Option<usize> {
+    s.char_indices().filter(|(_, c)| matches!(c, ' ' | '\t')).map(|(i, _)| i).find(|&i| {
+        let rest = s[i..].trim_start_matches([' ', '\t']);
+        let key_len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))).unwrap_or(rest.len());
+        key_len > 0 && rest[key_len..].starts_with('=')
+    })
 }

@@ -76,12 +76,18 @@ fn ssid_forms_are_masked() {
         r#"Ssid "Home Network" ok"#,
         "the SSID is HomeNet",
         "SSID\tHomeNet",
+        "ssid=My Home WiFi signal=-50",
+        "ssid=My Home WiFi",
+        "ssid=Home Net\tfreq=5180",
+        "ssid=Home Net, ok",
     ] {
         let out = strict(raw);
         assert!(!out.contains("Home"), "{raw} -> {out}");
         assert!(out.contains("[hidden-ssid]"), "{raw} -> {out}");
     }
     assert!(strict("ssid=HomeNet signal=-50").contains("signal=-50"));
+    assert_eq!(strict("ssid=My Home WiFi signal=-50 bssid=02:00:5e:11:22:33"), "ssid=[hidden-ssid] signal=-50 bssid=02:00:5e:xx:xx:xx");
+    assert_eq!(strict("ssid=My Home WiFi"), "ssid=[hidden-ssid]");
     assert!(strict("SSID Home Network, signal -50").contains(", signal -50"));
     assert!(strict("SSID Home Net\nline two").contains("\nline two"));
     // Standard keeps names; other words with `ssid` inside are not SSID mentions.

@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Strict support pack masks a whole SSID after `ssid=`:** `ssid=My Home WiFi` hid only `My`.
+  The name now runs up to the next ` key=` (or a comma, a bracket or the end of the line).
 - **Strict support pack masks an IPv4 address at the end of a sentence:** `lost 10.1.2.77.`
   kept the address, because the full stop was read as part of it.
 - **Support pack hides the user and password of a URL:** `scheme://user:pass@host` kept
