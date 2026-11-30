@@ -12,6 +12,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent / "check-trailers.py"
 GOLDEN = "testdata/golden/net-a/expect.json"
 SNAPSHOT = "testdata/golden/net-a/snapshot.json"
+ORACLE = "src/analyze/golden_tests.rs"
 BASELINE = "tools/size-baseline.json"
 BASE_JSON = {"fn_max": 80, "functions": {"src/a.rs::f": 100, "src/a.rs::g": 90}, "files": {"src/a.rs": 600}}
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
@@ -82,7 +83,27 @@ class TrailersTest(unittest.TestCase):
 
     def test_unrelated_change_needs_no_trailer(self):
         self.put("code", "src/a.rs", "fn a() {}")
-        self.put("other json in a golden folder", "testdata/golden/net-a/input.json", "[1]")
+        self.put("docs", "testdata/golden/README.md", "how to add a fixture")
+        self.put("fixture notes", "testdata/golden/net-a/README.md", "where it came from")
+        self.assertPasses()
+
+    def test_fixture_input_change_needs_the_trailer(self):
+        # the expectations stay, the recorded input under them changes: still a golden change
+        self.put("trim the input", "testdata/golden/net-a/samples-20260115.jsonl", "{}\n")
+        self.assertFails("samples-20260115.jsonl")
+
+    def test_comparator_change_needs_the_trailer(self):
+        self.put("start", ORACLE, "fn round(x: f64) -> f64 { (x * 1e4).round() }")
+        self.base = self.repo.git("rev-parse", "HEAD")
+        self.put("looser", ORACLE, "fn round(x: f64) -> f64 { (x * 1e1).round() }")
+        self.assertFails("golden_tests.rs")
+
+    def test_comparator_pure_move_needs_nothing(self):
+        self.put("start", ORACLE, "fn round() {}")
+        self.base = self.repo.git("rev-parse", "HEAD")
+        self.repo.git("rm", "-q", ORACLE)
+        self.repo.write("crates/lw-core/src/analyze/golden_tests.rs", "fn round() {}")
+        self.repo.commit("move into lw-core")
         self.assertPasses()
 
     def test_golden_change_without_trailer_fails(self):
@@ -128,6 +149,12 @@ class TrailersTest(unittest.TestCase):
             ("an entry is removed", {"functions": {"src/a.rs::f": 100}}, False),
             ("a limit goes down", {"fn_max": 70}, False),
             ("nothing changes in the numbers", {}, False),
+            # a re-key after a move: the same values under new keys
+            ("a re-key", {"functions": {"src/b.rs::f": 100, "src/b.rs::g": 90}, "files": {"src/b.rs": 600}}, False),
+            ("a re-key that also shrinks", {"functions": {"src/b.rs::f": 95, "src/a.rs::g": 90}}, False),
+            ("a re-key that grows", {"functions": {"src/b.rs::f": 101, "src/a.rs::g": 90}}, True),
+            ("a re-key plus a new entry", {"functions": {"src/b.rs::f": 100, "src/b.rs::g": 90, "src/b.rs::h": 81}}, True),
+            ("a re-key across sections", {"functions": {"src/a.rs::g": 90}, "files": {"src/a.rs": 600, "src/b.rs": 100}}, True),
         ]
         for name, change, must_fail in cases:
             with self.subTest(name):
