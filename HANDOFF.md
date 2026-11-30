@@ -14,6 +14,11 @@ CHANGELOG; this file lists only what is running and what comes next.
   cargo-deny, ast-grep core purity, commit trailers, TZ/locale rerun, proptest, locale coverage.
 - Docker volumes need the CI tools once: `scripts/install-ci-tools.sh` (header has the command).
 - Hooks block only `.env` access, lab builds, Docker stop/rm, agent push, `--no-verify`. Golden and baseline changes are checked by CI trailers.
+- 2026-11-30 coordinator tools (merge 8a82cbe, **not pushed yet**): `scripts/ci.sh --docker` waits for one
+  of `CI_SLOTS` (2) build slots, so 3–4 agents may run; `merge.sh` prints only the CI result (log in a
+  file), stops when a merge removes tests, and merges a series with one CI (`--no-ci` per branch, then
+  `--finish`); `tools/check-scenarios.py` enforces INCIDENT-ATTRIBUTION §7 ↔ `aNN_` tests (FAILURE-SCENARIOS
+  report-only, task 0151); briefs have `Stop when` / `Resume` lines (docs/process/coordinator.md).
 
 ## Running now
 
