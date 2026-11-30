@@ -1,0 +1,20 @@
+# lw-model is pure (ADR 0001, 0007): no clock, no files, no environment, no subprocess. Tests too:
+# a test takes a fixed time. Clippy reads only the nearest clippy.toml, so the settings of the root
+# file are repeated here. W11 gives every crate its own list.
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "chrono::Utc::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "chrono::Local::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::SystemTime::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::Instant::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::fs::read", reason = "lw-model does no IO; the store adapter reads files" },
+  { path = "std::fs::read_to_string", reason = "lw-model does no IO; the store adapter reads files" },
+  { path = "std::fs::write", reason = "lw-model does no IO; the store adapter writes files" },
+  { path = "std::fs::File::open", reason = "lw-model does no IO; the store adapter reads files" },
+  { path = "std::fs::File::create", reason = "lw-model does no IO; the store adapter writes files" },
+  { path = "std::env::var", reason = "lw-model reads no environment; pass the value in" },
+]

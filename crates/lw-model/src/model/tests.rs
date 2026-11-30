@@ -1,5 +1,10 @@
 use super::*;
 
+/// A fixed time with nanoseconds (crates/lw-model/clippy.toml bans the clock, also in tests).
+fn t0() -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp(1_764_000_000, 123_456_789).unwrap()
+}
+
 #[test]
 fn old_host_alert_json_still_parses() {
     let line = r#"{"kind":"host_alert","alert":"driver_reset","detail":"wlo1: kernel ifindex changed 2 -> 5"}"#;
@@ -64,7 +69,7 @@ fn envelope_roundtrip_is_flat_and_tagged() {
         v: SCHEMA_VERSION,
         run: "r1".into(),
         seq: 7,
-        ts: chrono::Utc::now(),
+        ts: t0(),
         mono_ns: 1,
         rec: Record::Event(EventKind::Note { text: "hi".into() }),
     };
@@ -103,7 +108,7 @@ fn host_and_new_events_roundtrip() {
     };
     let rec = Record::Host(h.clone());
     assert_eq!(rec.stream(), Stream::Host);
-    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 1, ts: chrono::Utc::now(), mono_ns: 10, rec };
+    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 1, ts: t0(), mono_ns: 10, rec };
     let s = serde_json::to_string(&env).unwrap();
     assert!(s.contains("\"type\":\"host\""));
     let back: Envelope = serde_json::from_str(&s).unwrap();
@@ -135,7 +140,7 @@ fn host_and_new_events_roundtrip() {
             },
         },
     ] {
-        let e = Envelope { v: SCHEMA_VERSION, run: "r".into(), seq: 2, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(ev) };
+        let e = Envelope { v: SCHEMA_VERSION, run: "r".into(), seq: 2, ts: t0(), mono_ns: 0, rec: Record::Event(ev) };
         let json = serde_json::to_string(&e).unwrap();
         assert_eq!(serde_json::from_str::<Envelope>(&json).unwrap(), e);
     }
@@ -165,7 +170,7 @@ fn router_sample_roundtrip_on_host_stream() {
     };
     let rec = Record::Router(r);
     assert_eq!(rec.stream(), Stream::Host);
-    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 9, ts: chrono::Utc::now(), mono_ns: 10, rec };
+    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 9, ts: t0(), mono_ns: 10, rec };
     let s = serde_json::to_string(&env).unwrap();
     assert!(s.contains("\"type\":\"router\""));
     assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);
@@ -176,7 +181,7 @@ fn lan_sample_roundtrip_on_host_stream() {
     let l = LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 };
     let rec = Record::Lan(l);
     assert_eq!(rec.stream(), Stream::Host);
-    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 10, ts: chrono::Utc::now(), mono_ns: 20, rec };
+    let env = Envelope { v: SCHEMA_VERSION, run: "r1".into(), seq: 10, ts: t0(), mono_ns: 20, rec };
     let s = serde_json::to_string(&env).unwrap();
     assert!(s.contains("\"type\":\"lan\""));
     assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);
