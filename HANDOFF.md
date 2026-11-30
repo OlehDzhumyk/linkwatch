@@ -17,13 +17,13 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-- 0138 G12: close the CI-gate bypasses (guard-hook items dropped by the owner).
+- 0137+0130 L8+L5: stable episode order, one median (Opus).
 - 0140 F5: redaction leaks, disk permit, no-link span.
 
 ## Next
 
-1. Merge G12 and F5; CI after each merge.
-2. L8 + L5 (one agent; L8 golden diff explained entry by entry) and G9 clippy ratchet.
+1. Merge F5 and L8+L5; CI after each merge. G12 merged (d79c7c9).
+2. G9 clippy ratchet.
 3. Opus quality review after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
