@@ -13,6 +13,16 @@ All notable changes to `linkwatch` are documented in this file.
   hop first answered as `wan_down` (cause `upstream_problem`), so the web report, the Markdown,
   the support pack row and its ISP ask agree with `--reclassify`. `--reclassify` forgets the hop
   at the start of a new run, as the live loop does (ADR 0009).
+- **The support pack ISP ask names the access line only when the hop was seen down:** a pack
+  with only `upstream_problem` (or `internet_problem`) incidents asked the ISP to inspect the
+  access line and CMTS/ONT signal. It now asks to inspect the path beyond the router (line or ISP
+  network). The rationale says "every monitored path", not "wired Ethernet and Wi-Fi" (two Wi-Fi
+  paths also give the verdict). English and Ukrainian.
+- **The headline names a located fault beyond the router:** three `upstream_problem` episodes
+  (ISP hop not yet known) outvoted one `line_problem` episode, and the headline said the hop was
+  not seen in a session that saw it down. When an episode is `line_problem` or
+  `internet_problem`, the `upstream_problem` episodes no longer vote for the headline; they keep
+  their cause everywhere else (ADR 0009 addendum).
 - **An alert after a long host stall no longer blames the network:** when every tick ran late
   for longer than the overrun hold, the verdict of those ticks went out as an urgent outage alert.
   It now says that the measuring host stalled and the fault is not confirmed as a network fault
