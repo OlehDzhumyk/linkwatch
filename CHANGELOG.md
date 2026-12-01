@@ -289,6 +289,14 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Agent workflow hardening (audit):** `guard.sh` blocks force push in every spelling
+  (`-f`, `-uf`, `+refspec`, `env git`, `/usr/bin/git`, `git -c k=v`, a second line, `sh -c`) and
+  push, merge or rebase whose directory is an agent worktree (after `cd`, with `git -C`, or found
+  by git). `merge.sh` checks file ownership (`--owns <brief>`) and removed tests before the
+  merge, undoes a merge with red CI, and unlocks a worktree before it removes it; its tests run in
+  CI. `format-rs.sh` reads the edition from `Cargo.toml`. A `PreCompact` hook writes a git
+  snapshot to the git dir. Reviewer agents are read-only (no `Bash`). Review, night and deploy
+  rules in docs/process/coordinator.md; `tools/agent-metrics.py`; `.agent-kit.toml` for `ak`.
 - **Coordinator tools:** `/merge-agent` and `/brief` skills, `golden-diff-explainer` and
   `privacy-auditor` agents, a trailer check after each commit (Claude Code hook), and
   `merge=union` for this file (docs/process/coordinator.md, "Tools").

@@ -1,0 +1,8 @@
+# agent-kit config (`ak config` shows the merged result).
+# Remove the leading `# ` of a line to set a key.
+
+# display name of the project; no default
+project.name = "linkwatch"
+
+# the branch that the coordinator merges into
+project.main_branch = "master"
