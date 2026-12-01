@@ -57,9 +57,9 @@ jobs:
         run: sh tools/privacy-check.sh
       - name: Task files
         run: python3 tools/tasks.py check && python3 tools/test_tasks.py
-      # The agent hooks (.claude/hooks) fail closed; their table tests need no build.
+      # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.
       - name: Agent hook tests
-        run: sh .claude/hooks/guard.test.sh
+        run: sh .claude/hooks/guard.test.sh && sh .claude/skills/merge-agent/merge.test.sh
       # Every agent session reads AGENTS.md and CLAUDE.md: cut text before adding (raise the budget on purpose).
       - name: Agent context budget
         run: test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"

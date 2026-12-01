@@ -2,7 +2,7 @@
 name: merge-agent
 description: Merge finished agent branches into master - merge --no-ff, copy local golden outputs, full Docker CI, push, remove the worktree. One branch, or a series with one CI. Use after agents report done.
 disable-model-invocation: true
-argument-hint: <branch> [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] | --finish [--no-push]
+argument-hint: <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] | --finish [--no-push]
 ---
 
 Merge the agent branch `$ARGUMENTS` (coordinator rules 4, 6, 10, 11 in
@@ -12,6 +12,7 @@ Before the script:
 1. Read the agent's report. If the branch changes golden files, show the owner the explanation
    of each diff entry and wait for a yes (rule 6).
 2. Check that no other agent branch is merging now (one merge at a time).
+3. Find the brief file (`.git/briefs/<id>.md`, rule 4) and pass it with `--owns`.
 
 Run, in the main checkout, as one foreground command (CI takes several minutes; timeout 600000):
 
@@ -19,7 +20,6 @@ Run, in the main checkout, as one foreground command (CI takes several minutes; 
 sh .claude/skills/merge-agent/merge.sh $ARGUMENTS
 ```
 
-Do not put a worktree path in the same command: guard.sh blocks a push next to a worktree path.
 
 Series (2–4 branches done close together; CI is long, so run it once):
 1. `sh .claude/skills/merge-agent/merge.sh <branch> --no-ci` for each branch, one at a time
@@ -28,16 +28,17 @@ Series (2–4 branches done close together; CI is long, so run it once):
    remove the merged worktrees; red -> it prints the bisect command. Revert only the bad merge
    (`git revert -m 1 <merge>`), send that task back, and run `--finish` again.
 
-Before the script, compare `git diff --name-status master...<branch>` with the brief's "Files you
-own". A file outside the list: do not merge; send the branch back. The script stops by itself
-when the merge removes tests (`--allow-test-removal` only with the owner's yes). CI output goes
-to a log file; the script prints its path and the result only.
+Before the merge, the script stops by itself on a file outside the brief's "Files you own"
+(with `--owns`; without it, read the printed file list yourself) and when the branch removes
+tests (`--allow-test-removal` only with the owner's yes). Then nothing is merged: send the
+branch back. CI output goes to a log file; the script prints its path and the result only.
 
 If it stops:
 - merge conflict: resolve it (keep both sides of CHANGELOG lines), commit, then run CI with
   `TARGET_VOLUME=lw-target-master scripts/ci.sh --docker`, push, and remove the worktree by hand.
-- CI failed: read the failing gate. A golden test that fails only on `local-*` usually means
-  the local outputs were not copied; otherwise fix on master or `git reset --merge ORIG_HEAD`.
+- CI failed (single branch): the script already undid the merge (master back at the old HEAD,
+  new untracked files removed, local golden files restored). Read the failing gate and send the
+  branch back, or fix master and merge again. In a series, `--finish` undoes nothing: bisect.
 - repeated CHANGELOG heading warning: join the two sections in a follow-up commit.
 
 After it: update `HANDOFF.md` (State, Running now, Next) and count merged branches since the

@@ -200,8 +200,9 @@ hygiene zizmor zizmor --offline --no-progress .
 # cargo-deny (deny.toml) is in the image; the advisory database needs network access.
 step "dependency policy (cargo deny: advisories, licences, bans, sources)"
 hygiene cargo-deny cargo deny --locked check
-step "agent hook tests (.claude/hooks)"
+step "agent hook and merge script tests (.claude/hooks, .claude/skills/merge-agent)"
 sh .claude/hooks/guard.test.sh
+sh .claude/skills/merge-agent/merge.test.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
