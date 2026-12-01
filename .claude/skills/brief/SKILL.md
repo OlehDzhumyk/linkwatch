@@ -16,9 +16,12 @@ Write the brief for task(s) `$ARGUMENTS`.
    - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
      checkout path from the first line of `git worktree list`.
    - `Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker` (the first id if several).
+   - `Base:` the commit of `master` now (`git rev-parse --short master`), with the template's check line.
+   - "Files you own" with each path or glob in backticks.
    - `Set status: done in each task file on your branch. Commit; do not push or merge.`
    - The `Stop when:` and `Resume:` lines of the template, unchanged.
    - Report: commits, test count, CI result, golden diff explanation, surfaces hit (AGENTS.md
      "Hit every surface"), what is left.
 5. Keep it short: the agent reads AGENTS.md itself. Do not copy the task text; name the file.
-6. Print the brief. Do not start the agent unless the user asked for it.
+6. Save the brief to `$(git rev-parse --git-common-dir)/briefs/<id>.md` (outside the tree;
+   `merge.sh --owns` reads it). Print the brief. Do not start the agent unless the user asked for it.
