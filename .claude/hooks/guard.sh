@@ -3,7 +3,8 @@
 # A seatbelt for the mechanical cases of AGENTS.md "Ways to hurt yourself", not a security
 # boundary. Blocks:
 #   * builds and tests on the measuring host (`ssh lab ... cargo|rustc|npm`), ADR 0005
-#   * git push from an agent worktree (agents commit and stop)
+#   * git push, merge or rebase from an agent worktree (agents commit and stop), and
+#     force push anywhere (guard_git.py)
 #   * git commit --no-verify
 #   * docker stop|kill|rm|restart|prune and volume rm (other sessions' containers live there)
 #   * reading or writing .env files (secrets); .env.example is allowed
@@ -47,14 +48,18 @@ has() {
 
 has 'ssh[[:space:]]+([^[:space:]]+[[:space:]]+)*lab([[:space:]]|$).*(cargo|rustc|npm|make)' &&
   block "no builds or tests on the measuring host lab (ADR 0005); use scripts/ci.sh --docker"
+# git rules (guard_git.py): force push anywhere; push, merge or rebase in an agent worktree
+# (the session directory, a `cd` before it, or `git -C <dir>`).
+here=$(cd "$(dirname "$0")" && pwd) || block "cannot find the hook folder; command not checked"
+git_rule=$(python3 -I "$here/guard_git.py" "$cwd" "$cmd") || block "guard_git.py failed; command not checked"
+case "$git_rule" in
+  ok) ;;
+  force) block "no force push (--force, -f, --force-with-lease, +refspec); ask the owner" ;;
+  worktree) block "agents do not push, merge or rebase from a worktree; commit and report" ;;
+  *) block "unexpected guard_git.py result; command not checked" ;;
+esac
 # git global options (-C dir, -c k=v, --no-pager) may stand before the subcommand.
 gitopts='git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(no-pager|paginate|bare|no-optional-locks|no-replace-objects|(git-dir|work-tree|namespace)=[^[:space:]]+)|-[Pp]))*'
-in_worktree=no
-case "$cwd" in */.t3/worktrees/*|*/.claude/worktrees/*) in_worktree=yes ;; esac
-has '/\.t3/worktrees/|/\.claude/worktrees/' && in_worktree=yes
-if [ "$in_worktree" = yes ]; then
-  has "(^|[;&|(\`[:space:]])${gitopts}[[:space:]]+push([[:space:]]|\$)" && block "agents do not push; commit and report"
-fi
 has "${gitopts}[[:space:]]+commit.*--no-verify" && block "no --no-verify"
 has 'docker[[:space:]]+(stop|kill|rm|restart|system[[:space:]]+prune|container[[:space:]]+(stop|kill|rm|prune)|volume[[:space:]]+(rm|prune))' &&
   block "do not stop or remove Docker containers or volumes; other sessions use them"
