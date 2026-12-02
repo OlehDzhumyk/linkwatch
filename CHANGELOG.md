@@ -289,6 +289,9 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **`core-no-tokio` ast-grep rule deleted (task 0164):** 61 lines (`rules/core-no-tokio.yml`, its
+  rule test). Cargo enforces it: tokio is not a dependency of `lw-model` or `lw-core`
+  (`cargo tree` shows none), so `tokio::` does not compile there (ADR 0007).
 - **Pattern ratchet in CI (task 0157):** `tools/pattern-ratchet.py` counts `.unwrap()` in prod code,
   `thread::sleep` and `time::sleep` in tests, `#[allow(` and `unsafe` per file against
   `tools/pattern-baseline.json`. A file may not get more. The message names the rule, the file,
