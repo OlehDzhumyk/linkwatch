@@ -1,11 +1,11 @@
 ---
 id: 0158
 title: Q2: rule -> enforcement table (rules-map.md) and one correct pass over review findings
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0116
-branch:
+branch: t3/rules-map-correct-pass
 ---
 
 ## Why
@@ -38,12 +38,12 @@ parallel with 0157 (other files).
 
 ## Done when
 
-- [ ] Every rule of both sources has a row; no row has an empty enforcer; each `judgment` row has an example.
-- [ ] Each named enforcer exists (file, test or job); the check is `ls` or `grep`, shown in the report.
-- [ ] The class list is in the report: class, count, evidence, level, new task id. No class is
+- [x] Every rule of both sources has a row; no row has an empty enforcer; each `judgment` row has an example.
+- [x] Each named enforcer exists (file, test or job); the check is `ls` or `grep`, shown in the report.
+- [x] The class list is in the report: class, count, evidence, level, new task id. No class is
       invented: each has 2 or more cited findings.
-- [ ] `HANDOFF.md` "Counts" has the new line. `python3 tools/tasks.py check` passes.
-- [ ] `tools/agent-context-bytes.sh` is at or below the budget.
+- [x] `HANDOFF.md` "Counts" has the new line. `python3 tools/tasks.py check` passes.
+- [x] `tools/agent-context-bytes.sh` is at or below the budget.
 
 ## How to check
 
