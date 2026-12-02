@@ -6,6 +6,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 ## Rules for the coordinator
 
 1. One task = one agent = one worktree branch. The brief follows the template below.
+   Plan depth follows the expected pain (owner rule, 2026-12-02). Write a spec first, and get
+   the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
+   format, anything a user or a stored file depends on. Write no plan for an internal refactor
+   (a task file and the brief are enough). In between: a short plan in the task file.
 2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
    `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
    four agents may work at once; the limit is how many branches the owner can read, not memory.
@@ -22,6 +26,11 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
    (`git diff`, `git log --stat`, privacy-check output) to files and name the files in their brief.
+   - Subtraction (owner rule, 2026-12-02): every `architecture-reviewer` report has a
+     "Subtraction" section: workarounds that built up, code that rewrites what a dependency
+     already gives, dead code. The coordinator turns each item into a task that DELETES (p2,
+     Sonnet) and writes the count in `HANDOFF.md` "Counts" (subtraction items per review, and
+     how many are done). A review with count 0 says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
@@ -48,7 +57,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
    If the thread is lost, start a new agent in the same worktree with the same brief: the brief's
    `Resume:` line makes it continue from the first item without a commit.
-9. Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
+9. Decisions that wait for the owner go in `HANDOFF.md` "Needs owner" as a table, not prose:
+   `question | options | default (what happens if the owner does not answer) | effect of each`.
+   A reversible choice is not listed: pick the default, say which, and proceed.
+   Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
    Before a compaction the `PreCompact` hook writes a git snapshot to `.git/handoff-snapshot.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
    or when `python3 tools/agent-metrics.py --since <start>` shows more tokens than the budget,

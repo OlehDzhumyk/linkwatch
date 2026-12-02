@@ -30,8 +30,17 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 Nothing. Master 3ae227e pushed: W3 lw-core merged (classify, analyze, verdict, compare in
 crates/lw-core; upward-import ast-grep rules removed, the compiler enforces it); CI green, 640 tests.
-Owner to check: 0154 threshold `LOCATED_SHARE_MIN` = 1/3; 0153 host-stall alert has its own key.
-Counts: branches sent back 0; merges with red CI 0. Merges since the last review (6e80c0b): 4 (review due after 1 more).
+Owner to check: see the table in "Needs owner".
+Counts: branches sent back 0; merges with red CI 0; subtraction items found by review (cumulative): 0 (the first review with a Subtraction section is the next one). Merges since the last review (6e80c0b): 4 (review due after 1 more).
+
+## Needs owner
+
+Table, not prose (docs/process/coordinator.md, rule 9). Reversible choices are not listed.
+
+| Question | Options | Default if no answer | Effect of each |
+|---|---|---|---|
+| 0154: `LOCATED_SHARE_MIN` | 1/3 (now); other value | 1/3 | a higher value names the located layer less often (the headline stays `upstream_problem`); a lower value names it on thinner evidence |
+| 0153: host-stall alert key | own key (now); shared key | own key | shared key lets a stall hold back an urgent outage alert |
 
 ## Next
 

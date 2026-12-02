@@ -23,12 +23,18 @@ Check, with file:line for each finding:
    changed in a refactor commit (ADR 0003).
 6. Surfaces (AGENTS.md, Hit every surface): a new enum value missing from a surface or a locale.
 7. Dead code, `#[cfg(test)]` shims, stale comments and docs.
+8. Subtraction (owner rule 2026-12-02): what can be DELETED. Workarounds that built up (a second
+   code path for a case the first could handle, a flag nobody sets), code that rewrites what a
+   dependency or the standard library already gives (name the function that replaces it), dead
+   code. Each item becomes a task that deletes, not a note.
 
 Output:
 ```
 ## Verdict: APPROVE | CHANGES REQUESTED   Architecture score: N/10 (one line why)
 ### Must fix   - file:line — problem — fix
 ### Should fix
+### Subtraction   - file:line — what to delete — what already does it — proposed task title
+Subtraction count: N   (items listed above; 0 if none)
 ### Not found   (what you checked and found clean)
 ```
 Under 1000 words. Be concrete; no praise.

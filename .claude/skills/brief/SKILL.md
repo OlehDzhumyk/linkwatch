@@ -11,6 +11,8 @@ Write the brief for task(s) `$ARGUMENTS`.
 3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
    running agent, say so and stop: the tasks cannot run in parallel.
 4. Fill the template exactly. Add these lines every time:
+   - Plan depth: a task that changes a database or report format, config, a CLI flag or the
+     golden output format needs a spec with the owner's yes first: do not write the brief, say so.
    - `Kind:` refactor (no golden change) or behaviour change (golden diff explained per entry,
      `Golden-change:` trailer).
    - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
