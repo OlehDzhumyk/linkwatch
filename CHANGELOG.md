@@ -312,6 +312,12 @@ Refactors without a behaviour change (the golden snapshots are not changed).
 - **`core-no-tokio` ast-grep rule deleted (task 0164):** 61 lines (`rules/core-no-tokio.yml`, its
   rule test). Cargo enforces it: tokio is not a dependency of `lw-model` or `lw-core`
   (`cargo tree` shows none), so `tokio::` does not compile there (ADR 0007).
+- **Rules map and correct pass (task 0158):** `docs/process/rules-map.md` names what enforces each
+  rule of AGENTS.md "Ways to hurt yourself" and of the coordinator rules (29 rows; 14 are
+  `judgment`, each with a failure example). It also lists 12 classes of review findings with their
+  evidence and the level that can encode them. Eight new task files (0171-0178) encode the classes
+  that have no task. AGENTS.md has one pointer line to the map; `HANDOFF.md` "Counts" lists the
+  checks born from review.
 - **Pattern ratchet in CI (task 0157):** `tools/pattern-ratchet.py` counts `.unwrap()` in prod code,
   `thread::sleep` and `time::sleep` in tests, `#[allow(` and `unsafe` per file against
   `tools/pattern-baseline.json`. A file may not get more. The message names the rule, the file,
