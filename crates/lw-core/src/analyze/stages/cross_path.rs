@@ -4,7 +4,6 @@
 //! list of other paths that failed too, which the `facts` stage hands to the attribution.
 
 use super::super::engine::IfAcc;
-use super::super::hop::HopKnown;
 use super::super::*;
 use super::episodes::Tracked;
 use super::windows::overlapping;
@@ -26,15 +25,15 @@ pub(in crate::analyze) struct PathContext {
 /// ("a path is still fine") as the live loop does. A wired path that lost its carrier just
 /// before the episode counts as failing (`LinkDown`): see [`link_lost_paths`].
 ///
-/// `hop` tells whether the ISP hop was known at the episode start in the episode's run.
-pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, hop: &HopKnown, tick_s: f64) -> Vec<PathContext> {
+/// The layer verdict takes `EpFlags::isp_known`: whether the ISP hop was known in the ticks
+/// that gave the episode its state (stage `episodes`).
+pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, tick_s: f64) -> Vec<PathContext> {
     let sorted = episodes.windows(2).all(|w| w[0].0.start <= w[1].0.start);
     let longest = episodes.iter().map(|(e, _)| e.end - e.start).max().unwrap_or_else(Duration::zero);
     episodes
         .iter()
         .map(|(ep, f)| {
             let need = overlap_needed_s(ep.duration_s, tick_s);
-            let isp_known = hop.at(&f.run, ep.start);
             let failing: Vec<&Tracked> = overlap_candidates(episodes, ep, sorted, longest)
                 .iter()
                 .filter(|(o, _)| o.iface != ep.iface && o.start < ep.end && ep.start < o.end)
@@ -52,24 +51,12 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
                 self_traffic: false,
             }));
             PathContext {
-                cause: decide(ep.role, ep.state, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len(), isp_known),
+                cause: decide(ep.role, ep.state, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len(), f.isp_known),
                 others,
                 comparable: fine.len() as u32,
             }
         })
         .collect()
-}
-
-/// Rewrites the shown state of every episode that started while the ISP hop was not known
-/// (`analyze::hop`): a recorded `isp_down` there is `wan_down`, as the live loop records it
-/// (ADR 0009). It also corrects `--reclassify`, which reads the hop note after the samples.
-/// Call it before [`analyze`], so the cause, the incident and every surface see the same state.
-pub(in crate::analyze) fn demote_unseen_hop(episodes: &mut [Tracked], hop: &HopKnown) {
-    for (ep, f) in episodes.iter_mut() {
-        let isp_known = hop.at(&f.run, ep.start);
-        ep.state = crate::classify::without_unseen_hop(ep.state, isp_known);
-        ep.onset_state = crate::classify::without_unseen_hop(ep.onset_state, isp_known);
-    }
 }
 
 /// The episodes that can overlap `ep`, in their order. With episodes sorted by start (as stage
@@ -165,7 +152,7 @@ fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], 
 #[cfg(test)]
 mod tests {
     use super::super::episodes::EpFlags;
-    use super::super::fixtures::{RUN, episode, hop_sample, t0, tracked};
+    use super::super::fixtures::{episode, t0, tracked};
     use super::*;
 
     /// A path with `ticks` ticks and link for a day on both sides of [`t0`].
@@ -184,14 +171,6 @@ mod tests {
         ifs.insert("wlo2".to_string(), acc_role(100, IfaceRole::Wifi));
         ifs.insert("eth0".to_string(), acc_role(100, IfaceRole::Ethernet));
         ifs
-    }
-
-    /// Run `r` of the fixtures saw the ISP hop answer at `first_ok` and lasts 30 days after it.
-    fn hop_from(first_ok: DateTime<Utc>) -> HopKnown {
-        let mut h = HopKnown::default();
-        h.push(&hop_sample(first_ok, true));
-        h.push(&hop_sample(first_ok + Duration::days(30), false));
-        h
     }
 
     #[test]
@@ -229,9 +208,9 @@ mod tests {
         ifs.insert("eth0".to_string(), acc(100));
         let mut eth = episode("eth0", IfaceRole::Ethernet, 10, 8, PathState::IspDown);
         eth.ticks = 8;
-        let flags = EpFlags { self_traffic: 2, run: RUN.into(), ..Default::default() };
+        let flags = EpFlags { self_traffic: 2, isp_known: true, ..Default::default() };
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 10, 8, PathState::IspDown)), (eth, flags)];
-        let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &ifs, 1.0);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].cause, Verdict::LineProblem);
         assert_eq!(out[0].comparable, 1);
@@ -242,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn the_isp_hop_is_known_only_for_episodes_after_its_first_answer() {
+    fn the_cause_takes_whether_the_isp_hop_was_known_in_the_episode() {
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));
@@ -250,10 +229,10 @@ mod tests {
             tracked(episode("wlo1", IfaceRole::Wifi, 0, 600, PathState::WanDown)),
             tracked(episode("eth0", IfaceRole::Ethernet, 0, 600, PathState::WanDown)),
         ];
-        let later = hop_from(t0() + Duration::seconds(600));
-        assert_eq!(analyze(&eps, &ifs, &later, 1.0)[0].cause, Verdict::UpstreamProblem, "the hop answered only after the episode");
-        assert_eq!(analyze(&eps, &ifs, &HopKnown::default(), 1.0)[0].cause, Verdict::UpstreamProblem);
-        assert_eq!(analyze(&eps, &ifs, &hop_from(t0()), 1.0)[0].cause, Verdict::InternetProblem, "known from the episode start");
+        let mut unseen = eps.clone();
+        unseen.iter_mut().for_each(|(_, f)| f.isp_known = false);
+        assert_eq!(analyze(&unseen, &ifs, 1.0)[0].cause, Verdict::UpstreamProblem, "the hop was not known in the outage");
+        assert_eq!(analyze(&eps, &ifs, 1.0)[0].cause, Verdict::InternetProblem, "the hop was known in the outage");
     }
 
     #[test]
@@ -267,12 +246,12 @@ mod tests {
             IfAcc { ticks: 100, role: Some(IfaceRole::Ethernet), coverage: vec![(day(2), day(3))], ..Default::default() },
         );
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 600, 30, PathState::WanDown))];
-        let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &ifs, 1.0);
         assert_eq!(out[0].cause, Verdict::SinglePath);
         assert_eq!(out[0].comparable, 0);
         // Present across the drop: a Wi-Fi problem.
         ifs.get_mut("eth0").unwrap().coverage = vec![(t0(), day(3))];
-        assert_eq!(analyze(&eps, &ifs, &hop_from(t0()), 1.0)[0].cause, Verdict::WifiProblem);
+        assert_eq!(analyze(&eps, &ifs, 1.0)[0].cause, Verdict::WifiProblem);
     }
 
     #[test]
@@ -284,7 +263,7 @@ mod tests {
             tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
             tracked(episode("eth0", IfaceRole::Ethernet, 20, 1, PathState::LanDown)),
         ];
-        let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &ifs, 1.0);
         assert!(out[0].others.is_empty());
         assert_eq!(out[0].cause, Verdict::WifiProblem);
     }
@@ -297,7 +276,7 @@ mod tests {
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), other);
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 10, 8, PathState::LanDown))];
-        let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &ifs, 1.0);
         assert_eq!(out[0].comparable, 0);
         assert_eq!(out[0].cause, Verdict::SinglePath);
     }
@@ -308,7 +287,7 @@ mod tests {
             tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
             tracked(episode("wlo2", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
         ];
-        let out = analyze(&eps, &three_paths(), &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &three_paths(), 1.0);
         assert_eq!((out[0].cause, out[1].cause), (Verdict::WifiProblem, Verdict::WifiProblem));
         assert_eq!(out[0].comparable, 2, "the failing path and the good cable are both comparable");
         assert_eq!(out[0].others.len(), 1);
@@ -320,7 +299,7 @@ mod tests {
             tracked(episode("wlo1", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
             tracked(episode("eth0", IfaceRole::Ethernet, 10, 20, PathState::IspDown)),
         ];
-        let out = analyze(&eps, &three_paths(), &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &three_paths(), 1.0);
         assert_eq!((out[0].cause, out[1].cause), (Verdict::Mixed, Verdict::Mixed));
     }
 
@@ -331,7 +310,7 @@ mod tests {
             tracked(episode("wlo2", IfaceRole::Wifi, 10, 20, PathState::LanDown)),
             tracked(episode("eth0", IfaceRole::Ethernet, 10, 20, PathState::LanDown)),
         ];
-        let out = analyze(&eps, &three_paths(), &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &three_paths(), 1.0);
         assert!(out.iter().all(|c| c.cause == Verdict::RouterProblem));
     }
 
@@ -347,7 +326,7 @@ mod tests {
             tracked(episode("eth0", IfaceRole::Ethernet, 10, 8, PathState::LanDown)),
             tracked(episode("eth0", IfaceRole::Ethernet, 20, 8, PathState::LanDown)),
         ];
-        let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &ifs, 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);
     }
 
@@ -365,7 +344,7 @@ mod tests {
     fn a_cable_that_lost_link_with_the_wifi_makes_a_router_problem() {
         // Router reboot: Wi-Fi disassociates (LinkDown episode), the cable loses carrier too.
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 100, 40, PathState::LinkDown))];
-        let out = analyze(&eps, &cable_lost(100, 160), &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &cable_lost(100, 160), 1.0);
         assert_eq!(out[0].cause, Verdict::RouterProblem);
         assert_eq!(out[0].others.len(), 1, "the cable counts as failing too for the attribution");
         assert_eq!(out[0].others[0].iface, "eth0");
@@ -383,7 +362,7 @@ mod tests {
     fn a_cable_unplugged_long_before_is_not_a_witness() {
         // Same shape as the live test: the cable went down 100 s before the Wi-Fi episode.
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 200, 20, PathState::LinkDown))];
-        let out = analyze(&eps, &cable_lost(100, 300), &hop_from(t0()), 1.0);
+        let out = analyze(&eps, &cable_lost(100, 300), 1.0);
         assert_eq!(out[0].cause, Verdict::SinglePath);
         assert!(out[0].others.is_empty());
     }
@@ -391,9 +370,9 @@ mod tests {
     #[test]
     fn a_cable_lost_three_seconds_before_the_wifi_episode_counts() {
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 103, 20, PathState::LinkDown))];
-        assert_eq!(analyze(&eps, &cable_lost(100, 160), &hop_from(t0()), 1.0)[0].cause, Verdict::RouterProblem);
+        assert_eq!(analyze(&eps, &cable_lost(100, 160), 1.0)[0].cause, Verdict::RouterProblem);
         // 20 s before is outside the window.
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 120, 20, PathState::LinkDown))];
-        assert_eq!(analyze(&eps, &cable_lost(100, 160), &hop_from(t0()), 1.0)[0].cause, Verdict::SinglePath);
+        assert_eq!(analyze(&eps, &cable_lost(100, 160), 1.0)[0].cause, Verdict::SinglePath);
     }
 }

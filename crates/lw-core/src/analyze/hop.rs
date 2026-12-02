@@ -7,11 +7,11 @@
 //! (`run/tick/hop.rs`); the answers of the old hop say nothing about the new one.
 //!
 //! [`HopKnown`] takes every envelope ([`HopKnown::push`]) and answers per run and time
-//! ([`HopKnown::at`]). `--reclassify` (`analyze::reclassify`) asks it while the samples stream
-//! in; the analyzer asks it for each episode start when the whole session is read. The session
-//! loader reads the events after the samples, so `--reclassify` sees a note too late for the
-//! samples before it; stage `cross_path` asks again at the end and corrects those episodes
-//! (`demote_unseen_hop`), so the report is the same.
+//! ([`HopKnown::at`]). `--reclassify` (`analyze::reclassify`) and the analyzer (for each bad
+//! tick, stage `episodes`) ask it while the samples stream in, so a note must come no later than
+//! the samples after it: the session loader merges samples and events by time
+//! (`session::by_time`). A note that comes before earlier samples changes nothing for them.
+//! The answer for a time does not depend on the order once every envelope is in.
 //!
 //! Limit: the note gets its time when the store writes it, not at the moment discovery changed
 //! the live memory. A tick that starts between the two counts the wrong hop here.
@@ -55,7 +55,8 @@ struct RunHop {
 
 impl HopKnown {
     /// Takes one envelope of any stream: a sample (did the hop answer?) or the note
-    /// [`change_note`]. Within one stream, call it in file order.
+    /// [`change_note`]. Within one stream, call it in file order. [`HopKnown::at`] for the time
+    /// of a sample is final once that sample and every note up to its time are in.
     pub(in crate::analyze) fn push(&mut self, e: &Envelope) {
         match &e.rec {
             Record::Sample(s) => self.sample(&e.run, s.t.unwrap_or(e.ts), s.isp.as_ref().is_some_and(|i| i.ok)),
@@ -187,7 +188,7 @@ mod tests {
 
     #[test]
     fn a_note_read_after_the_samples_gives_the_same_answer() {
-        // The session loader reads the events after all samples.
+        // Once every envelope is in, the order does not change the answer.
         let mut h = HopKnown::default();
         for sec in (0..=100).step_by(10) {
             h.push(&sample("r1", sec, Some(sec <= 50 || sec >= 80)));

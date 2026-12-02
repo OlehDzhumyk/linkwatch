@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **`--reclassify` and the analysis give the live answer when discovery changes the ISP hop
+  in an outage:** the loader read the events after all samples, so `--reclassify` saw the note
+  `isp hop X (was Y)` too late: an outage that began while the old hop was known stayed
+  `isp_down` and `line_problem` to its end, while the live loop said `wan_down` and
+  `upstream_problem` after the note. The loader now merges samples and events by time. The
+  analysis also decided the hop rule once, at the episode start; it now decides it per bad
+  tick, as the live loop does. An outage that begins before a new hop answers and goes on after
+  it answered is `isp_down` and `line_problem` again, not `wan_down`.
 - **Support pack lists the access-line times when the line episode is old:** the ISP ask took its
   times from the newest 50 rows of the incident table. A `line_problem` episode older than those
   rows made the ask say "inspect access line at listed UTC timestamps" with no time listed, and

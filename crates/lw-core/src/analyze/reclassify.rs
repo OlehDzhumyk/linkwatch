@@ -18,7 +18,8 @@
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
 //! - the ISP hop is known per run, as `analyze::hop::HopKnown` says for the sample time: the
 //!   same rule as the live loop and the analyzer. On a DOCSIS line the first hop never answers,
-//!   so an internet outage is `wan_down`, not `isp_down`.
+//!   so an internet outage is `wan_down`, not `isp_down`. The note of a new hop address must come
+//!   no later than the samples after it (the session loader merges samples and events by time).
 
 use super::hop::HopKnown;
 use crate::classify::{DnsMemory, PathClassifier};
