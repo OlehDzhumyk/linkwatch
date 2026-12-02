@@ -301,6 +301,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Lints replace two ratchet rules, and `#[allow]` is denied (task 0167):** the rules `unwrap`
+  and `unsafe` of `tools/pattern-ratchet.py` are gone; clippy `unwrap_used` and
+  `unsafe_code = "forbid"` already enforce them (the 14 `unwrap` baseline hits were test-only
+  code). `unsafe_code = "forbid"` is now one workspace lint, not a line in each crate root.
+  `allow_attributes = "deny"` is a workspace lint: the 8 `#[allow]` and 5 `cfg_attr` allows
+  became `#[expect(..., reason = "...")]`, so an attribute that is not needed fails the build.
 - **Audit of the agent context files (task 0160):** `AGENTS.md`, `docs/process/coordinator.md`,
   `docs/process/rules-map.md`, the agent files and the two skills keep only what an agent cannot
   see in the code. Lines that restate the code, repeat another line, tell history, or state a rule
