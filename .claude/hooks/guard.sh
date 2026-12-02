@@ -5,8 +5,10 @@
 #   * builds and tests on the measuring host (`ssh lab ... cargo|rustc|npm`), ADR 0005
 #   * git push, merge or rebase from an agent worktree (agents commit and stop), and
 #     force push anywhere (guard_git.py)
-#   * git reset --hard, clean -f, checkout -- or ., restore without --staged, stash drop|clear:
-#     they throw away uncommitted work (guard_git.py; `reset --merge` and `stash push` are fine)
+#   * git reset --hard, clean -f, checkout -- or . or `<rev> <path>`, switch -f, rm -f, restore
+#     without --staged, stash drop|clear: they throw away uncommitted work (guard_git.py; `reset
+#     --merge` and `stash push` are fine)
+#   * git push --mirror, --delete, -d, --prune or a `:ref` refspec: they remove remote refs
 #   * git commit with the no-verify flag
 #   * docker stop|kill|rm|restart|prune and volume rm (other sessions' containers live there)
 #   * reading or writing .env files (secrets); .env.example is allowed
@@ -50,15 +52,16 @@ has() {
 
 has 'ssh[[:space:]]+([^[:space:]]+[[:space:]]+)*lab([[:space:]]|$).*(cargo|rustc|npm|make)' &&
   block "no builds or tests on the measuring host lab (ADR 0005); use scripts/ci.sh --docker"
-# git rules (guard_git.py): force push and commands that throw away uncommitted work anywhere;
-# push, merge or rebase in an agent worktree (the session directory, a `cd` before it, or
-# `git -C <dir>`).
+# git rules (guard_git.py): force push, remote ref loss and commands that throw away uncommitted
+# work anywhere; push, merge or rebase in an agent worktree (the session directory, a `cd` before
+# it, or `git -C <dir>`). It reads heredoc bodies as text and sees through wrappers and variables.
 here=$(cd "$(dirname "$0")" && pwd) || block "cannot find the hook folder; command not checked"
 git_rule=$(python3 -I "$here/guard_git.py" "$cwd" "$cmd") || block "guard_git.py failed; command not checked"
 case "$git_rule" in
   ok) ;;
   force) block "no force push (--force, -f, --force-with-lease, +refspec); ask the owner" ;;
   worktree) block "agents do not push, merge or rebase from a worktree; commit and report" ;;
+  remote) block "this removes or overwrites remote refs (--mirror, --delete, --prune, :ref); ask the owner" ;;
   irreversible) block "this throws away uncommitted work; commit it or run git stash push instead" ;;
   *) block "unexpected guard_git.py result; command not checked" ;;
 esac

@@ -301,6 +301,17 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Hooks: guard bypasses, heredoc false block, Stop hook that cannot trap (task 0181):**
+  `guard_git.py` now sees a git command behind `timeout`, `setsid`, `eval`, `env -S`, `find -exec`,
+  `xargs git` (the words piped in count), a variable set earlier in the line (`g=git; $g ...`), a
+  substitution (`$(echo git)`, `$(which git)`, also inside double quotes) and `git -c alias.x=...`.
+  It also blocks `git checkout <rev> <path>`, `git switch -f|--discard-changes`, `git rm -f`
+  (not with `--cached`), and a push with `--mirror`, `--delete`, `-d`, `--prune` or a `:ref`
+  refspec (not with `--dry-run`). A heredoc body is text, so a doc line `git reset --hard` is no
+  longer a false block; a body that a shell reads, or an unquoted body with `$(...)`, is still
+  checked. `stop-verify.sh` allows the stop when `stop_hook_active` is true and after 2 blocks in a
+  row per session and agent. `verify-fast.sh` runs clippy only on a Linux host and no longer runs
+  a `cargo check` probe that compiled the dependencies on every Stop on the Mac.
 - **Audit of the agent context files (task 0160):** `AGENTS.md`, `docs/process/coordinator.md`,
   `docs/process/rules-map.md`, the agent files and the two skills keep only what an agent cannot
   see in the code. Lines that restate the code, repeat another line, tell history, or state a rule
