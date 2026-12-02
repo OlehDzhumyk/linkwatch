@@ -13,7 +13,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
    `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
    four agents may work at once; the limit is how many branches the owner can read, not memory.
-3. Do not give two parallel agents the same file. Name the files each one owns.
+3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
+   that depend on each other goes to one worker, in order, not to parallel workers.
 4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
    as a series: each with `merge.sh <branch> --no-ci`, then one `merge.sh --finish` (one full CI,
    push, worktree removal). A red series is bisected per merge (`git bisect start --first-parent`)
