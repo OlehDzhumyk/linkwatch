@@ -240,65 +240,91 @@ mod tests {
         assert_eq!(st, PathState::IspDown, "the restarted loop forgot that the hop answered in this run");
     }
 
-    /// The same input in the live loop and in the analyzer: hop A answers, discovery sets hop B
-    /// between two ticks, both paths lose the internet before B answers. Live: B is not known,
-    /// so the outage is `wan_down` and the verdict `upstream_problem`. The analyzer (recorded
-    /// states and `--reclassify`, events in time order or after all samples, as the session
-    /// loader reads them) must give the same episode state and cause.
-    #[test]
-    fn the_analyzer_agrees_with_the_live_loop_when_discovery_changes_the_hop() {
-        use crate::analyze::{Analyzer, Opts, reclassify::Reclassifier};
+    /// One run of paths wlo1 and eth0. Hop A answers at ticks `a_ok`; discovery sets hop B
+    /// 0.5 s before tick `change` (the note); B answers at ticks `b_ok`. The internet fails at
+    /// ticks `net_down`. `live`: instantaneous live states of one path in the outage; `want`:
+    /// the live answer (dominant state, most frequent live verdict in the outage).
+    struct HopCase {
+        a_ok: std::ops::Range<i64>,
+        change: i64,
+        b_ok: std::ops::Range<i64>,
+        net_down: std::ops::Range<i64>,
+        live: &'static [(PathState, usize)],
+        want: (PathState, Verdict),
+    }
+
+    /// Runs `c` in the live loop and writes the session as the store does: samples and events
+    /// in their own files in `dir`. The live answer must be `c.live` and `c.want`.
+    fn record_live(c: &HopCase, dir: &std::path::Path) {
         use crate::model::{Envelope, EventKind, Record};
         let (a, b) = (Ipv4Addr::new(198, 51, 100, 1), Ipv4Addr::new(198, 51, 100, 9));
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let at = |ms: i64| t0 + chrono::Duration::milliseconds(ms);
-        let envelope = |ts, rec| Envelope { v: 1, run: "r1".into(), seq: 0, ts, mono_ns: 0, rec };
-        let cfg = Classify::default();
+        let mut seq = 0;
+        let mut line = |ts, rec| {
+            seq += 1;
+            serde_json::to_string(&Envelope { v: 1, run: "r1".into(), seq, ts, mono_ns: 0, rec }).unwrap() + "\n"
+        };
+        let mut cfg = Classify::default();
+        cfg.resolve(1000);
         let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
         let mut cs: Vec<_> = paths.iter().map(|_| (PathClassifier::new(cfg.clone(), t0), DnsMemory::default())).collect();
         let mut hop = IspHop::new(Some(a));
-        let (mut samples, mut note, mut live) = (Vec::new(), None, Vec::new());
-        for i in 0..600_i64 {
-            if i == 100 {
-                // `isp_loop` between tick 99 and tick 100.
-                note = Some(envelope(at(99_500), Record::Event(EventKind::Note { text: crate::analyze::hop::change_note(b, Some(a)) })));
+        let (mut samples, mut events) = (String::new(), String::new());
+        let (mut states, mut verdicts) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+        for i in 0..c.net_down.end + 50 {
+            if i == c.change {
+                // `isp_loop` between two ticks.
+                events += &line(at(i * 1000 - 500), Record::Event(EventKind::Note { text: crate::analyze::hop::change_note(b, Some(a)) }));
                 hop.set(b);
             }
             let mut tick = hop;
-            let answers = (tick.addr() == Some(a) && i < 100) || (tick.addr() == Some(b) && i >= 400);
-            for ((name, role), (c, dns)) in paths.iter().zip(cs.iter_mut()) {
-                let mut s = sample(name, *role, answers, !(200..320).contains(&i));
+            let answers = if tick.addr() == Some(a) { c.a_ok.contains(&i) } else { c.b_ok.contains(&i) };
+            let mut inst = Vec::new();
+            for ((name, role), (cl, dns)) in paths.iter().zip(cs.iter_mut()) {
+                let mut s = sample(name, *role, answers, !c.net_down.contains(&i));
                 s.t = Some(at(i * 1000));
-                s.state = classify_sample(c, dns, &mut tick, &s, at(i * 1000)).0;
-                samples.push(envelope(at(i * 1000), Record::Sample(s)));
+                s.state = classify_sample(cl, dns, &mut tick, &s, at(i * 1000)).0;
+                inst.push((*role, s.state));
+                samples += &line(at(i * 1000), Record::Sample(s));
             }
             hop.merge(tick);
-            if (210..320).contains(&i) {
-                // As `tick_loop`: the debounced states and the tick's copy of the hop.
-                let states: Vec<_> = paths.iter().zip(&cs).map(|((_, r), (c, _))| (*r, c.state())).collect();
-                live.push((states[0].1, classify::verdict(&states, tick.known())));
+            if c.net_down.contains(&i) {
+                *states.entry(format!("{:?}", inst[0].1)).or_insert(0) += 1;
+                *verdicts.entry(format!("{:?}", classify::verdict(&inst, tick.known()))).or_insert(0usize) += 1;
             }
         }
-        assert!(live.iter().all(|v| *v == (PathState::WanDown, Verdict::UpstreamProblem)), "live: {live:?}");
-        let note = note.unwrap();
-        for reclassify in [false, true] {
-            for events_last in [false, true] {
-                let mut rc = Reclassifier::new(cfg.clone());
-                let mut an = Analyzer::new(Opts::default());
-                let mut stream: Vec<Envelope> = samples.clone();
-                let pos = if events_last { stream.len() } else { 200 };
-                stream.insert(pos, note.clone());
-                for mut e in stream {
-                    if reclassify {
-                        rc.apply(&mut e);
-                    }
-                    an.push(&e);
-                }
-                let r = an.report(&[]);
-                let case = format!("reclassify {reclassify}, events last {events_last}");
+        let want: std::collections::BTreeMap<_, _> = c.live.iter().map(|(s, n)| (format!("{s:?}"), *n)).collect();
+        assert_eq!(states, want, "live states");
+        let most = verdicts.iter().max_by_key(|(_, n)| **n).map(|(v, _)| v.clone());
+        assert_eq!(most, Some(format!("{:?}", c.want.1)), "live verdicts: {verdicts:?}");
+        std::fs::write(dir.join("samples-20270115.jsonl"), samples).unwrap();
+        std::fs::write(dir.join("events-20270115.jsonl"), events).unwrap();
+    }
+
+    /// The same input in the live loop and in the session loader (`linkwatch analyze`, with and
+    /// without `--reclassify`): discovery changes the hop while or before both paths lose the
+    /// internet. The report must give the live answer for both episodes.
+    #[test]
+    fn the_analyzer_agrees_with_the_live_loop_when_discovery_changes_the_hop() {
+        use PathState::{IspDown, WanDown};
+        let cases = [
+            // The outage starts after the note; B answers only after it.
+            HopCase { a_ok: 0..100, change: 100, b_ok: 400..450, net_down: 200..320, live: &[(WanDown, 120)], want: (WanDown, Verdict::UpstreamProblem) },
+            // The outage starts while A is known; the note comes in the outage (task 0179 item 1).
+            HopCase { a_ok: 0..80, change: 100, b_ok: 0..0, net_down: 80..400, live: &[(IspDown, 20), (WanDown, 300)], want: (WanDown, Verdict::UpstreamProblem) },
+            // The outage starts while B is unknown; B answers once in it (task 0179 item 3).
+            HopCase { a_ok: 0..50, change: 50, b_ok: 150..151, net_down: 100..400, live: &[(IspDown, 249), (WanDown, 51)], want: (IspDown, Verdict::LineProblem) },
+        ];
+        for (n, c) in cases.iter().enumerate() {
+            let d = tempfile::tempdir().unwrap();
+            record_live(c, d.path());
+            for reclassify in [false, true] {
+                let r = crate::session::load(d.path(), &crate::session::LoadOpts { reclassify, ..Default::default() }).unwrap().report;
+                let case = format!("case {n}, reclassify {reclassify}");
                 assert_eq!(r.episodes.len(), 2, "{case}: {:#?}", r.episodes);
                 for e in &r.episodes {
-                    assert_eq!((e.state, e.cause), (PathState::WanDown, Some(Verdict::UpstreamProblem)), "{case}: {e:#?}");
+                    assert_eq!((e.state, e.cause), (c.want.0, Some(c.want.1)), "{case}: {e:#?}");
                 }
             }
         }
