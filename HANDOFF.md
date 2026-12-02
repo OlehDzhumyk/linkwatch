@@ -28,12 +28,11 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Nothing. Master 6d99cb7 (plus this commit) pushed. 2026-12-02 merged, CI green each time: 0157 pattern ratchet, 0116 W4 lw-sense, 0164, 0162, 0163, 0159, 0158, 0165, 0161, 0160 and the hardening branch.
-Lesson: the merge CI of 0116 was red once (0157 merged first, its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey`). Merge the branch that moves files first, or rekey before the CI run.
-Opus review 6e80c0b..bc05c78 done: 1 must fix (0162, merged), 8 should fix (0163 merged; 0168, 0169, 0170 open), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165 merged; 0166, 0167 blocked for the owner).
-Opus review 2 (bc05c78..fc215dc) done: 1 must fix (0179), 9 should fix (0179, 0180, 0181, 0182, 0176, plus 0185), subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
-Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 8 (13 items; 3 done); ratchet exceptions approved 0. Merges since the last review (fc215dc): 0. Checks born from review (cumulative): 10. False stops of auto mode: 0 in 0 tasks (auto mode since 2026-12-02; report above 1 per 10 tasks) (list in docs/process/rules-map.md).
+Running (auto mode): 0174 (spec only; measurements), 0168 then 0173 (one worker, `tools/pattern-ratchet.py`). Master eb97cd8 pushed; CI green at every merge.
+Merged 2026-12-02 after review 2: 0181 (guard bypasses, Stop hook bound), 0179 (`--reclassify` agrees with live; `demote_unseen_hop` replaced by a per-tick rule), 0177 (`tools/check-doc-paths.py`), 0167 (ratchet keeps `test-sleep` and `allow`; clippy `allow_attributes` and workspace `unsafe_code = forbid`), plus the lockfile fix f9252f6 (yanked pin-project-lite and sha2 broke `cargo deny` on every branch).
+Opus review 2 (bc05c78..fc215dc): 1 must fix (0179, merged), 9 should fix, subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
+Freeze: no new process mechanisms until 2026-12-16, except checks born from review (owner, 2026-12-02).
+Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (fc215dc): 4 (0181, 0179, 0177, 0167). Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 7 tasks so far; false stops 1 (0179: a recursive delete of a scratch folder was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 1 per 7 tasks is above 1 per 10: reported to the owner; the sample is small.
 
 ## Needs owner
 
@@ -47,7 +46,8 @@ Counts (keep current): returns per branch (sent back) 0; red series 0 (one red m
 
 ## Next
 
-1. Running now (auto mode): 0167 (ratchet rules, Cargo lints), 0174 (spec only), 0177 (doc paths check), 0179 (Opus: `--reclassify` hop agreement), 0181 (hooks: bypasses, Stop hook loop). After 0167: 0168, then 0173 (same file). After 0181: 0182, then 0183. After 0179: 0184.
-2. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence, plus the review 2 note), 0178 (host-stall property test), 0185 (docs). Blocked for the owner: 0166, 0180.
-3. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
-4. G8, G10, G11 only if cheap; they are p3.
+1. Finish: 0174 spec (owner decides after it), 0168 then 0173. Then 0182 (merge.sh test-removal and glob), 0183 (dead text in hooks), 0184 (one `Sample` builder; 0179 is merged), 0185 (docs).
+2. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence, plus the review 2 note), 0178 (host-stall property test). Blocked for the owner: 0166, 0180.
+3. Next Opus review (with Subtraction) after 4-5 merges: count from fc215dc (4 merged now).
+4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
+5. G8, G10, G11 only if cheap; they are p3.
