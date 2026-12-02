@@ -32,6 +32,12 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      that changed contracts between branches: one pass on the joint diff before the push. Name the
      model in `HANDOFF.md`; if it is not available, write "review pending: <model>" there and
      never swap the model silently.
+   - Model roles (owner rule, 2026-12-02, for one month, until 2027-01-02; then the owner
+     decides again). `gemini-4-neon` (Antigravity, `thought_level: high`) is only for
+     cross-model work: the second-family review above (risky merges, before a release), an
+     independent review of a spec, or research that needs an independent view. Never use neon or
+     any Antigravity model as a worker. Workers, normal reviewers and researchers run on Claude:
+     Sonnet by default, Opus where the brief says.
 6. A behaviour change goes in its own branch with its golden diff explained (ADR 0003); show the
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005). Never

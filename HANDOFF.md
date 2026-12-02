@@ -14,6 +14,7 @@ CHANGELOG; this file lists only what is running and what comes next.
   cargo-deny, ast-grep core purity, commit trailers, TZ/locale rerun, proptest, locale coverage.
 - Docker volumes need the CI tools once: `scripts/install-ci-tools.sh` (header has the command).
 - Hooks block only `.env` access, lab builds, Docker stop/rm, force push, push/merge/rebase from an agent worktree, `--no-verify`. Golden and baseline changes are checked by CI trailers.
+- Model roles (owner, 2026-12-02, until 2027-01-02): `gemini-4-neon` (Antigravity, thought_level high) only for cross-model work (second-family review of risky merges or before a release, independent spec review, independent research). Never as a worker. Workers, normal reviewers, researchers: Claude, Sonnet by default, Opus where the brief says (docs/process/coordinator.md, rule 5).
 - After a compaction read `.git/handoff-snapshot.md` (PreCompact hook). Merge with `--owns .git/briefs/<id>.md`.
 - agent-kit (`ak` 0.1.0, phase 0): `.agent-kit.toml` sets `project.main_branch = "master"`; `ak doctor`
   is clean (5 ok, 1 info). On `ak` now: `ak doctor`, `ak project`, `ak config`. Still on repo scripts
