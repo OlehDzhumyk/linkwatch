@@ -59,3 +59,37 @@ The column "Gap" says what the enforcer does not catch.
 ## Summary
 
 Rows: 12 in H (H1a-H6c), 17 in C (C1-C11 with sub-letters), 29 in all. `judgment` rows: 14 (H1c, H3c, H6c, C1, C3, C4b, C5a, C5c, C5d, C5e, C6, C7, C8, C9b). Rows whose enforcer is `none`: H6c, C5d, C5e, C8, C9b.
+
+## Classes of review findings (correct pass, 2026-12-02, task 0158)
+
+Source: the findings of the Opus reviews and the quality review, as task files 0140-0156 and
+0162-0170 (ranges 76cb64e..893adbd, 893adbd..f7b6fa5, f7b6fa5..90983be, 90983be..6e80c0b,
+6e80c0b..bc05c78). A class needs 2 or more cited findings. "Level" is the highest level that
+can encode the class: architecture or API, types, lint or ratchet with a fix message, test,
+prose last. The next pass counts again from this list; a "watch" item that is seen a second
+time becomes a class.
+
+| Class | Count | Evidence (task, item) | Level | Task |
+|---|---|---|---|---|
+| Redaction misses a spelling of a secret | 5 | 0140, 0142, 0148, 0155, 0156.1 | test (a free-text input has no type) | 0171 |
+| One rule in several places, the copies disagree (live, analyze, reclassify, surface) | 5 | 0146, 0153.1, 0154.3, 0155.1, 0163.2 | architecture (one function); proof by test | 0163 and 0166 (exist); 0172 (agreement test) |
+| A test depends on the wall clock or waits without a bound | 4 | 0141.5, 0148, 0149, 0155.3 | ratchet with a fix message | 0173 |
+| A test does not prove the fix (pins the defect, cannot fail, not run on old code) | 3 | 0147, 0163.3, 0155 (coordinator note) | test (fail-first or mutation) | 0111 (exists, p3, core only); 0174 (spec) |
+| Work grows faster than the session; CI runs no perf test | 4 | 0140, 0141.4, 0143, 0150.3 | test | 0175 |
+| The support pack states a claim from one set and shows evidence from another | 5 | 0150.1, 0154.2, 0162, 0170, 0169.1 | types | 0176 (0169, 0170 exist) |
+| A doc names a path or rule that a move or delete removed | 4 | 0155.5, 0156.3, HANDOFF W4 leftovers (92de979), 0164.2 | ratchet with a fix message | 0177 |
+| One state machine (`OverrunHold`) is fixed again and again | 4 | 0141.1, 0147, 0153.2, 0169.2 | test (property, with an oracle) | 0178 |
+| Verdicts keyed by strings, or a list kept by hand | 2 | 0154.3, 0166 | types | 0166 (exists, blocked for the owner) |
+| Code or a rule stays that something else already does | 4 | 0145.1, 0164, 0165, 0167 | lint (`unreachable_pub`, `allow_attributes`) | 0165, 0167 (exist) |
+| A gate counts the wrong thing (generated code, test scope, regex) | 3 | 0144.2, 0167, 0168 | test of the gate (each rule has a known-bad input) | 0167, 0168 (exist) |
+| A comment or doc states behaviour the code does not have | 3 | 0145.3, 0153.3, 0163.2 | test when the claim can be tested (0172); else prose | none: prose stays a review item |
+
+Watch (seen once, no task):
+
+- Wrong Ukrainian plural form locked in by a test (0169.1). Next sighting: add a plural table for every UK count string.
+- A private-range IP address in a test (0155.4). `tools/privacy-check.sh` has no IP pattern (row H1c).
+- A baseline number out of date (0156.4: `tick_loop` at 140, real 138).
+- A helper in the wrong module (0143: `overlapping()` in `cross_path.rs`).
+
+Not encodable by a check today: the unbounded wait loop in a test (task 0173 tries a rule and
+says so if a regex cannot find it); a claim in a comment that has no test.
