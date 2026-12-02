@@ -1,22 +1,22 @@
 # linkwatch: notes for AI agents
 
-Read the linked docs; do not ask for a recap. `CLAUDE.md` only imports this file.
+Read the linked docs; do not ask for a recap.
 This file has a byte budget (`tools/agent-context-budget.json`): cut text before you add text.
 
 ## What this is
 
 A Linux service that measures a home connection for days on Wi-Fi and Ethernet at the same
-second, and names where it fails: Wi-Fi, LAN, router, ISP line, internet, DNS, or the measuring
-host itself. Pure Rust, `#![forbid(unsafe_code)]`, no subprocesses, explicit timeouts.
+second, and names where it fails (a layer, or the measuring
+host itself). Pure Rust, no subprocesses, explicit timeouts.
 Structure and plan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module rules:
 [docs/CONTRACTS.md](docs/CONTRACTS.md). Decisions: [docs/adr/](docs/adr/).
 
 ## Glossary
 
 - **path**: one interface (`wlo1`, `eth0`) probed every tick (1 s) to gateway, ISP hop, internet, DNS.
-- **path state**: per tick, `ok`, `link_down`, `no_ip`, `lan_down`, `isp_down`, `wan_down`, `dns_down`, `degraded`.
-- **layer verdict** (`Verdict`): *where* the paths broke (`wifi_problem`, `router_problem`, `line_problem`, `mixed`, ...). `classify::verdict`.
-- **attribution** (`Attribution`): *whether the network is to blame* and how sure (`network`, `inconclusive`, `observer_confirmed`, ...). `analyze::attribution`.
+- **path state**: one path in one tick (`PathState`).
+- **layer verdict** (`Verdict`): *where* the paths broke. `classify::verdict`.
+- **attribution** (`Attribution`): *whether the network is to blame* and how sure. `analyze::attribution`.
 - **episode**: a run of bad ticks on one path. **incident**: overlapping episodes of different paths.
 - **observer**: the measuring host. Its own faults (CPU, power save, USB resets) must never be blamed on the network.
 - **masking**: a condition (busy channel, power save, gaps) that blinds a conclusion; the finding becomes `inconclusive`.
@@ -25,20 +25,17 @@ Structure and plan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module rules:
 
 ## Layers (who may import whom)
 
-Pure core: `model`, `classify`, `analyze`, `verdict`, `compare`. No sockets, no files, no clock
-(`Utc::now`), no tokio. Time comes in the data.
+Pure core: `crates/lw-model`, `crates/lw-core`. Cargo and `rules/core-no-*` enforce it.
 Services: `session` (the only session loader), `run` (live measurement), `check` (preflight).
 Surfaces: `main.rs` (CLI), `web`, `support_report`. They format; they hold no rules.
 Adapters: `probe`, `link`, `wifi`, `host`, `lan`, `store`.
 Extensions (cargo features, frozen): `router/{audit,cve}`, `notify`, `site`, `security`, `speed`.
-The core never imports an extension. A rule lives in exactly one place; search before you write one.
+A rule lives in exactly one place; search before you write one.
 
 ## Size rules (CI enforces them)
 
 - A function: at most 80 lines (`clippy.toml`). A file: at most 500 lines (800 for test files).
-- `tools/size-ratchet.py` fails CI on a new long function or file, or when a listed old one grows.
-  Old ones are in `tools/size-baseline.json`. When you touch one, make it smaller, then run
-  `... | tools/size-ratchet.py update`. After a pure move, use `update --rekey`.
+- Old long functions and files are in `tools/size-baseline.json`. When you touch one, make it smaller.
 - Before you add a branch to a long `match` or a step to a long function, extract a function.
 - New code: one concept per file; small structs with typed fields, not maps of strings.
 - Thresholds are named constants in a `limits` module, each with a reason.
@@ -54,8 +51,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
    a live session; a build there makes observer incidents. Lab is for deploys the owner asks for.
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
-   entry. CI needs the trailer
-   `Golden-change: <reason>` on a commit that changes any fixture file, `Baseline-change: <reason>` on a growth.
+   entry.
 4. **Touching other Docker containers or volumes.** Use your own target volume only.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
 6. **Secrets.** Never read `.env` files (hooks block it). Never echo a password or token, or put one in a task text or commit.
@@ -64,7 +60,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
 
 A fix on one path only is the common defect. Say which applied:
 
-- **Entry points**: CLI (`analyze`, `compare`, `support-report`, `check`), web API, live monitor.
+- **Entry points**: CLI, web API, live monitor.
 - **Verdicts**: a new `Verdict` or `Attribution` value reaches `verdict::headline`, Markdown,
   support pack, web UI, advisor, alerts.
 - **Strings**: message codes (`Msg`) with English text; UI strings in
@@ -89,4 +85,4 @@ A fix on one path only is the common defect. Say which applied:
 
 Coordinator rules and brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
 Your task is a file in [tasks/](tasks/README.md): set its `status` in your branch.
-Small commits (what and why). Report as the brief template says. Leave no scratch notes.
+Small commits (what and why). Leave no scratch notes.
