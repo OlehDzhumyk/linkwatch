@@ -31,6 +31,7 @@ Counts: branches sent back 0; merges with red CI 0. Merges since the last review
 
 1. W4 (0116 lw-sense, alone), then Opus review, then 0152 batches and 0156 (Sonnet). Last review: 90983be..6e80c0b; count merges from 6e80c0b. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
 1a. After W4 and its review (owner, 2026-12-02; Sonnet, p1): 0157 pattern ratchet in CI first; 0158 rule -> enforcement table and one `correct` pass may run in parallel (different files). Source: agent-workflows `topics/verification-pyramid.md`. 0157 moves to `ak ratchet` when `ak` runs in CI.
+1b. Then 0159 (Sonnet, p1, small; needs 0157 and the merge of t3/audit-workflow-hardening): guard against lost work (`reset --hard`, `clean -f`, `checkout --`, `restore`, `stash drop`), Stop hook with `scripts/verify-fast.sh`, `Rejects:` line in briefs. Owner decision 2026-12-02 (agent-workflows SOURCES.md S1).
 2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
 4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3.
