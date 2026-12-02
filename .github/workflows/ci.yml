@@ -164,10 +164,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  # Deterministic gates with no build (tasks G5, G6, 0157, 0161): the pure core stays pure (ast-grep rules,
-  # rules/README.md), no new unwrap, test sleep, allow or unsafe (tools/pattern-ratchet.py) and
-  # golden or baseline changes carry a trailer (tools/check-trailers.py), and every row of an
-  # enforced scenario table has a test (tools/check-scenarios.py).
+  # Deterministic gates with no build (tasks G5, G6, 0157, 0161, 0177): the pure core stays pure (ast-grep rules,
+  # rules/README.md), no new unwrap, test sleep, allow or unsafe (tools/pattern-ratchet.py),
+  # golden or baseline changes carry a trailer (tools/check-trailers.py), every row of an
+  # enforced scenario table has a test (tools/check-scenarios.py), and a path in a doc exists
+  # (tools/check-doc-paths.py).
   # The ast-grep version matches scripts/install-ci-tools.sh (the Docker loop).
   gates:
     runs-on: ubuntu-24.04
@@ -198,6 +199,9 @@ jobs:
         run: ast-grep scan --error
       - name: Pattern ratchet (unwrap, test-sleep, allow, unsafe)
         run: python3 tools/test_pattern_ratchet.py && python3 tools/pattern-ratchet.py check
+      # Same two commands as scripts/ci.sh ("doc paths").
+      - name: Doc paths (a backticked repo path in the docs exists)
+        run: python3 tools/test_check_doc_paths.py && python3 tools/check-doc-paths.py check
       # Same two commands as scripts/ci.sh ("scenario tables against tests").
       - name: Scenario tables against tests (tools/check-scenarios.py)
         run: python3 tools/test_check_scenarios.py && python3 tools/check-scenarios.py

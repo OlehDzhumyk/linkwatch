@@ -9,10 +9,11 @@ Rules, per commit:
   - So does a change to the comparator golden_tests.rs (rounding, skipped fields,
     update mode decide what a golden test can catch). A pure move (same content under a new
     path, the old one deleted) needs nothing.
-  - A change to tools/size-baseline.json or tools/pattern-baseline.json that adds an entry or
-    makes a number larger needs `Baseline-change: <reason>`. A smaller number or a removed entry
-    needs nothing. Neither does a re-key (`size-ratchet.py update --rekey` or
-    `pattern-ratchet.py update --rekey` after a move): new keys whose values each fit a removed
+  - A change to tools/size-baseline.json, tools/pattern-baseline.json or tools/doc-paths-baseline.json
+    that adds an entry or makes a number larger needs `Baseline-change: <reason>`. A smaller number
+    or a removed entry needs nothing. Neither does a re-key (`size-ratchet.py update --rekey` or
+    `pattern-ratchet.py update --rekey` after a move; the same keys of the doc baseline under a
+    renamed doc): new keys whose values each fit a removed
     key of the same section (the first key: `functions`, `files` or a rule id) with a value at
     least as large.
   - The reason must not be empty. A trailer of the other kind does not count.
@@ -30,7 +31,7 @@ import sys
 
 GOLDEN = re.compile(r"^testdata/golden/[^/]+/(.+/)?(?!README)[^/]+$")
 ORACLE = re.compile(r"(^|/)golden_tests\.rs$")
-BASELINES = ("tools/size-baseline.json", "tools/pattern-baseline.json")
+BASELINES = ("tools/size-baseline.json", "tools/pattern-baseline.json", "tools/doc-paths-baseline.json")
 GOLDEN_TRAILER = "Golden-change"
 BASELINE_TRAILER = "Baseline-change"
 
