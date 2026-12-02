@@ -290,7 +290,7 @@ impl Latch {
 
 /// Text of the note that reports a cleared advisor condition. The notifier sender in
 /// `run/observer.rs` recognises the prefix.
-pub(crate) const ADVISOR_CLEARED_PREFIX: &str = "advisor: ";
+pub const ADVISOR_CLEARED_PREFIX: &str = "advisor: ";
 
 /// Stateful host observer: computes CPU deltas and emits edge-triggered host alerts.
 #[derive(Debug, Default)]
@@ -322,9 +322,10 @@ impl HostMonitor {
         self.accept.iter().any(|a| a == code)
     }
 
+    /// One host sample; `disk_free_bytes` comes from the store adapter (no store import here).
     pub fn sample(
         &mut self,
-        data_dir: &Path,
+        disk_free_bytes: Option<u64>,
         ifaces: &[(String, IfaceRole)],
         wifi_power_save: BTreeMap<String, bool>,
     ) -> (HostSample, Vec<EventKind>) {
@@ -344,7 +345,6 @@ impl HostMonitor {
             Some((u, a)) => (Some(u), Some(a)),
             None => (None, None),
         };
-        let disk_free_bytes = crate::store::free_bytes(data_dir);
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
         let clock_synced = Some(clock_synced());

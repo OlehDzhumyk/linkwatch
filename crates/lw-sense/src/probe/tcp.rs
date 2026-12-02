@@ -27,7 +27,7 @@ pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> Probe
 }
 
 /// Creates a TCP socket of the right family bound to `iface`.
-pub(crate) fn bound_socket(iface: &str, dst: &SocketAddr) -> Result<TcpSocket, ProbeResult> {
+pub fn bound_socket(iface: &str, dst: &SocketAddr) -> Result<TcpSocket, ProbeResult> {
     let sock = if dst.is_ipv4() { TcpSocket::new_v4() } else { TcpSocket::new_v6() }
         .map_err(|e| ProbeResult::fail(err_code(&e, "socket_failed")))?;
     sock.bind_device(Some(iface.as_bytes())).map_err(|e| ProbeResult::fail(err_code(&e, "bind_failed")))?;

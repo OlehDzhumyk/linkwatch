@@ -1,0 +1,9 @@
+# lw-sense: the sensing adapters (ADR 0007). Clippy reads only the nearest clippy.toml, so the
+# settings of the root file are repeated here. W11 gives every crate its own list.
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+]
