@@ -25,10 +25,11 @@ task builds on its `guard_git.py` and its `coordinator.md` text (0157 edits `coo
    `--worktree`), `git stash drop` and `git stash clear`. Allowed: `git reset --soft`, `--merge`,
    `--mixed` and `git reset HEAD <file>`; `git clean -n`; `git checkout -b <b>` and
    `git checkout <branch>`; `git restore --staged <path>`; `git stash push|pop|list|apply`.
-   `merge.sh` uses `git reset --merge` and `git reset --hard` is its undo step: change the undo
-   step to `git reset --merge`-free logic that the guard allows only if the script cannot run
-   it otherwise; check by running `merge.test.sh` (guard is not in its path, so no change may be
-   needed: state the result in the report). The block message says: commit or `git stash push`
+   `merge.sh` runs `git reset --hard "$before"` inside the script after red CI (undo step). The
+   guard checks only commands that an agent types, not what a script runs inside, so the script
+   needs no change. A coordinator who runs `git reset --hard` by hand uses `git reset --merge`
+   (allowed). Run `merge.test.sh` and state in the report that it passes unchanged.
+   The block message says: commit or `git stash push`
    instead.
    Copy the 23 "Irreversible" cases from
    `~/Developer/agent-workflows/templates/scripts/test-hooks.sh` into `guard.test.sh` (adapt the
