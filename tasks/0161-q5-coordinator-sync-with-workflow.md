@@ -1,11 +1,11 @@
 ---
 id: 0161
 title: Q5: sync docs/process/coordinator.md with agent-workflows WORKFLOW (4434921)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0158, 0159
-branch:
+branch: t3/coordinator-workflow-sync-0161
 ---
 
 ## Why
@@ -55,10 +55,10 @@ and report.
 
 ## Done when
 
-- [ ] Each item above is in `coordinator.md` exactly once (`grep` per item shown in the report); none contradicts another rule.
-- [ ] `docs/process/rules-map.md` (from 0158) still matches the rule numbers; if a rule moved, the map is fixed.
-- [ ] No mechanism was added: `git diff --stat` touches only the files owned below.
-- [ ] `tools/agent-context-bytes.sh` is not above the budget.
+- [x] Each item above is in `coordinator.md` exactly once (`grep` per item shown in the report); none contradicts another rule.
+- [x] `docs/process/rules-map.md` (from 0158) still matches the rule numbers; if a rule moved, the map is fixed.
+- [x] No mechanism was added: `git diff --stat` touches only the files owned below.
+- [x] `tools/agent-context-bytes.sh` is not above the budget.
 
 ## How to check
 

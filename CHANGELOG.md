@@ -301,6 +301,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Coordinator rules follow WORKFLOW (task 0161):** `docs/process/coordinator.md` gets the `WIP:`
+  line in the brief template (first commit within about 10 minutes), the restart of a worker killed
+  by a usage limit (rule 8), one worker for a chain of dependent tasks (rule 3), at most 2 review
+  rounds with one re-check model and review reports as files (rule 5), the four Counts (rule 9)
+  and the freeze of new process mechanisms until 2026-12-16 (rule 12). The rules map has a row
+  for rule 12. The `gates` job of GitHub CI runs the scenario check, as `scripts/ci.sh` does.
 - **Hooks: no lost work, Stop hook, `Rejects:` line (task 0159):** `guard.sh` blocks
   `git reset --hard`, `git clean -f`, `git checkout --` and `.`, `git restore` without `--staged`,
   and `git stash drop|clear` in every checkout (also behind `git -C`, `env`, `sudo`, `sh -c`); the
