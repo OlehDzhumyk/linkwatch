@@ -1,11 +1,15 @@
 """Git rules of guard.sh: reads a shell command and names the first git rule it breaks.
 
-Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force" or "worktree".
+Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree" or "irreversible".
 
   force     git push with --force, --force-with-lease, -f in a bundle (-uf) or a +refspec,
             in any checkout (agents and the coordinator never force-push).
   worktree  git push, merge or rebase whose directory is an agent worktree: the session
             directory, a `cd` earlier in the same command, or `git -C <dir>`.
+  irreversible  a git command that throws away uncommitted work, in any checkout: reset --hard,
+            clean -f, checkout -- or . or -f, restore without --staged, stash drop or clear.
+            The block message says: commit or `git stash push` instead. `reset --merge`,
+            `clean -n`, `checkout -b`, `restore --staged`, `stash push|pop` stay allowed.
 
 The command is cut into simple commands at newlines, ; & | ( ) and backticks; quoted text
 stays one word, so `echo "git push -f"` is not a push. Wrappers are skipped: VAR=value, env,
@@ -73,6 +77,29 @@ def linked_worktree(d):
     return len(out) >= 2 and out[0] != "" and out[0] != out[1]
 
 
+def short_flag(args, letter):
+    """True when a short option bundle (`-fd`, `-xdf`) holds LETTER; `--long` options do not count."""
+    return any(a.startswith("-") and not a.startswith("--") and letter in a[1:] for a in args)
+
+
+def discards_work(sub, args):
+    """True for a git subcommand that throws away uncommitted work (see "irreversible" above)."""
+    if sub == "reset":
+        return "--hard" in args
+    if sub == "clean":
+        dry = "--dry-run" in args or short_flag(args, "n")
+        return not dry and ("--force" in args or short_flag(args, "f"))
+    if sub == "checkout":
+        return "--" in args or "." in args or "--force" in args or short_flag(args, "f")
+    if sub == "restore":
+        staged = "--staged" in args or short_flag(args, "S")
+        worktree = "--worktree" in args or short_flag(args, "W")
+        return worktree or not staged
+    if sub == "stash":
+        return bool(args) and args[0] in ("drop", "clear")
+    return False
+
+
 def skip_wrappers(w):
     """Index of the program word, or a nested command string for `sh -c`."""
     i = 0
@@ -130,6 +157,8 @@ def check(cwd, cmd, session_linked, depth=0):
                     return "force"
         if sub in ("push", "merge", "rebase") and (session_linked or linked_worktree(target)):
             return "worktree"
+        if discards_work(sub, args):
+            return "irreversible"
     return "ok"
 
 

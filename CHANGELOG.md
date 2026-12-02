@@ -301,6 +301,14 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Hooks: no lost work, Stop hook, `Rejects:` line (task 0159):** `guard.sh` blocks
+  `git reset --hard`, `git clean -f`, `git checkout --` and `.`, `git restore` without `--staged`,
+  and `git stash drop|clear` in every checkout (also behind `git -C`, `env`, `sudo`, `sh -c`); the
+  message says to commit or `git stash push`. `reset --merge`, `clean -n`, `checkout -b`,
+  `restore --staged` and `stash push|pop` stay allowed. The `Stop` and `SubagentStop` hook
+  `stop-verify.sh` runs `scripts/verify-fast.sh` (fmt, task files, hook tests, privacy check,
+  clippy where the host compiles) in a linked worktree and refuses to finish on a failure. The brief
+  template and `/brief` have a `Rejects:` line: one check that fails on the likely wrong fix.
 - **`core-no-tokio` ast-grep rule deleted (task 0164):** 61 lines (`rules/core-no-tokio.yml`, its
   rule test). Cargo enforces it: tokio is not a dependency of `lw-model` or `lw-core`
   (`cargo tree` shows none), so `tokio::` does not compile there (ADR 0007).

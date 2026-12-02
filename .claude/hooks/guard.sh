@@ -5,7 +5,9 @@
 #   * builds and tests on the measuring host (`ssh lab ... cargo|rustc|npm`), ADR 0005
 #   * git push, merge or rebase from an agent worktree (agents commit and stop), and
 #     force push anywhere (guard_git.py)
-#   * git commit --no-verify
+#   * git reset --hard, clean -f, checkout -- or ., restore without --staged, stash drop|clear:
+#     they throw away uncommitted work (guard_git.py; `reset --merge` and `stash push` are fine)
+#   * git commit with the no-verify flag
 #   * docker stop|kill|rm|restart|prune and volume rm (other sessions' containers live there)
 #   * reading or writing .env files (secrets); .env.example is allowed
 # Fails closed: input it cannot read or parse, a missing python3 or a broken pattern blocks the
@@ -48,14 +50,16 @@ has() {
 
 has 'ssh[[:space:]]+([^[:space:]]+[[:space:]]+)*lab([[:space:]]|$).*(cargo|rustc|npm|make)' &&
   block "no builds or tests on the measuring host lab (ADR 0005); use scripts/ci.sh --docker"
-# git rules (guard_git.py): force push anywhere; push, merge or rebase in an agent worktree
-# (the session directory, a `cd` before it, or `git -C <dir>`).
+# git rules (guard_git.py): force push and commands that throw away uncommitted work anywhere;
+# push, merge or rebase in an agent worktree (the session directory, a `cd` before it, or
+# `git -C <dir>`).
 here=$(cd "$(dirname "$0")" && pwd) || block "cannot find the hook folder; command not checked"
 git_rule=$(python3 -I "$here/guard_git.py" "$cwd" "$cmd") || block "guard_git.py failed; command not checked"
 case "$git_rule" in
   ok) ;;
   force) block "no force push (--force, -f, --force-with-lease, +refspec); ask the owner" ;;
   worktree) block "agents do not push, merge or rebase from a worktree; commit and report" ;;
+  irreversible) block "this throws away uncommitted work; commit it or run git stash push instead" ;;
   *) block "unexpected guard_git.py result; command not checked" ;;
 esac
 # git global options (-C dir, -c k=v, --no-pager) may stand before the subcommand.

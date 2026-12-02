@@ -107,9 +107,12 @@ Items (one commit each):
 Files you own: `<path or glob>`, `<path or glob>` (each in backticks: merge.sh --owns reads them).
 Other agents work on: <list>; do not edit those.
 Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
+Rejects: <one pass/fail check that FAILS on the most plausible wrong implementation>; required
+for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
 fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
 Resume: if you start in a worktree that has commits, run `git log --oneline <Base>..HEAD` and
 `git status`, commit or stash what is left, and continue from the first item without a commit.
-Report: commits, test counts, CI result, golden diff explanation, surfaces hit, what is left.
+Report: commits, test counts, CI result, the output of the Rejects check, golden diff
+explanation, surfaces hit, what is left.
 ```

@@ -1,11 +1,11 @@
 ---
 id: 0159
 title: Q3: guard against lost work, Stop hook with verify-fast.sh, Rejects line in briefs
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0157
-branch:
+branch: t3/irreversible-guard-stop-verify
 ---
 
 ## Why
@@ -60,10 +60,10 @@ task builds on its `guard_git.py` and its `coordinator.md` text (0157 edits `coo
 
 ## Done when
 
-- [ ] Every Irreversible row of the template passes in `guard.test.sh`; each fails on the old guard (run it against `git show master:.claude/hooks/guard.sh`).
-- [ ] The Stop hook rows pass; `scripts/verify-fast.sh` runs green in this worktree in under 60 s (time shown in the report).
-- [ ] The brief template and `/brief` have `Rejects:`.
-- [ ] Full CI passes. No golden change.
+- [x] Every Irreversible row of the template passes in `guard.test.sh`; each fails on the old guard (run it against `git show master:.claude/hooks/guard.sh`).
+- [x] The Stop hook rows pass; `scripts/verify-fast.sh` runs green in this worktree in under 60 s (time shown in the report).
+- [x] The brief template and `/brief` have `Rejects:`.
+- [x] Full CI passes. No golden change.
 
 ## How to check
 
