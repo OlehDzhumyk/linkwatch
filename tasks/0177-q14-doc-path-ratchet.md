@@ -1,11 +1,11 @@
 ---
 id: 0177
 title: Q14: ratchet for repo paths named in docs that do not exist
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/doc-paths-ratchet
 ---
 
 ## Why
@@ -24,19 +24,19 @@ Model: Sonnet. Kind: tooling.
 
 ## Done when
 
-- [ ] `tools/check-doc-paths.py` (standard library only): every backticked token in
+- [x] `tools/check-doc-paths.py` (standard library only): every backticked token in
       `AGENTS.md`, `docs/*.md` and `docs/process/*.md` that starts with `src/`, `crates/`,
       `tools/`, `scripts/`, `docs/`, `.claude/` or `.github/` and has no `<`, `*` or space must exist.
       ADRs and task files are history and are skipped.
-- [ ] A miss prints file, line, the token and the fix: "update the path, or delete the line".
-- [ ] A baseline file holds today's misses; the check fails only on a new one. A miss that is
+- [x] A miss prints file, line, the token and the fix: "update the path, or delete the line".
+- [x] A baseline file holds today's misses; the check fails only on a new one. A miss that is
       deliberate (`scripts/deploy.sh` in `docs/process/rules-map.md`, a file that does not exist yet)
       uses an inline exception with a reason and a date, as the pattern ratchet does.
-- [ ] Self-test with a table: existing path passes, missing path fails with the fix text, a
+- [x] Self-test with a table: existing path passes, missing path fails with the fix text, a
       glob and a placeholder are skipped, a baselined miss passes.
-- [ ] CI job `gates` and `scripts/ci.sh` run it. `Baseline-change:` trailer on the first
+- [x] CI job `gates` and `scripts/ci.sh` run it. `Baseline-change:` trailer on the first
       baseline (add the file to `tools/check-trailers.py` if the repo rule needs it).
-- [ ] Full CI passes.
+- [x] Full CI passes.
 
 ## How to check
 

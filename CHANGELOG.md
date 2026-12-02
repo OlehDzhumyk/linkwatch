@@ -301,6 +301,13 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Doc path ratchet (task 0177):** `tools/check-doc-paths.py` fails when a backticked path in
+  `AGENTS.md`, `docs/*.md` or `docs/process/*.md` (ADRs and task files are history) starts with
+  `src/`, `crates/`, `tools/`, `scripts/`, `docs/`, `.claude/` or `.github/` and does not exist.
+  It names the doc, the line, the path and the fix. The 8 misses of today are in
+  `tools/doc-paths-baseline.json` and may only shrink; a deliberate miss has an inline
+  `<!-- doc-path-allow: <reason> until YYYY-MM-DD -->`. It runs in CI job `gates` and
+  `scripts/ci.sh`; `tools/check-trailers.py` guards the baseline like the others.
 - **Audit of the agent context files (task 0160):** `AGENTS.md`, `docs/process/coordinator.md`,
   `docs/process/rules-map.md`, the agent files and the two skills keep only what an agent cannot
   see in the code. Lines that restate the code, repeat another line, tell history, or state a rule

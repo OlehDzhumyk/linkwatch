@@ -211,6 +211,9 @@ python3 tools/size-ratchet.py check <"$clippy_json"
 step "pattern ratchet (unwrap, test-sleep, allow, unsafe; tools/pattern-ratchet.py)"
 python3 tools/test_pattern_ratchet.py
 python3 tools/pattern-ratchet.py check
+step "doc paths (backticked repo paths in the docs exist; tools/check-doc-paths.py)"
+python3 tools/test_check_doc_paths.py
+python3 tools/check-doc-paths.py check
 step "tests ($runner)"
 tests
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
