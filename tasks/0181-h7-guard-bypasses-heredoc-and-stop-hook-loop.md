@@ -1,11 +1,11 @@
 ---
 id: 0181
 title: H7: guard_git.py bypasses and heredoc false block; stop-verify must not trap an agent (review 2)
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/guard-bypasses-stop-hook-loop
 ---
 
 ## Why
@@ -26,10 +26,10 @@ worktree gets the same through `SubagentStop`. On the Mac every Stop runs a full
 
 ## Done when
 
-- [ ] Rows in `.claude/hooks/guard.test.sh`, each failing on the old hook (show it): every bypass above blocked (add `timeout`, `nice`, `command` wrappers; block a `$`-word or `$(...)` in the program position; `-c alias.*`; `xargs git`; `env -S`), the work-loss forms (`checkout <rev> <path>`, `switch -f|--discard-changes`, `rm -f`) and the remote forms (`--mirror`, `:ref`, `--delete`) blocked, the heredoc body not blocked.
-- [ ] Safe commands still pass (`restore --staged`, `checkout -b`, `stash push`, `push origin master` in the main checkout).
-- [ ] `stop-verify.sh` exits 0 when `stop_hook_active` is true (and after at most 2 blocks in a row, state how you count), and `verify-fast.sh` skips `cargo check` unless it is fast or the host can compile (say what you chose). Rows for both.
-- [ ] Rules-map rows H4, H5, C4 keep matching. Full CI passes.
+- [x] Rows in `.claude/hooks/guard.test.sh`, each failing on the old hook (show it): every bypass above blocked (add `timeout`, `nice`, `command` wrappers; block a `$`-word or `$(...)` in the program position; `-c alias.*`; `xargs git`; `env -S`), the work-loss forms (`checkout <rev> <path>`, `switch -f|--discard-changes`, `rm -f`) and the remote forms (`--mirror`, `:ref`, `--delete`) blocked, the heredoc body not blocked.
+- [x] Safe commands still pass (`restore --staged`, `checkout -b`, `stash push`, `push origin master` in the main checkout).
+- [x] `stop-verify.sh` exits 0 when `stop_hook_active` is true (and after at most 2 blocks in a row, state how you count), and `verify-fast.sh` skips `cargo check` unless it is fast or the host can compile (say what you chose). Rows for both.
+- [x] Rules-map rows H4, H5, C4 keep matching. Full CI passes.
 
 ## How to check
 
