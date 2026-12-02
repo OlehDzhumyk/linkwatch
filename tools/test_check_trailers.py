@@ -15,6 +15,8 @@ SNAPSHOT = "testdata/golden/net-a/snapshot.json"
 ORACLE = "src/analyze/golden_tests.rs"
 BASELINE = "tools/size-baseline.json"
 PATTERN = "tools/pattern-baseline.json"
+DOC_PATHS = "tools/doc-paths-baseline.json"
+DOC_PATHS_JSON = {"src/old.rs": {"docs/A.md": 2, "docs/B.md": 1}, "src/gone.rs": {"docs/A.md": 1}}
 PATTERN_JSON = {"unwrap": {"src/a.rs": 3, "src/b.rs": 1}, "test-sleep": {}, "allow": {"src/a.rs": 1}, "unsafe": {}}
 BASE_JSON = {"fn_max": 80, "functions": {"src/a.rs::f": 100, "src/a.rs::g": 90}, "files": {"src/a.rs": 600}}
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
@@ -59,6 +61,7 @@ class TrailersTest(unittest.TestCase):
         self.repo.write(SNAPSHOT, "{}")
         self.repo.write(BASELINE, json.dumps(BASE_JSON))
         self.repo.write(PATTERN, json.dumps(PATTERN_JSON))
+        self.repo.write(DOC_PATHS, json.dumps(DOC_PATHS_JSON))
         self.repo.commit("start")
         self.base = self.repo.git("rev-parse", "HEAD")
 
@@ -199,6 +202,36 @@ class TrailersTest(unittest.TestCase):
                 if must_fail:
                     self.assertIn("Baseline-change", out)
                     self.assertIn(PATTERN, out)
+
+    def test_doc_paths_baseline_cases(self):
+        cases = [
+            ("a count grows", {**DOC_PATHS_JSON, "src/old.rs": {"docs/A.md": 3, "docs/B.md": 1}}, True),
+            ("a miss is added in a doc", {**DOC_PATHS_JSON, "src/old.rs": {"docs/A.md": 2, "docs/B.md": 1, "docs/C.md": 1}}, True),
+            ("a new token appears", {**DOC_PATHS_JSON, "src/new.rs": {"docs/A.md": 1}}, True),
+            ("a count shrinks", {**DOC_PATHS_JSON, "src/old.rs": {"docs/A.md": 1, "docs/B.md": 1}}, False),
+            ("a token is removed", {"src/old.rs": {"docs/A.md": 2, "docs/B.md": 1}}, False),
+            ("the file is emptied", {}, False),
+            ("nothing changes", DOC_PATHS_JSON, False),
+            ("a doc is renamed", {**DOC_PATHS_JSON, "src/old.rs": {"docs/A2.md": 2, "docs/B.md": 1}}, False),
+            ("a doc is renamed and the count grows", {**DOC_PATHS_JSON, "src/old.rs": {"docs/A2.md": 3, "docs/B.md": 1}}, True),
+        ]
+        for name, data, must_fail in cases:
+            with self.subTest(name):
+                self.repo.git("checkout", "-q", "-B", "case", self.base)
+                self.put(name, DOC_PATHS, json.dumps(data, indent=2))
+                code, out = self.run_check()
+                self.assertEqual(code, 1 if must_fail else 0, out)
+                if must_fail:
+                    self.assertIn("Baseline-change", out)
+                    self.assertIn(DOC_PATHS, out)
+
+    def test_doc_paths_baseline_growth_with_trailer_passes(self):
+        self.put("raise\n\nBaseline-change: first baseline of the doc paths", DOC_PATHS, {"src/new.rs": {"docs/A.md": 1}, **DOC_PATHS_JSON})
+        self.assertPasses()
+
+    def test_golden_trailer_does_not_cover_the_doc_paths_baseline(self):
+        self.put("raise\n\nGolden-change: x", DOC_PATHS, {**DOC_PATHS_JSON, "src/new.rs": {"docs/A.md": 1}})
+        self.assertFails("Baseline-change")
 
     def test_pattern_baseline_growth_with_trailer_passes(self):
         data = json.loads(json.dumps(PATTERN_JSON))

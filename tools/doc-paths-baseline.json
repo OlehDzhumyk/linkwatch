@@ -1,0 +1,15 @@
+{
+  "src/analyze/": {
+    "docs/SUPPORT-REPORT-DESIGN.md": 1
+  },
+  "src/support_report.rs": {
+    "docs/ROADMAP.md": 2,
+    "docs/SUPPORT-REPORT-DESIGN.md": 3
+  },
+  "src/web/api.rs": {
+    "docs/SUPPORT-REPORT-DESIGN.md": 1
+  },
+  "src/web/ui/src/ui/": {
+    "docs/UI-DESIGN.md": 1
+  }
+}
