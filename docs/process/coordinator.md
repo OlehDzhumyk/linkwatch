@@ -54,9 +54,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    key, restricted on the host (`restrict,command="..."` in `authorized_keys`), through
    `ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -i <deploy key>`; never the
    owner's agent or `~/.ssh/config`.
-8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
-   If the thread is lost, start a new agent in the same worktree with the same brief: the brief's
-   `Resume:` line makes it continue from the first item without a commit.
+8. If an agent stops (usage limit, crash), the coordinator restarts it from its branch: a new
+   agent in the same worktree with the same brief. T3 does not resume subagents. The brief's
+   `Resume:` line makes it continue from the first item without a commit. A worker that has no
+   commit loses its worktree when a limit kills it, so the brief asks for a WIP commit early.
 9. Decisions that wait for the owner go in `HANDOFF.md` "Needs owner" as a table, not prose:
    `question | options | default (what happens if the owner does not answer) | effect of each`.
    A reversible choice is not listed: pick the default, say which, and proceed.
@@ -111,8 +112,7 @@ Rejects: <one pass/fail check that FAILS on the most plausible wrong implementat
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
 fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
-WIP: make the first WIP commit within about 10 minutes, then one commit per item. A worker that
-a usage limit kills before its first commit loses its worktree (rule 8).
+WIP: make the first WIP commit within about 10 minutes, then one commit per item (rule 8 says why).
 Resume: if you start in a worktree that has commits, run `git log --oneline <Base>..HEAD` and
 `git status`, commit or stash what is left, and continue from the first item without a commit.
 Report: commits, test counts, CI result, the output of the Rejects check, golden diff
