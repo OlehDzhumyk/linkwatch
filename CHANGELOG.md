@@ -289,6 +289,11 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Pattern ratchet in CI (task 0157):** `tools/pattern-ratchet.py` counts `.unwrap()` in prod code,
+  `thread::sleep` and `time::sleep` in tests, `#[allow(` and `unsafe` per file against
+  `tools/pattern-baseline.json`. A file may not get more. The message names the rule, the file,
+  `+N` and the fix. An exception on one line has a reason and an end date. A larger baseline
+  needs the `Baseline-change:` trailer (`tools/check-trailers.py`).
 - **Coordinator tools:** `/merge-agent` and `/brief` skills, `golden-diff-explainer` and
   `privacy-auditor` agents, a trailer check after each commit (Claude Code hook), and
   `merge=union` for this file (docs/process/coordinator.md, "Tools").

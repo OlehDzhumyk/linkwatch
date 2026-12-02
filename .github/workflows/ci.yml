@@ -164,8 +164,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  # Deterministic gates with no build (tasks G5, G6): the pure core stays pure (ast-grep rules,
-  # rules/README.md) and golden or baseline changes carry a trailer (tools/check-trailers.py).
+  # Deterministic gates with no build (tasks G5, G6, 0157): the pure core stays pure (ast-grep rules,
+  # rules/README.md), no new unwrap, test sleep, allow or unsafe (tools/pattern-ratchet.py) and
+  # golden or baseline changes carry a trailer (tools/check-trailers.py).
   # The ast-grep version matches scripts/install-ci-tools.sh (the Docker loop).
   gates:
     runs-on: ubuntu-24.04
@@ -194,6 +195,8 @@ jobs:
         run: ast-grep test --skip-snapshot-tests
       - name: Core purity scan
         run: ast-grep scan --error
+      - name: Pattern ratchet (unwrap, test-sleep, allow, unsafe)
+        run: python3 tools/test_pattern_ratchet.py && python3 tools/pattern-ratchet.py check
       - name: Commit trailer check tests
         run: python3 tools/test_check_trailers.py
       - name: Commit trailers (Golden-change, Baseline-change)
