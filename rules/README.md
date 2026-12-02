@@ -2,9 +2,10 @@
 
 The core is the crates `crates/lw-model/` and `crates/lw-core/`. It has no clock, no files, no
 tokio, no sockets, no subprocesses, and it imports no service, surface, adapter or extension
-(ADR 0001). The imports need no rule: a core crate's `Cargo.toml` has no upward dependency, so a
-wrong import does not compile (ADR 0007). W3 (task 0115) moved the last core module out of the root
-crate and removed the `core-no-upward-import*` rules with it. The purity rules still check both
+(ADR 0001). The imports and tokio need no rule: a core crate's `Cargo.toml` has no upward
+dependency and no tokio dependency, so a wrong import or a `tokio::` path does not compile
+(ADR 0007). W3 (task 0115) moved the last core module out of the root crate and removed the
+`core-no-upward-import*` rules with it. The purity rules still check both
 crates. One rule file bans one thing:
 
 | rule | bans |
@@ -13,7 +14,6 @@ crates. One rule file bans one thing:
 | `core-no-fs` | `std::fs` (and so `File`), `Path` calls that ask the file system (`exists`, `metadata`, `read_dir`, ...) |
 | `core-no-env` | `std::env` |
 | `core-no-thread` | `std::thread` |
-| `core-no-tokio` | `tokio` |
 | `core-no-socket` | `TcpStream`, `UdpSocket`, `TcpListener`, `reqwest`, `hyper`, `socket2` |
 | `core-no-process` | `std::process` |
 

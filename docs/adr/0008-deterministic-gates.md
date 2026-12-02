@@ -14,13 +14,12 @@ architecture review of the first gates (tasks G5-G7) found ways past each of the
 
 A rule that matters is a check that fails in CI, and it does not pass in silence.
 
-1. **ast-grep is the bridge until W11.** `rules/` bans the clock, files, env, threads, tokio,
-   sockets, subprocesses and upward imports in the core. An upward import is any path from the
-   crate root (`crate::`, or a `super::` chain that reaches it) that goes on into anything but
-   the core; globs and aliases of the root are banned. Known debt is one rule per path, only in
-   its own files. `tools/check-rule-globs.py` fails when a rule matches no file or a core file
-   misses a rule, so a move cannot switch the rules off. W11 replaces all of this with crate
-   boundaries and per-crate clippy `disallowed-methods`.
+1. **ast-grep is the bridge until W11.** `rules/` bans the clock, files, env, threads, sockets
+   and subprocesses in the core. Upward imports and tokio need no rule: a core crate has no
+   upward dependency and no tokio dependency, so they do not compile (ADR 0007).
+   `tools/check-rule-globs.py` fails when a rule matches no file or a core file misses a rule,
+   so a move cannot switch the rules off. W11 replaces all of this with per-crate clippy
+   `disallowed-methods`.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
    `Golden-change: <reason>`; one that grows `tools/size-baseline.json` (the only baseline file) needs
