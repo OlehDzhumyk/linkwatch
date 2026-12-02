@@ -36,7 +36,11 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
    - A re-check after a fix is a fresh reviewer (new diff plus the old findings), never the same
-     agent continued.
+     agent continued. One model does it: the one that found the must-fix finding.
+   - At most 2 review rounds per branch. A branch goes back only for a must-fix finding; a
+     should-fix or nit finding goes to a follow-up task.
+   - A large review report is a file, not text pasted by hand. This repository is public: run
+     `sh tools/privacy-check.sh --staged` on the staged report, or keep the file under `.git/`.
    - Second model family (read-only, the same brief): a branch on a risky path (web input and
      auth, hooks and CI gates, the store format, exit codes, config) before its merge; a series
      that changed contracts between branches: one pass on the joint diff before the push. Name the
