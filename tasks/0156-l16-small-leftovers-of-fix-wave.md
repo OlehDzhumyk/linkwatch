@@ -15,7 +15,7 @@ Items the agents of 0153-0155 named and left (none changes a verdict on normal i
 1. Redaction: `Authorization= Basic x` (space after `=`) is not masked (`support_report/redact/paths.rs`).
 2. `analyze::stages::cross_path::HopKnown` decides by time; after a backward clock step one run can
    overlap an earlier run. Store the run on each episode (`analyze/stages/episodes.rs`) and look it up.
-3. `docs/adr/0008-deterministic-gates.md` still describes the upward-import ast-grep rules that W3 removed.
+3. `docs/adr/0008-deterministic-gates.md` still describes the upward-import ast-grep rules that W3 removed. (Done in task 0164, branch t3/remove-core-no-tokio-rule: ADR 0008 item 1 rewritten.)
 4. `tools/size-baseline.json` keeps `src/run/tick.rs::tick_loop` at 140; it is 138. Run `update`.
 
 ## Done when
