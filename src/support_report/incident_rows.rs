@@ -1,7 +1,9 @@
 //! The incident table of the support pack: one row per episode, with its time in UTC and in the
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
-use super::{AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, i18n, is_lan_finding_code, redact::Redactor};
+use super::{
+    AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, i18n, is_lan_finding_code, redact::Redactor,
+};
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
