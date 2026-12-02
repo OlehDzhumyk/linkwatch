@@ -6,10 +6,8 @@ A rule counts one pattern per file. The counts of today are in tools/pattern-bas
 is not in the baseline may not appear. The message names the rule, the file, `+N` and the fix.
 
 Rules (data in RULES below): id, regex, scope (`prod`, `test` or `all`), fix text.
-  unwrap      `.unwrap()` in prod code
   test-sleep  `thread::sleep` or `time::sleep` in test code
   allow       `#[allow(` and `#![allow(` anywhere
-  unsafe      the word `unsafe` anywhere (the crate forbids it; `unsafe_code` is another word)
 
 Test code is: a file under a `tests/` directory, a file named `tests.rs`, `test_util.rs` or `*_tests.rs` (as in tools/size-ratchet.py), and
 everything after a `#[cfg(test)]` line at column 0 to the end of the file (the repo puts test
@@ -51,14 +49,10 @@ class Rule:
 
 
 RULES = [
-    Rule("unwrap", r"\.unwrap\(\)", "prod",
-         "return the error with `?` or a typed error; `expect` is for tests only (the deny lint covers it in prod)"),
     Rule("test-sleep", r"\b(?:thread|time)::sleep\b", "test",
          "wait on an event or a channel, or use `tokio::time::pause` and `advance`; a sleep makes a slow, flaky test"),
     Rule("allow", r"#!?\[allow\(", "all",
          "fix the lint, or write `#[expect(<lint>, reason = \"...\")]` so the attribute fails when it is not needed"),
-    Rule("unsafe", r"\bunsafe\b", "all",
-         "there is none: the crate has `#![forbid(unsafe_code)]`; use a safe API"),
 ]
 RULE_IDS = [r.id for r in RULES]
 EXCEPTION_RE = re.compile(r"ratchet-allow\(([^)]*)\)")

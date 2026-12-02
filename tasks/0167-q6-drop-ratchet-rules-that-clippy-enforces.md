@@ -1,11 +1,11 @@
 ---
 id: 0167
 title: Q6: drop the ratchet rules unwrap and unsafe; keep allow and add clippy allow_attributes
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/drop-ratchet-rules-allow-attributes
 ---
 
 ## Why
@@ -26,10 +26,10 @@ unblocked.
 
 ## Done when
 
-- [ ] The `unwrap` and `unsafe` rules are removed from `tools/pattern-ratchet.py`, its tests, `tools/pattern-baseline.json`, and the CI and rules-map text that name them (count the deleted lines in the report).
-- [ ] `unsafe_code = "forbid"` is one workspace lint (not repeated in each crate root), if the crate roots can drop theirs without a build error; if not, say why in the report.
-- [ ] `allow_attributes = "deny"` is on (workspace lints). The 8 `allow`s become `#[expect(..., reason = "...")]`, or are removed when the lint they silence no longer fires. The `allow` rule stays in the ratchet only for `cfg_attr` forms the lint cannot see; if none exist, say so and propose its removal in the report (do not remove it in this task).
-- [ ] `Baseline-change:` is not needed (the baseline only shrinks). Full CI passes, also `--no-default-features`.
+- [x] The `unwrap` and `unsafe` rules are removed from `tools/pattern-ratchet.py`, its tests, `tools/pattern-baseline.json`, and the CI and rules-map text that name them (count the deleted lines in the report).
+- [x] `unsafe_code = "forbid"` is one workspace lint (not repeated in each crate root), if the crate roots can drop theirs without a build error; if not, say why in the report.
+- [x] `allow_attributes = "deny"` is on (workspace lints). The 8 `allow`s become `#[expect(..., reason = "...")]`, or are removed when the lint they silence no longer fires. The `allow` rule stays in the ratchet only for `cfg_attr` forms the lint cannot see; if none exist, say so and propose its removal in the report (do not remove it in this task).
+- [x] `Baseline-change:` is not needed (the baseline only shrinks). Full CI passes, also `--no-default-features`.
 
 ## How to check
 

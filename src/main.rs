@@ -1,6 +1,5 @@
 //! linkwatch: per-second network path monitor for Linux.
 //! See README.md and docs/CONTRACTS.md.
-#![forbid(unsafe_code)]
 
 mod agg;
 mod check;
@@ -279,7 +278,7 @@ fn compare_cmd(cfg: &config::Config, sessions: Vec<String>, tolerance_s: f64, js
     Ok(true)
 }
 
-#[allow(clippy::too_many_arguments, reason = "one parameter per CLI option of support-report")]
+#[expect(clippy::too_many_arguments, reason = "one parameter per CLI option of support-report")]
 fn support_report_cmd(
     cfg: &config::Config,
     sessions: Vec<String>,

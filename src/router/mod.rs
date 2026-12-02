@@ -39,7 +39,7 @@ pub struct IgdEndpoints {
 }
 
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(feature = "router-audit"), allow(dead_code, reason = "firmware_hint and admin_url feed the router-audit UPnP adapter"))]
+#[cfg_attr(not(feature = "router-audit"), expect(dead_code, reason = "firmware_hint and admin_url feed the router-audit UPnP adapter"))]
 pub(crate) struct UpnpMeta {
     pub vendor: Option<String>,
     pub model: Option<String>,
