@@ -21,26 +21,29 @@ Leading spaces are dropped. Check, for each audited file:
 |---|---:|---:|
 | `AGENTS.md` | 6125 | 5364 |
 | `CLAUDE.md` | 11 | 11 |
-| `docs/process/coordinator.md` | 10272 | 10272 |
-| `docs/process/rules-map.md` | 15023 | 15023 |
+| `docs/process/coordinator.md` | 10272 | 8621 |
+| `docs/process/rules-map.md` | 15023 | 14872 |
 | `.claude/agents/architecture-reviewer.md` | 2355 | 2355 |
 | `.claude/agents/golden-diff-explainer.md` | 1850 | 1850 |
 | `.claude/agents/privacy-auditor.md` | 1821 | 1821 |
 | `.claude/agents/quality-reviewer.md` | 1736 | 1736 |
 | `.claude/skills/brief/SKILL.md` | 2376 | 2376 |
 | `.claude/skills/merge-agent/SKILL.md` | 2638 | 2638 |
-| total of the audited files | 44207 | 43446 |
+| total of the audited files | 44207 | 41644 |
 | `tools/agent-context-bytes.sh` (`AGENTS.md` + `CLAUDE.md`) | 6136 | 5375 |
-| `tools/agent-context-budget.json` | 6153 | 6153 |
+| `tools/agent-context-budget.json` | 6153 | 5644 |
 
 ## Rows by reason
 
 | Reason | Rows |
 |---|---:|
-| in the code | 7 |
-| enforced by gate | 7 |
-| duplicate | 2 |
-| all | 16 |
+| enforced by gate | 14 |
+| duplicate | 11 |
+| in the code | 9 |
+| history | 7 |
+| emphasis | 2 |
+| other | 2 |
+| all | 45 |
 
 ## Kept on purpose (privacy, secrets, lab)
 
@@ -71,3 +74,32 @@ These rules stay in `AGENTS.md` ("Ways to hurt yourself") with the same meaning:
 | `AGENTS.md` | `` `Golden-change: <reason>` on a commit that changes any fixture file, `Baseline-change: <reason>` on a growth. `` | enforced by `tools/check-trailers.py`: the message names the trailer to add (rule stays in rules-map H3a) | none |
 | `AGENTS.md` | `` - **Entry points**: CLI (`analyze`, `compare`, `support-report`, `check`), web API, live monitor. `` | in the code: `--help` lists the CLI commands | `` - **Entry points**: CLI, web API, live monitor. `` |
 | `AGENTS.md` | `` Small commits (what and why). Report as the brief template says. Leave no scratch notes. `` | duplicate: every brief has its own `Report:` line | `` Small commits (what and why). Leave no scratch notes. `` |
+| `docs/process/coordinator.md` | `` Plan depth follows the expected pain (owner rule, 2026-12-02). Write a spec first, and get `` | history: the date and source of the rule | `` Plan depth follows the expected pain. Write a spec first, and get `` |
+| `docs/process/coordinator.md` | `` - Subtraction (owner rule, 2026-12-02): every `architecture-reviewer` report has a `` | history: the date and source of the rule | `` - Subtraction: every `architecture-reviewer` report has a `` |
+| `docs/process/coordinator.md` | `` already gives, dead code. The coordinator turns each item into a task that DELETES (p2, `` | emphasis: capitals | `` already gives, dead code. The coordinator turns each item into a task that deletes (p2, `` |
+| `docs/process/coordinator.md` | `` - Model roles (owner rule, 2026-12-02, for one month, until 2027-01-02; then the owner `` | history: the date and source of the rule (the end date stays) | `` - Model roles (owner rule, until 2027-01-02; then the owner `` |
+| `docs/process/coordinator.md` | `` 10. A commit that changes golden files or grows `tools/size-baseline.json` or `tools/pattern-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them. `` | enforced by `tools/check-trailers.py` (the message names the trailer; the merge-commit case is in its docstring); the rule text stays in rules-map H3a | `` 10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `tools/check-trailers.py` names the fix. `` |
+| `docs/process/coordinator.md` | `` 12. Freeze (owner rule, 2026-12-02): no new process mechanism (hook, gate, skill, or script for `` | history: the date and source of the rule (the end date stays) | `` 12. Freeze: no new process mechanism (hook, gate, skill, or script for `` |
+| `docs/process/coordinator.md` | `` the workflow) until 2026-12-16. Then the owner measures. The queue 0157-0160 was decided `` | history: the queue 0157-0160 ends with this audit | `` the workflow) until 2026-12-16. Then the owner measures. `` |
+| `docs/process/coordinator.md` | `` before the freeze. A task that adds a mechanism waits in `HANDOFF.md` "Needs owner". `` | history: the queue 0157-0160 ends with this audit | `` A task that adds a mechanism waits in `HANDOFF.md` "Needs owner". `` |
+| `docs/process/coordinator.md` | `` - `/brief <id>...` (`.claude/skills/brief`): writes the brief below from task files. `` | duplicate: the `description:` of the skill says it | `` - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one script. `` |
+| `docs/process/coordinator.md` | `` - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one `` | duplicate: the steps are in rule 4, in the skill and in the header of `merge.sh` | none |
+| `docs/process/coordinator.md` | `` script: ownership (`--owns`) and removed-test stop before the merge, merge, local golden copy, `` | duplicate: rule 4, the skill and the header of `merge.sh` | none |
+| `docs/process/coordinator.md` | `` CI (log to a file, only the result is printed; red undoes the merge), push, worktree removal. `` | duplicate: rule 4, the skill and the header of `merge.sh` | none |
+| `docs/process/coordinator.md` | `` It stops at the first failure. Series: `--no-ci` per branch, then `--finish` once. `` | duplicate: rule 4 and the skill | none |
+| `docs/process/coordinator.md` | `` - `tools/check-scenarios.py` (CI): every row of an enforced scenario table has a test named after `` | enforced by `tools/check-scenarios.py` (CI job `gates`; it names the row and the test prefix) | none |
+| `docs/process/coordinator.md` | `` its id (`fn a07_…` for INCIDENT-ATTRIBUTION §7) and back. FAILURE-SCENARIOS is report-only `` | enforced by `tools/check-scenarios.py` | none |
+| `docs/process/coordinator.md` | `` until its tests carry `fs_<id>_` names (task 0151). `` | enforced by `tools/check-scenarios.py`; the filter and prefix are in its `TABLES` list | none |
+| `docs/process/coordinator.md` | `` - `tools/pattern-ratchet.py` (CI): no new prod `.unwrap()`, test sleep, `#[allow(`, or `unsafe`; `` | enforced by `tools/pattern-ratchet.py` (each message names the fix) | none |
+| `docs/process/coordinator.md` | `` the message names the fix. After a move of files: `update --rekey`. Exception on a line: `` | enforced by `tools/pattern-ratchet.py` (messages name `--rekey` and the exception form) | none |
+| `docs/process/coordinator.md` | `` `ratchet-allow(<rule>): <reason> until YYYY-MM-DD`. Raising the baseline needs `Baseline-change:`. `` | enforced by `tools/pattern-ratchet.py` and `tools/check-trailers.py` | none |
+| `docs/process/coordinator.md` | `` - Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor` `` | duplicate: the `description:` of each agent says when to run it | none |
+| `docs/process/coordinator.md` | `` (every branch, cheap) in `.claude/agents/`. `` | duplicate: the `description:` of each agent says when to run it | none |
+| `docs/process/coordinator.md` | `` - `CHANGELOG.md` merges with `merge=union` (`.gitattributes`): no conflict, but check for a `` | duplicate: the merge skill tells what to do with the repeated heading warning; `merge=union` is in `.gitattributes` | none |
+| `docs/process/coordinator.md` | `` repeated `###` heading (the merge script warns). `` | duplicate: the merge skill tells what to do with the repeated heading warning | none |
+| `docs/process/coordinator.md` | `` - After every `git commit` or `git merge`, the hook `.claude/hooks/check-trailers.sh` runs the `` | in the code: the hook is in `.claude/settings.json` | none |
+| `docs/process/coordinator.md` | `` trailer gate on the branch, so a missing trailer shows at once. `` | in the code: the hook is in `.claude/settings.json` | none |
+| `docs/process/coordinator.md` | `` Rejects: <one pass/fail check that FAILS on the most plausible wrong implementation>; required `` | emphasis: capitals | `` Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required `` |
+| `docs/process/rules-map.md` | `` mistake. Written 2026-12-02 (task 0158). `` | history: the date and task of the first version | `` mistake. The text of H3a lives here only: `tools/check-trailers.py` names the fix, so `AGENTS.md` and C10 do not repeat it. `` |
+| `docs/process/rules-map.md` | `` ## Summary `` | other: counts of rows; count the rows of the tables instead | none |
+| `docs/process/rules-map.md` | `` Rows: 12 in H (H1a-H6c), 18 in C (C1-C12 with sub-letters), 30 in all. `judgment` rows: 15 (H1c, H3c, H6c, C1, C3, C4b, C5a, C5c, C5d, C5e, C6, C7, C8, C9b, C12). Rows whose enforcer is `none`: H6c, C5d, C5e, C8, C9b, C12. `` | other: counts and lists of rows that the tables show (they go stale when a row changes) | none |

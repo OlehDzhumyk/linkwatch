@@ -6,7 +6,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 ## Rules for the coordinator
 
 1. One task = one agent = one worktree branch. The brief follows the template below.
-   Plan depth follows the expected pain (owner rule, 2026-12-02). Write a spec first, and get
+   Plan depth follows the expected pain. Write a spec first, and get
    the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
@@ -27,9 +27,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
    (`git diff`, `git log --stat`, privacy-check output) to files and name the files in their brief.
-   - Subtraction (owner rule, 2026-12-02): every `architecture-reviewer` report has a
+   - Subtraction: every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
-     already gives, dead code. The coordinator turns each item into a task that DELETES (p2,
+     already gives, dead code. The coordinator turns each item into a task that deletes (p2,
      Sonnet) and counts them (rule 9). A review with count 0 says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
@@ -45,7 +45,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      that changed contracts between branches: one pass on the joint diff before the push. Name the
      model in `HANDOFF.md`; if it is not available, write "review pending: <model>" there and
      never swap the model silently.
-   - Model roles (owner rule, 2026-12-02, for one month, until 2027-01-02; then the owner
+   - Model roles (owner rule, until 2027-01-02; then the owner
      decides again). `gemini-4-neon` (Antigravity, `thought_level: high`) is only for
      cross-model work: the second-family review above (risky merges, before a release), an
      independent review of a spec, or research that needs an independent view. Never use neon or
@@ -74,34 +74,18 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent
    back), red series, deletion tasks from reviews (items and tasks done), ratchet exceptions
    approved. If returns or red series grow, the briefs or the task size are wrong.
-10. A commit that changes golden files or grows `tools/size-baseline.json` or `tools/pattern-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
+10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `tools/check-trailers.py` names the fix.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
-12. Freeze (owner rule, 2026-12-02): no new process mechanism (hook, gate, skill, or script for
-    the workflow) until 2026-12-16. Then the owner measures. The queue 0157-0160 was decided
-    before the freeze. A task that adds a mechanism waits in `HANDOFF.md` "Needs owner".
+12. Freeze: no new process mechanism (hook, gate, skill, or script for
+    the workflow) until 2026-12-16. Then the owner measures.
+    A task that adds a mechanism waits in `HANDOFF.md` "Needs owner".
 
 ## Tools
 
-- `/brief <id>...` (`.claude/skills/brief`): writes the brief below from task files.
-- `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one
-  script: ownership (`--owns`) and removed-test stop before the merge, merge, local golden copy,
-  CI (log to a file, only the result is printed; red undoes the merge), push, worktree removal.
-  It stops at the first failure. Series: `--no-ci` per branch, then `--finish` once.
+- `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one script.
   Tests: `.claude/skills/merge-agent/merge.test.sh` (CI).
-- `tools/check-scenarios.py` (CI): every row of an enforced scenario table has a test named after
-  its id (`fn a07_…` for INCIDENT-ATTRIBUTION §7) and back. FAILURE-SCENARIOS is report-only
-  until its tests carry `fs_<id>_` names (task 0151).
-- `tools/pattern-ratchet.py` (CI): no new prod `.unwrap()`, test sleep, `#[allow(`, or `unsafe`;
-  the message names the fix. After a move of files: `update --rekey`. Exception on a line:
-  `ratchet-allow(<rule>): <reason> until YYYY-MM-DD`. Raising the baseline needs `Baseline-change:`.
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
-- Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor`
-  (every branch, cheap) in `.claude/agents/`.
-- `CHANGELOG.md` merges with `merge=union` (`.gitattributes`): no conflict, but check for a
-  repeated `###` heading (the merge script warns).
-- After every `git commit` or `git merge`, the hook `.claude/hooks/check-trailers.sh` runs the
-  trailer gate on the branch, so a missing trailer shows at once.
 
 ## Brief template
 
@@ -116,7 +100,7 @@ Items (one commit each):
 Files you own: `<path or glob>`, `<path or glob>` (each in backticks: merge.sh --owns reads them).
 Other agents work on: <list>; do not edit those.
 Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
-Rejects: <one pass/fail check that FAILS on the most plausible wrong implementation>; required
+Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
 fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.

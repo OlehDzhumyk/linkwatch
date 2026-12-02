@@ -3,7 +3,7 @@
 Every rule of [AGENTS.md](../../AGENTS.md) "Ways to hurt yourself" (H1-H6) and of
 [coordinator.md](coordinator.md) "Rules for the coordinator" (C1-C12) has a row. A rule that a
 person must remember is broken sooner or later (ADR 0008), so each row names what stops the
-mistake. Written 2026-12-02 (task 0158).
+mistake. The text of H3a lives here only: `tools/check-trailers.py` names the fix, so `AGENTS.md` and C10 do not repeat it.
 
 Enforcer kinds:
 
@@ -57,9 +57,7 @@ The column "Gap" says what the enforcer does not catch.
 | C11 | After a merge that changed golden output, copy `testdata/golden/local-*/*.json` into the main checkout | gate | `.claude/skills/merge-agent/merge.sh` step 4 does the copy (and restores the files after a red CI) | A merge by hand, without the script, skips the copy. |
 | C12 | Freeze until 2026-12-16: no new process mechanism (hook, gate, skill, workflow script) | judgment | none (rule text; a task that adds a mechanism waits in HANDOFF "Needs owner") | No case in history: the rule dates from 2026-12-02. The failure: a new gate added during the freeze, so the owner cannot tell what the 2026-12-16 measure shows. |
 
-## Summary
 
-Rows: 12 in H (H1a-H6c), 18 in C (C1-C12 with sub-letters), 30 in all. `judgment` rows: 15 (H1c, H3c, H6c, C1, C3, C4b, C5a, C5c, C5d, C5e, C6, C7, C8, C9b, C12). Rows whose enforcer is `none`: H6c, C5d, C5e, C8, C9b, C12.
 
 ## Classes of review findings (correct pass, 2026-12-02, task 0158)
 
