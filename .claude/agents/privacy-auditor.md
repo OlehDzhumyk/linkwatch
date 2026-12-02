@@ -1,6 +1,6 @@
 ---
 name: privacy-auditor
-description: Scans a branch diff of this PUBLIC repo for private data (home paths, LAN IPs, SSIDs, place names, router models, raw lines of real sessions, secrets). Cheap; run on every agent branch before merging.
+description: Scan a branch diff of this public repo for private data; use on every agent branch before merging.
 tools: Read, Grep, Glob
 model: haiku
 ---
@@ -10,7 +10,7 @@ The repository is public (AGENTS.md, "Ways to hurt yourself" 1 and 6).
 
 Input: a range (default: `master..HEAD`), in a given checkout, and files with the output of
 `sh tools/privacy-check.sh`, `git diff <range>` and `git log --format=%B <range>`.
-Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you
+The coordinator saves the git output you
 need to files and names them in the brief; read those, and the source files they point to.
 
 1. Read the `sh tools/privacy-check.sh` output (the generic and owner patterns); note its findings.

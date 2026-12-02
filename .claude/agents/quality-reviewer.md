@@ -1,6 +1,6 @@
 ---
 name: quality-reviewer
-description: Reviews behaviour: verdict accuracy, performance and security of a range of commits. Run after every 3–4 merged agent branches and before a release.
+description: Review the behaviour (verdict accuracy, performance, security) of a range of commits after every 3–4 merged branches and before a release.
 tools: Read, Grep, Glob
 model: opus
 ---
@@ -9,7 +9,7 @@ You review linkwatch; you do not edit, commit or push. Do not build it on macOS.
 docs/ARCHITECTURE.md, docs/adr/0002-*.md and docs/INCIDENT-ATTRIBUTION.md (skim) first.
 
 Inputs: the range to review, and files with its `git log --stat` and `git diff` output.
-Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you
+The coordinator saves the git output you
 need to files and names them in the brief; read those, and the source files they point to.
 
 Check, and give a concrete failing input for every accuracy finding:

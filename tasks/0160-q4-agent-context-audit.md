@@ -1,11 +1,11 @@
 ---
 id: 0160
 title: Q4: audit of agent context files - keep only what an agent cannot see in the code
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0158, 0159, 0161
-branch:
+branch: t3/agent-context-audit
 ---
 
 ## Why
@@ -47,11 +47,11 @@ Audit: `AGENTS.md`, `CLAUDE.md`, `docs/process/coordinator.md`, `docs/process/ru
 
 ## Done when
 
-- [ ] The ledger lists every removed line; a `git diff` of the audited files shows no removal that is not in it (the check: remove each ledger line from the "before" text, compare; or `git diff -U0` against the ledger by hand, shown in the report).
-- [ ] No kept line was needed by a gate or a test: `tools/check-rule-globs.py` and `tools/check-scenarios.py` pass (they read some of these files).
-- [ ] Every privacy rule, secret rule, and "do not run builds on lab" rule is still in `AGENTS.md`, word for word in meaning (the report names each).
-- [ ] The budget gate passes at the lower number. Bytes before and after are in the report.
-- [ ] No golden change, no code change.
+- [x] The ledger lists every removed line; a `git diff` of the audited files shows no removal that is not in it (the check: remove each ledger line from the "before" text, compare; or `git diff -U0` against the ledger by hand, shown in the report).
+- [x] No kept line was needed by a gate or a test: `tools/check-rule-globs.py` and `tools/check-scenarios.py` pass (they read some of these files).
+- [x] Every privacy rule, secret rule, and "do not run builds on lab" rule is still in `AGENTS.md`, word for word in meaning (the report names each).
+- [x] The budget gate passes at the lower number. Bytes before and after are in the report.
+- [x] No golden change, no code change.
 
 ## How to check
 
