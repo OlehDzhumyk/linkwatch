@@ -361,7 +361,7 @@ pub(crate) mod tests {
     use super::*;
 
     /// Encodes one attribute with padding (test helper, also used by wifi tests).
-    pub fn nla(kind: u16, data: &[u8]) -> Vec<u8> {
+    pub(crate) fn nla(kind: u16, data: &[u8]) -> Vec<u8> {
         let mut v = Vec::new();
         v.extend_from_slice(&((4 + data.len()) as u16).to_ne_bytes());
         v.extend_from_slice(&kind.to_ne_bytes());
@@ -370,7 +370,7 @@ pub(crate) mod tests {
         v
     }
 
-    pub fn nlmsg(ty: u16, flags: u16, seq: u32, payload: &[u8]) -> Vec<u8> {
+    pub(crate) fn nlmsg(ty: u16, flags: u16, seq: u32, payload: &[u8]) -> Vec<u8> {
         let mut v = Vec::new();
         v.extend_from_slice(&((16 + payload.len()) as u32).to_ne_bytes());
         v.extend_from_slice(&ty.to_ne_bytes());

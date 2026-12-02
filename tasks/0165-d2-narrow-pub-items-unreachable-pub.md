@@ -1,11 +1,11 @@
 ---
 id: 0165
 title: D2: narrow needless pub items in lw-core and lw-sense (review subtraction)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/narrow-pub-items-unreachable-pub
 ---
 
 ## Why
@@ -20,8 +20,8 @@ Model: Sonnet. Kind: refactor (no golden change).
 
 ## Done when
 
-- [ ] Each item above is `pub(crate)` or deleted; whatever `unreachable_pub` then reports in the two crates is handled the same way.
-- [ ] `cargo clippy -D warnings` passes with default and `--no-default-features`. No `allow` added. Full CI passes.
+- [x] Each item above is `pub(crate)` or deleted; whatever `unreachable_pub` then reports in the two crates is handled the same way.
+- [x] `cargo clippy -D warnings` passes with default and `--no-default-features`. No `allow` added. Full CI passes.
 
 ## How to check
 

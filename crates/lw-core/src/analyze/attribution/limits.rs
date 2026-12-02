@@ -2,36 +2,36 @@
 //! docs/INCIDENT-ATTRIBUTION.md ("Thresholds and why"). Most are engineering estimates.
 
 /// Smallest tick length we trust; guards against a zero or tiny `tick_s`. Engineering estimate.
-pub const MIN_TICK_S: f64 = 0.2;
+pub(crate) const MIN_TICK_S: f64 = 0.2;
 /// A scan keeps the radio off-channel for a few seconds in total. Engineering estimate.
-pub const SCAN_BASE_S: f64 = 2.0;
+pub(crate) const SCAN_BASE_S: f64 = 2.0;
 /// A full multi-band scan rarely blocks the link longer than this. Engineering estimate.
-pub const SCAN_MAX_S: f64 = 12.0;
+pub(crate) const SCAN_MAX_S: f64 = 12.0;
 /// A speed test loads the line for a while after its last bad tick. Engineering estimate.
-pub const SPEEDTEST_BASE_S: f64 = 5.0;
+pub(crate) const SPEEDTEST_BASE_S: f64 = 5.0;
 /// Longest stretch a speed test can plausibly disturb the path. Engineering estimate.
-pub const SPEEDTEST_MAX_S: f64 = 30.0;
+pub(crate) const SPEEDTEST_MAX_S: f64 = 30.0;
 /// Queues need a few seconds to drain after heavy own traffic. Engineering estimate.
-pub const SELF_TRAFFIC_BASE_S: f64 = 5.0;
+pub(crate) const SELF_TRAFFIC_BASE_S: f64 = 5.0;
 /// Longest stretch own traffic can plausibly disturb the path. Engineering estimate.
-pub const SELF_TRAFFIC_MAX_S: f64 = 30.0;
+pub(crate) const SELF_TRAFFIC_MAX_S: f64 = 30.0;
 /// Throttling is only a hint: it can delay ticks for a short time. Engineering estimate.
-pub const THROTTLE_MAX_S: f64 = 15.0;
+pub(crate) const THROTTLE_MAX_S: f64 = 15.0;
 /// Low memory is only a hint: it can stall the probes for a short time. Engineering estimate.
-pub const LOW_MEMORY_MAX_S: f64 = 15.0;
+pub(crate) const LOW_MEMORY_MAX_S: f64 = 15.0;
 /// A clock step distorts the timing of about one short window. Engineering estimate.
-pub const CLOCK_JUMP_MAX_S: f64 = 5.0;
+pub(crate) const CLOCK_JUMP_MAX_S: f64 = 5.0;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
-pub const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
+pub(crate) const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
-pub const POWER_SAVE_MAX_TICKS: u32 = 2;
+pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
-pub const OVERRUN_STRONG_SHARE: f64 = 0.5;
+pub(crate) const OVERRUN_STRONG_SHARE: f64 = 0.5;
 /// Common rule of thumb: Wi-Fi gets unreliable at -75 dBm or weaker. Engineering estimate.
-pub const WEAK_SIGNAL_DBM: f64 = -75.0;
+pub(crate) const WEAK_SIGNAL_DBM: f64 = -75.0;
 /// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.
-pub const BUSY_CHANNEL_PCT: f64 = 70.0;
+pub(crate) const BUSY_CHANNEL_PCT: f64 = 70.0;
 /// A host effect that covers 80 % or more of the outage counts as covering it. Engineering estimate.
-pub const OBSERVER_RATIO: f64 = 0.8;
+pub(crate) const OBSERVER_RATIO: f64 = 0.8;
 /// A host effect below 10 % of the outage is noise. Engineering estimate.
-pub const MIXED_RATIO: f64 = 0.1;
+pub(crate) const MIXED_RATIO: f64 = 0.1;

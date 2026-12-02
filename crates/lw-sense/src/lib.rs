@@ -3,6 +3,7 @@
 //! The crate depends only on lw-model, so an import of a service, a surface, the store or an
 //! extension does not compile.
 #![forbid(unsafe_code)]
+#![deny(unreachable_pub)]
 
 pub mod host;
 pub mod lan;

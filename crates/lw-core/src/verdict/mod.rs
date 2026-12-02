@@ -179,7 +179,7 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 /// A report without network incidents may still have something to say next to a healthy or
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
-pub fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
+pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
