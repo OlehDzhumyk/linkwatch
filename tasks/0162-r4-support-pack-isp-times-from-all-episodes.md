@@ -1,11 +1,11 @@
 ---
 id: 0162
 title: R4: support pack names the access line but lists no times (review of 6e80c0b..bc05c78)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/support-pack-isp-episode-times
 ---
 
 ## Why
@@ -21,10 +21,10 @@ such a case: explain each entry).
 
 ## Done when
 
-- [ ] `IspStamps` is built from all unprovoked episodes, not from the table rows; `names_line` is `!isp_timestamps.line.is_empty()`.
-- [ ] A test with 51 episodes (the line one is the oldest) fails without the fix: the ask names the line only with times listed.
-- [ ] Rejects: that test fails on the old code (run it against `git stash`-free checkout of the parent: show the failure).
-- [ ] EN and UK strings checked; `--no-default-features` and full CI pass.
+- [x] `IspStamps` is built from all unprovoked episodes, not from the table rows; `names_line` is `!isp_timestamps.line.is_empty()`.
+- [x] A test with 51 episodes (the line one is the oldest) fails without the fix: the ask names the line only with times listed.
+- [x] Rejects: that test fails on the old code (run it against `git stash`-free checkout of the parent: show the failure).
+- [x] EN and UK strings checked; `--no-default-features` and full CI pass.
 
 ## How to check
 

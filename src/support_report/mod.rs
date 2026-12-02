@@ -619,14 +619,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     let isp_n = line_incidents + upstream_incidents; // not `internet_problem`: the ISP hop answered
     if (isp_n > 0 || (shared_or_line_corr && total_net_incidents > 0)) && !wifi_only_fault && !load_only_fault && !network_mismatch {
-        asks.push(SupportAsk {
-            code: "isp_check_access_line".into(),
-            severity: AskSeverity::High,
-            target: SupportAudience::Isp,
-            summary: i18n::ask_isp_line_sum(lang, line_incidents > 0).into(),
-            rationale: i18n::ask_isp_line_rat(lang, isp_n, line_incidents, !docsis_matched_notes.is_empty()),
-            evidence_timestamps: isp_timestamps.quoted(line_incidents > 0),
-        });
+        asks.push(incident_rows::isp_line_ask(lang, &isp_timestamps, [isp_n, line_incidents], !docsis_matched_notes.is_empty()));
     }
 
     if (router_incidents > 0 || router_resets > 0) && !network_mismatch {

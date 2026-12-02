@@ -1,7 +1,9 @@
 //! The incident table of the support pack: one row per episode, with its time in UTC and in the
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
-use super::{SupportIncidentRow, SupportInput, is_lan_finding_code, redact::Redactor};
+use super::{
+    AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, i18n, is_lan_finding_code, redact::Redactor,
+};
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
@@ -29,6 +31,28 @@ pub(super) struct IspStamps {
 }
 
 impl IspStamps {
+    /// The times of all `eps`, not only of the rows of the table: an episode older than the newest
+    /// `MAX_ROWS` is not a row, but the ask still has to quote it. Inconclusive episodes are not
+    /// quoted (they never reach the ISP).
+    fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
+        let mut out = Self::default();
+        for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
+            let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
+            match ep.cause {
+                Some(Verdict::LineProblem) => out.line.push(stamp),
+                Some(Verdict::UpstreamProblem) => out.upstream.push(stamp),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Whether some episode saw the ISP hop down: only then may the ask name the access line,
+    /// because only then it has a time to quote.
+    pub fn names_line(&self) -> bool {
+        !self.line.is_empty()
+    }
+
     /// The times the ISP ask quotes. When it names the access line (`names_line`), only the
     /// `line_problem` times, where the hop was seen down; otherwise the `upstream_problem` times,
     /// with the neutral "beyond the router" text (ADR 0009).
@@ -38,12 +62,13 @@ impl IspStamps {
     }
 }
 
-/// Rows for `eps` (episode and index of its session in `input.sessions`, newest first).
+/// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
+/// keeps the newest `MAX_ROWS`; the ISP time lists come from all of `eps`.
 pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
         docsis_matched_notes: Vec::new(),
-        isp_timestamps: IspStamps::default(),
+        isp_timestamps: IspStamps::from_episodes(eps, input),
         dns_timestamps: Vec::new(),
         router_timestamps: Vec::new(),
     };
@@ -62,8 +87,6 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let inconclusive = ep.is_inconclusive();
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
         match ep.cause.filter(|_| !inconclusive) {
-            Some(Verdict::LineProblem) => out.isp_timestamps.line.push(stamp),
-            Some(Verdict::UpstreamProblem) => out.isp_timestamps.upstream.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}
@@ -80,6 +103,23 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         });
     }
     out
+}
+
+/// The ISP ask. It names the access line only when it has a line time to quote. `counts` are the
+/// incidents beyond the router and the line incidents among them: the incident count can be more
+/// than the episodes that saw the ISP hop down, or less (a mixed incident).
+pub(super) fn isp_line_ask(lang: SupportLang, stamps: &IspStamps, counts: [u32; 2], has_docsis: bool) -> SupportAsk {
+    let [isp_n, line_incidents] = counts;
+    let names_line = stamps.names_line();
+    let line_n = if names_line { line_incidents.max(1) } else { 0 };
+    SupportAsk {
+        code: "isp_check_access_line".into(),
+        severity: AskSeverity::High,
+        target: SupportAudience::Isp,
+        summary: i18n::ask_isp_line_sum(lang, names_line).into(),
+        rationale: i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis),
+        evidence_timestamps: stamps.quoted(names_line),
+    }
 }
 
 pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {

@@ -247,6 +247,37 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
 }
 
 #[test]
+fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows() {
+    // One line episode on day 1, then 50 newer upstream episodes: the table keeps the newest 50
+    // rows, so the line episode is not a row. The ask must still quote its time, or it would send
+    // the ISP to the access line with no time to look at.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = |start: DateTime<Utc>, state: PathState, cause: Verdict| {
+        mk_ep("eth0", IfaceRole::Ethernet, start, 30, state, cause, IncidentOrigin::Network, false)
+    };
+    let mut eps = vec![at(t0 + Duration::days(1), PathState::IspDown, Verdict::LineProblem)];
+    eps.extend((0..50).map(|h| at(t0 + Duration::days(2) + Duration::hours(h), PathState::WanDown, Verdict::UpstreamProblem)));
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 98.5, 51, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 98.5, 51, Some(-52.0), Some(12.0)),
+    ];
+    let sv = mk_session("s1", "kitchen", None, 80.0, ifaces, eps);
+    let line_stamp = fmt_stamp(t0 + Duration::days(1), sv.report.tz());
+    for (lang, line_word, only_note) in
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+    {
+        let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let pack = build_pack(&input, &opts);
+        assert_eq!(pack.incidents.len(), 50, "the table keeps the newest 50 rows");
+        let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
+        assert!(ask.summary.contains(line_word), "{lang:?}: {ask:?}");
+        assert_eq!(ask.evidence_timestamps, std::slice::from_ref(&line_stamp), "{lang:?}: {ask:?}");
+        assert!(ask.rationale.contains(only_note), "{lang:?}: {ask:?}");
+    }
+}
+
+#[test]
 fn s2_wifi_only_negative_gating_and_landlord_poe_advice() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut sv_eth =

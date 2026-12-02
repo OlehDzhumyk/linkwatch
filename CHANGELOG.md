@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack lists the access-line times when the line episode is old:** the ISP ask took its
+  times from the newest 50 rows of the incident table. A `line_problem` episode older than those
+  rows made the ask say "inspect access line at listed UTC timestamps" with no time listed, and
+  the rationale said "the listed times are only the 1 outage(s)" over an empty list. The times
+  now come from all unprovoked episodes, and the ask names the line only when a line time exists.
 - **A real outage after a host stall alerts as an outage:** the host-stall mark stayed on a
   verdict that began on a late tick, also when the host had recovered and the outage went on over
   many ticks on time, so a confirmed outage was sent as "measuring host stalled" (not urgent).
