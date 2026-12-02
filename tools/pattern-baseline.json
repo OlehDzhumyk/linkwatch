@@ -1,0 +1,23 @@
+{
+  "unwrap": {
+    "src/web/demo.rs": 14
+  },
+  "test-sleep": {
+    "src/run/tests.rs": 2,
+    "src/speed.rs": 1,
+    "src/web/api/tests/report.rs": 1,
+    "src/web/api/tests/sessions.rs": 1,
+    "src/web/mod.rs": 1,
+    "src/wifi/mod.rs": 1
+  },
+  "allow": {
+    "src/main.rs": 1,
+    "src/notify_off.rs": 1,
+    "src/site.rs": 1,
+    "src/store/disk.rs": 1,
+    "src/support_report/i18n.rs": 1,
+    "src/support_report/tests.rs": 1,
+    "src/web/mod.rs": 2
+  },
+  "unsafe": {}
+}

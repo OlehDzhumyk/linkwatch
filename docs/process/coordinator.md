@@ -29,7 +29,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 9. Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
    Keep two counts there: branches sent back, and merges with red CI. If either grows, the
    briefs or the task size are wrong.
-10. A commit that changes golden files or grows `tools/size-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
+10. A commit that changes golden files or grows `tools/size-baseline.json` or `tools/pattern-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 
 ## Tools
@@ -42,6 +42,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 - `tools/check-scenarios.py` (CI): every row of an enforced scenario table has a test named after
   its id (`fn a07_…` for INCIDENT-ATTRIBUTION §7) and back. FAILURE-SCENARIOS is report-only
   until its tests carry `fs_<id>_` names (task 0151).
+- `tools/pattern-ratchet.py` (CI): no new prod `.unwrap()`, test sleep, `#[allow(`, or `unsafe`;
+  the message names the fix. After a move of files: `update --rekey`. Exception on a line:
+  `ratchet-allow(<rule>): <reason> until YYYY-MM-DD`. Raising the baseline needs `Baseline-change:`.
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 - Agents `golden-diff-explainer` (rule 6, before a behaviour-change merge) and `privacy-auditor`

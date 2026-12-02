@@ -1,11 +1,11 @@
 ---
 id: 0157
 title: Q1: pattern ratchet in CI (unwrap, sleep in tests, allow, unsafe)
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0116
-branch:
+branch: t3/pattern-ratchet-ci
 ---
 
 ## Why
@@ -52,17 +52,17 @@ another project.
 
 ## Done when
 
-- [ ] `python3 tools/test_pattern_ratchet.py` passes: one table of cases per rule (count up fails
+- [x] `python3 tools/test_pattern_ratchet.py` passes: one table of cases per rule (count up fails
       with the fix text, count down passes, `#[cfg(test)]` tail and `tests/` are test scope,
       `unsafe_code` is not `unsafe`, exception valid, exception expired fails, new file fails).
-- [ ] Proof on a real past commit, named in the report: check out its parent, run `update`, apply
+- [x] Proof on a real past commit, named in the report: check out its parent, run `update`, apply
       the commit, run `check`: it fails with the right rule. One for `unwrap` and one for
       `test-sleep`. Candidates (verify each, they are hints): `4d9bb86`, `fd6a730` (sleep),
       `764e083`, `e335404` (unwrap). If none adds one, take any older commit that does.
-- [ ] `tools/check-trailers.py` and `tools/test_check_trailers.py` cover the new baseline file.
-- [ ] CI job `gates` and `scripts/ci.sh` run the self-test and `check`; `docs/process/coordinator.md`
+- [x] `tools/check-trailers.py` and `tools/test_check_trailers.py` cover the new baseline file.
+- [x] CI job `gates` and `scripts/ci.sh` run the self-test and `check`; `docs/process/coordinator.md`
       "Tools" has one line; CHANGELOG `Unreleased` / Internal has one entry.
-- [ ] `--no-default-features` and the full CI pass. No golden change.
+- [x] `--no-default-features` and the full CI pass. No golden change.
 
 ## How to check
 

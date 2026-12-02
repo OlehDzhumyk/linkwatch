@@ -9,10 +9,12 @@ Rules, per commit:
   - So does a change to the comparator golden_tests.rs (rounding, skipped fields,
     update mode decide what a golden test can catch). A pure move (same content under a new
     path, the old one deleted) needs nothing.
-  - A change to tools/size-baseline.json that adds an entry or makes a number larger needs
-    `Baseline-change: <reason>`. A smaller number or a removed entry needs nothing. Neither does
-    a re-key (`size-ratchet.py update --rekey` after a move): new keys whose values each fit a
-    removed key of the same section with a value at least as large.
+  - A change to tools/size-baseline.json or tools/pattern-baseline.json that adds an entry or
+    makes a number larger needs `Baseline-change: <reason>`. A smaller number or a removed entry
+    needs nothing. Neither does a re-key (`size-ratchet.py update --rekey` or
+    `pattern-ratchet.py update --rekey` after a move): new keys whose values each fit a removed
+    key of the same section (the first key: `functions`, `files` or a rule id) with a value at
+    least as large.
   - The reason must not be empty. A trailer of the other kind does not count.
   - A merge commit is checked only for what the merge itself introduced: a path whose content
     equals the content in one of the parents came with that parent, and the commits of the range
@@ -28,7 +30,7 @@ import sys
 
 GOLDEN = re.compile(r"^testdata/golden/[^/]+/(.+/)?(?!README)[^/]+$")
 ORACLE = re.compile(r"(^|/)golden_tests\.rs$")
-BASELINE = "tools/size-baseline.json"
+BASELINES = ("tools/size-baseline.json", "tools/pattern-baseline.json")
 GOLDEN_TRAILER = "Golden-change"
 BASELINE_TRAILER = "Baseline-change"
 
@@ -142,9 +144,10 @@ def violations(sha, parents, subject):
     golden = [p for p in paths if GOLDEN.match(p)] + oracle_changes(sha, parents, paths)
     if golden and not trailer(sha, GOLDEN_TRAILER):
         found.append(f"changes golden files without a `{GOLDEN_TRAILER}: <reason>` trailer: " + ", ".join(golden))
-    grown = grown_entries(sha, parents, BASELINE) if BASELINE in paths else []
-    if grown and not trailer(sha, BASELINE_TRAILER):
-        found.append(f"makes {BASELINE} larger without a `{BASELINE_TRAILER}: <reason>` trailer: " + ", ".join(grown))
+    for baseline in BASELINES:
+        grown = grown_entries(sha, parents, baseline) if baseline in paths else []
+        if grown and not trailer(sha, BASELINE_TRAILER):
+            found.append(f"makes {baseline} larger without a `{BASELINE_TRAILER}: <reason>` trailer: " + ", ".join(grown))
     return [f"{sha[:10]} {subject}: {text}" for text in found]
 
 

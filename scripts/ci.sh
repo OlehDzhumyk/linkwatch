@@ -206,6 +206,9 @@ step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
+step "pattern ratchet (unwrap, test-sleep, allow, unsafe; tools/pattern-ratchet.py)"
+python3 tools/test_pattern_ratchet.py
+python3 tools/pattern-ratchet.py check
 step "tests ($runner)"
 tests
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
