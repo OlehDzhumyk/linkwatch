@@ -12,6 +12,13 @@ All notable changes to `linkwatch` are documented in this file.
   outage time of the alert starts again at that moment: a stall of 59 s plus one tick on time no
   longer sends the urgent outage alert. A host-stall alert has its own key and does not hold
   back the urgent alert of an outage that goes on after the host is on time.
+- **The analysis forgets the ISP hop when discovery changes its address, as the live loop
+  does:** the live loop forgets the hop when discovery finds a new hop address; the analysis
+  and `--reclassify` kept the old hop known for the rest of the run. An outage before the new
+  hop answered was `upstream_problem` live and `internet_problem` (or `line_problem`) in the
+  report. The analysis now reads the `isp hop X (was Y)` note that the live loop already
+  writes; no file format changed. The hop is also looked up by run, not by time, so after a
+  backward clock step one run no longer lends its hop answer to another.
 - **The ISP hop is known per run in every analysis:** the analysis without `--reclassify` kept
   one first hop answer for the whole session, so an outage in a later run where the hop never
   answered was `internet_problem` (or `line_problem` for an old recorded `isp_down`), while the
