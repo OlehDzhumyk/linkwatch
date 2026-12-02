@@ -30,8 +30,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    - Subtraction (owner rule, 2026-12-02): every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
      already gives, dead code. The coordinator turns each item into a task that DELETES (p2,
-     Sonnet) and writes the count in `HANDOFF.md` "Counts" (subtraction items per review, and
-     how many are done). A review with count 0 says so.
+     Sonnet) and counts them (rule 9). A review with count 0 says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
@@ -72,8 +71,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    or when `python3 tools/agent-metrics.py --since <start>` shows more tokens than the budget,
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
    `/usage-limits`; the owner checks it before leaving.
-   Keep two counts there: branches sent back, and merges with red CI. If either grows, the
-   briefs or the task size are wrong.
+   Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent
+   back), red series, deletion tasks from reviews (items and tasks done), ratchet exceptions
+   approved. If returns or red series grow, the briefs or the task size are wrong.
 10. A commit that changes golden files or grows `tools/size-baseline.json` or `tools/pattern-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 12. Freeze (owner rule, 2026-12-02): no new process mechanism (hook, gate, skill, or script for
