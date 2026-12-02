@@ -392,5 +392,60 @@ check 'unreadable input (not JSON)' 0 stop-verify.sh 'this is not json' TMPDIR="
 check 'empty input' 0 stop-verify.sh '' TMPDIR="$tmp"
 check 'no python3 on PATH' 0 stop-verify.sh "$(json Stop "$tmp/wt2" cwd "$tmp/wt2")" PATH=/nonexistent
 
+# --- stop-verify.sh: task 0181, the hook cannot trap an agent ----------------------------
+# stop_json CWD SESSION ACTIVE [AGENT]: Stop (or SubagentStop with AGENT) input
+stop_json() {
+  python3 -I -c '
+import json, sys
+d = {"cwd": sys.argv[1], "session_id": sys.argv[2], "stop_hook_active": sys.argv[3] == "true"}
+if sys.argv[4]:
+    d["agent_id"] = sys.argv[4]
+print(json.dumps(d))' "$1" "$2" "$3" "${4:-}"
+}
+stop_s() { check "$1" "$2" stop-verify.sh "$(stop_json "$tmp/wt2" "$3" "$4" "${5:-}")" TMPDIR="$tmp"; }
+printf '#!/bin/sh\necho "red: cause"\nexit 1\n' >"$tmp/wt2/scripts/verify-fast.sh"
+stop_s 'red check, stop_hook_active true: allowed at once' 0 s-active true
+stop_s 'red check, stop_hook_active false: 1st block' 2 s-count false
+stop_s 'red check: 2nd block in a row' 2 s-count false
+stop_s 'red check: 3rd stop in a row is allowed' 0 s-count false
+stop_s 'red check: the count starts again after the release' 2 s-count false
+stop_s 'red check: another session has its own count' 2 s-other false
+stop_s 'red check: a subagent has its own count' 2 s-count false reviewer-1
+stop_s 'red check: a subagent 2nd block' 2 s-count false reviewer-1
+stop_s 'red check: a subagent 3rd stop is allowed' 0 s-count false reviewer-1
+stop_s 'red check, SubagentStop with stop_hook_active true' 0 s-count true reviewer-2
+stop_s 'one block, then a green check clears the count' 2 s-reset false
+printf '#!/bin/sh\necho green\n' >"$tmp/wt2/scripts/verify-fast.sh"
+stop_s 'green check after a block' 0 s-reset false
+printf '#!/bin/sh\nexit 1\n' >"$tmp/wt2/scripts/verify-fast.sh"
+stop_s 'after green: 1st block again' 2 s-reset false
+stop_s 'after green: 2nd block again' 2 s-reset false
+stop_s 'after green: 3rd stop allowed' 0 s-reset false
+check 'stop_hook_active as a string is not the flag' 2 stop-verify.sh \
+  "{\"cwd\":\"$tmp/wt2\",\"session_id\":\"s-str\",\"stop_hook_active\":\"true\"}" TMPDIR="$tmp"
+
+# --- verify-fast.sh: task 0181, clippy only on a host that can compile --------------------
+mkdir "$tmp/darwin" "$tmp/linux"
+printf '#!/bin/sh\necho Darwin\n' >"$tmp/darwin/uname"
+printf '#!/bin/sh\necho Linux\n' >"$tmp/linux/uname"
+chmod +x "$tmp/darwin/uname" "$tmp/linux/uname"
+# vf_plan LABEL WANT_LINE UNAME_DIR [VAR=value ...]: a line of `verify-fast.sh --plan`
+vf_plan() {
+  label=$1 want=$2 bin=$3
+  shift 3
+  count=$((count + 1))
+  plan=$(env PATH="$bin:$PATH" "$@" sh "$here/../../scripts/verify-fast.sh" --plan 2>&1)
+  printf '%s\n' "$plan" | grep -qxF "$want" || { echo "FAIL (want line '$want'): verify-fast.sh --plan: $label"; fail=1; }
+}
+vf_plan 'Mac: no clippy, no cargo check' 'clippy: skip: this host cannot compile (not Linux)' "$tmp/darwin"
+vf_plan 'Linux: clippy' 'clippy: run' "$tmp/linux"
+vf_plan 'Mac, forced on' 'clippy: run' "$tmp/darwin" VERIFY_FAST_CLIPPY=1
+vf_plan 'Linux, forced off' 'clippy: skip: VERIFY_FAST_CLIPPY=0' "$tmp/linux" VERIFY_FAST_CLIPPY=0
+vf_plan 'the plan lists the hook tests' 'hooks' "$tmp/darwin"
+count=$((count + 1))
+if grep -Eq '^[[:space:]]*cargo check' "$here/../../scripts/verify-fast.sh"; then
+  echo "FAIL: verify-fast.sh runs cargo check"; fail=1
+fi
+
 [ "$fail" = 0 ] && echo "guard tests: $count ok"
 exit "$fail"

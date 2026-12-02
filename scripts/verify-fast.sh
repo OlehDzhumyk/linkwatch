@@ -7,11 +7,29 @@
 #   2. tools/tasks.py check           task files
 #   3. .claude/hooks/guard.test.sh    hook tests
 #   4. tools/privacy-check.sh         private data in tracked files
-#   5. cargo clippy                   only when `cargo check` builds here; the Mac cannot (netlink)
+#   5. cargo clippy                   only on a Linux host (the crates need netlink, so the Mac
+#                                     cannot compile them); set VERIFY_FAST_CLIPPY=1 to force it
+#                                     or =0 to skip it. No `cargo check` probe: on the Mac it
+#                                     compiled the dependencies on every Stop and then failed.
+# `--plan` prints the steps that would run and exits (used by guard.test.sh).
 set -eu
 cd "$(dirname "$0")/.."
 
 step() { printf '== %s\n' "$*"; }
+
+# clippy_mode: "run", or "skip: <reason>"
+clippy_mode() {
+  case "${VERIFY_FAST_CLIPPY:-auto}" in
+    1) echo run ;;
+    0) echo "skip: VERIFY_FAST_CLIPPY=0" ;;
+    *) if [ "$(uname -s)" = Linux ]; then echo run; else echo "skip: this host cannot compile (not Linux)"; fi ;;
+  esac
+}
+
+if [ "${1:-}" = "--plan" ]; then
+  printf 'fmt\ntasks\nhooks\nprivacy\nclippy: %s\n' "$(clippy_mode)"
+  exit 0
+fi
 
 step "cargo fmt --all --check"
 cargo fmt --all --check
@@ -22,10 +40,11 @@ sh .claude/hooks/guard.test.sh
 step "sh tools/privacy-check.sh"
 sh tools/privacy-check.sh
 
-if cargo check --locked --offline --quiet >/dev/null 2>&1; then
+mode=$(clippy_mode)
+if [ "$mode" = run ]; then
   step "cargo clippy --locked --all-targets -- -D warnings"
   cargo clippy --locked --all-targets -- -D warnings
 else
-  echo "clippy skipped: this host cannot compile"
+  echo "clippy $mode"
 fi
 echo "verify-fast: ok"
