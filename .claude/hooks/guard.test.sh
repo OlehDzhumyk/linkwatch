@@ -154,6 +154,115 @@ git reset --hard' 2 "$repo"
 bash_in 'echo "git reset --hard"' 0 "$repo"
 bash_in "grep -rn 'git clean -fd' docs" 0 "$repo"
 bash_in 'git commit -m "never git reset --hard"' 0 "$repo"
+# --- guard.sh: task 0181, a program the guard cannot read (wrappers, variables, substitution) ---
+bash_in 'timeout 5 git reset --hard' 2 "$repo"
+bash_in 'timeout -s KILL 5 git reset --hard' 2 "$repo"
+bash_in 'timeout 5s git push --force' 2 "$repo"
+bash_in 'nice -n 5 git reset --hard' 2 "$repo"
+bash_in 'command git reset --hard' 2 "$repo"
+bash_in 'g=git; $g push --force' 2 "$repo"
+bash_in 'g=git; $g reset --hard' 2 "$repo"
+bash_in 'export g=git && ${g} clean -fd' 2 "$repo"
+bash_in 's=reset; git $s --hard' 2 "$repo"
+bash_in '$(echo git) reset --hard' 2 "$repo"
+bash_in '$(which git) reset --hard' 2 "$repo"
+bash_in '`echo git` reset --hard' 2 "$repo"
+bash_in 'sudo $(which git) clean -fd' 2 "$repo"
+bash_in 'git -c alias.x="reset --hard" x' 2 "$repo"
+bash_in "git -c alias.x='!git push -f' x" 2 "$repo"
+bash_in 'echo reset --hard | xargs git' 2 "$repo"
+bash_in "printf 'reset --hard' | xargs git" 2 "$repo"
+bash_in 'echo --hard | xargs git reset' 2 "$repo"
+bash_in 'env -S "git reset --hard"' 2 "$repo"
+bash_in 'env -S "git push -f"' 2 "$repo"
+bash_in 'eval "git reset --hard"' 2 "$repo"
+bash_in 'echo "$(git reset --hard)"' 2 "$repo"
+bash_in 'echo "x `git clean -fd` y"' 2 "$repo"
+bash_in 'find . -exec git checkout -- {} \;' 2 "$repo"
+bash_in 'find . -name x -execdir git reset --hard \;' 2 "$repo"
+# a program the guard can resolve or has no reason to doubt still passes
+bash_in '$(pwd)/scripts/ci.sh --docker' 0 "$repo"
+bash_in '$HOME/bin/tool run' 0 "$repo"
+bash_in '$CARGO test --locked' 0 "$repo"
+bash_in 'g=git; $g status' 0 "$repo"
+bash_in '$(echo git) status' 0 "$repo"
+bash_in 'cd "$(git rev-parse --show-toplevel)" && git status' 0 "$repo"
+bash_in 'x=$(git rev-parse HEAD); git log $x' 0 "$repo"
+bash_in 'git commit -m "fix: $(date) stamp"' 0 "$repo"
+bash_in 'git diff --name-only | xargs git add' 0 "$repo"
+bash_in 'echo a | xargs git log' 0 "$repo"
+bash_in 'timeout 5 git status' 0 "$repo"
+bash_in 'find . -name "*.rs" -exec rustfmt {} \;' 0 "$repo"
+bash_in 'find . -exec git status \;' 0 "$repo"
+bash_in 'git -c core.pager=cat log' 0 "$repo"
+bash_in 'env -S "git status"' 0 "$repo"
+# --- guard.sh: task 0181, work loss the first rules missed ---------------------------------
+bash_in 'git checkout HEAD src/main.rs' 2 "$repo"
+bash_in 'git checkout HEAD~1 src/main.rs' 2 "$repo"
+bash_in 'git checkout origin/master src/a.rs' 2 "$wt"
+bash_in 'git switch -f master' 2 "$repo"
+bash_in 'git switch --force master' 2 "$repo"
+bash_in 'git switch --discard-changes master' 2 "$repo"
+bash_in 'git switch -fc newbranch' 2 "$repo"
+bash_in 'git rm -f x.rs' 2 "$repo"
+bash_in 'git rm -rf dir' 2 "$repo"
+bash_in 'git rm --force x.rs' 2 "$repo"
+bash_in 'git rm --cached x.rs' 0 "$repo"
+bash_in 'git rm -rf --cached dir' 0 "$repo"
+bash_in 'git rm x.rs' 0 "$repo"
+bash_in 'git switch master' 0 "$repo"
+bash_in 'git switch -c feature/x' 0 "$repo"
+bash_in 'git switch -c feature/x origin/master' 0 "$repo"
+bash_in 'git checkout -b feature/x origin/master' 0 "$repo"
+bash_in 'git checkout -B feature/x master' 0 "$repo"
+bash_in 'git checkout --track -b feature/x origin/feature/x' 0 "$repo"
+bash_in 'git checkout origin/master' 0 "$repo"
+bash_in 'git checkout --detach HEAD~1' 0 "$repo"
+bash_in 'git restore --staged src/a.rs' 0 "$repo"
+bash_in 'git stash push -m wip' 0 "$repo"
+# --- guard.sh: task 0181, remote refs lost from the main checkout --------------------------
+bash_in 'git push --mirror' 2 "$repo"
+bash_in 'git push --mirror origin' 2 "$repo"
+bash_in 'git push origin :master' 2 "$repo"
+bash_in 'git push origin HEAD :refs/heads/x' 2 "$repo"
+bash_in 'git push origin --delete master' 2 "$repo"
+bash_in 'git push --delete origin master' 2 "$repo"
+bash_in 'git push -d origin x' 2 "$repo"
+bash_in 'git push --prune origin' 2 "$repo"
+bash_in 'git push origin master:master' 0 "$repo"
+bash_in 'git push origin HEAD:refs/heads/x' 0 "$repo"
+bash_in 'git push -u origin master' 0 "$repo"
+bash_in 'git push origin master' 0 "$repo"
+bash_in 'git push --dry-run origin master' 0 "$repo"
+# --- guard.sh: task 0181, heredoc bodies are text, not commands ----------------------------
+bash_in "cat > f <<'EOF'
+git reset --hard
+EOF" 0 "$repo"
+bash_in 'cat <<EOF > docs/x.md
+git reset --hard
+git push --force
+EOF' 0 "$repo"
+bash_in 'cat <<-EOF
+	git push --force
+	EOF' 0 "$repo"
+bash_in 'git commit -m "$(cat <<'"'"'EOF'"'"'
+git reset --hard
+EOF
+)"' 0 "$repo"
+bash_in "cat <<'EOF' > f
+text
+EOF
+git reset --hard" 2 "$repo"
+bash_in 'cat <<EOF && git reset --hard
+body
+EOF' 2 "$repo"
+bash_in "bash <<'EOF'
+git reset --hard
+EOF" 2 "$repo"
+bash_in 'cat <<EOF
+$(git reset --hard)
+EOF' 2 "$repo"
+bash_in 'cat <<< "git reset --hard"' 0 "$repo"
 # --- guard.sh: fails closed --------------------------------------------------------------
 check 'not JSON' 2 guard.sh 'this is not json'
 check 'empty input' 2 guard.sh ''
