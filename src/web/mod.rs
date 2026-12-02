@@ -99,16 +99,16 @@ pub(crate) struct AppState {
     /// Cached result of the most recent passive/active router audit.
     pub router_audit: Arc<tokio::sync::Mutex<Option<crate::router::RouterAudit>>>,
     /// Time of the last active router probe (rate limit).
-    #[cfg_attr(not(feature = "router-audit"), allow(dead_code, reason = "used by the router-audit routes"))]
+    #[cfg_attr(not(feature = "router-audit"), expect(dead_code, reason = "used by the router-audit routes"))]
     pub last_probe: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// Time of the last CVE lookup (rate limit).
-    #[cfg_attr(not(feature = "cve"), allow(dead_code, reason = "used by the cve route"))]
+    #[cfg_attr(not(feature = "cve"), expect(dead_code, reason = "used by the cve route"))]
     pub last_cve: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// Optional explicit UPnP IGD URL from `[router] upnp_url`.
-    #[cfg_attr(not(feature = "router-audit"), allow(dead_code, reason = "used by the router-audit routes"))]
+    #[cfg_attr(not(feature = "router-audit"), expect(dead_code, reason = "used by the router-audit routes"))]
     pub router_upnp_url: Option<Arc<str>>,
     /// Optional NVD API key from `[router] nvd_api_key`.
-    #[cfg_attr(not(feature = "cve"), allow(dead_code, reason = "used by the cve route"))]
+    #[cfg_attr(not(feature = "cve"), expect(dead_code, reason = "used by the cve route"))]
     pub nvd_api_key: Option<Arc<str>>,
     /// Read access without a token (see [`WebRouterOpts::open_view`]).
     pub open_view: bool,
@@ -189,7 +189,7 @@ pub async fn serve(
 }
 
 /// Serves the UI and API on `listen` with router diagnostics options until `shutdown` completes.
-#[allow(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
+#[expect(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
 pub async fn serve_with_router(
     listen: SocketAddr,
     live: Live,
@@ -224,7 +224,7 @@ pub(crate) async fn serve_on(
     serve_on_with_opts(listener, live, data_dir, site, token, control, WebRouterOpts::default(), shutdown).await
 }
 
-#[allow(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
+#[expect(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
 pub(crate) async fn serve_on_with_opts(
     listener: TcpListener,
     live: Live,

@@ -8,7 +8,7 @@ use tokio::sync::watch;
 use tracing::warn;
 
 /// Same fields as the real message. Nothing reads them in this build.
-#[allow(dead_code, reason = "this build never reads the fields; they keep the real message shape")]
+#[expect(dead_code, reason = "this build never reads the fields; they keep the real message shape")]
 #[derive(Debug, Clone)]
 pub struct AlertMsg {
     pub key: String,

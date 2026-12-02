@@ -2,7 +2,6 @@
 //! Wi-Fi over nl80211 (`wifi`), measuring-host health (`host`) and LAN device counts (`lan`).
 //! The crate depends only on lw-model, so an import of a service, a surface, the store or an
 //! extension does not compile.
-#![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
 pub mod host;

@@ -40,15 +40,20 @@ lw-core = { path = "crates/lw-core" }
 lw-model = { path = "crates/lw-model" }
 lw-sense = { path = "crates/lw-sense" }
 
-# Lints that leave no trace in a release: debug leftovers, unexplained allows, and `unwrap` or
-# `expect` outside tests (clippy.toml allows them in tests). Each is a hard error in CI. Lossy
-# casts are not checked (ADR 0008).
+# Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Lints that leave no trace in a release: debug leftovers, `#[allow]` (write `#[expect]` with a
+# reason), and `unwrap` or `expect` outside tests (clippy.toml allows them in tests). Each is a
+# hard error in CI. Lossy casts are not checked (ADR 0008).
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 
 [dependencies]

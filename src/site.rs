@@ -145,7 +145,7 @@ struct DoorDef {
 struct UnitType {
     id: String,
     /// Accepted in the TOML for people reading the file; not used by the code.
-    #[allow(dead_code, reason = "parsed from the TOML so the key is accepted, never read")]
+    #[expect(dead_code, reason = "parsed from the TOML so the key is accepted, never read")]
     name: Option<String>,
     width_m: f64,
     depth_m: f64,
