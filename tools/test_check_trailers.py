@@ -14,6 +14,8 @@ GOLDEN = "testdata/golden/net-a/expect.json"
 SNAPSHOT = "testdata/golden/net-a/snapshot.json"
 ORACLE = "src/analyze/golden_tests.rs"
 BASELINE = "tools/size-baseline.json"
+PATTERN = "tools/pattern-baseline.json"
+PATTERN_JSON = {"unwrap": {"src/a.rs": 3, "src/b.rs": 1}, "test-sleep": {}, "allow": {"src/a.rs": 1}, "unsafe": {}}
 BASE_JSON = {"fn_max": 80, "functions": {"src/a.rs::f": 100, "src/a.rs::g": 90}, "files": {"src/a.rs": 600}}
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
@@ -56,6 +58,7 @@ class TrailersTest(unittest.TestCase):
         self.repo.write(GOLDEN, "{}")
         self.repo.write(SNAPSHOT, "{}")
         self.repo.write(BASELINE, json.dumps(BASE_JSON))
+        self.repo.write(PATTERN, json.dumps(PATTERN_JSON))
         self.repo.commit("start")
         self.base = self.repo.git("rev-parse", "HEAD")
 
@@ -166,6 +169,55 @@ class TrailersTest(unittest.TestCase):
                 self.assertEqual(code, 1 if must_fail else 0, out)
                 if must_fail:
                     self.assertIn("Baseline-change", out)
+
+    def test_pattern_baseline_cases(self):
+        def with_(**change):
+            data = json.loads(json.dumps(PATTERN_JSON))
+            data.update(change)
+            return data
+
+        cases = [
+            ("a count grows", with_(unwrap={"src/a.rs": 4, "src/b.rs": 1}), True),
+            ("a file is added to a rule", with_(unwrap={"src/a.rs": 3, "src/b.rs": 1, "src/c.rs": 1}), True),
+            ("a rule gets its first file", with_(**{"test-sleep": {"src/a.rs": 1}}), True),
+            ("a new rule appears", {**with_(), "todo": {"src/a.rs": 1}}, True),
+            ("a count shrinks", with_(unwrap={"src/a.rs": 2, "src/b.rs": 1}), False),
+            ("a file is removed", with_(unwrap={"src/a.rs": 3}), False),
+            ("a rule is emptied", with_(allow={}), False),
+            ("nothing changes", with_(), False),
+            ("a re-key after a move", with_(unwrap={"crates/x/a.rs": 3, "crates/x/b.rs": 1}), False),
+            ("a re-key that shrinks", with_(unwrap={"crates/x/a.rs": 2, "src/b.rs": 1}), False),
+            ("a re-key that grows", with_(unwrap={"crates/x/a.rs": 4, "src/b.rs": 1}), True),
+            ("a re-key into another rule", {**with_(unwrap={"src/b.rs": 1}), "allow": {"src/a.rs": 1, "crates/x/a.rs": 3}}, True),
+        ]
+        for name, data, must_fail in cases:
+            with self.subTest(name):
+                self.repo.git("checkout", "-q", "-B", "case", self.base)
+                self.put(name, PATTERN, json.dumps(data, indent=2))
+                code, out = self.run_check()
+                self.assertEqual(code, 1 if must_fail else 0, out)
+                if must_fail:
+                    self.assertIn("Baseline-change", out)
+                    self.assertIn(PATTERN, out)
+
+    def test_pattern_baseline_growth_with_trailer_passes(self):
+        data = json.loads(json.dumps(PATTERN_JSON))
+        data["unwrap"]["src/a.rs"] = 4
+        self.put("raise\n\nBaseline-change: a prod unwrap that cannot fail", PATTERN, data)
+        self.assertPasses()
+
+    def test_golden_trailer_does_not_cover_the_pattern_baseline(self):
+        self.put("raise\n\nGolden-change: x", PATTERN, {**PATTERN_JSON, "unwrap": {"src/a.rs": 9}})
+        self.assertFails("Baseline-change")
+
+    def test_each_baseline_file_is_judged_by_itself(self):
+        # the size baseline shrinks, the pattern baseline grows in the same commit: the growth needs the trailer
+        self.repo.write(BASELINE, json.dumps({**BASE_JSON, "fn_max": 70}))
+        self.put("mixed", PATTERN, {**PATTERN_JSON, "unwrap": {"src/a.rs": 9}})
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn(PATTERN, out)
+        self.assertNotIn(f"makes {BASELINE}", out)
 
     def test_baseline_growth_with_trailer_passes(self):
         data = baseline()

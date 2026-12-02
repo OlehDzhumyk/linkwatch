@@ -142,6 +142,7 @@ class Scope(unittest.TestCase):
             ("in a top-level tests/ dir", "tests/it.rs", hit, None),
             ("in tests.rs", "src/run/tests.rs", hit, None),
             ("in *_tests.rs", "src/run/session_tests.rs", hit, None),
+            ("in test_util.rs", "src/web/test_util.rs", hit, None),
             ("a name that only ends in tests", "src/contests.rs", hit, "unwrap"),
             ("a dir that only ends in tests", "src/contests/a.rs", hit, "unwrap"),
             ("an indented #[cfg(test)] is no tail", PROD, "impl A {\n    #[cfg(test)]\n    fn new() {}\n}\nfn f() { x.unwrap(); }\n", "unwrap"),

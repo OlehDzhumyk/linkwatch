@@ -11,7 +11,7 @@ Rules (data in RULES below): id, regex, scope (`prod`, `test` or `all`), fix tex
   allow       `#[allow(` and `#![allow(` anywhere
   unsafe      the word `unsafe` anywhere (the crate forbids it; `unsafe_code` is another word)
 
-Test code is: a file under a `tests/` directory, a file named `tests.rs` or `*_tests.rs`, and
+Test code is: a file under a `tests/` directory, a file named `tests.rs`, `test_util.rs` or `*_tests.rs` (as in tools/size-ratchet.py), and
 everything after a `#[cfg(test)]` line at column 0 to the end of the file (the repo puts test
 modules last). A `#[cfg(test)]` that decorates an out-of-line item (`mod tests;` ends with `;`)
 starts no tail: prod code may follow it. An indented `#[cfg(test)]` (a method) starts no tail.
@@ -69,7 +69,7 @@ BLANK_RE = re.compile(r"//.*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])'")
 
 def is_test_file(rel: str) -> bool:
     p = Path(rel)
-    return "tests" in p.parts[:-1] or p.name == "tests.rs" or p.name.endswith("_tests.rs")
+    return "tests" in p.parts[:-1] or p.name in ("tests.rs", "test_util.rs") or p.name.endswith("_tests.rs")
 
 
 def tail_start(lines: list[str]) -> int:
