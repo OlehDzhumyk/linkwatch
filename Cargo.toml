@@ -38,6 +38,7 @@ ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-model = { path = "crates/lw-model" }
+lw-sense = { path = "crates/lw-sense" }
 
 # Lints that leave no trace in a release: debug leftovers, unexplained allows, and `unwrap` or
 # `expect` outside tests (clippy.toml allows them in tests). Each is a hard error in CI. Lossy
@@ -58,16 +59,14 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 fd-lock = "4.0.4"
 flate2 = "1.1.11"
 futures = "0.3.34"
-libc = "0.2.191"
 lw-config = { workspace = true }
 lw-core = { workspace = true }
 lw-model = { workspace = true }
-netlink-sys = "0.8.8"
+lw-sense = { workspace = true }
 nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
 sd-notify = "0.5.0"
 serde = { workspace = true }
 serde_json = { workspace = true }
-socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 toml = { workspace = true }

@@ -25,8 +25,9 @@
     "crates/lw-config/src/config.rs": 558,
     "crates/lw-core/src/compare.rs": 581,
     "crates/lw-model/src/model.rs": 720,
+    "crates/lw-sense/src/host.rs": 605,
+    "crates/lw-sense/src/wifi/mod.rs": 924,
     "src/check/host.rs": 584,
-    "src/host.rs": 605,
     "src/router/audit.rs": 751,
     "src/router/cve.rs": 700,
     "src/router/mod.rs": 612,
@@ -36,7 +37,6 @@
     "src/support_report/mod.rs": 872,
     "src/web/ui/src/site.ts": 736,
     "src/web/ui/src/timeline.ts": 852,
-    "src/web/ui/src/wifi.ts": 614,
-    "src/wifi/mod.rs": 924
+    "src/web/ui/src/wifi.ts": 614
   }
 }

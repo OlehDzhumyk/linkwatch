@@ -6,9 +6,6 @@ mod agg;
 mod check;
 mod clock;
 mod control;
-mod host;
-mod lan;
-mod link;
 mod live;
 #[cfg(feature = "alerts")]
 mod notify;
@@ -16,7 +13,6 @@ mod notify;
 #[cfg(not(feature = "alerts"))]
 #[path = "notify_off.rs"]
 mod notify;
-mod probe;
 mod router;
 mod run;
 mod security;
@@ -29,15 +25,16 @@ mod support_report;
 #[cfg(feature = "tls")]
 mod tls;
 mod web;
-mod wifi;
 
-// The shared types live in crates/lw-model, the configuration in crates/lw-config and the pure
-// core in crates/lw-core (ADR 0007); `crate::model::..`, `crate::config::..`, `crate::analyze::..`
-// (and classify, compare, verdict) and `crate::msg!` keep their paths.
+// The shared types live in crates/lw-model, the configuration in crates/lw-config, the pure
+// core in crates/lw-core and the sensing adapters in crates/lw-sense (ADR 0007);
+// `crate::model::..`, `crate::config::..`, `crate::analyze::..` (and classify, compare, verdict),
+// `crate::link::..` (and host, lan, probe, wifi) and `crate::msg!` keep their paths.
 use lw_config as config;
 use lw_core::{analyze, classify, compare, verdict};
 use lw_model as model;
 use lw_model::msg;
+use lw_sense::{host, lan, link, probe, wifi};
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

@@ -316,6 +316,11 @@ Refactors without a behaviour change (the golden snapshots are not changed).
   unchanged to `src/session/analysis_tests/`. Its `clippy.toml` bans the clock, files, the
   environment and subprocesses. The ast-grep upward-import rules are gone (the crate boundary
   replaces them); the purity rules check lw-core. The bindings do not change.
+- **Cargo workspace, the sensing adapters crate (W4; ADR 0007):** `crates/lw-sense` holds
+  `probe`, `link`, `wifi`, `host` and `lan` and depends only on lw-model, so a sensing module
+  cannot import a service, the store or an extension, and lw-core does not depend on it.
+  `HostMonitor::sample` takes the free disk bytes from the caller (the store adapter does the
+  statvfs). libc, netlink-sys and socket2 moved with the code.
 - **Local CI checks what GitHub checks (G13):** `scripts/ci.sh --docker` runs the commit trailer
   check on the host before the container starts, installs the hygiene tools into the target
   volume instead of skipping them, and ends with `passed with N skipped gates` when `OFFLINE=1`

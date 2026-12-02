@@ -69,11 +69,15 @@ crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. Do
   `SessionResult` values, a plain type of `analyze`; `session::load` fills them. ts-rs is behind
   its `ts` feature; the test helpers that the root tests use are behind `test-util`. The golden
   and perf tests read files, so they are in the root crate (`src/session/analysis_tests/`).
+- `crates/lw-sense` (W4): the sensing adapters `probe`, `link`, `wifi`, `host` and `lan`
+  (sockets, netlink, sysfs, procfs). It depends only on lw-model, so it cannot import a
+  service, the store or an extension; lw-core does not depend on it. `HostMonitor::sample`
+  takes the free disk bytes from its caller: the statvfs stays in `store`.
 
 Everything else is still in the root crate. It keeps the old paths: `use lw_model as model`,
-`use lw_config as config`, `use lw_core::{analyze, classify, compare, verdict}` and
-`use lw_model::msg` in `main.rs`. The host clock readers (`mono_ns`, `boot_ns`) are the adapter
-`src/clock.rs`. Next: W4 `lw-sense` (`probe`, `link`, `wifi`, `host`, `lan`).
+`use lw_config as config`, `use lw_core::{analyze, classify, compare, verdict}`,
+`use lw_sense::{host, lan, link, probe, wifi}` and `use lw_model::msg` in `main.rs`. The host
+clock readers (`mono_ns`, `boot_ns`) are the adapter `src/clock.rs`.
 
 ### 3.1 Core (pure)
 
@@ -153,7 +157,8 @@ Surfaces format and transport. They hold no rules.
 
 ### 3.4 Adapters
 
-`probe/`, `link`, `wifi/`, `host`, `lan`, `store/`. They stay as they are. Two changes:
+`probe/`, `link`, `wifi/`, `host`, `lan` (all in `crates/lw-sense`), `store/`. They stay as they
+are. Two changes:
 - `store::read` gives one time-merged iterator over all streams. Today the loaders read stream
   by stream, and the analyzer must sort later.
 - Addresses become `IpAddr` in the IPv6 phase.

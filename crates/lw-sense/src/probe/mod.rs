@@ -152,7 +152,7 @@ fn is_isp_candidate(hop: Ipv4Addr, gateway: Ipv4Addr, lan: Option<(Ipv4Addr, u8)
 }
 
 /// Maps a socket error to a probe error code, `fallback` when not specific.
-pub(crate) fn err_code(e: &io::Error, fallback: &'static str) -> &'static str {
+pub fn err_code(e: &io::Error, fallback: &'static str) -> &'static str {
     if e.kind() == io::ErrorKind::TimedOut {
         return "timeout";
     }

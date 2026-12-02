@@ -2,7 +2,8 @@
 
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
-`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), `src/live.rs` (owned by the coordinator, do not edit;
+`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), the sensing adapters
+`crates/lw-sense/` (probe, link, wifi, host, lan; depends only on lw-model), `src/live.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change).
 
 Rules for every module:
@@ -21,34 +22,34 @@ Rules for every module:
   toolchain needed for cross-compiled musl builds.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 
-## Agent A: measurement (`src/probe/`, `src/link.rs`, `src/wifi/`, `src/speed.rs`)
+## Agent A: measurement (`crates/lw-sense/src/{probe/,link.rs,wifi/}`, `src/speed.rs`)
 
 ```rust
-// src/probe/icmp.rs  — unprivileged ICMP (SOCK_DGRAM, IPPROTO_ICMP), bound to interface
+// crates/lw-sense/src/probe/icmp.rs  — unprivileged ICMP (SOCK_DGRAM, IPPROTO_ICMP), bound to interface
 // with SO_BINDTODEVICE. Verify reply type, sequence and a random payload token;
 // ignore foreign/duplicate replies; reply after timeout => fail("timeout").
 pub async fn ping(iface: &str, dst: Ipv4Addr, timeout: Duration) -> ProbeResult;
 // Optional TTL-limited probe used for ISP-hop discovery (IP_TTL + IP_RECVERR / MSG_ERRQUEUE):
 pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<Ipv4Addr>; // responder addr
 
-// src/probe/tcp.rs — TCP connect bound to interface; refused counts as ok (host reachable).
+// crates/lw-sense/src/probe/tcp.rs — TCP connect bound to interface; refused counts as ok (host reachable).
 pub async fn connect(iface: &str, dst: SocketAddr, timeout: Duration) -> ProbeResult;
 
-// src/probe/dns.rs — minimal hand-built DNS A query over UDP bound to interface.
+// crates/lw-sense/src/probe/dns.rs — minimal hand-built DNS A query over UDP bound to interface.
 pub async fn query(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> ProbeResult;
 
-// src/probe/mod.rs
+// crates/lw-sense/src/probe/mod.rs
 pub mod icmp; pub mod tcp; pub mod dns;
 /// First hop after the gateway that is not private-LAN (walk TTL 2..=4 towards 1.1.1.1).
 pub async fn discover_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr>;
 
-// src/link.rs — sysfs/procfs/getifaddrs, synchronous and cheap.
+// crates/lw-sense/src/link.rs — sysfs/procfs/getifaddrs, synchronous and cheap.
 pub fn read(iface: &str) -> LinkState;            // never panics; missing iface => present=false
 pub fn detect_role(iface: &str) -> IfaceRole;      // /sys/class/net/<if>/wireless or phy80211 => Wifi
 pub fn list_candidates() -> Vec<(String, IfaceRole)>; // physical ifaces, skip lo/docker/veth/br/tun
 pub fn resolv_conf_servers() -> Vec<Ipv4Addr>;      // skip 127.0.0.0/8; also read /run/systemd/resolve/resolv.conf
 
-// src/wifi/ — nl80211 over generic netlink, hand-written (libc netlink socket + TLV parsing).
+// crates/lw-sense/src/wifi/ — nl80211 over generic netlink, hand-written (libc netlink socket + TLV parsing).
 pub struct Nl80211 { /* socket, family id */ }
 impl Nl80211 {
     pub fn open() -> anyhow::Result<Self>;
@@ -141,7 +142,7 @@ pub fn ssdp_location(resp: &str, gateway: Ipv4Addr) -> Option<String>;
 pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints;
 pub fn counter_delta(prev: u64, cur: u64, dt_s: f64, max_rate: f64) -> CounterDelta;
 
-// src/lan.rs — privacy-preserving LAN device count (/22..=/30, counts only; hashed MACs in RAM).
+// crates/lw-sense/src/lan.rs — privacy-preserving LAN device count (/22..=/30, counts only; hashed MACs in RAM).
 pub async fn count(...) -> LanCount;
 pub struct DeviceCounter { /* salted HashSet<u64>, MAX_SEEN = 4096 */ }
 

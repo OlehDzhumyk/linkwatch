@@ -1,0 +1,29 @@
+[package]
+name = "lw-sense"
+version = "0.13.0"
+description = "linkwatch sensing adapters: active probes, interface link state, Wi-Fi over nl80211, measuring-host health and LAN device counts."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Adapters (ADR 0007): sockets, netlink, sysfs and procfs. They depend only on lw-model, so a
+# service, a surface, the store or an extension cannot be imported here; lw-core does not depend
+# on this crate.
+[dependencies]
+anyhow = { workspace = true }
+libc = "0.2.191"
+lw-model = { workspace = true }
+netlink-sys = "0.8.8"
+nix = { version = "0.32.0", features = ["socket", "net", "time", "uio"] }
+socket2 = { version = "0.6.5", features = ["all"] }
+tokio = { version = "1.54.1", features = ["net", "time", "rt", "sync", "fs", "macros"] }
+tracing = { workspace = true }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[lints]
+workspace = true
+
+# No doctests: nextest does not run them, and `cargo test` must run the same tests (scripts/ci.sh).
+[lib]
+doctest = false
