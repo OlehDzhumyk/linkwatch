@@ -104,7 +104,8 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
             && prev != Some(h)
         {
             info!(hop = %h, "ISP first hop");
-            ctx.emit(EventKind::Note { text: format!("isp hop {} (was {:?})", h, prev) });
+            // The analyzer reads this note as the change of the hop (`analyze::hop`).
+            ctx.emit(EventKind::Note { text: crate::analyze::hop::change_note(h, prev) });
             // A new address resets "known": it must answer in the tick loop first.
             ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).set(h);
             ctx.update_fingerprint(|fp| {

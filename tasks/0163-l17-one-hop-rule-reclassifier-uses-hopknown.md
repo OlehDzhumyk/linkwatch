@@ -1,11 +1,11 @@
 ---
 id: 0163
 title: L17: one per-run ISP hop rule in the core (review: delete isp_known; hop address reaches the analyzer)
-status: todo
+status: done
 priority: p2
 size: m
 depends: 
-branch:
+branch: t3/isp-hop-rule-reclassifier
 ---
 
 ## Why
@@ -27,10 +27,10 @@ sample or session format needs a spec and the owner's yes first (HANDOFF "Needs 
 
 ## Done when
 
-- [ ] `Reclassifier` uses `HopKnown`; the `isp_known` flag is gone (deleted lines counted in the report).
-- [ ] The A, B input above gives the same answer live and in the analyzer; the test fails on the old code.
-- [ ] The restart test fails when `isp_hop` moves back into `tick_loop`.
-- [ ] Wrong comments fixed. Full CI passes.
+- [x] `Reclassifier` uses `HopKnown`; the `isp_known` flag is gone (deleted lines counted in the report).
+- [x] The A, B input above gives the same answer live and in the analyzer; the test fails on the old code.
+- [x] The restart test fails when `isp_hop` moves back into `tick_loop`.
+- [x] Wrong comments fixed. Full CI passes.
 
 ## How to check
 

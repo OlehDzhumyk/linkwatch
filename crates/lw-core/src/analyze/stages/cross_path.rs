@@ -4,6 +4,7 @@
 //! list of other paths that failed too, which the `facts` stage hands to the attribution.
 
 use super::super::engine::IfAcc;
+use super::super::hop::HopKnown;
 use super::super::*;
 use super::episodes::Tracked;
 use super::windows::overlapping;
@@ -25,15 +26,15 @@ pub(in crate::analyze) struct PathContext {
 /// ("a path is still fine") as the live loop does. A wired path that lost its carrier just
 /// before the episode counts as failing (`LinkDown`): see [`link_lost_paths`].
 ///
-/// `hop` tells for each episode start whether the ISP hop was known then ([`HopKnown`]).
+/// `hop` tells whether the ISP hop was known at the episode start in the episode's run.
 pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, IfAcc>, hop: &HopKnown, tick_s: f64) -> Vec<PathContext> {
     let sorted = episodes.windows(2).all(|w| w[0].0.start <= w[1].0.start);
     let longest = episodes.iter().map(|(e, _)| e.end - e.start).max().unwrap_or_else(Duration::zero);
     episodes
         .iter()
-        .map(|(ep, _)| {
+        .map(|(ep, f)| {
             let need = overlap_needed_s(ep.duration_s, tick_s);
-            let isp_known = hop.at(ep.start);
+            let isp_known = hop.at(&f.run, ep.start);
             let failing: Vec<&Tracked> = overlap_candidates(episodes, ep, sorted, longest)
                 .iter()
                 .filter(|(o, _)| o.iface != ep.iface && o.start < ep.end && ep.start < o.end)
@@ -60,56 +61,14 @@ pub(in crate::analyze) fn analyze(episodes: &[Tracked], ifs: &BTreeMap<String, I
 }
 
 /// Rewrites the shown state of every episode that started while the ISP hop was not known
-/// ([`HopKnown`]): a recorded `isp_down` there is `wan_down`, as the live loop and
-/// `--reclassify` now record it (ADR 0009). Call it before [`analyze`], so the cause, the
-/// incident and every surface see the same state.
+/// (`analyze::hop`): a recorded `isp_down` there is `wan_down`, as the live loop records it
+/// (ADR 0009). It also corrects `--reclassify`, which reads the hop note after the samples.
+/// Call it before [`analyze`], so the cause, the incident and every surface see the same state.
 pub(in crate::analyze) fn demote_unseen_hop(episodes: &mut [Tracked], hop: &HopKnown) {
-    for (ep, _) in episodes.iter_mut() {
-        let isp_known = hop.at(ep.start);
+    for (ep, f) in episodes.iter_mut() {
+        let isp_known = hop.at(&f.run, ep.start);
         ep.state = crate::classify::without_unseen_hop(ep.state, isp_known);
         ep.onset_state = crate::classify::without_unseen_hop(ep.onset_state, isp_known);
-    }
-}
-
-/// When the ISP hop was known, run by run (ADR 0009). A run (`Envelope::run`) knows the hop from
-/// the first sample in which the hop answered to the last sample of the run. A new run starts
-/// without it. The live loop (`run/tick/hop.rs`) and `--reclassify` (`analyze::reclassify`) use
-/// the same rule, so the three agree on one session.
-///
-/// The runs of a session follow each other in time, so the time of an episode start names its
-/// run. Limit: after a clock step back, a run can overlap an earlier one in time.
-#[derive(Default, Clone)]
-pub(in crate::analyze) struct HopKnown {
-    runs: Vec<RunHop>,
-}
-
-#[derive(Clone)]
-struct RunHop {
-    run: String,
-    last: DateTime<Utc>,
-    first_ok: Option<DateTime<Utc>>,
-}
-
-impl HopKnown {
-    /// Notes one sample of run `run` at `ts`; `hop_ok`: the ISP hop answered in it.
-    pub(in crate::analyze) fn feed(&mut self, run: &str, ts: DateTime<Utc>, hop_ok: bool) {
-        let i = match self.runs.iter().rposition(|r| r.run == run) {
-            Some(i) => i,
-            None => {
-                self.runs.push(RunHop { run: run.to_string(), last: ts, first_ok: None });
-                self.runs.len() - 1
-            }
-        };
-        let r = &mut self.runs[i];
-        r.last = r.last.max(ts);
-        if hop_ok {
-            r.first_ok = Some(r.first_ok.map_or(ts, |f| f.min(ts)));
-        }
-    }
-
-    /// The hop was known at `t`: a run that covers `t` saw the hop answer at or before `t`.
-    pub(in crate::analyze) fn at(&self, t: DateTime<Utc>) -> bool {
-        self.runs.iter().any(|r| r.first_ok.is_some_and(|f| f <= t && t <= r.last))
     }
 }
 
@@ -206,7 +165,7 @@ fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], 
 #[cfg(test)]
 mod tests {
     use super::super::episodes::EpFlags;
-    use super::super::fixtures::{episode, t0, tracked};
+    use super::super::fixtures::{RUN, episode, hop_sample, t0, tracked};
     use super::*;
 
     /// A path with `ticks` ticks and link for a day on both sides of [`t0`].
@@ -227,29 +186,12 @@ mod tests {
         ifs
     }
 
-    /// One run that saw the ISP hop answer at `first_ok` and lasts 30 days after it.
+    /// Run `r` of the fixtures saw the ISP hop answer at `first_ok` and lasts 30 days after it.
     fn hop_from(first_ok: DateTime<Utc>) -> HopKnown {
         let mut h = HopKnown::default();
-        h.feed("r", first_ok, true);
-        h.feed("r", first_ok + Duration::days(30), false);
+        h.push(&hop_sample(first_ok, true));
+        h.push(&hop_sample(first_ok + Duration::days(30), false));
         h
-    }
-
-    #[test]
-    fn the_isp_hop_is_known_from_its_first_answer_to_the_end_of_that_run() {
-        let at = |s: i64| t0() + Duration::seconds(s);
-        let mut h = HopKnown::default();
-        h.feed("r1", at(0), false);
-        h.feed("r1", at(10), true);
-        h.feed("r1", at(100), false);
-        h.feed("r2", at(200), false);
-        h.feed("r2", at(300), false);
-        h.feed("r3", at(400), false);
-        h.feed("r3", at(450), true);
-        h.feed("r3", at(500), false);
-        let known: Vec<i64> = (0..=500).step_by(50).filter(|s| h.at(at(*s))).collect();
-        assert_eq!(known, [50, 100, 450, 500], "r1 after its answer, not r2, r3 after its answer");
-        assert!(!h.at(at(9)) && h.at(at(10)));
     }
 
     #[test]
@@ -287,7 +229,7 @@ mod tests {
         ifs.insert("eth0".to_string(), acc(100));
         let mut eth = episode("eth0", IfaceRole::Ethernet, 10, 8, PathState::IspDown);
         eth.ticks = 8;
-        let flags = EpFlags { self_traffic: 2, ..Default::default() };
+        let flags = EpFlags { self_traffic: 2, run: RUN.into(), ..Default::default() };
         let eps = [tracked(episode("wlo1", IfaceRole::Wifi, 10, 8, PathState::IspDown)), (eth, flags)];
         let out = analyze(&eps, &ifs, &hop_from(t0()), 1.0);
         assert_eq!(out.len(), 2);

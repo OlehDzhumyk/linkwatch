@@ -23,6 +23,7 @@ pub mod attribution;
 mod attribution_tests;
 mod detect;
 mod engine;
+pub mod hop;
 mod ingest;
 pub mod limits;
 mod markdown;

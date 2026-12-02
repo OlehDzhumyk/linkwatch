@@ -1,6 +1,7 @@
 //! Cross-path facts are per time, the same in the report as in the live loop and in
-//! `--reclassify`: the ISP hop is known from the time it first answered in the same run, and
-//! another path is a witness only when it was present during the episode.
+//! `--reclassify`: the ISP hop is known in a run from its first answer after the last change of
+//! the hop address (`analyze::hop`), and another path is a witness only when it was present
+//! during the episode.
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
@@ -127,4 +128,88 @@ fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
     assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath), "{:#?}", r.episodes[0]);
+}
+
+/// One run. Hop A answers for 100 s; then discovery sets hop B (the live loop writes the note
+/// `isp hop B (was Some(A))`), and B answers first at 400 s. Both paths lose the internet at
+/// 200..320 s; the live loop records `wan_down` there, because B is not known yet.
+/// `events_last`: the events come after all samples, as the session loader reads the streams.
+fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    let note = env(
+        DateTime::from_timestamp(1_800_000_100, 500_000_000).unwrap(),
+        Record::Event(EventKind::Note {
+            text: crate::analyze::hop::change_note(Ipv4Addr::new(198, 51, 100, 9), Some(Ipv4Addr::new(198, 51, 100, 1))),
+        }),
+    );
+    let mut feed = |e: &mut Envelope| {
+        if reclassify {
+            rc.apply(e);
+        }
+        a.push(e);
+    };
+    for sec in 0..600 {
+        if sec == 101 && !events_last {
+            feed(&mut note.clone());
+        }
+        for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
+            let outage = (200..320).contains(&sec);
+            let mut e = tick(sec, iface, role, outage);
+            if let Record::Sample(s) = &mut e.rec {
+                s.isp = Some(if !(100..400).contains(&sec) { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") });
+            }
+            feed(&mut e);
+        }
+    }
+    if events_last {
+        feed(&mut note.clone());
+    }
+    a.finish(&[])
+}
+
+/// A new hop address from discovery is not known until it answers, as in the live loop
+/// (`run/tick/hop.rs`): the answers of the old hop say nothing about it.
+#[test]
+fn a_new_hop_address_in_the_run_is_not_known_until_it_answers() {
+    for reclassify in [false, true] {
+        for events_last in [false, true] {
+            let r = new_hop_in_the_run(reclassify, events_last);
+            let case = format!("reclassify {reclassify}, events last {events_last}");
+            assert_eq!(r.episodes.len(), 2, "{case}: {:#?}", r.episodes);
+            for e in &r.episodes {
+                assert_eq!(e.state, PathState::WanDown, "{case}: {e:#?}");
+                assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "{case}: {e:#?}");
+            }
+        }
+    }
+}
+
+/// After a backward clock step, run `r2` covers the same time as run `r1`. The hop answered in
+/// `r1` only; both paths lose the internet in `r2`. The answer of `r1` does not count for `r2`
+/// (task 0156 item 2: the hop is looked up by run, not by time).
+#[test]
+fn a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer() {
+    let mut a = Analyzer::new(Opts::default());
+    let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
+    for sec in 0..600 {
+        for (iface, role) in paths {
+            a.push(&tick(sec, iface, role, false));
+        }
+    }
+    for sec in 200..500 {
+        for (iface, role) in paths {
+            let mut e = tick(sec, iface, role, (300..420).contains(&sec));
+            e.run = "r2".into();
+            if let Record::Sample(s) = &mut e.rec {
+                s.isp = Some(ProbeResult::fail("timeout"));
+            }
+            a.push(&e);
+        }
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    for e in &r.episodes {
+        assert_eq!((e.state, e.cause), (PathState::WanDown, Some(Verdict::UpstreamProblem)), "{e:#?}");
+    }
 }
