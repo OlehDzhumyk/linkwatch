@@ -1,6 +1,7 @@
 #!/bin/sh
 # Table tests for the Claude Code hooks in this folder: guard.sh (Bash), guard-edit.sh (Edit|Write),
-# format-rs.sh and check-trailers.sh (PostToolUse), precompact-snapshot.sh (PreCompact). They feed sample hook JSON on stdin and compare the exit code.
+# format-rs.sh and check-trailers.sh (PostToolUse), precompact-snapshot.sh (PreCompact),
+# stop-verify.sh (Stop, SubagentStop). They feed sample hook JSON on stdin and compare the exit code.
 # No compile, no network, no Docker: python3 and a POSIX shell only. CI runs it (scripts/ci.sh,
 # .github/workflows/ci.yml). Run it by hand: sh .claude/hooks/guard.test.sh
 set -u
@@ -261,6 +262,26 @@ pc 'not a repository' "$(json PreCompact /nonexistent trigger auto)"
 pc 'no python3 on PATH' "$(json PreCompact "$g" trigger auto)" PATH=/nonexistent
 check 'not JSON' 0 check-trailers.sh 'this is not json'
 check 'no python3 on PATH' 0 check-trailers.sh "$(json Bash "$g" command 'git commit')" PATH=/nonexistent
+
+# --- stop-verify.sh: only a linked worktree, red check -> 2, everything else -> 0 ---------
+mkdir -p "$g/scripts" "$tmp/wt2/scripts"
+printf '#!/bin/sh\necho "red: cause"\nexit 1\n' >"$g/scripts/verify-fast.sh"
+printf '#!/bin/sh\nseq 1 40\necho "red: cause"\nexit 1\n' >"$tmp/wt2/scripts/verify-fast.sh"
+stop_in() { check "$1" "$2" stop-verify.sh "$(json Stop "$3" cwd "$3")" TMPDIR="$tmp"; }
+stop_in 'main checkout with a red script is skipped' 0 "$g"
+stop_in 'worktree with a red script' 2 "$tmp/wt2"
+count=$((count + 1))
+stop_msg=$(json Stop "$tmp/wt2" cwd "$tmp/wt2" | TMPDIR="$tmp" sh "$here/stop-verify.sh" 2>&1 >/dev/null)
+case "$stop_msg" in *"red: cause"*) ;; *) echo "FAIL: stop-verify.sh: the message lacks the end of the log"; fail=1 ;; esac
+[ "$(printf '%s\n' "$stop_msg" | wc -l | tr -d ' ')" -le 32 ] || { echo "FAIL: stop-verify.sh: more than 30 log lines"; fail=1; }
+printf '#!/bin/sh\necho green\n' >"$tmp/wt2/scripts/verify-fast.sh"
+stop_in 'worktree with a green script' 0 "$tmp/wt2"
+rm "$tmp/wt2/scripts/verify-fast.sh"
+stop_in 'worktree without a script' 0 "$tmp/wt2"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/wt2/scripts/verify-fast.sh"
+check 'unreadable input (not JSON)' 0 stop-verify.sh 'this is not json' TMPDIR="$tmp"
+check 'empty input' 0 stop-verify.sh '' TMPDIR="$tmp"
+check 'no python3 on PATH' 0 stop-verify.sh "$(json Stop "$tmp/wt2" cwd "$tmp/wt2")" PATH=/nonexistent
 
 [ "$fail" = 0 ] && echo "guard tests: $count ok"
 exit "$fail"
