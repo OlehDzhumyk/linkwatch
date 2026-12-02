@@ -1,6 +1,6 @@
 # 0007. A cargo workspace enforces the layers
 
-* Status: accepted (migration in progress: W1, W2, W3 done)
+* Status: accepted (migration in progress: W1, W2, W3, W4 done)
 * Date: 2026-11-28
 
 ## Context
@@ -22,6 +22,7 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 * W2: `crates/lw-config`. `Classify` and its defaults moved to lw-model; `HttpUrl` and the
   readiness risk codes moved into config, so config imports no `classify`, `router` or `check`.
 * W3: `crates/lw-core` (classify, analyze, verdict, compare). It depends only on lw-model.
+* W4: `crates/lw-sense` (probe, link, wifi, host, lan). It depends only on lw-model.
   `compare` takes `SessionResult` values (a plain type in `analyze`), so it imports no service.
   The ast-grep upward-import rules went away: no core file is left in the root crate.
 * The root crate keeps the old paths with `use lw_model as model`, `use lw_config as config`

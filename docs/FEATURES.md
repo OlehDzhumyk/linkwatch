@@ -21,8 +21,8 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 
 | Layer | Mechanism | What failure isolates |
 |---|---|---|
-| **Link** | `sysfs` / `getifaddrs` (`src/link.rs`) | Unplugged cable, interface down, disassociated Wi-Fi |
-| **Wi-Fi** | `nl80211` generic netlink (`src/wifi/`) | Weak RSSI, busy channel airtime, high TX retries, disconnects, roaming |
+| **Link** | `sysfs` / `getifaddrs` (`crates/lw-sense/src/link.rs`) | Unplugged cable, interface down, disassociated Wi-Fi |
+| **Wi-Fi** | `nl80211` generic netlink (`crates/lw-sense/src/wifi/`) | Weak RSSI, busy channel airtime, high TX retries, disconnects, roaming |
 | **Router (GW)** | Unprivileged `SOCK_DGRAM` ICMP + optional UPnP IGD | Local Wi-Fi hop or gateway hang/reboot |
 | **ISP hop** | TTL-limited probe (`IP_TTL 2..=4` via `IP_RECVERR`) to first public IPv4 hop that answers echo (silent BNG/BRAS hops and private/CGNAT second-NAT hops are not used) | Access modem / DOCSIS / DSL / FTTH line fault |
 | **Internet** | Multiple public IPs (ICMP + TCP connect to `:443`) | Upstream transit outage (only `WanDown` when **all** internet targets fail) |
@@ -42,7 +42,7 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 
 ---
 
-## 3. Wi-Fi Diagnostics & Passive Security IEs (`src/wifi/`)
+## 3. Wi-Fi Diagnostics & Passive Security IEs (`crates/lw-sense/src/wifi/`)
 
 Implemented over hand-parsed `nl80211` generic netlink attributes and TLVs:
 - **Station stats:** RSSI (instant + signal average), TX/RX bitrates, cumulative TX retries and failures, connected BSSID, frequency/channel, channel width (20/40/80/160 MHz), and `power_save` state.
@@ -55,7 +55,7 @@ Implemented over hand-parsed `nl80211` generic netlink attributes and TLVs:
 
 ---
 
-## 4. Observer Health vs Network Incidents (`src/host.rs`)
+## 4. Observer Health vs Network Incidents (`crates/lw-sense/src/host.rs`)
 
 Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 - CPU %, 1-minute load average, RAM %, disk free bytes, CPU thermal zone temperature, NTP synchronization status, and Wi-Fi `power_save` flags.
@@ -71,7 +71,7 @@ Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 - Disabled by default (`[router] enabled = false`). When enabled, discovers the gateway's IGDv1/IGDv2 description XML via SSDP (`M-SEARCH` restricted to the gateway IP) or explicit `upnp_url`.
 - Polls SOAP `GetStatusInfo`, `GetCommonLinkProperties`, `GetTotalBytesReceived`/`Sent` (and `GetTotalPacketsReceived`/`Sent`), computing WAN Mbit/s, packet/s rates, uptime, physical link status, and `bytes_saturated` (when 32-bit router counters clamp at `i32`/`u32::MAX`).
 
-### Active LAN Device Count (`src/lan.rs`)
+### Active LAN Device Count (`crates/lw-sense/src/lan.rs`)
 - Disabled by default (`[intervals] lan_s = 0`; valid `0` or `>= 60` s).
 - On subnets `/22` through `/30` (`<= 1022` hosts), sends concurrent unprivileged ICMP echoes (`IN_FLIGHT = 32`), forcing kernel ARP resolution even for ICMP-silent devices, then inspects `/proc/net/arp` to count resolved neighbours (`arp_alive`) alongside `ping_alive` and `unique_seen`.
 - Rendered on the timeline chart alongside outages and RTT to reveal whether evening stalls correlate with device spikes.

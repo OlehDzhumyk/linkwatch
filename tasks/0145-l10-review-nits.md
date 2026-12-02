@@ -12,7 +12,7 @@ branch: t3/review-nits-dead-code
 
 Dead code, a duplicate order rule and a doc that promises more than the code does.
 
-Files: `src/probe/dns.rs`, `src/web/mod.rs`, `src/web/tests.rs`,
+Files: `crates/lw-sense/src/probe/dns.rs`, `src/web/mod.rs`, `src/web/tests.rs`,
 `src/analyze/attribution/facts.rs`, `src/web/api/report.rs`, `src/session/cap.rs`.
 
 ## Done when

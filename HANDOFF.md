@@ -22,19 +22,29 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Nothing. Master 3ae227e pushed: W3 lw-core merged (classify, analyze, verdict, compare in
-crates/lw-core; upward-import ast-grep rules removed, the compiler enforces it); CI green, 640 tests.
-Owner to check: 0154 threshold `LOCATED_SHARE_MIN` = 1/3; 0153 host-stall alert has its own key.
-Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02). Wave A running: 0116 (Opus) and 0157 (Sonnet). Wave B after it: 0158, 0159, then 0161, then 0160.
-Counts (keep current): returns per branch (sent back) 0; red series 0; deletion tasks from reviews 0; ratchet exceptions approved 0; merges with red CI 0. Merges since the last review (6e80c0b): 4 (review due after 1 more).
+Nothing. Master bc05c78 pushed. Merged 2026-12-02: 0157 pattern ratchet (Sonnet), 0116 W4 lw-sense (Opus); CI green, 640 tests.
+The merge CI of 0116 was red once: 0157 merged first, so its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey` (bc05c78). Rule: merge the branch that moves files first, or rekey before the CI run.
+Opus review 6e80c0b..bc05c78 done: 1 must fix (task 0162), 8 should fix (0163, 0168, 0169), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165, 0166, 0167).
+Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
+Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 5 (7 items); ratchet exceptions approved 0; merges with red CI 1. Merges since the last review (bc05c78): 0.
+W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are fixed in this commit.
+
+## Needs owner
+
+| Question | Options | Default if no answer | Effect of each |
+|---|---|---|---|
+| Wave B: merge `t3/audit-workflow-hardening` (7 commits, local, CI green, not on master) | merge now; wait | wait (0159 cannot start) | merge: force-push and worktree guards, merge.sh with `--owns` and undo, read-only reviewers, PreCompact hook; resolve one HANDOFF conflict. wait: 0158, 0161, 0162-0165, 0168, 0169 can run, 0159 cannot |
+| 0167: three ratchet rules (unwrap, unsafe, allow) repeat clippy and `forbid(unsafe_code)` | drop all three; drop unwrap and unsafe, keep allow (add clippy `allow_attributes`); keep all | keep all (task stays blocked) | drop: less to maintain, no false counts (the 14 unwrap hits are test-only code). keep: the ratchet is the one place with fix messages, with known false counts until 0168 |
+| 0166: key `Report::incidents` by `Verdict` (report type) | spec first, then do; skip | skip (task stays blocked) | do: deletes 3 items, a new variant breaks the build. skip: a missing `ALL` entry compiles |
+| 0163: a new hop-address field in a stored sample or session | allow the field (spec first); use the existing `isp hop X (was Y)` note only | note only | field: exact analyzer, new file format. note: no format change, a note parse |
+| Freeze (until 2026-12-16) and the code lints of 0165 (`unreachable_pub`) | count lints as code (allowed); count as mechanism (skip the lint) | allowed | allowed: the lint finds more dead `pub`. skip: only manual narrowing |
+| 0154: `LOCATED_SHARE_MIN` | 1/3 (now); other value | 1/3 | a higher value names the located layer less often; a lower value names it on thinner evidence |
+| 0153: host-stall alert key | own key (now); shared key | own key | shared key lets a stall hold back an urgent outage alert |
 
 ## Next
 
-1. W4 (0116 lw-sense, alone), then Opus review, then 0152 batches and 0156 (Sonnet). Last review: 90983be..6e80c0b; count merges from 6e80c0b. L9 merged; CI green at 90983be (618 tests). L1 merged; CI green (614 tests). Review of 893adbd..f7b6fa5 done (tasks 0142-0145).
-1d. 0161 (Sonnet, p1, small; after 0158 and 0159, before 0160): sync coordinator.md with WORKFLOW 4434921. 0158 now writes `docs/process/rules-map.md`, not a table in AGENTS.md.
-1a. After W4 and its review (owner, 2026-12-02; Sonnet, p1): 0157 pattern ratchet in CI first; 0158 rule -> enforcement table and one `correct` pass may run in parallel (different files). Source: agent-workflows `topics/verification-pyramid.md`. 0157 moves to `ak ratchet` when `ak` runs in CI.
-1b. Then 0159 (Sonnet, p1, small; needs 0157 and the merge of t3/audit-workflow-hardening): guard against lost work (`reset --hard`, `clean -f`, `checkout --`, `restore`, `stash drop`), Stop hook with `scripts/verify-fast.sh`, `Rejects:` line in briefs. Owner decision 2026-12-02 (agent-workflows SOURCES.md S1).
-1c. Then 0160 (Sonnet, p2, small; after 0158 and 0159): audit of AGENTS.md, CLAUDE.md, coordinator.md and agent/skill descriptions - keep only what the code does not show, no emphasis words, ledger of every removed line, budget down. Owner decision 2026-12-02.
-2. Next Opus review after 4-5 more merged branches (count from L1) after 4-5 merged branches (owner rule, 2026-11-30).
-4. Workspace split W1-W11, then S1, logic L1-L9, R1, P1 release.
-5. G8, G10, G11 only if cheap; they are p3.
+1. Wave A+ (no file overlap, run in parallel): 0162 (p1, support-pack times, Sonnet), 0163 (Opus, hop rule), 0164, 0165 (Sonnet). 0168 after 0167. 0169 after 0162.
+2. Wave B (owner order): 0158, 0159 (needs the merge of `t3/audit-workflow-hardening`), then 0161, then 0160 last.
+3. Next Opus review (with Subtraction) after 4-5 merges; the count starts at bc05c78.
+4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release.
+5. G8, G10, G11 only if cheap; they are p3. 0152 batches and 0156 (Sonnet).
