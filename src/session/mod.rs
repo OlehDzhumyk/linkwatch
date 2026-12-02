@@ -12,6 +12,7 @@ use acc::Acc;
 use std::path::Path;
 
 mod acc;
+mod by_time;
 mod cap;
 pub(crate) use cap::Capped;
 mod live;
@@ -43,25 +44,53 @@ pub struct LoadOpts {
 
 /// Reads the session in `dir` and analyses it.
 ///
+/// Samples and events come in time order (`by_time`); the other streams are used as sets.
 /// Malformed lines are skipped and counted in `report.monitor_gaps`. Fails only when `dir` is
 /// not a directory.
 pub fn load(dir: &Path, opts: &LoadOpts) -> anyhow::Result<SessionResult> {
     let mut acc = Acc::new(dir, opts)?;
-    // Samples must be in order per interface; the other streams are used as sets.
-    for st in Stream::ALL {
-        let mut it = cap::Capped::open(dir, st, opts.max_lines, None);
-        let mut first_ts = None;
-        for env in it.by_ref() {
-            first_ts.get_or_insert(env.ts);
-            acc.push(env);
-        }
-        acc.skipped += it.skipped();
-        if let (dropped @ 1.., Some(max)) = (it.dropped(), opts.max_lines) {
-            tracing::warn!("session {}: stream {st:?} is longer than {max} lines; the oldest {dropped} are left out", acc.id);
-            acc.note_cut(st, dropped, max, first_ts);
-        }
+    let (mut samples, mut events) = (Reader::open(dir, Stream::Samples, opts), Reader::open(dir, Stream::Events, opts));
+    by_time::ByTime::new(samples.by_ref(), events.by_ref()).for_each(|env| acc.push(env));
+    samples.done(&mut acc, opts);
+    events.done(&mut acc, opts);
+    for st in Stream::ALL.into_iter().filter(|s| !matches!(s, Stream::Samples | Stream::Events)) {
+        let mut it = Reader::open(dir, st, opts);
+        it.by_ref().for_each(|env| acc.push(env));
+        it.done(&mut acc, opts);
     }
     Ok(acc.result(opts))
+}
+
+/// One stream of [`load`], with the time of its first line for the note of a cut.
+struct Reader {
+    stream: Stream,
+    it: cap::Capped,
+    first_ts: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl Reader {
+    fn open(dir: &Path, stream: Stream, opts: &LoadOpts) -> Self {
+        Self { stream, it: cap::Capped::open(dir, stream, opts.max_lines, None), first_ts: None }
+    }
+
+    /// Counts the skipped lines and notes a cut at the line limit.
+    fn done(self, acc: &mut Acc, opts: &LoadOpts) {
+        acc.skipped += self.it.skipped();
+        if let (dropped @ 1.., Some(max)) = (self.it.dropped(), opts.max_lines) {
+            tracing::warn!("session {}: stream {:?} is longer than {max} lines; the oldest {dropped} are left out", acc.id, self.stream);
+            acc.note_cut(self.stream, dropped, max, self.first_ts);
+        }
+    }
+}
+
+impl Iterator for Reader {
+    type Item = crate::model::Envelope;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let env = self.it.next()?;
+        self.first_ts.get_or_insert(env.ts);
+        Some(env)
+    }
 }
 
 fn format_session_label(id: &str, meta: Option<&SessionMeta>) -> String {

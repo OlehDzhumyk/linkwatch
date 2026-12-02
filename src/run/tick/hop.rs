@@ -9,7 +9,7 @@
 //! Recorded sessions keep no hop address in a sample. `isp_loop` writes the note
 //! `analyze::hop::change_note` when discovery changes the address, and `analyze::hop::HopKnown`
 //! (used by the analyzer and `--reclassify`) reads it. The tests below feed one input to this
-//! loop and to the analyzer and compare the answers.
+//! loop and to the session loader and compare the answers.
 
 use crate::classify::{DnsMemory, PathClassifier, Transition};
 use crate::model::Sample;
@@ -310,7 +310,7 @@ mod tests {
         use PathState::{IspDown, WanDown};
         let cases = [
             // The outage starts after the note; B answers only after it.
-            HopCase { a_ok: 0..100, change: 100, b_ok: 400..450, net_down: 200..320, live: &[(WanDown, 120)], want: (WanDown, Verdict::UpstreamProblem) },
+            HopCase { a_ok: 0..100, change: 100, b_ok: 330..370, net_down: 200..320, live: &[(WanDown, 120)], want: (WanDown, Verdict::UpstreamProblem) },
             // The outage starts while A is known; the note comes in the outage (task 0179 item 1).
             HopCase { a_ok: 0..80, change: 100, b_ok: 0..0, net_down: 80..400, live: &[(IspDown, 20), (WanDown, 300)], want: (WanDown, Verdict::UpstreamProblem) },
             // The outage starts while B is unknown; B answers once in it (task 0179 item 3).

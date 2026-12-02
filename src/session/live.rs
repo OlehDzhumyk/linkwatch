@@ -38,8 +38,16 @@ pub struct LiveSession {
     dir: PathBuf,
     opts: LoadOpts,
     acc: Acc,
-    cursors: [Cursor; Stream::ALL.len()],
+    /// One per stream, in the order of [`READ_ORDER`].
+    cursors: [Cursor; READ_ORDER.len()],
 }
+
+/// The order in which [`LiveSession::refresh`] reads the streams. Events before samples: a note
+/// of a new ISP hop address must reach the analyzer no later than the samples after it
+/// (`analyze::hop`), as in [`super::load`]. A note that comes before earlier samples changes
+/// nothing for them. Limit: a note that the writer puts on disk after a later sample that this
+/// reader already took is late.
+const READ_ORDER: [Stream; 5] = [Stream::Events, Stream::Samples, Stream::Wifi, Stream::Speed, Stream::Host];
 
 /// How far one stream has been read.
 #[derive(Default)]
@@ -143,7 +151,7 @@ impl LiveSession {
     /// `None` when a file shrank.
     fn read_new(&mut self) -> Option<usize> {
         let before = self.acc.count;
-        for (st, cur) in Stream::ALL.into_iter().zip(self.cursors.iter_mut()) {
+        for (st, cur) in READ_ORDER.into_iter().zip(self.cursors.iter_mut()) {
             for _ in 0..RETRIES {
                 match cur.advance(&self.dir, st, &mut self.acc) {
                     Step::Done => break,
