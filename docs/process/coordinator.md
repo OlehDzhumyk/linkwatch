@@ -111,6 +111,8 @@ Rejects: <one pass/fail check that FAILS on the most plausible wrong implementat
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
 fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
+WIP: make the first WIP commit within about 10 minutes, then one commit per item. A worker that
+a usage limit kills before its first commit loses its worktree (rule 8).
 Resume: if you start in a worktree that has commits, run `git log --oneline <Base>..HEAD` and
 `git status`, commit or stash what is left, and continue from the first item without a commit.
 Report: commits, test counts, CI result, the output of the Rejects check, golden diff
