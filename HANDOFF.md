@@ -48,7 +48,7 @@ W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are f
 
 ## Next
 
-1. Wave A+ (no file overlap, run in parallel): 0162 (p1, support-pack times, Sonnet), 0163 (Opus, hop rule), 0164, 0165 (Sonnet). 0168 after 0167. 0169 after 0162.
+1. Wave A+: 0162 and 0164 merged; 0163 (Opus, hop rule) running; then 0165 (after 0163). 0168 after 0167. 0169 and 0170 (support-pack leftovers, Sonnet) now free.
 2. Wave B (owner order): 0158 and 0159 (parallel, other files except AGENTS.md/coordinator.md: 0159 edits coordinator.md and 0158 AGENTS.md; check overlap in the briefs), then 0161, then 0160 last.
 3. Next Opus review (with Subtraction) after 4-5 merges; the count starts at bc05c78.
 4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release.
