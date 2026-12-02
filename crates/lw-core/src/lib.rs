@@ -3,6 +3,7 @@
 //! (`compare`). No IO, no clock, no tokio: time and data come in as arguments. The crate depends
 //! only on lw-model, so an import of a service, adapter or extension does not compile.
 #![forbid(unsafe_code)]
+#![deny(unreachable_pub)]
 
 pub mod analyze;
 pub mod classify;

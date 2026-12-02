@@ -34,12 +34,12 @@ pub(super) mod fixtures {
     use super::super::*;
     use super::episodes::{EpFlags, Tracked};
 
-    pub fn t0() -> DateTime<Utc> {
+    pub(crate) fn t0() -> DateTime<Utc> {
         DateTime::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
     /// An episode on `iface` that starts `start_s` after [`t0`] and lasts `dur_s`.
-    pub fn episode(iface: &str, role: IfaceRole, start_s: i64, dur_s: i64, state: PathState) -> Episode {
+    pub(crate) fn episode(iface: &str, role: IfaceRole, start_s: i64, dur_s: i64, state: PathState) -> Episode {
         Episode {
             iface: iface.into(),
             role,
@@ -60,14 +60,14 @@ pub(super) mod fixtures {
     }
 
     /// The run of the fixtures.
-    pub const RUN: &str = "r";
+    pub(crate) const RUN: &str = "r";
 
-    pub fn tracked(ep: Episode) -> Tracked {
+    pub(crate) fn tracked(ep: Episode) -> Tracked {
         (ep, EpFlags { run: RUN.into(), ..Default::default() })
     }
 
     /// A sample of run [`RUN`] at `t`; `isp_ok`: the ISP hop answered.
-    pub fn hop_sample(t: DateTime<Utc>, isp_ok: bool) -> Envelope {
+    pub(crate) fn hop_sample(t: DateTime<Utc>, isp_ok: bool) -> Envelope {
         let s = Sample {
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,

@@ -7,4 +7,4 @@
 /// least this share of all episodes beyond the router (ADR 0009 addendum).
 /// Engineering estimate: one short located episode must not speak for many unlocated ones, but
 /// when one beyond-router episode in three saw the hop, the session has evidence for the layer.
-pub const LOCATED_SHARE_MIN: f64 = 1.0 / 3.0;
+pub(crate) const LOCATED_SHARE_MIN: f64 = 1.0 / 3.0;
