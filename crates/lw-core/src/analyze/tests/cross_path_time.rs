@@ -1,6 +1,7 @@
 //! Cross-path facts are per time, the same in the report as in the live loop and in
-//! `--reclassify`: the ISP hop is known from the time it first answered in the same run, and
-//! another path is a witness only when it was present during the episode.
+//! `--reclassify`: the ISP hop is known in a run from its first answer after the last change of
+//! the hop address (`analyze::hop`), and another path is a witness only when it was present
+//! during the episode.
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
@@ -181,5 +182,34 @@ fn a_new_hop_address_in_the_run_is_not_known_until_it_answers() {
                 assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "{case}: {e:#?}");
             }
         }
+    }
+}
+
+/// After a backward clock step, run `r2` covers the same time as run `r1`. The hop answered in
+/// `r1` only; both paths lose the internet in `r2`. The answer of `r1` does not count for `r2`
+/// (task 0156 item 2: the hop is looked up by run, not by time).
+#[test]
+fn a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer() {
+    let mut a = Analyzer::new(Opts::default());
+    let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
+    for sec in 0..600 {
+        for (iface, role) in paths {
+            a.push(&tick(sec, iface, role, false));
+        }
+    }
+    for sec in 200..500 {
+        for (iface, role) in paths {
+            let mut e = tick(sec, iface, role, (300..420).contains(&sec));
+            e.run = "r2".into();
+            if let Record::Sample(s) = &mut e.rec {
+                s.isp = Some(ProbeResult::fail("timeout"));
+            }
+            a.push(&e);
+        }
+    }
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
+    for e in &r.episodes {
+        assert_eq!((e.state, e.cause), (PathState::WanDown, Some(Verdict::UpstreamProblem)), "{e:#?}");
     }
 }

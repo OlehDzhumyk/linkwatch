@@ -1,11 +1,15 @@
 //! Classification of one sample in the live loop, with the run-wide memory of the ISP hop.
 //!
 //! "ISP hop known" means "the hop answered echo in this run" (ADR 0009). The memory ([`IspHop`])
-//! lives in `Ctx`, so a tick loop that `supervise` restarts in the same run keeps it, and it
-//! belongs to one hop address: a new address from discovery is not known until it answers. A hop set in the config
-//! or found by discovery that never answers says nothing about the line: a failure beyond the
-//! router is then `wan_down`, not `isp_down`. `--reclassify` (`analyze::reclassify`) and the
-//! analyzer (`cross_path::HopKnown`) apply the same per-run rule to recorded sessions.
+//! lives in `Ctx`, so a tick loop that `supervise` restarts in the same run keeps it. It belongs
+//! to one hop address: a new address from discovery is not known until it answers. A hop set in
+//! the config or found by discovery that never answers says nothing about the line: a failure
+//! beyond the router is then `wan_down`, not `isp_down`.
+//!
+//! Recorded sessions keep no hop address in a sample. `isp_loop` writes the note
+//! `analyze::hop::change_note` when discovery changes the address, and `analyze::hop::HopKnown`
+//! (used by the analyzer and `--reclassify`) reads it. The tests below feed one input to this
+//! loop and to the analyzer and compare the answers.
 
 use crate::classify::{DnsMemory, PathClassifier, Transition};
 use crate::model::Sample;

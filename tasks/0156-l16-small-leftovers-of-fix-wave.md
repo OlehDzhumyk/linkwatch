@@ -13,15 +13,16 @@ branch:
 Items the agents of 0153-0155 named and left (none changes a verdict on normal input).
 
 1. Redaction: `Authorization= Basic x` (space after `=`) is not masked (`support_report/redact/paths.rs`).
-2. `analyze::stages::cross_path::HopKnown` decides by time; after a backward clock step one run can
-   overlap an earlier run. Store the run on each episode (`analyze/stages/episodes.rs`) and look it up.
+2. Done in task 0163 (branch `t3/isp-hop-rule-reclassifier`): `analyze::hop::HopKnown` answers per
+   run, and each episode keeps its run (`EpFlags::run`). Test:
+   `a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer`.
 3. `docs/adr/0008-deterministic-gates.md` still describes the upward-import ast-grep rules that W3 removed.
 4. `tools/size-baseline.json` keeps `src/run/tick.rs::tick_loop` at 140; it is 138. Run `update`.
 
 ## Done when
 
 - [ ] A test row for item 1 fails without the fix.
-- [ ] An engine test with two runs that overlap in time gives the per-run answer.
+- [x] An engine test with two runs that overlap in time gives the per-run answer (task 0163).
 - [ ] ADR 0008 matches the gates. The baseline matches.
 
 ## How to check
