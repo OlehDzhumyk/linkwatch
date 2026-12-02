@@ -28,13 +28,15 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Running (auto mode): 0174 (spec only; measurements), 0168 then 0173 (one worker, `tools/pattern-ratchet.py`). Master eb97cd8 pushed; CI green at every merge.
+Running (auto mode): 0174 (spec only; measurements). Master 5860a6b pushed; CI green at every merge. 0168 and 0173 merged (ratchet scope fixes, rule `test-wall-clock` with 34 baselined hits; the unbounded-wait rule is not encodable, written in the rules map).
 Merged 2026-12-02 after review 2: 0181 (guard bypasses, Stop hook bound), 0179 (`--reclassify` agrees with live; `demote_unseen_hop` replaced by a per-tick rule), 0177 (`tools/check-doc-paths.py`), 0167 (ratchet keeps `test-sleep` and `allow`; clippy `allow_attributes` and workspace `unsafe_code = forbid`), plus the lockfile fix f9252f6 (yanked pin-project-lite and sha2 broke `cargo deny` on every branch).
 Opus review 2 (bc05c78..fc215dc): 1 must fix (0179, merged), 9 should fix, subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
 Freeze: no new process mechanisms until 2026-12-16, except checks born from review (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (fc215dc): 4 (0181, 0179, 0177, 0167). Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 7 tasks so far; false stops 1 (0179: a recursive delete of a scratch folder was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 1 per 7 tasks is above 1 per 10: reported to the owner; the sample is small.
+Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (fc215dc): 5 (0181, 0179, 0177, 0167, 0168 with 0173): the next Opus review is due. Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 8 tasks so far; false stops 1 (0179: a recursive delete of a scratch folder was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 1 per 7 tasks is above 1 per 10: reported to the owner; the sample is small.
 
 ## Needs owner
+
+Stash: two entries made by workers by mistake can be dropped (their content is merged): `t3-0163-probe` and `WIP on t3/pattern-ratchet-scope-wall-clock` (1 line each in `git stash list`). The guard blocks `git stash drop` for agents, so the owner drops them.
 
 | Question | Options | Default if no answer | Effect of each |
 |---|---|---|---|
@@ -48,6 +50,6 @@ Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI 
 
 1. Finish: 0174 spec (owner decides after it), 0168 then 0173. Then 0182 (merge.sh test-removal and glob), 0183 (dead text in hooks), 0184 (one `Sample` builder; 0179 is merged), 0185 (docs).
 2. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence, plus the review 2 note), 0178 (host-stall property test). Blocked for the owner: 0166, 0180.
-3. Next Opus review (with Subtraction) after 4-5 merges: count from fc215dc (4 merged now).
+3. Opus review (with Subtraction) of fc215dc..HEAD is due (5 merges).
 4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
 5. G8, G10, G11 only if cheap; they are p3.
