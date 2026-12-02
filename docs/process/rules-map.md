@@ -1,7 +1,7 @@
 # Rules map: what enforces each rule
 
 Every rule of [AGENTS.md](../../AGENTS.md) "Ways to hurt yourself" (H1-H6) and of
-[coordinator.md](coordinator.md) "Rules for the coordinator" (C1-C12) has a row. A rule that a
+[coordinator.md](coordinator.md) "Rules for the coordinator" (C1-C13) has a row. A rule that a
 person must remember is broken sooner or later (ADR 0008), so each row names what stops the
 mistake. The text of H3a lives here only: `tools/check-trailers.py` names the fix, so `AGENTS.md` and C10 do not repeat it.
 
@@ -56,6 +56,7 @@ The column "Gap" says what the enforcer does not catch.
 | C10 | A commit that changes golden files or grows a baseline carries the trailer | gate | Same as H3a: `tools/check-trailers.py`, CI job `gates`, `scripts/ci.sh`, hook `.claude/hooks/check-trailers.sh` | Same as H3a. |
 | C11 | After a merge that changed golden output, copy `testdata/golden/local-*/*.json` into the main checkout | gate | `.claude/skills/merge-agent/merge.sh` step 4 does the copy (and restores the files after a red CI) | A merge by hand, without the script, skips the copy. |
 | C12 | Freeze until 2026-12-16: no new process mechanism (hook, gate, skill, workflow script) | judgment | none (rule text; a task that adds a mechanism waits in HANDOFF "Needs owner") | No case in history: the rule dates from 2026-12-02. The failure: a new gate added during the freeze, so the owner cannot tell what the 2026-12-16 measure shows. |
+| C13 | Workers run in auto mode (`runtimeMode: "auto"`, worktree); count false stops, report above 1 per 10 tasks | judgment | none (rule text; the count is in HANDOFF "Counts") | No case in history: the rule starts 2026-12-02 |
 
 
 

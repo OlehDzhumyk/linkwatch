@@ -78,7 +78,12 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 12. Freeze: no new process mechanism (hook, gate, skill, or script for
     the workflow) until 2026-12-16. Then the owner measures.
-    A task that adds a mechanism waits in `HANDOFF.md` "Needs owner".
+    A task that adds a mechanism waits in `HANDOFF.md` "Needs owner". A check born from a review
+    finding (a ratchet rule, a gate, a test of a class) is allowed (owner, 2026-12-02).
+13. Workers run in auto mode (owner, 2026-12-02; agent-workflows WORKFLOW section 7, rule 6):
+    `delegate_task` with provider `claudeAgent`, `runtimeMode: "auto"`, `isolation: "worktree"`.
+    Count false stops (the mode blocked a safe action) in `HANDOFF.md` "Counts". More than 1
+    false stop per 10 tasks: report it to the owner.
 
 ## Tools
 

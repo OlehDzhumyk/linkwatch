@@ -19,8 +19,7 @@ Class "a doc names a path or rule that a move or a delete removed" (task 0158 co
 
 Highest level: a gate with a fix message. No type or test sees a path in prose. A ratchet
 fits the repo style: a baseline of today's misses that may only shrink, a message that names the
-fix. `tools/check-rule-globs.py` is the same kind of gate for rule files. Not before 2026-12-16
-(workflow freeze: a new check is a mechanism; the owner agrees first, HANDOFF "Needs owner").
+fix. `tools/check-rule-globs.py` is the same kind of gate for rule files. Owner, 2026-12-02: checks born from review may start now (the freeze holds for other mechanisms).
 Model: Sonnet. Kind: tooling.
 
 ## Done when

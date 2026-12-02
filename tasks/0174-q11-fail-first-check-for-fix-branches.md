@@ -22,7 +22,7 @@ the coordinator) and task 0111 (cargo-mutants, p3, runs on core files only; both
 are in `src/run/tick`, outside `lw-core`). Highest level that can encode the class: a gate that
 runs the new tests against the old source. This is a new mechanism, so the plan-depth rule
 applies: a spec first, then the owner's yes (HANDOFF "Needs owner"). Start after 0159, so the
-`Rejects:` line has run on a few branches, and not before 2026-12-16 (workflow freeze).
+`Rejects:` line has run on a few branches, (owner, 2026-12-02: checks born from review may start now).
 Model: Sonnet for the spec. Kind: spec, then tooling.
 
 ## Done when

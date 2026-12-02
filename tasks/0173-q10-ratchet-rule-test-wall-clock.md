@@ -19,8 +19,7 @@ Class "a test depends on the wall clock or waits without a bound" (task 0158 cor
 
 Highest level that can encode it: a ratchet with a fix message (`tools/pattern-ratchet.py`,
 task 0157). Its `test-sleep` rule is the first rule of this class. This task adds the next one. Start after 0168 (it fixes
-the test-code scope of the script) and not before 2026-12-16 (workflow freeze; a new check is a
-mechanism: the owner agrees first, HANDOFF "Needs owner").
+the test-code scope of the script) (owner, 2026-12-02: checks born from review may start now; the freeze holds for other mechanisms).
 Model: Sonnet. Kind: tooling.
 
 ## Done when
