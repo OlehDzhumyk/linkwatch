@@ -5,7 +5,9 @@ A move or a delete leaves old paths in prose, and no type or test sees them. Thi
 `AGENTS.md`, `docs/*.md` and `docs/process/*.md`. ADRs (`docs/adr/`) and task files are history
 and are not read. Fenced code blocks are skipped. In the rest, every backticked token that
 starts with `src/`, `crates/`, `tools/`, `scripts/`, `docs/`, `.claude/` or `.github/` must
-exist, unless it holds `<`, `*` or a space (a placeholder, a glob, a command).
+exist, unless it holds `<`, `*` or a space (a placeholder, a glob, a command). A choice
+`src/{a.rs,b/}` stands for `src/a.rs` and `src/b/`: each one must exist, and the message names
+the one that is missing.
 
 The misses of today are in tools/doc-paths-baseline.json, `{ "<token>": { "<doc>": <count> } }`.
 A count may go down. It may not go up, and a token that is not in the baseline for that doc may
@@ -42,6 +44,8 @@ FENCE_STARTS = ("```", "~~~")
 MARK_RE = re.compile(r"<!--\s*doc-path-allow\b")
 MARK_FULL_RE = re.compile(r"<!--\s*doc-path-allow:\s*(\S.*?)\s+until\s+(\d{4}-\d{2}-\d{2})\s*-->")
 
+BRACE_RE = re.compile(r"\{([^{}]*)\}")
+
 Counts = dict[str, dict[str, int]]  # {token: {doc: count}}
 
 
@@ -71,6 +75,14 @@ def exception_of(line: str, today: datetime.date):
     return True, None
 
 
+def expand(token: str) -> list[str]:
+    """`src/{a,b}/x` -> [`src/a/x`, `src/b/x`] (nested choices too)."""
+    m = BRACE_RE.search(token)
+    if not m:
+        return [token]
+    return [t for alt in m.group(1).split(",") for t in expand(token[: m.start()] + alt + token[m.end():])]
+
+
 def tokens_of(lines: list[str]):
     """(line number, line, token) of every path token outside fenced code blocks."""
     fenced = False
@@ -80,7 +92,8 @@ def tokens_of(lines: list[str]):
         elif not fenced:
             for found in TOKEN_RE.finditer(line):
                 if is_path_token(found.group(1)):
-                    yield n, line, found.group(1)
+                    for path in expand(found.group(1)):
+                        yield n, line, path
 
 
 def scan(root: Path, today: datetime.date):
