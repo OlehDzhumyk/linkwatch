@@ -29,6 +29,28 @@ pub(super) struct IspStamps {
 }
 
 impl IspStamps {
+    /// The times of all `eps`, not only of the rows of the table: an episode older than the newest
+    /// `MAX_ROWS` is not a row, but the ask still has to quote it. Inconclusive episodes are not
+    /// quoted (they never reach the ISP).
+    fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
+        let mut out = Self::default();
+        for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
+            let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
+            match ep.cause {
+                Some(Verdict::LineProblem) => out.line.push(stamp),
+                Some(Verdict::UpstreamProblem) => out.upstream.push(stamp),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Whether some episode saw the ISP hop down: only then may the ask name the access line,
+    /// because only then it has a time to quote.
+    pub fn names_line(&self) -> bool {
+        !self.line.is_empty()
+    }
+
     /// The times the ISP ask quotes. When it names the access line (`names_line`), only the
     /// `line_problem` times, where the hop was seen down; otherwise the `upstream_problem` times,
     /// with the neutral "beyond the router" text (ADR 0009).
@@ -38,12 +60,13 @@ impl IspStamps {
     }
 }
 
-/// Rows for `eps` (episode and index of its session in `input.sessions`, newest first).
+/// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
+/// keeps the newest `MAX_ROWS`; the ISP time lists come from all of `eps`.
 pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
         docsis_matched_notes: Vec::new(),
-        isp_timestamps: IspStamps::default(),
+        isp_timestamps: IspStamps::from_episodes(eps, input),
         dns_timestamps: Vec::new(),
         router_timestamps: Vec::new(),
     };
@@ -62,8 +85,6 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let inconclusive = ep.is_inconclusive();
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
         match ep.cause.filter(|_| !inconclusive) {
-            Some(Verdict::LineProblem) => out.isp_timestamps.line.push(stamp),
-            Some(Verdict::UpstreamProblem) => out.isp_timestamps.upstream.push(stamp),
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}
