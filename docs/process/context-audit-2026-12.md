@@ -23,13 +23,13 @@ Leading spaces are dropped. Check, for each audited file:
 | `CLAUDE.md` | 11 | 11 |
 | `docs/process/coordinator.md` | 10272 | 8621 |
 | `docs/process/rules-map.md` | 15023 | 14872 |
-| `.claude/agents/architecture-reviewer.md` | 2355 | 2355 |
-| `.claude/agents/golden-diff-explainer.md` | 1850 | 1850 |
-| `.claude/agents/privacy-auditor.md` | 1821 | 1821 |
-| `.claude/agents/quality-reviewer.md` | 1736 | 1736 |
-| `.claude/skills/brief/SKILL.md` | 2376 | 2376 |
-| `.claude/skills/merge-agent/SKILL.md` | 2638 | 2638 |
-| total of the audited files | 44207 | 41644 |
+| `.claude/agents/architecture-reviewer.md` | 2355 | 2199 |
+| `.claude/agents/golden-diff-explainer.md` | 1850 | 1707 |
+| `.claude/agents/privacy-auditor.md` | 1821 | 1663 |
+| `.claude/agents/quality-reviewer.md` | 1736 | 1670 |
+| `.claude/skills/brief/SKILL.md` | 2376 | 1864 |
+| `.claude/skills/merge-agent/SKILL.md` | 2638 | 2298 |
+| total of the audited files | 44207 | 40269 |
 | `tools/agent-context-bytes.sh` (`AGENTS.md` + `CLAUDE.md`) | 6136 | 5375 |
 | `tools/agent-context-budget.json` | 6153 | 5644 |
 
@@ -37,13 +37,13 @@ Leading spaces are dropped. Check, for each audited file:
 
 | Reason | Rows |
 |---|---:|
-| enforced by gate | 14 |
-| duplicate | 11 |
-| in the code | 9 |
+| duplicate | 22 |
+| enforced by gate | 16 |
+| in the code | 13 |
 | history | 7 |
-| emphasis | 2 |
-| other | 2 |
-| all | 45 |
+| emphasis | 5 |
+| other | 5 |
+| all | 68 |
 
 ## Kept on purpose (privacy, secrets, lab)
 
@@ -103,3 +103,26 @@ These rules stay in `AGENTS.md` ("Ways to hurt yourself") with the same meaning:
 | `docs/process/rules-map.md` | `` mistake. Written 2026-12-02 (task 0158). `` | history: the date and task of the first version | `` mistake. The text of H3a lives here only: `tools/check-trailers.py` names the fix, so `AGENTS.md` and C10 do not repeat it. `` |
 | `docs/process/rules-map.md` | `` ## Summary `` | other: counts of rows; count the rows of the tables instead | none |
 | `docs/process/rules-map.md` | `` Rows: 12 in H (H1a-H6c), 18 in C (C1-C12 with sub-letters), 30 in all. `judgment` rows: 15 (H1c, H3c, H6c, C1, C3, C4b, C5a, C5c, C5d, C5e, C6, C7, C8, C9b, C12). Rows whose enforcer is `none`: H6c, C5d, C5e, C8, C9b, C12. `` | other: counts and lists of rows that the tables show (they go stale when a row changes) | none |
+| `.claude/agents/architecture-reviewer.md` | `` description: Reviews merged agent work for structure: layers, sizes, duplication, stage contracts, tests that cannot fail. Run after every 3–4 merged agent branches and before a release. `` | other: one sentence in the form "when to use"; the list of checks is in the body (stage contracts are check 4) | `` description: Review the structure of merged agent work (layers, sizes, duplication, tests that cannot fail) after every 3–4 merged branches and before a release. `` |
+| `.claude/agents/architecture-reviewer.md` | `` Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you `` | in the code: the `tools:` line has no `Bash` (the `need to files ...` half of the sentence stays) | `` The coordinator saves the git output you `` |
+| `.claude/agents/architecture-reviewer.md` | `` 1. Layers (ADR 0001, 0007): the core imports no IO, clock, tokio or extension; surfaces hold no rules. `` | enforced by Cargo and ast-grep `rules/core-no-*` (the core imports no IO, clock, tokio or extension) | `` 1. Layers (ADR 0001, 0007): surfaces hold no rules. `` |
+| `.claude/agents/architecture-reviewer.md` | `` 8. Subtraction (owner rule 2026-12-02): what can be DELETED. Workarounds that built up (a second `` | emphasis: capitals; history: the date of the rule | `` 8. Subtraction: what can be deleted. Workarounds that built up (a second `` |
+| `.claude/agents/golden-diff-explainer.md` | `` description: Explains every entry of a golden fixture diff on a branch (expect*.json, snapshot*.json) and drafts the Golden-change trailer; flags entries that look like regressions. Run before merging a behaviour-change branch. `` | other: one sentence in the form "when to use"; file names and the regression flag are in the body | `` description: Explain every entry of a golden fixture diff and draft the Golden-change trailer; use before merging a behaviour-change branch. `` |
+| `.claude/agents/golden-diff-explainer.md` | `` Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you `` | in the code: the `tools:` line has no `Bash` (the `need to files ...` half of the sentence stays) | `` The coordinator saves the git output you `` |
+| `.claude/agents/privacy-auditor.md` | `` description: Scans a branch diff of this PUBLIC repo for private data (home paths, LAN IPs, SSIDs, place names, router models, raw lines of real sessions, secrets). Cheap; run on every agent branch before merging. `` | emphasis: capitals; duplicate: the list of private data is in the body, step 2 | `` description: Scan a branch diff of this public repo for private data; use on every agent branch before merging. `` |
+| `.claude/agents/privacy-auditor.md` | `` Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you `` | in the code: the `tools:` line has no `Bash` (the `need to files ...` half of the sentence stays) | `` The coordinator saves the git output you `` |
+| `.claude/agents/quality-reviewer.md` | `` description: Reviews behaviour: verdict accuracy, performance and security of a range of commits. Run after every 3–4 merged agent branches and before a release. `` | other: one sentence in the form "when to use" | `` description: Review the behaviour (verdict accuracy, performance, security) of a range of commits after every 3–4 merged branches and before a release. `` |
+| `.claude/agents/quality-reviewer.md` | `` Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you `` | in the code: the `tools:` line has no `Bash` (the `need to files ...` half of the sentence stays) | `` The coordinator saves the git output you `` |
+| `.claude/skills/brief/SKILL.md` | `` description: Write a delegate brief for one or more linkwatch task files (tasks/NNNN-*.md) from the coordinator template, with owned files, the agent's CI volume and the report format. Use before delegate_task. `` | duplicate: owned files, CI volume and report format are in the body and the template | `` description: Write a delegate brief for one or more linkwatch task files from the coordinator template; use before delegate_task. `` |
+| `.claude/skills/brief/SKILL.md` | `` - `Kind:` refactor (no golden change) or behaviour change (golden diff explained per entry, `` | duplicate: the template has the `Kind:` line | none |
+| `.claude/skills/brief/SKILL.md` | `` `Golden-change:` trailer). `` | enforced by `tools/check-trailers.py` (the message names the trailer) | none |
+| `.claude/skills/brief/SKILL.md` | `` - "Files you own" with each path or glob in backticks. `` | duplicate: the template says it ("each in backticks") | none |
+| `.claude/skills/brief/SKILL.md` | `` - The `Stop when:`, `WIP:` and `Resume:` lines of the template, unchanged. `` | duplicate: "Fill the template exactly" covers it | `` - `Rejects:` one pass/fail check that fails on the most plausible wrong implementation (a `` |
+| `.claude/skills/brief/SKILL.md` | `` - `Rejects:` one pass/fail check that FAILS on the most plausible wrong implementation (a `` | emphasis: capitals | none |
+| `.claude/skills/brief/SKILL.md` | `` - Report: commits, test count, CI result, the output of the Rejects check, golden diff `` | duplicate: the template has the `Report:` line | none |
+| `.claude/skills/brief/SKILL.md` | `` explanation, surfaces hit (AGENTS.md "Hit every surface"), what is left. `` | duplicate: the template has the `Report:` line | none |
+| `.claude/skills/merge-agent/SKILL.md` | `` description: Merge finished agent branches into master - merge --no-ff, copy local golden outputs, full Docker CI, push, remove the worktree. One branch, or a series with one CI. Use after agents report done. `` | duplicate: the steps are in the body and in the header of `merge.sh` | `` description: Merge finished agent branches into master, one branch or a series with one CI; use after agents report done. `` |
+| `.claude/skills/merge-agent/SKILL.md` | `` branch back. CI output goes to a log file; the script prints its path and the result only. `` | duplicate: the header of `merge.sh` says it, and the script prints the log path | `` branch back. `` |
+| `.claude/skills/merge-agent/SKILL.md` | `` - CI failed (single branch): the script already undid the merge (master back at the old HEAD, `` | duplicate: the header of `merge.sh` lists what the undo does | `` - CI failed (single branch): the script already undid the merge. `` |
+| `.claude/skills/merge-agent/SKILL.md` | `` new untracked files removed, local golden files restored). Read the failing gate and send the `` | duplicate: the header of `merge.sh` lists what the undo does | `` Read the failing gate and send the `` |
+| `.claude/skills/merge-agent/SKILL.md` | `` last review. At 4 to 5, run the `architecture-reviewer` and `quality-reviewer` agents on the range. `` | duplicate: rule 5 of `coordinator.md` says when to run the reviewers (its number, 3-4, differs from this line, 4 to 5) | `` last review. `` |

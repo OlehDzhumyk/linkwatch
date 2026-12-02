@@ -1,6 +1,6 @@
 ---
 name: golden-diff-explainer
-description: Explains every entry of a golden fixture diff on a branch (expect*.json, snapshot*.json) and drafts the Golden-change trailer; flags entries that look like regressions. Run before merging a behaviour-change branch.
+description: Explain every entry of a golden fixture diff and draft the Golden-change trailer; use before merging a behaviour-change branch.
 tools: Read, Grep, Glob
 model: sonnet
 ---
@@ -10,7 +10,7 @@ Read AGENTS.md ("Ways to hurt yourself" 3) and docs/adr/0003-*.md first.
 
 Input: a branch or range (default: `master..HEAD`), in a given checkout, and files with the git
 output of steps 1 and 2 (`git diff --stat`, `git diff`, `git log -p <range> -- src/`).
-Read-only: no Bash (with it an agent can change files). The coordinator saves the git output you
+The coordinator saves the git output you
 need to files and names them in the brief; read those, and the source files they point to.
 
 1. Read the `git diff --stat <range> -- testdata/golden src/session/analysis_tests/golden_tests.rs` output. Public fixtures only:
