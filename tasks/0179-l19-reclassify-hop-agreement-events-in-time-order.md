@@ -1,11 +1,11 @@
 ---
 id: 0179
 title: L19: --reclassify gives the live answer when discovery changes the hop (review 2)
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/reclassify-hop-events-time-order
 ---
 
 ## Why
@@ -42,9 +42,9 @@ A new field in a stored format needs the owner's yes (not needed here: only the 
 
 ## Done when
 
-- [ ] The input of item 1 gives the same verdict live, in plain analyze and in `--reclassify` (test fails on the old code, shown).
-- [ ] Item 3 has a test row, fixed or closed with a reason. Item 4 done.
-- [ ] Golden diff, if any, explained per entry. Full CI passes, also `--no-default-features`.
+- [x] The input of item 1 gives the same verdict live, in plain analyze and in `--reclassify` (test fails on the old code, shown).
+- [x] Item 3 has a test row, fixed or closed with a reason. Item 4 done.
+- [x] Golden diff, if any, explained per entry. Full CI passes, also `--no-default-features`.
 
 ## How to check
 
