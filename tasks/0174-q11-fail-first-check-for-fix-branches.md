@@ -39,3 +39,13 @@ Model: Sonnet for the spec. Kind: spec, then tooling.
 
 `python3 tools/tasks.py check` passes. No code change in this task.
 Files you own: `tasks/0174-*.md`.
+
+## Spec (draft, measurements pending)
+
+Work log of the design agent, 2026-12-02. This text becomes the final spec.
+
+- Unit of the check: a branch, from its merge base with `master` to its head. A fix branch often
+  commits the failing test first and the fix next (task 0162: `d69c012`, then `d456ae7`), so one
+  commit is the wrong unit.
+- Measured so far: `cargo-mutants` is not installed in the dev image (`deskd-dev-check`).
+- Fix branches of tasks 0140-0155 (23 merges with `src` changes) are the sample for the catch count.
