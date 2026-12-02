@@ -45,6 +45,11 @@ job `gates` and by `scripts/ci.sh`. Rules are data in the script: id, regex, glo
   The date comes from the command line (`--today`, default the real date), so tests are fixed.
 - The first baseline is the current counts. Add no source change except a comment-free baseline.
 
+Rule source (owner, 2026-12-02): Anti-Slop was checked; it covers TypeScript with Oxlint only,
+nothing for Rust. So the rules grow from linkwatch's own findings: a class seen twice in review
+(task 0158 lists them) becomes a rule here, with a `fix` message. Do not copy a rule set from
+another project.
+
 ## Done when
 
 - [ ] `python3 tools/test_pattern_ratchet.py` passes: one table of cases per rule (count up fails
