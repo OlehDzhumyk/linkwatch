@@ -215,10 +215,8 @@ mod tests {
     /// what the run learned about the ISP hop: a failure beyond the router is then the line.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_restarted_tick_loop_keeps_the_hop_memory_of_the_run() {
-        let Some(iface) = routed_iface() else {
-            eprintln!("skipped: the test host has no interface with a default route");
-            return;
-        };
+        // No early pass: a test that returns here cannot fail. CI and Docker have a default route.
+        let iface = routed_iface().expect("the test host needs an interface with a default route (run it with a network)");
         let d = tempfile::tempdir().unwrap();
         let h = Ipv4Addr::new(192, 0, 2, 2);
         let (ctx, _stop) = silent_ctx(d.path(), &iface, IspHop::new(Some(h))).await;
@@ -310,11 +308,32 @@ mod tests {
         use PathState::{IspDown, WanDown};
         let cases = [
             // The outage starts after the note; B answers only after it.
-            HopCase { a_ok: 0..100, change: 100, b_ok: 330..370, net_down: 200..320, live: &[(WanDown, 120)], want: (WanDown, Verdict::UpstreamProblem) },
+            HopCase {
+                a_ok: 0..100,
+                change: 100,
+                b_ok: 330..370,
+                net_down: 200..320,
+                live: &[(WanDown, 120)],
+                want: (WanDown, Verdict::UpstreamProblem),
+            },
             // The outage starts while A is known; the note comes in the outage (task 0179 item 1).
-            HopCase { a_ok: 0..80, change: 100, b_ok: 0..0, net_down: 80..400, live: &[(IspDown, 20), (WanDown, 300)], want: (WanDown, Verdict::UpstreamProblem) },
+            HopCase {
+                a_ok: 0..80,
+                change: 100,
+                b_ok: 0..0,
+                net_down: 80..400,
+                live: &[(IspDown, 20), (WanDown, 300)],
+                want: (WanDown, Verdict::UpstreamProblem),
+            },
             // The outage starts while B is unknown; B answers once in it (task 0179 item 3).
-            HopCase { a_ok: 0..50, change: 50, b_ok: 150..151, net_down: 100..400, live: &[(IspDown, 249), (WanDown, 51)], want: (IspDown, Verdict::LineProblem) },
+            HopCase {
+                a_ok: 0..50,
+                change: 50,
+                b_ok: 150..151,
+                net_down: 100..400,
+                live: &[(IspDown, 249), (WanDown, 51)],
+                want: (IspDown, Verdict::LineProblem),
+            },
         ];
         for (n, c) in cases.iter().enumerate() {
             let d = tempfile::tempdir().unwrap();

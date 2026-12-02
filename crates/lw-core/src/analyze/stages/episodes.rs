@@ -14,14 +14,14 @@ pub(in crate::analyze) type Tracked = (Episode, EpFlags);
 /// The open episode of one interface: counters of its bad ticks so far.
 #[derive(Default, Clone)]
 pub(in crate::analyze) struct OpenEp {
-    /// The run (`Envelope::run`) of the first bad tick.
-    run: Option<String>,
     start: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     ticks: u32,
     overrun_ticks: u32,
     /// Bad ticks per state, in the order the states first appeared.
     states: Vec<(PathState, u32)>,
+    /// Bad ticks per state in which the ISP hop was known.
+    hop_known: Vec<(PathState, u32)>,
     bands: BTreeMap<String, u32>,
     hour_ticks: [u32; 24],
     /// Bad ticks with that flag (dose for the attribution).
@@ -33,6 +33,8 @@ pub(in crate::analyze) struct OpenEp {
 /// What the stage needs to know about one bad tick.
 pub(in crate::analyze) struct BadTick {
     pub state: PathState,
+    /// The ISP hop was known at this tick in its run (`analyze::hop::HopKnown::at`).
+    pub isp_known: bool,
     pub hour: usize,
     /// Wi-Fi band of the tick, when known.
     pub band: Option<String>,
@@ -45,8 +47,9 @@ pub(in crate::analyze) struct BadTick {
 /// Counters of a closed episode that are not part of the public [`Episode`].
 #[derive(Clone, Default)]
 pub(in crate::analyze) struct EpFlags {
-    /// The run (`Envelope::run`) in which the episode started.
-    pub run: String,
+    /// The ISP hop was known in at least half of the ticks that have the episode state: the
+    /// layer verdict of the episode takes it (stage `cross_path`).
+    pub isp_known: bool,
     pub scan: u32,
     pub speedtest: u32,
     pub self_traffic: u32,
@@ -61,11 +64,13 @@ impl OpenEp {
         self.last_bad.is_some_and(|lb| (ts - lb).num_seconds() > gap_s)
     }
 
-    /// Adds a bad tick of run `run` at `ts`.
-    pub(in crate::analyze) fn add_bad_tick(&mut self, run: &str, ts: DateTime<Utc>, t: BadTick) {
-        if self.run.is_none() {
-            self.run = Some(run.to_string());
-        }
+    /// Adds a bad tick at `ts`.
+    ///
+    /// An `isp_down` taken while the hop was not known counts as `wan_down`
+    /// (`classify::without_unseen_hop`), tick by tick as the live loop decides (ADR 0009). Only
+    /// a recording of a version before that rule has one: the live loop and `--reclassify` do
+    /// not record it, so for them this changes nothing.
+    pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
         self.start.get_or_insert(ts);
         self.last_bad = Some(ts);
         self.ticks += 1;
@@ -77,9 +82,10 @@ impl OpenEp {
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
         }
-        match self.states.iter_mut().find(|(st, _)| *st == t.state) {
-            Some((_, c)) => *c += 1,
-            None => self.states.push((t.state, 1)),
+        let state = crate::classify::without_unseen_hop(t.state, t.isp_known);
+        count(&mut self.states, state);
+        if t.isp_known {
+            count(&mut self.hop_known, state);
         }
     }
 
@@ -110,7 +116,7 @@ impl OpenEp {
             finding: Default::default(),
         };
         let flags = EpFlags {
-            run: open.run.unwrap_or_default(),
+            isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
             scan: open.scan,
             speedtest: open.speedtest,
             self_traffic: open.self_traffic,
@@ -120,6 +126,19 @@ impl OpenEp {
         };
         Some((ep, flags))
     }
+}
+
+/// Adds one tick of `state` to `states`.
+fn count(states: &mut Vec<(PathState, u32)>, state: PathState) {
+    match states.iter_mut().find(|(st, _)| *st == state) {
+        Some((_, c)) => *c += 1,
+        None => states.push((state, 1)),
+    }
+}
+
+/// The ticks of `state` in `states`.
+fn ticks_of(states: &[(PathState, u32)], state: PathState) -> u32 {
+    states.iter().find(|(st, _)| *st == state).map_or(0, |(_, c)| *c)
 }
 
 /// Notes that the monitor's own activity during the episode needs.
@@ -225,7 +244,7 @@ mod tests {
     use super::*;
 
     fn tick(state: PathState) -> BadTick {
-        BadTick { state, hour: 3, band: None, overrun: false, scan: false, speedtest: false, self_traffic: false }
+        BadTick { state, isp_known: true, hour: 3, band: None, overrun: false, scan: false, speedtest: false, self_traffic: false }
     }
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -256,14 +275,14 @@ mod tests {
         for (s, st) in
             [(0, PathState::WanDown), (1, PathState::LanDown), (2, PathState::LanDown), (3, PathState::LanDown), (4, PathState::WanDown)]
         {
-            o.add_bad_tick("r", at(s), tick(st));
+            o.add_bad_tick(at(s), tick(st));
         }
         let (ep, _) = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::LanDown));
         // An episode that never changes starts as it ends.
         let mut o = OpenEp::default();
-        o.add_bad_tick("r", at(0), tick(PathState::IspDown));
-        o.add_bad_tick("r", at(1), tick(PathState::IspDown));
+        o.add_bad_tick(at(0), tick(PathState::IspDown));
+        o.add_bad_tick(at(1), tick(PathState::IspDown));
         let (ep, _) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::IspDown, PathState::IspDown));
     }
@@ -285,19 +304,33 @@ mod tests {
     #[test]
     fn closed_episode_names_the_onset_by_the_share_rule() {
         let mut o = OpenEp::default();
-        o.add_bad_tick("r", at(0), tick(PathState::LanDown));
+        o.add_bad_tick(at(0), tick(PathState::LanDown));
         for s in 1..=80 {
-            o.add_bad_tick("r", at(s), tick(PathState::WanDown));
+            o.add_bad_tick(at(s), tick(PathState::WanDown));
         }
         let (ep, _) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::WanDown));
     }
 
     #[test]
+    fn an_isp_down_tick_counts_as_wan_down_while_the_hop_is_not_known() {
+        // An old recording says `isp_down` for 300 ticks; the hop was known from tick `known`.
+        // Per tick, as the live loop: (dominant state, the hop was known in its ticks).
+        for (known, want) in [(50, (PathState::IspDown, true)), (250, (PathState::WanDown, false)), (0, (PathState::IspDown, true))] {
+            let mut o = OpenEp::default();
+            for s in 0..300 {
+                o.add_bad_tick(at(s), BadTick { isp_known: s >= known, ..tick(PathState::IspDown) });
+            }
+            let (ep, flags) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
+            assert_eq!((ep.state, flags.isp_known), want, "known from tick {known}");
+        }
+    }
+
+    #[test]
     fn closed_episode_ends_one_tick_after_the_last_bad_tick() {
         let mut o = OpenEp::default();
-        for (s, run) in [(10, "r1"), (11, "r2"), (12, "r2")] {
-            o.add_bad_tick(run, at(s), tick(PathState::LanDown));
+        for s in [10, 11, 12] {
+            o.add_bad_tick(at(s), tick(PathState::LanDown));
         }
         assert!(!o.is_stale(at(15), 5), "3 s after the last bad tick is inside the gap");
         assert!(o.is_stale(at(18), 5));
@@ -306,7 +339,6 @@ mod tests {
         assert!((ep.duration_s - 3.0).abs() < 1e-9);
         assert_eq!((ep.ticks, ep.state, ep.role), (3, PathState::LanDown, IfaceRole::Ethernet));
         assert_eq!(flags.hour_ticks[3], 3);
-        assert_eq!(flags.run, "r1", "the run of the first bad tick");
         // The accumulator is empty again.
         assert!(o.close("eth0", None, Duration::seconds(1), 1.0).is_none());
         assert!(!o.is_stale(at(1000), 5));
@@ -315,7 +347,7 @@ mod tests {
     #[test]
     fn own_scan_and_speed_test_are_noted_in_the_episode() {
         let mut o = OpenEp::default();
-        o.add_bad_tick("r", at(0), BadTick { scan: true, speedtest: true, band: Some("5 GHz".into()), ..tick(PathState::WanDown) });
+        o.add_bad_tick(at(0), BadTick { scan: true, speedtest: true, band: Some("5 GHz".into()), ..tick(PathState::WanDown) });
         let (ep, flags) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         let codes: Vec<&str> = ep.context_msg.iter().map(|m| m.code.as_str()).collect();
         assert_eq!(codes, ["c_own_scan", "c_own_speed"]);
@@ -329,12 +361,12 @@ mod tests {
         let mut ifs: BTreeMap<String, IfAcc> = BTreeMap::new();
         let w = ifs.entry("wlo1".into()).or_default();
         w.role = Some(IfaceRole::Wifi);
-        w.open.add_bad_tick("r", at(100), tick(PathState::WanDown));
+        w.open.add_bad_tick(at(100), tick(PathState::WanDown));
         w.wifi_freqs.push((at(90), 5180));
         w.wifi_freqs.push((at(400), 2412)); // too far from the episode
         let e = ifs.entry("eth0".into()).or_default();
         e.role = Some(IfaceRole::Ethernet);
-        e.open.add_bad_tick("r", at(50), tick(PathState::LanDown));
+        e.open.add_bad_tick(at(50), tick(PathState::LanDown));
         // Two closed episodes start in the same second; the Wi-Fi one was closed first.
         use super::super::fixtures::{episode, tracked};
         let done = vec![

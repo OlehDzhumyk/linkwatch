@@ -255,10 +255,10 @@ impl Analyzer {
         }
         if bad {
             a.open.add_bad_tick(
-                run,
                 ts,
                 BadTick {
                     state: s.state,
+                    isp_known: self.hop.at(run, ts),
                     hour: h,
                     band,
                     overrun: s.overrun,
@@ -307,8 +307,7 @@ impl Analyzer {
         let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
         // 2. cross_path: the episode cause
-        cross_path::demote_unseen_hop(&mut episodes, &self.hop);
-        let paths = cross_path::analyze(&episodes, &self.ifs, &self.hop, tick_s);
+        let paths = cross_path::analyze(&episodes, &self.ifs, tick_s);
         cross_path::set_causes(&mut episodes, &paths);
 
         // 3. facts + attribution: finding and origin

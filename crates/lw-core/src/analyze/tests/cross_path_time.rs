@@ -132,9 +132,9 @@ fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
 
 /// One run. Hop A answers for 100 s; then discovery sets hop B (the live loop writes the note
 /// `isp hop B (was Some(A))`), and B answers first at 400 s. Both paths lose the internet at
-/// 200..320 s; the live loop records `wan_down` there, because B is not known yet.
-/// `events_last`: the events come after all samples, as the session loader reads the streams.
-fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
+/// 200..320 s; the live loop records `wan_down` there, because B is not known yet. The note
+/// comes in time order, as the session loader gives it (`session::by_time`).
+fn new_hop_in_the_run(reclassify: bool) -> Report {
     let mut rc = Reclassifier::new(crate::model::Classify::default());
     let mut a = Analyzer::new(Opts::default());
     let note = env(
@@ -150,7 +150,7 @@ fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
         a.push(e);
     };
     for sec in 0..600 {
-        if sec == 101 && !events_last {
+        if sec == 101 {
             feed(&mut note.clone());
         }
         for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
@@ -162,9 +162,6 @@ fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
             feed(&mut e);
         }
     }
-    if events_last {
-        feed(&mut note.clone());
-    }
     a.finish(&[])
 }
 
@@ -173,14 +170,11 @@ fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
 #[test]
 fn a_new_hop_address_in_the_run_is_not_known_until_it_answers() {
     for reclassify in [false, true] {
-        for events_last in [false, true] {
-            let r = new_hop_in_the_run(reclassify, events_last);
-            let case = format!("reclassify {reclassify}, events last {events_last}");
-            assert_eq!(r.episodes.len(), 2, "{case}: {:#?}", r.episodes);
-            for e in &r.episodes {
-                assert_eq!(e.state, PathState::WanDown, "{case}: {e:#?}");
-                assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "{case}: {e:#?}");
-            }
+        let r = new_hop_in_the_run(reclassify);
+        assert_eq!(r.episodes.len(), 2, "reclassify {reclassify}: {:#?}", r.episodes);
+        for e in &r.episodes {
+            assert_eq!(e.state, PathState::WanDown, "reclassify {reclassify}: {e:#?}");
+            assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "reclassify {reclassify}: {e:#?}");
         }
     }
 }
