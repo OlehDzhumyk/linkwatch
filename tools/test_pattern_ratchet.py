@@ -146,6 +146,87 @@ class Scope(unittest.TestCase):
             with self.subTest(name):
                 self.check_one(path, text, rule)
 
+    def test_inline_cfg_test_item_ends_at_its_closing_brace(self):
+        """Task 0168 item 1: prod code after an inline `#[cfg(test)]` item is prod."""
+        sleep = "fn t() { std::thread::sleep(d); }\n"
+        inline_sleep = "#[cfg(test)]\nfn serve() {\n    thread::sleep(d);\n}\n"
+        cases = [
+            ("prod after an inline test fn", "#[cfg(test)]\nfn serve() {\n}\n" + sleep, None),
+            ("a sleep inside an inline test fn", inline_sleep, "test-sleep"),
+            ("a signature over lines, `;` in an array type, `}` in a string",
+             "#[cfg(test)]\npub async fn serve(\n    a: [u8; 4],\n) -> R {\n    let s = \"}\";\n}\n" + sleep, None),
+            ("prod between two inline test items", "#[cfg(test)]\nfn a() {}\n" + sleep + inline_sleep, "test-sleep"),
+            ("prod after an inline test const", "#[cfg(test)]\nconst A: T = T { a: 1 };\n" + sleep, None),
+            ("prod after an inline test module", "#[cfg(test)]\nmod tests {\n    fn t() {}\n}\n" + sleep, None),
+            ("a cfg(test) line inside a raw string", 'const S: &str = r#"\n#[cfg(test)]\nfn t() {\n"#;\n' + sleep, None),
+        ]
+        for name, text, rule in cases:
+            with self.subTest(name):
+                self.check_one(PROD, text, rule)
+
+    def test_sleep_import_is_seen(self):
+        """Task 0168 item 3: `use tokio::time::{sleep, timeout};` then `sleep(d)`."""
+        call = "async fn t() { sleep(d).await; }\n"
+        cases = [
+            ("braces", "use tokio::time::{sleep, timeout};\n" + call, "test-sleep"),
+            ("single use", "use tokio::time::sleep;\n" + call, "test-sleep"),
+            ("std thread", "use std::thread::sleep;\nfn t() { sleep(d); }\n", "test-sleep"),
+            ("self and sleep", "use std::thread::{self, sleep};\nfn t() { sleep(d); }\n", "test-sleep"),
+            ("nested braces", "use tokio::{sync::mpsc, time::{sleep, Duration}};\n" + call, "test-sleep"),
+            ("alias", "use tokio::time::sleep as nap;\nasync fn t() { nap(d).await; }\n", "test-sleep"),
+            ("an import with no call", "use tokio::time::sleep;\nfn t() {}\n", None),
+            ("an own function of that name", "fn sleep(d: D) {}\nfn t() { sleep(d); }\n", None),
+            ("a method of that name", "use tokio::time::timeout;\nfn t() { x.sleep(d); }\n", None),
+            ("another crate's sleep", "use other::sleep;\nfn t() { sleep(d); }\n", None),
+        ]
+        for name, text, rule in cases:
+            with self.subTest(name):
+                self.check_one(IN_TESTS_DIR, text, rule)
+
+    def test_strings_and_comments_are_blanked_over_lines(self):
+        """Task 0168 item 4: a raw string, a multi-line string or a block comment hides no code and shows none."""
+        sleep = "thread::sleep(d);"
+        cases = [
+            ("code after a raw string with a quote", f'fn t() {{ let s = r#"a"b"#; {sleep} let t = "z"; }}\n', "test-sleep"),
+            ("a raw string with a hash", f'fn t() {{ let s = r##"a"#b"##; {sleep} }}\n', "test-sleep"),
+            ("a char quote", f"fn t() {{ let c = '\"'; {sleep} }}\n", "test-sleep"),
+            ("a lifetime", f"fn t<'a>(x: &'a str) {{ {sleep} }}\n", "test-sleep"),
+            ("a pattern in a raw string", f'fn t() {{ let s = r#"{sleep}"#; }}\n', None),
+            ("a pattern in a multi-line string", f'fn t() {{ let s = "a\n{sleep}\nb"; }}\n', None),
+            ("a pattern in a multi-line raw string", 'fn t() { let s = r#"\n#[allow(x)]\n"#; }\n', None),
+            ("a pattern in a block comment", f"/* a\n{sleep}\n*/ fn t() {{}}\n", None),
+            ("a pattern in a nested block comment", f"/* a /* b */\n{sleep} */ fn t() {{}}\n", None),
+            ("code after a block comment", f"/* a\n*/ fn t() {{ {sleep} }}\n", "test-sleep"),
+        ]
+        for name, text, rule in cases:
+            with self.subTest(name):
+                self.check_one(IN_TESTS_DIR, text, rule)
+
+    def test_file_included_by_a_cfg_test_mod_is_test_code(self):
+        """Task 0168 item 2: `#[cfg(test)] mod demo;` in the parent makes `demo.rs` test code."""
+        sleep = "fn t() { std::thread::sleep(d); }\n"
+        declare = "#[cfg(test)]\nmod demo;\n"
+        cases = [
+            ("parent mod.rs", {"src/web/mod.rs": declare}, "src/web/demo.rs", "test-sleep"),
+            ("parent with pub(crate)", {"src/web/mod.rs": "#[cfg(test)]\npub(crate) mod demo;\n"}, "src/web/demo.rs", "test-sleep"),
+            ("parent with attributes between", {"src/web/mod.rs": "#[cfg(test)]\n#[a_b]\nmod demo;\n"}, "src/web/demo.rs", "test-sleep"),
+            ("parent web.rs", {"src/web.rs": declare}, "src/web/demo.rs", "test-sleep"),
+            ("parent lib.rs", {"crates/x/src/lib.rs": declare}, "crates/x/src/demo.rs", "test-sleep"),
+            ("child dir mod.rs", {"src/web/mod.rs": declare}, "src/web/demo/mod.rs", "test-sleep"),
+            ("path attribute", {"src/a.rs": '#[cfg(test)]\n#[path = "a_cases.rs"]\nmod cases;\n'}, "src/a_cases.rs", "test-sleep"),
+            ("a child of a test file", {"src/web/mod.rs": declare, "src/web/demo.rs": "mod sub;\n"}, "src/web/demo/sub.rs", "test-sleep"),
+            ("declared without cfg(test)", {"src/web/mod.rs": "mod demo;\n"}, "src/web/demo.rs", None),
+            ("another module is the test one", {"src/web/mod.rs": "#[cfg(test)]\nmod other;\nmod demo;\n"}, "src/web/demo.rs", None),
+            ("a file in another directory", {"src/web/mod.rs": declare}, "src/other/demo.rs", None),
+        ]
+        for name, base, path, rule in cases:
+            with self.subTest(name):
+                files = {**base, path: "fn f() {}\n"}
+                code, out = ratchet(self, files, {**files, path: sleep})
+                self.assertEqual(code, 0 if rule is None else 1, out)
+                if rule:
+                    self.assertIn(f"FAIL {rule}: {path} +1", out)
+
     def test_allow_counts_in_prod_and_in_the_tail(self):
         self.check_one(PROD, "fn f() {}\n#[cfg(test)]\nmod tests {\n#[allow(x)]\nfn t() {}\n}\n", "allow")
 
