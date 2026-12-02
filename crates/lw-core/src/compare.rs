@@ -34,7 +34,7 @@ pub enum NetworkMatch {
 }
 
 /// Compares two sessions' network fingerprints to tell whether they tested the same network.
-pub fn match_networks(a: &NetworkFingerprint, b: &NetworkFingerprint) -> (NetworkMatch, Msg) {
+pub(crate) fn match_networks(a: &NetworkFingerprint, b: &NetworkFingerprint) -> (NetworkMatch, Msg) {
     use crate::msg;
     let a_mac = a.gateway_mac.as_deref().map(str::to_ascii_lowercase);
     let b_mac = b.gateway_mac.as_deref().map(str::to_ascii_lowercase);

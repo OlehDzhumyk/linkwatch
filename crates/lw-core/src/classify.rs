@@ -15,7 +15,7 @@ pub use dns::DnsMemory;
 ///
 /// `gw_seen` is true when the gateway has answered ICMP at least once in this run. A gateway that
 /// never answers ICMP says nothing about the LAN, so its timeout is not a `LanDown`.
-pub fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>, gw_seen: bool) -> PathState {
+pub(crate) fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>, gw_seen: bool) -> PathState {
     let l = &s.link;
     if !l.present || !l.up || !l.carrier {
         return PathState::LinkDown;
@@ -47,7 +47,7 @@ pub fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>
 /// A recorded `IspDown` taken while the ISP hop was not known (it had not answered yet) is a
 /// `WanDown`: the same rule as [`instant_state`], for states recorded by an older version that
 /// counted a configured hop as known (ADR 0009).
-pub fn without_unseen_hop(state: PathState, isp_known: bool) -> PathState {
+pub(crate) fn without_unseen_hop(state: PathState, isp_known: bool) -> PathState {
     if state == PathState::IspDown && !isp_known { PathState::WanDown } else { state }
 }
 
@@ -200,7 +200,7 @@ pub fn is_bad(s: PathState) -> bool {
 }
 
 /// The path has no link or no address (`LinkDown` or `NoIp`), whatever its role.
-pub fn lacks_link(s: PathState) -> bool {
+pub(crate) fn lacks_link(s: PathState) -> bool {
     matches!(s, PathState::LinkDown | PathState::NoIp)
 }
 
