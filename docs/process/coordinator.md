@@ -23,7 +23,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    each brief to `.git/briefs/<id>.md` (outside the tree) and pass it with `--owns`: before the
    merge, the script stops on a file outside "Files you own" or a removed test. Such a branch goes
    back, not a fix on master (tests that pass are not proof of a mergeable change).
-5. After every 3–4 merged branches, and before every release, run the `architecture-reviewer`
+5. After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
    (`git diff`, `git log --stat`, privacy-check output) to files and name the files in their brief.

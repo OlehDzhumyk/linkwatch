@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Review the structure of merged agent work (layers, sizes, duplication, tests that cannot fail) after every 3–4 merged branches and before a release.
+description: Review the structure of merged agent work (layers, sizes, duplication, tests that cannot fail) after every 4–5 merged branches and before a release.
 tools: Read, Grep, Glob
 model: opus
 ---

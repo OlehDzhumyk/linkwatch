@@ -28,12 +28,12 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Merged 2026-12-02: 0157 pattern ratchet, 0116 W4 lw-sense, 0164 core-no-tokio rule deleted, `t3/audit-workflow-hardening` (hooks, merge.sh, process rules; owner said merge now); CI green, 640 tests.
-The merge CI of 0116 was red once: 0157 merged first, so its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey` (bc05c78). Rule: merge the branch that moves files first, or rekey before the CI run.
-Opus review 6e80c0b..bc05c78 done: 1 must fix (task 0162), 8 should fix (0163, 0168, 0169), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165, 0166, 0167).
+Nothing. Master 6d99cb7 (plus this commit) pushed. 2026-12-02 merged, CI green each time: 0157 pattern ratchet, 0116 W4 lw-sense, 0164, 0162, 0163, 0159, 0158, 0165, 0161, 0160 and the hardening branch.
+Lesson: the merge CI of 0116 was red once (0157 merged first, its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey`). Merge the branch that moves files first, or rekey before the CI run.
+Opus review 6e80c0b..bc05c78 done: 1 must fix (0162, merged), 8 should fix (0163 merged; 0168, 0169, 0170 open), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165 merged; 0166, 0167 blocked for the owner).
+**Opus review is due now:** 9 merges since bc05c78 (rule 5: every 4-5). Range bc05c78..HEAD; save the diff and log to `.git/review/` first.
 Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 5 (7 items); ratchet exceptions approved 0. Merges since the last review (bc05c78): 0. checks born from review (cumulative): 10 (origin): size ratchet (ADR 0006); golden fixtures (ADR 0003, 0.13 review); commit trailer gate (0107, closed after the G5-G7 review: 0138, ADR 0008); rule-globs check (0138); scenario tables check (0151); redaction rows (0140, 0142, 0148, 0155); local CI runs trailers and hygiene tools (0144); deny lints unwrap and expect (0144); merge.sh ownership and removed-test stop (workflow audit, 64a7aae); pattern ratchet (0157). Class list and new check tasks: docs/process/rules-map.md (0171-0178).
-W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are fixed in this commit.
+Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 5 (7 items; 3 done); ratchet exceptions approved 0. Merges since the last review (bc05c78): 9. Checks born from review (cumulative): 10 (list in docs/process/rules-map.md).
 
 ## Needs owner
 
@@ -49,8 +49,7 @@ W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are f
 
 ## Next
 
-1. Merged 2026-12-02: 0157, 0116, 0164, 0162, 0163, 0159, 0158, the hardening branch. Running: 0161 (coordinator sync), 0165 (narrow pub). Free: 0169, 0170 (support-pack leftovers). 0168 after 0167. New from the 0158 pass: 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175, 0176, 0178 (tests, allowed now); 0173, 0174, 0177 wait for the freeze (Needs owner). 0156 item 1 moves to 0171.
-2. Wave B: 0158 and 0159 merged; 0161 running; then 0160 last (context audit, after 0161).
-3. Next Opus review (with Subtraction) after 4-5 merges; the count starts at bc05c78.
-4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release.
-5. G8, G10, G11 only if cheap; they are p3. 0152 batches and 0156 (Sonnet).
+1. Opus review (with Subtraction) of bc05c78..HEAD, due now.
+2. Free tasks, run in parallel where files differ: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence), 0178 (host-stall property test), 0168 after 0167. Waiting for the freeze (owner decides): 0173, 0174, 0177. Blocked for the owner: 0166, 0167.
+3. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
+4. G8, G10, G11 only if cheap; they are p3.

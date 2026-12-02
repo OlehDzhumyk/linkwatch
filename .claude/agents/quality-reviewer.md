@@ -1,6 +1,6 @@
 ---
 name: quality-reviewer
-description: Review the behaviour (verdict accuracy, performance, security) of a range of commits after every 3–4 merged branches and before a release.
+description: Review the behaviour (verdict accuracy, performance, security) of a range of commits after every 4–5 merged branches and before a release.
 tools: Read, Grep, Glob
 model: opus
 ---
