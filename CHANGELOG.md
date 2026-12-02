@@ -301,6 +301,13 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Audit of the agent context files (task 0160):** `AGENTS.md`, `docs/process/coordinator.md`,
+  `docs/process/rules-map.md`, the agent files and the two skills keep only what an agent cannot
+  see in the code. Lines that restate the code, repeat another line, tell history, or state a rule
+  that a gate enforces with a message that names the fix are gone; capitals are gone too. The
+  privacy, secret and lab rules of `AGENTS.md` are unchanged. Every removed line is a row of
+  `docs/process/context-audit-2026-12.md`. `AGENTS.md` plus `CLAUDE.md` go from 6136 to 5375
+  bytes; `tools/agent-context-budget.json` goes from 6153 to 5644.
 - **lw-core and lw-sense: `unreachable_pub` is on (task 0165):** 30 needless `pub` items became
   `pub(crate)` (5 named in the review, 25 reported by the lint); 0 lines deleted, none was dead.
   The lint is `#![deny(unreachable_pub)]` in both `lib.rs`; no `allow`. A new unreachable `pub`
