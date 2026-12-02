@@ -1,7 +1,4 @@
 {
-  "unwrap": {
-    "src/web/demo.rs": 14
-  },
   "test-sleep": {
     "crates/lw-sense/src/wifi/mod.rs": 1,
     "src/run/tests.rs": 2,
@@ -18,6 +15,5 @@
     "src/support_report/i18n.rs": 1,
     "src/support_report/tests.rs": 1,
     "src/web/mod.rs": 2
-  },
-  "unsafe": {}
+  }
 }
