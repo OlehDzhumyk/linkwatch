@@ -5,7 +5,7 @@
     "src/speed.rs": 1,
     "src/web/api/tests/report.rs": 1,
     "src/web/api/tests/sessions.rs": 1,
-    "src/web/mod.rs": 1
+    "src/web/demo.rs": 3
   },
   "allow": {}
 }

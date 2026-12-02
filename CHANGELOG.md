@@ -309,6 +309,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **Pattern ratchet counts the right code (tasks 0168, 0173):** the `#[cfg(test)]` scope of
+  `tools/pattern-ratchet.py` now ends at the closing brace of the item, so prod code after an
+  inline test item is prod (the prod sleep in `src/web/mod.rs` is no longer a test sleep). A file
+  that its parent includes with `#[cfg(test)] mod x;` is test code (`src/web/demo.rs`: 3 sleeps
+  now counted). An imported `sleep` (`use tokio::time::{sleep, timeout};`) is a hit. Raw strings,
+  multi-line strings and block comments are blanked, so they hide no code and show none.
 - **Hooks: guard bypasses, heredoc false block, Stop hook that cannot trap (task 0181):**
   `guard_git.py` now sees a git command behind `timeout`, `setsid`, `eval`, `env -S`, `find -exec`,
   `xargs git` (the words piped in count), a variable set earlier in the line (`g=git; $g ...`), a
