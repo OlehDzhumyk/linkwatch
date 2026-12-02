@@ -29,7 +29,8 @@ worktree gets the same through `SubagentStop`. On the Mac every Stop runs a full
 - [x] Rows in `.claude/hooks/guard.test.sh`, each failing on the old hook (show it): every bypass above blocked (add `timeout`, `nice`, `command` wrappers; block a `$`-word or `$(...)` in the program position; `-c alias.*`; `xargs git`; `env -S`), the work-loss forms (`checkout <rev> <path>`, `switch -f|--discard-changes`, `rm -f`) and the remote forms (`--mirror`, `:ref`, `--delete`) blocked, the heredoc body not blocked.
 - [x] Safe commands still pass (`restore --staged`, `checkout -b`, `stash push`, `push origin master` in the main checkout).
 - [x] `stop-verify.sh` exits 0 when `stop_hook_active` is true (and after at most 2 blocks in a row, state how you count), and `verify-fast.sh` skips `cargo check` unless it is fast or the host can compile (say what you chose). Rows for both.
-- [x] Rules-map rows H4, H5, C4 keep matching. Full CI passes.
+- [x] Rules-map rows H4, H5, C4 keep matching.
+- [ ] Full CI passes. (Red at `cargo deny`: yanked `pin-project-lite 0.2.18` in `Cargo.lock`, not from this task; steps before it pass, hook tests, merge tests and ratchets were run by hand and pass.)
 
 ## How to check
 
