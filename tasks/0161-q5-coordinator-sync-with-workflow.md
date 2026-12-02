@@ -45,6 +45,14 @@ and report.
    back), red series, deletion tasks from reviews, ratchet exceptions approved. Do not add
    other counts.
 
+9. **Scenario gate text (found by 0158):** `coordinator.md` "Tools" says `tools/check-scenarios.py`
+   runs in "(CI)", but it runs only in `scripts/ci.sh` (lines 160-163), not in
+   `.github/workflows/ci.yml`. Make text and files agree: add the two commands to the `gates`
+   job in `ci.yml` (same two lines as in `scripts/ci.sh`; this is parity, not a new mechanism).
+   Own `.github/workflows/ci.yml` for this item only.
+10. **Rule map:** `docs/process/rules-map.md` (0158) names rule numbers of `coordinator.md`.
+    After the edits above, every row still points to the right rule.
+
 ## Done when
 
 - [ ] Each item above is in `coordinator.md` exactly once (`grep` per item shown in the report); none contradicts another rule.
@@ -58,4 +66,4 @@ and report.
 Rejects: a rule from the list that is missing from `coordinator.md`, or present twice.
 Files you own: `docs/process/coordinator.md`, `docs/process/rules-map.md`,
 `.claude/skills/brief/SKILL.md`, `.claude/agents/architecture-reviewer.md`, `HANDOFF.md`
-(Counts line only), `CHANGELOG.md`.
+(Counts line only), `.github/workflows/ci.yml` (item 9 only), `CHANGELOG.md`.

@@ -28,7 +28,7 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Running: 0162 (Sonnet), 0163 (Opus). Merged 2026-12-02: 0157 pattern ratchet, 0116 W4 lw-sense, 0164 core-no-tokio rule deleted, `t3/audit-workflow-hardening` (hooks, merge.sh, process rules; owner said merge now); CI green, 640 tests.
+Merged 2026-12-02: 0157 pattern ratchet, 0116 W4 lw-sense, 0164 core-no-tokio rule deleted, `t3/audit-workflow-hardening` (hooks, merge.sh, process rules; owner said merge now); CI green, 640 tests.
 The merge CI of 0116 was red once: 0157 merged first, so its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey` (bc05c78). Rule: merge the branch that moves files first, or rekey before the CI run.
 Opus review 6e80c0b..bc05c78 done: 1 must fix (task 0162), 8 should fix (0163, 0168, 0169), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165, 0166, 0167).
 Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
@@ -43,13 +43,14 @@ W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are f
 | 0166: key `Report::incidents` by `Verdict` (report type) | spec first, then do; skip | skip (task stays blocked) | do: deletes 3 items, a new variant breaks the build. skip: a missing `ALL` entry compiles |
 | 0163: a new hop-address field in a stored sample or session | allow the field (spec first); use the existing `isp hop X (was Y)` note only | note only | field: exact analyzer, new file format. note: no format change, a note parse |
 | Freeze (until 2026-12-16) and the code lints of 0165 (`unreachable_pub`) | count lints as code (allowed); count as mechanism (skip the lint) | allowed | allowed: the lint finds more dead `pub`. skip: only manual narrowing |
+| 0173, 0174, 0177 (new checks from the 0158 correct pass) vs the freeze until 2026-12-16 | start after 2026-12-16 with the owner's yes; start now | after 2026-12-16 | now: the checks catch a class sooner, but the freeze says no new mechanisms. later: the three classes can repeat in the meantime |
 | 0154: `LOCATED_SHARE_MIN` | 1/3 (now); other value | 1/3 | a higher value names the located layer less often; a lower value names it on thinner evidence |
 | 0153: host-stall alert key | own key (now); shared key | own key | shared key lets a stall hold back an urgent outage alert |
 
 ## Next
 
-1. Wave A+: 0162 and 0164 merged; 0163 (Opus, hop rule) running; then 0165 (after 0163). 0168 after 0167. 0169 and 0170 (support-pack leftovers, Sonnet) now free.
-2. Wave B (owner order): 0158 and 0159 (parallel, other files except AGENTS.md/coordinator.md: 0159 edits coordinator.md and 0158 AGENTS.md; check overlap in the briefs), then 0161, then 0160 last.
+1. Merged 2026-12-02: 0157, 0116, 0164, 0162, 0163, 0159, 0158, the hardening branch. Running: 0161 (coordinator sync), 0165 (narrow pub). Free: 0169, 0170 (support-pack leftovers). 0168 after 0167. New from the 0158 pass: 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175, 0176, 0178 (tests, allowed now); 0173, 0174, 0177 wait for the freeze (Needs owner). 0156 item 1 moves to 0171.
+2. Wave B: 0158 and 0159 merged; 0161 running; then 0160 last (context audit, after 0161).
 3. Next Opus review (with Subtraction) after 4-5 merges; the count starts at bc05c78.
 4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3. 0152 batches and 0156 (Sonnet).
