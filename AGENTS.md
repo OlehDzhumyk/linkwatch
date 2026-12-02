@@ -39,12 +39,13 @@ The core never imports an extension. A rule lives in exactly one place; search b
 - `tools/size-ratchet.py` fails CI on a new long function or file, or when a listed old one grows.
   Old ones are in `tools/size-baseline.json`. When you touch one, make it smaller, then run
   `... | tools/size-ratchet.py update`. After a pure move, use `update --rekey`.
-- `unwrap` and `expect` outside tests are deny lints (`Cargo.toml`); casts are not checked.
 - Before you add a branch to a long `match` or a step to a long function, extract a function.
 - New code: one concept per file; small structs with typed fields, not maps of strings.
 - Thresholds are named constants in a `limits` module, each with a reason.
 
 ## Ways to hurt yourself
+
+Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-map.md).
 
 1. **Leaking private data.** The repository is public. Real sessions only in
    `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
