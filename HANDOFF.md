@@ -31,9 +31,9 @@ CHANGELOG; this file lists only what is running and what comes next.
 Nothing. Master 6d99cb7 (plus this commit) pushed. 2026-12-02 merged, CI green each time: 0157 pattern ratchet, 0116 W4 lw-sense, 0164, 0162, 0163, 0159, 0158, 0165, 0161, 0160 and the hardening branch.
 Lesson: the merge CI of 0116 was red once (0157 merged first, its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey`). Merge the branch that moves files first, or rekey before the CI run.
 Opus review 6e80c0b..bc05c78 done: 1 must fix (0162, merged), 8 should fix (0163 merged; 0168, 0169, 0170 open), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165 merged; 0166, 0167 blocked for the owner).
-**Opus review is due now:** 9 merges since bc05c78 (rule 5: every 4-5). Range bc05c78..HEAD; save the diff and log to `.git/review/` first.
+Opus review 2 (bc05c78..fc215dc) done: 1 must fix (0179), 9 should fix (0179, 0180, 0181, 0182, 0176, plus 0185), subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
 Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 5 (7 items; 3 done); ratchet exceptions approved 0. Merges since the last review (bc05c78): 9. Checks born from review (cumulative): 10. False stops of auto mode: 0 in 0 tasks (auto mode since 2026-12-02; report above 1 per 10 tasks) (list in docs/process/rules-map.md).
+Counts (keep current): returns per branch (sent back) 0; red series 0 (one red merge CI, own cause); deletion tasks from reviews 8 (13 items; 3 done); ratchet exceptions approved 0. Merges since the last review (fc215dc): 0. Checks born from review (cumulative): 10. False stops of auto mode: 0 in 0 tasks (auto mode since 2026-12-02; report above 1 per 10 tasks) (list in docs/process/rules-map.md).
 
 ## Needs owner
 
@@ -42,11 +42,12 @@ Counts (keep current): returns per branch (sent back) 0; red series 0 (one red m
 | 0166: key `Report::incidents` by `Verdict` (report type) | spec first, then do; skip | skip (task stays blocked) | do: deletes 3 items, a new variant breaks the build. skip: a missing `ALL` entry compiles |
 | 0154: `LOCATED_SHARE_MIN` | 1/3 (now); other value | 1/3 | a higher value names the located layer less often; a lower value names it on thinner evidence |
 | 0153: host-stall alert key | own key (now); shared key | own key | shared key lets a stall hold back an urgent outage alert |
+| 0180: typed `IspHopChanged` event instead of the text note (stored event format) | spec first, then do; skip | skip (task stays blocked) | do: no text parse, a format change with old recordings still loading. skip: the text prefix stays a string key |
+| Delete the three `git push --force*` deny rows in `.claude/settings.json` (guard_git.py covers every spelling) | delete; keep | keep | delete: one place for the rule. keep: the rows still work when hooks are off |
 
 ## Next
 
-1. Opus review (with Subtraction) of bc05c78..fc215dc, running.
-2. Running now (auto mode): 0167 (ratchet rules, Cargo lints), 0174 (spec only), 0177 (doc paths check). After 0167: 0168, then 0173 (same file `tools/pattern-ratchet.py`: one at a time).
-3. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence), 0178 (host-stall property test). Blocked for the owner: 0166.
-4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
-5. G8, G10, G11 only if cheap; they are p3.
+1. Running now (auto mode): 0167 (ratchet rules, Cargo lints), 0174 (spec only), 0177 (doc paths check), 0179 (Opus: `--reclassify` hop agreement), 0181 (hooks: bypasses, Stop hook loop). After 0167: 0168, then 0173 (same file). After 0181: 0182, then 0183. After 0179: 0184.
+2. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence, plus the review 2 note), 0178 (host-stall property test), 0185 (docs). Blocked for the owner: 0166, 0180.
+3. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
+4. G8, G10, G11 only if cheap; they are p3.

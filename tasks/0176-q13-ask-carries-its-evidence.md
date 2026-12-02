@@ -40,3 +40,5 @@ Model: Sonnet. Kind: refactor (the pack text does not change; golden files do no
 
 `TARGET_VOLUME=lw-target-0176 scripts/ci.sh --docker` passes.
 Files you own: `src/support_report/**`, `tasks/0176-*.md`.
+
+Review 2 (2026-12-02) adds: `src/support_report/incident_rows.rs:113` `line_incidents.max(1)` hides a set mismatch (stamps count episodes, `line_n` counts incidents): one line outage on two paths quotes 2 times but the text says "only the 1 outage(s)"; a line episode inside an incident keyed as another verdict gives `line_incidents` 0 and the text still says 1. Fold this into this task.
