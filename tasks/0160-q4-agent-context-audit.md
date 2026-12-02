@@ -4,7 +4,7 @@ title: Q4: audit of agent context files - keep only what an agent cannot see in 
 status: todo
 priority: p2
 size: s
-depends: 0158, 0159
+depends: 0158, 0159, 0161
 branch:
 ---
 
@@ -13,12 +13,12 @@ branch:
 Owner decision (2026-12-02), from the Anthropic talk "Lydia Hallie" (agent-workflows
 `SOURCES.md` S1): a context file keeps only what an agent cannot see in the code: commands,
 boundaries, non-obvious constraints, privacy rules. Everything else costs tokens in every
-session and ages. Model: Sonnet. It runs after 0158 and 0159 because they edit `AGENTS.md`,
+session and ages. Model: Sonnet. It runs after 0158, 0159 and 0161 because they edit `AGENTS.md`,
 `docs/process/coordinator.md` and the `/brief` skill; this task must start from their result.
 
 ## What
 
-Audit: `AGENTS.md`, `CLAUDE.md`, `docs/process/coordinator.md`, `docs/process/rule-enforcement.md`
+Audit: `AGENTS.md`, `CLAUDE.md`, `docs/process/coordinator.md`, `docs/process/rules-map.md`
 (from 0158), `.claude/agents/*.md` (the `description:` lines and bodies) and
 `.claude/skills/*/SKILL.md` (same).
 
@@ -58,6 +58,6 @@ Audit: `AGENTS.md`, `CLAUDE.md`, `docs/process/coordinator.md`, `docs/process/ru
 `TARGET_VOLUME=lw-target-0160 scripts/ci.sh --docker` passes.
 Rejects: a ledger that omits one removed line, or a budget that goes up, fails the Done-when checks.
 Files you own: `AGENTS.md`, `CLAUDE.md`, `docs/process/coordinator.md`,
-`docs/process/rule-enforcement.md`, `docs/process/context-audit-2026-12.md`,
+`docs/process/rules-map.md`, `docs/process/context-audit-2026-12.md`,
 `.claude/agents/*.md`, `.claude/skills/*/SKILL.md`, `tools/agent-context-budget.json`,
 `CHANGELOG.md`. Private data: none in the ledger (public repository).

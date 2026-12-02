@@ -1,6 +1,6 @@
 ---
 id: 0158
-title: Q2: rule -> enforcement table in AGENTS.md and one correct pass over review findings
+title: Q2: rule -> enforcement table (rules-map.md) and one correct pass over review findings
 status: todo
 priority: p1
 size: m
@@ -19,14 +19,14 @@ parallel with 0157 (other files).
 
 ## What
 
-1. **Table in AGENTS.md:** `rule | what enforces it`, one row per rule of "Ways to hurt
-   yourself" (6 items) and per rule of `docs/process/coordinator.md` (rules 1-11). Enforcer is
-   one of: test, gate, ratchet, guard hook, CI job, or `judgment`. Name the file or job. A
-   `judgment` row gets one concrete failure example (from the repo history, no private data).
-   AGENTS.md has a byte budget (`tools/agent-context-budget.json`, now almost full): put the
-   full table in `docs/process/rule-enforcement.md`, keep in AGENTS.md only a short table of the
-   `judgment` rows plus a link, and cut other text first. Raise the budget only with a reason in
-   the commit message.
+1. **Table in its own file:** `docs/process/rules-map.md` (owner, 2026-12-02: AGENTS.md is
+   loaded in every session and is close to its byte budget). Columns `rule | what enforces it`,
+   one row per rule of "Ways to hurt yourself" (6 items) and per rule of
+   `docs/process/coordinator.md` (rules 1-11). Enforcer is one of: test, gate, ratchet, guard
+   hook, CI job, or `judgment`. Name the file or job. A `judgment` row gets one concrete failure
+   example (from the repo history, no private data). AGENTS.md gets exactly one line that points
+   to the file (cut another line to keep the budget: `tools/agent-context-budget.json` is almost
+   full; do not raise it).
 2. **One `correct` pass:** read the Opus review reports (range list in `HANDOFF.md`, commits
    `90983be..6e80c0b` and later), the branches that were sent back, and the counts in
    `HANDOFF.md`. Group findings into classes. For each class seen 2 or more times: write the
@@ -48,7 +48,7 @@ parallel with 0157 (other files).
 ## How to check
 
 `TARGET_VOLUME=lw-target-0158 scripts/ci.sh --docker` passes. No golden change, no code change.
-Files you own: `AGENTS.md`, `docs/process/rule-enforcement.md`, `HANDOFF.md`, new files in
+Files you own: `AGENTS.md` (one line), `docs/process/rules-map.md`, `HANDOFF.md`, new files in
 `tasks/`, `tools/agent-context-budget.json` (only with a reason). Do not edit
 `docs/process/coordinator.md` (task 0157 owns it); report a wrong rule there instead.
 Private data: none in the table, the examples or the evidence (public repository).
