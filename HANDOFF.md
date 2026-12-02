@@ -13,7 +13,13 @@ CHANGELOG; this file lists only what is running and what comes next.
 - Gates in CI: clippy, size ratchet, fmt, guard tests, machete, typos, zizmor, actionlint,
   cargo-deny, ast-grep core purity, commit trailers, TZ/locale rerun, proptest, locale coverage.
 - Docker volumes need the CI tools once: `scripts/install-ci-tools.sh` (header has the command).
-- Hooks block only `.env` access, lab builds, Docker stop/rm, agent push, `--no-verify`. Golden and baseline changes are checked by CI trailers.
+- Hooks block only `.env` access, lab builds, Docker stop/rm, force push, push/merge/rebase from an agent worktree, `--no-verify`. Golden and baseline changes are checked by CI trailers.
+- Model roles (owner, 2026-12-02, until 2027-01-02): `gemini-4-neon` (Antigravity, thought_level high) only for cross-model work (second-family review of risky merges or before a release, independent spec review, independent research). Never as a worker. Workers, normal reviewers, researchers: Claude, Sonnet by default, Opus where the brief says (docs/process/coordinator.md, rule 5).
+- After a compaction read `.git/handoff-snapshot.md` (PreCompact hook). Merge with `--owns .git/briefs/<id>.md`.
+- agent-kit (`ak` 0.1.0, phase 0): `.agent-kit.toml` sets `project.main_branch = "master"`; `ak doctor`
+  is clean (5 ok, 1 info). On `ak` now: `ak doctor`, `ak project`, `ak config`. Still on repo scripts
+  until agent-kit phase 1+: Bash and edit guards (`guard.sh`, `guard-edit.sh`; `ak guard` is not done),
+  git hooks (`ak guard --git`), `merge.sh`, `tools/agent-metrics.py` (later `ak metrics`). Do not swap them early.
 - 2026-11-30 coordinator tools (merge 8a82cbe, **not pushed yet**): `scripts/ci.sh --docker` waits for one
   of `CI_SLOTS` (2) build slots, so 3–4 agents may run; `merge.sh` prints only the CI result (log in a
   file), stops when a merge removes tests, and merges a series with one CI (`--no-ci` per branch, then
@@ -22,7 +28,7 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Nothing. Master bc05c78 pushed. Merged 2026-12-02: 0157 pattern ratchet (Sonnet), 0116 W4 lw-sense (Opus); CI green, 640 tests.
+Running: 0162 (Sonnet), 0163 (Opus). Merged 2026-12-02: 0157 pattern ratchet, 0116 W4 lw-sense, 0164 core-no-tokio rule deleted, `t3/audit-workflow-hardening` (hooks, merge.sh, process rules; owner said merge now); CI green, 640 tests.
 The merge CI of 0116 was red once: 0157 merged first, so its baseline had the old paths; fixed by `pattern-ratchet.py update --rekey` (bc05c78). Rule: merge the branch that moves files first, or rekey before the CI run.
 Opus review 6e80c0b..bc05c78 done: 1 must fix (task 0162), 8 should fix (0163, 0168, 0169), subtraction count 7 (5 deletion tasks: 0163, 0164, 0165, 0166, 0167).
 Freeze: no new process mechanisms until 2026-12-16, then the owner measures (owner, 2026-12-02).
@@ -33,7 +39,6 @@ W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are f
 
 | Question | Options | Default if no answer | Effect of each |
 |---|---|---|---|
-| Wave B: merge `t3/audit-workflow-hardening` (7 commits, local, CI green, not on master) | merge now; wait | wait (0159 cannot start) | merge: force-push and worktree guards, merge.sh with `--owns` and undo, read-only reviewers, PreCompact hook; resolve one HANDOFF conflict. wait: 0158, 0161, 0162-0165, 0168, 0169 can run, 0159 cannot |
 | 0167: three ratchet rules (unwrap, unsafe, allow) repeat clippy and `forbid(unsafe_code)` | drop all three; drop unwrap and unsafe, keep allow (add clippy `allow_attributes`); keep all | keep all (task stays blocked) | drop: less to maintain, no false counts (the 14 unwrap hits are test-only code). keep: the ratchet is the one place with fix messages, with known false counts until 0168 |
 | 0166: key `Report::incidents` by `Verdict` (report type) | spec first, then do; skip | skip (task stays blocked) | do: deletes 3 items, a new variant breaks the build. skip: a missing `ALL` entry compiles |
 | 0163: a new hop-address field in a stored sample or session | allow the field (spec first); use the existing `isp hop X (was Y)` note only | note only | field: exact analyzer, new file format. note: no format change, a note parse |
@@ -44,7 +49,7 @@ W4 leftovers: ADR 0007 Progress line and the old paths in docs/FEATURES.md are f
 ## Next
 
 1. Wave A+ (no file overlap, run in parallel): 0162 (p1, support-pack times, Sonnet), 0163 (Opus, hop rule), 0164, 0165 (Sonnet). 0168 after 0167. 0169 after 0162.
-2. Wave B (owner order): 0158, 0159 (needs the merge of `t3/audit-workflow-hardening`), then 0161, then 0160 last.
+2. Wave B (owner order): 0158 and 0159 (parallel, other files except AGENTS.md/coordinator.md: 0159 edits coordinator.md and 0158 AGENTS.md; check overlap in the briefs), then 0161, then 0160 last.
 3. Next Opus review (with Subtraction) after 4-5 merges; the count starts at bc05c78.
 4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release.
 5. G8, G10, G11 only if cheap; they are p3. 0152 batches and 0156 (Sonnet).

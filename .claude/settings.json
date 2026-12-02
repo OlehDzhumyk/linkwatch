@@ -50,6 +50,18 @@
           }
         ]
       }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "auto|manual",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/precompact-snapshot.sh",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Table tests for the Claude Code hooks in this folder: guard.sh (Bash), guard-edit.sh (Edit|Write),
-# format-rs.sh and check-trailers.sh (PostToolUse). They feed sample hook JSON on stdin and compare the exit code.
+# format-rs.sh and check-trailers.sh (PostToolUse), precompact-snapshot.sh (PreCompact). They feed sample hook JSON on stdin and compare the exit code.
 # No compile, no network, no Docker: python3 and a POSIX shell only. CI runs it (scripts/ci.sh,
 # .github/workflows/ci.yml). Run it by hand: sh .claude/hooks/guard.test.sh
 set -u
@@ -35,6 +35,38 @@ bash_in 'cd src && git push' 2 "$wt"
 bash_in 'git -C /w/x push --force' 2 "$wt"
 bash_in 'git -c push.default=current push' 2 "$wt"
 bash_in "cd $wt && git push" 2 "$repo"
+bash_in 'env git push' 2 "$wt"
+bash_in '/usr/bin/git push origin HEAD' 2 "$wt"
+bash_in 'echo ok
+git push' 2 "$wt"
+bash_in 'git merge master' 2 "$wt"
+bash_in 'git rebase master' 2 "$wt"
+bash_in "git -C $wt rebase master" 2 "$repo"
+# force push, every spelling, also in the main checkout
+bash_in 'git push --force origin master' 2 "$repo"
+bash_in 'git push -f' 2 "$repo"
+bash_in 'git push --force-with-lease' 2 "$repo"
+bash_in 'git push --force-with-lease=master:abc origin master' 2 "$repo"
+bash_in 'git push origin +master' 2 "$repo"
+bash_in 'git push origin +refs/heads/master:refs/heads/master' 2 "$repo"
+bash_in 'git push -uf origin x' 2 "$repo"
+bash_in 'git push -fu origin x' 2 "$repo"
+bash_in 'env git push -f' 2 "$repo"
+bash_in 'env GIT_TRACE=1 git push -f' 2 "$repo"
+bash_in 'FOO=1 git push --force' 2 "$repo"
+bash_in '/usr/bin/git push -f' 2 "$repo"
+bash_in 'git -c k=v push -f' 2 "$repo"
+bash_in 'git -C . push --force' 2 "$repo"
+bash_in 'git --no-pager push -f' 2 "$repo"
+bash_in 'sudo git push -f' 2 "$repo"
+bash_in 'bash -c "git push -f"' 2 "$repo"
+bash_in 'echo hi
+git push --force' 2 "$repo"
+bash_in 'echo hi; git push -f' 2 "$repo"
+bash_in 'false || git push -f' 2 "$repo"
+bash_in 'echo $(git push -f)' 2 "$repo"
+bash_in 'git push \
+  --force' 2 "$repo"
 bash_in 'git commit -m x --no-verify' 2 "$repo"
 bash_in 'git -C /x commit --no-verify -m x' 2 "$repo"
 bash_in 'docker rm -f linkwatch-lab' 2 "$repo"
@@ -52,6 +84,12 @@ bash_in 'TARGET_VOLUME=lw-target-g1 scripts/ci.sh --docker' 0 "$wt"
 bash_in 'ssh lab journalctl -u linkwatch --since today' 0 "$repo"
 bash_in 'ssh lab systemctl status linkwatch' 0 "$repo"
 bash_in 'git push origin master' 0 "$repo"
+bash_in 'git push --follow-tags origin master' 0 "$repo"
+bash_in 'git merge --no-ff t3/task' 0 "$repo"
+bash_in 'git commit -m "fix: avoid +master refspec"' 0 "$repo"
+bash_in 'echo "do not git push --force"' 0 "$repo"
+bash_in "grep -rn 'git push -f' docs" 0 "$repo"
+bash_in 'git log --oneline master..HEAD' 0 "$wt"
 bash_in 'git status && git log --oneline' 0 "$wt"
 bash_in 'git log --grep push' 0 "$wt"
 bash_in 'echo "git is fine" && git add -A && git commit -m "fix the thing"' 0 "$wt"
@@ -119,7 +157,12 @@ fmt_check() { # LABEL WANT_CALLS INPUT [VAR=value ...]
   [ "$(fmt_calls)" = "$want" ] || { echo "FAIL (want calls '$want', got '$(fmt_calls)'): format-rs.sh: $label"; fail=1; }
 }
 fmt_in() { fmt_check "$1" "$2" "$(json Edit "$repo" file_path "$1")" PATH="$tmp/bin:$PATH"; }
-fmt_in "$tmp/a.rs" "--edition 2024 $tmp/a.rs"
+mkdir -p "$tmp/ws/c/src"
+printf '[workspace]\nmembers = ["c"]\n[workspace.package]\nedition = "2021"\n' >"$tmp/ws/Cargo.toml"
+printf '[package]\nname = "c"\nedition.workspace = true\n' >"$tmp/ws/c/Cargo.toml"
+: >"$tmp/ws/c/src/b.rs"
+fmt_in "$tmp/a.rs" "$tmp/a.rs"
+fmt_in "$tmp/ws/c/src/b.rs" "--edition 2021 $tmp/ws/c/src/b.rs"
 fmt_in "$tmp/notes.md" ""
 fmt_in "$tmp/missing.rs" ""
 fmt_check 'not JSON' "" 'this is not json' PATH="$tmp/bin:$PATH"
@@ -142,6 +185,34 @@ tr_in 'git status' 0
 tr_in 'echo git commit is a phrase' 0
 gq commit -q --amend -m 'golden' -m 'Golden-change: test reason'
 tr_in 'git commit --amend' 0
+# --- guard-edit.sh: a symlink does not hide a .env target (realpath) ---------------------
+mkdir "$tmp/sec" && : >"$tmp/sec/.env" && : >"$tmp/sec/notes.txt"
+ln -s "$tmp/sec/.env" "$tmp/sec/innocent.txt"
+ln -s "$tmp/sec/.env" "$tmp/sec/.env.example"
+edit_in "$tmp/sec/innocent.txt" 2 "$tmp"
+edit_in 'sec/innocent.txt' 2 "$tmp"
+edit_in "$tmp/sec/.env.example" 2 "$tmp"
+edit_in "$tmp/sec/notes.txt" 0 "$tmp"
+# --- guard.sh: a real linked worktree (git decides, not the path text) -------------------
+gq worktree add -q -b agent "$tmp/wt2"
+bash_in 'git push origin agent' 2 "$tmp/wt2"
+bash_in 'cd ../wt2 && git rebase master' 2 "$g"
+bash_in 'git -C ../wt2 push origin agent' 2 "$g"
+bash_in 'cd ../wt2 && git status' 0 "$g"
+bash_in 'git push origin master' 0 "$g"
+# --- precompact-snapshot.sh: writes to the git dir, keeps 5, never blocks ----------------
+pc() { check "$1" 0 precompact-snapshot.sh "$2"; }
+pc 'snapshot in the main checkout' "$(json PreCompact "$g" trigger auto)"
+pc 'snapshot in a worktree' "$(json PreCompact "$tmp/wt2" trigger manual)"
+count=$((count + 1))
+grep -q '^## Snapshot ' "$g/.git/handoff-snapshot.md" && [ "$(git -C "$g" status --porcelain --untracked-files=all)" = "" ] ||
+  { echo "FAIL: precompact-snapshot.sh: no snapshot in the git dir, or the tree is dirty"; fail=1; }
+for _ in 1 2 3 4 5 6; do printf '%s' "$(json PreCompact "$g" trigger auto)" | sh "$here/precompact-snapshot.sh"; done
+count=$((count + 1))
+[ "$(grep -c '^## Snapshot ' "$g/.git/handoff-snapshot.md")" = 5 ] || { echo "FAIL: precompact-snapshot.sh keeps 5 snapshots"; fail=1; }
+pc 'not JSON' 'this is not json'
+pc 'not a repository' "$(json PreCompact /nonexistent trigger auto)"
+pc 'no python3 on PATH' "$(json PreCompact "$g" trigger auto)" PATH=/nonexistent
 check 'not JSON' 0 check-trailers.sh 'this is not json'
 check 'no python3 on PATH' 0 check-trailers.sh "$(json Bash "$g" command 'git commit')" PATH=/nonexistent
 

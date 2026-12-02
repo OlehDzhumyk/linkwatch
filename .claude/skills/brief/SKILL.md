@@ -11,14 +11,19 @@ Write the brief for task(s) `$ARGUMENTS`.
 3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
    running agent, say so and stop: the tasks cannot run in parallel.
 4. Fill the template exactly. Add these lines every time:
+   - Plan depth: a task that changes a database or report format, config, a CLI flag or the
+     golden output format needs a spec with the owner's yes first: do not write the brief, say so.
    - `Kind:` refactor (no golden change) or behaviour change (golden diff explained per entry,
      `Golden-change:` trailer).
    - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
      checkout path from the first line of `git worktree list`.
    - `Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker` (the first id if several).
+   - `Base:` the commit of `master` now (`git rev-parse --short master`), with the template's check line.
+   - "Files you own" with each path or glob in backticks.
    - `Set status: done in each task file on your branch. Commit; do not push or merge.`
    - The `Stop when:` and `Resume:` lines of the template, unchanged.
    - Report: commits, test count, CI result, golden diff explanation, surfaces hit (AGENTS.md
      "Hit every surface"), what is left.
 5. Keep it short: the agent reads AGENTS.md itself. Do not copy the task text; name the file.
-6. Print the brief. Do not start the agent unless the user asked for it.
+6. Save the brief to `$(git rev-parse --git-common-dir)/briefs/<id>.md` (outside the tree;
+   `merge.sh --owns` reads it). Print the brief. Do not start the agent unless the user asked for it.
