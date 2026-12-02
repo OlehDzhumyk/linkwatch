@@ -301,6 +301,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **lw-core and lw-sense: `unreachable_pub` is on (task 0165):** 30 needless `pub` items became
+  `pub(crate)` (5 named in the review, 25 reported by the lint); 0 lines deleted, none was dead.
+  The lint is `#![deny(unreachable_pub)]` in both `lib.rs`; no `allow`. A new unreachable `pub`
+  item now fails the build.
 - **Hooks: no lost work, Stop hook, `Rejects:` line (task 0159):** `guard.sh` blocks
   `git reset --hard`, `git clean -f`, `git checkout --` and `.`, `git restore` without `--staged`,
   and `git stash drop|clear` in every checkout (also behind `git -C`, `env`, `sudo`, `sh -c`); the
