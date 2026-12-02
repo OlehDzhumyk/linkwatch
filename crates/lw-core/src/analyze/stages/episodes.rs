@@ -14,6 +14,8 @@ pub(in crate::analyze) type Tracked = (Episode, EpFlags);
 /// The open episode of one interface: counters of its bad ticks so far.
 #[derive(Default, Clone)]
 pub(in crate::analyze) struct OpenEp {
+    /// The run (`Envelope::run`) of the first bad tick.
+    run: Option<String>,
     start: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     ticks: u32,
@@ -43,6 +45,8 @@ pub(in crate::analyze) struct BadTick {
 /// Counters of a closed episode that are not part of the public [`Episode`].
 #[derive(Clone, Default)]
 pub(in crate::analyze) struct EpFlags {
+    /// The run (`Envelope::run`) in which the episode started.
+    pub run: String,
     pub scan: u32,
     pub speedtest: u32,
     pub self_traffic: u32,
@@ -57,7 +61,11 @@ impl OpenEp {
         self.last_bad.is_some_and(|lb| (ts - lb).num_seconds() > gap_s)
     }
 
-    pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
+    /// Adds a bad tick of run `run` at `ts`.
+    pub(in crate::analyze) fn add_bad_tick(&mut self, run: &str, ts: DateTime<Utc>, t: BadTick) {
+        if self.run.is_none() {
+            self.run = Some(run.to_string());
+        }
         self.start.get_or_insert(ts);
         self.last_bad = Some(ts);
         self.ticks += 1;
@@ -102,6 +110,7 @@ impl OpenEp {
             finding: Default::default(),
         };
         let flags = EpFlags {
+            run: open.run.unwrap_or_default(),
             scan: open.scan,
             speedtest: open.speedtest,
             self_traffic: open.self_traffic,
@@ -247,14 +256,14 @@ mod tests {
         for (s, st) in
             [(0, PathState::WanDown), (1, PathState::LanDown), (2, PathState::LanDown), (3, PathState::LanDown), (4, PathState::WanDown)]
         {
-            o.add_bad_tick(at(s), tick(st));
+            o.add_bad_tick("r", at(s), tick(st));
         }
         let (ep, _) = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::LanDown));
         // An episode that never changes starts as it ends.
         let mut o = OpenEp::default();
-        o.add_bad_tick(at(0), tick(PathState::IspDown));
-        o.add_bad_tick(at(1), tick(PathState::IspDown));
+        o.add_bad_tick("r", at(0), tick(PathState::IspDown));
+        o.add_bad_tick("r", at(1), tick(PathState::IspDown));
         let (ep, _) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::IspDown, PathState::IspDown));
     }
@@ -276,9 +285,9 @@ mod tests {
     #[test]
     fn closed_episode_names_the_onset_by_the_share_rule() {
         let mut o = OpenEp::default();
-        o.add_bad_tick(at(0), tick(PathState::LanDown));
+        o.add_bad_tick("r", at(0), tick(PathState::LanDown));
         for s in 1..=80 {
-            o.add_bad_tick(at(s), tick(PathState::WanDown));
+            o.add_bad_tick("r", at(s), tick(PathState::WanDown));
         }
         let (ep, _) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::WanDown));
@@ -287,8 +296,8 @@ mod tests {
     #[test]
     fn closed_episode_ends_one_tick_after_the_last_bad_tick() {
         let mut o = OpenEp::default();
-        for s in [10, 11, 12] {
-            o.add_bad_tick(at(s), tick(PathState::LanDown));
+        for (s, run) in [(10, "r1"), (11, "r2"), (12, "r2")] {
+            o.add_bad_tick(run, at(s), tick(PathState::LanDown));
         }
         assert!(!o.is_stale(at(15), 5), "3 s after the last bad tick is inside the gap");
         assert!(o.is_stale(at(18), 5));
@@ -297,6 +306,7 @@ mod tests {
         assert!((ep.duration_s - 3.0).abs() < 1e-9);
         assert_eq!((ep.ticks, ep.state, ep.role), (3, PathState::LanDown, IfaceRole::Ethernet));
         assert_eq!(flags.hour_ticks[3], 3);
+        assert_eq!(flags.run, "r1", "the run of the first bad tick");
         // The accumulator is empty again.
         assert!(o.close("eth0", None, Duration::seconds(1), 1.0).is_none());
         assert!(!o.is_stale(at(1000), 5));
@@ -305,7 +315,7 @@ mod tests {
     #[test]
     fn own_scan_and_speed_test_are_noted_in_the_episode() {
         let mut o = OpenEp::default();
-        o.add_bad_tick(at(0), BadTick { scan: true, speedtest: true, band: Some("5 GHz".into()), ..tick(PathState::WanDown) });
+        o.add_bad_tick("r", at(0), BadTick { scan: true, speedtest: true, band: Some("5 GHz".into()), ..tick(PathState::WanDown) });
         let (ep, flags) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         let codes: Vec<&str> = ep.context_msg.iter().map(|m| m.code.as_str()).collect();
         assert_eq!(codes, ["c_own_scan", "c_own_speed"]);
@@ -319,12 +329,12 @@ mod tests {
         let mut ifs: BTreeMap<String, IfAcc> = BTreeMap::new();
         let w = ifs.entry("wlo1".into()).or_default();
         w.role = Some(IfaceRole::Wifi);
-        w.open.add_bad_tick(at(100), tick(PathState::WanDown));
+        w.open.add_bad_tick("r", at(100), tick(PathState::WanDown));
         w.wifi_freqs.push((at(90), 5180));
         w.wifi_freqs.push((at(400), 2412)); // too far from the episode
         let e = ifs.entry("eth0".into()).or_default();
         e.role = Some(IfaceRole::Ethernet);
-        e.open.add_bad_tick(at(50), tick(PathState::LanDown));
+        e.open.add_bad_tick("r", at(50), tick(PathState::LanDown));
         // Two closed episodes start in the same second; the Wi-Fi one was closed first.
         use super::super::fixtures::{episode, tracked};
         let done = vec![

@@ -19,7 +19,7 @@ pub struct Analyzer {
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
     /// When the ISP hop was known, run by run (any interface).
-    hop: cross_path::HopKnown,
+    hop: super::hop::HopKnown,
     host: HostAcc,
     router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     lan_samples: Vec<(DateTime<Utc>, LanSample)>,
@@ -80,7 +80,7 @@ impl Analyzer {
             speedtests: vec![],
             from: None,
             to: None,
-            hop: cross_path::HopKnown::default(),
+            hop: super::hop::HopKnown::default(),
             host: HostAcc::default(),
             router_samples: vec![],
             lan_samples: vec![],
@@ -90,12 +90,9 @@ impl Analyzer {
     pub fn push(&mut self, e: &Envelope) {
         self.from = Some(self.from.map_or(e.ts, |f| f.min(e.ts)));
         self.to = Some(self.to.map_or(e.ts, |t| t.max(e.ts)));
+        self.hop.push(e);
         match &e.rec {
-            Record::Sample(s) => {
-                let ts = s.t.unwrap_or(e.ts);
-                self.hop.feed(&e.run, ts, s.isp.as_ref().is_some_and(|i| i.ok));
-                self.sample(ts, s);
-            }
+            Record::Sample(s) => self.sample(&e.run, s.t.unwrap_or(e.ts), s),
             Record::Event(ev) => {
                 match ev {
                     EventKind::Roam { iface, .. } => self.ifs.entry(iface.clone()).or_default().roams += 1,
@@ -192,7 +189,7 @@ impl Analyzer {
         }
     }
 
-    fn sample(&mut self, ts: DateTime<Utc>, s: &Sample) {
+    fn sample(&mut self, run: &str, ts: DateTime<Utc>, s: &Sample) {
         let gap = self.opts.merge_gap_s;
         let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
         let tick_s = self.opts.tick_s;
@@ -258,6 +255,7 @@ impl Analyzer {
         }
         if bad {
             a.open.add_bad_tick(
+                run,
                 ts,
                 BadTick {
                     state: s.state,

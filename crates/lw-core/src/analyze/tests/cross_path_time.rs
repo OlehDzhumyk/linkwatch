@@ -138,7 +138,9 @@ fn new_hop_in_the_run(reclassify: bool, events_last: bool) -> Report {
     let mut a = Analyzer::new(Opts::default());
     let note = env(
         DateTime::from_timestamp(1_800_000_100, 500_000_000).unwrap(),
-        Record::Event(EventKind::Note { text: "isp hop 198.51.100.9 (was Some(198.51.100.1))".into() }),
+        Record::Event(EventKind::Note {
+            text: crate::analyze::hop::change_note(Ipv4Addr::new(198, 51, 100, 9), Some(Ipv4Addr::new(198, 51, 100, 1))),
+        }),
     );
     let mut feed = |e: &mut Envelope| {
         if reclassify {

@@ -257,7 +257,7 @@ mod tests {
         for i in 0..600_i64 {
             if i == 100 {
                 // `isp_loop` between tick 99 and tick 100.
-                note = Some(envelope(at(99_500), Record::Event(EventKind::Note { text: format!("isp hop {} (was {:?})", b, Some(a)) })));
+                note = Some(envelope(at(99_500), Record::Event(EventKind::Note { text: crate::analyze::hop::change_note(b, Some(a)) })));
                 hop.set(b);
             }
             let mut tick = hop;

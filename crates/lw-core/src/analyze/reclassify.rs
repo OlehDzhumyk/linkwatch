@@ -4,7 +4,8 @@
 //! recording version computed. The analyzer reads that recorded `state`, so a classifier fix
 //! never reaches old sessions. [`Reclassifier`] replays `classify::PathClassifier` per interface,
 //! in envelope order, and replaces `state` with the current classifier's answer.
-//! It is a streaming transform: it keeps a small state per interface and never buffers samples.
+//! It is a streaming transform: it keeps a small state per interface and per run, and never
+//! buffers samples.
 //!
 //! What the replay mirrors from the live loop (`run/tick.rs`):
 //! - one classifier per interface, new for each run (`Envelope::run`), so `gw_seen` restarts;
@@ -14,15 +15,12 @@
 //! - DNS: the latest `dns` result of the interface is the DNS input. A failed result counts only
 //!   after 2 consecutive failures; a lost query during a speed test or Wi-Fi scan is ignored; a
 //!   lost carrier clears the DNS memory;
-//! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop.
-//!
-//! `isp_known` rule: it is true from the first sample in which the ISP hop answered, and then
-//! stays true for the rest of the run (all interfaces); a new run starts without it, as the live
-//! loop and the analyzer (`cross_path::HopKnown`) do. The rule is causal, so one pass is enough.
-//! On a DOCSIS line the first hop never answers: `isp_known` stays false and an internet outage
-//! is `wan_down`, not `isp_down`. A hop that answered once and fails later is `isp_down`, also
-//! during a very long outage (a time window would hide that).
+//! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
+//! - the ISP hop is known per run, as `analyze::hop::HopKnown` says for the sample time: the
+//!   same rule as the live loop and the analyzer. On a DOCSIS line the first hop never answers,
+//!   so an internet outage is `wan_down`, not `isp_down`.
 
+use super::hop::HopKnown;
 use crate::classify::{DnsMemory, PathClassifier};
 use crate::model::Classify;
 use crate::model::{Envelope, Record, SessionMeta};
@@ -38,7 +36,7 @@ pub struct Reclassifier {
     cfg: Classify,
     run: Option<String>,
     ifaces: HashMap<String, IfaceState>,
-    isp_known: bool,
+    hop: HopKnown,
 }
 
 /// Classify settings of a session: `meta.config.classify` with ticks resolved for
@@ -53,28 +51,25 @@ pub fn classify_cfg(meta: Option<&SessionMeta>) -> Classify {
 
 impl Reclassifier {
     pub fn new(cfg: Classify) -> Self {
-        Self { cfg, run: None, ifaces: HashMap::new(), isp_known: false }
+        Self { cfg, run: None, ifaces: HashMap::new(), hop: HopKnown::default() }
     }
 
     pub fn for_session(meta: Option<&SessionMeta>) -> Self {
         Self::new(classify_cfg(meta))
     }
 
-    /// Replaces `state` of a sample record. Other records stay as they are.
-    /// Call it in the order of the samples stream.
+    /// Replaces `state` of a sample record. Other records stay as they are; the ISP hop note
+    /// of an event counts for the samples after it. Call it in the order of each stream.
     pub fn apply(&mut self, env: &mut Envelope) {
-        let ts = env.ts;
-        let Record::Sample(s) = &mut env.rec else { return };
-        if self.run.as_deref() != Some(env.run.as_str()) {
+        self.hop.push(env);
+        let Envelope { run, ts, rec, .. } = env;
+        let Record::Sample(s) = rec else { return };
+        if self.run.as_deref() != Some(run.as_str()) {
             // A new run starts its classifiers from nothing.
-            self.run = Some(env.run.clone());
+            self.run = Some(run.clone());
             self.ifaces.clear();
-            self.isp_known = false;
         }
-        if s.isp.as_ref().is_some_and(|i| i.ok) {
-            self.isp_known = true;
-        }
-        let at = s.t.unwrap_or(ts);
+        let at = s.t.unwrap_or(*ts);
         let cfg = &self.cfg;
         let st = self
             .ifaces
@@ -84,7 +79,7 @@ impl Reclassifier {
         // does not count.
         let own_activity = s.speedtest_active || s.scan_active;
         st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
-        let (inst, _) = st.classifier.feed(s, self.isp_known, st.dns.for_state(), at);
+        let (inst, _) = st.classifier.feed(s, self.hop.at(run, at), st.dns.for_state(), at);
         s.state = inst;
     }
 }
