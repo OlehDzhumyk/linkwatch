@@ -155,6 +155,7 @@ python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
 step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
 sh tools/privacy-check.sh
+sh tools/test_privacy_check.sh
 step "task files (tasks/README.md)"
 python3 tools/tasks.py check && python3 tools/test_tasks.py
 step "scenario tables against tests (tools/check-scenarios.py)"

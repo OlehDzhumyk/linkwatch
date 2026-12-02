@@ -54,7 +54,7 @@ jobs:
           python3 tools/size-ratchet.py render <"$RUNNER_TEMP/clippy.json"
           exit $rc
       - name: Privacy check
-        run: sh tools/privacy-check.sh
+        run: sh tools/privacy-check.sh && sh tools/test_privacy_check.sh
       - name: Task files
         run: python3 tools/tasks.py check && python3 tools/test_tasks.py
       # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.

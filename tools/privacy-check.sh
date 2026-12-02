@@ -24,6 +24,7 @@ own="$(git rev-parse --git-path info/privacy-patterns 2>/dev/null || echo /nonex
 [ -f "$own" ] && grep -Ev '^[[:space:]]*(#|$)' "$own" >> "$patterns"
 # Allowed: placeholders in docs and tests.
 allow='/home/user/|/home/alice/|/home/linkwatch/|/Users/you|/Users/name'
+set -f  # the find patterns in $list are not paths on disk: a glob that matched made find fail and the check pass without a scan
 found=$($list | sed 's#^\./##' | grep -Ev '^(src/web/ui/dist/|Cargo.lock$|tools/privacy-check.sh$)' | while IFS= read -r f; do
   [ -f "$f" ] && grep -IinEH -f "$patterns" "$f" | grep -Eiv "$allow"
 done)
