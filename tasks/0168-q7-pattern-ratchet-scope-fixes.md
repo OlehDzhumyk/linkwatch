@@ -1,11 +1,11 @@
 ---
 id: 0168
 title: Q7: pattern ratchet scope and regex defects (review)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0167
-branch:
+branch: t3/pattern-ratchet-scope-wall-clock
 ---
 
 ## Why
@@ -25,9 +25,9 @@ number needs `Baseline-change:`. Do it after 0167 (which rules remain). Model: S
 
 ## Done when
 
-- [ ] Four new test rows fail on the old script; all pass on the new one.
-- [ ] The baseline is regenerated and each changed entry is explained in the report.
-- [ ] Full CI passes.
+- [x] Four new test rows fail on the old script; all pass on the new one.
+- [x] The baseline is regenerated and each changed entry is explained in the report.
+- [x] Full CI passes.
 
 ## How to check
 

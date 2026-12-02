@@ -5,7 +5,14 @@
     "src/speed.rs": 1,
     "src/web/api/tests/report.rs": 1,
     "src/web/api/tests/sessions.rs": 1,
-    "src/web/mod.rs": 1
+    "src/web/demo.rs": 3
+  },
+  "test-wall-clock": {
+    "src/run/tests.rs": 2,
+    "src/session/analysis_tests/perf_tests.rs": 18,
+    "src/speed.rs": 5,
+    "src/web/api/tests/live.rs": 2,
+    "src/web/api/tests/report.rs": 7
   },
   "allow": {}
 }
