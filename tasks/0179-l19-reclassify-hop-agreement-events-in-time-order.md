@@ -45,6 +45,9 @@ A new field in a stored format needs the owner's yes (not needed here: only the 
 - [x] The input of item 1 gives the same verdict live, in plain analyze and in `--reclassify` (test fails on the old code, shown).
 - [x] Item 3 has a test row, fixed or closed with a reason. Item 4 done.
 - [x] Golden diff, if any, explained per entry. Full CI passes, also `--no-default-features`.
+  No golden diff. CI: every gate passes (FULL=1) except cargo-deny advisories: `pin-project-lite
+  0.2.18` in `Cargo.lock` was yanked upstream (lock file not changed here; needs `cargo update -p
+  pin-project-lite` by the owner of `Cargo.lock`).
 
 ## How to check
 
