@@ -21,7 +21,7 @@ Write the brief for task(s) `$ARGUMENTS`.
    - `Base:` the commit of `master` now (`git rev-parse --short master`), with the template's check line.
    - "Files you own" with each path or glob in backticks.
    - `Set status: done in each task file on your branch. Commit; do not push or merge.`
-   - The `Stop when:` and `Resume:` lines of the template, unchanged.
+   - The `Stop when:`, `WIP:` and `Resume:` lines of the template, unchanged.
    - `Rejects:` one pass/fail check that FAILS on the most plausible wrong implementation (a
      test row, a command with its wrong output). Write one for every behaviour-change task. If
      you cannot name one, ask the owner; do not invent a weak one. For a refactor write

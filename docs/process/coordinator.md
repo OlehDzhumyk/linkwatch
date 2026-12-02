@@ -13,7 +13,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
    `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
    four agents may work at once; the limit is how many branches the owner can read, not memory.
-3. Do not give two parallel agents the same file. Name the files each one owns.
+3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
+   that depend on each other goes to one worker, in order, not to parallel workers.
 4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
    as a series: each with `merge.sh <branch> --no-ci`, then one `merge.sh --finish` (one full CI,
    push, worktree removal). A red series is bisected per merge (`git bisect start --first-parent`)
@@ -29,13 +30,16 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    - Subtraction (owner rule, 2026-12-02): every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
      already gives, dead code. The coordinator turns each item into a task that DELETES (p2,
-     Sonnet) and writes the count in `HANDOFF.md` "Counts" (subtraction items per review, and
-     how many are done). A review with count 0 says so.
+     Sonnet) and counts them (rule 9). A review with count 0 says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
    - A re-check after a fix is a fresh reviewer (new diff plus the old findings), never the same
-     agent continued.
+     agent continued. One model does it: the one that found the must-fix finding.
+   - At most 2 review rounds per branch. A branch goes back only for a must-fix finding; a
+     should-fix or nit finding goes to a follow-up task.
+   - A large review report is a file, not text pasted by hand. This repository is public: run
+     `sh tools/privacy-check.sh --staged` on the staged report, or keep the file under `.git/`.
    - Second model family (read-only, the same brief): a branch on a risky path (web input and
      auth, hooks and CI gates, the store format, exit codes, config) before its merge; a series
      that changed contracts between branches: one pass on the joint diff before the push. Name the
@@ -54,9 +58,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    key, restricted on the host (`restrict,command="..."` in `authorized_keys`), through
    `ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -i <deploy key>`; never the
    owner's agent or `~/.ssh/config`.
-8. If an agent stops (limit, crash), resume it in its own thread; its commits stay on its branch.
-   If the thread is lost, start a new agent in the same worktree with the same brief: the brief's
-   `Resume:` line makes it continue from the first item without a commit.
+8. If an agent stops (usage limit, crash), the coordinator restarts it from its branch: a new
+   agent in the same worktree with the same brief. T3 does not resume subagents. The brief's
+   `Resume:` line makes it continue from the first item without a commit. A worker that has no
+   commit loses its worktree when a limit kills it, so the brief asks for a WIP commit early.
 9. Decisions that wait for the owner go in `HANDOFF.md` "Needs owner" as a table, not prose:
    `question | options | default (what happens if the owner does not answer) | effect of each`.
    A reversible choice is not listed: pick the default, say which, and proceed.
@@ -66,10 +71,14 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    or when `python3 tools/agent-metrics.py --since <start>` shows more tokens than the budget,
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
    `/usage-limits`; the owner checks it before leaving.
-   Keep two counts there: branches sent back, and merges with red CI. If either grows, the
-   briefs or the task size are wrong.
+   Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent
+   back), red series, deletion tasks from reviews (items and tasks done), ratchet exceptions
+   approved. If returns or red series grow, the briefs or the task size are wrong.
 10. A commit that changes golden files or grows `tools/size-baseline.json` or `tools/pattern-baseline.json` carries a `Golden-change:` or `Baseline-change:` trailer with the reason (`tools/check-trailers.py`, CI job `gates`). Your merge commit needs one only when the merge itself changes them.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
+12. Freeze (owner rule, 2026-12-02): no new process mechanism (hook, gate, skill, or script for
+    the workflow) until 2026-12-16. Then the owner measures. The queue 0157-0160 was decided
+    before the freeze. A task that adds a mechanism waits in `HANDOFF.md` "Needs owner".
 
 ## Tools
 
@@ -111,6 +120,7 @@ Rejects: <one pass/fail check that FAILS on the most plausible wrong implementat
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
 fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
+WIP: make the first WIP commit within about 10 minutes, then one commit per item (rule 8 says why).
 Resume: if you start in a worktree that has commits, run `git log --oneline <Base>..HEAD` and
 `git status`, commit or stash what is left, and continue from the first item without a commit.
 Report: commits, test counts, CI result, the output of the Rejects check, golden diff
