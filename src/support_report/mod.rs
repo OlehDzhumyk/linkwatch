@@ -619,18 +619,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     let isp_n = line_incidents + upstream_incidents; // not `internet_problem`: the ISP hop answered
     if (isp_n > 0 || (shared_or_line_corr && total_net_incidents > 0)) && !wifi_only_fault && !load_only_fault && !network_mismatch {
-        // The ask names the access line only when it has a line time to quote. The incident count
-        // can be more than the episodes that saw the hop down, or less (a mixed incident).
-        let names_line = isp_timestamps.names_line();
-        let line_n = if names_line { line_incidents.max(1) } else { 0 };
-        asks.push(SupportAsk {
-            code: "isp_check_access_line".into(),
-            severity: AskSeverity::High,
-            target: SupportAudience::Isp,
-            summary: i18n::ask_isp_line_sum(lang, names_line).into(),
-            rationale: i18n::ask_isp_line_rat(lang, isp_n, line_n, !docsis_matched_notes.is_empty()),
-            evidence_timestamps: isp_timestamps.quoted(names_line),
-        });
+        asks.push(incident_rows::isp_line_ask(lang, &isp_timestamps, [isp_n, line_incidents], !docsis_matched_notes.is_empty()));
     }
 
     if (router_incidents > 0 || router_resets > 0) && !network_mismatch {
