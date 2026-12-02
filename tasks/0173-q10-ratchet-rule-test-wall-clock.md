@@ -1,11 +1,11 @@
 ---
 id: 0173
 title: Q10: pattern ratchet rule for a wall-clock assert in a test
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0168
-branch:
+branch: t3/pattern-ratchet-scope-wall-clock
 ---
 
 ## Why
@@ -24,16 +24,18 @@ Model: Sonnet. Kind: tooling.
 
 ## Done when
 
-- [ ] Rule `test-wall-clock`: `Instant::now()`, `.elapsed()` or `SystemTime::now()` in test scope.
+- [x] Rule `test-wall-clock`: `Instant::now()`, `.elapsed()` or `SystemTime::now()` in test scope.
       Fix text: count the work, or run it in a thread and wait a fixed time of 1000 times the
       linear time (the pattern in `support_report/redact/tests.rs`).
-- [ ] The `#[ignore]` perf measurements (`src/session/analysis_tests/perf_tests.rs`) are in the
+- [x] The `#[ignore]` perf measurements (`src/session/analysis_tests/perf_tests.rs`) are in the
       baseline, not excused by an exception; the baseline is the current count.
-- [ ] Rows in `tools/test_pattern_ratchet.py`: count up fails with the fix text, count down passes.
-- [ ] The unbounded wait (`loop` or `while` with `.await` and no `timeout`) is a second rule only if
+- [x] Rows in `tools/test_pattern_ratchet.py`: count up fails with the fix text, count down passes.
+- [x] The unbounded wait (`loop` or `while` with `.await` and no `timeout`) is a second rule only if
       a regex finds it with no false count on today's tests; if not, write "not encodable" in the
       report and in `docs/process/rules-map.md` (class list).
-- [ ] `Baseline-change:` trailer on the commit that creates the entries. Full CI passes.
+      Result: not encodable. Of 9 loops with `.await` in test scope, 6 are bounded by a `timeout`
+      around the loop or by a deadline assert, 3 are test servers; a regex gives false counts.
+- [x] `Baseline-change:` trailer on the commit that creates the entries. Full CI passes.
 
 ## How to check
 

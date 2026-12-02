@@ -315,6 +315,9 @@ Refactors without a behaviour change (the golden snapshots are not changed).
   that its parent includes with `#[cfg(test)] mod x;` is test code (`src/web/demo.rs`: 3 sleeps
   now counted). An imported `sleep` (`use tokio::time::{sleep, timeout};`) is a hit. Raw strings,
   multi-line strings and block comments are blanked, so they hide no code and show none.
+  New rule `test-wall-clock`: `Instant::now()`, `SystemTime::now()` or `.elapsed()` in test code
+  (34 today, in the baseline). The fix text says to count the work, or to run it in a thread and
+  wait 1000 times the linear time. The unbounded wait in a test is not encodable by a regex.
 - **Hooks: guard bypasses, heredoc false block, Stop hook that cannot trap (task 0181):**
   `guard_git.py` now sees a git command behind `timeout`, `setsid`, `eval`, `env -S`, `find -exec`,
   `xargs git` (the words piped in count), a variable set earlier in the line (`g=git; $g ...`), a

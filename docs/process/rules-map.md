@@ -73,7 +73,7 @@ time becomes a class.
 |---|---|---|---|---|
 | Redaction misses a spelling of a secret | 5 | 0140, 0142, 0148, 0155, 0156.1 | test (a free-text input has no type) | 0171 |
 | One rule in several places, the copies disagree (live, analyze, reclassify, surface) | 5 | 0146, 0153.1, 0154.3, 0155.1, 0163.2 | architecture (one function); proof by test | 0163 and 0166 (exist); 0172 (agreement test) |
-| A test depends on the wall clock or waits without a bound | 4 | 0141.5, 0148, 0149, 0155.3 | ratchet with a fix message | 0173 |
+| A test depends on the wall clock or waits without a bound | 4 | 0141.5, 0148, 0149, 0155.3 | ratchet with a fix message | 0173 (done): rule `test-wall-clock` in `tools/pattern-ratchet.py` (34 hits baselined). The unbounded wait (`loop` or `while` with `.await`, no `timeout`) is not encodable: of 9 such loops in today's tests, 6 are bounded by a `timeout` around the loop or by a deadline assert, and 3 are test servers that run until the test ends; no regex tells them from a hang. A review item |
 | A test does not prove the fix (pins the defect, cannot fail, not run on old code) | 3 | 0147, 0163.3, 0155 (coordinator note) | test (fail-first or mutation) | 0111 (exists, p3, core only); 0174 (spec) |
 | Work grows faster than the session; CI runs no perf test | 4 | 0140, 0141.4, 0143, 0150.3 | test | 0175 |
 | The support pack states a claim from one set and shows evidence from another | 5 | 0150.1, 0154.2, 0162, 0170, 0169.1 | types | 0176 (0169, 0170 exist) |
@@ -81,7 +81,7 @@ time becomes a class.
 | One state machine (`OverrunHold`) is fixed again and again | 4 | 0141.1, 0147, 0153.2, 0169.2 | test (property, with an oracle) | 0178 |
 | Verdicts keyed by strings, or a list kept by hand | 2 | 0154.3, 0166 | types | 0166 (exists, blocked for the owner) |
 | Code or a rule stays that something else already does | 4 | 0145.1, 0164, 0165, 0167 | lint (`unreachable_pub`, `allow_attributes`) | 0165, 0167 (exist) |
-| A gate counts the wrong thing (generated code, test scope, regex) | 3 | 0144.2, 0167, 0168 | test of the gate (each rule has a known-bad input) | 0167, 0168 (exist) |
+| A gate counts the wrong thing (generated code, test scope, regex) | 3 | 0144.2, 0167, 0168 | test of the gate (each rule has a known-bad input) | 0167, 0168 (done) |
 | A comment or doc states behaviour the code does not have | 3 | 0145.3, 0153.3, 0163.2 | test when the claim can be tested (0172); else prose | none: prose stays a review item |
 
 Watch (seen once, no task):

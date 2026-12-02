@@ -7,6 +7,7 @@ is not in the baseline may not appear. The message names the rule, the file, `+N
 
 Rules (data in RULES below): id, regex, scope (`prod`, `test` or `all`), fix text.
   test-sleep  `thread::sleep` or `time::sleep` in test code
+  test-wall-clock  `Instant::now()`, `SystemTime::now()` or `.elapsed()` in test code
   allow       `#[allow(` and `#![allow(` anywhere
 
 Test code is: a file under a `tests/` directory, a file named `tests.rs`, `test_util.rs` or `*_tests.rs` (as in tools/size-ratchet.py),
@@ -63,6 +64,9 @@ RULES = [
     Rule("test-sleep", r"\b(?:thread|time)::sleep\b", "test",
          "wait on an event or a channel, or use `tokio::time::pause` and `advance`; a sleep makes a slow, flaky test",
          imports=("std::thread::sleep", "tokio::time::sleep")),
+    Rule("test-wall-clock", r"\b(?:Instant|SystemTime)::now\s*\(\s*\)|\.elapsed\s*\(\s*\)", "test",
+         "count the work and assert the count, or run the work in a thread and wait a fixed time of 1000 times "
+         "the linear time (the pattern in `src/support_report/redact/tests.rs`); a wall-clock assert fails on a busy host"),
     Rule("allow", r"#!?\[allow\(", "all",
          "fix the lint, or write `#[expect(<lint>, reason = \"...\")]` so the attribute fails when it is not needed"),
 ]

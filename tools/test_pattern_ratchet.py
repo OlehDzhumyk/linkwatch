@@ -65,6 +65,18 @@ class RuleTables(unittest.TestCase):
         ("sleep up (use thread)", "test-sleep", IN_TESTS_DIR, "fn t() {}\n", "fn t() { thread::sleep(d); }\n", True),
         ("sleep down", "test-sleep", IN_TESTS_DIR, "fn t() { thread::sleep(d); thread::sleep(d); }\n", "fn t() { thread::sleep(d); }\n", False),
         ("sleep in prod is allowed", "test-sleep", PROD, "fn f() {}\n", "fn f() { std::thread::sleep(d); }\n", False),
+        ("wall clock up (Instant)", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { let t = std::time::Instant::now(); }\n", True),
+        ("wall clock up (use Instant)", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { let t = Instant::now(); }\n", True),
+        ("wall clock up (tokio Instant)", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { let d = tokio::time::Instant::now(); }\n", True),
+        ("wall clock up (SystemTime)", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { let t = SystemTime::now(); }\n", True),
+        ("wall clock up (elapsed)", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { assert!(t.elapsed() < d); }\n", True),
+        ("wall clock up in a test file with a baseline hit", "test-wall-clock", "src/run/tests.rs",
+         "fn t() { let t = Instant::now(); }\n", "fn t() { let t = Instant::now(); let u = Instant::now(); }\n", True),
+        ("wall clock up in the #[cfg(test)] tail", "test-wall-clock", PROD,
+         "fn f() {}\n#[cfg(test)]\nmod tests {}\n", "fn f() {}\n#[cfg(test)]\nmod tests { fn t() { Instant::now(); } }\n", True),
+        ("wall clock down", "test-wall-clock", IN_TESTS_DIR, "fn t() { Instant::now(); t.elapsed(); }\n", "fn t() { Instant::now(); }\n", False),
+        ("wall clock in prod is allowed", "test-wall-clock", PROD, "fn f() {}\n", "fn f() { let t = Instant::now(); t.elapsed(); }\n", False),
+        ("a name that only ends in elapsed", "test-wall-clock", IN_TESTS_DIR, "fn t() {}\n", "fn t() { x.time_elapsed(); y.elapsed_ms(); }\n", False),
         ("allow up", "allow", PROD, "fn f() {}\n", "#[allow(dead_code)]\nfn f() {}\n", True),
         ("inner allow up", "allow", PROD, "fn f() {}\n", "#![allow(dead_code)]\nfn f() {}\n", True),
         ("allow up in a test file", "allow", IN_TESTS_DIR, "fn t() {}\n", "#[allow(dead_code)]\nfn t() {}\n", True),
@@ -83,7 +95,7 @@ class RuleTables(unittest.TestCase):
                     self.assertEqual(out.count("FAIL "), 1, out)
 
     def test_fix_text_names_the_replacement(self):
-        needles = {"test-sleep": "tokio::time::pause", "allow": "#[expect("}
+        needles = {"test-sleep": "tokio::time::pause", "test-wall-clock": "1000 times", "allow": "#[expect("}
         for name, rule, path, before, after, must_fail in self.CASES:
             if must_fail and rule in needles:
                 with self.subTest(name):
@@ -93,7 +105,8 @@ class RuleTables(unittest.TestCase):
     def test_new_file_fails(self):
         new_test = "src/web/tests/new.rs"
         for rule, path, text in [("allow", "src/new.rs", "#[allow(x)]\nfn f() {}\n"),
-                                 ("test-sleep", new_test, "fn t() { thread::sleep(d); }\n")]:
+                                 ("test-sleep", new_test, "fn t() { thread::sleep(d); }\n"),
+                                 ("test-wall-clock", new_test, "fn t() { Instant::now(); }\n")]:
             with self.subTest(rule):
                 code, out = ratchet(self, {PROD: "fn f() {}\n"}, {PROD: "fn f() {}\n", path: text})
                 self.assertEqual(code, 1, out)
@@ -293,7 +306,7 @@ class Update(unittest.TestCase):
     def test_first_update_makes_the_baseline_with_every_rule(self):
         tree = self.tree({PROD: allows(2), IN_TESTS_DIR: "fn t() { thread::sleep(d); }\n"})
         self.assertEqual(tree.run("update")[0], 0)
-        self.assertEqual(tree.baseline(), {"test-sleep": {IN_TESTS_DIR: 1}, "allow": {PROD: 2}})
+        self.assertEqual(tree.baseline(), {"test-sleep": {IN_TESTS_DIR: 1}, "test-wall-clock": {}, "allow": {PROD: 2}})
 
     def test_update_lowers_counts_and_drops_clean_files(self):
         tree = self.tree({"src/a.rs": allows(2), "src/b.rs": allows(1)})
