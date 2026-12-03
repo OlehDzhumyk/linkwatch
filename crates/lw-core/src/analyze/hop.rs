@@ -28,6 +28,7 @@
 //! (`session::live`, `Merge`).
 
 use crate::model::{Envelope, EventKind, Record};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
@@ -39,17 +40,34 @@ pub fn change_note(hop: Ipv4Addr, prev: Option<Ipv4Addr>) -> String {
     format!("{NOTE_PREFIX}{hop} (was {prev:?})")
 }
 
-fn is_change_note(text: &str) -> bool {
+/// Whether `text` is a note [`change_note`]: the only note that changes what [`HopKnown`] holds.
+pub fn is_change_note(text: &str) -> bool {
     text.starts_with(NOTE_PREFIX)
 }
 
 /// The ordering rule of the module doc: the envelope `event` of the event stream comes before
 /// the envelope `sample` of the sample stream.
 pub fn event_first(event: &Envelope, sample: &Envelope) -> bool {
-    if event.run == sample.run && event.mono_ns > 0 && sample.mono_ns > 0 {
-        event.mono_ns <= sample.mono_ns
-    } else {
-        event.sample_time() <= sample.sample_time()
+    OrderKey::of(event).first(&OrderKey::of(sample))
+}
+
+/// What the ordering rule reads of a line. A reader that parses only a few fields of a line
+/// builds it without an [`Envelope`].
+pub struct OrderKey<'a> {
+    pub run: &'a str,
+    pub mono_ns: u64,
+    /// [`Envelope::sample_time`].
+    pub at: DateTime<Utc>,
+}
+
+impl<'a> OrderKey<'a> {
+    pub fn of(e: &'a Envelope) -> Self {
+        Self { run: &e.run, mono_ns: e.mono_ns, at: e.sample_time() }
+    }
+
+    /// [`event_first`], with `self` as the event.
+    pub fn first(&self, sample: &OrderKey<'_>) -> bool {
+        if self.run == sample.run && self.mono_ns > 0 && sample.mono_ns > 0 { self.mono_ns <= sample.mono_ns } else { self.at <= sample.at }
     }
 }
 
@@ -112,7 +130,6 @@ impl HopKnown {
 mod tests {
     use super::*;
     use crate::model::{IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
-    use chrono::DateTime;
 
     fn sample(run: &str, sec: i64, isp_ok: Option<bool>) -> Envelope {
         let s = Sample {

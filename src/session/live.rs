@@ -26,6 +26,7 @@
 //!   from the start. Gzip of a left day (the `.jsonl` becomes a `.gz`) is not a change.
 
 use super::acc::Acc;
+use super::seed::is_hop_note;
 use super::{LoadOpts, SessionResult};
 use crate::analyze::hop::event_first;
 use crate::model::{Envelope, Record, Stream};
@@ -47,7 +48,7 @@ pub struct LiveSession {
     pub(super) held_peak: usize,
 }
 
-/// The order in which [`LiveSession::refresh`] reads the streams. The new events are held and go
+/// The order in which [`LiveSession::refresh`] reads the streams. The new hop notes are held and go
 /// in between the new samples by the ordering rule (`analyze::hop::event_first`), as in
 /// [`super::load`] (`by_time`); see [`Merge`].
 const READ_ORDER: [Stream; 5] = [Stream::Events, Stream::Samples, Stream::Wifi, Stream::Speed, Stream::Host];
@@ -163,7 +164,7 @@ impl LiveSession {
         let before = self.acc.count;
         let mut merge = Merge {
             acc: &mut self.acc,
-            events: VecDeque::new(),
+            notes: VecDeque::new(),
             hold: false,
             #[cfg(test)]
             peak: 0,
@@ -198,45 +199,48 @@ impl LiveSession {
     }
 }
 
-/// Where the lines of one refresh go. The new events are held (they are few), and each goes in
-/// before the first new sample that [`event_first`] puts after it: the order of `by_time`, so the
-/// ISP hop rule (`analyze::hop`) sees what a full load gives it. The samples are not held, so the
-/// first refresh of a long session does not keep them all in memory.
+/// Where the lines of one refresh go. The new hop notes ([`is_hop_note`]) are held, and each goes
+/// in before the first new sample that [`event_first`] puts after it: the order of `by_time`, so
+/// the ISP hop rule (`analyze::hop`) sees what a full load gives it. All other lines are pushed at
+/// once, so the first refresh of a long session holds neither its samples nor its heartbeats.
+///
+/// Limit: after a clock step back between two runs, `by_time` can keep a note behind an event of
+/// the older run that has a later time. Here the note goes in by its own time.
 ///
 /// Limit: an event that the writer puts on disk after this refresh read the events, but before a
 /// later sample that it reads, comes in the next refresh, after that sample.
 struct Merge<'a> {
     acc: &'a mut Acc,
-    events: VecDeque<Envelope>,
-    /// Hold what comes (the event stream is being read).
+    notes: VecDeque<Envelope>,
+    /// Hold the hop notes that come (the event stream is being read).
     hold: bool,
-    /// The longest `events` was.
+    /// The longest `notes` was.
     #[cfg(test)]
     peak: usize,
 }
 
 impl Merge<'_> {
     fn take(&mut self, env: Envelope) {
-        if self.hold {
-            self.events.push_back(env);
+        if self.hold && is_hop_note(&env) {
+            self.notes.push_back(env);
             #[cfg(test)]
             {
-                self.peak = self.peak.max(self.events.len());
+                self.peak = self.peak.max(self.notes.len());
             }
             return;
         }
         if matches!(env.rec, Record::Sample(_)) {
-            let before = self.events.iter().take_while(|e| event_first(e, &env)).count();
-            for e in self.events.drain(..before) {
+            let before = self.notes.iter().take_while(|e| event_first(e, &env)).count();
+            for e in self.notes.drain(..before) {
                 self.acc.push(e);
             }
         }
         self.acc.push(env);
     }
 
-    /// The held events that no new sample comes after.
+    /// The held notes that no new sample comes after.
     fn flush(&mut self) {
-        for e in self.events.drain(..) {
+        for e in self.notes.drain(..) {
             self.acc.push(e);
         }
     }

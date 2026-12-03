@@ -1,7 +1,7 @@
 ---
 id: 0210
 title: W4: the live first refresh holds only hop notes; the seed handles only hop-change notes (review 5)
-status: doing
+status: done
 priority: p2
 size: s
 depends: 
@@ -24,7 +24,7 @@ Model: Sonnet. Kind: performance; no golden change.
 
 ## Done when
 
-- [ ] A test with many heartbeats fails on master on the queue length. No golden change.
+- [x] A test with many heartbeats fails on master on the queue length. No golden change.
 
 ## How to check
 
