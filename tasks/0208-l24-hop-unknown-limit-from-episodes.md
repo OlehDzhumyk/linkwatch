@@ -1,7 +1,7 @@
 ---
 id: 0208
 title: L24: the "ISP hop unknown" limit fires when any beyond-the-router outage had no known hop (review 5, must fix)
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0124
@@ -24,9 +24,17 @@ Model: Opus. Kind: behaviour change.
 
 ## Done when
 
-- [ ] Inputs (a) and (b) are rows in the `m16_*` tests that fail on master. Golden diff explained per entry.
+- [x] Inputs (a) and (b) are rows in the `m16_*` tests that fail on master. Golden diff explained per entry.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0208 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/**`, `testdata/golden/**`, `docs/**`, `CHANGELOG.md`, `tasks/0208-*.md`.
+
+## Result
+
+- M16 reads `EpFlags::isp_known` per episode (network-caused, beyond the router by layer verdict or
+  by `wan_down` state/onset), after `cap_polluted`. `HopKnown::ever` and `BlindInput::isp_hop_seen` are gone.
+- Golden diff: none (no fixture has an outage beyond the router with the hop known once and unknown later).
+- Open: the text of `sb_isp_hop_unknown` still says "was never found" (Rust, `locale_en.ts`,
+  `locale_uk.ts`); with this rule the hop can be found earlier. The locale files are outside this task.

@@ -150,7 +150,11 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
     ];
     for (name, r) in &rows {
         assert!(r.episodes.iter().any(|e| e.state == PathState::WanDown), "{name}: {:#?}", r.episodes);
-        let b = r.session_blinds.iter().find(|b| b.msg.code == "sb_isp_hop_unknown").unwrap_or_else(|| panic!("{name}: {:?}", r.session_blinds));
+        let b = r
+            .session_blinds
+            .iter()
+            .find(|b| b.msg.code == "sb_isp_hop_unknown")
+            .unwrap_or_else(|| panic!("{name}: {:?}", r.session_blinds));
         assert_eq!(b.element, attribution::Element::Line, "{name}");
         assert_eq!(b.by, attribution::BlindCause::IspHopUnknown, "{name}");
         assert!(b.msg.text.contains("line and the internet beyond it are not separated"), "{name}: {}", b.msg.text);
