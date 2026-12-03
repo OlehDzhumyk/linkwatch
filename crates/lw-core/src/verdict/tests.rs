@@ -223,7 +223,15 @@ fn single_path_clean() {
 
 /// A measured path: `ticks` probes, `pct` availability, `longest` seconds of the longest outage.
 fn measured(name: &str, role: IfaceRole, ticks: u64, pct: f64, longest: f64) -> IfaceReport {
-    IfaceReport { iface: name.into(), role: Some(role), ticks, availability_pct: pct, longest_s: longest, had_link: true, ..Default::default() }
+    IfaceReport {
+        iface: name.into(),
+        role: Some(role),
+        ticks,
+        availability_pct: pct,
+        longest_s: longest,
+        had_link: true,
+        ..Default::default()
+    }
 }
 
 /// A configured path that never had link (the `f_never_link` finding).

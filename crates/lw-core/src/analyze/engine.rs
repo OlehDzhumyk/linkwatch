@@ -362,9 +362,9 @@ impl Analyzer {
             trust: observer.trust.level,
             tz: self.opts.tz,
             isp_hop_seen: self.hop.ever(),
-            wan_down: episodes.iter().any(|e| {
-                e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown)
-            }),
+            wan_down: episodes
+                .iter()
+                .any(|e| e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown)),
         });
         masking::cap_polluted(&mut episodes, observer.trust.level);
 
