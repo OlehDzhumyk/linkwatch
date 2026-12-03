@@ -1,7 +1,7 @@
 ---
 id: 0193
 title: V1: the headline of a one-path session counts incidents and says nothing about health
-status: done
+status: blocked
 priority: p2
 size: s
 depends: 
@@ -40,3 +40,9 @@ Model: Sonnet. Kind: behaviour change; new message codes need EN and UK text in
 ## How to check
 
 `TARGET_VOLUME=lw-target-0193 scripts/ci.sh --docker` passes.
+
+## Blocked
+
+`support_report::tests::every_headline_code_has_a_ukrainian_pack_text` needs Ukrainian pack
+texts for `single_health` and `single_health_no_link` in `src/support_report/i18n/headline.rs`
+(owned by another worker). The texts to use are `vc.single_health*` in `locale_uk.ts`.
