@@ -35,15 +35,22 @@
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
-//! it needs a live verdict; a report without one uses `all_ok_recorded`.
+//! it needs a live verdict; a report without one uses `all_ok_recorded`. A `SinglePath` verdict
+//! with network incidents gives the health of the measured path first (availability, longest
+//! outage), then the advice: connect the cable when a configured path never had link, else add
+//! a second path.
 
 use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
 mod limits;
+mod single;
 #[cfg(test)]
 mod tests;
+
+pub use single::Single;
+use single::single_path_headline;
 
 /// What a person reads about the state of the session.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +100,7 @@ pub fn basis(report: &Report) -> Basis {
         live: false,
         degraded: worst_degraded(report),
         wifi_signal_med,
+        single: single::single(report),
     };
     Basis { layer, counts }
 }
@@ -127,6 +135,8 @@ pub const CODES: &[&str] = &[
     "dns",
     "mixed",
     "single_clean",
+    "single_health",
+    "single_health_no_link",
     "single_incidents",
     "waiting",
 ];
@@ -148,6 +158,8 @@ pub struct Counts {
     pub degraded: Option<Degraded>,
     /// Median signal (dBm) of the first Wi-Fi interface.
     pub wifi_signal_med: Option<f64>,
+    /// The one measured path, when the report has exactly one (`SinglePath` sentence).
+    pub single: Option<Single>,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -283,28 +295,6 @@ fn all_ok_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
             args: BTreeMap::new(),
             text: "All monitored paths are healthy with no drops recorded.".into(),
         }
-    }
-}
-
-fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    if let Some(h) = caveat(verdict, c) {
-        h
-    } else if c.net == 0 {
-        Headline {
-            verdict,
-            code: "single_clean",
-            args: BTreeMap::new(),
-            text: "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).".into(),
-        }
-    } else {
-        let n = c.net;
-        with(
-            verdict,
-            "single_incidents",
-            "n",
-            n.to_string(),
-            format!("Single monitored path had {n} incident(s); add a second path to separate Wi-Fi from the line."),
-        )
     }
 }
 

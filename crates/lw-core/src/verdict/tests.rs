@@ -221,8 +221,65 @@ fn single_path_clean() {
     check(&h, "single_clean", &[], "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).");
 }
 
+/// A measured path: `ticks` probes, `pct` availability, `longest` seconds of the longest outage.
+fn measured(name: &str, role: IfaceRole, ticks: u64, pct: f64, longest: f64) -> IfaceReport {
+    IfaceReport {
+        iface: name.into(),
+        role: Some(role),
+        ticks,
+        availability_pct: pct,
+        longest_s: longest,
+        had_link: true,
+        ..Default::default()
+    }
+}
+
+/// A configured path that never had link (the `f_never_link` finding).
+fn never_link(name: &str, role: IfaceRole) -> IfaceReport {
+    IfaceReport { iface: name.into(), role: Some(role), ..Default::default() }
+}
+
+/// Interfaces, code, args besides the health args, advice.
+type SingleCase = (Vec<IfaceReport>, &'static str, Vec<(&'static str, &'static str)>, &'static str);
+
 #[test]
-fn single_path_with_incidents() {
+fn single_path_with_incidents_gives_health_and_the_right_advice() {
+    let wifi = || measured("wlo1", IfaceRole::Wifi, 86_400, 99.991_898, 1.0);
+    let health = "The single measured path wlo1 was up 99.992% of the time; longest outage 1 s (7 incident(s)).";
+    let args = |extra: &[(&'static str, &'static str)]| {
+        let mut a = vec![("iface", "wlo1"), ("pct", "99.992"), ("longest", "1"), ("n", "7")];
+        a.extend_from_slice(extra);
+        a
+    };
+    let cases: Vec<SingleCase> = vec![
+        // No second interface: keep the "add a second path" advice.
+        (vec![wifi()], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
+        // A cable path is configured but never had link: tell the user to connect it.
+        (
+            vec![wifi(), never_link("eth0", IfaceRole::Ethernet)],
+            "single_health_no_link",
+            vec![("cable", "eth0")],
+            "eth0 never had link: connect the cable to separate Wi-Fi from the line.",
+        ),
+        // The order of the interfaces does not matter.
+        (
+            vec![never_link("eth0", IfaceRole::Ethernet), wifi()],
+            "single_health_no_link",
+            vec![("cable", "eth0")],
+            "eth0 never had link: connect the cable to separate Wi-Fi from the line.",
+        ),
+    ];
+    for (ifaces, code, extra, advice) in cases {
+        let r = report(ifaces, vec![], 7, 0);
+        let h = headline(&r, Some(Verdict::SinglePath));
+        assert_eq!(h.verdict, Some(Verdict::SinglePath));
+        check(&h, code, &args(&extra), &format!("{health} {advice}"));
+    }
+}
+
+#[test]
+fn single_path_with_incidents_and_no_measured_path_counts_incidents() {
+    // A cached report without interface figures still has a sentence.
     let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![], 2, 0);
     let h = headline(&r, Some(Verdict::SinglePath));
     check(
@@ -454,8 +511,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
             for live in [false, true] {
                 for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
                     for wifi_signal_med in [None, Some(-80.0)] {
-                        let c = Counts { net, observer, load, inconclusive, live, degraded: degraded.clone(), wifi_signal_med };
-                        seen.insert(explain_with(verdict, &c).code);
+                        for single in singles() {
+                            let c = Counts { net, observer, load, inconclusive, live, degraded: degraded.clone(), wifi_signal_med, single };
+                            seen.insert(explain_with(verdict, &c).code);
+                        }
                     }
                 }
             }
@@ -464,4 +523,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
     let listed: BTreeSet<&str> = CODES.iter().copied().collect();
     assert_eq!(seen, listed);
     assert_eq!(listed.len(), CODES.len(), "no code twice");
+}
+
+/// No measured path, one without a dead cable, one with a dead cable.
+fn singles() -> [Option<Single>; 3] {
+    let one = |cable: Option<&str>| Single { iface: "wlo1".into(), pct: "99.9".into(), longest: "1".into(), cable: cable.map(Into::into) };
+    [None, Some(one(None)), Some(one(Some("eth0")))]
 }

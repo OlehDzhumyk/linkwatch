@@ -33,16 +33,36 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub trust: TrustLevel,
     /// The session's time zone ([`Opts::tz`]).
     pub tz: FixedOffset,
+    /// The ISP hop answered at least once (`hop::HopKnown::ever`).
+    pub isp_hop_seen: bool,
+    /// At least one network-caused episode (`Episode::is_network_caused`, the incidents of the
+    /// count line) failed beyond the router (`PathState::WanDown`).
+    pub wan_down: bool,
 }
 
-/// The blinds of the whole session, in the order M4, M9, M10, M13, M6.
+/// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16.
 pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
     let mut out = Vec::new();
     out.extend(power_save_blind(inp.host));
     out.extend(monitor_gap_blind(inp.events, inp.session_hours * 3600.0));
     out.extend(polluted_observer_blind(inp.trust));
     out.extend(evening_blinds(inp));
+    out.extend(isp_hop_unknown_blind(inp.isp_hop_seen, inp.wan_down));
     out
+}
+
+/// M16 (task 0201): without one answer of the ISP hop no tick can name the line, so "0 line/ISP"
+/// in the incident counts says nothing. Only told when some episode failed beyond the router.
+fn isp_hop_unknown_blind(isp_hop_seen: bool, wan_down: bool) -> Option<SessionBlind> {
+    (!isp_hop_seen && wan_down).then(|| SessionBlind {
+        element: E::Line,
+        by: C::IspHopUnknown,
+        share_pct: 100.0,
+        msg: crate::msg!(
+            "sb_isp_hop_unknown",
+            "The ISP hop was never found: the line and the internet beyond it are not separated. Outages beyond the router count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine."
+        ),
+    })
 }
 
 /// M4: power-save inflates RTT, it does not make long loss.
@@ -143,7 +163,7 @@ mod tests {
         speedtests: &'a [(DateTime<Utc>, String)],
         trust: TrustLevel,
     ) -> BlindInput<'a> {
-        BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust, tz: utc() }
+        BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust, tz: utc(), isp_hop_seen: true, wan_down: false }
     }
 
     fn codes(b: &[SessionBlind]) -> Vec<&str> {

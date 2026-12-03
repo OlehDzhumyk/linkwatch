@@ -1,7 +1,7 @@
 ---
 id: 0193
 title: V1: the headline of a one-path session counts incidents and says nothing about health
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
@@ -32,11 +32,12 @@ Model: Sonnet. Kind: behaviour change; new message codes need EN and UK text in
 
 ## Done when
 
-- [ ] The headline for the failing input names the availability and the longest outage, and tells the user to connect the cable (code with EN and UK text).
-- [ ] A one-path session with no second interface keeps the "add a second path" advice.
-- [ ] Table row in the `verdict` tests; fails on the old code. Golden diff explained per entry.
-- [ ] Web, support pack and (after task 0194) CLI show the same sentence.
+- [x] The headline for the failing input names the availability and the longest outage, and tells the user to connect the cable (code with EN and UK text).
+- [x] A one-path session with no second interface keeps the "add a second path" advice.
+- [x] Table row in the `verdict` tests; fails on the old code. Golden diff explained per entry.
+- [x] Web, support pack and (after task 0194) CLI show the same sentence. CLI: task 0194 is still `todo`; the CLI has no headline yet.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0193 scripts/ci.sh --docker` passes.
+

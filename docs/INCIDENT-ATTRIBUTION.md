@@ -292,7 +292,7 @@ contradicted — and every named network cause needs one case. That is about 40 
 plus the existing end-to-end tests cover the matrix except "too late" for suspects other than
 the driver reset (they have no start time yet).
 
-## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M4, M6, M9, M10, M13 per session; M7 not possible)
+## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M4, M6, M9, M10, M13, M16 per session; M7 not possible)
 
 Status: rows marked **implemented** are in `attribution.rs` and tested (`m01_…` to `m11_…` in
 `attribution_tests.rs`). The other rows are design only. Phase 1 is per incident; session-wide
@@ -301,7 +301,8 @@ rows (M4, M6, M7, M9, M10, M13, M15) need the session report. Phase 2 (below) do
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
 tiles in the web report). `Element` also has `latency`, `isp`, `timing`, `network`; `BlindCause` also
-has `power_save`, `vpn`, `monitor_gap`, `observer_polluted`, `self_traffic`, `own_speed_tests`.
+has `power_save`, `vpn`, `monitor_gap`, `observer_polluted`, `self_traffic`, `own_speed_tests`,
+`isp_hop_unknown`.
 Thresholds (rule 2: below them nothing is blinded):
 
 | Row | Threshold |
@@ -311,6 +312,7 @@ Thresholds (rule 2: below them nothing is blinded):
 | M10 | Observer Trust `polluted`; every non-observer finding gets confidence at most `medium` (applied in `finish()` after attribution and trust) |
 | M13 | own heavy traffic in at least 10 % of the evening ticks (18-24 local) of the worst interface |
 | M6 | at least 2 own speed tests in the evening and evening time / tests below 2 h; `share_pct` is 0 (no share applies) |
+| M16 | the ISP hop never answered in any run (`hop::HopKnown::ever`) and a network-caused episode failed beyond the router (`wan_down`); element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then |
 
 M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
 interface or route is recorded). It needs a new collector field first. Existing patterns and

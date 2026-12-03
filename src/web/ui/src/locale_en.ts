@@ -294,6 +294,8 @@ export const EN = {
   "vc.dns": "IP probes worked, but name resolution (DNS) failed.",
   "vc.mixed": "Paths failed at different points at the same time — see the incidents for each path.",
   "vc.single_clean": "One path is monitored and it is clean. Add a cable path to separate Wi-Fi from the line.",
+  "vc.single_health": "The single measured path {iface} was up {pct}% of the time; longest outage {longest} s ({n} incidents). Add a second path to separate Wi-Fi from the line.",
+  "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time; longest outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",
   "vc.single_incidents": "The single monitored path had {n} incidents. Add a second path to separate Wi-Fi from the line.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
 
@@ -816,6 +818,7 @@ export const EN = {
   "m.sb_monitor_gap": "The monitor did not measure for {secs} s in total: nothing can be concluded inside these gaps (see monitor gaps).",
   "m.sb_observer_polluted": "Observer Trust is polluted: every network result is limited to medium confidence.",
   "m.sb_self_traffic": "The host's own traffic filled {pct}% of the evening hours (18-24): evening RTT and speed patterns cannot be blamed on the provider.",
+  "m.sb_isp_hop_unknown": "The ISP hop was never found: the line and the internet beyond it are not separated. Outages beyond the router count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine.",
   "m.sb_own_speed_tests": "The monitor ran {n} speed tests in the evening hours (more often than every 2 h): evening congestion patterns are confounded with its own load.",
   "m.b_weak_signal": "The Wi-Fi signal was weak ({dbm} dBm): this drop cannot show whether the router or the line failed.",
   "m.b_clock_unsynced": "The host clock was not synchronized: a router log line near this time was not used as evidence.",

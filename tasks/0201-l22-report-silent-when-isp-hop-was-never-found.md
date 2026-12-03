@@ -1,7 +1,7 @@
 ---
 id: 0201
 title: L22: the report does not say that the ISP hop was never found
-status: todo
+status: done
 priority: p3
 size: s
 depends: 
@@ -27,9 +27,9 @@ pack). Not needed when the session has no `WanDown` tick.
 
 ## Done when
 
-- [ ] A blind or finding appears when the hop was never known in any run and a `WanDown` episode exists.
-- [ ] The incident count line does not claim "0 line/ISP" without it (or it carries the caveat).
-- [ ] Test with the input above; fails on the old code. Golden diff explained per entry.
+- [x] A blind or finding appears when the hop was never known in any run and a `WanDown` episode exists.
+- [x] The incident count line does not claim "0 line/ISP" without it (or it carries the caveat).
+- [x] Test with the input above; fails on the old code. Golden diff explained per entry.
 
 ## How to check
 
