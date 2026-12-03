@@ -239,6 +239,9 @@ fn never_link(name: &str, role: IfaceRole) -> IfaceReport {
     IfaceReport { iface: name.into(), role: Some(role), ..Default::default() }
 }
 
+/// Interfaces, code, args besides the health args, advice.
+type SingleCase = (Vec<IfaceReport>, &'static str, Vec<(&'static str, &'static str)>, &'static str);
+
 #[test]
 fn single_path_with_incidents_gives_health_and_the_right_advice() {
     let wifi = || measured("wlo1", IfaceRole::Wifi, 86_400, 99.991_898, 1.0);
@@ -248,8 +251,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
         a.extend_from_slice(extra);
         a
     };
-    // (interfaces, code, extra args, advice)
-    let cases: Vec<(Vec<IfaceReport>, &str, Vec<(&str, &str)>, &str)> = vec![
+    let cases: Vec<SingleCase> = vec![
         // No second interface: keep the "add a second path" advice.
         (vec![wifi()], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
         // A cable path is configured but never had link: tell the user to connect it.
