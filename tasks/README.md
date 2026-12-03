@@ -41,8 +41,8 @@ A `done` task has all its "Done when" boxes checked.
 
 ## Tool
 
-The tool is `ak tasks` of agent-kit (install: `cargo install --git
-https://github.com/OlehDzhumyk/agent-kit --rev cc8e37c ak-cli --locked`).
+The tool is `ak tasks` of agent-kit (a private repository; install the `ak-cli` crate at
+rev cc8e37c with `cargo install --git <agent-kit URL> --rev cc8e37c ak-cli --locked`).
 
 - `ak tasks list` shows the open tasks; `ak tasks next` shows the best task to start: the highest
   priority `todo` task whose `depends` are all `done` (`--all` for every ready task).

@@ -17,7 +17,7 @@ docs/adoption.md §2 and docs/tasks.md). `ak tasks` is ready. Read-only check on
 
 1. Replace `tools/tasks.py check` with `ak tasks check` in `scripts/ci.sh`, `scripts/verify-fast.sh`
    and `.github/workflows/ci.yml`. GitHub CI installs `ak` with
-   `cargo install --git https://github.com/OlehDzhumyk/agent-kit --rev cc8e37c ak-cli --locked`,
+   `cargo install --git <agent-kit URL> --rev cc8e37c ak-cli --locked`,
    cached with the cargo cache of task 0214 (if 0214 is not merged, run the check only in local CI
    and say so). Local CI and verify-fast fail with a clear message when `ak` is missing.
 2. Replace `tools/tasks.py list/next` in docs and skills with `ak tasks list/next`
