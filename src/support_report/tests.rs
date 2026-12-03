@@ -8,6 +8,8 @@ use chrono::{Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
+mod pack_text;
+
 fn base_fp() -> NetworkFingerprint {
     NetworkFingerprint {
         gateway_ip: Some(Ipv4Addr::new(192, 168, 0, 1)),

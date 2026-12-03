@@ -1,0 +1,148 @@
+//! What a person reads in the pack: the session limits (task 0207) and, for `--lang uk`, no
+//! English left over (task 0196). Synthetic data only.
+
+use super::*;
+use crate::analyze::SessionBlind;
+use crate::analyze::attribution::{BlindCause, Element};
+
+/// One cable path: an outage beyond the router and a micro-drop, the ISP hop never seen, with
+/// the messages that the analyzer writes for such a session.
+fn one_path_session() -> SessionResult {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let ep = |m: i64, secs: i64, state: PathState, cause: Verdict| {
+        mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(m), secs, state, cause, IncidentOrigin::Network, false)
+    };
+    let mut outage = ep(30, 90, PathState::WanDown, Verdict::UpstreamProblem);
+    outage.context_msg = vec![crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = -80, base = -55)];
+    let eps = vec![outage, ep(60, 1, PathState::LanDown, Verdict::SinglePath)];
+    let mut sv = mk_session("u1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.9, 1, None, None)], eps);
+    sv.report.findings_msg = vec![
+        crate::msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = "wlo1"),
+        crate::msg!(
+            "f_iface",
+            "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms",
+            iface = "eth0",
+            role = "ethernet",
+            avail = "98.900",
+            ep = 1,
+            micro = 1,
+            longest = "90",
+            gw = "1.2",
+            net = "12.4"
+        ),
+        crate::msg!("f_stalls", "{iface}: {n} stalls (path answered, but very late)", iface = "eth0", n = 3),
+        crate::msg!("f_wan_pps", "Router WAN packet rate (clamped): p95 {rx} pkt/s down, {tx} pkt/s up.", rx = 10, tx = 5),
+    ];
+    let mut observer = crate::msg!("o_cpu", "Observer CPU peaked at {v}%.", v = 97);
+    observer.text = format!("Observer: {}", observer.text);
+    sv.report.findings_msg.push(observer);
+    sv.report.session_blinds = vec![SessionBlind {
+        element: Element::Line,
+        by: BlindCause::IspHopUnknown,
+        share_pct: 100.0,
+        msg: crate::msg!("sb_isp_hop_unknown", "The ISP hop was never found: \"0 line/ISP\" does not mean the line was fine."),
+    }];
+    sv
+}
+
+const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
+
+fn pack_for(sv: &SessionResult, audience: SupportAudience, lang: SupportLang) -> SupportPack {
+    let input = SupportInput { sessions: std::slice::from_ref(sv), site: None, router_audit: None, cve: None, router_log: &[] };
+    build_pack(&input, &SupportOpts { audience, lang, ..Default::default() })
+}
+
+fn formats(p: &SupportPack) -> [(&'static str, String); 4] {
+    [
+        ("text", p.short_text.clone()),
+        ("md", render_markdown(p)),
+        ("html", render_html(p)),
+        ("json", serde_json::to_string(p).unwrap()),
+    ]
+}
+
+#[test]
+fn every_format_and_audience_says_the_isp_hop_was_never_found() {
+    let sv = one_path_session();
+    for (lang, needle) in [(SupportLang::En, "ISP hop was never found"), (SupportLang::Uk, "Перший вузол провайдера так і не знайдено")] {
+        for audience in AUDIENCES {
+            for (format, out) in formats(&pack_for(&sv, audience, lang)) {
+                assert!(out.contains(needle), "{lang:?} {audience:?} {format}:\n{out}");
+            }
+        }
+    }
+}
+
+/// Words of the English strings that task 0196 found in the Ukrainian pack.
+const ENGLISH: &[&str] = &[
+    "never had link", "available", "stalls", "packet rate", "Observer", "network incidents", "signal dropped", "usual",
+    "Point", "Path", "Hours", "Avail", "Outages", "Router RTT", "Net RTT", "Start (UTC)", "Local time", "Dur (s)", "State",
+    "Cause", "Detail", "Note", "Timestamps", "Status", "RF path", "wan_down", "lan_down", "single_path", "upstream_problem",
+    "ethernet", "ISP hop",
+];
+
+/// The body of a rendered pack: the HTML without its head and tags.
+fn body(format: &str, out: &str) -> String {
+    if format != "html" {
+        return out.to_string();
+    }
+    let mut text = String::new();
+    let mut in_tag = false;
+    for c in out.split("</head>").nth(1).unwrap_or(out).chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                text.push(' ');
+            }
+            c if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    text
+}
+
+#[test]
+fn the_ukrainian_pack_has_no_english_findings_headers_labels_or_state_codes() {
+    let mut sv = one_path_session();
+    sv.report.hours = 1.0; // a short run, so the pack has a warning with its note label
+    for audience in AUDIENCES {
+        let pack = pack_for(&sv, audience, SupportLang::Uk);
+        // JSON keeps field names and the codes `state` and `cause`: they are data, not text.
+        for (format, out) in formats(&pack).into_iter().filter(|f| f.0 != "json") {
+            let text = body(format, &out);
+            for word in ENGLISH {
+                assert!(!text.contains(word), "{audience:?} {format}: English {word:?}\n{text}");
+            }
+        }
+        let json = serde_json::to_string(&(&pack.findings, &pack.session_limits, &pack.points[0].label)).unwrap();
+        assert!(!json.contains("available") && !json.contains("Observer"), "{json}");
+        assert!(pack.incidents.iter().all(|i| !i.detail.contains("signal dropped")), "{:?}", pack.incidents);
+    }
+    let md = render_markdown(&pack_for(&sv, SupportAudience::Isp, SupportLang::Uk));
+    for uk in ["Інтернет недоступний", "Збій за роутером", "Один шлях", "Спостерігач:", "сигнал упав до -80 dBm", "(Кабель)"] {
+        assert!(md.contains(uk), "missing {uk:?}\n{md}");
+    }
+}
+
+#[test]
+fn a_strict_ukrainian_pack_names_the_point_in_ukrainian() {
+    let input_sv = one_path_session();
+    let input = SupportInput { sessions: std::slice::from_ref(&input_sv), site: None, router_audit: None, cve: None, router_log: &[] };
+    let opts = SupportOpts { lang: SupportLang::Uk, redaction: RedactionLevel::Strict, ..Default::default() };
+    assert_eq!(build_pack(&input, &opts).points[0].label, "Точка A");
+}
+
+/// Two sessions: the network match reason is an argument of another message.
+#[test]
+fn a_ukrainian_comparison_translates_the_reason_inside_the_finding() {
+    let a = one_path_session();
+    let mut b = one_path_session();
+    b.id = "u2".into();
+    let input = SupportInput { sessions: &[a, b], site: None, router_audit: None, cve: None, router_log: &[] };
+    let pack = build_pack(&input, &SupportOpts { lang: SupportLang::Uk, ..Default::default() });
+    let all = pack.findings.join("\n");
+    assert!(all.contains("той самий MAC шлюзу"), "{all}");
+    assert!(!all.contains("same gateway"), "{all}");
+    assert_eq!(pack.session_limits.len(), 2, "one limit per session, with its point: {:?}", pack.session_limits);
+}
