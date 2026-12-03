@@ -19,7 +19,9 @@ pub struct IncidentFacts {
     /// Bad ticks of the episode.
     pub ticks: u32,
     pub tick_s: f64,
+    /// Bad ticks of our own Wi-Fi scan, and bad ticks in its tail (`classify::ScanTail`).
     pub scan_ticks: u32,
+    pub scan_tail_ticks: u32,
     pub speedtest_ticks: u32,
     pub self_traffic_ticks: u32,
     pub overrun_ticks: u32,
@@ -60,6 +62,7 @@ impl IncidentFacts {
             ticks,
             tick_s: 1.0,
             scan_ticks: 0,
+            scan_tail_ticks: 0,
             speedtest_ticks: 0,
             self_traffic_ticks: 0,
             overrun_ticks: 0,

@@ -26,6 +26,7 @@ pub(in crate::analyze) struct OpenEp {
     hour_ticks: [u32; 24],
     /// Bad ticks with that flag (dose for the attribution).
     scan: u32,
+    scan_tail: u32,
     speedtest: u32,
     self_traffic: u32,
 }
@@ -39,8 +40,8 @@ pub(in crate::analyze) struct BadTick {
     /// Wi-Fi band of the tick, when known.
     pub band: Option<String>,
     pub overrun: bool,
-    pub scan: bool,
-    pub speedtest: bool,
+    /// The monitor's own speed test, scan and scan tail in this tick.
+    pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
 }
 
@@ -51,6 +52,7 @@ pub(in crate::analyze) struct EpFlags {
     /// layer verdict of the episode takes it (stage `cross_path`).
     pub isp_known: bool,
     pub scan: u32,
+    pub scan_tail: u32,
     pub speedtest: u32,
     pub self_traffic: u32,
     pub overrun_ticks: u32,
@@ -76,8 +78,9 @@ impl OpenEp {
         self.last_bad = Some(ts);
         self.ticks += 1;
         self.overrun_ticks += u32::from(t.overrun);
-        self.scan += u32::from(t.scan);
-        self.speedtest += u32::from(t.speedtest);
+        self.scan += u32::from(t.own.scan);
+        self.scan_tail += u32::from(t.own.scan_tail);
+        self.speedtest += u32::from(t.own.speedtest);
         self.self_traffic += u32::from(t.self_traffic);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
@@ -119,6 +122,7 @@ impl OpenEp {
         let flags = EpFlags {
             isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
             scan: open.scan,
+            scan_tail: open.scan_tail,
             speedtest: open.speedtest,
             self_traffic: open.self_traffic,
             overrun_ticks: open.overrun_ticks,
@@ -145,7 +149,7 @@ fn ticks_of(states: &[(PathState, u32)], state: PathState) -> u32 {
 /// Notes that the monitor's own activity during the episode needs.
 fn open_context(o: &OpenEp) -> Vec<Msg> {
     let mut v = vec![];
-    if o.scan > 0 {
+    if o.scan + o.scan_tail > 0 {
         v.push(crate::msg!("c_own_scan", "monitor's own Wi-Fi scan was running (off-channel)"));
     }
     if o.speedtest > 0 {
@@ -245,7 +249,7 @@ mod tests {
     use super::*;
 
     fn tick(state: PathState) -> BadTick {
-        BadTick { state, isp_known: true, hour: 3, band: None, overrun: false, scan: false, speedtest: false, self_traffic: false }
+        BadTick { state, isp_known: true, hour: 3, band: None, overrun: false, own: Default::default(), self_traffic: false }
     }
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -348,7 +352,14 @@ mod tests {
     #[test]
     fn own_scan_and_speed_test_are_noted_in_the_episode() {
         let mut o = OpenEp::default();
-        o.add_bad_tick(at(0), BadTick { scan: true, speedtest: true, band: Some("5 GHz".into()), ..tick(PathState::WanDown) });
+        o.add_bad_tick(
+            at(0),
+            BadTick {
+                own: crate::classify::OwnActivity { scan: true, speedtest: true, scan_tail: false },
+                band: Some("5 GHz".into()),
+                ..tick(PathState::WanDown)
+            },
+        );
         let (ep, flags) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         let codes: Vec<&str> = ep.context_msg.iter().map(|m| m.code.as_str()).collect();
         assert_eq!(codes, ["c_own_scan", "c_own_speed"]);

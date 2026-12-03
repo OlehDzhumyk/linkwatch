@@ -9,9 +9,14 @@ All notable changes to `linkwatch` are documented in this file.
   radio comes back from the off-channel scan 1-3 s late, but only the `scan_active` ticks were
   marked. A drop that started 1-3 s after the last scan tick was a network incident and fed the
   micro-drop count, the availability and the headline. A tick up to 3 s
-  (`analyze::limits::SCAN_TAIL_HOLD_S`) after the last scan tick now counts as part of the scan:
+  (`classify::limits::SCAN_TAIL_HOLD_S`) after the last scan tick now counts as part of the scan:
   the live classifier opens no outage on it, and the analysis marks its drop observer-caused.
   The live loop and `--reclassify` use the same rule (`classify::ScanTail`).
+- **The scan tail now applies to every own-activity check:** a DNS query lost in the tail no
+  longer counts towards `dns_down` (live, analysis and `--reclassify`), and a slow tick in the
+  tail is no longer a network stall. The analysis starts a new tail for each run, as the live
+  classifier does. Bad ticks in the tail no longer also get the 2 s scan allowance: a real 5 s
+  drop that starts just after a scan is no longer `observer_confirmed`.
 - **The web report of a line-capped session keeps the ISP hop state:** the lines the cap
   drops now seed the hop rule, so the web report gives the same verdict as the CLI. A clock
   step back in a run no longer changes verdicts or slows `--reclassify`.

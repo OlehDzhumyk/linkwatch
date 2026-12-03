@@ -212,7 +212,7 @@ fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
         assert!(c.feed(&s, true, None, sec(i)).1.is_none(), "tick {i}");
     }
     assert_eq!(c.state(), PathState::Ok);
-    // Ticks 10..13 are the scan tail (`analyze::limits::SCAN_TAIL_HOLD_S`): still no outage.
+    // Ticks 10..13 are the scan tail (`classify::limits::SCAN_TAIL_HOLD_S`): still no outage.
     for i in 10..13 {
         assert!(c.feed(&sample(false, false, 0), true, None, sec(i)).1.is_none(), "tail tick {i}");
     }

@@ -65,9 +65,9 @@ pub(in crate::run) fn classify_sample(
     s: &Sample,
     at: chrono::DateTime<chrono::Utc>,
 ) -> (crate::model::PathState, Option<Transition>) {
-    // A DNS query lost while we saturate the link (speed test) or scan off-channel is our own
-    // doing: keep it in the sample, but do not let it count towards DnsDown.
-    dns.record(s.dns.as_ref(), s.speedtest_active || s.scan_active, s.link.carrier);
+    // A DNS query lost while we saturate the link (speed test), scan off-channel or just after
+    // the scan is our own doing: keep it in the sample, but do not let it count towards DnsDown.
+    dns.record(s, at);
     hop.seen |= s.isp.as_ref().is_some_and(|i| i.ok);
     c.feed(s, hop.known(), dns.for_state(), at)
 }

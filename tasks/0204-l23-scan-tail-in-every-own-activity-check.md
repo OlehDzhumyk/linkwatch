@@ -29,8 +29,8 @@ Model: Opus. Kind: behaviour change (explain each golden diff entry).
 
 ## Done when
 
-- [ ] A table row per item 2, 3, 4 that fails on master. Live, analyze and `--reclassify` agree.
-- [ ] No import of `crate::analyze` under `classify/`.
+- [x] A table row per item 2, 3, 4 that fails on master. Live, analyze and `--reclassify` agree.
+- [x] No import of `crate::analyze` under `classify/`.
 
 ## How to check
 

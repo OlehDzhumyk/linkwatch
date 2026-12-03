@@ -31,10 +31,14 @@ pub(super) fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
 
 /// Effects of the monitor's own work and load: scan, speed test, heavy traffic, late ticks.
 fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
-    if f.scan_ticks > 0 && f.role == IfaceRole::Wifi {
+    if f.scan_ticks + f.scan_tail_ticks > 0 && f.role == IfaceRole::Wifi {
+        // The base and the tail both stand for the time after the last scan tick: the larger
+        // counts, never both (task 0204). A tail without scan ticks gets no base.
+        let tail_s = f.scan_tail_ticks as f64 * t;
+        let after_s = if f.scan_ticks > 0 { tail_s.max(limits::SCAN_BASE_S) } else { tail_s };
         c.push(Candidate {
             suspect: Suspect::Scan,
-            explains_s: (f.scan_ticks as f64 * t + limits::SCAN_BASE_S).min(limits::SCAN_MAX_S),
+            explains_s: (f.scan_ticks as f64 * t + after_s).min(limits::SCAN_MAX_S),
             strength: Strength::Strong,
             iface_only: true,
         });

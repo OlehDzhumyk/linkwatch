@@ -3,7 +3,9 @@
 
 /// Smallest tick length we trust; guards against a zero or tiny `tick_s`. Engineering estimate.
 pub(crate) const MIN_TICK_S: f64 = 0.2;
-/// A scan keeps the radio off-channel for a few seconds in total. Engineering estimate.
+/// A scan keeps the radio off-channel for a few seconds in total. Engineering estimate. It is the
+/// allowance after the last scan tick; bad ticks in the measured scan tail
+/// (`classify::limits::SCAN_TAIL_HOLD_S`) replace it when they are longer.
 pub(crate) const SCAN_BASE_S: f64 = 2.0;
 /// A full multi-band scan rarely blocks the link longer than this. Engineering estimate.
 pub(crate) const SCAN_MAX_S: f64 = 12.0;

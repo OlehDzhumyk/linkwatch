@@ -205,8 +205,7 @@ impl Analyzer {
             a.had_link = true;
             a.last_carrier = Some(ts);
         }
-        // Fed on every tick, as in the live classifier, so both see the same tail.
-        let scan = a.scan_tail.feed(s.scan_active, ts);
+        let own = super::ingest::own_activity(a, run, ts, s);
         if is_no_link(s.role, s.state) {
             a.no_link_ticks += 1;
             match a.no_link.last_mut() {
@@ -224,23 +223,13 @@ impl Analyzer {
         }
         let freq = s.freq_mhz.or(a.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        // The host's own load (outside our speed test) on this interface. The previous tick
-        // counts too: a path that just failed carries no bytes, but the load caused it.
-        let heavy = !s.speedtest_active
-            && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / tick_s.max(0.2) >= self.opts.self_traffic_bps
-                || s.pkt_delta.is_some_and(|p| p as f64 / tick_s.max(0.2) >= self.opts.self_traffic_pps));
-        if heavy {
-            a.self_traffic_ticks += 1;
-            a.evening_self_ticks += u64::from(is_evening(ts, self.opts.tz));
-            a.last_self_traffic = Some(ts);
-        }
-        let self_traffic = heavy || a.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= gap);
-        super::ingest::record_stall(a, ts, s, self_traffic, &self.opts);
+        let self_traffic = super::ingest::record_self_traffic(a, ts, s, &self.opts);
+        super::ingest::record_stall(a, ts, s, own, self_traffic, &self.opts);
         if s.speedtest_active {
             super::ingest::record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = s.speedtest_active || scan || s.overrun || self_traffic;
+        let own_load = own.any() || s.overrun || self_traffic;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
         let h = local_hour(ts, self.opts.tz) as usize;
         a.hour_ticks[h] += 1;
@@ -264,16 +253,7 @@ impl Analyzer {
         if bad {
             a.open.add_bad_tick(
                 ts,
-                BadTick {
-                    state: s.state,
-                    isp_known: self.hop.at(run),
-                    hour: h,
-                    band,
-                    overrun: s.overrun,
-                    scan,
-                    speedtest: s.speedtest_active,
-                    self_traffic,
-                },
+                BadTick { state: s.state, isp_known: self.hop.at(run), hour: h, band, overrun: s.overrun, own, self_traffic },
             );
         }
     }

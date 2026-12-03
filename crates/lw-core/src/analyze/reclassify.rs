@@ -13,7 +13,7 @@
 //!   `intervals.probe_ms`), else the defaults;
 //! - the sample time is `Envelope::sample_time`;
 //! - DNS: the latest `dns` result of the interface is the DNS input. A failed result counts only
-//!   after 2 consecutive failures; a lost query during a speed test or Wi-Fi scan is ignored; a
+//!   after 2 consecutive failures; a lost query during a speed test, Wi-Fi scan or scan tail is ignored; a
 //!   lost carrier clears the DNS memory;
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
 //! - the ISP hop is known per run, as `analyze::hop::HopKnown` says: the same rule as the live
@@ -83,8 +83,7 @@ impl Reclassifier {
             .or_insert_with(|| IfaceState { classifier: PathClassifier::new(cfg.clone(), at), dns: DnsMemory::default() });
         // Same rules as `run/tick.rs` (one shared type): our own load can lose a DNS query, so it
         // does not count.
-        let own_activity = s.speedtest_active || s.scan_active;
-        st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
+        st.dns.record(s, at);
         let (inst, _) = st.classifier.feed(s, self.hop.at(run), st.dns.for_state(), at);
         s.state = inst;
     }
@@ -242,7 +241,10 @@ mod tests {
                     let mut e = env(n, Some(true), None, 3, PathState::Ok);
                     if let Record::Sample(s) = &mut e.rec {
                         s.scan_active = scan.contains(&n);
-                        s.dns = queries.iter().find(|q| q.0 == n).map(|q| if q.1 { ProbeResult::ok(20.0) } else { ProbeResult::fail("timeout") });
+                        s.dns = queries
+                            .iter()
+                            .find(|q| q.0 == n)
+                            .map(|q| if q.1 { ProbeResult::ok(20.0) } else { ProbeResult::fail("timeout") });
                     }
                     e
                 })
