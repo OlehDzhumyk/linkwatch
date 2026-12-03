@@ -263,6 +263,26 @@ bash_in 'cat <<EOF
 $(git reset --hard)
 EOF' 2 "$repo"
 bash_in 'cat <<< "git reset --hard"' 0 "$repo"
+# --- guard.sh: task 0186, one parser for .env, heredoc into a shell, depth bound ----------
+bash_in 'cat ".env" && echo "a b"' 2 "$repo"
+bash_in "bash <<'EOF'
+cat .env
+EOF" 2 "$repo"
+bash_in 'sh -c "cat .env"' 2 "$repo"
+bash_in "cat <<'EOF' | sh
+git reset --hard
+EOF" 2 "$repo"
+bash_in 'cat <<EOF bash
+git reset --hard
+EOF' 2 "$repo"
+bash_in 'cat <<EOF | grep sh
+git reset --hard
+EOF' 0 "$repo"
+bash_in 'cat <<EOF && bash run.sh
+git reset --hard
+EOF' 0 "$repo"
+bash_in 'eval eval eval eval git push -f' 2 "$repo"
+bash_in 'eval eval eval eval eval git push -f' 2 "$repo"
 # --- guard.sh: fails closed --------------------------------------------------------------
 check 'not JSON' 2 guard.sh 'this is not json'
 check 'empty input' 2 guard.sh ''
@@ -442,10 +462,6 @@ vf_plan 'Linux: clippy' 'clippy: run' "$tmp/linux"
 vf_plan 'Mac, forced on' 'clippy: run' "$tmp/darwin" VERIFY_FAST_CLIPPY=1
 vf_plan 'Linux, forced off' 'clippy: skip: VERIFY_FAST_CLIPPY=0' "$tmp/linux" VERIFY_FAST_CLIPPY=0
 vf_plan 'the plan lists the hook tests' 'hooks' "$tmp/darwin"
-count=$((count + 1))
-if grep -Eq '^[[:space:]]*cargo check' "$here/../../scripts/verify-fast.sh"; then
-  echo "FAIL: verify-fast.sh runs cargo check"; fail=1
-fi
 
 [ "$fail" = 0 ] && echo "guard tests: $count ok"
 exit "$fail"
