@@ -117,19 +117,21 @@ Files you own: the whole repository except `.claude/**`, `tools/**` and `HANDOFF
 - [x] Should fix: one episode sort key; the `wan_down` rule is in `masking`; no dead branch in
       `report.ts`; ADR 0008 title and item 1; `stages/context.rs` is 313 lines (tests apart).
 
+## Physical move (owner decision, option a; 2026-12-03)
+
+- [x] `git mv` of the in-place crates to `crates/<name>/src/`; no code change; golden files unchanged.
+- [x] Both baselines re-keyed with `update --rekey` (one commit with a `Baseline-change:` trailer);
+      no number is larger. This is the only change in `tools/`.
+- [x] The root package is the binary (`src/main.rs`, `src/cli/`). The UI project stays in
+      `src/web/ui/`: `package.json`, `scripts/check-ui.mjs` and the size ratchet read it there.
+- Not done: the aliases `use lw_x as x` stay. The move does not make them unneeded (they keep
+  `crate::model::..` paths, as in W1 to W4); a removal is a rename in about 300 lines.
+
 ## Left
 
-1. **Owner decision: the physical move.** Options: (a) allow one edit in `tools/`: `git mv` the
-   in-place crates (`src/store`, `session`, `router`, `run`, `check`, `support_report`, `web`,
-   `site.rs`, `speed.rs`) to `crates/<name>/src/`, then `update --rekey` on both baselines;
-   no code changes. (b) keep them in place until `ak` replaces the ratchets. Recommended: (a),
-   because one layout rule is easier to read than two.
-2. `tools/check-rule-globs.py` and `tools/test_check_rule_globs.py` run in no CI step now.
+1. `tools/check-rule-globs.py` and `tools/test_check_rule_globs.py` run in no CI step now.
    Delete them when `tools/` is open (task 0123).
-3. `tools/size-baseline.json` has entries that shrank or are gone (`site::resolve`,
-   `Site::unit_view`, `crates/lw-config/src/config.rs`, `src/run/mod.rs`): `size-ratchet.py update`
-   locks them in when `tools/` is open.
-4. Task 0212 items 4 and 5. Bug tasks 0208, 0209, 0211 are not touched: `HopKnown::ever` and
-   `BlindInput::isp_hop_seen` are still there (0208), `verdict/single.rs` is unchanged (0209).
-5. `HANDOFF.md` is not updated (closed for this task).
-6. Review R1 (task 0125) of this branch before the merge.
+2. Task 0212 items 4 and 5. Bug tasks 0208, 0209, 0211 are not touched.
+3. `HANDOFF.md` is not updated (closed for this task).
+4. Owner: remove the aliases `use lw_x as x` in all crates (also W1 to W4), or keep them.
+   Recommended: keep until the bug tasks are merged, then one mechanical task.
