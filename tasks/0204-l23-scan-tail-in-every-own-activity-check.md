@@ -1,11 +1,11 @@
 ---
 id: 0204
 title: L23: the scan tail applies to every own-activity check; no classify to analyze cycle (review 4)
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/task-0204-wifi-scan-tail-own-activity
 ---
 
 ## Why
@@ -29,8 +29,8 @@ Model: Opus. Kind: behaviour change (explain each golden diff entry).
 
 ## Done when
 
-- [ ] A table row per item 2, 3, 4 that fails on master. Live, analyze and `--reclassify` agree.
-- [ ] No import of `crate::analyze` under `classify/`.
+- [x] A table row per item 2, 3, 4 that fails on master. Live, analyze and `--reclassify` agree.
+- [x] No import of `crate::analyze` under `classify/`.
 
 ## How to check
 

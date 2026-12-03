@@ -238,18 +238,24 @@ fn congestion_airtime_and_router_telemetry_findings() {
 }
 
 /// One Wi-Fi path (and a good cable when `cable`), 1 s ticks for 200 s. The `bad` ticks fail
-/// with `state`; `speed` and `scan` are the ticks of the monitor's own speed test and scan.
+/// with `state`; `speed` and `scan` are the ticks of the monitor's own speed test and scan. From
+/// tick `run2` on, the samples belong to a new run.
 #[test]
 fn own_activity_and_the_scan_tail_make_observer_incidents() {
     use PathState::{DnsDown, WanDown};
-    type Row = (&'static str, std::ops::Range<i64>, PathState, std::ops::Range<i64>, std::ops::Range<i64>, bool, (u32, u32));
-    let rows: [Row; 3] = [
-        ("short failure during own speed test", 20..28, DnsDown, 18..27, 0..0, true, (1, 0)),
+    type Row = (&'static str, std::ops::Range<i64>, PathState, std::ops::Range<i64>, std::ops::Range<i64>, bool, i64, (u32, u32));
+    const ONE_RUN: i64 = i64::MAX;
+    let rows: [Row; 5] = [
+        ("short failure during own speed test", 20..28, DnsDown, 18..27, 0..0, true, ONE_RUN, (1, 0)),
         // Task 0191: the radio comes back from the off-channel scan 1-3 s after the last scan tick.
-        ("drop 2 s after the last scan tick", 107..108, WanDown, 0..0, 100..106, false, (1, 0)),
-        ("control: the same drop 25 s after the scan", 130..131, WanDown, 0..0, 100..106, false, (0, 1)),
+        ("drop 2 s after the last scan tick", 107..108, WanDown, 0..0, 100..106, false, ONE_RUN, (1, 0)),
+        ("control: the same drop 25 s after the scan", 130..131, WanDown, 0..0, 100..106, false, ONE_RUN, (0, 1)),
+        // Task 0204 item 4: the 3 tail ticks explain 3 s of the 5 s drop, not 3 s plus the scan base.
+        ("real 5 s drop that starts in the tail, cable good", 106..111, WanDown, 0..0, 100..106, true, ONE_RUN, (0, 1)),
+        // Task 0204 item 3: a new run starts a new radio; the live classifier has no tail there.
+        ("drop 2 s after a scan of the previous run", 107..108, WanDown, 0..0, 100..106, false, 106, (0, 1)),
     ];
-    for (name, bad, state, speed, scan, cable, (observer, network)) in rows {
+    for (name, bad, state, speed, scan, cable, run2, (observer, network)) in rows {
         let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let mut a = Analyzer::new(Opts::default());
         for i in 0..200 {
@@ -259,13 +265,32 @@ fn own_activity_and_the_scan_tail_make_observer_incidents() {
                 s.speedtest_active = speed.contains(&i);
                 s.scan_active = scan.contains(&i);
             }
-            a.push(&env(t, r));
+            let run = if i >= run2 { "r2" } else { "r" };
+            a.push(&Envelope { run: run.into(), ..env(t, r) });
             if cable {
-                a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+                a.push(&Envelope { run: run.into(), ..env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)) });
             }
         }
         let r = a.finish(&[]);
         assert_eq!((r.observer_incidents, r.network_incidents), (observer, network), "{name}: {r:#?}");
+    }
+}
+
+/// Task 0204 item 2: a slow tick in the scan tail is the radio coming back, not a network stall.
+#[test]
+fn a_slow_tick_in_the_scan_tail_is_not_a_stall() {
+    for (name, slow, stalls) in [("slow tick 1 s after the scan", 106, 0), ("control: slow tick 30 s after the scan", 135, 1)] {
+        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let mut a = Analyzer::new(Opts::default());
+        for i in 0..200 {
+            let mut r = samp("wlo1", IfaceRole::Wifi, PathState::Ok, if i == slow { 900.0 } else { 3.0 });
+            if let Record::Sample(s) = &mut r {
+                s.scan_active = (100..106).contains(&i);
+            }
+            a.push(&env(t0 + Duration::seconds(i), r));
+        }
+        let r = a.finish(&[]);
+        assert_eq!(r.ifaces[0].stalls, stalls, "{name}: {:#?}", r.ifaces[0]);
     }
 }
 

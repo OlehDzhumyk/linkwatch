@@ -13,7 +13,7 @@
 //!   `intervals.probe_ms`), else the defaults;
 //! - the sample time is `Envelope::sample_time`;
 //! - DNS: the latest `dns` result of the interface is the DNS input. A failed result counts only
-//!   after 2 consecutive failures; a lost query during a speed test or Wi-Fi scan is ignored; a
+//!   after 2 consecutive failures; a lost query during a speed test, Wi-Fi scan or scan tail is ignored; a
 //!   lost carrier clears the DNS memory;
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
 //! - the ISP hop is known per run, as `analyze::hop::HopKnown` says: the same rule as the live
@@ -83,8 +83,7 @@ impl Reclassifier {
             .or_insert_with(|| IfaceState { classifier: PathClassifier::new(cfg.clone(), at), dns: DnsMemory::default() });
         // Same rules as `run/tick.rs` (one shared type): our own load can lose a DNS query, so it
         // does not count.
-        let own_activity = s.speedtest_active || s.scan_active;
-        st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
+        st.dns.record(s, at);
         let (inst, _) = st.classifier.feed(s, self.hop.at(run), st.dns.for_state(), at);
         s.state = inst;
     }
@@ -226,18 +225,33 @@ mod tests {
     }
 
     #[test]
-    fn dns_needs_two_failures() {
-        let dns_env = |n: u64, ok: bool| {
-            let mut e = env(n, Some(true), None, 3, PathState::Ok);
-            if let Record::Sample(s) = &mut e.rec {
-                s.dns = Some(if ok { ProbeResult::ok(20.0) } else { ProbeResult::fail("timeout") });
-            }
-            e
-        };
-        let mut rc = Reclassifier::new(Classify::default());
-        // One failed query is not DnsDown. The second consecutive failure is.
-        let out = run(&mut rc, vec![dns_env(0, true), dns_env(1, false), dns_env(2, false)]);
-        assert_eq!(out, vec![PathState::Ok, PathState::Ok, PathState::DnsDown]);
+    fn dns_needs_two_counted_failures() {
+        // (name, ticks with a DNS query and whether it was lost, own scan ticks, state at the last query)
+        type Row = (&'static str, &'static [(u64, bool)], std::ops::Range<u64>, PathState);
+        let rows: [Row; 3] = [
+            ("one lost query", &[(0, true), (1, false)], 0..0, PathState::Ok),
+            ("two lost queries in a row", &[(0, true), (1, false), (2, false)], 0..0, PathState::DnsDown),
+            // Task 0204 item 2: the query lost in the scan tail does not count, as in the classifier.
+            ("a loss in the scan tail and one later", &[(90, true), (107, false), (117, false)], 100..106, PathState::Ok),
+        ];
+        for (name, queries, scan, want) in rows {
+            let last = queries.last().unwrap().0;
+            let v = (0..=last)
+                .map(|n| {
+                    let mut e = env(n, Some(true), None, 3, PathState::Ok);
+                    if let Record::Sample(s) = &mut e.rec {
+                        s.scan_active = scan.contains(&n);
+                        s.dns = queries
+                            .iter()
+                            .find(|q| q.0 == n)
+                            .map(|q| if q.1 { ProbeResult::ok(20.0) } else { ProbeResult::fail("timeout") });
+                    }
+                    e
+                })
+                .collect();
+            let mut rc = Reclassifier::new(Classify::default());
+            assert_eq!(run(&mut rc, v).last(), Some(&want), "{name}");
+        }
     }
 
     fn hop_note(n: u64) -> Envelope {

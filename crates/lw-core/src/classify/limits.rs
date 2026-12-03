@@ -48,6 +48,15 @@ pub const MAX_HELD_OVERRUN_TICKS: u32 = 5;
 /// that just came back show that it stays on time.
 pub const STALL_CLEAR_ON_TIME_TICKS: u32 = 5;
 
+/// A tick up to this many seconds after the last tick of the monitor's own Wi-Fi scan counts as
+/// part of the scan (`classify::ScanTail`): the classifier opens no outage on it, a DNS loss or a
+/// slow tick on it does not count, and the analyzer marks its failure observer-caused.
+/// Measured (task 0191, a 6-day Wi-Fi session): the radio comes back from the off-channel scan
+/// late; 18 drop runs started 1.0 s to 2.9 s after the last scan tick, about 100 times more than
+/// chance, and none started later in the window. 3 s covers 18 of 18. A longer hold would hide
+/// real drops: a scan runs every 900 s, so each second of hold hides 1/900 of the time.
+pub const SCAN_TAIL_HOLD_S: f64 = 3.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +71,7 @@ mod tests {
         const { assert!(PARTIAL_LOSS_WEIGHT > 0.0 && PARTIAL_LOSS_WEIGHT <= 1.0) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
+        // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.
+        const { assert!(SCAN_TAIL_HOLD_S >= 2.9 && SCAN_TAIL_HOLD_S <= 5.0) };
     }
 }

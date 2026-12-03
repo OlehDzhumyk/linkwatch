@@ -90,8 +90,10 @@ pub(super) struct IfAcc {
     pub(super) evening_self_ticks: u64,
     pub(super) self_traffic_stalls: u32,
     pub(super) last_self_traffic: Option<DateTime<Utc>>,
-    /// Own scan ticks and the ticks just after them (`classify::ScanTail`).
+    /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
+    /// belongs to: a new run starts a new tail, as the live classifier does.
     pub(super) scan_tail: crate::classify::ScanTail,
+    pub(super) scan_tail_run: String,
     pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
     pub(super) loaded_gw: Vec<f32>,
     pub(super) loaded_net: Vec<f32>,

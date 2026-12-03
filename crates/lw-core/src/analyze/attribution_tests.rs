@@ -50,6 +50,19 @@ fn a02_scan_covers_only_part_of_long_outage() {
     assert!(near(r.network_s, 35.0), "{r:#?}");
 }
 
+/// Task 0204 item 4: the scan base and the scan tail both stand for the time after the last scan
+/// tick, so the larger counts, never the sum. (bad Wi-Fi ticks, scan ticks, tail ticks, host s)
+#[test]
+fn a02b_the_scan_tail_replaces_the_scan_base() {
+    for (ticks, scan, tail, host_s) in [(5, 0, 3, 3.0), (8, 2, 3, 5.0), (8, 2, 1, 4.0), (8, 4, 0, 6.0)] {
+        let mut f = eth_ok(wifi(ticks));
+        (f.scan_ticks, f.scan_tail_ticks) = (scan, tail);
+        let r = attribute(&f);
+        assert!(near(r.host_s, host_s), "scan {scan}, tail {tail}: {r:#?}");
+        assert_ne!(r.attribution, Attribution::ObserverConfirmed, "scan {scan}, tail {tail}: {r:#?}");
+    }
+}
+
 #[test]
 fn a03_wifi_scan_cannot_break_ethernet() {
     let mut f = eth_ok(eth(10));

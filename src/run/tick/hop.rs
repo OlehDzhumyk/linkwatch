@@ -65,9 +65,9 @@ pub(in crate::run) fn classify_sample(
     s: &Sample,
     at: chrono::DateTime<chrono::Utc>,
 ) -> (crate::model::PathState, Option<Transition>) {
-    // A DNS query lost while we saturate the link (speed test) or scan off-channel is our own
-    // doing: keep it in the sample, but do not let it count towards DnsDown.
-    dns.record(s.dns.as_ref(), s.speedtest_active || s.scan_active, s.link.carrier);
+    // A DNS query lost while we saturate the link (speed test), scan off-channel or just after
+    // the scan is our own doing: keep it in the sample, but do not let it count towards DnsDown.
+    dns.record(s, at);
     hop.seen |= s.isp.as_ref().is_some_and(|i| i.ok);
     c.feed(s, hop.known(), dns.for_state(), at)
 }
@@ -131,6 +131,27 @@ mod tests {
         }
         let states: Vec<_> = paths.iter().zip(&cs).map(|((_, r), (c, _))| (*r, c.state())).collect();
         (inst[0], inst[1], classify::verdict(&states, hop.known()))
+    }
+
+    /// Task 0204 item 2: the live DNS memory ignores a query lost in the scan tail, as the
+    /// classifier and `--reclassify` do. Scan ticks 100..105; queries lost at 107 and 117.
+    #[test]
+    fn a_dns_query_lost_in_the_scan_tail_does_not_count() {
+        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let (mut c, mut dns) = (PathClassifier::new(Classify::default(), t0), DnsMemory::default());
+        let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
+        let mut last = PathState::Unknown;
+        for i in 0..=117 {
+            let mut s = sample("wlo1", IfaceRole::Wifi, true, true);
+            s.scan_active = (100..106).contains(&i);
+            s.dns = match i {
+                90 => Some(ProbeResult::ok(20.0)),
+                107 | 117 => Some(ProbeResult::fail("timeout")),
+                _ => None,
+            };
+            last = classify_sample(&mut c, &mut dns, &mut hop, &s, t0 + chrono::Duration::seconds(i)).0;
+        }
+        assert_ne!(last, PathState::DnsDown);
     }
 
     /// The interface of the default route of the test host: its link has an address and a
