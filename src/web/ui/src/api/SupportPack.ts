@@ -8,7 +8,11 @@ import type { SupportIncidentRow } from "./SupportIncidentRow.js";
 import type { SupportLang } from "./SupportLang.js";
 import type { SupportPointRow } from "./SupportPointRow.js";
 
-export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, points: Array<SupportPointRow>, incidents: Array<SupportIncidentRow>, 
+export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, 
+/**
+ * What the sessions cannot prove, e.g. an ISP hop that was never found.
+ */
+session_limits: Array<string>, points: Array<SupportPointRow>, incidents: Array<SupportIncidentRow>, 
 /**
  * Incidents in the log before the cut: `incidents` can hold fewer.
  */

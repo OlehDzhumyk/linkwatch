@@ -1,0 +1,153 @@
+//! The measured-points table and the incident table, in Markdown and HTML.
+
+use super::{cause_label, html_esc, md_cell};
+use crate::support_report::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n};
+use std::fmt::Write;
+
+fn dash() -> String {
+    "-".into()
+}
+
+/// The cells of a point row after the label and the path, not escaped.
+struct PointCells {
+    gw: String,
+    net: String,
+    wifi: String,
+    rf: String,
+}
+
+fn point_cells(p: &SupportPointRow, lang: SupportLang) -> PointCells {
+    let u = i18n::units(lang);
+    let ms = u.ms;
+    let net = match (p.net_rtt_med, p.loaded_net_rtt_med) {
+        (Some(a), Some(b)) => format!("{a:.1} / {b:.1} {ms}"),
+        (Some(a), None) => format!("{a:.1} {ms}"),
+        _ => dash(),
+    };
+    let wifi = match (p.signal_med, p.retry_rate_per_min) {
+        (Some(sig), Some(ret)) => format!("{sig:.0} dBm ({ret:.0}{})", u.per_min),
+        (Some(sig), None) => format!("{sig:.0} dBm"),
+        _ => dash(),
+    };
+    let rf = match (p.distance_m, p.walls_crossed, p.obstacle_loss_db) {
+        (Some(d), Some(w), Some(db)) => format!("{d:.1} {}, {w}{} (-{db:.0} dB)", u.metre, u.walls),
+        _ => dash(),
+    };
+    PointCells { gw: p.gw_rtt_med.map_or_else(dash, |v| format!("{v:.1} {ms}")), net, wifi, rf }
+}
+
+pub(super) fn md_points(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "\n## {}\n", h.points);
+    let _ = writeln!(s, "| {} |", h.point_cols.join(" | "));
+    let _ = writeln!(s, "|{}", "---|".repeat(h.point_cols.len()));
+    for p in &pack.points {
+        let c = point_cells(p, pack.lang);
+        let _ = writeln!(
+            s,
+            "| {} | {} | {:.1} | {:.2}% | {:.2} | {} | {} | {} | {} | {} |",
+            md_cell(&p.label),
+            md_cell(&p.iface),
+            p.hours,
+            p.availability_pct,
+            p.outages_per_h,
+            c.gw,
+            c.net,
+            c.wifi,
+            c.rf,
+            md_cell(&p.status),
+        );
+    }
+}
+
+fn html_head(s: &mut String, cols: &[&str]) {
+    s.push_str("<table><thead><tr>");
+    for col in cols {
+        let _ = write!(s, "<th>{}</th>", html_esc(col));
+    }
+    s.push_str("</tr></thead><tbody>\n");
+}
+
+pub(super) fn html_points(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.points));
+    let mut cols = h.point_cols;
+    cols[6] = h.net_rtt_short;
+    html_head(s, &cols);
+    for p in &pack.points {
+        let c = point_cells(p, pack.lang);
+        let _ = writeln!(
+            s,
+            "<tr><td>{}</td><td class=\"mono\">{}</td><td>{:.1}</td><td>{:.2}%</td><td>{:.2}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            html_esc(&p.label),
+            html_esc(&p.iface),
+            p.hours,
+            p.availability_pct,
+            p.outages_per_h,
+            html_esc(&c.gw),
+            html_esc(&c.net),
+            html_esc(&c.wifi),
+            html_esc(&c.rf),
+            html_esc(&p.status),
+        );
+    }
+    s.push_str("</tbody></table>\n");
+}
+
+/// The state and cause cells in the pack language.
+fn state_and_cause(inc: &SupportIncidentRow, lang: SupportLang) -> (String, String) {
+    (i18n::state_name(lang, &inc.state).to_string(), cause_label(inc, lang))
+}
+
+pub(super) fn md_incidents(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "\n## {}\n", h.incidents);
+    if pack.incidents.is_empty() {
+        let _ = writeln!(s, "_{}_\n", h.no_incidents);
+        return;
+    }
+    let _ = writeln!(s, "{}\n", i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total));
+    let _ = writeln!(s, "| {} |", h.incident_cols.join(" | "));
+    let _ = writeln!(s, "|{}", "---|".repeat(h.incident_cols.len()));
+    for inc in &pack.incidents {
+        let (state, cause) = state_and_cause(inc, pack.lang);
+        let _ = writeln!(
+            s,
+            "| {} | {} | {:.0} | {} | {} | {} | {} |",
+            md_cell(&inc.start_utc),
+            md_cell(&inc.start_local),
+            inc.duration_s,
+            md_cell(&inc.iface),
+            md_cell(&state),
+            md_cell(&cause),
+            md_cell(&inc.detail),
+        );
+    }
+}
+
+pub(super) fn html_incidents(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.incidents));
+    if pack.incidents.is_empty() {
+        let _ = writeln!(s, "<p>{}</p>", html_esc(h.no_incidents));
+        return;
+    }
+    let shown = i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total);
+    let _ = writeln!(s, "<p>{}</p>", html_esc(&shown));
+    html_head(s, &h.incident_cols);
+    for inc in &pack.incidents {
+        let (state, cause) = state_and_cause(inc, pack.lang);
+        let _ = writeln!(
+            s,
+            "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{:.0}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            html_esc(&inc.start_utc),
+            html_esc(&inc.start_local),
+            inc.duration_s,
+            html_esc(&inc.iface),
+            html_esc(&state),
+            html_esc(&cause),
+            html_esc(&inc.detail),
+        );
+    }
+    s.push_str("</tbody></table>\n");
+}

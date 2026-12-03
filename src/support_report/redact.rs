@@ -50,13 +50,13 @@ impl Redactor {
         out
     }
 
-    pub(super) fn point_label(&self, idx: usize, raw: &str) -> String {
+    pub(super) fn point_label(&self, idx: usize, raw: &str, word: &str) -> String {
         if self.level == RedactionLevel::Strict {
             let letter = ((b'A') + ((idx % 26) as u8)) as char;
-            return format!("Point {letter}");
+            return format!("{word} {letter}");
         }
         let cleaned = self.text(raw);
-        if cleaned.trim().is_empty() { format!("Point {}", idx + 1) } else { cleaned }
+        if cleaned.trim().is_empty() { format!("{word} {}", idx + 1) } else { cleaned }
     }
 }
 

@@ -14,6 +14,14 @@ All notable changes to `linkwatch` are documented in this file.
   event in memory, with one heartbeat per 10 s by default, until it read the samples. It now
   keeps only the notes of a new ISP hop. The pass over the lines that the web line cap leaves
   out also reads only those notes.
+- **The support pack shows the limits of the session:** the web report and the Markdown report
+  said that the ISP hop was never found, but a letter built from the pack did not, so "0 line/ISP"
+  could read as "the line was fine". Text, Markdown and HTML now list every session limit (EN and
+  UK), and the JSON has a new field `session_limits`.
+- **The Ukrainian support pack is Ukrainian:** findings, session limits, incident details, table
+  headers, the note and timestamp labels, units and state and cause names were English. The
+  message code now selects the text of the web UI catalog (`locale_uk.ts`). The JSON keeps the
+  codes in `state` and `cause`. The English pack changes only by the new limits section.
 - **The support pack says when its incident list is cut:** the table kept the newest 50 rows
   and no format said that rows were missing, so old outages could leave the pack behind newer
   micro-drops. A longer log now keeps the 50 longest episodes (equal duration: the newest),

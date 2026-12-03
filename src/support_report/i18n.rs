@@ -4,6 +4,8 @@ use super::{ReadinessLevel, SupportAudience, SupportLang};
 
 mod ask;
 pub use ask::*;
+mod catalog;
+pub use catalog::*;
 mod headline;
 pub use headline::*;
 
@@ -314,6 +316,23 @@ pub fn sec_headings(lang: SupportLang) -> Headings {
             method: "Measurement methodology",
             no_incidents: "No unprovoked network outages recorded.",
             not_attributed: "not attributed",
+            limits: "Limits of this session",
+            note: "Note",
+            timestamps: "Timestamps",
+            point_cols: [
+                "Point",
+                "Path",
+                "Hours",
+                "Avail",
+                "Outages/h",
+                "Router RTT",
+                "Net RTT (idle / load)",
+                "Wi-Fi",
+                "RF path",
+                "Status",
+            ],
+            net_rtt_short: "Net RTT",
+            incident_cols: ["Start (UTC)", "Local time", "Dur (s)", "Path", "State", "Cause", "Detail"],
         },
         SupportLang::Uk => Headings {
             audience: "Отримувач",
@@ -328,6 +347,23 @@ pub fn sec_headings(lang: SupportLang) -> Headings {
             method: "Методологія вимірів",
             no_incidents: "Неспровокованих мережевих обривів не зафіксовано.",
             not_attributed: "не атрибутовано",
+            limits: "Обмеження цього сеансу",
+            note: "Примітка",
+            timestamps: "Мітки часу",
+            point_cols: [
+                "Точка",
+                "Шлях",
+                "Годин",
+                "Доступність",
+                "Обривів/год",
+                "RTT роутера",
+                "RTT інтернету (спокій / навантаження)",
+                "Wi-Fi",
+                "Радіошлях",
+                "Оцінка",
+            ],
+            net_rtt_short: "RTT інтернету",
+            incident_cols: ["Початок (UTC)", "Місцевий час", "Тривалість (с)", "Шлях", "Стан", "Причина", "Деталі"],
         },
     }
 }
@@ -346,4 +382,36 @@ pub struct Headings {
     pub no_incidents: &'static str,
     /// Marks an outage that the analyzer could not attribute. It is not a network fault.
     pub not_attributed: &'static str,
+    /// What the session cannot prove (`Report::session_blinds`).
+    pub limits: &'static str,
+    pub note: &'static str,
+    pub timestamps: &'static str,
+    pub point_cols: [&'static str; 10],
+    /// The HTML table has a shorter header for column 7 of `point_cols`.
+    pub net_rtt_short: &'static str,
+    pub incident_cols: [&'static str; 7],
+}
+
+/// Units that the tables write after a number.
+pub struct Units {
+    pub ms: &'static str,
+    pub second: &'static str,
+    pub per_min: &'static str,
+    pub metre: &'static str,
+    pub walls: &'static str,
+}
+
+pub fn units(lang: SupportLang) -> Units {
+    match lang {
+        SupportLang::En => Units { ms: "ms", second: "s", per_min: "/min", metre: "m", walls: "w" },
+        SupportLang::Uk => Units { ms: "мс", second: " с", per_min: "/хв", metre: "м", walls: " ст." },
+    }
+}
+
+/// The word of an anonymous point name ("Point A").
+pub fn point_word(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => "Point",
+        SupportLang::Uk => "Точка",
+    }
 }

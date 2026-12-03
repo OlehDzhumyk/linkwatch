@@ -77,7 +77,7 @@ impl IspStamps {
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
 /// keeps the longest `MAX_ROWS`; the time lists of the asks come from all of `eps`.
-pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
+pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
@@ -96,7 +96,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let utc_s = fmt_utc(ep.start);
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
-    out.rows = longest(eps, MAX_ROWS, |(_, ep)| ep.duration_s).into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor)).collect();
+    out.rows = longest(eps, MAX_ROWS, |(_, ep)| ep.duration_s).into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor, lang)).collect();
     out
 }
 
@@ -109,9 +109,9 @@ fn docsis_notes<'a>(ep: &'a Episode, input: &'a SupportInput<'_>, redactor: &'a 
         .map(|rl| format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text)))
 }
 
-fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor) -> SupportIncidentRow {
+fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> SupportIncidentRow {
     let mut details: Vec<String> =
-        ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
+        ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m))).collect();
     details.extend(docsis_notes(ep, input, redactor));
     SupportIncidentRow {
         start_utc: fmt_utc(ep.start),

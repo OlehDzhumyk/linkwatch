@@ -1,11 +1,11 @@
 ---
 id: 0196
 title: S1: the Ukrainian support pack has English text in findings, tables and notes
-status: todo
+status: done
 priority: p2
 size: m
 depends: 
-branch:
+branch: t3/support-pack-limits-ukrainian
 ---
 
 ## Why
@@ -35,10 +35,10 @@ new strings before merge (a person decides the wording).
 
 ## Done when
 
-- [ ] Findings, table headers, the note label, details and state and cause names are Ukrainian in the pack, for every audience and format (check `html` too).
-- [ ] A test with the synthetic session fails on the old code and passes now.
-- [ ] The English pack does not change (`snapshot` and golden files stay the same).
-- [ ] Message codes, not text matching, select the Ukrainian string; a missing code falls back to English and a test lists the fallbacks (zero is the goal).
+- [x] Findings, table headers, the note label, details and state and cause names are Ukrainian in the pack, for every audience and format (check `html` too).
+- [x] A test with the synthetic session fails on the old code and passes now.
+- [x] The English pack does not change (`snapshot` and golden files stay the same).
+- [x] Message codes, not text matching, select the Ukrainian string; a missing code falls back to English and a test lists the fallbacks (zero is the goal).
 
 ## How to check
 
