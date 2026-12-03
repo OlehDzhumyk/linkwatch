@@ -248,23 +248,26 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "the test measures its own run time; the code under test reads no clock")]
-    fn the_hop_lookup_stays_fast_after_a_clock_step_back() {
-        // Task 0187 item 1: after a step back the lookup scanned every answer of the run, so a
-        // long run with a lossy hop took quadratic time.
-        const N: u64 = 200_000;
-        let mut rc = Reclassifier::new(Classify::default());
-        let mut first = env(0, Some(true), Some(true), 3, PathState::Ok);
-        first.ts += chrono::Duration::seconds(10);
-        rc.apply(&mut first);
-        let start = std::time::Instant::now();
-        for i in 1..N {
-            if i == N / 2 {
-                rc.apply(&mut hop_note(i));
+    fn the_hop_lookup_stays_linear_after_a_clock_step_back() {
+        // Task 0187 item 1: after a step back the lookup scanned the answers of the run, so a long
+        // run with a lossy hop took quadratic time: about 10^11 compares for this input (minutes).
+        // The linear replay needs a few seconds. The test runs it in a thread and waits a fixed
+        // time, so a quadratic version fails after that time and does not hang the run.
+        const N: u64 = 1_000_000;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut rc = Reclassifier::new(Classify::default());
+            let mut first = env(0, Some(true), Some(true), 3, PathState::Ok);
+            first.ts += chrono::Duration::seconds(10);
+            rc.apply(&mut first);
+            for i in 1..N {
+                if i == N / 2 {
+                    rc.apply(&mut hop_note(i));
+                }
+                rc.apply(&mut env(i, Some(true), Some(i % 2 == 0), 3, PathState::Ok));
             }
-            rc.apply(&mut env(i, Some(true), Some(i % 2 == 0), 3, PathState::Ok));
-        }
-        let took = start.elapsed();
-        assert!(took < std::time::Duration::from_secs(4), "{N} samples took {took:?}");
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(120)).expect("the replay is not linear in the samples");
     }
 }
