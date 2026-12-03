@@ -1,0 +1,26 @@
+[package]
+name = "lw-live"
+version = "0.13.0"
+description = "linkwatch live state: what the running monitor shows to its readers, and the minute buckets."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+lw-config = { workspace = true }
+lw-model = { workspace = true }
+lw-store = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[features]
+ts = ["dep:ts-rs", "lw-model/ts"]
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

@@ -2,6 +2,20 @@
 //! The run loop owns updates; readers use `read()` to look at the parts they need without
 //! copying the whole state (`snapshot()` clones everything, including 72 h of minute buckets).
 
+//!
+//! The crate `lw-live` (ADR 0007): the live state (this file) and the minute buckets (`agg`).
+//! It is below the router advisor, `run` and the web, which all read it. It implements the
+//! store's `Sink`, so the store does not import it.
+#![deny(unreachable_pub)]
+
+pub mod agg;
+
+// `crate::model::..`, `crate::config::..` and `crate::store::..` keep the paths they had in the
+// root crate.
+use lw_config as config;
+use lw_model as model;
+use lw_store as store;
+
 use crate::model::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
@@ -10,7 +24,7 @@ use tokio::sync::broadcast;
 
 /// Per-minute aggregate of one interface (kept for the last `MINUTES_KEPT` minutes).
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MinuteBucket {
     /// Minute start, UTC.
     pub t: chrono::DateTime<chrono::Utc>,
@@ -32,7 +46,7 @@ pub struct MinuteBucket {
 
 /// One LAN device count point for the timeline (counts only).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct LanPoint {
     pub t: chrono::DateTime<chrono::Utc>,
     pub arp_alive: u32,
@@ -63,7 +77,7 @@ pub struct IfaceLive {
 
 /// Borrowed view of an interface without the minute history, for cheap status responses.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct IfaceStatus<'a> {
     pub name: &'a str,
     pub role: Option<IfaceRole>,

@@ -1,10 +1,8 @@
 //! linkwatch: per-second network path monitor for Linux.
 //! See README.md and docs/CONTRACTS.md.
 
-mod agg;
 mod check;
 mod control;
-mod live;
 #[cfg(feature = "alerts")]
 mod notify;
 // Same API without the TLS stack, so `run` has one code path (see the file header).
@@ -29,6 +27,8 @@ mod web;
 // `crate::link::..` (and host, lan, probe, wifi) and `crate::msg!` keep their paths.
 use lw_config as config;
 use lw_core::{analyze, classify, compare, verdict};
+use lw_live as live;
+use lw_live::agg;
 use lw_model as model;
 use lw_model::msg;
 use lw_sense::{clock, host, lan, link, probe, wifi};

@@ -1156,6 +1156,7 @@ dependencies = [
  "futures",
  "lw-config",
  "lw-core",
+ "lw-live",
  "lw-model",
  "lw-sense",
  "lw-store",
@@ -1221,6 +1222,19 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-live"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "lw-config",
+ "lw-model",
+ "lw-store",
+ "serde",
+ "tokio",
  "ts-rs",
 ]
 

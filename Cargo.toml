@@ -45,6 +45,7 @@ ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-
 uuid = { version = "1.29.3", features = ["v4"] }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
+lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
 lw-sense = { path = "crates/lw-sense" }
 lw-store = { path = "src/store" }
@@ -74,6 +75,7 @@ flate2 = { workspace = true }
 futures = { workspace = true }
 lw-config = { workspace = true }
 lw-core = { workspace = true }
+lw-live = { workspace = true }
 lw-model = { workspace = true }
 lw-sense = { workspace = true }
 lw-store = { workspace = true }
@@ -127,6 +129,7 @@ tempfile = { workspace = true }
 # `test-util` gives the tests here the core's test helpers.
 ts-rs = { workspace = true }
 lw-core = { workspace = true, features = ["ts", "test-util"] }
+lw-live = { workspace = true, features = ["ts"] }
 lw-model = { workspace = true, features = ["ts"] }
 lw-store = { workspace = true, features = ["test-util"] }
 

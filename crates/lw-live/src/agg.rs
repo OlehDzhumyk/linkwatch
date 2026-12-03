@@ -1,13 +1,13 @@
 //! Minute buckets for the live view and pure scheduling helpers.
 
 use crate::config::{Speed, parse_hhmm};
-use crate::live::{MINUTES_KEPT, MinuteBucket};
 use crate::model::{PathState, Sample};
+use crate::{MINUTES_KEPT, MinuteBucket};
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone, Timelike, Utc};
 use std::collections::VecDeque;
 
 /// Severity order for "worst state in this minute" (shared by live and disk buckets).
-pub(crate) fn severity(s: PathState) -> u8 {
+pub fn severity(s: PathState) -> u8 {
     match s {
         PathState::Unknown => 0,
         PathState::Ok => 1,
