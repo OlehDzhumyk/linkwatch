@@ -60,7 +60,7 @@ fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&
         ticks: secs as u32,
         state: PathState::LanDown,
         onset_state: PathState::LanDown,
-        cause: Some(Verdict::SinglePath),
+        cause: Verdict::SinglePath,
         origin,
         band: band.map(String::from),
         speedtest_active: false,
@@ -149,7 +149,7 @@ fn wifi_only_outage_not_labeled_shared_and_gapped_observer_excluded() {
     // Observer A (dual-interface: wired stayed up -> Verdict::WifiProblem) + Observer B (single Wi-Fi)
     // both fail on 5 GHz at +600s -> WifiOnlyOutage, NOT SharedOutage.
     let mut ep_a = mk_ep(t0 + Duration::seconds(600), 10, IncidentOrigin::Network, Some("5 GHz"));
-    ep_a.cause = Some(Verdict::WifiProblem);
+    ep_a.cause = Verdict::WifiProblem;
     let ep_a_local = mk_ep(t0 + Duration::seconds(1900), 10, IncidentOrigin::Network, Some("5 GHz"));
     let ep_b = mk_ep(t0 + Duration::seconds(601), 10, IncidentOrigin::Network, Some("5 GHz"));
 

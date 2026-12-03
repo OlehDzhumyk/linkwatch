@@ -10,7 +10,7 @@ export type ReportEpisode = { iface: string, role: IfaceRole, start: string, end
 /**
  * The first bad state of the episode (differs from `state` when the failure moved).
  */
-onset_state: PathState, cause: Verdict | null, origin: IncidentOrigin, band: string | null, speedtest_active: boolean, 
+onset_state: PathState, cause: Verdict, origin: IncidentOrigin, band: string | null, speedtest_active: boolean, 
 /**
  * Context lines (translatable; `text` is English).
  */

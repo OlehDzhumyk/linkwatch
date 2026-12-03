@@ -58,7 +58,7 @@ fn mk_ep(
         ticks: secs as u32,
         state,
         onset_state: state,
-        cause: Some(cause),
+        cause,
         origin,
         band: (role == IfaceRole::Wifi).then(|| "5 GHz".into()),
         speedtest_active: speedtest,
@@ -86,7 +86,7 @@ fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Ve
             inc_inc += 1;
         } else {
             net_inc += 1;
-            let k = ep.cause.map_or("unknown", Verdict::as_str).to_string();
+            let k = ep.cause.as_str().to_string();
             *incidents.entry(k.clone()).or_default() += 1;
             *causes.entry(k).or_default() += 1;
         }

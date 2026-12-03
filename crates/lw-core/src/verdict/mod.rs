@@ -337,7 +337,7 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
         if !ep.is_network_caused() {
             continue;
         }
-        let Some(c) = ep.cause else { continue };
+        let c = ep.cause;
         if matches!(c, Verdict::AllOk | Verdict::Unknown) {
             continue;
         }

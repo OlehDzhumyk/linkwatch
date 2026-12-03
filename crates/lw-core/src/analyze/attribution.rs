@@ -192,7 +192,7 @@ pub struct Evidence {
 }
 
 /// The detective's result for one incident.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Finding {
     pub attribution: Attribution,
@@ -221,7 +221,17 @@ impl Finding {
     /// the attribution already kept as network-caused.
     #[cfg(any(test, feature = "test-util"))]
     pub fn network() -> Self {
-        Self { attribution: Attribution::Network, ..Default::default() }
+        Self {
+            attribution: Attribution::Network,
+            confidence: Confidence::default(),
+            host_s: 0.0,
+            network_s: 0.0,
+            main_suspect: None,
+            evidence: Vec::new(),
+            flip: None,
+            network_causes: Vec::new(),
+            blinded: Vec::new(),
+        }
     }
 }
 

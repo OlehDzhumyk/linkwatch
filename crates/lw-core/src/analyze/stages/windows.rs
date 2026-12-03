@@ -59,23 +59,22 @@ pub(super) fn in_window_times(v: &[DateTime<Utc>], lo: DateTime<Utc>, hi: DateTi
     &v[a..b.max(a)]
 }
 
-/// The `spans` that overlap `ep`, in order. `bounds` gives (start, end) of a span. The spans of one
+/// A time span: start and end.
+pub(super) type Span = (DateTime<Utc>, DateTime<Utc>);
+
+/// The `spans` that overlap the time `(start, end)` of an episode, in order. `bounds` gives (start, end) of a span. The spans of one
 /// path are sorted and do not overlap (the engine starts a new span only after the end of the last
 /// one), so their ends rise too: two binary searches find the first and the end of the overlap,
 /// not one pass over all spans of the session per episode.
-pub(super) fn overlapping<'a, T>(
-    spans: &'a [T],
-    ep: &Episode,
-    bounds: impl Fn(&T) -> (DateTime<Utc>, DateTime<Utc>),
-) -> impl Iterator<Item = &'a T> {
-    let from = spans.partition_point(|sp| bounds(sp).1 <= ep.start);
-    let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < ep.end);
+pub(super) fn overlapping<'a, T>(spans: &'a [T], (start, end): Span, bounds: impl Fn(&T) -> Span) -> impl Iterator<Item = &'a T> {
+    let from = spans.partition_point(|sp| bounds(sp).1 <= start);
+    let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < end);
     spans[from..to].iter()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{episode, t0};
+    use super::super::fixtures::t0;
     use super::*;
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -112,12 +111,11 @@ mod tests {
         let calls = std::cell::Cell::new(0);
         let found = |a: i64, b: i64| {
             calls.set(0);
-            let ep = episode("eth0", IfaceRole::Ethernet, a, b - a, PathState::LanDown);
             let bounds = |(s, e): &(DateTime<Utc>, DateTime<Utc>)| {
                 calls.set(calls.get() + 1);
                 (*s, *e)
             };
-            (overlapping(&spans, &ep, bounds).count(), calls.get())
+            (overlapping(&spans, (at(a), at(b)), bounds).count(), calls.get())
         };
         assert_eq!(found(60 * 5_000 + 10, 60 * 5_000 + 20).0, 1, "inside one span");
         assert_eq!(found(60 * 5_000 + 30, 60 * 5_000 + 60).0, 0, "between two spans: touching is not overlap");

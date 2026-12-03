@@ -56,7 +56,7 @@ pub(crate) struct ReportEpisode {
     pub state: PathState,
     /// The first bad state of the episode (differs from `state` when the failure moved).
     pub onset_state: PathState,
-    pub cause: Option<Verdict>,
+    pub cause: Verdict,
     pub origin: IncidentOrigin,
     pub band: Option<String>,
     pub speedtest_active: bool,

@@ -62,7 +62,7 @@ fn session(samples: &[Envelope], events: &[Envelope]) -> tempfile::TempDir {
 }
 
 /// Per episode: interface, dominant state, layer verdict, ticks.
-fn episodes(r: &SessionResult) -> Vec<(String, PathState, Option<Verdict>, u32)> {
+fn episodes(r: &SessionResult) -> Vec<(String, PathState, Verdict, u32)> {
     r.report.episodes.iter().map(|e| (e.iface.clone(), e.state, e.cause, e.ticks)).collect()
 }
 

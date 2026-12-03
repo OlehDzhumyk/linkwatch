@@ -462,7 +462,7 @@ fn joint_outage(down: PathState, isp: impl Fn(i64) -> Option<bool>) -> Vec<Episo
     r.episodes
 }
 
-fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Option<Verdict> {
+fn joint_wan_outage_cause(isp: impl Fn(i64) -> Option<bool>) -> Verdict {
     joint_outage(PathState::WanDown, isp)[0].cause
 }
 
@@ -474,13 +474,13 @@ fn a_recorded_isp_down_before_the_hop_answered_is_wan_down() {
     for isp in unseen {
         let eps = joint_outage(PathState::IspDown, isp);
         for ep in &eps {
-            assert_eq!(ep.cause, Some(Verdict::UpstreamProblem), "{ep:#?}");
+            assert_eq!(ep.cause, Verdict::UpstreamProblem, "{ep:#?}");
             assert_eq!((ep.state, ep.onset_state), (PathState::WanDown, PathState::WanDown), "{ep:#?}");
         }
     }
     // The hop answered before the outage: the recorded `isp_down` is evidence.
     let eps = joint_outage(PathState::IspDown, |i| Some(i < 40));
-    assert_eq!((eps[0].cause, eps[0].state), (Some(Verdict::LineProblem), PathState::IspDown));
+    assert_eq!((eps[0].cause, eps[0].state), (Verdict::LineProblem, PathState::IspDown));
 }
 
 #[test]
@@ -488,15 +488,15 @@ fn an_isp_hop_that_never_answered_is_not_known() {
     // The samples carry an `isp` result, but it is a timeout every time (DOCSIS first hop).
     // Live and `--reclassify` call this `wan_down`; the analyzer must not call it
     // `internet_problem` as if the hop were known, nor `line_problem` without seeing the hop.
-    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Some(Verdict::UpstreamProblem));
+    assert_eq!(joint_wan_outage_cause(|_| Some(false)), Verdict::UpstreamProblem);
     // No `isp` field at all: also not known.
-    assert_eq!(joint_wan_outage_cause(|_| None), Some(Verdict::UpstreamProblem));
+    assert_eq!(joint_wan_outage_cause(|_| None), Verdict::UpstreamProblem);
 }
 
 #[test]
 fn an_isp_hop_that_answered_once_is_known_for_the_rest_of_the_run() {
     // It answers before the outage and times out during it.
-    assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Some(Verdict::InternetProblem));
+    assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Verdict::InternetProblem);
 }
 
 // ---------- cross_path sees the paths that are still fine (3+ paths) ----------
@@ -520,7 +520,7 @@ fn two_wifi_adapters_down_with_a_good_cable_are_a_wifi_problem() {
     let down = |i: i64| if (50..70).contains(&i) { PathState::LanDown } else { PathState::Ok };
     let r = three_path_report(down, down);
     assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
-    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::WifiProblem)), "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Verdict::WifiProblem), "{:#?}", r.episodes);
     assert_eq!(r.incidents.get("wifi_problem"), Some(&1), "{:?}", r.incidents);
     assert_eq!(r.incidents.get("router_problem"), None, "{:?}", r.incidents);
 }
@@ -538,7 +538,7 @@ fn a_wifi_adapter_and_the_cable_down_next_to_a_good_wifi_adapter_are_mixed() {
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
-    assert!(r.episodes.iter().all(|e| e.cause == Some(Verdict::Mixed)), "{:#?}", r.episodes);
+    assert!(r.episodes.iter().all(|e| e.cause == Verdict::Mixed), "{:#?}", r.episodes);
 }
 
 // ---------- a router reboot drops both links (same window rule as the live loop) ----------
@@ -590,7 +590,7 @@ fn fs_a03_router_reboot_that_drops_both_links_is_a_router_problem() {
         |i| if (100..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
     );
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem));
+    assert_eq!(r.episodes[0].cause, Verdict::RouterProblem);
     assert_eq!(r.incidents.get("router_problem"), Some(&1), "{:?}", r.incidents);
 }
 
@@ -604,7 +604,7 @@ fn a_clock_step_back_does_not_shorten_the_cable_span_without_link() {
     for (name, step) in [("no step", None), ("clock step back", Some((150, 101)))] {
         let r = wifi_and_cable_with_step(wifi, cable, step);
         assert_eq!(r.episodes.len(), 1, "{name}: {:#?}", r.episodes);
-        assert_eq!(r.episodes[0].cause, Some(Verdict::RouterProblem), "{name}");
+        assert_eq!(r.episodes[0].cause, Verdict::RouterProblem, "{name}");
     }
 }
 
@@ -616,7 +616,7 @@ fn a_cable_unplugged_long_before_a_wifi_drop_is_not_a_router_problem() {
         |i| if (20..160).contains(&i) { PathState::LinkDown } else { PathState::Ok },
     );
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+    assert_eq!(r.episodes[0].cause, Verdict::SinglePath);
 }
 
 // ---------- onset state follows the noise rule ----------

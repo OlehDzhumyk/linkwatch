@@ -76,7 +76,6 @@ struct Baselines<'a> {
 }
 
 /// Start and end of a time span.
-type Span = (DateTime<Utc>, DateTime<Utc>);
 
 /// The episode spans of each interface, sorted and merged where they overlap, so that
 /// [`overlapping`] finds the ones near an episode with two binary searches.
@@ -225,8 +224,8 @@ fn other_wifi_notes(ep: &Episode, bad: &BTreeMap<&str, Vec<Span>>, ifs: &BTreeMa
         if *other_if != ep.iface
             && oa.role == Some(IfaceRole::Wifi)
             && oa.ticks > 0
-            && overlapping(&oa.no_link, ep, |(s, e, _)| (*s, *e)).next().is_none()
-            && bad.get(other_if.as_str()).is_none_or(|spans| overlapping(spans, ep, |sp| *sp).next().is_none())
+            && overlapping(&oa.no_link, (ep.start, ep.end), |(s, e, _)| (*s, *e)).next().is_none()
+            && bad.get(other_if.as_str()).is_none_or(|spans| overlapping(spans, (ep.start, ep.end), |sp| *sp).next().is_none())
         {
             let b = if oa.bands.is_empty() { "unknown band".to_string() } else { oa.bands.keys().cloned().collect::<Vec<_>>().join("/") };
             out.push(crate::msg!("c_other_wifi", "other Wi-Fi {other} ({band}) was OK", other = other_if, band = b));

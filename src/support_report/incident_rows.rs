@@ -52,8 +52,8 @@ impl IspStamps {
         for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
             let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
             match ep.cause {
-                Some(Verdict::LineProblem) => out.line.push(stamp),
-                Some(Verdict::UpstreamProblem) => out.upstream.push(stamp),
+                Verdict::LineProblem => out.line.push(stamp),
+                Verdict::UpstreamProblem => out.upstream.push(stamp),
                 _ => {}
             }
         }
@@ -88,9 +88,10 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
     };
     for (idx, ep) in eps {
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
-        match ep.cause.filter(|_| !ep.is_inconclusive()) {
-            Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
-            Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
+        match ep.cause {
+            _ if ep.is_inconclusive() => {}
+            Verdict::RouterProblem => out.router_timestamps.push(stamp),
+            Verdict::Dns => out.dns_timestamps.push(stamp),
             _ => {}
         }
         let utc_s = fmt_utc(ep.start);
@@ -119,7 +120,7 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
         duration_s: ep.duration_s,
         iface: ep.iface.clone(),
         state: ep.state.as_str().into(),
-        cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
+        cause: ep.cause.as_str().into(),
         detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
         inconclusive: ep.is_inconclusive(),
     }

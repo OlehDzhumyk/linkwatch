@@ -364,7 +364,7 @@ mod tests {
                 let case = format!("case {n}, reclassify {reclassify}");
                 assert_eq!(r.episodes.len(), 2, "{case}: {:#?}", r.episodes);
                 for e in &r.episodes {
-                    assert_eq!((e.state, e.cause), (c.want.0, Some(c.want.1)), "{case}: {e:#?}");
+                    assert_eq!((e.state, e.cause), (c.want.0, c.want.1), "{case}: {e:#?}");
                 }
             }
         }

@@ -54,7 +54,7 @@ pub fn to_markdown(r: &Report) -> String {
             e.iface,
             e.duration_s,
             state_cell(e),
-            snake(&e.cause.unwrap_or(Verdict::Unknown)),
+            snake(&e.cause),
             snake(&e.origin),
             attribution_cell(&e.finding),
             cell(&e.context.join("; "))

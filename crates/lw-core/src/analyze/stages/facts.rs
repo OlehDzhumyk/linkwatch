@@ -1,5 +1,6 @@
-//! Stage `facts` (with attribution): what do the host, the router and the events around an
-//! episode say about its origin?
+//! Stage `attribute`: what do the host, the router and the events around an episode say about
+//! its origin? The stage makes the public [`Episode`] from a [`ClosedEp`], its cross-path result
+//! and its finding, so an `Episode` always has a cause and a real finding.
 //!
 //! [`incident_facts`] collects the facts for one episode. The pure rules live in
 //! [`attribution::attribute`]; this stage then sets the episode `finding` and `origin`.
@@ -7,7 +8,7 @@
 use super::super::engine::{HostAcc, IfAcc};
 use super::super::*;
 use super::cross_path::PathContext;
-use super::episodes::{EpFlags, Tracked};
+use super::episodes::{ClosedEp, Tracked};
 use super::telemetry::RouterEvents;
 use super::windows::*;
 
@@ -22,31 +23,46 @@ pub(in crate::analyze) struct FactsInput<'a> {
     pub tick_s: f64,
 }
 
-/// Set `speedtest_active`, `finding` and `origin` of every episode. `paths` has one entry per
-/// episode (stage `cross_path`). Unequal lengths are a defect of the caller: a silent `zip`
-/// would leave the last episodes unattributed, so this stops instead.
-pub(in crate::analyze) fn attribute_all(episodes: &mut [Tracked], paths: &[PathContext], inp: &FactsInput) {
-    assert_eq!(episodes.len(), paths.len(), "facts: one cross-path result per episode");
-    for ((ep, flags), path) in episodes.iter_mut().zip(paths) {
-        let facts = incident_facts(ep, flags, path, inp);
-        let finding = attribution::attribute(&facts);
-        ep.speedtest_active = flags.speedtest > 0;
-        ep.origin = origin_of(ep.cause, &finding, &facts, inp.host.samples);
-        ep.finding = finding;
-    }
+/// One attributed [`Episode`] per closed episode, in the same order, with its counters.
+/// `paths` has one entry per episode (stage `cross_path`). Unequal lengths are a defect of the
+/// caller: a silent `zip` would drop the last episodes, so this stops instead.
+pub(in crate::analyze) fn attribute(episodes: Vec<ClosedEp>, paths: Vec<PathContext>, inp: &FactsInput) -> Vec<Tracked> {
+    assert_eq!(episodes.len(), paths.len(), "attribute: one cross-path result per episode");
+    episodes
+        .into_iter()
+        .zip(paths)
+        .map(|(ep, path)| {
+            let facts = incident_facts(&ep, &path, inp);
+            let finding = attribution::attribute(&facts);
+            let origin = origin_of(path.cause, &finding, &facts, inp.host.samples);
+            let episode = Episode {
+                iface: ep.iface,
+                role: ep.role,
+                start: ep.start,
+                end: ep.end,
+                duration_s: ep.duration_s,
+                ticks: ep.ticks,
+                state: ep.state,
+                onset_state: ep.onset_state,
+                cause: path.cause,
+                origin,
+                band: ep.band,
+                speedtest_active: ep.flags.speedtest > 0,
+                context: texts(&ep.context),
+                context_msg: ep.context,
+                finding,
+            };
+            (episode, ep.flags)
+        })
+        .collect()
 }
 
 /// Who owns the episode: the observer (host), the network, or nobody can say yet.
-fn origin_of(
-    cause: Option<Verdict>,
-    finding: &attribution::Finding,
-    facts: &attribution::IncidentFacts,
-    host_samples: u64,
-) -> IncidentOrigin {
+fn origin_of(cause: Verdict, finding: &attribution::Finding, facts: &attribution::IncidentFacts, host_samples: u64) -> IncidentOrigin {
     if finding.attribution.is_observer() {
         IncidentOrigin::Observer
     } else if finding.attribution != attribution::Attribution::Network
-        || !matches!(cause, None | Some(Verdict::SinglePath | Verdict::Unknown))
+        || !matches!(cause, Verdict::SinglePath | Verdict::Unknown)
         || facts.ap_disconnect
         || facts.router_hit
         || host_samples > 0
@@ -58,7 +74,8 @@ fn origin_of(
 }
 
 /// The facts for one episode (docs/INCIDENT-ATTRIBUTION.md).
-pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, inp: &FactsInput) -> attribution::IncidentFacts {
+pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput) -> attribution::IncidentFacts {
+    let flags = &ep.flags;
     let events = inp.events;
     let host = inp.host;
     let (near_lo, near_hi) = (ep.start - Duration::seconds(HOST_NEAR_BEFORE_S), ep.end + Duration::seconds(HOST_NEAR_AFTER_S));
@@ -117,7 +134,8 @@ pub(super) fn incident_facts(ep: &Episode, flags: &EpFlags, path: &PathContext, 
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{episode, t0, tracked};
+    use super::super::episodes::EpFlags;
+    use super::super::fixtures::{closed, episode, t0};
     use super::*;
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -135,11 +153,12 @@ mod tests {
         router_events: RouterEvents,
         router_log: Vec<RouterLine>,
     ) -> attribution::IncidentFacts {
-        let ep = episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
+        let mut ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
+        ep.flags = EpFlags { scan: 2, ..Default::default() };
         let ifs = BTreeMap::new();
         let inp =
             FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, ifs: &ifs, tick_s: 1.0 };
-        incident_facts(&ep, &EpFlags { scan: 2, ..Default::default() }, &no_path(), &inp)
+        incident_facts(&ep, &no_path(), &inp)
     }
 
     #[test]
@@ -195,7 +214,7 @@ mod tests {
 
     #[test]
     fn signal_and_busy_are_medians_around_the_episode() {
-        let ep = episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
+        let ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
         let mut ifs = BTreeMap::new();
         let a = IfAcc {
             signal: vec![(at(60), -60), (at(100), -70), (at(110), -80), (at(500), -30)],
@@ -205,7 +224,7 @@ mod tests {
         ifs.insert("wlo1".to_string(), a);
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
-        let f = incident_facts(&ep, &EpFlags::default(), &no_path(), &inp);
+        let f = incident_facts(&ep, &no_path(), &inp);
         assert_eq!(f.signal_dbm, Some(-70.0));
         assert_eq!(f.busy_pct, Some(40.0));
     }
@@ -213,54 +232,58 @@ mod tests {
     #[test]
     fn origin_follows_the_attribution_and_the_evidence() {
         let facts = attribution::IncidentFacts::new(IfaceRole::Wifi, 8);
-        let observer = attribution::Finding { attribution: attribution::Attribution::ObserverConfirmed, ..Default::default() };
-        assert_eq!(origin_of(Some(Verdict::WifiProblem), &observer, &facts, 0), IncidentOrigin::Observer);
-        let network = attribution::Finding { attribution: attribution::Attribution::Network, ..Default::default() };
+        let observer = attribution::Finding { attribution: attribution::Attribution::ObserverConfirmed, ..attribution::Finding::network() };
+        assert_eq!(origin_of(Verdict::WifiProblem, &observer, &facts, 0), IncidentOrigin::Observer);
+        let network = attribution::Finding::network();
         assert_eq!(
-            origin_of(Some(Verdict::SinglePath), &network, &facts, 0),
+            origin_of(Verdict::SinglePath, &network, &facts, 0),
             IncidentOrigin::Unknown,
             "a lone path with no evidence stays unknown"
         );
-        assert_eq!(origin_of(Some(Verdict::WifiProblem), &network, &facts, 0), IncidentOrigin::Network);
+        assert_eq!(origin_of(Verdict::WifiProblem, &network, &facts, 0), IncidentOrigin::Network);
         assert_eq!(
-            origin_of(Some(Verdict::SinglePath), &network, &facts, 5),
+            origin_of(Verdict::SinglePath, &network, &facts, 5),
             IncidentOrigin::Network,
             "host data shows the observer was healthy"
         );
         let hit = attribution::IncidentFacts { router_hit: true, ..attribution::IncidentFacts::new(IfaceRole::Wifi, 8) };
-        assert_eq!(origin_of(Some(Verdict::SinglePath), &network, &hit, 0), IncidentOrigin::Network);
+        assert_eq!(origin_of(Verdict::SinglePath, &network, &hit, 0), IncidentOrigin::Network);
     }
 
     #[test]
-    fn attribute_all_sets_speedtest_flag_finding_and_origin() {
-        let mut eps = [tracked(episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown))];
-        eps[0].1.speedtest = 3;
-        eps[0].0.cause = Some(Verdict::WifiProblem);
+    fn attribute_makes_an_episode_with_cause_speedtest_flag_finding_and_origin() {
+        let mut ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
+        ep.flags.speedtest = 3;
+        ep.context = vec![crate::msg!("c_own_speed", "monitor's own speed test was running")];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
-        attribute_all(&mut eps, &[no_path()], &inp);
-        assert!(eps[0].0.speedtest_active);
-        assert_ne!(eps[0].0.origin, IncidentOrigin::Unknown);
+        let path = PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1 };
+        let out = attribute(vec![ep], vec![path], &inp);
+        let (e, flags) = &out[0];
+        assert_eq!((e.cause, e.state, e.ticks), (Verdict::WifiProblem, PathState::LanDown, 8));
+        assert!(e.speedtest_active);
+        assert_eq!(flags.speedtest, 3, "the counters stay with the episode");
+        assert_ne!(e.origin, IncidentOrigin::Unknown);
+        assert_eq!(e.context, ["monitor's own speed test was running"]);
+        assert_eq!(e.context_msg.len(), 1);
     }
 
     #[test]
     #[should_panic(expected = "one cross-path result per episode")]
-    fn attribute_all_stops_when_an_episode_has_no_cross_path_result() {
-        let mut eps = [
-            tracked(episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown)),
-            tracked(episode("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown)),
-        ];
+    fn attribute_stops_when_an_episode_has_no_cross_path_result() {
+        let eps =
+            vec![closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown), closed("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown)];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
-        attribute_all(&mut eps, &[no_path()], &inp);
+        attribute(eps, vec![no_path()], &inp);
     }
 
     #[test]
-    fn an_episode_that_no_stage_attributed_is_not_network_caused() {
-        let ep = Episode { finding: Default::default(), ..episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown) };
-        assert_eq!(ep.finding.attribution, attribution::Attribution::Inconclusive);
+    fn an_inconclusive_episode_is_not_network_caused() {
+        let mut ep = episode("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
+        ep.finding.attribution = attribution::Attribution::Inconclusive;
         assert!(!ep.is_network_caused());
     }
 }

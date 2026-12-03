@@ -71,8 +71,9 @@ pub struct Episode {
     /// The first bad state of the episode. It differs from `state` when the failure moved, for
     /// example a path that started as `WanDown` and ended as `LanDown`.
     pub onset_state: PathState,
-    /// Filled by cross-path analysis.
-    pub cause: Option<Verdict>,
+    /// The layer verdict of the episode: what the other paths did at the same time (stage
+    /// `cross_path`). `SinglePath` when no other path could be compared.
+    pub cause: Verdict,
     #[serde(default)]
     pub origin: IncidentOrigin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,7 +85,6 @@ pub struct Episode {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub context_msg: Vec<Msg>,
     /// The detective's graded attribution with its evidence (docs/INCIDENT-ATTRIBUTION.md).
-    #[serde(default)]
     pub finding: attribution::Finding,
 }
 

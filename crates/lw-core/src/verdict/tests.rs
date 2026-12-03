@@ -11,7 +11,7 @@ fn t0() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap()
 }
 
-fn ep(cause: Option<Verdict>, secs: i64, origin: IncidentOrigin, speedtest: bool) -> Episode {
+fn ep(cause: Verdict, secs: i64, origin: IncidentOrigin, speedtest: bool) -> Episode {
     Episode {
         iface: "eth0".into(),
         role: IfaceRole::Ethernet,
@@ -32,7 +32,7 @@ fn ep(cause: Option<Verdict>, secs: i64, origin: IncidentOrigin, speedtest: bool
 }
 
 fn net_ep(cause: Verdict, secs: i64) -> Episode {
-    ep(Some(cause), secs, IncidentOrigin::Network, false)
+    ep(cause, secs, IncidentOrigin::Network, false)
 }
 
 fn iface(role: IfaceRole, signal_med: Option<f64>) -> IfaceReport {
@@ -351,11 +351,10 @@ fn an_unknown_live_verdict_is_no_live_verdict() {
 #[test]
 fn dominant_cause_skips_observer_load_provoked_and_neutral_causes() {
     let eps = vec![
-        ep(Some(Verdict::RouterProblem), 600, IncidentOrigin::Observer, false),
-        ep(Some(Verdict::Dns), 30, IncidentOrigin::Network, true), // load-provoked: speed test, <= 45 s
-        ep(Some(Verdict::AllOk), 300, IncidentOrigin::Network, false),
-        ep(Some(Verdict::Unknown), 300, IncidentOrigin::Network, false),
-        ep(None, 300, IncidentOrigin::Network, false),
+        ep(Verdict::RouterProblem, 600, IncidentOrigin::Observer, false),
+        ep(Verdict::Dns, 30, IncidentOrigin::Network, true), // load-provoked: speed test, <= 45 s
+        ep(Verdict::AllOk, 300, IncidentOrigin::Network, false),
+        ep(Verdict::Unknown, 300, IncidentOrigin::Network, false),
         net_ep(Verdict::LineProblem, 10),
     ];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
@@ -364,7 +363,7 @@ fn dominant_cause_skips_observer_load_provoked_and_neutral_causes() {
 
 #[test]
 fn a_long_episode_during_a_speed_test_still_counts() {
-    let eps = vec![ep(Some(Verdict::Dns), 46, IncidentOrigin::Network, true)];
+    let eps = vec![ep(Verdict::Dns, 46, IncidentOrigin::Network, true)];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::Dns));
 }
 

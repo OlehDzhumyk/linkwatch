@@ -3,7 +3,7 @@
 
 use super::stages::*;
 use super::*;
-use episodes::{BadTick, Tracked};
+use episodes::{BadTick, ClosedEp};
 use windows::EVENING_HOURS;
 
 pub(super) use super::accs::{HostAcc, IfAcc, PrevWifiCounters};
@@ -13,7 +13,8 @@ pub(super) use super::accs::{HostAcc, IfAcc, PrevWifiCounters};
 pub struct Analyzer {
     opts: Opts,
     ifs: BTreeMap<String, IfAcc>,
-    episodes: Vec<Tracked>,
+    /// Closed episodes of all interfaces, in the order they closed.
+    episodes: Vec<ClosedEp>,
     events: Vec<(DateTime<Utc>, EventKind)>,
     speedtests: Vec<(DateTime<Utc>, String)>,
     from: Option<DateTime<Utc>>,
@@ -294,17 +295,16 @@ impl Analyzer {
         let overrun_pct = observer::overrun_pct(&self.ifs);
 
         // 1. episodes
-        let mut episodes = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
+        let closed = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
 
-        // 2. cross_path: the episode cause
-        let paths = cross_path::analyze(&episodes, &self.ifs, tick_s);
-        cross_path::set_causes(&mut episodes, &paths);
+        // 2. cross_path: the layer verdict of each episode
+        let paths = cross_path::analyze(&closed, &self.ifs, tick_s);
 
-        // 3. facts + attribution: finding and origin
+        // 3. attribute: cause, finding and origin; the public episodes
         let router_events = telemetry::router_events(&self.router_samples);
-        facts::attribute_all(
-            &mut episodes,
-            &paths,
+        let mut episodes = facts::attribute(
+            closed,
+            paths,
             &facts::FactsInput {
                 events: &self.events,
                 host: &self.host,

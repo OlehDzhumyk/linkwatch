@@ -58,10 +58,10 @@ fn episodes_merge_and_cause() {
     let r = a.finish(&[]);
     let w: Vec<&Episode> = r.episodes.iter().filter(|e| e.iface == "wlo1").collect();
     assert_eq!(w.len(), 3, "{w:#?}");
-    assert_eq!(w[0].cause, Some(Verdict::WifiProblem));
+    assert_eq!(w[0].cause, Verdict::WifiProblem);
     assert!((w[0].duration_s - 10.0).abs() < 1.1);
     assert_eq!(w[1].duration_s, 1.0); // micro-drop
-    assert_eq!(w[2].cause, Some(Verdict::LineProblem));
+    assert_eq!(w[2].cause, Verdict::LineProblem);
     let wi = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
     assert_eq!(wi.micro_drops, 1);
     assert_eq!(wi.episodes, 2);
@@ -79,7 +79,7 @@ fn fs_b10_unplugged_cable_is_not_an_outage_and_not_a_witness() {
     }
     let r = a.finish(&[]);
     assert!(r.episodes.iter().all(|e| e.iface == "wlo1"));
-    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
+    assert_eq!(r.episodes[0].cause, Verdict::SinglePath);
     assert!(r.findings.iter().any(|f| f.contains("never had link")));
     // Task 0193: the headline gives the health of the Wi-Fi path and says to connect the cable.
     let h = crate::verdict::headline(&r, None);
@@ -100,7 +100,7 @@ fn fs_a02_wifi_disassociation_is_a_wifi_outage() {
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:?}", r.episodes);
-    assert_eq!(r.episodes[0].cause, Some(Verdict::WifiProblem));
+    assert_eq!(r.episodes[0].cause, Verdict::WifiProblem);
     assert_eq!(r.incidents.get("wifi_problem"), Some(&1));
 }
 
@@ -160,7 +160,7 @@ fn joint_outage_is_one_incident_and_blips_do_not_flip_cause() {
     let r = a.finish(&[]);
     assert_eq!(r.incidents.get("line_problem"), Some(&1), "{:?}", r.incidents);
     let w2 = r.episodes.iter().find(|e| e.iface == "wlo1" && e.start > t0 + Duration::seconds(100)).unwrap();
-    assert_eq!(w2.cause, Some(Verdict::WifiProblem));
+    assert_eq!(w2.cause, Verdict::WifiProblem);
 }
 
 #[test]
@@ -218,13 +218,13 @@ fn periodic_pattern_found() {
             ticks: 5,
             state: PathState::LanDown,
             onset_state: PathState::LanDown,
-            cause: None,
+            cause: Verdict::Unknown,
             origin: IncidentOrigin::Network,
             band: None,
             speedtest_active: false,
             context: vec![],
             context_msg: vec![],
-            finding: Default::default(),
+            finding: attribution::Finding::network(),
         })
         .collect();
     let p = patterns(&eps, 2.5, utc());
