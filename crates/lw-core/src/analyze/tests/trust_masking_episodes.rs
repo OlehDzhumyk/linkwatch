@@ -88,17 +88,75 @@ fn wan_down_report(isp_ok: Option<bool>) -> Report {
     a.finish(&[])
 }
 
-#[test]
-fn m16_isp_hop_never_found_blinds_the_line_when_a_path_failed_beyond_the_router() {
-    // Task 0201: no sample has an ISP probe, and one episode failed beyond the router.
-    for isp in [None, Some(false)] {
-        let r = wan_down_report(isp);
-        let b = r.session_blinds.iter().find(|b| b.msg.code == "sb_isp_hop_unknown").expect("blind");
-        assert_eq!(b.element, attribution::Element::Line);
-        assert_eq!(b.by, attribution::BlindCause::IspHopUnknown);
-        assert!(b.msg.text.contains("line and the internet beyond it are not separated"), "{}", b.msg.text);
+/// One tick of `iface` in run `run`: the gateway answers, the ISP hop answers when `isp_ok`, and
+/// the path fails beyond the router when `down`.
+fn hop_tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), isp_ok: bool, down: bool) -> Envelope {
+    let mut r = samp(iface, role, if down { PathState::WanDown } else { PathState::Ok }, 1.0);
+    if let Record::Sample(s) = &mut r {
+        s.gw = Some(ProbeResult::ok(1.0));
+        s.isp = Some(if isp_ok { ProbeResult::ok(9.0) } else { ProbeResult::fail("timeout") });
     }
-    // The hop answered: line and internet are separated, no blind.
+    let mut e = env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), r);
+    e.run = run.into();
+    e
+}
+
+const PATHS: [(&str, IfaceRole); 2] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
+
+/// Task 0208 (a): hop A answers at 0..=50 s; discovery notes hop B at 55 s; B never answers; both
+/// paths fail beyond the router at 100..=160 s. The hop answered once, but not for the outage.
+fn hop_change_report() -> Report {
+    let mut a = Analyzer::new(Opts::default());
+    for sec in 0..=170 {
+        if sec == 55 {
+            let text = super::hop::change_note(std::net::Ipv4Addr::new(198, 51, 100, 9), Some(std::net::Ipv4Addr::new(198, 51, 100, 1)));
+            a.push(&env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), Record::Event(EventKind::Note { text })));
+        }
+        for p in PATHS {
+            a.push(&hop_tick("r", sec, p, sec <= 50, (100..=160).contains(&sec)));
+        }
+    }
+    a.finish(&[])
+}
+
+/// Task 0208 (b): run `r1` of 1 h, the hop answers; run `r2` of 6 days, the hop never answers and
+/// both paths fail beyond the router 30 times for 60 s. Between outages `r2` has a tick per minute.
+fn two_runs_report() -> Report {
+    const R2_S: i64 = 6 * 86_400;
+    const OUTAGES: i64 = 30;
+    let outage_at = |k: i64| 3_600 + 7_200 + k * (R2_S / OUTAGES);
+    let down = |sec: i64| (0..OUTAGES).any(|k| (outage_at(k)..outage_at(k) + 60).contains(&sec));
+    let mut secs: std::collections::BTreeSet<i64> = (3_600..3_600 + R2_S).step_by(60).collect();
+    secs.extend((0..OUTAGES).flat_map(|k| outage_at(k)..outage_at(k) + 60));
+    let mut a = Analyzer::new(Opts::default());
+    for sec in (0..3_600).chain(secs) {
+        for p in PATHS {
+            let e = if sec < 3_600 { hop_tick("r1", sec, p, true, false) } else { hop_tick("r2", sec, p, false, down(sec)) };
+            a.push(&e);
+        }
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
+    // Task 0201: no sample has an ISP probe, or the hop never answers. Task 0208: the hop answered,
+    // but not in the run or after the hop change of the outage.
+    let rows = [
+        ("no ISP probe", wan_down_report(None)),
+        ("the hop never answers", wan_down_report(Some(false))),
+        ("(a) a new hop that never answers", hop_change_report()),
+        ("(b) a run without answers", two_runs_report()),
+    ];
+    for (name, r) in &rows {
+        assert!(r.episodes.iter().any(|e| e.state == PathState::WanDown), "{name}: {:#?}", r.episodes);
+        let b = r.session_blinds.iter().find(|b| b.msg.code == "sb_isp_hop_unknown").unwrap_or_else(|| panic!("{name}: {:?}", r.session_blinds));
+        assert_eq!(b.element, attribution::Element::Line, "{name}");
+        assert_eq!(b.by, attribution::BlindCause::IspHopUnknown, "{name}");
+        assert!(b.msg.text.contains("line and the internet beyond it are not separated"), "{name}: {}", b.msg.text);
+    }
+    assert_eq!(rows[3].1.incidents.values().sum::<u32>(), 30, "(b): {:?}", rows[3].1.incidents);
+    // The hop answered for the outage: line and internet are separated, no blind.
     assert!(!blind_codes(&wan_down_report(Some(true))).contains(&"sb_isp_hop_unknown"));
 }
 

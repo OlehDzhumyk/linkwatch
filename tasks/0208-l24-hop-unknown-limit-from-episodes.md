@@ -1,11 +1,11 @@
 ---
 id: 0208
 title: L24: the "ISP hop unknown" limit fires when any beyond-the-router outage had no known hop (review 5, must fix)
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0124
-branch:
+branch: t3/task-0208-isp-hop-unknown-limit
 ---
 
 ## Why
