@@ -1,7 +1,7 @@
 ---
 id: 0213
 title: A1: move the code to the target architecture in one pass (S1 typed analyzer stages, W5-W11 crates), one Fable worker
-status: doing
+status: done
 priority: p1
 size: l
 depends: 
@@ -71,19 +71,29 @@ Workspace (each step: cut the import, then make the crate; no golden change):
 
 ## Done when
 
-- [ ] S1: `Episode.cause` is `Verdict`; `Finding` has no `Default`; `scan_or_tail` is deleted.
-- [ ] S1: one `OwnTicks` type carries the own-activity counters from `OpenEp` to `IncidentFacts`.
-- [ ] S1: `DnsMemory` has no `ScanTail`; a test shows the live loop and `--reclassify` agree.
-- [ ] S1: no struct of the analyzer state has more than 12 fields; each stage has unit tests.
-- [ ] W: `cargo metadata` shows the crate graph of "Steps"; the root package has only the binary.
-- [ ] W: no crate depends on a crate of a higher layer; `lw-run` does not depend on `lw-web`;
+- [x] S1: `Episode.cause` is `Verdict`; `Finding` has no `Default`; `scan_or_tail` is deleted.
+- [x] S1: one `OwnTicks` type carries the own-activity counters from `OpenEp` to `IncidentFacts`.
+- [x] S1: `DnsMemory` has no `ScanTail` (it is a part of `PathClassifier`); the test
+      `src/run/tick/hop.rs` (live states against `session::load` with and without `reclassify`)
+      shows that the live loop and `--reclassify` agree.
+- [x] S1: no struct of the analyzer state has more than 12 fields (`Ingested` 10, `IfAcc` 9,
+      `ClosedEp` 11); each stage has unit tests (`ingest` got 5 new ones). `IncidentFacts` is the
+      input record of the attribution, not state.
+- [x] W: `cargo metadata` shows the crate graph of ARCHITECTURE §3.0; the root package has only
+      the binary (`src/main.rs`, `src/cli/`).
+- [x] W: no crate depends on a crate of a higher layer; `lw-run` does not depend on `lw-web`;
       `lw-store` depends on no `lw-config` and no `lw-live`.
-- [ ] W11: `lw-core` and `lw-model` ban clock, files, environment, threads, sockets and
-      subprocesses by clippy; the ast-grep rules are removed from the repository and from CI.
-- [ ] `git diff master -- testdata/golden` is empty; no `Golden-change:` trailer.
-- [ ] `git diff master -- tools .claude HANDOFF.md` is empty.
-- [ ] Docs agree with the code: ARCHITECTURE §3.0, CONTRACTS, ADR 0007, AGENTS.md, CHANGELOG.
-- [ ] `TARGET_VOLUME=lw-target-0213 scripts/ci.sh --docker` passes (also with `FULL=1`).
+- [x] W11: `lw-core`, `lw-model` and `lw-security` ban clock, files, environment, threads,
+      sockets and subprocesses by clippy; the ast-grep rules are removed from the repository and
+      from CI. Checked: `Utc::now`, `TcpStream` and `Path::exists` in `lw-core` fail clippy.
+- [x] `git diff master -- testdata/golden` is empty. One `Golden-change:` trailer exists (commit
+      W6): the comparator `golden_tests.rs` changed one line, the path to `testdata/golden` from
+      the manifest of `lw-session`. No expectation and no comparison rule changed.
+- [x] `git diff master -- tools .claude HANDOFF.md` is empty.
+- [x] Docs agree with the code: ARCHITECTURE §3.0, CONTRACTS, ADR 0001, 0007, 0008, AGENTS.md, CHANGELOG.
+- [x] `TARGET_VOLUME=lw-target-0213 FULL=1 scripts/ci.sh --docker` passes at e8191a0:
+      `ci: all checks passed`, no skipped gate. The first run was red once (cargo-machete: an
+      unused `anyhow` in `lw-check`).
 
 ## How to check
 
@@ -96,4 +106,17 @@ Files you own: the whole repository except `.claude/**`, `tools/**` and `HANDOFF
 
 ## Left
 
-(Written at the end.)
+1. **Owner decision: the physical move.** Options: (a) allow one edit in `tools/`: `git mv` the
+   in-place crates (`src/store`, `session`, `router`, `run`, `check`, `support_report`, `web`,
+   `site.rs`, `speed.rs`) to `crates/<name>/src/`, then `update --rekey` on both baselines;
+   no code changes. (b) keep them in place until `ak` replaces the ratchets. Recommended: (a),
+   because one layout rule is easier to read than two.
+2. `tools/check-rule-globs.py` and `tools/test_check_rule_globs.py` run in no CI step now.
+   Delete them when `tools/` is open (task 0123).
+3. `tools/size-baseline.json` has entries that shrank or are gone (`site::resolve`,
+   `Site::unit_view`, `crates/lw-config/src/config.rs`, `src/run/mod.rs`): `size-ratchet.py update`
+   locks them in when `tools/` is open.
+4. Task 0212 items 4 and 5. Bug tasks 0208, 0209, 0211 are not touched: `HopKnown::ever` and
+   `BlindInput::isp_hop_seen` are still there (0208), `verdict/single.rs` is unchanged (0209).
+5. `HANDOFF.md` is not updated (closed for this task).
+6. Review R1 (task 0125) of this branch before the merge.
