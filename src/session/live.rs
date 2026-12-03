@@ -26,8 +26,8 @@
 //!   from the start. Gzip of a left day (the `.jsonl` becomes a `.gz`) is not a change.
 
 use super::acc::Acc;
-use crate::analyze::hop::event_first;
 use super::{LoadOpts, SessionResult};
+use crate::analyze::hop::event_first;
 use crate::model::{Envelope, Record, Stream};
 use crate::store::{self, StreamFile, read};
 use chrono::NaiveDate;
