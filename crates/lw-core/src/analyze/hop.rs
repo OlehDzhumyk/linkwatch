@@ -156,10 +156,11 @@ mod tests {
 
     #[test]
     fn the_hop_is_known_from_its_first_answer_to_the_end_of_that_run() {
-        let envs: Vec<Envelope> = [("r1", 0, false), ("r1", 10, true), ("r1", 20, false), ("r1", 30, false), ("r2", 40, false), ("r3", 50, true)]
-            .into_iter()
-            .map(|(run, sec, ok)| sample(run, sec, Some(ok)))
-            .collect();
+        let envs: Vec<Envelope> =
+            [("r1", 0, false), ("r1", 10, true), ("r1", 20, false), ("r1", 30, false), ("r2", 40, false), ("r3", 50, true)]
+                .into_iter()
+                .map(|(run, sec, ok)| sample(run, sec, Some(ok)))
+                .collect();
         let mut h = HopKnown::default();
         assert_eq!(known(&mut h, &envs, "r1"), [10, 20, 30], "also while it fails");
         assert!(!h.at("r2"), "a new run starts without it");
