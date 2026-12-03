@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The web report of a line-capped session keeps the ISP hop state:** the lines the cap
+  drops now seed the hop rule, so the web report gives the same verdict as the CLI. A clock
+  step back in a run no longer changes verdicts or slows `--reclassify`.
 - **`--reclassify` and the analysis give the live answer when discovery changes the ISP hop
   in an outage:** the loader read the events after all samples, so `--reclassify` saw the note
   `isp hop X (was Y)` too late: an outage that began while the old hop was known stayed
