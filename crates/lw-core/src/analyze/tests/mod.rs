@@ -81,6 +81,11 @@ fn fs_b10_unplugged_cable_is_not_an_outage_and_not_a_witness() {
     assert!(r.episodes.iter().all(|e| e.iface == "wlo1"));
     assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath));
     assert!(r.findings.iter().any(|f| f.contains("never had link")));
+    // Task 0193: the headline gives the health of the Wi-Fi path and says to connect the cable.
+    let h = crate::verdict::headline(&r, None);
+    assert_eq!(h.code, "single_health_no_link", "{h:?}");
+    assert_eq!(h.args.get("cable").map(String::as_str), Some("eth0"));
+    assert_eq!(h.args.get("longest").map(String::as_str), Some("10"));
 }
 
 #[test]

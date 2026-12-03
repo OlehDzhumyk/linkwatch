@@ -1,0 +1,77 @@
+//! The sentence of a one-path report: health first, then the advice that separates Wi-Fi from
+//! the line (task 0193).
+
+use super::{Counts, Headline, caveat, with};
+use crate::analyze::Report;
+use crate::model::Verdict;
+use std::collections::BTreeMap;
+
+/// The one measured path of a report, and a configured path that never had link.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Single {
+    /// The interface with the most probes.
+    pub iface: String,
+    /// Its availability in percent, as the `f_iface` finding shows it (three decimals).
+    pub pct: String,
+    /// Its longest outage in whole seconds.
+    pub longest: String,
+    /// A configured interface that never had link (`f_never_link`); the advice is then to
+    /// connect it, not to add a second path.
+    pub cable: Option<String>,
+}
+
+/// The measured path of a report with exactly one measured interface, else `None`.
+pub(super) fn single(report: &Report) -> Option<Single> {
+    let mut measured = report.ifaces.iter().filter(|i| i.ticks > 0);
+    let path = measured.next()?;
+    if measured.next().is_some() {
+        return None;
+    }
+    let cable = report.ifaces.iter().find(|i| i.ticks == 0 && !i.had_link).map(|i| i.iface.clone());
+    Some(Single {
+        iface: path.iface.clone(),
+        pct: format!("{:.3}", path.availability_pct),
+        longest: format!("{:.0}", path.longest_s),
+        cable,
+    })
+}
+
+pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    if let Some(h) = caveat(verdict, c) {
+        return h;
+    }
+    if c.net == 0 {
+        return Headline {
+            verdict,
+            code: "single_clean",
+            args: BTreeMap::new(),
+            text: "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).".into(),
+        };
+    }
+    let n = c.net;
+    let Some(s) = &c.single else {
+        return with(
+            verdict,
+            "single_incidents",
+            "n",
+            n.to_string(),
+            format!("Single monitored path had {n} incident(s); add a second path to separate Wi-Fi from the line."),
+        );
+    };
+    let health =
+        format!("The single measured path {} was up {}% of the time; longest outage {} s ({n} incident(s)).", s.iface, s.pct, s.longest);
+    let mut args = BTreeMap::from([
+        ("iface".to_string(), s.iface.clone()),
+        ("pct".to_string(), s.pct.clone()),
+        ("longest".to_string(), s.longest.clone()),
+        ("n".to_string(), n.to_string()),
+    ]);
+    let (code, text) = match &s.cable {
+        Some(cable) => {
+            args.insert("cable".into(), cable.clone());
+            ("single_health_no_link", format!("{health} {cable} never had link: connect the cable to separate Wi-Fi from the line."))
+        }
+        None => ("single_health", format!("{health} Add a second path to separate Wi-Fi from the line.")),
+    };
+    Headline { verdict, code, args, text }
+}
