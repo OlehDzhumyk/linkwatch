@@ -28,6 +28,13 @@ All notable changes to `linkwatch` are documented in this file.
   listed newest first. The ticket text lists the 5 longest. Text, Markdown and HTML say how
   many of how many incidents they show (EN and UK), and the JSON has a new field
   `incidents_total`. The router and DNS asks now take their times from all episodes.
+- **The provider ticket text shows confirmed times first:** it listed the 5 longest incidents, and
+  inconclusive episodes are often long, so a provider could read only "not attributed" rows. For
+  the `isp` audience it now lists network-caused incidents first, then the longest, and its note
+  says so (EN and UK). Markdown, HTML and the other audiences do not change.
+- **The router and DNS asks share the time list of the ISP ask:** one pass over all unprovoked
+  episodes now builds the times of the three asks, so a router or DNS episode that is not a table
+  row (the newest or the oldest of a long log) is still quoted. No output change.
 - **The web report of a line-capped session keeps hop notes and reads old days faster:** when
   only the event data was over the limit, a note of a new ISP hop was lost, and the web report
   could blame the line where `linkwatch analyze` said `upstream_problem`. The pass over the

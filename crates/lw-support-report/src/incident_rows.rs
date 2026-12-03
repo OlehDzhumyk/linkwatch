@@ -8,6 +8,7 @@ use super::{
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
+use std::cmp::Ordering;
 
 /// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
 /// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; the
@@ -18,8 +19,19 @@ const MAX_QUOTED: usize = 5;
 
 /// The `n` longest of `newest_first` (equal duration: the newest), still newest first.
 pub(super) fn longest<T>(newest_first: &[T], n: usize, duration_s: impl Fn(&T) -> f64) -> Vec<&T> {
+    first_by(newest_first, n, |a, b| duration_s(b).total_cmp(&duration_s(a)))
+}
+
+/// The `n` rows the provider ticket text lists: the network-caused rows (longest first) before
+/// the inconclusive ones, so the first times a provider reads are confirmed ones. Still newest first.
+pub(super) fn network_first(newest_first: &[SupportIncidentRow], n: usize) -> Vec<&SupportIncidentRow> {
+    first_by(newest_first, n, |a, b| a.inconclusive.cmp(&b.inconclusive).then(b.duration_s.total_cmp(&a.duration_s)))
+}
+
+/// The first `n` of `newest_first` in the order `rank` (a tie: the newest), still newest first.
+fn first_by<T>(newest_first: &[T], n: usize, rank: impl Fn(&T, &T) -> Ordering) -> Vec<&T> {
     let mut picked: Vec<(usize, &T)> = newest_first.iter().enumerate().collect();
-    picked.sort_by(|a, b| duration_s(b.1).total_cmp(&duration_s(a.1))); // stable: newer stays ahead
+    picked.sort_by(|a, b| rank(a.1, b.1)); // stable: newer stays ahead
     picked.truncate(n);
     picked.sort_by_key(|(i, _)| *i);
     picked.into_iter().map(|(_, item)| item).collect()
@@ -31,33 +43,46 @@ pub(super) struct IncidentRows {
     /// How many episodes there are: the table can hold fewer (`MAX_ROWS`).
     pub total: u32,
     pub docsis_matched_notes: Vec<String>,
-    pub isp_timestamps: IspStamps,
-    pub dns_timestamps: Vec<String>,
-    pub router_timestamps: Vec<String>,
+    pub stamps: AskStamps,
 }
 
-/// Times of the episodes that the ISP ask can quote, newest first. `internet_problem` episodes
-/// are not here: the ISP hop answered, so the ask has nothing to send to the access line.
+/// Times of the episodes that the ISP, router and DNS asks can quote, newest first.
+/// `internet_problem` episodes are not here: the ISP hop answered, so the ISP ask has nothing to
+/// send to the access line.
 #[derive(Default)]
-pub(super) struct IspStamps {
+pub(super) struct AskStamps {
     line: Vec<String>,
     upstream: Vec<String>,
+    router: Vec<String>,
+    dns: Vec<String>,
 }
 
-impl IspStamps {
+impl AskStamps {
     /// The times of all `eps`, not only of the rows of the table: an episode that is not a row
-    /// still has to be quoted. Inconclusive episodes are not quoted (they never reach the ISP).
+    /// still has to be quoted. Inconclusive episodes are not quoted (they never reach an ask).
     fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
         let mut out = Self::default();
         for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
-            let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
-            match ep.cause {
-                Verdict::LineProblem => out.line.push(stamp),
-                Verdict::UpstreamProblem => out.upstream.push(stamp),
-                _ => {}
-            }
+            let list = match ep.cause {
+                Verdict::LineProblem => &mut out.line,
+                Verdict::UpstreamProblem => &mut out.upstream,
+                Verdict::RouterProblem => &mut out.router,
+                Verdict::Dns => &mut out.dns,
+                _ => continue,
+            };
+            list.push(fmt_stamp(ep.start, input.sessions[*idx].report.tz()));
         }
         out
+    }
+
+    /// The times the router ask quotes.
+    pub fn router(&self) -> Vec<String> {
+        first_quoted(&self.router)
+    }
+
+    /// The times the DNS ask quotes.
+    pub fn dns(&self) -> Vec<String> {
+        first_quoted(&self.dns)
     }
 
     /// Whether some episode saw the ISP hop down: only then may the ask name the access line,
@@ -70,9 +95,12 @@ impl IspStamps {
     /// `line_problem` times, where the hop was seen down; otherwise the `upstream_problem` times,
     /// with the neutral "beyond the router" text (ADR 0009).
     pub fn quoted(&self, names_line: bool) -> Vec<String> {
-        let all = if names_line { &self.line } else { &self.upstream };
-        all.iter().take(MAX_QUOTED).cloned().collect()
+        first_quoted(if names_line { &self.line } else { &self.upstream })
     }
+}
+
+fn first_quoted(newest_first: &[String]) -> Vec<String> {
+    newest_first.iter().take(MAX_QUOTED).cloned().collect()
 }
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
@@ -82,18 +110,9 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         rows: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
         docsis_matched_notes: Vec::new(),
-        isp_timestamps: IspStamps::from_episodes(eps, input),
-        dns_timestamps: Vec::new(),
-        router_timestamps: Vec::new(),
+        stamps: AskStamps::from_episodes(eps, input),
     };
-    for (idx, ep) in eps {
-        let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
-        match ep.cause {
-            _ if ep.is_inconclusive() => {}
-            Verdict::RouterProblem => out.router_timestamps.push(stamp),
-            Verdict::Dns => out.dns_timestamps.push(stamp),
-            _ => {}
-        }
+    for (_, ep) in eps {
         let utc_s = fmt_utc(ep.start);
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
@@ -129,7 +148,7 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
 /// The ISP ask. It names the access line only when it has a line time to quote. `counts` are the
 /// incidents beyond the router and the line incidents among them: the incident count can be more
 /// than the episodes that saw the ISP hop down, or less (a mixed incident).
-pub(super) fn isp_line_ask(lang: SupportLang, stamps: &IspStamps, counts: [u32; 2], has_docsis: bool) -> SupportAsk {
+pub(super) fn isp_line_ask(lang: SupportLang, stamps: &AskStamps, counts: [u32; 2], has_docsis: bool) -> SupportAsk {
     let [isp_n, line_incidents] = counts;
     let names_line = stamps.names_line();
     let line_n = if names_line { line_incidents.max(1) } else { 0 };

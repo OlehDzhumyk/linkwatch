@@ -301,6 +301,20 @@ pub fn incidents_shown(lang: SupportLang, shown: usize, total: u32) -> String {
     }
 }
 
+/// `incidents_shown` for the provider ticket text, which lists network-caused incidents first.
+pub fn incidents_shown_network_first(lang: SupportLang, shown: usize, total: u32) -> String {
+    let cut = u32::try_from(shown).is_ok_and(|n| n < total);
+    match (lang, cut) {
+        (SupportLang::En, true) => {
+            format!("{shown} of {total} incidents shown: network-caused first, then the longest; listed newest first.")
+        }
+        (SupportLang::Uk, true) => {
+            format!("Показано збоїв: {shown} з {total}. Це спершу збої з вини мережі, далі найдовші; у списку спочатку найновіші.")
+        }
+        (_, false) => incidents_shown(lang, shown, total),
+    }
+}
+
 pub fn sec_headings(lang: SupportLang) -> Headings {
     match lang {
         SupportLang::En => Headings {
