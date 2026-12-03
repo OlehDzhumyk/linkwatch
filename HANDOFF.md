@@ -66,6 +66,6 @@ Order from Fable's plan (`.git/review/0213-fable-review.md`):
 3. 0172 after 0208. Then 0169 -> 0178 -> 0176; 0212 items 4-5 with 0189 items 2 and 4; 0198 after 0209; 0200; 0192.
 3c. Diagnostics methods (owner, 2026-12-03; table: docs/DIAGNOSTICS-METHODS.md): core 0219-0228 after 0217, in id order; 0235 (IpAddr types) before 0224, 0226, 0228. Peripheral 0229-0234 wait for the release (0133).
 4. 0184 (one test Sample builder) and 0216 (aliases) last: they touch most files.
-5. Before a release (P1) and a new test on the copied 5-day session: single-feature builds (`cve`, `alerts`, `router-audit`), musl and Debian builds on GitHub, perf tests against ROADMAP §9, tests of the run-web seam, deploy recipe checked against the new layout.
+5. Preparation (owner, 2026-12-03): architecture 0235 (IpAddr), 0236 (three paths agree), 0237 (format version), 0238 (memory for long sessions), 0239 (telemetry interface, before 0233/0234). Release 0240-0244 (build matrix, perf, run-web seam, deploy recipe, test on the copied session); P1 (0133) depends on them.
 
 Parked until `ak`: 0182, 0183, 0190, 0206. Deferred to 1.0: 0166, 0180.

@@ -1,0 +1,31 @@
+---
+id: 0239
+title: A8: one typed interface for router and modem telemetry before the first adapter
+status: todo
+priority: p3
+size: s
+depends: 0133
+branch:
+---
+
+## Why
+
+Architecture note 2026-12-03: tasks 0233 (router adapters) and 0234 (line statistics) would each
+bring vendor data into the analysis. Without one interface the rules start to depend on a vendor.
+Define in `lw-model` typed telemetry events and readings (router reboot with reason, WAN down/up,
+CPU/memory/conntrack, line levels: DOCSIS, DSL, GPON, LTE) and one trait (or a record stream) that an
+adapter fills; the analysis reads only these types. UPnP IGD (exists) becomes the first source.
+
+Scenarios: (1) the UPnP source fills the new types and the report is unchanged (golden). (2) a fake
+adapter in a test emits a reboot event and the existing reboot rule uses it.
+
+Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026-12-03).
+
+## Done when
+
+- [ ] Types and trait in lw-model; UPnP uses them; no golden change; 0233 and 0234 depend on this task.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0239 scripts/ci.sh --docker`.
+Files you own: `crates/lw-model/src/**`, `crates/lw-router/src/**`, `crates/lw-core/src/**`, `tasks/0239-*.md`, `tasks/0233-*.md`, `tasks/0234-*.md`.

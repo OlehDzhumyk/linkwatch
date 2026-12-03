@@ -4,7 +4,7 @@ title: N15: router telemetry adapters (SNMP, vendor REST, read-only SSH): reboot
 status: todo
 priority: p3
 size: l
-depends: 0133
+depends: 0133, 0239
 branch:
 ---
 
