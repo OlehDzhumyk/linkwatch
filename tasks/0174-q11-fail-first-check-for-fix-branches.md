@@ -55,7 +55,7 @@ single commit `d456ae7` no test file changed, so a per-commit check sees no test
 
 - Dev image `deskd-dev-check`, own volume `lw-target-0174`, all runs in Docker, nothing on `lab`.
 - `cargo-mutants` is not in the image. It was installed with `cargo install --locked` into the
-  volume (about 5 minutes once).
+  volume (about 2 minutes once).
 - Scratch scripts stayed outside the repo. Trees came from `git archive`, with new file times
   (without that, cargo trusts an old build and gives a wrong result).
 - The host was loaded by other sessions (load average 16-35). Read minutes as an upper bound.
@@ -169,7 +169,7 @@ Do this when the owner says yes:
    `cargo mutants --workspace --in-diff <diff of the fix commits>` and read each missed mutant.
    Use only the lines of the fix commits, not the whole branch, to keep noise and minutes low.
 2. Task 0111 widens from "core files" to "fix lines in any crate" and stays p3 and advisory.
-3. Write `cargo-mutants` into the dev image, so a run does not pay the 5-minute install.
+3. Write `cargo-mutants` into the dev image, so a run does not pay the 2-minute install.
 4. Revisit a gate after 2026-12-16 (rule C12 freezes new mechanisms until then) and after a
    second sighting of the class. If it comes, build B+ with the fallback to B and the opt-out
    trailer; budget 1 day (script about 150 lines, test file, one CI line).
@@ -189,4 +189,4 @@ Do this when the owner says yes:
 
 1. A as advisory, B as gate, or both? Recommended: A advisory now.
 2. Gate or report? Recommended: report until 2026-12-16 and a second sighting.
-3. Put `cargo-mutants` in the dev image? Recommended: yes, it saves 5 minutes per run.
+3. Put `cargo-mutants` in the dev image? Recommended: yes, it saves 2 minutes per run.
