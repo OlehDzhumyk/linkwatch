@@ -1,7 +1,7 @@
 ---
 id: 0204
 title: L23: the scan tail applies to every own-activity check; no classify to analyze cycle (review 4)
-status: doing
+status: done
 priority: p1
 size: m
 depends: 
