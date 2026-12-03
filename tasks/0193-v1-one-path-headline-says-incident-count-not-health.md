@@ -1,7 +1,7 @@
 ---
 id: 0193
 title: V1: the headline of a one-path session counts incidents and says nothing about health
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 
