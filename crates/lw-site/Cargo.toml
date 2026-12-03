@@ -21,8 +21,5 @@ ts = ["dep:ts-rs", "lw-core/ts"]
 [lints]
 workspace = true
 
-# The one source file stays at src/site.rs until the size baseline can be re-keyed (task 0213):
-# its key is the file path. Then it moves to crates/lw-site/src/lib.rs.
 [lib]
-path = "../../src/site.rs"
 doctest = false

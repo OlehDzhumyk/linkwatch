@@ -219,7 +219,7 @@ fn ui_module_table_matches_dist() {
             .collect()
     };
     let served: BTreeSet<String> = UI_MODULES.iter().map(|(n, _)| n.strip_suffix(".js").unwrap().to_string()).collect();
-    assert_eq!(served, names("dist", ".js"), "UI_MODULES in src/web/mod.rs vs src/web/ui/dist");
+    assert_eq!(served, names("dist", ".js"), "UI_MODULES in crates/lw-web/src/lib.rs vs src/web/ui/dist");
     assert_eq!(served, names("src", ".ts"), "src/web/ui/src/*.ts vs src/web/ui/dist (run `npm run build`)");
     assert!(served.contains("main"));
     for (name, body) in UI_MODULES {

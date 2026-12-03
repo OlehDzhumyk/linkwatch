@@ -25,11 +25,10 @@
 //! units = [{ id = "F1", type = "flat", floor = 0 }, { id = "F2", type = "flat", floor = 0 }]
 //! ```
 
-// This file is the root of the crate `lw-site` (ADR 0007), an extension. `crate::compare::..`
+// The root of the crate `lw-site` (ADR 0007), an extension. `crate::compare::..`
 // keeps the path it had in the root crate.
 use lw_core::compare;
 
-#[path = "site/resolve.rs"]
 mod resolve;
 
 use serde::{Deserialize, Serialize};

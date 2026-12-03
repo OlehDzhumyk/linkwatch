@@ -19,8 +19,5 @@ lw-config = { workspace = true }
 [lints]
 workspace = true
 
-# The one source file stays at src/speed.rs until the size and pattern baselines can be re-keyed
-# (task 0213): their keys are the file path. Then it moves to crates/lw-speed/src/lib.rs.
 [lib]
-path = "../../src/speed.rs"
 doctest = false

@@ -6,7 +6,7 @@
 //! [`SessionResult`], is a plain value of the core (`analyze`), so `compare` needs no loader.
 
 //!
-//! This file is the root of the crate `lw-session` (ADR 0007): a service above the core and the
+//! The root of the crate `lw-session` (ADR 0007): a service above the core and the
 //! store. It imports no surface and no extension.
 #![deny(unreachable_pub)]
 

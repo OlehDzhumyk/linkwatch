@@ -31,39 +31,39 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-const INDEX_HTML: &str = include_str!("ui/index.html");
-const STYLE_CSS: &str = include_str!("ui/style.css");
+const INDEX_HTML: &str = include_str!("../../../src/web/ui/index.html");
+const STYLE_CSS: &str = include_str!("../../../src/web/ui/style.css");
 
 /// The UI script: ES modules compiled from TypeScript (src/web/ui/src, `npm run build`).
 /// The compiled files are committed, so building the binary needs no Node. Served at
 /// `/js/<name>`; index.html loads `main.js`, which imports the others by relative path.
 /// Only names in this table are served (no file system access, no path traversal).
 const UI_MODULES: &[(&str, &str)] = &[
-    ("audit.js", include_str!("ui/dist/audit.js")),
-    ("cards.js", include_str!("ui/dist/cards.js")),
-    ("client.js", include_str!("ui/dist/client.js")),
-    ("dom.js", include_str!("ui/dist/dom.js")),
-    ("events.js", include_str!("ui/dist/events.js")),
-    ("format.js", include_str!("ui/dist/format.js")),
-    ("i18n.js", include_str!("ui/dist/i18n.js")),
-    ("live.js", include_str!("ui/dist/live.js")),
-    ("locale_en.js", include_str!("ui/dist/locale_en.js")),
-    ("locale_uk.js", include_str!("ui/dist/locale_uk.js")),
-    ("main.js", include_str!("ui/dist/main.js")),
-    ("measure.js", include_str!("ui/dist/measure.js")),
-    ("now.js", include_str!("ui/dist/now.js")),
-    ("points.js", include_str!("ui/dist/points.js")),
-    ("report.js", include_str!("ui/dist/report.js")),
-    ("sessions.js", include_str!("ui/dist/sessions.js")),
-    ("site.js", include_str!("ui/dist/site.js")),
-    ("state.js", include_str!("ui/dist/state.js")),
-    ("status.js", include_str!("ui/dist/status.js")),
-    ("support.js", include_str!("ui/dist/support.js")),
-    ("system.js", include_str!("ui/dist/system.js")),
-    ("timeline.js", include_str!("ui/dist/timeline.js")),
-    ("tips.js", include_str!("ui/dist/tips.js")),
-    ("ui.js", include_str!("ui/dist/ui.js")),
-    ("wifi.js", include_str!("ui/dist/wifi.js")),
+    ("audit.js", include_str!("../../../src/web/ui/dist/audit.js")),
+    ("cards.js", include_str!("../../../src/web/ui/dist/cards.js")),
+    ("client.js", include_str!("../../../src/web/ui/dist/client.js")),
+    ("dom.js", include_str!("../../../src/web/ui/dist/dom.js")),
+    ("events.js", include_str!("../../../src/web/ui/dist/events.js")),
+    ("format.js", include_str!("../../../src/web/ui/dist/format.js")),
+    ("i18n.js", include_str!("../../../src/web/ui/dist/i18n.js")),
+    ("live.js", include_str!("../../../src/web/ui/dist/live.js")),
+    ("locale_en.js", include_str!("../../../src/web/ui/dist/locale_en.js")),
+    ("locale_uk.js", include_str!("../../../src/web/ui/dist/locale_uk.js")),
+    ("main.js", include_str!("../../../src/web/ui/dist/main.js")),
+    ("measure.js", include_str!("../../../src/web/ui/dist/measure.js")),
+    ("now.js", include_str!("../../../src/web/ui/dist/now.js")),
+    ("points.js", include_str!("../../../src/web/ui/dist/points.js")),
+    ("report.js", include_str!("../../../src/web/ui/dist/report.js")),
+    ("sessions.js", include_str!("../../../src/web/ui/dist/sessions.js")),
+    ("site.js", include_str!("../../../src/web/ui/dist/site.js")),
+    ("state.js", include_str!("../../../src/web/ui/dist/state.js")),
+    ("status.js", include_str!("../../../src/web/ui/dist/status.js")),
+    ("support.js", include_str!("../../../src/web/ui/dist/support.js")),
+    ("system.js", include_str!("../../../src/web/ui/dist/system.js")),
+    ("timeline.js", include_str!("../../../src/web/ui/dist/timeline.js")),
+    ("tips.js", include_str!("../../../src/web/ui/dist/tips.js")),
+    ("ui.js", include_str!("../../../src/web/ui/dist/ui.js")),
+    ("wifi.js", include_str!("../../../src/web/ui/dist/wifi.js")),
 ];
 
 async fn ui_module(axum::extract::Path(name): axum::extract::Path<String>) -> Response {

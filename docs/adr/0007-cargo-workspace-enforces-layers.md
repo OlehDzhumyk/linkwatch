@@ -1,6 +1,6 @@
 # 0007. A cargo workspace enforces the layers
 
-* Status: accepted (W1 to W11 done, task 0213; open: the physical move of the in-place crates)
+* Status: accepted (W1 to W11 done, task 0213)
 * Date: 2026-11-28
 
 ## Context
@@ -34,12 +34,10 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 * W11: each `clippy.toml` holds the banned methods and types of its crate; the ast-grep bridge
   rules are gone.
 * A crate root keeps the old module paths with aliases (`use lw_model as model`).
-* **In place.** The size and pattern baselines have file paths as keys, and `tools/` was closed
-  for task 0213. A module folder with a baseline key is a crate where it is
-  (`src/<module>/Cargo.toml`, `[lib] path = "mod.rs"`); `src/site.rs` and `src/speed.rs` have
-  manifests in `crates/`. A manifest in `crates/` for a folder in `src/` does not work: clippy
-  then names files as `crates/<name>/../../src/...` and the size ratchet does not know the key.
-  The move to `crates/<name>/src/` is one `git mv` step with `update --rekey`.
+* The crates W5 to W9 were first made in place (`src/<module>/Cargo.toml`), because the size and
+  pattern baselines have file paths as keys. They moved to `crates/<name>/src/` in one step with
+  a re-key of both baselines (`update --rekey`) and no code change. The UI project stays in
+  `src/web/ui/`; `lw-web` embeds it.
 
 ## Consequences
 

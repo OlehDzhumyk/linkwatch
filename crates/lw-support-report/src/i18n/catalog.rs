@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 #[path = "catalog_tests.rs"]
 mod tests;
 
-static UK: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| parse(include_str!("../../web/ui/src/locale_uk.ts")));
+static UK: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| parse(include_str!("../../../../src/web/ui/src/locale_uk.ts")));
 
 /// The `"key": "value",` lines of a locale file.
 fn parse(source: &'static str) -> HashMap<&'static str, String> {

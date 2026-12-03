@@ -386,9 +386,9 @@ Refactors without a behaviour change (the golden snapshots are not changed).
     `docs/ARCHITECTURE.md` section 3.0.
   - Gates: each `clippy.toml` bans the methods and types that its crate must not use; the
     ast-grep bridge rules (`rules/`, `rule-tests/`, `sgconfig.yml`) and their CI steps are removed.
-  - `site::resolve` and `Site::unit_view` are short functions now (`src/site/resolve.rs`).
-  - Open: the crates with a size or pattern baseline key are still in `src/<module>/`; the move
-    to `crates/<name>/src/` needs a re-key of the baselines in `tools/`.
+  - `site::resolve` and `Site::unit_view` are short functions now (`crates/lw-site/src/resolve.rs`).
+  - Every library crate is in `crates/<name>/src/`; the size and pattern baselines are re-keyed
+    to the new paths. The root `src/` holds the binary and the UI project (`src/web/ui/`).
 - **Pattern ratchet counts the right code (tasks 0168, 0173):** the `#[cfg(test)]` scope of
   `tools/pattern-ratchet.py` now ends at the closing brace of the item, so prod code after an
   inline test item is prod (the prod sleep in `src/web/mod.rs` is no longer a test sleep). A file

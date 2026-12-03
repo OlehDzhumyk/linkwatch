@@ -19,7 +19,7 @@
 //! truncated. `seq` continues after the last valid line, so a gap in `seq` means lost records.
 
 //!
-//! This file is the root of the crate `lw-store` (ADR 0007). The crate depends on lw-model and
+//! The root of the crate `lw-store` (ADR 0007). The crate depends on lw-model and
 //! lw-sense (the host clock) only: its settings are the shared type `model::Storage` and it
 //! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
 #![deny(unreachable_pub)]

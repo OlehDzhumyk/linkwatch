@@ -110,17 +110,14 @@ What the dependency lists of today give (by the compiler, while a list stays as 
   feature `sync`, but a workspace build gives every crate all tokio features); every other crate
   takes the root file (no subprocess).
 
-**Where the files are.** The size and pattern baselines (`tools/`) have file paths as keys, and
-`tools/` was closed when the crates were made (task 0213). So a module folder that has a
-baseline key is a crate in place: `src/store/`, `src/session/`, `src/router/`, `src/run/`,
-`src/check/`, `src/support_report/` and `src/web/` each have a `Cargo.toml` with
-`[lib] path = "mod.rs"`. `src/site.rs` and `src/speed.rs` have their manifests in
-`crates/lw-site/` and `crates/lw-speed/`. The other crates are in `crates/<name>/src/`. Open
-step: move these folders to `crates/<name>/src/` and re-key both baselines (`update --rekey`).
+**Where the files are.** Every library crate is `crates/<name>/` with its sources in `src/`.
+The root `src/` holds the binary (`main.rs`, `cli/`) and the UI project `src/web/ui/` (TypeScript,
+its compiled files and the API bindings): `lw-web` embeds it with `include_str!`, and the UI
+tools (`package.json`, `scripts/check-ui.mjs`, the size ratchet) read it at that path.
 
 A crate root keeps the old module paths with aliases, for example `use lw_model as model` and
-`use lw_core::{analyze, classify}`, so `crate::model::..` reads as before. A file whose size is
-at its baseline uses the crate names directly (`lw_model::..`).
+`use lw_core::{analyze, classify}`, so `crate::model::..` reads as before (as W1 to W4 did).
+`lw-router`, `lw-speed` and `lw-check` use the crate names directly (`lw_model::..`).
 
 ### 3.1 Core (pure)
 

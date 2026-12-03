@@ -17,27 +17,25 @@ publish = false
 # list: `crates/lw-tls`. It is built only as a dependency of the features `cve` and `alerts`, so
 # `cargo build --no-default-features` has no TLS stack. Add a new crate to both lists.
 [workspace]
-# A module folder with a baseline key is a crate in place (`src/<module>/Cargo.toml`), see
-# docs/ARCHITECTURE.md section 3.0.
-members = ["crates/*", "src/check", "src/router", "src/run", "src/session", "src/store", "src/support_report", "src/web"]
+members = ["crates/*"]
 default-members = [
   ".",
+  "crates/lw-check",
   "crates/lw-config",
   "crates/lw-core",
   "crates/lw-live",
   "crates/lw-model",
   "crates/lw-notify",
+  "crates/lw-router",
+  "crates/lw-run",
   "crates/lw-security",
   "crates/lw-sense",
+  "crates/lw-session",
   "crates/lw-site",
   "crates/lw-speed",
-  "src/check",
-  "src/router",
-  "src/run",
-  "src/session",
-  "src/store",
-  "src/support_report",
-  "src/web",
+  "crates/lw-store",
+  "crates/lw-support-report",
+  "crates/lw-web",
 ]
 resolver = "3"
 
@@ -67,23 +65,23 @@ toml = "1.2.3"
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
 uuid = { version = "1.29.3", features = ["v4"] }
-lw-check = { path = "src/check" }
+lw-check = { path = "crates/lw-check" }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
 lw-notify = { path = "crates/lw-notify" }
-lw-router = { path = "src/router" }
-lw-run = { path = "src/run" }
+lw-router = { path = "crates/lw-router" }
+lw-run = { path = "crates/lw-run" }
 lw-security = { path = "crates/lw-security" }
 lw-sense = { path = "crates/lw-sense" }
-lw-session = { path = "src/session" }
+lw-session = { path = "crates/lw-session" }
 lw-site = { path = "crates/lw-site" }
 lw-speed = { path = "crates/lw-speed" }
-lw-store = { path = "src/store" }
-lw-support-report = { path = "src/support_report" }
+lw-store = { path = "crates/lw-store" }
+lw-support-report = { path = "crates/lw-support-report" }
 lw-tls = { path = "crates/lw-tls" }
-lw-web = { path = "src/web" }
+lw-web = { path = "crates/lw-web" }
 
 # Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
 [workspace.lints.rust]
