@@ -10,6 +10,8 @@ extend-exclude = [
 [default.extend-identifiers]
 # "UPnP" splits into the words "U", "Pn", "P".
 UPnP = "UPnP"
+# The Linux netlink group name (ND = neighbour discovery).
+RTNLGRP_ND_USEROPT = "RTNLGRP_ND_USEROPT"
 
 [default.extend-words]
 # Short variable names and placeholders.
