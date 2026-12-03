@@ -1,5 +1,7 @@
 //! `linkwatch check`: preflight before a multi-night run. Prints one line per check
 //! and an explanation how to fix each problem. Exit code 1 when any check fails.
+//!
+//! The root of the crate `lw-check` (ADR 0007): a service above `lw-run`.
 
 mod calibrate;
 mod deep;
@@ -9,9 +11,10 @@ pub mod readiness;
 pub use calibrate::{calibrate, calibration_items};
 pub use deep::deep;
 
-use crate::config::Config;
-use crate::model::IfaceRole;
-use crate::{link, probe, run, wifi};
+use lw_config::Config;
+use lw_model::IfaceRole;
+use lw_run as run;
+use lw_sense::{link, probe, wifi};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,8 +232,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
 
     // Time sync matters for correlating with router logs and multi-observer compare.
     // For chrony, ask the daemon: a running chronyd that lost its servers is not synchronized (H10).
-    let sync = crate::host::clock_sync_source();
-    let chrony = (sync == Some("chrony")).then(crate::host::chrony_tracking).flatten();
+    let sync = lw_sense::host::clock_sync_source();
+    let chrony = (sync == Some("chrony")).then(lw_sense::host::chrony_tracking).flatten();
     let (lvl, detail, fix) = match (sync, chrony) {
         (Some(_), Some(t)) if !t.synced => (
             Level::Warn,
@@ -302,7 +305,7 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
         #[cfg(not(feature = "router-audit"))]
         out.push(item(Level::Ok, "gateway ports", "skipped: this build has no `router-audit` feature", None));
         if cfg.router.enabled && cfg.router.upnp {
-            match crate::router::probe_upnp_meta(gw, cfg.router.upnp_url.as_deref()).await {
+            match lw_router::probe_upnp_meta(gw, cfg.router.upnp_url.as_deref()).await {
                 Ok(m) => out.push(item(
                     Level::Ok,
                     "router UPnP",
@@ -329,7 +332,7 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
 /// Port scan of the gateway admin ports (the `router-audit` feature).
 #[cfg(feature = "router-audit")]
 async fn gateway_ports(gw: std::net::Ipv4Addr, out: &mut Vec<Item>) {
-    let ports = crate::router::audit::probe_gateway_ports(gw).await;
+    let ports = lw_router::audit::probe_gateway_ports(gw).await;
     let high: Vec<String> = ports.iter().filter(|p| p.open && p.risk == "high").map(|p| format!("{} ({})", p.port, p.service)).collect();
     let open_list: Vec<String> = ports.iter().filter(|p| p.open).map(|p| format!("{}/{}", p.port, p.service)).collect();
     if !high.is_empty() {
@@ -353,7 +356,7 @@ fn tempfile_probe(dir: &std::path::Path) -> std::io::Result<u64> {
     let p = dir.join(".linkwatch-write-test");
     std::fs::write(&p, b"x")?;
     std::fs::remove_file(&p)?;
-    crate::store::free_bytes(dir).ok_or_else(|| std::io::Error::other("statvfs failed"))
+    lw_store::free_bytes(dir).ok_or_else(|| std::io::Error::other("statvfs failed"))
 }
 
 pub fn print(items: &[Item]) -> bool {

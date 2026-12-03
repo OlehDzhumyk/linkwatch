@@ -1154,12 +1154,14 @@ dependencies = [
  "clap",
  "flate2",
  "futures",
+ "lw-check",
  "lw-config",
  "lw-core",
  "lw-live",
  "lw-model",
  "lw-notify",
  "lw-router",
+ "lw-run",
  "lw-security",
  "lw-sense",
  "lw-session",
@@ -1200,6 +1202,25 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lw-check"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "futures",
+ "lw-config",
+ "lw-model",
+ "lw-router",
+ "lw-run",
+ "lw-sense",
+ "lw-store",
+ "nix",
+ "serde",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "lw-config"
@@ -1281,6 +1302,33 @@ dependencies = [
  "tempfile",
  "tokio",
  "ts-rs",
+]
+
+[[package]]
+name = "lw-run"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "futures",
+ "lw-config",
+ "lw-core",
+ "lw-live",
+ "lw-model",
+ "lw-notify",
+ "lw-router",
+ "lw-security",
+ "lw-sense",
+ "lw-session",
+ "lw-site",
+ "lw-speed",
+ "lw-store",
+ "sd-notify",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -15,8 +15,8 @@ publish = false
 # crates/. `default-members` makes a plain `cargo test`, `cargo clippy` or `cargo build` at the
 # root cover every crate, so CI and scripts/ci.sh need no `--workspace`.
 [workspace]
-members = ["crates/*", "src/router", "src/session", "src/store"]
-default-members = [".", "crates/*", "src/router", "src/session", "src/store"]
+members = ["crates/*", "src/check", "src/router", "src/run", "src/session", "src/store"]
+default-members = [".", "crates/*", "src/check", "src/router", "src/run", "src/session", "src/store"]
 resolver = "3"
 
 [workspace.package]
@@ -44,12 +44,14 @@ toml = "1.2.3"
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
 uuid = { version = "1.29.3", features = ["v4"] }
+lw-check = { path = "src/check" }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
 lw-notify = { path = "crates/lw-notify" }
 lw-router = { path = "src/router" }
+lw-run = { path = "src/run" }
 lw-security = { path = "crates/lw-security" }
 lw-sense = { path = "crates/lw-sense" }
 lw-session = { path = "src/session" }
@@ -76,6 +78,8 @@ allow_attributes_without_reason = "deny"
 
 [dependencies]
 anyhow = { workspace = true }
+lw-check = { workspace = true }
+lw-run = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 clap = { version = "4.6.10", features = ["derive", "env"] }
@@ -111,7 +115,7 @@ uuid = { workspace = true }
 [features]
 default = ["router-audit", "cve", "alerts"]
 # Active router probes: UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner, gateway port scan.
-router-audit = ["lw-router/router-audit"]
+router-audit = ["lw-router/router-audit", "lw-check/router-audit"]
 # On-demand CVE / CISA KEV lookup over HTTPS.
 cve = ["lw-router/cve"]
 # Webhook / ntfy alerts.

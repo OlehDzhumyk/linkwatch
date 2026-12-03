@@ -52,7 +52,7 @@ async fn switch_session_without_restart() {
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
     let opts = RunOpts { point: Some("Hall".into()), ..Default::default() };
-    let run = tokio::spawn(run_with(cfg.clone(), opts, live.clone(), (ctl.clone(), ctl_rx), stop_rx));
+    let run = tokio::spawn(run_with(cfg.clone(), opts, live.clone(), (ctl.clone(), ctl_rx), stop_rx, None));
     let first = wait_session(&live, None).await;
     assert_eq!(first.point.as_deref(), Some("Hall"));
     let mut feed = live.feed.subscribe();
@@ -97,7 +97,7 @@ async fn switch_session_without_restart() {
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
-    let run = tokio::spawn(run_with(cfg2.clone(), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx));
+    let run = tokio::spawn(run_with(cfg2.clone(), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx, None));
     let again = wait_session(&live, None).await;
     assert_eq!(again.point.as_deref(), Some("Living room"));
     stop_tx.send("test").await.unwrap();
@@ -110,7 +110,7 @@ async fn switch_session_without_restart() {
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
     let opts = RunOpts { point: Some("Cli point".into()), ..Default::default() };
-    let run = tokio::spawn(run_with(cfg2, opts, live.clone(), (ctl, ctl_rx), stop_rx));
+    let run = tokio::spawn(run_with(cfg2, opts, live.clone(), (ctl, ctl_rx), stop_rx, None));
     let cli = wait_session(&live, None).await;
     assert_eq!(cli.point.as_deref(), Some("Cli point"));
     stop_tx.send("test").await.unwrap();
@@ -124,7 +124,7 @@ async fn restart_continues_the_switched_session() {
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
-    let run = tokio::spawn(run_with(cfg.clone(), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx));
+    let run = tokio::spawn(run_with(cfg.clone(), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx, None));
     let first = wait_session(&live, None).await;
     assert_eq!(first.point, None);
     let id2 = ctl.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() }).await.unwrap();
@@ -136,7 +136,7 @@ async fn restart_continues_the_switched_session() {
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
-    let run = tokio::spawn(run_with(cfg, RunOpts::default(), live.clone(), (ctl, ctl_rx), stop_rx));
+    let run = tokio::spawn(run_with(cfg, RunOpts::default(), live.clone(), (ctl, ctl_rx), stop_rx, None));
     let again = wait_session(&live, None).await;
     assert_eq!(again.session, id2, "same point, label, note and config: the session continues");
     stop_tx.send("test").await.unwrap();

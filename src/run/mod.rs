@@ -1,19 +1,30 @@
-//! The `run` command: wires probes, classifier, Wi-Fi poller, speed tests, store and web together.
+//! The `run` command: wires probes, classifier, Wi-Fi poller, speed tests and store together.
+//! The root of the crate `lw-run` (ADR 0007): a service; the binary wires it to the web.
 //! Every long-running part is a supervised task: an error or panic is recorded as an event and the
 //! task restarts with backoff; the monitor as a whole keeps running.
 
 mod background;
+pub mod control;
+mod frontend;
 mod observer;
 mod tick;
 mod wifi_tasks;
 
-use crate::agg::{self, BucketAcc};
-use crate::classify::{self, PathClassifier};
+pub use frontend::{Frontend, StartFrontend};
+use lw_core::{analyze, classify};
+use lw_live::{self as live, agg};
+use lw_sense::{clock, host, lan, link, probe, wifi};
+#[cfg(test)]
+use lw_session as session;
+use {lw_config as config, lw_model as model, lw_notify as notify, lw_router as router, lw_security as security};
+use {lw_site as site, lw_speed as speed, lw_store as store};
+
+use crate::agg::BucketAcc;
+use crate::classify::PathClassifier;
 use crate::config::Config;
-use crate::control::{self, SessionRequest};
+use crate::control::SessionRequest;
 use crate::live::{IfaceLive, Live, LiveSnapshot};
 use crate::model::*;
-use crate::{clock, host, lan, link, notify, probe, router, security, site, speed, store, web, wifi};
 use anyhow::Context;
 use background::*;
 use futures::FutureExt;
@@ -35,7 +46,6 @@ pub struct RunOpts {
     pub point: Option<String>,
     pub label: Option<String>,
     pub new_session: bool,
-    pub no_web: bool,
 }
 
 /// Shared handles for all tasks.
@@ -170,12 +180,12 @@ const MEASUREMENT_KEYS: [&str; 7] =
     ["/interfaces", "/targets", "/intervals/probe_ms", "/intervals/probe_timeout_ms", "/intervals/dns_s", "/intervals/tcp_s", "/classify"];
 
 /// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]).
-pub(super) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+pub(crate) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     MEASUREMENT_KEYS.iter().all(|k| a.pointer(k) == b.pointer(k))
 }
 
 /// Top-level configuration sections that differ (for the note in a continued session).
-pub(super) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
+pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
     let (Some(o), Some(n)) = (old.as_object(), new.as_object()) else { return Vec::new() };
     let mut keys: Vec<String> = o.keys().chain(n.keys()).filter(|k| o.get(*k) != n.get(*k)).cloned().collect();
     keys.sort();
@@ -240,10 +250,10 @@ enum SessionEnd {
 }
 
 /// Runs the monitor until SIGTERM/SIGINT/SIGHUP. The web UI may switch sessions meanwhile.
-pub async fn run(cfg: Config, opts: RunOpts) -> anyhow::Result<()> {
+pub async fn run(cfg: Config, opts: RunOpts, frontend: Option<StartFrontend>) -> anyhow::Result<()> {
     let (stop_tx, stop_rx) = mpsc::channel(4);
     tokio::spawn(signal_task(stop_tx));
-    run_with(cfg, opts, Live::new(), control::channel(), stop_rx).await
+    run_with(cfg, opts, Live::new(), control::channel(), stop_rx, frontend).await
 }
 
 /// [`run`] with injectable stop reasons and control channel (tests).
@@ -253,6 +263,7 @@ pub(crate) async fn run_with(
     live: Live,
     (ctl, mut ctl_rx): (control::ControlHandle, mpsc::Receiver<control::Command>),
     mut stop_rx: mpsc::Receiver<&'static str>,
+    frontend: Option<StartFrontend>,
 ) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
     let ifaces = resolve_ifaces(&cfg);
@@ -289,27 +300,11 @@ pub(crate) async fn run_with(
         config_json: serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null),
     };
 
-    // The web server lives for the whole process: it keeps its clone of `live` and its SSE
-    // clients across session switches.
+    // The surface (the web server) lives for the whole process: it keeps its clone of `live`
+    // and its SSE clients across session switches. The binary starts it (`frontend`).
     let (web_stop_tx, web_stop_rx) = watch::channel(false);
-    let web_task = (cfg.web.enabled && !opts.no_web).then(|| {
-        let (l, lv, dd, st, tok) = (cfg.web.listen, live.clone(), cfg.data_dir.clone(), site.clone(), cfg.web.token.clone());
-        let router_opts = web::WebRouterOpts {
-            upnp_url: cfg.router.upnp_url.clone(),
-            nvd_api_key: cfg.router.nvd_api_key.clone(),
-            open_view: cfg.web.view == crate::config::ViewAccess::Open,
-        };
-        let mut rx = web_stop_rx;
-        let ctl = ctl.clone();
-        tokio::spawn(async move {
-            let stop = async move {
-                let _ = rx.wait_for(|v| *v).await;
-            };
-            // A port conflict must not stop monitoring.
-            if let Err(e) = web::serve_with_router(l, lv, dd, st, tok, Some(ctl), router_opts, stop).await {
-                error!("web UI not available: {e:#}");
-            }
-        })
+    let web_task = frontend.map(|start| {
+        start(Frontend { live: live.clone(), data_dir: cfg.data_dir.clone(), site: site.clone(), control: ctl.clone(), stop: web_stop_rx })
     });
     drop(ctl);
 

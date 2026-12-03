@@ -18,28 +18,28 @@ use std::net::Ipv4Addr;
 /// The ISP hop of this run: its address (config or discovery) and whether it answered echo
 /// since that address was set (on any interface).
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub(in crate::run) struct IspHop {
+pub(crate) struct IspHop {
     addr: Option<Ipv4Addr>,
     seen: bool,
 }
 
 impl IspHop {
     /// A hop set in the config (or none): not known until it answers.
-    pub(in crate::run) fn new(addr: Option<Ipv4Addr>) -> Self {
+    pub(crate) fn new(addr: Option<Ipv4Addr>) -> Self {
         Self { addr, seen: false }
     }
 
-    pub(in crate::run) fn addr(self) -> Option<Ipv4Addr> {
+    pub(crate) fn addr(self) -> Option<Ipv4Addr> {
         self.addr
     }
 
-    pub(in crate::run) fn known(self) -> bool {
+    pub(crate) fn known(self) -> bool {
         self.seen
     }
 
     /// Discovery found `addr`. A new address starts unknown: the answers of the old hop say
     /// nothing about it.
-    pub(in crate::run) fn set(&mut self, addr: Ipv4Addr) {
+    pub(crate) fn set(&mut self, addr: Ipv4Addr) {
         if self.addr != Some(addr) {
             *self = Self::new(Some(addr));
         }
@@ -48,7 +48,7 @@ impl IspHop {
     /// Keeps what a tick learned on its copy `tick` (taken at the start of the tick). An answer
     /// counts only when the hop that the tick probed is still the hop: discovery can change it
     /// while the tick runs.
-    pub(in crate::run) fn merge(&mut self, tick: IspHop) {
+    pub(crate) fn merge(&mut self, tick: IspHop) {
         if tick.seen && tick.addr.is_some() && tick.addr == self.addr {
             self.seen = true;
         }
@@ -59,7 +59,7 @@ impl IspHop {
 /// returns the instantaneous state and a debounced transition. `hop` is the copy of the tick:
 /// the sample probed its address. The classifier keeps the DNS memory and the scan tail
 /// (`PathClassifier::feed`), the same as `--reclassify`.
-pub(in crate::run) fn classify_sample(
+pub(crate) fn classify_sample(
     c: &mut PathClassifier,
     hop: &mut IspHop,
     s: &Sample,
@@ -163,7 +163,7 @@ mod tests {
 
     /// A `Ctx` for `tick_loop` on `iface`. Every target is in TEST-NET-1 (RFC 5737) and never
     /// answers: the gateway is not seen, the internet fails, the ISP hop fails.
-    async fn silent_ctx(dir: &std::path::Path, iface: &str, hop: IspHop) -> (crate::run::Ctx, tokio::sync::watch::Sender<bool>) {
+    async fn silent_ctx(dir: &std::path::Path, iface: &str, hop: IspHop) -> (crate::Ctx, tokio::sync::watch::Sender<bool>) {
         use std::sync::{Arc, Mutex, RwLock};
         let silent = |n| Ipv4Addr::new(192, 0, 2, n);
         let mut cfg = crate::config::Config { data_dir: dir.to_path_buf(), ..Default::default() };
@@ -191,7 +191,7 @@ mod tests {
         let live = crate::live::Live::new();
         let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone()).await.unwrap();
         let (stop, shutdown) = tokio::sync::watch::channel(false);
-        let ctx = crate::run::Ctx {
+        let ctx = crate::Ctx {
             cfg: Arc::new(cfg),
             store: Arc::new(store),
             live,
@@ -239,7 +239,7 @@ mod tests {
         let h = Ipv4Addr::new(192, 0, 2, 2);
         let (ctx, _stop) = silent_ctx(d.path(), &iface, IspHop::new(Some(h))).await;
         let mut feed = ctx.live.feed.subscribe();
-        let summary = std::sync::Arc::new(std::sync::Mutex::new(crate::run::Summary::default()));
+        let summary = std::sync::Arc::new(std::sync::Mutex::new(crate::Summary::default()));
         let first = tokio::spawn(super::super::tick_loop(ctx.clone(), summary.clone()));
         let st = first_state(&mut feed, &iface, chrono::Utc::now()).await;
         assert_eq!(st, PathState::WanDown, "the hop has not answered in this run yet");

@@ -3,8 +3,8 @@
 
 use super::deep::quantile;
 use super::{Item, Level, item};
-use crate::model::IfaceRole;
-use crate::{link, probe};
+use lw_model::IfaceRole;
+use lw_sense::{link, probe};
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 

@@ -1,9 +1,6 @@
 //! linkwatch: per-second network path monitor for Linux.
 //! See README.md and docs/CONTRACTS.md.
 
-mod check;
-mod control;
-mod run;
 mod support_report;
 mod web;
 
@@ -11,20 +8,19 @@ mod web;
 // core in crates/lw-core, the sensing adapters in crates/lw-sense and the store in lw-store (ADR 0007);
 // `crate::model::..`, `crate::config::..`, `crate::analyze::..` (and classify, compare, verdict),
 // `crate::link::..` (and host, lan, probe, wifi) and `crate::msg!` keep their paths.
+use lw_check as check;
 use lw_config as config;
-use lw_core::{analyze, classify, compare, verdict};
+use lw_core::{analyze, compare, verdict};
 use lw_live as live;
 use lw_live::agg;
 use lw_model as model;
 #[cfg(test)]
 use lw_model::msg;
-use lw_notify as notify;
 use lw_router as router;
-use lw_security as security;
-use lw_sense::{clock, host, lan, link, probe, wifi};
+use lw_run as run;
+use lw_run::control;
 use lw_session as session;
 use lw_site as site;
-use lw_speed as speed;
 use lw_store as store;
 
 use clap::{Parser, Subcommand};
@@ -166,7 +162,8 @@ fn main() -> ExitCode {
     let res = rt.block_on(async move {
         match cli.cmd {
             Cmd::Run { point, label, new_session, no_web } => {
-                run::run(cfg, run::RunOpts { point, label, new_session, no_web }).await.map(|_| true)
+                let frontend = (cfg.web.enabled && !no_web).then(|| web_frontend(&cfg));
+                run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
             }
             Cmd::Check { deep } => {
                 let mut items = check::check(&cfg).await;
@@ -317,4 +314,26 @@ fn support_report_cmd(
         support_report::SupportFormat::Json => println!("{}", serde_json::to_string_pretty(&pack)?),
     }
     Ok(true)
+}
+
+/// The web UI as the frontend of `run`: the binary wires the two, so `run` imports no surface.
+/// A port conflict must not stop monitoring: the error is logged and the monitor goes on.
+fn web_frontend(cfg: &config::Config) -> run::StartFrontend {
+    let (listen, token) = (cfg.web.listen, cfg.web.token.clone());
+    let router_opts = web::WebRouterOpts {
+        upnp_url: cfg.router.upnp_url.clone(),
+        nvd_api_key: cfg.router.nvd_api_key.clone(),
+        open_view: cfg.web.view == config::ViewAccess::Open,
+    };
+    Box::new(move |f: run::Frontend| {
+        tokio::spawn(async move {
+            let mut stop_rx = f.stop;
+            let stop = async move {
+                let _ = stop_rx.wait_for(|v| *v).await;
+            };
+            if let Err(e) = web::serve_with_router(listen, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await {
+                tracing::error!("web UI not available: {e:#}");
+            }
+        })
+    })
 }

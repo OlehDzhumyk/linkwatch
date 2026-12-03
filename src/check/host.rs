@@ -6,7 +6,7 @@
 //! so tests can run against a fake tree.
 
 use super::{Item, Level, item};
-use crate::model::IfaceRole;
+use lw_model::IfaceRole;
 use std::path::{Path, PathBuf};
 
 fn read_trim(p: &Path) -> Option<String> {

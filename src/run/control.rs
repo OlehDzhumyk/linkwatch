@@ -222,7 +222,7 @@ mod tests {
         assert!(req(Some(&"p".repeat(MAX_FREE_POINT + 1)), None, None).validated(None).unwrap_err().contains("longer"));
         assert!(req(Some("kitchen<script>"), None, None).validated(None).unwrap_err().contains("only contain"));
         assert!(req(Some("Küche"), None, None).validated(None).is_err());
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
         let site = Site::load(&path).unwrap();
         assert!(req(Some("B1/F2/R3"), None, None).validated(Some(&site)).is_ok());
         assert!(req(Some("Living room"), None, None).validated(Some(&site)).is_err());
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(initial(&none, None, &cfg, None), (cfg.clone(), Source::Config));
 
         // A saved point that the site no longer has falls back to the config.
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
         let site = Site::load(&path).unwrap();
         let gone = req(Some("B7/F1/R1"), None, None);
         assert_eq!(initial(&none, Some(gone), &cfg, Some(&site)).1, Source::Config);

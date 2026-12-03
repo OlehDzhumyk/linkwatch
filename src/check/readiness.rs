@@ -4,7 +4,7 @@
 //! threshold; there is one top action; accepted risks are silent.
 
 use super::{Item, Level};
-use crate::config::{Config, RULES};
+use lw_config::{Config, RULES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadyLevel {
@@ -99,7 +99,7 @@ pub fn print(r: &Readiness) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::check::item;
+    use crate::item;
 
     fn cfg(accept: &[&str]) -> Config {
         let mut c = Config::default();
