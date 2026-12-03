@@ -1,7 +1,7 @@
 ---
 id: 0186
 title: H9: hooks use one parser (guard_git words) for the .env rule; heredoc into a shell; depth bound fails closed (review 3)
-status: todo
+status: review
 priority: p1
 size: s
 depends: 
@@ -32,8 +32,8 @@ Model: Sonnet. Kind: hooks. Check-born-from-review (allowed under the freeze).
 
 ## Done when
 
-- [ ] Rows for A, B, item 2 and item 3 fail on master and pass on the branch. `guard.test.sh` is green.
-- [ ] `guard.sh` has no heredoc or quote regex of its own. `guard_git.py` stays under 500 lines.
+- [x] Rows for A, B, item 2 and item 3 fail on master and pass on the branch. `guard.test.sh` is green.
+- [x] `guard.sh` has no heredoc or quote regex of its own. `guard_git.py` stays under 500 lines.
 
 ## How to check
 

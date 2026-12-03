@@ -1,6 +1,6 @@
 """Git rules of guard.sh: reads a shell command and names the first git rule it breaks.
 
-Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree", "remote" or "irreversible".
+Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree", "remote", "irreversible", "secret" or "depth".
 
   force     git push with --force, --force-with-lease, -f in a bundle (-uf) or a +refspec,
             in any checkout (agents and the coordinator never force-push).
@@ -13,6 +13,10 @@ Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree", 
             rm -f (not with --cached), restore without --staged, stash drop or clear.
             The block message says: commit or `git stash push` instead. `reset --merge`,
             `clean -n`, `checkout -b`, `restore --staged`, `stash push|pop` stay allowed.
+  secret    any command word names a dotenv file (`.env`, `./.env`, `dir/.env.local`, `X=.env`);
+            not `process.env`, not `.env.example`. Words come from the same parser as the git
+            rules, so heredoc bodies and quoted prose are not paths, and `sh -c` text is read.
+  depth     commands nest deeper than MAX_DEPTH (eval, sh -c, `$(...)`): not checked, so blocked.
 
 The command is cut into simple commands at newlines, ; & | ( ) and backticks; quoted text
 stays one word, so `echo "git push -f"` is not a push. Heredoc bodies are text, not commands
@@ -56,6 +60,11 @@ VARIABLE = re.compile(r"\$(\w+|\{\w+\})")
 HEREDOC = re.compile(
     r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
 SHELL_READS_HEREDOC = re.compile(r"(?:^|[\s;&|(])(?:sh|bash|zsh|dash)(?:\s+-\S+)*\s*$")
+# The rest of the `<<EOF` line: a shell as the next command (`<<EOF bash`, `<<EOF | sh`).
+SHELL_AFTER_HEREDOC = re.compile(
+    r"(?:^\s*|[;&|(]\s*)(?:\S*/)?(?:sh|bash|zsh|dash)(?:\s+-\S+)*\s*(?:$|[;&|)])")
+# A dotenv file as a path word: `.env`, `./.env`, `dir/.env.local`, `X=.env`, `<.env`.
+DOTENV = re.compile(r"(?:^|[/=<>])\.env(?:\.(?!example$)[\w-]+)?$")
 MAX_DEPTH = 4
 
 
@@ -76,7 +85,8 @@ def strip_heredocs(cmd):
     unquoted body (the shell runs those). The rest of the `<<EOF` line stays: `<<EOF && cmd`."""
     def repl(m):
         line_start = m.string.rfind("\n", 0, m.start()) + 1
-        if SHELL_READS_HEREDOC.search(m.string[line_start:m.start()]):
+        if (SHELL_READS_HEREDOC.search(m.string[line_start:m.start()])
+                or SHELL_AFTER_HEREDOC.search(m.group(3))):
             return m.group(0)
         runs = [] if m.group(1) else re.findall(r"\$\([^\n]*?\)|`[^`\n]*`", m.group(4))
         return "\n".join([m.group(3)] + runs)
@@ -251,7 +261,7 @@ def push_rule(args):
     for a in args:
         if a.startswith(("--force", "--force-with-lease")) or a == "--force-if-includes":
             return "force"
-        if a.startswith("+") or (a.startswith("-") and not a.startswith("--") and "f" in a):
+        if a.startswith("+") or short_flag([a], "f"):
             return "force"
     return "remote" if deletes_remote_refs(args) else "ok"
 
@@ -328,11 +338,12 @@ class Walk:
 
 def check(cwd, cmd, session_linked, depth=0):
     cmd = strip_heredocs(cmd)
-    if depth < MAX_DEPTH:
-        for inner in quoted_substitutions(cmd):
-            found = check(cwd, inner, session_linked, depth + 1)
-            if found != "ok":
-                return found
+    for inner in quoted_substitutions(cmd):
+        if depth >= MAX_DEPTH:
+            return "depth"
+        found = check(cwd, inner, session_linked, depth + 1)
+        if found != "ok":
+            return found
     walk = Walk(cwd, session_linked)
     for w in simple_commands(cmd):
         found = check_simple(walk, w, depth)
@@ -343,6 +354,8 @@ def check(cwd, cmd, session_linked, depth=0):
 
 
 def check_simple(walk, w, depth):
+    if any(DOTENV.search(t) for t in w):
+        return "secret"
     if all(ASSIGNMENT.fullmatch(t) for t in w):
         walk.record(w)
         return "ok"
@@ -358,7 +371,7 @@ def check_simple(walk, w, depth):
         return "ok"
     i, nested, via_xargs = skip_wrappers(w)
     if nested is not None:
-        return check(walk.cwd, nested, walk.linked, depth + 1) if depth < MAX_DEPTH else "ok"
+        return check(walk.cwd, nested, walk.linked, depth + 1) if depth < MAX_DEPTH else "depth"
     if i is None:
         return "ok"
     if os.path.basename(w[i]) == "find":
@@ -372,7 +385,9 @@ def check_simple(walk, w, depth):
 def check_find(walk, args, depth):
     """`find ... -exec CMD {} \\;` runs CMD: check it as a simple command."""
     for j, a in enumerate(args):
-        if a in FIND_EXEC and depth < MAX_DEPTH:
+        if a in FIND_EXEC:
+            if depth >= MAX_DEPTH:
+                return "depth"
             inner = []
             for t in args[j + 1:]:
                 if t in FIND_EXEC or t == "+":
@@ -402,7 +417,7 @@ def check_git(walk, w, depth):
         value = aliases[sub]
         if value.startswith("!"):
             text = " ".join([value[1:], shlex.join(args)])
-            return check(walk.cwd, text, walk.linked, depth + 1) if depth < MAX_DEPTH else "ok"
+            return check(walk.cwd, text, walk.linked, depth + 1) if depth < MAX_DEPTH else "depth"
         parts = shlex.split(value) or [sub]
         sub, args = parts[0], parts[1:] + args
     rule = push_rule(args) if sub == "push" else "ok"
