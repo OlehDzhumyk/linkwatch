@@ -1,4 +1,4 @@
-"""Git rules of guard.sh: reads a shell command and names the first git rule it breaks.
+"""Command rules of guard.sh (git, secret, depth): names the first rule a shell command breaks.
 
 Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree", "remote", "irreversible", "secret" or "depth".
 
@@ -13,14 +13,17 @@ Usage: python3 -I guard_git.py CWD COMMAND -> prints "ok", "force", "worktree", 
             rm -f (not with --cached), restore without --staged, stash drop or clear.
             The block message says: commit or `git stash push` instead. `reset --merge`,
             `clean -n`, `checkout -b`, `restore --staged`, `stash push|pop` stay allowed.
-  secret    any command word names a dotenv file (`.env`, `./.env`, `dir/.env.local`, `X=.env`);
+  secret    a command word names a dotenv file: `.env`, `dir/.env.local`, `X=.env`, `@.env`,
+            `HEAD:.env`, `.env*`, `.env.local.bak`, or the name in quoted code (`open('.env')`);
             not `process.env`, not `.env.example`. Words come from the same parser as the git
-            rules, so heredoc bodies and quoted prose are not paths, and `sh -c` text is read.
+            rules, so heredoc bodies are not paths and `sh -c` text is read. Quoted prose is one
+            word: `.env` after a space passes, `'.env'` inside it blocks.
   depth     commands nest deeper than MAX_DEPTH (eval, sh -c, `$(...)`): not checked, so blocked.
 
 The command is cut into simple commands at newlines, ; & | ( ) and backticks; quoted text
 stays one word, so `echo "git push -f"` is not a push. Heredoc bodies are text, not commands
-(unless a shell reads them, or an unquoted body holds `$(...)`). Wrappers are skipped: VAR=value,
+(unless a shell reads them, also behind a wrapper such as `| sudo sh`, or an unquoted body
+holds `$(...)`). Wrappers are skipped: VAR=value,
 env (also `env -S`), sudo, command, exec, nohup, time, timeout, nice, xargs (its input words
 count as arguments), `eval`, `find -exec`, and `sh -c "<command>"` is checked as a command.
 Variables set in the same command line are expanded (`g=git; $g push -f`). A program name
@@ -60,11 +63,10 @@ VARIABLE = re.compile(r"\$(\w+|\{\w+\})")
 HEREDOC = re.compile(
     r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
 SHELL_READS_HEREDOC = re.compile(r"(?:^|[\s;&|(])(?:sh|bash|zsh|dash)(?:\s+-\S+)*\s*$")
-# The rest of the `<<EOF` line: a shell as the next command (`<<EOF bash`, `<<EOF | sh`).
-SHELL_AFTER_HEREDOC = re.compile(
-    r"(?:^\s*|[;&|(]\s*)(?:\S*/)?(?:sh|bash|zsh|dash)(?:\s+-\S+)*\s*(?:$|[;&|)])")
-# A dotenv file as a path word: `.env`, `./.env`, `dir/.env.local`, `X=.env`, `<.env`.
-DOTENV = re.compile(r"(?:^|[/=<>])\.env(?:\.(?!example$)[\w-]+)?$")
+# A dotenv file named in a word: as a path (`dir/.env.local.bak`, `@.env`, `HEAD:.env`, `.env*`)
+# or inside quoted code (`open('.env')`). A `.example` part makes it a template.
+DOTENV = re.compile(
+    r"""(?:^|[/=<>'"(@:])\.env(?:\.(?!example(?![\w-]))[\w-]+)*(?=$|['"),;*]|\.\*)""")
 MAX_DEPTH = 4
 
 
@@ -86,11 +88,21 @@ def strip_heredocs(cmd):
     def repl(m):
         line_start = m.string.rfind("\n", 0, m.start()) + 1
         if (SHELL_READS_HEREDOC.search(m.string[line_start:m.start()])
-                or SHELL_AFTER_HEREDOC.search(m.group(3))):
+                or feeds_a_shell(m.group(3))):
             return m.group(0)
         runs = [] if m.group(1) else re.findall(r"\$\([^\n]*?\)|`[^`\n]*`", m.group(4))
         return "\n".join([m.group(3)] + runs)
     return HEREDOC.sub(repl, cmd)
+
+
+def feeds_a_shell(rest):
+    """True when a command on REST, the rest of the `<<EOF` line, is a shell that reads its input
+    (`<<EOF bash`, `<<EOF | sudo sh`): only options after the shell, no script to run."""
+    for w in simple_commands(rest):
+        i = skip_wrappers(w)[0]
+        if i is not None and os.path.basename(w[i]) in SHELLS and all(a.startswith("-") for a in w[i + 1:]):
+            return True
+    return False
 
 
 def quoted_substitutions(cmd):
@@ -297,7 +309,7 @@ def skip_wrappers(w):
                 if "c" in w[j][1:] and not w[j].startswith("--") and j + 1 < len(w):
                     return None, w[j + 1], False
                 j += 1
-            return None, None, False
+            return i, None, False  # a shell with no `-c`: the program is the shell itself
         else:
             return i, None, via_xargs
     return None, None, False

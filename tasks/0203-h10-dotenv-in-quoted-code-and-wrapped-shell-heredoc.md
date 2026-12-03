@@ -1,11 +1,11 @@
 ---
 id: 0203
 title: H10: the dotenv rule sees a path inside quoted code; a heredoc into a wrapped shell is checked (review 4, must fix)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/dotenv-guard-quoted-heredoc
 ---
 
 ## Why
@@ -25,7 +25,7 @@ Model: Sonnet. Kind: hooks (check born from review). Read no real dotenv file; t
 
 ## Done when
 
-- [ ] New rows fail on master and pass on the branch; `guard.test.sh` green; file under 500 lines.
+- [x] New rows fail on master and pass on the branch; `guard.test.sh` green; file under 500 lines.
 
 ## How to check
 
