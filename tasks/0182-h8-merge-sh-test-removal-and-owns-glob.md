@@ -1,7 +1,7 @@
 ---
 id: 0182
 title: H8: merge.sh test-removal check and --owns glob semantics (review 2)
-status: todo
+status: blocked
 priority: p2
 size: s
 depends: 0181
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+PARKED (owner, 2026-12-03): no more tooling work in linkwatch; agent-kit (`ak`) will replace the tools.
 
 Opus review 2026-12-02, CONFIRMED. (1) `.claude/skills/merge-agent/merge.sh:84` test-removal check
 misses shell tests: `git rm .claude/hooks/guard.test.sh` (or `merge.test.sh`,

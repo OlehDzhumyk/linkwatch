@@ -1,7 +1,7 @@
 ---
 id: 0183
 title: D4: delete dead text and code in format-rs.sh and the guard.sh header (review 2)
-status: todo
+status: blocked
 priority: p3
 size: xs
 depends: 0181, 0182
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+PARKED (owner, 2026-12-03): no more tooling work in linkwatch; agent-kit (`ak`) will replace the tools.
 
 Opus review 2026-12-02, subtraction. (1) `.claude/hooks/format-rs.sh:9-40`: the python walk that reads
 the edition from `Cargo.toml`. A one-line `edition = "2024"` in `rustfmt.toml` does the same and

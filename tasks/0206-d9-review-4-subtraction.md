@@ -1,7 +1,7 @@
 ---
 id: 0206
 title: D9: review 4 subtraction (redundant speed test, ratchetlib copies, mode argument, stale text)
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0204
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+PARKED (owner, 2026-12-03): no more tooling work in linkwatch; agent-kit (`ak`) will replace the tools.
 
 Opus review 4, subtraction items.
 

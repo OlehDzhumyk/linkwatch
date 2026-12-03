@@ -53,9 +53,12 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 
 ## Next
 
-1. Review 4: 0202, 0203, 0204 running; then 0205 (after 0202), 0206 (after 0204).
-2. Live-data defects 0192 (owner), 0193-0201: 0193-0196 first.
-3. 0189 items 2 and 4 are left (items 1 and 3 moved to 0204 and 0202). 0182, 0183, 0184, 0185.
-4. Free: 0169, 0170, 0171, 0172, 0175, 0176, 0178. Blocked for the owner: 0166, 0180, 0190.
-5. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
-6. G8, G10, G11 only if cheap; they are p3.
+Owner, 2026-12-03: product work only. No new tooling, hook or gate tasks: `ak` will replace them.
+A review finding about tooling is written down only if it leaks a secret or loses work.
+
+1. 0202 and 0204 (running), then 0205.
+2. Live-data defects: 0193, 0194, 0195, 0196, 0201, then 0197-0200. 0192 waits for the owner.
+3. 0189 items 2 and 4; 0184 (test `Sample` builder); 0169, 0170, 0171, 0172, 0175, 0176, 0178.
+4. Workspace split W5-W11 (one worker, in order), then S1, R1, P1 release. 0152, 0156.
+
+Parked until `ak`: 0182, 0183, 0190, 0206. Blocked for the owner: 0166, 0180.
