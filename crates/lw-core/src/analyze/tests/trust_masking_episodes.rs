@@ -71,6 +71,43 @@ fn m4_power_save_share_blinds_latency_only_above_five_percent() {
     assert!(!blind_codes(&r).contains(&"sb_power_save"), "{:?}", r.session_blinds);
 }
 
+/// One path, 1000 ticks; ticks 500..505 fail beyond the router (`WanDown`). `isp_ok` is the ISP
+/// hop result of every sample (`None`: no ISP probe).
+fn wan_down_report(isp_ok: Option<bool>) -> Report {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for i in 0..1000 {
+        let state = if (500..505).contains(&i) { PathState::WanDown } else { PathState::Ok };
+        let mut r = samp("eth0", IfaceRole::Ethernet, state, 1.0);
+        if let Record::Sample(s) = &mut r {
+            s.gw = Some(ProbeResult::ok(1.0));
+            s.isp = isp_ok.map(|ok| if ok { ProbeResult::ok(9.0) } else { ProbeResult::fail("timeout") });
+        }
+        a.push(&env(t0 + Duration::seconds(i), r));
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn m16_isp_hop_never_found_blinds_the_line_when_a_path_failed_beyond_the_router() {
+    // Task 0201: no sample has an ISP probe, and one episode failed beyond the router.
+    for isp in [None, Some(false)] {
+        let r = wan_down_report(isp);
+        let b = r.session_blinds.iter().find(|b| b.msg.code == "sb_isp_hop_unknown").expect("blind");
+        assert_eq!(b.element, attribution::Element::Line);
+        assert_eq!(b.by, attribution::BlindCause::IspHopUnknown);
+        assert!(b.msg.text.contains("line and the internet beyond it are not separated"), "{}", b.msg.text);
+    }
+    // The hop answered: line and internet are separated, no blind.
+    assert!(!blind_codes(&wan_down_report(Some(true))).contains(&"sb_isp_hop_unknown"));
+}
+
+#[test]
+fn m16_no_blind_without_a_failure_beyond_the_router() {
+    let r = ps_report(0, 50);
+    assert!(!blind_codes(&r).contains(&"sb_isp_hop_unknown"), "{:?}", r.session_blinds);
+}
+
 #[test]
 fn m9_monitor_gaps_are_one_session_blind_with_total_seconds() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
