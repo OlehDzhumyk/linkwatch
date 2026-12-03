@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The web report of a line-capped session keeps hop notes and reads old days faster:** when
+  only the event data was over the limit, a note of a new ISP hop was lost, and the web report
+  could blame the line where `linkwatch analyze` said `upstream_problem`. The pass over the
+  samples left out could also stop early, at a line with the same `seq` and `run` as the first
+  line kept; it now ends at the day and the line count of the cut. For the days before the cut
+  it reads only a few fields of each line, not the whole record.
 - **The live web report gives the same verdict as a full load after an ISP hop change:** a live
   session read all new events before all new samples, and its first refresh reads the whole
   session, so the note `isp hop X (was Y)` came before every sample of its run. An outage after

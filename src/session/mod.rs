@@ -7,9 +7,9 @@
 
 use crate::analyze::RouterLine;
 pub use crate::analyze::SessionResult;
-use crate::model::{Envelope, NetworkFingerprint, SessionMeta, Stream};
-use crate::store;
+use crate::model::{Envelope, NetworkFingerprint, Record, SessionMeta, Stream};
 use acc::Acc;
+use seed::HopSeed;
 use std::path::Path;
 
 mod acc;
@@ -18,6 +18,7 @@ mod cap;
 pub(crate) use cap::Capped;
 mod live;
 pub use live::LiveSession;
+mod seed;
 
 #[cfg(test)]
 pub(crate) mod analysis_tests;
@@ -39,7 +40,7 @@ pub struct LoadOpts {
     /// The web sets this limit to keep one request inside the memory and time budget of a small
     /// device. A stream that is longer than the limit is cut: the newest lines are analysed and
     /// the oldest are left out (`cap`). The report says so in `monitor_gaps` and in a finding
-    /// (`f_lines_cut`). The ISP hop rule still sees the lines left out (`seed_hop`).
+    /// (`f_lines_cut`). The ISP hop rule still sees the lines left out (`seed`).
     /// [`LiveSession`] reads only new lines, so it has no limit and ignores this.
     pub max_lines: Option<usize>,
 }
@@ -52,12 +53,14 @@ pub struct LoadOpts {
 pub fn load(dir: &Path, opts: &LoadOpts) -> anyhow::Result<SessionResult> {
     let mut acc = Acc::new(dir, opts)?;
     let (mut samples, mut events) = (Reader::open(dir, Stream::Samples, opts), Reader::open(dir, Stream::Events, opts));
-    if samples.it.dropped() > 0
-        && let Some(first) = samples.peek()
-    {
-        seed_hop(dir, &mut acc, first.clone());
+    let mut seed = HopSeed::new(dir, samples.it.dropped() > 0 || events.it.dropped() > 0);
+    seed.left_out(dir, &mut samples.it, &mut |e| acc.seed_hop(e));
+    for env in by_time::ByTime::new(samples.by_ref(), events.by_ref()) {
+        if matches!(env.rec, Record::Sample(_)) {
+            seed.notes_before(&env, &mut |e| acc.seed_hop(e));
+        }
+        acc.push(env);
     }
-    by_time::ByTime::new(samples.by_ref(), events.by_ref()).for_each(|env| acc.push(env));
     samples.done(&mut acc, opts);
     events.done(&mut acc, opts);
     for st in Stream::ALL.into_iter().filter(|s| !matches!(s, Stream::Samples | Stream::Events)) {
@@ -68,33 +71,16 @@ pub fn load(dir: &Path, opts: &LoadOpts) -> anyhow::Result<SessionResult> {
     Ok(acc.result(opts))
 }
 
-/// The ISP hop state does not start over at the line cap: the sample lines that the cap left
-/// out (up to `first`, the first sample kept), and the events up to `first`, go into it
-/// (`analyze::hop::HopKnown::seed`). One more read of those lines; nothing is kept in memory.
-fn seed_hop(dir: &Path, acc: &mut Acc, first: Envelope) {
-    let left_out = store::read::iter(dir, Stream::Samples).take_while(|e| (e.seq, &e.run) != (first.seq, &first.run));
-    let events = store::read::iter(dir, Stream::Events).take_while(|e| crate::analyze::hop::event_first(e, &first));
-    by_time::ByTime::new(left_out, events).for_each(|e| acc.seed_hop(&e));
-}
-
 /// One stream of [`load`], with the time of its first line for the note of a cut.
 struct Reader {
     stream: Stream,
     it: cap::Capped,
     first_ts: Option<chrono::DateTime<chrono::Utc>>,
-    peeked: Option<Envelope>,
 }
 
 impl Reader {
     fn open(dir: &Path, stream: Stream, opts: &LoadOpts) -> Self {
-        Self { stream, it: cap::Capped::open(dir, stream, opts.max_lines, None), first_ts: None, peeked: None }
-    }
-
-    fn peek(&mut self) -> Option<&Envelope> {
-        if self.peeked.is_none() {
-            self.peeked = self.it.next();
-        }
-        self.peeked.as_ref()
+        Self { stream, it: cap::Capped::open(dir, stream, opts.max_lines, None), first_ts: None }
     }
 
     /// Counts the skipped lines and notes a cut at the line limit.
@@ -111,7 +97,7 @@ impl Iterator for Reader {
     type Item = Envelope;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let env = self.peeked.take().or_else(|| self.it.next())?;
+        let env = self.it.next()?;
         self.first_ts.get_or_insert(env.ts);
         Some(env)
     }

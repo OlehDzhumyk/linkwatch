@@ -95,8 +95,8 @@ impl Acc {
         })
     }
 
-    /// Takes one envelope that the line cap left out, for the ISP hop rule only. Before
-    /// [`Acc::push`].
+    /// Takes one envelope for the ISP hop rule only: a line that the line cap left out, or a
+    /// note (see `seed`). Call it before the [`Acc::push`] of the sample it precedes.
     pub(super) fn seed_hop(&mut self, env: &Envelope) {
         self.analyzer.seed_hop(env);
         if let Some(rc) = self.reclassifier.as_mut() {

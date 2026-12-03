@@ -17,7 +17,14 @@ fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, state: PathSta
     let s = Sample {
         iface: iface.into(),
         role,
-        link: LinkState { present: true, up: true, carrier: true, ..Default::default() },
+        link: LinkState {
+            present: true,
+            up: true,
+            carrier: true,
+            ipv4: Some("192.168.0.20".parse().unwrap()),
+            gateway: Some("192.168.0.1".parse().unwrap()),
+            ..Default::default()
+        },
         gw: Some(probe(true)),
         isp: Some(probe(isp)),
         net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0) },
@@ -122,7 +129,9 @@ fn assert_cap_keeps_episodes(dir: &Path, max: usize, cut_stream: &str, want: Pat
             cut.report.findings_msg.iter().filter(|m| m.code == "f_lines_cut").map(|m| m.args["stream"].as_str()).collect();
         assert_eq!(streams, [cut_stream], "the cap cut this stream only");
         assert!(!full.report.episodes.is_empty() && episodes(&full).iter().all(|e| e.1 == want), "{:?}", episodes(&full));
-        assert_eq!(episodes(&cut), episodes(&full), "reclassify {reclassify}");
+        // The cap shortens the episodes; what they say must not change.
+        let said = |r: &SessionResult| episodes(r).into_iter().map(|e| (e.0, e.1, e.2)).collect::<Vec<_>>();
+        assert_eq!(said(&cut), said(&full), "reclassify {reclassify}");
     }
 }
 
@@ -164,4 +173,15 @@ fn whole_days_that_the_cap_leaves_out_seed_the_answer_and_the_note_in_order() {
         write(d.path(), "samples-20270115.jsonl", day1);
         assert_cap_keeps_episodes(d.path(), 60, "samples", want);
     }
+}
+
+#[test]
+fn a_day_that_is_left_out_builds_records_only_for_the_lines_that_change_the_hop_state() {
+    // 100 answers on each of two paths, with one note in the middle.
+    let samples: Vec<Envelope> = outage_after(99, 99);
+    let d = session(&samples, &[note(50, 505)]);
+    let mut built = Vec::new();
+    let day_after = chrono::NaiveDate::from_ymd_opt(2027, 1, 16).unwrap();
+    crate::session::seed::HopSeed::new(d.path(), true).whole_days(d.path(), day_after, &mut |e| built.push(e.mono_ns / 1_000_000_000));
+    assert_eq!(built, [0, 505, 510], "the first answer, the note, the first answer after it");
 }

@@ -1,7 +1,7 @@
 ---
 id: 0205
 title: W3: the line-cap seed parses only what it needs, keeps hop notes and has a safe end (review 4)
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0202
@@ -23,7 +23,7 @@ Model: Sonnet. Kind: performance and bug fix.
 
 ## Done when
 
-- [ ] Tests for items 2 and 3 fail on master. The seed pass does not build full records (shown). No golden change.
+- [x] Tests for items 2 and 3 fail on master. The seed pass does not build full records (shown). No golden change.
 
 ## How to check
 
