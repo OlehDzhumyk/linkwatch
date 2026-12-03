@@ -8,7 +8,7 @@
 # and no runner. "off" leaves no CI process; "off --purge" also returns the disk space.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
 load_conf
 

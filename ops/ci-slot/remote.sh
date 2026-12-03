@@ -7,7 +7,7 @@
 # scripts/ci.sh --docker in one container. The exit status is the status of the checks.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
 load_conf
 slot_is_on || die "the slot is off on this host (ci-slot/slot.sh on)"
