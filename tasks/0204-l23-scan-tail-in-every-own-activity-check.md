@@ -1,11 +1,11 @@
 ---
 id: 0204
 title: L23: the scan tail applies to every own-activity check; no classify to analyze cycle (review 4)
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/task-0204-wifi-scan-tail-own-activity
 ---
 
 ## Why
