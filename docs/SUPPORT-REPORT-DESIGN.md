@@ -52,10 +52,10 @@
      - `WifiProblem` / `LocalOnly` with Ethernet ~100% healthy -> explicitly warns user **not** to file an ISP line outage ticket; redirects asks to `landlord` / `admin`.
      - Incidents occurring strictly while `speedtest_active == true` -> labeled as load saturation / bufferbloat rather than unprovoked ISP line drops.
 6. **Independent Export Language & Strict Privacy (`RedactionLevel`):**
-   - Export language (`en`, `uk`, or any future locale registered per [docs/I18N.md](I18N.md); **no Russian**) is selectable independently of the Web UI language.
+   - Export language (`en` or `uk`: the Rust enum `SupportLang` with its texts in `crates/lw-support-report/src/i18n*`; **no Russian**) is selectable independently of the Web UI language.
    - `RedactionLevel`:
      - `none`: internal view (full labels, local IPs, BSSIDs, hostnames).
-     - `standard` (default for `isp` / `landlord`): masks BSSID/MAC addresses to last 3 octets (`...:aa:bb:cc`), **omits LAN active-device / occupancy timelines**, preserves UTC+local timestamps and `isp_hop` for ISP triage, strips `[web] token` and filesystem paths.
+     - `standard` (default for `isp` / `landlord`): masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half (`aa:bb:cc:xx:xx:xx`), **omits LAN active-device / occupancy timelines**, preserves UTC+local timestamps and `isp_hop` for ISP triage, strips `[web] token` and filesystem paths.
      - `strict` (for public forums / issue trackers): applies `standard` plus replaces private/ISP IPs with RFC 5737 documentation addresses (`192.0.2.x`, `198.51.100.x`), removes SSIDs, hostnames, and generalizes room identifiers.
    - Secrets (`[web] token`, router probe passwords/SNMP communities, local config paths) are structurally excluded from `SupportPack` at **all** redaction levels, including `none`.
 
@@ -84,7 +84,7 @@
 
 ### S3 — Drops and Lag Only Under Heavy Load (`Bufferbloat` / `speedtest_active`)
 - **Stage 1 (Classification):**
-  - *Branch A (Self-Test Artifact):* All cable/Wi-Fi timeouts occurred strictly during `linkwatch`'s hourly download test. Support pack excludes them from unprovoked outage totals and explains load-induced latency spikes cleanly.
+  - *Branch A (Self-Test Artifact):* All cable/Wi-Fi timeouts occurred strictly during `linkwatch`'s scheduled download test (every 6 h by default). Support pack excludes them from unprovoked outage totals and explains load-induced latency spikes cleanly.
   - *Branch B (Real Multi-User Saturation):* Evening downloads trigger 300+ ms RTT stalls for other residents (`loaded_net_rtt_med` spike). Report targets `admin` / `isp` with loaded-vs-idle RTT delta.
 - **Stage 2 (Reaction):**
   - *Branch 1:* ISP replies *"speed test matches your tariff"* -> report contrasts **peak Mbps** against **latency under load** and requests bridge/modem mode (so a user SQM router can manage queues) or router AQM firmware.
@@ -149,7 +149,7 @@
   - `SupportAudience`: `Isp | Landlord | Admin`
   - `RedactionLevel`: `None | Standard | Strict`
   - `ReadinessLevel`: `High | Medium | Low`
-  - `SupportAsk`: `{ code, severity, target, evidence_timestamps, summary_msg }`
+  - `SupportAsk`: `{ code, severity, target, summary, rationale, evidence_timestamps }`
   - `SupportPack`: metadata, `ReadinessAssessment`, `AlreadyRuledOut`, localized sections via `Msg`, pre-formatted short text (`<= 2000` chars), Markdown, printable HTML, JSON.
 
 ### Prerequisites (Implement First)
@@ -169,4 +169,4 @@
 - **Redaction invariants:** `Standard` omits `lan` hourly occupancy & masks BSSID/MACs; `Strict` strips real SSIDs/private IPs/hostnames/room IDs; no `[web] token` or password can ever appear in any format.
 - **Readiness gate:** short (< 2 h), Wi-Fi-only for ISP, `power_save = true`, or `clock_synced = false` downgrades readiness with explicit warning codes.
 - **Length & charset limits:** Layer-1 ticket text stays `<= 2000` characters even with 100 episodes; Markdown tables escape `|`; printable HTML escapes `<`, `>`, `&`, `"` cleanly with zero external URLs or scripts.
-- **Cross-language parity:** `en` and `uk` render without English leaks in `Msg` keys (verified via `t()` / `locale_*.ts`).
+- **Cross-language parity:** `en` and `uk` packs render without English leaks (Rust tests in `crates/lw-support-report/src/`).
