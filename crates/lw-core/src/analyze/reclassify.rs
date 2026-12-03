@@ -11,15 +11,14 @@
 //! - one classifier per interface, new for each run (`Envelope::run`), so `gw_seen` restarts;
 //! - the classifier settings come from the session `meta.config` (`classify` and
 //!   `intervals.probe_ms`), else the defaults;
-//! - the sample time is `Sample::t`, else the envelope time;
+//! - the sample time is `Envelope::sample_time`;
 //! - DNS: the latest `dns` result of the interface is the DNS input. A failed result counts only
 //!   after 2 consecutive failures; a lost query during a speed test or Wi-Fi scan is ignored; a
 //!   lost carrier clears the DNS memory;
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
-//! - the ISP hop is known per run, as `analyze::hop::HopKnown` says for the sample time: the
-//!   same rule as the live loop and the analyzer. On a DOCSIS line the first hop never answers,
-//!   so an internet outage is `wan_down`, not `isp_down`. The note of a new hop address must come
-//!   no later than the samples after it (the session loader merges samples and events by time).
+//! - the ISP hop is known per run, as `analyze::hop::HopKnown` says: the same rule as the live
+//!   loop and the analyzer. On a DOCSIS line the first hop never answers, so an internet outage
+//!   is `wan_down`, not `isp_down`. The streams come in the order of `analyze::hop::event_first`.
 
 use super::hop::HopKnown;
 use crate::classify::{DnsMemory, PathClassifier};
@@ -59,18 +58,24 @@ impl Reclassifier {
         Self::new(classify_cfg(meta))
     }
 
+    /// Takes one envelope that the reader left out at the line cap, for the ISP hop rule only
+    /// (`hop::HopKnown::seed`). Call it before the first [`Reclassifier::apply`].
+    pub fn seed_hop(&mut self, e: &Envelope) {
+        self.hop.seed(e);
+    }
+
     /// Replaces `state` of a sample record. Other records stay as they are; the ISP hop note
     /// of an event counts for the samples after it. Call it in the order of each stream.
     pub fn apply(&mut self, env: &mut Envelope) {
         self.hop.push(env);
-        let Envelope { run, ts, rec, .. } = env;
+        let at = env.sample_time();
+        let Envelope { run, rec, .. } = env;
         let Record::Sample(s) = rec else { return };
         if self.run.as_deref() != Some(run.as_str()) {
             // A new run starts its classifiers from nothing.
             self.run = Some(run.clone());
             self.ifaces.clear();
         }
-        let at = s.t.unwrap_or(*ts);
         let cfg = &self.cfg;
         let st = self
             .ifaces
@@ -80,7 +85,7 @@ impl Reclassifier {
         // does not count.
         let own_activity = s.speedtest_active || s.scan_active;
         st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
-        let (inst, _) = st.classifier.feed(s, self.hop.at(run, at), st.dns.for_state(), at);
+        let (inst, _) = st.classifier.feed(s, self.hop.at(run), st.dns.for_state(), at);
         s.state = inst;
     }
 }

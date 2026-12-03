@@ -42,11 +42,10 @@ pub struct LiveSession {
     cursors: [Cursor; READ_ORDER.len()],
 }
 
-/// The order in which [`LiveSession::refresh`] reads the streams. Events before samples: a note
-/// of a new ISP hop address must reach the analyzer no later than the samples after it
-/// (`analyze::hop`), as in [`super::load`]. A note that comes before earlier samples changes
-/// nothing for them. Limit: a note that the writer puts on disk after a later sample that this
-/// reader already took is late.
+/// The order in which [`LiveSession::refresh`] reads the streams. Events before samples, for the
+/// ordering rule (`analyze::hop::event_first`). Limit: a refresh reads all new events before all
+/// new samples, so an event written after a new sample comes before it, and an event that the
+/// writer puts on disk after a later sample that this reader already took comes late.
 const READ_ORDER: [Stream; 5] = [Stream::Events, Stream::Samples, Stream::Wifi, Stream::Speed, Stream::Host];
 
 /// How far one stream has been read.

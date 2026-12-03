@@ -1,23 +1,11 @@
-//! Samples and events in one stream, in time order, for [`super::load`].
-//!
-//! A consumer that streams (`analyze::reclassify`, and the analyzer for the ISP hop rule) must
-//! see the note of a new hop address (`analyze::hop::change_note`) no later than the samples
-//! after it: the live loop forgot the old hop at that moment. The store writes samples and events
-//! to their own files, so the loader merges them by time. At the same time the event comes first.
+//! Samples and events in one stream, for [`super::load`], in the order of the one ordering rule
+//! (`analyze::hop::event_first`). The store writes samples and events to their own files.
 
-use crate::model::{Envelope, Record};
-use chrono::{DateTime, Utc};
+use crate::analyze::hop::event_first;
+use crate::model::Envelope;
 use std::iter::Peekable;
 
-/// The time at which an envelope counts: the sample time for a sample, else the envelope time.
-fn at(e: &Envelope) -> DateTime<Utc> {
-    match &e.rec {
-        Record::Sample(s) => s.t.unwrap_or(e.ts),
-        _ => e.ts,
-    }
-}
-
-/// The envelopes of `samples` and `events`, each in its own file order, merged by time.
+/// The envelopes of `samples` and `events`, each in its own file order, merged by [`event_first`].
 pub(super) struct ByTime<S: Iterator<Item = Envelope>, E: Iterator<Item = Envelope>> {
     samples: Peekable<S>,
     events: Peekable<E>,
@@ -33,19 +21,20 @@ impl<S: Iterator<Item = Envelope>, E: Iterator<Item = Envelope>> Iterator for By
     type Item = Envelope;
 
     fn next(&mut self) -> Option<Envelope> {
-        let event_first = match (self.samples.peek(), self.events.peek()) {
-            (Some(s), Some(e)) => at(e) <= at(s),
+        let take_event = match (self.samples.peek(), self.events.peek()) {
+            (Some(s), Some(e)) => event_first(e, s),
             (Some(_), None) => false,
             (None, _) => true,
         };
-        if event_first { self.events.next() } else { self.samples.next() }
+        if take_event { self.events.next() } else { self.samples.next() }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::EventKind;
+    use crate::model::{EventKind, Record};
+    use chrono::DateTime;
 
     fn note(sec: i64) -> Envelope {
         let ts = DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap();
