@@ -1,11 +1,11 @@
 ---
 id: 0203
 title: H10: the dotenv rule sees a path inside quoted code; a heredoc into a wrapped shell is checked (review 4, must fix)
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/dotenv-guard-quoted-heredoc
 ---
 
 ## Why
