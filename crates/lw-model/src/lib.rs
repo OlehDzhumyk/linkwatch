@@ -6,9 +6,11 @@ mod model;
 mod msg;
 mod net;
 mod radio;
+pub mod storage_cfg;
 
 pub use classify_cfg::Classify;
 pub use model::*;
 pub use msg::{Msg, texts};
 pub use net::subnet_cidr;
 pub use radio::freq_to_channel;
+pub use storage_cfg::Storage;

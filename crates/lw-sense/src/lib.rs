@@ -1,9 +1,11 @@
 //! linkwatch sensing adapters (ADR 0007): active probes (`probe`), interface link state (`link`),
-//! Wi-Fi over nl80211 (`wifi`), measuring-host health (`host`) and LAN device counts (`lan`).
+//! Wi-Fi over nl80211 (`wifi`), measuring-host health (`host`), LAN device counts (`lan`) and the
+//! host's monotonic and boot clocks (`clock`).
 //! The crate depends only on lw-model, so an import of a service, a surface, the store or an
 //! extension does not compile.
 #![deny(unreachable_pub)]
 
+pub mod clock;
 pub mod host;
 pub mod lan;
 pub mod link;

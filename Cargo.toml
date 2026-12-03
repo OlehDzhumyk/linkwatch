@@ -15,8 +15,8 @@ publish = false
 # crates/. `default-members` makes a plain `cargo test`, `cargo clippy` or `cargo build` at the
 # root cover every crate, so CI and scripts/ci.sh need no `--workspace`.
 [workspace]
-members = ["crates/*"]
-default-members = [".", "crates/*"]
+members = ["crates/*", "src/store"]
+default-members = [".", "crates/*", "src/store"]
 resolver = "3"
 
 [workspace.package]
@@ -28,17 +28,26 @@ publish = false
 # Versions shared by several crates of the workspace.
 [workspace.dependencies]
 anyhow = "1.0.105"
+axum = "0.8"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+fd-lock = "4.0.4"
+flate2 = "1.1.11"
+futures = "0.3.34"
+nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["full"] }
 toml = "1.2.3"
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-model = { path = "crates/lw-model" }
 lw-sense = { path = "crates/lw-sense" }
+lw-store = { path = "src/store" }
 
 # Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
 [workspace.lints.rust]
@@ -58,26 +67,26 @@ allow_attributes_without_reason = "deny"
 
 [dependencies]
 anyhow = { workspace = true }
-axum = "0.8"
+axum = { workspace = true }
 chrono = { workspace = true }
 clap = { version = "4.6.10", features = ["derive", "env"] }
-fd-lock = "4.0.4"
-flate2 = "1.1.11"
-futures = "0.3.34"
+flate2 = { workspace = true }
+futures = { workspace = true }
 lw-config = { workspace = true }
 lw-core = { workspace = true }
 lw-model = { workspace = true }
 lw-sense = { workspace = true }
-nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
+lw-store = { workspace = true }
+nix = { workspace = true }
 sd-notify = "0.5.0"
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { version = "1.54.1", features = ["full"] }
+tokio = { workspace = true }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 toml = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { workspace = true }
 # Router audit only (feature `router-audit`): HTTP digest auth and the SNMP adapter.
 md-5 = { version = "0.11", optional = true }
 snmp2 = { version = "0.5.3", default-features = false, features = ["tokio", "crypto-rust"], optional = true }
@@ -112,13 +121,14 @@ workspace = true
 
 [dev-dependencies]
 proptest = { workspace = true }
-tempfile = "3.27.0"
+tempfile = { workspace = true }
 # TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
 # The `ts` feature of lw-model and lw-core derives the bindings of their types for the same run;
 # `test-util` gives the tests here the core's test helpers.
 ts-rs = { workspace = true }
 lw-core = { workspace = true, features = ["ts", "test-util"] }
 lw-model = { workspace = true, features = ["ts"] }
+lw-store = { workspace = true, features = ["test-util"] }
 
 # cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.
 [package.metadata.cargo-machete]

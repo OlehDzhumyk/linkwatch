@@ -1,7 +1,7 @@
 //! Configuration (TOML). Every field has a default so an empty file works.
 
-pub use lw_model::Classify;
 use lw_model::IfaceRole;
+pub use lw_model::{Classify, Storage};
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -164,21 +164,6 @@ pub struct SiteRef {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Storage {
-    /// Below this many free bytes: stop writing samples, keep events.
-    pub min_free_bytes: u64,
-    /// Below this: write nothing but log to stderr/journal.
-    pub critical_free_bytes: u64,
-    /// fsync interval for open files.
-    pub fsync_s: u64,
-    /// Bounded channel size between producers and the writer.
-    pub queue: usize,
-    /// Compress files of previous days.
-    pub compress_old: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
 pub struct Router {
     /// Poll optional read-only router telemetry (disabled by default).
     pub enabled: bool,
@@ -308,12 +293,6 @@ impl Default for Web {
     fn default() -> Self {
         // Local only by default: the UI shows addresses, SSIDs and neighbour networks.
         Self { enabled: true, listen: SocketAddr::from(([127, 0, 0, 1], 8080)), token: None, view: ViewAccess::Token }
-    }
-}
-
-impl Default for Storage {
-    fn default() -> Self {
-        Self { min_free_bytes: 200 * 1024 * 1024, critical_free_bytes: 20 * 1024 * 1024, fsync_s: 5, queue: 4096, compress_old: true }
     }
 }
 

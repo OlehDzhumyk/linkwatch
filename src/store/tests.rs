@@ -1,7 +1,7 @@
 //! Store tests: seq continuity, crash recovery, rotation, compression, locking, drops.
 
 use super::*;
-use crate::model::{Envelope, EventKind, IfaceRole, LinkState, MultiResult, PathState, Sample};
+use crate::model::{EventKind, IfaceRole, LinkState, MultiResult, PathState, Sample};
 use chrono::TimeZone;
 use std::sync::Mutex;
 use tokio::sync::broadcast;
@@ -51,6 +51,43 @@ fn meta(session: &str) -> SessionMeta {
 
 fn cfg() -> Storage {
     Storage { queue: 64, fsync_s: 0, ..Storage::default() }
+}
+
+/// What the writer told its sink.
+#[derive(Default)]
+struct Seen {
+    events: Vec<Arc<Envelope>>,
+    dropped_records: u64,
+}
+
+/// A sink that keeps what the writer published: every envelope goes to `feed`, events are kept.
+#[derive(Clone)]
+struct Live {
+    feed: broadcast::Sender<Arc<Envelope>>,
+    seen: Arc<Mutex<Seen>>,
+}
+
+impl Live {
+    fn new() -> Self {
+        Self { feed: broadcast::channel(1024).0, seen: Arc::default() }
+    }
+
+    fn snapshot(&self) -> std::sync::MutexGuard<'_, Seen> {
+        self.seen.lock().unwrap()
+    }
+}
+
+impl Sink for Live {
+    fn written(&self, env: Arc<Envelope>) {
+        if matches!(env.rec, Record::Event(_)) {
+            self.seen.lock().unwrap().events.push(env.clone());
+        }
+        let _ = self.feed.send(env);
+    }
+
+    fn dropped_total(&self, total: u64) {
+        self.seen.lock().unwrap().dropped_records = total;
+    }
 }
 
 fn note(s: &str) -> Record {

@@ -129,6 +129,27 @@ impl Default for Live {
     }
 }
 
+/// The live view of what the store wrote: every envelope goes to `feed`, and the newest
+/// `EVENTS_KEPT` events stay in the snapshot.
+impl crate::store::Sink for Live {
+    fn written(&self, env: Arc<Envelope>) {
+        if matches!(env.rec, Record::Event(_)) {
+            self.update(|s| {
+                s.events.push_back((*env).clone());
+                while s.events.len() > EVENTS_KEPT {
+                    s.events.pop_front();
+                }
+            });
+        }
+        // No receivers is normal (no web clients).
+        let _ = self.feed.send(env);
+    }
+
+    fn dropped_total(&self, total: u64) {
+        self.update(|s| s.dropped_records = total);
+    }
+}
+
 impl Live {
     pub fn new() -> Self {
         let (feed, _) = broadcast::channel(1024);
@@ -149,5 +170,32 @@ impl Live {
     pub fn update<R>(&self, f: impl FnOnce(&mut LiveSnapshot) -> R) -> R {
         let mut g = self.inner.write().unwrap_or_else(|e| e.into_inner());
         f(&mut g)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Sink;
+
+    fn env(seq: u64, rec: Record) -> Arc<Envelope> {
+        Arc::new(Envelope { v: 1, run: "r".into(), seq, ts: chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap(), mono_ns: 0, rec })
+    }
+
+    #[test]
+    fn the_store_sink_feeds_every_envelope_and_keeps_only_the_newest_events() {
+        let live = Live::new();
+        let mut feed = live.feed.subscribe();
+        let note = |i: usize| Record::Event(EventKind::Note { text: i.to_string() });
+        live.written(env(0, Record::Heartbeat { uptime_s: 1.0 }));
+        assert_eq!(feed.try_recv().map(|e| e.seq).ok(), Some(0), "the feed gets every envelope, not only events");
+        for i in 0..EVENTS_KEPT + 3 {
+            live.written(env(i as u64 + 1, note(i)));
+        }
+        live.dropped_total(7);
+        let snap = live.snapshot();
+        assert_eq!(snap.events.len(), EVENTS_KEPT, "the heartbeat is not an event; the oldest events are gone");
+        assert_eq!(snap.events.front().map(|e| e.seq), Some(4));
+        assert_eq!(snap.dropped_records, 7);
     }
 }

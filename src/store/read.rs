@@ -13,38 +13,38 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Longest line accepted. Longer lines are skipped as malformed.
-pub(crate) const MAX_LINE: usize = 4 * 1024 * 1024;
+pub const MAX_LINE: usize = 4 * 1024 * 1024;
 /// Largest meta.json / summary.json accepted.
 const MAX_SMALL_FILE: u64 = 4 * 1024 * 1024;
 
 /// Reads lines with a length cap. Over-long lines are consumed and reported as `Line::TooLong`.
-pub(crate) struct LineReader<R> {
+pub struct LineReader<R> {
     inner: R,
     buf: Vec<u8>,
     /// Bytes taken from `inner` so far, line ends and discarded rest of long lines included.
     bytes: u64,
 }
 
-pub(crate) enum Line<'a> {
+pub enum Line<'a> {
     /// A complete or final line, without the trailing newline.
     Ok(&'a [u8]),
     TooLong,
 }
 
 impl<R: BufRead> LineReader<R> {
-    pub(crate) fn new(inner: R) -> Self {
+    pub fn new(inner: R) -> Self {
         Self { inner, buf: Vec::new(), bytes: 0 }
     }
 
     /// Next line, `None` at end of input or on a read error (logged by the caller's count).
-    pub(crate) fn next_line(&mut self) -> io::Result<Option<Line<'_>>> {
+    pub fn next_line(&mut self) -> io::Result<Option<Line<'_>>> {
         Ok(self.next_line_pos()?.map(|(line, _, _)| line))
     }
 
     /// Like [`next_line`](Self::next_line), plus whether the line ended with a newline (the
     /// last line of a file that is still written may not) and the number of bytes taken from the
     /// input up to and including this line.
-    pub(crate) fn next_line_pos(&mut self) -> io::Result<Option<(Line<'_>, bool, u64)>> {
+    pub fn next_line_pos(&mut self) -> io::Result<Option<(Line<'_>, bool, u64)>> {
         self.buf.clear();
         let n = (&mut self.inner).take(MAX_LINE as u64 + 1).read_until(b'\n', &mut self.buf)?;
         if n == 0 {
@@ -82,7 +82,7 @@ impl<R: BufRead> LineReader<R> {
 type FileLines = LineReader<Box<dyn BufRead + Send>>;
 
 /// Opens a stream file for reading, decompressing `.gz` files.
-pub(crate) fn open_lines(path: &Path, gz: bool) -> io::Result<FileLines> {
+pub fn open_lines(path: &Path, gz: bool) -> io::Result<FileLines> {
     let f = File::open(path)?;
     let r: Box<dyn BufRead + Send> = if gz {
         Box::new(BufReader::with_capacity(64 * 1024, MultiGzDecoder::new(BufReader::new(f))))
@@ -93,7 +93,7 @@ pub(crate) fn open_lines(path: &Path, gz: bool) -> io::Result<FileLines> {
 }
 
 /// What [`read_range`] did.
-pub(crate) struct Chunk {
+pub struct Chunk {
     /// Byte offset (in the uncompressed data) after the last line handed to the callback.
     pub end: u64,
     /// The data ended with a read error (for example a truncated gzip member).
@@ -106,7 +106,7 @@ pub(crate) struct Chunk {
 /// With `hold_partial`, a last line without a newline is left alone and not counted: the writer
 /// may be in the middle of it. `f` returns `false` to stop after the line it was given.
 /// A `.gz` file is decompressed from its start to reach `from`.
-pub(crate) fn read_range(path: &Path, gz: bool, from: u64, hold_partial: bool, f: impl FnMut(Line<'_>) -> bool) -> io::Result<Chunk> {
+pub fn read_range(path: &Path, gz: bool, from: u64, hold_partial: bool, f: impl FnMut(Line<'_>) -> bool) -> io::Result<Chunk> {
     let mut file = File::open(path)?;
     if gz {
         let mut dec = BufReader::with_capacity(64 * 1024, MultiGzDecoder::new(BufReader::new(file)));
@@ -184,16 +184,16 @@ impl EnvelopeIter {
 /// The rule for a day that exists as `.gz` and as `.jsonl` (crash during compression): a line of
 /// the `.jsonl` whose `seq` is already in the `.gz` is a copy. Files come oldest first and the
 /// `.gz` of a day before its `.jsonl`. The one place of this rule: [`EnvelopeIter`] and the line
-/// count of [`crate::session::Capped`] both use it.
+/// count of `session::Capped` both use it.
 #[derive(Default)]
-pub(crate) struct GzDedupe {
+pub struct GzDedupe {
     /// Highest seq read from a `.gz` file of this day.
     gz_max: Option<(NaiveDate, u64)>,
 }
 
 impl GzDedupe {
     /// Whether the line with `seq` in the file of `day` is returned (`gz`: the file is a `.gz`).
-    pub(crate) fn keep(&mut self, day: NaiveDate, gz: bool, seq: u64) -> bool {
+    pub fn keep(&mut self, day: NaiveDate, gz: bool, seq: u64) -> bool {
         if gz {
             let max = match self.gz_max {
                 Some((d, m)) if d == day => m.max(seq),
@@ -310,7 +310,7 @@ pub fn last_heartbeat(session_dir: &Path) -> Option<chrono::DateTime<chrono::Utc
 }
 
 /// Reads a small JSON file (size-capped). `None` on any error.
-pub(crate) fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+pub fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     let f = File::open(path).ok()?;
     let mut buf = Vec::new();
     f.take(MAX_SMALL_FILE + 1).read_to_end(&mut buf).ok()?;

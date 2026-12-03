@@ -18,18 +18,26 @@
 //! are fsync-ed every `fsync_s` seconds, and on open a partial or invalid last line is
 //! truncated. `seq` continues after the last valid line, so a gap in `seq` means lost records.
 
+//!
+//! This file is the root of the crate `lw-store` (ADR 0007). The crate depends on lw-model and
+//! lw-sense (the host clock) only: its settings are the shared type `model::Storage` and it
+//! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
+#![deny(unreachable_pub)]
+
 mod compress;
 mod disk;
 pub use disk::free_bytes;
 pub mod read;
 mod recover;
-#[cfg(test)]
-pub(crate) mod synth;
+#[cfg(any(test, feature = "test-util"))]
+pub mod synth;
 mod writer;
 
-use crate::config::Storage;
-use crate::live::Live;
-use crate::model::{Record, SessionMeta, Stream};
+// The shared types live in lw-model; `crate::model::..` keeps the path it had in the root crate.
+use lw_model as model;
+use lw_sense::clock;
+
+use crate::model::{Envelope, Record, SessionMeta, Storage, Stream};
 use chrono::{DateTime, NaiveDate, Utc};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -40,12 +48,24 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use writer::{Writer, WriterInit};
 
-pub(crate) const META_FILE: &str = "meta.json";
-pub(crate) const SUMMARY_FILE: &str = "summary.json";
-pub(crate) const HEARTBEAT_FILE: &str = "heartbeat";
+pub const META_FILE: &str = "meta.json";
+pub const SUMMARY_FILE: &str = "summary.json";
+pub const HEARTBEAT_FILE: &str = "heartbeat";
 const LOCK_FILE: &str = ".lock";
 /// Upper bound for waiting on background compression at close.
 const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(60);
+
+/// Receives what the writer did, for the live view of the session. Both calls come from the
+/// writer task: keep them short. `()` is the sink that ignores everything.
+pub trait Sink: Send + Sync + 'static {
+    /// One envelope after it got its `seq` and time. Also called when the disk is too full to
+    /// write it.
+    fn written(&self, _env: Arc<Envelope>) {}
+    /// The count of records lost so far (full queue or IO error) changed to `total`.
+    fn dropped_total(&self, _total: u64) {}
+}
+
+impl Sink for () {}
 
 /// Source of wall-clock time for the writer (injectable for tests).
 pub trait Clock: Send + Sync + 'static {
@@ -142,15 +162,15 @@ pub fn boot_id() -> String {
 
 /// Creates/opens `<data_dir>/<session>/`, takes the exclusive lock, writes meta.json,
 /// repairs files after a crash, continues `seq`, and starts the writer task.
-pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &Storage, live: Live) -> anyhow::Result<(StoreHandle, OpenInfo)> {
-    open_with(data_dir, meta, cfg, live, Hooks::default()).await
+pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &Storage, sink: impl Sink) -> anyhow::Result<(StoreHandle, OpenInfo)> {
+    open_with(data_dir, meta, cfg, sink, Hooks::default()).await
 }
 
 pub(crate) async fn open_with(
     data_dir: &Path,
     meta: SessionMeta,
     cfg: &Storage,
-    live: Live,
+    sink: impl Sink,
     hooks: Hooks,
 ) -> anyhow::Result<(StoreHandle, OpenInfo)> {
     validate_session_name(&meta.session)?;
@@ -173,7 +193,7 @@ pub(crate) async fn open_with(
         next_seq: prep.info.next_seq,
         last_day: prep.last_day,
         cfg: cfg.clone(),
-        live,
+        sink: Arc::new(sink),
         hooks,
         rt: tokio::runtime::Handle::current(),
         queue_dropped: queue_dropped.clone(),
@@ -353,13 +373,13 @@ async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>
 }
 
 /// `<stream>-YYYYMMDD.jsonl`.
-pub(crate) fn stream_file_name(stream: Stream, day: NaiveDate) -> String {
+pub fn stream_file_name(stream: Stream, day: NaiveDate) -> String {
     format!("{}-{}.jsonl", stream.name(), day.format("%Y%m%d"))
 }
 
 /// A stream file found in a session directory.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct StreamFile {
+pub struct StreamFile {
     pub stream: Stream,
     pub day: NaiveDate,
     pub gz: bool,
@@ -370,7 +390,7 @@ fn stream_from_name(s: &str) -> Option<Stream> {
     Stream::ALL.into_iter().find(|st| st.name() == s)
 }
 
-pub(crate) fn parse_stream_file(path: &Path) -> Option<StreamFile> {
+pub fn parse_stream_file(path: &Path) -> Option<StreamFile> {
     let name = path.file_name()?.to_str()?;
     let (base, gz) = match name.strip_suffix(".jsonl.gz") {
         Some(b) => (b, true),
@@ -385,7 +405,7 @@ pub(crate) fn parse_stream_file(path: &Path) -> Option<StreamFile> {
 }
 
 /// Stream files of `dir`, sorted by day; for one day the `.gz` comes before the `.jsonl`.
-pub(crate) fn list_stream_files(dir: &Path) -> io::Result<Vec<StreamFile>> {
+pub fn list_stream_files(dir: &Path) -> io::Result<Vec<StreamFile>> {
     let mut v: Vec<StreamFile> = fs::read_dir(dir)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
@@ -396,7 +416,7 @@ pub(crate) fn list_stream_files(dir: &Path) -> io::Result<Vec<StreamFile>> {
 }
 
 /// Writes `path` atomically: `<path>.tmp`, fsync, rename, fsync of the directory.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
@@ -417,7 +437,7 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Best-effort fsync of a directory (makes renames durable on Linux).
-pub(crate) fn sync_dir(dir: &Path) {
+pub fn sync_dir(dir: &Path) {
     if let Ok(d) = File::open(dir) {
         let _ = d.sync_all();
     }

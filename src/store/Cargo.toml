@@ -1,0 +1,38 @@
+[package]
+name = "lw-store"
+version = "0.13.0"
+description = "linkwatch store adapter: crash-safe JSON Lines files of a session, and their reader."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+fd-lock = { workspace = true }
+flate2 = { workspace = true }
+lw-model = { workspace = true }
+lw-sense = { workspace = true }
+nix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[features]
+# `synth`: writes a session folder through the real writer, for the tests of other crates.
+test-util = []
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
+
+# The crate stays in src/store/ until the size and pattern baselines can be re-keyed (task 0213):
+# their keys are file paths. Then it moves to crates/lw-store/src/.
+[lib]
+path = "mod.rs"
+doctest = false

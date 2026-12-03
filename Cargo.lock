@@ -1152,13 +1152,13 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
- "fd-lock",
  "flate2",
  "futures",
  "lw-config",
  "lw-core",
  "lw-model",
  "lw-sense",
+ "lw-store",
  "md-5 0.11.0",
  "nix",
  "proptest",
@@ -1244,6 +1244,25 @@ dependencies = [
  "netlink-sys",
  "nix",
  "socket2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "lw-store"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "fd-lock",
+ "flate2",
+ "lw-model",
+ "lw-sense",
+ "nix",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "uuid",

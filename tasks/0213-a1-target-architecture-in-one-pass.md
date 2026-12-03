@@ -31,11 +31,14 @@ criteria in this file, then writes code.
 
 ## Decisions (reversible; the owner can change them)
 
-1. **Sources stay at their paths; each new crate has `crates/<name>/Cargo.toml` with
-   `[lib] path = "../../src/<module>/..."`.** The compiler enforces the layers (ADR 0007). No
-   baseline key changes, so no file in `tools/**` changes. Other option: move the files to
-   `crates/<name>/src/` and run `update --rekey` on both baselines; that needs an edit in
-   `tools/**` (owner). It is a `git mv` step with no code change; see "Left".
+1. **Files that have a baseline key stay at their paths.** A module folder becomes a crate in
+   place: `src/<module>/Cargo.toml` with `[lib] path = "mod.rs"`. So no baseline key changes and
+   no file in `tools/**` changes; the compiler enforces the layers (ADR 0007). A manifest in
+   `crates/<name>/` with a path to `../../src/` does not work: clippy then reports
+   `crates/<name>/../../src/...` and the size ratchet does not know the key. Files without a
+   baseline key go to `crates/<name>/src/`. Other option: move everything to `crates/<name>/src/`
+   and run `update --rekey` on both baselines; that needs an edit in `tools/**` (owner). It is a
+   `git mv` step with no code change; see "Left".
 2. **New crate `lw-live`** (`live`, `agg`): the live state is read by store sinks, the router
    advisor, run and web. Other option: keep `live` in `lw-run` and move `advice` out of the router.
 3. **`check` and `control` are modules of `lw-run`** (services): `check` calls
@@ -54,7 +57,8 @@ S1 (lw-core, no golden change):
   iface_report. `Analyzer::report` only calls them.
 
 Workspace (each step: cut the import, then make the crate; no golden change):
-- W5 `lw-store` (store; `clock` goes to `lw-sense`). The writer takes `StoreCfg` and a `Sink`.
+- W5 `lw-store` (store; `clock` goes to `lw-sense`). `Storage` moves to `lw-model` (as `Classify`
+  did in W2); the writer tells a `Sink` what it wrote.
 - W5b `lw-live` (live, agg). `Live` implements the store `Sink`.
 - W6 `lw-session`.
 - W7 `lw-tls`, `lw-router` (features `audit`, `cve`), `lw-notify` (feature `alerts`), `lw-site`,

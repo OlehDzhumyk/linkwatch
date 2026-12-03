@@ -3,11 +3,11 @@
 //! No method panics or returns early on IO errors: failures are logged, the affected
 //! stream backs off and is reopened later, and lost records are counted.
 
+use super::Sink;
 use super::recover::{self, Heartbeat};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, compress, stream_file_name, write_atomic};
 use crate::clock::mono_ns;
-use crate::config::Storage;
-use crate::live::{EVENTS_KEPT, Live};
+use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
 use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
 use std::collections::HashMap;
@@ -82,7 +82,7 @@ pub(crate) struct WriterInit {
     pub next_seq: u64,
     pub last_day: Option<NaiveDate>,
     pub cfg: Storage,
-    pub live: Live,
+    pub sink: Arc<dyn Sink>,
     pub hooks: Hooks,
     pub rt: tokio::runtime::Handle,
     pub queue_dropped: Arc<AtomicU64>,
@@ -97,7 +97,7 @@ pub(crate) struct Writer {
     next_seq: u64,
     last_day: Option<NaiveDate>,
     cfg: Storage,
-    live: Live,
+    sink: Arc<dyn Sink>,
     hooks: Hooks,
     rt: tokio::runtime::Handle,
     files: HashMap<Stream, OpenFile>,
@@ -126,7 +126,7 @@ impl Writer {
             next_seq: i.next_seq,
             last_day: i.last_day,
             cfg: i.cfg,
-            live: i.live,
+            sink: i.sink,
             hooks: i.hooks,
             rt: i.rt,
             files: HashMap::new(),
@@ -227,24 +227,14 @@ impl Writer {
     }
 
     fn publish(&self, env: Envelope) {
-        let env = Arc::new(env);
-        if matches!(env.rec, Record::Event(_)) {
-            self.live.update(|s| {
-                s.events.push_back((*env).clone());
-                while s.events.len() > EVENTS_KEPT {
-                    s.events.pop_front();
-                }
-            });
-        }
-        // No receivers is normal (no web clients).
-        let _ = self.live.feed.send(env);
+        self.sink.written(Arc::new(env));
     }
 
     fn publish_drop_total(&mut self) {
         let total = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
         if total != self.published_drops {
             self.published_drops = total;
-            self.live.update(|s| s.dropped_records = total);
+            self.sink.dropped_total(total);
         }
     }
 

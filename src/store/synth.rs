@@ -18,7 +18,7 @@ impl Clock for StepClock {
 }
 
 /// The minimal meta.json of a synthetic session.
-pub(crate) fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
+pub fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
     SessionMeta {
         v: 1,
         session: session.into(),
@@ -37,7 +37,7 @@ pub(crate) fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
 }
 
 /// A session folder that is written step by step.
-pub(crate) struct SynthSession {
+pub struct SynthSession {
     rt: tokio::runtime::Runtime,
     clock: Arc<StepClock>,
     w: Writer,
@@ -47,7 +47,7 @@ pub(crate) struct SynthSession {
 
 impl SynthSession {
     /// Creates `<data_dir>/<meta.session>/` and opens it for writing at time `start`.
-    pub(crate) fn create(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>) -> anyhow::Result<Self> {
+    pub fn create(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>) -> anyhow::Result<Self> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         let clock = Arc::new(StepClock(AtomicI64::new(start.timestamp_millis())));
         let prep = prepare(data_dir, meta, clock.as_ref())?;
@@ -61,7 +61,7 @@ impl SynthSession {
             next_seq: prep.info.next_seq,
             last_day: prep.last_day,
             cfg,
-            live: Live::new(),
+            sink: Arc::new(()),
             hooks,
             rt: rt.handle().clone(),
             queue_dropped: Arc::new(AtomicU64::new(0)),
@@ -72,13 +72,13 @@ impl SynthSession {
     }
 
     /// The session folder.
-    pub(crate) fn dir(&self) -> &Path {
+    pub fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// Writes `recs` with the time `ts` and flushes them, like one batch of the writer task.
     /// Times must not go backwards.
-    pub(crate) fn write(&mut self, ts: DateTime<Utc>, recs: Vec<Record>) {
+    pub fn write(&mut self, ts: DateTime<Utc>, recs: Vec<Record>) {
         self.clock.0.store(ts.timestamp_millis(), Ordering::Relaxed);
         if self.day != Some(ts.date_naive()) {
             // The periodic task of the writer: closes (and gzips) the files of earlier days.
@@ -89,14 +89,14 @@ impl SynthSession {
     }
 
     /// Waits for the gzip tasks that the day rotation started.
-    pub(crate) fn wait_compressions(&mut self) {
+    pub fn wait_compressions(&mut self) {
         for h in self.w.take_compressions() {
             let _ = self.rt.block_on(h);
         }
     }
 
     /// Flushes, closes the files and waits for gzip. Like `StoreHandle::close`.
-    pub(crate) fn finish(mut self) -> anyhow::Result<()> {
+    pub fn finish(mut self) -> anyhow::Result<()> {
         let res = self.w.finish(None);
         self.wait_compressions();
         res

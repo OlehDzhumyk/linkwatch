@@ -3,7 +3,6 @@
 
 mod agg;
 mod check;
-mod clock;
 mod control;
 mod live;
 #[cfg(feature = "alerts")]
@@ -18,7 +17,6 @@ mod security;
 mod session;
 mod site;
 mod speed;
-mod store;
 mod support_report;
 // The TLS client of `cve` and `alerts`.
 #[cfg(feature = "tls")]
@@ -26,14 +24,15 @@ mod tls;
 mod web;
 
 // The shared types live in crates/lw-model, the configuration in crates/lw-config, the pure
-// core in crates/lw-core and the sensing adapters in crates/lw-sense (ADR 0007);
+// core in crates/lw-core, the sensing adapters in crates/lw-sense and the store in lw-store (ADR 0007);
 // `crate::model::..`, `crate::config::..`, `crate::analyze::..` (and classify, compare, verdict),
 // `crate::link::..` (and host, lan, probe, wifi) and `crate::msg!` keep their paths.
 use lw_config as config;
 use lw_core::{analyze, classify, compare, verdict};
 use lw_model as model;
 use lw_model::msg;
-use lw_sense::{host, lan, link, probe, wifi};
+use lw_sense::{clock, host, lan, link, probe, wifi};
+use lw_store as store;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
