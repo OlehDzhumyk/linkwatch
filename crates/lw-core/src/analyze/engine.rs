@@ -87,12 +87,18 @@ impl Analyzer {
         }
     }
 
+    /// Takes one envelope that the reader left out at the line cap, for the ISP hop rule only
+    /// (`hop::HopKnown::seed`). Call it before the first [`Analyzer::push`].
+    pub fn seed_hop(&mut self, e: &Envelope) {
+        self.hop.seed(e);
+    }
+
     pub fn push(&mut self, e: &Envelope) {
         self.from = Some(self.from.map_or(e.ts, |f| f.min(e.ts)));
         self.to = Some(self.to.map_or(e.ts, |t| t.max(e.ts)));
         self.hop.push(e);
         match &e.rec {
-            Record::Sample(s) => self.sample(&e.run, s.t.unwrap_or(e.ts), s),
+            Record::Sample(s) => self.sample(&e.run, e.sample_time(), s),
             Record::Event(ev) => {
                 match ev {
                     EventKind::Roam { iface, .. } => self.ifs.entry(iface.clone()).or_default().roams += 1,
@@ -258,7 +264,7 @@ impl Analyzer {
                 ts,
                 BadTick {
                     state: s.state,
-                    isp_known: self.hop.at(run, ts),
+                    isp_known: self.hop.at(run),
                     hour: h,
                     band,
                     overrun: s.overrun,

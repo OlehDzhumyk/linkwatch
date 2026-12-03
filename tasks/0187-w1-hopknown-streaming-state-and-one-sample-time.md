@@ -1,7 +1,7 @@
 ---
 id: 0187
 title: W1: HopKnown as streaming state per run; one Envelope::sample_time; web line cap agrees with the CLI (review 3)
-status: todo
+status: done
 priority: p2
 size: m
 depends: 
@@ -33,11 +33,47 @@ dropped lines (one pass). Write the choice in the task before code (Opus; relati
 
 ## Done when
 
-- [ ] Tests (known-bad input, fail on master): step back with a note (item 2); line cap cut (item 3); time of `at()` stays linear after a step back (item 1).
-- [ ] No golden file changes, or each change has a `Golden-change:` trailer with an explanation per entry.
-- [ ] One `sample_time()`; the ordering rule is written once.
+- [x] Tests (known-bad input, fail on master): step back with a note (item 2); line cap cut (item 3); time of `at()` stays linear after a step back (item 1).
+- [x] No golden file changes, or each change has a `Golden-change:` trailer with an explanation per entry.
+- [x] One `sample_time()`; the ordering rule is written once.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0187 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/analyze/**`, `crates/lw-model/src/**` (the envelope), `src/session/**`, `src/web/api/mod.rs`, `tasks/0187-*.md`.
+
+## Spec (2026-12-03)
+
+Item 3, the choice: **seed `HopKnown` from the dropped lines** (one pass, only into the hop
+state), not a gate on `meta.version`.
+
+Reason: the hop state does more than demote `isp_down`. `EpFlags::isp_known` also picks the
+layer verdict of a `wan_down` episode (`internet_problem` when known, `upstream_problem` when
+not; ADR 0009). A gate on `meta.version` fixes only the demotion: a web report of a cut session
+still says `upstream_problem` where the CLI says `internet_problem`. The gate also adds a second,
+version-dependent hop path that the live loop does not have. The seed keeps one rule; it costs
+one read of the dropped sample and event lines (memory stays one flag per run).
+
+Shape:
+1. `HopKnown` keeps `{run -> seen_since_reset}`, as the live `IspHop`. A sample sets `seen` when
+   the hop answered; the note `change_note` clears it. Each counts for samples pushed after it.
+   `at(run)` is O(1), with or without a clock step. `answers`, `sorted`, `gap_at` go.
+2. One ordering rule, in `hop.rs` (`event_first`): in one run, the write order (`mono_ns`) when
+   both envelopes have it; else `Envelope::sample_time()`. `by_time` calls it; the other files
+   point to it. A step back of the wall clock then cannot put a later note before earlier
+   samples (item 2).
+3. `Envelope::sample_time()` in `lw-model` replaces the 5 copies.
+4. `session::load` with a cut: the dropped samples and events, merged by the same rule, go into
+   the analyzer's hop state only (`Analyzer::seed_hop`); the kept lines follow as now.
+
+Relation to 0172: 0172 proves that live, `analyze` and `--reclassify` give one verdict. This task
+makes the recorded hop state the same shape as the live one (push order, per run), so the three
+agree by construction, also after a clock step (0172 scenario 4). The seed adds a fourth entry
+point, the capped web load, to the same rule; 0172 does not cover it, the test here does.
+
+## Result
+
+The three tests fail on master: the step back gives `wan_down` instead of `isp_down`; the cap
+gives `wan_down`/`upstream_problem` instead of `isp_down`/`line_problem`; the old timing form of
+the speed test took 285 s for 200k samples. No golden file changed. CHANGELOG is not in the
+owned files: the owner adds the line (web report of a cut session now keeps the ISP hop).

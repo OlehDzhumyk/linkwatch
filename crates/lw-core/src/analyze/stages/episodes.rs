@@ -69,7 +69,8 @@ impl OpenEp {
     /// An `isp_down` taken while the hop was not known counts as `wan_down`
     /// (`classify::without_unseen_hop`), tick by tick as the live loop decides (ADR 0009). Only
     /// a recording of a version before that rule has one: the live loop and `--reclassify` do
-    /// not record it, so for them this changes nothing.
+    /// not record it, and a load that leaves out old lines first seeds the hop state with them
+    /// (`session::load`), so for them this changes nothing.
     pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
         self.start.get_or_insert(ts);
         self.last_bad = Some(ts);

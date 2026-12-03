@@ -11,15 +11,14 @@
 //! - one classifier per interface, new for each run (`Envelope::run`), so `gw_seen` restarts;
 //! - the classifier settings come from the session `meta.config` (`classify` and
 //!   `intervals.probe_ms`), else the defaults;
-//! - the sample time is `Sample::t`, else the envelope time;
+//! - the sample time is `Envelope::sample_time`;
 //! - DNS: the latest `dns` result of the interface is the DNS input. A failed result counts only
 //!   after 2 consecutive failures; a lost query during a speed test or Wi-Fi scan is ignored; a
 //!   lost carrier clears the DNS memory;
 //! - the recorded `state` is the instantaneous state (`feed` result), as in the live loop;
-//! - the ISP hop is known per run, as `analyze::hop::HopKnown` says for the sample time: the
-//!   same rule as the live loop and the analyzer. On a DOCSIS line the first hop never answers,
-//!   so an internet outage is `wan_down`, not `isp_down`. The note of a new hop address must come
-//!   no later than the samples after it (the session loader merges samples and events by time).
+//! - the ISP hop is known per run, as `analyze::hop::HopKnown` says: the same rule as the live
+//!   loop and the analyzer. On a DOCSIS line the first hop never answers, so an internet outage
+//!   is `wan_down`, not `isp_down`. The streams come in the order of `analyze::hop::event_first`.
 
 use super::hop::HopKnown;
 use crate::classify::{DnsMemory, PathClassifier};
@@ -59,18 +58,24 @@ impl Reclassifier {
         Self::new(classify_cfg(meta))
     }
 
+    /// Takes one envelope that the reader left out at the line cap, for the ISP hop rule only
+    /// (`hop::HopKnown::seed`). Call it before the first [`Reclassifier::apply`].
+    pub fn seed_hop(&mut self, e: &Envelope) {
+        self.hop.seed(e);
+    }
+
     /// Replaces `state` of a sample record. Other records stay as they are; the ISP hop note
     /// of an event counts for the samples after it. Call it in the order of each stream.
     pub fn apply(&mut self, env: &mut Envelope) {
         self.hop.push(env);
-        let Envelope { run, ts, rec, .. } = env;
+        let at = env.sample_time();
+        let Envelope { run, rec, .. } = env;
         let Record::Sample(s) = rec else { return };
         if self.run.as_deref() != Some(run.as_str()) {
             // A new run starts its classifiers from nothing.
             self.run = Some(run.clone());
             self.ifaces.clear();
         }
-        let at = s.t.unwrap_or(*ts);
         let cfg = &self.cfg;
         let st = self
             .ifaces
@@ -80,7 +85,7 @@ impl Reclassifier {
         // does not count.
         let own_activity = s.speedtest_active || s.scan_active;
         st.dns.record(s.dns.as_ref(), own_activity, s.link.carrier);
-        let (inst, _) = st.classifier.feed(s, self.hop.at(run, at), st.dns.for_state(), at);
+        let (inst, _) = st.classifier.feed(s, self.hop.at(run), st.dns.for_state(), at);
         s.state = inst;
     }
 }
@@ -233,5 +238,36 @@ mod tests {
         // One failed query is not DnsDown. The second consecutive failure is.
         let out = run(&mut rc, vec![dns_env(0, true), dns_env(1, false), dns_env(2, false)]);
         assert_eq!(out, vec![PathState::Ok, PathState::Ok, PathState::DnsDown]);
+    }
+
+    fn hop_note(n: u64) -> Envelope {
+        let text = super::super::hop::change_note(Ipv4Addr::new(198, 51, 100, 9), None);
+        let mut e = env(n, None, None, 3, PathState::Ok);
+        e.rec = Record::Event(crate::model::EventKind::Note { text });
+        e
+    }
+
+    #[test]
+    fn the_hop_lookup_stays_linear_after_a_clock_step_back() {
+        // Task 0187 item 1: after a step back the lookup scanned the answers of the run, so a long
+        // run with a lossy hop took quadratic time: about 10^11 compares for this input (minutes).
+        // The linear replay needs a few seconds. The test runs it in a thread and waits a fixed
+        // time, so a quadratic version fails after that time and does not hang the run.
+        const N: u64 = 1_000_000;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut rc = Reclassifier::new(Classify::default());
+            let mut first = env(0, Some(true), Some(true), 3, PathState::Ok);
+            first.ts += chrono::Duration::seconds(10);
+            rc.apply(&mut first);
+            for i in 1..N {
+                if i == N / 2 {
+                    rc.apply(&mut hop_note(i));
+                }
+                rc.apply(&mut env(i, Some(true), Some(i % 2 == 0), 3, PathState::Ok));
+            }
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(120)).expect("the replay is not linear in the samples");
     }
 }

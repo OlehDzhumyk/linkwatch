@@ -635,20 +635,6 @@ pub enum Record {
     Unknown,
 }
 
-impl Record {
-    /// Which file stream this record belongs to.
-    pub fn stream(&self) -> Stream {
-        match self {
-            Record::Sample(_) => Stream::Samples,
-            Record::Event(_) => Stream::Events,
-            Record::Wifi(_) | Record::Survey { .. } | Record::ChannelLoad(_) | Record::Scan(_) => Stream::Wifi,
-            Record::Speed(_) => Stream::Speed,
-            Record::Host(_) | Record::Router(_) | Record::Lan(_) => Stream::Host,
-            Record::Heartbeat { .. } | Record::Unknown => Stream::Events,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stream {
     Samples,
@@ -714,6 +700,7 @@ pub struct SessionMeta {
     pub network: Option<NetworkFingerprint>,
 }
 
+mod record;
 mod verdict;
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
 //! What one pass over the lines of a session collects (shared by [`super::load`] and
 //! [`super::LiveSession`], so both give the same result by construction).
 //!
-//! The analyzer takes envelopes in any interleaving of the streams, with one rule: a note of a
-//! new ISP hop address comes no later than the samples after it (`analyze::hop`). The facts that
+//! The analyzer takes envelopes in any interleaving of the streams that keeps the ordering rule
+//! of `analyze::hop::event_first` between samples and events. The facts that
 //! this file collects (network fingerprint, gaps, clock state) do depend on the order in which two
 //! streams meet, so each fact is kept per source stream and combined in the fixed order of
 //! `Stream::ALL` when the result is built. A full load merges samples and events by time and then
@@ -95,6 +95,15 @@ impl Acc {
         })
     }
 
+    /// Takes one envelope that the line cap left out, for the ISP hop rule only. Before
+    /// [`Acc::push`].
+    pub(super) fn seed_hop(&mut self, env: &Envelope) {
+        self.analyzer.seed_hop(env);
+        if let Some(rc) = self.reclassifier.as_mut() {
+            rc.seed_hop(env);
+        }
+    }
+
     /// Takes the next envelope of any stream. Within one stream the envelopes must come in file
     /// order; the streams may be mixed in any way that keeps the rule of the module doc.
     pub(super) fn push(&mut self, mut env: Envelope) {
@@ -124,7 +133,7 @@ impl Acc {
                     sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
                 }
                 if !classify::is_no_link(s.role, s.state) {
-                    let ts = s.t.unwrap_or(env.ts);
+                    let ts = env.sample_time();
                     sa.first_active = Some(sa.first_active.map_or(ts, |p| p.min(ts)));
                     if let Some(prev) = sa.last_active {
                         if ts > prev && (ts - prev).num_milliseconds() as f64 / 1000.0 > self.gap_thresh_s {
