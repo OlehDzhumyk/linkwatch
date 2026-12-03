@@ -28,17 +28,20 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Running (auto mode): 0202, 0203, 0204 (review 4 p1), and a check of 0191 on the real session. Master 756f448 is pushed with green CI. The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner, 2026-12-03).
+Running (auto mode): 0193 with 0201 (one worker). Master b0d25da is pushed with green CI: 0202, 0203, 0204, 0195, 0205 merged 2026-12-03. The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
+0191 checked on the real session: network incidents 73 -> 55, observer 51 -> 69.
 Opus review 4 (cd54699..756f448): architecture 7/10, quality accuracy 6/10; two must fix (0202: live view differs from a full load after a hop change; 0203: dotenv rule weaker). Subtraction count 9. Tasks 0202-0206.
 Merged 2026-12-02 after review 2: 0181 (guard bypasses, Stop hook bound), 0179 (`--reclassify` agrees with live; `demote_unseen_hop` replaced by a per-tick rule), 0177 (`tools/check-doc-paths.py`), 0167 (ratchet keeps `test-sleep` and `allow`; clippy `allow_attributes` and workspace `unsafe_code = forbid`), plus the lockfile fix f9252f6 (yanked pin-project-lite and sha2 broke `cargo deny` on every branch).
 Opus review 3 (fc215dc..cd54699, 2026-12-03): architecture 7/10 (1 must fix: `.env` check in `guard.sh` fails open, task 0186), quality 8/10 approve (3 should fix on `HopKnown`, task 0187). Tasks 0186-0189, subtraction count 12 (9 architecture, 3 quality). Merges since the last review: 0.
 Opus review 2 (bc05c78..fc215dc): 1 must fix (0179, merged), 9 should fix, subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
 Freeze: no new process mechanisms until 2026-12-16, except checks born from review (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (756f448): 0. Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 8 tasks so far; false stops 2 (0179: a recursive delete of a scratch folder was denied; 0174: removal of its own exited container was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 2 per 9 tasks is above 1 per 10: reported to the owner; the sample is small.
+Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (756f448): 5 (0203, 0202, 0204, 0195, 0205): the Opus review is due after 0193 and 0201 merge. Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 8 tasks so far; false stops 2 (0179: a recursive delete of a scratch folder was denied; 0174: removal of its own exited container was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 2 per 9 tasks is above 1 per 10: reported to the owner; the sample is small.
 
 ## Needs owner
 
 Private scratch folder of the live-data worker (hard links to the session data, 519 MB; the guard denies `rm` for agents): the owner deletes the scratch folder of that worker (path in its report, thread "Test the current linkwatch master"), and the Docker volume `lw-target-livetest`.
+
+Small follow-up: the `seed_hop` comments in `lw-core` still say "call before the first push" (0205); fix with the next `lw-core` change.
 
 Stash: two entries made by workers by mistake can be dropped (their content is merged): `t3-0163-probe` and `WIP on t3/pattern-ratchet-scope-wall-clock` (1 line each in `git stash list`). The guard blocks `git stash drop` for agents, so the owner drops them.
 
@@ -56,8 +59,8 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 Owner, 2026-12-03: product work only. No new tooling, hook or gate tasks: `ak` will replace them.
 A review finding about tooling is written down only if it leaks a secret or loses work.
 
-1. 0202 and 0204 (running), then 0205.
-2. Live-data defects: 0193, 0194, 0195, 0196, 0201, then 0197-0200. 0192 waits for the owner.
+1. 0193 and 0201 (running), then Opus review 5.
+2. Live-data defects: 0194, 0196, then 0197-0200. 0192 waits for the owner.
 3. 0189 items 2 and 4; 0184 (test `Sample` builder); 0169, 0170, 0171, 0172, 0175, 0176, 0178.
 4. Workspace split W5-W11 (one worker, in order), then S1, R1, P1 release. 0152, 0156.
 
