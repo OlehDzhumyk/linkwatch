@@ -44,7 +44,7 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], ifs: &BTreeMap<String, 
             let lost = link_lost_paths(ep, ifs, &failing);
             let mut others: Vec<attribution::OtherFailure> = failing
                 .iter()
-                .map(|o| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: o.flags.self_traffic > 0 })
+                .map(|o| attribution::OtherFailure { iface: o.iface.clone(), role: o.role, self_traffic: o.flags.own.self_traffic > 0 })
                 .collect();
             others.extend(lost.iter().map(|(n, role)| attribution::OtherFailure {
                 iface: (*n).to_string(),
@@ -147,7 +147,6 @@ fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], 
 
 #[cfg(test)]
 mod tests {
-    use super::super::episodes::EpFlags;
     use super::super::fixtures::{closed, t0};
     use super::*;
 
@@ -203,7 +202,7 @@ mod tests {
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));
         let mut eth = closed("eth0", IfaceRole::Ethernet, 10, 8, PathState::IspDown);
-        eth.flags = EpFlags { self_traffic: 2, isp_known: true, ..Default::default() };
+        eth.flags.own.self_traffic = 2;
         let eps = [closed("wlo1", IfaceRole::Wifi, 10, 8, PathState::IspDown), eth];
         let out = analyze(&eps, &ifs, 1.0);
         assert_eq!(out.len(), 2);

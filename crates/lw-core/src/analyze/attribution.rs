@@ -16,7 +16,7 @@ mod grade;
 mod limits;
 mod network;
 
-pub use facts::{IncidentFacts, OtherFailure};
+pub use facts::{IncidentFacts, OtherFailure, OwnTicks};
 
 /// Graded result of one incident.
 ///

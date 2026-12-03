@@ -1,6 +1,35 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
+use crate::classify::OwnActivity;
 use crate::model::IfaceRole;
+
+/// Bad ticks of one episode in which the monitor or the host itself was busy: the dose of each
+/// own effect. Stage `episodes` counts them tick by tick ([`OwnTicks::add`]) and the attribution
+/// reads the same value, so the counters exist once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OwnTicks {
+    /// Ticks of our own Wi-Fi scan.
+    pub scan: u32,
+    /// Ticks in the tail of our scan (`classify::ScanTail`).
+    pub scan_tail: u32,
+    /// Ticks of our own speed test.
+    pub speedtest: u32,
+    /// Ticks with the host's own heavy traffic, or just after it.
+    pub self_traffic: u32,
+    /// Ticks that the monitor loop took late.
+    pub overrun: u32,
+}
+
+impl OwnTicks {
+    /// Counts one bad tick.
+    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, overrun: bool) {
+        self.scan += u32::from(own.scan);
+        self.scan_tail += u32::from(own.scan_tail);
+        self.speedtest += u32::from(own.speedtest);
+        self.self_traffic += u32::from(self_traffic);
+        self.overrun += u32::from(overrun);
+    }
+}
 
 /// Another interface that failed during this incident.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,12 +48,8 @@ pub struct IncidentFacts {
     /// Bad ticks of the episode.
     pub ticks: u32,
     pub tick_s: f64,
-    /// Bad ticks of our own Wi-Fi scan, and bad ticks in its tail (`classify::ScanTail`).
-    pub scan_ticks: u32,
-    pub scan_tail_ticks: u32,
-    pub speedtest_ticks: u32,
-    pub self_traffic_ticks: u32,
-    pub overrun_ticks: u32,
+    /// Bad ticks with our own activity or the host's own load.
+    pub own: OwnTicks,
     pub suspend_near: bool,
     /// First driver reset of this iface near the incident, seconds from its start.
     pub driver_reset_offset_s: Option<f64>,
@@ -61,11 +86,7 @@ impl IncidentFacts {
             duration_s: f64::from(ticks),
             ticks,
             tick_s: 1.0,
-            scan_ticks: 0,
-            scan_tail_ticks: 0,
-            speedtest_ticks: 0,
-            self_traffic_ticks: 0,
-            overrun_ticks: 0,
+            own: OwnTicks::default(),
             suspend_near: false,
             driver_reset_offset_s: None,
             throttled_near: false,

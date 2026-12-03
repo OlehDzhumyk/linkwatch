@@ -47,7 +47,7 @@ pub(in crate::analyze) fn attribute(episodes: Vec<ClosedEp>, paths: Vec<PathCont
                 cause: path.cause,
                 origin,
                 band: ep.band,
-                speedtest_active: ep.flags.speedtest > 0,
+                speedtest_active: ep.flags.own.speedtest > 0,
                 context: texts(&ep.context),
                 context_msg: ep.context,
                 finding,
@@ -90,11 +90,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         duration_s: ep.duration_s,
         ticks: ep.ticks,
         tick_s: inp.tick_s,
-        scan_ticks: flags.scan,
-        scan_tail_ticks: flags.scan_tail,
-        speedtest_ticks: flags.speedtest,
-        self_traffic_ticks: flags.self_traffic,
-        overrun_ticks: flags.overrun_ticks,
+        own: flags.own,
         suspend_near: ev_near(SUSPEND_WINDOW_S, SUSPEND_WINDOW_S, &|ev| matches!(ev, EventKind::SuspendGap { .. })),
         driver_reset_offset_s: in_window(events, near_lo, near_hi)
             .iter()
@@ -134,7 +130,6 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
 
 #[cfg(test)]
 mod tests {
-    use super::super::episodes::EpFlags;
     use super::super::fixtures::{closed, episode, t0};
     use super::*;
 
@@ -154,7 +149,7 @@ mod tests {
         router_log: Vec<RouterLine>,
     ) -> attribution::IncidentFacts {
         let mut ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
-        ep.flags = EpFlags { scan: 2, ..Default::default() };
+        ep.flags.own.scan = 2;
         let ifs = BTreeMap::new();
         let inp =
             FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, ifs: &ifs, tick_s: 1.0 };
@@ -165,7 +160,7 @@ mod tests {
     fn quiet_session_has_no_near_facts() {
         let f = facts_of(vec![], HostAcc::default(), RouterEvents::default(), vec![]);
         assert!(!f.suspend_near && !f.roam_near && !f.ap_disconnect && !f.router_hit && !f.throttled_near);
-        assert_eq!((f.scan_ticks, f.ticks, f.comparable_paths), (2, 8, 0));
+        assert_eq!((f.own.scan, f.ticks, f.comparable_paths), (2, 8, 0));
         assert_eq!(f.driver_reset_offset_s, None);
         assert_eq!((f.signal_dbm, f.busy_pct), (None, None));
     }
@@ -253,7 +248,7 @@ mod tests {
     #[test]
     fn attribute_makes_an_episode_with_cause_speedtest_flag_finding_and_origin() {
         let mut ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
-        ep.flags.speedtest = 3;
+        ep.flags.own.speedtest = 3;
         ep.context = vec![crate::msg!("c_own_speed", "monitor's own speed test was running")];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
@@ -263,7 +258,7 @@ mod tests {
         let (e, flags) = &out[0];
         assert_eq!((e.cause, e.state, e.ticks), (Verdict::WifiProblem, PathState::LanDown, 8));
         assert!(e.speedtest_active);
-        assert_eq!(flags.speedtest, 3, "the counters stay with the episode");
+        assert_eq!(flags.own.speedtest, 3, "the counters stay with the episode");
         assert_ne!(e.origin, IncidentOrigin::Unknown);
         assert_eq!(e.context, ["monitor's own speed test was running"]);
         assert_eq!(e.context_msg.len(), 1);
