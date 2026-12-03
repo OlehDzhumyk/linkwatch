@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The "ISP hop unknown" limit sees every outage without a known hop:** the limit
+  `sb_isp_hop_unknown` was off for the whole session when the ISP hop answered once, in any
+  run. An outage beyond the router after a hop change, or in a later run where the hop never
+  answered, then had "0 line/ISP" with no warning. The limit now looks at each network-caused
+  outage beyond the router and fires when the hop was not known for it.
 - **`analyze` gives the headline:** the CLI printed findings first, with no headline sentence,
   while the web report and the support pack had one. The Markdown report (CLI and web export)
   now shows the headline of `verdict::headline` after the period. The JSON report (`analyze
