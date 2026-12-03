@@ -1,7 +1,7 @@
 # linkwatch target architecture
 
-Status: design, 2026-11-28 (after 0.11.1); crates of §3.0 done 2026-12-03 (task 0213). This document sets the target structure and the
-refactor order. Module rules for each file stay in [CONTRACTS.md](CONTRACTS.md). Product goals
+Status: design of 2026-11-28 (after 0.11.1), mostly built; crates of §3.0 done 2026-12-03 (task 0213).
+This document describes the structure; §2, §4 and §5 say what is done and what is open. Module rules for each file stay in [CONTRACTS.md](CONTRACTS.md). Product goals
 stay in [ROADMAP.md](ROADMAP.md).
 
 ## 1. Goal
@@ -18,40 +18,43 @@ The architecture must serve three properties, in this order:
 Everything that does not serve the verdict is an extension. Extensions must not make the
 core harder to change.
 
-## 2. Problems in the current structure (0.11.1)
+## 2. Problems of 0.11.1 and their state
 
-Measured from the code, not from the docs.
+Measured from the code of 0.11.1, not from the docs. The "Where" column names the files of 0.11.1.
+All problems are solved except P9.
 
-| # | Problem | Where | Effect |
-|---|---|---|---|
-| P1 | Three session loaders | `main.rs::analyze_cmd`, `compare.rs::SessionView::load_with`, `web/api.rs::analyze_session_raw` | The web report has no `--reclassify` and has a line limit (`MAX_SCAN_LINES`). The same session can give a different result in the web and in the CLI. |
-| P2 | Verdict text and headline live in the web layer | `web/api.rs::dominant_cause`, `explain_verdict`, `with_live_verdict` | The Markdown report, the support pack and the web can word the same verdict differently. The rules cannot be tested without HTTP types. |
-| P3 | `Analyzer::finish()` is about 600 lines | `analyze/engine.rs` | Episodes, cross-path cause, context, router log, incidents, attribution, masking and totals are one function. A change in one stage can break another without a clear test. |
-| P4 | Two verdict systems without a written relation | `classify::verdict` (layer) and `analyze::attribution` (cause, confidence) | It is not clear which one wins in a headline. `dominant_cause` uses only the first. |
-| P5 | Golden tests check counts only | `testdata/golden/*/expect.json` | A wrong episode state or cause does not fail a test. Refactoring is not safe yet. |
-| P6 | Flat top-level modules | 33 modules in `main.rs`; check code in 4 files, router code in 5 files | The core and the extensions look the same. Freezing extensions is hard. |
-| P7 | The live report rebuilds the full session | `web/api.rs::report` | Cost grows with session length. No checkpoint. |
-| P8 | Magic numbers outside named limits | `classify.rs` (half weight, minimum evidence, lost-probe count) | A threshold change has no single place and no reason text. |
-| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. |
+| # | Problem | Where (0.11.1) | Effect | State |
+|---|---|---|---|---|
+| P1 | Three session loaders | `main.rs::analyze_cmd`, `compare.rs::SessionView::load_with`, `web/api.rs::analyze_session_raw` | The web report has no `--reclassify` and has a line limit (`MAX_SCAN_LINES`). The same session can give a different result in the web and in the CLI. | Solved, R1: one loader, `lw-session`. The web still has no `reclassify` option; its line limit is `LoadOpts.max_lines`. |
+| P2 | Verdict text and headline live in the web layer | `web/api.rs::dominant_cause`, `explain_verdict`, `with_live_verdict` | The Markdown report, the support pack and the web can word the same verdict differently. The rules cannot be tested without HTTP types. | Solved, R2: `verdict::headline`. |
+| P3 | `Analyzer::finish()` is about 600 lines | `analyze/engine.rs` | Episodes, cross-path cause, context, router log, incidents, attribution, masking and totals are one function. A change in one stage can break another without a clear test. | Solved, R3: stages. |
+| P4 | Two verdict systems without a written relation | `classify::verdict` (layer) and `analyze::attribution` (cause, confidence) | It is not clear which one wins in a headline. `dominant_cause` uses only the first. | Solved, R2: the rule of §3.1. |
+| P5 | Golden tests check counts only | `testdata/golden/*/expect.json` | A wrong episode state or cause does not fail a test. Refactoring is not safe yet. | Solved, R0: full snapshots. |
+| P6 | Flat top-level modules | 33 modules in `main.rs`; check code in 4 files, router code in 5 files | The core and the extensions look the same. Freezing extensions is hard. | Solved, R5, R6 and task 0213: crates (§3.0). |
+| P7 | The live report rebuilds the full session | `web/api.rs::report` | Cost grows with session length. No checkpoint. | Solved, R9: `LiveSession`. |
+| P8 | Magic numbers outside named limits | `classify.rs` (half weight, minimum evidence, lost-probe count) | A threshold change has no single place and no reason text. | Solved, R4: `classify::limits`. |
+| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. | **Open** (R10). |
 
-## 3. Target structure
+## 3. Structure
 
-Four layers. A layer may use only the layers below it.
+The layers of §3.0, from top to bottom. A crate may use only its own layer and the layers below it.
 
 ```
-            +-------------------------------------------------+
-  surfaces  |  cli (main.rs)   web/   support_report/          |  formatting, HTTP, files
-            +-------------------------------------------------+
-  services  |  session/ (load, reclassify, checkpoint, cache)   |  one entry point to results
-            |  run/ (live measurement)   check/ (preflight)    |
-            +-------------------------------------------------+
-  core      |  model   classify   analyze/   compare   verdict/ |  pure: no IO, no clock
-            +-------------------------------------------------+
-  adapters  |  probe/  link  wifi/  host  lan  store/          |  sockets, netlink, disk
-            +-------------------------------------------------+
-  extensions (cargo features): router/ (audit, adapters, snmp), cve, security, site, notify, speed
-               (done in R6: `router-audit`, `cve`, `alerts`; the others are still to do)
+              +----------------------------------------------------------+
+  binary      |  linkwatch: main.rs, cli/                                |  arguments, wiring
+  surfaces    |  lw-web   lw-support-report                              |  formatting, HTTP, files
+  services    |  lw-session   lw-run   lw-check                          |  load, live run, preflight
+  extensions  |  lw-router  lw-speed  lw-site  lw-security  lw-notify    |  optional functions
+              |  lw-tls                                                  |
+  state       |  lw-live                                                 |  live state, minute buckets
+  adapters    |  lw-sense (probe, link, wifi, host, lan, clock) lw-store |  sockets, netlink, disk
+  config      |  lw-config                                               |  config file, validation
+  core        |  lw-model   lw-core (classify, analyze, verdict, compare)|  pure: no IO, no clock
+              +----------------------------------------------------------+
 ```
+
+Cargo features: `router-audit` and `cve` (in `lw-router`) and `alerts` (`lw-notify`).
+`lw-site`, `lw-security` and `lw-speed` are crates without a feature.
 
 ### 3.0 Crates (ADR 0007)
 
@@ -148,7 +151,7 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   the own load), `attribute` the radio part, `context` the link and radio parts, `masking` the
   hour and own-load parts. Only `iface_report` takes the whole path state: it reads every part.
 
-- `verdict/` (new): the one place that turns a `Report` (plus an optional live layer verdict)
+- `verdict/`: the one place that turns a `Report` (plus an optional live layer verdict)
   into what a person reads (P2, P4):
   - `headline(report, live) -> Headline` (code, args, severity). It replaces
     `dominant_cause`, `explain_verdict` and `with_live_verdict`.
@@ -172,54 +175,63 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
 
 ### 3.2 Services
 
-- `session/` (new, P1, P7): the only code that turns a session folder into results.
+- `lw-session` (`crates/lw-session/src/`, P1, P7): the only code that turns a session folder into
+  results.
   ```rust
-  pub struct LoadOpts { pub reclassify: bool, pub router_log: Vec<RouterLine> }
+  pub struct LoadOpts {
+      pub reclassify: bool,
+      pub router_log: Vec<RouterLine>,
+      pub max_lines: Option<usize>, // most lines per stream; None: all (CLI). The web sets a limit.
+  }
   pub fn load(dir: &Path, opts: &LoadOpts) -> Result<SessionResult>;  // meta, report, gaps, fingerprint
   ```
-  The CLI, `compare`, the web and the support pack call it. `LiveSession` (R9) keeps the
-  analyzer and one read position per stream, so a live report reads only new lines
-  (ROADMAP §9). The web cache (`REPORT_FRESH`) stays in `web/api/report_cache.rs`.
-- `run/`: live measurement. It already separates tick logic (`run/tick.rs`) from tasks. No
-  large change. It uses `classify` and writes through `store`.
-- `check/` (merge of `check.rs`, `hostcheck.rs`, `deepcheck.rs`, `readiness.rs`, P6):
-  `check/mod.rs` (items and output), `check/host.rs`, `check/deep.rs`, `check/calibrate.rs`,
-  `check/readiness.rs`.
+  The CLI, `compare`, the web and the support pack call it. `load` merges samples and events in
+  time order (`by_time.rs`, rule `analyze::hop::event_first`) and reads the other streams as sets.
+  A stream longer than `max_lines` keeps its newest lines (`cap.rs`), and the report says so.
+  `LiveSession` (R9, `live.rs`) keeps the analyzer and one read position per stream, so a live
+  report reads only new lines (ROADMAP §9) and has no line limit. The web cache (`REPORT_FRESH`)
+  is in `crates/lw-web/src/api/report_cache.rs`.
+- `lw-run` (`crates/lw-run/src/`): live measurement. Tick logic (`tick.rs`, `tick/`) is apart from
+  the tasks. It uses `classify` and writes through `lw-store`.
+- `lw-check` (`crates/lw-check/src/`, R5): preflight. `lib.rs` (items and output), `host.rs`,
+  `deep.rs`, `calibrate.rs`, `readiness.rs`.
 
 ### 3.3 Surfaces
 
 Surfaces format and transport. They hold no rules.
 
-- `main.rs`: argument parsing and one call per command. The commands that load sessions, the
-  calibration and the wiring of `run` to the web are in `src/cli/` (`reports`, `calibrate`, `wire`).
-- `web/`: `api.rs` (1991 lines) splits by tab: `web/api/{live,report,sessions,site,router,
-  control}.rs`, plus `web/api/mod.rs` for errors and shared helpers. Handlers call
-  `session::load` and `verdict::headline`. **Done in R7:** also `auth.rs` (token, same-origin,
-  JSON and rate-limit checks) and `index.rs` (the session index that sessions, plan and
-  control share). `mod.rs` keeps the route table.
-- `support_report/`: consumes `SessionResult` and `Headline`. Keeps redaction and rendering.
+- `src/main.rs`: argument parsing and one call per command. The commands that load sessions, the
+  calibration and the wiring of `run` to the web are in `src/cli/` (`reports.rs`, `calibrate.rs`,
+  `wire.rs`).
+- `lw-web` (`crates/lw-web/src/`): `api/mod.rs` has the route table, errors and shared helpers. One
+  file per area: `live.rs`, `report.rs`, `sessions.rs`, `site.rs`, `router.rs`, `control.rs`; also
+  `auth.rs` (token, same-origin, JSON and rate-limit checks), `index.rs` (the session index that
+  sessions, plan and control share), `report_cache.rs` and `report_types.rs`. Handlers call
+  `lw-session` and `verdict::headline` (R7).
+- `lw-support-report` (`crates/lw-support-report/src/`): consumes `SessionResult` and `Headline`.
+  Keeps redaction and rendering.
 
 ### 3.4 Adapters
 
-`probe/`, `link`, `wifi/`, `host`, `lan` (all in `crates/lw-sense`), `store/`. They stay as they
-are. Two changes:
-- `store::read` gives one time-merged iterator over all streams. Today the loaders read stream
-  by stream, and the analyzer must sort later.
-- Addresses become `IpAddr` in the IPv6 phase.
+`lw-sense` (`probe/`, `link.rs`, `wifi/`, `host.rs`, `lan.rs`, `clock.rs`) and `lw-store`.
+`lw_store::read::iter` gives one iterator per stream. The time merge of samples and events is not
+in the store: it lives in `crates/lw-session/src/by_time.rs`. One change is open: addresses become
+`IpAddr` in the IPv6 phase (R10).
 
 ### 3.5 Extensions (frozen until the verdict is validated)
 
 ROADMAP "Before 1.0" freezes the RF wall model, CVE/KEV, SNMP/MikroTik and rogue DHCP. The
 architecture makes the freeze real:
 
-- Move `router.rs`, `router_audit.rs`, `advice.rs` into `router/`. Move `cve.rs` under it.
-  **Done in R6:** `router/{mod,audit,advice,cve,types}.rs`. `types.rs` holds the result types
+- The router code is one crate, `lw-router`.
+  **Done in R6 and task 0213:** `crates/lw-router/src/{lib,audit,advice,cve,types}.rs`. `types.rs` holds the result types
   (`RouterAudit`, `PortCheck`, `CveLookupResponse`, `CveItem`). They exist in every build, so
   the support report and the advisor never depend on a feature.
 - Put each extension behind a cargo feature: `router-audit` (with `snmp2`), `cve` and `alerts`
-  (both with the TLS stack), `site`, `security`, `speedtest`. **Done in R6:** `router-audit`,
+  (both with the TLS stack). **Done in R6:** `router-audit`,
   `cve`, `alerts`. The TLS crates are optional and turn on with `cve` or `alerts` (internal
-  crate `crates/lw-tls`). `site`, `security`, `speedtest` are crates without a feature yet.
+  crate `crates/lw-tls`). `lw-site`, `lw-security` and `lw-speed` are crates without a feature yet
+  (open).
   Without `alerts`, `crates/lw-notify/src/off.rs` gives `run` the same API and drops the alerts.
 - In 0.x all features stay on by default, so no user loses a function. Before 1.0, decide
   which features the release files have. The core build must not need `rustls-rustcrypto`.
@@ -228,23 +240,24 @@ architecture makes the freeze real:
 ## 4. Accuracy work that the structure enables
 
 These are behaviour changes. Each one comes **after** the refactor step that it needs, with a
-golden diff that a person reviews.
+golden diff that a person reviews. The state of each item follows its number.
 
-1. **Full golden snapshots (P5).** `expect.json` holds every episode (start, end, state,
+1. **Full golden snapshots (P5).** *Done (R0).* `expect.json` holds every episode (start, end, state,
    cause), every incident with its `Finding`, the headline and the session blinds, not only
    counts. Keep the files small: drop fields that only repeat input data.
-2. **Public real-pattern fixtures.** Use `scripts/make-fixture.py` to make two or three
+2. **Public real-pattern fixtures.** *Open: the public fixtures are synthetic; the real ones
+   are local only (`testdata/golden/local-*`).* Use `scripts/make-fixture.py` to make two or three
    redacted fixtures from real nights. A person reviews each one before commit. CI runs them.
-3. **Labelled nights.** Each real fixture gets `labels.json`: the cause known from outside
+3. **Labelled nights.** *Open: no `labels.json` exists.* Each real fixture gets `labels.json`: the cause known from outside
    (router log, ISP ticket, a planned cable pull). A test prints a confusion table of
    headline layer against label. It does not fail on a miss at first; it shows the error rate.
-4. **Mixed and degraded layer verdicts.** `classify::verdict` returns `Mixed` when paths fail
+4. **Mixed and degraded layer verdicts.** *Done (R8).* `classify::verdict` returns `Mixed` when paths fail
    at different layers, not `LineProblem` by default. A path that stays `Degraded` for a long
    time becomes a finding (quality problem), not `AllOk`. Table-driven tests for all state
    pairs.
-5. **Episode onset.** Keep the 0.11.1 rule (nearest failure with 25 % share). Also store the
+5. **Episode onset.** *Done (R8).* Keep the 0.11.1 rule (nearest failure with 25 % share). Also store the
    onset state in the episode, so the report can say "started as X".
-6. **Masking frequency.** Count how often masking makes a finding inconclusive on real
+6. **Masking frequency.** *Open: not counted on real fixtures.* Count how often masking makes a finding inconclusive on real
    fixtures. If it is the common answer for single-path users, the report must say what to
    add (a cable, a second probe), not only "inconclusive".
 
@@ -257,20 +270,20 @@ Rules for every step:
   golden snapshots do not change. A refactor step that changes a snapshot is wrong.
 - No new features during the refactor.
 
-| Step | Work | Size | Needs |
-|---|---|---|---|
-| R0 | Full golden snapshots (§4.1). Add one public real-pattern fixture (§4.2). | M | — |
-| R1 | `session/` loader. CLI, compare, web and support pack use it. Web gets `reclassify` parity; the line limit becomes a documented `LoadOpts` field. | M | R0 |
-| R2 | `verdict/` module: `headline()` with message codes. Web, Markdown and support pack use it. | M | R1 |
-| R3 | Split `Analyzer::finish` into the stages of §3.1. Key episode states by `PathState`. | L | R0 |
-| R4 | `classify::limits`; named constants for every threshold in `classify.rs`. | S | R0 |
-| R5 | `check/` module merge. | S | — |
-| R6 | `router/` module and cargo features for extensions (§3.5). | M | — |
-| R7 | Split `web/api.rs` by tab. | M | R1, R2 |
-| R8 | Behaviour change: mixed and degraded verdicts (§4.4), onset in episodes (§4.5). **Done:** `Verdict::Mixed`, the `f_degraded` finding, the headline counts only network-caused attributions, `Episode::onset_state`. | M | R3, R4 |
-| R9 | Incremental live report; measure a 7-day session. **Done:** `session::LiveSession` (read positions per stream, `Analyzer::report`), the web report uses it, numbers in ROADMAP §9. **Open:** the same measurement on a Pi. | L | R1, R3 |
-| R10 | Behaviour change: IPv6 probes (`IpAddr` in model and probes; per-family paths). | L | R3 |
-| R11 | Replace `chrono` with `jiff` (ROADMAP §5). | M | R3 |
+| Step | Work | Size | Needs | Status |
+|---|---|---|---|---|
+| R0 | Full golden snapshots (§4.1). Add one public real-pattern fixture (§4.2). | M | — | Done (snapshots). Open: the public real-pattern fixture. |
+| R1 | `session/` loader. CLI, compare, web and support pack use it. Web gets `reclassify` parity; the line limit becomes a documented `LoadOpts` field. | M | R0 | Done. The web has no `reclassify` option. |
+| R2 | `verdict/` module: `headline()` with message codes. Web, Markdown and support pack use it. | M | R1 | Done |
+| R3 | Split `Analyzer::finish` into the stages of §3.1. Key episode states by `PathState`. | L | R0 | Done |
+| R4 | `classify::limits`; named constants for every threshold in `classify.rs`. | S | R0 | Done |
+| R5 | `check/` module merge. | S | — | Done (`lw-check`) |
+| R6 | `router/` module and cargo features for extensions (§3.5). | M | — | Done |
+| R7 | Split `web/api.rs` by tab. | M | R1, R2 | Done |
+| R8 | Behaviour change: mixed and degraded verdicts (§4.4), onset in episodes (§4.5). Built: `Verdict::Mixed`, the `f_degraded` finding, the headline counts only network-caused attributions, `Episode::onset_state`. | M | R3, R4 | Done |
+| R9 | Incremental live report; measure a 7-day session. Built: `session::LiveSession` (read positions per stream, `Analyzer::report`), the web report uses it, numbers in ROADMAP §9. | L | R1, R3 | Done. Open: the measurement on a Pi. |
+| R10 | Behaviour change: IPv6 probes (`IpAddr` in model and probes; per-family paths). | L | R3 | Open |
+| R11 | Replace `chrono` with `jiff` (ROADMAP §5). | M | R3 | Open |
 
 R0 first: without full snapshots, no refactor step is safe. R5 and R6 do not touch the
 analyzer, so they can run in parallel with R1–R3.
