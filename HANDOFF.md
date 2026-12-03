@@ -67,6 +67,7 @@ finish the architecture first, then fix bugs on the new structure.
    separate Opus review of that branch before the merge.
 3. Then the bugs on the new structure: 0208 and 0209 (p1, before any release), 0211, 0212, 0197-0200,
    0189 items 2 and 4, 0184, 0169-0172, 0175, 0176, 0178. 0192 waits for the owner.
+3b. 0214 (owner brief: GitHub CI static job, self-cleaning cargo cache, off/on CI slot on fox-lab/sugarlap/lab) right after 0213 merges.
 4. P1 release and a new live test on the copied 5-day session. No lab measurement before that.
 
 Parked until `ak`: 0182, 0183, 0190, 0206. Blocked for the owner: 0166, 0180.
