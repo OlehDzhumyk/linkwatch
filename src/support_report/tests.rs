@@ -721,3 +721,50 @@ fn session_time_shows_the_date_when_it_is_another_day_than_utc() {
     let sqm = pack.asks.iter().find(|a| a.code == "sqm_or_bridge_mode").expect("bufferbloat ask");
     assert_eq!(sqm.evidence_timestamps, vec!["2027-01-15 09:00:00 UTC / 2027-01-14 23:00:00 -10:00".to_string()], "session time too");
 }
+
+#[test]
+fn a_cut_incident_table_says_so_and_keeps_the_longest_outages() {
+    // 60 episodes: the 5 outages of 4 s are the oldest, 55 micro-drops of 1 s come after them.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let eps = (0..60)
+        .map(|i| {
+            let (start, secs) = (t0 + Duration::minutes(i), if i < 5 { 4 } else { 1 });
+            mk_ep("eth0", IfaceRole::Ethernet, start, secs, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)
+        })
+        .collect();
+    let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 60, None, None)], eps);
+    let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+    for (lang, table_note, text_note) in [
+        (SupportLang::En, "50 of 60 incidents shown", "5 of 60 incidents shown"),
+        (SupportLang::Uk, "Показано збоїв: 50 з 60", "Показано збоїв: 5 з 60"),
+    ] {
+        let pack = build_pack(&input, &SupportOpts { lang, ..Default::default() });
+        assert_eq!(pack.incidents.iter().filter(|r| r.duration_s > 3.0).count(), 5, "{lang:?}: the long outages stay");
+        assert!(pack.incidents.windows(2).all(|w| w[0].start_utc > w[1].start_utc), "{lang:?}: newest first");
+        for page in [render_markdown(&pack), render_html(&pack)] {
+            assert!(page.contains(table_note), "{lang:?}: {page}");
+        }
+        assert!(pack.short_text.contains(text_note), "{lang:?}: {}", pack.short_text);
+        assert_eq!(pack.short_text.matches("eth0 4s").count(), 5, "{lang:?}: {}", pack.short_text);
+        assert_eq!(serde_json::to_value(&pack).unwrap()["incidents_total"], 60, "{lang:?}");
+    }
+}
+
+#[test]
+fn an_ask_quotes_a_drop_that_the_table_leaves_out() {
+    // 50 long outages fill the table. The newest drop is 1 s, so it is not a row.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    for (cause, code) in [(Verdict::Dns, "dns_resolver_check"), (Verdict::RouterProblem, "replace_or_inspect_router")] {
+        let ep = |m: i64, secs: i64, cause: Verdict| {
+            let start = t0 + Duration::minutes(m);
+            mk_ep("eth0", IfaceRole::Ethernet, start, secs, PathState::WanDown, cause, IncidentOrigin::Network, false)
+        };
+        let mut eps: Vec<Episode> = (0..50).map(|m| ep(m, 30, Verdict::UpstreamProblem)).collect();
+        eps.push(ep(60, 1, cause));
+        let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 51, None, None)], eps);
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let pack = build_pack(&input, &SupportOpts::default());
+        let ask = pack.asks.iter().find(|a| a.code == code).expect("the ask");
+        assert_eq!(ask.evidence_timestamps, [fmt_stamp(t0 + Duration::minutes(60), sv.report.tz())], "{ask:?}");
+    }
+}
