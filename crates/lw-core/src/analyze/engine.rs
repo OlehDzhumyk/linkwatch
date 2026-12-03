@@ -120,7 +120,7 @@ impl Analyzer {
             &episodes,
             &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
         );
-        let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
+        let (mut episodes, hop_known): (Vec<Episode>, Vec<bool>) = episodes.into_iter().map(|(e, f)| (e, f.isp_known)).unzip();
 
         // 6. incidents: merge, observer/load split
         let counts = incidents::merge(&episodes);
@@ -137,7 +137,8 @@ impl Analyzer {
             self_traffic_pps: self.opts.self_traffic_pps,
         });
 
-        // 9. masking: session blinds and the confidence cap
+        // 9. masking: the confidence cap and session blinds
+        masking::cap_polluted(&mut episodes, observer.trust.level);
         let blinds = masking::session_blinds(&masking::BlindInput {
             host: &d.host,
             events: &d.events,
@@ -148,10 +149,9 @@ impl Analyzer {
             session_hours: summary::session_hours(d.from, d.to),
             trust: observer.trust.level,
             tz: self.opts.tz,
-            isp_hop_seen: d.hop.ever(),
             episodes: &episodes,
+            hop_known: &hop_known,
         });
-        masking::cap_polluted(&mut episodes, observer.trust.level);
 
         // 10. summary
         summary::assemble(summary::Parts {

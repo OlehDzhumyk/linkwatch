@@ -36,10 +36,10 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub trust: TrustLevel,
     /// The session's time zone ([`Opts::tz`]).
     pub tz: FixedOffset,
-    /// The ISP hop answered at least once (`hop::HopKnown::ever`).
-    pub isp_hop_seen: bool,
-    /// The attributed episodes: M16 reads whether one failed beyond the router ([`wan_down`]).
+    /// The attributed episodes, after [`cap_polluted`]: M16 reads them ([`beyond_router_hop_unknown`]).
     pub episodes: &'a [Episode],
+    /// Per episode, in the order of `episodes`: the ISP hop was known for it (`EpFlags::isp_known`).
+    pub hop_known: &'a [bool],
 }
 
 /// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16.
@@ -49,20 +49,25 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
     out.extend(monitor_gap_blind(inp.events, inp.session_hours * 3600.0));
     out.extend(polluted_observer_blind(inp.trust));
     out.extend(evening_blinds(inp));
-    out.extend(isp_hop_unknown_blind(inp.isp_hop_seen, wan_down(inp.episodes)));
+    out.extend(isp_hop_unknown_blind(beyond_router_hop_unknown(inp.episodes, inp.hop_known)));
     out
 }
 
 /// At least one network-caused episode (`Episode::is_network_caused`, the incidents of the count
-/// line) failed beyond the router (`PathState::WanDown` as its state or its onset).
-fn wan_down(episodes: &[Episode]) -> bool {
-    episodes.iter().any(|e| e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown))
+/// line) failed beyond the router while the ISP hop was not known for it (task 0208: per episode,
+/// as the layer verdict reads the hop, not once for the session). Beyond the router: its layer
+/// verdict says so (`Verdict::is_beyond_router`), or, for one path alone, `PathState::WanDown` is
+/// its state or its onset.
+fn beyond_router_hop_unknown(episodes: &[Episode], hop_known: &[bool]) -> bool {
+    debug_assert_eq!(episodes.len(), hop_known.len());
+    let beyond = |e: &Episode| e.cause.is_beyond_router() || e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
+    episodes.iter().zip(hop_known).any(|(e, known)| !known && e.is_network_caused() && beyond(e))
 }
 
-/// M16 (task 0201): without one answer of the ISP hop no tick can name the line, so "0 line/ISP"
-/// in the incident counts says nothing. Only told when some episode failed beyond the router.
-fn isp_hop_unknown_blind(isp_hop_seen: bool, wan_down: bool) -> Option<SessionBlind> {
-    (!isp_hop_seen && wan_down).then(|| SessionBlind {
+/// M16 (tasks 0201, 0208): an outage beyond the router without a known ISP hop cannot name the
+/// line, so "0 line/ISP" in the incident counts says nothing.
+fn isp_hop_unknown_blind(blind: bool) -> Option<SessionBlind> {
+    blind.then(|| SessionBlind {
         element: E::Line,
         by: C::IspHopUnknown,
         share_pct: 100.0,
@@ -183,8 +188,8 @@ mod tests {
             session_hours: 1.0,
             trust,
             tz: utc(),
-            isp_hop_seen: true,
             episodes: &[],
+            hop_known: &[],
         }
     }
 

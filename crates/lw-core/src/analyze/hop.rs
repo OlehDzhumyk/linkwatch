@@ -78,8 +78,6 @@ pub(in crate::analyze) struct HopKnown {
     seen: HashMap<String, bool>,
     /// The notes up to the first sample after [`HopKnown::seed`] were in the seed already.
     seeded: bool,
-    /// The hop answered at least once in the session, in any run.
-    ever: bool,
 }
 
 impl HopKnown {
@@ -90,7 +88,6 @@ impl HopKnown {
             Record::Sample(s) => {
                 self.seeded = false;
                 let answered = s.isp.as_ref().is_some_and(|i| i.ok);
-                self.ever |= answered;
                 match self.seen.get_mut(&e.run) {
                     Some(seen) => *seen |= answered,
                     None => {
@@ -113,12 +110,6 @@ impl HopKnown {
         self.seeded = false;
         self.push(e);
         self.seeded = true;
-    }
-
-    /// The hop answered at least once in the session (task 0201: else no tick could separate
-    /// the line from the internet beyond it).
-    pub(in crate::analyze) fn ever(&self) -> bool {
-        self.ever
     }
 
     /// The hop was known in run `run` for the sample pushed last.
