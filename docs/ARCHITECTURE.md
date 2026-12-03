@@ -132,8 +132,10 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
 
   Each stage is a function with a typed input and output. `Analyzer::report` only calls the
   stages in order. Each stage has its own unit tests. An `Episode` always has a cause and a real
-  finding: stage `attribute` makes it from a `ClosedEp`. A stage that reads one part of the path
-  state takes only that part (`accs::Parts`).
+  finding: stage `attribute` makes it from a `ClosedEp`. A stage takes only the parts of the path
+  state that it reads (`accs::Parts`): `cross_path` and `observer` the link part (`observer` also
+  the own load), `attribute` the radio part, `context` the link and radio parts, `masking` the
+  hour and own-load parts. Only `iface_report` takes the whole path state: it reads every part.
 
 - `verdict/` (new): the one place that turns a `Report` (plus an optional live layer verdict)
   into what a person reads (P2, P4):

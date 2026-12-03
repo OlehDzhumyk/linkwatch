@@ -88,12 +88,17 @@ pub struct Episode {
     pub finding: attribution::Finding,
 }
 
+/// The one sort key of episodes, attributed or not: start, then interface name, then end.
+fn time_key(start: DateTime<Utc>, iface: &str, end: DateTime<Utc>) -> (DateTime<Utc>, &str, DateTime<Utc>) {
+    (start, iface, end)
+}
+
 impl Episode {
     /// The one time order of episodes, used by every list of them: by start, then by interface
     /// name, then by end. Two paths that fail in the same second give the same list (and the
     /// same incidents and evidence) whatever order their samples arrived in.
     pub fn time_order(&self, other: &Episode) -> std::cmp::Ordering {
-        (self.start, &self.iface, self.end).cmp(&(other.start, &other.iface, other.end))
+        time_key(self.start, &self.iface, self.end).cmp(&time_key(other.start, &other.iface, other.end))
     }
 
     /// Adds one context line (English text and message).

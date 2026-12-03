@@ -39,7 +39,7 @@ pub(in crate::analyze) struct ClosedEp {
 impl ClosedEp {
     /// The same order as [`Episode::time_order`]: by start, then interface name, then end.
     pub(in crate::analyze) fn time_order(&self, other: &ClosedEp) -> std::cmp::Ordering {
-        (self.start, &self.iface, self.end).cmp(&(other.start, &other.iface, other.end))
+        time_key(self.start, &self.iface, self.end).cmp(&time_key(other.start, &other.iface, other.end))
     }
 }
 

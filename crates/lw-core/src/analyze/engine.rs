@@ -1,6 +1,7 @@
 //! The analyzer: it feeds envelopes to stage `ingest` and then runs the other stages in order
 //! (docs/ARCHITECTURE.md §3.1, `stages/`). It holds no rule of its own.
 
+use super::accs::parts;
 use super::ingest::Ingested;
 use super::stages::*;
 use super::*;
@@ -74,13 +75,13 @@ impl Analyzer {
         d.seal();
         let (tick_s, micro_max_s) = (self.opts.tick_s, self.opts.micro_max_s);
         let tick = Duration::milliseconds((tick_s * 1000.0) as i64);
-        let overrun_pct = observer::overrun_pct(&d.ifs);
+        let overrun_pct = observer::overrun_pct(&parts(&d.ifs, |a| &a.link), &parts(&d.ifs, |a| &a.own));
 
         // 1. episodes
         let closed = episodes::finalize(d.closed.clone(), &d.ifs, tick, tick_s);
 
         // 2. cross_path: the layer verdict of each episode
-        let paths = cross_path::analyze(&closed, &d.ifs.iter().map(|(n, a)| (n.as_str(), &a.link)).collect(), tick_s);
+        let paths = cross_path::analyze(&closed, &parts(&d.ifs, |a| &a.link), tick_s);
 
         // 3. attribute: cause, finding and origin; the public episodes
         let router_events = telemetry::router_events(&d.router_samples);
@@ -92,7 +93,7 @@ impl Analyzer {
                 host: &d.host,
                 router_events: &router_events,
                 router_log: router,
-                radios: &d.ifs.iter().map(|(n, a)| (n.as_str(), &a.radio)).collect(),
+                radios: &parts(&d.ifs, |a| &a.radio),
                 tick_s,
             },
         );
@@ -102,7 +103,8 @@ impl Analyzer {
             &mut episodes,
             &context::ContextInput {
                 events: &d.events,
-                ifs: &d.ifs,
+                links: parts(&d.ifs, |a| &a.link),
+                radios: parts(&d.ifs, |a| &a.radio),
                 speedtests: &d.speedtests,
                 router_log: router,
                 lan_samples: &d.lan_samples,
@@ -139,16 +141,15 @@ impl Analyzer {
         let blinds = masking::session_blinds(&masking::BlindInput {
             host: &d.host,
             events: &d.events,
-            ifs: &d.ifs,
+            rtts: parts(&d.ifs, |a| &a.rtt),
+            owns: parts(&d.ifs, |a| &a.own),
             speedtests: &d.speedtests,
             tick_s,
             session_hours: summary::session_hours(d.from, d.to),
             trust: observer.trust.level,
             tz: self.opts.tz,
             isp_hop_seen: d.hop.ever(),
-            wan_down: episodes
-                .iter()
-                .any(|e| e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown)),
+            episodes: &episodes,
         });
         masking::cap_polluted(&mut episodes, observer.trust.level);
 

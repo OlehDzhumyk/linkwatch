@@ -55,6 +55,11 @@ pub(super) type NoLinkSpan = (DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>
 /// One part of every path, by interface name: the input of a stage that reads only that part.
 pub(super) type Parts<'a, T> = BTreeMap<&'a str, &'a T>;
 
+/// The part `f` of every path in `ifs`.
+pub(super) fn parts<'a, T>(ifs: &'a BTreeMap<String, IfAcc>, f: impl Fn(&'a IfAcc) -> &'a T) -> Parts<'a, T> {
+    ifs.iter().map(|(n, a)| (n.as_str(), f(a))).collect()
+}
+
 /// Link and coverage of one path: when it had ticks, when it had no link.
 #[derive(Default)]
 pub(super) struct LinkAcc {
