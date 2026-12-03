@@ -42,6 +42,9 @@ pub struct LiveSession {
     acc: Acc,
     /// One per stream, in the order of [`READ_ORDER`].
     cursors: [Cursor; READ_ORDER.len()],
+    /// The most events that a refresh held at once ([`Merge`]).
+    #[cfg(test)]
+    pub(super) held_peak: usize,
 }
 
 /// The order in which [`LiveSession::refresh`] reads the streams. The new events are held and go
@@ -127,7 +130,14 @@ impl LiveSession {
         // The line limit protects a request that reads a whole session. This reader takes only
         // new lines, and a limit would freeze the report for good once it was reached.
         opts.max_lines = None;
-        Ok(Self { dir: dir.to_path_buf(), acc: Acc::new(dir, &opts)?, opts, cursors: Default::default() })
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            acc: Acc::new(dir, &opts)?,
+            opts,
+            cursors: Default::default(),
+            #[cfg(test)]
+            held_peak: 0,
+        })
     }
 
     /// Reads the lines that were added since the last call. Returns how many it took.
@@ -151,7 +161,13 @@ impl LiveSession {
     /// `None` when a file shrank.
     fn read_new(&mut self) -> Option<usize> {
         let before = self.acc.count;
-        let mut merge = Merge { acc: &mut self.acc, events: VecDeque::new(), hold: false };
+        let mut merge = Merge {
+            acc: &mut self.acc,
+            events: VecDeque::new(),
+            hold: false,
+            #[cfg(test)]
+            peak: 0,
+        };
         for (st, cur) in READ_ORDER.into_iter().zip(self.cursors.iter_mut()) {
             merge.hold = st == Stream::Events;
             if st != Stream::Events && st != Stream::Samples {
@@ -166,6 +182,10 @@ impl LiveSession {
             }
         }
         merge.flush();
+        #[cfg(test)]
+        {
+            self.held_peak = self.held_peak.max(merge.peak);
+        }
         Some(self.acc.count - before)
     }
 
@@ -190,12 +210,19 @@ struct Merge<'a> {
     events: VecDeque<Envelope>,
     /// Hold what comes (the event stream is being read).
     hold: bool,
+    /// The longest `events` was.
+    #[cfg(test)]
+    peak: usize,
 }
 
 impl Merge<'_> {
     fn take(&mut self, env: Envelope) {
         if self.hold {
             self.events.push_back(env);
+            #[cfg(test)]
+            {
+                self.peak = self.peak.max(self.events.len());
+            }
             return;
         }
         if matches!(env.rec, Record::Sample(_)) {

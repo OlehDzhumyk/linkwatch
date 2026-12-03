@@ -179,7 +179,9 @@ fn whole_days_that_the_cap_leaves_out_seed_the_answer_and_the_note_in_order() {
 fn a_day_that_is_left_out_builds_records_only_for_the_lines_that_change_the_hop_state() {
     // 100 answers on each of two paths, with one note in the middle.
     let samples: Vec<Envelope> = outage_after(99, 99);
-    let d = session(&samples, &[note(50, 505)]);
+    // A note that is not about the hop changes nothing and is not handed on.
+    let other = |sec, mono| Envelope { rec: Record::Event(EventKind::Note { text: "filler".into() }), ..note(sec, mono) };
+    let d = session(&samples, &[other(20, 205), note(50, 505), other(70, 705)]);
     let mut built = Vec::new();
     let day_after = chrono::NaiveDate::from_ymd_opt(2027, 1, 16).unwrap();
     crate::session::seed::HopSeed::new(d.path(), true).whole_days(d.path(), day_after, &mut |e| built.push(e.mono_ns / 1_000_000_000));

@@ -589,3 +589,18 @@ fn a_hop_change_note_counts_from_where_it_was_written_as_in_a_full_load() {
         assert_same(&mut live, s.dir(), &opts, &format!("reclassify {reclassify}"));
     }
 }
+
+#[test]
+fn the_first_refresh_holds_only_the_hop_notes_and_not_the_heartbeats() {
+    // A long session has one heartbeat per 10 s: many more events than hop notes.
+    let d = tempfile::tempdir().unwrap();
+    let mut meta = synth::meta("H", base());
+    meta.config = json!({"intervals": {"probe_ms": 1000}});
+    let mut s = SynthSession::create(d.path(), &meta, base()).unwrap();
+    s.write(base(), (0..500).map(|_| Record::Heartbeat { uptime_s: 1.0 }).collect());
+    write_hop_change(&mut s);
+    let mut live = LiveSession::open(s.dir(), LoadOpts::default()).unwrap();
+    assert!(live.refresh() > 500);
+    assert_eq!(live.held_peak, 1, "the one hop note");
+    assert_same(&mut live, s.dir(), &LoadOpts::default(), "with heartbeats");
+}

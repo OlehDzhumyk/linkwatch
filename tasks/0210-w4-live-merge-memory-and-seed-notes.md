@@ -1,11 +1,11 @@
 ---
 id: 0210
 title: W4: the live first refresh holds only hop notes; the seed handles only hop-change notes (review 5)
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/0210-hop-notes-refresh-seed
 ---
 
 ## Why
