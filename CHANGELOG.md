@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The live web report gives the same verdict as a full load after an ISP hop change:** a live
+  session read all new events before all new samples, and its first refresh reads the whole
+  session, so the note `isp hop X (was Y)` came before every sample of its run. An outage after
+  a new hop that never answered was `internet_problem` live (`line_problem` with
+  `--reclassify`) and `upstream_problem` in `linkwatch analyze`. Each refresh now merges its
+  new events into its new samples by the same ordering rule as the full load.
 - **A drop just after the monitor's own Wi-Fi scan is no longer blamed on the network:** the
   radio comes back from the off-channel scan 1-3 s late, but only the `scan_active` ticks were
   marked. A drop that started 1-3 s after the last scan tick was a network incident and fed the

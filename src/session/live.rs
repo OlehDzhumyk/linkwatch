@@ -26,10 +26,12 @@
 //!   from the start. Gzip of a left day (the `.jsonl` becomes a `.gz`) is not a change.
 
 use super::acc::Acc;
+use crate::analyze::hop::event_first;
 use super::{LoadOpts, SessionResult};
-use crate::model::{Envelope, Stream};
+use crate::model::{Envelope, Record, Stream};
 use crate::store::{self, StreamFile, read};
 use chrono::NaiveDate;
+use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -42,10 +44,9 @@ pub struct LiveSession {
     cursors: [Cursor; READ_ORDER.len()],
 }
 
-/// The order in which [`LiveSession::refresh`] reads the streams. Events before samples, for the
-/// ordering rule (`analyze::hop::event_first`). Limit: a refresh reads all new events before all
-/// new samples, so an event written after a new sample comes before it, and an event that the
-/// writer puts on disk after a later sample that this reader already took comes late.
+/// The order in which [`LiveSession::refresh`] reads the streams. The new events are held and go
+/// in between the new samples by the ordering rule (`analyze::hop::event_first`), as in
+/// [`super::load`] (`by_time`); see [`Merge`].
 const READ_ORDER: [Stream; 5] = [Stream::Events, Stream::Samples, Stream::Wifi, Stream::Speed, Stream::Host];
 
 /// How far one stream has been read.
@@ -150,15 +151,21 @@ impl LiveSession {
     /// `None` when a file shrank.
     fn read_new(&mut self) -> Option<usize> {
         let before = self.acc.count;
+        let mut merge = Merge { acc: &mut self.acc, events: VecDeque::new(), hold: false };
         for (st, cur) in READ_ORDER.into_iter().zip(self.cursors.iter_mut()) {
+            merge.hold = st == Stream::Events;
+            if st != Stream::Events && st != Stream::Samples {
+                merge.flush();
+            }
             for _ in 0..RETRIES {
-                match cur.advance(&self.dir, st, &mut self.acc) {
+                match cur.advance(&self.dir, st, &mut merge) {
                     Step::Done => break,
                     Step::Retry => continue,
                     Step::Shrunk => return None,
                 }
             }
         }
+        merge.flush();
         Some(self.acc.count - before)
     }
 
@@ -171,9 +178,46 @@ impl LiveSession {
     }
 }
 
+/// Where the lines of one refresh go. The new events are held (they are few), and each goes in
+/// before the first new sample that [`event_first`] puts after it: the order of `by_time`, so the
+/// ISP hop rule (`analyze::hop`) sees what a full load gives it. The samples are not held, so the
+/// first refresh of a long session does not keep them all in memory.
+///
+/// Limit: an event that the writer puts on disk after this refresh read the events, but before a
+/// later sample that it reads, comes in the next refresh, after that sample.
+struct Merge<'a> {
+    acc: &'a mut Acc,
+    events: VecDeque<Envelope>,
+    /// Hold what comes (the event stream is being read).
+    hold: bool,
+}
+
+impl Merge<'_> {
+    fn take(&mut self, env: Envelope) {
+        if self.hold {
+            self.events.push_back(env);
+            return;
+        }
+        if matches!(env.rec, Record::Sample(_)) {
+            while self.events.front().is_some_and(|e| event_first(e, &env)) {
+                let e = self.events.pop_front().expect("front exists");
+                self.acc.push(e);
+            }
+        }
+        self.acc.push(env);
+    }
+
+    /// The held events that no new sample comes after.
+    fn flush(&mut self) {
+        for e in self.events.drain(..) {
+            self.acc.push(e);
+        }
+    }
+}
+
 impl Cursor {
     /// Reads what is new in the files of `stream`.
-    fn advance(&mut self, dir: &Path, stream: Stream, acc: &mut Acc) -> Step {
+    fn advance(&mut self, dir: &Path, stream: Stream, m: &mut Merge<'_>) -> Step {
         let Ok(all) = store::list_stream_files(dir) else { return Step::Done };
         let files: Vec<StreamFile> = all.into_iter().filter(|f| f.stream == stream).collect();
         let mut days: Vec<NaiveDate> = files.iter().map(|f| f.day).collect();
@@ -188,7 +232,7 @@ impl Cursor {
                 self.leave_day(dir, stream, day);
             }
             let of_day = |gz: bool| files.iter().find(|f| f.day == day && f.gz == gz);
-            let step = self.read_day(of_day(true), of_day(false), day == newest, acc);
+            let step = self.read_day(of_day(true), of_day(false), day == newest, m);
             if !matches!(step, Step::Done) {
                 return step;
             }
@@ -224,7 +268,7 @@ impl Cursor {
     }
 
     /// The `.gz` part of the day first, then the `.jsonl` part.
-    fn read_day(&mut self, gz: Option<&StreamFile>, plain: Option<&StreamFile>, newest: bool, acc: &mut Acc) -> Step {
+    fn read_day(&mut self, gz: Option<&StreamFile>, plain: Option<&StreamFile>, newest: bool, m: &mut Merge<'_>) -> Step {
         if let Some(f) = gz {
             let Ok(size) = std::fs::metadata(&f.path).map(|m| m.len()) else { return Step::Retry };
             if size < self.gz_size {
@@ -234,7 +278,7 @@ impl Cursor {
                 // New or grown: the writer appended what was in the `.jsonl` (all of it, so the
                 // bytes taken from the `.jsonl` are now bytes of the `.gz`).
                 let from = self.gz_bytes + self.plain_bytes;
-                match self.take_lines(&f.path, true, from, false, acc, false) {
+                match self.take_lines(&f.path, true, from, false, m, false) {
                     Ok(end) => {
                         self.gz_bytes = end;
                         self.plain_bytes = 0;
@@ -250,7 +294,7 @@ impl Cursor {
             if len < self.plain_bytes {
                 return Step::Shrunk;
             }
-            match self.take_lines(&f.path, false, self.plain_bytes, newest, acc, self.gz_size > 0) {
+            match self.take_lines(&f.path, false, self.plain_bytes, newest, m, self.gz_size > 0) {
                 Ok(end) => self.plain_bytes = end,
                 Err(other) => return other,
             }
@@ -260,7 +304,7 @@ impl Cursor {
 
     /// Takes the lines of one file from byte `from`. Returns the offset after the last line taken.
     /// `dedup`: skip lines whose `seq` the day already has (a `.jsonl` next to its `.gz`).
-    fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, acc: &mut Acc, dedup: bool) -> Result<u64, Step> {
+    fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, m: &mut Merge<'_>, dedup: bool) -> Result<u64, Step> {
         let known = if dedup { self.max_seq } else { None };
         let mut skipped = 0u64;
         let mut max_seq = self.max_seq;
@@ -280,23 +324,23 @@ impl Cursor {
                 return true;
             }
             max_seq = Some(max_seq.map_or(env.seq, |m| m.max(env.seq)));
-            acc.push(env);
+            m.take(env);
             true
         });
-        acc.skipped += skipped;
+        m.acc.skipped += skipped;
         self.max_seq = max_seq;
         match chunk {
             Ok(c) => {
                 if c.failed {
                     // A truncated or broken file: what follows the break is lost, as in a full load.
-                    acc.skipped += 1;
+                    m.acc.skipped += 1;
                 }
                 Ok(c.end)
             }
             Err(e) if e.kind() == ErrorKind::NotFound => Err(Step::Retry),
             Err(e) => {
                 tracing::debug!(path = %path.display(), error = %e, "session: cannot open file");
-                acc.skipped += 1;
+                m.acc.skipped += 1;
                 // Do not count the same file again at every refresh.
                 Ok(from)
             }
