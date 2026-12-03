@@ -1,7 +1,7 @@
 ---
 id: 0190
 title: T1: tools/*.py under basedpyright strict and ruff (wide set), in the gates job and scripts/ci.sh (owner rule, strict modes)
-status: todo
+status: blocked
 priority: p2
 size: m
 depends: 0188
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+BLOCKED (owner, 2026-12-03): write no types for these tools if `ak` (agent-kit) will replace them. Check first which of the 14 tools `ak` takes over (merge, metrics, guards, ratchets); strict mode applies only to what stays. Do not start before the owner answers.
 
 Owner rule 2026-12-03 (agent-workflows WORKFLOW §15 rule 8, `stacks/strict-modes.md`): strict mode in
 every language. linkwatch has 14 Python tools with no type checker and no ruff in CI. This is an
