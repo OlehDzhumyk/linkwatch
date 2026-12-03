@@ -1,11 +1,11 @@
 ---
 id: 0213
 title: A1: move the code to the target architecture in one pass (S1 typed analyzer stages, W5-W11 crates), one Fable worker
-status: todo
+status: doing
 priority: p1
 size: l
 depends: 
-branch:
+branch: t3/target-architecture-one-pass
 ---
 
 ## Why
@@ -19,11 +19,77 @@ The worker first collects facts (current code, dependency graph, the task files 
 `HANDOFF.md`, open bug tasks 0208, 0209, 0211, 0212), then writes its own steps and Done-when
 criteria in this file, then writes code.
 
+## Facts (worker, 2026-12-03)
+
+- The stages of ARCHITECTURE §3.1 exist (`analyze/stages/`), but they share one `IfAcc` (about 40
+  fields) and pass `Tracked = (Episode, EpFlags)` with `cause: None` and a default `Finding`.
+- The root crate holds 17 modules. Upward imports to cut: store -> `config::Storage`, `live::Live`;
+  `router/advice` -> `live`; run -> `web`; check -> `run`. `live` is read by store, advice, agg,
+  run and web, so it needs a crate below them.
+- `tools/**` is closed for this task. `tools/size-baseline.json` and `tools/pattern-baseline.json`
+  have path keys and the ratchets read only `src/` and `crates/`. A file move needs a re-key.
+
+## Decisions (reversible; the owner can change them)
+
+1. **Sources stay at their paths; each new crate has `crates/<name>/Cargo.toml` with
+   `[lib] path = "../../src/<module>/..."`.** The compiler enforces the layers (ADR 0007). No
+   baseline key changes, so no file in `tools/**` changes. Other option: move the files to
+   `crates/<name>/src/` and run `update --rekey` on both baselines; that needs an edit in
+   `tools/**` (owner). It is a `git mv` step with no code change; see "Left".
+2. **New crate `lw-live`** (`live`, `agg`): the live state is read by store sinks, the router
+   advisor, run and web. Other option: keep `live` in `lw-run` and move `advice` out of the router.
+3. **`check` and `control` are modules of `lw-run`** (services): `check` calls
+   `run::resolve_ifaces`; `control` is the handle that run serves and web calls.
+
+## Steps
+
+S1 (lw-core, no golden change):
+- S1a `Episode.cause` is a `Verdict`; `Finding` has no `Default`.
+- S1b `OwnTicks`: one struct for the scan, tail, speed-test, self-traffic and overrun counters
+  (`OpenEp`, `EpFlags`, `IncidentFacts`). Delete `OwnActivity::scan_or_tail`.
+- S1c One `ScanTail` per path: `DnsMemory::record` and `PathClassifier::feed` take `OwnActivity`;
+  the live loop and `--reclassify` compute it once per tick.
+- S1d `IfAcc` becomes typed parts (link, quality, rtt, radio, own load, episodes). Each stage
+  takes only the parts it reads. Stage functions: ingest, episodes, cross_path, attribute,
+  iface_report. `Analyzer::report` only calls them.
+
+Workspace (each step: cut the import, then make the crate; no golden change):
+- W5 `lw-store` (store; `clock` goes to `lw-sense`). The writer takes `StoreCfg` and a `Sink`.
+- W5b `lw-live` (live, agg). `Live` implements the store `Sink`.
+- W6 `lw-session`.
+- W7 `lw-tls`, `lw-router` (features `audit`, `cve`), `lw-notify` (feature `alerts`), `lw-site`,
+  `lw-security`, `lw-speed`. `advice` imports no `wifi`.
+- W8 `lw-run` (run, check, control). The binary starts the web server and gives run a handle.
+- W9 `lw-web` (web, support_report).
+- W10 `src/main.rs` and `src/cli/` only: arguments and wiring.
+- W11 each crate has a `clippy.toml` with its banned methods and types; the ast-grep bridge
+  rules, their tests and their CI steps go away.
+
 ## Done when
 
-- [ ] The worker replaces this line with its own criteria after the fact pass.
+- [ ] S1: `Episode.cause` is `Verdict`; `Finding` has no `Default`; `scan_or_tail` is deleted.
+- [ ] S1: one `OwnTicks` type carries the own-activity counters from `OpenEp` to `IncidentFacts`.
+- [ ] S1: `DnsMemory` has no `ScanTail`; a test shows the live loop and `--reclassify` agree.
+- [ ] S1: no struct of the analyzer state has more than 12 fields; each stage has unit tests.
+- [ ] W: `cargo metadata` shows the crate graph of "Steps"; the root package has only the binary.
+- [ ] W: no crate depends on a crate of a higher layer; `lw-run` does not depend on `lw-web`;
+      `lw-store` depends on no `lw-config` and no `lw-live`.
+- [ ] W11: `lw-core` and `lw-model` ban clock, files, environment, threads, sockets and
+      subprocesses by clippy; the ast-grep rules are removed from the repository and from CI.
+- [ ] `git diff master -- testdata/golden` is empty; no `Golden-change:` trailer.
+- [ ] `git diff master -- tools .claude HANDOFF.md` is empty.
+- [ ] Docs agree with the code: ARCHITECTURE §3.0, CONTRACTS, ADR 0007, AGENTS.md, CHANGELOG.
+- [ ] `TARGET_VOLUME=lw-target-0213 scripts/ci.sh --docker` passes (also with `FULL=1`).
 
 ## How to check
 
-(Written by the worker.)
+1. `TARGET_VOLUME=lw-target-0213 FULL=1 scripts/ci.sh --docker`: the last line is `ci: all checks passed`.
+2. `git diff master --stat -- testdata/golden tools .claude HANDOFF.md`: no output.
+3. `cargo metadata --no-deps --format-version 1`: compare the `lw-*` dependencies with "Steps".
+4. Add `chrono::Utc::now()` to a file of `lw-core`: clippy fails.
+
 Files you own: the whole repository except `.claude/**`, `tools/**` and `HANDOFF.md`.
+
+## Left
+
+(Written at the end.)
