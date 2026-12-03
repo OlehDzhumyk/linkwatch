@@ -199,8 +199,8 @@ impl Merge<'_> {
             return;
         }
         if matches!(env.rec, Record::Sample(_)) {
-            while self.events.front().is_some_and(|e| event_first(e, &env)) {
-                let e = self.events.pop_front().expect("front exists");
+            let before = self.events.iter().take_while(|e| event_first(e, &env)).count();
+            for e in self.events.drain(..before) {
                 self.acc.push(e);
             }
         }
