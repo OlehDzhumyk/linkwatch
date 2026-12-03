@@ -73,5 +73,10 @@
   "network_incidents": 2,
   "observer_incidents": 1,
   "observer_trust": "caution",
-  "session_blinds": []
+  "session_blinds": [
+    {
+      "by": "isp_hop_unknown",
+      "element": "line"
+    }
+  ]
 }

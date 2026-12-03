@@ -157,6 +157,8 @@ pub enum BlindCause {
     SelfTraffic,
     /// The monitor's own speed tests, often in the evening (session level).
     OwnSpeedTests,
+    /// The ISP hop never answered, so the line and the internet are not separated (session level).
+    IspHopUnknown,
 }
 
 /// One element this incident cannot judge, and why.

@@ -3,4 +3,4 @@
 /**
  * The condition that hides an element.
  */
-export type BlindCause = "busy_channel" | "weak_signal" | "clock_unsynced" | "power_save" | "vpn" | "monitor_gap" | "observer_polluted" | "self_traffic" | "own_speed_tests";
+export type BlindCause = "busy_channel" | "weak_signal" | "clock_unsynced" | "power_save" | "vpn" | "monitor_gap" | "observer_polluted" | "self_traffic" | "own_speed_tests" | "isp_hop_unknown";

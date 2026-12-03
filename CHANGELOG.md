@@ -5,6 +5,15 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The headline of a one-path session gives its health:** it said only "Single monitored path
+  had N incident(s)", which read as a warning for a path up 99.99 % of the time. It now gives
+  the availability and the longest outage of the measured path first. When a configured path
+  never had link, it says to connect that cable instead of "add a second path" (codes
+  `single_health`, `single_health_no_link`).
+- **The report says when the ISP hop was never found:** "0 line/ISP" in the incident count read
+  as "the line was fine", but without one answer of the hop no tick can name the line. A
+  session blind `sb_isp_hop_unknown` (element `line`, M16) now says that the line and the
+  internet beyond it are not separated, when a network incident failed beyond the router.
 - **The live web report gives the same verdict as a full load after an ISP hop change:** a live
   session read all new events before all new samples, and its first refresh reads the whole
   session, so the note `isp hop X (was Y)` came before every sample of its run. An outage after

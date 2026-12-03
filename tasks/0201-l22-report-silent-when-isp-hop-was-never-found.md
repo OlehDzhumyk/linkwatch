@@ -1,7 +1,7 @@
 ---
 id: 0201
 title: L22: the report does not say that the ISP hop was never found
-status: doing
+status: done
 priority: p3
 size: s
 depends: 
