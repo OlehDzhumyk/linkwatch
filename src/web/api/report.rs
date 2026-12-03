@@ -256,7 +256,11 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
         let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
         let slug = safe_slug(&id, "session");
         let export = Arc::new(if json {
-            Export { content_type: "application/json", filename: format!("linkwatch-{slug}.json"), body: serde_json::to_vec_pretty(&rep)? }
+            Export {
+                content_type: "application/json",
+                filename: format!("linkwatch-{slug}.json"),
+                body: serde_json::to_vec_pretty(&crate::analyze::with_headline(&rep))?,
+            }
         } else {
             Export {
                 content_type: "text/markdown; charset=utf-8",

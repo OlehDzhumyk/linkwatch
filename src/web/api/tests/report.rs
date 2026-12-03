@@ -33,6 +33,7 @@ async fn report_export_and_compare_endpoints() {
     let (c, body_json) = get(addr, "/api/report/export?session=s1&format=json").await;
     assert_eq!(c, 200, "{body_json}");
     assert!(json(&body_json)["ifaces"].is_array(), "{body_json}");
+    assert!(json(&body_json)["verdict_code"].is_string(), "{body_json}");
 
     assert_eq!(get(addr, "/api/compare?sessions=s1").await.0, 400);
 

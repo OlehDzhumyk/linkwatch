@@ -59,7 +59,9 @@ impl Reclassifier {
     }
 
     /// Takes one envelope that the reader left out at the line cap, for the ISP hop rule only
-    /// (`hop::HopKnown::seed`). Call it before the first [`Reclassifier::apply`].
+    /// (`hop::HopKnown::seed`). A line left out can be a sample or an ISP hop note. A note
+    /// counts for the samples after it. So the caller can call this between two calls of
+    /// [`Reclassifier::apply`]: before the first sample that follows the note (`hop::event_first`).
     pub fn seed_hop(&mut self, e: &Envelope) {
         self.hop.seed(e);
     }
