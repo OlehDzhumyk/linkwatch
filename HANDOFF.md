@@ -28,7 +28,7 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Running (auto mode): 0193 with 0201 (one worker). Master b0d25da is pushed with green CI: 0202, 0203, 0204, 0195, 0205 merged 2026-12-03. The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
+Running (auto mode): 0207 then 0196 (one worker, support pack); 0194 (CLI headline); Opus review 5 (756f448..ec7a641). Master ec7a641 is pushed with green CI: 0193 and 0201 merged 2026-12-03 (also 0202-0205, 0195). The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
 0191 checked on the real session: network incidents 73 -> 55, observer 51 -> 69.
 Opus review 4 (cd54699..756f448): architecture 7/10, quality accuracy 6/10; two must fix (0202: live view differs from a full load after a hop change; 0203: dotenv rule weaker). Subtraction count 9. Tasks 0202-0206.
 Merged 2026-12-02 after review 2: 0181 (guard bypasses, Stop hook bound), 0179 (`--reclassify` agrees with live; `demote_unseen_hop` replaced by a per-tick rule), 0177 (`tools/check-doc-paths.py`), 0167 (ratchet keeps `test-sleep` and `allow`; clippy `allow_attributes` and workspace `unsafe_code = forbid`), plus the lockfile fix f9252f6 (yanked pin-project-lite and sha2 broke `cargo deny` on every branch).
@@ -59,8 +59,8 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 Owner, 2026-12-03: product work only. No new tooling, hook or gate tasks: `ak` will replace them.
 A review finding about tooling is written down only if it leaks a secret or loses work.
 
-1. 0193 and 0201 (running), then Opus review 5.
-2. Live-data defects: 0194, 0196, then 0197-0200. 0192 waits for the owner.
+1. 0207+0196 and 0194 (running); Opus review 5 findings.
+2. Live-data defects: 0197-0200 (after the running ones). 0192 waits for the owner.
 3. 0189 items 2 and 4; 0184 (test `Sample` builder); 0169, 0170, 0171, 0172, 0175, 0176, 0178.
 4. Workspace split W5-W11 (one worker, in order), then S1, R1, P1 release. 0152, 0156.
 
