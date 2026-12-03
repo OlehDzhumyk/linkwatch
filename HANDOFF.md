@@ -64,6 +64,7 @@ Order from Fable's plan (`.git/review/0213-fable-review.md`):
 1. 0208 (ready) then 0209, then 0217 (pack headline, found by the doc audit) (p1, Opus, all change headlines: one after the other).
 2. In parallel, no shared files (Sonnet): 0211 then 0170 (lw-support-report); 0171 (redact); 0175 (lw-session tests); 0197 with 0199 (markdown); 0215 (layer test); 0214 (CI); 0218 (docs match the product).
 3. 0172 after 0208. Then 0169 -> 0178 -> 0176; 0212 items 4-5 with 0189 items 2 and 4; 0198 after 0209; 0200; 0192.
+3c. Diagnostics methods (owner, 2026-12-03; table: docs/DIAGNOSTICS-METHODS.md): core 0219-0228 after 0217, in id order; 0235 (IpAddr types) before 0224, 0226, 0228. Peripheral 0229-0234 wait for the release (0133).
 4. 0184 (one test Sample builder) and 0216 (aliases) last: they touch most files.
 5. Before a release (P1) and a new test on the copied 5-day session: single-feature builds (`cve`, `alerts`, `router-audit`), musl and Debian builds on GitHub, perf tests against ROADMAP §9, tests of the run-web seam, deploy recipe checked against the new layout.
 

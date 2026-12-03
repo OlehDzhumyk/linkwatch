@@ -1,0 +1,86 @@
+---
+id: 0221
+title: N3: Ethernet PHY telemetry (error counters, speed and duplex, flaps, downshift, EEE) over sysfs and ethtool netlink
+status: todo
+priority: p2
+size: m
+depends: 
+branch:
+---
+
+## Why
+
+Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "Ethernet".
+Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
+Today `check` reads speed, duplex and CRC counters once, since boot (`crates/lw-check/src/host.rs`).
+The monitor records only carrier loss (IA A31). A cable with CRC bursts and no carrier drop gives
+an Ethernet incident with no cause, and the reference path looks healthy to Observer Trust (H9, H20).
+
+1. **Feasibility.** Possible, no router access. Limits: many home NICs (`r8169`, USB `r8152`) fill
+   only part of the ethtool statistics; EEE GET works only when the driver and PHY support it;
+   `ext_state` (why a link is down) is rare. Counters are since boot: we use deltas.
+2. **How.**
+   - sysfs, every host sample, per wired interface: `/sys/class/net/<if>/statistics/`
+     `rx_crc_errors`, `rx_frame_errors`, `rx_length_errors`, `rx_missed_errors`, `rx_fifo_errors`;
+     `/sys/class/net/<if>/carrier_down_count`, `speed`, `duplex`.
+   - ethtool generic netlink (family `ethtool`, kernel ≥ 5.6; names from
+     `include/uapi/linux/ethtool_netlink.h`), at start and every 60 s:
+     `ETHTOOL_MSG_LINKMODES_GET` (`ETHTOOL_A_LINKMODES_SPEED`, `_DUPLEX`, `_AUTONEG`, `_OURS`,
+     `_PEER`: downshift = both sides advertise 1000 but the link runs at 100);
+     `ETHTOOL_MSG_EEE_GET` (`ETHTOOL_A_EEE_ENABLED`, `_ACTIVE`, `_TX_LPI_ENABLED`);
+     `ETHTOOL_MSG_LINKSTATE_GET` (`ETHTOOL_A_LINKSTATE_EXT_STATE`, `_EXT_SUBSTATE`, `_EXT_DOWN_CNT`
+     when present); `ETHTOOL_MSG_STATS_GET` group `ETH_MAC` (`FrameCheckSequenceErrors`) when present.
+   - Code: move the generic netlink socket out of `wifi/netlink.rs` into
+     `crates/lw-sense/src/genl.rs` (one socket type for nl80211 and ethtool); new
+     `crates/lw-sense/src/ethtool/{mod,attrs}.rs` (requests and TLV parser) and
+     `crates/lw-sense/src/nic.rs` (sysfs deltas). Model: `HostSample.nic: BTreeMap<String, NicSample>`
+     with `crc_delta`, `frame_delta`, `carrier_down_delta`, `speed_mbps`, `duplex_full`,
+     `downshift`, `eee_active` (all optional).
+   - Core rule (`attribution/network.rs`): new network cause `nic_errors` on a wired episode when CRC
+     or frame errors grow in `[start − 30 s, end + 15 s]`, or speed or duplex changed in that window.
+     Independent, like `carrier_loss`: it counts against interface-only and weak suspects.
+     Observer Trust: `polluted` reason `t_nic_errors` for half duplex or at least
+     `NIC_CRC_POLLUTED_PER_H` CRC errors per hour on the reference path; `caution` for any CRC error
+     or a downshift. Session finding `f_nic_downshift`. EEE: a note `n_eee_active` on carrier-loss
+     incidents of a path with EEE active (H20); linkwatch never changes the setting.
+   - `check` uses the same reader (no second copy of the rule).
+   - Capability: none. ethtool GET requests are unprivileged; on `EPERM` or `EOPNOTSUPP` skip the
+     field with a debug log. Cost: about 8 sysfs reads per wired interface per host sample and one
+     netlink round trip per 60 s.
+3. **Scenarios.**
+   1. Bad patch cable (H9, IA A31 variant). Setup: a crushed cable; link stays at 1000 Mbit/s; CRC
+      bursts; a 3 s Ethernet loss at 21:00; Wi-Fi fine. Monitor: `crc_delta` 1200 at 21:00:10, no
+      carrier drop. Rule: cause `nic_errors`. Result: `network`, high, verdict `wired_problem`,
+      cause "cable, port or network card". Today: `network`, medium, no cause. Surfaces: headline,
+      incident cause (web, Markdown, support pack EN and UK, kept out of the ISP ticket), advice
+      "replace the patch cable or use another router port", alert.
+   2. Downshift. Monitor: 100 Mbit/s full duplex; both sides advertise 1000. No outage. Result: one
+      finding `f_nic_downshift`, Observer Trust `caution`, `check` item. No incident.
+   3. Negative: router reboot. Both paths `lan_down`; Ethernet carrier drops; no CRC; router uptime
+      goes back. Result: `router_problem`, cause `router_reboot`. `nic_errors` stays unset; the
+      cable is not blamed.
+   4. Negative: CRC errors on the reference Ethernet during a 20 s Wi-Fi-only drop. Result: the
+      Wi-Fi incident keeps its attribution and cause; the Ethernet path still counts as comparable
+      (it answered). Only Observer Trust shows the CRC errors.
+   5. EEE flaps (H20). Monitor: `eee_active` true; carrier down and up 4 times per night, 2 s each,
+      no CRC. Result: `network`, cause `carrier_loss`, note `n_eee_active`, advice "turn EEE off on
+      this card" (with the `ethtool --set-eee` command as text for the user).
+4. **Test plan.** TLV parser tests for LINKMODES, EEE and LINKSTATE replies (synthetic bytes);
+   sysfs delta tests in a temp tree (counter reset, missing files); attribution rows for scenarios
+   1, 3, 4; Observer Trust rows. Fails on master: scenario 1 has no `nic_errors` cause and medium
+   confidence.
+5. **Core** (verdict accuracy for wired incidents; observer blind spots H9, H20). Order: third.
+   0229 (cable test) depends on it.
+
+## Done when
+
+- [ ] One generic netlink socket type serves nl80211 and ethtool; nl80211 tests still pass.
+- [ ] `HostSample.nic` deltas with counter-reset handling; old sessions load unchanged; golden files do not change.
+- [ ] Cause `nic_errors`, trust reasons and `f_nic_downshift` with named limits; rows for scenarios 1, 3, 4 pass; scenario 1 fails on master.
+- [ ] `check` reads through the same code; its existing tests pass.
+- [ ] Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 rows 14 and 19 updated; HOST-ISOLATION H9, H20 updated; CHANGELOG.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0221 scripts/ci.sh --docker`.
+Files you own: `crates/lw-sense/src/{genl,nic,lib,host}.rs`, `crates/lw-sense/src/ethtool/**`, `crates/lw-sense/src/wifi/netlink.rs`, `crates/lw-check/src/host.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/observer.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{HOST-ISOLATION-SCENARIOS,INCIDENT-ATTRIBUTION}.md`, `CHANGELOG.md`, `tasks/0221-*.md`.
