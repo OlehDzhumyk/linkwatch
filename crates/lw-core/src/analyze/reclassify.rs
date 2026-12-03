@@ -234,4 +234,31 @@ mod tests {
         let out = run(&mut rc, vec![dns_env(0, true), dns_env(1, false), dns_env(2, false)]);
         assert_eq!(out, vec![PathState::Ok, PathState::Ok, PathState::DnsDown]);
     }
+
+    fn hop_note(n: u64) -> Envelope {
+        let text = super::super::hop::change_note(Ipv4Addr::new(198, 51, 100, 9), None);
+        let mut e = env(n, None, None, 3, PathState::Ok);
+        e.rec = Record::Event(crate::model::EventKind::Note { text });
+        e
+    }
+
+    #[test]
+    fn the_hop_lookup_stays_fast_after_a_clock_step_back() {
+        // Task 0187 item 1: after a step back the lookup scanned every answer of the run, so a
+        // long run with a lossy hop took quadratic time.
+        const N: u64 = 200_000;
+        let mut rc = Reclassifier::new(Classify::default());
+        let mut first = env(0, Some(true), Some(true), 3, PathState::Ok);
+        first.ts += chrono::Duration::seconds(10);
+        rc.apply(&mut first);
+        let start = std::time::Instant::now();
+        for i in 1..N {
+            if i == N / 2 {
+                rc.apply(&mut hop_note(i));
+            }
+            rc.apply(&mut env(i, Some(true), Some(i % 2 == 0), 3, PathState::Ok));
+        }
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(4), "{N} samples took {took:?}");
+    }
 }
