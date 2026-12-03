@@ -11,9 +11,9 @@
 //!
 //! Streaming over samples: the analyzer does not keep `Sample` records, but its memory still grows
 //! with the session. Per interface it keeps one value per tick for the RTT, the hourly rows and
-//! the speed statistics (`IfAcc`: `gw_all`, `net_all`, `hour_gw`, `hour_net`, `loaded_*`,
-//! `peak_net`, `offpeak_net`), plus per-minute buckets, signal and busy-channel readings, events,
-//! episodes and router and LAN samples. The cost is linear in the session length. The live report
+//! the speed statistics (`accs::RttAcc`: `hour_gw`, `hour_net`, `loaded_*`), plus per-minute
+//! buckets, signal and busy-channel readings, events, episodes and router and LAN samples
+//! (`ingest::Ingested`). The cost is linear in the session length. The live report
 //! rebuilds this state from the session files and the web cache reuses the result for
 //! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
@@ -37,7 +37,7 @@ mod stages;
 mod tests;
 mod tz;
 
-use crate::classify::{is_bad, is_no_link, median};
+use crate::classify::median;
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 pub use engine::Analyzer;

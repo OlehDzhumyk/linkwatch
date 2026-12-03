@@ -5,7 +5,8 @@
 //! [`incident_facts`] collects the facts for one episode. The pure rules live in
 //! [`attribution::attribute`]; this stage then sets the episode `finding` and `origin`.
 
-use super::super::engine::{HostAcc, IfAcc};
+use super::super::accs::{Parts, RadioAcc};
+use super::super::engine::HostAcc;
 use super::super::*;
 use super::cross_path::PathContext;
 use super::episodes::{ClosedEp, Tracked};
@@ -19,7 +20,8 @@ pub(in crate::analyze) struct FactsInput<'a> {
     pub host: &'a HostAcc,
     pub router_events: &'a RouterEvents,
     pub router_log: &'a [RouterLine],
-    pub ifs: &'a BTreeMap<String, IfAcc>,
+    /// Signal and channel readings of every path.
+    pub radios: &'a Parts<'a, RadioAcc>,
     pub tick_s: f64,
 }
 
@@ -120,7 +122,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         busy_pct: None,
         clock_unsynced: host.clock_unsynced,
     };
-    if let Some(a) = inp.ifs.get(&ep.iface) {
+    if let Some(a) = inp.radios.get(ep.iface.as_str()) {
         let (w0, w1) = (ep.start - Duration::seconds(SIGNAL_WINDOW_S), ep.end + Duration::seconds(SIGNAL_WINDOW_S));
         facts.signal_dbm = median(in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)));
         facts.busy_pct = median(in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b));
@@ -152,7 +154,7 @@ mod tests {
         ep.flags.own.scan = 2;
         let ifs = BTreeMap::new();
         let inp =
-            FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, ifs: &ifs, tick_s: 1.0 };
+            FactsInput { events: &events, host: &host, router_events: &router_events, router_log: &router_log, radios: &ifs, tick_s: 1.0 };
         incident_facts(&ep, &no_path(), &inp)
     }
 
@@ -211,14 +213,14 @@ mod tests {
     fn signal_and_busy_are_medians_around_the_episode() {
         let ep = closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown);
         let mut ifs = BTreeMap::new();
-        let a = IfAcc {
+        let a = RadioAcc {
             signal: vec![(at(60), -60), (at(100), -70), (at(110), -80), (at(500), -30)],
             busy: vec![(at(105), 40.0)],
             ..Default::default()
         };
-        ifs.insert("wlo1".to_string(), a);
+        ifs.insert("wlo1", &a);
         let (host, re) = (HostAcc::default(), RouterEvents::default());
-        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
+        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], radios: &ifs, tick_s: 1.0 };
         let f = incident_facts(&ep, &no_path(), &inp);
         assert_eq!(f.signal_dbm, Some(-70.0));
         assert_eq!(f.busy_pct, Some(40.0));
@@ -252,7 +254,7 @@ mod tests {
         ep.context = vec![crate::msg!("c_own_speed", "monitor's own speed test was running")];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
-        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
+        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], radios: &ifs, tick_s: 1.0 };
         let path = PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1 };
         let out = attribute(vec![ep], vec![path], &inp);
         let (e, flags) = &out[0];
@@ -271,7 +273,7 @@ mod tests {
             vec![closed("wlo1", IfaceRole::Wifi, 100, 8, PathState::LanDown), closed("wlo1", IfaceRole::Wifi, 300, 8, PathState::LanDown)];
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
-        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], ifs: &ifs, tick_s: 1.0 };
+        let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], radios: &ifs, tick_s: 1.0 };
         attribute(eps, vec![no_path()], &inp);
     }
 

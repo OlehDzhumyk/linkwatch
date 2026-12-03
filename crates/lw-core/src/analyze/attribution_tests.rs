@@ -4,6 +4,7 @@
 
 use super::attribution::*;
 use super::*;
+use crate::classify::is_bad;
 
 const TOL: f64 = 0.01;
 

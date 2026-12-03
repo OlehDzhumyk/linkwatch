@@ -60,7 +60,7 @@ pub(in crate::analyze) fn assess(inp: &ObserverInput) -> Observer {
 
 /// Late ticks in percent of all ticks, for the worst interface.
 pub(in crate::analyze) fn overrun_pct(ifs: &BTreeMap<String, IfAcc>) -> f64 {
-    ifs.values().filter(|a| a.ticks > 0).map(|a| a.overrun_ticks as f64 * 100.0 / a.ticks as f64).fold(0.0, f64::max)
+    ifs.values().filter(|a| a.link.ticks > 0).map(|a| a.own.overrun_ticks as f64 * 100.0 / a.link.ticks as f64).fold(0.0, f64::max)
 }
 
 fn findings(inp: &ObserverInput) -> Vec<Msg> {
@@ -202,6 +202,7 @@ pub(in crate::analyze) fn observer_trust(i: &TrustInputs) -> ObserverTrust {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analyze::accs::{LinkAcc, OwnLoadAcc};
 
     fn input<'a>(host: &'a HostAcc, ifaces: &'a [IfaceReport]) -> ObserverInput<'a> {
         ObserverInput { host, ifaces, observer_incidents: 0, overrun_pct: 0.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0 }
@@ -266,9 +267,30 @@ mod tests {
     #[test]
     fn overrun_is_the_share_of_the_worst_interface() {
         let mut ifs = BTreeMap::new();
-        ifs.insert("a".to_string(), IfAcc { ticks: 1000, overrun_ticks: 5, ..Default::default() });
-        ifs.insert("b".to_string(), IfAcc { ticks: 100, overrun_ticks: 2, ..Default::default() });
-        ifs.insert("c".to_string(), IfAcc { ticks: 0, overrun_ticks: 9, ..Default::default() });
+        ifs.insert(
+            "a".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 1000, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 5, ..Default::default() },
+                ..Default::default()
+            },
+        );
+        ifs.insert(
+            "b".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 100, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 2, ..Default::default() },
+                ..Default::default()
+            },
+        );
+        ifs.insert(
+            "c".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 0, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 9, ..Default::default() },
+                ..Default::default()
+            },
+        );
         assert!((overrun_pct(&ifs) - 2.0).abs() < 1e-9);
         assert_eq!(overrun_pct(&BTreeMap::new()), 0.0);
     }

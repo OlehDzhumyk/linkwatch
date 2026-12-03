@@ -62,11 +62,12 @@ pub(super) fn in_window_times(v: &[DateTime<Utc>], lo: DateTime<Utc>, hi: DateTi
 /// A time span: start and end.
 pub(super) type Span = (DateTime<Utc>, DateTime<Utc>);
 
-/// The `spans` that overlap the time `(start, end)` of an episode, in order. `bounds` gives (start, end) of a span. The spans of one
-/// path are sorted and do not overlap (the engine starts a new span only after the end of the last
-/// one), so their ends rise too: two binary searches find the first and the end of the overlap,
-/// not one pass over all spans of the session per episode.
-pub(super) fn overlapping<'a, T>(spans: &'a [T], (start, end): Span, bounds: impl Fn(&T) -> Span) -> impl Iterator<Item = &'a T> {
+/// The `spans` that overlap the time `(start, end)` of an episode, in order. `bounds` gives
+/// (start, end) of a span. The spans of one path are sorted and do not overlap (stage `ingest`
+/// starts a new span only after the end of the last one), so their ends rise too: two binary
+/// searches find the first and the end of the overlap, not one pass over all spans of the
+/// session per episode.
+pub(super) fn overlapping<T>(spans: &[T], (start, end): Span, bounds: impl Fn(&T) -> Span) -> impl Iterator<Item = &T> {
     let from = spans.partition_point(|sp| bounds(sp).1 <= start);
     let to = from + spans[from..].partition_point(|sp| bounds(sp).0 < end);
     spans[from..to].iter()

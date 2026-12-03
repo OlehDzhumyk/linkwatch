@@ -1,51 +1,17 @@
-//! Streaming analyzer: consumes envelopes (stage `ingest`) and runs the stages of
-//! `Analyzer::finish` in order (docs/ARCHITECTURE.md §3.1, `stages/`).
+//! The analyzer: it feeds envelopes to stage `ingest` and then runs the other stages in order
+//! (docs/ARCHITECTURE.md §3.1, `stages/`). It holds no rule of its own.
 
+use super::ingest::Ingested;
 use super::stages::*;
 use super::*;
-use episodes::{BadTick, ClosedEp};
 use windows::EVENING_HOURS;
 
-pub(super) use super::accs::{HostAcc, IfAcc, PrevWifiCounters};
-
-// ---------- streaming state ----------
+pub(super) use super::accs::{HostAcc, IfAcc};
 
 pub struct Analyzer {
     opts: Opts,
-    ifs: BTreeMap<String, IfAcc>,
-    /// Closed episodes of all interfaces, in the order they closed.
-    episodes: Vec<ClosedEp>,
-    events: Vec<(DateTime<Utc>, EventKind)>,
-    speedtests: Vec<(DateTime<Utc>, String)>,
-    from: Option<DateTime<Utc>>,
-    to: Option<DateTime<Utc>>,
-    /// When the ISP hop was known, run by run (any interface).
-    hop: super::hop::HopKnown,
-    host: HostAcc,
-    router_samples: Vec<(DateTime<Utc>, RouterSample)>,
-    lan_samples: Vec<(DateTime<Utc>, LanSample)>,
-}
-
-/// Events the stages read: `facts` (what explains an episode), `context` (notes and notices),
-/// `masking` (monitor gaps). Other kinds (state and verdict changes, notes, stops, disk pressure,
-/// fingerprints) are not kept: they are the most frequent kinds of a long session and no stage
-/// looks at them. A stage that reads a new kind must add it here.
-fn keeps_event(ev: &EventKind) -> bool {
-    matches!(
-        ev,
-        EventKind::Start { .. }
-            | EventKind::Roam { .. }
-            | EventKind::ChannelChange { .. }
-            | EventKind::ClockJump { .. }
-            | EventKind::SuspendGap { .. }
-            | EventKind::DroppedRecords { .. }
-            | EventKind::TaskRestart { .. }
-            | EventKind::Reconnect { .. }
-            | EventKind::WifiDisconnect { .. }
-            | EventKind::HostAlert { .. }
-            | EventKind::Security { .. }
-            | EventKind::LinkChange { .. }
-    )
+    /// Everything stage `ingest` keeps from the envelopes pushed so far.
+    data: Ingested,
 }
 
 pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
@@ -73,19 +39,7 @@ pub(super) fn is_evening(t: DateTime<Utc>, tz: FixedOffset) -> bool {
 
 impl Analyzer {
     pub fn new(opts: Opts) -> Self {
-        Self {
-            opts,
-            ifs: BTreeMap::new(),
-            episodes: vec![],
-            events: vec![],
-            speedtests: vec![],
-            from: None,
-            to: None,
-            hop: super::hop::HopKnown::default(),
-            host: HostAcc::default(),
-            router_samples: vec![],
-            lan_samples: vec![],
-        }
+        Self { opts, data: Ingested::default() }
     }
 
     /// Takes one envelope that the reader left out at the line cap, for the ISP hop rule only
@@ -93,185 +47,12 @@ impl Analyzer {
     /// counts for the samples after it. So the caller can call this between two calls of
     /// [`Analyzer::push`]: before the first sample that follows the note (`hop::event_first`).
     pub fn seed_hop(&mut self, e: &Envelope) {
-        self.hop.seed(e);
+        self.data.hop.seed(e);
     }
 
+    /// Stage `ingest`: takes one envelope.
     pub fn push(&mut self, e: &Envelope) {
-        self.from = Some(self.from.map_or(e.ts, |f| f.min(e.ts)));
-        self.to = Some(self.to.map_or(e.ts, |t| t.max(e.ts)));
-        self.hop.push(e);
-        match &e.rec {
-            Record::Sample(s) => self.sample(&e.run, e.sample_time(), s),
-            Record::Event(ev) => {
-                match ev {
-                    EventKind::Roam { iface, .. } => self.ifs.entry(iface.clone()).or_default().roams += 1,
-                    EventKind::Reconnect { iface, .. } => self.ifs.entry(iface.clone()).or_default().reconnects += 1,
-                    _ => {}
-                }
-                if keeps_event(ev) {
-                    self.events.push((e.ts, ev.clone()));
-                }
-            }
-            Record::Wifi(w) => self.wifi(e.ts, w),
-            Record::ChannelLoad(c) => {
-                let a = self.ifs.entry(c.iface.clone()).or_default();
-                a.busy.push((e.ts, c.busy_pct));
-                a.rx_busy.push((e.ts, c.rx_pct));
-            }
-            Record::Router(r) => self.router_samples.push((e.ts, r.clone())),
-            Record::Lan(l) => self.lan_samples.push((e.ts, l.clone())),
-            Record::Speed(r) => {
-                self.speedtests.push((e.ts, r.iface.clone()));
-                if let Some(m) = r.mbps {
-                    self.ifs.entry(r.iface.clone()).or_default().speed.push((e.ts, m));
-                }
-            }
-            Record::Host(h) => {
-                self.host.samples += 1;
-                if h.throttled {
-                    self.host.throttled_at.push(e.ts);
-                }
-                if h.clock_synced == Some(false) {
-                    self.host.clock_unsynced = true;
-                }
-                if let Some(c) = h.cpu_pct {
-                    self.host.max_cpu = Some(self.host.max_cpu.map_or(c, |m| m.max(c)));
-                }
-                if let Some(t) = h.temp_c {
-                    self.host.max_temp = Some(self.host.max_temp.map_or(t, |m| m.max(t)));
-                }
-                if !h.wifi_power_save.is_empty() {
-                    self.host.power_save_known += 1;
-                    self.host.power_save_on += u64::from(h.wifi_power_save.values().any(|&on| on));
-                }
-                for (iface, &on) in &h.wifi_power_save {
-                    if on {
-                        self.host.power_save_ifaces.insert(iface.clone());
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// One Wi-Fi station record: power save, frequency, signal, channel and the counter deltas.
-    fn wifi(&mut self, ts: DateTime<Utc>, w: &WifiStation) {
-        if let Some(ps) = w.power_save {
-            self.host.power_save_known += 1;
-            self.host.power_save_on += u64::from(ps);
-        }
-        if w.power_save == Some(true) {
-            self.host.power_save_ifaces.insert(w.iface.clone());
-        }
-        let a = self.ifs.entry(w.iface.clone()).or_default();
-        if let Some(f) = w.freq_mhz {
-            a.wifi_freqs.push((ts, f));
-        }
-        if let Some(sig) = w.signal_dbm {
-            a.signal.push((ts, sig));
-            if let Some(f) = w.freq_mhz {
-                a.bands.entry(wifi_band(f).into()).or_default().signal.push(sig);
-            }
-        }
-        if let (Some(ch), Some(f)) = (w.channel, w.freq_mhz) {
-            a.bands.entry(wifi_band(f).into()).or_default().channels.insert(ch);
-        }
-        if w.connected {
-            if let Some(prev) = a.prev_wifi_counters {
-                let dt = (ts - prev.ts).num_milliseconds() as f64 / 1000.0;
-                if dt > 0.0 && dt <= 120.0 {
-                    if let (Some(r), Some(pr)) = (w.tx_retries, prev.retries) {
-                        a.wifi_counter_secs += dt;
-                        a.tx_retries_total += u64::from(if r >= pr { r - pr } else { r });
-                    }
-                    if let (Some(f), Some(pf)) = (w.tx_failed, prev.failed) {
-                        a.tx_failed_total += u64::from(if f >= pf { f - pf } else { f });
-                    }
-                    if let (Some(bl), Some(pbl)) = (w.beacon_loss, prev.beacon_loss) {
-                        a.beacon_loss_total += u64::from(if bl >= pbl { bl - pbl } else { bl });
-                    }
-                }
-            }
-            a.prev_wifi_counters = Some(PrevWifiCounters { ts, retries: w.tx_retries, failed: w.tx_failed, beacon_loss: w.beacon_loss });
-        } else {
-            a.prev_wifi_counters = None;
-        }
-    }
-
-    fn sample(&mut self, run: &str, ts: DateTime<Utc>, s: &Sample) {
-        let gap = self.opts.merge_gap_s;
-        let tick = Duration::milliseconds((self.opts.tick_s * 1000.0) as i64);
-        let tick_s = self.opts.tick_s;
-        let a = self.ifs.entry(s.iface.clone()).or_default();
-        a.role = Some(s.role);
-        if s.link.carrier {
-            a.had_link = true;
-            a.last_carrier = Some(ts);
-        }
-        let own = super::ingest::own_activity(a, run, ts, s);
-        if is_no_link(s.role, s.state) {
-            a.no_link_ticks += 1;
-            match a.no_link.last_mut() {
-                // The end never goes back: after a clock step back, `ts + tick` is before it.
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), a.last_carrier),
-                _ => a.no_link.push((ts, ts + tick, a.last_carrier)),
-            }
-            return;
-        }
-        a.ticks += 1;
-        super::ingest::record_coverage(a, ts, tick, gap);
-        a.overrun_ticks += u64::from(s.overrun);
-        if let Some(f) = s.freq_mhz {
-            a.last_freq_mhz = Some(f);
-        }
-        let freq = s.freq_mhz.or(a.last_freq_mhz);
-        let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        let self_traffic = super::ingest::record_self_traffic(a, ts, s, &self.opts);
-        super::ingest::record_stall(a, ts, s, own, self_traffic, &self.opts);
-        if s.speedtest_active {
-            super::ingest::record_loaded_rtt(a, s);
-        }
-        // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = own.any() || s.overrun || self_traffic;
-        a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
-        let h = local_hour(ts, self.opts.tz) as usize;
-        a.hour_ticks[h] += 1;
-        let bad = is_bad(s.state);
-        if bad {
-            a.bad_ticks += 1;
-            a.hour_loss[h] += 1;
-        }
-        if let Some(bname) = band.as_deref() {
-            super::ingest::record_band(a, bname, s, bad, freq);
-        }
-        if !s.speedtest_active {
-            super::ingest::record_rtt(a, ts, h, s);
-        }
-        // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
-        if a.open.is_stale(ts, gap)
-            && let Some(ep) = a.open.close(&s.iface, a.role, tick, tick_s)
-        {
-            self.episodes.push(ep);
-        }
-        if bad {
-            a.open.add_bad_tick(
-                ts,
-                BadTick { state: s.state, isp_known: self.hop.at(run), hour: h, band, overrun: s.overrun, own, self_traffic },
-            );
-        }
-    }
-
-    /// Time-order the lists that the stages search by binary search. Stable sorts, so equal
-    /// timestamps keep their arrival order.
-    fn seal(&mut self) {
-        self.events.sort_by_key(|(t, _)| *t);
-        self.host.throttled_at.sort();
-        self.router_samples.sort_by_key(|(t, _)| *t);
-        self.lan_samples.sort_by_key(|(t, _)| *t);
-        for a in self.ifs.values_mut() {
-            a.signal.sort_by_key(|(t, _)| *t);
-            a.busy.sort_by_key(|(t, _)| *t);
-        }
+        self.data.push(&self.opts, e);
     }
 
     /// Run the stages in order and build the report. Consumes the analyzer. The loaders use
@@ -289,28 +70,29 @@ impl Analyzer {
     /// which adds no copy of the large lists. Sorting does not change any result, and a list that
     /// is already sorted stays sorted. The open episode of each interface is closed on a copy.
     pub fn report(&mut self, router: &[RouterLine]) -> Report {
-        self.seal();
+        let d = &mut self.data;
+        d.seal();
         let (tick_s, micro_max_s) = (self.opts.tick_s, self.opts.micro_max_s);
         let tick = Duration::milliseconds((tick_s * 1000.0) as i64);
-        let overrun_pct = observer::overrun_pct(&self.ifs);
+        let overrun_pct = observer::overrun_pct(&d.ifs);
 
         // 1. episodes
-        let closed = episodes::finalize(self.episodes.clone(), &self.ifs, tick, tick_s);
+        let closed = episodes::finalize(d.closed.clone(), &d.ifs, tick, tick_s);
 
         // 2. cross_path: the layer verdict of each episode
-        let paths = cross_path::analyze(&closed, &self.ifs, tick_s);
+        let paths = cross_path::analyze(&closed, &d.ifs.iter().map(|(n, a)| (n.as_str(), &a.link)).collect(), tick_s);
 
         // 3. attribute: cause, finding and origin; the public episodes
-        let router_events = telemetry::router_events(&self.router_samples);
+        let router_events = telemetry::router_events(&d.router_samples);
         let mut episodes = facts::attribute(
             closed,
             paths,
             &facts::FactsInput {
-                events: &self.events,
-                host: &self.host,
+                events: &d.events,
+                host: &d.host,
                 router_events: &router_events,
                 router_log: router,
-                ifs: &self.ifs,
+                radios: &d.ifs.iter().map(|(n, a)| (n.as_str(), &a.radio)).collect(),
                 tick_s,
             },
         );
@@ -319,20 +101,20 @@ impl Analyzer {
         context::annotate(
             &mut episodes,
             &context::ContextInput {
-                events: &self.events,
-                ifs: &self.ifs,
-                speedtests: &self.speedtests,
+                events: &d.events,
+                ifs: &d.ifs,
+                speedtests: &d.speedtests,
                 router_log: router,
-                lan_samples: &self.lan_samples,
+                lan_samples: &d.lan_samples,
                 context_s: self.opts.context_s,
                 tz: self.opts.tz,
             },
         );
-        let notices = context::notices(&episodes, &self.events, router, self.opts.tz);
+        let notices = context::notices(&episodes, &d.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded)
         let ifaces = iface_report::build(
-            &mut self.ifs,
+            &mut d.ifs,
             &episodes,
             &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
         );
@@ -342,10 +124,10 @@ impl Analyzer {
         let counts = incidents::merge(&episodes);
 
         // 7. telemetry reports, 8. observer trust
-        let router_report = telemetry::router_report(&self.router_samples);
-        let lan_report = telemetry::lan_report(&self.lan_samples, self.opts.tz);
+        let router_report = telemetry::router_report(&d.router_samples);
+        let lan_report = telemetry::lan_report(&d.lan_samples, self.opts.tz);
         let observer = observer::assess(&observer::ObserverInput {
-            host: &self.host,
+            host: &d.host,
             ifaces: &ifaces.ifaces,
             observer_incidents: counts.observer,
             overrun_pct,
@@ -355,15 +137,15 @@ impl Analyzer {
 
         // 9. masking: session blinds and the confidence cap
         let blinds = masking::session_blinds(&masking::BlindInput {
-            host: &self.host,
-            events: &self.events,
-            ifs: &self.ifs,
-            speedtests: &self.speedtests,
+            host: &d.host,
+            events: &d.events,
+            ifs: &d.ifs,
+            speedtests: &d.speedtests,
             tick_s,
-            session_hours: summary::session_hours(self.from, self.to),
+            session_hours: summary::session_hours(d.from, d.to),
             trust: observer.trust.level,
             tz: self.opts.tz,
-            isp_hop_seen: self.hop.ever(),
+            isp_hop_seen: d.hop.ever(),
             wan_down: episodes
                 .iter()
                 .any(|e| e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown)),
@@ -372,8 +154,8 @@ impl Analyzer {
 
         // 10. summary
         summary::assemble(summary::Parts {
-            from: self.from,
-            to: self.to,
+            from: d.from,
+            to: d.to,
             tick_s,
             micro_max_s,
             tz: self.opts.tz,

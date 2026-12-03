@@ -114,12 +114,12 @@ fn polluted_observer_blind(trust: TrustLevel) -> Option<SessionBlind> {
 /// M13 / M6: the evening ISP pattern is confounded with the host's own load.
 fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
     let mut out = Vec::new();
-    let evening_ticks = |a: &IfAcc| EVENING_HOURS.map(|h| a.hour_ticks[h]).sum::<u64>();
+    let evening_ticks = |a: &IfAcc| EVENING_HOURS.map(|h| a.rtt.hour_ticks[h]).sum::<u64>();
     let self_share = inp
         .ifs
         .values()
         .filter(|a| evening_ticks(a) > 0)
-        .map(|a| a.evening_self_ticks as f64 * 100.0 / evening_ticks(a) as f64)
+        .map(|a| a.own.evening_self_ticks as f64 * 100.0 / evening_ticks(a) as f64)
         .fold(0.0, f64::max);
     if self_share >= EVENING_SELF_TRAFFIC_BLIND_PCT {
         out.push(SessionBlind {
@@ -155,6 +155,7 @@ pub(in crate::analyze) fn cap_polluted(episodes: &mut [Episode], level: TrustLev
 mod tests {
     use super::super::fixtures::{episode, t0};
     use super::*;
+    use crate::analyze::accs::{OwnLoadAcc, RttAcc};
 
     fn input<'a>(
         host: &'a HostAcc,
@@ -216,7 +217,14 @@ mod tests {
         let mk = |own: u64| {
             let mut hour_ticks = [0; 24];
             hour_ticks[20] = 100;
-            BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, evening_self_ticks: own, ..Default::default() })])
+            BTreeMap::from([(
+                "wlo1".to_string(),
+                IfAcc {
+                    rtt: RttAcc { hour_ticks, ..Default::default() },
+                    own: OwnLoadAcc { evening_self_ticks: own, ..Default::default() },
+                    ..Default::default()
+                },
+            )])
         };
         let host = HostAcc::default();
         assert!(codes(&evening_blinds(&input(&host, &[], &mk(9), &[], TrustLevel::Clean))).is_empty());
@@ -229,7 +237,7 @@ mod tests {
     fn frequent_own_speed_tests_in_the_evening_blind_the_isp() {
         let mut hour_ticks = [0; 24];
         hour_ticks[19] = 3600;
-        let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, ..Default::default() })]);
+        let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { rtt: RttAcc { hour_ticks, ..Default::default() }, ..Default::default() })]);
         // Find a UTC instant whose local hour is in the evening, whatever the zone of the machine.
         let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| is_evening(*t, utc())).expect("an evening hour exists");
         let tests = |n: usize| (0..n).map(|_| (evening, "wlo1".to_string())).collect::<Vec<_>>();

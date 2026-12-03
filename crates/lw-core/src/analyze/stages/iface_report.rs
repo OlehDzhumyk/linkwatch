@@ -85,25 +85,25 @@ fn observer_share(episodes: &[Tracked], name: &str) -> ObserverShare {
 
 fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, p: &IfaceParams) -> IfaceReport {
     let micro = p.micro_max_s;
-    let eff_ticks = a.ticks.saturating_sub(share.ticks);
-    let eff_bad = a.bad_ticks.saturating_sub(share.ticks);
+    let eff_ticks = a.link.ticks.saturating_sub(share.ticks);
+    let eff_bad = a.link.bad_ticks.saturating_sub(share.ticks);
     let mut r = IfaceReport {
         iface: name.to_string(),
-        role: a.role,
+        role: a.link.role,
         ticks: eff_ticks,
-        no_link_ticks: a.no_link_ticks,
-        had_link: a.had_link,
+        no_link_ticks: a.link.no_link_ticks,
+        had_link: a.link.had_link,
         ..Default::default()
     };
-    r.reconnects = a.reconnects;
-    r.stalls = a.stalls;
+    r.reconnects = a.radio.reconnects;
+    r.stalls = a.stall.stalls;
     r.degraded_ticks = a.degraded.ticks;
     r.degraded_longest_s = a.degraded.longest_s;
-    r.loaded_gw_rtt_med = pct(&mut a.loaded_gw, 0.5);
-    r.loaded_net_rtt_med = pct(&mut a.loaded_net, 0.5);
+    r.loaded_gw_rtt_med = pct(&mut a.rtt.loaded_gw, 0.5);
+    r.loaded_net_rtt_med = pct(&mut a.rtt.loaded_net, 0.5);
     r.availability_pct = if eff_ticks > 0 {
         100.0 * (1.0 - eff_bad as f64 / eff_ticks as f64)
-    } else if a.ticks > 0 {
+    } else if a.link.ticks > 0 {
         100.0
     } else {
         0.0
@@ -112,34 +112,34 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.episodes = eps.len() as u32 - r.micro_drops;
     r.down_s = eps.iter().map(|e| e.duration_s).sum();
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
-    r.gw_rtt_med = pct(&mut pooled(&a.hour_gw, 0..24), 0.5);
-    r.net_rtt_med = pct(&mut pooled(&a.hour_net, 0..24), 0.5);
-    r.signal_med = median(a.signal.iter().map(|(_, s)| f64::from(*s)));
-    r.busy_med = median(a.busy.iter().map(|(_, b)| *b));
-    r.rx_busy_med = median(a.rx_busy.iter().map(|(_, b)| *b));
-    let peak = a.hour_net[PEAK_HOURS].iter().map(Vec::len).sum::<usize>();
+    r.gw_rtt_med = pct(&mut pooled(&a.rtt.hour_gw, 0..24), 0.5);
+    r.net_rtt_med = pct(&mut pooled(&a.rtt.hour_net, 0..24), 0.5);
+    r.signal_med = median(a.radio.signal.iter().map(|(_, s)| f64::from(*s)));
+    r.busy_med = median(a.radio.busy.iter().map(|(_, b)| *b));
+    r.rx_busy_med = median(a.radio.rx_busy.iter().map(|(_, b)| *b));
+    let peak = a.rtt.hour_net[PEAK_HOURS].iter().map(Vec::len).sum::<usize>();
     if peak >= PERCENTILE_MIN_SAMPLES {
-        r.peak_net_rtt_p95 = pct(&mut pooled(&a.hour_net, PEAK_HOURS), 0.95);
+        r.peak_net_rtt_p95 = pct(&mut pooled(&a.rtt.hour_net, PEAK_HOURS), 0.95);
     }
-    let offpeak = a.hour_net.iter().map(Vec::len).sum::<usize>() - peak;
+    let offpeak = a.rtt.hour_net.iter().map(Vec::len).sum::<usize>() - peak;
     if offpeak >= PERCENTILE_MIN_SAMPLES {
-        let mut v = pooled(&a.hour_net, 0..PEAK_HOURS.start);
-        v.extend(pooled(&a.hour_net, PEAK_HOURS.end..24));
+        let mut v = pooled(&a.rtt.hour_net, 0..PEAK_HOURS.start);
+        v.extend(pooled(&a.rtt.hour_net, PEAK_HOURS.end..24));
         r.offpeak_net_rtt_p95 = pct(&mut v, 0.95);
     }
-    if a.role == Some(IfaceRole::Wifi) {
+    if a.link.role == Some(IfaceRole::Wifi) {
         r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
     }
     r.speed_tests = a.speed.len() as u32;
     r.speed_med_mbps = median(a.speed.iter().map(|(_, m)| *m));
     r.speed_peak_med_mbps = median(a.speed.iter().filter(|(t, _)| is_evening(*t, p.tz)).map(|(_, m)| *m));
-    r.roams = a.roams;
-    r.self_traffic_s = a.self_traffic_ticks as f64 * p.tick_s;
-    r.self_traffic_stalls = a.self_traffic_stalls;
-    r.tx_failed_total = a.tx_failed_total;
-    r.beacon_loss_total = a.beacon_loss_total;
-    if a.wifi_counter_secs > 0.0 {
-        r.retry_rate_per_min = Some(a.tx_retries_total as f64 / (a.wifi_counter_secs / 60.0));
+    r.roams = a.radio.roams;
+    r.self_traffic_s = a.own.self_traffic_ticks as f64 * p.tick_s;
+    r.self_traffic_stalls = a.stall.self_traffic_stalls;
+    r.tx_failed_total = a.counters.tx_failed_total;
+    r.beacon_loss_total = a.counters.beacon_loss_total;
+    if a.counters.secs > 0.0 {
+        r.retry_rate_per_min = Some(a.counters.tx_retries_total as f64 / (a.counters.secs / 60.0));
     }
     r.bands = band_rows(a, eps, share, micro);
     r.hours = hour_rows(a, eps, share, micro, p.tz);
@@ -148,19 +148,23 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
 
 /// Stalls on an idle local link that happened while the channel was busy.
 fn airtime_congestion_stalls(a: &IfAcc, tick_s: f64) -> u32 {
-    a.stall_events
+    a.stall
+        .stall_events
         .iter()
         .filter(|(st_ts, local_bytes)| {
             let local_bps = *local_bytes as f64 / tick_s.max(0.2);
             local_bps < AIRTIME_LOCAL_MAX_BPS
-                && a.busy.iter().any(|(bt, busy)| (*bt - *st_ts).num_seconds().abs() <= AIRTIME_BUSY_WINDOW_S && *busy >= AIRTIME_BUSY_PCT)
+                && a.radio
+                    .busy
+                    .iter()
+                    .any(|(bt, busy)| (*bt - *st_ts).num_seconds().abs() <= AIRTIME_BUSY_WINDOW_S && *busy >= AIRTIME_BUSY_PCT)
         })
         .count() as u32
 }
 
 fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64) -> Vec<BandStats> {
     let mut rows = Vec::new();
-    for (bname, ba) in a.bands.iter_mut() {
+    for (bname, ba) in a.radio.bands.iter_mut() {
         let obs_bt = share.band_ticks.get(bname).copied().unwrap_or(0);
         let bt = ba.ticks.saturating_sub(obs_bt);
         if bt == 0 {
@@ -190,20 +194,20 @@ fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
 fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64, tz: FixedOffset) -> Vec<HourRow> {
     let mut rows = Vec::new();
     for (h, &obs_ht) in share.hour_ticks.iter().enumerate() {
-        let ht = a.hour_ticks[h].saturating_sub(obs_ht);
+        let ht = a.rtt.hour_ticks[h].saturating_sub(obs_ht);
         if ht == 0 {
             continue;
         }
-        let hloss = a.hour_loss[h].saturating_sub(obs_ht);
+        let hloss = a.rtt.hour_loss[h].saturating_sub(obs_ht);
         let hu = h as u32;
         rows.push(HourRow {
             hour: hu,
             ticks: ht,
             loss_pct: 100.0 * hloss as f64 / ht as f64,
-            gw_rtt_med: pct(&mut a.hour_gw[h], 0.5),
-            gw_rtt_p95: pct(&mut a.hour_gw[h], 0.95),
-            net_rtt_med: pct(&mut a.hour_net[h], 0.5),
-            net_rtt_p95: pct(&mut a.hour_net[h], 0.95),
+            gw_rtt_med: pct(&mut a.rtt.hour_gw[h], 0.5),
+            gw_rtt_p95: pct(&mut a.rtt.hour_gw[h], 0.95),
+            net_rtt_med: pct(&mut a.rtt.hour_net[h], 0.5),
+            net_rtt_p95: pct(&mut a.rtt.hour_net[h], 0.95),
             episodes: eps.iter().filter(|e| e.duration_s > micro && local_hour(e.start, tz) == hu).count() as u32,
             micro_drops: eps.iter().filter(|e| e.duration_s <= micro && local_hour(e.start, tz) == hu).count() as u32,
         });
@@ -213,9 +217,9 @@ fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64,
 
 /// Anomalous minutes (robust z on per-minute medians).
 fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
-    let (gw_min, net_min) = a.minutes.series();
-    let sig: Vec<(DateTime<Utc>, f64)> = a.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
-    let busy: Vec<(DateTime<Utc>, f64)> = a.busy.clone();
+    let (gw_min, net_min) = a.rtt.minutes.series();
+    let sig: Vec<(DateTime<Utc>, f64)> = a.radio.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
+    let busy: Vec<(DateTime<Utc>, f64)> = a.radio.busy.clone();
     let mut out = Vec::new();
     for (metric, series, sign) in [
         ("router RTT ms", gw_min, 1.0),
@@ -230,7 +234,7 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::accs::BandAcc;
+    use super::super::super::accs::{BandAcc, LinkAcc, RadioAcc, StallAcc};
     use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
     use super::*;
@@ -254,7 +258,10 @@ mod tests {
     }
 
     fn one_iface(ticks: u64, bad: u64) -> BTreeMap<String, IfAcc> {
-        BTreeMap::from([("eth0".to_string(), IfAcc { role: Some(IfaceRole::Ethernet), ticks, bad_ticks: bad, ..Default::default() })])
+        BTreeMap::from([(
+            "eth0".to_string(),
+            IfAcc { link: LinkAcc { role: Some(IfaceRole::Ethernet), ticks, bad_ticks: bad, ..Default::default() }, ..Default::default() },
+        )])
     }
 
     #[test]
@@ -298,11 +305,11 @@ mod tests {
     fn rtt_medians_and_percentile_floor() {
         let mut ifs = one_iface(20, 0);
         let a = ifs.get_mut("eth0").expect("iface");
-        a.hour_gw[3] = vec![1.0, 3.0];
-        a.hour_gw[20] = vec![2.0];
-        a.hour_net[20] = (0..9).map(|i| i as f32).collect();
-        a.hour_net[3] = (0..5).map(|i| i as f32).collect();
-        a.hour_net[4] = (5..10).map(|i| i as f32).collect();
+        a.rtt.hour_gw[3] = vec![1.0, 3.0];
+        a.rtt.hour_gw[20] = vec![2.0];
+        a.rtt.hour_net[20] = (0..9).map(|i| i as f32).collect();
+        a.rtt.hour_net[3] = (0..5).map(|i| i as f32).collect();
+        a.rtt.hour_net[4] = (5..10).map(|i| i as f32).collect();
         let r = &build(&mut ifs, &[], &params()).ifaces[0];
         assert_eq!(r.gw_rtt_med, Some(2.0));
         assert_eq!(r.peak_net_rtt_p95, None, "nine samples are no percentile");
@@ -312,12 +319,13 @@ mod tests {
     #[test]
     fn band_rows_skip_bands_that_only_the_observer_saw_and_split_episodes_by_band() {
         let mut ifs = BTreeMap::new();
-        let mut a = IfAcc { role: Some(IfaceRole::Wifi), ticks: 100, bad_ticks: 10, ..Default::default() };
-        a.bands.insert("5 GHz".into(), BandAcc::default());
-        a.bands.get_mut("5 GHz").expect("band").ticks = 90;
-        a.bands.get_mut("5 GHz").expect("band").bad_ticks = 10;
-        a.bands.insert("2.4 GHz".into(), BandAcc::default());
-        a.bands.get_mut("2.4 GHz").expect("band").ticks = 10;
+        let mut a =
+            IfAcc { link: LinkAcc { role: Some(IfaceRole::Wifi), ticks: 100, bad_ticks: 10, ..Default::default() }, ..Default::default() };
+        a.radio.bands.insert("5 GHz".into(), BandAcc::default());
+        a.radio.bands.get_mut("5 GHz").expect("band").ticks = 90;
+        a.radio.bands.get_mut("5 GHz").expect("band").bad_ticks = 10;
+        a.radio.bands.insert("2.4 GHz".into(), BandAcc::default());
+        a.radio.bands.get_mut("2.4 GHz").expect("band").ticks = 10;
         ifs.insert("wlo1".to_string(), a);
         let mut e5 = episode("wlo1", IfaceRole::Wifi, 10, 10, PathState::LanDown);
         e5.band = Some("5 GHz".into());
@@ -334,12 +342,12 @@ mod tests {
     #[test]
     fn airtime_congestion_needs_an_idle_link_and_a_busy_channel() {
         let mut a = IfAcc {
-            busy: vec![(at(100), 60.0)],
-            stall_events: vec![(at(110), 1_000), (at(110), 500_000), (at(300), 1_000)],
+            radio: RadioAcc { busy: vec![(at(100), 60.0)], ..Default::default() },
+            stall: StallAcc { stall_events: vec![(at(110), 1_000), (at(110), 500_000), (at(300), 1_000)], ..Default::default() },
             ..Default::default()
         };
         assert_eq!(airtime_congestion_stalls(&a, 1.0), 1, "heavy local traffic and a far-away stall do not count");
-        a.busy = vec![(at(100), 54.0)];
+        a.radio.busy = vec![(at(100), 54.0)];
         assert_eq!(airtime_congestion_stalls(&a, 1.0), 0);
     }
 }

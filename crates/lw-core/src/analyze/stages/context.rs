@@ -63,7 +63,7 @@ struct WifiBaseline {
 
 impl WifiBaseline {
     fn of(a: &IfAcc) -> Self {
-        Self { signal: median(a.signal.iter().map(|(_, s)| f64::from(*s))), busy: median(a.busy.iter().map(|(_, b)| *b)) }
+        Self { signal: median(a.radio.signal.iter().map(|(_, s)| f64::from(*s))), busy: median(a.radio.busy.iter().map(|(_, b)| *b)) }
     }
 }
 
@@ -74,8 +74,6 @@ struct Baselines<'a> {
     /// The episode spans of each interface ([`bad_spans`]).
     bad: BTreeMap<&'a str, Vec<Span>>,
 }
-
-/// Start and end of a time span.
 
 /// The episode spans of each interface, sorted and merged where they overlap, so that
 /// [`overlapping`] finds the ones near an episode with two binary searches.
@@ -222,12 +220,16 @@ fn other_wifi_notes(ep: &Episode, bad: &BTreeMap<&str, Vec<Span>>, ifs: &BTreeMa
     let mut out = Vec::new();
     for (other_if, oa) in ifs {
         if *other_if != ep.iface
-            && oa.role == Some(IfaceRole::Wifi)
-            && oa.ticks > 0
-            && overlapping(&oa.no_link, (ep.start, ep.end), |(s, e, _)| (*s, *e)).next().is_none()
+            && oa.link.role == Some(IfaceRole::Wifi)
+            && oa.link.ticks > 0
+            && overlapping(&oa.link.no_link, (ep.start, ep.end), |(s, e, _)| (*s, *e)).next().is_none()
             && bad.get(other_if.as_str()).is_none_or(|spans| overlapping(spans, (ep.start, ep.end), |sp| *sp).next().is_none())
         {
-            let b = if oa.bands.is_empty() { "unknown band".to_string() } else { oa.bands.keys().cloned().collect::<Vec<_>>().join("/") };
+            let b = if oa.radio.bands.is_empty() {
+                "unknown band".to_string()
+            } else {
+                oa.radio.bands.keys().cloned().collect::<Vec<_>>().join("/")
+            };
             out.push(crate::msg!("c_other_wifi", "other Wi-Fi {other} ({band}) was OK", other = other_if, band = b));
         }
     }
@@ -236,14 +238,14 @@ fn other_wifi_notes(ep: &Episode, bad: &BTreeMap<&str, Vec<Span>>, ifs: &BTreeMa
 
 /// The signal fell well below its usual level (`base`, the session median) around the episode.
 fn signal_note(a: &IfAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
-    let (Some(min), Some(base)) = (in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).min(), base) else { return None };
+    let (Some(min), Some(base)) = (in_window(&a.radio.signal, w0, w1).iter().map(|(_, s)| *s).min(), base) else { return None };
     (f64::from(min) < base - SIGNAL_DROP_DB)
         .then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
 }
 
 /// The channel was much busier than usual (`base`, the session median) around the episode.
 fn busy_note(a: &IfAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
-    let mx = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+    let mx = in_window(&a.radio.busy, w0, w1).iter().map(|(_, b)| *b).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
     let (Some(mx), Some(base)) = (mx, base) else { return None };
     (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT))
         .then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
@@ -311,6 +313,7 @@ fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine], tz: Fixed
 mod tests {
     use super::super::fixtures::{episode, t0, tracked};
     use super::*;
+    use crate::analyze::accs::{LinkAcc, RadioAcc};
 
     fn at(s: i64) -> DateTime<Utc> {
         t0() + Duration::seconds(s)
@@ -388,8 +391,11 @@ mod tests {
     fn signal_drop_and_busy_channel_need_a_clear_departure_from_the_usual() {
         // Usual -60 dBm; -75 dBm near the episode. Usual busy 20 %; 90 % near the episode.
         let a = IfAcc {
-            signal: (0..20).map(|i| (at(i * 10), -60)).chain([(at(1004), -75)]).collect(),
-            busy: (0..20).map(|i| (at(i * 10), 20.0)).chain([(at(1004), 90.0)]).collect(),
+            radio: RadioAcc {
+                signal: (0..20).map(|i| (at(i * 10), -60)).chain([(at(1004), -75)]).collect(),
+                busy: (0..20).map(|i| (at(i * 10), 20.0)).chain([(at(1004), 90.0)]).collect(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let ifs = BTreeMap::from([("wlo1".to_string(), a)]);
@@ -398,8 +404,11 @@ mod tests {
         assert!(ep.context[0].contains("-75"));
 
         let calm = IfAcc {
-            signal: (0..20).map(|i| (at(i * 10), -60)).chain([(at(1004), -66)]).collect(),
-            busy: (0..20).map(|i| (at(i * 10), 20.0)).chain([(at(1004), 50.0)]).collect(),
+            radio: RadioAcc {
+                signal: (0..20).map(|i| (at(i * 10), -60)).chain([(at(1004), -66)]).collect(),
+                busy: (0..20).map(|i| (at(i * 10), 20.0)).chain([(at(1004), 50.0)]).collect(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let ep = annotated(vec![], BTreeMap::from([("wlo1".to_string(), calm)]), vec![], vec![]);
@@ -408,9 +417,9 @@ mod tests {
 
     #[test]
     fn other_wifi_that_stayed_up_is_noted_with_its_bands() {
-        let mut other = IfAcc { role: Some(IfaceRole::Wifi), ticks: 100, ..Default::default() };
-        other.bands.insert("5 GHz".into(), Default::default());
-        let eth = IfAcc { role: Some(IfaceRole::Ethernet), ticks: 100, ..Default::default() };
+        let mut other = IfAcc { link: LinkAcc { role: Some(IfaceRole::Wifi), ticks: 100, ..Default::default() }, ..Default::default() };
+        other.radio.bands.insert("5 GHz".into(), Default::default());
+        let eth = IfAcc { link: LinkAcc { role: Some(IfaceRole::Ethernet), ticks: 100, ..Default::default() }, ..Default::default() };
         let ifs = BTreeMap::from([("wlan1".to_string(), other), ("eth0".to_string(), eth)]);
         let ep = annotated(vec![], ifs, vec![], vec![]);
         assert_eq!(codes(&ep), ["c_other_wifi"], "a wired path is not a Wi-Fi witness");
@@ -421,7 +430,10 @@ mod tests {
     fn other_wifi_that_failed_at_the_same_time_is_no_witness() {
         // wlo1 fails at 1000..1008. The wlan1 episodes come in no order; only one that overlaps
         // wlo1 removes the note, also when it began long before and a short one sits inside it.
-        let ifs = BTreeMap::from([("wlan1".to_string(), IfAcc { role: Some(IfaceRole::Wifi), ticks: 100, ..Default::default() })]);
+        let ifs = BTreeMap::from([(
+            "wlan1".to_string(),
+            IfAcc { link: LinkAcc { role: Some(IfaceRole::Wifi), ticks: 100, ..Default::default() }, ..Default::default() },
+        )]);
         let ep = episode("wlo1", IfaceRole::Wifi, 1000, 8, PathState::LanDown);
         let other = |s, d| tracked(episode("wlan1", IfaceRole::Wifi, s, d, PathState::LanDown));
         let notes = |eps: &[Tracked]| other_wifi_notes(&ep, &bad_spans(eps), &ifs).len();

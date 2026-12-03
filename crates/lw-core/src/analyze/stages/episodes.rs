@@ -181,7 +181,7 @@ pub(in crate::analyze) fn finalize(
     tick_s: f64,
 ) -> Vec<ClosedEp> {
     for (name, a) in ifs {
-        if let Some(ep) = a.open.clone().close(name, a.role, tick, tick_s) {
+        if let Some(ep) = a.open.clone().close(name, a.link.role, tick, tick_s) {
             episodes.push(ep);
         }
     }
@@ -196,17 +196,18 @@ fn backfill_bands(episodes: &mut [ClosedEp], ifs: &BTreeMap<String, IfAcc>) {
         if ep.role == IfaceRole::Wifi
             && ep.band.is_none()
             && let Some(a) = ifs.get(&ep.iface)
-            && !a.wifi_freqs.is_empty()
+            && !a.radio.wifi_freqs.is_empty()
         {
             let mid = ep.start + Duration::milliseconds((ep.end - ep.start).num_milliseconds() / 2);
             let best = a
+                .radio
                 .wifi_freqs
                 .iter()
                 .map(|(t, f)| ((*t - mid).num_seconds().abs(), *f))
                 .filter(|(dt, _)| *dt <= BAND_BACKFILL_S)
                 .min_by_key(|(dt, _)| *dt);
             if let Some((_, f)) = best {
-                // Do not add backfilled ticks to flags.bands: the sample stage never added them to a.bands[b].
+                // Do not add backfilled ticks to flags.bands: the sample stage never added them to a.radio.bands[b].
                 ep.band = Some(wifi_band(f).to_string());
             }
         }
@@ -387,12 +388,12 @@ mod tests {
     fn open_episodes_are_closed_and_the_band_is_backfilled_from_the_wifi_stream() {
         let mut ifs: BTreeMap<String, IfAcc> = BTreeMap::new();
         let w = ifs.entry("wlo1".into()).or_default();
-        w.role = Some(IfaceRole::Wifi);
+        w.link.role = Some(IfaceRole::Wifi);
         w.open.add_bad_tick(at(100), tick(PathState::WanDown));
-        w.wifi_freqs.push((at(90), 5180));
-        w.wifi_freqs.push((at(400), 2412)); // too far from the episode
+        w.radio.wifi_freqs.push((at(90), 5180));
+        w.radio.wifi_freqs.push((at(400), 2412)); // too far from the episode
         let e = ifs.entry("eth0".into()).or_default();
-        e.role = Some(IfaceRole::Ethernet);
+        e.link.role = Some(IfaceRole::Ethernet);
         e.open.add_bad_tick(at(50), tick(PathState::LanDown));
         // Two closed episodes start in the same second; the Wi-Fi one was closed first.
         use super::super::fixtures::closed;
