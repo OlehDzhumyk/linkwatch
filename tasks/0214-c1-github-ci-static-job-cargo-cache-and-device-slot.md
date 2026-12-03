@@ -36,8 +36,19 @@ it changes `.github/workflows/ci.yml` too.
 ## Done when
 
 - [ ] The workflow change passes `actionlint` and `zizmor`; after the merge, two consecutive runs on `master` show the new times and a cache hit on the second (the coordinator checks this).
-- [ ] `docs/ops/ci-slot.md` and `ops/ci-slot/` exist with the one-step off/on switch; the owner actions are listed.
+- [x] `docs/ops/ci-slot.md` and `ops/ci-slot/` exist with the one-step off/on switch; the owner actions are listed.
 - [ ] The report gives before/after run time (expected 402 s -> 250-300 s), cache size and hit rate, and the owner actions.
+
+## State (worker, 2026-12-03)
+
+- Workflow: actionlint and zizmor pass (Docker, pinned versions). The two `master` runs after
+  the merge are still to check (coordinator): times, "Cache restored", `gh cache list` sizes.
+- Expected: cold run 250-310 s (static builds, then a save); warm run about 150-200 s.
+  Cache bound: three caches at most (registry, test target, static target), caps 1 GiB and
+  3 GiB before compression; `docs/ops/ci-cache.md`.
+- Slot: written, not installed; owner actions in `docs/ops/ci-slot.md`. The scripts ran on the
+  Mac against Docker Desktop (off refuses, probe fails closed on an open LAN target and on a
+  forbidden CPU, full checks in the slot container); never on an owner machine.
 
 ## How to check
 
