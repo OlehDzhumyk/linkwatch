@@ -1,11 +1,11 @@
 ---
 id: 0218
 title: D11: docs match the product after 0213 (doc audit 2026-12-03)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
-branch:
+branch: t3/linkwatch-task-0218
 ---
 
 ## Why
