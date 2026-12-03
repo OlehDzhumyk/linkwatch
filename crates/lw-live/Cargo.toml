@@ -13,7 +13,9 @@ lw-config = { workspace = true }
 lw-model = { workspace = true }
 lw-store = { workspace = true }
 serde = { workspace = true }
-tokio = { workspace = true }
+# Only the broadcast channel of the live feed. In a build of the whole workspace cargo gives every
+# crate the tokio features of all crates, so clippy.toml bans the rest by name.
+tokio = { version = "1.54.1", default-features = false, features = ["sync"] }
 ts-rs = { workspace = true, optional = true }
 
 [features]

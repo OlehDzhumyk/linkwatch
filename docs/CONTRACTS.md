@@ -18,8 +18,8 @@ Rules for every module:
   tracing, tracing-subscriber, socket2(all), libc, netlink-sys, nix, clap, futures, chrono,
   axum 0.7, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
   by cargo feature: `router-audit` = md-5, snmp2 (crypto-rust); `cve` and `alerts` = rustls,
-  rustls-rustcrypto, tokio-rustls, webpki-roots (through the internal feature `tls`). All three
-  features are in `default`. `--no-default-features` builds the core without them. Zero C
+  rustls-rustcrypto, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
+  features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Zero C
   toolchain needed for cross-compiled musl builds.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 

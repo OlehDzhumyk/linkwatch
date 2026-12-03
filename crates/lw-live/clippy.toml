@@ -1,5 +1,7 @@
 # lw-live is state in memory (ADR 0007): it reads no file and no environment, and it starts no
-# thread, socket or subprocess. Clippy reads only the nearest clippy.toml, so the settings of
+# thread, task, timer, socket or subprocess. Of tokio it uses only `sync` (the broadcast feed);
+# the tokio paths below are banned by name, because a workspace build gives the crate every
+# tokio feature (`allow-invalid`: a build of this crate alone does not have those paths). Clippy reads only the nearest clippy.toml, so the settings of
 # the root file are repeated here.
 too-many-lines-threshold = 80
 allow-unwrap-in-tests = true
@@ -45,6 +47,21 @@ disallowed-methods = [
   { path = "std::thread::spawn", reason = "lw-live starts no thread and does not wait; tasks belong to `run`" },
   { path = "std::thread::sleep", reason = "lw-live starts no thread and does not wait; tasks belong to `run`" },
   { path = "std::thread::scope", reason = "lw-live starts no thread and does not wait; tasks belong to `run`" },
+  { path = "tokio::spawn", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::task::spawn", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::task::spawn_blocking", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::task::spawn_local", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::time::sleep", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::time::sleep_until", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::time::interval", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::time::timeout", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::read", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::read_to_string", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::write", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::read_dir", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::create_dir_all", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::remove_file", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::rename", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -53,7 +70,16 @@ disallowed-types = [
   { path = "std::fs::OpenOptions", reason = "lw-live does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::fs::DirBuilder", reason = "lw-live does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::thread::JoinHandle", reason = "lw-live starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::Builder", reason = "lw-live starts no thread and does not wait; tasks belong to `run`" },
   { path = "std::net::TcpStream", reason = "lw-live opens no socket; probes and the web server do that" },
   { path = "std::net::UdpSocket", reason = "lw-live opens no socket; probes and the web server do that" },
   { path = "std::net::TcpListener", reason = "lw-live opens no socket; probes and the web server do that" },
+  { path = "tokio::fs::File", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::fs::OpenOptions", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::net::TcpStream", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::net::TcpListener", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::net::UdpSocket", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::net::UnixStream", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::process::Command", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
+  { path = "tokio::runtime::Runtime", reason = "lw-live holds state; tokio tasks, timers, files and sockets belong to `run`, the store and the probes", allow-invalid = true },
 ]

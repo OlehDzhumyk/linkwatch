@@ -53,6 +53,7 @@ disallowed-types = [
   { path = "std::fs::OpenOptions", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::fs::DirBuilder", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::thread::JoinHandle", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::Builder", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
   { path = "std::net::TcpStream", reason = "lw-support-report opens no socket; probes and the web server do that" },
   { path = "std::net::UdpSocket", reason = "lw-support-report opens no socket; probes and the web server do that" },
   { path = "std::net::TcpListener", reason = "lw-support-report opens no socket; probes and the web server do that" },

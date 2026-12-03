@@ -1,8 +1,9 @@
 # lw-core is pure (ADR 0001, 0007): no clock, no files, no environment, no thread, no socket, no
 # subprocess. Tests too: a test takes a fixed time and reads nothing. Clippy reads only the nearest
 # clippy.toml, so the settings of the root file are repeated here. These lists replace the
-# ast-grep bridge rules (W11, task 0123). tokio and the other linkwatch crates cannot be
-# imported at all: the crate does not depend on them.
+# ast-grep bridge rules (W11, task 0123). tokio and the higher linkwatch crates are not
+# in the `[dependencies]` of this crate, so an import of them does not compile. Only review stops
+# a change that adds one there: no check reads the dependency list.
 too-many-lines-threshold = 80
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
@@ -62,6 +63,7 @@ disallowed-types = [
   { path = "std::fs::OpenOptions", reason = "lw-core does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::fs::DirBuilder", reason = "lw-core does no file IO; a service or the store adapter reads and writes files" },
   { path = "std::thread::JoinHandle", reason = "lw-core starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::Builder", reason = "lw-core starts no thread and does not wait; tasks belong to `run`" },
   { path = "std::net::TcpStream", reason = "lw-core opens no socket; probes and the web server do that" },
   { path = "std::net::UdpSocket", reason = "lw-core opens no socket; probes and the web server do that" },
   { path = "std::net::TcpListener", reason = "lw-core opens no socket; probes and the web server do that" },
