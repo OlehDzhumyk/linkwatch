@@ -237,25 +237,36 @@ fn congestion_airtime_and_router_telemetry_findings() {
     assert!(rep.findings.iter().any(|f| f.contains("WAN uptime reset")), "{:?}", rep.findings);
 }
 
+/// One Wi-Fi path (and a good cable when `cable`), 1 s ticks for 200 s. The `bad` ticks fail
+/// with `state`; `speed` and `scan` are the ticks of the monitor's own speed test and scan.
 #[test]
-fn short_failure_during_own_speed_test_is_an_observer_incident() {
-    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let mut a = Analyzer::new(Opts::default());
-    for i in 0..60 {
-        let t = t0 + Duration::seconds(i);
-        let bad = (20..28).contains(&i);
-        let mut r = samp("wlo1", IfaceRole::Wifi, if bad { PathState::DnsDown } else { PathState::Ok }, 3.0);
-        if let Record::Sample(s) = &mut r
-            && (18..27).contains(&i)
-        {
-            s.speedtest_active = true;
+fn own_activity_and_the_scan_tail_make_observer_incidents() {
+    use PathState::{DnsDown, WanDown};
+    type Row = (&'static str, std::ops::Range<i64>, PathState, std::ops::Range<i64>, std::ops::Range<i64>, bool, (u32, u32));
+    let rows: [Row; 3] = [
+        ("short failure during own speed test", 20..28, DnsDown, 18..27, 0..0, true, (1, 0)),
+        // Task 0191: the radio comes back from the off-channel scan 1-3 s after the last scan tick.
+        ("drop 2 s after the last scan tick", 107..108, WanDown, 0..0, 100..106, false, (1, 0)),
+        ("control: the same drop 25 s after the scan", 130..131, WanDown, 0..0, 100..106, false, (0, 1)),
+    ];
+    for (name, bad, state, speed, scan, cable, (observer, network)) in rows {
+        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let mut a = Analyzer::new(Opts::default());
+        for i in 0..200 {
+            let t = t0 + Duration::seconds(i);
+            let mut r = samp("wlo1", IfaceRole::Wifi, if bad.contains(&i) { state } else { PathState::Ok }, 3.0);
+            if let Record::Sample(s) = &mut r {
+                s.speedtest_active = speed.contains(&i);
+                s.scan_active = scan.contains(&i);
+            }
+            a.push(&env(t, r));
+            if cable {
+                a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+            }
         }
-        a.push(&env(t, r));
-        a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+        let r = a.finish(&[]);
+        assert_eq!((r.observer_incidents, r.network_incidents), (observer, network), "{name}: {r:#?}");
     }
-    let r = a.finish(&[]);
-    assert_eq!(r.observer_incidents, 1, "{r:#?}");
-    assert_eq!(r.network_incidents, 0, "{r:#?}");
 }
 
 #[test]

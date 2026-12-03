@@ -224,6 +224,26 @@ fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
     assert_eq!(c.state(), PathState::LanDown);
 }
 
+/// Task 0191: the radio comes back from the off-channel scan 1-3 s after the last scan tick. A
+/// failure of a debounce length (3 ticks) right after the scan (ticks 100..106) opens no outage;
+/// the same failure later does. The analyzer marks the same ticks observer-caused.
+#[test]
+fn a_failure_in_the_scan_tail_does_not_open_an_outage() {
+    for (name, first_bad, outage) in [("right after the scan", 106, false), ("control: 24 s after the scan", 130, true)] {
+        let mut c = PathClassifier::new(cfg(), t0());
+        let sec = |n| t0() + chrono::Duration::seconds(n);
+        for i in 0..140 {
+            let bad = (first_bad..first_bad + 3).contains(&i);
+            let mut s = if bad { sample(false, false, 0) } else { sample(true, true, 3) };
+            s.scan_active = (100..106).contains(&i);
+            c.feed(&s, true, None, sec(i));
+            if i == first_bad + 2 {
+                assert_eq!(c.state() == PathState::LanDown, outage, "{name}");
+            }
+        }
+    }
+}
+
 #[test]
 fn partial_internet_loss_weighs_half() {
     let sec = |n| t0() + chrono::Duration::seconds(n);

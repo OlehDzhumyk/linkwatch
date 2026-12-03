@@ -1,11 +1,11 @@
 ---
 id: 0191
 title: L21: drops 1-3 s after a Wi-Fi scan are blamed on the network
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/wifi-scan-drop-observer-hold
 ---
 
 ## Why
