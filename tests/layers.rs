@@ -36,6 +36,9 @@ struct Dep {
 /// Crate name of every workspace member, with its dependency lines.
 type Graph = BTreeMap<String, Vec<Dep>>;
 
+/// Dependency lines of a made-up graph: (crate, dependency, is dev).
+type Edges = &'static [(&'static str, &'static str, bool)];
+
 fn layer_of(name: &str) -> Option<(usize, &'static str)> {
     LAYERS.iter().enumerate().find(|(_, (_, crates))| crates.contains(&name)).map(|(rank, (layer, _))| (rank, *layer))
 }
@@ -124,7 +127,7 @@ fn the_workspace_keeps_the_layer_order() {
     assert!(found.is_empty(), "layer rules broken (ADR 0007):\n{}", found.join("\n"));
 }
 
-fn graph_of(edges: &[(&str, &str, bool)]) -> Graph {
+fn graph_of(edges: Edges) -> Graph {
     let mut graph = Graph::new();
     for (from, to, dev) in edges {
         let dep = Dep { name: (*to).to_owned(), dev: *dev };
@@ -137,8 +140,8 @@ fn graph_of(edges: &[(&str, &str, bool)]) -> Graph {
 fn each_rule_fails_on_a_known_bad_graph() {
     const NORMAL: bool = false;
     const DEV: bool = true;
-    // (edges as (crate, dependency, is dev), the text of the one violation; "" for none)
-    let rows: &[(&[(&str, &str, bool)], &str)] = &[
+    // (edges, the text of the one violation; "" for none)
+    let rows: &[(Edges, &str)] = &[
         (&[("lw-run", "lw-web", NORMAL)], "upward edge: lw-run (services) depends on lw-web (surfaces)"),
         (&[("lw-store", "lw-live", DEV)], "upward edge: lw-store (adapters) depends on lw-live (live)"),
         (&[("lw-core", "tokio", NORMAL)], "pure crate takes tokio: lw-core -> tokio"),
