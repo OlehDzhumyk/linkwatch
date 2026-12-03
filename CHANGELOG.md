@@ -368,14 +368,11 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
-- **Faster GitHub CI and a remote CI slot (task 0214):** the static musl builds and Debian
+- **Faster GitHub CI (task 0214):** the static musl builds and Debian
   packages are a job of their own (`static`) beside `test`. Both jobs have a cargo cache:
   registry and target apart, keyed on the rustc version and `Cargo.lock`, saved only from
   `master` after a prune with a size cap (`ops/ci-cache/prune.py`); the job `cache-purge` keeps
-  the newest cache of each kind (`docs/ops/ci-cache.md`). `docs/ops/ci-slot.md` and
-  `ops/ci-slot/` let the merge CI run on an owner machine over ssh: one container under a
-  separate user, a slot lock shared with other projects, no LAN, a CPU set, and one off/on
-  switch. Nothing is installed: the owner steps are listed.
+  the newest cache of each kind (`docs/ops/ci-cache.md`).
 - **The whole code has the target architecture (task 0213; ADR 0007, W5 to W11; S1):** no
   user-visible behaviour changes and no golden file changes.
   - Analyzer (S1): the 40-field `IfAcc` is typed parts (`LinkAcc`, `RttAcc`, `RadioAcc`,

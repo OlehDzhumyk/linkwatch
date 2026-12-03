@@ -36,7 +36,7 @@ it changes `.github/workflows/ci.yml` too.
 ## Done when
 
 - [ ] The workflow change passes `actionlint` and `zizmor`; after the merge, two consecutive runs on `master` show the new times and a cache hit on the second (the coordinator checks this).
-- [x] `docs/ops/ci-slot.md` and `ops/ci-slot/` exist with the one-step off/on switch; the owner actions are listed.
+- [x] Device slot: dropped by the coordinator, 2026-12-03. The owner chose the CI of agent-kit on the owner devices (rootless Podman, LAN closed; agent-kit docs/ci-devices.md, task 0121 `scripts/ci-remote.sh`). A later linkwatch task adds `ci/Containerfile` and `ci/remote.conf` for it. The slot scripts stay in the branch history (ff05082).
 - [ ] The report gives before/after run time (expected 402 s -> 250-300 s), cache size and hit rate, and the owner actions.
 
 ## State (worker, 2026-12-03)
@@ -46,7 +46,7 @@ it changes `.github/workflows/ci.yml` too.
 - Expected: cold run 250-310 s (static builds, then a save); warm run about 150-200 s.
   Cache bound: three caches at most (registry, test target, static target), caps 1 GiB and
   3 GiB before compression; `docs/ops/ci-cache.md`.
-- Slot: written, not installed; owner actions in `docs/ops/ci-slot.md`. The scripts ran on the
+- Slot: written, not installed, then removed (see Done when). The scripts ran on the
   Mac against Docker Desktop (off refuses, probe fails closed on an open LAN target and on a
   forbidden CPU, full checks in the slot container); never on an owner machine.
 
