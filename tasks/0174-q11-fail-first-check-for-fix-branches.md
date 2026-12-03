@@ -19,7 +19,7 @@ Class "a test does not prove the fix" (task 0158 correct pass, 2026-12-02). Seen
 
 What exists: the `Rejects:` line of the brief (task 0159 item 3, prose in the brief, checked by
 the coordinator) and task 0111 (cargo-mutants, p3, runs on core files only; both defects above
-are in `src/run/tick`, outside `lw-core`). Highest level that can encode the class: a gate that
+are in `crates/lw-run/src/tick`, outside `lw-core`). Highest level that can encode the class: a gate that
 runs the new tests against the old source. This is a new mechanism, so the plan-depth rule
 applies: a spec first, then the owner's yes (HANDOFF "Needs owner"). Start after 0159, so the
 `Rejects:` line has run on a few branches, (owner, 2026-12-02: checks born from review may start now).

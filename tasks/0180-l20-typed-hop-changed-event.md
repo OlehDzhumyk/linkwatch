@@ -10,6 +10,8 @@ branch:
 
 ## Why
 
+DEFERRED to 1.0 (coordinator for the owner, 2026-12-03). Stays blocked.
+
 Opus review 2026-12-02, Should fix, PLAUSIBLE. `crates/lw-core/src/analyze/hop.rs:83,91` reads
 the hop change from the text prefix `"isp hop "` of an `EventKind::Note`: the class "keyed by
 strings" again (task 0158 class list). A typed `IspHopChanged { hop, prev }` event removes the

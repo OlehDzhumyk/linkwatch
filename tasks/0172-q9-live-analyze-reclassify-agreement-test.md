@@ -42,4 +42,4 @@ Model: Sonnet. Kind: tests only; a failing scenario goes to a new task, not a fi
 ## How to check
 
 `TARGET_VOLUME=lw-target-0172 scripts/ci.sh --docker` passes.
-Files you own: `crates/lw-core/src/analyze/**` tests, `src/run/tick/**` tests, `tasks/0172-*.md`.
+Files you own: `crates/lw-core/src/analyze/**` tests, `crates/lw-run/src/tick/**` tests, `tasks/0172-*.md`.

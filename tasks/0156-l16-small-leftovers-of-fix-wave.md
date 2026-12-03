@@ -17,7 +17,7 @@ Items the agents of 0153-0155 named and left (none changes a verdict on normal i
    run, and each episode keeps its run (`EpFlags::run`). Test:
    `a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer`.
 3. `docs/adr/0008-deterministic-gates.md` still describes the upward-import ast-grep rules that W3 removed. (Done in task 0164, branch t3/remove-core-no-tokio-rule: ADR 0008 item 1 rewritten.)
-4. `tools/size-baseline.json` keeps `src/run/tick.rs::tick_loop` at 140; it is 138. Run `update`.
+4. `tools/size-baseline.json` keeps `crates/lw-run/src/tick.rs::tick_loop` at 140; it is 138. Run `update`.
 
 ## Done when
 

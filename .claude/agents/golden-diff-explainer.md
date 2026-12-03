@@ -13,7 +13,7 @@ output of steps 1 and 2 (`git diff --stat`, `git diff`, `git log -p <range> -- s
 The coordinator saves the git output you
 need to files and names them in the brief; read those, and the source files they point to.
 
-1. Read the `git diff --stat <range> -- testdata/golden src/session/analysis_tests/golden_tests.rs` output. Public fixtures only:
+1. Read the `git diff --stat <range> -- testdata/golden crates/lw-session/src/analysis_tests/golden_tests.rs` output. Public fixtures only:
    `testdata/golden/local-*` is private and gitignored. The brief may hold their diff, but never
    quote their raw lines, names, addresses or SSIDs; describe them by field name and kind only.
 2. For each changed fixture file and each changed field: find the code commit in the range that

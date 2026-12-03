@@ -28,15 +28,16 @@ CHANGELOG; this file lists only what is running and what comes next.
 
 ## Running now
 
-Running (auto mode): 0213, one Fable worker (claude-fable-5-2): the whole code to the target architecture (S1 and W5-W11). Start no other worker while it runs: it moves almost every file. Master 5ba6915 is pushed with green CI; merged 2026-12-03: 0202-0205, 0207, 0210, 0193-0196, 0201. The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
-0191 checked on the real session: network incidents 73 -> 55, observer 51 -> 69.
+Running (auto mode): 0208 (Opus), 0211 then 0170 (one worker), 0214 (GitHub CI and remote slot). Master 63fb442 is pushed with green CI: task 0213 (target architecture: typed analyzer stages, crates W5-W11, physical move to `crates/<name>/src/`) merged 2026-12-03 after R1 and R1b. The root package holds only the binary (`src/main.rs`, `src/cli/`); the UI stays in `src/web/ui/` until `ak`. Fable's self-review and plan: `.git/review/0213-fable-review.md` (local).
+Decisions for the owner (coordinator, 2026-12-03): N1 layer test now (0215); aliases later (0216); UI stays; dead `tools/check-rule-globs.py` deleted; 0192 takes the report's number; 0166 and 0180 deferred to 1.0.
+The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
 Opus review 5 (756f448..ec7a641, 2026-12-03): architecture 7/10, quality 6/10; must fix: 0208 (hop-unknown limit is off after one answer anywhere), 0209 (one-path headline advice and longest outage). Tasks 0208-0212; subtraction count 10. Merges since the last review: 0. No release or lab deploy before 0208 and 0209.
 Opus review 4 (cd54699..756f448): architecture 7/10, quality accuracy 6/10; two must fix (0202: live view differs from a full load after a hop change; 0203: dotenv rule weaker). Subtraction count 9. Tasks 0202-0206.
 Merged 2026-12-02 after review 2: 0181 (guard bypasses, Stop hook bound), 0179 (`--reclassify` agrees with live; `demote_unseen_hop` replaced by a per-tick rule), 0177 (`tools/check-doc-paths.py`), 0167 (ratchet keeps `test-sleep` and `allow`; clippy `allow_attributes` and workspace `unsafe_code = forbid`), plus the lockfile fix f9252f6 (yanked pin-project-lite and sha2 broke `cargo deny` on every branch).
 Opus review 3 (fc215dc..cd54699, 2026-12-03): architecture 7/10 (1 must fix: `.env` check in `guard.sh` fails open, task 0186), quality 8/10 approve (3 should fix on `HopKnown`, task 0187). Tasks 0186-0189, subtraction count 12 (9 architecture, 3 quality). Merges since the last review: 0.
 Opus review 2 (bc05c78..fc215dc): 1 must fix (0179, merged), 9 should fix, subtraction count 6 (3 deletion tasks: 0183, 0184, 0185; the deny-row item waits for the owner).
 Freeze: no new process mechanisms until 2026-12-16, except checks born from review (owner, 2026-12-02).
-Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (ec7a641): 3 (0194, 0210, 0207+0196); R1 reviews the 0213 branch. Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 8 tasks so far; false stops 2 (0179: a recursive delete of a scratch folder was denied; 0174: removal of its own exited container was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 2 per 9 tasks is above 1 per 10: reported to the owner; the sample is small.
+Counts (keep current): returns per branch (sent back) 0; red series 0 (merge CI red once, own cause; the deps yank was external); deletion tasks from reviews 8 (13 items; 5 done: 0163, 0164, 0165 plus the rules of 0167); ratchet exceptions approved 0. Merges since the last review (R1b of 0213): 0. Checks born from review (cumulative): 12 (10 in docs/process/rules-map.md, plus the doc-paths check and the privacy-check test). Auto mode: 8 tasks so far; false stops 2 (0179: a recursive delete of a scratch folder was denied; 0174: removal of its own exited container was denied); hook blocks, by design and not auto mode: 2 (removal of a worker's own Docker volume, and a heredoc line with a blocked phrase; 0181 fixed the git case, the Docker pattern still reads heredoc bodies). Rate 2 per 9 tasks is above 1 per 10: reported to the owner; the sample is small.
 
 ## Needs owner
 
@@ -57,17 +58,13 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 
 ## Next
 
-Owner, 2026-12-03: product work only (no tooling tasks: `ak` will replace them). Owner, same day:
-finish the architecture first, then fix bugs on the new structure.
+Owner, 2026-12-03: product work only (except owner briefs such as 0214). At most 3 workers at once (the Mac is loaded).
+Order from Fable's plan (`.git/review/0213-fable-review.md`):
 
-1. Done: 0207+0196, 0194, 0210 merged.
-2. Running: one Fable worker (task 0213) (claude-fable-5-2, owner 2026-12-03) moves the whole code to the target
-   architecture in one branch: S1 (0124, takes 0212 items 1-3), then W5 -> W11 (0117-0123). One
-   commit series per step, full CI green after each step, no golden change. Then R1 (0125) as a
-   separate Opus review of that branch before the merge.
-3. Then the bugs on the new structure: 0208 and 0209 (p1, before any release), 0211, 0212, 0197-0200,
-   0189 items 2 and 4, 0184, 0169-0172, 0175, 0176, 0178. 0192 waits for the owner.
-3b. 0214 (owner brief: GitHub CI static job, self-cleaning cargo cache, off/on CI slot on fox-lab/sugarlap/lab) right after 0213 merges.
-4. P1 release and a new live test on the copied 5-day session. No lab measurement before that.
+1. 0208 then 0209 (p1, Opus, both change golden files: one after the other).
+2. In parallel, no shared files (Sonnet): 0211 then 0170 (lw-support-report); 0171 (redact); 0175 (lw-session tests); 0197 with 0199 (markdown); 0215 (layer test); 0214 (CI).
+3. 0172 after 0208. Then 0169 -> 0178 -> 0176; 0212 items 4-5 with 0189 items 2 and 4; 0198 after 0209; 0200; 0192.
+4. 0184 (one test Sample builder) and 0216 (aliases) last: they touch most files.
+5. Before a release (P1) and a new test on the copied 5-day session: single-feature builds (`cve`, `alerts`, `router-audit`), musl and Debian builds on GitHub, perf tests against ROADMAP §9, tests of the run-web seam, deploy recipe checked against the new layout.
 
-Parked until `ak`: 0182, 0183, 0190, 0206. Blocked for the owner: 0166, 0180.
+Parked until `ak`: 0182, 0183, 0190, 0206. Deferred to 1.0: 0166, 0180.

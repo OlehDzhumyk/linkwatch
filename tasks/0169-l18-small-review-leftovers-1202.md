@@ -11,11 +11,11 @@ branch:
 ## Why
 
 Opus review 2026-12-02, Should fix. Items:
-1. `src/support_report/i18n/ask.rs:68`: wrong Ukrainian plural ("лише 1 збоїв" is locked in by a test).
+1. `crates/lw-support-report/src/i18n/ask.rs:68`: wrong Ukrainian plural ("лише 1 збоїв" is locked in by a test).
    Use the right plural form per count. `line_n` counts incidents but the list has one time per
    episode (a 2-path incident gives 2); the list stops at 5, so "only the 8 outage(s)" can show 5
    times. Make the count and the list say the same thing. (Related to 0162: do it after 0162.)
-2. `src/run/tick/overrun.rs:44,50` (PLAUSIBLE): one late tick resets the on-time count; a pattern of
+2. `crates/lw-run/src/tick/overrun.rs:44,50` (PLAUSIBLE): one late tick resets the on-time count; a pattern of
    4 on time and 1 late never clears the host-stall mark, so a real outage gets only the non-urgent
    alert. Write the failing input as a test first; if it fails, clear the mark on a share of ticks on
    time inside a window; if it does not, say so and close the item.

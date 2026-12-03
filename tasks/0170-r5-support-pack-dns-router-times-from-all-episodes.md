@@ -26,4 +26,4 @@ per entry if a fixture changes).
 ## How to check
 
 `TARGET_VOLUME=lw-target-0170 scripts/ci.sh --docker` passes.
-Files you own: `src/support_report/**`, `CHANGELOG.md`, `tasks/0170-*.md`.
+Files you own: `crates/lw-support-report/src/**`, `CHANGELOG.md`, `tasks/0170-*.md`.

@@ -18,7 +18,7 @@ each found by a review, none by CI:
   `perf-many` had no Wi-Fi samples, so it did not see it;
 - task 0150 item 3: `other_wifi_notes` scanned the episode list per episode (quadratic).
 
-The perf tests are `#[ignore]` (`src/session/analysis_tests/perf_tests.rs`): CI never runs them.
+The perf tests are `#[ignore]` (`crates/lw-session/src/analysis_tests/perf_tests.rs`): CI never runs them.
 Highest level: a test. Wall time on a busy host is flaky (class of task 0173), so the test uses
 the pattern of `support_report/redact/tests.rs`: an input so large that a quadratic version
 needs minutes, run in a thread with a fixed wait of 1000 times the linear time.
@@ -39,4 +39,4 @@ Model: Sonnet. Kind: tests; a defect it finds becomes its own task.
 ## How to check
 
 `TARGET_VOLUME=lw-target-0175 scripts/ci.sh --docker` passes.
-Files you own: `src/session/analysis_tests/**`, `tasks/0175-*.md`.
+Files you own: `crates/lw-session/src/analysis_tests/**`, `tasks/0175-*.md`.

@@ -10,6 +10,8 @@ branch:
 
 ## Why
 
+DECIDED (coordinator for the owner, 2026-12-03): the report's number is the product's availability. The session list must show the same number from the same source.
+
 Live-data test of master (cd54699). Same 5-day session, two numbers:
 
 - Session list and `summary.json` (`availability_pct`): 99.997 %. The monitor counts seconds in

@@ -41,4 +41,4 @@ Model: Sonnet. Kind: tests, plus the fixes the matrix finds (a behaviour change 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0171 scripts/ci.sh --docker` passes.
-Files you own: `src/support_report/redact/**`, `CHANGELOG.md`, `tasks/0171-*.md`.
+Files you own: `crates/lw-support-report/src/redact/**`, `CHANGELOG.md`, `tasks/0171-*.md`.

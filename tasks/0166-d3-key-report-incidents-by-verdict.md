@@ -10,8 +10,10 @@ branch:
 
 ## Why
 
+DEFERRED to 1.0 (coordinator for the owner, 2026-12-03). Stays blocked.
+
 Opus review 2026-12-02, subtraction, PLAUSIBLE. `crates/lw-model/src/model/verdict.rs:8`
-(`Verdict::ALL`), `src/support_report/incident_rows.rs:107-115` (`incidents_of`),
+(`Verdict::ALL`), `crates/lw-support-report/src/incident_rows.rs:107-115` (`incidents_of`),
 `stages/incidents.rs:28` (`cause_key`): serde writes unit-variant map keys as the same snake_case
 strings if `Report::incidents` becomes `BTreeMap<Verdict, u32>`. No compiler check keeps `ALL`
 complete: a new variant still compiles. This changes a report type, so the plan-depth rule applies:

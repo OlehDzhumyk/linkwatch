@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Class "one state machine is fixed again and again, each fix with one hand-made sequence" (task
-0158 correct pass, 2026-12-02). `src/run/tick/overrun.rs` (`OverrunHold`) changed for 4 findings:
+0158 correct pass, 2026-12-02). `crates/lw-run/src/tick/overrun.rs` (`OverrunHold`) changed for 4 findings:
 - task 0141 item 1: the alert after the hold carries an observer mark;
 - task 0147: the mark stayed on a real outage after the host recovered;
 - task 0153 item 2: one on-time tick cleared the mark, but `verdict_since` kept the start, so 59
@@ -38,4 +38,4 @@ the plan-depth rule).
 ## How to check
 
 `TARGET_VOLUME=lw-target-0178 scripts/ci.sh --docker` passes.
-Files you own: `src/run/tick/overrun.rs` tests only, `tasks/0178-*.md`.
+Files you own: `crates/lw-run/src/tick/overrun.rs` tests only, `tasks/0178-*.md`.
