@@ -19,6 +19,7 @@ use crate::model::{Envelope, Stream};
 use crate::store::{self, read};
 use chrono::NaiveDate;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use std::path::Path;
 
 /// The shortest line the reader returns (`{"v":1,"seq":1,"ts":"…","type":"…"}`) is longer than
@@ -41,6 +42,8 @@ struct Cut {
 /// The envelopes of one stream, without the oldest ones when there are more than `max`.
 pub(crate) struct Capped {
     it: read::EnvelopeIter,
+    /// The first day file that is read, when the stream is cut.
+    first_day: Option<NaiveDate>,
     left_out: usize,
     dropped: usize,
 }
@@ -54,12 +57,28 @@ impl Capped {
             Some(day) => read::iter_since(dir, stream, day),
             None => read::iter(dir, stream),
         };
-        Self { it, left_out: cut.as_ref().map_or(0, |c| c.skip), dropped: cut.map_or(0, |c| c.dropped) }
+        let first_day = cut.as_ref().map(|c| c.first_day);
+        Self { it, first_day, left_out: cut.as_ref().map_or(0, |c| c.skip), dropped: cut.map_or(0, |c| c.dropped) }
     }
 
     /// Lines left out at the old end (0 when the stream fits in the limit).
     pub(crate) fn dropped(&self) -> usize {
         self.dropped
+    }
+
+    /// The first day file that is read when the stream is cut: every line of an earlier day is
+    /// left out. `None` when nothing is left out.
+    pub(super) fn first_day(&self) -> Option<NaiveDate> {
+        self.first_day
+    }
+
+    /// The lines of [`Capped::first_day`] that are left out. The reader then gives the kept
+    /// lines only.
+    pub(super) fn take_left_out(&mut self) -> impl Iterator<Item = Envelope> {
+        std::iter::from_fn(|| {
+            self.left_out = self.left_out.checked_sub(1)?;
+            self.it.next()
+        })
     }
 
     /// Malformed lines and unreadable files skipped so far.
@@ -106,6 +125,17 @@ struct SeqOnly {
     seq: u64,
 }
 
+impl Numbered for SeqOnly {
+    fn seq(&self) -> u64 {
+        self.seq
+    }
+}
+
+/// A light view of a line: what [`for_each_line`] needs of it to drop copies.
+pub(super) trait Numbered: DeserializeOwned {
+    fn seq(&self) -> u64;
+}
+
 /// The number of lines per day that the reader would return, oldest day first. The pass reads each
 /// line as `{"seq": …}` and skips the rest of it: a whole [`Envelope`] (a tagged record with many
 /// fields) is parsed once, by the reader that follows, not twice. A line counts when it is a JSON
@@ -113,24 +143,39 @@ struct SeqOnly {
 /// The count can differ from the reader's by the lines that have a `seq` but fail the full parse.
 fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<(NaiveDate, usize)> {
     let mut days: Vec<(NaiveDate, usize)> = Vec::new();
-    let Ok(files) = store::list_stream_files(dir) else { return days };
+    for_each_line(
+        dir,
+        stream,
+        |day| since.is_none_or(|d| day >= d),
+        |day, _: SeqOnly, _| match days.last_mut() {
+            Some((d, n)) if *d == day => *n += 1,
+            _ => days.push((day, 1)),
+        },
+    );
+    days
+}
+
+/// Hands each line that counts (see [`count_days`]) of the days that `wanted` takes to `f`: its
+/// day, its view `T` and its bytes. Oldest first.
+pub(super) fn for_each_line<T: Numbered>(
+    dir: &Path,
+    stream: Stream,
+    wanted: impl Fn(NaiveDate) -> bool,
+    mut f: impl FnMut(NaiveDate, T, &[u8]),
+) {
+    let Ok(files) = store::list_stream_files(dir) else { return };
     let mut dedupe = read::GzDedupe::default();
-    for f in files.into_iter().filter(|f| f.stream == stream && since.is_none_or(|d| f.day >= d)) {
-        let Ok(mut lines) = read::open_lines(&f.path, f.gz) else { continue };
+    for file in files.into_iter().filter(|x| x.stream == stream && wanted(x.day)) {
+        let Ok(mut lines) = read::open_lines(&file.path, file.gz) else { continue };
         // A read error (a truncated `.gz`) ends the file, as it does for the reader.
         while let Ok(Some(line)) = lines.next_line() {
             let read::Line::Ok(bytes) = line else { continue };
-            let Ok(SeqOnly { seq }) = serde_json::from_slice(bytes) else { continue };
-            if !dedupe.keep(f.day, f.gz, seq) {
-                continue;
-            }
-            match days.last_mut() {
-                Some((d, n)) if *d == f.day => *n += 1,
-                _ => days.push((f.day, 1)),
+            let Ok(view) = serde_json::from_slice::<T>(bytes) else { continue };
+            if dedupe.keep(file.day, file.gz, view.seq()) {
+                f(file.day, view, bytes);
             }
         }
     }
-    days
 }
 
 /// Whether the files of `stream` can hold more than `max` lines, judged by their size alone. When
