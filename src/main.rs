@@ -255,12 +255,13 @@ fn analyze_cmd(
         None => vec![],
     };
     let rep = crate::session::load(&dir, &crate::session::LoadOpts { reclassify, router_log, max_lines: None })?.report;
-    if json {
-        println!("{}", serde_json::to_string_pretty(&rep)?);
-    } else {
-        print!("{}", analyze::to_markdown(&rep));
-    }
+    print!("{}", analysis_text(&rep, json)?);
     Ok(true)
+}
+
+/// What `analyze` prints for a report: Markdown, or JSON with `json`.
+fn analysis_text(rep: &analyze::Report, json: bool) -> anyhow::Result<String> {
+    Ok(if json { serde_json::to_string_pretty(&analyze::with_headline(rep))? + "\n" } else { analyze::to_markdown(rep) })
 }
 
 fn compare_cmd(cfg: &config::Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {

@@ -2,8 +2,9 @@
 //! (docs/ARCHITECTURE.md §3.1, problems P2 and P4).
 //!
 //! Pure: no IO, no clock. The web report calls [`headline`], and [`Basis::headline`] for a report
-//! that it cached earlier. The Markdown report shows no headline verdict. The support pack calls [`headline`] over all its sessions, after its
-//! own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
+//! that it cached earlier. The Markdown and JSON reports (`analyze`, web export) call
+//! [`headline`] without a live verdict. The support pack calls [`headline`] over all its sessions,
+//! after its own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
 //! see `support_report::build_pack`).
 //!
 //! # Rule

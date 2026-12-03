@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **`analyze` gives the headline:** the CLI printed findings first, with no headline sentence,
+  while the web report and the support pack had one. The Markdown report (CLI and web export)
+  now shows the headline of `verdict::headline` after the period. The JSON report (`analyze
+  --json` and web export) has the new fields `verdict`, `verdict_summary`, `verdict_code` and
+  `verdict_args`, with the names of `GET /api/report`. These reports use no live verdict.
 - **The support pack says when its incident list is cut:** the table kept the newest 50 rows
   and no format said that rows were missing, so old outages could leave the pack behind newer
   micro-drops. A longer log now keeps the 50 longest episodes (equal duration: the newest),

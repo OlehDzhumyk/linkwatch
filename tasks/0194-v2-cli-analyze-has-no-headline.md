@@ -1,7 +1,7 @@
 ---
 id: 0194
 title: V2: `analyze` (Markdown and JSON) has no headline
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
@@ -25,10 +25,10 @@ Model: Sonnet. Kind: behaviour change (Markdown and JSON gain a field and a line
 
 ## Done when
 
-- [ ] `analyze::to_markdown` starts with the headline (from `verdict::headline`, no second rule).
-- [ ] The JSON report has the same headline fields as the web report; ts-rs bindings regenerated if a type changes.
-- [ ] A test compares the CLI headline with the web headline for one fixture. It fails on the old code.
-- [ ] CHANGELOG `Unreleased`.
+- [x] `analyze::to_markdown` starts with the headline (from `verdict::headline`, no second rule).
+- [x] The JSON report has the same headline fields as the web report; ts-rs bindings regenerated if a type changes.
+- [x] A test compares the CLI headline with the web headline for one fixture. It fails on the old code.
+- [x] CHANGELOG `Unreleased`.
 
 ## How to check
 

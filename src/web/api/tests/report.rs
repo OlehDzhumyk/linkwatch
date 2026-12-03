@@ -33,6 +33,7 @@ async fn report_export_and_compare_endpoints() {
     let (c, body_json) = get(addr, "/api/report/export?session=s1&format=json").await;
     assert_eq!(c, 200, "{body_json}");
     assert!(json(&body_json)["ifaces"].is_array(), "{body_json}");
+    assert!(json(&body_json)["verdict_code"].is_string(), "{body_json}");
 
     assert_eq!(get(addr, "/api/compare?sessions=s1").await.0, 400);
 
@@ -337,4 +338,24 @@ fn report_episodes_are_the_reverse_of_the_time_order_of_the_analysis() {
     assert_eq!(in_time_order, ["eth0@100", "wlo1@100", "eth0@200", "wlo1@300"], "start, then interface name");
     let listed: Vec<String> = report_episodes(&rep).iter().map(|e| key(&e.iface, &e.start)).collect();
     assert_eq!(listed, ["wlo1@300", "eth0@200", "wlo1@100", "eth0@100"], "newest first, the reverse of the time order");
+}
+
+/// `analyze` (Markdown and JSON) and the web report give one headline for one session.
+#[test]
+fn analyze_gives_the_headline_of_the_web_report() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path");
+    let web = build_report(analyze_session_raw(&dir).unwrap(), "s".into(), None).response;
+    let rep = crate::session::load(&dir, &Default::default()).unwrap().report;
+    assert!(!web.verdict_summary.is_empty());
+
+    let md = crate::analysis_text(&rep, false).unwrap();
+    let first = md.lines().find(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("Period:"));
+    assert_eq!(first, Some(web.verdict_summary.as_str()), "{md}");
+    assert!(md.find(&web.verdict_summary) < md.find("## Findings"), "{md}");
+
+    let cli = json(&crate::analysis_text(&rep, true).unwrap());
+    let web = serde_json::to_value(&web).unwrap();
+    for k in ["verdict", "verdict_summary", "verdict_code", "verdict_args"] {
+        assert_eq!(cli.get(k), web.get(k), "{k}");
+    }
 }

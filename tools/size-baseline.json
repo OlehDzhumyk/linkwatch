@@ -3,7 +3,7 @@
   "file_max": 500,
   "test_file_max": 800,
   "functions": {
-    "crates/lw-core/src/analyze/markdown.rs::to_markdown": 171,
+    "crates/lw-core/src/analyze/markdown.rs::to_markdown": 168,
     "crates/lw-core/src/compare.rs::compare": 276,
     "src/check/mod.rs::check": 257,
     "src/router/advice.rs::evaluate": 267,

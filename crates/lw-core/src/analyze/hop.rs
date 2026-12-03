@@ -87,9 +87,10 @@ impl HopKnown {
         }
     }
 
-    /// Takes one envelope that a reader left out before the first sample it keeps (the line
-    /// cap), with the events up to that sample, in the order of [`event_first`]. The events
-    /// that the reader then gives again before that sample do not count twice.
+    /// Takes one envelope that a reader left out (the line cap), or a note that the cap may
+    /// have left out, in the order of [`event_first`]: a note comes before the first sample it
+    /// precedes, also between two kept samples. A note that the reader then gives again at the
+    /// same place does not count twice.
     pub(in crate::analyze) fn seed(&mut self, e: &Envelope) {
         self.seeded = false;
         self.push(e);

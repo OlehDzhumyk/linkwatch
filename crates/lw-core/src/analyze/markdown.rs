@@ -7,10 +7,7 @@ pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;
     let mut s = String::new();
     let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
-    let _ = writeln!(s, "# linkwatch report\n");
-    if let (Some(a), Some(b)) = (r.from, r.to) {
-        let _ = writeln!(s, "Period: {} – {} ({:.1} h, times in {})\n", lt(a), lt(b), r.hours, zone_label(r.tz()));
-    }
+    title(&mut s, r);
     let _ = writeln!(s, "## Findings\n");
     for x in &r.findings {
         let _ = writeln!(s, "- {x}");
@@ -175,6 +172,18 @@ pub fn to_markdown(r: &Report) -> String {
         }
     }
     s
+}
+
+/// The title, the period and the headline: what a person reads first. A report without a live
+/// verdict, so `verdict::headline` says nothing about "right now".
+fn title(s: &mut String, r: &Report) {
+    use std::fmt::Write;
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S");
+    let _ = writeln!(s, "# linkwatch report\n");
+    if let (Some(a), Some(b)) = (r.from, r.to) {
+        let _ = writeln!(s, "Period: {} – {} ({:.1} h, times in {})\n", lt(a), lt(b), r.hours, zone_label(r.tz()));
+    }
+    let _ = writeln!(s, "{}\n", crate::verdict::headline(r, None).text);
 }
 
 /// The serde name of a unit enum value (`lan_down`, `wifi_problem`), as in the JSON report.
