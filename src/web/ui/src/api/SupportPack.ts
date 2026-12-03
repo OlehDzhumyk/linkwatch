@@ -8,4 +8,8 @@ import type { SupportIncidentRow } from "./SupportIncidentRow.js";
 import type { SupportLang } from "./SupportLang.js";
 import type { SupportPointRow } from "./SupportPointRow.js";
 
-export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, points: Array<SupportPointRow>, incidents: Array<SupportIncidentRow>, security_notes: Array<string>, free_text_notes: Array<string>, short_text: string, };
+export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, points: Array<SupportPointRow>, incidents: Array<SupportIncidentRow>, 
+/**
+ * Incidents in the log before the cut: `incidents` can hold fewer.
+ */
+incidents_total: number, security_notes: Array<string>, free_text_notes: Array<string>, short_text: string, };

@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The support pack says when its incident list is cut:** the table kept the newest 50 rows
+  and no format said that rows were missing, so old outages could leave the pack behind newer
+  micro-drops. A longer log now keeps the 50 longest episodes (equal duration: the newest),
+  listed newest first. The ticket text lists the 5 longest. Text, Markdown and HTML say how
+  many of how many incidents they show (EN and UK), and the JSON has a new field
+  `incidents_total`. The router and DNS asks now take their times from all episodes.
 - **The live web report gives the same verdict as a full load after an ISP hop change:** a live
   session read all new events before all new samples, and its first refresh reads the whole
   session, so the note `isp hop X (was Y)` came before every sample of its run. An outage after

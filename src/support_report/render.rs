@@ -1,10 +1,12 @@
 //! Renderers for [`SupportPack`]: Layer 1 plain ticket text (`<= 2000` chars),
 //! Layer 2 structured Markdown, and self-contained offline printable HTML (`@media print`).
 
-use super::{SupportLang, SupportPack, i18n};
+use super::{SupportLang, SupportPack, i18n, incident_rows};
 use std::fmt::Write;
 
 const SHORT_TEXT_LIMIT: usize = 2000;
+/// The ticket text lists at most this many incidents.
+const SHORT_TEXT_ROWS: usize = 5;
 
 /// The cause cell of an incident row. An inconclusive row says so, and keeps the layer it would
 /// blame in brackets, so nobody reads it as a confirmed fault of that layer.
@@ -47,18 +49,8 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     }
 
     if !pack.incidents.is_empty() {
-        let _ = writeln!(s, "\n{}:", h.incidents);
-        for inc in pack.incidents.iter().take(5) {
-            let _ = writeln!(
-                s,
-                "- {} ({}) · {} {:.0}s [{}]",
-                inc.start_utc,
-                inc.start_local,
-                inc.iface,
-                inc.duration_s,
-                cause_label(inc, h.not_attributed)
-            );
-        }
+        let section = short_incidents(pack, &s);
+        s.push_str(&section);
     } else if !pack.points.is_empty() {
         let _ = writeln!(s, "\n{}:", h.points);
         for p in pack.points.iter().take(6) {
@@ -72,6 +64,24 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     }
 
     truncate_chars(s.trim(), SHORT_TEXT_LIMIT)
+}
+
+/// The incident section of the ticket text. It lists as many rows as fit after `before`, so the
+/// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false.
+fn short_incidents(pack: &SupportPack, before: &str) -> String {
+    let h = i18n::sec_headings(pack.lang);
+    let section = |n: usize| {
+        let rows = incident_rows::longest(&pack.incidents, n, |r| r.duration_s);
+        let mut s = format!("\n{}:\n{}\n", h.incidents, i18n::incidents_shown(pack.lang, rows.len(), pack.incidents_total));
+        for inc in rows {
+            let cause = cause_label(inc, h.not_attributed);
+            let _ = writeln!(s, "- {} ({}) · {} {:.0}s [{cause}]", inc.start_utc, inc.start_local, inc.iface, inc.duration_s);
+        }
+        s
+    };
+    let room = SHORT_TEXT_LIMIT.saturating_sub(before.chars().count());
+    let most = pack.incidents.len().min(SHORT_TEXT_ROWS);
+    (1..=most).rev().map(&section).find(|s| s.chars().count() <= room).unwrap_or_else(|| section(0))
 }
 
 fn truncate_chars(text: &str, max: usize) -> String {
@@ -177,26 +187,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
         }
     }
 
-    let _ = writeln!(s, "\n## {}\n", h.incidents);
-    if pack.incidents.is_empty() {
-        let _ = writeln!(s, "_{}_\n", h.no_incidents);
-    } else {
-        let _ = writeln!(s, "| Start (UTC) | Local time | Dur (s) | Path | State | Cause | Detail |");
-        let _ = writeln!(s, "|---|---|---|---|---|---|---|");
-        for inc in &pack.incidents {
-            let _ = writeln!(
-                s,
-                "| {} | {} | {:.0} | {} | {} | {} | {} |",
-                md_cell(&inc.start_utc),
-                md_cell(&inc.start_local),
-                inc.duration_s,
-                md_cell(&inc.iface),
-                md_cell(&inc.state),
-                md_cell(&cause_label(inc, h.not_attributed)),
-                md_cell(&inc.detail),
-            );
-        }
-    }
+    md_incidents(&mut s, pack);
 
     if !pack.security_notes.is_empty() {
         let _ = writeln!(s, "\n## {}\n", h.security);
@@ -331,26 +322,7 @@ th {{ background: var(--card); font-weight: 600; }}
         s.push_str("</tbody></table>\n");
     }
 
-    let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.incidents));
-    if pack.incidents.is_empty() {
-        let _ = writeln!(s, "<p>{}</p>", html_esc(h.no_incidents));
-    } else {
-        s.push_str("<table><thead><tr><th>Start (UTC)</th><th>Local time</th><th>Dur (s)</th><th>Path</th><th>State</th><th>Cause</th><th>Detail</th></tr></thead><tbody>\n");
-        for inc in &pack.incidents {
-            let _ = writeln!(
-                s,
-                "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{:.0}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                html_esc(&inc.start_utc),
-                html_esc(&inc.start_local),
-                inc.duration_s,
-                html_esc(&inc.iface),
-                html_esc(&inc.state),
-                html_esc(&cause_label(inc, h.not_attributed)),
-                html_esc(&inc.detail),
-            );
-        }
-        s.push_str("</tbody></table>\n");
-    }
+    html_incidents(&mut s, pack);
 
     if !pack.security_notes.is_empty() {
         let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.security));
@@ -370,6 +342,57 @@ th {{ background: var(--card); font-weight: 600; }}
 
     s.push_str("</body>\n</html>\n");
     s
+}
+
+fn md_incidents(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "\n## {}\n", h.incidents);
+    if pack.incidents.is_empty() {
+        let _ = writeln!(s, "_{}_\n", h.no_incidents);
+    } else {
+        let _ = writeln!(s, "{}\n", i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total));
+        let _ = writeln!(s, "| Start (UTC) | Local time | Dur (s) | Path | State | Cause | Detail |");
+        let _ = writeln!(s, "|---|---|---|---|---|---|---|");
+        for inc in &pack.incidents {
+            let _ = writeln!(
+                s,
+                "| {} | {} | {:.0} | {} | {} | {} | {} |",
+                md_cell(&inc.start_utc),
+                md_cell(&inc.start_local),
+                inc.duration_s,
+                md_cell(&inc.iface),
+                md_cell(&inc.state),
+                md_cell(&cause_label(inc, h.not_attributed)),
+                md_cell(&inc.detail),
+            );
+        }
+    }
+}
+
+fn html_incidents(s: &mut String, pack: &SupportPack) {
+    let h = i18n::sec_headings(pack.lang);
+    let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.incidents));
+    if pack.incidents.is_empty() {
+        let _ = writeln!(s, "<p>{}</p>", html_esc(h.no_incidents));
+    } else {
+        let shown = i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total);
+        let _ = writeln!(s, "<p>{}</p>", html_esc(&shown));
+        s.push_str("<table><thead><tr><th>Start (UTC)</th><th>Local time</th><th>Dur (s)</th><th>Path</th><th>State</th><th>Cause</th><th>Detail</th></tr></thead><tbody>\n");
+        for inc in &pack.incidents {
+            let _ = writeln!(
+                s,
+                "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{:.0}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                html_esc(&inc.start_utc),
+                html_esc(&inc.start_local),
+                inc.duration_s,
+                html_esc(&inc.iface),
+                html_esc(&inc.state),
+                html_esc(&cause_label(inc, h.not_attributed)),
+                html_esc(&inc.detail),
+            );
+        }
+        s.push_str("</tbody></table>\n");
+    }
 }
 
 fn md_cell(s: &str) -> String {

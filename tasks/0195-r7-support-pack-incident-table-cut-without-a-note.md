@@ -1,11 +1,11 @@
 ---
 id: 0195
 title: R7: the support pack incident table drops the oldest incidents without a note
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/6a9e6687
 ---
 
 ## Why
@@ -28,9 +28,9 @@ format: the pack JSON is an output, not a stored file; say so in the PR text).
 
 ## Done when
 
-- [ ] Every format says how many incidents exist and how many rows show (EN and UK strings).
-- [ ] The table keeps the longest outages even when they are old (rule written in a doc line: for example all outages, then the newest micro-drops up to `MAX_ROWS`).
-- [ ] Test with the failing input; fails on the old code. Golden diff explained per entry.
+- [x] Every format says how many incidents exist and how many rows show (EN and UK strings).
+- [x] The table keeps the longest outages even when they are old (rule written in a doc line: for example all outages, then the newest micro-drops up to `MAX_ROWS`).
+- [x] Test with the failing input; fails on the old code. Golden diff explained per entry.
 
 ## How to check
 

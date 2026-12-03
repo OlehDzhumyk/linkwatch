@@ -288,6 +288,17 @@ pub fn before_after_summary(
     }
 }
 
+/// How many incidents of the log a format lists. When it lists fewer, they are the longest ones.
+pub fn incidents_shown(lang: SupportLang, shown: usize, total: u32) -> String {
+    let cut = u32::try_from(shown).is_ok_and(|n| n < total);
+    match (lang, cut) {
+        (SupportLang::En, true) => format!("{shown} of {total} incidents shown: the longest ones, listed newest first."),
+        (SupportLang::En, false) => format!("{shown} of {total} incidents shown, newest first."),
+        (SupportLang::Uk, true) => format!("Показано збоїв: {shown} з {total}. Це найдовші; спочатку найновіші."),
+        (SupportLang::Uk, false) => format!("Показано збоїв: {shown} з {total}, спочатку найновіші."),
+    }
+}
+
 pub fn sec_headings(lang: SupportLang) -> Headings {
     match lang {
         SupportLang::En => Headings {

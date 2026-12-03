@@ -2,20 +2,34 @@
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
 use super::{
-    AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, i18n, is_lan_finding_code, redact::Redactor,
+    AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n,
+    redact::Redactor,
 };
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
 
-/// Rows of the incident table are limited to this many, newest first.
+/// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
+/// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; the
+/// rows that stay are listed newest first. Every format says how many of how many it shows.
 const MAX_ROWS: usize = 50;
 /// An ask quotes at most this many times, newest first.
 const MAX_QUOTED: usize = 5;
 
+/// The `n` longest of `newest_first` (equal duration: the newest), still newest first.
+pub(super) fn longest<T>(newest_first: &[T], n: usize, duration_s: impl Fn(&T) -> f64) -> Vec<&T> {
+    let mut picked: Vec<(usize, &T)> = newest_first.iter().enumerate().collect();
+    picked.sort_by(|a, b| duration_s(b.1).total_cmp(&duration_s(a.1))); // stable: newer stays ahead
+    picked.truncate(n);
+    picked.sort_by_key(|(i, _)| *i);
+    picked.into_iter().map(|(_, item)| item).collect()
+}
+
 /// The table and the evidence lists built from the same episodes.
 pub(super) struct IncidentRows {
     pub rows: Vec<SupportIncidentRow>,
+    /// How many episodes there are: the table can hold fewer (`MAX_ROWS`).
+    pub total: u32,
     pub docsis_matched_notes: Vec<String>,
     pub isp_timestamps: IspStamps,
     pub dns_timestamps: Vec<String>,
@@ -31,9 +45,8 @@ pub(super) struct IspStamps {
 }
 
 impl IspStamps {
-    /// The times of all `eps`, not only of the rows of the table: an episode older than the newest
-    /// `MAX_ROWS` is not a row, but the ask still has to quote it. Inconclusive episodes are not
-    /// quoted (they never reach the ISP).
+    /// The times of all `eps`, not only of the rows of the table: an episode that is not a row
+    /// still has to be quoted. Inconclusive episodes are not quoted (they never reach the ISP).
     fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
         let mut out = Self::default();
         for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
@@ -63,46 +76,53 @@ impl IspStamps {
 }
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
-/// keeps the newest `MAX_ROWS`; the ISP time lists come from all of `eps`.
+/// keeps the longest `MAX_ROWS`; the time lists of the asks come from all of `eps`.
 pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
+        total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
         docsis_matched_notes: Vec::new(),
         isp_timestamps: IspStamps::from_episodes(eps, input),
         dns_timestamps: Vec::new(),
         router_timestamps: Vec::new(),
     };
-    for (idx, ep) in eps.iter().take(MAX_ROWS) {
-        let utc_s = fmt_utc(ep.start);
-        let loc_s = fmt_local(ep.start, input.sessions[*idx].report.tz());
-        let mut details: Vec<String> =
-            ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
-        for rl in input.router_log {
-            if router_log_near(rl.ts, ep.start, ep.end) {
-                let txt = format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text));
-                out.docsis_matched_notes.push(format!("{utc_s} ({txt})"));
-                details.push(txt);
-            }
-        }
-        let inconclusive = ep.is_inconclusive();
+    for (idx, ep) in eps {
         let stamp = fmt_stamp(ep.start, input.sessions[*idx].report.tz());
-        match ep.cause.filter(|_| !inconclusive) {
+        match ep.cause.filter(|_| !ep.is_inconclusive()) {
             Some(Verdict::RouterProblem) => out.router_timestamps.push(stamp),
             Some(Verdict::Dns) => out.dns_timestamps.push(stamp),
             _ => {}
         }
-        out.rows.push(SupportIncidentRow {
-            start_utc: utc_s,
-            start_local: loc_s,
-            duration_s: ep.duration_s,
-            iface: ep.iface.clone(),
-            state: ep.state.as_str().into(),
-            cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
-            detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
-            inconclusive,
-        });
+        let utc_s = fmt_utc(ep.start);
+        out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
+    out.rows = longest(eps, MAX_ROWS, |(_, ep)| ep.duration_s).into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor)).collect();
     out
+}
+
+/// The router log lines near `ep`, redacted.
+fn docsis_notes<'a>(ep: &'a Episode, input: &'a SupportInput<'_>, redactor: &'a Redactor) -> impl Iterator<Item = String> + 'a {
+    input
+        .router_log
+        .iter()
+        .filter(|rl| router_log_near(rl.ts, ep.start, ep.end))
+        .map(|rl| format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text)))
+}
+
+fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor) -> SupportIncidentRow {
+    let mut details: Vec<String> =
+        ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&m.text)).collect();
+    details.extend(docsis_notes(ep, input, redactor));
+    SupportIncidentRow {
+        start_utc: fmt_utc(ep.start),
+        start_local: fmt_local(ep.start, input.sessions[idx].report.tz()),
+        duration_s: ep.duration_s,
+        iface: ep.iface.clone(),
+        state: ep.state.as_str().into(),
+        cause: ep.cause.map_or("unknown", Verdict::as_str).into(),
+        detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
+        inconclusive: ep.is_inconclusive(),
+    }
 }
 
 /// The ISP ask. It names the access line only when it has a line time to quote. `counts` are the
