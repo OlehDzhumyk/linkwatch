@@ -1,0 +1,29 @@
+---
+id: 0189
+title: D8: small review 3 leftovers (80-line Analyzer::sample, named threshold, live change note, stale rules-map line)
+status: todo
+priority: p3
+size: xs
+depends: 0187
+branch:
+---
+
+## Why
+
+Opus review 3 should-fix items that touch the same files as 0187 (run after it).
+
+1. `crates/lw-core/src/analyze/engine.rs:192-271`: `Analyzer::sample` has exactly 80 lines. Extract the self-traffic block (221-229) or the episode tracking (250-270).
+2. `stages/episodes.rs:119`: `2 * ticks_of(..) >= ticks_of(..)` is an unnamed threshold: name it in `limits` with a reason.
+3. PLAUSIBLE, check first: `src/session/live.rs:45-50` `refresh` reads events, then samples; a change note that arrives after the events cursor can leave a sample with a stale hop answer, so live and `load` differ. Write a failing test; if it fails, take the `Shrunk` path (read again) when a note is older than a pushed sample. If it does not fail, close the item with the reason.
+4. `docs/process/rules-map.md:94`: delete the stale sentence "task 0173 tries a rule and says so" (line 76 holds the result).
+
+Model: Sonnet. Kind: refactor and docs.
+
+## Done when
+
+- [ ] Items 1, 2, 4 done; item 3 has a test or a written close. Full CI passes; no golden change.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0189 scripts/ci.sh --docker`.
+Files you own: `crates/lw-core/src/analyze/engine.rs`, `crates/lw-core/src/analyze/stages/episodes.rs`, `crates/lw-core/src/limits.rs` (or the existing limits module), `src/session/live.rs`, `docs/process/rules-map.md`, `tasks/0189-*.md`.
