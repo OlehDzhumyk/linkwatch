@@ -177,8 +177,8 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
 
 Surfaces format and transport. They hold no rules.
 
-- `main.rs`: argument parsing and calls into services. `analyze_cmd` and the other
-  `*_cmd` functions move to `cli/` if `main.rs` grows.
+- `main.rs`: argument parsing and one call per command. The commands that load sessions, the
+  calibration and the wiring of `run` to the web are in `src/cli/` (`reports`, `calibrate`, `wire`).
 - `web/`: `api.rs` (1991 lines) splits by tab: `web/api/{live,report,sessions,site,router,
   control}.rs`, plus `web/api/mod.rs` for errors and shared helpers. Handlers call
   `session::load` and `verdict::headline`. **Done in R7:** also `auth.rs` (token, same-origin,

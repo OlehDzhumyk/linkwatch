@@ -13,7 +13,6 @@ autotests = false
 autobenches = false
 
 [dependencies]
-anyhow = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
 lw-config = { workspace = true }

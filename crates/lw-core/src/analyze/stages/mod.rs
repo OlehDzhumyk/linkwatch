@@ -1,6 +1,6 @@
-//! The stages of `Analyzer::finish` (docs/ARCHITECTURE.md §3.1), in the order they run.
+//! The stages of `Analyzer::report` after `ingest` (docs/ARCHITECTURE.md §3.1), in the order they run.
 //!
-//! Each stage is a function with typed input and output. `Analyzer::finish` only calls them in
+//! Each stage is a function with typed input and output. `Analyzer::report` only calls them in
 //! this order:
 //!
 //! 1. [`episodes`]: close open episodes, backfill the Wi-Fi band, sort.

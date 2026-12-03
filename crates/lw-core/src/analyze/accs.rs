@@ -1,5 +1,5 @@
 //! The accumulators of the streaming analyzer: what it keeps per interface and for the host while
-//! envelopes arrive (`engine::Analyzer::push`), and what the stages read when it finishes.
+//! envelopes arrive (stage `ingest`, `ingest::Ingested::push`), and what the stages read after it.
 
 use super::stages::episodes::OpenEp;
 use super::*;
