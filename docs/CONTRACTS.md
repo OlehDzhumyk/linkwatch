@@ -3,8 +3,9 @@
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
 `crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), the sensing adapters
-`crates/lw-sense/` (probe, link, wifi, host, lan; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
-ask in your report if you need a change).
+`crates/lw-sense/` (probe, link, wifi, host, lan, clock; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
+ask in your report if you need a change). Every module below is a crate (`lw-*`); the crate list, what each may import and
+where its files are: [ARCHITECTURE.md](ARCHITECTURE.md) section 3.0.
 
 Rules for every module:
 - No panics on bad input from the kernel, network, disk or files. Return errors or "fail" results.
@@ -75,8 +76,10 @@ pub struct StoreHandle { pub tx: tokio::sync::mpsc::Sender<Record>, /* ... */ }
 /// Creates/opens <data_dir>/<session>/, takes an exclusive lock (<data_dir>/.lock, fail if held),
 /// writes meta.json, continues `seq` after the last valid line of existing files,
 /// truncates a partial last line (crash recovery), returns gap since last heartbeat file.
-pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &config::Storage, live: Live)
+pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink)
     -> anyhow::Result<(StoreHandle, OpenInfo)>;
+/// What the writer tells the live view. `Live` (crate lw-live) implements it; `()` ignores all.
+pub trait Sink { fn written(&self, env: Arc<Envelope>); fn dropped_total(&self, total: u64); }
 pub struct OpenInfo { pub gap_s: Option<f64>, pub prev_boot_id: Option<String>, pub next_seq: u64 }
 impl StoreHandle {
     /// Never blocks: try_send; on full queue count drops and emit Event::DroppedRecords later.
@@ -89,7 +92,8 @@ impl StoreHandle {
 //   previous days gzip-compressed (<name>.jsonl.gz) in background, heartbeat (atomic rename),
 //   summary.json.
 // Each line = serde_json of model::Envelope. Writer assigns seq, ts, mono_ns.
-// Also: broadcast every Envelope to live.feed, keep live.events ring (EVENTS_KEPT) for Event records.
+// Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
+//   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;
 //   < critical => write nothing, log via tracing.
 // fsync every cfg.fsync_s. IO errors: retry with backoff, never panic, count drops.
@@ -120,6 +124,7 @@ pub async fn serve(listen: SocketAddr, live: Live, data_dir: PathBuf, site: Opti
                    token: Option<String>, control: Option<ControlHandle>,
                    shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()>;
 pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyhow::Result<()>;
+// The binary starts the server (src/cli/wire.rs) as the `Frontend` of `run`; `run` imports no web.
 // API (JSON / downloads):
 //   GET  /api/status, /api/minutes?iface=&hours=|minutes=&session=, /api/events?limit=,
 //        /api/speed, /api/scan, /api/site, /api/plan, /api/sessions, /api/report?session=,
@@ -160,9 +165,9 @@ pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: O
 // src/router/advice.rs — rule-based Wi-Fi, security, router & observer health recommendations.
 pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceResponse;
 
-// src/notify.rs (feature `alerts`; without it src/notify_off.rs has the same API and drops alerts) —
+// crates/lw-notify/ (feature `alerts`: `on.rs`; without it `off.rs` has the same API and drops alerts) —
 // optional non-blocking HTTP/HTTPS webhook / ntfy alert dispatcher with cooldown.
-// src/tls.rs (feature `tls`, on with `cve` or `alerts`) — the shared TLS client.
+// crates/lw-tls/ (built when `cve` or `alerts` is on) — the shared TLS client.
 // config::parse_webhook_url validates the URL in every build, so [alerts] never fails to load.
 pub async fn run_loop(cfg: Alerts, rx: mpsc::Receiver<AlertMsg>, shutdown: watch::Receiver<bool>);
 ```

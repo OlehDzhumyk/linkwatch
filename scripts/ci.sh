@@ -9,7 +9,7 @@
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
-# The hygiene checks (cargo-machete, typos, actionlint, zizmor, ast-grep) need tools that the image
+# The hygiene checks (cargo-machete, typos, actionlint, zizmor) need tools that the image
 # does not have, and the image is shared with other projects, so it stays as it is. With --docker
 # the script installs them into your target volume ($CARGO_TARGET_DIR/tools/bin, one run of
 # scripts/install-ci-tools.sh; a later run finds them and does nothing). OFFLINE=1 skips the
@@ -161,17 +161,9 @@ python3 tools/tasks.py check && python3 tools/test_tasks.py
 step "scenario tables against tests (tools/check-scenarios.py)"
 python3 tools/test_check_scenarios.py
 python3 tools/check-scenarios.py
-# Core purity (task G5): ast-grep rules for the pure core, and the tests of the rules.
-step "core purity (ast-grep scan and rule tests; rules/README.md)"
-# Every core rule checks some file and every core file has its rules (no ast-grep needed).
-python3 tools/test_check_rule_globs.py
-python3 tools/check-rule-globs.py
-if command -v ast-grep >/dev/null 2>&1; then
-  ast-grep test --skip-snapshot-tests
-  ast-grep scan --error
-else
-  skip "ast-grep not installed"
-fi
+# Core purity needs no step of its own since W11 (task 0123): the step "clippy" fails on a banned
+# method or type of a crate (its clippy.toml), and a core crate cannot import tokio or a higher
+# crate at all (its Cargo.toml).
 step "commit trailers (tools/check-trailers.py)"
 python3 tools/test_check_trailers.py
 if [ -n "${CI_TRAILERS_ON_HOST:-}" ]; then

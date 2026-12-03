@@ -1,11 +1,11 @@
 ---
 id: 0124
 title: S1: typed analyzer stages replace the 40-field IfAcc
-status: todo
+status: done
 priority: p1
 size: l
 depends: 0115
-branch: 
+branch: t3/target-architecture-one-pass
 ---
 
 ## Why
@@ -18,12 +18,15 @@ that came from state kept twice; S1 takes these in the same pass (from task 0212
 copied through `OpenEp`, `EpFlags` and `IncidentFacts`, delete `OwnActivity::scan_or_tail`. No golden
 change: S1 is a refactor. Bug fixes 0208 and 0209 come after S1, on the new stages.
 
+Done in task 0213 (commits S1a to S1d). The stage `attribute` is `stages/facts.rs`; `ingest` is
+`analyze/ingest.rs`.
+
 ## Done when
 
-- [ ] Stages are typed functions: ingest, episodes, cross_path, attribute, iface_report.
-- [ ] `cause` is a `Verdict`, not an `Option`.
-- [ ] `Finding` has no `Default`.
-- [ ] No golden file changes (pure refactor); each stage has unit tests.
+- [x] Stages are typed functions: ingest, episodes, cross_path, attribute, iface_report.
+- [x] `cause` is a `Verdict`, not an `Option`.
+- [x] `Finding` has no `Default`.
+- [x] No golden file changes (pure refactor); each stage has unit tests.
 
 ## How to check
 

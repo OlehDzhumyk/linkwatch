@@ -12,7 +12,8 @@ branch:
 
 Opus review 5.
 
-(Items 1-3 moved to S1, task 0124.)
+(Items 1-3 moved to S1, task 0124. Done in task 0213: the classifier keeps the DNS memory and the
+one scan tail, `OwnTicks`, `scan_or_tail` deleted. Open here: items 4 and 5.)
 
 1. `classify/dns.rs`: `DnsMemory` keeps its own `ScanTail`; compute `OwnActivity` once per tick and
    pass it to `dns.record` and `PathClassifier::feed` (live loop and reclassify).

@@ -19,7 +19,10 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    upward dependency and no tokio dependency, so they do not compile (ADR 0007).
    `tools/check-rule-globs.py` fails when a rule matches no file or a core file misses a rule,
    so a move cannot switch the rules off. W11 replaces all of this with per-crate clippy
-   `disallowed-methods`.
+   `disallowed-methods`. **Done (task 0213):** the lists (`disallowed-methods` and
+   `disallowed-types`) are in the `clippy.toml` of `lw-model`, `lw-core`, `lw-security`,
+   `lw-live` and `lw-support-report`; the rules and their CI steps are removed. Clippy has no
+   test exemption, so a test that needs a banned call has `#[expect(..., reason)]`.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
    `Golden-change: <reason>`; one that grows `tools/size-baseline.json` (the only baseline file) needs

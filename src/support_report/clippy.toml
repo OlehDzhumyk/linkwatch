@@ -1,0 +1,59 @@
+# lw-support-report formats finished results (ADR 0007): it reads no file and no environment, and
+# it starts no thread, socket or subprocess. It may stamp the pack with the time it was built.
+# Clippy reads only the nearest clippy.toml, so the settings of the root file are repeated here.
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "std::process::exit", reason = "lw-support-report never ends the process; return an error" },
+  { path = "std::fs::read", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_to_string", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::write", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_dir", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::create_dir", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::create_dir_all", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_file", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_dir", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_dir_all", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::rename", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::copy", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::metadata", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::symlink_metadata", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::canonicalize", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_link", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::exists", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::try_exists", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_file", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_dir", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_symlink", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::metadata", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::symlink_metadata", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::read_dir", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::read_link", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::canonicalize", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::env::var", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::var_os", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::vars", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::vars_os", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::args", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::args_os", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::current_dir", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::current_exe", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::env::temp_dir", reason = "lw-support-report reads no environment; pass the value in" },
+  { path = "std::thread::spawn", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::sleep", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::scope", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
+]
+
+disallowed-types = [
+  { path = "std::process::Command", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "std::fs::File", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::OpenOptions", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::DirBuilder", reason = "lw-support-report does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::thread::JoinHandle", reason = "lw-support-report starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::net::TcpStream", reason = "lw-support-report opens no socket; probes and the web server do that" },
+  { path = "std::net::UdpSocket", reason = "lw-support-report opens no socket; probes and the web server do that" },
+  { path = "std::net::TcpListener", reason = "lw-support-report opens no socket; probes and the web server do that" },
+]

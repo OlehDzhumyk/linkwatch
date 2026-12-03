@@ -202,6 +202,7 @@ fn more_path_forms_are_removed_after_any_white_space() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "the test thread bounds the time of a quadratic search; product code starts none")]
 fn host_name_replacement_is_whole_word_and_linear_in_the_text() {
     use super::replace_case_insensitive as rep;
     assert_eq!(rep("Host-1 and xhost-1 and HOST-1.", "host-1", "[host]"), "[host] and xhost-1 and [host].");

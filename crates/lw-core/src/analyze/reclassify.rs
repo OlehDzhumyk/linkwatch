@@ -254,6 +254,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "the test thread bounds the time of a quadratic lookup; product code starts none")]
     fn the_hop_lookup_stays_linear_after_a_clock_step_back() {
         // Task 0187 item 1: after a step back the lookup scanned the answers of the run, so a long
         // run with a lossy hop took quadratic time: about 10^11 compares for this input (minutes).

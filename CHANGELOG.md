@@ -368,6 +368,27 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 Refactors without a behaviour change (the golden snapshots are not changed).
+- **The whole code has the target architecture (task 0213; ADR 0007, W5 to W11; S1):** no
+  user-visible behaviour changes and no golden file changes.
+  - Analyzer (S1): the 40-field `IfAcc` is typed parts (`LinkAcc`, `RttAcc`, `RadioAcc`,
+    `WifiCounterAcc`, `OwnLoadAcc`, `StallAcc`); `ingest` is a stage with its own state
+    (`Ingested`) and tests; stage `episodes` gives `ClosedEp` and stage `attribute` makes the
+    `Episode`, so `Episode.cause` is a `Verdict` (not an `Option`) and `Finding` has no `Default`.
+    One `OwnTicks` struct carries the own-activity counters. One scan tail per path:
+    `PathClassifier::feed` keeps the DNS memory, the live loop and `--reclassify` call the same
+    function. `OwnActivity::scan_or_tail` is deleted. The TypeScript type of
+    `ReportEpisode.cause` is `Verdict` (no `null`).
+  - Crates: `lw-store`, `lw-live`, `lw-session`, `lw-tls`, `lw-notify`, `lw-security`, `lw-site`,
+    `lw-speed`, `lw-router`, `lw-run`, `lw-check`, `lw-support-report`, `lw-web`; the root package
+    is the binary (`main.rs`, `src/cli/`). The store imports no configuration crate and no live
+    state (`Storage` is in `lw-model`; the writer tells a `Sink`). `run` imports no web: the
+    binary gives it the web server as a `StartFrontend`. Crate list and rules:
+    `docs/ARCHITECTURE.md` section 3.0.
+  - Gates: each `clippy.toml` bans the methods and types that its crate must not use; the
+    ast-grep bridge rules (`rules/`, `rule-tests/`, `sgconfig.yml`) and their CI steps are removed.
+  - `site::resolve` and `Site::unit_view` are short functions now (`src/site/resolve.rs`).
+  - Open: the crates with a size or pattern baseline key are still in `src/<module>/`; the move
+    to `crates/<name>/src/` needs a re-key of the baselines in `tools/`.
 - **Pattern ratchet counts the right code (tasks 0168, 0173):** the `#[cfg(test)]` scope of
   `tools/pattern-ratchet.py` now ends at the closing brace of the item, so prod code after an
   inline test item is prod (the prod sleep in `src/web/mod.rs` is no longer a test sleep). A file
