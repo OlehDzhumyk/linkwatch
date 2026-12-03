@@ -754,19 +754,20 @@ fn a_cut_incident_table_says_so_and_keeps_the_longest_outages() {
 
 #[test]
 fn an_ask_quotes_a_drop_that_the_table_leaves_out() {
-    // 50 long outages fill the table. The newest drop is 1 s, so it is not a row.
+    // 50 long outages fill the table. The drop is 1 s, so it is not a row: the newest or the oldest of 51 (task 0170).
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    for (cause, code) in [(Verdict::Dns, "dns_resolver_check"), (Verdict::RouterProblem, "replace_or_inspect_router")] {
+    let cases = [(Verdict::Dns, "dns_resolver_check"), (Verdict::RouterProblem, "replace_or_inspect_router")];
+    for ((cause, code), drop_m) in cases.into_iter().flat_map(|c| [(c, 60), (c, -10)]) {
         let ep = |m: i64, secs: i64, cause: Verdict| {
             let start = t0 + Duration::minutes(m);
             mk_ep("eth0", IfaceRole::Ethernet, start, secs, PathState::WanDown, cause, IncidentOrigin::Network, false)
         };
         let mut eps: Vec<Episode> = (0..50).map(|m| ep(m, 30, Verdict::UpstreamProblem)).collect();
-        eps.push(ep(60, 1, cause));
+        eps.push(ep(drop_m, 1, cause));
         let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 51, None, None)], eps);
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &SupportOpts::default());
         let ask = pack.asks.iter().find(|a| a.code == code).expect("the ask");
-        assert_eq!(ask.evidence_timestamps, [fmt_stamp(t0 + Duration::minutes(60), sv.report.tz())], "{ask:?}");
+        assert_eq!(ask.evidence_timestamps, [fmt_stamp(t0 + Duration::minutes(drop_m), sv.report.tz())], "{ask:?}");
     }
 }

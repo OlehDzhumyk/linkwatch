@@ -594,7 +594,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
-    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
+    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
         incident_rows::build(&unprovoked_eps, input, &redactor, lang);
 
     // Evidence-gated asks (S1-S7).
@@ -612,7 +612,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     let isp_n = line_incidents + upstream_incidents; // not `internet_problem`: the ISP hop answered
     if (isp_n > 0 || (shared_or_line_corr && total_net_incidents > 0)) && !wifi_only_fault && !load_only_fault && !network_mismatch {
-        asks.push(incident_rows::isp_line_ask(lang, &isp_timestamps, [isp_n, line_incidents], !docsis_matched_notes.is_empty()));
+        asks.push(incident_rows::isp_line_ask(lang, &stamps, [isp_n, line_incidents], !docsis_matched_notes.is_empty()));
     }
 
     if (router_incidents > 0 || router_resets > 0) && !network_mismatch {
@@ -623,7 +623,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             target,
             summary: i18n::ask_router_sum(lang).into(),
             rationale: i18n::ask_router_rat(lang, router_incidents, router_resets, host_continuous_uptime),
-            evidence_timestamps: router_timestamps.iter().take(5).cloned().collect(),
+            evidence_timestamps: stamps.router(),
         });
     }
 
@@ -634,7 +634,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             target: if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp },
             summary: i18n::ask_dns_sum(lang).into(),
             rationale: i18n::ask_dns_rat(lang, dns_incidents),
-            evidence_timestamps: dns_timestamps.iter().take(5).cloned().collect(),
+            evidence_timestamps: stamps.dns(),
         });
     }
 
