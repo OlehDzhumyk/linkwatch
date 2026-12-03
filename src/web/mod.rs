@@ -6,6 +6,14 @@
 //! A slow client never blocks the monitor: the live feed is a broadcast channel and
 //! lagging SSE clients skip records.
 
+// The root of the crate `lw-web` (ADR 0007): a surface. The crates below it keep the paths
+// they had in the root crate.
+use lw_core::{analyze, compare, verdict};
+use lw_live::{self as live, agg};
+use lw_run::control;
+use lw_support_report as support_report;
+use {lw_model as model, lw_router as router, lw_session as session, lw_site as site, lw_store as store};
+
 mod api;
 
 use crate::control::ControlHandle;

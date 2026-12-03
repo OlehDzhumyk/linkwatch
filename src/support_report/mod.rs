@@ -6,6 +6,13 @@
 //! Never includes `[web] token`, router credentials, SNMP communities, filesystem paths,
 //! or per-hour LAN client occupancy series.
 
+// The root of the crate `lw-support-report` (ADR 0007): a surface. The crates below it keep
+// the paths they had in the root crate.
+use lw_core::{analyze, compare, verdict};
+#[cfg(test)]
+use lw_model::msg;
+use {lw_model as model, lw_router as router, lw_session as session, lw_site as site};
+
 mod findings;
 pub mod i18n;
 mod incident_rows;
@@ -21,7 +28,6 @@ use crate::model::{IfaceRole, IncidentOrigin, Verdict};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
-use crate::verdict;
 use chrono::{DateTime, Utc};
 use incident_rows::{IncidentRows, fmt_stamp};
 use redact::Redactor;
@@ -31,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use render::{render_html, render_markdown};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum SupportAudience {
     #[default]
@@ -41,7 +47,7 @@ pub enum SupportAudience {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum SupportLang {
     #[default]
@@ -50,7 +56,7 @@ pub enum SupportLang {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum RedactionLevel {
     None,
@@ -69,7 +75,7 @@ pub enum SupportFormat {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ReadinessLevel {
     High,
@@ -78,7 +84,7 @@ pub enum ReadinessLevel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum AskSeverity {
     Critical,
@@ -88,7 +94,7 @@ pub enum AskSeverity {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportAsk {
     pub code: String,
     pub severity: AskSeverity,
@@ -99,7 +105,7 @@ pub struct SupportAsk {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ReadinessAssessment {
     pub level: ReadinessLevel,
     pub warnings: Vec<String>,
@@ -109,7 +115,7 @@ pub struct ReadinessAssessment {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AlreadyRuledOut {
     pub wired_ethernet_tested: bool,
     pub ntp_clock_synced: bool,
@@ -122,7 +128,7 @@ pub struct AlreadyRuledOut {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportIncidentRow {
     pub start_utc: String,
     pub start_local: String,
@@ -137,7 +143,7 @@ pub struct SupportIncidentRow {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportPointRow {
     pub label: String,
     pub iface: String,
@@ -159,7 +165,7 @@ pub struct SupportPointRow {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportPack {
     pub generated_at: DateTime<Utc>,
     pub audience: SupportAudience,

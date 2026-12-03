@@ -1,6 +1,6 @@
 //! Localized copy of the "ask" items of the support report: one summary and one rationale per item.
 
-use crate::support_report::SupportLang;
+use crate::SupportLang;
 
 pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
     match lang {

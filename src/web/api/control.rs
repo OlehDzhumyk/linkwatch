@@ -4,7 +4,7 @@ use super::auth::{NO_TOKEN, control_off, rate_limited, require_post_auth};
 use super::index::index_sessions;
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::control::{SendError, SessionRequest};
-use crate::web::{AppState, Authed};
+use crate::{AppState, Authed};
 use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -22,12 +22,12 @@ const MAX_KNOWN_POINTS: usize = 50;
 
 /// `GET /api/control`: whether this client may switch sessions, and the current choice.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ControlResponse {
     pub enabled: bool,
     /// Why control is off.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<String>,
     pub point: Option<String>,
     pub label: Option<String>,
@@ -44,7 +44,7 @@ pub(crate) struct ControlResponse {
 
 /// `POST /api/control/session` answer: id of the new session.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ControlSessionResponse {
     pub session: String,
 }

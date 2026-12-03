@@ -1,27 +1,13 @@
 //! linkwatch: per-second network path monitor for Linux.
 //! See README.md and docs/CONTRACTS.md.
 
-mod support_report;
-mod web;
+// The binary only parses arguments and wires the crates (ADR 0007): the commands are in `cli/`,
+// every rule is in a library crate.
+mod cli;
 
-// The shared types live in crates/lw-model, the configuration in crates/lw-config, the pure
-// core in crates/lw-core, the sensing adapters in crates/lw-sense and the store in lw-store (ADR 0007);
-// `crate::model::..`, `crate::config::..`, `crate::analyze::..` (and classify, compare, verdict),
-// `crate::link::..` (and host, lan, probe, wifi) and `crate::msg!` keep their paths.
 use lw_check as check;
-use lw_config as config;
-use lw_core::{analyze, compare, verdict};
-use lw_live as live;
-use lw_live::agg;
-use lw_model as model;
-#[cfg(test)]
-use lw_model::msg;
-use lw_router as router;
 use lw_run as run;
-use lw_run::control;
-use lw_session as session;
-use lw_site as site;
-use lw_store as store;
+use lw_support_report as support_report;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -142,7 +128,7 @@ fn main() -> ExitCode {
         .with_target(false)
         .init();
     let cli = Cli::parse();
-    let mut cfg = match config::Config::load(cli.config.as_deref()) {
+    let mut cfg = match lw_config::Config::load(cli.config.as_deref()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e:#}");
@@ -159,55 +145,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let res = rt.block_on(async move {
-        match cli.cmd {
-            Cmd::Run { point, label, new_session, no_web } => {
-                let frontend = (cfg.web.enabled && !no_web).then(|| web_frontend(&cfg));
-                run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
-            }
-            Cmd::Check { deep } => {
-                let mut items = check::check(&cfg).await;
-                if deep {
-                    items.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
-                }
-                let ok = check::print(&items);
-                check::readiness::print(&check::readiness::assess(&items, &cfg));
-                Ok(ok)
-            }
-            Cmd::Config => {
-                println!("{}", toml::to_string_pretty(&cfg).unwrap_or_default());
-                Ok(true)
-            }
-            Cmd::Analyze { session, router_log, json, reclassify } => analyze_cmd(&cfg, session, router_log, json, reclassify),
-            Cmd::Compare { sessions, tolerance_s, json, reclassify } => compare_cmd(&cfg, sessions, tolerance_s, json, reclassify),
-            Cmd::SupportReport { sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify } => {
-                support_report_cmd(&cfg, sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify)
-            }
-            Cmd::Calibrate { seconds } => {
-                let ifaces = run::resolve_ifaces(&cfg);
-                eprintln!("calibrating for {seconds} s: keep this device and the network idle ...");
-                let c = check::calibrate(&ifaces, cfg.targets.gateway, seconds).await;
-                let ok = check::print(&check::calibration_items(&c));
-                let path = cfg.data_dir.join("calibration.json");
-                match serde_json::to_vec_pretty(&c)
-                    .map_err(anyhow::Error::from)
-                    .and_then(|j| std::fs::write(&path, j).map_err(anyhow::Error::from))
-                {
-                    Ok(()) => println!("written: {}", path.display()),
-                    Err(e) => eprintln!("could not write {}: {e:#}", path.display()),
-                }
-                println!("informational: not yet used by analyze/compare");
-                Ok(ok)
-            }
-            Cmd::Sessions => {
-                for (dir, m) in store::read::sessions(&cfg.data_dir) {
-                    let done = if dir.join("summary.json").exists() { "done" } else { "open" };
-                    println!("{}  {}  {}  {}", m.started.format("%Y-%m-%d %H:%M"), done, m.point.as_deref().unwrap_or("-"), dir.display());
-                }
-                Ok(true)
-            }
-        }
-    });
+    let res = rt.block_on(dispatch(cfg, cli.cmd));
     match res {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
@@ -218,122 +156,39 @@ fn main() -> ExitCode {
     }
 }
 
-fn analyze_cmd(
-    cfg: &config::Config,
-    session: Option<String>,
-    router_log: Option<PathBuf>,
-    json: bool,
-    reclassify: bool,
-) -> anyhow::Result<bool> {
-    let dir = match session {
-        Some(s) if std::path::Path::new(&s).is_dir() => PathBuf::from(s),
-        Some(s) => cfg.data_dir.join(s),
-        None => store::read::sessions(&cfg.data_dir)
-            .into_iter()
-            .max_by_key(|(_, m)| m.started)
-            .map(|(d, _)| d)
-            .ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))?,
-    };
-    anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
-    let router_log = match router_log {
-        Some(p) => {
-            let meta: Option<model::SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
-            let tz = analyze::session_tz(meta.as_ref());
-            analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?, tz)
+/// Runs one command. `Ok(false)` is a failed check: exit code 1 without an error text.
+async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
+    match cmd {
+        Cmd::Run { point, label, new_session, no_web } => {
+            let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend(&cfg));
+            run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
         }
-        None => vec![],
-    };
-    let rep = crate::session::load(&dir, &crate::session::LoadOpts { reclassify, router_log, max_lines: None })?.report;
-    print!("{}", analysis_text(&rep, json)?);
-    Ok(true)
-}
-
-/// What `analyze` prints for a report: Markdown, or JSON with `json`.
-fn analysis_text(rep: &analyze::Report, json: bool) -> anyhow::Result<String> {
-    Ok(if json { serde_json::to_string_pretty(&analyze::with_headline(rep))? + "\n" } else { analyze::to_markdown(rep) })
-}
-
-fn compare_cmd(cfg: &config::Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {
-    let mut views = Vec::with_capacity(sessions.len());
-    for s in sessions {
-        let dir = if std::path::Path::new(&s).is_dir() { PathBuf::from(&s) } else { cfg.data_dir.join(&s) };
-        views.push(session::load(&dir, &session::LoadOpts { reclassify, ..Default::default() })?);
-    }
-    let rep = compare::compare(views, &compare::CompareOpts { tolerance_s: tolerance_s.max(0.0) });
-    if json {
-        println!("{}", serde_json::to_string_pretty(&rep)?);
-    } else {
-        print!("{}", compare::to_markdown(&rep));
-    }
-    Ok(true)
-}
-
-#[expect(clippy::too_many_arguments, reason = "one parameter per CLI option of support-report")]
-fn support_report_cmd(
-    cfg: &config::Config,
-    sessions: Vec<String>,
-    audience: support_report::SupportAudience,
-    lang: support_report::SupportLang,
-    redact: support_report::RedactionLevel,
-    format: support_report::SupportFormat,
-    router_log: Option<PathBuf>,
-    tolerance_s: f64,
-    reclassify: bool,
-) -> anyhow::Result<bool> {
-    anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
-    let dirs: Vec<PathBuf> = if sessions.is_empty() {
-        let newest = store::read::sessions(&cfg.data_dir)
-            .into_iter()
-            .max_by_key(|(_, m)| m.started)
-            .map(|(d, _)| d)
-            .ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))?;
-        vec![newest]
-    } else {
-        sessions.into_iter().map(|s| if std::path::Path::new(&s).is_dir() { PathBuf::from(s) } else { cfg.data_dir.join(s) }).collect()
-    };
-    let mut views = Vec::with_capacity(dirs.len());
-    for d in dirs {
-        views.push(session::load(&d, &session::LoadOpts { reclassify, ..Default::default() })?);
-    }
-    let site = cfg.site.file.as_ref().and_then(|p| site::Site::load(p).ok());
-    let router_lines = match router_log {
-        Some(p) => {
-            let tz = analyze::session_tz(views.first().and_then(|v| v.meta.as_ref()));
-            analyze::parse_router_log(&std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?, tz)
-        }
-        None => vec![],
-    };
-    let pack = support_report::build_pack(
-        &support_report::SupportInput { sessions: &views, site: site.as_ref(), router_audit: None, cve: None, router_log: &router_lines },
-        &support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0) },
-    );
-    match format {
-        support_report::SupportFormat::Text => println!("{}", pack.short_text),
-        support_report::SupportFormat::Md => print!("{}", support_report::render_markdown(&pack)),
-        support_report::SupportFormat::Html => print!("{}", support_report::render_html(&pack)),
-        support_report::SupportFormat::Json => println!("{}", serde_json::to_string_pretty(&pack)?),
-    }
-    Ok(true)
-}
-
-/// The web UI as the frontend of `run`: the binary wires the two, so `run` imports no surface.
-/// A port conflict must not stop monitoring: the error is logged and the monitor goes on.
-fn web_frontend(cfg: &config::Config) -> run::StartFrontend {
-    let (listen, token) = (cfg.web.listen, cfg.web.token.clone());
-    let router_opts = web::WebRouterOpts {
-        upnp_url: cfg.router.upnp_url.clone(),
-        nvd_api_key: cfg.router.nvd_api_key.clone(),
-        open_view: cfg.web.view == config::ViewAccess::Open,
-    };
-    Box::new(move |f: run::Frontend| {
-        tokio::spawn(async move {
-            let mut stop_rx = f.stop;
-            let stop = async move {
-                let _ = stop_rx.wait_for(|v| *v).await;
-            };
-            if let Err(e) = web::serve_with_router(listen, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await {
-                tracing::error!("web UI not available: {e:#}");
+        Cmd::Check { deep } => {
+            let mut items = check::check(&cfg).await;
+            if deep {
+                items.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
             }
-        })
-    })
+            let ok = check::print(&items);
+            check::readiness::print(&check::readiness::assess(&items, &cfg));
+            Ok(ok)
+        }
+        Cmd::Config => {
+            println!("{}", toml::to_string_pretty(&cfg).unwrap_or_default());
+            Ok(true)
+        }
+        Cmd::Analyze { session, router_log, json, reclassify } => cli::reports::analyze(&cfg, session, router_log, json, reclassify),
+        Cmd::Compare { sessions, tolerance_s, json, reclassify } => cli::reports::compare(&cfg, sessions, tolerance_s, json, reclassify),
+        Cmd::SupportReport { sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify } => {
+            let opts = support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0) };
+            cli::reports::support_report(&cfg, sessions, &opts, format, router_log, reclassify)
+        }
+        Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
+        Cmd::Sessions => {
+            for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
+                let done = if dir.join("summary.json").exists() { "done" } else { "open" };
+                println!("{}  {}  {}  {}", m.started.format("%Y-%m-%d %H:%M"), done, m.point.as_deref().unwrap_or("-"), dir.display());
+            }
+            Ok(true)
+        }
+    }
 }

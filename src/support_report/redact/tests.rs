@@ -2,7 +2,7 @@
 //! 2001:db8::, and locally administered MACs (02:00:...).
 
 use super::Redactor;
-use crate::support_report::RedactionLevel;
+use crate::RedactionLevel;
 
 fn red(level: RedactionLevel, raw: &str) -> String {
     Redactor::new(level, &[]).text(raw)

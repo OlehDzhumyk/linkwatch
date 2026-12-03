@@ -15,7 +15,7 @@ use crate::support_report::{
     RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
     render_markdown,
 };
-use crate::web::{AppState, Authed};
+use crate::{AppState, Authed};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -31,7 +31,7 @@ const MAX_SESSIONS: usize = 500;
 
 /// `GET /api/sessions/{id}/events`: newest first.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SessionEventsResponse {
     pub events: Vec<Envelope>,
     /// Lines that could not be parsed.
@@ -44,13 +44,13 @@ pub(crate) struct SessionEventsResponse {
 /// `GET /api/sessions`: newest first. Sessions shorter than a minute are left out
 /// (except the running one).
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SessionsResponse {
     pub sessions: Vec<SessionEntry>,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SessionEntry {
     /// Directory name of the session.
     pub id: String,

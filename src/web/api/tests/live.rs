@@ -2,7 +2,7 @@
 
 use crate::live::Live;
 use crate::model::{Envelope, Record, SessionMeta};
-use crate::web::test_util::*;
+use crate::test_util::*;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -41,7 +41,7 @@ use crate::classify::median;
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 pub use engine::Analyzer;
-pub use export::{ReportWithHeadline, with_headline};
+pub use export::{ReportWithHeadline, analysis_text, with_headline};
 pub(crate) use markdown::snake;
 pub use markdown::to_markdown;
 pub use opts::Opts;

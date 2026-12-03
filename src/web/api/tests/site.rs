@@ -1,18 +1,18 @@
 //! Tests of the site tab (`api/site.rs`): the map and the measurement plan.
 
+use crate::api::index::IndexedSession;
+use crate::api::site::{PlanStatus, build_plan};
+use crate::demo::{demo_summary, write_session};
 use crate::live::Live;
 use crate::model::SessionMeta;
 use crate::site::Site;
-use crate::web::api::index::IndexedSession;
-use crate::web::api::site::{PlanStatus, build_plan};
-use crate::web::demo::{demo_summary, write_session};
-use crate::web::test_util::*;
+use crate::test_util::*;
 use std::sync::Arc;
 
 #[tokio::test]
 async fn site_endpoint_marks_current_point() {
     let d = tempfile::tempdir().unwrap();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
     let site = Arc::new(Site::load(&path).unwrap());
     let live = Live::new();
     live.update(|s| {

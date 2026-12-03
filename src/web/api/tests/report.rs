@@ -2,15 +2,15 @@
 //! incremental report of the running session.
 
 use crate::analyze::Report;
+use crate::api::report::{analyze_session_raw, build_report, report_episodes};
+use crate::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
+use crate::api::{ReportCache, RunningSession};
+use crate::demo::write_session;
 use crate::live::Live;
 use crate::model::Verdict;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
 use crate::store::synth::{self, SynthSession};
-use crate::web::api::report::{analyze_session_raw, build_report, report_episodes};
-use crate::web::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
-use crate::web::api::{ReportCache, RunningSession};
-use crate::web::demo::write_session;
-use crate::web::test_util::*;
+use crate::test_util::*;
 use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
 use std::sync::Arc;
 use std::time::Duration;
@@ -301,7 +301,7 @@ async fn the_build_permit_stays_with_the_analysis_when_the_handler_is_dropped() 
     });
     held_rx.recv().unwrap();
     let query = serde_json::from_value(serde_json::json!({})).unwrap();
-    let mut handler = Box::pin(crate::web::api::report::report(axum::extract::State(st.clone()), axum::extract::Query(query)));
+    let mut handler = Box::pin(crate::api::report::report(axum::extract::State(st.clone()), axum::extract::Query(query)));
     // Poll the handler until its analysis holds the permit; the analysis then waits for the reader.
     // The wait is bounded: a handler that waits for something else must fail the test, not hang it.
     let give_up = std::time::Instant::now() + Duration::from_secs(30);
@@ -343,17 +343,17 @@ fn report_episodes_are_the_reverse_of_the_time_order_of_the_analysis() {
 /// `analyze` (Markdown and JSON) and the web report give one headline for one session.
 #[test]
 fn analyze_gives_the_headline_of_the_web_report() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden/synthetic-dual-path");
     let web = build_report(analyze_session_raw(&dir).unwrap(), "s".into(), None).response;
     let rep = crate::session::load(&dir, &Default::default()).unwrap().report;
     assert!(!web.verdict_summary.is_empty());
 
-    let md = crate::analysis_text(&rep, false).unwrap();
+    let md = crate::analyze::analysis_text(&rep, false).unwrap();
     let first = md.lines().find(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("Period:"));
     assert_eq!(first, Some(web.verdict_summary.as_str()), "{md}");
     assert!(md.find(&web.verdict_summary) < md.find("## Findings"), "{md}");
 
-    let cli = json(&crate::analysis_text(&rep, true).unwrap());
+    let cli = json(&crate::analyze::analysis_text(&rep, true).unwrap());
     let web = serde_json::to_value(&web).unwrap();
     for k in ["verdict", "verdict_summary", "verdict_code", "verdict_args"] {
         assert_eq!(cli.get(k), web.get(k), "{k}");

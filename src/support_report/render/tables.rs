@@ -1,7 +1,7 @@
 //! The measured-points table and the incident table, in Markdown and HTML.
 
 use super::{cause_label, html_esc, md_cell};
-use crate::support_report::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n};
+use crate::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n};
 use std::fmt::Write;
 
 fn dash() -> String {

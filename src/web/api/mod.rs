@@ -19,8 +19,8 @@ mod site;
 #[cfg(test)]
 mod tests;
 
+use crate::AppState;
 use crate::session::LoadOpts;
-use crate::web::AppState;
 use axum::Json;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -83,7 +83,7 @@ pub(super) fn routes() -> Router<AppState> {
 
 /// Body of every error response.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ErrorResponse {
     pub error: String,
 }

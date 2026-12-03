@@ -33,6 +33,10 @@ serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 
+[features]
+# Webhook / ntfy alerts (the extension crate lw-notify).
+alerts = ["lw-notify/alerts"]
+
 [dev-dependencies]
 lw-session = { workspace = true }
 tempfile = { workspace = true }

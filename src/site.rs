@@ -644,7 +644,7 @@ pub struct AreaView<'a> {
     pub above: Vec<VerticalNeighbor>,
     pub below: Vec<VerticalNeighbor>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub rf: Option<RfPathEstimate>,
 }
 
@@ -660,7 +660,7 @@ pub struct PointView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mac: Option<&'a str>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub bssids: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<&'a str>,

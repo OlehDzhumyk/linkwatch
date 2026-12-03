@@ -2,12 +2,12 @@
 //! minute history that is read from session files.
 
 use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
+use crate::AppState;
 use crate::agg::severity;
 use crate::live::{EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
-use crate::web::AppState;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -25,7 +25,7 @@ const MAX_HOURS: u32 = (MINUTES_KEPT / 60) as u32;
 
 /// `GET /api/status`: live state without the large arrays (minute buckets, events, speed, scans).
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct StatusResponse<'a> {
     pub now: DateTime<Utc>,
     pub session: Option<StatusSession<'a>>,
@@ -46,7 +46,7 @@ pub(crate) struct StatusResponse<'a> {
 
 /// Session metadata of the running session, without its config.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct StatusSession<'a> {
     pub v: u32,
     pub session: &'a str,
@@ -64,7 +64,7 @@ pub(crate) struct StatusSession<'a> {
 
 /// `GET /api/minutes`: minute buckets per interface and LAN sweep points, oldest first.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct MinutesResponse<'a> {
     pub hours: u32,
     pub ifaces: &'a BTreeMap<String, Vec<MinuteBucket>>,
@@ -76,20 +76,20 @@ pub(crate) struct MinutesResponse<'a> {
 
 /// `GET /api/events`: newest first.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct EventsResponse<'a> {
     pub events: Vec<&'a Envelope>,
 }
 
 /// `GET /api/speed`: newest first.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SpeedResponse<'a> {
     pub speed: Vec<SpeedRow<'a>>,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SpeedRow<'a> {
     pub t: DateTime<Utc>,
     pub result: &'a SpeedResult,
@@ -97,14 +97,14 @@ pub(crate) struct SpeedRow<'a> {
 
 /// `GET /api/scan`: last scan per interface.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ScanResponse<'a> {
     pub scan: BTreeMap<&'a str, ScanEntry<'a>>,
 }
 
 /// One interface's last scan with the channel and network the interface uses now.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ScanEntry<'a> {
     pub report: &'a ScanReport,
     pub our_channel: Option<u32>,

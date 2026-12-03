@@ -1,7 +1,7 @@
 //! Tests of the control tab (`api/control.rs`): token, rate limit and the session switch.
 
-use crate::web::demo::write_session;
-use crate::web::test_util::*;
+use crate::demo::write_session;
+use crate::test_util::*;
 
 #[tokio::test]
 async fn control_is_off_without_token() {

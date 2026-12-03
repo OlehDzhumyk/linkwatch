@@ -2,7 +2,7 @@
 //! reason why measurement control is off.
 
 use super::ApiError;
-use crate::web::AppState;
+use crate::AppState;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 

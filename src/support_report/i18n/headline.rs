@@ -1,6 +1,6 @@
 //! Headline copy of the support report: fixed sentences and the localized `verdict::headline`.
 
-use crate::support_report::SupportLang;
+use crate::SupportLang;
 
 pub fn headline_mismatch(lang: SupportLang) -> &'static str {
     match lang {

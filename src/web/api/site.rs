@@ -2,8 +2,8 @@
 
 use super::index::{IndexedSession, MIN_SESSION_S, index_sessions};
 use super::{ApiError, ApiResult, blocking, json_body};
+use crate::AppState;
 use crate::site::{BuildingView, Site};
-use crate::web::AppState;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 /// `GET /api/site`: resolved site geometry and the point of the running session.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SiteResponse<'a> {
     pub buildings: Vec<BuildingView<'a>>,
     pub current_point: Option<String>,
@@ -27,7 +27,7 @@ pub(super) async fn site(State(st): State<AppState>) -> ApiResult {
 
 /// Progress of one plan item.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum PlanStatus {
     /// Not measured yet.
@@ -42,7 +42,7 @@ pub(crate) enum PlanStatus {
 
 /// One point of the plan, or a point that was measured without being planned.
 #[derive(Serialize, Debug, Clone)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct PlanItem {
     pub point: String,
     /// In `[[plan]]` of the site file.
@@ -72,7 +72,7 @@ pub(crate) struct PlanItem {
 
 /// `GET /api/plan`: plan items in file order, then measured points that are not planned.
 #[derive(Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct PlanResponse {
     /// A site file is configured.
     pub site: bool,

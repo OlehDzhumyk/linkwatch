@@ -1,8 +1,8 @@
 //! Pack text for a [`Msg`] and for state and cause codes. The Ukrainian text is the one of the
 //! web UI (`locale_uk.ts`): the pack and the page cannot say different things.
 
+use crate::SupportLang;
 use crate::model::Msg;
-use crate::support_report::SupportLang;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 

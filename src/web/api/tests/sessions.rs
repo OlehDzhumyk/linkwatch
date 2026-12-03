@@ -1,10 +1,10 @@
 //! Tests of the sessions tab (`api/sessions.rs`): the list, the history and the support report.
 
+use crate::demo::{demo_summary, write_session};
 use crate::live::Live;
 use crate::model::{EventKind, Record, SessionMeta};
-use crate::web::demo::{demo_summary, write_session};
-use crate::web::test_util::*;
-use crate::web::{WebRouterOpts, serve_on_with_opts};
+use crate::test_util::*;
+use crate::{WebRouterOpts, serve_on_with_opts};
 use tokio::net::TcpListener;
 
 #[tokio::test]
@@ -26,7 +26,7 @@ async fn session_history_from_disk() {
         clock_synced: None,
         network: None,
     };
-    let (h, _) = crate::store::open(d.path(), meta, &crate::config::Storage::default(), Live::new()).await.unwrap();
+    let (h, _) = crate::store::open(d.path(), meta, &lw_config::Storage::default(), Live::new()).await.unwrap();
     for i in 0..5 {
         h.send(Record::Event(EventKind::Note { text: format!("n{i}") }));
     }

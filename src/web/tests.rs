@@ -158,8 +158,8 @@ async fn static_and_status_endpoints() {
 
 #[test]
 fn example_config_parses() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/linkwatch.toml");
-    let cfg = crate::config::Config::load(Some(&path)).unwrap();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/linkwatch.toml");
+    let cfg = lw_config::Config::load(Some(&path)).unwrap();
     assert_eq!(cfg.interfaces.len(), 2);
 }
 
@@ -210,7 +210,7 @@ async fn foreign_host_is_refused_without_token() {
 #[test]
 fn ui_module_table_matches_dist() {
     use std::collections::BTreeSet;
-    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web/ui");
+    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/web/ui");
     let names = |dir: &str, ext: &str| -> BTreeSet<String> {
         std::fs::read_dir(ui.join(dir))
             .unwrap()

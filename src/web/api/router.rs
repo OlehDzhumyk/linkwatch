@@ -2,7 +2,7 @@
 //! `router-audit` and `cve` features; without them the routes answer with a clear error.
 
 use super::{ApiError, ApiResult, json_body};
-use crate::web::AppState;
+use crate::AppState;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;

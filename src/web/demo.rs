@@ -233,7 +233,7 @@ async fn demo_ui_server() {
             });
         }
     });
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
     let site = with_site.then(|| Arc::new(Site::load(&path).unwrap()));
 
     // A fake run loop for measurement control: a switch writes a new session directory and

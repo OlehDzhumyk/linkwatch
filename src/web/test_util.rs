@@ -135,7 +135,7 @@ pub(super) async fn get_auth(addr: SocketAddr, path: &str) -> (u16, String) {
 }
 
 pub(super) fn example_site() -> Arc<Site> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
     Arc::new(Site::load(&path).unwrap())
 }
 

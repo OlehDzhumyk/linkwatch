@@ -1,12 +1,12 @@
 //! The TypeScript bindings in `src/web/ui/src/api/` match the API types.
 
+use crate::api::ErrorResponse;
+use crate::api::control::{ControlResponse, ControlSessionResponse};
+use crate::api::live::{EventsResponse, MinutesResponse, ScanResponse, SpeedResponse, StatusResponse};
+use crate::api::report_types::ReportResponse;
+use crate::api::sessions::{SessionEventsResponse, SessionsResponse};
+use crate::api::site::{PlanResponse, SiteResponse};
 use crate::model::{Envelope, Record};
-use crate::web::api::ErrorResponse;
-use crate::web::api::control::{ControlResponse, ControlSessionResponse};
-use crate::web::api::live::{EventsResponse, MinutesResponse, ScanResponse, SpeedResponse, StatusResponse};
-use crate::web::api::report_types::ReportResponse;
-use crate::web::api::sessions::{SessionEventsResponse, SessionsResponse};
-use crate::web::api::site::{PlanResponse, SiteResponse};
 
 /// Every file in src/web/ui/src/api/ is a binding of a type the API returns, and every such
 /// binding is there. `cargo test` rewrites the bindings (ts-rs export tests) and CI fails on
@@ -59,7 +59,7 @@ fn ts_bindings_match_api_types() {
     Record::export_all(&cfg).unwrap();
 
     let want = files(tmp.path());
-    let have = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web/ui/src/api"));
+    let have = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/web/ui/src/api"));
     assert!(want.contains("Envelope.ts") && want.contains("StatusResponse.ts"), "{want:?}");
     let missing: Vec<_> = want.difference(&have).collect();
     let stale: Vec<_> = have.difference(&want).collect();

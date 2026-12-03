@@ -1,7 +1,7 @@
 //! Tests of the router tab (`api/router.rs`): audit, advice and CVE routes.
 
 use crate::live::Live;
-use crate::web::test_util::*;
+use crate::test_util::*;
 
 /// One test for the router extras, so that the test count is the same in every build. The
 /// checks of an extension run only when the extension is built.

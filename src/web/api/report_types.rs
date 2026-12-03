@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportHour {
     pub hour: u32,
     pub ticks: u64,
@@ -21,7 +21,7 @@ pub(crate) struct ReportHour {
 }
 
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportIface {
     pub iface: String,
     pub role: Option<IfaceRole>,
@@ -46,7 +46,7 @@ pub(crate) struct ReportIface {
 }
 
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportEpisode {
     pub iface: String,
     pub role: IfaceRole,
@@ -67,7 +67,7 @@ pub(crate) struct ReportEpisode {
 }
 
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportRouter {
     pub samples: u64,
     pub model: Option<String>,
@@ -78,7 +78,7 @@ pub(crate) struct ReportRouter {
 }
 
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportLan {
     pub samples: u64,
     pub arp_alive_med: Option<f64>,
@@ -88,7 +88,7 @@ pub(crate) struct ReportLan {
 
 /// `GET /api/report`: structured analyzer summary + grouped incidents for the running or saved session.
 #[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ReportResponse {
     pub session: String,
     pub from: Option<DateTime<Utc>>,
