@@ -1,11 +1,11 @@
 ---
 id: 0188
 title: D7: one baseline and exception core for the ratchets; one is_test_file; doc-path check without a baseline (review 3)
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 
-branch:
+branch: t3/task-0188-d7-tools-baseline
 ---
 
 ## Why
