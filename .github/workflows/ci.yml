@@ -55,8 +55,8 @@ jobs:
           exit $rc
       - name: Privacy check
         run: sh tools/privacy-check.sh && sh tools/test_privacy_check.sh
-      - name: Task files
-        run: python3 tools/tasks.py check && python3 tools/test_tasks.py
+      # Task files: `ak tasks check` runs in scripts/ci.sh and verify-fast.sh only (task 0245).
+      # agent-kit is a private repository, so this job cannot install `ak` without a token.
       # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.
       - name: Agent hook tests
         run: sh .claude/hooks/guard.test.sh && sh .claude/skills/merge-agent/merge.test.sh

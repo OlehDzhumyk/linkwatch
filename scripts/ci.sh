@@ -43,12 +43,22 @@ trailers() {
   fi
 }
 
+# Task files (tasks/README.md): `ak tasks check` of agent-kit (task 0245). The container image has
+# no `ak`, so --docker runs it on the host first. A missing `ak` fails the run.
+task_files() {
+  command -v ak >/dev/null 2>&1 ||
+    { echo "FAIL: ak not found. Install agent-kit (cargo install ... ak-cli, see tasks/README.md)."; return 1; }
+  ak tasks check
+}
+
 if [ "${1:-}" = "--docker" ]; then
   image=${IMAGE:-deskd-dev-check:latest}
   volume=${TARGET_VOLUME:-lw-target-ci}
   printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
   cd "$root"
   trailers || exit 1
+  printf '\n== task files (ak tasks check, on the host)\n'
+  task_files || exit 1
   if [ -z "${OFFLINE:-}" ]; then
     printf '\n== hygiene tools (scripts/install-ci-tools.sh, cached in volume %s)\n' "$volume"
     docker run --rm -v "$root:/repo:ro" -v "$volume:/target" "$image" sh /repo/scripts/install-ci-tools.sh /target/tools/bin ||
@@ -79,7 +89,7 @@ if [ "${1:-}" = "--docker" ]; then
   trap 'rm -rf "$slot"' EXIT
   trap 'exit 130' INT TERM
   docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
-    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
+    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_TASKS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
     "$image" sh /repo/scripts/ci.sh --in-copy
   exit 0
 fi
@@ -156,8 +166,8 @@ test "$rc" -eq 0
 step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
 sh tools/privacy-check.sh
 sh tools/test_privacy_check.sh
-step "task files (tasks/README.md)"
-python3 tools/tasks.py check && python3 tools/test_tasks.py
+step "task files (ak tasks check; tasks/README.md)"
+if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else task_files; fi
 step "scenario tables against tests (tools/check-scenarios.py)"
 python3 tools/test_check_scenarios.py
 python3 tools/check-scenarios.py

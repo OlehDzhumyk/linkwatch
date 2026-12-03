@@ -4,7 +4,7 @@
 # from the repository root: sh scripts/verify-fast.sh
 # Steps (the first failure stops the run, so the last lines name the cause):
 #   1. cargo fmt --all --check        rustfmt does not compile the code
-#   2. tools/tasks.py check           task files
+#   2. ak tasks check                 task files (agent-kit; fails when ak is missing)
 #   3. .claude/hooks/guard.test.sh    hook tests
 #   4. tools/privacy-check.sh         private data in tracked files
 #   5. cargo clippy                   only on a Linux host (the crates need netlink, so the Mac
@@ -33,8 +33,9 @@ fi
 
 step "cargo fmt --all --check"
 cargo fmt --all --check
-step "python3 tools/tasks.py check"
-python3 tools/tasks.py check
+step "ak tasks check"
+command -v ak >/dev/null 2>&1 || { echo "FAIL: ak not found. Install agent-kit (see tasks/README.md)."; exit 1; }
+ak tasks check
 step "sh .claude/hooks/guard.test.sh"
 sh .claude/hooks/guard.test.sh
 step "sh tools/privacy-check.sh"

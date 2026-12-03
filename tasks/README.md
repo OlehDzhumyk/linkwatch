@@ -41,10 +41,13 @@ A `done` task has all its "Done when" boxes checked.
 
 ## Tool
 
-- `tools/tasks.py list [--status S]` shows the tasks.
-- `tools/tasks.py next` shows the best task to start: the highest priority `todo` task
-  whose `depends` are all `done`.
-- `tools/tasks.py check` validates the files. CI runs it.
-- `python3 tools/test_tasks.py` runs the self-test.
+The tool is `ak tasks` of agent-kit (install: `cargo install --git
+https://github.com/OlehDzhumyk/agent-kit --rev cc8e37c ak-cli --locked`).
+
+- `ak tasks list` shows the open tasks; `ak tasks next` shows the best task to start: the highest
+  priority `todo` task whose `depends` are all `done` (`--all` for every ready task).
+- `ak tasks move <id> <status>` sets the status; `ak tasks new` writes a task with the next id.
+- `ak tasks check` validates the files. `scripts/ci.sh` and `scripts/verify-fast.sh` run it
+  (not GitHub CI: agent-kit is private).
 
 The files are public. Write no personal data, host names or addresses (see `AGENTS.md`).

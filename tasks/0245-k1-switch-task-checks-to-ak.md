@@ -1,11 +1,11 @@
 ---
 id: 0245
 title: K1: switch the task checks to `ak tasks` (agent-kit cc8e37c); delete tools/tasks.py
-status: todo
+status: doing
 priority: p2
 size: xs
 depends: 
-branch:
+branch: t3/task-0245-ak-tasks
 ---
 
 ## Why
