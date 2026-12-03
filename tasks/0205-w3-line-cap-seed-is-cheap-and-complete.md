@@ -1,11 +1,11 @@
 ---
 id: 0205
 title: W3: the line-cap seed parses only what it needs, keeps hop notes and has a safe end (review 4)
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0202
-branch:
+branch: t3/task-0205-line-cap-seed
 ---
 
 ## Why

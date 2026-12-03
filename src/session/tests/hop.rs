@@ -98,3 +98,70 @@ fn the_web_line_cap_gives_the_same_episodes_as_the_cli() {
         assert_eq!(episodes(&cut), episodes(&full), "recorded {recorded:?}");
     }
 }
+
+/// Two paths, one tick per second: the hop answers up to `last_answer`, then nothing beyond the
+/// router answers. The recorded state is `isp_down`.
+fn outage_after(last_answer: i64, end: i64) -> Vec<Envelope> {
+    let mut samples = Vec::new();
+    for s in 0..=end {
+        for (i, iface) in ["eth0", "wlo1"].into_iter().enumerate() {
+            let up = s <= last_answer;
+            let state = if up { PathState::Ok } else { PathState::IspDown };
+            samples.push(sample(iface, s, 10 * s as u64 + i as u64, up, up, state));
+        }
+    }
+    samples
+}
+
+/// The episodes of a capped load must be those of the full load, whose state is `want`.
+fn assert_cap_keeps_episodes(dir: &Path, max: usize, cut_stream: &str, want: PathState) {
+    for reclassify in [false, true] {
+        let full = load(dir, &LoadOpts { reclassify, ..Default::default() }).unwrap();
+        let cut = load(dir, &LoadOpts { reclassify, max_lines: Some(max), ..Default::default() }).unwrap();
+        let streams: Vec<&str> =
+            cut.report.findings_msg.iter().filter(|m| m.code == "f_lines_cut").map(|m| m.args["stream"].as_str()).collect();
+        assert_eq!(streams, [cut_stream], "the cap cut this stream only");
+        assert!(!full.report.episodes.is_empty() && episodes(&full).iter().all(|e| e.1 == want), "{:?}", episodes(&full));
+        assert_eq!(episodes(&cut), episodes(&full), "reclassify {reclassify}");
+    }
+}
+
+#[test]
+fn a_hop_note_that_only_the_event_cap_leaves_out_still_counts() {
+    // A new hop that never answers is noted at 10. Many later events push the note over the
+    // limit; the samples fit in it.
+    let mut events = vec![note(10, 105)];
+    events.extend((0..200).map(|i| {
+        let rec = Record::Event(EventKind::Note { text: "filler".into() });
+        Envelope { rec, ..note(100, 1000 + i) }
+    }));
+    let d = session(&outage_after(5, 60), &events);
+    assert_cap_keeps_episodes(d.path(), 150, "events", PathState::WanDown);
+}
+
+#[test]
+fn the_seed_does_not_stop_at_a_left_out_line_that_looks_like_the_first_kept_one() {
+    // A left-out line has the `seq` and `run` of the first kept line, before the only answers of
+    // the hop.
+    let mut samples = outage_after(5, 60);
+    let max = 80;
+    let first_kept_seq = samples[samples.len() - max].seq;
+    samples.insert(0, Envelope { seq: first_kept_seq, ..sample("eth0", 0, 0, false, true, PathState::Ok) });
+    let d = session(&samples, &[]);
+    assert_cap_keeps_episodes(d.path(), max, "samples", PathState::IspDown);
+}
+
+#[test]
+fn whole_days_that_the_cap_leaves_out_seed_the_answer_and_the_note_in_order() {
+    // Day 1: the hop answers. Day 2: the outage. The cap keeps the end of day 2 only. With a
+    // note of a new hop after the answers, the hop is not known; without it, it is.
+    for (noted, want) in [(false, PathState::IspDown), (true, PathState::WanDown)] {
+        let samples = outage_after(5, 60);
+        let (day1, day2) = samples.split_at(20);
+        let events = if noted { vec![note(8, 85)] } else { Vec::new() };
+        let d = session(day2, &events);
+        std::fs::rename(d.path().join("samples-20270115.jsonl"), d.path().join("samples-20270116.jsonl")).unwrap();
+        write(d.path(), "samples-20270115.jsonl", day1);
+        assert_cap_keeps_episodes(d.path(), 60, "samples", want);
+    }
+}
