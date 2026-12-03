@@ -1,7 +1,7 @@
 //! Renderers for [`SupportPack`]: Layer 1 plain ticket text (`<= 2000` chars),
 //! Layer 2 structured Markdown, and self-contained offline printable HTML (`@media print`).
 
-use super::{SupportIncidentRow, SupportLang, SupportPack, i18n, incident_rows};
+use super::{SupportLang, SupportPack, i18n, incident_rows};
 use std::fmt::Write;
 
 const SHORT_TEXT_LIMIT: usize = 2000;

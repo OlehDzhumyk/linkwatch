@@ -23,7 +23,6 @@ use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
 use crate::verdict;
 use chrono::{DateTime, Utc};
-use findings::is_lan_finding_code;
 use incident_rows::{IncidentRows, fmt_stamp};
 use redact::Redactor;
 use serde::{Deserialize, Serialize};
