@@ -1,0 +1,42 @@
+# Remote CI slot: settings of one host (docs/ops/ci-slot.md).
+# Copy to ~/.config/ci-slot/slot.conf of the CI user on that host and edit. Shell syntax.
+
+# Container engine: podman (rootless, preferred) or docker (the user is then in group docker,
+# which is root on the host: use it only where Docker is already set up, and with the firewall).
+ENGINE=podman
+IMAGE=deskd-dev-check:latest
+
+# CPUs the CI container may use, and CPUs it must never get (lab: isolated CPUs 2 and 4).
+# The script refuses to run when a forbidden CPU is in the container's allowed list.
+CPUSET=2-3
+FORBIDDEN_CPUS=""
+# cgroup: --cpuset-cpus (rootful Docker, or rootless Podman with the cpuset controller delegated).
+# taskset: CPU affinity of the engine process (rootless Podman without cpuset delegation).
+CPU_MODE=taskset
+# Parallel rustc jobs: the number of CPUs in CPUSET.
+JOBS=2
+MEMORY=4g
+
+# Network of the container. docker: a user-defined bridge on the firewall's subnet.
+# podman: pasta (traffic leaves as the CI user, so the firewall's uid rule applies).
+NETWORK=pasta
+# docker only: slot.sh on creates NETWORK on this subnet; the firewall drops it to the LAN.
+SUBNET=172.30.98.0/24
+DNS="9.9.9.9 1.1.1.1"
+
+# One heavy Rust job per machine: the lock file that every CI project on this host uses.
+SLOT_LOCK=/var/lib/ci-slots/heavy.lock
+LOCK_WAIT=3600
+
+# Build caches (named volumes) and the folder for copies of the tree.
+VOL_TARGET=lw-ci-target
+VOL_CARGO=lw-ci-cargo
+# Above this size (MB) the job clears the build output after its run (the tools stay).
+TARGET_CAP_MB=12288
+WORK_DIR="$HOME/ci-work"
+
+# Isolation probes, run in a container before each job. LAN: host:port pairs of OPEN ports that
+# the container must NOT reach: at least the router and this host's LAN address (for example
+# its ssh port). Check first, as another user, that each one answers from the host.
+PROBE_LAN="<router-address>:53 <host-lan-address>:22"
+PROBE_INTERNET=https://index.crates.io/config.json
