@@ -43,8 +43,10 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 
 * Good: an import of a crate that is not in the `[dependencies]` of a crate does not compile;
   crates build and test in parallel.
-* Limit: nothing checks the dependency lists themselves. A change that adds a higher crate (or
-  tokio to the core) to a `Cargo.toml` compiles; only review stops it (ARCHITECTURE section 3.0).
+* Good: a test (`tests/layers.rs`, task 0215) reads the dependency lists. It fails on a higher
+  crate, on tokio in a pure crate and on a crate that is in no layer (ARCHITECTURE section 3.0).
+* Limit: only review stops a new edge that keeps the layer order, or tokio that comes through a
+  crate from outside the workspace.
 * Bad / cost: a one-time move; public items need `pub` at crate boundaries.
 
 ## Alternatives considered
