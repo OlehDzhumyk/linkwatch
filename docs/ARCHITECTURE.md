@@ -56,8 +56,19 @@ Four layers. A layer may use only the layers below it.
 ### 3.0 Crates (ADR 0007)
 
 The root `Cargo.toml` is a workspace and the `linkwatch` binary. `default-members` lists every
-crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. A crate may depend
-only on crates of its own layer or of a lower one; a wrong import does not compile.
+crate except `lw-tls` (built only with `cve` or `alerts`), so `cargo test`, `clippy` and `build` at
+the root cover the workspace. A crate may depend only on crates of its own layer or of a lower one.
+
+What enforces this, and what does not:
+
+- **The compiler:** a crate can import only the crates in the `[dependencies]` of its
+  `Cargo.toml`. An import of any other crate does not compile.
+- **Clippy in CI:** the banned methods and types of a crate (`clippy.toml`, see below). Clippy
+  knows names, not effects: a new way to do the same thing needs a new line.
+- **Review only:** the dependency lists themselves. Nothing stops a change that adds
+  `lw-config` to `lw-store`, `lw-web` to `lw-run` or `tokio` to `lw-core`: no check reads the
+  table below. A reviewer must compare a changed `Cargo.toml` with it. (A check is a new
+  mechanism; none is added before 2026-12-16, rule C12.)
 
 | Layer | Crate | Holds | Depends on (linkwatch crates) |
 |---|---|---|---|
@@ -80,11 +91,12 @@ only on crates of its own layer or of a lower one; a wrong import does not compi
 | surface | `lw-web` | the JSON API and the UI | model, core, live, store, session, run, router, site, support-report |
 | binary | `linkwatch` | arguments (`main.rs`), commands and wiring (`src/cli/`) | check, config, core, model, run, session, site, store, support-report, web |
 
-Rules that the crates give:
+What the dependency lists of today give (by the compiler, while a list stays as it is):
 
-- The store imports no configuration crate and no live state: its settings type `Storage` is in
-  lw-model (as `Classify`), and it tells a `Sink` what it wrote; `Live` implements the `Sink`.
-- `run` imports no surface. The binary gives `run::run` a `StartFrontend` (`src/cli/wire.rs`
+- The store depends on no configuration crate and no live state, so it cannot import them: its
+  settings type `Storage` is in lw-model (as `Classify`), and it tells a `Sink` what it wrote;
+  `Live` implements the `Sink`.
+- `run` depends on no surface. The binary gives `run::run` a `StartFrontend` (`src/cli/wire.rs`
   starts the web server) and `run` hands it a `Frontend`: live state, data folder, site,
   control handle and a stop signal.
 - The features of the binary (`router-audit`, `cve`, `alerts`) turn on the features of `lw-web`,
@@ -93,8 +105,10 @@ Rules that the crates give:
   dev-dependency `lw-web` with `ts` turns them on for `cargo test` of the workspace.
 - Banned methods and types are in the `clippy.toml` of a crate (W11): the pure crates
   (`lw-model`, `lw-core`, `lw-security`) ban the clock, files, the environment, threads, sockets
-  and subprocesses; `lw-live` and `lw-support-report` ban all of these except the clock; every
-  other crate takes the root file (no subprocess).
+  and subprocesses; `lw-live` and `lw-support-report` ban all of these except the clock, and
+  `lw-live` also bans tokio tasks, timers, files and sockets by name (it takes only the tokio
+  feature `sync`, but a workspace build gives every crate all tokio features); every other crate
+  takes the root file (no subprocess).
 
 **Where the files are.** The size and pattern baselines (`tools/`) have file paths as keys, and
 `tools/` was closed when the crates were made (task 0213). So a module folder that has a

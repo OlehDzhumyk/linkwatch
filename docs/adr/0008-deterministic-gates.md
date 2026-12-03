@@ -1,4 +1,4 @@
-# 0008. Deterministic gates: ast-grep until the workspace split, commit trailers for golden and baseline changes, hooks are a seatbelt
+# 0008. Deterministic gates: clippy lists per crate (ast-grep until W11), commit trailers for golden and baseline changes, hooks are a seatbelt
 
 * Status: accepted
 * Date: 2026-11-30
@@ -14,15 +14,16 @@ architecture review of the first gates (tasks G5-G7) found ways past each of the
 
 A rule that matters is a check that fails in CI, and it does not pass in silence.
 
-1. **ast-grep is the bridge until W11.** `rules/` bans the clock, files, env, threads, sockets
-   and subprocesses in the core. Upward imports and tokio need no rule: a core crate has no
-   upward dependency and no tokio dependency, so they do not compile (ADR 0007).
-   `tools/check-rule-globs.py` fails when a rule matches no file or a core file misses a rule,
-   so a move cannot switch the rules off. W11 replaces all of this with per-crate clippy
-   `disallowed-methods`. **Done (task 0213):** the lists (`disallowed-methods` and
-   `disallowed-types`) are in the `clippy.toml` of `lw-model`, `lw-core`, `lw-security`,
-   `lw-live` and `lw-support-report`; the rules and their CI steps are removed. Clippy has no
-   test exemption, so a test that needs a banned call has `#[expect(..., reason)]`.
+1. **Clippy lists per crate keep the pure crates pure (since W11, task 0213).** The
+   `clippy.toml` of `lw-model`, `lw-core` and `lw-security` bans the clock, files, the
+   environment, threads, sockets and subprocesses (`disallowed-methods`, `disallowed-types`);
+   `lw-live` and `lw-support-report` have their own lists. Clippy has no test exemption, so a
+   test that needs a banned call has `#[expect(..., reason)]`. Upward imports and tokio need no
+   list while a core crate has no such dependency: the import does not compile (ADR 0007).
+   No check reads the dependency lists; review does.
+   *History:* until W11 ast-grep rules (`rules/`) were the bridge, and
+   `tools/check-rule-globs.py` failed when a rule matched no file. The rules and their CI steps
+   are removed.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
    `Golden-change: <reason>`; one that grows `tools/size-baseline.json` (the only baseline file) needs

@@ -43,7 +43,10 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 
 ## Consequences
 
-* Good: a wrong import does not compile; crates build and test in parallel.
+* Good: an import of a crate that is not in the `[dependencies]` of a crate does not compile;
+  crates build and test in parallel.
+* Limit: nothing checks the dependency lists themselves. A change that adds a higher crate (or
+  tokio to the core) to a `Cargo.toml` compiles; only review stops it (ARCHITECTURE section 3.0).
 * Bad / cost: a one-time move; public items need `pub` at crate boundaries.
 
 ## Alternatives considered

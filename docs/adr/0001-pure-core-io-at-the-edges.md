@@ -14,7 +14,8 @@ and the web, and no rule could be tested without IO.
 `model`, `classify`, `analyze`, `verdict` and `compare` are pure: no sockets, files, clock or
 tokio. Time comes in the data. Services (`session`, `run`, `check`) do IO and call the core.
 Surfaces (CLI, web, support pack) only format. Crate boundaries enforce it since the workspace
-split (ADR 0007): a wrong import does not compile, and the `clippy.toml` of a core crate bans the
+split (ADR 0007): a core crate has no higher crate and no tokio in its dependencies, so an
+import of them does not compile (review keeps the dependency list so), and its `clippy.toml` bans the
 clock, files, the environment, threads, sockets and subprocesses (ADR 0008).
 
 ## Consequences
