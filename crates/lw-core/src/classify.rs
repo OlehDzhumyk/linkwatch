@@ -7,8 +7,10 @@ use std::collections::VecDeque;
 
 mod dns;
 pub mod limits;
+mod scan_tail;
 
 pub use dns::DnsMemory;
+pub use scan_tail::ScanTail;
 
 /// Instantaneous state from one sample, before windowing and debouncing.
 /// `last_dns` is the most recent DNS result (DNS runs less often than ticks).
@@ -71,6 +73,7 @@ pub struct PathClassifier {
     candidate: Option<(PathState, u32)>,
     /// The gateway answered ICMP at least once in this run.
     gw_seen: bool,
+    scan_tail: ScanTail,
 }
 
 /// A debounced transition.
@@ -84,7 +87,7 @@ pub struct Transition {
 
 impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
-        Self { cfg, window: VecDeque::new(), current: PathState::Unknown, since: now, candidate: None, gw_seen: false }
+        Self { cfg, window: VecDeque::new(), current: PathState::Unknown, since: now, candidate: None, gw_seen: false, scan_tail: ScanTail::default() }
     }
 
     pub fn state(&self) -> PathState {
@@ -106,8 +109,10 @@ impl PathClassifier {
     ) -> (PathState, Option<Transition>) {
         self.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
         let base = instant_state(s, isp_known, last_dns, self.gw_seen);
+        // A tick just after our scan counts as the scan: the radio is still coming back.
+        let scan = self.scan_tail.feed(s.scan_active, now);
         // Speed-test ticks do not count for loss/latency: we saturate the link ourselves.
-        let counted = base == PathState::Ok && !s.speedtest_active && !s.scan_active;
+        let counted = base == PathState::Ok && !s.speedtest_active && !scan;
         self.window.push_back(Obs {
             counted,
             gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
@@ -121,7 +126,7 @@ impl PathClassifier {
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state towards a failure.
-        if (s.speedtest_active || s.scan_active) && is_bad(inst) && !is_bad(self.current) {
+        if (s.speedtest_active || scan) && is_bad(inst) && !is_bad(self.current) {
             return (inst, None);
         }
         (inst, self.debounce(inst, now))

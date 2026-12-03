@@ -205,6 +205,8 @@ impl Analyzer {
             a.had_link = true;
             a.last_carrier = Some(ts);
         }
+        // Fed on every tick, as in the live classifier, so both see the same tail.
+        let scan = a.scan_tail.feed(s.scan_active, ts);
         if is_no_link(s.role, s.state) {
             a.no_link_ticks += 1;
             match a.no_link.last_mut() {
@@ -238,7 +240,7 @@ impl Analyzer {
             super::ingest::record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = s.speedtest_active || s.scan_active || s.overrun || self_traffic;
+        let own_load = s.speedtest_active || scan || s.overrun || self_traffic;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
         let h = local_hour(ts, self.opts.tz) as usize;
         a.hour_ticks[h] += 1;
@@ -268,7 +270,7 @@ impl Analyzer {
                     hour: h,
                     band,
                     overrun: s.overrun,
-                    scan: s.scan_active,
+                    scan,
                     speedtest: s.speedtest_active,
                     self_traffic,
                 },

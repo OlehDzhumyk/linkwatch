@@ -212,15 +212,19 @@ fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
         assert!(c.feed(&s, true, None, sec(i)).1.is_none(), "tick {i}");
     }
     assert_eq!(c.state(), PathState::Ok);
-    // The same failure without our own activity is an outage after the debounce.
+    // Ticks 10..13 are the scan tail (`analyze::limits::SCAN_TAIL_HOLD_S`): still no outage.
     for i in 10..13 {
+        assert!(c.feed(&sample(false, false, 0), true, None, sec(i)).1.is_none(), "tail tick {i}");
+    }
+    // The same failure without our own activity is an outage after the debounce.
+    for i in 13..16 {
         c.feed(&sample(false, false, 0), true, None, sec(i));
     }
     assert_eq!(c.state(), PathState::LanDown);
     // An outage that is already open is not hidden by a later speed test.
     let mut s = sample(false, false, 0);
     s.speedtest_active = true;
-    c.feed(&s, true, None, sec(13));
+    c.feed(&s, true, None, sec(16));
     assert_eq!(c.state(), PathState::LanDown);
 }
 
