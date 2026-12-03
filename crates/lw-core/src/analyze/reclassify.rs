@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::disallowed_methods, reason = "the test measures its own run time; the code under test reads no clock")]
+    #[expect(clippy::disallowed_methods, reason = "the test measures its own run time; the code under test reads no clock")]
     fn the_hop_lookup_stays_fast_after_a_clock_step_back() {
         // Task 0187 item 1: after a step back the lookup scanned every answer of the run, so a
         // long run with a lossy hop took quadratic time.

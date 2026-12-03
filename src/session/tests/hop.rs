@@ -62,16 +62,16 @@ fn episodes(r: &SessionResult) -> Vec<(String, PathState, Option<Verdict>, u32)>
 #[test]
 fn a_note_after_a_clock_step_back_does_not_reach_the_ticks_before_the_step() {
     // The hop answers at 0 and fails from 1 to 60: a line outage, recorded isp_down. Then the
-    // wall clock steps back 40 s. Discovery finds a new hop; its note gets the stepped time 25,
+    // wall clock steps back 60 s. Discovery finds a new hop; its note gets the stepped time 2,
     // but it was written after every tick before the step.
     let mut samples = vec![sample("eth0", 0, 0, true, true, PathState::Ok)];
     samples.extend((1..=60).map(|s| sample("eth0", s, s as u64, false, false, PathState::IspDown)));
-    samples.extend((21..=30).map(|s| sample("eth0", s, s as u64 + 41, true, true, PathState::Ok)));
-    let d = session(&samples, &[note(25, 66)]);
+    samples.extend((1..=10).map(|s| sample("eth0", s, s as u64 + 61, true, true, PathState::Ok)));
+    let d = session(&samples, &[note(2, 63)]);
     let r = load(d.path(), &LoadOpts::default()).unwrap();
     let eth: Vec<_> = episodes(&r).into_iter().filter(|e| e.3 >= 60).collect();
     assert_eq!(eth.len(), 1, "{:?}", episodes(&r));
-    assert_eq!(eth[0].1, PathState::IspDown, "the hop answered before the outage: {:?}", episodes(&r));
+    assert_eq!((eth[0].1, eth[0].2), (PathState::IspDown, Some(Verdict::LineProblem)), "the hop answered before the outage");
 }
 
 #[test]
