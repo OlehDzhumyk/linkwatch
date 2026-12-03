@@ -1,4 +1,7 @@
 # CI: tests, lints, a static Linux build, dependency policy (cargo-deny), hygiene and a secret scan.
+# Cargo cache (task 0214, docs/ops/ci-cache.md): registry and target are separate caches, keyed on
+# the rustc version and Cargo.lock; only a push to master saves them, after
+# ops/ci-cache/prune.py; the job "cache-purge" keeps the newest cache of each kind.
 # Third-party actions are pinned to full commit SHAs (tag in the comment);
 # Dependabot below keeps the pins up to date.
 name: ci
@@ -24,6 +27,12 @@ env:
   # A fixed proptest seed (ProptestConfig::default reads it): a red build gives the same cases
   # again. Keep it equal to scripts/ci.sh.
   PROPTEST_RNG_SEED: "20261130"
+  # No incremental data and only line tables in the dev profile: CI builds once, and the
+  # target cache stays small. Panics and backtraces still name the file and line.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Only a push to master saves a cache; pull requests and other branches only restore.
+  SAVE_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
 jobs:
   test:
@@ -36,7 +45,28 @@ jobs:
       - name: Toolchain
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+      - name: Cache keys (rustc version)
+        id: keys
+        run: echo "rustc=$(rustc -vV | sha256sum | cut -c1-12)" >>"$GITHUB_OUTPUT"
+      # Registry: the downloaded crates; an older Cargo.lock gives most of them.
+      - name: Restore the cargo registry
+        id: registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-
+      # Target: the compiled dependencies. Master restores only the exact key, so a saved target
+      # never carries the artefacts of an older Cargo.lock; other refs also take an older one.
+      - name: Restore the target directory
+        id: target
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: cargo-target-test-v1-${{ steps.keys.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ env.SAVE_CACHE != 'true' && format('cargo-target-test-v1-{0}-', steps.keys.outputs.rustc) || '' }}
       # Tests run in the dev profile and use cargo-nextest (same tests; `cargo test` also works).
       # The root Cargo.toml lists every workspace crate in `default-members`: no `--workspace` needed.
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
@@ -90,6 +120,63 @@ jobs:
         run: |
           git diff --exit-code -- src/web/ui/src/api
           test -z "$(git status --porcelain -- src/web/ui/src/api)" || { git status --porcelain -- src/web/ui/src/api; exit 1; }
+      - name: Prune the cargo registry (crates not in Cargo.lock out, size cap)
+        id: prune-registry
+        if: env.SAVE_CACHE == 'true' && steps.registry.outputs.cache-hit != 'true'
+        run: python3 -I ops/ci-cache/prune.py registry ~/.cargo/registry 1024
+      - name: Save the cargo registry
+        if: steps.prune-registry.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.registry.outputs.cache-primary-key }}
+      - name: Prune the target directory (workspace crates out, size cap)
+        id: prune-target
+        if: env.SAVE_CACHE == 'true' && steps.target.outputs.cache-hit != 'true'
+        run: python3 -I ops/ci-cache/prune.py target target 3072
+      - name: Save the target directory
+        if: steps.prune-target.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.target.outputs.cache-primary-key }}
+
+  # The release builds take longer than all other steps: their own job runs beside "test".
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+      - name: Cache keys (rustc version)
+        id: keys
+        run: echo "rustc=$(rustc -vV | sha256sum | cut -c1-12)" >>"$GITHUB_OUTPUT"
+      # Registry: the downloaded crates; an older Cargo.lock gives most of them.
+      - name: Restore the cargo registry
+        id: registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-
+      # Target: the compiled dependencies. Master restores only the exact key, so a saved target
+      # never carries the artefacts of an older Cargo.lock; other refs also take an older one.
+      - name: Restore the target directory
+        id: target
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: cargo-target-static-v1-${{ steps.keys.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ env.SAVE_CACHE != 'true' && format('cargo-target-static-v1-{0}-', steps.keys.outputs.rustc) || '' }}
       - name: Static builds (musl amd64 & arm64) and Debian packages
         run: |
           RUST_LLD=$(find "$(rustc --print sysroot)" -name rust-lld -type f | head -n1)
@@ -100,6 +187,42 @@ jobs:
           cargo build --locked --release --target aarch64-unknown-linux-musl
           packaging/build-deb.sh target/x86_64-unknown-linux-musl/release/linkwatch amd64
           packaging/build-deb.sh target/aarch64-unknown-linux-musl/release/linkwatch arm64
+      - name: Prune the target directory (workspace crates out, size cap)
+        id: prune-target
+        if: env.SAVE_CACHE == 'true' && steps.target.outputs.cache-hit != 'true'
+        run: python3 -I ops/ci-cache/prune.py target target 3072
+      - name: Save the target directory
+        if: steps.prune-target.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.target.outputs.cache-primary-key }}
+
+  # Bounded cache: after a master push, keep the newest cache of each kind and delete the older
+  # ones (an older Cargo.lock or rustc). GitHub also evicts caches unused for 7 days.
+  cache-purge:
+    needs: [test, static]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the newest cache of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for prefix in cargo-registry- cargo-target-test- cargo-target-static-; do
+            gh cache list --ref refs/heads/master --key "$prefix" --sort created_at --order desc --limit 100 \
+              --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+              while read -r id key; do
+                echo "delete $key"
+                gh cache delete "$id" || echo "already gone: $key"
+              done
+          done
+          echo "caches now:"
+          gh cache list --limit 100 --json key,sizeInBytes --jq '.[] | "\(.sizeInBytes / 1048576 | floor) MB \(.key)"'
 
   # Web UI: strict type check and build with the pinned TypeScript (package-lock.json).
   # The compiled modules (src/web/ui/dist) are committed so cargo builds need no Node;
