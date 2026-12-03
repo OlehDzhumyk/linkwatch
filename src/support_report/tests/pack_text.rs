@@ -53,18 +53,14 @@ fn pack_for(sv: &SessionResult, audience: SupportAudience, lang: SupportLang) ->
 }
 
 fn formats(p: &SupportPack) -> [(&'static str, String); 4] {
-    [
-        ("text", p.short_text.clone()),
-        ("md", render_markdown(p)),
-        ("html", render_html(p)),
-        ("json", serde_json::to_string(p).unwrap()),
-    ]
+    [("text", p.short_text.clone()), ("md", render_markdown(p)), ("html", render_html(p)), ("json", serde_json::to_string(p).unwrap())]
 }
 
 #[test]
 fn every_format_and_audience_says_the_isp_hop_was_never_found() {
     let sv = one_path_session();
-    for (lang, needle) in [(SupportLang::En, "ISP hop was never found"), (SupportLang::Uk, "Перший вузол провайдера так і не знайдено")] {
+    for (lang, needle) in [(SupportLang::En, "ISP hop was never found"), (SupportLang::Uk, "Перший вузол провайдера так і не знайдено")]
+    {
         for audience in AUDIENCES {
             for (format, out) in formats(&pack_for(&sv, audience, lang)) {
                 assert!(out.contains(needle), "{lang:?} {audience:?} {format}:\n{out}");
@@ -75,10 +71,37 @@ fn every_format_and_audience_says_the_isp_hop_was_never_found() {
 
 /// Words of the English strings that task 0196 found in the Ukrainian pack.
 const ENGLISH: &[&str] = &[
-    "never had link", "available", "stalls", "packet rate", "Observer", "network incidents", "signal dropped", "usual",
-    "Point", "Path", "Hours", "Avail", "Outages", "Router RTT", "Net RTT", "Start (UTC)", "Local time", "Dur (s)", "State",
-    "Cause", "Detail", "Note", "Timestamps", "Status", "RF path", "wan_down", "lan_down", "single_path", "upstream_problem",
-    "ethernet", "ISP hop",
+    "never had link",
+    "available",
+    "stalls",
+    "packet rate",
+    "Observer",
+    "network incidents",
+    "signal dropped",
+    "usual",
+    "Point",
+    "Path",
+    "Hours",
+    "Avail",
+    "Outages",
+    "Router RTT",
+    "Net RTT",
+    "Start (UTC)",
+    "Local time",
+    "Dur (s)",
+    "State",
+    "Cause",
+    "Detail",
+    "Note",
+    "Timestamps",
+    "Status",
+    "RF path",
+    "wan_down",
+    "lan_down",
+    "single_path",
+    "upstream_problem",
+    "ethernet",
+    "ISP hop",
 ];
 
 /// The body of a rendered pack: the HTML without its head and tags.
@@ -120,7 +143,8 @@ fn the_ukrainian_pack_has_no_english_findings_headers_labels_or_state_codes() {
         assert!(pack.incidents.iter().all(|i| !i.detail.contains("signal dropped")), "{:?}", pack.incidents);
     }
     let md = render_markdown(&pack_for(&sv, SupportAudience::Isp, SupportLang::Uk));
-    for uk in ["Інтернет недоступний", "Збій за роутером", "Один шлях", "Спостерігач:", "сигнал упав до -80 dBm", "(Кабель)"] {
+    for uk in ["Інтернет недоступний", "Збій за роутером", "Один шлях", "Спостерігач:", "сигнал упав до -80 dBm", "(Кабель)"]
+    {
         assert!(md.contains(uk), "missing {uk:?}\n{md}");
     }
 }

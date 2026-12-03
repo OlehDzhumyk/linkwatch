@@ -736,9 +736,9 @@ fn a_cut_incident_table_says_so_and_keeps_the_longest_outages() {
         .collect();
     let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 60, None, None)], eps);
     let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
-    for (lang, table_note, text_note) in [
-        (SupportLang::En, "50 of 60 incidents shown", "5 of 60 incidents shown"),
-        (SupportLang::Uk, "Показано збоїв: 50 з 60", "Показано збоїв: 5 з 60"),
+    for (lang, table_note, text_note, long_row) in [
+        (SupportLang::En, "50 of 60 incidents shown", "5 of 60 incidents shown", "eth0 4s"),
+        (SupportLang::Uk, "Показано збоїв: 50 з 60", "Показано збоїв: 5 з 60", "eth0 4 с"),
     ] {
         let pack = build_pack(&input, &SupportOpts { lang, ..Default::default() });
         assert_eq!(pack.incidents.iter().filter(|r| r.duration_s > 3.0).count(), 5, "{lang:?}: the long outages stay");
@@ -747,7 +747,7 @@ fn a_cut_incident_table_says_so_and_keeps_the_longest_outages() {
             assert!(page.contains(table_note), "{lang:?}: {page}");
         }
         assert!(pack.short_text.contains(text_note), "{lang:?}: {}", pack.short_text);
-        assert_eq!(pack.short_text.matches("eth0 4s").count(), 5, "{lang:?}: {}", pack.short_text);
+        assert_eq!(pack.short_text.matches(long_row).count(), 5, "{lang:?}: {}", pack.short_text);
         assert_eq!(serde_json::to_value(&pack).unwrap()["incidents_total"], 60, "{lang:?}");
     }
 }

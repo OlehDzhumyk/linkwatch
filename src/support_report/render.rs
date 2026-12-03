@@ -4,14 +4,18 @@
 use super::{SupportLang, SupportPack, i18n, incident_rows};
 use std::fmt::Write;
 
+mod tables;
+use tables::{html_incidents, html_points, md_incidents, md_points};
+
 const SHORT_TEXT_LIMIT: usize = 2000;
 /// The ticket text lists at most this many incidents.
 const SHORT_TEXT_ROWS: usize = 5;
 
 /// The cause cell of an incident row. An inconclusive row says so, and keeps the layer it would
 /// blame in brackets, so nobody reads it as a confirmed fault of that layer.
-fn cause_label(inc: &super::SupportIncidentRow, not_attributed: &str) -> String {
-    if inc.inconclusive { format!("{not_attributed} ({})", inc.cause) } else { inc.cause.clone() }
+fn cause_label(inc: &super::SupportIncidentRow, lang: SupportLang) -> String {
+    let cause = i18n::cause_name(lang, &inc.cause);
+    if inc.inconclusive { format!("{} ({cause})", i18n::sec_headings(lang).not_attributed) } else { cause.to_string() }
 }
 
 /// Layer 1 copy-paste ticket summary guaranteed `<= 2000` Unicode scalar characters.
@@ -31,6 +35,13 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     if !pack.readiness.warnings.is_empty() {
         for w in &pack.readiness.warnings {
             let _ = writeln!(s, "! {w}");
+        }
+    }
+
+    if !pack.session_limits.is_empty() {
+        let _ = writeln!(s, "\n{}:", h.limits);
+        for l in &pack.session_limits {
+            let _ = writeln!(s, "! {l}");
         }
     }
 
@@ -74,8 +85,9 @@ fn short_incidents(pack: &SupportPack, before: &str) -> String {
         let rows = incident_rows::longest(&pack.incidents, n, |r| r.duration_s);
         let mut s = format!("\n{}:\n{}\n", h.incidents, i18n::incidents_shown(pack.lang, rows.len(), pack.incidents_total));
         for inc in rows {
-            let cause = cause_label(inc, h.not_attributed);
-            let _ = writeln!(s, "- {} ({}) · {} {:.0}s [{cause}]", inc.start_utc, inc.start_local, inc.iface, inc.duration_s);
+            let cause = cause_label(inc, pack.lang);
+            let sec = i18n::units(pack.lang).second;
+            let _ = writeln!(s, "- {} ({}) · {} {:.0}{sec} [{cause}]", inc.start_utc, inc.start_local, inc.iface, inc.duration_s);
         }
         s
     };
@@ -117,8 +129,13 @@ pub fn render_markdown(pack: &SupportPack) -> String {
 
     if !pack.readiness.warnings.is_empty() {
         for w in &pack.readiness.warnings {
-            let _ = writeln!(s, "> **Note:** {w}");
+            let _ = writeln!(s, "> **{}:** {w}", h.note);
         }
+        s.push('\n');
+    }
+
+    if !pack.session_limits.is_empty() {
+        md_list(&mut s, h.limits, &pack.session_limits);
         s.push('\n');
     }
 
@@ -139,7 +156,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
         for a in &pack.asks {
             let _ = writeln!(s, "- **{}** — {}", a.summary, a.rationale);
             if !a.evidence_timestamps.is_empty() {
-                let _ = writeln!(s, "  - Timestamps: {}", a.evidence_timestamps.join(", "));
+                let _ = writeln!(s, "  - {}: {}", h.timestamps, a.evidence_timestamps.join(", "));
             }
         }
     }
@@ -152,57 +169,39 @@ pub fn render_markdown(pack: &SupportPack) -> String {
     }
 
     if !pack.points.is_empty() {
-        let _ = writeln!(s, "\n## {}\n", h.points);
-        let _ = writeln!(s, "| Point | Path | Hours | Avail | Outages/h | Router RTT | Net RTT (idle / load) | Wi-Fi | RF path | Status |");
-        let _ = writeln!(s, "|---|---|---|---|---|---|---|---|---|---|");
-        for p in &pack.points {
-            let net = match (p.net_rtt_med, p.loaded_net_rtt_med) {
-                (Some(a), Some(b)) => format!("{a:.1} / {b:.1} ms"),
-                (Some(a), None) => format!("{a:.1} ms"),
-                _ => "-".into(),
-            };
-            let wifi = match (p.signal_med, p.retry_rate_per_min) {
-                (Some(sig), Some(ret)) => format!("{sig:.0} dBm ({ret:.0}/min)"),
-                (Some(sig), None) => format!("{sig:.0} dBm"),
-                _ => "-".into(),
-            };
-            let rf = match (p.distance_m, p.walls_crossed, p.obstacle_loss_db) {
-                (Some(d), Some(w), Some(db)) => format!("{d:.1} m, {w}w (-{db:.0} dB)"),
-                _ => "-".into(),
-            };
-            let _ = writeln!(
-                s,
-                "| {} | {} | {:.1} | {:.2}% | {:.2} | {} | {} | {} | {} | {} |",
-                md_cell(&p.label),
-                md_cell(&p.iface),
-                p.hours,
-                p.availability_pct,
-                p.outages_per_h,
-                p.gw_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
-                net,
-                wifi,
-                rf,
-                md_cell(&p.status),
-            );
-        }
+        md_points(&mut s, pack);
     }
 
     md_incidents(&mut s, pack);
 
     if !pack.security_notes.is_empty() {
-        let _ = writeln!(s, "\n## {}\n", h.security);
-        for n in &pack.security_notes {
-            let _ = writeln!(s, "- {n}");
-        }
+        let _ = writeln!(s);
+        md_list(&mut s, h.security, &pack.security_notes);
     }
 
     if !pack.free_text_notes.is_empty() {
-        let _ = writeln!(s, "\n## {}\n", h.free_notes);
-        for n in &pack.free_text_notes {
-            let _ = writeln!(s, "- {n}");
-        }
+        let _ = writeln!(s);
+        md_list(&mut s, h.free_notes, &pack.free_text_notes);
     }
     s
+}
+
+fn md_list(s: &mut String, heading: &str, items: &[String]) {
+    let _ = writeln!(s, "## {heading}\n");
+    for item in items {
+        let _ = writeln!(s, "- {item}");
+    }
+}
+
+fn html_list(s: &mut String, heading: &str, items: &[String]) {
+    if items.is_empty() {
+        return;
+    }
+    let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(heading));
+    for item in items {
+        let _ = writeln!(s, "<li>{}</li>", html_esc(item));
+    }
+    s.push_str("</ul>\n");
 }
 
 /// Self-contained printable HTML document with `@media print`, strict HTML escaping,
@@ -251,11 +250,8 @@ th {{ background: var(--card); font-weight: 600; }}
         let _ = writeln!(s, "<div class=\"warn\">{}</div>", html_esc(w));
     }
 
-    let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.method));
-    for m in &pack.methodology {
-        let _ = writeln!(s, "<li>{}</li>", html_esc(m));
-    }
-    s.push_str("</ul>\n");
+    html_list(&mut s, h.limits, &pack.session_limits);
+    html_list(&mut s, h.method, &pack.methodology);
 
     if !pack.ruled_out.items.is_empty() {
         let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.ruled_out));
@@ -278,121 +274,18 @@ th {{ background: var(--card); font-weight: 600; }}
         s.push_str("</ul>\n");
     }
 
-    if !pack.findings.is_empty() {
-        let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.findings));
-        for f in &pack.findings {
-            let _ = writeln!(s, "<li>{}</li>", html_esc(f));
-        }
-        s.push_str("</ul>\n");
-    }
+    html_list(&mut s, h.findings, &pack.findings);
 
     if !pack.points.is_empty() {
-        let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.points));
-        s.push_str("<table><thead><tr><th>Point</th><th>Path</th><th>Hours</th><th>Avail</th><th>Outages/h</th><th>Router RTT</th><th>Net RTT</th><th>Wi-Fi</th><th>RF path</th><th>Status</th></tr></thead><tbody>\n");
-        for p in &pack.points {
-            let net = match (p.net_rtt_med, p.loaded_net_rtt_med) {
-                (Some(a), Some(b)) => format!("{a:.1} / {b:.1} ms"),
-                (Some(a), None) => format!("{a:.1} ms"),
-                _ => "-".into(),
-            };
-            let wifi = match (p.signal_med, p.retry_rate_per_min) {
-                (Some(sig), Some(ret)) => format!("{sig:.0} dBm ({ret:.0}/min)"),
-                (Some(sig), None) => format!("{sig:.0} dBm"),
-                _ => "-".into(),
-            };
-            let rf = match (p.distance_m, p.walls_crossed, p.obstacle_loss_db) {
-                (Some(d), Some(w), Some(db)) => format!("{d:.1} m, {w}w (-{db:.0} dB)"),
-                _ => "-".into(),
-            };
-            let _ = writeln!(
-                s,
-                "<tr><td>{}</td><td class=\"mono\">{}</td><td>{:.1}</td><td>{:.2}%</td><td>{:.2}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                html_esc(&p.label),
-                html_esc(&p.iface),
-                p.hours,
-                p.availability_pct,
-                p.outages_per_h,
-                html_esc(&p.gw_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms"))),
-                html_esc(&net),
-                html_esc(&wifi),
-                html_esc(&rf),
-                html_esc(&p.status),
-            );
-        }
-        s.push_str("</tbody></table>\n");
+        html_points(&mut s, pack);
     }
 
     html_incidents(&mut s, pack);
-
-    if !pack.security_notes.is_empty() {
-        let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.security));
-        for n in &pack.security_notes {
-            let _ = writeln!(s, "<li>{}</li>", html_esc(n));
-        }
-        s.push_str("</ul>\n");
-    }
-
-    if !pack.free_text_notes.is_empty() {
-        let _ = writeln!(s, "<h2>{}</h2><ul>", html_esc(h.free_notes));
-        for n in &pack.free_text_notes {
-            let _ = writeln!(s, "<li>{}</li>", html_esc(n));
-        }
-        s.push_str("</ul>\n");
-    }
+    html_list(&mut s, h.security, &pack.security_notes);
+    html_list(&mut s, h.free_notes, &pack.free_text_notes);
 
     s.push_str("</body>\n</html>\n");
     s
-}
-
-fn md_incidents(s: &mut String, pack: &SupportPack) {
-    let h = i18n::sec_headings(pack.lang);
-    let _ = writeln!(s, "\n## {}\n", h.incidents);
-    if pack.incidents.is_empty() {
-        let _ = writeln!(s, "_{}_\n", h.no_incidents);
-    } else {
-        let _ = writeln!(s, "{}\n", i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total));
-        let _ = writeln!(s, "| Start (UTC) | Local time | Dur (s) | Path | State | Cause | Detail |");
-        let _ = writeln!(s, "|---|---|---|---|---|---|---|");
-        for inc in &pack.incidents {
-            let _ = writeln!(
-                s,
-                "| {} | {} | {:.0} | {} | {} | {} | {} |",
-                md_cell(&inc.start_utc),
-                md_cell(&inc.start_local),
-                inc.duration_s,
-                md_cell(&inc.iface),
-                md_cell(&inc.state),
-                md_cell(&cause_label(inc, h.not_attributed)),
-                md_cell(&inc.detail),
-            );
-        }
-    }
-}
-
-fn html_incidents(s: &mut String, pack: &SupportPack) {
-    let h = i18n::sec_headings(pack.lang);
-    let _ = writeln!(s, "<h2>{}</h2>", html_esc(h.incidents));
-    if pack.incidents.is_empty() {
-        let _ = writeln!(s, "<p>{}</p>", html_esc(h.no_incidents));
-    } else {
-        let shown = i18n::incidents_shown(pack.lang, pack.incidents.len(), pack.incidents_total);
-        let _ = writeln!(s, "<p>{}</p>", html_esc(&shown));
-        s.push_str("<table><thead><tr><th>Start (UTC)</th><th>Local time</th><th>Dur (s)</th><th>Path</th><th>State</th><th>Cause</th><th>Detail</th></tr></thead><tbody>\n");
-        for inc in &pack.incidents {
-            let _ = writeln!(
-                s,
-                "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{:.0}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                html_esc(&inc.start_utc),
-                html_esc(&inc.start_local),
-                inc.duration_s,
-                html_esc(&inc.iface),
-                html_esc(&inc.state),
-                html_esc(&cause_label(inc, h.not_attributed)),
-                html_esc(&inc.detail),
-            );
-        }
-        s.push_str("</tbody></table>\n");
-    }
 }
 
 fn md_cell(s: &str) -> String {

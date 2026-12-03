@@ -11,11 +11,8 @@ fn placeholders(s: &str) -> std::collections::BTreeSet<&str> {
 #[test]
 fn no_pack_message_code_falls_back_to_english() {
     let en = parse(include_str!("../../web/ui/src/locale_en.ts"));
-    let codes: Vec<&str> = en
-        .keys()
-        .filter_map(|k| k.strip_prefix("m."))
-        .filter(|c| PACK_PREFIXES.iter().any(|p| c.starts_with(p)))
-        .collect();
+    let codes: Vec<&str> =
+        en.keys().filter_map(|k| k.strip_prefix("m.")).filter(|c| PACK_PREFIXES.iter().any(|p| c.starts_with(p))).collect();
     assert!(codes.len() >= 80, "the English catalog was not read: {codes:?}");
     let missing: Vec<&&str> = codes.iter().filter(|c| uk(&format!("m.{c}")).is_none()).collect();
     assert!(missing.is_empty(), "no Ukrainian text: {missing:?}");

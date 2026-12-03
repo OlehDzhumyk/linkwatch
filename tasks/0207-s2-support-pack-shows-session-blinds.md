@@ -1,11 +1,11 @@
 ---
 id: 0207
 title: S2: the support pack shows what blinds the session (an ISP hop never found must not read as "the line was fine")
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/support-pack-limits-ukrainian
 ---
 
 ## Why
@@ -20,8 +20,8 @@ Model: Sonnet. Kind: behaviour change; JSON of the pack gains a field (an output
 
 ## Done when
 
-- [ ] Every pack format and kind shows each session limit (EN and natural UK), from the same source as the web.
-- [ ] A test with the input above fails on the old code. Golden diff explained per entry.
+- [x] Every pack format and kind shows each session limit (EN and natural UK), from the same source as the web.
+- [x] A test with the input above fails on the old code. Golden diff explained per entry.
 
 ## How to check
 

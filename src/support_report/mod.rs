@@ -172,6 +172,8 @@ pub struct SupportPack {
     pub ruled_out: AlreadyRuledOut,
     pub asks: Vec<SupportAsk>,
     pub findings: Vec<String>,
+    /// What the sessions cannot prove, e.g. an ISP hop that was never found.
+    pub session_limits: Vec<String>,
     pub points: Vec<SupportPointRow>,
     pub incidents: Vec<SupportIncidentRow>,
     /// Incidents in the log before the cut: `incidents` can hold fewer.
@@ -219,6 +221,28 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
     }
 }
 
+fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
+    SupportPointRow {
+        label,
+        iface: row.iface.clone(),
+        bands: row.bands.clone(),
+        hours: row.hours,
+        availability_pct: row.availability_pct,
+        outages_per_h: row.outages_per_h,
+        micro_per_h: row.micro_per_h,
+        gw_rtt_med: row.gw_rtt_med,
+        net_rtt_med: row.net_rtt_med,
+        loaded_net_rtt_med: row.loaded_net_rtt_med,
+        signal_med: row.signal_med,
+        retry_rate_per_min: row.retry_rate_per_min,
+        speed_med_mbps: row.speed_med_mbps,
+        distance_m: row.rf.as_ref().map(|r| r.distance_m),
+        walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
+        obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
+        status: best_point_status(row, lang),
+    }
+}
+
 fn pick_primary_iface(r: &Report) -> Option<&IfaceReport> {
     r.ifaces.iter().filter(|i| i.ticks > 0).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct)).or_else(|| r.ifaces.first())
 }
@@ -251,26 +275,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut session_rows: Vec<(usize, String, SessionRow)> = Vec::new();
     if let Some(ref mut cmp) = cmp_opt {
         for (idx, row) in cmp.sessions.iter().enumerate() {
-            let lbl = redactor.point_label(idx, &row.label);
-            points.push(SupportPointRow {
-                label: lbl.clone(),
-                iface: row.iface.clone(),
-                bands: row.bands.clone(),
-                hours: row.hours,
-                availability_pct: row.availability_pct,
-                outages_per_h: row.outages_per_h,
-                micro_per_h: row.micro_per_h,
-                gw_rtt_med: row.gw_rtt_med,
-                net_rtt_med: row.net_rtt_med,
-                loaded_net_rtt_med: row.loaded_net_rtt_med,
-                signal_med: row.signal_med,
-                retry_rate_per_min: row.retry_rate_per_min,
-                speed_med_mbps: row.speed_med_mbps,
-                distance_m: row.rf.as_ref().map(|r| r.distance_m),
-                walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
-                obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
-                status: best_point_status(row, lang),
-            });
+            let lbl = redactor.point_label(idx, &row.label, i18n::point_word(lang));
+            points.push(point_row(lbl.clone(), row, lang));
             session_rows.push((idx, lbl, row.clone()));
         }
     } else if let Some(s) = input.sessions.first() {
@@ -290,7 +296,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             to: s.report.to,
             hours,
             iface: p.map_or_else(|| "-".into(), |i| i.iface.clone()),
-            bands: bands.clone(),
+            bands,
             availability_pct: p.map_or(0.0, |i| i.availability_pct),
             outages: p.map_or(0, |i| i.episodes),
             micro_drops: p.map_or(0, |i| i.micro_drops),
@@ -304,28 +310,10 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
             retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
             observer_incidents: s.report.observer_incidents,
-            rf: rf.clone(),
+            rf,
         };
-        let lbl = redactor.point_label(0, &row.label);
-        points.push(SupportPointRow {
-            label: lbl.clone(),
-            iface: row.iface.clone(),
-            bands,
-            hours: row.hours,
-            availability_pct: row.availability_pct,
-            outages_per_h: row.outages_per_h,
-            micro_per_h: row.micro_per_h,
-            gw_rtt_med: row.gw_rtt_med,
-            net_rtt_med: row.net_rtt_med,
-            loaded_net_rtt_med: row.loaded_net_rtt_med,
-            signal_med: row.signal_med,
-            retry_rate_per_min: row.retry_rate_per_min,
-            speed_med_mbps: row.speed_med_mbps,
-            distance_m: rf.as_ref().map(|r| r.distance_m),
-            walls_crossed: rf.as_ref().map(|r| r.walls_crossed),
-            obstacle_loss_db: rf.as_ref().map(|r| r.obstacle_loss_db),
-            status: best_point_status(&row, lang),
-        });
+        let lbl = redactor.point_label(0, &row.label, i18n::point_word(lang));
+        points.push(point_row(lbl.clone(), &row, lang));
         session_rows.push((0, lbl, row));
     }
 
@@ -601,7 +589,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     // Build UTC + local incident table rows (unprovoked non-observer only).
     unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
     let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
-        incident_rows::build(&unprovoked_eps, input, &redactor);
+        incident_rows::build(&unprovoked_eps, input, &redactor, lang);
 
     // Evidence-gated asks (S1-S7).
     let mut asks = Vec::new();
@@ -731,7 +719,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         }
     }
 
-    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor);
+    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
     if (evening_speed_collapse || evening_rtt_spike) && lan_surge {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }
@@ -782,6 +770,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         },
         asks,
         findings,
+        session_limits: findings::session_limits(input.sessions, &redactor, lang),
         points,
         incidents,
         incidents_total,
