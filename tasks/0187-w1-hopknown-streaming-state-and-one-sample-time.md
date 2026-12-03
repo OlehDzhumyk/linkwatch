@@ -1,7 +1,7 @@
 ---
 id: 0187
 title: W1: HopKnown as streaming state per run; one Envelope::sample_time; web line cap agrees with the CLI (review 3)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -33,9 +33,9 @@ dropped lines (one pass). Write the choice in the task before code (Opus; relati
 
 ## Done when
 
-- [ ] Tests (known-bad input, fail on master): step back with a note (item 2); line cap cut (item 3); time of `at()` stays linear after a step back (item 1).
-- [ ] No golden file changes, or each change has a `Golden-change:` trailer with an explanation per entry.
-- [ ] One `sample_time()`; the ordering rule is written once.
+- [x] Tests (known-bad input, fail on master): step back with a note (item 2); line cap cut (item 3); time of `at()` stays linear after a step back (item 1).
+- [x] No golden file changes, or each change has a `Golden-change:` trailer with an explanation per entry.
+- [x] One `sample_time()`; the ordering rule is written once.
 
 ## How to check
 
@@ -70,3 +70,10 @@ Relation to 0172: 0172 proves that live, `analyze` and `--reclassify` give one v
 makes the recorded hop state the same shape as the live one (push order, per run), so the three
 agree by construction, also after a clock step (0172 scenario 4). The seed adds a fourth entry
 point, the capped web load, to the same rule; 0172 does not cover it, the test here does.
+
+## Result
+
+The three tests fail on master: the step back gives `wan_down` instead of `isp_down`; the cap
+gives `wan_down`/`upstream_problem` instead of `isp_down`/`line_problem`; the old timing form of
+the speed test took 285 s for 200k samples. No golden file changed. CHANGELOG is not in the
+owned files: the owner adds the line (web report of a cut session now keeps the ISP hop).
