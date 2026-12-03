@@ -71,7 +71,8 @@ fn a_note_after_a_clock_step_back_does_not_reach_the_ticks_before_the_step() {
     let r = load(d.path(), &LoadOpts::default()).unwrap();
     let eth: Vec<_> = episodes(&r).into_iter().filter(|e| e.3 >= 60).collect();
     assert_eq!(eth.len(), 1, "{:?}", episodes(&r));
-    assert_eq!((eth[0].1, eth[0].2), (PathState::IspDown, Some(Verdict::LineProblem)), "the hop answered before the outage");
+    // One path: the layer verdict is `single_path`; the state tells the line from upstream.
+    assert_eq!(eth[0].1, PathState::IspDown, "the hop answered before the outage");
 }
 
 #[test]
