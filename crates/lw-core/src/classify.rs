@@ -87,7 +87,15 @@ pub struct Transition {
 
 impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
-        Self { cfg, window: VecDeque::new(), current: PathState::Unknown, since: now, candidate: None, gw_seen: false, scan_tail: ScanTail::default() }
+        Self {
+            cfg,
+            window: VecDeque::new(),
+            current: PathState::Unknown,
+            since: now,
+            candidate: None,
+            gw_seen: false,
+            scan_tail: ScanTail::default(),
+        }
     }
 
     pub fn state(&self) -> PathState {
