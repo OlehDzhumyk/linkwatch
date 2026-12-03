@@ -1,11 +1,11 @@
 ---
 id: 0214
 title: C1: faster GitHub CI (static builds in their own job, a self-cleaning cargo cache) and an off/on remote CI slot on the owner's machines
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0213
-branch:
+branch: t3/ci-cache-remote-slot
 ---
 
 ## Why
@@ -36,8 +36,19 @@ it changes `.github/workflows/ci.yml` too.
 ## Done when
 
 - [ ] The workflow change passes `actionlint` and `zizmor`; after the merge, two consecutive runs on `master` show the new times and a cache hit on the second (the coordinator checks this).
-- [ ] `docs/ops/ci-slot.md` and `ops/ci-slot/` exist with the one-step off/on switch; the owner actions are listed.
+- [x] Device slot: dropped by the coordinator, 2026-12-03. The owner chose the CI of agent-kit on the owner devices (rootless Podman, LAN closed). A later linkwatch task adds `ci/Containerfile` and `ci/remote.conf` for it. The slot scripts stay in the branch history (ff05082).
 - [ ] The report gives before/after run time (expected 402 s -> 250-300 s), cache size and hit rate, and the owner actions.
+
+## State (worker, 2026-12-03)
+
+- Workflow: actionlint and zizmor pass (Docker, pinned versions). The two `master` runs after
+  the merge are still to check (coordinator): times, "Cache restored", `gh cache list` sizes.
+- Expected: cold run 250-310 s (static builds, then a save); warm run about 150-200 s.
+  Cache bound: three caches at most (registry, test target, static target), caps 1 GiB and
+  3 GiB before compression; `docs/ops/ci-cache.md`.
+- Slot: written, not installed, then removed (see Done when). The scripts ran on the
+  Mac against Docker Desktop (off refuses, probe fails closed on an open LAN target and on a
+  forbidden CPU, full checks in the slot container); never on an owner machine.
 
 ## How to check
 
