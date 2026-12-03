@@ -170,3 +170,23 @@ fn a_ukrainian_comparison_translates_the_reason_inside_the_finding() {
     assert!(!all.contains("same gateway"), "{all}");
     assert_eq!(pack.session_limits.len(), 2, "one limit per session, with its point: {:?}", pack.session_limits);
 }
+
+#[test]
+fn the_isp_ticket_text_lists_network_caused_rows_before_longer_unattributed_ones() {
+    // 5 long inconclusive outages, then 2 short network outages (task 0211).
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let ep = |m: i64, secs: i64| {
+        mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(m), secs, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)
+    };
+    let mut eps: Vec<Episode> = (0..5).map(|m| ep(m * 10, 120)).collect();
+    for e in &mut eps {
+        e.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
+    }
+    eps.extend([ep(60, 7), ep(70, 8)]);
+    let sv = mk_session("n1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.0, 7, None, None)], eps);
+    let text = pack_for(&sv, SupportAudience::Isp, SupportLang::En).short_text;
+    for network_row in ["eth0 7s [line_problem]", "eth0 8s [line_problem]"] {
+        assert!(text.contains(network_row), "{network_row}: {text}");
+    }
+    assert!(text.contains("5 of 7 incidents shown: network-caused first, then the longest"), "{text}");
+}

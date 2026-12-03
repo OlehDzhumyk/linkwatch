@@ -1,11 +1,11 @@
 ---
 id: 0170
 title: R5: support pack DNS and router asks list times from the newest 50 rows only
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0162
-branch:
+branch: t3/tasks-0211-0170-support-pack
 ---
 
 ## Why

@@ -1,11 +1,11 @@
 ---
 id: 0211
 title: S3: the provider ticket text shows network-caused rows before unattributed ones (review 5)
-status: todo
+status: doing
 priority: p3
 size: xs
 depends: 0196
-branch:
+branch: t3/tasks-0211-0170-support-pack
 ---
 
 ## Why
