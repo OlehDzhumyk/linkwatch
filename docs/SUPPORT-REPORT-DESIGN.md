@@ -1,7 +1,7 @@
-# Support & Escalation Report Pack (`src/support_report.rs`)
+# Support & Escalation Report Pack (`src/support_report/`)
 
 > **Status:** implemented (`src/support_report/`, CLI `support-report`, `/api/support-report`, and Sessions Web UI dialog).  
-> **For agents (progressive disclosure):** load this document on demand **only** when planning, implementing, reviewing, or testing `src/support_report.rs`, `/api/support-report`, `linkwatch support-report`, or its prerequisites in `analyze` / `/api/report`. Do not preload it during unrelated tasks.
+> **For agents (progressive disclosure):** load this document on demand **only** when planning, implementing, reviewing, or testing `src/support_report/`, `/api/support-report`, `linkwatch support-report`, or its prerequisites in `analyze` / `/api/report`. Do not preload it during unrelated tasks.
 
 ---
 
@@ -142,7 +142,7 @@
 
 ## 5. Module Architecture, Prerequisites & Test Matrix
 
-### Module Boundary (`src/support_report.rs`)
+### Module Boundary (`src/support_report/`)
 - Pure-Rust synthesis & formatting module (`#![forbid(unsafe_code)]`), zero duplicated fault-detection rules.
 - Consumes outputs from `analyze::Analyzer`, `compare::compare`, `router::advice::evaluate`, `router::RouterAudit`, `router::CveLookupResponse`, and `site::Site` (`RfPathEstimate`).
 - Core types (`ts_rs::TS` exported where needed by Web UI):
@@ -153,7 +153,7 @@
   - `SupportPack`: metadata, `ReadinessAssessment`, `AlreadyRuledOut`, localized sections via `Msg`, pre-formatted short text (`<= 2000` chars), Markdown, printable HTML, JSON.
 
 ### Prerequisites (Implement First)
-1. **Report Model Enhancements (`src/analyze/`, `src/web/api.rs`):**
+1. **Report Model Enhancements (`crates/lw-core/src/analyze/`, `src/web/api/`):**
    - Expose `loaded_gw_rtt_med` and `loaded_net_rtt_med` (already computed in `IfaceReport`) on `/api/report` (`ReportIface`).
    - Flag or count `speedtest_active`-coincident episodes separately from unprovoked idle outages in `ReportResponse` so bufferbloat never masquerades as spontaneous line failure.
 2. **Site RF Context in Multi-Session Summaries:**

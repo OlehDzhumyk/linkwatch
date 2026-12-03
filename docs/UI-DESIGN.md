@@ -298,7 +298,7 @@ Defined once in `:root` using `light-dark()` (decision D3), with `[data-theme]` 
 
 ## 7. Components
 
-All in `src/web/ui/src/ui/` (new folder), each a function that returns an element; no classes,
+All in a new folder `ui/` under `src/web/ui/src/`, each a function that returns an element; no classes,
 no virtual DOM. Every component has: default, loading, empty, error (with retry) states where
 it loads data.
 

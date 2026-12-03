@@ -10,7 +10,7 @@ Rules (data in RULES below): id, regex, scope (`prod`, `test` or `all`), fix tex
   test-wall-clock  `Instant::now()`, `SystemTime::now()` or `.elapsed()` in test code
   allow       `#[allow(` and `#![allow(` anywhere
 
-Test code is: a file under a `tests/` directory, a file named `tests.rs`, `test_util.rs` or `*_tests.rs` (as in tools/size-ratchet.py),
+Test code is: a file under a `tests/` directory, a file named `tests.rs`, `test_util.rs` or `*_tests.rs` (`ratchetlib.is_test_file`, one rule for all tools),
 a file that its parent includes with `#[cfg(test)] mod x;` (also `#[path = "..."]`; its own `mod y;` lines too),
 and every item that follows a `#[cfg(test)]` line at column 0: up to the closing brace of the item,
 or to its `;`. Prod code may follow it. An indented `#[cfg(test)]` (a method) starts no scope.
@@ -32,17 +32,15 @@ whose counts each fit a removed file of the same rule. Raising the baseline by h
 
 Standard library only.
 """
-import argparse
 import datetime
-import json
 import os
 import posixpath
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-BASELINE = ROOT / "tools" / "pattern-baseline.json"
+import ratchetlib
+from ratchetlib import ROOT, is_test_file
 SKIP_DIRS = {"target", "node_modules", "dist", "__pycache__"}  # hidden directories are skipped too
 
 
@@ -81,11 +79,6 @@ USE_TOKEN_RE = re.compile(r"::|[A-Za-z_]\w*|[{},*]")
 MOD_DECL_RE = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;")
 PATH_ATTR_RE = re.compile(r'#\[path\s*=\s*"([^"]+)"\]')
 MOD_FILES = ("mod.rs", "lib.rs", "main.rs")  # a module directory is the directory of these files
-
-
-def is_test_file(rel: str) -> bool:
-    p = Path(rel)
-    return "tests" in p.parts[:-1] or p.name in ("tests.rs", "test_util.rs") or p.name.endswith("_tests.rs")
 
 
 def blank_span(text: str) -> str:
@@ -273,13 +266,9 @@ def exceptions_of(line: str, today: datetime.date):
             problems.append("malformed exception: write `ratchet-allow(<rule id>): <reason> until YYYY-MM-DD` with one of "
                             + ", ".join(RULE_IDS))
             continue
-        try:
-            until = datetime.date.fromisoformat(full.group(3))
-        except ValueError:
-            problems.append(f"malformed exception: {full.group(3)} is not a date")
-            continue
-        if until < today:
-            problems.append(f"exception for `{full.group(1)}` expired on {until}: fix the code or renew it with a new reason")
+        late = ratchetlib.until_problem(full.group(3), today, "fix the code or renew it with a new reason")
+        if late:
+            problems.append(late.replace("exception expired", f"exception for `{full.group(1)}` expired"))
         else:
             excused.add(full.group(1))
     return excused, problems
@@ -313,7 +302,7 @@ def scan(root: Path, today: datetime.date):
 
 
 def load_baseline(path: Path) -> dict[str, dict[str, int]]:
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    data = ratchetlib.read_counts(path)
     return {rid: dict(data.get(rid, {})) for rid in RULE_IDS}
 
 
@@ -346,9 +335,7 @@ def update(now, base, baseline_path: Path, rekey: bool) -> int:
             print(f"pattern-ratchet: refused: {rule.id} grew or has new files {grown}; fix them, "
                   "or use --rekey after a pure move")
             return 1
-    baseline_path.parent.mkdir(parents=True, exist_ok=True)
-    baseline_path.write_text(
-        json.dumps({r: dict(sorted(now[r].items())) for r in RULE_IDS}, indent=2) + "\n", encoding="utf-8")
+    ratchetlib.write_counts(baseline_path, {r: dict(sorted(now[r].items())) for r in RULE_IDS})
     print("pattern-ratchet: baseline written: " + ", ".join(f"{r} {sum(now[r].values())}" for r in RULE_IDS))
     return 0
 
@@ -356,22 +343,15 @@ def update(now, base, baseline_path: Path, rekey: bool) -> int:
 def check(now, base, where, problems) -> int:
     errors = compare(now, base, where)
     shrunk = [(r, k) for r in RULE_IDS for k, n in base[r].items() if now[r].get(k, 0) < n]
-    for text in problems + errors:
-        print(f"pattern-ratchet: FAIL {text}")
     if shrunk:
         print(f"pattern-ratchet: {len(shrunk)} baseline entr(y/ies) shrank; run `tools/pattern-ratchet.py update` to lock it in.")
-    failed = bool(problems or errors)
     total = ", ".join(f"{r} {sum(now[r].values())}" for r in RULE_IDS)
-    print("pattern-ratchet: FAILED" if failed else f"pattern-ratchet: ok ({total}; none above the baseline)")
-    return 1 if failed else 0
+    return ratchetlib.report("pattern-ratchet", problems, errors, f"ok ({total}; none above the baseline)")
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("mode", choices=["check", "update"])
-    ap.add_argument("--today", type=datetime.date.fromisoformat, default=None, help="YYYY-MM-DD (tests)")
+    ap = ratchetlib.make_parser(__doc__, ["check", "update"])
     ap.add_argument("--rekey", action="store_true", help="update: accept moved files")
-    ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--baseline", type=Path, default=None)
     args = ap.parse_args(argv)
     baseline_path = args.baseline or args.root / "tools" / "pattern-baseline.json"

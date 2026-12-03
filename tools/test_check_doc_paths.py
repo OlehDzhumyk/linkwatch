@@ -3,7 +3,6 @@
 It builds temporary trees (`--root`); it never reads the repository it runs in."""
 import importlib.util
 import io
-import json
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -38,14 +37,10 @@ class Tree:
             code = CHECK.main([mode, "--root", str(self.root), "--today", today, *extra])
         return code, out.getvalue()
 
-    def baseline(self):
-        return json.loads((self.root / "tools" / "doc-paths-baseline.json").read_text(encoding="utf-8"))
-
 
 def check_doc(test, text: str, path="docs/GUIDE.md", today=TODAY):
-    """Run `check` on a tree with one doc and an empty baseline."""
+    """Run `check` on a tree with one doc."""
     tree = Tree(test)
-    tree.put("tools/doc-paths-baseline.json", "{}\n")
     tree.put(path, text)
     return tree.run(today=today)
 
@@ -101,76 +96,20 @@ class Scope(unittest.TestCase):
                 self.assertEqual(code, 1 if must_fail else 0, out)
 
 
-class Baseline(unittest.TestCase):
-    def tree_with_miss(self, text="`src/old_module.rs`\n"):
-        tree = Tree(self)
-        tree.put("docs/GUIDE.md", text)
-        code, out = tree.run("update")
-        self.assertEqual(code, 0, out)
-        return tree
-
-    def test_a_baselined_miss_passes(self):
-        tree = self.tree_with_miss()
-        self.assertEqual(tree.baseline(), {"src/old_module.rs": {"docs/GUIDE.md": 1}})
-        code, out = tree.run()
-        self.assertEqual(code, 0, out)
-
-    def test_a_baselined_miss_on_another_line_passes(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/GUIDE.md", "new first line\n`src/old_module.rs`\n")
-        self.assertEqual(tree.run()[0], 0)
-
-    def test_a_new_miss_fails_and_is_named(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/GUIDE.md", "`src/old_module.rs`\n`src/other_old.rs`\n")
-        code, out = tree.run()
+class Misses(unittest.TestCase):
+    def test_a_miss_is_named_with_doc_line_and_fix(self):
+        code, out = check_doc(self, "one\n`src/old_module.rs`\n")
         self.assertEqual(code, 1, out)
-        self.assertIn("docs/GUIDE.md:2: `src/other_old.rs`", out)
-        self.assertIn(FIX, out)
+        self.assertIn(f"docs/GUIDE.md:2: `src/old_module.rs` does not exist. Fix: {FIX}.", out)
 
-    def test_the_same_miss_in_another_doc_fails(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/OTHER.md", "`src/old_module.rs`\n")
-        code, out = tree.run()
+    def test_every_use_of_a_miss_is_named(self):
+        code, out = check_doc(self, "`src/old_module.rs`\n`src/old_module.rs`\n")
         self.assertEqual(code, 1, out)
-        self.assertIn("docs/OTHER.md", out)
+        self.assertIn("docs/GUIDE.md:1:", out)
+        self.assertIn("docs/GUIDE.md:2:", out)
 
-    def test_one_more_use_of_a_baselined_miss_fails(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/GUIDE.md", "`src/old_module.rs`\n`src/old_module.rs`\n")
-        code, out = tree.run()
-        self.assertEqual(code, 1, out)
-        self.assertIn("+1", out)
-
-    def test_a_fixed_miss_passes_and_update_lowers_the_baseline(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/GUIDE.md", "`src/real.rs`\n")
-        code, out = tree.run()
-        self.assertEqual(code, 0, out)
-        self.assertIn("shrank", out)
-        self.assertEqual(tree.run("update")[0], 0)
-        self.assertEqual(tree.baseline(), {})
-
-    def test_update_refuses_a_new_miss(self):
-        tree = self.tree_with_miss()
-        tree.put("docs/GUIDE.md", "`src/old_module.rs`\n`src/other_old.rs`\n")
-        code, out = tree.run("update")
-        self.assertEqual(code, 1, out)
-        self.assertEqual(tree.baseline(), {"src/old_module.rs": {"docs/GUIDE.md": 1}})
-
-    def test_a_missing_baseline_fails_check(self):
-        tree = Tree(self)
-        tree.put("docs/GUIDE.md", "`src/real.rs`\n")
-        code, out = tree.run()
-        self.assertEqual(code, 1, out)
-        self.assertIn("no baseline", out)
-
-    def test_a_clean_tree_needs_no_baseline_entries(self):
-        tree = Tree(self)
-        tree.put("docs/GUIDE.md", "`src/real.rs`\n")
-        self.assertEqual(tree.run("update")[0], 0)
-        self.assertEqual(tree.baseline(), {})
-        self.assertEqual(tree.run()[0], 0)
+    def test_a_clean_tree_passes(self):
+        self.assertEqual(check_doc(self, "`src/real.rs`\n")[0], 0)
 
 
 class Exceptions(unittest.TestCase):
@@ -206,12 +145,6 @@ class Exceptions(unittest.TestCase):
     def test_the_word_in_plain_backticks_is_not_a_mark(self):
         code, out = check_doc(self, "Write `doc-path-allow` on the line.\n")
         self.assertEqual(code, 0, out)
-
-    def test_an_excused_miss_is_not_written_to_the_baseline(self):
-        tree = Tree(self)
-        tree.put("docs/GUIDE.md", f"{self.MISS}<!-- doc-path-allow: not written yet until 2026-12-31 -->\n")
-        self.assertEqual(tree.run("update")[0], 0)
-        self.assertEqual(tree.baseline(), {})
 
 
 if __name__ == "__main__":
