@@ -74,7 +74,7 @@ only on crates of its own layer or of a lower one; a wrong import does not compi
 | extension | `lw-speed` | the speed test | model, sense |
 | extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, config, live, tls |
 | service | `lw-session` | `session::load`, `LiveSession` | model, core, store |
-| service | `lw-run` | live measurement, `control`, the `Frontend` seam | all above except session |
+| service | `lw-run` | live measurement, `control`, the `Frontend` seam | model, config, core, sense, store, live, notify, security, site, speed, router |
 | service | `lw-check` | preflight | model, config, sense, store, router, run |
 | surface | `lw-support-report` | the support pack | model, core, session, router, site |
 | surface | `lw-web` | the JSON API and the UI | model, core, live, store, session, run, router, site, support-report |
