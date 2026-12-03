@@ -7,7 +7,7 @@
 //! streams meet, so each fact is kept per source stream and combined in the fixed order of
 //! `Stream::ALL` when the result is built. A full load merges samples and events by time and then
 //! reads the other streams one after the other; a live session reads all of them a little at a
-//! time, events first. Both end in the same state.
+//! time, events first (only the hop notes wait for their samples). Both end in the same state.
 
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
 use crate::analyze::{self, Analyzer};

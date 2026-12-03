@@ -10,6 +10,10 @@ All notable changes to `linkwatch` are documented in this file.
   now shows the headline of `verdict::headline` after the period. The JSON report (`analyze
   --json` and web export) has the new fields `verdict`, `verdict_summary`, `verdict_code` and
   `verdict_args`, with the names of `GET /api/report`. These reports use no live verdict.
+- **A long running session needs less memory when the web opens it:** the first read kept every
+  event in memory, with one heartbeat per 10 s by default, until it read the samples. It now
+  keeps only the notes of a new ISP hop. The pass over the lines that the web line cap leaves
+  out also reads only those notes.
 - **The support pack says when its incident list is cut:** the table kept the newest 50 rows
   and no format said that rows were missing, so old outages could leave the pack behind newer
   micro-drops. A longer log now keeps the 50 longest episodes (equal duration: the newest),
