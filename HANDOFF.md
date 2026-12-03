@@ -57,12 +57,16 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 
 ## Next
 
-Owner, 2026-12-03: product work only. No new tooling, hook or gate tasks: `ak` will replace them.
-A review finding about tooling is written down only if it leaks a secret or loses work.
+Owner, 2026-12-03: product work only (no tooling tasks: `ak` will replace them). Owner, same day:
+finish the architecture first, then fix bugs on the new structure.
 
-1. 0207+0196, 0194, 0210 (running); then 0208 and 0209 (p1, one worker, after 0194), 0211, 0212.
-2. Live-data defects: 0197-0200 (after the running ones). 0192 waits for the owner.
-3. 0189 items 2 and 4; 0184 (test `Sample` builder); 0169, 0170, 0171, 0172, 0175, 0176, 0178.
-4. Workspace split W5-W11 (one worker, in order), then S1, R1, P1 release. 0152, 0156.
+1. Let the running tasks finish and merge: 0207+0196, 0194, 0210. Start no new bug task.
+2. Then two workers in parallel (no shared files):
+   - S1 (0124, Opus): typed analyzer stages in `lw-core`; it takes items 1-3 of 0212.
+   - Workspace split W5 -> W10 (0117-0122, one Sonnet worker, in order, merge each step).
+   Then W11 (0123) and R1 (0125, the final Opus architecture review).
+3. Then the bugs on the new structure: 0208 and 0209 (p1, before any release), 0211, 0212, 0197-0200,
+   0189 items 2 and 4, 0184, 0169-0172, 0175, 0176, 0178. 0192 waits for the owner.
+4. P1 release and a new live test on the copied 5-day session. No lab measurement before that.
 
 Parked until `ak`: 0182, 0183, 0190, 0206. Blocked for the owner: 0166, 0180.

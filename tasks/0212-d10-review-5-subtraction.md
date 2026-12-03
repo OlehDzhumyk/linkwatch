@@ -4,13 +4,15 @@ title: D10: review 5 subtraction in product code (one ScanTail per path, OwnTick
 status: todo
 priority: p3
 size: s
-depends: 0208, 0209
+depends: 0124
 branch:
 ---
 
 ## Why
 
 Opus review 5.
+
+(Items 1-3 moved to S1, task 0124.)
 
 1. `classify/dns.rs`: `DnsMemory` keeps its own `ScanTail`; compute `OwnActivity` once per tick and
    pass it to `dns.record` and `PathClassifier::feed` (live loop and reclassify).

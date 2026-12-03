@@ -4,7 +4,7 @@ title: L24: the "ISP hop unknown" limit fires when any beyond-the-router outage 
 status: todo
 priority: p1
 size: s
-depends: 0194
+depends: 0124
 branch:
 ---
 
