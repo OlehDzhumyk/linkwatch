@@ -248,8 +248,8 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
 
 #[test]
 fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows() {
-    // One line episode on day 1, then 50 newer upstream episodes: the table keeps the newest 50
-    // rows, so the line episode is not a row. The ask must still quote its time, or it would send
+    // One line episode on day 1, then 50 newer upstream episodes of the same length: the table keeps
+    // the newest 50, so the line episode is not a row. The ask must still quote its time, or it would send
     // the ISP to the access line with no time to look at.
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let at = |start: DateTime<Utc>, state: PathState, cause: Verdict| {
@@ -269,7 +269,7 @@ fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows(
         let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &opts);
-        assert_eq!(pack.incidents.len(), 50, "the table keeps the newest 50 rows");
+        assert_eq!(pack.incidents.len(), 50, "all of one duration: the table keeps the newest 50");
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
         assert!(ask.summary.contains(line_word), "{lang:?}: {ask:?}");
         assert_eq!(ask.evidence_timestamps, std::slice::from_ref(&line_stamp), "{lang:?}: {ask:?}");

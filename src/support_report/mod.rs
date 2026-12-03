@@ -6,6 +6,7 @@
 //! Never includes `[web] token`, router credentials, SNMP communities, filesystem paths,
 //! or per-hour LAN client occupancy series.
 
+mod findings;
 pub mod i18n;
 mod incident_rows;
 mod redact;
@@ -22,6 +23,7 @@ use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
 use crate::verdict;
 use chrono::{DateTime, Utc};
+use findings::is_lan_finding_code;
 use incident_rows::{IncidentRows, fmt_stamp};
 use redact::Redactor;
 use serde::{Deserialize, Serialize};
@@ -173,6 +175,8 @@ pub struct SupportPack {
     pub findings: Vec<String>,
     pub points: Vec<SupportPointRow>,
     pub incidents: Vec<SupportIncidentRow>,
+    /// Incidents in the log before the cut: `incidents` can hold fewer.
+    pub incidents_total: u32,
     pub security_notes: Vec<String>,
     pub free_text_notes: Vec<String>,
     pub short_text: String,
@@ -218,10 +222,6 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
 
 fn pick_primary_iface(r: &Report) -> Option<&IfaceReport> {
     r.ifaces.iter().filter(|i| i.ticks > 0).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct)).or_else(|| r.ifaces.first())
-}
-
-fn is_lan_finding_code(code: &str) -> bool {
-    matches!(code, "f_lan" | "f_lan_evening" | "c_lan")
 }
 
 fn has_evening_lan_surge(sessions: &[SessionResult]) -> bool {
@@ -601,7 +601,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
-    let IncidentRows { rows: incidents, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
+    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, isp_timestamps, dns_timestamps, router_timestamps } =
         incident_rows::build(&unprovoked_eps, input, &redactor);
 
     // Evidence-gated asks (S1-S7).
@@ -732,29 +732,11 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         }
     }
 
-    // Findings list (omit LAN occupancy series at all redaction tiers, check S5/S12).
-    let mut findings = Vec::new();
-    if let Some(cmp) = &cmp_opt {
-        for msg in &cmp.findings_msg {
-            if is_lan_finding_code(&msg.code) {
-                continue;
-            }
-            findings.push(redactor.text(&msg.text));
-        }
-    } else if let Some(s) = input.sessions.first() {
-        for msg in &s.report.findings_msg {
-            if is_lan_finding_code(&msg.code) {
-                continue;
-            }
-            findings.push(redactor.text(&msg.text));
-        }
-    }
+    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor);
     if (evening_speed_collapse || evening_rtt_spike) && lan_surge {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }
-    for delta in before_after_deltas(&session_rows, lang) {
-        findings.push(delta);
-    }
+    findings.extend(before_after_deltas(&session_rows, lang));
 
     // Headline: evidence that only the pack knows (other network, rogue DHCP, the cable-versus-
     // Wi-Fi comparison, drops only under load) comes first. Everything else is the one headline
@@ -803,6 +785,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         findings,
         points,
         incidents,
+        incidents_total,
         security_notes,
         free_text_notes: free_text_notes.into_iter().collect(),
         short_text: String::new(),
