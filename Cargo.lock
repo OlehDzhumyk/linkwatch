@@ -1158,27 +1158,26 @@ dependencies = [
  "lw-core",
  "lw-live",
  "lw-model",
+ "lw-notify",
+ "lw-router",
+ "lw-security",
  "lw-sense",
  "lw-session",
+ "lw-site",
+ "lw-speed",
  "lw-store",
- "md-5 0.11.0",
  "nix",
- "rustls",
- "rustls-rustcrypto",
  "sd-notify",
  "serde",
  "serde_json",
- "snmp2",
  "tempfile",
  "tokio",
- "tokio-rustls",
  "tokio-stream",
  "toml",
  "tracing",
  "tracing-subscriber",
  "ts-rs",
  "uuid",
- "webpki-roots",
 ]
 
 [[package]]
@@ -1249,6 +1248,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "lw-notify"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "lw-config",
+ "lw-tls",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "lw-router"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "flate2",
+ "futures",
+ "lw-config",
+ "lw-live",
+ "lw-model",
+ "lw-tls",
+ "md-5 0.11.0",
+ "rustls",
+ "serde",
+ "serde_json",
+ "snmp2",
+ "tempfile",
+ "tokio",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-security"
+version = "0.13.0"
+dependencies = [
+ "lw-model",
+]
+
+[[package]]
 name = "lw-sense"
 version = "0.13.0"
 dependencies = [
@@ -1281,6 +1323,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "lw-site"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "lw-core",
+ "serde",
+ "serde_json",
+ "toml",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-speed"
+version = "0.13.0"
+dependencies = [
+ "lw-config",
+ "lw-model",
+ "lw-sense",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "lw-store"
 version = "0.13.0"
 dependencies = [
@@ -1297,6 +1362,17 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "lw-tls"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "rustls",
+ "rustls-rustcrypto",
+ "tokio-rustls",
+ "webpki-roots",
 ]
 
 [[package]]

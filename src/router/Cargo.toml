@@ -1,0 +1,55 @@
+[package]
+name = "lw-router"
+version = "0.13.0"
+description = "linkwatch router extension: UPnP telemetry, the advisor, and (by feature) the router audit and the CVE lookup."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+# The folder is a module tree, not a cargo package layout: no target is found by name.
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+lw-config = { workspace = true }
+lw-live = { workspace = true }
+lw-model = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+# Feature `router-audit`: HTTP digest auth and the SNMP adapter.
+futures = { workspace = true, optional = true }
+md-5 = { version = "0.11", optional = true }
+serde_json = { workspace = true, optional = true }
+snmp2 = { version = "0.5.3", default-features = false, features = ["tokio", "crypto-rust"], optional = true }
+# Feature `cve`: the TLS client and the gzip reader of the offline bundle.
+flate2 = { workspace = true, optional = true }
+lw-tls = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+
+[features]
+# Active router probes: UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner, gateway port scan.
+router-audit = ["dep:futures", "dep:md-5", "dep:serde_json", "dep:snmp2"]
+# On-demand CVE / CISA KEV lookup over HTTPS.
+cve = ["dep:flate2", "dep:lw-tls", "dep:rustls", "dep:serde_json"]
+ts = ["dep:ts-rs", "lw-model/ts"]
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
+
+# cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]
+
+# The crate stays in src/router/ until the size baseline can be re-keyed (task 0213): its keys
+# are file paths. Then it moves to crates/lw-router/src/.
+[lib]
+path = "mod.rs"
+doctest = false

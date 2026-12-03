@@ -12,10 +12,10 @@ pub mod types;
 
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
-use crate::config::Router as RouterConfig;
-use crate::config::{HttpUrl, parse_http_url};
-use crate::model::RouterSample;
 use anyhow::{Context, bail};
+use lw_config::Router as RouterConfig;
+use lw_config::{HttpUrl, parse_http_url};
+use lw_model::RouterSample;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -39,8 +39,7 @@ pub struct IgdEndpoints {
 }
 
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(feature = "router-audit"), expect(dead_code, reason = "firmware_hint and admin_url feed the router-audit UPnP adapter"))]
-pub(crate) struct UpnpMeta {
+pub struct UpnpMeta {
     pub vendor: Option<String>,
     pub model: Option<String>,
     pub firmware_hint: Option<String>,
@@ -305,7 +304,7 @@ fn ssdp_server(resp: &str) -> Option<String> {
 }
 
 /// Probes UPnP IGD metadata once (vendor, model, SSDP Server hint, admin URL, link stats).
-pub(crate) async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyhow::Result<UpnpMeta> {
+pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyhow::Result<UpnpMeta> {
     let (desc_url, server) = match upnp_url {
         Some(u) => (parse_http_url(u)?, None),
         None => {

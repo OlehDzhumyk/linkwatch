@@ -309,7 +309,7 @@ pub fn decode_http_body(raw: &[u8], max_bytes: usize) -> anyhow::Result<(u16, Ve
 
 async fn https_get(url: &str, extra_headers: &[(&str, &str)], timeout: Duration, max_bytes: usize) -> anyhow::Result<(u16, Vec<u8>)> {
     let (host, path) = parse_https_url(url)?;
-    let connector = crate::tls::connector()?;
+    let connector = lw_tls::connector()?;
     let sni = ServerName::try_from(host.to_string()).map_err(|_| anyhow::anyhow!("invalid TLS server name: {host}"))?;
     tokio::time::timeout(timeout, async {
         let tcp = TcpStream::connect((host, 443)).await?;

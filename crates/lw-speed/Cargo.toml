@@ -1,0 +1,26 @@
+[package]
+name = "lw-speed"
+version = "0.13.0"
+description = "linkwatch speed extension: a plain HTTP download bound to one interface."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+lw-model = { workspace = true }
+lw-sense = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+lw-config = { workspace = true }
+
+[lints]
+workspace = true
+
+# The one source file stays at src/speed.rs until the size and pattern baselines can be re-keyed
+# (task 0213): their keys are the file path. Then it moves to crates/lw-speed/src/lib.rs.
+[lib]
+path = "../../src/speed.rs"
+doctest = false

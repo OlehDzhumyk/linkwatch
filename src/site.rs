@@ -25,6 +25,13 @@
 //! units = [{ id = "F1", type = "flat", floor = 0 }, { id = "F2", type = "flat", floor = 0 }]
 //! ```
 
+// This file is the root of the crate `lw-site` (ADR 0007), an extension. `crate::compare::..`
+// keeps the path it had in the root crate.
+use lw_core::compare;
+
+#[path = "site/resolve.rs"]
+mod resolve;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -35,7 +42,7 @@ const UNIT_GAP_M: f64 = 2.0;
 const EPS: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum PointKind {
     Router,
@@ -83,7 +90,7 @@ pub struct PlanEntry {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum WallMaterial {
     Concrete,
@@ -95,7 +102,7 @@ pub enum WallMaterial {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum DoorKind {
     #[default]
@@ -106,7 +113,7 @@ pub enum DoorKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum DoorSwing {
     #[default]
@@ -297,7 +304,7 @@ impl Site {
     /// Parses and validates site TOML text.
     pub fn parse(text: &str) -> anyhow::Result<Site> {
         let file: SiteFile = toml::from_str(text).map_err(|e| anyhow::anyhow!("invalid TOML: {e}"))?;
-        resolve(file)
+        resolve::resolve(file)
     }
 
     /// Point by full id (`B1/F2/R3`); room ids resolve to the room centroid.
@@ -355,48 +362,51 @@ impl Site {
         serde_json::json!({ "buildings": self.view() })
     }
 
-    fn unit_view<'a>(&'a self, u: &'a ResolvedUnit) -> UnitView<'a> {
-        let neighbors = |room: &ResolvedArea, target_floor: i32| -> Vec<VerticalNeighbor> {
-            let mut out = Vec::new();
-            for u2 in self.units.iter().filter(|x| x.building == u.building && x.floor == target_floor) {
-                let unit_full = format!("{}/{}", u2.building, u2.id);
-                for r2 in &u2.rooms {
-                    let Some(full) = &r2.full_id else { continue };
-                    if polys_overlap(&room.poly, room.centroid, &r2.poly, r2.centroid) {
-                        out.push(VerticalNeighbor {
-                            point: full.clone(),
-                            name: r2.name.clone(),
-                            unit: unit_full.clone(),
-                            unit_label: u2.label.clone(),
-                            floor: u2.floor,
-                            kind: PointKind::Room,
-                        });
-                    }
-                }
-                for pid in &u2.points {
-                    let Some(p2) = self.points.get(pid) else { continue };
-                    if p2.kind != PointKind::Room && contains(&room.poly, [p2.x, p2.y]) {
-                        out.push(VerticalNeighbor {
-                            point: p2.id.clone(),
-                            name: p2.name.clone(),
-                            unit: unit_full.clone(),
-                            unit_label: u2.label.clone(),
-                            floor: u2.floor,
-                            kind: p2.kind,
-                        });
-                    }
+    /// The rooms and device points of the same building on `target_floor` that are directly
+    /// above or below `room` of unit `u`.
+    fn vertical_neighbors(&self, u: &ResolvedUnit, room: &ResolvedArea, target_floor: i32) -> Vec<VerticalNeighbor> {
+        let mut out = Vec::new();
+        for u2 in self.units.iter().filter(|x| x.building == u.building && x.floor == target_floor) {
+            let unit_full = format!("{}/{}", u2.building, u2.id);
+            for r2 in &u2.rooms {
+                let Some(full) = &r2.full_id else { continue };
+                if polys_overlap(&room.poly, room.centroid, &r2.poly, r2.centroid) {
+                    out.push(VerticalNeighbor {
+                        point: full.clone(),
+                        name: r2.name.clone(),
+                        unit: unit_full.clone(),
+                        unit_label: u2.label.clone(),
+                        floor: u2.floor,
+                        kind: PointKind::Room,
+                    });
                 }
             }
-            out
-        };
+            for pid in &u2.points {
+                let Some(p2) = self.points.get(pid) else { continue };
+                if p2.kind != PointKind::Room && contains(&room.poly, [p2.x, p2.y]) {
+                    out.push(VerticalNeighbor {
+                        point: p2.id.clone(),
+                        name: p2.name.clone(),
+                        unit: unit_full.clone(),
+                        unit_label: u2.label.clone(),
+                        floor: u2.floor,
+                        kind: p2.kind,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    fn unit_view<'a>(&'a self, u: &'a ResolvedUnit) -> UnitView<'a> {
         let room_area = |a: &'a ResolvedArea| AreaView {
             id: a.id.as_deref(),
             full_id: a.full_id.as_deref(),
             name: &a.name,
             poly: &a.poly,
             centroid: a.centroid,
-            above: neighbors(a, u.floor + 1),
-            below: neighbors(a, u.floor - 1),
+            above: self.vertical_neighbors(u, a, u.floor + 1),
+            below: self.vertical_neighbors(u, a, u.floor - 1),
             rf: a.full_id.as_deref().and_then(|id| self.estimate_rf(id)),
         };
         let fixed_area = |a: &'a ResolvedArea| AreaView {
@@ -445,7 +455,7 @@ impl Site {
 
 /// A room or device point directly above or below a room on an adjacent floor.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct VerticalNeighbor {
     pub point: String,
     pub name: String,
@@ -456,7 +466,7 @@ pub struct VerticalNeighbor {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct WallView {
     pub from: [f64; 2],
     pub to: [f64; 2],
@@ -466,7 +476,7 @@ pub struct WallView {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct DoorView {
     pub from: [f64; 2],
     pub to: [f64; 2],
@@ -478,7 +488,7 @@ pub struct DoorView {
 
 /// One building of [`Site::view`] (JSON for the web UI).
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct BuildingView<'a> {
     pub id: &'a str,
     pub name: &'a str,
@@ -488,7 +498,7 @@ pub struct BuildingView<'a> {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FloorView<'a> {
     pub floor: i32,
     /// Extent of the floor plan (all units), metres.
@@ -498,7 +508,7 @@ pub struct FloorView<'a> {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct UnitView<'a> {
     pub id: &'a str,
     pub full_id: String,
@@ -624,7 +634,7 @@ impl Site {
 
 /// A room (with ids) or a fixed area (without ids), floor-plan coordinates in metres.
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AreaView<'a> {
     pub id: Option<&'a str>,
     pub full_id: Option<&'a str>,
@@ -640,7 +650,7 @@ pub struct AreaView<'a> {
 
 /// A named point (not a room centroid), floor-plan coordinates in metres.
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PointView<'a> {
     pub id: &'a str,
     pub full_id: &'a str,
@@ -798,273 +808,6 @@ fn polys_overlap(a: &[[f64; 2]], ca: [f64; 2], b: &[[f64; 2]], cb: [f64; 2]) -> 
     false
 }
 
-/// Validated geometry of a unit type, in unit coordinates.
-struct TypeGeom<'a> {
-    t: &'a UnitType,
-    rooms: Vec<(String, String, Vec<[f64; 2]>)>,
-    fixed: Vec<(String, Vec<[f64; 2]>)>,
-}
-
-fn validate_segment(what: &str, from: [f64; 2], to: [f64; 2], w: f64, d: f64) -> anyhow::Result<()> {
-    finite(what, &from)?;
-    finite(what, &to)?;
-    anyhow::ensure!(inside(from, w, d) && inside(to, w, d), "{what}: segment {from:?}..{to:?} goes outside the unit (0..{w} x 0..{d} m)");
-    let len = (to[0] - from[0]).hypot(to[1] - from[1]);
-    anyhow::ensure!(len > EPS, "{what}: segment has zero length");
-    Ok(())
-}
-
-fn validate_type(t: &UnitType) -> anyhow::Result<TypeGeom<'_>> {
-    check_id("unit_type", &t.id)?;
-    let what = format!("unit_type {:?}", t.id);
-    anyhow::ensure!(
-        t.width_m.is_finite() && t.depth_m.is_finite() && t.width_m > 0.0 && t.depth_m > 0.0,
-        "{what}: width_m and depth_m must be positive"
-    );
-    let (w, d) = (t.width_m, t.depth_m);
-    let mut ids = HashSet::new();
-    let mut rooms = Vec::new();
-    for (i, r) in t.rooms.iter().enumerate() {
-        let id = r.id.clone().ok_or_else(|| anyhow::anyhow!("{what}: room #{} has no id", i + 1))?;
-        let rw = format!("{what} room {id:?}");
-        check_id(&rw, &id)?;
-        anyhow::ensure!(ids.insert(id.clone()), "{rw}: id used twice in this unit type");
-        let poly = area_poly(&rw, r, w, d)?;
-        rooms.push((id.clone(), r.name.clone().unwrap_or(id), poly));
-    }
-    for p in &t.points {
-        let pw = format!("{what} point {:?}", p.id);
-        check_id(&pw, &p.id)?;
-        anyhow::ensure!(ids.insert(p.id.clone()), "{pw}: id already used by a room or point");
-        finite(&pw, &p.at)?;
-        anyhow::ensure!(inside(p.at, w, d), "{pw}: at {:?} is outside the unit (0..{w} x 0..{d} m)", p.at);
-        normalize_point_macs(&pw, p.mac.as_deref(), &p.bssids)?;
-    }
-    let mut fixed = Vec::new();
-    for (i, f) in t.fixed.iter().enumerate() {
-        let name = f.name.clone().or_else(|| f.id.clone()).unwrap_or_else(|| format!("fixed #{}", i + 1));
-        let fw = format!("{what} fixed area {name:?}");
-        fixed.push((name, area_poly(&fw, f, w, d)?));
-    }
-    for (i, wall) in t.walls.iter().enumerate() {
-        let ww = format!("{what} wall #{}", i + 1);
-        validate_segment(&ww, wall.from, wall.to, w, d)?;
-        if let Some(th) = wall.thickness_cm {
-            anyhow::ensure!(th.is_finite() && th > 0.0 && th <= 200.0, "{ww}: thickness_cm must be between 0 and 200");
-        }
-    }
-    for (i, door) in t.doors.iter().enumerate() {
-        let dw = format!("{what} door #{}", i + 1);
-        validate_segment(&dw, door.from, door.to, w, d)?;
-    }
-    Ok(TypeGeom { t, rooms, fixed })
-}
-
-fn resolve(file: SiteFile) -> anyhow::Result<Site> {
-    let mut types: HashMap<&str, TypeGeom<'_>> = HashMap::new();
-    for t in &file.unit_type {
-        let g = validate_type(t)?;
-        anyhow::ensure!(types.insert(t.id.as_str(), g).is_none(), "unit_type {:?} is defined twice", t.id);
-    }
-
-    let mut units = Vec::new();
-    let mut points: BTreeMap<String, ResolvedPoint> = BTreeMap::new();
-    let mut building_ids = HashSet::new();
-    // Next free x per (building, floor) for automatic placement.
-    let mut next_x: HashMap<(String, i32), f64> = HashMap::new();
-    for b in &file.building {
-        check_id("building", &b.id)?;
-        anyhow::ensure!(building_ids.insert(b.id.as_str()), "building {:?} is defined twice", b.id);
-        let mut unit_ids = HashSet::new();
-        for u in &b.units {
-            let uw = format!("building {:?} unit {:?}", b.id, u.id);
-            check_id(&uw, &u.id)?;
-            anyhow::ensure!(unit_ids.insert(u.id.as_str()), "{uw}: unit id used twice in this building");
-            let g = types.get(u.type_id.as_str()).ok_or_else(|| anyhow::anyhow!("{uw}: unknown unit type {:?}", u.type_id))?;
-            let (w, d) = (g.t.width_m, g.t.depth_m);
-            let origin = match u.at {
-                Some(a) => {
-                    finite(&uw, &a)?;
-                    a
-                }
-                None => {
-                    let x = next_x.entry((b.id.clone(), u.floor)).or_insert(0.0);
-                    let o = [*x, 0.0];
-                    *x += w + UNIT_GAP_M;
-                    o
-                }
-            };
-            let tf = |p: [f64; 2]| -> [f64; 2] { [origin[0] + p[0], origin[1] + p[1]] };
-            let prefix = format!("{}/{}", b.id, u.id);
-            let rooms: Vec<ResolvedArea> = g
-                .rooms
-                .iter()
-                .map(|(id, name, poly)| {
-                    let poly: Vec<[f64; 2]> = poly.iter().map(|p| tf(*p)).collect();
-                    let c = centroid(&poly);
-                    ResolvedArea { id: Some(id.clone()), full_id: Some(format!("{prefix}/{id}")), name: name.clone(), poly, centroid: c }
-                })
-                .collect();
-            let fixed: Vec<ResolvedArea> = g
-                .fixed
-                .iter()
-                .map(|(name, poly)| {
-                    let poly: Vec<[f64; 2]> = poly.iter().map(|p| tf(*p)).collect();
-                    let c = centroid(&poly);
-                    ResolvedArea { id: None, full_id: None, name: name.clone(), poly, centroid: c }
-                })
-                .collect();
-            let room_of = |p: [f64; 2]| rooms.iter().find(|r| contains(&r.poly, p)).and_then(|r| r.full_id.clone());
-            let mut ids = Vec::new();
-            for r in &rooms {
-                let (Some(id), Some(full)) = (&r.id, &r.full_id) else {
-                    continue;
-                };
-                points.insert(
-                    full.clone(),
-                    ResolvedPoint {
-                        id: full.clone(),
-                        building: b.id.clone(),
-                        unit: u.id.clone(),
-                        point: id.clone(),
-                        name: r.name.clone(),
-                        kind: PointKind::Room,
-                        floor: u.floor,
-                        x: r.centroid[0],
-                        y: r.centroid[1],
-                        room: Some(full.clone()),
-                        mac: None,
-                        bssids: Vec::new(),
-                        notes: None,
-                    },
-                );
-                ids.push(full.clone());
-            }
-            for p in &g.t.points {
-                let full = format!("{prefix}/{}", p.id);
-                let pw = format!("unit_type {:?} point {:?}", g.t.id, p.id);
-                let (mac, bssids) = normalize_point_macs(&pw, p.mac.as_deref(), &p.bssids)?;
-                let at = tf(p.at);
-                points.insert(
-                    full.clone(),
-                    ResolvedPoint {
-                        id: full.clone(),
-                        building: b.id.clone(),
-                        unit: u.id.clone(),
-                        point: p.id.clone(),
-                        name: p.name.clone().unwrap_or_else(|| p.id.clone()),
-                        kind: p.kind,
-                        floor: u.floor,
-                        x: at[0],
-                        y: at[1],
-                        room: room_of(at),
-                        mac,
-                        bssids,
-                        notes: p.notes.clone(),
-                    },
-                );
-                ids.push(full);
-            }
-            let walls =
-                g.t.walls
-                    .iter()
-                    .map(|wall| WallView { from: tf(wall.from), to: tf(wall.to), material: wall.material, thickness_cm: wall.thickness_cm })
-                    .collect();
-            let doors =
-                g.t.doors
-                    .iter()
-                    .map(|door| DoorView {
-                        from: tf(door.from),
-                        to: tf(door.to),
-                        swing: door.swing,
-                        kind: door.kind,
-                        label: door.label.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
-                    })
-                    .collect();
-            units.push(ResolvedUnit {
-                building: b.id.clone(),
-                id: u.id.clone(),
-                label: u.label.clone().unwrap_or_else(|| u.id.clone()),
-                type_id: u.type_id.clone(),
-                floor: u.floor,
-                origin,
-                size: [w, d],
-                rooms,
-                fixed,
-                walls,
-                doors,
-                points: ids,
-            });
-        }
-    }
-
-    for x in &file.point {
-        let what = format!("point {:?}", x.id);
-        let parts: Vec<&str> = x.id.split('/').collect();
-        let [bid, uid, pid] = parts.as_slice() else {
-            anyhow::bail!("{what}: id must be <building>/<unit>/<point>");
-        };
-        check_id(&what, pid)?;
-        anyhow::ensure!(!points.contains_key(&x.id), "{what}: id already used by a room or point");
-        let u = units
-            .iter_mut()
-            .find(|u| u.building == *bid && u.id == *uid)
-            .ok_or_else(|| anyhow::anyhow!("{what}: no unit {uid:?} in building {bid:?}"))?;
-        finite(&what, &x.at)?;
-        anyhow::ensure!(
-            inside(x.at, u.size[0], u.size[1]),
-            "{what}: at {:?} is outside the unit (0..{} x 0..{} m)",
-            x.at,
-            u.size[0],
-            u.size[1]
-        );
-        let at = [u.origin[0] + x.at[0], u.origin[1] + x.at[1]];
-        let room = u.rooms.iter().find(|r| contains(&r.poly, at)).and_then(|r| r.full_id.clone());
-        let (mac, bssids) = normalize_point_macs(&what, x.mac.as_deref(), &x.bssids)?;
-        points.insert(
-            x.id.clone(),
-            ResolvedPoint {
-                id: x.id.clone(),
-                building: bid.to_string(),
-                unit: uid.to_string(),
-                point: pid.to_string(),
-                name: x.name.clone().unwrap_or_else(|| pid.to_string()),
-                kind: x.kind,
-                floor: u.floor,
-                x: at[0],
-                y: at[1],
-                room,
-                mac,
-                bssids,
-                notes: x.notes.clone(),
-            },
-        );
-        u.points.push(x.id.clone());
-    }
-
-    let mut plan = Vec::with_capacity(file.plan.len());
-    let mut planned = HashSet::new();
-    for (i, e) in file.plan.iter().enumerate() {
-        let what = format!("plan #{} (point {:?})", i + 1, e.point);
-        anyhow::ensure!(points.contains_key(&e.point), "{what}: no such point in this site");
-        anyhow::ensure!(planned.insert(e.point.as_str()), "{what}: point is planned twice");
-        anyhow::ensure!(
-            e.hours.is_finite() && e.hours > 0.0 && e.hours <= PLAN_MAX_HOURS,
-            "{what}: hours must be more than 0 and at most {PLAN_MAX_HOURS}"
-        );
-        let note = e.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-        if let Some(n) = note {
-            anyhow::ensure!(
-                n.chars().count() <= 200 && !n.chars().any(char::is_control),
-                "{what}: note must be at most 200 characters without control characters"
-            );
-        }
-        plan.push(PlanEntry { point: e.point.clone(), hours: e.hours, note: note.map(str::to_string) });
-    }
-
-    Ok(Site { file, units, points, plan })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1169,7 +912,7 @@ kind = "probe"
 
     #[test]
     fn example_site_file_is_valid() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
         let s = Site::load(&path).unwrap();
         let b1 = s.point("B1/F1/router").unwrap();
         let b2 = s.point("B1/F2/router").unwrap();
@@ -1185,7 +928,7 @@ kind = "probe"
 
     #[test]
     fn walls_doors_and_vertical_neighbors() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/site.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
         let s = Site::load(&path).unwrap();
         let j = s.to_json();
         let f1_ground = &j["buildings"][0]["floors"][0]["units"][0];

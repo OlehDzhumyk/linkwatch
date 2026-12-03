@@ -77,7 +77,7 @@ crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. Do
 Everything else is still in the root crate. It keeps the old paths: `use lw_model as model`,
 `use lw_config as config`, `use lw_core::{analyze, classify, compare, verdict}`,
 `use lw_sense::{host, lan, link, probe, wifi}` and `use lw_model::msg` in `main.rs`. The host
-clock readers (`mono_ns`, `boot_ns`) are the adapter `src/clock.rs`.
+clock readers (`mono_ns`, `boot_ns`) are the adapter `crates/lw-sense/src/clock.rs`.
 
 ### 3.1 Core (pure)
 
@@ -175,8 +175,8 @@ architecture makes the freeze real:
 - Put each extension behind a cargo feature: `router-audit` (with `snmp2`), `cve` and `alerts`
   (both with the TLS stack), `site`, `security`, `speedtest`. **Done in R6:** `router-audit`,
   `cve`, `alerts`. The TLS crates are optional and turn on with `cve` or `alerts` (internal
-  feature `tls`, `src/tls.rs`). `site`, `security`, `speedtest` are still to do.
-  Without `alerts`, `src/notify_off.rs` gives `run` the same API and drops the alerts.
+  feature `tls`, `crates/lw-tls`). `site`, `security`, `speedtest` are still to do.
+  Without `alerts`, `crates/lw-notify/src/off.rs` gives `run` the same API and drops the alerts.
 - In 0.x all features stay on by default, so no user loses a function. Before 1.0, decide
   which features the release files have. The core build must not need `rustls-rustcrypto`.
 - Rule: the core never imports an extension. An extension may read core types.

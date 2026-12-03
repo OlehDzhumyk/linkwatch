@@ -15,8 +15,8 @@ publish = false
 # crates/. `default-members` makes a plain `cargo test`, `cargo clippy` or `cargo build` at the
 # root cover every crate, so CI and scripts/ci.sh need no `--workspace`.
 [workspace]
-members = ["crates/*", "src/session", "src/store"]
-default-members = [".", "crates/*", "src/session", "src/store"]
+members = ["crates/*", "src/router", "src/session", "src/store"]
+default-members = [".", "crates/*", "src/router", "src/session", "src/store"]
 resolver = "3"
 
 [workspace.package]
@@ -34,6 +34,7 @@ fd-lock = "4.0.4"
 flate2 = "1.1.11"
 futures = "0.3.34"
 nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -47,9 +48,15 @@ lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
+lw-notify = { path = "crates/lw-notify" }
+lw-router = { path = "src/router" }
+lw-security = { path = "crates/lw-security" }
 lw-sense = { path = "crates/lw-sense" }
 lw-session = { path = "src/session" }
+lw-site = { path = "crates/lw-site" }
+lw-speed = { path = "crates/lw-speed" }
 lw-store = { path = "src/store" }
+lw-tls = { path = "crates/lw-tls" }
 
 # Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
 [workspace.lints.rust]
@@ -78,8 +85,13 @@ lw-config = { workspace = true }
 lw-core = { workspace = true }
 lw-live = { workspace = true }
 lw-model = { workspace = true }
+lw-notify = { workspace = true }
+lw-router = { workspace = true }
+lw-security = { workspace = true }
 lw-sense = { workspace = true }
 lw-session = { workspace = true }
+lw-site = { workspace = true }
+lw-speed = { workspace = true }
 lw-store = { workspace = true }
 nix = { workspace = true }
 sd-notify = "0.5.0"
@@ -91,35 +103,21 @@ toml = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 uuid = { workspace = true }
-# Router audit only (feature `router-audit`): HTTP digest auth and the SNMP adapter.
-md-5 = { version = "0.11", optional = true }
-snmp2 = { version = "0.5.3", default-features = false, features = ["tokio", "crypto-rust"], optional = true }
-# TLS stack (feature `tls`, which only `cve` and `alerts` turn on).
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12"], optional = true }
-# Pure-Rust crypto provider (no C toolchain for musl/aarch64 builds). It is a pre-release and not
-# audited, so it is pinned exactly. It is used for two things: the on-demand CVE lookup over
-# public HTTPS, and the notification webhooks in src/notify.rs. Webhook requests can carry a
-# bearer token, so secrets DO travel over this TLS stack. Certificates are verified against
-# webpki-roots. Review on every bump.
-rustls-rustcrypto = { version = "=0.1.0-pre.0", optional = true }
-tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"], optional = true }
-webpki-roots = { version = "1.0", optional = true }
 
-# Extensions are cargo features (docs/ARCHITECTURE.md section 3.5). In 0.x all are on by default,
-# so a normal build loses nothing. `cargo build --no-default-features` builds the core alone, with
-# no TLS stack and no SNMP. The core never imports an extension.
+# Extensions are cargo features (docs/ARCHITECTURE.md section 3.5); each one turns on a feature of
+# its extension crate. In 0.x all are on by default, so a normal build loses nothing.
+# `cargo build --no-default-features` builds the core alone, with no TLS stack and no SNMP.
+# The core never imports an extension.
 [features]
 default = ["router-audit", "cve", "alerts"]
 # Active router probes: UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner, gateway port scan.
-router-audit = ["dep:md-5", "dep:snmp2"]
+router-audit = ["lw-router/router-audit"]
 # On-demand CVE / CISA KEV lookup over HTTPS.
-cve = ["tls"]
+cve = ["lw-router/cve"]
 # Webhook / ntfy alerts.
-alerts = ["tls"]
-# Internal: the TLS stack. Do not select it; `cve` and `alerts` turn it on.
-tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-roots"]
+alerts = ["lw-notify/alerts"]
 
-# Lints for every crate of the workspace: `[workspace.lints]` below.
+# Lints for every crate of the workspace: `[workspace.lints]` above.
 [lints]
 workspace = true
 
@@ -131,12 +129,10 @@ tempfile = { workspace = true }
 ts-rs = { workspace = true }
 lw-core = { workspace = true, features = ["ts", "test-util"] }
 lw-live = { workspace = true, features = ["ts"] }
+lw-router = { workspace = true, features = ["ts"] }
+lw-site = { workspace = true, features = ["ts"] }
 lw-model = { workspace = true, features = ["ts"] }
 lw-store = { workspace = true, features = ["test-util"] }
-
-# cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.
-[package.metadata.cargo-machete]
-ignored = ["md-5"]
 
 [profile.release]
 lto = "thin"

@@ -2,6 +2,9 @@
 //! gateway MAC changes (ARP spoofing), rogue DHCP/gateway switches, same-SSID evil-twin APs,
 //! and DNS answer anomalies. Pure state machine; bounded dedup sets; fully unit-tested.
 
+// `crate::model::..` keeps the path it had in the root crate.
+use lw_model as model;
+
 use crate::model::{EventKind, ScanReport};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;

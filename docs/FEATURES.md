@@ -140,7 +140,7 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 
 ---
 
-## 9. Passive Security Detectors (`src/security.rs`)
+## 9. Passive Security Detectors (`crates/lw-security/src/lib.rs`)
 
 Continuous detectors emitting `EventKind::Security` events onto the event stream:
 - **`gateway_mac_change`:** detects gateway MAC address changes on an interface or conflicting MACs for the same gateway IP across interfaces.

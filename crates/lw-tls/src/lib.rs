@@ -1,5 +1,6 @@
 //! TLS client setup shared by the extensions that talk HTTPS: the CVE lookup (`cve`) and the
-//! webhook alerts (`alerts`). Pure Rust (`rustls-rustcrypto`). Compiled only when one of them is on.
+//! webhook alerts (`alerts`). Pure Rust (`rustls-rustcrypto`). The crate `lw-tls` is built only when
+//! one of them is on: `lw-router` (feature `cve`) and `lw-notify` (feature `alerts`) depend on it.
 //!
 //! Webhook requests can carry a bearer token, so secrets travel over this stack. Certificates are
 //! verified against `webpki-roots`.
@@ -7,7 +8,7 @@
 use std::sync::Arc;
 use tokio_rustls::TlsConnector;
 
-pub(crate) fn connector() -> anyhow::Result<TlsConnector> {
+pub fn connector() -> anyhow::Result<TlsConnector> {
     let provider = Arc::new(rustls_rustcrypto::provider());
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());

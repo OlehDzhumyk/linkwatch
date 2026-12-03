@@ -3,21 +3,8 @@
 
 mod check;
 mod control;
-#[cfg(feature = "alerts")]
-mod notify;
-// Same API without the TLS stack, so `run` has one code path (see the file header).
-#[cfg(not(feature = "alerts"))]
-#[path = "notify_off.rs"]
-mod notify;
-mod router;
 mod run;
-mod security;
-mod site;
-mod speed;
 mod support_report;
-// The TLS client of `cve` and `alerts`.
-#[cfg(feature = "tls")]
-mod tls;
 mod web;
 
 // The shared types live in crates/lw-model, the configuration in crates/lw-config, the pure
@@ -31,8 +18,13 @@ use lw_live::agg;
 use lw_model as model;
 #[cfg(test)]
 use lw_model::msg;
+use lw_notify as notify;
+use lw_router as router;
+use lw_security as security;
 use lw_sense::{clock, host, lan, link, probe, wifi};
 use lw_session as session;
+use lw_site as site;
+use lw_speed as speed;
 use lw_store as store;
 
 use clap::{Parser, Subcommand};

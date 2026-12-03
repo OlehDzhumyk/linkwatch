@@ -2,9 +2,9 @@
 //! and router diagnostics into concrete, actionable recommendations.
 
 use super::RouterAudit;
-use crate::live::LiveSnapshot;
-use crate::model::{Verdict, freq_to_channel};
 use chrono::{DateTime, Utc};
+use lw_live::LiveSnapshot;
+use lw_model::{Verdict, freq_to_channel};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ fn args(pairs: &[(&str, String)]) -> BTreeMap<String, String> {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AdviceItem {
     pub id: String,
     /// Stable message code for translation (`advice.<code>.title|evidence|rec` in the UI);
@@ -31,7 +31,7 @@ pub struct AdviceItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AdviceResponse {
     pub generated_at: DateTime<Utc>,
     pub items: Vec<AdviceItem>,
@@ -401,9 +401,9 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::IfaceLive;
-    use crate::model::*;
-    use crate::router::PortCheck;
+    use crate::PortCheck;
+    use lw_live::IfaceLive;
+    use lw_model::*;
 
     #[test]
     fn flags_classic_wifi_and_port_misconfigurations() {

@@ -16,8 +16,8 @@
 //! The host name is resolved with `tokio::net::lookup_host`, which is not
 //! bound to the interface (acceptable: only the download itself must be).
 
-use crate::model::SpeedResult;
-use crate::probe::tcp::bound_socket;
+use lw_model::SpeedResult;
+use lw_sense::probe::tcp::bound_socket;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -120,7 +120,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
     let sock = bound_socket(iface, &addr).map_err(|r| r.err.unwrap_or_else(|| "bind_failed".into()))?;
     let mut stream = match timeout_at(deadline, sock.connect(addr)).await {
         Ok(Ok(s)) => s,
-        Ok(Err(e)) => return Err(crate::probe::err_code(&e, "connect_failed").into()),
+        Ok(Err(e)) => return Err(lw_sense::probe::err_code(&e, "connect_failed").into()),
         Err(_) => return Err("timeout".into()),
     };
     let req = format!(
@@ -132,7 +132,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
     );
     match timeout_at(deadline, stream.write_all(req.as_bytes())).await {
         Ok(Ok(())) => {}
-        Ok(Err(e)) => return Err(crate::probe::err_code(&e, "send_failed").into()),
+        Ok(Err(e)) => return Err(lw_sense::probe::err_code(&e, "send_failed").into()),
         Err(_) => return Err("timeout".into()),
     }
 
@@ -184,7 +184,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
             Err(_) => break, // deadline: normal end of the measurement
             Ok(Ok(n)) => n,
             Ok(Err(e)) => {
-                err = Some(crate::probe::err_code(&e, "recv_failed").to_string());
+                err = Some(lw_sense::probe::err_code(&e, "recv_failed").to_string());
                 break;
             }
         };
@@ -209,7 +209,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
 async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<usize, String> {
     match timeout_at(deadline, stream.read(buf)).await {
         Ok(Ok(n)) => Ok(n),
-        Ok(Err(e)) => Err(crate::probe::err_code(&e, "recv_failed").into()),
+        Ok(Err(e)) => Err(lw_sense::probe::err_code(&e, "recv_failed").into()),
         Err(_) => Err("timeout".into()),
     }
 }
@@ -661,7 +661,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "real download on wlo1 (max 8 s / 50 MB)"]
     async fn real_download() {
-        let c = crate::config::Speed::default();
+        let c = lw_config::Speed::default();
         let o = Opts {
             max_bytes: c.max_bytes,
             timeout: Duration::from_secs(c.timeout_s),
