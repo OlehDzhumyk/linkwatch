@@ -176,7 +176,16 @@ fn the_isp_ticket_text_lists_network_caused_rows_before_longer_unattributed_ones
     // 5 long inconclusive outages, then 2 short network outages (task 0211).
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let ep = |m: i64, secs: i64| {
-        mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(m), secs, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)
+        mk_ep(
+            "eth0",
+            IfaceRole::Ethernet,
+            t0 + Duration::minutes(m),
+            secs,
+            PathState::IspDown,
+            Verdict::LineProblem,
+            IncidentOrigin::Network,
+            false,
+        )
     };
     let mut eps: Vec<Episode> = (0..5).map(|m| ep(m * 10, 120)).collect();
     for e in &mut eps {

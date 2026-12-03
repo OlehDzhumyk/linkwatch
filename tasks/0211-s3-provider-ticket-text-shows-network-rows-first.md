@@ -1,7 +1,7 @@
 ---
 id: 0211
 title: S3: the provider ticket text shows network-caused rows before unattributed ones (review 5)
-status: doing
+status: done
 priority: p3
 size: xs
 depends: 0196
@@ -18,7 +18,7 @@ Model: Sonnet. Kind: behaviour change.
 
 ## Done when
 
-- [ ] A test with 5 long inconclusive and 2 short network rows shows the network rows; fails on the old code.
+- [x] A test with 5 long inconclusive and 2 short network rows shows the network rows; fails on the old code.
 
 ## How to check
 
