@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Self-test for tools/pattern-ratchet.py. Run: python3 tools/test_pattern_ratchet.py.
+"""Self-test for tools/pattern-ratchet.py and the shared tools/ratchetlib.py. Run: python3 tools/test_pattern_ratchet.py.
 It builds temporary source trees (`--root`); it never reads the repository it runs in."""
+import datetime
+import fnmatch
 import importlib.util
 import io
 import json
@@ -9,10 +11,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+import ratchetlib
+
 SPEC = importlib.util.spec_from_file_location("pattern_ratchet", Path(__file__).resolve().parent / "pattern-ratchet.py")
 RATCHET = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RATCHET)
 TODAY = "2026-12-02"
+TODAY_DATE = datetime.date(2026, 12, 2)
 PROD = "src/a.rs"
 IN_TESTS_DIR = "src/web/tests/a.rs"
 ALLOW = "#[allow(x)]\nfn f() {}\n"
@@ -358,6 +363,43 @@ class Update(unittest.TestCase):
             (tree.root / d / "gen.rs").write_text(allows(1), encoding="utf-8")
         tree.run("update")
         self.assertEqual(tree.baseline()["allow"], {})
+
+
+class IsTestFile(unittest.TestCase):
+    # (path, is a test file). The same table the three old copies disagreed on.
+    CASES = [
+        ("src/run/tests.rs", True),
+        ("src/test_util.rs", True),
+        ("src/session/analysis_tests/perf_tests.rs", True),
+        ("src/web/api/tests/report.rs", True),
+        ("crates/lw-core/src/tests/mod.rs", True),
+        ("src/tests/a.rs", True),
+        ("src/run/mod.rs", False),
+        ("src/speed.rs", False),
+        ("src/attests.rs", False),
+        ("src/tests_helper.rs", False),
+        ("src/tests", False),  # a file named `tests`, not a directory
+    ]
+
+    def test_table(self):
+        for path, expected in self.CASES:
+            with self.subTest(path):
+                self.assertEqual(ratchetlib.is_test_file(path), expected)
+
+    def test_globs_agree_with_the_function(self):
+        for path, _ in self.CASES:
+            with self.subTest(path):
+                by_glob = any(fnmatch.fnmatchcase(path, g) for g in ratchetlib.TEST_GLOBS)
+                self.assertEqual(by_glob, ratchetlib.is_test_file(path))
+
+
+class UntilProblem(unittest.TestCase):
+    def test_cases(self):
+        for text, expected in [("2026-12-02", None), ("2026-12-31", None),
+                               ("2026-12-01", "exception expired on 2026-12-01: fix it"),
+                               ("2026-13-45", "malformed exception: 2026-13-45 is not a date")]:
+            with self.subTest(text):
+                self.assertEqual(ratchetlib.until_problem(text, TODAY_DATE, "fix it"), expected)
 
 
 if __name__ == "__main__":

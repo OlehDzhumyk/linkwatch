@@ -22,6 +22,8 @@ import re
 import sys
 from pathlib import Path
 
+from ratchetlib import is_test_file
+
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tools" / "size-baseline.json"
 SOURCES = [("src", "*.rs"), ("crates", "*.rs"), ("src/web/ui/src", "*.ts")]
@@ -30,11 +32,6 @@ GENERATED = ("src/web/ui/src/api/",)
 DATA_FILES = ("src/web/ui/src/locale_en.ts", "src/web/ui/src/locale_uk.ts")
 FN_RE = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 LINES_RE = re.compile(r"too many lines \((\d+)/(\d+)\)")
-
-
-def is_test(path: str) -> bool:
-    name = Path(path).name
-    return "/tests/" in path or name in ("tests.rs", "test_util.rs") or name.endswith("_tests.rs")
 
 
 def long_functions(clippy_json: str) -> dict[str, int]:
@@ -90,7 +87,7 @@ def long_files(cfg: dict) -> dict[str, int]:
             if rel.startswith(GENERATED) or rel in DATA_FILES or "/node_modules/" in rel or "/dist/" in rel:
                 continue
             lines = sum(1 for _ in p.open(encoding="utf-8"))
-            limit = cfg["test_file_max"] if is_test(rel) else cfg["file_max"]
+            limit = cfg["test_file_max"] if is_test_file(rel) else cfg["file_max"]
             if lines > limit:
                 out[rel] = lines
     return out

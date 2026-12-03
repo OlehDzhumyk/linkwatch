@@ -19,9 +19,10 @@ import re
 import sys
 from pathlib import Path
 
+from ratchetlib import TEST_GLOBS
+
 # The core crates (crates/<name>/src/). No core module is left in the root crate (W3, task 0115).
 CORE_CRATES = ("lw-model", "lw-core")
-TEST_GLOBS = ("**/tests.rs", "**/*_tests.rs", "**/tests/**", "**/test_util.rs")
 
 
 def expand(glob):
