@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A drop just after the monitor's own Wi-Fi scan is no longer blamed on the network:** the
+  radio comes back from the off-channel scan 1-3 s late, but only the `scan_active` ticks were
+  marked. A drop that started 1-3 s after the last scan tick was a network incident and fed the
+  micro-drop count, the availability and the headline. A tick up to 3 s
+  (`analyze::limits::SCAN_TAIL_HOLD_S`) after the last scan tick now counts as part of the scan:
+  the live classifier opens no outage on it, and the analysis marks its drop observer-caused.
+  The live loop and `--reclassify` use the same rule (`classify::ScanTail`).
 - **The web report of a line-capped session keeps the ISP hop state:** the lines the cap
   drops now seed the hop rule, so the web report gives the same verdict as the CLI. A clock
   step back in a run no longer changes verdicts or slows `--reclassify`.

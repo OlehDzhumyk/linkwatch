@@ -1,7 +1,7 @@
 ---
 id: 0191
 title: L21: drops 1-3 s after a Wi-Fi scan are blamed on the network
-status: doing
+status: done
 priority: p1
 size: m
 depends: 
@@ -37,10 +37,10 @@ Model: Opus. Kind: behaviour change (a golden diff is possible: explain each ent
 
 ## Done when
 
-- [ ] A named constant in `analyze/limits.rs` gives the hold after the last scan tick, with the reason (measured: 3 s covers 18 of 18; check the value against the lab data shape, not by guess).
-- [ ] The failing input above passes; the control at tick 130 stays a network incident. Both are table rows in an existing test table.
-- [ ] Live loop and `--reclassify` agree (the classifier debounce and the analyzer use the same hold, or the doc says why not).
-- [ ] The test fails on the old code (shown). Golden diff explained per entry. `--no-default-features` passes.
+- [x] A named constant in `analyze/limits.rs` gives the hold after the last scan tick, with the reason (measured: 3 s covers 18 of 18; check the value against the lab data shape, not by guess).
+- [x] The failing input above passes; the control at tick 130 stays a network incident. Both are table rows in an existing test table.
+- [x] Live loop and `--reclassify` agree (the classifier debounce and the analyzer use the same hold, or the doc says why not).
+- [x] The test fails on the old code (shown). Golden diff explained per entry. `--no-default-features` passes.
 
 ## How to check
 
