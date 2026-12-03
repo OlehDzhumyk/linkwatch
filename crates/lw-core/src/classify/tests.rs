@@ -89,17 +89,17 @@ fn debounce_requires_consecutive_ticks() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     // Leaves Unknown immediately.
-    let (_, tr) = c.feed(&sample(true, true, 3), true, None, sec(0));
+    let (_, tr) = c.feed(&sample(true, true, 3), true, sec(0));
     assert_eq!(tr.unwrap().to, PathState::Ok);
     // Two bad ticks then good: no transition (blip).
-    assert!(c.feed(&sample(false, false, 0), true, None, sec(1)).1.is_none());
-    assert!(c.feed(&sample(false, false, 0), true, None, sec(2)).1.is_none());
-    assert!(c.feed(&sample(true, true, 3), true, None, sec(3)).1.is_none());
+    assert!(c.feed(&sample(false, false, 0), true, sec(1)).1.is_none());
+    assert!(c.feed(&sample(false, false, 0), true, sec(2)).1.is_none());
+    assert!(c.feed(&sample(true, true, 3), true, sec(3)).1.is_none());
     assert_eq!(c.state(), PathState::Ok);
     // Three bad ticks: transition recorded at the third.
-    c.feed(&sample(false, false, 0), true, None, sec(4));
-    c.feed(&sample(false, false, 0), true, None, sec(5));
-    let tr = c.feed(&sample(false, false, 0), true, None, sec(6)).1.unwrap();
+    c.feed(&sample(false, false, 0), true, sec(4));
+    c.feed(&sample(false, false, 0), true, sec(5));
+    let tr = c.feed(&sample(false, false, 0), true, sec(6)).1.unwrap();
     assert_eq!((tr.from, tr.to), (PathState::Ok, PathState::LanDown));
     assert!((tr.prev_duration_s - 6.0).abs() < 1e-9);
 }
@@ -108,11 +108,11 @@ fn debounce_requires_consecutive_ticks() {
 fn mixed_failures_do_not_reset_wrongly() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
-    c.feed(&sample(true, true, 3), true, None, sec(0));
+    c.feed(&sample(true, true, 3), true, sec(0));
     // LanDown, WanDown, LanDown: never three equal in a row -> stays Ok.
-    assert!(c.feed(&sample(false, false, 0), true, None, sec(1)).1.is_none());
-    assert!(c.feed(&sample(true, true, 0), true, None, sec(2)).1.is_none());
-    assert!(c.feed(&sample(false, false, 0), true, None, sec(3)).1.is_none());
+    assert!(c.feed(&sample(false, false, 0), true, sec(1)).1.is_none());
+    assert!(c.feed(&sample(true, true, 0), true, sec(2)).1.is_none());
+    assert!(c.feed(&sample(false, false, 0), true, sec(3)).1.is_none());
     assert_eq!(c.state(), PathState::Ok);
 }
 
@@ -122,7 +122,7 @@ fn fs_a08_degraded_by_loss_and_latency() {
     let sec = |n| t0() + chrono::Duration::seconds(n);
     // 20 % gateway loss (2 of 10) with internet still answering => Degraded.
     for i in 0..10 {
-        c.feed(&sample(i % 5 != 0, true, 3), true, None, sec(i));
+        c.feed(&sample(i % 5 != 0, true, 3), true, sec(i));
     }
     assert_eq!(c.state(), PathState::Degraded);
 
@@ -130,7 +130,7 @@ fn fs_a08_degraded_by_loss_and_latency() {
     for i in 0..10 {
         let mut s = sample(true, true, 3);
         s.gw = Some(ProbeResult::ok(120.0));
-        c.feed(&s, true, None, sec(i));
+        c.feed(&s, true, sec(i));
     }
     assert_eq!(c.state(), PathState::Degraded);
 }
@@ -141,7 +141,7 @@ fn single_lost_gateway_ping_is_not_degraded() {
     let sec = |n| t0() + chrono::Duration::seconds(n);
     // 1 of 10 is 10 % > 2 %, but one lost probe is noise.
     for i in 0..10 {
-        c.feed(&sample(i != 4, true, 3), true, None, sec(i));
+        c.feed(&sample(i != 4, true, 3), true, sec(i));
     }
     assert_eq!(c.state(), PathState::Ok);
 }
@@ -161,18 +161,18 @@ fn fs_a07_gateway_never_answering_icmp_is_not_lan_down() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     for i in 0..5 {
-        c.feed(&sample(false, true, 3), true, None, sec(i));
+        c.feed(&sample(false, true, 3), true, sec(i));
     }
     for i in 5..9 {
-        c.feed(&sample(false, true, 0), true, None, sec(i));
+        c.feed(&sample(false, true, 0), true, sec(i));
     }
     assert_eq!(c.state(), PathState::WanDown);
 
     // Once the gateway answers, a later timeout is LanDown again.
     let mut c = PathClassifier::new(cfg(), t0());
-    c.feed(&sample(true, true, 3), true, None, sec(0));
+    c.feed(&sample(true, true, 3), true, sec(0));
     for i in 1..5 {
-        c.feed(&sample(false, true, 0), true, None, sec(i));
+        c.feed(&sample(false, true, 0), true, sec(i));
     }
     assert_eq!(c.state(), PathState::LanDown);
 }
@@ -182,7 +182,7 @@ fn fs_c02_router_ignoring_icmp_is_not_degraded() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
     for i in 0..10 {
-        c.feed(&sample(false, true, 3), true, None, sec(i));
+        c.feed(&sample(false, true, 3), true, sec(i));
     }
     assert_eq!(c.state(), PathState::Ok);
 }
@@ -195,7 +195,7 @@ fn fs_b08_speedtest_ticks_ignored_for_degraded() {
         let mut s = sample(true, true, 3);
         s.gw = Some(ProbeResult::ok(400.0));
         s.speedtest_active = true;
-        c.feed(&s, true, None, sec(i));
+        c.feed(&s, true, sec(i));
     }
     assert_eq!(c.state(), PathState::Ok);
 }
@@ -204,27 +204,27 @@ fn fs_b08_speedtest_ticks_ignored_for_degraded() {
 fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
     let mut c = PathClassifier::new(cfg(), t0());
     let sec = |n| t0() + chrono::Duration::seconds(n);
-    c.feed(&sample(true, true, 3), true, None, sec(0));
+    c.feed(&sample(true, true, 3), true, sec(0));
     for i in 1..10 {
         let mut s = sample(false, false, 0);
         s.speedtest_active = i < 5;
         s.scan_active = i >= 5;
-        assert!(c.feed(&s, true, None, sec(i)).1.is_none(), "tick {i}");
+        assert!(c.feed(&s, true, sec(i)).1.is_none(), "tick {i}");
     }
     assert_eq!(c.state(), PathState::Ok);
     // Ticks 10..13 are the scan tail (`classify::limits::SCAN_TAIL_HOLD_S`): still no outage.
     for i in 10..13 {
-        assert!(c.feed(&sample(false, false, 0), true, None, sec(i)).1.is_none(), "tail tick {i}");
+        assert!(c.feed(&sample(false, false, 0), true, sec(i)).1.is_none(), "tail tick {i}");
     }
     // The same failure without our own activity is an outage after the debounce.
     for i in 13..16 {
-        c.feed(&sample(false, false, 0), true, None, sec(i));
+        c.feed(&sample(false, false, 0), true, sec(i));
     }
     assert_eq!(c.state(), PathState::LanDown);
     // An outage that is already open is not hidden by a later speed test.
     let mut s = sample(false, false, 0);
     s.speedtest_active = true;
-    c.feed(&s, true, None, sec(16));
+    c.feed(&s, true, sec(16));
     assert_eq!(c.state(), PathState::LanDown);
 }
 
@@ -240,7 +240,7 @@ fn a_failure_in_the_scan_tail_does_not_open_an_outage() {
             let bad = (first_bad..first_bad + 3).contains(&i);
             let mut s = if bad { sample(false, false, 0) } else { sample(true, true, 3) };
             s.scan_active = (100..106).contains(&i);
-            c.feed(&s, true, None, sec(i));
+            c.feed(&s, true, sec(i));
             if i == first_bad + 2 {
                 assert_eq!(c.state() == PathState::LanDown, outage, "{name}");
             }
@@ -260,7 +260,7 @@ fn partial_internet_loss_weighs_half() {
     let state_with = |degraded_loss_pct: f64| {
         let mut c = PathClassifier::new(Cfg { degraded_loss_pct, ..cfg() }, t0());
         for i in 0..10 {
-            c.feed(&partial(), true, None, sec(i));
+            c.feed(&partial(), true, sec(i));
         }
         c.state()
     };
@@ -276,7 +276,7 @@ fn a_window_with_too_few_counted_ticks_is_never_degraded() {
     for i in 0..8 {
         let mut s = sample(true, true, 3);
         s.gw = Some(ProbeResult::ok(400.0));
-        c.feed(&s, true, None, sec(i));
+        c.feed(&s, true, sec(i));
     }
     assert_eq!(c.state(), PathState::Ok);
     // The same ticks in a window of the minimum size are degraded.
@@ -284,7 +284,7 @@ fn a_window_with_too_few_counted_ticks_is_never_degraded() {
     for i in 0..8 {
         let mut s = sample(true, true, 3);
         s.gw = Some(ProbeResult::ok(400.0));
-        c.feed(&s, true, None, sec(i));
+        c.feed(&s, true, sec(i));
     }
     assert_eq!(c.state(), PathState::Degraded);
 }
@@ -295,7 +295,7 @@ fn two_lost_router_probes_are_enough_for_router_loss_but_one_is_not() {
     let run = |lost: usize| {
         let mut c = PathClassifier::new(cfg(), t0());
         for i in 0..10usize {
-            c.feed(&sample(i >= lost, true, 3), true, None, sec(i as i64));
+            c.feed(&sample(i >= lost, true, 3), true, sec(i as i64));
         }
         c.state()
     };

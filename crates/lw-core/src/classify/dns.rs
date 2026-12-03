@@ -1,46 +1,41 @@
 //! The DNS memory of one interface: which DNS result the classifier sees at each tick.
 //!
-//! DNS runs less often than ticks, so the classifier gets the latest result. The live loop
-//! (`run/tick.rs`) and the replay (`analyze/reclassify.rs`) must apply the same rules, so both
-//! use this one type.
+//! DNS runs less often than ticks, so the classifier gets the latest result. The memory is a
+//! part of [`super::PathClassifier`], so the live loop (`run/tick.rs`) and the replay
+//! (`analyze/reclassify.rs`) apply the same rules.
 
-use super::ScanTail;
 use super::limits;
 use crate::model::{ProbeResult, Sample};
-use chrono::{DateTime, Utc};
 
-/// Latest DNS result of one interface, the count of failures in a row, and the scan tail.
-/// Make a new one for each run, as the classifier.
+/// Latest DNS result of one interface and the count of failures in a row. It lives as long as
+/// its classifier: one run.
 #[derive(Debug, Default, Clone)]
-pub struct DnsMemory {
+pub(super) struct DnsMemory {
     last: Option<ProbeResult>,
     fails: u32,
-    scan_tail: ScanTail,
 }
 
 impl DnsMemory {
-    /// Records the DNS result of the tick `s` at `at` (`s.dns` is `None` when no query ran).
-    /// Call it on every tick of the interface, in time order.
+    /// Records the DNS result of the tick `s` (`s.dns` is `None` when no query ran). `own` says
+    /// that the monitor itself was active in the tick (`OwnActivity::any`: speed test, Wi-Fi scan
+    /// or the scan tail). Call it on every tick of the interface, in time order.
     ///
-    /// - A query lost during our own activity (speed test, Wi-Fi scan or the scan tail,
-    ///   [`ScanTail`]) is our own doing: it does not count. A good answer always counts.
+    /// - A query lost during our own activity is our own doing: it does not count. A good
+    ///   answer always counts.
     /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
-    pub fn record(&mut self, s: &Sample, at: DateTime<Utc>) {
-        let own = self.scan_tail.feed(s, at).any();
+    pub(super) fn record(&mut self, s: &Sample, own: bool) {
         if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !own) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
             self.last = Some(d.clone());
         }
         if !s.link.carrier {
-            // The scan tail stays: the carrier says nothing about the radio's scan.
-            let scan_tail = self.scan_tail;
-            *self = Self { scan_tail, ..Self::default() };
+            *self = Self::default();
         }
     }
 
     /// The DNS input of the classifier: the latest result, except that a failure counts only
     /// from the [`limits::DNS_FAILS_TO_COUNT`]-th failure in a row.
-    pub fn for_state(&self) -> Option<&ProbeResult> {
+    pub(super) fn for_state(&self) -> Option<&ProbeResult> {
         match &self.last {
             Some(d) if !d.ok && self.fails < limits::DNS_FAILS_TO_COUNT => None,
             other => other.as_ref(),
@@ -57,15 +52,14 @@ mod tests {
         ProbeResult::fail("timeout")
     }
 
-    /// Records one tick: its DNS result, our speed test, and the carrier. Ticks are 1 s apart.
+    /// Records one tick: its DNS result, our own activity, and the carrier.
     struct Feed {
         m: DnsMemory,
-        n: i64,
     }
 
     impl Feed {
         fn new() -> Self {
-            Self { m: DnsMemory::default(), n: 0 }
+            Self { m: DnsMemory::default() }
         }
 
         fn tick(&mut self, dns: Option<ProbeResult>, own_activity: bool, carrier: bool) -> &DnsMemory {
@@ -81,15 +75,14 @@ mod tests {
                 rx_delta: 0,
                 tx_delta: 0,
                 state: PathState::Ok,
-                speedtest_active: own_activity,
+                speedtest_active: false,
                 scan_active: false,
                 overrun: false,
                 t: None,
                 freq_mhz: None,
                 pkt_delta: None,
             };
-            self.n += 1;
-            self.m.record(&s, DateTime::from_timestamp(1_800_000_000 + self.n, 0).unwrap());
+            self.m.record(&s, own_activity);
             &self.m
         }
     }

@@ -11,7 +11,7 @@
 //! (used by the analyzer and `--reclassify`) reads it. The tests below feed one input to this
 //! loop and to the session loader and compare the answers.
 
-use crate::classify::{DnsMemory, PathClassifier, Transition};
+use crate::classify::{PathClassifier, Transition};
 use crate::model::Sample;
 use std::net::Ipv4Addr;
 
@@ -55,21 +55,18 @@ impl IspHop {
     }
 }
 
-/// Feeds one sample to the classifier of its interface: updates the DNS memory and the ISP hop
-/// memory first, then returns the instantaneous state and a debounced transition. `hop` is the
-/// copy of the tick: the sample probed its address.
+/// Feeds one sample to the classifier of its interface: updates the ISP hop memory first, then
+/// returns the instantaneous state and a debounced transition. `hop` is the copy of the tick:
+/// the sample probed its address. The classifier keeps the DNS memory and the scan tail
+/// (`PathClassifier::feed`), the same as `--reclassify`.
 pub(in crate::run) fn classify_sample(
     c: &mut PathClassifier,
-    dns: &mut DnsMemory,
     hop: &mut IspHop,
     s: &Sample,
     at: chrono::DateTime<chrono::Utc>,
 ) -> (crate::model::PathState, Option<Transition>) {
-    // A DNS query lost while we saturate the link (speed test), scan off-channel or just after
-    // the scan is our own doing: keep it in the sample, but do not let it count towards DnsDown.
-    dns.record(s, at);
     hop.seen |= s.isp.as_ref().is_some_and(|i| i.ok);
-    c.feed(s, hop.known(), dns.for_state(), at)
+    c.feed(s, hop.known(), at)
 }
 
 #[cfg(test)]
@@ -120,16 +117,16 @@ mod tests {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let cfg = Classify { debounce_ticks: 3, window_ticks: 10, ..Classify::default() };
         let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
-        let mut cs: Vec<_> = paths.iter().map(|_| (PathClassifier::new(cfg.clone(), t0), DnsMemory::default())).collect();
+        let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
         let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
         let mut inst = [PathState::Unknown; 2];
         for i in 0..15 {
             let at = t0 + chrono::Duration::seconds(i64::from(i));
-            for (k, ((name, role), (c, dns))) in paths.iter().zip(cs.iter_mut()).enumerate() {
-                inst[k] = classify_sample(c, dns, &mut hop, &sample(name, *role, isp_ok(i), i < 5), at).0;
+            for (k, ((name, role), c)) in paths.iter().zip(cs.iter_mut()).enumerate() {
+                inst[k] = classify_sample(c, &mut hop, &sample(name, *role, isp_ok(i), i < 5), at).0;
             }
         }
-        let states: Vec<_> = paths.iter().zip(&cs).map(|((_, r), (c, _))| (*r, c.state())).collect();
+        let states: Vec<_> = paths.iter().zip(&cs).map(|((_, r), c)| (*r, c.state())).collect();
         (inst[0], inst[1], classify::verdict(&states, hop.known()))
     }
 
@@ -138,7 +135,7 @@ mod tests {
     #[test]
     fn a_dns_query_lost_in_the_scan_tail_does_not_count() {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let (mut c, mut dns) = (PathClassifier::new(Classify::default(), t0), DnsMemory::default());
+        let mut c = PathClassifier::new(Classify::default(), t0);
         let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
         let mut last = PathState::Unknown;
         for i in 0..=117 {
@@ -149,7 +146,7 @@ mod tests {
                 107 | 117 => Some(ProbeResult::fail("timeout")),
                 _ => None,
             };
-            last = classify_sample(&mut c, &mut dns, &mut hop, &s, t0 + chrono::Duration::seconds(i)).0;
+            last = classify_sample(&mut c, &mut hop, &s, t0 + chrono::Duration::seconds(i)).0;
         }
         assert_ne!(last, PathState::DnsDown);
     }
@@ -287,7 +284,7 @@ mod tests {
         let mut cfg = Classify::default();
         cfg.resolve(1000);
         let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
-        let mut cs: Vec<_> = paths.iter().map(|_| (PathClassifier::new(cfg.clone(), t0), DnsMemory::default())).collect();
+        let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
         let mut hop = IspHop::new(Some(a));
         let (mut samples, mut events) = (String::new(), String::new());
         let (mut states, mut verdicts) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
@@ -300,10 +297,10 @@ mod tests {
             let mut tick = hop;
             let answers = if tick.addr() == Some(a) { c.a_ok.contains(&i) } else { c.b_ok.contains(&i) };
             let mut inst = Vec::new();
-            for ((name, role), (cl, dns)) in paths.iter().zip(cs.iter_mut()) {
+            for ((name, role), cl) in paths.iter().zip(cs.iter_mut()) {
                 let mut s = sample(name, *role, answers, !c.net_down.contains(&i));
                 s.t = Some(at(i * 1000));
-                s.state = classify_sample(cl, dns, &mut tick, &s, at(i * 1000)).0;
+                s.state = classify_sample(cl, &mut tick, &s, at(i * 1000)).0;
                 inst.push((*role, s.state));
                 samples += &line(at(i * 1000), Record::Sample(s));
             }

@@ -9,7 +9,7 @@ mod dns;
 pub mod limits;
 mod scan_tail;
 
-pub use dns::DnsMemory;
+use dns::DnsMemory;
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
@@ -73,7 +73,9 @@ pub struct PathClassifier {
     candidate: Option<(PathState, u32)>,
     /// The gateway answered ICMP at least once in this run.
     gw_seen: bool,
+    /// The one scan tail of the path: the DNS memory and the classifier both take its result.
     scan_tail: ScanTail,
+    dns: DnsMemory,
 }
 
 /// A debounced transition.
@@ -95,6 +97,7 @@ impl PathClassifier {
             candidate: None,
             gw_seen: false,
             scan_tail: ScanTail::default(),
+            dns: DnsMemory::default(),
         }
     }
 
@@ -107,19 +110,19 @@ impl PathClassifier {
     }
 
     /// Feed one sample. Returns the instantaneous (windowed, not debounced) state
-    /// and a transition if the debounced state changed.
-    pub fn feed(
-        &mut self,
-        s: &Sample,
-        isp_known: bool,
-        last_dns: Option<&ProbeResult>,
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> (PathState, Option<Transition>) {
+    /// and a transition if the debounced state changed. Call it on every tick of the path, in
+    /// time order: the live loop and `--reclassify` both do, so they agree.
+    ///
+    /// The monitor's own activity in the tick is computed once here, and the DNS memory and the
+    /// loss window both take it. A DNS query lost during our own activity does not count
+    /// ([`DnsMemory::record`]).
+    pub fn feed(&mut self, s: &Sample, isp_known: bool, now: chrono::DateTime<chrono::Utc>) -> (PathState, Option<Transition>) {
+        let own = self.scan_tail.feed(s, now).any();
+        self.dns.record(s, own);
         self.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
-        let base = instant_state(s, isp_known, last_dns, self.gw_seen);
+        let base = instant_state(s, isp_known, self.dns.for_state(), self.gw_seen);
         // Ticks of our speed test, scan and scan tail do not count for loss/latency: we load the
         // link or the radio is off-channel or still coming back.
-        let own = self.scan_tail.feed(s, now).any();
         let counted = base == PathState::Ok && !own;
         self.window.push_back(Obs {
             counted,

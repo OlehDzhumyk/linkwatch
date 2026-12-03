@@ -64,13 +64,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut rx = ctx.shutdown.clone();
 
     let now = chrono::Utc::now();
-    // Per interface: the path classifier and the DNS memory (one lost UDP query is not an outage,
-    // `classify::DnsMemory`). Made once here, so a tick allocates no key.
-    let mut classifiers: HashMap<String, (PathClassifier, classify::DnsMemory)> = ctx
-        .ifaces
-        .iter()
-        .map(|(n, _)| (n.clone(), (PathClassifier::new(cfg.classify.clone(), now), classify::DnsMemory::default())))
-        .collect();
+    // Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path).
+    // Made once here, so a tick allocates no key.
+    let mut classifiers: HashMap<String, PathClassifier> =
+        ctx.ifaces.iter().map(|(n, _)| (n.clone(), PathClassifier::new(cfg.classify.clone(), now))).collect();
     let mut accs: HashMap<String, BucketAcc> = HashMap::new();
     let mut prev_links: HashMap<String, LinkState> = HashMap::new();
     let mut prev_pkts: HashMap<String, u64> = HashMap::new();
@@ -144,8 +141,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
                 let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
                 ctx.emit_all(sec_evs);
             }
-            let Some((c, dns)) = classifiers.get_mut(&s.iface) else { continue };
-            let (inst, tr) = classify_sample(c, dns, &mut hop, &s, at);
+            let Some(c) = classifiers.get_mut(&s.iface) else { continue };
+            let (inst, tr) = classify_sample(c, &mut hop, &s, at);
             s.state = inst;
             if let Some(t) = &tr {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });

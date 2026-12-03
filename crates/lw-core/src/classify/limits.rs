@@ -11,7 +11,7 @@
 
 /// A failed DNS answer counts for the path state only from this many failures in a row.
 /// Engineering estimate: DNS runs less often than ticks and one lost UDP query is common
-/// (see `classify::DnsMemory`).
+/// (see `classify::PathClassifier::feed`).
 pub const DNS_FAILS_TO_COUNT: u32 = 2;
 /// `Degraded` needs at least this many counted ticks in the window.
 /// Engineering estimate: with fewer ticks a median and a loss share are noise.
