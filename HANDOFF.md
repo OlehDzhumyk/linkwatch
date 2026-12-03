@@ -51,6 +51,6 @@ Stash: two entries made by workers by mistake can be dropped (their content is m
 
 1. Finish: 0174 spec (owner decides after it), 0168 then 0173. Then 0182 (merge.sh test-removal and glob), 0183 (dead text in hooks), 0184 (one `Sample` builder; 0179 is merged), 0185 (docs).
 2. Free: 0169, 0170 (support-pack leftovers), 0171 (redaction matrix), 0172 (one verdict across live, analyze, reclassify), 0175 (scaling test), 0176 (ask built from its evidence, plus the review 2 note), 0178 (host-stall property test). Blocked for the owner: 0166, 0180.
-3. Review 3 tasks: 0186 first (p1, secret-leak path), then 0187 (Opus spec first; also settles 0172), then 0188, 0189 (after 0187).
+3. Review 3 tasks: 0186 first (p1, secret-leak path), then 0187 (Opus spec first; also settles 0172), then 0188, 0189 (after 0187). Then 0190 (Python tools: basedpyright strict and ruff; owner exception to the freeze, after 0188).
 4. Workspace split W5-W11 (dependent chain: one worker, in order), then S1, R1, P1 release. 0152 batches and 0156 (items 1 and 4 left; item 1 moves to 0171).
 5. G8, G10, G11 only if cheap; they are p3.
