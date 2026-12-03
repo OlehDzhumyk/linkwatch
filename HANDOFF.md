@@ -61,10 +61,10 @@ Owner, 2026-12-03: product work only (no tooling tasks: `ak` will replace them).
 finish the architecture first, then fix bugs on the new structure.
 
 1. Let the running tasks finish and merge: 0207+0196, 0194, 0210. Start no new bug task.
-2. Then two workers in parallel (no shared files):
-   - S1 (0124, Opus): typed analyzer stages in `lw-core`; it takes items 1-3 of 0212.
-   - Workspace split W5 -> W10 (0117-0122, one Sonnet worker, in order, merge each step).
-   Then W11 (0123) and R1 (0125, the final Opus architecture review).
+2. Then one Fable worker (claude-fable-5-2, owner 2026-12-03) moves the whole code to the target
+   architecture in one branch: S1 (0124, takes 0212 items 1-3), then W5 -> W11 (0117-0123). One
+   commit series per step, full CI green after each step, no golden change. Then R1 (0125) as a
+   separate Opus review of that branch before the merge.
 3. Then the bugs on the new structure: 0208 and 0209 (p1, before any release), 0211, 0212, 0197-0200,
    0189 items 2 and 4, 0184, 0169-0172, 0175, 0176, 0178. 0192 waits for the owner.
 4. P1 release and a new live test on the copied 5-day session. No lab measurement before that.
