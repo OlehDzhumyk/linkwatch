@@ -349,7 +349,7 @@ fn analyze_gives_the_headline_of_the_web_report() {
     assert!(!web.verdict_summary.is_empty());
 
     let md = crate::analysis_text(&rep, false).unwrap();
-    let first = md.lines().filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("Period:")).next();
+    let first = md.lines().find(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("Period:"));
     assert_eq!(first, Some(web.verdict_summary.as_str()), "{md}");
     assert!(md.find(&web.verdict_summary) < md.find("## Findings"), "{md}");
 
