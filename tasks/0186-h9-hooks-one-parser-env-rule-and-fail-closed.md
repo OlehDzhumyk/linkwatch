@@ -1,7 +1,7 @@
 ---
 id: 0186
 title: H9: hooks use one parser (guard_git words) for the .env rule; heredoc into a shell; depth bound fails closed (review 3)
-status: review
+status: done
 priority: p1
 size: s
 depends: 
