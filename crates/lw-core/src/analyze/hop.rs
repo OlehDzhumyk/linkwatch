@@ -18,11 +18,14 @@
 //! order counts (`mono_ns`, which a step of the wall clock does not move): a note written after a
 //! sample comes after it, also when the clock stepped back between them. Else the time counts
 //! ([`Envelope::sample_time`]); at the same time the event comes first. Every reader of a
-//! session uses this rule (`session::by_time`, `session::LiveSession`) or points here.
+//! session uses this rule: `session::by_time` for a full load, and `session::LiveSession` for
+//! the new lines of each refresh.
 //!
 //! Limits: the note gets its time when the store writes it, not at the moment discovery changed
 //! the live memory. A tick that starts between the two counts the wrong hop here. A reader that
-//! leaves out the oldest lines (the web line cap) first passes them to [`HopKnown::seed`].
+//! leaves out the oldest lines (the web line cap) first passes them to [`HopKnown::seed`]. A live
+//! reader can take a note one refresh late when the writer puts it on disk during the refresh
+//! (`session::live`, `Merge`).
 
 use crate::model::{Envelope, EventKind, Record};
 use std::collections::HashMap;

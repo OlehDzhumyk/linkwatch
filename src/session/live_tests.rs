@@ -546,3 +546,46 @@ fn report_can_be_called_again_and_again() {
         assert_eq!(view(&live.report()), first, "a report does not change the state");
     }
 }
+
+// ---------- the ISP hop rule (`analyze::hop`) ----------
+
+/// Two paths, 1 s ticks. Hop A answers at 0..=50; discovery notes hop B at 55; B never answers;
+/// both paths fail beyond the router at 100..=160. The note must count only for the samples
+/// written after it, so the outage has an unseen hop: `upstream_problem`.
+fn write_hop_change(s: &mut SynthSession) {
+    let hop_sample = |iface: &str, role: IfaceRole, sec: i64| {
+        let Record::Sample(mut x) = sample(iface, role, PathState::Ok, 2.0) else { unreachable!() };
+        x.isp = Some(if sec <= 50 { ProbeResult::ok(8.0) } else { ProbeResult::fail("timeout") });
+        if (100..=160).contains(&sec) {
+            x.state = PathState::WanDown;
+            x.net = MultiResult { ok: 0, of: 3, rtt_ms: None };
+        }
+        Record::Sample(x)
+    };
+    for sec in 0..=170 {
+        let at = base() + Duration::seconds(sec);
+        if sec == 55 {
+            let text = crate::analyze::hop::change_note("198.51.100.9".parse().unwrap(), Some("198.51.100.1".parse().unwrap()));
+            s.write(at, vec![Record::Event(EventKind::Note { text })]);
+        }
+        s.write(at, vec![hop_sample("wlo1", IfaceRole::Wifi, sec), hop_sample("eth0", IfaceRole::Ethernet, sec)]);
+    }
+}
+
+#[test]
+fn a_hop_change_note_counts_from_where_it_was_written_as_in_a_full_load() {
+    for reclassify in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let mut meta = synth::meta("H", base());
+        meta.config = json!({"intervals": {"probe_ms": 1000}});
+        let mut s = SynthSession::create(d.path(), &meta, base()).unwrap();
+        write_hop_change(&mut s);
+        let opts = LoadOpts { reclassify, ..Default::default() };
+        let full = load(s.dir(), &opts).unwrap();
+        assert_eq!(full.report.incidents.keys().collect::<Vec<_>>(), ["upstream_problem"], "reclassify {reclassify}");
+        // One refresh reads the whole session, as when the web opens a running session.
+        let mut live = LiveSession::open(s.dir(), opts.clone()).unwrap();
+        assert!(live.refresh() > 0);
+        assert_same(&mut live, s.dir(), &opts, &format!("reclassify {reclassify}"));
+    }
+}

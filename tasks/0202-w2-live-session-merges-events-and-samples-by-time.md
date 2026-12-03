@@ -1,11 +1,11 @@
 ---
 id: 0202
 title: W2: LiveSession gives the same verdict as a full load after an ISP hop change (review 4, must fix)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/live-session-isp-hop-verdict
 ---
 
 ## Why
@@ -25,7 +25,7 @@ Model: Opus. Kind: bug fix. This replaces item 3 of task 0189.
 
 ## Done when
 
-- [ ] The input above is a live-against-load test that fails on master, also with `reclassify`. No golden change.
+- [x] The input above is a live-against-load test that fails on master, also with `reclassify`. No golden change.
 
 ## How to check
 
