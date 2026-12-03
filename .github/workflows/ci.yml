@@ -164,12 +164,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  # Deterministic gates with no build (tasks G5, G6, 0157, 0161, 0177): the pure core stays pure (ast-grep rules,
-  # rules/README.md), no new unwrap, test sleep, allow or unsafe (tools/pattern-ratchet.py),
+  # Deterministic gates with no build (tasks G6, 0157, 0161, 0177): no new unwrap, test sleep,
+  # allow or unsafe (tools/pattern-ratchet.py),
   # golden or baseline changes carry a trailer (tools/check-trailers.py), every row of an
   # enforced scenario table has a test (tools/check-scenarios.py), and a path in a doc exists
-  # (tools/check-doc-paths.py).
-  # The ast-grep version matches scripts/install-ci-tools.sh (the Docker loop).
+  # (tools/check-doc-paths.py). Core purity is not here since W11 (task 0123): clippy in the job
+  # "test" fails on a banned method or type of a crate (its clippy.toml).
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -179,24 +179,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install ast-grep
-        env:
-          ASTGREP_VERSION: "0.51.3"
-          ASTGREP_SHA256: 22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47
-        run: |
-          archive="$RUNNER_TEMP/ast-grep.zip"
-          curl -fsSL -o "$archive" "https://github.com/ast-grep/ast-grep/releases/download/${ASTGREP_VERSION}/app-x86_64-unknown-linux-gnu.zip"
-          echo "${ASTGREP_SHA256}  ${archive}" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/ast-grep-bin"
-          unzip -q "$archive" ast-grep -d "$RUNNER_TEMP/ast-grep-bin"
-          echo "$RUNNER_TEMP/ast-grep-bin" >> "$GITHUB_PATH"
-      # A rule whose globs match no file passes the scan silently (a moved core): check the coverage.
-      - name: Core rule coverage (every rule checks a file, every core file has its rules)
-        run: python3 tools/test_check_rule_globs.py && python3 tools/check-rule-globs.py
-      - name: Core purity rule tests
-        run: ast-grep test --skip-snapshot-tests
-      - name: Core purity scan
-        run: ast-grep scan --error
       - name: Pattern ratchet (unwrap, test-sleep, allow, unsafe)
         run: python3 tools/test_pattern_ratchet.py && python3 tools/pattern-ratchet.py check
       # Same two commands as scripts/ci.sh ("doc paths").

@@ -3,7 +3,8 @@
 //! [`assess`] gives the observer findings (plain facts about the host) and the Observer Trust
 //! level (`clean`, `caution`, `polluted`) with every reason as a translatable message.
 
-use super::super::engine::{HostAcc, IfAcc};
+use super::super::accs::{LinkAcc, OwnLoadAcc, Parts};
+use super::super::engine::HostAcc;
 use super::super::*;
 use super::masking::POWER_SAVE_BLIND_PCT;
 
@@ -59,8 +60,12 @@ pub(in crate::analyze) fn assess(inp: &ObserverInput) -> Observer {
 }
 
 /// Late ticks in percent of all ticks, for the worst interface.
-pub(in crate::analyze) fn overrun_pct(ifs: &BTreeMap<String, IfAcc>) -> f64 {
-    ifs.values().filter(|a| a.ticks > 0).map(|a| a.overrun_ticks as f64 * 100.0 / a.ticks as f64).fold(0.0, f64::max)
+pub(in crate::analyze) fn overrun_pct(links: &Parts<LinkAcc>, owns: &Parts<OwnLoadAcc>) -> f64 {
+    links
+        .iter()
+        .filter(|(_, l)| l.ticks > 0)
+        .map(|(n, l)| owns.get(n).map_or(0, |o| o.overrun_ticks) as f64 * 100.0 / l.ticks as f64)
+        .fold(0.0, f64::max)
 }
 
 fn findings(inp: &ObserverInput) -> Vec<Msg> {
@@ -202,6 +207,7 @@ pub(in crate::analyze) fn observer_trust(i: &TrustInputs) -> ObserverTrust {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analyze::accs::{IfAcc, parts};
 
     fn input<'a>(host: &'a HostAcc, ifaces: &'a [IfaceReport]) -> ObserverInput<'a> {
         ObserverInput { host, ifaces, observer_incidents: 0, overrun_pct: 0.0, self_traffic_bps: 10e6, self_traffic_pps: 2000.0 }
@@ -266,10 +272,31 @@ mod tests {
     #[test]
     fn overrun_is_the_share_of_the_worst_interface() {
         let mut ifs = BTreeMap::new();
-        ifs.insert("a".to_string(), IfAcc { ticks: 1000, overrun_ticks: 5, ..Default::default() });
-        ifs.insert("b".to_string(), IfAcc { ticks: 100, overrun_ticks: 2, ..Default::default() });
-        ifs.insert("c".to_string(), IfAcc { ticks: 0, overrun_ticks: 9, ..Default::default() });
-        assert!((overrun_pct(&ifs) - 2.0).abs() < 1e-9);
-        assert_eq!(overrun_pct(&BTreeMap::new()), 0.0);
+        ifs.insert(
+            "a".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 1000, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 5, ..Default::default() },
+                ..Default::default()
+            },
+        );
+        ifs.insert(
+            "b".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 100, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 2, ..Default::default() },
+                ..Default::default()
+            },
+        );
+        ifs.insert(
+            "c".to_string(),
+            IfAcc {
+                link: LinkAcc { ticks: 0, ..Default::default() },
+                own: OwnLoadAcc { overrun_ticks: 9, ..Default::default() },
+                ..Default::default()
+            },
+        );
+        assert!((overrun_pct(&parts(&ifs, |a| &a.link), &parts(&ifs, |a| &a.own)) - 2.0).abs() < 1e-9);
+        assert_eq!(overrun_pct(&BTreeMap::new(), &BTreeMap::new()), 0.0);
     }
 }

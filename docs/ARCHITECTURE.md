@@ -1,6 +1,6 @@
 # linkwatch target architecture
 
-Status: design, 2026-11-28 (after 0.11.1). This document sets the target structure and the
+Status: design, 2026-11-28 (after 0.11.1); crates of §3.0 done 2026-12-03 (task 0213). This document sets the target structure and the
 refactor order. Module rules for each file stay in [CONTRACTS.md](CONTRACTS.md). Product goals
 stay in [ROADMAP.md](ROADMAP.md).
 
@@ -53,31 +53,71 @@ Four layers. A layer may use only the layers below it.
                (done in R6: `router-audit`, `cve`, `alerts`; the others are still to do)
 ```
 
-### 3.0 Crates (ADR 0007, migration in progress)
+### 3.0 Crates (ADR 0007)
 
 The root `Cargo.toml` is a workspace and the `linkwatch` binary. `default-members` lists every
-crate, so `cargo test`, `clippy` and `build` at the root cover the workspace. Done:
+crate except `lw-tls` (built only with `cve` or `alerts`), so `cargo test`, `clippy` and `build` at
+the root cover the workspace. A crate may depend only on crates of its own layer or of a lower one.
 
-- `crates/lw-model` (W1): the shared types (`model`), `Msg` and `msg!`, `freq_to_channel`,
-  `subnet_cidr`, and the `[classify]` settings with their defaults (`classify_cfg`). No IO, no
-  clock (its `clippy.toml` bans them). ts-rs is behind the `ts` feature.
-- `crates/lw-config` (W2): the config file, defaults and validation, with `HttpUrl` and the
-  readiness risk codes. It depends only on lw-model.
-- `crates/lw-core` (W3): the pure core, `classify`, `analyze`, `verdict` and `compare`. It
-  depends only on lw-model (not on lw-config: `Classify` is in lw-model). Its `clippy.toml` bans
-  the clock, files, the environment and subprocesses, like lw-model. `compare` takes
-  `SessionResult` values, a plain type of `analyze`; `session::load` fills them. ts-rs is behind
-  its `ts` feature; the test helpers that the root tests use are behind `test-util`. The golden
-  and perf tests read files, so they are in the root crate (`src/session/analysis_tests/`).
-- `crates/lw-sense` (W4): the sensing adapters `probe`, `link`, `wifi`, `host` and `lan`
-  (sockets, netlink, sysfs, procfs). It depends only on lw-model, so it cannot import a
-  service, the store or an extension; lw-core does not depend on it. `HostMonitor::sample`
-  takes the free disk bytes from its caller: the statvfs stays in `store`.
+What enforces this, and what does not:
 
-Everything else is still in the root crate. It keeps the old paths: `use lw_model as model`,
-`use lw_config as config`, `use lw_core::{analyze, classify, compare, verdict}`,
-`use lw_sense::{host, lan, link, probe, wifi}` and `use lw_model::msg` in `main.rs`. The host
-clock readers (`mono_ns`, `boot_ns`) are the adapter `src/clock.rs`.
+- **The compiler:** a crate can import only the crates in the `[dependencies]` of its
+  `Cargo.toml`. An import of any other crate does not compile.
+- **Clippy in CI:** the banned methods and types of a crate (`clippy.toml`, see below). Clippy
+  knows names, not effects: a new way to do the same thing needs a new line.
+- **Review only:** the dependency lists themselves. Nothing stops a change that adds
+  `lw-config` to `lw-store`, `lw-web` to `lw-run` or `tokio` to `lw-core`: no check reads the
+  table below. A reviewer must compare a changed `Cargo.toml` with it. (A check is a new
+  mechanism; none is added before 2026-12-16, rule C12.)
+
+| Layer | Crate | Holds | Depends on (linkwatch crates) |
+|---|---|---|---|
+| core | `lw-model` | shared types (`model`), `Msg`, `freq_to_channel`, `subnet_cidr`, the settings types `Classify` and `Storage` | none |
+| core | `lw-core` | `classify`, `analyze`, `verdict`, `compare` | model |
+| config | `lw-config` | the config file, defaults, validation, `HttpUrl`, readiness risk codes | model |
+| adapter | `lw-sense` | `probe`, `link`, `wifi`, `host`, `lan`, `clock` | model |
+| adapter | `lw-store` | the session files: writer, reader, recovery | model, sense (the clock) |
+| state | `lw-live` | the live state (`Live`), minute buckets (`agg`) | model, config, store (its `Sink`) |
+| extension | `lw-tls` | the TLS client of `cve` and `alerts` | none |
+| extension | `lw-notify` | alerts (feature `alerts`; without it the same API drops them) | config, tls |
+| extension | `lw-security` | passive security detectors | model |
+| extension | `lw-site` | the site model | core (compare types) |
+| extension | `lw-speed` | the speed test | model, sense |
+| extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, config, live, tls |
+| service | `lw-session` | `session::load`, `LiveSession` | model, core, store |
+| service | `lw-run` | live measurement, `control`, the `Frontend` seam | model, config, core, sense, store, live, notify, security, site, speed, router |
+| service | `lw-check` | preflight | model, config, sense, store, router, run |
+| surface | `lw-support-report` | the support pack | model, core, session, router, site |
+| surface | `lw-web` | the JSON API and the UI | model, core, live, store, session, run, router, site, support-report |
+| binary | `linkwatch` | arguments (`main.rs`), commands and wiring (`src/cli/`) | check, config, core, model, run, session, site, store, support-report, web |
+
+What the dependency lists of today give (by the compiler, while a list stays as it is):
+
+- The store depends on no configuration crate and no live state, so it cannot import them: its
+  settings type `Storage` is in lw-model (as `Classify`), and it tells a `Sink` what it wrote;
+  `Live` implements the `Sink`.
+- `run` depends on no surface. The binary gives `run::run` a `StartFrontend` (`src/cli/wire.rs`
+  starts the web server) and `run` hands it a `Frontend`: live state, data folder, site,
+  control handle and a stop signal.
+- The features of the binary (`router-audit`, `cve`, `alerts`) turn on the features of `lw-web`,
+  `lw-check` and `lw-run`, which turn on those of `lw-router` and `lw-notify`.
+- ts-rs derives are behind a feature `ts` of each crate that has API types. The binary's
+  dev-dependency `lw-web` with `ts` turns them on for `cargo test` of the workspace.
+- Banned methods and types are in the `clippy.toml` of a crate (W11): the pure crates
+  (`lw-model`, `lw-core`, `lw-security`) ban the clock, files, the environment, threads, sockets
+  and subprocesses; `lw-live` and `lw-support-report` ban all of these except the clock, and
+  `lw-live` also bans tokio tasks, timers, files and sockets by name (it takes only the tokio
+  feature `sync`, but a workspace build gives every crate all tokio features); every other crate
+  takes the root file (no subprocess).
+
+**Where the files are.** Every library crate is `crates/<name>/` with its sources in `src/`.
+The root `src/` holds the binary (`main.rs`, `cli/`) and the UI project `src/web/ui/` (TypeScript,
+its compiled files and the API bindings): `lw-web` embeds it with `include_str!`, and the UI
+tools (`package.json`, `scripts/check-ui.mjs`, the size ratchet) read it at that path.
+
+A crate root keeps the old module paths with aliases, for example `use lw_model as model` and
+`use lw_core::{analyze, classify}`, so `crate::model::..` reads as before (as W1 to W4 did).
+`lw-router`, `lw-speed` and `lw-check` use the crate names directly (`lw_model::..`).
 
 ### 3.1 Core (pure)
 
@@ -89,20 +129,24 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   verdict (`verdict`). Magic numbers move to `classify::limits` (P8).
 - `analyze/`: the session pipeline, as explicit stages (P3):
 
-  | Stage | Input | Output | Today in |
+  | Stage | Input | Output | File (`analyze/`) |
   |---|---|---|---|
-  | `ingest` | envelopes | per-interface timelines, time-sorted event index | `push`, `sample` |
-  | `episodes` | timelines | episodes with onset, dominant state, flags | `sample`, `close_episode` |
-  | `cross_path` | episodes | episode layer verdict (`cause`) | `finish` lines ~600–660 |
-  | `context` | episodes, events | nearby events, router log matches | `finish` |
-  | `incidents` | episodes | merged real-world incidents | `finish` |
-  | `facts` | incidents, host data | `IncidentFacts` | `finish` |
-  | `attribution` | facts | `Finding` (already pure) | `attribution.rs` |
-  | `masking` | findings, session data | blinded findings, `session_blinds` | `attribution.rs`, `session_blinds` |
-  | `summary` | all above | `Report` | `finish` |
+  | `ingest` | envelopes | `Ingested`: typed per-path parts (`accs.rs`), closed episodes, event index | `ingest.rs` |
+  | `episodes` | bad ticks of a path | `ClosedEp`: when, where, state, onset, `OwnTicks`; no cause yet | `stages/episodes.rs` |
+  | `cross_path` | closed episodes, the link part of every path | `PathContext`: layer verdict, other failing paths | `stages/cross_path.rs` |
+  | `attribute` | closed episodes, cross-path results, events, host, the radio part | `Episode` with cause, `Finding` and origin | `stages/facts.rs`, `attribution/` |
+  | `context` | episodes, events | notes, router log matches | `stages/context.rs` |
+  | `iface_report` | paths, episodes | totals per interface, band and hour | `stages/iface_report.rs` |
+  | `incidents` | episodes | merged incidents and their counts | `stages/incidents.rs` |
+  | `masking` | findings, session data | session blinds, the confidence cap | `stages/masking.rs` |
+  | `summary` | all above | `Report` | `stages/summary.rs` |
 
-  Each stage is a function with a typed input and output. `Analyzer::finish` only calls the
-  stages in order. Each stage has its own unit tests.
+  Each stage is a function with a typed input and output. `Analyzer::report` only calls the
+  stages in order. Each stage has its own unit tests. An `Episode` always has a cause and a real
+  finding: stage `attribute` makes it from a `ClosedEp`. A stage takes only the parts of the path
+  state that it reads (`accs::Parts`): `cross_path` and `observer` the link part (`observer` also
+  the own load), `attribute` the radio part, `context` the link and radio parts, `masking` the
+  hour and own-load parts. Only `iface_report` takes the whole path state: it reads every part.
 
 - `verdict/` (new): the one place that turns a `Report` (plus an optional live layer verdict)
   into what a person reads (P2, P4):
@@ -146,8 +190,8 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
 
 Surfaces format and transport. They hold no rules.
 
-- `main.rs`: argument parsing and calls into services. `analyze_cmd` and the other
-  `*_cmd` functions move to `cli/` if `main.rs` grows.
+- `main.rs`: argument parsing and one call per command. The commands that load sessions, the
+  calibration and the wiring of `run` to the web are in `src/cli/` (`reports`, `calibrate`, `wire`).
 - `web/`: `api.rs` (1991 lines) splits by tab: `web/api/{live,report,sessions,site,router,
   control}.rs`, plus `web/api/mod.rs` for errors and shared helpers. Handlers call
   `session::load` and `verdict::headline`. **Done in R7:** also `auth.rs` (token, same-origin,
@@ -175,8 +219,8 @@ architecture makes the freeze real:
 - Put each extension behind a cargo feature: `router-audit` (with `snmp2`), `cve` and `alerts`
   (both with the TLS stack), `site`, `security`, `speedtest`. **Done in R6:** `router-audit`,
   `cve`, `alerts`. The TLS crates are optional and turn on with `cve` or `alerts` (internal
-  feature `tls`, `src/tls.rs`). `site`, `security`, `speedtest` are still to do.
-  Without `alerts`, `src/notify_off.rs` gives `run` the same API and drops the alerts.
+  crate `crates/lw-tls`). `site`, `security`, `speedtest` are crates without a feature yet.
+  Without `alerts`, `crates/lw-notify/src/off.rs` gives `run` the same API and drops the alerts.
 - In 0.x all features stay on by default, so no user loses a function. Before 1.0, decide
   which features the release files have. The core build must not need `rustls-rustcrypto`.
 - Rule: the core never imports an extension. An extension may read core types.

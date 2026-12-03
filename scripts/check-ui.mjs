@@ -10,7 +10,7 @@ const ROOT = process.cwd();
 const UI_SRC = path.join(ROOT, "src/web/ui/src");
 const INDEX_HTML = path.join(ROOT, "src/web/ui/index.html");
 const STYLE_CSS = path.join(ROOT, "src/web/ui/style.css");
-const MOD_RS = path.join(ROOT, "src/web/mod.rs");
+const MOD_RS = path.join(ROOT, "crates/lw-web/src/lib.rs");
 // The Rust sources: the root crate and the workspace crates (crates/lw-core holds the core).
 const RUST_DIRS = [path.join(ROOT, "src"), path.join(ROOT, "crates")];
 const VERDICT_RS = path.join(ROOT, "crates/lw-core/src/verdict/mod.rs");
@@ -390,7 +390,7 @@ function checkUiModulesTable() {
   const modSrc = read(MOD_RS);
   const blockMatch = /const UI_MODULES:[^=]*=\s*&\[([\s\S]*?)\];/.exec(modSrc);
   if (!blockMatch) {
-    fail("Could not locate UI_MODULES table in src/web/mod.rs");
+    fail("Could not locate UI_MODULES table in crates/lw-web/src/lib.rs");
     return;
   }
   const served = new Set();
@@ -399,10 +399,10 @@ function checkUiModulesTable() {
   while ((m = entryRe.exec(blockMatch[1])) !== null) served.add(m[1]);
 
   for (const js of tsBases) {
-    if (!served.has(js)) fail(`src/web/mod.rs UI_MODULES is missing "${js}"`);
+    if (!served.has(js)) fail(`crates/lw-web/src/lib.rs UI_MODULES is missing "${js}"`);
   }
   for (const js of served) {
-    if (!tsBases.has(js)) fail(`src/web/mod.rs UI_MODULES has stale entry "${js}"`);
+    if (!tsBases.has(js)) fail(`crates/lw-web/src/lib.rs UI_MODULES has stale entry "${js}"`);
   }
 }
 

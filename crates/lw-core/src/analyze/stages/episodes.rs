@@ -2,14 +2,46 @@
 //!
 //! The streaming half ([`OpenEp`]) collects the bad ticks of one interface while samples arrive.
 //! The finishing half ([`finalize`]) closes the episodes that are still open, backfills the
-//! Wi-Fi band from the Wi-Fi stream and sorts the list by [`Episode::time_order`].
+//! Wi-Fi band from the Wi-Fi stream and sorts the list by [`ClosedEp::time_order`].
+//!
+//! The output is [`ClosedEp`]: an episode without a cause and without a finding. Stage
+//! `cross_path` reads it and stage `attribute` (`facts.rs`) makes the public [`Episode`] from it,
+//! so no episode exists with an empty cause or a placeholder finding.
 
 use super::super::engine::IfAcc;
 use super::super::*;
 use super::windows::BAND_BACKFILL_S;
+use attribution::OwnTicks;
 
-/// An episode with the per-episode counters that the later stages need.
+/// An attributed episode with the per-episode counters that the later stages need.
 pub(in crate::analyze) type Tracked = (Episode, EpFlags);
+
+/// A closed episode as this stage leaves it: when, where and in which state, with its counters.
+/// It has no cause (stage `cross_path`) and no finding (stage `attribute`) yet.
+#[derive(Clone)]
+pub(in crate::analyze) struct ClosedEp {
+    pub iface: String,
+    pub role: IfaceRole,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub duration_s: f64,
+    pub ticks: u32,
+    /// The state that names the episode ([`dominant_state`]).
+    pub state: PathState,
+    /// The first bad state that is not noise ([`onset_state`]).
+    pub onset_state: PathState,
+    pub band: Option<String>,
+    /// Notes about the monitor's own activity during the episode.
+    pub context: Vec<Msg>,
+    pub flags: EpFlags,
+}
+
+impl ClosedEp {
+    /// The same order as [`Episode::time_order`]: by start, then interface name, then end.
+    pub(in crate::analyze) fn time_order(&self, other: &ClosedEp) -> std::cmp::Ordering {
+        time_key(self.start, &self.iface, self.end).cmp(&time_key(other.start, &other.iface, other.end))
+    }
+}
 
 /// The open episode of one interface: counters of its bad ticks so far.
 #[derive(Default, Clone)]
@@ -17,18 +49,14 @@ pub(in crate::analyze) struct OpenEp {
     start: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     ticks: u32,
-    overrun_ticks: u32,
     /// Bad ticks per state, in the order the states first appeared.
     states: Vec<(PathState, u32)>,
     /// Bad ticks per state in which the ISP hop was known.
     hop_known: Vec<(PathState, u32)>,
     bands: BTreeMap<String, u32>,
     hour_ticks: [u32; 24],
-    /// Bad ticks with that flag (dose for the attribution).
-    scan: u32,
-    scan_tail: u32,
-    speedtest: u32,
-    self_traffic: u32,
+    /// Bad ticks with our own activity or the host's own load (dose for the attribution).
+    own: OwnTicks,
 }
 
 /// What the stage needs to know about one bad tick.
@@ -51,11 +79,7 @@ pub(in crate::analyze) struct EpFlags {
     /// The ISP hop was known in at least half of the ticks that have the episode state: the
     /// layer verdict of the episode takes it (stage `cross_path`).
     pub isp_known: bool,
-    pub scan: u32,
-    pub scan_tail: u32,
-    pub speedtest: u32,
-    pub self_traffic: u32,
-    pub overrun_ticks: u32,
+    pub own: OwnTicks,
     pub bands: BTreeMap<String, u32>,
     pub hour_ticks: [u32; 24],
 }
@@ -77,11 +101,7 @@ impl OpenEp {
         self.start.get_or_insert(ts);
         self.last_bad = Some(ts);
         self.ticks += 1;
-        self.overrun_ticks += u32::from(t.overrun);
-        self.scan += u32::from(t.own.scan);
-        self.scan_tail += u32::from(t.own.scan_tail);
-        self.speedtest += u32::from(t.own.speedtest);
-        self.self_traffic += u32::from(t.self_traffic);
+        self.own.add(t.own, t.self_traffic, t.overrun);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
@@ -94,7 +114,7 @@ impl OpenEp {
     }
 
     /// Close the episode (if any) and reset the accumulator.
-    pub(in crate::analyze) fn close(&mut self, iface: &str, role: Option<IfaceRole>, tick: Duration, tick_s: f64) -> Option<Tracked> {
+    pub(in crate::analyze) fn close(&mut self, iface: &str, role: Option<IfaceRole>, tick: Duration, tick_s: f64) -> Option<ClosedEp> {
         let (Some(st), Some(lb)) = (self.start, self.last_bad) else { return None };
         let open = std::mem::take(self);
         let end_base = lb.max(st);
@@ -102,7 +122,13 @@ impl OpenEp {
         let onset_state = onset_state(&open.states);
         let dom_band = open.bands.iter().max_by_key(|(_, c)| **c).map(|(k, _)| k.clone());
         let context = open_context(&open);
-        let ep = Episode {
+        let flags = EpFlags {
+            isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
+            own: open.own,
+            bands: open.bands,
+            hour_ticks: open.hour_ticks,
+        };
+        Some(ClosedEp {
             iface: iface.to_string(),
             role: role.unwrap_or(IfaceRole::Other),
             start: st,
@@ -111,25 +137,10 @@ impl OpenEp {
             ticks: open.ticks,
             state,
             onset_state,
-            cause: None,
-            origin: IncidentOrigin::Unknown,
             band: dom_band,
-            speedtest_active: false,
-            context: texts(&context),
-            context_msg: context,
-            finding: Default::default(),
-        };
-        let flags = EpFlags {
-            isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
-            scan: open.scan,
-            scan_tail: open.scan_tail,
-            speedtest: open.speedtest,
-            self_traffic: open.self_traffic,
-            overrun_ticks: open.overrun_ticks,
-            bands: open.bands,
-            hour_ticks: open.hour_ticks,
-        };
-        Some((ep, flags))
+            context,
+            flags,
+        })
     }
 }
 
@@ -149,48 +160,54 @@ fn ticks_of(states: &[(PathState, u32)], state: PathState) -> u32 {
 /// Notes that the monitor's own activity during the episode needs.
 fn open_context(o: &OpenEp) -> Vec<Msg> {
     let mut v = vec![];
-    if o.scan + o.scan_tail > 0 {
+    if o.own.scan + o.own.scan_tail > 0 {
         v.push(crate::msg!("c_own_scan", "monitor's own Wi-Fi scan was running (off-channel)"));
     }
-    if o.speedtest > 0 {
+    if o.own.speedtest > 0 {
         v.push(crate::msg!("c_own_speed", "monitor's own speed test was running"));
     }
     v
 }
 
 /// Close the episodes that are still open at the end of the data, backfill the Wi-Fi band of
-/// episodes whose samples carried no frequency, and sort by [`Episode::time_order`].
+/// episodes whose samples carried no frequency, and sort by [`ClosedEp::time_order`].
 ///
 /// The open episodes are closed on a copy: the interfaces keep them, because more samples may
 /// still extend them (live report).
-pub(in crate::analyze) fn finalize(mut episodes: Vec<Tracked>, ifs: &BTreeMap<String, IfAcc>, tick: Duration, tick_s: f64) -> Vec<Tracked> {
+pub(in crate::analyze) fn finalize(
+    mut episodes: Vec<ClosedEp>,
+    ifs: &BTreeMap<String, IfAcc>,
+    tick: Duration,
+    tick_s: f64,
+) -> Vec<ClosedEp> {
     for (name, a) in ifs {
-        if let Some(ep) = a.open.clone().close(name, a.role, tick, tick_s) {
+        if let Some(ep) = a.open.clone().close(name, a.link.role, tick, tick_s) {
             episodes.push(ep);
         }
     }
     backfill_bands(&mut episodes, ifs);
-    episodes.sort_by(|(a, _), (b, _)| a.time_order(b));
+    episodes.sort_by(|a, b| a.time_order(b));
     episodes
 }
 
 /// Backfill Wi-Fi episode band from the Wi-Fi stream if samples lacked `freq_mhz`.
-fn backfill_bands(episodes: &mut [Tracked], ifs: &BTreeMap<String, IfAcc>) {
-    for (ep, _) in episodes.iter_mut() {
+fn backfill_bands(episodes: &mut [ClosedEp], ifs: &BTreeMap<String, IfAcc>) {
+    for ep in episodes.iter_mut() {
         if ep.role == IfaceRole::Wifi
             && ep.band.is_none()
             && let Some(a) = ifs.get(&ep.iface)
-            && !a.wifi_freqs.is_empty()
+            && !a.radio.wifi_freqs.is_empty()
         {
             let mid = ep.start + Duration::milliseconds((ep.end - ep.start).num_milliseconds() / 2);
             let best = a
+                .radio
                 .wifi_freqs
                 .iter()
                 .map(|(t, f)| ((*t - mid).num_seconds().abs(), *f))
                 .filter(|(dt, _)| *dt <= BAND_BACKFILL_S)
                 .min_by_key(|(dt, _)| *dt);
             if let Some((_, f)) = best {
-                // Do not add backfilled ticks to flags.bands: the sample stage never added them to a.bands[b].
+                // Do not add backfilled ticks to flags.bands: the sample stage never added them to a.radio.bands[b].
                 ep.band = Some(wifi_band(f).to_string());
             }
         }
@@ -282,13 +299,13 @@ mod tests {
         {
             o.add_bad_tick(at(s), tick(st));
         }
-        let (ep, _) = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
+        let ep = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::LanDown));
         // An episode that never changes starts as it ends.
         let mut o = OpenEp::default();
         o.add_bad_tick(at(0), tick(PathState::IspDown));
         o.add_bad_tick(at(1), tick(PathState::IspDown));
-        let (ep, _) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
+        let ep = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::IspDown, PathState::IspDown));
     }
 
@@ -313,7 +330,7 @@ mod tests {
         for s in 1..=80 {
             o.add_bad_tick(at(s), tick(PathState::WanDown));
         }
-        let (ep, _) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
+        let ep = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.onset_state, ep.state), (PathState::WanDown, PathState::WanDown));
     }
 
@@ -326,8 +343,8 @@ mod tests {
             for s in 0..300 {
                 o.add_bad_tick(at(s), BadTick { isp_known: s >= known, ..tick(PathState::IspDown) });
             }
-            let (ep, flags) = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
-            assert_eq!((ep.state, flags.isp_known), want, "known from tick {known}");
+            let ep = o.close("eth0", None, Duration::seconds(1), 1.0).expect("episode");
+            assert_eq!((ep.state, ep.flags.isp_known), want, "known from tick {known}");
         }
     }
 
@@ -339,11 +356,11 @@ mod tests {
         }
         assert!(!o.is_stale(at(15), 5), "3 s after the last bad tick is inside the gap");
         assert!(o.is_stale(at(18), 5));
-        let (ep, flags) = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
+        let ep = o.close("eth0", Some(IfaceRole::Ethernet), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!((ep.start, ep.end), (at(10), at(13)));
         assert!((ep.duration_s - 3.0).abs() < 1e-9);
         assert_eq!((ep.ticks, ep.state, ep.role), (3, PathState::LanDown, IfaceRole::Ethernet));
-        assert_eq!(flags.hour_ticks[3], 3);
+        assert_eq!(ep.flags.hour_ticks[3], 3);
         // The accumulator is empty again.
         assert!(o.close("eth0", None, Duration::seconds(1), 1.0).is_none());
         assert!(!o.is_stale(at(1000), 5));
@@ -360,11 +377,10 @@ mod tests {
                 ..tick(PathState::WanDown)
             },
         );
-        let (ep, flags) = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
-        let codes: Vec<&str> = ep.context_msg.iter().map(|m| m.code.as_str()).collect();
+        let ep = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
+        let codes: Vec<&str> = ep.context.iter().map(|m| m.code.as_str()).collect();
         assert_eq!(codes, ["c_own_scan", "c_own_speed"]);
-        assert_eq!(ep.context.len(), 2);
-        assert_eq!((flags.scan, flags.speedtest), (1, 1));
+        assert_eq!(ep.flags.own, OwnTicks { scan: 1, speedtest: 1, ..Default::default() });
         assert_eq!(ep.band.as_deref(), Some("5 GHz"));
     }
 
@@ -372,25 +388,24 @@ mod tests {
     fn open_episodes_are_closed_and_the_band_is_backfilled_from_the_wifi_stream() {
         let mut ifs: BTreeMap<String, IfAcc> = BTreeMap::new();
         let w = ifs.entry("wlo1".into()).or_default();
-        w.role = Some(IfaceRole::Wifi);
+        w.link.role = Some(IfaceRole::Wifi);
         w.open.add_bad_tick(at(100), tick(PathState::WanDown));
-        w.wifi_freqs.push((at(90), 5180));
-        w.wifi_freqs.push((at(400), 2412)); // too far from the episode
+        w.radio.wifi_freqs.push((at(90), 5180));
+        w.radio.wifi_freqs.push((at(400), 2412)); // too far from the episode
         let e = ifs.entry("eth0".into()).or_default();
-        e.role = Some(IfaceRole::Ethernet);
+        e.link.role = Some(IfaceRole::Ethernet);
         e.open.add_bad_tick(at(50), tick(PathState::LanDown));
         // Two closed episodes start in the same second; the Wi-Fi one was closed first.
-        use super::super::fixtures::{episode, tracked};
+        use super::super::fixtures::closed;
         let done = vec![
-            tracked(episode("wlo1", IfaceRole::Wifi, 10, 2, PathState::WanDown)),
-            tracked(episode("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown)),
+            closed("wlo1", IfaceRole::Wifi, 10, 2, PathState::WanDown),
+            closed("eth0", IfaceRole::Ethernet, 10, 2, PathState::LanDown),
         ];
         let out = finalize(done, &ifs, Duration::seconds(1), 1.0);
-        let order: Vec<(&str, i64)> = out.iter().map(|(e, _)| (e.iface.as_str(), (e.start - t0()).num_seconds())).collect();
+        let order: Vec<(&str, i64)> = out.iter().map(|e| (e.iface.as_str(), (e.start - t0()).num_seconds())).collect();
         assert_eq!(order, [("eth0", 10), ("wlo1", 10), ("eth0", 50), ("wlo1", 100)], "sorted by start, then interface");
-        let wifi = &out[3].0;
-        assert_eq!(wifi.band.as_deref(), Some("5 GHz"));
-        assert_eq!(out[2].0.band, None, "wired episodes get no band");
+        assert_eq!(out[3].band.as_deref(), Some("5 GHz"));
+        assert_eq!(out[2].band, None, "wired episodes get no band");
         assert!(
             ifs.get_mut("wlo1").expect("iface").open.close("wlo1", None, Duration::seconds(1), 1.0).is_some(),
             "the open episode stays open"

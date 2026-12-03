@@ -1149,35 +1149,22 @@ name = "linkwatch"
 version = "0.13.0"
 dependencies = [
  "anyhow",
- "axum",
- "chrono",
  "clap",
- "fd-lock",
- "flate2",
- "futures",
+ "lw-check",
  "lw-config",
  "lw-core",
  "lw-model",
- "lw-sense",
- "md-5 0.11.0",
- "nix",
- "proptest",
- "rustls",
- "rustls-rustcrypto",
- "sd-notify",
- "serde",
+ "lw-run",
+ "lw-session",
+ "lw-site",
+ "lw-store",
+ "lw-support-report",
+ "lw-web",
  "serde_json",
- "snmp2",
- "tempfile",
  "tokio",
- "tokio-rustls",
- "tokio-stream",
  "toml",
  "tracing",
  "tracing-subscriber",
- "ts-rs",
- "uuid",
- "webpki-roots",
 ]
 
 [[package]]
@@ -1200,6 +1187,24 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lw-check"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "futures",
+ "lw-config",
+ "lw-model",
+ "lw-router",
+ "lw-run",
+ "lw-sense",
+ "lw-store",
+ "nix",
+ "serde",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "lw-config"
@@ -1225,6 +1230,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lw-live"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "lw-config",
+ "lw-model",
+ "lw-store",
+ "serde",
+ "tokio",
+ "ts-rs",
+]
+
+[[package]]
 name = "lw-model"
 version = "0.13.0"
 dependencies = [
@@ -1232,6 +1250,76 @@ dependencies = [
  "serde",
  "serde_json",
  "ts-rs",
+]
+
+[[package]]
+name = "lw-notify"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "lw-config",
+ "lw-tls",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "lw-router"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "flate2",
+ "futures",
+ "lw-config",
+ "lw-live",
+ "lw-model",
+ "lw-tls",
+ "md-5 0.11.0",
+ "rustls",
+ "serde",
+ "serde_json",
+ "snmp2",
+ "tempfile",
+ "tokio",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-run"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "futures",
+ "lw-config",
+ "lw-core",
+ "lw-live",
+ "lw-model",
+ "lw-notify",
+ "lw-router",
+ "lw-security",
+ "lw-sense",
+ "lw-session",
+ "lw-site",
+ "lw-speed",
+ "lw-store",
+ "sd-notify",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "lw-security"
+version = "0.13.0"
+dependencies = [
+ "lw-model",
 ]
 
 [[package]]
@@ -1247,6 +1335,119 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "lw-session"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "flate2",
+ "lw-core",
+ "lw-model",
+ "lw-store",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "lw-site"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "lw-core",
+ "serde",
+ "serde_json",
+ "toml",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-speed"
+version = "0.13.0"
+dependencies = [
+ "lw-config",
+ "lw-model",
+ "lw-sense",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "lw-store"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "fd-lock",
+ "flate2",
+ "lw-model",
+ "lw-sense",
+ "nix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "lw-support-report"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "lw-core",
+ "lw-model",
+ "lw-router",
+ "lw-session",
+ "lw-site",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "lw-tls"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "rustls",
+ "rustls-rustcrypto",
+ "tokio-rustls",
+ "webpki-roots",
+]
+
+[[package]]
+name = "lw-web"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "futures",
+ "lw-config",
+ "lw-core",
+ "lw-live",
+ "lw-model",
+ "lw-router",
+ "lw-run",
+ "lw-session",
+ "lw-site",
+ "lw-store",
+ "lw-support-report",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]

@@ -1,0 +1,97 @@
+//! `analyze`, `compare` and `support-report`: load sessions, build the result in a library crate,
+//! print it.
+
+use lw_config::Config;
+use lw_core::{analyze, compare as cmp};
+use lw_model::SessionMeta;
+use lw_session::{LoadOpts, SessionResult, load};
+use lw_store as store;
+use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
+use std::path::{Path, PathBuf};
+
+/// A session argument is a folder, or a session id under the data folder.
+fn session_dir(cfg: &Config, s: &str) -> PathBuf {
+    if Path::new(s).is_dir() { PathBuf::from(s) } else { cfg.data_dir.join(s) }
+}
+
+/// The session that started last.
+fn newest_session(cfg: &Config) -> anyhow::Result<PathBuf> {
+    store::read::sessions(&cfg.data_dir)
+        .into_iter()
+        .max_by_key(|(_, m)| m.started)
+        .map(|(d, _)| d)
+        .ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))
+}
+
+/// The lines of a cable-modem event log file, with times in the zone of the session `meta`.
+fn read_router_log(path: &Path, meta: Option<&SessionMeta>) -> anyhow::Result<Vec<analyze::RouterLine>> {
+    let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    Ok(analyze::parse_router_log(&text, analyze::session_tz(meta)))
+}
+
+fn load_all(dirs: impl IntoIterator<Item = PathBuf>, reclassify: bool) -> anyhow::Result<Vec<SessionResult>> {
+    dirs.into_iter().map(|d| load(&d, &LoadOpts { reclassify, ..Default::default() })).collect()
+}
+
+pub(crate) fn analyze(
+    cfg: &Config,
+    session: Option<String>,
+    router_log: Option<PathBuf>,
+    json: bool,
+    reclassify: bool,
+) -> anyhow::Result<bool> {
+    let dir = match session {
+        Some(s) => session_dir(cfg, &s),
+        None => newest_session(cfg)?,
+    };
+    anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
+    let router_log = match router_log {
+        Some(p) => {
+            let meta: Option<SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
+            read_router_log(&p, meta.as_ref())?
+        }
+        None => vec![],
+    };
+    let rep = load(&dir, &LoadOpts { reclassify, router_log, max_lines: None })?.report;
+    print!("{}", analyze::analysis_text(&rep, json)?);
+    Ok(true)
+}
+
+pub(crate) fn compare(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {
+    let views = load_all(sessions.iter().map(|s| session_dir(cfg, s)), reclassify)?;
+    let rep = cmp::compare(views, &cmp::CompareOpts { tolerance_s: tolerance_s.max(0.0) });
+    if json {
+        println!("{}", serde_json::to_string_pretty(&rep)?);
+    } else {
+        print!("{}", cmp::to_markdown(&rep));
+    }
+    Ok(true)
+}
+
+pub(crate) fn support_report(
+    cfg: &Config,
+    sessions: Vec<String>,
+    opts: &SupportOpts,
+    format: SupportFormat,
+    router_log: Option<PathBuf>,
+    reclassify: bool,
+) -> anyhow::Result<bool> {
+    anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
+    let dirs: Vec<PathBuf> =
+        if sessions.is_empty() { vec![newest_session(cfg)?] } else { sessions.iter().map(|s| session_dir(cfg, s)).collect() };
+    let views = load_all(dirs, reclassify)?;
+    let site = cfg.site.file.as_ref().and_then(|p| lw_site::Site::load(p).ok());
+    let router_lines = match router_log {
+        Some(p) => read_router_log(&p, views.first().and_then(|v| v.meta.as_ref()))?,
+        None => vec![],
+    };
+    let input = SupportInput { sessions: &views, site: site.as_ref(), router_audit: None, cve: None, router_log: &router_lines };
+    let pack = support_report::build_pack(&input, opts);
+    match format {
+        SupportFormat::Text => println!("{}", pack.short_text),
+        SupportFormat::Md => print!("{}", support_report::render_markdown(&pack)),
+        SupportFormat::Html => print!("{}", support_report::render_html(&pack)),
+        SupportFormat::Json => println!("{}", serde_json::to_string_pretty(&pack)?),
+    }
+    Ok(true)
+}

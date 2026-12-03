@@ -7,20 +7,22 @@ license-file.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# No tokio, no IO, no clock (ADR 0001, 0007): only the shared types and pure helpers.
+# Keep this list free of tokio and of every linkwatch crate except lw-model (ADR 0001, 0007).
+# The compiler stops an import of a crate that is not here; only review stops a new line here.
+# clippy.toml bans the clock, files, the environment, threads, sockets and subprocesses.
 [dependencies]
 chrono = { workspace = true }
 lw-model = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# TypeScript bindings of the web API (src/web/ui/src/api/). The root crate turns `ts` on for its
-# tests, so `cargo test` writes the bindings of these types too.
+# TypeScript bindings of the web API (src/web/ui/src/api/). The feature `ts` of lw-web turns `ts`
+# on for the tests of the workspace, so `cargo test` writes the bindings of these types too.
 ts-rs = { workspace = true, optional = true }
 
 [features]
 ts = ["dep:ts-rs", "lw-model/ts"]
-# Test helpers that the root crate's tests use too (`Analyzer::finish`, `Finding::network`,
-# `verdict::CODES`). The root turns it on in its dev-dependencies; a release build has none.
+# Test helpers that the tests of other crates use too (`Analyzer::finish`, `Finding::network`,
+# `verdict::CODES`). They turn it on in their dev-dependencies; a release build has none.
 test-util = []
 
 [dev-dependencies]

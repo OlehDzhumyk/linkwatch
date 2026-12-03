@@ -4,7 +4,8 @@
 //! Below its share a condition blinds nothing (rule 2). M7 (VPN) has no signal in the data.
 //! The per-incident masking (M1, M3) is part of [`attribution::attribute`].
 
-use super::super::engine::{HostAcc, IfAcc, is_evening};
+use super::super::accs::{OwnLoadAcc, Parts, RttAcc};
+use super::super::engine::{HostAcc, is_evening};
 use super::super::*;
 use super::context::START_GAP_MIN_S;
 use super::windows::EVENING_HOURS;
@@ -25,7 +26,9 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub host: &'a HostAcc,
     /// Time-sorted events.
     pub events: &'a [(DateTime<Utc>, EventKind)],
-    pub ifs: &'a BTreeMap<String, IfAcc>,
+    /// Ticks per local hour of every path, and its own load.
+    pub rtts: Parts<'a, RttAcc>,
+    pub owns: Parts<'a, OwnLoadAcc>,
     pub speedtests: &'a [(DateTime<Utc>, String)],
     pub tick_s: f64,
     /// Length of the session in hours.
@@ -35,9 +38,8 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub tz: FixedOffset,
     /// The ISP hop answered at least once (`hop::HopKnown::ever`).
     pub isp_hop_seen: bool,
-    /// At least one network-caused episode (`Episode::is_network_caused`, the incidents of the
-    /// count line) failed beyond the router (`PathState::WanDown`).
-    pub wan_down: bool,
+    /// The attributed episodes: M16 reads whether one failed beyond the router ([`wan_down`]).
+    pub episodes: &'a [Episode],
 }
 
 /// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16.
@@ -47,8 +49,14 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
     out.extend(monitor_gap_blind(inp.events, inp.session_hours * 3600.0));
     out.extend(polluted_observer_blind(inp.trust));
     out.extend(evening_blinds(inp));
-    out.extend(isp_hop_unknown_blind(inp.isp_hop_seen, inp.wan_down));
+    out.extend(isp_hop_unknown_blind(inp.isp_hop_seen, wan_down(inp.episodes)));
     out
+}
+
+/// At least one network-caused episode (`Episode::is_network_caused`, the incidents of the count
+/// line) failed beyond the router (`PathState::WanDown` as its state or its onset).
+fn wan_down(episodes: &[Episode]) -> bool {
+    episodes.iter().any(|e| e.is_network_caused() && (e.state == PathState::WanDown || e.onset_state == PathState::WanDown))
 }
 
 /// M16 (task 0201): without one answer of the ISP hop no tick can name the line, so "0 line/ISP"
@@ -114,12 +122,13 @@ fn polluted_observer_blind(trust: TrustLevel) -> Option<SessionBlind> {
 /// M13 / M6: the evening ISP pattern is confounded with the host's own load.
 fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
     let mut out = Vec::new();
-    let evening_ticks = |a: &IfAcc| EVENING_HOURS.map(|h| a.hour_ticks[h]).sum::<u64>();
+    let evening_ticks = |a: &RttAcc| EVENING_HOURS.map(|h| a.hour_ticks[h]).sum::<u64>();
+    let own_ticks = |name: &str| inp.owns.get(name).map_or(0, |o| o.evening_self_ticks);
     let self_share = inp
-        .ifs
-        .values()
-        .filter(|a| evening_ticks(a) > 0)
-        .map(|a| a.evening_self_ticks as f64 * 100.0 / evening_ticks(a) as f64)
+        .rtts
+        .iter()
+        .filter(|(_, a)| evening_ticks(a) > 0)
+        .map(|(n, a)| own_ticks(n) as f64 * 100.0 / evening_ticks(a) as f64)
         .fold(0.0, f64::max);
     if self_share >= EVENING_SELF_TRAFFIC_BLIND_PCT {
         out.push(SessionBlind {
@@ -129,7 +138,7 @@ fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
             msg: crate::msg!("sb_self_traffic", "The host's own traffic filled {pct}% of the evening hours (18-24): evening RTT and speed patterns cannot be blamed on the provider.", pct = format!("{self_share:.0}")),
         });
     }
-    let evening_s = inp.ifs.values().map(evening_ticks).max().unwrap_or(0) as f64 * inp.tick_s;
+    let evening_s = inp.rtts.values().map(|a| evening_ticks(a)).max().unwrap_or(0) as f64 * inp.tick_s;
     let tests = inp.speedtests.iter().filter(|(t, _)| is_evening(*t, inp.tz)).count();
     if tests >= EVENING_SPEEDTESTS_MIN && evening_s / (tests as f64) < EVENING_SPEEDTEST_EVERY_S {
         out.push(SessionBlind {
@@ -155,6 +164,7 @@ pub(in crate::analyze) fn cap_polluted(episodes: &mut [Episode], level: TrustLev
 mod tests {
     use super::super::fixtures::{episode, t0};
     use super::*;
+    use crate::analyze::accs::{IfAcc, parts};
 
     fn input<'a>(
         host: &'a HostAcc,
@@ -163,7 +173,19 @@ mod tests {
         speedtests: &'a [(DateTime<Utc>, String)],
         trust: TrustLevel,
     ) -> BlindInput<'a> {
-        BlindInput { host, events, ifs, speedtests, tick_s: 1.0, session_hours: 1.0, trust, tz: utc(), isp_hop_seen: true, wan_down: false }
+        BlindInput {
+            host,
+            events,
+            rtts: parts(ifs, |a| &a.rtt),
+            owns: parts(ifs, |a| &a.own),
+            speedtests,
+            tick_s: 1.0,
+            session_hours: 1.0,
+            trust,
+            tz: utc(),
+            isp_hop_seen: true,
+            episodes: &[],
+        }
     }
 
     fn codes(b: &[SessionBlind]) -> Vec<&str> {
@@ -216,7 +238,14 @@ mod tests {
         let mk = |own: u64| {
             let mut hour_ticks = [0; 24];
             hour_ticks[20] = 100;
-            BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, evening_self_ticks: own, ..Default::default() })])
+            BTreeMap::from([(
+                "wlo1".to_string(),
+                IfAcc {
+                    rtt: RttAcc { hour_ticks, ..Default::default() },
+                    own: OwnLoadAcc { evening_self_ticks: own, ..Default::default() },
+                    ..Default::default()
+                },
+            )])
         };
         let host = HostAcc::default();
         assert!(codes(&evening_blinds(&input(&host, &[], &mk(9), &[], TrustLevel::Clean))).is_empty());
@@ -229,7 +258,7 @@ mod tests {
     fn frequent_own_speed_tests_in_the_evening_blind_the_isp() {
         let mut hour_ticks = [0; 24];
         hour_ticks[19] = 3600;
-        let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { hour_ticks, ..Default::default() })]);
+        let ifs = BTreeMap::from([("wlo1".to_string(), IfAcc { rtt: RttAcc { hour_ticks, ..Default::default() }, ..Default::default() })]);
         // Find a UTC instant whose local hour is in the evening, whatever the zone of the machine.
         let evening = (0..24).map(|h| t0() + Duration::hours(h)).find(|t| is_evening(*t, utc())).expect("an evening hour exists");
         let tests = |n: usize| (0..n).map(|_| (evening, "wlo1".to_string())).collect::<Vec<_>>();

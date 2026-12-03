@@ -1,0 +1,104 @@
+//! Test helper: writes a session folder through the real [`Writer`] from timed records.
+//!
+//! Files, rotation at the UTC day boundary, gzip of closed days, `seq` and the JSON line format
+//! are the ones of production, because the same code writes them. The clock is stepped by the
+//! caller, so a week of data takes seconds. Used by the loader tests and the perf tests.
+
+use super::*;
+use crate::model::SessionMeta;
+use std::sync::atomic::AtomicI64;
+
+/// A clock that only moves when the test says so.
+struct StepClock(AtomicI64);
+
+impl Clock for StepClock {
+    fn now(&self) -> DateTime<Utc> {
+        DateTime::from_timestamp_millis(self.0.load(Ordering::Relaxed)).unwrap_or_default()
+    }
+}
+
+/// The minimal meta.json of a synthetic session.
+pub fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
+    SessionMeta {
+        v: 1,
+        session: session.into(),
+        started,
+        host: "synth".into(),
+        version: "0.0.0".into(),
+        point: Some("P1".into()),
+        label: None,
+        note: None,
+        config: serde_json::json!({}),
+        host_id: None,
+        tz_offset_s: None,
+        clock_synced: None,
+        network: None,
+    }
+}
+
+/// A session folder that is written step by step.
+pub struct SynthSession {
+    rt: tokio::runtime::Runtime,
+    clock: Arc<StepClock>,
+    w: Writer,
+    dir: PathBuf,
+    day: Option<NaiveDate>,
+}
+
+impl SynthSession {
+    /// Creates `<data_dir>/<meta.session>/` and opens it for writing at time `start`.
+    pub fn create(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>) -> anyhow::Result<Self> {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let clock = Arc::new(StepClock(AtomicI64::new(start.timestamp_millis())));
+        let prep = prepare(data_dir, meta, clock.as_ref())?;
+        let cfg = Storage { queue: 64, fsync_s: 86_400, ..Storage::default() };
+        let hooks = Hooks { clock: clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO };
+        let dir = prep.session_dir.clone();
+        let w = Writer::new(WriterInit {
+            dir: prep.session_dir,
+            data_dir: prep.data_dir,
+            run: "synth".into(),
+            next_seq: prep.info.next_seq,
+            last_day: prep.last_day,
+            cfg,
+            sink: Arc::new(()),
+            hooks,
+            rt: rt.handle().clone(),
+            queue_dropped: Arc::new(AtomicU64::new(0)),
+            boot_id: "synth".into(),
+            lock: prep.lock,
+        });
+        Ok(Self { rt, clock, w, dir, day: None })
+    }
+
+    /// The session folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Writes `recs` with the time `ts` and flushes them, like one batch of the writer task.
+    /// Times must not go backwards.
+    pub fn write(&mut self, ts: DateTime<Utc>, recs: Vec<Record>) {
+        self.clock.0.store(ts.timestamp_millis(), Ordering::Relaxed);
+        if self.day != Some(ts.date_naive()) {
+            // The periodic task of the writer: closes (and gzips) the files of earlier days.
+            self.day = Some(ts.date_naive());
+            self.w.maintain();
+        }
+        self.w.process(recs);
+    }
+
+    /// Waits for the gzip tasks that the day rotation started.
+    pub fn wait_compressions(&mut self) {
+        for h in self.w.take_compressions() {
+            let _ = self.rt.block_on(h);
+        }
+    }
+
+    /// Flushes, closes the files and waits for gzip. Like `StoreHandle::close`.
+    pub fn finish(mut self) -> anyhow::Result<()> {
+        let res = self.w.finish(None);
+        self.wait_compressions();
+        res
+    }
+}

@@ -11,9 +11,9 @@
 //!
 //! Streaming over samples: the analyzer does not keep `Sample` records, but its memory still grows
 //! with the session. Per interface it keeps one value per tick for the RTT, the hourly rows and
-//! the speed statistics (`IfAcc`: `gw_all`, `net_all`, `hour_gw`, `hour_net`, `loaded_*`,
-//! `peak_net`, `offpeak_net`), plus per-minute buckets, signal and busy-channel readings, events,
-//! episodes and router and LAN samples. The cost is linear in the session length. The live report
+//! the speed statistics (`accs::RttAcc`: `hour_gw`, `hour_net`, `loaded_*`), plus per-minute
+//! buckets, signal and busy-channel readings, events, episodes and router and LAN samples
+//! (`ingest::Ingested`). The cost is linear in the session length. The live report
 //! rebuilds this state from the session files and the web cache reuses the result for
 //! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
@@ -37,11 +37,11 @@ mod stages;
 mod tests;
 mod tz;
 
-use crate::classify::{is_bad, is_no_link, median};
+use crate::classify::median;
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 pub use engine::Analyzer;
-pub use export::{ReportWithHeadline, with_headline};
+pub use export::{ReportWithHeadline, analysis_text, with_headline};
 pub(crate) use markdown::snake;
 pub use markdown::to_markdown;
 pub use opts::Opts;
@@ -71,8 +71,9 @@ pub struct Episode {
     /// The first bad state of the episode. It differs from `state` when the failure moved, for
     /// example a path that started as `WanDown` and ended as `LanDown`.
     pub onset_state: PathState,
-    /// Filled by cross-path analysis.
-    pub cause: Option<Verdict>,
+    /// The layer verdict of the episode: what the other paths did at the same time (stage
+    /// `cross_path`). `SinglePath` when no other path could be compared.
+    pub cause: Verdict,
     #[serde(default)]
     pub origin: IncidentOrigin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,8 +85,12 @@ pub struct Episode {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub context_msg: Vec<Msg>,
     /// The detective's graded attribution with its evidence (docs/INCIDENT-ATTRIBUTION.md).
-    #[serde(default)]
     pub finding: attribution::Finding,
+}
+
+/// The one sort key of episodes, attributed or not: start, then interface name, then end.
+fn time_key(start: DateTime<Utc>, iface: &str, end: DateTime<Utc>) -> (DateTime<Utc>, &str, DateTime<Utc>) {
+    (start, iface, end)
 }
 
 impl Episode {
@@ -93,7 +98,7 @@ impl Episode {
     /// name, then by end. Two paths that fail in the same second give the same list (and the
     /// same incidents and evidence) whatever order their samples arrived in.
     pub fn time_order(&self, other: &Episode) -> std::cmp::Ordering {
-        (self.start, &self.iface, self.end).cmp(&(other.start, &other.iface, other.end))
+        time_key(self.start, &self.iface, self.end).cmp(&time_key(other.start, &other.iface, other.end))
     }
 
     /// Adds one context line (English text and message).

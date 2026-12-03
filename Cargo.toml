@@ -13,10 +13,30 @@ publish = false
 
 # The workspace (ADR 0007): this package is the `linkwatch` binary; the library crates live in
 # crates/. `default-members` makes a plain `cargo test`, `cargo clippy` or `cargo build` at the
-# root cover every crate, so CI and scripts/ci.sh need no `--workspace`.
+# root cover every crate, so CI and scripts/ci.sh need no `--workspace`. One crate is not in the
+# list: `crates/lw-tls`. It is built only as a dependency of the features `cve` and `alerts`, so
+# `cargo build --no-default-features` has no TLS stack. Add a new crate to both lists.
 [workspace]
 members = ["crates/*"]
-default-members = [".", "crates/*"]
+default-members = [
+  ".",
+  "crates/lw-check",
+  "crates/lw-config",
+  "crates/lw-core",
+  "crates/lw-live",
+  "crates/lw-model",
+  "crates/lw-notify",
+  "crates/lw-router",
+  "crates/lw-run",
+  "crates/lw-security",
+  "crates/lw-sense",
+  "crates/lw-session",
+  "crates/lw-site",
+  "crates/lw-speed",
+  "crates/lw-store",
+  "crates/lw-support-report",
+  "crates/lw-web",
+]
 resolver = "3"
 
 [workspace.package]
@@ -28,17 +48,40 @@ publish = false
 # Versions shared by several crates of the workspace.
 [workspace.dependencies]
 anyhow = "1.0.105"
+axum = "0.8"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+fd-lock = "4.0.4"
+flate2 = "1.1.11"
+futures = "0.3.34"
+nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["full"] }
 toml = "1.2.3"
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+lw-check = { path = "crates/lw-check" }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
+lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
+lw-notify = { path = "crates/lw-notify" }
+lw-router = { path = "crates/lw-router" }
+lw-run = { path = "crates/lw-run" }
+lw-security = { path = "crates/lw-security" }
 lw-sense = { path = "crates/lw-sense" }
+lw-session = { path = "crates/lw-session" }
+lw-site = { path = "crates/lw-site" }
+lw-speed = { path = "crates/lw-speed" }
+lw-store = { path = "crates/lw-store" }
+lw-support-report = { path = "crates/lw-support-report" }
+lw-tls = { path = "crates/lw-tls" }
+lw-web = { path = "crates/lw-web" }
 
 # Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
 [workspace.lints.rust]
@@ -58,71 +101,45 @@ allow_attributes_without_reason = "deny"
 
 [dependencies]
 anyhow = { workspace = true }
-axum = "0.8"
-chrono = { workspace = true }
-clap = { version = "4.6.10", features = ["derive", "env"] }
-fd-lock = "4.0.4"
-flate2 = "1.1.11"
-futures = "0.3.34"
+clap = { workspace = true }
+lw-check = { workspace = true }
 lw-config = { workspace = true }
 lw-core = { workspace = true }
 lw-model = { workspace = true }
-lw-sense = { workspace = true }
-nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
-sd-notify = "0.5.0"
-serde = { workspace = true }
+lw-run = { workspace = true }
+lw-session = { workspace = true }
+lw-site = { workspace = true }
+lw-store = { workspace = true }
+lw-support-report = { workspace = true }
+lw-web = { workspace = true }
 serde_json = { workspace = true }
-tokio = { version = "1.54.1", features = ["full"] }
-tokio-stream = { version = "0.1.19", features = ["sync"] }
+tokio = { workspace = true }
 toml = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
-uuid = { version = "1.29.3", features = ["v4"] }
-# Router audit only (feature `router-audit`): HTTP digest auth and the SNMP adapter.
-md-5 = { version = "0.11", optional = true }
-snmp2 = { version = "0.5.3", default-features = false, features = ["tokio", "crypto-rust"], optional = true }
-# TLS stack (feature `tls`, which only `cve` and `alerts` turn on).
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12"], optional = true }
-# Pure-Rust crypto provider (no C toolchain for musl/aarch64 builds). It is a pre-release and not
-# audited, so it is pinned exactly. It is used for two things: the on-demand CVE lookup over
-# public HTTPS, and the notification webhooks in src/notify.rs. Webhook requests can carry a
-# bearer token, so secrets DO travel over this TLS stack. Certificates are verified against
-# webpki-roots. Review on every bump.
-rustls-rustcrypto = { version = "=0.1.0-pre.0", optional = true }
-tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"], optional = true }
-webpki-roots = { version = "1.0", optional = true }
 
-# Extensions are cargo features (docs/ARCHITECTURE.md section 3.5). In 0.x all are on by default,
-# so a normal build loses nothing. `cargo build --no-default-features` builds the core alone, with
-# no TLS stack and no SNMP. The core never imports an extension.
+# Extensions are cargo features (docs/ARCHITECTURE.md section 3.5); each one turns on a feature of
+# its extension crate. In 0.x all are on by default, so a normal build loses nothing.
+# `cargo build --no-default-features` builds the core alone, with no TLS stack and no SNMP.
+# The core never imports an extension.
 [features]
 default = ["router-audit", "cve", "alerts"]
 # Active router probes: UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner, gateway port scan.
-router-audit = ["dep:md-5", "dep:snmp2"]
+router-audit = ["lw-check/router-audit", "lw-web/router-audit"]
 # On-demand CVE / CISA KEV lookup over HTTPS.
-cve = ["tls"]
+cve = ["lw-web/cve"]
 # Webhook / ntfy alerts.
-alerts = ["tls"]
-# Internal: the TLS stack. Do not select it; `cve` and `alerts` turn it on.
-tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-roots"]
+alerts = ["lw-run/alerts"]
 
-# Lints for every crate of the workspace: `[workspace.lints]` below.
+# Lints for every crate of the workspace: `[workspace.lints]` above.
 [lints]
 workspace = true
 
 [dev-dependencies]
-proptest = { workspace = true }
-tempfile = "3.27.0"
-# TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
-# The `ts` feature of lw-model and lw-core derives the bindings of their types for the same run;
-# `test-util` gives the tests here the core's test helpers.
-ts-rs = { workspace = true }
-lw-core = { workspace = true, features = ["ts", "test-util"] }
-lw-model = { workspace = true, features = ["ts"] }
-
-# cargo-machete (the hygiene check) looks for `md_5`, but the crate md-5 is imported as `md5`.
-[package.metadata.cargo-machete]
-ignored = ["md-5"]
+# TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`: the feature
+# `ts` of lw-web turns on the `ts` feature of every crate that has API types, for the test build
+# of the whole workspace.
+lw-web = { workspace = true, features = ["ts"] }
 
 [profile.release]
 lto = "thin"

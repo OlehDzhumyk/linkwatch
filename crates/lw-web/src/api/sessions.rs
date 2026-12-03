@@ -1,0 +1,326 @@
+//! Sessions tab: the session list, per-session summary and events, comparison and the
+//! support report.
+
+use super::index::index_sessions;
+use super::report::resolve_report_target;
+use super::{
+    ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, blocking_build, build_permit, internal, json_body,
+    safe_slug, session_dir, web_load_opts,
+};
+use crate::live::EVENTS_KEPT;
+use crate::model::{Envelope, Record, Stream};
+use crate::session;
+use crate::store::read;
+use crate::support_report::{
+    RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
+    render_markdown,
+};
+use crate::{AppState, Authed};
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+/// Most sessions listed.
+const MAX_SESSIONS: usize = 500;
+
+/// `GET /api/sessions/{id}/events`: newest first.
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct SessionEventsResponse {
+    pub events: Vec<Envelope>,
+    /// Lines that could not be parsed.
+    pub skipped_lines: u64,
+    /// Older lines that were left out because the session has more than `MAX_SCAN_LINES` event
+    /// lines (the newest are kept). 0 when nothing was cut.
+    pub cut_lines: u64,
+}
+
+/// `GET /api/sessions`: newest first. Sessions shorter than a minute are left out
+/// (except the running one).
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct SessionsResponse {
+    pub sessions: Vec<SessionEntry>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct SessionEntry {
+    /// Directory name of the session.
+    pub id: String,
+    /// This is the running session.
+    pub current: bool,
+    pub started: DateTime<Utc>,
+    pub last_seen: Option<DateTime<Utc>>,
+    pub host: String,
+    pub version: String,
+    pub point: Option<String>,
+    pub label: Option<String>,
+    pub note: Option<String>,
+    /// Last heartbeat minus start (up to now for the running session).
+    pub duration_s: Option<f64>,
+    /// From summary.json.
+    pub availability_pct: Option<f64>,
+    pub verdict: Option<String>,
+    pub drops_per_h: Option<f64>,
+    /// summary.json as written at the end of the session (free-form).
+    pub summary: Option<Value>,
+}
+
+/// Sessions (newest first) with meta, duration and summary; tiny ones left out.
+pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
+    let data_dir = st.data_dir.clone();
+    let cache = st.index.clone();
+    let current = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
+    let list = blocking(&st, move || {
+        let now = Utc::now();
+        let cur = current.as_deref();
+        index_sessions(&data_dir, &cache)
+            .iter()
+            .rev()
+            .filter(|s| !s.tiny(cur, now))
+            .take(MAX_SESSIONS)
+            .map(|s| {
+                let duration_s = s.duration_s(cur, now);
+                SessionEntry {
+                    id: s.id.clone(),
+                    current: cur == Some(s.id.as_str()),
+                    started: s.started,
+                    last_seen: s.last_seen,
+                    host: s.host.clone(),
+                    version: s.version.clone(),
+                    point: s.point.clone(),
+                    label: s.label.clone(),
+                    note: s.note.clone(),
+                    duration_s,
+                    availability_pct: s.availability_pct(),
+                    verdict: s.verdict(),
+                    drops_per_h: s.drops().zip(s.recorded_s()).filter(|(_, d)| *d > 0.0).map(|(n, d)| n as f64 / (d / 3600.0)),
+                    summary: s.summary.clone(),
+                }
+            })
+            .collect()
+    })
+    .await?;
+    Ok(json_body(&SessionsResponse { sessions: list }))
+}
+
+pub(super) async fn session_summary(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    let dir = session_dir(&st, &id)?;
+    let s = blocking(&st, move || read::summary(&dir)).await?;
+    s.map(|v| Json(v).into_response()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("session {id} has no summary yet")))
+}
+
+/// The last `limit` events of a session, newest first (heartbeats excluded), from the newest
+/// `max_lines` lines of its event stream. Also the number of lines that could not be parsed and
+/// the number of older lines that were left out.
+pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usize) -> (Vec<Envelope>, u64, usize) {
+    let mut ring: VecDeque<Envelope> = VecDeque::with_capacity(limit);
+    let mut lines = session::Capped::open(dir, Stream::Events, Some(max_lines), None);
+    for env in lines.by_ref() {
+        if matches!(env.rec, Record::Event(_)) {
+            if ring.len() == limit {
+                ring.pop_front();
+            }
+            ring.push_back(env);
+        }
+    }
+    (ring.into_iter().rev().collect(), lines.skipped(), lines.dropped())
+}
+
+/// Last `limit` events of a session, newest first (heartbeats excluded).
+pub(super) async fn session_events(State(st): State<AppState>, UrlPath(id): UrlPath<String>, Query(q): Query<LimitQuery>) -> ApiResult {
+    let dir = session_dir(&st, &id)?;
+    let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
+    let (events, skipped, cut) = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
+    Ok(json_body(&SessionEventsResponse { events, skipped_lines: skipped, cut_lines: cut as u64 }))
+}
+
+#[derive(Deserialize)]
+pub(super) struct CompareQuery {
+    sessions: String,
+    tolerance_s: Option<f64>,
+    format: Option<String>,
+}
+
+/// Most sessions in one comparison or support pack.
+const MAX_PACK_SESSIONS: usize = 8;
+
+/// The folders and the ids of the sessions in a comma-separated list. A repeated id is an error.
+fn session_dirs(st: &AppState, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>), ApiError> {
+    let (mut dirs, mut seen) = (Vec::new(), Vec::new());
+    for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if seen.iter().any(|s| s == part) {
+            return Err(ApiError(StatusCode::BAD_REQUEST, format!("duplicate session id {part}")));
+        }
+        dirs.push(session_dir(st, part)?);
+        seen.push(part.to_string());
+    }
+    Ok((dirs, seen))
+}
+
+/// Loads the sessions one after the other. The analyzer of a session is freed before the next
+/// session is read, so only the results stay in memory: a request for 8 sessions holds 8 results
+/// and one analyzer, never more. Callers hold the build permit ([`build_permit`]), so no second
+/// request does the same at the same time.
+fn load_sessions(dirs: &[PathBuf]) -> anyhow::Result<Vec<session::SessionResult>> {
+    let mut results = Vec::with_capacity(dirs.len());
+    for d in dirs {
+        results.push(session::load(d, &web_load_opts())?);
+    }
+    Ok(results)
+}
+
+/// The tolerance of a request for several sessions, in seconds.
+fn tolerance(q: Option<f64>) -> Result<f64, ApiError> {
+    let tol = q.unwrap_or(2.0);
+    if !tol.is_finite() || !(0.0..=60.0).contains(&tol) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "tolerance_s must be 0..=60".into()));
+    }
+    Ok(tol)
+}
+
+pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query<CompareQuery>) -> ApiResult {
+    let fmt = q.format.as_deref().unwrap_or("json");
+    if !matches!(fmt, "json" | "md") {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json or md".into()));
+    }
+    let tol = tolerance(q.tolerance_s)?;
+    let (dirs, _) = session_dirs(&st, &q.sessions)?;
+    if !(2..=MAX_PACK_SESSIONS).contains(&dirs.len()) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "sessions must list 2..=8 session ids".into()));
+    }
+    let site = st.site.clone();
+    let build = build_permit(&st).await?;
+    let rep = blocking_build(&st, build, move || {
+        let views = load_sessions(&dirs)?;
+        let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
+        if let Some(site) = site.as_deref() {
+            site.attach_rf(&mut rep);
+        }
+        Ok::<_, anyhow::Error>(rep)
+    })
+    .await?
+    .map_err(internal)?;
+
+    if fmt == "md" {
+        let md = crate::compare::to_markdown(&rep);
+        Ok(attachment_response("text/markdown; charset=utf-8", "linkwatch-compare.md", md.into_bytes()))
+    } else {
+        Ok(json_body(&rep))
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct SupportReportQuery {
+    sessions: Option<String>,
+    audience: Option<String>,
+    lang: Option<String>,
+    redact: Option<String>,
+    format: Option<String>,
+    tolerance_s: Option<f64>,
+}
+
+/// The options of a support pack request, checked.
+struct PackRequest {
+    opts: SupportOpts,
+    format: SupportFormat,
+}
+
+fn bad_request<T>(msg: &str) -> Result<T, ApiError> {
+    Err(ApiError(StatusCode::BAD_REQUEST, msg.into()))
+}
+
+fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, ApiError> {
+    let audience = match q.audience.as_deref().unwrap_or("isp") {
+        "isp" => SupportAudience::Isp,
+        "landlord" => SupportAudience::Landlord,
+        "admin" => SupportAudience::Admin,
+        _ => return bad_request("audience must be isp, landlord, or admin"),
+    };
+    let lang = match q.lang.as_deref().unwrap_or("en") {
+        "en" => SupportLang::En,
+        "uk" => SupportLang::Uk,
+        _ => return bad_request("lang must be en or uk"),
+    };
+    let mut redaction = match q.redact.as_deref().unwrap_or("standard") {
+        "standard" => RedactionLevel::Standard,
+        "strict" => RedactionLevel::Strict,
+        "none" => RedactionLevel::None,
+        _ => return bad_request("redact must be standard, strict, or none"),
+    };
+    if !authed && redaction == RedactionLevel::None {
+        redaction = RedactionLevel::Standard;
+    }
+    let format = match q.format.as_deref().unwrap_or("json") {
+        "json" => SupportFormat::Json,
+        "text" => SupportFormat::Text,
+        "md" => SupportFormat::Md,
+        "html" => SupportFormat::Html,
+        _ => return bad_request("format must be json, text, md, or html"),
+    };
+    Ok(PackRequest { opts: SupportOpts { audience, lang, redaction, tolerance_s: tolerance(q.tolerance_s)? }, format })
+}
+
+/// The pack in the format of the request.
+fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Response {
+    match format {
+        SupportFormat::Json => json_body(pack),
+        SupportFormat::Text => {
+            ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text.clone()).into_response()
+        }
+        SupportFormat::Md => {
+            attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(pack).into_bytes())
+        }
+        SupportFormat::Html => {
+            attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(pack).into_bytes())
+        }
+    }
+}
+
+pub(super) async fn support_report(
+    State(st): State<AppState>,
+    Extension(Authed(authed)): Extension<Authed>,
+    Query(q): Query<SupportReportQuery>,
+) -> ApiResult {
+    let PackRequest { opts: pack_opts, format } = pack_request(&q, authed)?;
+    let (mut dirs, seen) = match q.sessions.as_deref() {
+        Some(raw) => session_dirs(&st, raw)?,
+        None => (Vec::new(), Vec::new()),
+    };
+    if dirs.len() > MAX_PACK_SESSIONS {
+        return bad_request("sessions must list at most 8 session ids");
+    }
+    let slug_src = if dirs.is_empty() {
+        let (id, opt_dir) = resolve_report_target(&st, None)?;
+        let Some(dir) = opt_dir else {
+            return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
+        };
+        dirs.push(dir);
+        id
+    } else if seen.len() == 1 {
+        seen[0].clone()
+    } else {
+        "multi".to_string()
+    };
+
+    let audit = st.router_audit.lock().await.clone();
+    let site = st.site.clone();
+    let build = build_permit(&st).await?;
+    let pack = blocking_build(&st, build, move || {
+        let views = load_sessions(&dirs)?;
+        Ok::<_, anyhow::Error>(build_pack(
+            &SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] },
+            &pack_opts,
+        ))
+    })
+    .await?
+    .map_err(internal)?;
+    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session")))
+}

@@ -1,6 +1,6 @@
 # 0007. A cargo workspace enforces the layers
 
-* Status: accepted (migration in progress: W1, W2, W3, W4 done)
+* Status: accepted (W1 to W11 done, task 0213)
 * Date: 2026-11-28
 
 ## Context
@@ -25,12 +25,26 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 * W4: `crates/lw-sense` (probe, link, wifi, host, lan). It depends only on lw-model.
   `compare` takes `SessionResult` values (a plain type in `analyze`), so it imports no service.
   The ast-grep upward-import rules went away: no core file is left in the root crate.
-* The root crate keeps the old paths with `use lw_model as model`, `use lw_config as config`
-  and `use lw_core::{analyze, classify, compare, verdict}`.
+* W5: `lw-store`. `Storage` moved to lw-model; the writer tells a `Sink` what it wrote, so it
+  imports no config crate and no live state. `clock` moved to lw-sense. New crate `lw-live`
+  (`live`, `agg`): the store sink, the router advisor, `run` and the web all read it.
+* W6: `lw-session`. W7: `lw-tls`, `lw-notify`, `lw-security`, `lw-site`, `lw-speed`, `lw-router`.
+* W8: `lw-run` (with `control`) and `lw-check`. `run` imports no web: the binary gives it a
+  `StartFrontend`. W9: `lw-support-report` and `lw-web`. W10: the binary is `main.rs` and `src/cli/`.
+* W11: each `clippy.toml` holds the banned methods and types of its crate; the ast-grep bridge
+  rules are gone.
+* A crate root keeps the old module paths with aliases (`use lw_model as model`).
+* The crates W5 to W9 were first made in place (`src/<module>/Cargo.toml`), because the size and
+  pattern baselines have file paths as keys. They moved to `crates/<name>/src/` in one step with
+  a re-key of both baselines (`update --rekey`) and no code change. The UI project stays in
+  `src/web/ui/`; `lw-web` embeds it.
 
 ## Consequences
 
-* Good: a wrong import does not compile; crates build and test in parallel.
+* Good: an import of a crate that is not in the `[dependencies]` of a crate does not compile;
+  crates build and test in parallel.
+* Limit: nothing checks the dependency lists themselves. A change that adds a higher crate (or
+  tokio to the core) to a `Cargo.toml` compiles; only review stops it (ARCHITECTURE section 3.0).
 * Bad / cost: a one-time move; public items need `pub` at crate boundaries.
 
 ## Alternatives considered

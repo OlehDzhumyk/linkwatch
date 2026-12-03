@@ -1,0 +1,29 @@
+[package]
+name = "lw-notify"
+version = "0.13.0"
+description = "linkwatch alerts extension: webhook and ntfy alerts with a cooldown (feature `alerts`)."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+lw-config = { workspace = true }
+lw-tls = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[features]
+# Webhook / ntfy alerts over HTTP or HTTPS. Without it the crate has the same API and drops
+# the alerts (`off.rs`), so `run` has one code path.
+alerts = ["dep:anyhow", "dep:chrono", "dep:lw-tls", "dep:rustls", "dep:serde_json"]
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

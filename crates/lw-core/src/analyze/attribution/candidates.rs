@@ -31,39 +31,39 @@ pub(super) fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
 
 /// Effects of the monitor's own work and load: scan, speed test, heavy traffic, late ticks.
 fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
-    if f.scan_ticks + f.scan_tail_ticks > 0 && f.role == IfaceRole::Wifi {
+    if f.own.scan + f.own.scan_tail > 0 && f.role == IfaceRole::Wifi {
         // The base and the tail both stand for the time after the last scan tick: the larger
         // counts, never both (task 0204). A tail without scan ticks gets no base.
-        let tail_s = f.scan_tail_ticks as f64 * t;
-        let after_s = if f.scan_ticks > 0 { tail_s.max(limits::SCAN_BASE_S) } else { tail_s };
+        let tail_s = f.own.scan_tail as f64 * t;
+        let after_s = if f.own.scan > 0 { tail_s.max(limits::SCAN_BASE_S) } else { tail_s };
         c.push(Candidate {
             suspect: Suspect::Scan,
-            explains_s: (f.scan_ticks as f64 * t + after_s).min(limits::SCAN_MAX_S),
+            explains_s: (f.own.scan as f64 * t + after_s).min(limits::SCAN_MAX_S),
             strength: Strength::Strong,
             iface_only: true,
         });
     }
-    if f.speedtest_ticks > 0 {
+    if f.own.speedtest > 0 {
         c.push(Candidate {
             suspect: Suspect::SpeedTest,
-            explains_s: (f.speedtest_ticks as f64 * t + limits::SPEEDTEST_BASE_S).min(limits::SPEEDTEST_MAX_S),
+            explains_s: (f.own.speedtest as f64 * t + limits::SPEEDTEST_BASE_S).min(limits::SPEEDTEST_MAX_S),
             strength: Strength::Strong,
             iface_only: false,
         });
     }
-    if f.self_traffic_ticks > 0 {
+    if f.own.self_traffic > 0 {
         c.push(Candidate {
             suspect: Suspect::SelfTraffic,
-            explains_s: (f.self_traffic_ticks as f64 * t + limits::SELF_TRAFFIC_BASE_S).min(limits::SELF_TRAFFIC_MAX_S),
+            explains_s: (f.own.self_traffic as f64 * t + limits::SELF_TRAFFIC_BASE_S).min(limits::SELF_TRAFFIC_MAX_S),
             strength: Strength::Strong,
             iface_only: true,
         });
     }
-    if f.overrun_ticks > 0 {
-        let strong = f.ticks > 0 && f64::from(f.overrun_ticks) >= limits::OVERRUN_STRONG_SHARE * f64::from(f.ticks);
+    if f.own.overrun > 0 {
+        let strong = f.ticks > 0 && f64::from(f.own.overrun) >= limits::OVERRUN_STRONG_SHARE * f64::from(f.ticks);
         c.push(Candidate {
             suspect: Suspect::Overrun,
-            explains_s: f.overrun_ticks as f64 * t,
+            explains_s: f.own.overrun as f64 * t,
             strength: if strong { Strength::Strong } else { Strength::Weak },
             iface_only: false,
         });

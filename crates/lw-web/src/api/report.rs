@@ -1,0 +1,277 @@
+//! Report tab: the structured session report, its cache and the report export.
+
+use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
+use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
+use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
+use crate::AppState;
+use crate::analyze::Report;
+use crate::model::Verdict;
+use crate::session;
+use crate::verdict;
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[derive(Deserialize)]
+pub(super) struct ReportQuery {
+    session: Option<String>,
+}
+
+const MAX_REPORT_EPISODES: usize = 100;
+
+/// The report of a session that is not running: a full read of its files.
+pub(super) fn analyze_session_raw(dir: &Path) -> anyhow::Result<Report> {
+    Ok(session::load(dir, &web_load_opts())?.report)
+}
+
+/// The report of `dir`: incremental when it is the running session (`running` is its folder), else
+/// a full read. Runs on a blocking thread: the running session is locked while it is read, which
+/// takes seconds for a long session, so no async code may take that lock.
+fn analyze_report(running_slot: &Arc<std::sync::Mutex<RunningSession>>, dir: &Path, running: Option<&Path>) -> anyhow::Result<Report> {
+    let mut slot = running_slot.lock().unwrap_or_else(|e| e.into_inner());
+    // Another session is current now: its analyzer is not needed any more.
+    slot.keep_only(running);
+    if running == Some(dir) {
+        return slot.report(dir);
+    }
+    drop(slot);
+    analyze_session_raw(dir)
+}
+
+fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
+    rep.ifaces
+        .iter()
+        .map(|i| ReportIface {
+            iface: i.iface.clone(),
+            role: i.role,
+            ticks: i.ticks,
+            availability_pct: i.availability_pct,
+            episodes: i.episodes,
+            micro_drops: i.micro_drops,
+            down_s: i.down_s,
+            longest_s: i.longest_s,
+            gw_rtt_med: i.gw_rtt_med,
+            net_rtt_med: i.net_rtt_med,
+            loaded_gw_rtt_med: i.loaded_gw_rtt_med,
+            loaded_net_rtt_med: i.loaded_net_rtt_med,
+            peak_net_rtt_p95: i.peak_net_rtt_p95,
+            signal_med: i.signal_med,
+            busy_med: i.busy_med,
+            retry_rate_per_min: i.retry_rate_per_min,
+            stalls: i.stalls,
+            roams: i.roams,
+            speed_med_mbps: i.speed_med_mbps,
+            hours: i
+                .hours
+                .iter()
+                .map(|h| ReportHour {
+                    hour: h.hour,
+                    ticks: h.ticks,
+                    loss_pct: h.loss_pct,
+                    gw_rtt_med: h.gw_rtt_med,
+                    net_rtt_med: h.net_rtt_med,
+                    net_rtt_p95: h.net_rtt_p95,
+                    episodes: h.episodes,
+                    micro_drops: h.micro_drops,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// The newest episodes, newest first. `rep.episodes` is already in `Episode::time_order`
+/// (`stages::episodes::finalize`), so the newest first is its reverse.
+pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
+    rep.episodes
+        .iter()
+        .rev()
+        .take(MAX_REPORT_EPISODES)
+        .map(|ep| ReportEpisode {
+            iface: ep.iface.clone(),
+            role: ep.role,
+            start: ep.start,
+            end: ep.end,
+            duration_s: ep.duration_s,
+            state: ep.state,
+            onset_state: ep.onset_state,
+            cause: ep.cause,
+            origin: ep.origin,
+            band: ep.band.clone(),
+            speedtest_active: ep.speedtest_active,
+            context: ep.context_msg.clone(),
+            finding: ep.finding.clone(),
+        })
+        .collect()
+}
+
+/// The report as the UI gets it. `live_verdict` is the verdict of the running monitor, if any.
+pub(super) fn build_report(rep: Report, id: String, live_verdict: Option<Verdict>) -> CachedReport {
+    let basis = verdict::basis(&rep);
+    let mut response = ReportResponse {
+        session: id,
+        from: rep.from,
+        to: rep.to,
+        hours: rep.hours,
+        verdict: None,
+        verdict_summary: String::new(),
+        verdict_code: String::new(),
+        verdict_args: Default::default(),
+        network_incidents: rep.network_incidents,
+        load_incidents: rep.load_incidents,
+        observer_incidents: rep.observer_incidents,
+        inconclusive_incidents: rep.inconclusive_incidents,
+        ifaces: report_ifaces(&rep),
+        episodes: report_episodes(&rep),
+        findings: rep.findings_msg,
+        patterns: rep.patterns_msg,
+        observer_findings: rep.observer_findings_msg,
+        observer_trust: rep.observer_trust,
+        session_blinds: rep.session_blinds,
+        router: rep.router.map(|r| ReportRouter {
+            samples: r.samples,
+            model: r.model,
+            uptime_resets: r.uptime_resets,
+            wan_down_samples: r.wan_down_samples,
+            wan_rx_mbps_med: r.wan_rx_mbps_med,
+            wan_rx_mbps_p95: r.wan_rx_mbps_p95,
+        }),
+        lan: rep.lan.map(|l| ReportLan {
+            samples: l.samples,
+            arp_alive_med: l.arp_alive_med,
+            arp_alive_max: l.arp_alive_max,
+            unique_seen_max: l.unique_seen_max,
+        }),
+    };
+    response.set_headline(basis.headline(live_verdict));
+    CachedReport { response, basis }
+}
+
+/// Whether `id` is the session that the monitor writes now, and where its folder is.
+fn running_dir(st: &AppState) -> Option<(String, PathBuf)> {
+    let id = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))?;
+    let dir = st.data_dir.join(&id);
+    dir.join(crate::store::META_FILE).is_file().then_some((id, dir))
+}
+
+pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> Result<(String, Option<PathBuf>), ApiError> {
+    match session {
+        Some(id) => Ok((id.clone(), Some(session_dir(st, &id)?))),
+        None => {
+            let cur_id = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
+            Ok(match cur_id {
+                Some(id) if st.data_dir.join(&id).join(crate::store::META_FILE).is_file() => (id.clone(), Some(st.data_dir.join(id))),
+                Some(id) => (id, None),
+                None => (String::new(), None),
+            })
+        }
+    }
+}
+
+pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
+    let monitor_verdict = st.live.read(|s| s.verdict);
+    let (id, dir) = resolve_report_target(&st, q.session)?;
+    let Some(dir) = dir else {
+        // The running session before its first file, or no session at all.
+        return Ok(build_report(Report::default(), id, monitor_verdict).json(monitor_verdict));
+    };
+    // The running session is read incrementally; any other session is read whole and cached by file state.
+    let running = running_dir(&st).map(|(_, d)| d);
+    let is_running = running.as_ref() == Some(&dir);
+    // The verdict of the monitor says how the running session is now. It does not describe a session
+    // that is over, so an old session gets the headline of its own data, as in the CLI.
+    let live_verdict = is_running.then_some(monitor_verdict).flatten();
+    // No verdict in this key: a flapping live verdict must not defeat the rate limit.
+    let fresh_key = dir.display().to_string();
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
+    if let Some(hit) = hit {
+        return Ok(hit.json(live_verdict));
+    }
+    // One analysis at a time: viewers that arrive while it runs wait and then hit the cache.
+    let build = build_permit(&st).await?;
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
+    if let Some(hit) = hit {
+        return Ok(hit.json(live_verdict));
+    }
+    let cache = st.reports.clone();
+    let running_slot = st.running.clone();
+    let rep = blocking_build(&st, build, move || {
+        if is_running {
+            // The files change every few seconds: no file-state key, only the short reuse window.
+            let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
+            cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
+            return Ok::<_, anyhow::Error>(built);
+        }
+        let key = format!("{}|{}", dir.display(), all_stream_files_stamp(&dir));
+        let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        let built = match c.get(&key) {
+            Some(hit) => hit,
+            None => {
+                drop(c);
+                let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
+                c = cache.lock().unwrap_or_else(|e| e.into_inner());
+                c.put(key, built.clone());
+                built
+            }
+        };
+        c.put_fresh(fresh_key, built.clone());
+        Ok::<_, anyhow::Error>(built)
+    })
+    .await?
+    .map_err(internal)?;
+    Ok(rep.json(live_verdict))
+}
+
+#[derive(Deserialize)]
+pub(super) struct ExportQuery {
+    session: Option<String>,
+    format: Option<String>,
+}
+
+/// `GET /api/report/export`: the report as Markdown or JSON. It is built like the report itself:
+/// one analysis at a time ([`build_permit`]), and the result is reused for [`REPORT_FRESH`].
+pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<ExportQuery>) -> ApiResult {
+    let fmt = q.format.as_deref().unwrap_or("md");
+    if !matches!(fmt, "md" | "json") {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "format must be md or json".into()));
+    }
+    let (id, dir) = resolve_report_target(&st, q.session)?;
+    let Some(dir) = dir else {
+        return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
+    };
+    let key = format!("{}|{fmt}", dir.display());
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
+    if let Some(hit) = hit {
+        return Ok(hit.response());
+    }
+    let build = build_permit(&st).await?;
+    let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
+    if let Some(hit) = hit {
+        return Ok(hit.response());
+    }
+    let running = running_dir(&st).map(|(_, d)| d);
+    let (cache, running_slot, json) = (st.reports.clone(), st.running.clone(), fmt == "json");
+    let export = blocking_build(&st, build, move || {
+        let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
+        let slug = safe_slug(&id, "session");
+        let export = Arc::new(if json {
+            Export {
+                content_type: "application/json",
+                filename: format!("linkwatch-{slug}.json"),
+                body: serde_json::to_vec_pretty(&crate::analyze::with_headline(&rep))?,
+            }
+        } else {
+            Export {
+                content_type: "text/markdown; charset=utf-8",
+                filename: format!("linkwatch-{slug}.md"),
+                body: crate::analyze::to_markdown(&rep).into_bytes(),
+            }
+        });
+        cache.lock().unwrap_or_else(|e| e.into_inner()).put_export(key, export.clone());
+        Ok::<_, anyhow::Error>(export)
+    })
+    .await?
+    .map_err(internal)?;
+    Ok(export.response())
+}

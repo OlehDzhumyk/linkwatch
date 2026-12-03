@@ -3,8 +3,9 @@
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
 `crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), the sensing adapters
-`crates/lw-sense/` (probe, link, wifi, host, lan; depends only on lw-model), `src/live.rs` (owned by the coordinator, do not edit;
-ask in your report if you need a change).
+`crates/lw-sense/` (probe, link, wifi, host, lan, clock; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
+ask in your report if you need a change). Every module below is a crate (`lw-*`); the crate list, what each may import and
+where its files are: [ARCHITECTURE.md](ARCHITECTURE.md) section 3.0.
 
 Rules for every module:
 - No panics on bad input from the kernel, network, disk or files. Return errors or "fail" results.
@@ -17,12 +18,12 @@ Rules for every module:
   tracing, tracing-subscriber, socket2(all), libc, netlink-sys, nix, clap, futures, chrono,
   axum 0.7, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
   by cargo feature: `router-audit` = md-5, snmp2 (crypto-rust); `cve` and `alerts` = rustls,
-  rustls-rustcrypto, tokio-rustls, webpki-roots (through the internal feature `tls`). All three
-  features are in `default`. `--no-default-features` builds the core without them. Zero C
+  rustls-rustcrypto, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
+  features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Zero C
   toolchain needed for cross-compiled musl builds.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 
-## Agent A: measurement (`crates/lw-sense/src/{probe/,link.rs,wifi/}`, `src/speed.rs`)
+## Agent A: measurement (`crates/lw-sense/src/{probe/,link.rs,wifi/}`, `crates/lw-speed/src/lib.rs`)
 
 ```rust
 // crates/lw-sense/src/probe/icmp.rs  — unprivileged ICMP (SOCK_DGRAM, IPPROTO_ICMP), bound to interface
@@ -61,22 +62,24 @@ impl Nl80211 {
 pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
-// src/speed.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
+// crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
 // stops at max_bytes or timeout; handles Content-Length, chunked, redirects (max 3, http only),
 // non-200 => err. Tries urls in order until one gives a result.
 pub async fn download(iface: &str, urls: &[String], max_bytes: u64, timeout: Duration) -> SpeedResult;
 ```
 
-## Agent B: storage, site layout, web (`src/store/`, `src/site.rs`, `src/web/`)
+## Agent B: storage, site layout, web (`crates/lw-store/src/`, `crates/lw-site/src/lib.rs`, `crates/lw-web/src/`)
 
 ```rust
-// src/store/ — JSONL writer. Single task owns all files.
+// crates/lw-store/src/ — JSONL writer. Single task owns all files.
 pub struct StoreHandle { pub tx: tokio::sync::mpsc::Sender<Record>, /* ... */ }
 /// Creates/opens <data_dir>/<session>/, takes an exclusive lock (<data_dir>/.lock, fail if held),
 /// writes meta.json, continues `seq` after the last valid line of existing files,
 /// truncates a partial last line (crash recovery), returns gap since last heartbeat file.
-pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &config::Storage, live: Live)
+pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink)
     -> anyhow::Result<(StoreHandle, OpenInfo)>;
+/// What the writer tells the live view. `Live` (crate lw-live) implements it; `()` ignores all.
+pub trait Sink { fn written(&self, env: Arc<Envelope>); fn dropped_total(&self, total: u64); }
 pub struct OpenInfo { pub gap_s: Option<f64>, pub prev_boot_id: Option<String>, pub next_seq: u64 }
 impl StoreHandle {
     /// Never blocks: try_send; on full queue count drops and emit Event::DroppedRecords later.
@@ -89,7 +92,8 @@ impl StoreHandle {
 //   previous days gzip-compressed (<name>.jsonl.gz) in background, heartbeat (atomic rename),
 //   summary.json.
 // Each line = serde_json of model::Envelope. Writer assigns seq, ts, mono_ns.
-// Also: broadcast every Envelope to live.feed, keep live.events ring (EVENTS_KEPT) for Event records.
+// Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
+//   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;
 //   < critical => write nothing, log via tracing.
 // fsync every cfg.fsync_s. IO errors: retry with backoff, never panic, count drops.
@@ -101,7 +105,7 @@ pub mod read {
     pub fn sessions(data_dir: &Path) -> Vec<(PathBuf, SessionMeta)>;
 }
 
-// src/site.rs — optional site model (no hard-coded buildings/rooms).
+// crates/lw-site/src/lib.rs — optional site model (no hard-coded buildings/rooms).
 // TOML: unit types (reusable layouts in metres, rooms as polygons/rects, walls with materials,
 // doors with swing/kind, fixed areas, named points), buildings with units (type, floor, label),
 // vertical neighbor resolution (above/below), and measurement [[plan]] entries.
@@ -115,11 +119,12 @@ impl Site {
 // examples/site.toml: a small fictional layout (two blocks, explicit right/left unit types, walls/doors);
 // real site files stay outside the repository.
 
-// src/web/ — axum 0.7 server, static UI embedded with include_str! (no CDN, strict CSP, works offline).
+// crates/lw-web/src/ — axum 0.7 server, static UI embedded with include_str! (no CDN, strict CSP, works offline).
 pub async fn serve(listen: SocketAddr, live: Live, data_dir: PathBuf, site: Option<Arc<Site>>,
                    token: Option<String>, control: Option<ControlHandle>,
                    shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()>;
 pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyhow::Result<()>;
+// The binary starts the server (src/cli/wire.rs) as the `Frontend` of `run`; `run` imports no web.
 // API (JSON / downloads):
 //   GET  /api/status, /api/minutes?iface=&hours=|minutes=&session=, /api/events?limit=,
 //        /api/speed, /api/scan, /api/site, /api/plan, /api/sessions, /api/report?session=,
@@ -135,7 +140,7 @@ pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyho
 ## Extensions: router telemetry, LAN sweep, router audit, CVE lookup, advisor & alerts
 
 ```rust
-// src/router/mod.rs — read-only UPnP IGDv1/IGDv2 SOAP poller (SSDP gateway-only or explicit URL).
+// crates/lw-router/src/lib.rs — read-only UPnP IGDv1/IGDv2 SOAP poller (SSDP gateway-only or explicit URL).
 pub struct Poller { /* ... */ }
 pub fn parse_http_url(url: &str) -> anyhow::Result<HttpUrl>;
 pub fn ssdp_location(resp: &str, gateway: Ipv4Addr) -> Option<String>;
@@ -146,23 +151,23 @@ pub fn counter_delta(prev: u64, cur: u64, dt_s: f64, max_rate: f64) -> CounterDe
 pub async fn count(...) -> LanCount;
 pub struct DeviceCounter { /* salted HashSet<u64>, MAX_SEEN = 4096 */ }
 
-// src/router/audit.rs (feature `router-audit`) — modular read-only adapters (upnp, snmp + IF-MIB, tr064, openwrt, mikrotik, http) + port check.
-// The result types (RouterAudit, PortCheck, CveLookupResponse, CveItem) are in src/router/types.rs and exist in every build.
+// crates/lw-router/src/audit.rs (feature `router-audit`) — modular read-only adapters (upnp, snmp + IF-MIB, tr064, openwrt, mikrotik, http) + port check.
+// The result types (RouterAudit, PortCheck, CveLookupResponse, CveItem) are in crates/lw-router/src/types.rs and exist in every build.
 pub fn validate_local_host(raw: &str) -> anyhow::Result<Ipv4Addr>; // private/loopback/link-local only
 pub async fn probe_gateway_ports(gw: Ipv4Addr) -> Vec<PortCheck>;
 pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRequest, upnp_url: Option<&str>) -> RouterAudit;
 
-// src/router/cve.rs (feature `cve`) — on-demand pure-Rust TLS lookup (CIRCL -> NIST NVD 2.0 + CISA KEV + offline bundle), CPE normalization, 24 h cache.
+// crates/lw-router/src/cve.rs (feature `cve`) — on-demand pure-Rust TLS lookup (CIRCL -> NIST NVD 2.0 + CISA KEV + offline bundle), CPE normalization, 24 h cache.
 pub fn normalize_device_query(vendor: Option<&str>, model: &str) -> (Option<String>, String);
 pub fn version_lt(a: &str, b: &str) -> Option<bool>;
 pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: Option<&str>) -> anyhow::Result<CveLookupResponse>;
 
-// src/router/advice.rs — rule-based Wi-Fi, security, router & observer health recommendations.
+// crates/lw-router/src/advice.rs — rule-based Wi-Fi, security, router & observer health recommendations.
 pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceResponse;
 
-// src/notify.rs (feature `alerts`; without it src/notify_off.rs has the same API and drops alerts) —
+// crates/lw-notify/ (feature `alerts`: `on.rs`; without it `off.rs` has the same API and drops alerts) —
 // optional non-blocking HTTP/HTTPS webhook / ntfy alert dispatcher with cooldown.
-// src/tls.rs (feature `tls`, on with `cve` or `alerts`) — the shared TLS client.
+// crates/lw-tls/ (built when `cve` or `alerts` is on) — the shared TLS client.
 // config::parse_webhook_url validates the URL in every build, so [alerts] never fails to load.
 pub async fn run_loop(cfg: Alerts, rx: mpsc::Receiver<AlertMsg>, shutdown: watch::Receiver<bool>);
 ```

@@ -25,8 +25,8 @@ pub(in crate::analyze) struct IncidentCounts {
 }
 
 /// The report key of an episode cause.
-pub(super) fn cause_key(v: Option<Verdict>) -> String {
-    v.map_or("unknown", Verdict::as_str).to_string()
+pub(super) fn cause_key(v: Verdict) -> String {
+    v.as_str().to_string()
 }
 
 /// Network-caused episodes per cause (the shared rule [`Episode::is_network_caused`]).
@@ -106,7 +106,7 @@ mod tests {
     use super::*;
 
     fn with(mut e: Episode, cause: Verdict, origin: IncidentOrigin, speedtest: bool) -> Episode {
-        e.cause = Some(cause);
+        e.cause = cause;
         e.origin = origin;
         e.speedtest_active = speedtest;
         e

@@ -1,0 +1,26 @@
+[package]
+name = "lw-tls"
+version = "0.13.0"
+description = "linkwatch TLS client setup, shared by the extensions that talk HTTPS (CVE lookup, alerts)."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Pure-Rust crypto provider (no C toolchain for musl/aarch64 builds). It is a pre-release and not
+# audited, so it is pinned exactly. It is used for two things: the on-demand CVE lookup over
+# public HTTPS, and the notification webhooks of lw-notify. Webhook requests can carry a bearer
+# token, so secrets DO travel over this TLS stack. Certificates are verified against
+# webpki-roots. Review on every bump.
+[dependencies]
+anyhow = { workspace = true }
+rustls = { workspace = true }
+rustls-rustcrypto = "=0.1.0-pre.0"
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+webpki-roots = "1.0"
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

@@ -26,14 +26,9 @@ pub struct OwnActivity {
 }
 
 impl OwnActivity {
-    /// The scan or its tail.
-    pub fn scan_or_tail(self) -> bool {
-        self.scan || self.scan_tail
-    }
-
     /// Any of our own activity: a failure or a slow answer in this tick may be our own doing.
     pub fn any(self) -> bool {
-        self.speedtest || self.scan_or_tail()
+        self.speedtest || self.scan || self.scan_tail
     }
 }
 

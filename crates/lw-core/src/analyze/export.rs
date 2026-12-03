@@ -1,4 +1,4 @@
-//! The JSON form of a report, as `analyze --json` and the web export write it.
+//! The text forms of a report: Markdown, and JSON as `analyze --json` and the web export write it.
 
 use super::Report;
 use crate::model::Verdict;
@@ -21,4 +21,10 @@ pub struct ReportWithHeadline<'a> {
 pub fn with_headline(report: &Report) -> ReportWithHeadline<'_> {
     let h = crate::verdict::headline(report, None);
     ReportWithHeadline { verdict: h.verdict, verdict_summary: h.text, verdict_code: h.code, verdict_args: h.args, report }
+}
+
+/// What `linkwatch analyze` prints for a report: Markdown, or JSON with `json`. One function,
+/// so a test can compare the command's text with another surface.
+pub fn analysis_text(rep: &Report, json: bool) -> serde_json::Result<String> {
+    Ok(if json { serde_json::to_string_pretty(&with_headline(rep))? + "\n" } else { super::to_markdown(rep) })
 }

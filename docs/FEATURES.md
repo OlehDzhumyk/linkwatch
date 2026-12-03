@@ -27,7 +27,7 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 | **ISP hop** | TTL-limited probe (`IP_TTL 2..=4` via `IP_RECVERR`) to first public IPv4 hop that answers echo (silent BNG/BRAS hops and private/CGNAT second-NAT hops are not used) | Access modem / DOCSIS / DSL / FTTH line fault |
 | **Internet** | Multiple public IPs (ICMP + TCP connect to `:443`) | Upstream transit outage (only `WanDown` when **all** internet targets fail) |
 | **DNS** | Hand-built UDP DNS A-record query to system or configured resolvers | DNS resolution fault independent of IP connectivity |
-| **Speed** | Periodic plain HTTP/1.1 download (`src/speed.rs`, one interface at a time, skipping TCP warmup window). Default: every 6 h, at most 8 s and 50 MiB per test (about 200 MiB per day per interface) | Evening / peak bandwidth throttling or bufferbloat under load |
+| **Speed** | Periodic plain HTTP/1.1 download (`crates/lw-speed/src/lib.rs`, one interface at a time, skipping TCP warmup window). Default: every 6 h, at most 8 s and 50 MiB per test (about 200 MiB per day per interface) | Evening / peak bandwidth throttling or bufferbloat under load |
 
 ### Debouncing & Cross-Path Verdicts
 - Raw per-tick probes are recorded unconditionally (`samples-YYYYMMDD.jsonl`).
@@ -67,7 +67,7 @@ Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 
 ## 5. Router UPnP IGD Telemetry & LAN Device Sweep
 
-### UPnP IGD Poller (`src/router/mod.rs`)
+### UPnP IGD Poller (`crates/lw-router/src/lib.rs`)
 - Disabled by default (`[router] enabled = false`). When enabled, discovers the gateway's IGDv1/IGDv2 description XML via SSDP (`M-SEARCH` restricted to the gateway IP) or explicit `upnp_url`.
 - Polls SOAP `GetStatusInfo`, `GetCommonLinkProperties`, `GetTotalBytesReceived`/`Sent` (and `GetTotalPacketsReceived`/`Sent`), computing WAN Mbit/s, packet/s rates, uptime, physical link status, and `bytes_saturated` (when 32-bit router counters clamp at `i32`/`u32::MAX`).
 
@@ -78,7 +78,7 @@ Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 
 ---
 
-## 6. Router Diagnostics Module (`src/router/audit.rs`, feature `router-audit`)
+## 6. Router Diagnostics Module (`crates/lw-router/src/audit.rs`, feature `router-audit`)
 
 Read-only router auditing accessible from the **System** tab and `/api/router/*`:
 
@@ -103,7 +103,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 ---
 
-## 7. On-Demand CVE & CISA KEV Lookup (`src/router/cve.rs`, feature `cve`)
+## 7. On-Demand CVE & CISA KEV Lookup (`crates/lw-router/src/cve.rs`, feature `cve`)
 
 Runs **only** when manually triggered via **Check CVEs** (`POST /api/router/cve`):
 1. Requires `[web] token` configured, authenticated caller, same-origin header, JSON body, validated `model` (1–128 non-control chars), and 5 s rate limit.
@@ -116,7 +116,7 @@ Runs **only** when manually triggered via **Check CVEs** (`POST /api/router/cve`
 
 ---
 
-## 8. Configuration & Security Advisor (`src/router/advice.rs`)
+## 8. Configuration & Security Advisor (`crates/lw-router/src/advice.rs`)
 
 Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioritized recommendations (`critical`, `warn`, `info`, `ok`):
 
@@ -140,7 +140,7 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 
 ---
 
-## 9. Passive Security Detectors (`src/security.rs`)
+## 9. Passive Security Detectors (`crates/lw-security/src/lib.rs`)
 
 Continuous detectors emitting `EventKind::Security` events onto the event stream:
 - **`gateway_mac_change`:** detects gateway MAC address changes on an interface or conflicting MACs for the same gateway IP across interfaces.
@@ -150,7 +150,7 @@ Continuous detectors emitting `EventKind::Security` events onto the event stream
 
 ---
 
-## 10. Site Layout Model & Measurement Plan (`src/site.rs`)
+## 10. Site Layout Model & Measurement Plan (`crates/lw-site/src/lib.rs`)
 
 Describes physical spaces cleanly in TOML without hard-coded buildings:
 - **`[[unit_type]]`**: explicit reusable unit definitions (left/right layouts as separate types in metres, `x` right, `y` down):
@@ -165,7 +165,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 
 ---
 
-## 11. Web UI, Multi-Language Support & HTTP/SSE API (`src/web/`)
+## 11. Web UI, Multi-Language Support & HTTP/SSE API (`crates/lw-web/src/`)
 
 ### 4 Dashboard Tabs & i18n
 1. **Live:** Session selector (live or historical), network path topology SVG, per-interface live sparkline cards, `15 m` / `1 h` / `3 h` / `6 h` / `24 h` / `72 h` canvas timeline (losses, GW/Net RTT, RSSI, channel busy, LAN device count), **Session summary & incidents** preview (plain-English verdict, KPIs, 24 h hourly loss profile, clickable incident cards, **Export MD / Export JSON** links), event filter feed, and speed test log.

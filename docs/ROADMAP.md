@@ -48,7 +48,7 @@ Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 3. Additional Router Diagnostics Adapters
 
-**Goal:** Expand `src/router/audit.rs` cleanly behind the existing `RouterAdapterKind` dispatch while staying read-only and credential-safe.
+**Goal:** Expand `crates/lw-router/src/audit.rs` cleanly behind the existing `RouterAdapterKind` dispatch while staying read-only and credential-safe.
 
 | Planned Adapter | Transport & Auth | Data Collected |
 |---|---|---|
@@ -61,7 +61,7 @@ All new adapters must enforce `validate_local_host()` (private/loopback IPv4 onl
 
 ## 4. End-of-Life Tracking & UI Session Compare
 
-- **Router EOL Warnings:** Flag hardware/firmware families in `src/router/advice.rs` when vendor security support is older than a configurable threshold (e.g. 3 years).
+- **Router EOL Warnings:** Flag hardware/firmware families in `crates/lw-router/src/advice.rs` when vendor security support is older than a configurable threshold (e.g. 3 years).
 - ~~**Web UI Multi-Session Compare View**~~ — done in 0.5.0 (Sessions view).
 - **Additional UI Languages:** Community locale files following [docs/I18N.md](I18N.md) (Spanish, Polish, German, French, etc.).
 
@@ -79,13 +79,13 @@ All new adapters must enforce `validate_local_host()` (private/loopback IPv4 onl
 
 ---
 
-## 6. Support & Escalation Report Pack (`src/support_report/`)
+## 6. Support & Escalation Report Pack (`crates/lw-support-report/src/`)
 
 > **Full design & 12 branching scenarios (load on demand when implementing):** [docs/SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md).
 
 **Goal & Module Boundary:** Turn raw diagnostics into an actionable, redacted, audience-specific escalation package without duplicating any detection logic.
-- Implement a dedicated pure-Rust synthesis and redaction module `src/support_report/` (`#![forbid(unsafe_code)]`, offline-first, CSP-safe).
-- Keep `analyze` and `compare` (`crates/lw-core`) strictly as forensic detection engines, and `src/router/advice.rs`, `src/router/audit.rs`, and `src/router/cve.rs` strictly as diagnostic producers. `support_report` consumes their typed outputs (`Report`, `CompareReport`, `AdviceResponse`, `RouterAudit`, `CveLookupResponse`, `RfPathEstimate`) and formats them for external recipients.
+- Implement a dedicated pure-Rust synthesis and redaction module `crates/lw-support-report/src/` (`#![forbid(unsafe_code)]`, offline-first, CSP-safe).
+- Keep `analyze` and `compare` (`crates/lw-core`) strictly as forensic detection engines, and `crates/lw-router/src/advice.rs`, `crates/lw-router/src/audit.rs`, and `crates/lw-router/src/cve.rs` strictly as diagnostic producers. `support_report` consumes their typed outputs (`Report`, `CompareReport`, `AdviceResponse`, `RouterAudit`, `CveLookupResponse`, `RfPathEstimate`) and formats them for external recipients.
 
 ### Audience Profiles (`SupportAudience`)
 1. **`isp` — ISP Support Ticket** (built to skip tier-1 reboot scripts):
@@ -147,7 +147,7 @@ Twelve branching host/observer artefact scenarios (`H1`–`H12`), active deep pr
 
 ## 9. Live report cost
 
-Measured with `cargo test --release perf_tests -- --ignored --nocapture --test-threads=1` (`src/session/analysis_tests/perf_tests.rs`). Input: 7 days, 2 interfaces, 1 s ticks (1.21 M samples, 1.39 M lines in all with Wi-Fi, channel and host records, 1156 events, 250 episodes), written to disk by the real store writer (`store::synth`: day files, rotation, gzip of closed days; 35 MB on disk). A Raspberry Pi is slower than the machines below, roughly 3 to 6 times for one core. No Pi number exists yet.
+Measured with `cargo test --release perf_tests -- --ignored --nocapture --test-threads=1` (`crates/lw-session/src/analysis_tests/perf_tests.rs`). Input: 7 days, 2 interfaces, 1 s ticks (1.21 M samples, 1.39 M lines in all with Wi-Fi, channel and host records, 1156 events, 250 episodes), written to disk by the real store writer (`store::synth`: day files, rotation, gzip of closed days; 35 MB on disk). A Raspberry Pi is slower than the machines below, roughly 3 to 6 times for one core. No Pi number exists yet.
 
 | Step | Before R9 (c95cdfe) | After R9 |
 |---|---|---|

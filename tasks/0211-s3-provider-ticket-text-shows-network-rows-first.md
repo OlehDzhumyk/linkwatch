@@ -23,4 +23,4 @@ Model: Sonnet. Kind: behaviour change.
 ## How to check
 
 `TARGET_VOLUME=lw-target-0211 scripts/ci.sh --docker`.
-Files you own: `src/support_report/**`, `CHANGELOG.md`, `tasks/0211-*.md`.
+Files you own: `crates/lw-support-report/src/**`, `CHANGELOG.md`, `tasks/0211-*.md`.

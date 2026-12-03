@@ -4,6 +4,7 @@
 
 use super::attribution::*;
 use super::*;
+use crate::classify::is_bad;
 
 const TOL: f64 = 0.01;
 
@@ -35,7 +36,7 @@ fn near(a: f64, b: f64) -> bool {
 #[test]
 fn a01_scan_covers_short_wifi_drop() {
     let mut f = eth_ok(wifi(4));
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -43,7 +44,7 @@ fn a01_scan_covers_short_wifi_drop() {
 #[test]
 fn a02_scan_covers_only_part_of_long_outage() {
     let mut f = eth_ok(wifi(40));
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert!(near(r.host_s, 5.0), "{r:#?}");
@@ -56,7 +57,7 @@ fn a02_scan_covers_only_part_of_long_outage() {
 fn a02b_the_scan_tail_replaces_the_scan_base() {
     for (ticks, scan, tail, host_s) in [(5, 0, 3, 3.0), (8, 2, 3, 5.0), (8, 2, 1, 4.0), (8, 4, 0, 6.0)] {
         let mut f = eth_ok(wifi(ticks));
-        (f.scan_ticks, f.scan_tail_ticks) = (scan, tail);
+        (f.own.scan, f.own.scan_tail) = (scan, tail);
         let r = attribute(&f);
         assert!(near(r.host_s, host_s), "scan {scan}, tail {tail}: {r:#?}");
         assert_ne!(r.attribution, Attribution::ObserverConfirmed, "scan {scan}, tail {tail}: {r:#?}");
@@ -66,7 +67,7 @@ fn a02b_the_scan_tail_replaces_the_scan_base() {
 #[test]
 fn a03_wifi_scan_cannot_break_ethernet() {
     let mut f = eth_ok(eth(10));
-    f.scan_ticks = 5;
+    f.own.scan = 5;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::Network, "{r:#?}");
 }
@@ -94,7 +95,7 @@ fn a05_throttling_with_router_log_is_network() {
 #[test]
 fn a06_two_late_ticks_do_not_excuse_30s_outage() {
     let mut f = eth_ok(wifi(30));
-    f.overrun_ticks = 2;
+    f.own.overrun = 2;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::NetworkDespiteHost, "{r:#?}");
 }
@@ -102,7 +103,7 @@ fn a06_two_late_ticks_do_not_excuse_30s_outage() {
 #[test]
 fn a07_mostly_late_ticks_confirm_observer() {
     let mut f = eth_ok(wifi(30));
-    f.overrun_ticks = 25;
+    f.own.overrun = 25;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -110,7 +111,7 @@ fn a07_mostly_late_ticks_confirm_observer() {
 #[test]
 fn a08_own_traffic_on_this_path_only() {
     let mut f = eth_ok(wifi(10));
-    f.self_traffic_ticks = 10;
+    f.own.self_traffic = 10;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -118,7 +119,7 @@ fn a08_own_traffic_on_this_path_only() {
 #[test]
 fn a09_clean_path_failing_too_makes_it_mixed() {
     let mut f = both_out(wifi(10));
-    f.self_traffic_ticks = 10;
+    f.own.self_traffic = 10;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
@@ -161,7 +162,7 @@ fn a13_power_save_explains_2s_drop() {
 #[test]
 fn a14_short_speed_test_outage_is_observer() {
     let mut f = eth_ok(wifi(8));
-    f.speedtest_ticks = 7;
+    f.own.speedtest = 7;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -169,7 +170,7 @@ fn a14_short_speed_test_outage_is_observer() {
 #[test]
 fn a15_both_out_during_speed_test_is_load_incident() {
     let mut f = both_out(wifi(6));
-    f.speedtest_ticks = 6;
+    f.own.speedtest = 6;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
     assert_eq!(r.main_suspect, Some(Suspect::SpeedTest), "{r:#?}");
@@ -187,7 +188,7 @@ fn a16_nothing_on_the_host_single_path() {
 #[test]
 fn a17_scan_with_ap_deauth_is_mixed() {
     let mut f = eth_ok(wifi(12));
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     f.ap_disconnect = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -258,7 +259,7 @@ fn a23_roam_is_only_a_hint() {
 fn a24_roam_does_not_contradict_scan() {
     let mut f = eth_ok(wifi(3));
     f.roam_near = true;
-    f.scan_ticks = 2;
+    f.own.scan = 2;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -316,7 +317,7 @@ fn a29_clock_jump_explains_only_5s_of_60() {
 #[test]
 fn a30_scan_and_channel_change_is_mixed() {
     let mut f = eth_ok(wifi(8));
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     f.channel_switch_near = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -338,7 +339,7 @@ fn a31_carrier_loss_on_cable() {
 #[test]
 fn a32_strong_overrun_with_router_log_is_mixed() {
     let mut f = eth_ok(wifi(30));
-    f.overrun_ticks = 15;
+    f.own.overrun = 15;
     f.router_hit = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -353,7 +354,7 @@ fn a33_own_traffic_on_both_paths_is_observer() {
         let (name, role) = if f.role == IfaceRole::Wifi { ("eth0", IfaceRole::Ethernet) } else { ("wlo1", IfaceRole::Wifi) };
         f.other_failed = vec![failed(name, role, true)];
         f.comparable_paths = 1;
-        f.self_traffic_ticks = 10;
+        f.own.self_traffic = 10;
         let r = attribute(&f);
         assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{:?}: {r:#?}", f.role);
     }
@@ -390,8 +391,8 @@ fn contradicted_suspect_never_leaves_mixed_with_zero_network() {
 fn host_s_ignores_contradicted_suspects() {
     // Scan (5 s) is contradicted by the AP; a strong overrun (15 s) is not.
     let mut f = eth_ok(wifi(30));
-    f.scan_ticks = 3;
-    f.overrun_ticks = 15;
+    f.own.scan = 3;
+    f.own.overrun = 15;
     f.ap_disconnect = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -401,7 +402,7 @@ fn host_s_ignores_contradicted_suspects() {
 #[test]
 fn observer_confidence_high_strong_covering_comparable_fine() {
     let mut f = eth_ok(wifi(4));
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed);
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
@@ -410,13 +411,13 @@ fn observer_confidence_high_strong_covering_comparable_fine() {
 #[test]
 fn observer_confidence_medium_strong_without_comparable_path() {
     let mut f = wifi(4);
-    f.scan_ticks = 3;
+    f.own.scan = 3;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed);
     assert_eq!(r.confidence, Confidence::Medium, "{r:#?}");
     // Strong but not covering the whole outage (overrun 25 of 30): medium too.
     let mut f = eth_ok(wifi(30));
-    f.overrun_ticks = 25;
+    f.own.overrun = 25;
     assert_eq!(attribute(&f).confidence, Confidence::Medium);
 }
 
@@ -645,7 +646,7 @@ fn m03_weak_signal_blinds_router_and_line() {
 fn m05_unsynced_clock_ignores_router_log() {
     // The router log line is not counter-evidence: the strong overrun is not contradicted.
     let mut f = eth_ok(wifi(30));
-    f.overrun_ticks = 25;
+    f.own.overrun = 25;
     f.router_hit = true;
     f.clock_unsynced = true;
     let r = attribute(&f);
@@ -671,7 +672,7 @@ fn m05_unsynced_clock_ignores_router_log() {
 fn m11_small_conditions_never_blind() {
     // 2 of 30 ticks late, a moderately busy channel and a usable signal: nothing is blinded.
     let mut f = wifi(30);
-    f.overrun_ticks = 2;
+    f.own.overrun = 2;
     f.busy_pct = Some(40.0);
     f.signal_dbm = Some(-60.0);
     let r = attribute(&f);

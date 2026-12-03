@@ -68,7 +68,7 @@ fn an_outage_before_the_first_isp_answer_is_an_upstream_problem_recorded_and_rec
         assert!(!r.episodes.is_empty(), "reclassify {reclassify}: {:#?}", r.episodes);
         for e in &r.episodes {
             assert_eq!(e.state, PathState::WanDown, "reclassify {reclassify}: {e:#?}");
-            assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "reclassify {reclassify}: {e:#?}");
+            assert_eq!(e.cause, Verdict::UpstreamProblem, "reclassify {reclassify}: {e:#?}");
         }
         assert_eq!(r.incidents.get("upstream_problem"), Some(&1), "reclassify {reclassify}: {:?}", r.incidents);
     }
@@ -109,7 +109,7 @@ fn an_isp_hop_seen_only_in_an_earlier_run_is_not_known_in_the_next_run() {
             assert_eq!(r.episodes.len(), 2, "{down:?}, reclassify {reclassify}: {:#?}", r.episodes);
             for e in &r.episodes {
                 assert_eq!(e.state, PathState::WanDown, "{down:?}, reclassify {reclassify}: {e:#?}");
-                assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "{down:?}, reclassify {reclassify}: {e:#?}");
+                assert_eq!(e.cause, Verdict::UpstreamProblem, "{down:?}, reclassify {reclassify}: {e:#?}");
             }
         }
     }
@@ -127,7 +127,7 @@ fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    assert_eq!(r.episodes[0].cause, Some(Verdict::SinglePath), "{:#?}", r.episodes[0]);
+    assert_eq!(r.episodes[0].cause, Verdict::SinglePath, "{:#?}", r.episodes[0]);
 }
 
 /// One run. Hop A answers for 100 s; then discovery sets hop B (the live loop writes the note
@@ -174,7 +174,7 @@ fn a_new_hop_address_in_the_run_is_not_known_until_it_answers() {
         assert_eq!(r.episodes.len(), 2, "reclassify {reclassify}: {:#?}", r.episodes);
         for e in &r.episodes {
             assert_eq!(e.state, PathState::WanDown, "reclassify {reclassify}: {e:#?}");
-            assert_eq!(e.cause, Some(Verdict::UpstreamProblem), "reclassify {reclassify}: {e:#?}");
+            assert_eq!(e.cause, Verdict::UpstreamProblem, "reclassify {reclassify}: {e:#?}");
         }
     }
 }
@@ -204,6 +204,6 @@ fn a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer() {
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 2, "{:#?}", r.episodes);
     for e in &r.episodes {
-        assert_eq!((e.state, e.cause), (PathState::WanDown, Some(Verdict::UpstreamProblem)), "{e:#?}");
+        assert_eq!((e.state, e.cause), (PathState::WanDown, Verdict::UpstreamProblem), "{e:#?}");
     }
 }

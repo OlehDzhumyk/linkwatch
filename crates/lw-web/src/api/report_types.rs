@@ -1,0 +1,130 @@
+//! Body of `GET /api/report`: the structured report that the UI shows. `cargo test` writes its
+//! TypeScript declarations to `src/web/ui/src/api/`.
+
+use crate::model::{IfaceRole, IncidentOrigin, Msg, PathState, Verdict};
+use crate::verdict::Headline;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportHour {
+    pub hour: u32,
+    pub ticks: u64,
+    pub loss_pct: f64,
+    pub gw_rtt_med: Option<f64>,
+    pub net_rtt_med: Option<f64>,
+    pub net_rtt_p95: Option<f64>,
+    pub episodes: u32,
+    pub micro_drops: u32,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportIface {
+    pub iface: String,
+    pub role: Option<IfaceRole>,
+    pub ticks: u64,
+    pub availability_pct: f64,
+    pub episodes: u32,
+    pub micro_drops: u32,
+    pub down_s: f64,
+    pub longest_s: f64,
+    pub gw_rtt_med: Option<f64>,
+    pub net_rtt_med: Option<f64>,
+    pub loaded_gw_rtt_med: Option<f64>,
+    pub loaded_net_rtt_med: Option<f64>,
+    pub peak_net_rtt_p95: Option<f64>,
+    pub signal_med: Option<f64>,
+    pub busy_med: Option<f64>,
+    pub retry_rate_per_min: Option<f64>,
+    pub stalls: u32,
+    pub roams: u32,
+    pub speed_med_mbps: Option<f64>,
+    pub hours: Vec<ReportHour>,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportEpisode {
+    pub iface: String,
+    pub role: IfaceRole,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub duration_s: f64,
+    pub state: PathState,
+    /// The first bad state of the episode (differs from `state` when the failure moved).
+    pub onset_state: PathState,
+    pub cause: Verdict,
+    pub origin: IncidentOrigin,
+    pub band: Option<String>,
+    pub speedtest_active: bool,
+    /// Context lines (translatable; `text` is English).
+    pub context: Vec<Msg>,
+    /// The detective's graded attribution with its evidence.
+    pub finding: crate::analyze::attribution::Finding,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportRouter {
+    pub samples: u64,
+    pub model: Option<String>,
+    pub uptime_resets: u32,
+    pub wan_down_samples: u64,
+    pub wan_rx_mbps_med: Option<f64>,
+    pub wan_rx_mbps_p95: Option<f64>,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportLan {
+    pub samples: u64,
+    pub arp_alive_med: Option<f64>,
+    pub arp_alive_max: Option<u32>,
+    pub unique_seen_max: Option<u32>,
+}
+
+/// `GET /api/report`: structured analyzer summary + grouped incidents for the running or saved session.
+#[derive(Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ReportResponse {
+    pub session: String,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub hours: f64,
+    pub verdict: Option<Verdict>,
+    /// English sentence; `verdict_code` + `verdict_args` let the UI translate it
+    /// (`report.vc.<code>`).
+    pub verdict_summary: String,
+    pub verdict_code: String,
+    pub verdict_args: BTreeMap<String, String>,
+    pub network_incidents: u32,
+    pub load_incidents: u32,
+    pub observer_incidents: u32,
+    /// Incidents that the analyzer could not attribute (never counted as network faults).
+    pub inconclusive_incidents: u32,
+    pub ifaces: Vec<ReportIface>,
+    pub episodes: Vec<ReportEpisode>,
+    /// Analyzer findings, patterns and observer notes as translatable messages.
+    pub findings: Vec<Msg>,
+    pub patterns: Vec<Msg>,
+    pub observer_findings: Vec<Msg>,
+    /// Observer Trust Score of the session (`clean | caution | polluted` + reasons).
+    pub observer_trust: crate::analyze::ObserverTrust,
+    /// Conditions that blind one element for the whole session (reported once).
+    pub session_blinds: Vec<crate::analyze::SessionBlind>,
+    pub router: Option<ReportRouter>,
+    pub lan: Option<ReportLan>,
+}
+
+impl ReportResponse {
+    /// Puts the headline `h` on the report: the verdict and its sentence, code and arguments.
+    pub(super) fn set_headline(&mut self, h: Headline) {
+        self.verdict = h.verdict;
+        self.verdict_summary = h.text;
+        self.verdict_code = h.code.into();
+        self.verdict_args = h.args;
+    }
+}

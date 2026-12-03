@@ -168,9 +168,7 @@ export function episodeRow(ep, withContext = true, live = false) {
         ? [t("report.observer"), "neutral"]
         : isLoad
             ? [t("report.load_badge"), "warn"]
-            : ep.cause
-                ? verdictLabel(ep.cause)
-                : stateLabel(ep.state);
+            : verdictLabel(ep.cause); // always set; `unknown` shows the label of that verdict
     const fin = ep.finding; // old saved reports have none
     const attr = fin?.attribution;
     const attrBadge = fin && attr && attr !== "network"

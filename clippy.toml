@@ -2,7 +2,9 @@
 too-many-lines-threshold = 80
 
 # The project starts no subprocesses (AGENTS.md "What this is"); everything is done in Rust with
-# explicit timeouts. Crate-wide, tests included. Per-crate lists come with W11 (ADR 0007, 0008).
+# explicit timeouts. Crate-wide, tests included. This file is for every crate that has no
+# clippy.toml of its own; the pure crates (lw-model, lw-core, lw-security) and the crates that only
+# hold state or format (lw-live, lw-support-report) have longer lists (W11, ADR 0007, 0008).
 disallowed-methods = [
   { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
 ]

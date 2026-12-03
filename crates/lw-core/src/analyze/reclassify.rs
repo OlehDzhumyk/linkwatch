@@ -21,21 +21,16 @@
 //!   is `wan_down`, not `isp_down`. The streams come in the order of `analyze::hop::event_first`.
 
 use super::hop::HopKnown;
-use crate::classify::{DnsMemory, PathClassifier};
+use crate::classify::PathClassifier;
 use crate::model::Classify;
 use crate::model::{Envelope, Record, SessionMeta};
 use std::collections::HashMap;
 
-/// Classifier input of one interface that lives as long as one run.
-struct IfaceState {
-    classifier: PathClassifier,
-    dns: DnsMemory,
-}
-
 pub struct Reclassifier {
     cfg: Classify,
     run: Option<String>,
-    ifaces: HashMap<String, IfaceState>,
+    /// The classifier of each interface; it lives as long as one run.
+    ifaces: HashMap<String, PathClassifier>,
     hop: HopKnown,
 }
 
@@ -79,14 +74,9 @@ impl Reclassifier {
             self.ifaces.clear();
         }
         let cfg = &self.cfg;
-        let st = self
-            .ifaces
-            .entry(s.iface.clone())
-            .or_insert_with(|| IfaceState { classifier: PathClassifier::new(cfg.clone(), at), dns: DnsMemory::default() });
-        // Same rules as `run/tick.rs` (one shared type): our own load can lose a DNS query, so it
-        // does not count.
-        st.dns.record(s, at);
-        let (inst, _) = st.classifier.feed(s, self.hop.at(run), st.dns.for_state(), at);
+        // Same rules as `run/tick.rs`: both call `PathClassifier::feed` on every tick.
+        let classifier = self.ifaces.entry(s.iface.clone()).or_insert_with(|| PathClassifier::new(cfg.clone(), at));
+        let (inst, _) = classifier.feed(s, self.hop.at(run), at);
         s.state = inst;
     }
 }
@@ -264,6 +254,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "the test thread bounds the time of a quadratic lookup; product code starts none")]
     fn the_hop_lookup_stays_linear_after_a_clock_step_back() {
         // Task 0187 item 1: after a step back the lookup scanned the answers of the run, so a long
         // run with a lossy hop took quadratic time: about 10^11 compares for this input (minutes).

@@ -345,7 +345,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         let unaff_other_band = !aff_bands.is_empty() && unaff_idx.iter().any(|&i| session_bands[i].iter().any(|b| !aff_bands.contains(b)));
 
         let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
-        let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Some(Verdict::WifiProblem));
+        let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Verdict::WifiProblem);
 
         let (kind, detail) = if unaff_idx.is_empty() && all_wifi && wired_stayed_up {
             wifi_only_count += 1;

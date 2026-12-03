@@ -1,5 +1,5 @@
 //! The accumulators of the streaming analyzer: what it keeps per interface and for the host while
-//! envelopes arrive (`engine::Analyzer::push`), and what the stages read when it finishes.
+//! envelopes arrive (stage `ingest`, `ingest::Ingested::push`), and what the stages read after it.
 
 use super::stages::episodes::OpenEp;
 use super::*;
@@ -52,9 +52,19 @@ impl DegradedAcc {
 /// An interval without link or address: start, end, and the last time the path had carrier.
 pub(super) type NoLinkSpan = (DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>);
 
+/// One part of every path, by interface name: the input of a stage that reads only that part.
+pub(super) type Parts<'a, T> = BTreeMap<&'a str, &'a T>;
+
+/// The part `f` of every path in `ifs`.
+pub(super) fn parts<'a, T>(ifs: &'a BTreeMap<String, IfAcc>, f: impl Fn(&'a IfAcc) -> &'a T) -> Parts<'a, T> {
+    ifs.iter().map(|(n, a)| (n.as_str(), f(a))).collect()
+}
+
+/// Link and coverage of one path: when it had ticks, when it had no link.
 #[derive(Default)]
-pub(super) struct IfAcc {
+pub(super) struct LinkAcc {
     pub(super) role: Option<IfaceRole>,
+    /// Ticks with link and address.
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
@@ -66,8 +76,12 @@ pub(super) struct IfAcc {
     /// Cross-path analysis compares an episode only with paths present during it.
     pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub(super) last_carrier: Option<DateTime<Utc>>,
-    pub(super) degraded: DegradedAcc,
-    pub(super) open: OpenEp,
+    pub(super) had_link: bool,
+}
+
+/// Probe RTTs and tick counts of one path by local hour and by minute.
+#[derive(Default)]
+pub(super) struct RttAcc {
     pub(super) hour_ticks: [u64; 24],
     pub(super) hour_loss: [u64; 24],
     /// Probe RTTs (ms) outside speed tests, by local hour. The overall, peak (18-24) and
@@ -76,38 +90,77 @@ pub(super) struct IfAcc {
     pub(super) hour_net: [Vec<f32>; 24],
     /// Per-minute RTT medians (raw values only for the newest minute).
     pub(super) minutes: super::minutes::MinuteRtts,
+    /// RTTs during our own speed test (latency under load).
+    pub(super) loaded_gw: Vec<f32>,
+    pub(super) loaded_net: Vec<f32>,
+}
+
+/// What the Wi-Fi stream and the samples say about the radio of one path.
+#[derive(Default)]
+pub(super) struct RadioAcc {
     pub(super) signal: Vec<(DateTime<Utc>, i32)>,
     pub(super) busy: Vec<(DateTime<Utc>, f64)>,
     pub(super) rx_busy: Vec<(DateTime<Utc>, f64)>,
-    pub(super) speed: Vec<(DateTime<Utc>, f64)>,
-    pub(super) roams: u32,
-    pub(super) reconnects: u32,
-    pub(super) stalls: u32,
-    pub(super) last_stall: Option<DateTime<Utc>>,
-    pub(super) overrun_ticks: u64,
-    pub(super) self_traffic_ticks: u64,
-    /// Own heavy-traffic ticks in the evening hours (18-24 local).
-    pub(super) evening_self_ticks: u64,
-    pub(super) self_traffic_stalls: u32,
-    pub(super) last_self_traffic: Option<DateTime<Utc>>,
-    /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
-    /// belongs to: a new run starts a new tail, as the live classifier does.
-    pub(super) scan_tail: crate::classify::ScanTail,
-    pub(super) scan_tail_run: String,
-    pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
-    pub(super) loaded_gw: Vec<f32>,
-    pub(super) loaded_net: Vec<f32>,
-    pub(super) had_link: bool,
     /// Frequency of the last sample that carried one. Only samples set it, so the result does
     /// not depend on how the Wi-Fi stream and the sample stream interleave while they are read.
     pub(super) last_freq_mhz: Option<u32>,
     pub(super) wifi_freqs: Vec<(DateTime<Utc>, u32)>,
     pub(super) bands: BTreeMap<String, BandAcc>,
-    pub(super) prev_wifi_counters: Option<PrevWifiCounters>,
+    pub(super) roams: u32,
+    pub(super) reconnects: u32,
+}
+
+/// Totals of the Wi-Fi station counters of one path (deltas between records).
+#[derive(Default)]
+pub(super) struct WifiCounterAcc {
+    pub(super) prev: Option<PrevWifiCounters>,
     pub(super) tx_retries_total: u64,
     pub(super) tx_failed_total: u64,
     pub(super) beacon_loss_total: u64,
-    pub(super) wifi_counter_secs: f64,
+    /// Seconds that the totals cover.
+    pub(super) secs: f64,
+}
+
+/// The monitor's and the host's own load on one path.
+#[derive(Default)]
+pub(super) struct OwnLoadAcc {
+    pub(super) overrun_ticks: u64,
+    pub(super) self_traffic_ticks: u64,
+    /// Own heavy-traffic ticks in the evening hours (18-24 local).
+    pub(super) evening_self_ticks: u64,
+    pub(super) last_self_traffic: Option<DateTime<Utc>>,
+    /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
+    /// belongs to: a new run starts a new tail, as the live classifier does.
+    pub(super) scan_tail: crate::classify::ScanTail,
+    pub(super) scan_tail_run: String,
+}
+
+/// Stalls of one path: it answered, but too late.
+#[derive(Default)]
+pub(super) struct StallAcc {
+    pub(super) stalls: u32,
+    /// Stalls during the host's own traffic (counted apart).
+    pub(super) self_traffic_stalls: u32,
+    pub(super) last_stall: Option<DateTime<Utc>>,
+    /// Time and local bytes of each counted stall.
+    pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
+}
+
+/// Everything the analyzer keeps for one path (interface), in typed parts: a stage reads only
+/// the parts it needs.
+#[derive(Default)]
+pub(super) struct IfAcc {
+    pub(super) link: LinkAcc,
+    pub(super) degraded: DegradedAcc,
+    /// The open episode (stage `episodes`).
+    pub(super) open: OpenEp,
+    pub(super) rtt: RttAcc,
+    pub(super) radio: RadioAcc,
+    pub(super) counters: WifiCounterAcc,
+    pub(super) own: OwnLoadAcc,
+    pub(super) stall: StallAcc,
+    /// Speed test results (Mbit/s).
+    pub(super) speed: Vec<(DateTime<Utc>, f64)>,
 }
 
 /// What the host (the measuring device) reported during the session.

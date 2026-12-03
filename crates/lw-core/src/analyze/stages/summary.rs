@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn the_report_carries_every_stage_output_and_texts_follow_messages() {
         let mut e = episode("eth0", IfaceRole::Ethernet, 100, 30, PathState::LanDown);
-        e.cause = Some(Verdict::WiredProblem);
+        e.cause = Verdict::WiredProblem;
         e.origin = IncidentOrigin::Network;
         let mut p = parts(vec![e]);
         p.counts = IncidentCounts {

@@ -1,0 +1,70 @@
+# lw-security is pure (ADR 0001, 0007): no clock, no files, no environment, no thread, no socket, no
+# subprocess. Tests too: a test takes a fixed time and reads nothing. Clippy reads only the nearest
+# clippy.toml, so the settings of the root file are repeated here. These lists replace the
+# ast-grep bridge rules (W11, task 0123). tokio and the higher linkwatch crates are not
+# in the `[dependencies]` of this crate, so an import of them does not compile. Only review stops
+# a change that adds one there: no check reads the dependency list.
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "std::process::exit", reason = "lw-security never ends the process; return an error" },
+  { path = "chrono::Utc::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "chrono::Local::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::SystemTime::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::Instant::now", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::Instant::elapsed", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::time::SystemTime::elapsed", reason = "the core takes time from the data (ADR 0001)" },
+  { path = "std::fs::read", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_to_string", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::write", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_dir", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::create_dir", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::create_dir_all", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_file", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_dir", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::remove_dir_all", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::rename", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::copy", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::metadata", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::symlink_metadata", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::canonicalize", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::read_link", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::exists", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::try_exists", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_file", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_dir", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::is_symlink", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::metadata", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::symlink_metadata", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::read_dir", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::read_link", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::path::Path::canonicalize", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::env::var", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::var_os", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::vars", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::vars_os", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::args", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::args_os", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::current_dir", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::current_exe", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::env::temp_dir", reason = "lw-security reads no environment; pass the value in" },
+  { path = "std::thread::spawn", reason = "lw-security starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::sleep", reason = "lw-security starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::scope", reason = "lw-security starts no thread and does not wait; tasks belong to `run`" },
+]
+
+disallowed-types = [
+  { path = "std::process::Command", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "chrono::Local", reason = "the core has no local time zone; the session zone comes in the data (`analyze::session_tz`)" },
+  { path = "std::fs::File", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::OpenOptions", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::fs::DirBuilder", reason = "lw-security does no file IO; a service or the store adapter reads and writes files" },
+  { path = "std::thread::JoinHandle", reason = "lw-security starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::thread::Builder", reason = "lw-security starts no thread and does not wait; tasks belong to `run`" },
+  { path = "std::net::TcpStream", reason = "lw-security opens no socket; probes and the web server do that" },
+  { path = "std::net::UdpSocket", reason = "lw-security opens no socket; probes and the web server do that" },
+  { path = "std::net::TcpListener", reason = "lw-security opens no socket; probes and the web server do that" },
+]

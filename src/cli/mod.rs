@@ -1,0 +1,6 @@
+//! The commands of the binary that are more than one call: they load sessions through
+//! `lw_session::load`, call a library crate and print. They hold no rule.
+
+pub(crate) mod calibrate;
+pub(crate) mod reports;
+pub(crate) mod wire;

@@ -1,0 +1,32 @@
+[package]
+name = "lw-check"
+version = "0.13.0"
+description = "linkwatch check service: preflight of permissions, interfaces and settings before a run."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+futures = { workspace = true }
+lw-config = { workspace = true }
+lw-model = { workspace = true }
+lw-router = { workspace = true }
+lw-run = { workspace = true }
+lw-sense = { workspace = true }
+lw-store = { workspace = true }
+nix = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+
+[features]
+# The check of the gateway admin ports needs the router audit.
+router-audit = ["lw-router/router-audit"]
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

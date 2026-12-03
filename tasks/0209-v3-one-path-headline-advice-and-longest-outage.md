@@ -30,4 +30,4 @@ Model: Opus. Kind: behaviour change; EN and natural UK strings (web, pack).
 ## How to check
 
 `TARGET_VOLUME=lw-target-0209 scripts/ci.sh --docker`.
-Files you own: `crates/lw-core/src/**`, `crates/lw-model/src/**`, `src/web/**`, `src/support_report/i18n/headline.rs`, `testdata/golden/**`, `docs/**`, `CHANGELOG.md`, `tasks/0209-*.md`.
+Files you own: `crates/lw-core/src/**`, `crates/lw-model/src/**`, `crates/lw-web/src/**`, `crates/lw-support-report/src/i18n/headline.rs`, `testdata/golden/**`, `docs/**`, `CHANGELOG.md`, `tasks/0209-*.md`.
