@@ -104,6 +104,19 @@ Workspace (each step: cut the import, then make the crate; no golden change):
 
 Files you own: the whole repository except `.claude/**`, `tools/**` and `HANDOFF.md`.
 
+## Review R1 fix round (2026-12-03)
+
+- [x] 1. Docs say what the compiler enforces (imports of crates that are not dependencies), what
+      clippy enforces (banned names) and what only review does (the dependency lists).
+- [x] 2. `lw-live` takes tokio `sync` only and bans tokio tasks, timers, files and sockets by
+      name; `std::thread::Builder` is in all five lists. Checked with a probe function.
+- [x] 3. `masking`, `context` and `observer` take typed parts; only `iface_report` takes the
+      whole path state, and the doc says so.
+- [x] 4. `cargo build --no-default-features` at the root builds no rustls and no `lw-tls`
+      (`cargo tree`: 0 lines); `default-members` is one explicit list.
+- [x] Should fix: one episode sort key; the `wan_down` rule is in `masking`; no dead branch in
+      `report.ts`; ADR 0008 title and item 1; `stages/context.rs` is 313 lines (tests apart).
+
 ## Left
 
 1. **Owner decision: the physical move.** Options: (a) allow one edit in `tools/`: `git mv` the
