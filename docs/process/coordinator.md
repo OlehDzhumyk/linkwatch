@@ -65,7 +65,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 9. Decisions that wait for the owner go in `HANDOFF.md` "Needs owner" as a table, not prose:
    `question | options | default (what happens if the owner does not answer) | effect of each`.
    A reversible choice is not listed: pick the default, say which, and proceed.
-   Start each session from `HANDOFF.md` and `tools/tasks.py next`. End each session by updating `HANDOFF.md`.
+   Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
    Before a compaction the `PreCompact` hook writes a git snapshot to `.git/handoff-snapshot.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
    or when `python3 tools/agent-metrics.py --since <start>` shows more tokens than the budget,

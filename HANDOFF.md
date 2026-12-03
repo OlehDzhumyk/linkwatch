@@ -1,12 +1,12 @@
 # Handoff
 
 The coordinator updates this file at the end of each session and reads it at the start.
-Work items are task files: `tools/tasks.py next`, `tools/tasks.py list` (see `tasks/README.md`).
+Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.md`).
 Write no personal data here (the repository is public).
 
 ## State
 
-Updated: 2026-11-30. Done work is in the task files (`tools/tasks.py list --status done`) and
+Updated: 2026-11-30. Done work is in the task files (`ak tasks list --status done`) and
 CHANGELOG; this file lists only what is running and what comes next.
 
 - `master` is at 44d975c and is pushed. Docker CI green at ff716d1: 609 tests (596 without features).

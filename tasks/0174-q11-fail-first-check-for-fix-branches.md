@@ -37,7 +37,7 @@ Model: Sonnet for the spec. Kind: spec, then tooling.
 
 ## How to check
 
-`python3 tools/tasks.py check` passes. No code change in this task.
+`ak tasks check` passes. No code change in this task.
 Files you own: `tasks/0174-*.md`.
 
 ## Spec (2026-12-02, measured; no code is written)
