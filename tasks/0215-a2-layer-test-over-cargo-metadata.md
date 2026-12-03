@@ -1,11 +1,11 @@
 ---
 id: 0215
 title: A2: a test over `cargo metadata` fails when a crate depends on a higher layer (ADR 0007, check born from review)
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/718c924f
 ---
 
 ## Why
