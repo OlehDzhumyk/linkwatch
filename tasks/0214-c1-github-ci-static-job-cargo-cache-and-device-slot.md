@@ -1,11 +1,11 @@
 ---
 id: 0214
 title: C1: faster GitHub CI (static builds in their own job, a self-cleaning cargo cache) and an off/on remote CI slot on the owner's machines
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0213
-branch:
+branch: t3/ci-cache-remote-slot
 ---
 
 ## Why
