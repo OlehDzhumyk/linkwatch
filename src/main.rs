@@ -12,7 +12,6 @@ mod notify;
 mod router;
 mod run;
 mod security;
-mod session;
 mod site;
 mod speed;
 mod support_report;
@@ -30,8 +29,10 @@ use lw_core::{analyze, classify, compare, verdict};
 use lw_live as live;
 use lw_live::agg;
 use lw_model as model;
+#[cfg(test)]
 use lw_model::msg;
 use lw_sense::{clock, host, lan, link, probe, wifi};
+use lw_session as session;
 use lw_store as store;
 
 use clap::{Parser, Subcommand};

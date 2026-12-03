@@ -40,7 +40,7 @@ struct Cut {
 }
 
 /// The envelopes of one stream, without the oldest ones when there are more than `max`.
-pub(crate) struct Capped {
+pub struct Capped {
     it: read::EnvelopeIter,
     /// The first day file that is read, when the stream is cut.
     first_day: Option<NaiveDate>,
@@ -51,7 +51,7 @@ pub(crate) struct Capped {
 impl Capped {
     /// Reads `stream` in `dir`, from day `since` on when it is given, at most `max` lines
     /// (`None`: all of them). The newest lines are kept.
-    pub(crate) fn open(dir: &Path, stream: Stream, max: Option<usize>, since: Option<NaiveDate>) -> Self {
+    pub fn open(dir: &Path, stream: Stream, max: Option<usize>, since: Option<NaiveDate>) -> Self {
         let cut = max.and_then(|m| plan(dir, stream, m, since));
         let it = match cut.as_ref().map(|c| c.first_day).or(since) {
             Some(day) => read::iter_since(dir, stream, day),
@@ -62,7 +62,7 @@ impl Capped {
     }
 
     /// Lines left out at the old end (0 when the stream fits in the limit).
-    pub(crate) fn dropped(&self) -> usize {
+    pub fn dropped(&self) -> usize {
         self.dropped
     }
 
@@ -82,7 +82,7 @@ impl Capped {
     }
 
     /// Malformed lines and unreadable files skipped so far.
-    pub(crate) fn skipped(&self) -> u64 {
+    pub fn skipped(&self) -> u64 {
         self.it.skipped()
     }
 }

@@ -15,8 +15,8 @@ publish = false
 # crates/. `default-members` makes a plain `cargo test`, `cargo clippy` or `cargo build` at the
 # root cover every crate, so CI and scripts/ci.sh need no `--workspace`.
 [workspace]
-members = ["crates/*", "src/store"]
-default-members = [".", "crates/*", "src/store"]
+members = ["crates/*", "src/session", "src/store"]
+default-members = [".", "crates/*", "src/session", "src/store"]
 resolver = "3"
 
 [workspace.package]
@@ -48,6 +48,7 @@ lw-core = { path = "crates/lw-core" }
 lw-live = { path = "crates/lw-live" }
 lw-model = { path = "crates/lw-model" }
 lw-sense = { path = "crates/lw-sense" }
+lw-session = { path = "src/session" }
 lw-store = { path = "src/store" }
 
 # Every crate forbids `unsafe` here, once (no `#![forbid(unsafe_code)]` in a crate root).
@@ -78,6 +79,7 @@ lw-core = { workspace = true }
 lw-live = { workspace = true }
 lw-model = { workspace = true }
 lw-sense = { workspace = true }
+lw-session = { workspace = true }
 lw-store = { workspace = true }
 nix = { workspace = true }
 sd-notify = "0.5.0"
@@ -122,7 +124,6 @@ tls = ["dep:rustls", "dep:rustls-rustcrypto", "dep:tokio-rustls", "dep:webpki-ro
 workspace = true
 
 [dev-dependencies]
-proptest = { workspace = true }
 tempfile = { workspace = true }
 # TypeScript bindings of the web API (src/web/ui/src/api/), written by `cargo test`.
 # The `ts` feature of lw-model and lw-core derives the bindings of their types for the same run;

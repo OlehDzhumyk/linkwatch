@@ -93,7 +93,7 @@ fn replay(src: &Path, steps: usize, mid_line: bool, opts: &LoadOpts) {
 }
 
 fn golden_dirs() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("golden");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden");
     let mut v: Vec<PathBuf> = fs::read_dir(root).unwrap().flatten().map(|e| e.path()).filter(|p| p.join("meta.json").exists()).collect();
     v.sort();
     assert!(!v.is_empty(), "the committed synthetic fixture is missing");

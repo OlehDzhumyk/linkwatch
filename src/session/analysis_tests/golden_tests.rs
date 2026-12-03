@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn golden_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("golden")
+    // The workspace root is two folders above the manifest of this crate.
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden")
 }
 
 /// Loads a session directory the same way `linkwatch analyze` does (`session::load`).

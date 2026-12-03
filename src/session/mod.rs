@@ -5,6 +5,21 @@
 //! Surfaces keep their own formatting; they hold no loading code. The result type,
 //! [`SessionResult`], is a plain value of the core (`analyze`), so `compare` needs no loader.
 
+//!
+//! This file is the root of the crate `lw-session` (ADR 0007): a service above the core and the
+//! store. It imports no surface and no extension.
+#![deny(unreachable_pub)]
+
+// The crate under the name it had as a module of the root crate, and the old paths of the
+// crates below it: `crate::session::..`, `crate::analyze::..`, `crate::model::..`.
+extern crate self as session;
+#[cfg(test)]
+use lw_core::verdict;
+use lw_core::{analyze, classify};
+use lw_model as model;
+use lw_model::msg;
+use lw_store as store;
+
 use crate::analyze::RouterLine;
 pub use crate::analyze::SessionResult;
 use crate::model::{Envelope, NetworkFingerprint, Record, SessionMeta, Stream};
@@ -15,7 +30,7 @@ use std::path::Path;
 mod acc;
 mod by_time;
 mod cap;
-pub(crate) use cap::Capped;
+pub use cap::Capped;
 mod live;
 pub use live::LiveSession;
 mod seed;

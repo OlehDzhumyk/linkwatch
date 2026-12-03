@@ -1159,10 +1159,10 @@ dependencies = [
  "lw-live",
  "lw-model",
  "lw-sense",
+ "lw-session",
  "lw-store",
  "md-5 0.11.0",
  "nix",
- "proptest",
  "rustls",
  "rustls-rustcrypto",
  "sd-notify",
@@ -1261,6 +1261,23 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "lw-session"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "flate2",
+ "lw-core",
+ "lw-model",
+ "lw-store",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
