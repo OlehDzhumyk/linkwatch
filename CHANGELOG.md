@@ -12,6 +12,13 @@ All notable changes to `linkwatch` are documented in this file.
   so these checks run on the host before each merge and in the pre-commit hook.
 
 ### Fixed
+- **The support pack masks every `Authorization` value:** a value with no scheme
+  (`Authorization: x`) or with another scheme (`Authorization: Token x`) stayed in the text. All
+  of the value of `Authorization` and `Proxy-Authorization` is now masked: a quoted value to its
+  quote, other values to the end of the line (in a query, to `&`). The credential after `Basic`,
+  `Bearer` or `Digest` is now also masked after other secret keys (`token=Bearer x`,
+  `proxy_auth: Basic x`). `Basic` or `Bearer` at the end of a line no longer masks the first word
+  of the next line.
 - **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50
   longest episodes before the ticket text put network-caused ones first. With 50 long unattributed
   outages, two short network outages were in no format. For the `isp` audience, network-caused
