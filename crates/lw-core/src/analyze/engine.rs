@@ -120,6 +120,7 @@ impl Analyzer {
             &episodes,
             &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
         );
+        // The M16 count of step 9 reads the hop flags, which end here.
         let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
 
@@ -138,8 +139,7 @@ impl Analyzer {
             self_traffic_pps: self.opts.self_traffic_pps,
         });
 
-        // 9. masking: the confidence cap and session blinds
-        masking::cap_polluted(&mut episodes, observer.trust.level);
+        // 9. masking: session blinds and the confidence cap
         let blinds = masking::session_blinds(&masking::BlindInput {
             host: &d.host,
             events: &d.events,
@@ -152,6 +152,7 @@ impl Analyzer {
             tz: self.opts.tz,
             beyond_hop_unknown,
         });
+        masking::cap_polluted(&mut episodes, observer.trust.level);
 
         // 10. summary
         summary::assemble(summary::Parts {
