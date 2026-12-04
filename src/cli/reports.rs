@@ -1,5 +1,5 @@
 //! `analyze`, `compare` and `support-report`: load sessions, build the result in a library crate,
-//! print it.
+//! print it. Each command has a `*_text` function with the whole output, so a test can read it.
 
 use lw_config::Config;
 use lw_core::{analyze, compare as cmp};
@@ -40,6 +40,17 @@ pub(crate) fn analyze(
     json: bool,
     reclassify: bool,
 ) -> anyhow::Result<bool> {
+    print!("{}", analyze_text(cfg, session, router_log, json, reclassify)?);
+    Ok(true)
+}
+
+fn analyze_text(
+    cfg: &Config,
+    session: Option<String>,
+    router_log: Option<PathBuf>,
+    json: bool,
+    reclassify: bool,
+) -> anyhow::Result<String> {
     let dir = match session {
         Some(s) => session_dir(cfg, &s),
         None => newest_session(cfg)?,
@@ -53,19 +64,18 @@ pub(crate) fn analyze(
         None => vec![],
     };
     let rep = load(&dir, &LoadOpts { reclassify, router_log, max_lines: None })?.report;
-    print!("{}", analyze::analysis_text(&rep, json)?);
-    Ok(true)
+    Ok(analyze::analysis_text(&rep, json)?)
 }
 
 pub(crate) fn compare(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {
+    print!("{}", compare_text(cfg, sessions, tolerance_s, json, reclassify)?);
+    Ok(true)
+}
+
+fn compare_text(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<String> {
     let views = load_all(sessions.iter().map(|s| session_dir(cfg, s)), reclassify)?;
     let rep = cmp::compare(views, &cmp::CompareOpts { tolerance_s: tolerance_s.max(0.0) });
-    if json {
-        println!("{}", serde_json::to_string_pretty(&rep)?);
-    } else {
-        print!("{}", cmp::to_markdown(&rep));
-    }
-    Ok(true)
+    Ok(if json { format!("{}\n", serde_json::to_string_pretty(&rep)?) } else { cmp::to_markdown(&rep) })
 }
 
 pub(crate) fn support_report(
@@ -76,6 +86,18 @@ pub(crate) fn support_report(
     router_log: Option<PathBuf>,
     reclassify: bool,
 ) -> anyhow::Result<bool> {
+    print!("{}", support_report_text(cfg, sessions, opts, format, router_log, reclassify)?);
+    Ok(true)
+}
+
+fn support_report_text(
+    cfg: &Config,
+    sessions: Vec<String>,
+    opts: &SupportOpts,
+    format: SupportFormat,
+    router_log: Option<PathBuf>,
+    reclassify: bool,
+) -> anyhow::Result<String> {
     anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
     let dirs: Vec<PathBuf> =
         if sessions.is_empty() { vec![newest_session(cfg)?] } else { sessions.iter().map(|s| session_dir(cfg, s)).collect() };
@@ -87,11 +109,13 @@ pub(crate) fn support_report(
     };
     let input = SupportInput { sessions: &views, site: site.as_ref(), router_audit: None, cve: None, router_log: &router_lines };
     let pack = support_report::build_pack(&input, opts);
-    match format {
-        SupportFormat::Text => println!("{}", pack.short_text),
-        SupportFormat::Md => print!("{}", support_report::render_markdown(&pack)),
-        SupportFormat::Html => print!("{}", support_report::render_html(&pack)),
-        SupportFormat::Json => println!("{}", serde_json::to_string_pretty(&pack)?),
-    }
-    Ok(true)
+    Ok(match format {
+        SupportFormat::Text => format!("{}\n", pack.short_text),
+        SupportFormat::Md => support_report::render_markdown(&pack),
+        SupportFormat::Html => support_report::render_html(&pack),
+        SupportFormat::Json => format!("{}\n", serde_json::to_string_pretty(&pack)?),
+    })
 }
+
+#[cfg(test)]
+mod tests;
