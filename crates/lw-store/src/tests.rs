@@ -192,7 +192,9 @@ async fn rotation_and_gzip_across_day_boundary() {
     let clock = TestClock::at(t(2026, 1, 1, 23, 59, 58));
     let live = Live::new();
     let mut feed = live.feed.subscribe();
-    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hooks(clock.clone())).await.unwrap();
+    let (done, mut finished) = mpsc::unbounded_channel();
+    let hk = Hooks { compress: reporting_compressor(done), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hk).await.unwrap();
     h.send(note("day1"));
     h.send(sample());
     wait_feed(&mut feed, 2).await;
@@ -201,6 +203,9 @@ async fn rotation_and_gzip_across_day_boundary() {
     h.send(note("day2"));
     h.send(sample());
     wait_feed(&mut feed, 2).await;
+    // `close` cancels a compression that waits, so wait for both day1 files first.
+    finished.recv().await.unwrap();
+    finished.recv().await.unwrap();
     h.close(serde_json::json!({})).await.unwrap();
 
     let dir = d.path().join("s");

@@ -96,7 +96,8 @@ impl SynthSession {
         }
     }
 
-    /// Flushes, closes the files and waits for gzip. Like `StoreHandle::close`.
+    /// Flushes, closes the files and waits for every gzip task. `StoreHandle::close` is different:
+    /// it cancels the waiting ones.
     pub fn finish(mut self) -> anyhow::Result<()> {
         let res = self.w.finish(None);
         self.wait_compressions();

@@ -28,6 +28,7 @@ mod compress;
 mod compress_queue;
 mod disk;
 pub use disk::free_bytes;
+mod limits;
 pub mod read;
 mod recover;
 #[cfg(any(test, feature = "test-util"))]
@@ -53,9 +54,6 @@ pub const META_FILE: &str = "meta.json";
 pub const SUMMARY_FILE: &str = "summary.json";
 pub const HEARTBEAT_FILE: &str = "heartbeat";
 const LOCK_FILE: &str = ".lock";
-/// Upper bound for waiting on background compression at close. Files that still wait then
-/// stay plain until the next open of the session.
-const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(60);
 
 /// Receives what the writer did, for the live view of the session. Both calls come from the
 /// writer task: keep them short. `()` is the sink that ignores everything.
@@ -153,7 +151,9 @@ impl StoreHandle {
         self.alive.load(Ordering::Relaxed) && !self.tx.is_closed()
     }
 
-    /// Drains the queue, flushes, fsyncs, writes summary.json and stops the writer.
+    /// Drains the queue, flushes, fsyncs, writes summary.json and stops the writer. Waits for
+    /// the compression that runs now (with a time limit) and cancels the waiting ones: their
+    /// files stay plain until the next open of the session.
     pub async fn close(self, summary: serde_json::Value) -> anyhow::Result<()> {
         let (reply, rx) = oneshot::channel();
         self.ctl.send(Control::Close { summary, reply }).await.map_err(|_| anyhow::anyhow!("store writer is not running"))?;
@@ -358,6 +358,8 @@ async fn blocking(w: Option<Writer>, f: impl FnOnce(&mut Writer) + Send + 'stati
 }
 
 async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
+    // First: from here on no waiting compression starts, also none that `rest` queues.
+    w.stop_compressions();
     let joined = tokio::task::spawn_blocking(move || {
         let mut w = w;
         if !rest.is_empty() {
@@ -374,11 +376,10 @@ async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>
             let _ = h.await;
         }
     };
-    if tokio::time::timeout(CLOSE_COMPRESS_WAIT, wait).await.is_err() {
-        w.stop_compressions();
-        tracing::warn!("store: compression not finished at close, the waiting files stay uncompressed");
+    if tokio::time::timeout(limits::CLOSE_COMPRESS_WAIT, wait).await.is_err() {
+        tracing::warn!("store: the running compression did not finish in time at close");
     }
-    // Releases the lock after compression is done.
+    // Releases the lock after the running compression, or after the time limit.
     drop(w);
     res
 }
