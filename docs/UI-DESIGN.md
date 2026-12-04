@@ -298,7 +298,7 @@ Defined once in `:root` using `light-dark()` (decision D3), with `[data-theme]` 
 
 ## 7. Components
 
-All in a new folder `ui/` under `src/web/ui/src/`, each a function that returns an element; no classes,
+Design list. As built, the modules stay flat in `src/web/ui/src/` (shared parts in `ui.ts` and `dom.ts`; see the top of this document). Each component is a function that returns an element; no classes,
 no virtual DOM. Every component has: default, loading, empty, error (with retry) states where
 it loads data.
 
@@ -365,7 +365,7 @@ it loads data.
 | D2 | Phone navigation: bottom tab bar or top scrollable tabs? | Bottom bar (thumb reach, header stays one row) |
 | D3 | Use CSS `light-dark()` (Chrome 123+, Safari 17.5+, Firefox 120+) to define colours once? Old browsers would get the light theme only. | Yes |
 | D4 | Replace the topology SVG with an HTML path strip (wraps on phone, translatable labels)? | Yes |
-| D5 | Server prose (verdict summary, findings, advice, warnings, event text) → add stable `code` + `args` to the API next to the English `text`, and translate in the UI. This is a backend change in `api.rs`, `router/advice.rs`, `analyze`, `router/audit.rs`. | Yes, in a separate step before the UI rewrite |
+| D5 | Server prose (verdict summary, findings, advice, warnings, event text) → add stable `code` + `args` to the API next to the English `text`, and translate in the UI. This is a backend change in `crates/lw-web/src/api/`, `crates/lw-router/src/advice.rs`, `crates/lw-core/src/analyze/`, `crates/lw-router/src/audit.rs`. | Yes, in a separate step before the UI rewrite |
 | D6 | Read access: today a configured token gates **everything**. Earlier the owner wanted open viewing and token-only control. Add `[web] view = "open" \| "token"` (default `token`)? | Yes |
 | D7 | Router audit + CVE lookup: keep in the UI under Diagnostics › Audit (collapsed, token only), or remove from the UI and keep as CLI? | Keep, collapsed |
 | D8 | Masked BSSIDs/MACs on screen by default (click to reveal)? | Yes |
@@ -387,10 +387,11 @@ it loads data.
 
 ---
 
-## 11. Interaction and motion (proposal, stage 3)
+## 11. Interaction and motion (stage 3, built)
 
 Stage 2 fixed *what* is on each screen. This section decides *how it behaves*: what a click,
-a drag, a hover and a key do, and which changes move. Nothing here is built yet.
+a drag, a hover and a key do, and which changes move. It is built with the choices of §11.6a,
+except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other options as history.
 
 ### 11.1 Principles
 
@@ -441,7 +442,9 @@ a drag, a hover and a key do, and which changes move. Nothing here is built yet.
 | Menu, tooltip | fade only | 100 ms |
 | Data refresh | none (values change in place); a stale dot after 2× refresh time | — |
 
-### 11.5 Technical options (decision needed)
+### 11.5 Technical options (historical)
+
+Decided in §11.6a: option A. The recommendation below was not taken.
 
 The CSP and the "no `.style`" rule shape what is possible:
 
@@ -454,7 +457,9 @@ The CSP and the "no `.style`" rule shape what is possible:
 Recommendation: **B** (with A as the fallback when the API is missing). It keeps the CSP strict and
 puts all motion in one audited module.
 
-### 11.6 Component layer (decision needed)
+### 11.6 Component layer (historical)
+
+Decided in §11.6a: no reactive framework and no signals. The recommendation below was not taken.
 
 | Option | Idea | Fit |
 |---|---|---|
@@ -473,6 +478,8 @@ reactive framework**. The per-second re-render problem is solved by `patch()` in
 (in-place update of existing nodes, `data-key` for rows bound to one record).
 
 ### 11.7 Order
+
+Items 1 to 4 are built. Item 5 is open.
 
 1. Stage 2 gaps (list above), starting with the 1-hour timeline on Now.
 2. Timeline brush (drag a range), ←/→ keys and a value bubble at the pointer.
