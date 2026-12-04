@@ -277,6 +277,22 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
         ),
         // A path of another role has no advice of its own: keep "add a second path".
         (vec![wifi(), never_link("usb0", IfaceRole::Other)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
+        // Task 0249: a second path of the measured role does not separate Wi-Fi from the line.
+        (vec![eth(), never_link("eth1", IfaceRole::Ethernet)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
+        (vec![wifi(), never_link("wlan1", IfaceRole::Wifi)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
+        // The unlinked path of the other role is the advice, whatever comes first.
+        (
+            vec![eth(), never_link("eth1", IfaceRole::Ethernet), never_link("wlo1", IfaceRole::Wifi)],
+            "single_health_no_wifi",
+            vec![("wifi", "wlo1")],
+            "wlo1 never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
+        ),
+        (
+            vec![never_link("wlan1", IfaceRole::Wifi), wifi(), never_link("eth0", IfaceRole::Ethernet)],
+            "single_health_no_link",
+            vec![("cable", "eth0")],
+            "eth0 never had link: connect the cable to separate Wi-Fi from the line.",
+        ),
     ];
     for (ifaces, code, extra, advice) in cases {
         let path = ifaces.iter().find(|i| i.ticks > 0).unwrap().iface.clone();
@@ -564,8 +580,22 @@ fn codes_lists_every_code_that_explain_with_returns() {
     assert_eq!(listed.len(), CODES.len(), "no code twice");
 }
 
-/// No measured path, one with nothing unlinked, one with a dead cable, one with an idle Wi-Fi.
-fn singles() -> [Option<Single>; 4] {
-    let one = |unlinked: Option<Unlinked>| Single { iface: "eth0".into(), pct: "99.9".into(), longest: "1".into(), unlinked };
-    [None, Some(one(None)), Some(one(Some(Unlinked::Cable("eth1".into())))), Some(one(Some(Unlinked::Wifi("wlo1".into()))))]
+/// From reports: no measured path, one with nothing unlinked, Wi-Fi with a dead cable, a cable
+/// with an idle Wi-Fi, and a cable with a dead second cable (no advice of its own, task 0249).
+fn singles() -> [Option<Single>; 5] {
+    let wifi = || measured("wlo1", IfaceRole::Wifi, 100, 99.9, 1.0);
+    let eth = || measured("eth0", IfaceRole::Ethernet, 100, 99.9, 1.0);
+    let of = |ifaces: Vec<IfaceReport>| single::single(&report(ifaces, vec![], 0, 0));
+    let s = [
+        of(vec![never_link("eth0", IfaceRole::Ethernet)]),
+        of(vec![eth()]),
+        of(vec![wifi(), never_link("eth0", IfaceRole::Ethernet)]),
+        of(vec![eth(), never_link("wlo1", IfaceRole::Wifi)]),
+        of(vec![eth(), never_link("eth1", IfaceRole::Ethernet)]),
+    ];
+    let unlinked: Vec<_> = s.iter().map(|s| s.as_ref().map(|s| s.unlinked.clone())).collect();
+    let expected =
+        [None, Some(None), Some(Some(Unlinked::Cable("eth0".into()))), Some(Some(Unlinked::Wifi("wlo1".into()))), Some(None)];
+    assert_eq!(unlinked, expected);
+    s
 }
