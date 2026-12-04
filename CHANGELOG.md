@@ -4,16 +4,6 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
-### Changed
-- **Process checks use agent-kit:** `ak privacy` replaces `tools/privacy-check.sh` (all patterns
-  are now in the untracked `.git/info/privacy-patterns`), `ak ratchet` replaces
-  `tools/pattern-ratchet.py` (rules in `.agent-kit.toml`, baseline `ratchet-baseline.toml`), and
-  `ak heavy` replaces the `CI_SLOTS` build slots of `scripts/ci.sh --docker`. GitHub CI has no `ak`,
-  so these checks run on the host before each merge and in the pre-commit hook.
-- **Tests for the run–web seam and the report commands:** a taken web port, the order of the
-  shutdown (store first, web last) and the first lines of `analyze`, `compare` and
-  `support-report`. No change of behaviour.
-
 ### Fixed
 - **A stop does not wait for queued compressions:** `close` waited up to 60 s for all of them,
   but the service has a 20 s stop timeout, so `systemd` could kill it, and a session switch
@@ -455,6 +445,9 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- **Tests for the run–web seam and the report commands:** a taken web port, the order of the
+  shutdown (store first, web last) and the first lines of `analyze`, `compare` and
+  `support-report`. No change of behaviour.
 - **Process checks use agent-kit:** `ak privacy` replaces `tools/privacy-check.sh` (all patterns
   are now in the untracked `.git/info/privacy-patterns`), `ak ratchet` replaces
   `tools/pattern-ratchet.py` (rules in `.agent-kit.toml`, baseline `ratchet-baseline.toml`), and
