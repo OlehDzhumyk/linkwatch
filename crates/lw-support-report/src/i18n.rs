@@ -1,6 +1,6 @@
 //! Localized English and Ukrainian copy for [`crate::support_report`].
 
-use super::{ReadinessLevel, SupportAudience, SupportLang};
+use super::{ReadinessLevel, SupportAudience, SupportLang, incident_rows::RowOrder};
 
 mod ask;
 pub use ask::*;
@@ -290,28 +290,24 @@ pub fn before_after_summary(
     }
 }
 
-/// How many incidents of the log a format lists. When it lists fewer, they are the longest ones.
-pub fn incidents_shown(lang: SupportLang, shown: usize, total: u32) -> String {
+/// How many incidents of the log a format lists, and, when it lists fewer, which ones (`order`).
+pub(crate) fn incidents_shown(lang: SupportLang, order: RowOrder, shown: usize, total: u32) -> String {
     let cut = u32::try_from(shown).is_ok_and(|n| n < total);
-    match (lang, cut) {
-        (SupportLang::En, true) => format!("{shown} of {total} incidents shown: the longest ones, listed newest first."),
-        (SupportLang::En, false) => format!("{shown} of {total} incidents shown, newest first."),
-        (SupportLang::Uk, true) => format!("Показано збоїв: {shown} з {total}. Це найдовші; спочатку найновіші."),
-        (SupportLang::Uk, false) => format!("Показано збоїв: {shown} з {total}, спочатку найновіші."),
-    }
-}
-
-/// `incidents_shown` for the provider ticket text, which lists network-caused incidents first.
-pub fn incidents_shown_network_first(lang: SupportLang, shown: usize, total: u32) -> String {
-    let cut = u32::try_from(shown).is_ok_and(|n| n < total);
-    match (lang, cut) {
-        (SupportLang::En, true) => {
+    match (lang, cut.then_some(order)) {
+        (SupportLang::En, Some(RowOrder::Longest)) => {
+            format!("{shown} of {total} incidents shown: the longest ones, listed newest first.")
+        }
+        (SupportLang::En, Some(RowOrder::NetworkFirst)) => {
             format!("{shown} of {total} incidents shown: network-caused first, then the longest; listed newest first.")
         }
-        (SupportLang::Uk, true) => {
+        (SupportLang::En, None) => format!("{shown} of {total} incidents shown, newest first."),
+        (SupportLang::Uk, Some(RowOrder::Longest)) => {
+            format!("Показано збоїв: {shown} з {total}. Це найдовші; спочатку найновіші.")
+        }
+        (SupportLang::Uk, Some(RowOrder::NetworkFirst)) => {
             format!("Показано збоїв: {shown} з {total}. Це спершу збої з вини мережі, далі найдовші; у списку спочатку найновіші.")
         }
-        (_, false) => incidents_shown(lang, shown, total),
+        (SupportLang::Uk, None) => format!("Показано збоїв: {shown} з {total}, спочатку найновіші."),
     }
 }
 

@@ -1,7 +1,7 @@
 //! Renderers for [`SupportPack`]: Layer 1 plain ticket text (`<= 2000` chars),
 //! Layer 2 structured Markdown, and self-contained offline printable HTML (`@media print`).
 
-use super::{SupportAudience, SupportLang, SupportPack, i18n, incident_rows};
+use super::{SupportLang, SupportPack, i18n, incident_rows::RowOrder};
 use std::fmt::Write;
 
 mod tables;
@@ -78,21 +78,13 @@ pub fn render_short_text(pack: &SupportPack) -> String {
 }
 
 /// The incident section of the ticket text. It lists as many rows as fit after `before`, so the
-/// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false. For the ISP, network-caused
-/// rows come first: inconclusive episodes are often long and would fill all `SHORT_TEXT_ROWS`.
+/// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false.
 fn short_incidents(pack: &SupportPack, before: &str) -> String {
     let h = i18n::sec_headings(pack.lang);
-    let network_first = pack.audience == SupportAudience::Isp;
+    let order = RowOrder::of(pack.audience);
     let section = |n: usize| {
-        let (rows, note) = if network_first {
-            let rows = incident_rows::network_first(&pack.incidents, n);
-            let note = i18n::incidents_shown_network_first(pack.lang, rows.len(), pack.incidents_total);
-            (rows, note)
-        } else {
-            let rows = incident_rows::longest(&pack.incidents, n, |r| r.duration_s);
-            let note = i18n::incidents_shown(pack.lang, rows.len(), pack.incidents_total);
-            (rows, note)
-        };
+        let rows = order.keep(&pack.incidents, n, |r| (r.inconclusive, r.duration_s));
+        let note = i18n::incidents_shown(pack.lang, order, rows.len(), pack.incidents_total);
         let mut s = format!("\n{}:\n{note}\n", h.incidents);
         for inc in rows {
             let cause = cause_label(inc, pack.lang);
