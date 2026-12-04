@@ -6,7 +6,7 @@ use super::red;
 use crate::RedactionLevel;
 
 /// A key, and what stands between its separator and the secret (the scheme of a header value).
-const KEYS: [(&str, &str); 10] = [
+const KEYS: [(&str, &str); 14] = [
     ("password", ""),
     ("passwd", ""),
     ("secret", ""),
@@ -18,7 +18,16 @@ const KEYS: [(&str, &str); 10] = [
     ("Authorization", "Basic "),
     // The secret is not in the first word of a `Digest` value.
     ("Authorization", "Digest nonce=n, response="),
+    // No scheme and a scheme that no list knows (task 0247).
+    ("Authorization", ""),
+    ("Authorization", "Token "),
+    ("Proxy-Authorization", ""),
+    ("Proxy-Authorization", "Token "),
 ];
+/// Each strong key also takes each scheme word before its secret (`token=Bearer x`).
+const STRONG: [&str; 11] =
+    ["password", "passwd", "passphrase", "pwd", "secret", "token", "psk", "apikey", "api_key", "x-api-key", "proxy_auth"];
+const SCHEMES: [&str; 3] = ["Bearer ", "Basic ", "Digest nonce=n, response="];
 /// With no space, glued to the key (`= `), glued to the value (` =`) and on its own (` = `).
 const SEPARATORS: [&str; 8] = ["=", ":", "= ", ": ", " =", " :", " = ", " : "];
 /// Around the whole value.
@@ -26,10 +35,17 @@ const QUOTES: [&str; 3] = ["", "\"", "'"];
 const LEVELS: [RedactionLevel; 2] = [RedactionLevel::Standard, RedactionLevel::Strict];
 const SECRET: &str = "dXNlcjpwYXNz";
 
+fn keys() -> impl Iterator<Item = (&'static str, &'static str)> {
+    KEYS.into_iter().chain(STRONG.into_iter().flat_map(|key| SCHEMES.map(|scheme| (key, scheme))))
+}
+
 /// Why the output of one spelling is wrong, or `None`.
-fn fault(out: &str, prefix: &str) -> Option<&'static str> {
-    // A `Digest` value takes the rest of its line; every other secret takes its own word only.
-    let tail = if prefix.starts_with("Digest") { "\nnext line" } else { " end\nnext line" };
+fn fault(out: &str, key: &str, prefix: &str, quote: &str) -> Option<&'static str> {
+    // A `Digest` value takes the rest of its line. So does an unquoted `Authorization` value with
+    // no scheme or an unknown one: no one can know where it ends. Every other secret takes its own
+    // word only.
+    let header_line = key.ends_with("Authorization") && matches!(prefix, "" | "Token ") && quote.is_empty();
+    let tail = if prefix.starts_with("Digest") || header_line { "\nnext line" } else { " end\nnext line" };
     if out.contains(SECRET) {
         Some("leaked")
     } else if !out.ends_with(tail) {
@@ -43,14 +59,14 @@ fn fault(out: &str, prefix: &str) -> Option<&'static str> {
 fn every_spelling_of_a_secret_loses_the_value() {
     let mut cases = 0;
     let mut failed = Vec::new();
-    for (key, prefix) in KEYS {
+    for (key, prefix) in keys() {
         for sep in SEPARATORS {
             for quote in QUOTES {
                 for level in LEVELS {
                     let raw = format!("log {key}{sep}{quote}{prefix}{SECRET}{quote} end\nnext line");
                     let out = red(level, &raw);
                     cases += 1;
-                    if let Some(why) = fault(&out, prefix) {
+                    if let Some(why) = fault(&out, key, prefix, quote) {
                         failed.push(format!("{why}: {level:?} {raw:?} -> {out:?}"));
                     }
                 }
@@ -58,6 +74,23 @@ fn every_spelling_of_a_secret_loses_the_value() {
         }
     }
     assert!(failed.is_empty(), "{} of {cases} spellings fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
+    let mut failed = Vec::new();
+    for head in ["Authorization:", "Authorization: Basic", "Authorization:Basic", "Authorization: Bearer", "token=Basic", "Bearer"] {
+        for line_break in ["\n", "\r\n"] {
+            for level in LEVELS {
+                let raw = format!("{head}{line_break}Host: x");
+                let out = red(level, &raw);
+                if !out.ends_with(&format!("{line_break}Host: x")) {
+                    failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} lines lost:\n{}", failed.len(), failed.join("\n"));
 }
 
 #[test]

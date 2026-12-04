@@ -1,11 +1,11 @@
 ---
 id: 0247
 title: Q13: the support pack masks the whole Authorization value, with any scheme or none (open leaks after 0171)
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 0171
-branch:
+branch: t3/implement-brief-0247
 ---
 
 ## Why
@@ -34,7 +34,7 @@ Model: Sonnet. Kind: behaviour change (redaction only).
 
 ## Done when
 
-- [ ] The new matrix columns fail on the old code and pass after the fix; control rows unchanged; CHANGELOG Fixed; full CI passes; no golden change.
+- [x] The new matrix columns fail on the old code and pass after the fix; control rows unchanged; CHANGELOG Fixed; full CI passes; no golden change.
 
 ## How to check
 

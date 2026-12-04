@@ -20,7 +20,11 @@ const STRONG_KEYS: [&str; 9] = ["token", "password", "passwd", "passphrase", "pw
 
 /// Keys whose value is masked only when it follows in the same token (`key=x`, `"auth":"x"`).
 /// The words are common in plain text, so an empty value does not mask the next token.
-const WEAK_KEYS: [&str; 6] = ["key", "pass", "auth", "authorization", "sig", "signature"];
+const WEAK_KEYS: [&str; 5] = ["key", "pass", "auth", "sig", "signature"];
+
+/// The key of an HTTP credential header, also as the end of a compound (`Proxy-Authorization`).
+/// All of its value is a secret, with any scheme or none: a list of schemes always misses one.
+const HEADER_KEY: &str = "authorization";
 
 /// What replaces a secret value.
 const SECRET_MASK: &str = "[redacted-token]";
@@ -47,65 +51,51 @@ pub(super) fn strip_paths_and_secrets(raw: &str) -> String {
 struct State {
     /// A quoted secret value that is still open: the quote character to wait for.
     open_quote: Option<char>,
-    /// The next token is a secret (after `Bearer`, `Basic` or `password:`).
-    secret_next: bool,
-    /// What the last token told about an `Authorization` header.
-    auth_key: AuthKey,
-    /// The last token was a secret key without its separator (`password`, `"api_key"`): a
-    /// following token that is only `=` or `:` makes the token after it a secret, and a
-    /// following token that starts with the separator (`=hunter2`) holds the secret itself.
-    key_pending: Option<Strength>,
-    /// After `Digest`: the rest of the header value (to the end of the line) is one secret.
-    header_rest: HeaderRest,
+    /// What the next token can be.
+    expect: Expect,
+    /// A secret runs to the end of this line: drop all text up to there.
+    dropping_line: bool,
+    /// A line break came after the last token.
+    new_line: bool,
 }
 
-/// How far an `Authorization` header is read. A scheme word after the key (`Basic`, `Digest`,
-/// `Bearer`) is followed by the credentials.
+/// What the next token can be: how far a key, its separator and its value are read.
 #[derive(Clone, Copy, Default, PartialEq)]
-enum AuthKey {
+enum Expect {
     #[default]
-    Off,
-    /// The key without its separator: `:` or `=` follows, alone or glued to the scheme word.
-    Bare,
-    /// The key and its separator: the scheme word follows.
-    Separated,
-}
-
-/// How much of a `Digest` header value is masked.
-#[derive(Clone, Copy, Default, PartialEq)]
-enum HeaderRest {
-    #[default]
-    Off,
-    /// `Digest` was the last token: the next token starts the masked value.
-    Pending,
-    /// The mask is written: drop all text up to the end of the line.
-    Masked,
+    Nothing,
+    /// After a key without its separator (`password`, `"api_key"`): `=` or `:` follows, alone or
+    /// glued to the value (`=hunter2`).
+    Separator(Strength),
+    /// After a key and its separator (`password:`): the value follows.
+    Value(Strength),
+    /// After `Basic` or `Bearer`: the credential follows.
+    Credential,
+    /// After `Digest`: the rest of the line is one secret.
+    LineSecret,
 }
 
 impl State {
-    /// Copies a white-space run, unless it lies inside a secret. A line break ends a `Digest` value.
+    /// Copies a white-space run, unless it lies inside a secret. A line break ends all that a
+    /// scheme word announced: its credential is on the same line.
     fn space(&mut self, piece: &str, out: &mut String) {
-        if self.header_rest == HeaderRest::Masked && !piece.contains(['\n', '\r']) {
-            return;
-        }
         if piece.contains(['\n', '\r']) {
-            self.header_rest = HeaderRest::Off;
+            self.dropping_line = false;
+            self.new_line = true;
+            if matches!(self.expect, Expect::Credential | Expect::LineSecret) {
+                self.expect = Expect::Nothing;
+            }
         }
-        // White space inside an open quoted secret belongs to the secret.
-        if self.open_quote.is_none() {
+        // White space inside a quoted secret belongs to the secret.
+        if !self.dropping_line && self.open_quote.is_none() {
             out.push_str(piece);
         }
     }
 
     fn token(&mut self, tok: &str, out: &mut String) {
-        match self.header_rest {
-            HeaderRest::Off => {}
-            HeaderRest::Pending => {
-                out.push_str(SECRET_MASK);
-                self.header_rest = HeaderRest::Masked;
-                return;
-            }
-            HeaderRest::Masked => return,
+        let new_line = std::mem::take(&mut self.new_line);
+        if self.dropping_line {
+            return;
         }
         if let Some(q) = self.open_quote {
             // The rest of a quoted secret: drop it up to the closing quote.
@@ -115,55 +105,66 @@ impl State {
             }
             return;
         }
-        let pending = self.key_pending.take();
-        let auth = std::mem::take(&mut self.auth_key);
-        if let Some(strength) = pending
-            && is_separator_token(tok, strength)
-        {
-            out.push_str(tok);
-            self.secret_next = true;
-            self.auth_key = auth_key_after(tok, auth);
-            return;
+        let before = std::mem::take(&mut self.expect);
+        match before {
+            Expect::LineSecret => return self.drop_line(out),
+            Expect::Separator(key) if is_separator_token(tok, key) => {
+                out.push_str(tok);
+                self.expect = Expect::Value(key);
+                return;
+            }
+            _ => {}
         }
         let (lead, core, trail) = split_wrappers(tok);
-        if let Some(scheme) = scheme_word(core, auth) {
+        // `Bearer` is a scheme word anywhere, the others only as an `Authorization` value.
+        if core.eq_ignore_ascii_case("bearer") || (before == Expect::Value(Strength::Header) && is_credential_scheme(core)) {
             out.push_str(tok);
-            self.expect_credentials(scheme);
-        } else if self.secret_next && !core.is_empty() {
-            self.secret_next = false;
-            // A quoted secret with white space inside: the following tokens belong to it.
-            self.open_quote = lead.chars().next_back().filter(|q| matches!(q, '"' | '\'') && !trail.contains(*q));
-            out.push_str(lead);
-            out.push_str(SECRET_MASK);
-            out.push_str(trail);
+            self.expect = after_scheme(core);
+        } else if !core.is_empty() && holds_secret(before, new_line, tok) {
+            self.mask_token(before, (lead, core, trail), out);
         } else {
-            self.scan(tok, out, pending);
-            self.key_pending = bare_key_strength(core, trail);
-            self.auth_key = auth_key_after(tok, auth);
+            self.scan(tok, before, out);
+            // Punctuation alone (`(`) does not end the wait for a value.
+            let waits = core.is_empty() && matches!(before, Expect::Value(_) | Expect::Credential);
+            if self.expect == Expect::Nothing {
+                self.expect = if waits { before } else { expect_after(core, trail) };
+            }
         }
     }
 
-    /// What follows the scheme word `scheme` is secret: for `Digest` the rest of the line, else
-    /// the next token.
-    fn expect_credentials(&mut self, scheme: &str) {
-        let digest = scheme.eq_ignore_ascii_case("digest");
-        // A separator before `Digest` also asked for the next token: it must not outlive the line.
-        self.secret_next = !digest;
-        if digest {
-            self.header_rest = HeaderRest::Pending;
+    /// Masks a token that a key or a scheme word announced. An `Authorization` value without a
+    /// quote has no known end but the line's.
+    fn mask_token(&mut self, before: Expect, (lead, core, trail): (&str, &str, &str), out: &mut String) {
+        if before == Expect::Value(Strength::Header) && !lead.contains(['"', '\'']) {
+            return self.drop_line(out);
+        }
+        // A quoted secret with white space inside: the following tokens belong to it.
+        self.open_quote = lead.chars().next_back().filter(|q| matches!(q, '"' | '\'') && !trail.contains(*q));
+        out.push_str(lead);
+        out.push_str(SECRET_MASK);
+        out.push_str(trail);
+        // `token: Basic x`: the scheme word is masked as a value, and its credential too.
+        if lead.is_empty() && trail.is_empty() && is_credential_scheme(core) {
+            self.expect = after_scheme(core);
         }
     }
 
-    /// Copies `tok` and masks the paths and secret values in it. `pending` is the strength of a
-    /// secret key that ended the token before: a value glued to its separator (`=hunter2`)
-    /// is then a secret.
-    fn scan(&mut self, tok: &str, out: &mut String, pending: Option<Strength>) {
+    /// Writes one mask for all that is left of the line.
+    fn drop_line(&mut self, out: &mut String) {
+        out.push_str(SECRET_MASK);
+        self.dropping_line = true;
+    }
+
+    /// Copies `tok` and masks the paths and secret values in it. After a key that ended the token
+    /// before, a value glued to its separator (`=hunter2`) is a secret.
+    fn scan(&mut self, tok: &str, before: Expect, out: &mut String) {
         let mut i = 0;
         while i < tok.len() {
             let rest = &tok[i..];
             let prev = tok[..i].chars().next_back();
             if i == 0
-                && let Some(hit) = pending.and_then(|strength| glued_value(rest, strength))
+                && let Expect::Separator(key) = before
+                && let Some(hit) = glued_value(rest, key)
             {
                 i += self.mask(rest, hit, out);
                 continue;
@@ -197,12 +198,36 @@ impl State {
     /// Writes the kept part of `rest` and the mask for `hit`. Returns the bytes of `rest` it covers.
     fn mask(&mut self, rest: &str, hit: SecretHit, out: &mut String) -> usize {
         out.push_str(&rest[..hit.keep]);
+        let header = hit.key == Strength::Header;
+        if hit.wait_next {
+            self.expect = Expect::Value(hit.key);
+            // `Authorization:` keeps its scheme word, so no mask comes before it.
+            if !header {
+                out.push_str(SECRET_MASK);
+            }
+            return hit.consumed;
+        }
+        // A header value without a quote runs to the end of the line, except in a query (`&`).
+        let unquoted = hit.close_quote.is_none() && hit.open_quote.is_none();
+        if header && unquoted && !rest[hit.consumed..].starts_with('&') {
+            let value = &rest[hit.keep..];
+            if is_credential_scheme(value) {
+                out.push_str(value);
+                self.expect = after_scheme(value);
+            } else {
+                self.drop_line(out);
+            }
+            return rest.len();
+        }
         out.push_str(SECRET_MASK);
         if let Some(q) = hit.close_quote {
             out.push(q);
         }
         self.open_quote = hit.open_quote;
-        self.secret_next |= hit.wait_next;
+        // `token=Basic x`: as above, the credential is the next token.
+        if unquoted && is_credential_scheme(&rest[hit.keep..]) {
+            self.expect = after_scheme(&rest[hit.keep..]);
+        }
         hit.consumed
     }
 }
@@ -254,6 +279,8 @@ fn is_key_char(c: char) -> bool {
 /// How sure a key word is a secret key.
 #[derive(Clone, Copy, PartialEq)]
 enum Strength {
+    /// An `Authorization` key: a secret in any form, up to the end of the line.
+    Header,
     /// The key is a secret key in any form (`password`, `token`).
     Strong,
     /// A common word (`key`, `auth`): a secret only when `=` or a quote shows it is a key.
@@ -261,58 +288,35 @@ enum Strength {
 }
 
 /// `Basic`, `Digest` and `Bearer`: the scheme words that a credential follows.
-fn is_credential_scheme(core: &str) -> bool {
-    ["basic", "digest", "bearer"].iter().any(|scheme| core.eq_ignore_ascii_case(scheme))
+fn is_credential_scheme(word: &str) -> bool {
+    ["basic", "digest", "bearer"].iter().any(|scheme| word.eq_ignore_ascii_case(scheme))
 }
 
-/// The scheme word that `core` holds, when credentials follow it: `Bearer` anywhere, the others
-/// only after an `Authorization` key and its separator.
-fn scheme_word(core: &str, auth: AuthKey) -> Option<&str> {
-    let after_key = match auth {
-        AuthKey::Off => None,
-        // `=Basic`, `:"Basic`: the separator is glued to the scheme word, not to the key.
-        AuthKey::Bare => core.strip_prefix([':', '=']).map(|word| word.trim_start_matches(['"', '\''])),
-        AuthKey::Separated => Some(core),
-    };
-    after_key
-        .filter(|word| is_credential_scheme(word))
-        .or_else(|| glued_scheme(core))
-        .or_else(|| core.eq_ignore_ascii_case("bearer").then_some(core))
+/// What follows a scheme word: for `Digest` the rest of the line, else one credential.
+fn after_scheme(scheme: &str) -> Expect {
+    if scheme.eq_ignore_ascii_case("digest") { Expect::LineSecret } else { Expect::Credential }
 }
 
-/// What `tok` tells the next token about an `Authorization` header, `before` being what the
-/// earlier tokens told.
-fn auth_key_after(tok: &str, before: AuthKey) -> AuthKey {
-    if before == AuthKey::Bare && matches!(tok, ":" | "=") {
-        return AuthKey::Separated;
+/// Whether `tok` is the secret that `before` announced. A header value does not continue on the
+/// next line when that line starts a new header (`Host:`).
+fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
+    match before {
+        Expect::Value(Strength::Header) => !(new_line && tok.ends_with(':')),
+        Expect::Value(_) | Expect::Credential => true,
+        _ => false,
     }
-    let (_, core, trail) = split_wrappers(tok);
-    let (key, separated) = match core.strip_suffix('=') {
-        Some(key) => (key.trim_end_matches(['"', '\'']), true),
-        None => (core, trail.contains(':')),
-    };
-    if !is_authorization_key(key) {
-        AuthKey::Off
-    } else if separated {
-        AuthKey::Separated
-    } else if trail.chars().all(|c| matches!(c, '"' | '\'')) {
-        AuthKey::Bare
+}
+
+/// What a token with no value in it tells about the next one: it is a bare key, or an
+/// `Authorization` key with punctuation before its separator (`[Authorization]:`).
+fn expect_after(core: &str, trail: &str) -> Expect {
+    if let Some(key) = bare_key_strength(core, trail) {
+        Expect::Separator(key)
+    } else if trail.contains(':') && core.chars().all(is_key_char) && key_strength(core, false) == Some(Strength::Header) {
+        Expect::Value(Strength::Header)
     } else {
-        AuthKey::Off
+        Expect::Nothing
     }
-}
-
-/// `Authorization:Basic` or `Authorization=Digest`: key, separator and scheme word in one token.
-/// Returns the scheme word.
-fn glued_scheme(core: &str) -> Option<&str> {
-    let (key, scheme) = core.split_once([':', '='])?;
-    // `"Authorization":Basic`: the key keeps its closing quote.
-    (is_authorization_key(key.trim_end_matches(['"', '\''])) && is_credential_scheme(scheme)).then_some(scheme)
-}
-
-/// `Authorization` or a compound of it (`Proxy-Authorization`), case does not matter.
-fn is_authorization_key(core: &str) -> bool {
-    key_parts(core).0.eq_ignore_ascii_case("authorization")
 }
 
 /// Splits a key at `_`, `-` and `.`: the last part, and whether a non-empty part comes before it.
@@ -329,7 +333,9 @@ fn key_strength(key: &str, quoted: bool) -> Option<Strength> {
     let (last, compound) = key_parts(key);
     let last = last.to_ascii_lowercase();
     let last = last.as_str();
-    if STRONG_KEYS.contains(&last) {
+    if last == HEADER_KEY {
+        Some(Strength::Header)
+    } else if STRONG_KEYS.contains(&last) {
         Some(Strength::Strong)
     } else if WEAK_KEYS.contains(&last) {
         Some(if compound || quoted { Strength::Strong } else { Strength::Weak })
@@ -344,20 +350,22 @@ fn bare_key_strength(core: &str, trail: &str) -> Option<Strength> {
     (quotes_only && !core.is_empty() && core.chars().all(is_key_char)).then(|| key_strength(core, !trail.is_empty())).flatten()
 }
 
-/// A token that is only the separator after a key: `=`, or `:` after a strong key.
+/// A token that is only the separator after a key: `=`, or `:` after a key that is not weak.
 fn is_separator_token(tok: &str, key: Strength) -> bool {
-    tok == "=" || (tok == ":" && key == Strength::Strong)
+    tok == "=" || (tok == ":" && key != Strength::Weak)
 }
 
 /// A value glued to its separator in a token that follows a bare key (`password =hunter2`,
-/// `psk :hunter2`, `"password" :"hunter2"`). Only a strong key gives it: for a weak word (`key`)
-/// the text `key =5` stays a plain sentence.
+/// `psk :hunter2`, `"password" :"hunter2"`). A weak word (`key`) does not give it: the text
+/// `key =5` stays a plain sentence.
 fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
-    (key == Strength::Strong && tok.starts_with(['=', ':'])).then(|| value_hit(tok, 1, true)).flatten()
+    (key != Strength::Weak && tok.starts_with(['=', ':'])).then(|| value_hit(tok, 1, key)).flatten()
 }
 
 /// A secret value found at the start of a string.
 struct SecretHit {
+    /// The key that the value belongs to.
+    key: Strength,
     /// Bytes copied as they are: the key, its separator and an opening quote.
     keep: usize,
     /// Bytes that the hit covers, `keep` included.
@@ -377,20 +385,20 @@ fn secret_at(s: &str) -> Option<SecretHit> {
     if s[j..].starts_with(['"', '\'']) {
         j += 1; // the closing quote of a JSON key
     }
-    let strong = key_strength(&s[..key_len], j > key_len)? == Strength::Strong;
+    let key = key_strength(&s[..key_len], j > key_len)?;
     if !s[j..].starts_with(['=', ':']) {
         return None;
     }
-    value_hit(s, j + 1, strong)
+    value_hit(s, j + 1, key)
 }
 
 /// The value that starts at byte `j` of `s`, right after the separator of a secret key.
-fn value_hit(s: &str, j: usize, strong: bool) -> Option<SecretHit> {
+fn value_hit(s: &str, j: usize, key: Strength) -> Option<SecretHit> {
     let val = &s[j..];
-    let hit = |keep: usize, consumed: usize| SecretHit { keep, consumed, close_quote: None, open_quote: None, wait_next: false };
+    let hit = |keep: usize, consumed: usize| SecretHit { key, keep, consumed, close_quote: None, open_quote: None, wait_next: false };
     if val.is_empty() {
         // `password:` at the end of a token: the value is the next token.
-        return strong.then(|| SecretHit { wait_next: true, ..hit(j, j) });
+        return (key != Strength::Weak).then(|| SecretHit { wait_next: true, ..hit(j, j) });
     }
     let Some(q) = val.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
         let end = val.find(|c: char| VALUE_STOPS.contains(c)).unwrap_or(val.len());
