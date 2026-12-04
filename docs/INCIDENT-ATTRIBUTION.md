@@ -312,7 +312,7 @@ Thresholds (rule 2: below them nothing is blinded):
 | M10 | Observer Trust `polluted`; every non-observer finding gets confidence at most `medium` (applied in `finish()` after attribution and trust) |
 | M13 | own heavy traffic in at least 10 % of the evening ticks (18-24 local) of the worst interface |
 | M6 | at least 2 own speed tests in the evening and evening time / tests below 2 h; `share_pct` is 0 (no share applies) |
-| M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or `wan_down` as its state or onset) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208), after the M10 cap; element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then |
+| M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or `wan_down` as its state or onset) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208), after the M10 cap; element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then. The text counts these outages (`n`; overlapping episodes are one outage, task 0209), since the hop may have been known at other times |
 
 M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
 interface or route is recorded). It needs a new collector field first. Existing patterns and

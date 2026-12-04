@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The "ISP hop unknown" limit no longer says "never found":** since it fires per outage, the
+  hop may have answered at other times. The text of `sb_isp_hop_unknown` now counts the outages
+  beyond the router without a known hop (new argument `n`; EN and UK, web and support pack).
 - **The one-path headline names the longest network outage:** the longest outage came from every
   episode but the observer ones, so one 900 s inconclusive episode next to one 3 s network outage
   gave "longest outage 900 s". It now comes from network-caused episodes only (ADR 0002). The

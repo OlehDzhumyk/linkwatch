@@ -53,27 +53,48 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
     out
 }
 
-/// At least one network-caused episode (`Episode::is_network_caused`, the incidents of the count
-/// line) failed beyond the router while the ISP hop was not known for it (task 0208: per episode,
-/// as the layer verdict reads the hop, not once for the session). Beyond the router: its layer
-/// verdict says so (`Verdict::is_beyond_router`), or, for one path alone, `PathState::WanDown` is
-/// its state or its onset.
-fn beyond_router_hop_unknown(episodes: &[Episode], hop_known: &[bool]) -> bool {
+/// The outages in which a network-caused episode (`Episode::is_network_caused`, the incidents of
+/// the count line) failed beyond the router while the ISP hop was not known for it (task 0208:
+/// per episode, as the layer verdict reads the hop, not once for the session). Beyond the router:
+/// its layer verdict says so (`Verdict::is_beyond_router`), or, for one path alone,
+/// `PathState::WanDown` is its state or its onset. Episodes that overlap in time are one outage,
+/// as in the incident count (task 0209).
+fn beyond_router_hop_unknown(episodes: &[Episode], hop_known: &[bool]) -> usize {
     debug_assert_eq!(episodes.len(), hop_known.len());
     let beyond = |e: &Episode| e.cause.is_beyond_router() || e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
-    episodes.iter().zip(hop_known).any(|(e, known)| !known && e.is_network_caused() && beyond(e))
+    let mut spans: Vec<(DateTime<Utc>, DateTime<Utc>)> = episodes
+        .iter()
+        .zip(hop_known)
+        .filter(|(e, known)| !**known && e.is_network_caused() && beyond(e))
+        .map(|(e, _)| (e.start, e.end))
+        .collect();
+    spans.sort();
+    let mut outages = 0;
+    let mut end: Option<DateTime<Utc>> = None;
+    for (s, e) in spans {
+        match end {
+            Some(cur) if s < cur => end = Some(cur.max(e)),
+            _ => {
+                outages += 1;
+                end = Some(e);
+            }
+        }
+    }
+    outages
 }
 
-/// M16 (tasks 0201, 0208): an outage beyond the router without a known ISP hop cannot name the
-/// line, so "0 line/ISP" in the incident counts says nothing.
-fn isp_hop_unknown_blind(blind: bool) -> Option<SessionBlind> {
-    blind.then(|| SessionBlind {
+/// M16 (tasks 0201, 0208, 0209): an outage beyond the router without a known ISP hop cannot name
+/// the line, so "0 line/ISP" in the incident counts says nothing. The hop may have been known at
+/// other times, so the text counts the `n` outages without it.
+fn isp_hop_unknown_blind(n: usize) -> Option<SessionBlind> {
+    (n > 0).then(|| SessionBlind {
         element: E::Line,
         by: C::IspHopUnknown,
         share_pct: 100.0,
         msg: crate::msg!(
             "sb_isp_hop_unknown",
-            "The ISP hop was never found: the line and the internet beyond it are not separated. Outages beyond the router count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine."
+            "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them. These outages count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine.",
+            n = n
         ),
     })
 }

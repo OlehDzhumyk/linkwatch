@@ -339,9 +339,11 @@
       "by": "isp_hop_unknown",
       "element": "line",
       "msg": {
-        "args": {},
+        "args": {
+          "n": "1"
+        },
         "code": "sb_isp_hop_unknown",
-        "text": "The ISP hop was never found: the line and the internet beyond it are not separated. Outages beyond the router count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine."
+        "text": "The ISP hop was not known during 1 outage(s) beyond the router: the line and the internet beyond it are not separated for them. These outages count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine."
       },
       "share_pct": 100.0
     }
