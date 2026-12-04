@@ -3,6 +3,8 @@
 # scripts/ci.sh fails when the merged tree has a file named RED, and then leaves gen.ts behind. No Docker, no network.
 # CI runs it (scripts/ci.sh, .github/workflows/ci.yml). By hand: sh .claude/skills/merge-agent/merge.test.sh
 set -u
+# An exported CI_HOST would make the tests call the device CI (task 0248).
+unset CI_HOST
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

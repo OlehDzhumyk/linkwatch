@@ -4,7 +4,7 @@
 #   2. before the merge: file ownership (--owns <brief file>) and removed tests stop it
 #   3. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   4. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
-#   5. full Docker CI on lw-target-master (full log to a file; prints only the result); skipped
+#   5. full CI: Docker on lw-target-master, or the device CI with CI_HOST (run_ci); skipped
 #      with --no-ci. Red CI undoes the merge: master goes back to the saved HEAD, new untracked
 #      files go, and the copied local golden files get their old content back
 #   6. git push origin master
@@ -21,13 +21,23 @@
 set -eu
 die() { printf 'merge-agent: %s\n' "$1" >&2; exit 1; }
 
-# Full Docker CI on lw-target-master. The log goes to a file, so the coordinator's context gets
-# only the result. Returns the CI exit status; prints the log path either way.
+# Full CI. The log goes to a file, so the coordinator's context gets only the result. Returns the
+# CI exit status; prints the log path either way. Default: Docker CI on lw-target-master. With
+# CI_HOST set (task 0248): the host checks (trailers, task files), then the device CI of agent-kit
+# runs HEAD on that host (CI_HOST=auto: a free one); AK_CI_REMOTE is the path of its
+# scripts/ci-remote.sh. A remote failure of any kind is red; there is no fallback to a local run.
 run_ci() {
   echo "== CI on the merged master"
   ci_log=$(mktemp "${TMPDIR:-/tmp}/merge-agent-ci.XXXXXX")
   ci_rc=0
-  TARGET_VOLUME=lw-target-master sh "$(git rev-parse --show-toplevel)/scripts/ci.sh" --docker >"$ci_log" 2>&1 || ci_rc=$?
+  top=$(git rev-parse --show-toplevel)
+  if [ -n "${CI_HOST:-}" ]; then
+    [ -f "${AK_CI_REMOTE:-}" ] || die "CI_HOST is set, but AK_CI_REMOTE does not name agent-kit's scripts/ci-remote.sh"
+    echo "== CI runs on $CI_HOST"
+    { sh "$top/scripts/ci.sh" --host-checks && sh "$AK_CI_REMOTE" --repo "$top"; } >"$ci_log" 2>&1 || ci_rc=$?
+  else
+    TARGET_VOLUME=lw-target-master sh "$top/scripts/ci.sh" --docker >"$ci_log" 2>&1 || ci_rc=$?
+  fi
   if [ "$ci_rc" -ne 0 ]; then
     echo "merge-agent: CI failed. Not pushed. Full log: $ci_log. Last lines:" >&2
     tail -n 25 "$ci_log" >&2

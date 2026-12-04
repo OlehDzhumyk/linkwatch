@@ -1,0 +1,33 @@
+# ak-ci-files: scripts/install-ci-tools.sh
+# CI image of linkwatch for the device CI of agent-kit (task 0248). The device CI builds it on each
+# CI host; ci/remote.conf runs `sh scripts/ci.sh --in-place` in it. RUN steps use the host's default
+# network: keep them to package and tool installs. Versions: Rust as the local CI image, Node 22,
+# cargo-deny as .github/workflows/ci.yml, the other tools from scripts/install-ci-tools.sh.
+FROM docker.io/library/node:22-bookworm-slim AS node
+
+FROM docker.io/library/rust:1.100.0-bookworm
+ARG DENY_VERSION=0.22.1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git python3 curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN rustup component add rustfmt clippy
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY scripts/install-ci-tools.sh /tmp/install-ci-tools.sh
+RUN sh /tmp/install-ci-tools.sh /usr/local/bin \
+ && arch=$(uname -m) \
+ && curl -fsSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/${DENY_VERSION}/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl.tar.gz" \
+    | tar -xz -C /tmp \
+ && cp "/tmp/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl/cargo-deny" /usr/local/bin/ \
+ && rm -rf /tmp/cargo-deny-* /tmp/install-ci-tools.sh
+# The host checks the commit trailers and the task files (`ak` is not in the image) before the run.
+ENV CI_TRAILERS_ON_HOST=1 CI_TASKS_ON_HOST=1 CARGO_TARGET_DIR=/work/src/target
+# A normal user (uid 1000). The target, the registry and the uv cache in its home are volume mount
+# points of the device CI.
+RUN useradd --create-home --uid 1000 ci \
+ && mkdir -p /work/src/target /usr/local/cargo/registry ~ci/.cache/uv \
+ && chown -R ci:ci /work /usr/local/cargo ~ci
+USER ci
+WORKDIR /work/src
