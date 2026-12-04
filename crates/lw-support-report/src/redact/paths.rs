@@ -49,15 +49,26 @@ struct State {
     open_quote: Option<char>,
     /// The next token is a secret (after `Bearer`, `Basic` or `password:`).
     secret_next: bool,
-    /// The last token was an `Authorization:` key: a scheme word after it (`Basic`, `Digest`)
-    /// is followed by the credentials.
-    auth_key: bool,
+    /// What the last token told about an `Authorization` header.
+    auth_key: AuthKey,
     /// The last token was a secret key without its separator (`password`, `"api_key"`): a
     /// following token that is only `=` or `:` makes the token after it a secret, and a
     /// following token that starts with the separator (`=hunter2`) holds the secret itself.
     key_pending: Option<Strength>,
     /// After `Digest`: the rest of the header value (to the end of the line) is one secret.
     header_rest: HeaderRest,
+}
+
+/// How far an `Authorization` header is read. A scheme word after the key (`Basic`, `Digest`,
+/// `Bearer`) is followed by the credentials.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum AuthKey {
+    #[default]
+    Off,
+    /// The key without its separator: `:` or `=` follows, alone or glued to the scheme word.
+    Bare,
+    /// The key and its separator: the scheme word follows.
+    Separated,
 }
 
 /// How much of a `Digest` header value is masked.
@@ -105,23 +116,19 @@ impl State {
             return;
         }
         let pending = self.key_pending.take();
-        let after_auth_key = std::mem::take(&mut self.auth_key);
+        let auth = std::mem::take(&mut self.auth_key);
         if let Some(strength) = pending
             && is_separator_token(tok, strength)
         {
             out.push_str(tok);
             self.secret_next = true;
+            self.auth_key = auth_key_after(tok, auth);
             return;
         }
         let (lead, core, trail) = split_wrappers(tok);
-        let scheme = if after_auth_key && is_credential_scheme(core) { Some(core) } else { glued_scheme(core) };
-        if let Some(scheme) = scheme.or_else(|| core.eq_ignore_ascii_case("bearer").then_some(core)) {
+        if let Some(scheme) = scheme_word(core, auth) {
             out.push_str(tok);
-            if scheme.eq_ignore_ascii_case("digest") {
-                self.header_rest = HeaderRest::Pending;
-            } else {
-                self.secret_next = true;
-            }
+            self.expect_credentials(scheme);
         } else if self.secret_next && !core.is_empty() {
             self.secret_next = false;
             // A quoted secret with white space inside: the following tokens belong to it.
@@ -132,7 +139,18 @@ impl State {
         } else {
             self.scan(tok, out, pending);
             self.key_pending = bare_key_strength(core, trail);
-            self.auth_key = trail.contains(':') && is_authorization_key(core);
+            self.auth_key = auth_key_after(tok, auth);
+        }
+    }
+
+    /// What follows the scheme word `scheme` is secret: for `Digest` the rest of the line, else
+    /// the next token.
+    fn expect_credentials(&mut self, scheme: &str) {
+        let digest = scheme.eq_ignore_ascii_case("digest");
+        // A separator before `Digest` also asked for the next token: it must not outlive the line.
+        self.secret_next = !digest;
+        if digest {
+            self.header_rest = HeaderRest::Pending;
         }
     }
 
@@ -242,16 +260,54 @@ enum Strength {
     Weak,
 }
 
-/// `Basic` and `Digest`: the scheme words whose next token is a credential, like `Bearer`.
+/// `Basic`, `Digest` and `Bearer`: the scheme words that a credential follows.
 fn is_credential_scheme(core: &str) -> bool {
-    core.eq_ignore_ascii_case("basic") || core.eq_ignore_ascii_case("digest")
+    ["basic", "digest", "bearer"].iter().any(|scheme| core.eq_ignore_ascii_case(scheme))
+}
+
+/// The scheme word that `core` holds, when credentials follow it: `Bearer` anywhere, the others
+/// only after an `Authorization` key and its separator.
+fn scheme_word(core: &str, auth: AuthKey) -> Option<&str> {
+    let after_key = match auth {
+        AuthKey::Off => None,
+        // `=Basic`, `:"Basic`: the separator is glued to the scheme word, not to the key.
+        AuthKey::Bare => core.strip_prefix([':', '=']).map(|word| word.trim_start_matches(['"', '\''])),
+        AuthKey::Separated => Some(core),
+    };
+    after_key
+        .filter(|word| is_credential_scheme(word))
+        .or_else(|| glued_scheme(core))
+        .or_else(|| core.eq_ignore_ascii_case("bearer").then_some(core))
+}
+
+/// What `tok` tells the next token about an `Authorization` header, `before` being what the
+/// earlier tokens told.
+fn auth_key_after(tok: &str, before: AuthKey) -> AuthKey {
+    if before == AuthKey::Bare && matches!(tok, ":" | "=") {
+        return AuthKey::Separated;
+    }
+    let (_, core, trail) = split_wrappers(tok);
+    let (key, separated) = match core.strip_suffix('=') {
+        Some(key) => (key.trim_end_matches(['"', '\'']), true),
+        None => (core, trail.contains(':')),
+    };
+    if !is_authorization_key(key) {
+        AuthKey::Off
+    } else if separated {
+        AuthKey::Separated
+    } else if trail.chars().all(|c| matches!(c, '"' | '\'')) {
+        AuthKey::Bare
+    } else {
+        AuthKey::Off
+    }
 }
 
 /// `Authorization:Basic` or `Authorization=Digest`: key, separator and scheme word in one token.
 /// Returns the scheme word.
 fn glued_scheme(core: &str) -> Option<&str> {
     let (key, scheme) = core.split_once([':', '='])?;
-    (is_authorization_key(key) && (is_credential_scheme(scheme) || scheme.eq_ignore_ascii_case("bearer"))).then_some(scheme)
+    // `"Authorization":Basic`: the key keeps its closing quote.
+    (is_authorization_key(key.trim_end_matches(['"', '\''])) && is_credential_scheme(scheme)).then_some(scheme)
 }
 
 /// `Authorization` or a compound of it (`Proxy-Authorization`), case does not matter.
