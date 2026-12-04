@@ -1,4 +1,4 @@
-# 0008. Deterministic gates: clippy lists per crate (ast-grep until W11), commit trailers for golden and baseline changes, hooks are a seatbelt
+# 0008. Deterministic gates: clippy lists per crate, commit trailers for golden and baseline changes, hooks are a seatbelt
 
 * Status: accepted
 * Date: 2026-11-30
@@ -7,8 +7,8 @@
 
 Agents write most of the code. Review alone did not keep the core pure (ADR 0001) or the golden
 files honest (ADR 0003): a rule that a person must remember is broken sooner or later. The
-cargo workspace (ADR 0007) makes a wrong import fail to compile, but it is not done yet. An
-architecture review of the first gates (tasks G5-G7) found ways past each of them.
+cargo workspace (ADR 0007) makes a wrong import fail to compile; it was not done at the date of
+this record. An architecture review of the first gates (tasks G5-G7) found ways past each of them.
 
 ## Decision
 
@@ -21,13 +21,13 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    test that needs a banned call has `#[expect(..., reason)]`. Upward imports and tokio need no
    list while a core crate has no such dependency: the import does not compile (ADR 0007).
    No check reads the dependency lists; review does.
-   *History:* until W11 ast-grep rules (`rules/`) were the bridge, and
-   `tools/check-rule-globs.py` failed when a rule matched no file. The rules and their CI steps
-   are removed.
+   *History:* until W11, ast-grep rules and a check of their file patterns were the bridge. The
+   rules, the check and their CI steps are removed; ast-grep is not used any more.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
-   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` (the only baseline file) needs
-   `Baseline-change: <reason>` (a re-key after a move is not growth). CI checks every commit of a
+   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` or
+   `tools/pattern-baseline.json` needs `Baseline-change: <reason>` (a re-key after a move is not
+   growth). CI checks every commit of a
    pull request and of a push to master; an unknown or empty push range fails.
 3. **Hooks are a seatbelt, not a gate.** `.claude/hooks` stop common accidents in an agent
    session. They can be bypassed and are not trusted; CI is.
@@ -40,7 +40,10 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    `skipped: <what>` and the last line is `ci: passed with N skipped gates`, never `all checks
    passed`. `ci.sh` and `ci.yml` run the same steps; only GitHub runs the static builds, gitleaks
    and the online zizmor audits.
-5. **`unwrap` and `expect` are deny lints; casts are not checked.** A per-file clippy ratchet
+5. **Two ratchets with baselines: size and pattern.** `tools/size-ratchet.py` stops a new long
+   function or file. `tools/pattern-ratchet.py` stops more `test-sleep`, `test-wall-clock` and
+   `#[allow]` hits (task 0157). In each, a number may only shrink.
+6. **`unwrap` and `expect` are deny lints; casts are not checked.** A per-file clippy ratchet
    (task G9: `tools/clippy-ratchet.py`, a baseline, a source parser for test code) guarded 4
    `unwrap` calls and about 55 lossy casts that never caused a defect. It is gone. `Cargo.toml`
    denies `clippy::unwrap_used` and `clippy::expect_used` (`clippy.toml` allows both in tests), and
@@ -48,7 +51,7 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    were not code of ours: the ratchet forced the lints with `--force-warn`, which also reports in
    code that a derive macro makes (clap `Subcommand`, `value_enum` with `default_value_t`). A plain
    deny lint does not report there, so no `#[expect]` is needed.
-6. **Local CI skips the feature-less test run; GitHub CI runs it.** It needs a second full debug
+7. **Local CI skips the feature-less test run; GitHub CI runs it.** It needs a second full debug
    build, the largest cost of a local run, and `cargo clippy --all-targets --no-default-features`
    already type-checks every target. `FULL=1 scripts/ci.sh --docker` runs it locally (task 0149).
 
@@ -56,8 +59,8 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
 
 * Good: a layer break, an unexplained golden change or a silent skip fails the build, with a
   message that says what to do.
-* Bad / cost: ast-grep rules work on syntax, not names: an inline non-test `mod` adds a level
-  they do not see. Tests and helpers for the rules must be kept; they go away with W11.
+* Bad / cost: a clippy list knows names, not effects: a new way to do a banned thing needs a new
+  line. The ratchets and their self-tests must be kept.
 * Bad / cost: a forced push to master fails the trailer check unless the merge-base range is
   non-empty; check that range by hand.
 * Bad / cost: the first `--docker` run on a new volume needs network access and downloads the

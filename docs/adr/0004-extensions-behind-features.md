@@ -17,7 +17,7 @@ nights validate the verdicts. CI builds, lints and tests without features.
 ## Consequences
 
 * Good: a core build has no TLS stack; extension code cannot leak into rules.
-* Bad / cost: `cfg` gates and stub modules (`notify_off.rs`) to maintain.
+* Bad / cost: `cfg` gates and stub modules (`crates/lw-notify/src/off.rs`) to maintain.
 
 ## Alternatives considered
 
