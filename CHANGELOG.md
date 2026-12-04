@@ -10,6 +10,9 @@ All notable changes to `linkwatch` are documented in this file.
   `tools/pattern-ratchet.py` (rules in `.agent-kit.toml`, baseline `ratchet-baseline.toml`), and
   `ak heavy` replaces the `CI_SLOTS` build slots of `scripts/ci.sh --docker`. GitHub CI has no `ak`,
   so these checks run on the host before each merge and in the pre-commit hook.
+- **Tests for the run–web seam and the report commands:** a taken web port, the order of the
+  shutdown (store first, web last) and the first lines of `analyze`, `compare` and
+  `support-report`. No change of behaviour.
 
 ### Fixed
 - **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50

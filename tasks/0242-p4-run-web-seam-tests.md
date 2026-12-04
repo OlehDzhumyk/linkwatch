@@ -1,11 +1,11 @@
 ---
 id: 0242
 title: P4: before the release: tests of the run-web seam (start, shutdown order, busy port) and the CLI report commands
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/implement-brief-0242
 ---
 
 ## Why
@@ -21,7 +21,7 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 ## Done when
 
-- [ ] Tests for scenarios 1-3 fail on a scratch break (shown) and pass. Full CI passes.
+- [x] Tests for scenarios 1-3 fail on a scratch break (shown) and pass. Full CI passes.
 
 ## How to check
 
