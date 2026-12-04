@@ -1,11 +1,11 @@
 ---
 id: 0259
 title: R6i: the store keeps the data directory lock until a running compression ends (after 0256)
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 0256
-branch:
+branch: t3/store-lock-until-compression-ends
 ---
 
 ## Why
@@ -26,7 +26,7 @@ Model: Sonnet. Kind: behaviour change (store).
 
 ## Done when
 
-- [ ] The test fails on master and passes after the fix; full CI passes; no golden change.
+- [x] The test fails on master and passes after the fix; full CI passes; no golden change.
 
 ## How to check
 

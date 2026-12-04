@@ -12,7 +12,8 @@
 //! - `summary.json` — written by [`StoreHandle::close`].
 //!
 //! `<data_dir>/.lock` is flock-ed for as long as the writer runs, so a second instance
-//! on the same data directory fails to open.
+//! on the same data directory fails to open. A compression can outlive that lock (`close`
+//! waits for it with a time limit), so it also holds a claim on its day file (`claim`).
 //!
 //! Crash safety: every line is written in one piece and flushed after each batch, files
 //! are fsync-ed every `fsync_s` seconds, and on open a partial or invalid last line is
@@ -24,6 +25,7 @@
 //! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
 #![deny(unreachable_pub)]
 
+mod claim;
 mod compress;
 mod compress_queue;
 mod disk;
@@ -92,6 +94,8 @@ pub(crate) struct Hooks {
     pub disk_check_every: Duration,
     /// Gzips one day file (`compress::compress_file`).
     pub compress: CompressFn,
+    /// How long `close` waits for the compression that runs (`limits::CLOSE_COMPRESS_WAIT`).
+    pub close_wait: Duration,
 }
 
 impl Default for Hooks {
@@ -101,6 +105,7 @@ impl Default for Hooks {
             free_space: Arc::new(disk::free_bytes),
             disk_check_every: Duration::from_secs(10),
             compress: Arc::new(compress::compress_file),
+            close_wait: limits::CLOSE_COMPRESS_WAIT,
         }
     }
 }
@@ -358,6 +363,7 @@ async fn blocking(w: Option<Writer>, f: impl FnOnce(&mut Writer) + Send + 'stati
 }
 
 async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
+    let close_wait = w.close_wait();
     // First: from here on no waiting compression starts, also none that `rest` queues.
     w.stop_compressions();
     let joined = tokio::task::spawn_blocking(move || {
@@ -376,10 +382,11 @@ async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>
             let _ = h.await;
         }
     };
-    if tokio::time::timeout(limits::CLOSE_COMPRESS_WAIT, wait).await.is_err() {
+    if tokio::time::timeout(close_wait, wait).await.is_err() {
         tracing::warn!("store: the running compression did not finish in time at close");
     }
-    // Releases the lock after the running compression, or after the time limit.
+    // Releases the lock after the running compression, or after the time limit. A compression
+    // that goes on keeps the claim on its day file, so a new open leaves that file alone.
     drop(w);
     res
 }

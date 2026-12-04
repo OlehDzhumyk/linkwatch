@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A reopened session cannot damage a day file that is still compressed:** `close` stops
+  waiting after 10 s, but the compression can go on. A new open of the session then wrote the
+  same temporary file, and the day could end as an empty `.jsonl.gz` with the `.jsonl`
+  removed. A compression now locks its `.jsonl` until it ends. A later one leaves that file
+  alone, and the open does not remove its temporary file.
 - **A stop does not wait for queued compressions:** `close` waited up to 60 s for all of them,
   but the service has a 20 s stop timeout, so `systemd` could kill it, and a session switch
   waited too. `close` now cancels the waiting compressions at once and waits at most 10 s for

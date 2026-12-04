@@ -587,3 +587,101 @@ async fn close_cancels_queued_compressions_and_the_next_open_does_them() {
         assert!(!path.exists() && compress::gz_path(path).exists(), "{path:?} is not compressed");
     }
 }
+
+/// What one compressor of the reopen test reached.
+#[derive(Debug, PartialEq)]
+enum Reached {
+    At(PathBuf, compress::Stage),
+    /// The compression ended; true when it succeeded.
+    Done(PathBuf, bool),
+}
+
+/// A compressor that holds the compression of `held` at `stage` until the test drops or uses
+/// the sender of `gate`, and reports what it reached.
+fn staged_compressor(
+    held: PathBuf,
+    stage: compress::Stage,
+    reached: mpsc::UnboundedSender<Reached>,
+    gate: std::sync::mpsc::Receiver<()>,
+) -> CompressFn {
+    let gate = Mutex::new(gate);
+    Arc::new(move |path| {
+        let res = compress::compress_observed(path, &|at| {
+            if at == stage && path == held {
+                let _ = reached.send(Reached::At(path.to_path_buf(), at));
+                // An error means the test released it for good.
+                let _ = gate.lock().unwrap().recv();
+            }
+        });
+        let _ = reached.send(Reached::Done(path.to_path_buf(), res.is_ok()));
+        res
+    })
+}
+
+/// Every representation of the day file `path` holds exactly `content`.
+fn assert_day_file_complete(path: &Path, content: &str) {
+    let gz = compress::gz_path(path);
+    assert!(path.exists() || gz.exists(), "{path:?}: the day is gone");
+    if path.exists() {
+        assert_eq!(fs::read_to_string(path).unwrap(), content, "{path:?}");
+    }
+    if gz.exists() {
+        let mut s = String::new();
+        let read = std::io::Read::read_to_string(&mut flate2::read::MultiGzDecoder::new(File::open(&gz).unwrap()), &mut s);
+        assert!(read.is_ok() && s == content, "{gz:?} is damaged: {read:?}, {} of {} bytes", s.len(), content.len());
+    }
+}
+
+/// Task 0259: `close` gives up after its time limit while a compression still runs. A new open
+/// of the session then compressed the same file through the same temporary file.
+#[tokio::test]
+async fn reopen_during_a_compression_that_outlived_close_loses_no_day() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    fs::create_dir_all(&dir).unwrap();
+    let content = |seq: u64| format!("{{\"v\":1,\"seq\":{seq}}}\n");
+    let old: Vec<PathBuf> = (1..=2).map(|day| dir.join(format!("samples-202601{day:02}.jsonl"))).collect();
+    for (seq, path) in old.iter().enumerate() {
+        fs::write(path, content(seq as u64)).unwrap();
+    }
+    let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
+    let c = Storage { compress_old: true, ..cfg() };
+
+    // The first store: its compression has a complete temporary file and does not go on.
+    let (reached, mut first) = mpsc::unbounded_channel();
+    let (release_first, gate) = std::sync::mpsc::channel();
+    let hk = Hooks {
+        compress: staged_compressor(old[0].clone(), compress::Stage::Written, reached, gate),
+        close_wait: Duration::ZERO,
+        ..hooks(clock.clone())
+    };
+    let (h, _) = open_with(d.path(), meta("s"), &c, (), hk).await.unwrap();
+    assert_eq!(first.recv().await, Some(Reached::At(old[0].clone(), compress::Stage::Written)));
+    h.close(serde_json::json!({})).await.unwrap();
+
+    // The second store: would hold a compression of the same file at an empty temporary file.
+    let (reached, mut second) = mpsc::unbounded_channel();
+    let (release_second, gate) = std::sync::mpsc::channel();
+    let hk = Hooks { compress: staged_compressor(old[0].clone(), compress::Stage::Created, reached, gate), ..hooks(clock) };
+    let (h, _) = open_with(d.path(), meta("s"), &c, (), hk).await.unwrap();
+    // Either it holds the first file, or it left that file alone and finished the second one.
+    let mut last = second.recv().await;
+
+    release_first.send(()).unwrap();
+    let first_done = first.recv().await;
+    drop(release_second);
+    let second_file_done = Some(Reached::Done(old[1].clone(), true));
+    while last != second_file_done {
+        last = second.recv().await;
+        assert!(last.is_some(), "the second store did not compress {:?}", old[1]);
+    }
+    h.close(serde_json::json!({})).await.unwrap();
+
+    for (seq, path) in old.iter().enumerate() {
+        assert_day_file_complete(path, &content(seq as u64));
+    }
+    assert_eq!(first_done, Some(Reached::Done(old[0].clone(), true)), "the running compression failed");
+    let temps: Vec<PathBuf> =
+        fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")).collect();
+    assert_eq!(temps, Vec::<PathBuf>::new(), "temporary files are left");
+}

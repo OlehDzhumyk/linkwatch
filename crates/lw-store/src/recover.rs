@@ -1,6 +1,8 @@
 //! Crash recovery of a session directory: repairs torn file tails, removes temporary
 //! files and duplicate day files, finds the last valid `seq`, and reads heartbeat files.
 
+use super::claim::claim;
+use super::compress::source_of_tmp;
 use super::read::{Line, open_lines};
 use super::{HEARTBEAT_FILE, StreamFile, list_stream_files};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -207,12 +209,18 @@ fn jsonl_sibling(gz: &StreamFile) -> PathBuf {
     gz.path.with_extension("")
 }
 
-/// Removes `*.tmp` files left by an interrupted atomic write or compression.
+/// Removes `*.tmp` files left by an interrupted atomic write or compression. The temporary
+/// file of a compression that still runs (it holds the claim on its day file) stays.
 fn remove_temp_files(dir: &Path) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
         if p.extension().is_some_and(|x| x == "tmp") && e.file_type().is_ok_and(|t| t.is_file()) {
+            // Held over the removal, so no compression starts on the file meanwhile.
+            let claim = source_of_tmp(&p).map(|src| claim(&src));
+            if matches!(claim, Some(Ok(None))) {
+                continue;
+            }
             match fs::remove_file(&p) {
                 Ok(()) => tracing::info!(path = %p.display(), "store: removed leftover temp file"),
                 Err(e) => {

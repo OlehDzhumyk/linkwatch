@@ -11,12 +11,26 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+/// A point inside one compression, where a test can hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// The temporary file exists and is empty.
+    Created,
+    /// The temporary file is complete and not renamed yet.
+    Written,
+}
+
 /// Compresses `src` (a `.jsonl` file) into `src.gz` and removes `src`.
 pub(crate) fn compress_file(src: &Path) -> io::Result<PathBuf> {
+    compress_observed(src, &|_| {})
+}
+
+/// [`compress_file`] that tells `at` which [`Stage`] it reached.
+pub(crate) fn compress_observed(src: &Path, at: &dyn Fn(Stage)) -> io::Result<PathBuf> {
     let gz = gz_path(src);
     let tmp = tmp_path(&gz);
-    match write_gz(src, &gz, &tmp) {
-        Ok(()) => {}
+    match write_gz(src, &gz, &tmp, at) {
+        Ok(()) => at(Stage::Written),
         Err(e) => {
             let _ = fs::remove_file(&tmp);
             return Err(e);
@@ -30,8 +44,9 @@ pub(crate) fn compress_file(src: &Path) -> io::Result<PathBuf> {
     Ok(gz)
 }
 
-fn write_gz(src: &Path, gz: &Path, tmp: &Path) -> io::Result<()> {
+fn write_gz(src: &Path, gz: &Path, tmp: &Path, at: &dyn Fn(Stage)) -> io::Result<()> {
     let mut out = BufWriter::with_capacity(64 * 1024, File::create(tmp)?);
+    at(Stage::Created);
     if gz.exists() {
         io::copy(&mut File::open(gz)?, &mut out)?;
     }
@@ -54,6 +69,11 @@ fn tmp_path(gz: &Path) -> PathBuf {
     let mut s = gz.as_os_str().to_owned();
     s.push(".tmp");
     PathBuf::from(s)
+}
+
+/// The `.jsonl` that a compression's temporary file `tmp` is made from.
+pub(crate) fn source_of_tmp(tmp: &Path) -> Option<PathBuf> {
+    tmp.to_str()?.strip_suffix(".gz.tmp").map(PathBuf::from)
 }
 
 #[cfg(test)]
