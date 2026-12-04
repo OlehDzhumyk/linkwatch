@@ -3,6 +3,7 @@
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --in-place # in the tree itself (the device CI: ci/remote.conf, task 0248)
+#   scripts/ci.sh --host-checks  # only trailers and task files, on the host (before the device CI)
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
 #                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
@@ -51,6 +52,17 @@ task_files() {
     { echo "FAIL: ak not found. Install agent-kit (cargo install ... ak-cli, see tasks/README.md)."; return 1; }
   ak tasks check
 }
+
+# --host-checks: only the checks that need the host (trailers, task files), for the device CI
+# (merge.sh with CI_HOST, task 0248); the container of the device CI skips them (ENV in ci/Containerfile).
+if [ "${1:-}" = "--host-checks" ]; then
+  cd "$root"
+  printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
+  trailers
+  printf '\n== task files (ak tasks check, on the host)\n'
+  task_files
+  exit 0
+fi
 
 if [ "${1:-}" = "--docker" ]; then
   image=${IMAGE:-deskd-dev-check:latest}
