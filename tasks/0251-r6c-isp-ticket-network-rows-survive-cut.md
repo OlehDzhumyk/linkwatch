@@ -1,11 +1,11 @@
 ---
 id: 0251
 title: R6c: the ISP ticket keeps network-caused rows ahead of the 50-row cut (review 6, must fix)
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/linkwatch-task-0251
 ---
 
 ## Why
@@ -24,7 +24,7 @@ Model: Sonnet. Kind: behaviour change (support pack text).
 
 ## Done when
 
-- [ ] The row with 50 inconclusive and 2 network-caused episodes fails on master and passes after the fix. Full CI passes; no golden change unless explained.
+- [x] The row with 50 inconclusive and 2 network-caused episodes fails on master and passes after the fix. Full CI passes; no golden change unless explained.
 
 ## How to check
 
