@@ -1,7 +1,7 @@
 ---
 id: 0218
 title: D11: docs match the product after 0213 (doc audit 2026-12-03)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -49,9 +49,23 @@ Model: Sonnet. Kind: docs (plus one packaged default).
 
 ## Done when
 
-- [ ] Each item fixed or written down as not needed, with the reason. `tools/check-doc-paths.py` and full CI pass.
+- [x] Each item fixed or written down as not needed, with the reason. `tools/check-doc-paths.py` and full CI pass.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0218 scripts/ci.sh --docker`.
 Files you own: `README.md`, `AGENTS.md`, `docs/**`, `packaging/linkwatch.toml`, `CHANGELOG.md`, `tasks/0218-*.md`.
+
+## Result (2026-12-04)
+
+| Item | State |
+|---|---|
+| 1 to 8, 10 to 15 | Fixed |
+| 9 (`docs/INCIDENT-ATTRIBUTION.md`) | **After 0209.** Skipped: task 0209 changes that file now. It is still open. |
+
+Found while checking the claims, and fixed in the same files:
+
+- The web report has no `reclassify` option, although the R1 row promised it (`crates/lw-web/src/api/mod.rs`, `web_load_opts`).
+- DEPLOYMENT-SCENARIOS D5a: `.home.arpa` passes the host check (`host_allowed`, `crates/lw-web/src/lib.rs`).
+- ROADMAP: the function is `Site::parse`, not `Site::parse_str`; the support pack section repeated the wrong MAC rule of item 3.
+
