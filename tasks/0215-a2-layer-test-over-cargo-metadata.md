@@ -1,11 +1,11 @@
 ---
 id: 0215
 title: A2: a test over `cargo metadata` fails when a crate depends on a higher layer (ADR 0007, check born from review)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/linkwatch-task-0215
 ---
 
 ## Why
@@ -25,7 +25,7 @@ Model: Sonnet. Kind: architecture test.
 
 ## Done when
 
-- [ ] The test fails on a known-bad graph (shown: one edge added in a scratch commit) and passes on master. Docs updated. Full CI passes.
+- [x] The test fails on a known-bad graph (shown: one edge added in a scratch commit) and passes on master. Docs updated. Full CI passes.
 
 ## How to check
 

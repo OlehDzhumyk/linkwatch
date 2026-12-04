@@ -65,10 +65,13 @@ What enforces this, and what does not:
   `Cargo.toml`. An import of any other crate does not compile.
 - **Clippy in CI:** the banned methods and types of a crate (`clippy.toml`, see below). Clippy
   knows names, not effects: a new way to do the same thing needs a new line.
-- **Review only:** the dependency lists themselves. Nothing stops a change that adds
-  `lw-config` to `lw-store`, `lw-web` to `lw-run` or `tokio` to `lw-core`: no check reads the
-  table below. A reviewer must compare a changed `Cargo.toml` with it. (A check is a new
-  mechanism; none is added before 2026-12-16, rule C12.)
+- **A test** (`tests/layers.rs`, over `cargo metadata --no-deps`): a crate depends on no crate of
+  a higher layer, a pure crate (`lw-model`, `lw-core`, `lw-security`) takes no tokio, and every
+  crate is in a layer. Normal and dev dependencies both count. The order, lowest first, is written
+  in `LAYERS` of the test: model; core and config; adapter; state; extension; service; surface;
+  binary.
+- **Review only:** the exact "Depends on" column below, for edges that keep the order (for example
+  `lw-config` in `lw-store`), and tokio that comes through a crate from outside the workspace.
 
 | Layer | Crate | Holds | Depends on (linkwatch crates) |
 |---|---|---|---|
