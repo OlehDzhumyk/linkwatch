@@ -13,6 +13,18 @@ All notable changes to `linkwatch` are documented in this file.
   (`/api/support-report`, `{id}` routes, the token and host rules), the redaction of MAC
   addresses, and what is built and what is not in the architecture, roadmap, host isolation and
   UI design documents.
+- **The "ISP hop unknown" limit no longer says "never found":** since it fires per outage, the
+  hop may have answered at other times. The text of `sb_isp_hop_unknown` now counts the outages
+  beyond the router without a known hop (new argument `n`; EN and UK, web and support pack).
+- **The one-path headline names the longest network outage:** the longest outage came from every
+  episode but the observer ones, so one 900 s inconclusive episode next to one 3 s network outage
+  gave "longest outage 900 s". It now comes from network-caused episodes only (ADR 0002). The
+  availability stays the figure of the path (`f_iface`); the sentence names it "all causes but
+  the measuring host" and gives the inconclusive count (new argument `inconclusive`).
+- **The one-path headline gives the advice by role:** a Wi-Fi interface that never joined a
+  network got "connect the cable". Now only an Ethernet interface gets the cable advice; a Wi-Fi
+  interface gets the new code `single_health_no_wifi` ("connect it to the Wi-Fi", EN and UK, web
+  and support pack). An interface of another role gets "add a second path".
 - **The "ISP hop unknown" limit sees every outage without a known hop:** the limit
   `sb_isp_hop_unknown` was off for the whole session when the ISP hop answered once, in any
   run. An outage beyond the router after a hop change, or in a later run where the hop never

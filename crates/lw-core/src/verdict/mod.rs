@@ -37,9 +37,12 @@
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
 //! it needs a live verdict; a report without one uses `all_ok_recorded`. A `SinglePath` verdict
-//! with network incidents gives the health of the measured path first (availability, longest
-//! outage), then the advice: connect the cable when a configured path never had link, else add
-//! a second path.
+//! with network incidents gives the health of the measured path first, then the advice. The
+//! health is the availability of the path (all causes but the measuring host, as `f_iface` shows
+//! it) with the inconclusive count, and the longest network-caused outage (ADR 0002). The advice
+//! goes by the role of a configured path that never had link (`IfaceReport::never_had_link`):
+//! connect the cable to an Ethernet path, connect a Wi-Fi path to the Wi-Fi; else add a second
+//! path.
 
 use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
@@ -50,8 +53,8 @@ mod single;
 #[cfg(test)]
 mod tests;
 
-pub use single::Single;
 use single::single_path_headline;
+pub use single::{Single, Unlinked};
 
 /// What a person reads about the state of the session.
 #[derive(Debug, Clone, PartialEq)]
@@ -138,6 +141,7 @@ pub const CODES: &[&str] = &[
     "single_clean",
     "single_health",
     "single_health_no_link",
+    "single_health_no_wifi",
     "single_incidents",
     "waiting",
 ];

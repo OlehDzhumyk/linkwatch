@@ -1,11 +1,11 @@
 ---
 id: 0209
 title: V3: the one-path headline gives the advice by interface role and the longest network outage (review 5, must fix)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0124
-branch:
+branch: t3/task-0209-implementation
 ---
 
 ## Why
@@ -25,9 +25,18 @@ Model: Opus. Kind: behaviour change; EN and natural UK strings (web, pack).
 
 ## Done when
 
-- [ ] Rows for items 1 and 2 fail on master. Golden diff explained per entry.
+- [x] Rows for items 1 and 2 fail on master. Golden diff explained per entry.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0209 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/**`, `crates/lw-model/src/**`, `crates/lw-web/src/**`, `crates/lw-support-report/src/i18n/headline.rs`, `testdata/golden/**`, `docs/**`, `CHANGELOG.md`, `tasks/0209-*.md`.
+
+## Result
+
+- Item 2: `longest` comes from network-caused episodes; the availability stays the `f_iface`
+  figure of the path, named "all causes but the measuring host" with the inconclusive count
+  (one number for the path on every surface; ADR 0002 shows inconclusive incidents as such).
+- Also: the M16 text counts the outages without a known ISP hop (follow-up of 0208).
+- Not done: `support_report::build_pack` still tests `ticks == 0 && !had_link` itself (a 480-line
+  baseline function; not touched).

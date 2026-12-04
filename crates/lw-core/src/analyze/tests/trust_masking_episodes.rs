@@ -142,13 +142,15 @@ fn two_runs_report() -> Report {
 fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
     // Task 0201: no sample has an ISP probe, or the hop never answers. Task 0208: the hop answered,
     // but not in the run or after the hop change of the outage.
+    // Task 0209: the text counts the outages (incidents, both paths at once are one) whose hop
+    // was not known, and does not say "never found" when the hop answered at other times.
     let rows = [
-        ("no ISP probe", wan_down_report(None)),
-        ("the hop never answers", wan_down_report(Some(false))),
-        ("(a) a new hop that never answers", hop_change_report()),
-        ("(b) a run without answers", two_runs_report()),
+        ("no ISP probe", wan_down_report(None), "1"),
+        ("the hop never answers", wan_down_report(Some(false)), "1"),
+        ("(a) a new hop that never answers", hop_change_report(), "1"),
+        ("(b) a run without answers", two_runs_report(), "30"),
     ];
-    for (name, r) in &rows {
+    for (name, r, n) in &rows {
         assert!(r.episodes.iter().any(|e| e.state == PathState::WanDown), "{name}: {:#?}", r.episodes);
         let b = r
             .session_blinds
@@ -157,7 +159,11 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
             .unwrap_or_else(|| panic!("{name}: {:?}", r.session_blinds));
         assert_eq!(b.element, attribution::Element::Line, "{name}");
         assert_eq!(b.by, attribution::BlindCause::IspHopUnknown, "{name}");
-        assert!(b.msg.text.contains("line and the internet beyond it are not separated"), "{name}: {}", b.msg.text);
+        assert_eq!(b.msg.args.get("n").map(String::as_str), Some(*n), "{name}: {:?}", b.msg);
+        let want = format!(
+            "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them."
+        );
+        assert!(b.msg.text.starts_with(&want), "{name}: {}", b.msg.text);
     }
     assert_eq!(rows[3].1.incidents.values().sum::<u32>(), 30, "(b): {:?}", rows[3].1.incidents);
     // The hop answered for the outage: line and internet are separated, no blind.

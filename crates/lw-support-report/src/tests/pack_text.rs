@@ -40,7 +40,7 @@ fn one_path_session() -> SessionResult {
         element: Element::Line,
         by: BlindCause::IspHopUnknown,
         share_pct: 100.0,
-        msg: crate::msg!("sb_isp_hop_unknown", "The ISP hop was never found: \"0 line/ISP\" does not mean the line was fine."),
+        msg: crate::msg!("sb_isp_hop_unknown", "The ISP hop was not known during {n} outage(s) beyond the router.", n = 2),
     }];
     sv
 }
@@ -57,10 +57,12 @@ fn formats(p: &SupportPack) -> [(&'static str, String); 4] {
 }
 
 #[test]
-fn every_format_and_audience_says_the_isp_hop_was_never_found() {
+fn every_format_and_audience_says_the_isp_hop_was_not_known() {
     let sv = one_path_session();
-    for (lang, needle) in [(SupportLang::En, "ISP hop was never found"), (SupportLang::Uk, "Перший вузол провайдера так і не знайдено")]
-    {
+    for (lang, needle) in [
+        (SupportLang::En, "ISP hop was not known during 2 outage(s)"),
+        (SupportLang::Uk, "Під час обривів за роутером (кількість: 2) перший вузол провайдера був невідомий"),
+    ] {
         for audience in AUDIENCES {
             for (format, out) in formats(&pack_for(&sv, audience, lang)) {
                 assert!(out.contains(needle), "{lang:?} {audience:?} {format}:\n{out}");

@@ -234,6 +234,14 @@ pub struct IfaceReport {
     pub degraded_longest_s: f64,
 }
 
+impl IfaceReport {
+    /// A configured interface that never measured and never had link: not connected at all
+    /// (`f_never_link`), as opposed to link without an address (`f_no_addr`).
+    pub fn never_had_link(&self) -> bool {
+        self.ticks == 0 && !self.had_link
+    }
+}
+
 fn is_zero_u64(v: &u64) -> bool {
     *v == 0
 }

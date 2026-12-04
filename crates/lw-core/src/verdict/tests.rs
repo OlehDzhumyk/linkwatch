@@ -242,15 +242,15 @@ fn never_link(name: &str, role: IfaceRole) -> IfaceReport {
 /// Interfaces, code, args besides the health args, advice.
 type SingleCase = (Vec<IfaceReport>, &'static str, Vec<(&'static str, &'static str)>, &'static str);
 
+/// One network-caused 1 s episode on `iface`: the longest network-caused outage of the path.
+fn one_second_on(iface: &str) -> Vec<Episode> {
+    vec![Episode { iface: iface.into(), ..net_ep(Verdict::SinglePath, 1) }]
+}
+
 #[test]
 fn single_path_with_incidents_gives_health_and_the_right_advice() {
     let wifi = || measured("wlo1", IfaceRole::Wifi, 86_400, 99.991_898, 1.0);
-    let health = "The single measured path wlo1 was up 99.992% of the time; longest outage 1 s (7 incident(s)).";
-    let args = |extra: &[(&'static str, &'static str)]| {
-        let mut a = vec![("iface", "wlo1"), ("pct", "99.992"), ("longest", "1"), ("n", "7")];
-        a.extend_from_slice(extra);
-        a
-    };
+    let eth = || measured("eth0", IfaceRole::Ethernet, 86_400, 99.991_898, 1.0);
     let cases: Vec<SingleCase> = vec![
         // No second interface: keep the "add a second path" advice.
         (vec![wifi()], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
@@ -268,13 +268,53 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
             vec![("cable", "eth0")],
             "eth0 never had link: connect the cable to separate Wi-Fi from the line.",
         ),
+        // Task 0209: a Wi-Fi interface that never associated has no cable to connect.
+        (
+            vec![eth(), never_link("wlo1", IfaceRole::Wifi)],
+            "single_health_no_wifi",
+            vec![("wifi", "wlo1")],
+            "wlo1 never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
+        ),
+        // A path of another role has no advice of its own: keep "add a second path".
+        (vec![wifi(), never_link("usb0", IfaceRole::Other)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
     ];
     for (ifaces, code, extra, advice) in cases {
-        let r = report(ifaces, vec![], 7, 0);
+        let path = ifaces.iter().find(|i| i.ticks > 0).unwrap().iface.clone();
+        let mut args = vec![("iface", path.as_str()), ("pct", "99.992"), ("longest", "1"), ("n", "7"), ("inconclusive", "0")];
+        args.extend_from_slice(&extra);
+        let health = format!(
+            "The single measured path {path} was up 99.992% of the time (all causes but the measuring host, 0 inconclusive incident(s)); longest network-caused outage 1 s (7 incident(s))."
+        );
+        let r = report(ifaces, one_second_on(&path), 7, 0);
         let h = headline(&r, Some(Verdict::SinglePath));
         assert_eq!(h.verdict, Some(Verdict::SinglePath));
-        check(&h, code, &args(&extra), &format!("{health} {advice}"));
+        check(&h, code, &args, &format!("{health} {advice}"));
     }
+}
+
+#[test]
+fn single_path_longest_outage_counts_only_network_caused_episodes() {
+    // Task 0209 (ADR 0002): a 900 s inconclusive episode is no network outage. The availability is
+    // that of the path (all causes but the measuring host), so the sentence names the
+    // inconclusive count next to it.
+    let mut inconclusive = net_ep(Verdict::RouterProblem, 900);
+    inconclusive.finding.attribution = Attribution::Inconclusive;
+    let mut observer = ep(Verdict::RouterProblem, 1200, IncidentOrigin::Observer, false);
+    observer.finding.attribution = Attribution::ObserverConfirmed;
+    let load = ep(Verdict::RouterProblem, 20, IncidentOrigin::Network, true);
+    let mut other_path = net_ep(Verdict::SinglePath, 50);
+    other_path.iface = "wlo1".into();
+    let eps = vec![net_ep(Verdict::SinglePath, 3), inconclusive, observer, load, other_path];
+    let mut r = report(vec![measured("eth0", IfaceRole::Ethernet, 86_400, 98.9, 900.0)], eps, 1, 1);
+    r.inconclusive_incidents = 1;
+    let h = headline(&r, None);
+    assert_eq!(h.verdict, Some(Verdict::SinglePath));
+    check(
+        &h,
+        "single_health",
+        &[("iface", "eth0"), ("pct", "98.900"), ("longest", "3"), ("n", "1"), ("inconclusive", "1")],
+        "The single measured path eth0 was up 98.900% of the time (all causes but the measuring host, 1 inconclusive incident(s)); longest network-caused outage 3 s (1 incident(s)). Add a second path to separate Wi-Fi from the line.",
+    );
 }
 
 #[test]
@@ -524,8 +564,8 @@ fn codes_lists_every_code_that_explain_with_returns() {
     assert_eq!(listed.len(), CODES.len(), "no code twice");
 }
 
-/// No measured path, one without a dead cable, one with a dead cable.
-fn singles() -> [Option<Single>; 3] {
-    let one = |cable: Option<&str>| Single { iface: "wlo1".into(), pct: "99.9".into(), longest: "1".into(), cable: cable.map(Into::into) };
-    [None, Some(one(None)), Some(one(Some("eth0")))]
+/// No measured path, one with nothing unlinked, one with a dead cable, one with an idle Wi-Fi.
+fn singles() -> [Option<Single>; 4] {
+    let one = |unlinked: Option<Unlinked>| Single { iface: "eth0".into(), pct: "99.9".into(), longest: "1".into(), unlinked };
+    [None, Some(one(None)), Some(one(Some(Unlinked::Cable("eth1".into())))), Some(one(Some(Unlinked::Wifi("wlo1".into()))))]
 }
