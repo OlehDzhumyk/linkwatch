@@ -1,4 +1,4 @@
-"""Shared core of the ratchet tools (task 0188): what pattern-ratchet.py and check-doc-paths.py
+"""Shared core of the ratchet tools (task 0188): what size-ratchet.py and check-doc-paths.py
 both need, and the one definition of "a test file". Standard library only."""
 import argparse
 import datetime

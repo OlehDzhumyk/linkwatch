@@ -22,7 +22,7 @@ The column "Gap" says what the enforcer does not catch.
 | # | Rule | Kind | What enforces it | Gap, or failure example |
 |---|---|---|---|---|
 | H1a | Real sessions only in `testdata/golden/local-*`; never commit raw lines | gate | `.gitignore` (`testdata/golden/local-*/`) | A file copied out of `local-*` by hand is not stopped. |
-| H1b | No home paths or e-mail addresses in commits, fixtures, docs | ci | CI job `test`, step "Privacy check": `tools/privacy-check.sh`; the pre-commit hook from `tools/install-hooks.sh` | Generic patterns only. Owner words (user, host, SSID, ISP) live in the untracked `.git/info/privacy-patterns`; CI has none. |
+| H1b | No home paths or e-mail addresses in commits, fixtures, docs | gate | `ak privacy` (task 0257) in `scripts/ci.sh` on the host (also before the device CI) and in `scripts/verify-fast.sh`; `ak privacy --staged` in the pre-commit hook from `tools/install-hooks.sh` | All patterns, generic and owner words, live in the untracked `.git/info/privacy-patterns`. GitHub CI has no `ak` and no patterns: a clone without that file checks nothing. |
 | H1c | No LAN IPs, SSIDs, place names, router models; never print raw lines of a real session | judgment | Agent `privacy-auditor` (`.claude/agents/privacy-auditor.md`), run by the coordinator on every branch | Example (commit 32400c9, task 0155 item 4): a `lw-model` test used a private-range LAN address (`192.168.0.x`) and not a documentation address. It passed CI and the hook; the Opus review found it. |
 | H2 | No build, test or run on `ssh lab` | hook | `.claude/hooks/guard.sh` (pattern `ssh lab ... cargo\|rustc\|npm\|make`); rows in `.claude/hooks/guard.test.sh`, run by CI job `test` ("Agent hook tests") | Another command over `ssh lab` (a script, `python3`) passes. Reason: ADR 0005. |
 | H3a | A commit that changes a golden fixture or grows a baseline carries `Golden-change:` or `Baseline-change:` | gate | `tools/check-trailers.py` (self-test `tools/test_check_trailers.py`); CI job `gates`, step "Commit trailers"; `scripts/ci.sh` on the host; hook `.claude/hooks/check-trailers.sh` | The text of the reason is not judged. |
@@ -39,7 +39,7 @@ The column "Gap" says what the enforcer does not catch.
 | # | Rule | Kind | What enforces it | Gap, or failure example |
 |---|---|---|---|---|
 | C1 | One task, one agent, one worktree branch; brief from the template; plan depth follows the expected pain | judgment | Skill `/brief` (`.claude/skills/brief/SKILL.md`) writes the brief; `ak tasks check` (`scripts/ci.sh`, `scripts/verify-fast.sh`) checks task file fields only | Example (task 0150 item 2, then 0154): a headline rule change sat inside a p3 "nits" task whose text said "None changes a verdict". No plan, no spec. Review found three inputs with a wrong headline (must fix). |
-| C2 | At most two agents compile at the same time | gate | `scripts/ci.sh --docker` build slots (`CI_SLOTS`, default 2) | A `cargo` run outside `ci.sh` does not take a slot. |
+| C2 | At most two agents compile at the same time | gate | `scripts/ci.sh --docker` takes a slot of `ak heavy` (`heavy.slots`, default 2) | A `cargo` run outside `ci.sh` does not take a slot. |
 | C3 | Do not give two parallel agents the same file; name the files each owns; a chain of dependent tasks goes to one worker | judgment | `.claude/skills/merge-agent/merge.sh --owns <brief>` stops a branch that touches a file outside its own "Files you own" | It compares one branch with its own brief, never two briefs with each other. Near case, no clash in history: tasks 0157 and 0159 both own `docs/process/coordinator.md`, and tasks 0158 and 0159 both name `HANDOFF.md` and `CHANGELOG.md`. Only a `depends` field, a "do not edit" line and `merge=union` for `CHANGELOG.md` keep them apart. |
 | C4a | Before a merge: stop on a file outside the brief and on removed tests; red CI undoes the merge | gate | `.claude/skills/merge-agent/merge.sh`; rows in `.claude/skills/merge-agent/merge.test.sh` (CI job `test`, "Agent hook tests") | Tests that pass are not proof of a mergeable change; the owner and reviewers read the diff. |
 | C4b | Merge one branch at a time, in an order that keeps the series green; GitHub CI green before a release; brief saved to `.git/briefs/<id>.md` | judgment | `.github/workflows/release.yml` job `verify` re-runs clippy and tests at the tag (not the `gates` job) | Example (commit bc05c78, HANDOFF 2026-12-02): task 0157 merged before the W4 branch moved files, so its baseline had the old paths. The merge CI of 0116 was red once; fixed by `update --rekey`. |
@@ -73,7 +73,7 @@ time becomes a class.
 |---|---|---|---|---|
 | Redaction misses a spelling of a secret | 5 | 0140, 0142, 0148, 0155, 0156.1 | test (a free-text input has no type) | 0171 |
 | One rule in several places, the copies disagree (live, analyze, reclassify, surface) | 5 | 0146, 0153.1, 0154.3, 0155.1, 0163.2 | architecture (one function); proof by test | 0163 and 0166 (exist); 0172 (agreement test) |
-| A test depends on the wall clock or waits without a bound | 4 | 0141.5, 0148, 0149, 0155.3 | ratchet with a fix message | 0173 (done): rule `test-wall-clock` in `tools/pattern-ratchet.py` (34 hits baselined). The unbounded wait (`loop` or `while` with `.await`, no `timeout`) is not encodable: of 9 such loops in today's tests, 6 are bounded by a `timeout` around the loop or by a deadline assert, and 3 are test servers that run until the test ends; no regex tells them from a hang. A review item |
+| A test depends on the wall clock or waits without a bound | 4 | 0141.5, 0148, 0149, 0155.3 | ratchet with a fix message | 0173 (done): rule `test-wall-clock` of `ak ratchet` (`.agent-kit.toml`, task 0257; 35 hits baselined). The unbounded wait (`loop` or `while` with `.await`, no `timeout`) is not encodable: of 9 such loops in today's tests, 6 are bounded by a `timeout` around the loop or by a deadline assert, and 3 are test servers that run until the test ends; no regex tells them from a hang. A review item |
 | A test does not prove the fix (pins the defect, cannot fail, not run on old code) | 3 | 0147, 0163.3, 0155 (coordinator note) | test (fail-first or mutation) | 0111 (exists, p3, core only); 0174 (spec) |
 | Work grows faster than the session; CI runs no perf test | 4 | 0140, 0141.4, 0143, 0150.3 | test | 0175 |
 | The support pack states a claim from one set and shows evidence from another | 5 | 0150.1, 0154.2, 0162, 0170, 0169.1 | types | 0176 (0169, 0170 exist) |
@@ -87,7 +87,7 @@ time becomes a class.
 Watch (seen once, no task):
 
 - Wrong Ukrainian plural form locked in by a test (0169.1). Next sighting: add a plural table for every UK count string.
-- A private-range IP address in a test (0155.4). `tools/privacy-check.sh` has no IP pattern (row H1c).
+- A private-range IP address in a test (0155.4). `ak privacy` has no IP pattern (row H1c).
 - A baseline number out of date (0156.4: `tick_loop` at 140, real 138).
 - A helper in the wrong module (0143: `overlapping()` in `cross_path.rs`).
 

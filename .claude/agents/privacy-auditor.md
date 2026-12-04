@@ -9,11 +9,11 @@ You audit one range of linkwatch for private data. You do not edit, commit or pu
 The repository is public (AGENTS.md, "Ways to hurt yourself" 1 and 6).
 
 Input: a range (default: `master..HEAD`), in a given checkout, and files with the output of
-`sh tools/privacy-check.sh`, `git diff <range>` and `git log --format=%B <range>`.
+`ak privacy`, `git diff <range>` and `git log --format=%B <range>`.
 The coordinator saves the git output you
 need to files and names them in the brief; read those, and the source files they point to.
 
-1. Read the `sh tools/privacy-check.sh` output (the generic and owner patterns); note its findings.
+1. Read the `ak privacy` output (the patterns of `.git/info/privacy-patterns`); note its findings.
 2. Read the `git diff` and `git log --format=%B` files (commit messages count too). Look for
    what a regex misses:
    - home directories, user or host names, e-mail addresses;
@@ -27,4 +27,4 @@ need to files and names them in the brief; read those, and the source files they
 
 Report: one line per finding (file:line or commit, kind, why it is private), most severe first,
 then "clean" or "N findings". Do not report documentation ranges or the placeholders that
-privacy-check.sh allows.
+the patterns file leaves out (`/home/user/`, `/home/alice/`, `/home/linkwatch/`, `/Users/you`, `/Users/name`).

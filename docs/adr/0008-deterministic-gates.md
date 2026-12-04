@@ -25,9 +25,9 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    rules, the check and their CI steps are removed; ast-grep is not used any more.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
-   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` or
-   `tools/pattern-baseline.json` needs `Baseline-change: <reason>` (a re-key after a move is not
-   growth). CI checks every commit of a
+   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` needs
+   `Baseline-change: <reason>` (a re-key after a move is not growth). The pattern baseline
+   (`ratchet-baseline.toml`, task 0257) keeps the reason of each raise in the file. CI checks every commit of a
    pull request and of a push to master; an unknown or empty push range fails.
 3. **Hooks are a seatbelt, not a gate.** `.claude/hooks` stop common accidents in an agent
    session. They can be bypassed and are not trusted; CI is.
@@ -41,8 +41,8 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    passed`. `ci.sh` and `ci.yml` run the same steps; only GitHub runs the static builds, gitleaks
    and the online zizmor audits.
 5. **Two ratchets with baselines: size and pattern.** `tools/size-ratchet.py` stops a new long
-   function or file. `tools/pattern-ratchet.py` stops more `test-sleep`, `test-wall-clock` and
-   `#[allow]` hits (task 0157). In each, a number may only shrink.
+   function or file. `ak ratchet` (rules in `.agent-kit.toml`; it replaced the script of task 0157 in task
+   0257) stops more `test-sleep`, `test-wall-clock` and `#[allow]` hits. In each, a number may only shrink.
 6. **`unwrap` and `expect` are deny lints; casts are not checked.** A per-file clippy ratchet
    (task G9: `tools/clippy-ratchet.py`, a baseline, a source parser for test code) guarded 4
    `unwrap` calls and about 55 lossy casts that never caused a defect. It is gone. `Cargo.toml`
