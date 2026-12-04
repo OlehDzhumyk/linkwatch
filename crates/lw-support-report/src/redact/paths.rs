@@ -121,7 +121,7 @@ impl State {
             out.push_str(tok);
             self.expect = after_scheme(core);
         } else if !core.is_empty() && holds_secret(before, new_line, tok) {
-            self.mask_token(before, lead, trail, out);
+            self.mask_token(before, (lead, core, trail), out);
         } else {
             self.scan(tok, before, out);
             // Punctuation alone (`(`) does not end the wait for a value.
@@ -134,7 +134,7 @@ impl State {
 
     /// Masks a token that a key or a scheme word announced. An `Authorization` value without a
     /// quote has no known end but the line's.
-    fn mask_token(&mut self, before: Expect, lead: &str, trail: &str, out: &mut String) {
+    fn mask_token(&mut self, before: Expect, (lead, core, trail): (&str, &str, &str), out: &mut String) {
         if before == Expect::Value(Strength::Header) && !lead.contains(['"', '\'']) {
             return self.drop_line(out);
         }
@@ -143,6 +143,10 @@ impl State {
         out.push_str(lead);
         out.push_str(SECRET_MASK);
         out.push_str(trail);
+        // `token: Basic x`: the scheme word is masked as a value, and its credential too.
+        if lead.is_empty() && trail.is_empty() && is_credential_scheme(core) {
+            self.expect = after_scheme(core);
+        }
     }
 
     /// Writes one mask for all that is left of the line.
@@ -220,6 +224,10 @@ impl State {
             out.push(q);
         }
         self.open_quote = hit.open_quote;
+        // `token=Basic x`: as above, the credential is the next token.
+        if unquoted && is_credential_scheme(&rest[hit.keep..]) {
+            self.expect = after_scheme(&rest[hit.keep..]);
+        }
         hit.consumed
     }
 }
