@@ -42,6 +42,22 @@ All notable changes to `linkwatch` are documented in this file.
   network got "connect the cable". Now only an Ethernet interface gets the cable advice; a Wi-Fi
   interface gets the new code `single_health_no_wifi` ("connect it to the Wi-Fi", EN and UK, web
   and support pack). An interface of another role gets "add a second path".
+- **A Wi-Fi interface that never associated is a path that never had link, in reports too:**
+  offline, a Wi-Fi interface without carrier on every tick counted as one session-long Wi-Fi
+  outage (0 % availability), joined every outage of the other path into one incident and hid
+  `f_never_link` and `single_health_no_wifi`. As in the live view, a Wi-Fi interface takes no
+  part until it has link in the run; after that, losing association is a Wi-Fi outage. The
+  first seconds of a run before the Wi-Fi associates are no longer an outage either.
+- **The one-path advice looks at the role of the measured path:** a measured `eth0` with an
+  unlinked `eth1` got "connect the cable to separate Wi-Fi from the line", and a measured Wi-Fi
+  with a second unlinked Wi-Fi got "connect it to the Wi-Fi". A second path of the same role does
+  not separate Wi-Fi from the line: the advice now names an unlinked path of the other role, else
+  it says to add a second path.
+- **The one-path health sentence says what its availability counts:** "all causes but the
+  measuring host, 0 inconclusive incidents" now reads "counting downtime of every cause except
+  the measuring host", and names the incidents that could not be attributed to a cause only when
+  there are some. The Ukrainian text uses the same term as the other inconclusive sentences (web
+  and support pack).
 - **Support pack masks credentials after a spaced `Authorization` separator:** with
   `Authorization= Basic x`, `Authorization =Basic x`, `Authorization :Bearer x` or
   `Authorization : Digest ...` the credential stayed in the pack, and after

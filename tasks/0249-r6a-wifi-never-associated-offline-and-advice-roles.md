@@ -1,11 +1,11 @@
 ---
 id: 0249
 title: R6a: a Wi-Fi path that never associated is a never-had-link path offline too; the one-path advice looks at both roles (review 6, must fix)
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/implement-task-0249
 ---
 
 ## Why
@@ -34,8 +34,8 @@ Model: Opus. Kind: behaviour change (golden diffs explained per entry).
 
 ## Done when
 
-- [ ] Rows for items 1 and 2 fail on master (output shown); the item 1 row starts from samples.
-- [ ] Offline and live agree on a never-associated Wi-Fi (one row through both). Full CI passes.
+- [x] Rows for items 1 and 2 fail on master (output shown); the item 1 row starts from samples.
+- [x] Offline and live agree on a never-associated Wi-Fi (one row through both). Full CI passes.
 
 ## How to check
 

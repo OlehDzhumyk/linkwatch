@@ -55,6 +55,7 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
         return h.text.clone();
     }
     let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
+    let health = || single_health_uk(h);
     match h.code {
         "all_ok_observer" => format!("Мережа працювала нормально (інцидентів пристрою-спостерігача виключено: {}).", arg("n")),
         "all_ok_earlier" => format!("Зараз шляхи в нормі; раніше в цьому сеансі було інцидентів: {}.", arg("n")),
@@ -75,34 +76,38 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
         "dns" => "IP-перевірки працювали, але розпізнавання імен (DNS) ні.".into(),
         "mixed" => "Шляхи одночасно обривалися в різних місцях — дивіться інциденти кожного шляху.".into(),
         "single_clean" => "Вимірюється один шлях, і він чистий. Додайте кабель, щоб відрізнити Wi-Fi від лінії.".into(),
-        "single_health" => format!(
-            "Єдиний виміряний шлях {} працював {}% часу (усі причини, крім пристрою-спостерігача; інцидентів без визначеної причини: {}); найдовший обрив з вини мережі {} с (інцидентів: {}). Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.",
-            arg("iface"),
-            arg("pct"),
-            arg("inconclusive"),
-            arg("longest"),
-            arg("n")
-        ),
+        "single_health" => format!("{} Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", health()),
         "single_health_no_link" => format!(
-            "Єдиний виміряний шлях {} працював {}% часу (усі причини, крім пристрою-спостерігача; інцидентів без визначеної причини: {}); найдовший обрив з вини мережі {} с (інцидентів: {}). {} жодного разу не мав з'єднання: під'єднайте кабель, щоб відрізнити Wi-Fi від лінії.",
-            arg("iface"),
-            arg("pct"),
-            arg("inconclusive"),
-            arg("longest"),
-            arg("n"),
+            "{} {} жодного разу не мав з'єднання: під'єднайте кабель, щоб відрізнити Wi-Fi від лінії.",
+            health(),
             arg("cable")
         ),
         "single_health_no_wifi" => format!(
-            "Єдиний виміряний шлях {} працював {}% часу (усі причини, крім пристрою-спостерігача; інцидентів без визначеної причини: {}); найдовший обрив з вини мережі {} с (інцидентів: {}). {} жодного разу не під'єднався до мережі Wi-Fi: під'єднайте його до Wi-Fi, щоб відрізнити Wi-Fi від лінії.",
-            arg("iface"),
-            arg("pct"),
-            arg("inconclusive"),
-            arg("longest"),
-            arg("n"),
+            "{} {} жодного разу не під'єднався до мережі Wi-Fi: під'єднайте його до Wi-Fi, щоб відрізнити Wi-Fi від лінії.",
+            health(),
             arg("wifi")
         ),
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }
+}
+
+/// The health of the one measured path, in Ukrainian, as `vc.single_health*` in `locale_uk.ts`:
+/// the inconclusive incidents are named only when there are some (the term of `inconclusive`).
+fn single_health_uk(h: &crate::verdict::Headline) -> String {
+    let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
+    let inc = arg("inconclusive");
+    let inc_clause = if inc.is_empty() || inc == "0" {
+        String::new()
+    } else {
+        format!(", зокрема інцидентів, які не вдалося віднести до причини: {inc}")
+    };
+    format!(
+        "Єдиний виміряний шлях {} працював {}% часу (враховано простої з усіх причин, крім пристрою-спостерігача{inc_clause}); найдовший обрив з вини мережі {} с (інцидентів: {}).",
+        arg("iface"),
+        arg("pct"),
+        arg("longest"),
+        arg("n")
+    )
 }

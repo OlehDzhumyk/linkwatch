@@ -294,9 +294,10 @@ export const EN = {
   "vc.dns": "IP probes worked, but name resolution (DNS) failed.",
   "vc.mixed": "Paths failed at different points at the same time — see the incidents for each path.",
   "vc.single_clean": "One path is monitored and it is clean. Add a cable path to separate Wi-Fi from the line.",
-  "vc.single_health": "The single measured path {iface} was up {pct}% of the time (all causes but the measuring host, {inconclusive} inconclusive incidents); longest network-caused outage {longest} s ({n} incidents). Add a second path to separate Wi-Fi from the line.",
-  "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time (all causes but the measuring host, {inconclusive} inconclusive incidents); longest network-caused outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",
-  "vc.single_health_no_wifi": "The single measured path {iface} was up {pct}% of the time (all causes but the measuring host, {inconclusive} inconclusive incidents); longest network-caused outage {longest} s ({n} incidents). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
+  "vc.single_health": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). Add a second path to separate Wi-Fi from the line.",
+  "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",
+  "vc.single_health_no_wifi": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
+  "report.single_inconclusive": ", including {n} incident(s) that could not be attributed to a cause",
   "vc.single_incidents": "The single monitored path had {n} incidents. Add a second path to separate Wi-Fi from the line.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
 

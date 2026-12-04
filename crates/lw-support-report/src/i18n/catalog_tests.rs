@@ -30,3 +30,32 @@ fn an_unknown_code_or_a_missing_argument_keeps_the_english_text() {
     short.args.clear();
     assert_eq!(message(SupportLang::Uk, &short), "2 stalls");
 }
+
+#[test]
+fn the_one_path_health_says_the_same_in_the_pack_and_on_the_page() {
+    // Task 0249: the inconclusive clause is there only when the count is not 0, as the page fills
+    // `{inconclusive_clause}` from `report.single_inconclusive`.
+    for (code, extra) in
+        [("single_health", None), ("single_health_no_link", Some(("cable", "eth1"))), ("single_health_no_wifi", Some(("wifi", "wlo1")))]
+    {
+        for inc in ["0", "2"] {
+            let mut args: std::collections::BTreeMap<String, String> =
+                [("iface", "eth0"), ("pct", "99.992"), ("inconclusive", inc), ("longest", "3"), ("n", "7")]
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .into();
+            if let Some((k, v)) = extra {
+                args.insert(k.into(), v.into());
+            }
+            let clause =
+                if inc == "0" { String::new() } else { fill(uk("report.single_inconclusive").unwrap(), |_| Some(inc.into())).unwrap() };
+            let page = fill(uk(&format!("vc.{code}")).unwrap(), |k| {
+                if k == "inconclusive_clause" { Some(clause.clone()) } else { args.get(k).cloned() }
+            })
+            .unwrap();
+            let h = crate::verdict::Headline { verdict: None, code, args: args.clone(), text: "english".into() };
+            let pack = crate::i18n::headline_text(SupportLang::Uk, &h);
+            assert_eq!(pack, page, "{code}, {inc} inconclusive");
+            assert_eq!(pack.contains("не вдалося віднести до причини"), inc != "0", "{pack}");
+        }
+    }
+}
