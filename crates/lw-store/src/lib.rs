@@ -25,6 +25,7 @@
 #![deny(unreachable_pub)]
 
 mod compress;
+mod compress_queue;
 mod disk;
 pub use disk::free_bytes;
 pub mod read;
@@ -52,7 +53,8 @@ pub const META_FILE: &str = "meta.json";
 pub const SUMMARY_FILE: &str = "summary.json";
 pub const HEARTBEAT_FILE: &str = "heartbeat";
 const LOCK_FILE: &str = ".lock";
-/// Upper bound for waiting on background compression at close.
+/// Upper bound for waiting on background compression at close. Files that still wait then
+/// stay plain until the next open of the session.
 const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(60);
 
 /// Receives what the writer did, for the live view of the session. Both calls come from the
@@ -82,6 +84,7 @@ impl Clock for SystemClock {
 }
 
 type FreeSpaceFn = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
+type CompressFn = Arc<dyn Fn(&Path) -> io::Result<PathBuf> + Send + Sync>;
 
 /// Replaceable dependencies of the writer.
 #[derive(Clone)]
@@ -89,11 +92,18 @@ pub(crate) struct Hooks {
     pub clock: Arc<dyn Clock>,
     pub free_space: FreeSpaceFn,
     pub disk_check_every: Duration,
+    /// Gzips one day file (`compress::compress_file`).
+    pub compress: CompressFn,
 }
 
 impl Default for Hooks {
     fn default() -> Self {
-        Self { clock: Arc::new(SystemClock), free_space: Arc::new(disk::free_bytes), disk_check_every: Duration::from_secs(10) }
+        Self {
+            clock: Arc::new(SystemClock),
+            free_space: Arc::new(disk::free_bytes),
+            disk_check_every: Duration::from_secs(10),
+            compress: Arc::new(compress::compress_file),
+        }
     }
 }
 
@@ -365,7 +375,8 @@ async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>
         }
     };
     if tokio::time::timeout(CLOSE_COMPRESS_WAIT, wait).await.is_err() {
-        tracing::warn!("store: compression still running at close");
+        w.stop_compressions();
+        tracing::warn!("store: compression not finished at close, the waiting files stay uncompressed");
     }
     // Releases the lock after compression is done.
     drop(w);

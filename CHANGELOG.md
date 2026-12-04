@@ -11,6 +11,11 @@ All notable changes to `linkwatch` are documented in this file.
   episodes are now kept before unattributed ones, and the note of a cut Markdown or HTML table
   says so. Other audiences keep the 50 longest.
 - **The packaged config compresses old session files again:** `/etc/linkwatch/linkwatch.toml`
+- **Old day files are compressed one at a time:** a resumed long session started one gzip per
+  old file at once, and midnight one per stream. On a small host this made overrun ticks and
+  observer incidents. One compression runs now and the others wait. `close` waits for them for
+  60 s as before; files that still wait then stay `.jsonl` until the session is opened again.
+- **The packaged config now compresses old session files:** `/etc/linkwatch/linkwatch.toml`
   of the `.deb` package set `[storage] compress_old = false`, while the code default and the
   documents say that old daily files become `.jsonl.gz`. The packaged value is now `true`. An
   upgrade keeps a config file that you changed; set `compress_old = true` there yourself.

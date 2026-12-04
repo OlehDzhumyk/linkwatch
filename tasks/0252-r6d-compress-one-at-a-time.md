@@ -1,11 +1,11 @@
 ---
 id: 0252
 title: R6d: old day files are compressed one at a time, not all at once (review 6, before the release)
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/task-0252-implementation
 ---
 
 ## Why
@@ -24,7 +24,7 @@ Model: Sonnet. Kind: behaviour change (store).
 
 ## Done when
 
-- [ ] A test fails on master (more than one compression at once) and passes after the fix. Full CI passes.
+- [x] A test fails on master (more than one compression at once) and passes after the fix. Full CI passes.
 
 ## How to check
 
