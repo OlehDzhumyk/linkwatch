@@ -1,6 +1,8 @@
 //! Tests for the free-text redaction. Only documentation addresses are used: 192.0.2.x,
 //! 2001:db8::, and locally administered MACs (02:00:...).
 
+mod matrix;
+
 use super::Redactor;
 use crate::RedactionLevel;
 
