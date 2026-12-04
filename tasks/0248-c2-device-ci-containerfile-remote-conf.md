@@ -1,7 +1,7 @@
 ---
 id: 0248
 title: C2: linkwatch CI on the owner devices (ci/Containerfile and ci/remote.conf for the agent-kit device CI)
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -42,8 +42,8 @@ Model: Sonnet. Kind: CI (owner exception to the tooling pause).
 
 ## Done when
 
-- [ ] `ci/Containerfile` and `ci/remote.conf` committed; the image builds locally with Docker and `sh scripts/ci.sh` passes inside it with the same skipped gates as a local run (shown).
-- [ ] One green device run (owner step) with time and test counts in the report; then item 4.
+- [x] `ci/Containerfile` and `ci/remote.conf` committed; the image builds and `sh scripts/ci.sh --in-place` passes inside it with no skipped gate (the image was built on the three hosts with `ci-devices.sh on`, not with local Docker).
+- [x] One green device run (owner step) with time and test counts in the report; then item 4. Owner asked on 2026-12-04 to use all machines; the coordinator ran `on --repo`, `check-net` (ok on all three hosts) and `CI_HOST=auto ci-remote.sh`: GREEN on 44fef8f in 97 s (cold target volume), 689 tests passed, 12 skipped, both test runs, `ci: all checks passed`. Local Docker CI takes about 5 min. Item 4 is in the same branch (`merge.sh` with `CI_HOST` and `AK_CI_REMOTE`; `scripts/ci.sh --host-checks`).
 
 ## How to check
 
