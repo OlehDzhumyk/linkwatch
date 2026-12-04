@@ -1,7 +1,7 @@
 ---
 id: 0123
 title: W11: per-crate disallowed-methods; remove the ast-grep bridge rules
-status: blocked
+status: done
 priority: p1
 size: s
 depends: 0122, 0106
@@ -20,7 +20,7 @@ repository (`tools/**` was closed for 0213). They run in no CI step. Open: delet
 - [x] `lw-core` bans `Utc::now`, `chrono::Local`, `std::fs` and `Command` with clippy `disallowed-methods`.
 - [x] Other crates have their own lists where needed.
 - [x] The ast-grep bridge rules and their tests are removed.
-- [ ] Remove `tools/check-rule-globs.py`, its test and its CI steps with the rules (until then, keep the rule globs on the new crate paths).
+- [x] Remove `tools/check-rule-globs.py`, its test and its CI steps with the rules (done in 064017f, 2026-12-03; no CI step ran them).
 - [x] A pure move carries no `Baseline-change:` trailer: a re-key is not growth.
 
 ## How to check

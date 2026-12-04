@@ -1,7 +1,7 @@
 ---
 id: 0214
 title: C1: faster GitHub CI (static builds in their own job, a self-cleaning cargo cache) and an off/on remote CI slot on the owner's machines
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0213
@@ -35,9 +35,9 @@ it changes `.github/workflows/ci.yml` too.
 
 ## Done when
 
-- [ ] The workflow change passes `actionlint` and `zizmor`; after the merge, two consecutive runs on `master` show the new times and a cache hit on the second (the coordinator checks this).
+- [x] The workflow change passes `actionlint` and `zizmor`; after the merge, two consecutive runs on `master` show the new times and a cache hit on the second (the coordinator checks this). Checked: runs on 95da06e and de12c3a took 234 s and 242 s without a cache (the save came after they started); e025015 restored all four caches ("Cache restored from key" for registry and target in `test` and `static`), test job 164 s, static job 144 s.
 - [x] Device slot: dropped by the coordinator, 2026-12-03. The owner chose the CI of agent-kit on the owner devices (rootless Podman, LAN closed). A later linkwatch task adds `ci/Containerfile` and `ci/remote.conf` for it. The slot scripts stay in the branch history (ff05082).
-- [ ] The report gives before/after run time (expected 402 s -> 250-300 s), cache size and hit rate, and the owner actions.
+- [x] The report gives before/after run time (expected 402 s -> 250-300 s), cache size and hit rate, and the owner actions. Before: median 402 s. After: 234-295 s cold, jobs 144-164 s warm. Caches: registry 21 MiB, test target 418 MiB, static target 238 MiB. Hit: every run after the first save. Owner actions: none (the device slot was dropped; task 0248).
 
 ## State (worker, 2026-12-03)
 
