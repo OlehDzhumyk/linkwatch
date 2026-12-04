@@ -5,6 +5,17 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Support pack masks credentials after a spaced `Authorization` separator:** with
+  `Authorization= Basic x`, `Authorization =Basic x`, `Authorization :Bearer x` or
+  `Authorization : Digest ...` the credential stayed in the pack, and after
+  `Authorization = Basic x` only the word `Basic` was masked. All three schemes are now masked
+  with every spacing of `=` and `:`, with and without quotes.
+- **Support pack masks the same spellings of `Proxy-Authorization`:** the credential stayed
+  after `Proxy-Authorization= Basic x`, `Proxy-Authorization : Basic x` and similar forms.
+- **Support pack masks credentials after a quoted `"Authorization"` key:** a line such as
+  `"Authorization"=Basic x` kept the credential.
+- **A `Digest` value no longer masks a word of the next line:** this happened after
+  `Proxy-Authorization:` and after `Authorization =`.
 - **The "ISP hop unknown" limit sees every outage without a known hop:** the limit
   `sb_isp_hop_unknown` was off for the whole session when the ISP hop answered once, in any
   run. An outage beyond the router after a hop change, or in a later run where the hop never
