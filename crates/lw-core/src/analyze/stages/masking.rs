@@ -56,12 +56,14 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
 /// The outages in which a network-caused episode (`Episode::is_network_caused`, the incidents of
 /// the count line) failed beyond the router while the ISP hop was not known for it (task 0208:
 /// per episode, as the layer verdict reads the hop, not once for the session). Beyond the router:
-/// its layer verdict says so (`Verdict::is_beyond_router`), or, for one path alone,
-/// `PathState::WanDown` is its state or its onset. Episodes that overlap in time are one outage,
+/// its layer verdict says so (`Verdict::is_beyond_router`), or the verdict is
+/// `Verdict::SinglePath` (one path alone) and `PathState::WanDown` is its state or its onset
+/// (task 0250: a `WanDown` that another verdict names, such as `wifi_problem`, is not). Episodes that overlap in time are one outage,
 /// as in the incident count (task 0209).
 fn beyond_router_hop_unknown(episodes: &[Episode], hop_known: &[bool]) -> usize {
     debug_assert_eq!(episodes.len(), hop_known.len());
-    let beyond = |e: &Episode| e.cause.is_beyond_router() || e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
+    let wan_down = |e: &Episode| e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
+    let beyond = |e: &Episode| e.cause.is_beyond_router() || (e.cause == Verdict::SinglePath && wan_down(e));
     let mut spans: Vec<(DateTime<Utc>, DateTime<Utc>)> = episodes
         .iter()
         .zip(hop_known)
