@@ -8,6 +8,8 @@ use super::super::accs::{OwnLoadAcc, Parts, RttAcc};
 use super::super::engine::{HostAcc, is_evening};
 use super::super::*;
 use super::context::START_GAP_MIN_S;
+use super::episodes::Tracked;
+use super::incidents;
 use super::windows::EVENING_HOURS;
 use attribution::{BlindCause as C, Element as E};
 
@@ -36,10 +38,8 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub trust: TrustLevel,
     /// The session's time zone ([`Opts::tz`]).
     pub tz: FixedOffset,
-    /// The attributed episodes, after [`cap_polluted`]: M16 reads them ([`beyond_router_hop_unknown`]).
-    pub episodes: &'a [Episode],
-    /// Per episode, in the order of `episodes`: the ISP hop was known for it (`EpFlags::isp_known`).
-    pub hop_known: &'a [bool],
+    /// The M16 count ([`beyond_router_hop_unknown`]).
+    pub beyond_hop_unknown: usize,
 }
 
 /// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16.
@@ -49,7 +49,7 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
     out.extend(monitor_gap_blind(inp.events, inp.session_hours * 3600.0));
     out.extend(polluted_observer_blind(inp.trust));
     out.extend(evening_blinds(inp));
-    out.extend(isp_hop_unknown_blind(beyond_router_hop_unknown(inp.episodes, inp.hop_known)));
+    out.extend(isp_hop_unknown_blind(inp.beyond_hop_unknown));
     out
 }
 
@@ -58,31 +58,17 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
 /// per episode, as the layer verdict reads the hop, not once for the session). Beyond the router:
 /// its layer verdict says so (`Verdict::is_beyond_router`), or the verdict is
 /// `Verdict::SinglePath` (one path alone) and `PathState::WanDown` is its state or its onset
-/// (task 0250: a `WanDown` that another verdict names, such as `wifi_problem`, is not). Episodes that overlap in time are one outage,
-/// as in the incident count (task 0209).
-fn beyond_router_hop_unknown(episodes: &[Episode], hop_known: &[bool]) -> usize {
-    debug_assert_eq!(episodes.len(), hop_known.len());
+/// (task 0250: a `WanDown` that another verdict names, such as `wifi_problem`, is not). One
+/// outage is one incident group of [`incidents::groups`] (tasks 0209, 0250), so the count never
+/// exceeds the network incidents. `episodes` are sorted by start, as stage `incidents` takes them.
+pub(in crate::analyze) fn beyond_router_hop_unknown(episodes: &[Tracked]) -> usize {
     let wan_down = |e: &Episode| e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
     let beyond = |e: &Episode| e.cause.is_beyond_router() || (e.cause == Verdict::SinglePath && wan_down(e));
-    let mut spans: Vec<(DateTime<Utc>, DateTime<Utc>)> = episodes
-        .iter()
-        .zip(hop_known)
-        .filter(|(e, known)| !**known && e.is_network_caused() && beyond(e))
-        .map(|(e, _)| (e.start, e.end))
-        .collect();
-    spans.sort();
-    let mut outages = 0;
-    let mut end: Option<DateTime<Utc>> = None;
-    for (s, e) in spans {
-        match end {
-            Some(cur) if s < cur => end = Some(cur.max(e)),
-            _ => {
-                outages += 1;
-                end = Some(e);
-            }
-        }
-    }
-    outages
+    let blinded = |(e, f): &Tracked| !f.isp_known && e.is_network_caused() && beyond(e);
+    incidents::groups(episodes.iter().map(|(e, _)| (e.start, e.end)))
+        .into_iter()
+        .filter(|r| episodes[r.clone()].iter().any(blinded))
+        .count()
 }
 
 /// M16 (tasks 0201, 0208, 0209): an outage beyond the router without a known ISP hop cannot name
@@ -190,6 +176,7 @@ pub(in crate::analyze) fn cap_polluted(episodes: &mut [Episode], level: TrustLev
 
 #[cfg(test)]
 mod tests {
+    use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
     use super::*;
     use crate::analyze::accs::{IfAcc, parts};
@@ -211,8 +198,7 @@ mod tests {
             session_hours: 1.0,
             trust,
             tz: utc(),
-            episodes: &[],
-            hop_known: &[],
+            beyond_hop_unknown: 0,
         }
     }
 
@@ -299,18 +285,28 @@ mod tests {
     #[test]
     fn m16_counts_one_outage_per_incident_group() {
         // Task 0250 item 2: two Wi-Fi outages beyond the router with the hop unknown, joined by an
-        // observer episode on the cable, are one incident, so one outage.
-        let wan = |start| {
+        // observer episode on the cable, are one incident, so one outage. M16 never counts more
+        // outages than there are network incidents.
+        let wan = |start, known| {
             let mut e = episode("wlo1", IfaceRole::Wifi, start, 10, PathState::WanDown);
             (e.cause, e.origin) = (Verdict::SinglePath, IncidentOrigin::Network);
-            e
+            (e, EpFlags { isp_known: known, ..Default::default() })
         };
         let mut obs = episode("eth0", IfaceRole::Ethernet, 105, 20, PathState::LanDown);
         obs.origin = IncidentOrigin::Observer;
-        let eps = [wan(100), obs, wan(120)];
-        let counts = super::super::incidents::merge(&eps);
-        assert_eq!(counts.network, 1);
-        assert_eq!(beyond_router_hop_unknown(&eps, &[false, true, false]), 1, "never more than the incidents");
+        let obs = (obs, EpFlags::default());
+        let rows: [(&str, Vec<Tracked>, usize); 4] = [
+            ("joined by an observer episode", vec![wan(100, false), obs.clone(), wan(120, false)], 1),
+            ("apart", vec![wan(100, false), wan(120, false)], 2),
+            ("the hop known for one of the two", vec![wan(100, true), wan(120, false)], 1),
+            ("the hop known in one group only", vec![wan(100, true), obs, wan(200, false)], 1),
+        ];
+        for (name, eps, want) in rows {
+            let n = beyond_router_hop_unknown(&eps);
+            assert_eq!(n, want, "{name}");
+            let network = incidents::merge(&eps.iter().map(|(e, _)| e.clone()).collect::<Vec<_>>()).network;
+            assert!(n <= network as usize, "{name}: {n} outages > {network} incidents");
+        }
     }
 
     #[test]

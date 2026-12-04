@@ -38,9 +38,29 @@ pub(in crate::analyze) fn cause_counts(episodes: &[Episode]) -> BTreeMap<String,
     causes
 }
 
-/// The episodes that overlap in time, until the next gap.
+/// The incident groups: index ranges of the episodes (sorted by start) that overlap in time,
+/// until the next gap. The one overlap rule of a session: [`merge`] and the M16 count of stage
+/// `masking` both group with it (task 0250).
+pub(in crate::analyze) fn groups(spans: impl IntoIterator<Item = (DateTime<Utc>, DateTime<Utc>)>) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut end: Option<DateTime<Utc>> = None;
+    for (i, (start, stop)) in spans.into_iter().enumerate() {
+        match (end, out.last_mut()) {
+            (Some(cur), Some(g)) if start < cur => {
+                g.end = i + 1;
+                end = Some(cur.max(stop));
+            }
+            _ => {
+                out.push(i..i + 1);
+                end = Some(stop);
+            }
+        }
+    }
+    out
+}
+
+/// What one incident group holds.
 struct Group<'a> {
-    end: DateTime<Utc>,
     /// The longest network-caused episode.
     longest_network: Option<&'a Episode>,
     all_observer: bool,
@@ -48,39 +68,24 @@ struct Group<'a> {
 }
 
 impl<'a> Group<'a> {
-    fn new(e: &'a Episode) -> Self {
-        let mut g = Group { end: e.end, longest_network: None, all_observer: true, has_inconclusive: false };
-        g.add(e);
-        g
-    }
-
-    fn add(&mut self, e: &'a Episode) {
-        self.end = self.end.max(e.end);
-        self.all_observer &= e.origin == IncidentOrigin::Observer;
-        self.has_inconclusive |= e.is_inconclusive();
-        if e.is_network_caused() && self.longest_network.is_none_or(|l| e.duration_s > l.duration_s) {
-            self.longest_network = Some(e);
+    fn of(episodes: &'a [Episode]) -> Self {
+        let mut g = Group { longest_network: None, all_observer: true, has_inconclusive: false };
+        for e in episodes {
+            g.all_observer &= e.origin == IncidentOrigin::Observer;
+            g.has_inconclusive |= e.is_inconclusive();
+            if e.is_network_caused() && g.longest_network.is_none_or(|l| e.duration_s > l.duration_s) {
+                g.longest_network = Some(e);
+            }
         }
+        g
     }
 }
 
 /// Merge episodes (sorted by start) into incidents and count them.
 pub(in crate::analyze) fn merge(episodes: &[Episode]) -> IncidentCounts {
     let mut out = IncidentCounts::default();
-    let mut cur: Option<Group> = None;
-    for e in episodes {
-        match &mut cur {
-            Some(g) if e.start < g.end => g.add(e),
-            _ => {
-                if let Some(g) = cur.take() {
-                    out.record(&g);
-                }
-                cur = Some(Group::new(e));
-            }
-        }
-    }
-    if let Some(g) = cur {
-        out.record(&g);
+    for r in groups(episodes.iter().map(|e| (e.start, e.end))) {
+        out.record(&Group::of(&episodes[r]));
     }
     out
 }

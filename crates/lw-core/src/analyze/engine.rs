@@ -120,7 +120,8 @@ impl Analyzer {
             &episodes,
             &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
         );
-        let (mut episodes, hop_known): (Vec<Episode>, Vec<bool>) = episodes.into_iter().map(|(e, f)| (e, f.isp_known)).unzip();
+        let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);
+        let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
 
         // 6. incidents: merge, observer/load split
         let counts = incidents::merge(&episodes);
@@ -149,8 +150,7 @@ impl Analyzer {
             session_hours: summary::session_hours(d.from, d.to),
             trust: observer.trust.level,
             tz: self.opts.tz,
-            episodes: &episodes,
-            hop_known: &hop_known,
+            beyond_hop_unknown,
         });
 
         // 10. summary
