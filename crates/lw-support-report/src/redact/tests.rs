@@ -1,6 +1,8 @@
 //! Tests for the free-text redaction. Only documentation addresses are used: 192.0.2.x,
 //! 2001:db8::, and locally administered MACs (02:00:...).
 
+mod matrix;
+
 use super::Redactor;
 use crate::RedactionLevel;
 
@@ -106,6 +108,13 @@ fn query_secrets_bearer_and_password_are_removed() {
         ("Authorization: Digest dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
         (r#"{"Authorization": "Basic dXNlcjpodW50ZXIy"}"#, "dXNlcjpodW50ZXIy"),
         (r#"{"Authorization": Basic dXNlcjpodW50ZXIy}"#, "dXNlcjpodW50ZXIy"),
+        // `Proxy-Authorization` and a quoted key take the same separators as `Authorization`.
+        ("Proxy-Authorization= Basic dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
+        ("Proxy-Authorization : Basic dXNlcjpodW50ZXIy", "dXNlcjpodW50ZXIy"),
+        ("Proxy-Authorization :Bearer abc.def.ghi", "abc.def.ghi"),
+        (r#""Authorization"=Basic dXNlcjpodW50ZXIy"#, "dXNlcjpodW50ZXIy"),
+        (r#""Authorization":Basic dXNlcjpodW50ZXIy"#, "dXNlcjpodW50ZXIy"),
+        (r#""Authorization" =Basic dXNlcjpodW50ZXIy"#, "dXNlcjpodW50ZXIy"),
         ("login password=hunter2 failed", "hunter2"),
         ("wifi password: hunter2 ok", "hunter2"),
         (r#"{"password":"hunter2","a":1}"#, "hunter2"),
@@ -165,6 +174,11 @@ fn query_secrets_bearer_and_password_are_removed() {
     assert_eq!(standard(&format!("{digest}\r\nHost: x.test\nnext")), "Authorization: Digest [redacted-token]\r\nHost: x.test\nnext");
     assert_eq!(standard("Authorization:Digest username=\"a\", cnonce=\"c\"\nok"), "Authorization:Digest [redacted-token]\nok");
     assert_eq!(standard("Authorization: Digest\nok"), "Authorization: Digest\nok");
+    // The mask of a `Digest` value ends with its line, also after a key that asks for a value.
+    let proxy = standard("Proxy-Authorization: Digest username=a\nnext line");
+    assert!(!proxy.contains("username") && proxy.ends_with("\nnext line"), "{proxy}");
+    // Task 0156 item 1: the separator glued to the key.
+    assert_eq!(standard("Authorization= Basic dXNlcjpwYXNz"), "Authorization= Basic [redacted-token]");
     assert_eq!(standard("the digest basic check is done"), "the digest basic check is done");
     // Plain words stay: `key`, `auth` and `pass` in a sentence are not keys.
     assert_eq!(standard("the key: is here, auth: ok, pass: 3 keys"), "the key: is here, auth: ok, pass: 3 keys");
