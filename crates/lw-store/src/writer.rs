@@ -191,7 +191,7 @@ impl Writer {
         Ok(())
     }
 
-    /// Background gzip tasks that run or wait for their turn (awaited by `close`).
+    /// Background gzip tasks that run, wait for their turn or were cancelled (awaited by `close`).
     pub(crate) fn take_compressions(&mut self) -> Vec<JoinHandle<()>> {
         std::mem::take(&mut self.compressions)
     }

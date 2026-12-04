@@ -1,11 +1,11 @@
 ---
 id: 0256
 title: R6h: store close cancels queued compressions at once and waits only for the running one (after 0252)
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 0252
-branch:
+branch: t3/implement-task-0256
 ---
 
 ## Why
@@ -20,7 +20,7 @@ Model: Sonnet. Kind: behaviour change (store).
 
 ## Done when
 
-- [ ] The test fails on master and passes after the fix; full CI passes; no golden change.
+- [x] The test fails on master and passes after the fix; full CI passes; no golden change.
 
 ## How to check
 

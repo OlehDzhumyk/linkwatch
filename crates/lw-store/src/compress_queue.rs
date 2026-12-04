@@ -50,8 +50,8 @@ mod tests {
     use super::*;
     use tokio::sync::mpsc;
 
-    /// `close` gives up after a time limit and then releases the data dir lock: a job that
-    /// still waits must not start after that.
+    /// `close` stops the queue and later releases the data dir lock: a job that still waits
+    /// must not start.
     #[tokio::test]
     async fn stop_lets_the_running_job_finish_and_starts_no_other() {
         let queue = CompressQueue::new(Handle::current());

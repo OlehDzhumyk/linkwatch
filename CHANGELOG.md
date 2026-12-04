@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A stop does not wait for queued compressions:** `close` waited up to 60 s for all of them,
+  but the service has a 20 s stop timeout, so `systemd` could kill it, and a session switch
+  waited too. `close` now cancels the waiting compressions at once and waits at most 10 s for
+  the one that runs (this replaces the 60 s wait of the one-at-a-time entry). The next open of
+  the session compresses the files that stay `.jsonl`.
 - **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50
   longest episodes before the ticket text put network-caused ones first. With 50 long unattributed
   outages, two short network outages were in no format. For the `isp` audience, network-caused
