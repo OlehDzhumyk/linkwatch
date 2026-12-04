@@ -295,6 +295,23 @@ mod tests {
     }
 
     #[test]
+    fn m16_counts_one_outage_per_incident_group() {
+        // Task 0250 item 2: two Wi-Fi outages beyond the router with the hop unknown, joined by an
+        // observer episode on the cable, are one incident, so one outage.
+        let wan = |start| {
+            let mut e = episode("wlo1", IfaceRole::Wifi, start, 10, PathState::WanDown);
+            (e.cause, e.origin) = (Verdict::SinglePath, IncidentOrigin::Network);
+            e
+        };
+        let mut obs = episode("eth0", IfaceRole::Ethernet, 105, 20, PathState::LanDown);
+        obs.origin = IncidentOrigin::Observer;
+        let eps = [wan(100), obs, wan(120)];
+        let counts = super::super::incidents::merge(&eps);
+        assert_eq!(counts.network, 1);
+        assert_eq!(beyond_router_hop_unknown(&eps, &[false, true, false]), 1, "never more than the incidents");
+    }
+
+    #[test]
     fn polluted_observer_caps_network_confidence_but_not_observer_findings() {
         use attribution::{Attribution, Confidence};
         let mut net = episode("wlo1", IfaceRole::Wifi, 0, 5, PathState::LanDown);
