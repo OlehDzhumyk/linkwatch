@@ -160,7 +160,9 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
         assert_eq!(b.element, attribution::Element::Line, "{name}");
         assert_eq!(b.by, attribution::BlindCause::IspHopUnknown, "{name}");
         assert_eq!(b.msg.args.get("n").map(String::as_str), Some(*n), "{name}: {:?}", b.msg);
-        let want = format!("The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them.");
+        let want = format!(
+            "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them."
+        );
         assert!(b.msg.text.starts_with(&want), "{name}: {}", b.msg.text);
     }
     assert_eq!(rows[3].1.incidents.values().sum::<u32>(), 30, "(b): {:?}", rows[3].1.incidents);

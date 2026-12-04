@@ -276,12 +276,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
             "wlo1 never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
         ),
         // A path of another role has no advice of its own: keep "add a second path".
-        (
-            vec![wifi(), never_link("usb0", IfaceRole::Other)],
-            "single_health",
-            vec![],
-            "Add a second path to separate Wi-Fi from the line.",
-        ),
+        (vec![wifi(), never_link("usb0", IfaceRole::Other)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
     ];
     for (ifaces, code, extra, advice) in cases {
         let path = ifaces.iter().find(|i| i.ticks > 0).unwrap().iface.clone();

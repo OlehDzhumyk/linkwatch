@@ -53,8 +53,8 @@ mod single;
 #[cfg(test)]
 mod tests;
 
-pub use single::{Single, Unlinked};
 use single::single_path_headline;
+pub use single::{Single, Unlinked};
 
 /// What a person reads about the state of the session.
 #[derive(Debug, Clone, PartialEq)]
