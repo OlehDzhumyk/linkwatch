@@ -4,8 +4,9 @@
 //! stream backs off and is reopened later, and lost records are counted.
 
 use super::Sink;
+use super::compress_queue::CompressQueue;
 use super::recover::{self, Heartbeat};
-use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, compress, stream_file_name, write_atomic};
+use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
 use crate::clock::mono_ns;
 use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
@@ -99,7 +100,7 @@ pub(crate) struct Writer {
     cfg: Storage,
     sink: Arc<dyn Sink>,
     hooks: Hooks,
-    rt: tokio::runtime::Handle,
+    queue: CompressQueue,
     files: HashMap<Stream, OpenFile>,
     retry: HashMap<Stream, Retry>,
     mode: DiskMode,
@@ -128,7 +129,7 @@ impl Writer {
             cfg: i.cfg,
             sink: i.sink,
             hooks: i.hooks,
-            rt: i.rt,
+            queue: CompressQueue::new(i.rt),
             files: HashMap::new(),
             retry: HashMap::new(),
             mode: DiskMode::Normal,
@@ -190,12 +191,17 @@ impl Writer {
         Ok(())
     }
 
-    /// Background gzip tasks still running (awaited by `close`).
+    /// Background gzip tasks that run or wait for their turn (awaited by `close`).
     pub(crate) fn take_compressions(&mut self) -> Vec<JoinHandle<()>> {
         std::mem::take(&mut self.compressions)
     }
 
-    /// Starts background compression of files from earlier days (found on open).
+    /// Cancels the compressions that still wait; their files stay plain.
+    pub(crate) fn stop_compressions(&self) {
+        self.queue.stop();
+    }
+
+    /// Queues background compression of files from earlier days (found on open).
     pub(crate) fn compress_old(&mut self, files: Vec<PathBuf>) {
         if !self.cfg.compress_old {
             return;
@@ -360,7 +366,8 @@ impl Writer {
     }
 
     fn spawn_compress(&mut self, path: PathBuf) {
-        let h = self.rt.spawn_blocking(move || match compress::compress_file(&path) {
+        let compress = self.hooks.compress.clone();
+        let h = self.queue.push(move || match compress(&path) {
             Ok(gz) => tracing::info!(path = %gz.display(), "store: compressed day file"),
             Err(e) => tracing::warn!(path = %path.display(), error = %e, "store: compression failed, keeping original"),
         });

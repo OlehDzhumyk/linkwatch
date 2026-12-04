@@ -24,7 +24,7 @@ impl Clock for TestClock {
 }
 
 fn hooks(clock: Arc<TestClock>) -> Hooks {
-    Hooks { clock, free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO }
+    Hooks { clock, free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO, ..Hooks::default() }
 }
 
 fn t(y: i32, m: u32, d: u32, h: u32, mi: u32, s: u32) -> DateTime<Utc> {
@@ -466,4 +466,65 @@ async fn fs_d07_clock_going_back_does_not_rotate_backwards() {
         })
         .collect();
     assert_eq!(texts, vec!["day2", "back"]);
+}
+
+/// What the test of the compression order sees, in the order it happens.
+#[derive(Debug, PartialEq)]
+enum Step {
+    /// A compression started; the value is how many run now.
+    Compressing(usize),
+    /// A job queued on the blocking pool behind the compressions got a thread.
+    PoolFree,
+}
+
+/// A compressor that reports its start and then waits until the test releases it.
+fn held_compressor(steps: mpsc::UnboundedSender<Step>, gate: std::sync::mpsc::Receiver<()>) -> CompressFn {
+    let gate = Mutex::new(gate);
+    let running = std::sync::atomic::AtomicUsize::new(0);
+    Arc::new(move |path| {
+        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+        let _ = steps.send(Step::Compressing(now));
+        // An error means the test is gone (it failed): go on, so the runtime can stop.
+        let _ = gate.lock().unwrap().recv();
+        let res = compress::compress_file(path);
+        running.fetch_sub(1, Ordering::SeqCst);
+        res
+    })
+}
+
+/// Task 0252: a resumed long session found many plain day files and gzipped all of them at
+/// once, which loaded the measuring host.
+#[test]
+fn old_day_files_are_compressed_one_at_a_time() {
+    // Two blocking threads: one is held inside a compression. The blocking pool is a queue, so
+    // the second thread takes every compression that waits there before it takes the probe.
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(2).build().unwrap();
+    rt.block_on(async {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("s");
+        fs::create_dir_all(&dir).unwrap();
+        let old: Vec<PathBuf> = (1..=10).map(|day| dir.join(format!("samples-202601{day:02}.jsonl"))).collect();
+        for (seq, path) in old.iter().enumerate() {
+            fs::write(path, format!("{{\"v\":1,\"seq\":{seq}}}\n")).unwrap();
+        }
+        let (step, mut steps) = mpsc::unbounded_channel();
+        let (release, gate) = std::sync::mpsc::channel();
+        let hk = Hooks { compress: held_compressor(step.clone(), gate), ..hooks(TestClock::at(t(2026, 3, 1, 12, 0, 0))) };
+        let c = Storage { compress_old: true, ..cfg() };
+        let (h, _) = open_with(d.path(), meta("s"), &c, (), hk).await.unwrap();
+
+        for n in 1..=old.len() {
+            assert_eq!(steps.recv().await, Some(Step::Compressing(1)), "file {n}");
+            let probe = step.clone();
+            tokio::task::spawn_blocking(move || probe.send(Step::PoolFree));
+            assert_eq!(steps.recv().await, Some(Step::PoolFree), "file {n}: a second compression runs beside it");
+            release.send(()).unwrap();
+        }
+        h.close(serde_json::json!({})).await.unwrap();
+
+        for path in &old {
+            assert!(!path.exists(), "{path:?} is still plain");
+            assert!(compress::gz_path(path).exists(), "{path:?} has no .gz");
+        }
+    });
 }

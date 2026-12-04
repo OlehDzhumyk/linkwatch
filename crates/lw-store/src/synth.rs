@@ -52,7 +52,8 @@ impl SynthSession {
         let clock = Arc::new(StepClock(AtomicI64::new(start.timestamp_millis())));
         let prep = prepare(data_dir, meta, clock.as_ref())?;
         let cfg = Storage { queue: 64, fsync_s: 86_400, ..Storage::default() };
-        let hooks = Hooks { clock: clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO };
+        let hooks =
+            Hooks { clock: clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO, ..Hooks::default() };
         let dir = prep.session_dir.clone();
         let w = Writer::new(WriterInit {
             dir: prep.session_dir,
