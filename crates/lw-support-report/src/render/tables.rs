@@ -106,7 +106,7 @@ pub(super) fn md_incidents(s: &mut String, pack: &SupportPack) {
         let _ = writeln!(s, "_{}_\n", h.no_incidents);
         return;
     }
-    let _ = writeln!(s, "{}\n", i18n::incidents_shown(pack.lang, RowOrder::Longest, pack.incidents.len(), pack.incidents_total));
+    let _ = writeln!(s, "{}\n", i18n::incidents_shown(pack.lang, RowOrder::of(pack.audience), pack.incidents.len(), pack.incidents_total));
     let _ = writeln!(s, "| {} |", h.incident_cols.join(" | "));
     let _ = writeln!(s, "|{}", "---|".repeat(h.incident_cols.len()));
     for inc in &pack.incidents {
@@ -132,7 +132,7 @@ pub(super) fn html_incidents(s: &mut String, pack: &SupportPack) {
         let _ = writeln!(s, "<p>{}</p>", html_esc(h.no_incidents));
         return;
     }
-    let shown = i18n::incidents_shown(pack.lang, RowOrder::Longest, pack.incidents.len(), pack.incidents_total);
+    let shown = i18n::incidents_shown(pack.lang, RowOrder::of(pack.audience), pack.incidents.len(), pack.incidents_total);
     let _ = writeln!(s, "<p>{}</p>", html_esc(&shown));
     html_head(s, &h.incident_cols);
     for inc in &pack.incidents {

@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50
+  longest episodes before the ticket text put network-caused ones first. With 50 long unattributed
+  outages, two short network outages were in no format. For the `isp` audience, network-caused
+  episodes are now kept before unattributed ones, and the note of a cut Markdown or HTML table
+  says so. Other audiences keep the 50 longest.
 - **The packaged config compresses old session files again:** `/etc/linkwatch/linkwatch.toml`
   of the `.deb` package set `[storage] compress_old = false`, while the code default and the
   documents say that old daily files become `.jsonl.gz`. The packaged value is now `true`. An

@@ -10,7 +10,8 @@ use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
 
 /// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
-/// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; the
+/// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; for
+/// the provider, network-caused episodes are kept before inconclusive ones (`RowOrder`). The
 /// rows that stay are listed newest first. Every format says how many of how many it shows.
 const MAX_ROWS: usize = 50;
 /// An ask quotes at most this many times, newest first.
@@ -117,8 +118,14 @@ fn first_quoted(newest_first: &[String]) -> Vec<String> {
 }
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
-/// keeps the longest `MAX_ROWS`; the time lists of the asks come from all of `eps`.
-pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> IncidentRows {
+/// keeps `MAX_ROWS` in the order of `audience`; the time lists of the asks come from all of `eps`.
+pub(super) fn build(
+    eps: &[(usize, &Episode)],
+    input: &SupportInput<'_>,
+    redactor: &Redactor,
+    lang: SupportLang,
+    audience: SupportAudience,
+) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
@@ -129,7 +136,7 @@ pub(super) fn build(eps: &[(usize, &Episode)], input: &SupportInput<'_>, redacto
         let utc_s = fmt_utc(ep.start);
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
-    let kept = RowOrder::Longest.keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
+    let kept = RowOrder::of(audience).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
     out.rows = kept.into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor, lang)).collect();
     out
 }

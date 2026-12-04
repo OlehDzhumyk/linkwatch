@@ -173,31 +173,48 @@ fn a_ukrainian_comparison_translates_the_reason_inside_the_finding() {
     assert_eq!(pack.session_limits.len(), 2, "one limit per session, with its point: {:?}", pack.session_limits);
 }
 
+/// Long inconclusive outages, then short network outages (newer): (long, durations of the short).
+const ISP_TICKET_ROWS: &[(i64, &[i64])] = &[
+    (5, &[7, 8]),  // longer unattributed rows fill the ticket text (task 0211)
+    (50, &[7, 7]), // longer unattributed rows fill the whole incident table (task 0251)
+];
+
 #[test]
-fn the_isp_ticket_text_lists_network_caused_rows_before_longer_unattributed_ones() {
-    // 5 long inconclusive outages, then 2 short network outages (task 0211).
+fn the_isp_pack_keeps_network_caused_rows_before_longer_unattributed_ones() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let ep = |m: i64, secs: i64| {
-        mk_ep(
-            "eth0",
-            IfaceRole::Ethernet,
-            t0 + Duration::minutes(m),
-            secs,
-            PathState::IspDown,
-            Verdict::LineProblem,
-            IncidentOrigin::Network,
-            false,
-        )
+    let ep = |m: i64, secs: i64, cause: Verdict| {
+        let start = t0 + Duration::minutes(m * 10);
+        mk_ep("eth0", IfaceRole::Ethernet, start, secs, PathState::IspDown, cause, IncidentOrigin::Network, false)
     };
-    let mut eps: Vec<Episode> = (0..5).map(|m| ep(m * 10, 120)).collect();
-    for e in &mut eps {
-        e.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
+    for &(long, short) in ISP_TICKET_ROWS {
+        let mut eps: Vec<Episode> = (0..long).map(|m| ep(m, 120, Verdict::LineProblem)).collect();
+        for e in &mut eps {
+            e.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
+        }
+        eps.extend((long..).zip(short).map(|(m, &secs)| ep(m, secs, Verdict::LineProblem)));
+        let total = eps.len();
+        let sv = mk_session("n1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.0, 7, None, None)], eps);
+        let pack = pack_for(&sv, SupportAudience::Isp, SupportLang::En);
+
+        let text = &pack.short_text;
+        for secs in short {
+            let row = format!("eth0 {secs}s [line_problem]");
+            let same = short.iter().filter(|s| *s == secs).count();
+            assert_eq!(text.matches(&row).count(), same, "{long} long, {row}:\n{text}");
+        }
+        let note = format!("5 of {total} incidents shown: network-caused first, then the longest");
+        assert!(text.contains(&note), "{long} long:\n{text}");
+
+        // The attachments hold the same rows and say how they were chosen.
+        assert_eq!(pack.incidents.iter().filter(|r| !r.inconclusive).count(), short.len(), "{long} long");
+        let shown = pack.incidents.len();
+        let table_note = if shown < total {
+            format!("{shown} of {total} incidents shown: network-caused first, then the longest")
+        } else {
+            format!("{shown} of {total} incidents shown, newest first.")
+        };
+        for (format, out) in [("md", render_markdown(&pack)), ("html", render_html(&pack))] {
+            assert!(out.contains(&table_note), "{long} long, {format}: {table_note:?}\n{out}");
+        }
     }
-    eps.extend([ep(60, 7), ep(70, 8)]);
-    let sv = mk_session("n1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.0, 7, None, None)], eps);
-    let text = pack_for(&sv, SupportAudience::Isp, SupportLang::En).short_text;
-    for network_row in ["eth0 7s [line_problem]", "eth0 8s [line_problem]"] {
-        assert!(text.contains(network_row), "{network_row}: {text}");
-    }
-    assert!(text.contains("5 of 7 incidents shown: network-caused first, then the longest"), "{text}");
 }

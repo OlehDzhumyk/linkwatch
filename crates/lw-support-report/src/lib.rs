@@ -595,7 +595,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     // Build UTC + local incident table rows (unprovoked non-observer only).
     unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
     let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
-        incident_rows::build(&unprovoked_eps, input, &redactor, lang);
+        incident_rows::build(&unprovoked_eps, input, &redactor, lang, opts.audience);
 
     // Evidence-gated asks (S1-S7).
     let mut asks = Vec::new();
