@@ -1,11 +1,11 @@
 ---
 id: 0250
 title: R6b: M16 counts only outages beyond the router, per incident group (review 6, must fix)
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/implement-task-0250
 ---
 
 ## Why
@@ -27,8 +27,8 @@ Model: Opus. Kind: behaviour change.
 
 ## Done when
 
-- [ ] Rows for items 1 and 2 fail on master (output shown). The M16 count never exceeds the incident count (a row says so).
-- [ ] No second overlap merger in `masking.rs`; golden diff explained per entry; full CI passes.
+- [x] Rows for items 1 and 2 fail on master (output shown). The M16 count never exceeds the incident count (a row says so).
+- [x] No second overlap merger in `masking.rs`; golden diff explained per entry; full CI passes.
 
 ## How to check
 
