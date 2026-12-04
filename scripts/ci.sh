@@ -2,6 +2,7 @@
 # The checks of .github/workflows/ci.yml (jobs "test", "ui", "hygiene", "deny" and "gates") on any Linux host with Rust
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
+#   scripts/ci.sh --in-place # in the tree itself (the device CI: ci/remote.conf, task 0248)
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
 #                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
@@ -94,7 +95,11 @@ if [ "${1:-}" = "--docker" ]; then
   exit 0
 fi
 
-if [ "${1:-}" != "--in-copy" ]; then
+if [ "${1:-}" = "--in-place" ]; then
+  # The device CI (ci/remote.conf, task 0248): the tree is already a fresh copy at a fixed path
+  # (/work/src) in a container, with one commit of git data. Check it where it is.
+  work=$(pwd -P)
+elif [ "${1:-}" != "--in-copy" ]; then
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   tar -C "$root" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -

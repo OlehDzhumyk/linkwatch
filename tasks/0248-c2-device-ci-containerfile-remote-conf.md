@@ -1,11 +1,11 @@
 ---
 id: 0248
 title: C2: linkwatch CI on the owner devices (ci/Containerfile and ci/remote.conf for the agent-kit device CI)
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0248-device-ci
 ---
 
 ## Why
