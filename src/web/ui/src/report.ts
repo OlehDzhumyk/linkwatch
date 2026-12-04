@@ -25,9 +25,15 @@ export function isLoadProvoked(ep: ReportEpisode): boolean {
   return ep.origin !== "observer" && ep.speedtest_active && ep.duration_s <= 45.0;
 }
 
-/** Translated verdict sentence of a report (server code + args), English text as fallback. */
+/**
+ * Translated verdict sentence of a report (server code + args), English text as fallback. The
+ * one-path health names the inconclusive incidents only when there are some.
+ */
 export function verdictSentence(rep: ReportResponse): string {
-  return tDyn("vc." + rep.verdict_code, rep.verdict_summary, rep.verdict_args);
+  const args: Record<string, string> = { ...rep.verdict_args };
+  const inc = args["inconclusive"];
+  if (inc !== undefined) args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+  return tDyn("vc." + rep.verdict_code, rep.verdict_summary, args);
 }
 
 /** The path that sets the headline numbers: the one with the lowest availability. */

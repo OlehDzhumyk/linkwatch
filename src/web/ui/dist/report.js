@@ -14,9 +14,16 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 export function isLoadProvoked(ep) {
     return ep.origin !== "observer" && ep.speedtest_active && ep.duration_s <= 45.0;
 }
-/** Translated verdict sentence of a report (server code + args), English text as fallback. */
+/**
+ * Translated verdict sentence of a report (server code + args), English text as fallback. The
+ * one-path health names the inconclusive incidents only when there are some.
+ */
 export function verdictSentence(rep) {
-    return tDyn("vc." + rep.verdict_code, rep.verdict_summary, rep.verdict_args);
+    const args = { ...rep.verdict_args };
+    const inc = args["inconclusive"];
+    if (inc !== undefined)
+        args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+    return tDyn("vc." + rep.verdict_code, rep.verdict_summary, args);
 }
 /** The path that sets the headline numbers: the one with the lowest availability. */
 function worstIface(ifaces) {

@@ -36,6 +36,11 @@ All notable changes to `linkwatch` are documented in this file.
   with a second unlinked Wi-Fi got "connect it to the Wi-Fi". A second path of the same role does
   not separate Wi-Fi from the line: the advice now names an unlinked path of the other role, else
   it says to add a second path.
+- **The one-path health sentence says what its availability counts:** "all causes but the
+  measuring host, 0 inconclusive incidents" now reads "counting downtime of every cause except
+  the measuring host", and names the incidents that could not be attributed to a cause only when
+  there are some. The Ukrainian text uses the same term as the other inconclusive sentences (web
+  and support pack).
 - **Support pack masks credentials after a spaced `Authorization` separator:** with
   `Authorization= Basic x`, `Authorization =Basic x`, `Authorization :Bearer x` or
   `Authorization : Digest ...` the credential stayed in the pack, and after

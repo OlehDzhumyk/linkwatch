@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 pub struct Single {
     /// The only interface with probes (`ticks > 0`); a report with two or more has no `Single`.
     pub iface: String,
-    /// Its availability in percent, as the `f_iface` finding shows it (three decimals): every
-    /// cause but the measuring host, inconclusive and load episodes included.
+    /// Its availability in percent, as the `f_iface` finding shows it (three decimals): downtime of
+    /// every cause but the measuring host, inconclusive and load episodes included.
     pub pct: String,
     /// Its longest network-caused outage (`Episode::is_network_caused`) in whole seconds. An
     /// inconclusive, observer or load episode is no network outage (ADR 0002).
@@ -90,11 +90,13 @@ pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Head
             format!("Single monitored path had {n} incident(s); add a second path to separate Wi-Fi from the line."),
         );
     };
-    // The availability is that of the path, as the `f_iface` finding shows it: every cause but
-    // the measuring host. So the sentence says so and names the inconclusive incidents in it.
+    // The availability is that of the path, as the `f_iface` finding shows it: downtime of every
+    // cause but the measuring host. So the sentence says so, and names the inconclusive incidents
+    // in it when there are some.
     let inc = c.inconclusive;
+    let inc_clause = if inc > 0 { format!(", including {inc} incident(s) that could not be attributed to a cause") } else { String::new() };
     let health = format!(
-        "The single measured path {} was up {}% of the time (all causes but the measuring host, {inc} inconclusive incident(s)); longest network-caused outage {} s ({n} incident(s)).",
+        "The single measured path {} was up {}% of the time (counting downtime of every cause except the measuring host{inc_clause}); longest network-caused outage {} s ({n} incident(s)).",
         s.iface, s.pct, s.longest
     );
     let mut args = BTreeMap::from([

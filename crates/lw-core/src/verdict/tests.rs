@@ -278,7 +278,12 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
         // A path of another role has no advice of its own: keep "add a second path".
         (vec![wifi(), never_link("usb0", IfaceRole::Other)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
         // Task 0249: a second path of the measured role does not separate Wi-Fi from the line.
-        (vec![eth(), never_link("eth1", IfaceRole::Ethernet)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
+        (
+            vec![eth(), never_link("eth1", IfaceRole::Ethernet)],
+            "single_health",
+            vec![],
+            "Add a second path to separate Wi-Fi from the line.",
+        ),
         (vec![wifi(), never_link("wlan1", IfaceRole::Wifi)], "single_health", vec![], "Add a second path to separate Wi-Fi from the line."),
         // The unlinked path of the other role is the advice, whatever comes first.
         (
@@ -299,7 +304,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
         let mut args = vec![("iface", path.as_str()), ("pct", "99.992"), ("longest", "1"), ("n", "7"), ("inconclusive", "0")];
         args.extend_from_slice(&extra);
         let health = format!(
-            "The single measured path {path} was up 99.992% of the time (all causes but the measuring host, 0 inconclusive incident(s)); longest network-caused outage 1 s (7 incident(s))."
+            "The single measured path {path} was up 99.992% of the time (counting downtime of every cause except the measuring host); longest network-caused outage 1 s (7 incident(s))."
         );
         let r = report(ifaces, one_second_on(&path), 7, 0);
         let h = headline(&r, Some(Verdict::SinglePath));
@@ -311,7 +316,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
 #[test]
 fn single_path_longest_outage_counts_only_network_caused_episodes() {
     // Task 0209 (ADR 0002): a 900 s inconclusive episode is no network outage. The availability is
-    // that of the path (all causes but the measuring host), so the sentence names the
+    // that of the path (downtime of every cause but the measuring host), so the sentence names the
     // inconclusive count next to it.
     let mut inconclusive = net_ep(Verdict::RouterProblem, 900);
     inconclusive.finding.attribution = Attribution::Inconclusive;
@@ -329,7 +334,7 @@ fn single_path_longest_outage_counts_only_network_caused_episodes() {
         &h,
         "single_health",
         &[("iface", "eth0"), ("pct", "98.900"), ("longest", "3"), ("n", "1"), ("inconclusive", "1")],
-        "The single measured path eth0 was up 98.900% of the time (all causes but the measuring host, 1 inconclusive incident(s)); longest network-caused outage 3 s (1 incident(s)). Add a second path to separate Wi-Fi from the line.",
+        "The single measured path eth0 was up 98.900% of the time (counting downtime of every cause except the measuring host, including 1 incident(s) that could not be attributed to a cause); longest network-caused outage 3 s (1 incident(s)). Add a second path to separate Wi-Fi from the line.",
     );
 }
 
@@ -594,8 +599,7 @@ fn singles() -> [Option<Single>; 5] {
         of(vec![eth(), never_link("eth1", IfaceRole::Ethernet)]),
     ];
     let unlinked: Vec<_> = s.iter().map(|s| s.as_ref().map(|s| s.unlinked.clone())).collect();
-    let expected =
-        [None, Some(None), Some(Some(Unlinked::Cable("eth0".into()))), Some(Some(Unlinked::Wifi("wlo1".into()))), Some(None)];
+    let expected = [None, Some(None), Some(Some(Unlinked::Cable("eth0".into()))), Some(Some(Unlinked::Wifi("wlo1".into()))), Some(None)];
     assert_eq!(unlinked, expected);
     s
 }
