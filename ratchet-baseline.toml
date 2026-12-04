@@ -3,20 +3,16 @@ version = 1
 
 [rules."test-sleep"]
 "crates/lw-run/src/tests.rs" = { count = 2, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
+"crates/lw-sense/src/wifi/mod.rs" = { count = 1, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
+"crates/lw-speed/src/lib.rs" = { count = 1, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/report.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/sessions.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 "crates/lw-web/src/demo.rs" = { count = 3, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 
-[rules."test-sleep.inline"]
-"crates/lw-sense/src/wifi/mod.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
-"crates/lw-speed/src/lib.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
-
 [rules."test-wall-clock"]
 "crates/lw-run/src/tests.rs" = { count = 2, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 "crates/lw-session/src/analysis_tests/perf_tests.rs" = { count = 18, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
+"crates/lw-speed/src/lib.rs" = { count = 5, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
+"crates/lw-web/src/api/report_cache.rs" = { count = 1, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/live.rs" = { count = 2, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/report.rs" = { count = 7, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
-
-[rules."test-wall-clock.inline"]
-"crates/lw-speed/src/lib.rs" = { count = 5, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
-"crates/lw-web/src/api/report_cache.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
