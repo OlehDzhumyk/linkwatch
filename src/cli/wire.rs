@@ -26,3 +26,6 @@ pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
         })
     })
 }
+
+#[cfg(test)]
+mod tests;
