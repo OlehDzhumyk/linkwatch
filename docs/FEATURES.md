@@ -51,7 +51,7 @@ Implemented over hand-parsed `nl80211` generic netlink attributes and TLVs:
 - **Passive beacon / probe-response Security IEs (`ScanBss`):**
   - Parses RSN (`IE 48`), WPA1 (`IE 221` MS OUI `00:50:F2:01`), WPS (`IE 221` MS OUI `00:50:F2:04`), and `BSS_CAPABILITY` privacy bit (`IE` + NL80211 capability).
   - Extracts `security` (`Open`, `WEP`, `WPA`, `WPA2`, `WPA2-TKIP`, `WPA2/WPA3`, `WPA3`), `wps` (`bool` when WPS IE is present), and Protected Management Frames (`pmf`: `required`, `optional`, or omitted).
-  - Displayed in the **Wi-Fi** tab scan table with status pills and WPS badges.
+  - Displayed in the **Diagnostics** tab scan table with status pills and WPS badges.
 
 ---
 
@@ -80,7 +80,7 @@ Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 
 ## 6. Router Diagnostics Module (`crates/lw-router/src/audit.rs`, feature `router-audit`)
 
-Read-only router auditing accessible from the **System** tab and `/api/router/*`:
+Read-only router auditing accessible from the **Diagnostics** tab and `/api/router/*`:
 
 ### Modular Adapters
 1. **`upnp`** (no credentials): fetches IGDv1/v2 device XML + status + link properties (`vendor`, `model`, `firmware_hint`, `admin_url`, `uptime_s`, WAN rates).
@@ -168,15 +168,17 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 ## 11. Web UI, Multi-Language Support & HTTP/SSE API (`crates/lw-web/src/`)
 
 ### 4 Dashboard Tabs & i18n
-1. **Live:** Session selector (live or historical), network path topology SVG, per-interface live sparkline cards, `15 m` / `1 h` / `3 h` / `6 h` / `24 h` / `72 h` canvas timeline (losses, GW/Net RTT, RSSI, channel busy, LAN device count), **Session summary & incidents** preview (plain-English verdict, KPIs, 24 h hourly loss profile, clickable incident cards, **Export MD / Export JSON** links), event filter feed, and speed test log.
-2. **Map & Plan:** Building selector, vertical floor cross-section grid, detailed unit floor plan with walls/doors/rooms/RF obstacle estimates (`RfPathEstimate`) and optional `above`/`below` floor overlay, active session switcher with confirmation, plan progress checklist, and **Points comparison** table.
-3. **Wi-Fi:** Connected interface radio details + RSN/WPS context, scan filters (`All`, `Our network`, `Interfering`, `2.4 GHz`, `5 GHz`), overlapping-channel spectrum SVG arches, and scan table with **Security** & **WPS** badges.
-4. **System:** Alert bar summary dot, **Recommendations** (`#advice-panel`), Observer health, UPnP Router telemetry, LAN Sweep counters, **Router audit & firmware CVEs** panel (with `mikrotik` support), and Observer/Security filtered event feed.
+1. **Now:** current verdict and path strip, one card per path with sparklines, the current measurement, speed tests, a last-hour timeline, recent incidents and observer notes.
+2. **Sessions:** session list (live or historical), **Session report** (verdict, KPIs, blind spots), `15 m` / `1 h` / `3 h` / `6 h` / `24 h` / `72 h` timeline (losses, GW/Net RTT, RSSI, channel busy, LAN device count), 24 h hourly loss profile, incident cards, findings, event filter, **Export** (Markdown / JSON), **Support report** and comparison of 2–8 sessions.
+3. **Map:** building and floor selector, unit floor plan with walls, doors and RF obstacle estimates (`RfPathEstimate`), optional floor above or below, measurement switch with confirmation, plan checklist and **Points table**. The plan needs `[site] file`; without it the points are free text.
+4. **Diagnostics:** **Recommendations**, Wi-Fi link details, Wi-Fi environment (scan filters, overlapping-channel spectrum, table with **Security** & **WPS** badges), observer and session, router UPnP telemetry, LAN sweep, observer and security events, and **Router audit & firmware CVEs**.
 
 - **Extensible i18n (`EN` / `UA`):** Header language selector (`#lang-sel`) switches static labels, tooltips, verdicts, path states, advisor chrome, and RF notes dynamically (`localStorage` key `lw-lang`, auto-detects `navigator.languages` on first visit; see [docs/I18N.md](I18N.md)).
 - Interactive `ⓘ` tooltips explain thresholds and causes on hover (desktop), tap (mobile), and `Esc` (close).
 
 ### HTTP & SSE API Summary
+
+With `[web] token` set, a request needs `Authorization: Bearer <token>`, or `?token=<token>` once (the server then sets a cookie). With `[web] view = "open"`, `GET` requests need no token; every other request still does. Requests served without a token must also pass the `Host` check (IP address, `localhost`, a name without a dot, or `.local`, `.lan`, `.home.arpa`, `.internal`).
 
 | Method | Endpoint | Auth / Guard | Purpose |
 |---|---|---|---|
@@ -191,8 +193,9 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | `GET` | `/api/report` | Token (if set) / Host | Structured analyzer report + incidents (`?session=`) |
 | `GET` | `/api/report/export` | Token (if set) / Host | Download full report as Markdown or JSON (`?session=&format=md\|json`) |
 | `GET` | `/api/compare` | Token (if set) / Host | Compare 2..=8 sessions (`?sessions=a,b&tolerance_s=2.0&format=json\|md`) |
-| `GET` | `/api/sessions/:id/summary` | Token (if set) / Host | Stored or computed session summary |
-| `GET` | `/api/sessions/:id/events` | Token (if set) / Host | Historical session events (`?limit=`) |
+| `GET` | `/api/support-report` | Token (if set) / Host | Redacted support pack (`?sessions=a,b&audience=isp\|landlord\|admin&lang=en\|uk&redact=standard\|strict\|none&format=json\|text\|md\|html&tolerance_s=2.0`); `redact=none` needs the token |
+| `GET` | `/api/sessions/{id}/summary` | Token (if set) / Host | Stored or computed session summary |
+| `GET` | `/api/sessions/{id}/events` | Token (if set) / Host | Historical session events (`?limit=`) |
 | `GET` | `/api/live` | Token (if set) / Host | SSE stream of real-time `Envelope` records |
 | `GET` | `/api/control` | Token (if set) / Host | Check if UI control is enabled + known points |
 | `POST` | `/api/control/session` | Token required + SameOrigin + JSON + 10 s limit | Switch measurement session `{point?, label?, note?}` |
@@ -206,13 +209,17 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 ## 12. CLI, Offline Analysis & Storage Format
 
 ### Subcommands
-- `linkwatch check` — preflight checks: `CAP_NET_ADMIN`/scan capability, physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi `power_save`, NTP sync, disk space, web bind port, gateway LAN admin ports, and UPnP IGD responsiveness (when enabled).
+- `linkwatch check [--deep]` — preflight checks: `CAP_NET_ADMIN`/scan capability, physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi `power_save`, NTP sync, disk space, web bind port, gateway LAN admin ports, and UPnP IGD responsiveness (when enabled). `--deep` adds about 10 s of active self-tests (timer jitter, loopback RTT, CPU/IO pressure, path proof).
 - `linkwatch run [--point ID] [--label TXT] [--new-session] [--no-web]` — continuous monitor loop (systemd `Type=notify` watchdog; auto-resumes unfinished sessions `< 12 h` unless `--new-session`).
 - **Optional Webhook / `ntfy` Alerts (`[alerts]`):** Non-blocking pure-Rust HTTP/HTTPS POST notifications on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`).
 - `linkwatch config` — print effective configuration as TOML.
+- `linkwatch calibrate [--seconds 60]` — idle baseline of every path, written to `<data_dir>/calibration.json`. Informational: `analyze` and `compare` do not read it yet.
 - `linkwatch sessions` — list recorded session directories with timestamps, point IDs, and completion state.
 - `linkwatch analyze [SESSION] [--router-log FILE] [--json]` — single-session report with DOCSIS modem T3/T4 log correlation, per-band breakdown, bufferbloat vs idle RTT, median/MAD anomalies, and repeating hourly/period patterns.
 - `linkwatch compare S1 S2 [S3...] [--tolerance-s 2.0] [--json]` — multi-session comparison verifying network fingerprint overlap and isolating shared upstream outages (`±2 s` aligned) from room-local Wi-Fi defects.
+- `linkwatch support-report [SESSION...] [--audience isp|landlord|admin] [--lang en|uk] [--redact standard|strict|none] [--format text|md|html|json] [--router-log FILE] [--tolerance-s 2.0]` — redacted pack for a third party.
+- `analyze`, `compare` and `support-report` accept `--reclassify`: compute the path state of every sample again with the current classifier (default off).
+- Every command accepts `--config FILE` (or `LINKWATCH_CONFIG`) and `--data-dir DIR`.
 
 ### Session Files (`<data_dir>/<session>/`)
 - `meta.json` — session ID, timestamps, observer hostname/`host_id`, point, label, note, full config, initial `NetworkFingerprint`.

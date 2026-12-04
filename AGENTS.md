@@ -26,11 +26,12 @@ Structure and plan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module rules:
 ## Layers (who may import whom)
 
 Each layer is crates (`lw-*`, list: ARCHITECTURE §3.0); Cargo and each `clippy.toml` enforce it.
-Pure core: `crates/lw-model`, `crates/lw-core`.
+Pure core: `crates/lw-model`, `crates/lw-core`. Config: `lw-config`. State: `lw-live`.
 Services: `session` (the only session loader), `run` (live measurement), `check` (preflight).
 Surfaces: `main.rs` and `cli/` (CLI), `web`, `support_report`. They format; they hold no rules.
 Adapters: `probe`, `link`, `wifi`, `host`, `lan`, `store`.
-Extensions (cargo features, frozen): `router/{audit,cve}`, `notify`, `site`, `security`, `speed`.
+Extensions (frozen): `lw-router`, `lw-notify`, `lw-tls`, `lw-site`, `lw-security`, `lw-speed`.
+Only `router-audit`, `cve` and `alerts` are cargo features.
 A rule lives in exactly one place; search before you write one.
 
 ## Size rules (CI enforces them)

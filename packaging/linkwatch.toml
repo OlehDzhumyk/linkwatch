@@ -33,7 +33,7 @@ host_s = 10
 # lan_s = 0
 
 [storage]
-compress_old = false
+compress_old = true
 
 [router]
 # Optional read-only UPnP IGD telemetry (off by default).

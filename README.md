@@ -43,17 +43,17 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
 - **Zero-subprocesses & pure Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls-rustcrypto` HTTPS all in memory with explicit timeouts.
 - **Observer vs network attribution (`host` stream):** Monitors CPU, RAM, disk, thermal throttling / Raspberry Pi undervoltage, NTP sync, Wi-Fi `power_save`, `ifindex` driver resets, clock jumps, and OS suspend. Observer-caused glitches are tagged `observer` and excluded from ISP outage totals.
 - **Privacy-preserving LAN sweep & UPnP telemetry (`host` stream):** Optional active LAN client counts (`[intervals] lan_s >= 60`, counts only — MACs hashed in RAM and never stored) plus UPnP IGD WAN throughput, link rate, and saturation alerts (`[router] enabled = true`).
-- **Router Diagnostics & Advisor (`System` tab):**
+- **Router Diagnostics & Advisor (`Diagnostics` tab):**
   - Read-only protocol adapters: **`auto`**, **`upnp`**, **`snmp`** (including IF-MIB interface error/discard counters), **`tr064`** (HTTP Digest), **`openwrt`** (`/ubus`), **`mikrotik`** (`/rest/system/*`), and **`http`**.
   - Gateway LAN port risk check (`21/FTP`, `23/Telnet`, `80/HTTP`, `443/HTTPS`, `22/SSH`, `53/DNS`, `49000/TR-064`), RFC1918/loopback SSRF enforcement, and RAM-only credentials.
   - Manual on-demand CVE + CISA KEV lookup (CIRCL + NIST NVD 2.0 + offline `cve-bundle.json[.gz]`, CPE query normalization, firmware version matching, 24 h cache).
   - Rule-based Wi-Fi, security, router, and host recommendations (`/api/advice`) + passive Wi-Fi security IEs (`WPA2`, `WPA3`, `TKIP`, `Open`, `WPS`, `PMF`).
 - **4-Tab Web UI with multi-language support (`EN` / `UA`):**
-  - **Live:** Topology SVG, real-time sparklines, `15 m`–`72 h` canvas timeline, session summary & incidents preview (`/api/report`), hourly loss profile, one-click Markdown/JSON export (`/api/report/export`), events, speed tests.
-  - **Map & Plan:** TOML floor plans (`examples/site.toml`) with wall materials (`concrete`/`brick`/`drywall`/`glass`/`wood`), doors, vertical floor neighbors (`above`/`below`), 5 GHz RF obstacle attenuation estimation, measurement point switching, and points comparison.
-  - **Wi-Fi:** Overlapping channel spectrum arches, connected radio telemetry, and scan table with RSN/WPS security badges.
-  - **System:** Advisor findings, host/UPnP/LAN status, router audit + CVE lookup, observer/security event stream.
-  - Extensible static i18n registry (`src/web/ui/src/i18n.ts`; see [docs/I18N.md](docs/I18N.md) — strict offline CSP, zero CDNs).
+  - **Now:** the current verdict, the path strip, one card per path, the current measurement, speed tests, the last hour and recent incidents.
+  - **Sessions:** session list, session report and incidents, `15 m`–`72 h` timeline, hourly loss profile, events, comparison of 2–8 sessions, Markdown/JSON export and the support report.
+  - **Map:** TOML floor plans (`[site] file`, example `examples/site.toml`) with wall materials, doors, floors above and below, a 5 GHz obstacle estimate, the measurement point switch, the plan and the points table.
+  - **Diagnostics:** recommendations, Wi-Fi links, channel spectrum and scan table with RSN/WPS badges, host/UPnP/LAN status, observer and security events, router audit and CVE lookup.
+  - Static i18n registry (`src/web/ui/src/i18n.ts`; see [docs/I18N.md](docs/I18N.md)). Strict offline CSP, zero CDNs.
 - **Offline CLI Analysis & Alerts:**
   - `linkwatch analyze` (with `--router-log` DOCSIS matching) and `linkwatch compare` (cross-room fingerprint matching & `±2 s` alignment, plus `/api/compare`).
   - Optional `[alerts]` webhook / `ntfy` notifications on sustained outages and passive security alerts (`gateway_mac_change`, `rogue_gateway`, `rogue_dhcp`, evil-twin OUI, DNS anomalies).
@@ -129,18 +129,23 @@ sudo systemctl start linkwatch
 ## CLI Usage
 
 ```sh
-linkwatch check [--deep]                               # preflight; --deep adds ~6 s of active self-tests
+linkwatch check [--deep]                               # preflight; --deep adds ~10 s of active self-tests
                                                        # ends with a readiness block: what spoils which conclusion (docs/ADVISOR.md)
 linkwatch calibrate --seconds 60                       # idle baseline of every path -> calibration.json (informational; not yet used by analyze/compare)
 linkwatch run --point B1/F2/R3                         # start monitoring loop + Web UI
 linkwatch sessions                                     # list recorded sessions
+linkwatch config                                       # print the effective configuration as TOML
 linkwatch analyze /var/lib/linkwatch/<id> --router-log docsis.txt > report.md
 linkwatch compare /var/lib/linkwatch/<s1> /var/lib/linkwatch/<s2> > compare.md
 linkwatch analyze <session> --reclassify               # recompute the path state of every sample with the current classifier
                                                        # (old sessions get classifier fixes; default off). Also: compare, support-report
+linkwatch support-report <session> --audience isp --lang uk --format md > ticket.md
+                                                       # redacted pack for isp | landlord | admin; en | uk; text | md | html | json
 ```
 
-Default Web UI: `http://127.0.0.1:8080/` (set `[web] listen = "0.0.0.0:8080"` and `token` for LAN access and active probes).
+Every command accepts `--config <file>` (or `LINKWATCH_CONFIG`) and `--data-dir <dir>` (overrides `data_dir` of the config).
+
+Default Web UI: `http://127.0.0.1:8080/` (set `[web] listen = "0.0.0.0:8080"` and `token` for LAN access and active probes). With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
 
 ---
 
@@ -166,11 +171,13 @@ Old daily files compress automatically to `.jsonl.gz`.
 ## Documentation
 
 - [**Install and first measurement**](docs/INSTALL.md) — step-by-step guide for a new user.
-- [**Features & Architecture**](docs/FEATURES.md) — deep reference for probing, router adapters, advisor rules, CVE engine, site geometry, and every API endpoint.
-- [**Adding a UI Language (i18n)**](docs/I18N.md) — 3-step guide to adding new interface languages cleanly.
-- [**Roadmap & Planned Features**](docs/ROADMAP.md) — upcoming layout editor, extra adapters, and multi-observer UI compare.
-- [**Module Contracts**](docs/CONTRACTS.md) — internal Rust boundaries and invariants.
-- [**Failure Scenarios Matrix**](docs/FAILURE-SCENARIOS.md) — covered network, observer, storage, and security edge cases.
+- [**Features**](docs/FEATURES.md) — reference for probing, router adapters, advisor rules, CVE engine, site geometry and every API endpoint.
+- [**Architecture**](docs/ARCHITECTURE.md), [**Module contracts**](docs/CONTRACTS.md) and [**Decisions**](docs/adr/) — structure, internal Rust boundaries and invariants.
+- [**Roadmap**](docs/ROADMAP.md) — planned work.
+- [**Adding a UI language**](docs/I18N.md) — 4 steps.
+- [**Failure scenarios**](docs/FAILURE-SCENARIOS.md), [**Host isolation scenarios**](docs/HOST-ISOLATION-SCENARIOS.md) and [**Diagnostics methods**](docs/DIAGNOSTICS-METHODS.md) — edge cases and measurement methods.
+- [**Incident attribution**](docs/INCIDENT-ATTRIBUTION.md), [**Advisor**](docs/ADVISOR.md) and [**Support report**](docs/SUPPORT-REPORT-DESIGN.md) — how conclusions are made and shared.
+- [**UI design**](docs/UI-DESIGN.md) and [**Deployment scenarios**](docs/DEPLOYMENT-SCENARIOS.md) — design references.
 - [**Changelog**](CHANGELOG.md) — release history.
 
 See [examples/linkwatch.toml](examples/linkwatch.toml) and [examples/site.toml](examples/site.toml) for fully commented configuration templates.

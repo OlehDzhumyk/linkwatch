@@ -10,7 +10,7 @@ Design specifications for upcoming capabilities and how each should work safely 
 
 Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-- Validate verdicts on real recorded nights. Add golden tests built from them.
+- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause. The committed fixtures are synthetic. Open: label the nights and publish redacted real fixtures.
 - IPv6 probing. There is none today.
 - Published release binaries. The release workflow exists. See the GitHub Releases page for what it published.
 - Memory: **done in R9:** the live report is incremental (section 9). **Still open:** measure the same 7-day session on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac), and bound the memory of sessions longer than about 30 days (the RTT lists grow with the number of ticks).
@@ -23,7 +23,7 @@ Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
 **Goal:** Create and edit building/unit floor plans directly in the browser without hand-writing TOML coordinates, while keeping `site.toml` as the single clean source of truth.
 
 ### Intended Workflow
-1. Add an optional **Edit layout** mode behind `[web] token` authentication on the **Map & Plan** tab.
+1. Add an optional **Edit layout** mode behind `[web] token` authentication on the **Map** tab.
 2. Provide interactive grid snapping (0.25 m / 0.5 m step) to:
    - Draw or resize rectangular/polygonal rooms with `id` and `name`.
    - Mark `fixed` non-testable blocks (bathrooms, lift shafts, stairwells).
@@ -32,17 +32,13 @@ Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
    - Place `router`, `ap`, `booster`, and `probe` markers on the floor plan.
 3. **Export / Apply:**
    - Generate valid deterministic TOML preview (`Export site.toml`) usable with zero server disk writes.
-   - Optionally persist via a token-guarded `POST /api/site` endpoint (validating the full schema through `Site::parse_str()` and performing atomic write + live reload).
+   - Optionally persist via a token-guarded `POST /api/site` endpoint (validating the full schema through `Site::parse()` and performing atomic write + live reload).
 
 ---
 
-## 2. Interactive SVG RF Ray Overlay
+## 2. Interactive SVG RF Ray Overlay (done)
 
-**Goal:** Highlight on the SVG floor plan *which specific walls* a signal crosses from the router placement to the selected room (extending the numeric `RfPathEstimate` already computed by `Site::estimate_rf()`).
-
-### Intended Behaviour
-- Draw the dashed line-of-sight ray between the nearest `router`/`ap` marker and the hovered/selected room center on the SVG canvas.
-- Emphasize intersected wall segments alongside measured room RSSI for side-by-side comparison.
+The **Map** tab draws the dashed ray from the nearest `router`/`ap` marker to the centre of the selected room, marks each wall that the ray crosses and shows the estimated loss in dB (`appendRfRay` in `src/web/ui/src/site.ts`, numbers from `Site::estimate_rf()`).
 
 ---
 
@@ -73,13 +69,14 @@ All new adapters must enforce `validate_local_host()` (private/loopback IPv4 onl
   ignored in `deny.toml`.
 - **`paste`** (RUSTSEC-2024-0436) comes in through `rustls-rustcrypto`; it goes away when that
   provider is replaced or updated.
-- **Major updates proposed by Dependabot** (axum 0.8, md-5 0.11, netlink-sys 0.9) need code
-  changes; they are done as separate pull requests, never merged blind.
-- **UI interaction and motion** (stage 3): see [docs/UI-DESIGN.md](UI-DESIGN.md) §11.
+- **Major updates proposed by Dependabot** need code changes; they are done as separate pull
+  requests, never merged blind. Done: axum 0.8, md-5 0.11. Open: netlink-sys 0.9.
 
 ---
 
-## 6. Support & Escalation Report Pack (`crates/lw-support-report/src/`)
+## 6. Support & Escalation Report Pack (done)
+
+Built in `crates/lw-support-report/src/`, CLI `support-report`, `GET /api/support-report` and the **Sessions** tab. The text below is the design it was built from.
 
 > **Full design & 12 branching scenarios (load on demand when implementing):** [docs/SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md).
 
@@ -115,7 +112,7 @@ Deterministic rules emit support requests **only** when backed by measured evide
 
 ### Privacy & Redaction (`RedactionLevel`)
 - **`none`:** Internal operator view; preserves full IDs, local IPs, BSSIDs, and hostnames.
-- **`standard` (default for `isp` / `landlord`):** Masks BSSID/MAC addresses to the last 3 octets, omits LAN client scan details, and strips `[web] token` values and local filesystem paths.
+- **`standard` (default for `isp` / `landlord`):** Masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half, omits LAN client scan details, and strips `[web] token` values and local filesystem paths.
 - **`strict` (for public forums / bug reports):** Applies `standard` redaction plus replaces private LAN and ISP hop IPs with RFC 5737 documentation placeholders and generalizes point/unit identifiers.
 
 ### Output Formats & Independent Export Language
@@ -123,7 +120,7 @@ Deterministic rules emit support requests **only** when backed by measured evide
 - **Full Markdown (`.md`):** Structured report with evidence tables, timeline highlights, and asks.
 - **Printable HTML (`.html`):** Self-contained offline document with `@media print` styling so browsers can Save-as-PDF without adding external PDF crates.
 - **JSON (`SupportPack`):** Typed output using translatable `Msg` codes + args, exported for TS bindings.
-- **Independent language choice:** `--lang en|uk` (and future community locales per [docs/I18N.md](I18N.md); no Russian) works independently of the Web UI language, allowing diagnostics in one language and ticket export in another.
+- **Independent language choice:** `--lang en|uk` (Rust texts of `crates/lw-support-report`; no Russian) works independently of the Web UI language, allowing diagnostics in one language and ticket export in another.
 
 ### Prerequisites & Interfaces
 1. **Report model additions:** Expose `loaded_gw_rtt_med` / `loaded_net_rtt_med` in `/api/report` (`ReportIface`), distinguish load/speedtest-provoked episodes from unprovoked idle outages in `ReportResponse`, and attach per-point `RfPathEstimate` data into multi-session summaries.
@@ -160,7 +157,7 @@ These are from a Linux Docker VM on a Mac (aarch64, 10 vCPU, 8 GB, other contain
 
 What the numbers say: a rebuild of the whole session costs about 6 s here and is bound by reading and parsing JSON, not by the analyzer (the analyzer alone, fed from memory, takes 0.5 to 0.8 s and +52 MB). The live report now reads only the new lines, so its cost is the finishing stages (sorting the RTT lists for the percentiles, 0.27 s here), which grow with the session length but not with the number of lines on disk. Memory of the running session is the size of the analyzer state, 60 to 62 MB for 7 days, plus 4 MB while a report is built. The web reuses a report for 1 min (`REPORT_FRESH`, was 5 min).
 
-How it works (`session/live.rs`): `LiveSession` keeps the `Analyzer` and the loader's accumulators, plus one read position per stream (day, bytes of the `.gz` part and of the `.jsonl` part, highest `seq`). `refresh()` takes only complete new lines. Positions count uncompressed bytes, so a day file that the writer gzips between two refreshes is read on from the same place. `report()` is `session::load` for the lines read so far (tests: every golden fixture, a 2.5-day session written by the store writer in chunks, a rotation between refreshes). `Analyzer::report(&mut self)` leaves the analyzer usable; it only sorts the big lists in place.
+How it works (`crates/lw-session/src/live.rs`): `LiveSession` keeps the `Analyzer` and the loader's accumulators, plus one read position per stream (day, bytes of the `.gz` part and of the `.jsonl` part, highest `seq`). `refresh()` takes only complete new lines. Positions count uncompressed bytes, so a day file that the writer gzips between two refreshes is read on from the same place. `report()` is `session::load` for the lines read so far (tests: every golden fixture, a 2.5-day session written by the store writer in chunks, a rotation between refreshes). `Analyzer::report(&mut self)` leaves the analyzer usable; it only sorts the big lists in place.
 
 Memory cuts made (no snapshot changed): each probe RTT is kept once (the per-hour lists; the overall, peak and off-peak lists are pooled from them when the report is built); only the event kinds that a stage reads are kept (state and verdict changes, notes, stops and fingerprints are dropped; they are the most frequent kinds in a long session). The earlier change stays: `finish` sorts events, throttle times, router reboot times and per-interface signal/busy once and finds each window by binary search (`many_events_many_episodes`: 54 000 events, 2000 episodes, 1.79 s before, 0.07 s after).
 

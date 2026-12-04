@@ -10,14 +10,17 @@ This document captures how **linkwatch** is installed, discovered, secured, and 
 ## 1. Current Baseline & Root Pain Points
 
 What happens today:
-1. `linkwatch web` / `linkwatch monitor --web` binds a static host/port (commonly `:8080` on loopback or `0.0.0.0`).
-2. Operators SSH into a probe host, look up its transient DHCP IP, copy an auto-generated bearer token, and manually type `http://<ip>:8080/#token=...` or paste the token into a phone/laptop browser.
-3. Firewall rules (`ufw`, `firewalld`, macOS firewall), port `8080` collisions, Docker `bridge` isolation, laptop sleep, or `host_allowed()` DNS-rebinding checks fail silently or with opaque browser errors.
-4. Multi-probe runs (Ethernet anchor + roaming Wi-Fi laptop) require manual `scp` of `sessions/<id>` folders before running `linkwatch compare`.
+1. `linkwatch run` records the session and serves the web UI. `[web] listen` sets the address (default `127.0.0.1:8080`); `[web] enabled = false` or `--no-web` turns the UI off.
+2. `[web] token` is optional and the operator writes it (16 or more characters of `A-Z a-z 0-9 _ -`). linkwatch generates no token. `[web] view = "token"` (default) or `"open"` (reads need no token, changes do).
+3. For LAN access the operator looks up the host's IP address and opens `http://<ip>:8080/?token=<token>` once. The server sets a cookie. Scripts send `Authorization: Bearer <token>`.
+4. A request without a token passes only with an allowed `Host` header: an IPv4 or bracketed IPv6 address, `localhost`, a name without a dot, or a name that ends in `.local`, `.lan`, `.home.arpa` or `.internal`. Others get `403`. A request with the correct token has no `Host` check.
+5. A busy port logs an error and the monitor runs without the UI. Firewall rules, Docker `bridge` isolation or laptop sleep fail silently or with opaque browser errors.
+6. Live data comes from the Server-Sent Events stream `GET /api/live`.
+7. Multi-probe runs (Ethernet anchor + roaming Wi-Fi laptop) require manual `scp` of `<data_dir>/<session>` folders before running `linkwatch compare`.
 
 Design goals:
 - **Zero-guesswork startup:** Never silently collide on `8080`; print an actionable banner (URL, QR code in TTY, mDNS name, firewall hint) and persist the runtime endpoint in a state file.
-- **No manual 32-char token typing on phones:** QR pairing with `#token=` hash-fragment auto-consumption + short-lived bootstrap or read-only share tokens where appropriate.
+- **No manual token typing on phones:** QR pairing with `#token=` hash-fragment auto-consumption + short-lived bootstrap or read-only share tokens where appropriate.
 - **Preflight diagnostics (`linkwatch doctor`):** Check capabilities, Wi-Fi power save, firewall, port availability, clock sync, and container network mode *before* a 24-hour soak fails.
 - **Safe remote & multi-probe ergonomics:** Explicit proxy/Tailscale host allowlist, SSE unbuffering, and clean session bundle export/pull.
 
@@ -87,8 +90,8 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 ### D5. Reverse Proxy, Custom Hostname, or Tailscale Access
 - **Trigger:** Operator puts linkwatch behind `caddy`, `nginx`, or `tailscale serve` for HTTPS or remote apartment monitoring.
 - **Branches:**
-  - *D5a (`Host` header rejected by DNS-rebinding guard):* `host_allowed()` sees `monitor.home.arpa` or `node.tailnet.ts.net` and returns `403`. *Fix:* configurable `web.allowed_hosts` plus automatic recognition of `.local` / Tailscale hosts when explicitly enabled.
-  - *D5b (Proxy buffers Server-Sent Events):* `/api/stream` appears frozen for 30–60s then bursts or drops. *Fix:* always send `X-Accel-Buffering: no`, `Cache-Control: no-cache`, and document proxy websocket/SSE timeouts.
+  - *D5a (`Host` header rejected by DNS-rebinding guard):* a request without a token has `Host: monitor.example.com` or `node.tailnet.ts.net`, and `host_allowed()` returns `403` (`.home.arpa`, `.local`, `.lan`, `.internal` already pass). *Fix:* configurable `web.allowed_hosts` plus automatic recognition of `.local` / Tailscale hosts when explicitly enabled.
+  - *D5b (Proxy buffers Server-Sent Events):* `/api/live` appears frozen for 30–60s then bursts or drops. *Fix:* always send `X-Accel-Buffering: no`, `Cache-Control: no-cache`, and document proxy websocket/SSE timeouts.
   - *D5c (TLS terminated upstream while backend checks origin/CSRF):* Keep `Origin` checks compatible with `X-Forwarded-Proto` + configured external origin.
 
 ### D6. Docker Container Deployment (`bridge` vs `host`)
@@ -109,7 +112,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 - **Branches:**
   - *D8a (Unaligned wall clocks):* Roaming laptop clock drifts 8s ahead of anchor; simultaneous drops fail correlation inside `compare` default tolerance. *Fix:* record NTP sync boolean in `SessionMeta` (`clock_synced`), show clear warning in Compare + Support Pack readiness gate.
   - *D8b (Manual `scp` version/path mistakes):* Copying wrong subdirectory or overwriting live session. *Fix:* HTTP `GET /api/sessions/<id>/bundle.tar.gz` (or CLI `linkwatch bundle pull <url> <session>`) fetches validated immutable/snapshot bundles cleanly.
-  - *D8c (Missing point/room metadata):* Operator forgets which session was run in which room. *Fix:* interactive `linkwatch monitor --point R2` prompt or Web UI session note/point tagger written to `meta.json`.
+  - *D8c (Missing point/room metadata):* Operator forgets which session was run in which room. *Fix:* interactive `linkwatch run --point R2` prompt or Web UI session note/point tagger written to `meta.json`.
 
 ### D9. Sharing Findings with Untrusted / External Stakeholders (Landlord, ISP, Support Forum)
 - **Trigger:** Operator sends evidence outside the household (`Support`, landlord, neighbor, GitHub issue).
@@ -129,7 +132,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 
 | Priority | Item | Addresses Scenarios |
 |---|---|---|
-| **P0** | Keep Web UI HTTP-context clipboard fallback (`textarea` select) + `#token=` fragment stripping (never `?token=`) | D4a, D4b |
+| **P0** | Keep the Web UI HTTP-context clipboard fallback (`textarea` select, built); add `#token=` fragment pairing (not built: today `?token=` then a cookie) | D4a, D4b |
 | **P0** | Strict `#[serde(default)]` backwards compatibility on `linkwatch.toml` & session JSON + `Cache-Control: no-cache` on ES modules | D10a, D10b |
 | **P1** | Non-conflicting default port (e.g. `17840`) + clear `EADDRINUSE` / owning-PID error + `<data_dir>/runtime.json` | D1a, D1c |
 | **P1** | `linkwatch doctor` preflight (Docker netns check, firewall rules, NTP sync, Wi-Fi power_save, `CAP_NET_RAW`) | D3a, D6, D7b, D8a |

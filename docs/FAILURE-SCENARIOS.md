@@ -36,22 +36,22 @@ Two goals for every row:
 
 ## B. The observer (must not be mistaken for the network)
 
-> Extended host-isolation, hardware calibration, and self-check scenarios (`H1`–`H12`): see [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md).
+> Extended host-isolation, hardware calibration, and self-check scenarios (`H1`–`H24`): see [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md).
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
 | B1 | Wi-Fi driver/firmware reset on the observer | `host` stream `driver_reset` alert (`ifindex` change), observer origin | tested (host, analyze) |
 | B2 | Power-save of the observer's Wi-Fi adds latency | `power_save` read via nl80211, `HostAlert`, `check` & UI & report warning | tested (wifi, host, analyze) |
-| B3 | Raspberry Pi undervoltage / thermal throttling | `host` stream + `HostAlert`, observer incident excluded from network totals | tested (host, analyze) |
-| B4 | CPU starvation: tick loop late | `overrun` flag; observer origin when majority overrun; stalled loop stops watchdog | tested (analyze) |
+| B3 | Raspberry Pi undervoltage / thermal throttling | `host` stream + `HostAlert`, lower Observer Trust. Near an outage it is a weak host suspect that explains at most 15 s; the incident is excluded from network totals only when host effects cover 80 % or more of it and nothing contradicts them | tested (host, analyze) |
+| B4 | CPU starvation: tick loop late | `overrun` flag; observer origin when late ticks (with other host effects) cover 80 % or more of the outage and nothing contradicts them; stalled loop stops watchdog | tested (analyze) |
 | B5 | Out of memory | `host` `low_memory` alert + systemd `MemoryMax`, restart, gap recorded | tested (host) |
 | B6 | Host suspends | `suspend_gap` event, episodes attributed to observer | tested (analyze) |
-| B7 | Power cut / hard reboot | next start records `gap_s` from heartbeat and `prev_boot_id` | handled; store recovery tested |
+| B7 | Power cut / hard reboot | next start records `gap_s` from heartbeat and `prev_boot_id` | tested (store) |
 | B8 | Observer's own speed test saturates the link | samples flagged `speedtest_active`, excluded from Degraded, context in episodes; speedtest-coincident timeouts must not inflate unprovoked idle line-outage counts | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
 | B9 | Wi-Fi scan by the observer pauses traffic (off-channel) | dedicated `wifi_scan` thread, `scan_active` flag, excluded from Degraded & attributed to observer | tested (analyze) |
 | B10 | Observer moved or cable unplugged by someone | `link_change`; wired no-link time reported separately; Wi-Fi disassociation is outage | tested (analyze) |
 | B11 | Both interfaces in one subnet: ARP flux mixes paths | sysctl set by package; `check` verifies; gateway MAC cross-iface check | handled (sysctl/check, security) |
-| B12 | Observer clock not synced / steps | clock sync source (`timesyncd`/`chrony`/`ntpd`) in meta + `host` + `compare` warnings | handled (`clock_jump`, `compare` tested) |
+| B12 | Observer clock not synced / steps | clock sync source (`timesyncd`/`chrony`/`ntpd`) in meta + `host` + `compare` warnings | tested (compare); `clock_jump` handled |
 
 ## C. Measurement artefacts (false positives / false negatives)
 

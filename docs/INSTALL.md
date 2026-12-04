@@ -91,14 +91,30 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    point = "B1/F6/R2"      # building / flat / room
    label = "room 2"
    ```
-3. To open the web UI from a phone or another computer, set a listen address and a token
+3. Optional: to get a floor plan in the **Map** tab, describe your rooms in a site file. Copy the
+   example and edit it:
+   ```sh
+   sudo cp /usr/share/doc/linkwatch/examples/site.toml /etc/linkwatch/site.toml
+   ```
+   Then add the file to the configuration:
+   ```toml
+   [site]
+   file = "/etc/linkwatch/site.toml"
+   point = "B1/F2/R3"      # a point that exists in the site file
+   ```
+   With a site file, `point` must be a point of that file. If not, the service does not start.
+   Without a site file, the point is free text.
+4. To open the web UI from a phone or another computer, set a listen address and a token
    (16 or more characters of `A-Z a-z 0-9 _ -`):
    ```toml
    [web]
    listen = "0.0.0.0:8080"
    token = "put-a-long-random-string-here"
    ```
-4. Save the file.
+   With a token, `view = "open"` in `[web]` lets everyone on the network read the UI without the
+   token. Changes still need the token. The UI shows addresses, Wi-Fi names and neighbour
+   networks, so use `open` only on a network that you trust.
+5. Save the file.
 
 ## 5. Check before the run
 
@@ -117,7 +133,7 @@ below it.
   permission.
 
 Optional, before a long run:
-- `... check --deep` adds about 6 s of active self-tests: timer delay, loopback RTT, CPU and
+- `... check --deep` adds about 10 s of active self-tests: timer delay, loopback RTT, CPU and
   disk pressure, and a proof that replies arrive on the interface that sent the probe.
 - `... calibrate --seconds 60` measures the idle noise of every path and writes
   `/var/lib/linkwatch/calibration.json`. Keep the device and the network idle while it runs.

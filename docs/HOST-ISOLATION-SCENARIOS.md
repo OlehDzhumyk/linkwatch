@@ -1,6 +1,6 @@
 # Host Isolation, Calibration & Self-Check Scenarios (`H1`–`H24`)
 
-> Status: design reference (scoping future `check --deep`, `calibrate`, passive sentinels, and Observer Trust Score)
+> Status: design reference. `check --deep`, single-node `calibrate`, part of the sentinels and the Observer Trust Score are built; items marked **future** are not (see "Status" at the end)
 > Audience: future engineering agents, maintainers, operators
 
 This document extends the failure scenarios (`B1`–`B12` in [FAILURE-SCENARIOS.md](FAILURE-SCENARIOS.md)) to cover subtle host, adapter, OS, cable, and timing artefacts that cause an observer box or laptop to look like a Wi-Fi, router, or ISP failure — or that skew `compare`, `advice`, and `support_report`.
@@ -17,7 +17,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - Deep preflight verification (`linkwatch check --deep`)
 - Optional baseline & paired co-located calibration (`linkwatch calibrate`)
 - Zero-overhead per-second passive sentinels
-- A per-session **Observer Trust Score** (`Clean | Caution | Polluted`) fed directly into `analyze`, `advice`, `compare`, and `support_report`.
+- A per-session **Observer Trust Score** (`Clean | Caution | Polluted`) built by `analyze` and read by `support_report` (`compare` and `advice` do not read it: **future**).
 
 ---
 
@@ -30,6 +30,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - Linux PSI (`/proc/pressure/cpu`, `/proc/pressure/io` `some avg10`).
   - Optional loopback `127.0.0.1` ICMP/UDP echo sanity check during `--deep` self-test.
 - **Mapping:** Elevated `tick_slip_ms` -> mark sample `overrun = true` -> `IncidentOrigin::Observer`.
+- **State:** the `tick_slip_ms` value is **future** (not built). Today a tick that starts more than half a period late sets `overrun`.
 
 ### H2. Silent Wi-Fi Driver / Firmware Reset Keeping Same `ifindex`
 - **What happens:** Modern Wi-Fi drivers (`iwlwifi`, `mt7921e`, `rtw89`) reset MAC/firmware without removing the netdev (`ifindex` stays identical, so current `ifindex`-change detector in `HostMonitor` misses it).
@@ -37,6 +38,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - Sudden drop of `/sys/class/net/<if>/statistics/rx_packets` or nl80211 `inactive_ms` jump without an AP deauth frame (`by_ap = None`, `timed_out = false`).
   - `/sys/class/net/<if>/carrier_changes` increment without AP-initiated disconnect.
 - **Mapping:** Emit `HostAlert { alert: "driver_reset_soft", detail }`; classify simultaneous wireless drop as `IncidentOrigin::Observer`.
+- **State:** **future** (not built; there is no `driver_reset_soft` alert).
 
 ### H3. USB Wi-Fi / Ethernet Adapter Autosuspend or Bus Reset
 - **What happens:** USB-C dock or USB Wi-Fi dongle enters USB `auto` suspend or suffers transient brownout on a shared port, dropping carrier for 3–8 s.
@@ -56,12 +58,14 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Co-located calibration session (`linkwatch calibrate --pair`): both devices sit at the **same point** for 2–5 minutes, recording `delta_signal_dbm`, `delta_gw_rtt_ms`, and `delta_clock_ms`.
 - **Mapping:** `calibration.json` offsets shown explicitly in `compare` & `support_report` (*"hardware offset ±X dB compensated"*).
+- **State:** **future** (not built; there is no `calibrate --pair`, and `compare` reads no offsets).
 
 ### H6. External OS / NetworkManager Background Scan While Internal Scan Is Off
 - **What happens:** User disables `linkwatch` active scans (`scan_s = 0`) to avoid disruption, but `NetworkManager` / `wpa_supplicant` still runs off-channel scans every 2–5 minutes causing 1–3 s Wi-Fi spikes.
 - **Signals:**
   - Listen continuously to `nl80211` `NL80211_MCGRP_SCAN` multicast events (`CMD_TRIGGER_SCAN` / `CMD_NEW_SCAN_RESULTS`) regardless of who triggered the scan.
 - **Mapping:** Flag sample `scan_active = true` whenever *any* process triggers an off-channel scan on that radio.
+- **State:** **future** (not built; there is no listener for external scans, and `scan_active` marks only linkwatch's own scans).
 
 ### H7. Active VPN, Split Tunnel, or Policy Routing Distorting RTT / DNS / `isp_hop`
 - **What happens:** Tailscale exit node, WireGuard, or corporate VPN is enabled on a roaming laptop probe; ICMP to `isp_hop` routes differently from TCP/DNS, inflating `net_rtt` and hiding real gateway drops.
@@ -95,12 +99,14 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Writer `fsync` duration histogram (warn when `fsync_ms > 500 ms`), `/proc/vmstat` `pgmajfault` delta, `/proc/pressure/io`.
 - **Mapping:** Distinct `host_io_stall` note vs network outage; recommend `storage.compress_old` / faster media.
+- **State:** **future** (not built).
 
 ### H12. Power Cable Unplugged / Laptop Switching Power Profiles Mid-Run
 - **What happens:** Someone unplugs a laptop probe; GNOME/TLP/power-profiles-daemon immediately enables `wifi.powersave = 3`, ASPM PCIe sleep, and CPU frequency capping mid-session.
 - **Signals:**
   - Poll `/sys/class/power_supply/{AC,ACAD,ADP*}/online` alongside `power_save` changes.
 - **Mapping:** Emit `EventKind::HostAlert { alert: "ac_power_lost", ... }` correlated with `power_save` activation so sudden overnight latency jumps are explained cleanly.
+- **State:** **future** (not built; linkwatch does not read the AC power state).
 
 ### H13. Two Network Managers on One Interface
 - **What happens:** `NetworkManager`, `systemd-networkd`, `dhcpcd` or `connman` run together. Each re-applies routes or renews DHCP on its own schedule and causes 2–5 s gaps.
@@ -151,6 +157,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **What happens:** `wpa_supplicant` `bgscan` or `iwd` roaming makes the client jump between 2.4 and 5 GHz below about −65 dBm. It looks like an unstable Wi-Fi.
 - **Signals:** nl80211 roam events with the same SSID and no AP deauth; `bgscan` in the `wpa_supplicant` config.
 - **Mapping:** already partly visible as roams; future: tag client-initiated roams as `Observer`.
+- **State:** **future** (not built; roams are recorded as events).
 
 ### H23. Software `rfkill`, Power Tools and Memory Limits
 - **What happens:** A soft `rfkill` (airplane mode, `tlp`) turns the radio off; `systemd-oomd` or a tight `MemoryMax` kills or stalls the monitor.
@@ -161,12 +168,14 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **What happens:** A USB 3.0 disk or hub next to the Wi-Fi antenna raises the 2.4 GHz noise floor by 10–20 dB.
 - **Signals:** survey noise (`NL80211_SURVEY_INFO_NOISE`) higher than on other channels; USB 3 devices in `/sys/bus/usb/devices/*/speed == 5000`.
 - **Mapping:** future: note in `check` when a USB 3 device is present and Wi-Fi uses 2.4 GHz.
+- **State:** **future** (not built).
 
 ---
 
 ## 3. Four Verification, Self-Test & Calibration Mechanisms
 
-### 3.1 `linkwatch check --deep` (10 s Active Preflight Self-Test)
+### 3.1 `linkwatch check --deep` (about 10 s Active Preflight Self-Test)
+This list is the design. What `--deep` and `check` do today is in "Status" at the end.
 Runs existing `check` **plus** active sanity proofs:
 1. **Loopback RTT baseline (5 s):** Ping/UDP `127.0.0.1` @ 10 Hz -> verify host scheduler p99 jitter `< 2 ms`.
 2. **Per-interface independence proof:** Probe gateway simultaneously via `eth0` and `wlo1` and confirm *both* RX packet counters advance cleanly + check per-iface `max(all, dev).rp_filter`.
@@ -176,23 +185,23 @@ Runs existing `check` **plus** active sanity proofs:
 6. **True kernel clock lock check:** Verify kernel `STA_UNSYNC == 0` (not merely process presence).
 
 ### 3.2 `linkwatch calibrate` (Baseline & Dual-Probe Bias Removal)
-- **Single-node (`linkwatch calibrate`):** 60-second idle self-noise baseline + short controlled 5-second traffic burst -> records host wakeup jitter, idle NIC error rate, and confirms `speedtest_active` vs `idle` isolation works on that hardware.
-- **Dual-probe co-located (`linkwatch calibrate --with <url-or-session>`):** Both monitors placed together at `K` for 3–5 minutes compute empirical `ΔRSSI` (dB antenna offset), `ΔRTT` (ms), and true clock skew -> written to `<data_dir>/calibration.json` and optionally factored into `compare` and `support_report`.
+- **Single-node (`linkwatch calibrate`):** 60-second idle self-noise baseline -> records host wakeup jitter, gateway RTT and loss, and idle NIC errors. (**Future:** a short controlled 5-second traffic burst that proves `speedtest_active` isolation.)
+- **Dual-probe co-located (**future**, `linkwatch calibrate --with <url-or-session>`):** Both monitors placed together at `K` for 3–5 minutes compute empirical `ΔRSSI` (dB antenna offset), `ΔRTT` (ms), and true clock skew -> written to `<data_dir>/calibration.json` and optionally factored into `compare` and `support_report`.
 
 ### 3.3 Passive Continuous Sentinels (Low-Overhead Inside `monitor` Loop)
-| Sentinel | Cost | Feeds Into |
-|---|---|---|
-| `mono_ns` tick-slip (`actual_dt - tick_ms`) | ~0 CPU | `Sample.overrun` -> `Observer` attribution |
-| External `nl80211` scan multicast listener (`CMD_TRIGGER_SCAN`) | event-driven | `Sample.scan_active` -> `Observer` attribution |
-| Self background traffic (`rx_delta + tx_delta > 10 Mbps` w/o speedtest) | math on existing counters | `Sample.self_traffic_active` -> excludes from idle faults |
-| NIC physical counters (`rx_crc_errors`, `carrier_changes`, `speed`/`duplex`) | 10 s sysfs read | `HostAlert` -> blames cable/NIC instead of router |
-| `AC online` state + kernel `STA_UNSYNC` | 10 s proc/sys read | `HostSample` + session trustworthiness |
+| Sentinel | Cost | Feeds Into | State |
+|---|---|---|---|
+| `mono_ns` tick-slip (`actual_dt - tick_ms`) | ~0 CPU | `Sample.overrun` -> `Observer` attribution | `overrun` built; `tick_slip_ms` **future** |
+| External `nl80211` scan multicast listener (`CMD_TRIGGER_SCAN`) | event-driven | `Sample.scan_active` -> `Observer` attribution | **future** |
+| Self background traffic (`rx_delta + tx_delta > 10 Mbps` w/o speedtest) | math on existing counters | `Sample.self_traffic_active` -> excludes from idle faults | built |
+| NIC physical counters (`rx_crc_errors`, `carrier_changes`, `speed`/`duplex`) | 10 s sysfs read | `HostAlert` -> blames cable/NIC instead of router | `check` only; during a run **future** |
+| `AC online` state + kernel `STA_UNSYNC` | 10 s proc/sys read | `HostSample` + session trustworthiness | AC power **future**; clock truth comes from `chronyd`, not `STA_UNSYNC` |
 
 ### 3.4 Structured Observer Trust Score
 Each analyzed session produces an explicit **Observer Trust Score**:
 - `Clean`: `0` thermal/undervolt alerts, `< 1%` tick-slip overrun, `power_save = off` (on Wi-Fi), kernel NTP locked, `0` NIC CRC/cable errors, `0` VPN hijack.
 - `Caution`: short external scan or brief host traffic spikes (`self_traffic_active`), minor NTP gap, or single AC transition (incidents at those instants excluded/annotated, rest of run valid).
-- `Polluted`: sustained `power_save = on`, frequent CPU/IO overruns, NIC CRC/half-duplex fault, or unsynced clocks throughout run -> downgrades `SupportPack` Readiness (`Low`), marks affected `AdviceItem` warnings prominent, and flags `compare` alignment.
+- `Polluted`: sustained `power_save = on`, frequent CPU/IO overruns, NIC CRC/half-duplex fault, or unsynced clocks throughout run -> downgrades `SupportPack` Readiness (`Low`). (**Future:** mark affected `AdviceItem` warnings and flag `compare` alignment; today neither reads the score.)
 
 ---
 
@@ -203,7 +212,7 @@ Each analyzed session produces an explicit **Observer Trust Score**:
 | **P0** | Per-iface `rp_filter` check (`max(all, dev)`) + NIC CRC/duplex/carrier_changes reading + USB autosuspend check in `check` | H3, H8, H9 |
 | **P0** | Passive `mono_ns` tick-slip detector -> auto `overrun`, plus kernel NTP `STA_UNSYNC` truthfulness | H1, H10 |
 | **P1** | `nl80211` external `CMD_TRIGGER_SCAN` listener + `self_traffic_active` (`rx_delta + tx_delta`) flag in `Sample`/`analyze` | H4, H6 |
-| **P1** | Observer Trust Score (`Clean | Caution | Polluted`) wired into `analyze::Report`, `router/advice.rs`, and `support_report` | H1–H12 |
+| **P1** | Observer Trust Score (`Clean | Caution | Polluted`) wired into `analyze::Report` and `support_report` (`lw-router` advice: **future**) | H1–H12 |
 | **P2** | `linkwatch check --deep` (5 s loopback jitter + simultaneous dual-path RX-counter proof + VPN check) | H1, H7, H8 |
 | **P3** | `linkwatch calibrate` (single baseline + co-located two-probe `ΔRSSI` / `ΔRTT` / clock skew `calibration.json`) | H5, H10 |
 
@@ -216,6 +225,6 @@ Each analyzed session produces an explicit **Observer Trust Score**:
   - `polluted`: Wi-Fi power-save on; ≥ 1 % late ticks; throttling in ≥ 10 % of host samples.
   - `caution`: ≥ 0.1 % late ticks; any throttling; NTP not synchronized; ≥ 60 s of own heavy traffic; any observer incident; CPU peak ≥ 85 %.
 - **Done:** clock truth (H10) without `unsafe`: `host::chrony_tracking()` asks `chronyd` on its read-only UDP command port (127.0.0.1:323, `REQ_TRACKING`); `check` shows stratum, offset and max error, and `HostSample.clock_synced` is false when chrony runs but is not synchronized. systemd-timesyncd keeps its `synchronized` marker file.
-- **Done:** `linkwatch check --deep` (`crates/lw-check/src/deep.rs`, about 6 s): timer wake-up jitter (100 x 20 ms), loopback ICMP RTT, PSI CPU/IO pressure, and per-interface path proof (5 echoes to the gateway; the interface's `rx_packets` must grow by at least the number of replies). Limit: on a busy interface other traffic can hide a reply that went to the other path, so the proof is strong only when it fails.
+- **Done:** `linkwatch check --deep` (`crates/lw-check/src/deep.rs`, about 10 s): timer wake-up jitter (100 x 20 ms), loopback ICMP RTT, PSI CPU/IO pressure, and per-interface path proof (5 echoes to the gateway; the interface's `rx_packets` must grow by at least the number of replies). Limit: on a busy interface other traffic can hide a reply that went to the other path, so the proof is strong only when it fails.
 - **Done:** `linkwatch calibrate [--seconds 60]` (single node): gateway RTT p50/p95/p99, loss and NIC error delta per interface at 5 Hz, plus timer jitter; written to `<data_dir>/calibration.json`. The file is informational: nothing reads it yet (`analyze`, `compare` and `support_report` ignore it).
 - **Open:** dual-probe calibration (`calibrate --with`: ΔRSSI, ΔRTT, clock skew between two monitors) and use of `calibration.json` in `compare` / `support_report`; DF large-packet probe (H21).

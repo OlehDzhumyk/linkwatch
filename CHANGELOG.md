@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The packaged config compresses old session files again:** `/etc/linkwatch/linkwatch.toml`
+  of the `.deb` package set `[storage] compress_old = false`, while the code default and the
+  documents say that old daily files become `.jsonl.gz`. The packaged value is now `true`. An
+  upgrade keeps a config file that you changed; set `compress_old = true` there yourself.
+- **The documents match the product:** UI tab names, CLI commands and options, the web API
+  (`/api/support-report`, `{id}` routes, the token and host rules), the redaction of MAC
+  addresses, and what is built and what is not in the architecture, roadmap, host isolation and
+  UI design documents.
 - **The "ISP hop unknown" limit sees every outage without a known hop:** the limit
   `sb_isp_hop_unknown` was off for the whole session when the ISP hop answered once, in any
   run. An outage beyond the router after a hop change, or in a later run where the hop never
