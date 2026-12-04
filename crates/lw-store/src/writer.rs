@@ -4,6 +4,7 @@
 //! stream backs off and is reopened later, and lost records are counted.
 
 use super::Sink;
+use super::claim::compress_claimed;
 use super::compress_queue::CompressQueue;
 use super::recover::{self, Heartbeat};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
@@ -371,10 +372,7 @@ impl Writer {
 
     fn spawn_compress(&mut self, path: PathBuf) {
         let compress = self.hooks.compress.clone();
-        let h = self.queue.push(move || match compress(&path) {
-            Ok(gz) => tracing::info!(path = %gz.display(), "store: compressed day file"),
-            Err(e) => tracing::warn!(path = %path.display(), error = %e, "store: compression failed, keeping original"),
-        });
+        let h = self.queue.push(move || compress_claimed(&path, compress.as_ref()));
         self.compressions.push(h);
     }
 

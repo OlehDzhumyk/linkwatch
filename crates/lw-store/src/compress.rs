@@ -71,6 +71,11 @@ fn tmp_path(gz: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
+/// The `.jsonl` that a compression's temporary file `tmp` is made from.
+pub(crate) fn source_of_tmp(tmp: &Path) -> Option<PathBuf> {
+    tmp.to_str()?.strip_suffix(".gz.tmp").map(PathBuf::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

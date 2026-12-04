@@ -12,7 +12,8 @@
 //! - `summary.json` — written by [`StoreHandle::close`].
 //!
 //! `<data_dir>/.lock` is flock-ed for as long as the writer runs, so a second instance
-//! on the same data directory fails to open.
+//! on the same data directory fails to open. A compression can outlive that lock (`close`
+//! waits for it with a time limit), so it also holds a claim on its day file (`claim`).
 //!
 //! Crash safety: every line is written in one piece and flushed after each batch, files
 //! are fsync-ed every `fsync_s` seconds, and on open a partial or invalid last line is
@@ -24,6 +25,7 @@
 //! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
 #![deny(unreachable_pub)]
 
+mod claim;
 mod compress;
 mod compress_queue;
 mod disk;
@@ -383,7 +385,8 @@ async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>
     if tokio::time::timeout(close_wait, wait).await.is_err() {
         tracing::warn!("store: the running compression did not finish in time at close");
     }
-    // Releases the lock after the running compression, or after the time limit.
+    // Releases the lock after the running compression, or after the time limit. A compression
+    // that goes on keeps the claim on its day file, so a new open leaves that file alone.
     drop(w);
     res
 }
