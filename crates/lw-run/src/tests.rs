@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::IfaceConfig;
 use crate::model::Stream;
+use tokio::sync::{broadcast, oneshot};
 
 fn test_config(data_dir: &Path) -> Config {
     let mut cfg = Config {
@@ -140,6 +141,70 @@ async fn restart_continues_the_switched_session() {
     let again = wait_session(&live, None).await;
     assert_eq!(again.session, id2, "same point, label, note and config: the session continues");
     stop_tx.send("test").await.unwrap();
+    run.await.unwrap().unwrap();
+}
+
+/// Waits for the next measurement on the live feed.
+async fn next_sample(feed: &mut broadcast::Receiver<Arc<Envelope>>) {
+    let sample = async { while !matches!(feed.recv().await.expect("the monitor stopped").rec, Record::Sample(_)) {} };
+    tokio::time::timeout(Duration::from_secs(20), sample).await.expect("the monitor records no sample");
+}
+
+/// What the surface finds on disk at the moment `run` tells it to stop.
+#[derive(Debug)]
+struct AtStop {
+    session: String,
+    summary_written: bool,
+    stop_reasons: Vec<String>,
+    samples: usize,
+}
+
+/// A surface that reports [`AtStop`] and then ends only when the test releases it.
+fn watching_frontend(seen: oneshot::Sender<AtStop>, release: oneshot::Receiver<()>) -> StartFrontend {
+    Box::new(move |mut f: Frontend| {
+        tokio::spawn(async move {
+            let _ = f.stop.wait_for(|v| *v).await;
+            let session = f.live.read(|s| s.session.clone()).unwrap().session;
+            let dir = f.data_dir.join(&session);
+            let _ = seen.send(AtStop {
+                summary_written: dir.join("summary.json").is_file(),
+                stop_reasons: stop_reasons(&dir),
+                samples: store::read::iter(&dir, Stream::Samples).count(),
+                session,
+            });
+            let _ = release.await;
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_surface_stops_only_after_the_store_is_closed() {
+    let d = tempfile::tempdir().unwrap();
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (ctl, ctl_rx) = control::channel();
+    let (stop_tx, stop_rx) = mpsc::channel(1);
+    let (seen_tx, mut seen) = oneshot::channel();
+    let (release, released) = oneshot::channel();
+    let surface = Some(watching_frontend(seen_tx, released));
+    let run = tokio::spawn(run_with(test_config(d.path()), RunOpts::default(), live, (ctl.clone(), ctl_rx), stop_rx, surface));
+    next_sample(&mut feed).await;
+
+    // A session switch closes a store, but the surface lives on.
+    let second = ctl.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() }).await.unwrap();
+    next_sample(&mut feed.resubscribe()).await;
+    assert!(seen.try_recv().is_err(), "the surface was told to stop at a session switch");
+
+    stop_tx.send("test").await.unwrap();
+    let at_stop = tokio::time::timeout(Duration::from_secs(20), &mut seen).await.expect("the surface got no stop").unwrap();
+    assert_eq!(at_stop.session, second);
+    assert!(at_stop.summary_written, "the surface stopped before summary.json: {at_stop:?}");
+    assert_eq!(at_stop.stop_reasons, ["test"], "the surface stopped before the stop event was on disk");
+    assert!(at_stop.samples >= 1, "{at_stop:?}");
+
+    // `run` waits for the surface to end.
+    assert!(!run.is_finished(), "run returned before the surface ended");
+    release.send(()).unwrap();
     run.await.unwrap().unwrap();
 }
 
