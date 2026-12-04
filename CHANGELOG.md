@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The one-path headline names the longest network outage:** the longest outage came from every
+  episode but the observer ones, so one 900 s inconclusive episode next to one 3 s network outage
+  gave "longest outage 900 s". It now comes from network-caused episodes only (ADR 0002). The
+  availability stays the figure of the path (`f_iface`); the sentence names it "all causes but
+  the measuring host" and gives the inconclusive count (new argument `inconclusive`).
 - **The one-path headline gives the advice by role:** a Wi-Fi interface that never joined a
   network got "connect the cable". Now only an Ethernet interface gets the cable advice; a Wi-Fi
   interface gets the new code `single_health_no_wifi` ("connect it to the Wi-Fi", EN and UK, web

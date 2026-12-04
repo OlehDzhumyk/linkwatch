@@ -13,7 +13,8 @@ pub struct Single {
     pub iface: String,
     /// Its availability in percent, as the `f_iface` finding shows it (three decimals).
     pub pct: String,
-    /// Its longest outage in whole seconds.
+    /// Its longest network-caused outage (`Episode::is_network_caused`) in whole seconds. An
+    /// inconclusive, observer or load episode is no network outage (ADR 0002).
     pub longest: String,
     /// A configured second path that never had link (`f_never_link`); the advice is then to
     /// connect it, not to add a second path.
@@ -48,9 +49,14 @@ pub(super) fn single(report: &Report) -> Option<Single> {
     Some(Single {
         iface: path.iface.clone(),
         pct: format!("{:.3}", path.availability_pct),
-        longest: format!("{:.0}", path.longest_s),
+        longest: format!("{:.0}", longest_network_outage_s(report, &path.iface)),
         unlinked: Unlinked::of(&report.ifaces),
     })
+}
+
+/// The longest network-caused episode of `iface`, in seconds; 0 without one.
+fn longest_network_outage_s(report: &Report, iface: &str) -> f64 {
+    report.episodes.iter().filter(|e| e.iface == iface && e.is_network_caused()).map(|e| e.duration_s).fold(0.0, f64::max)
 }
 
 pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
@@ -75,11 +81,17 @@ pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Head
             format!("Single monitored path had {n} incident(s); add a second path to separate Wi-Fi from the line."),
         );
     };
-    let health =
-        format!("The single measured path {} was up {}% of the time; longest outage {} s ({n} incident(s)).", s.iface, s.pct, s.longest);
+    // The availability is that of the path, as the `f_iface` finding shows it: every cause but
+    // the measuring host. So the sentence says so and names the inconclusive incidents in it.
+    let inc = c.inconclusive;
+    let health = format!(
+        "The single measured path {} was up {}% of the time (all causes but the measuring host, {inc} inconclusive incident(s)); longest network-caused outage {} s ({n} incident(s)).",
+        s.iface, s.pct, s.longest
+    );
     let mut args = BTreeMap::from([
         ("iface".to_string(), s.iface.clone()),
         ("pct".to_string(), s.pct.clone()),
+        ("inconclusive".to_string(), inc.to_string()),
         ("longest".to_string(), s.longest.clone()),
         ("n".to_string(), n.to_string()),
     ]);
