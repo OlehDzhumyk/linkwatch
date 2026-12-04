@@ -528,3 +528,57 @@ fn old_day_files_are_compressed_one_at_a_time() {
         }
     });
 }
+
+/// A compressor that reports each file it finished.
+fn reporting_compressor(done: mpsc::UnboundedSender<PathBuf>) -> CompressFn {
+    Arc::new(move |path| {
+        let res = compress::compress_file(path);
+        let _ = done.send(path.to_path_buf());
+        res
+    })
+}
+
+/// Task 0256: `close` waited up to 60 s for every queued compression, longer than the stop
+/// timeout of the service.
+#[tokio::test]
+async fn close_cancels_queued_compressions_and_the_next_open_does_them() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    fs::create_dir_all(&dir).unwrap();
+    let old: Vec<PathBuf> = (1..=5).map(|day| dir.join(format!("samples-202601{day:02}.jsonl"))).collect();
+    for (seq, path) in old.iter().enumerate() {
+        fs::write(path, format!("{{\"v\":1,\"seq\":{seq}}}\n")).unwrap();
+    }
+    let clock = TestClock::at(t(2026, 3, 1, 12, 0, 0));
+    let c = Storage { compress_old: true, ..cfg() };
+
+    let (step, mut steps) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel();
+    let hk = Hooks { compress: held_compressor(step, gate), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &c, (), hk).await.unwrap();
+    assert_eq!(steps.recv().await, Some(Step::Compressing(1)));
+
+    // The summary is on disk: the writer handles the close now, the first file is still held.
+    let closing = tokio::spawn(h.close(serde_json::json!({})));
+    while !dir.join(SUMMARY_FILE).exists() && !closing.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    release.send(()).unwrap();
+    drop(release); // any further compression runs through, so a waiting `close` cannot hang
+    closing.await.unwrap().unwrap();
+
+    assert!(compress::gz_path(&old[0]).exists(), "close did not wait for the running compression");
+    let plain: Vec<&PathBuf> = old.iter().filter(|p| p.exists()).collect();
+    assert_eq!(plain, old[1..].iter().collect::<Vec<_>>(), "close compressed queued files");
+
+    let (done, mut finished) = mpsc::unbounded_channel();
+    let hk = Hooks { compress: reporting_compressor(done), ..hooks(clock) };
+    let (h, _) = open_with(d.path(), meta("s"), &c, (), hk).await.unwrap();
+    for path in &old[1..] {
+        assert_eq!(finished.recv().await.as_ref(), Some(path));
+    }
+    h.close(serde_json::json!({})).await.unwrap();
+    for path in &old {
+        assert!(!path.exists() && compress::gz_path(path).exists(), "{path:?} is not compressed");
+    }
+}
