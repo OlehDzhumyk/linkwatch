@@ -76,13 +76,13 @@ enum Expect {
 }
 
 impl State {
-    /// Copies a white-space run, unless it lies inside a secret. A line break ends a secret that
-    /// runs to the end of its line.
+    /// Copies a white-space run, unless it lies inside a secret. A line break ends all that a
+    /// scheme word announced: its credential is on the same line.
     fn space(&mut self, piece: &str, out: &mut String) {
         if piece.contains(['\n', '\r']) {
             self.dropping_line = false;
             self.new_line = true;
-            if self.expect == Expect::LineSecret {
+            if matches!(self.expect, Expect::Credential | Expect::LineSecret) {
                 self.expect = Expect::Nothing;
             }
         }
