@@ -9,9 +9,10 @@ use std::collections::BTreeMap;
 /// The one measured path of a report, and a configured path that never had link.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Single {
-    /// The interface with the most probes.
+    /// The only interface with probes (`ticks > 0`); a report with two or more has no `Single`.
     pub iface: String,
-    /// Its availability in percent, as the `f_iface` finding shows it (three decimals).
+    /// Its availability in percent, as the `f_iface` finding shows it (three decimals): every
+    /// cause but the measuring host, inconclusive and load episodes included.
     pub pct: String,
     /// Its longest network-caused outage (`Episode::is_network_caused`) in whole seconds. An
     /// inconclusive, observer or load episode is no network outage (ADR 0002).
@@ -39,7 +40,8 @@ impl Unlinked {
     }
 }
 
-/// The measured path of a report with exactly one measured interface, else `None`.
+/// The measured path of a report with exactly one interface with probes, else `None` (no
+/// measured interface, or two or more).
 pub(super) fn single(report: &Report) -> Option<Single> {
     let mut measured = report.ifaces.iter().filter(|i| i.ticks > 0);
     let path = measured.next()?;
