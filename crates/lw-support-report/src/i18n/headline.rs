@@ -90,6 +90,14 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
             arg("n"),
             arg("cable")
         ),
+        "single_health_no_wifi" => format!(
+            "Єдиний виміряний шлях {} працював {}% часу; найдовший обрив {} с (інцидентів: {}). {} жодного разу не під'єднався до мережі Wi-Fi: під'єднайте його до Wi-Fi, щоб відрізнити Wi-Fi від лінії.",
+            arg("iface"),
+            arg("pct"),
+            arg("longest"),
+            arg("n"),
+            arg("wifi")
+        ),
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),

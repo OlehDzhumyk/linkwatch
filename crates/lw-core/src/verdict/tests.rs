@@ -569,8 +569,8 @@ fn codes_lists_every_code_that_explain_with_returns() {
     assert_eq!(listed.len(), CODES.len(), "no code twice");
 }
 
-/// No measured path, one without a dead cable, one with a dead cable.
-fn singles() -> [Option<Single>; 3] {
-    let one = |cable: Option<&str>| Single { iface: "wlo1".into(), pct: "99.9".into(), longest: "1".into(), cable: cable.map(Into::into) };
-    [None, Some(one(None)), Some(one(Some("eth0")))]
+/// No measured path, one with nothing unlinked, one with a dead cable, one with an idle Wi-Fi.
+fn singles() -> [Option<Single>; 4] {
+    let one = |unlinked: Option<Unlinked>| Single { iface: "eth0".into(), pct: "99.9".into(), longest: "1".into(), unlinked };
+    [None, Some(one(None)), Some(one(Some(Unlinked::Cable("eth1".into())))), Some(one(Some(Unlinked::Wifi("wlo1".into()))))]
 }

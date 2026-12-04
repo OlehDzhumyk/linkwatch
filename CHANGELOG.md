@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The one-path headline gives the advice by role:** a Wi-Fi interface that never joined a
+  network got "connect the cable". Now only an Ethernet interface gets the cable advice; a Wi-Fi
+  interface gets the new code `single_health_no_wifi` ("connect it to the Wi-Fi", EN and UK, web
+  and support pack). An interface of another role gets "add a second path".
 - **The "ISP hop unknown" limit sees every outage without a known hop:** the limit
   `sb_isp_hop_unknown` was off for the whole session when the ISP hop answered once, in any
   run. An outage beyond the router after a hop change, or in a later run where the hop never

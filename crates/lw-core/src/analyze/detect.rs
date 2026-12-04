@@ -135,14 +135,14 @@ fn session_findings(r: &Report) -> Vec<Msg> {
     use crate::msg;
     let mut f = vec![];
     for i in r.ifaces.iter().filter(|i| i.ticks == 0) {
-        if i.had_link {
+        if i.never_had_link() {
+            f.push(msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = i.iface));
+        } else {
             f.push(msg!(
                 "f_no_addr",
                 "{iface}: had link but never an address with a gateway (no DHCP or no default route)",
                 iface = i.iface
             ));
-        } else {
-            f.push(msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = i.iface));
         }
     }
     if r.tick_s > 1.0 {
