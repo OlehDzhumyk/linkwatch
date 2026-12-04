@@ -7,33 +7,23 @@ project.name = "linkwatch"
 # the branch that the coordinator merges into
 project.main_branch = "master"
 
-# Pattern ratchet (task 0257; was tools/pattern-ratchet.py, tasks 0157, 0173). Baseline:
+# Pattern ratchet (tasks 0257, 0258; was tools/pattern-ratchet.py, tasks 0157, 0173). Baseline:
 # ratchet-baseline.toml (`ak ratchet update` lowers it). Exception on a line:
 # `// ak-allow(<rule>): <reason> until YYYY-MM-DD` (at most 90 days ahead).
-# ak takes as test code only crate `tests/` dirs and `#[cfg(test)]` items. Our test modules are
-# files too (`tests.rs`, `*_tests.rs`, `test_util.rs`, `src/**/tests/`: tools/ratchetlib.py is_test_file; and `demo.rs`), so each test
-# rule has two parts: the test files (scope all) and the `#[cfg(test)]` items of the other files.
+# Test code: crate `tests/` dirs, `#[cfg(test)]` items, and the files of `test_files` (the names
+# of tools/ratchetlib.py is_test_file, plus `demo.rs`, a test-only module).
+[ratchet]
+test_files = ["**/tests/**/*.rs", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs", "crates/lw-web/src/demo.rs"]
+
 [ratchet.rules."test-sleep"]
 pattern = '\b(thread|time)::sleep\b'
-files = ["**/tests/**/*.rs", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs", "crates/lw-web/src/demo.rs"]
-fix = "wait on an event or a channel, or use `tokio::time::pause` and `advance`; a sleep makes a slow, flaky test"
-
-[ratchet.rules."test-sleep.inline"]
-pattern = '\b(thread|time)::sleep\b'
 files = ["**/*.rs"]
-exclude = ["**/tests/**/*.rs", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs", "crates/lw-web/src/demo.rs"]
 scope = "test"
 fix = "wait on an event or a channel, or use `tokio::time::pause` and `advance`; a sleep makes a slow, flaky test"
 
 [ratchet.rules."test-wall-clock"]
 pattern = '\b(Instant|SystemTime)::now\s*\(\s*\)|\.elapsed\s*\(\s*\)'
-files = ["**/tests/**/*.rs", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs", "crates/lw-web/src/demo.rs"]
-fix = "count the work and assert the count, or run the work in a thread and wait a fixed time of 1000 times the linear time (the pattern in `crates/lw-support-report/src/redact/tests.rs`); a wall-clock assert fails on a busy host"
-
-[ratchet.rules."test-wall-clock.inline"]
-pattern = '\b(Instant|SystemTime)::now\s*\(\s*\)|\.elapsed\s*\(\s*\)'
 files = ["**/*.rs"]
-exclude = ["**/tests/**/*.rs", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs", "crates/lw-web/src/demo.rs"]
 scope = "test"
 fix = "count the work and assert the count, or run the work in a thread and wait a fixed time of 1000 times the linear time (the pattern in `crates/lw-support-report/src/redact/tests.rs`); a wall-clock assert fails on a busy host"
 
