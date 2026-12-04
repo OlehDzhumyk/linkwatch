@@ -196,6 +196,10 @@ impl Writer {
         std::mem::take(&mut self.compressions)
     }
 
+    pub(crate) fn close_wait(&self) -> Duration {
+        self.hooks.close_wait
+    }
+
     /// Cancels the compressions that still wait; their files stay plain.
     pub(crate) fn stop_compressions(&self) {
         self.queue.stop();
