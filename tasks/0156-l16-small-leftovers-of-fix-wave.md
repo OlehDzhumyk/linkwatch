@@ -12,7 +12,7 @@ branch:
 
 Items the agents of 0153-0155 named and left (none changes a verdict on normal input).
 
-1. Redaction: `Authorization= Basic x` (space after `=`) is not masked (`support_report/redact/paths.rs`).
+1. Redaction: `Authorization= Basic x` (space after `=`) is not masked (`support_report/redact/paths.rs`). (Done in task 0171: the matrix row fails on the old code, 760f08b.)
 2. Done in task 0163 (branch `t3/isp-hop-rule-reclassifier`): `analyze::hop::HopKnown` answers per
    run, and each episode keeps its run (`EpFlags::run`). Test:
    `a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer`.
@@ -21,7 +21,7 @@ Items the agents of 0153-0155 named and left (none changes a verdict on normal i
 
 ## Done when
 
-- [ ] A test row for item 1 fails without the fix.
+- [x] A test row for item 1 fails without the fix (task 0171).
 - [x] An engine test with two runs that overlap in time gives the per-run answer (task 0163).
 - [ ] ADR 0008 matches the gates. The baseline matches.
 
