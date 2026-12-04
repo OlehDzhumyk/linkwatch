@@ -4,7 +4,7 @@ title: P6: before the release: the release candidate on the copied 5-day lab ses
 status: todo
 priority: p1
 size: s
-depends: 0208, 0209, 0217, 0240, 0241, 0242
+depends: 0208, 0209, 0217, 0240, 0241, 0242, 0249, 0250, 0251, 0252
 branch:
 ---
 
