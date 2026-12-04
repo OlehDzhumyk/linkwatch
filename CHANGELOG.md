@@ -40,6 +40,11 @@ All notable changes to `linkwatch` are documented in this file.
 - **The "ISP hop unknown" limit no longer says "never found":** since it fires per outage, the
   hop may have answered at other times. The text of `sb_isp_hop_unknown` now counts the outages
   beyond the router without a known hop (new argument `n`; EN and UK, web and support pack).
+- **The "ISP hop unknown" limit counts only outages beyond the router, once per incident:** a
+  Wi-Fi path alone beyond the router with a good cable is a Wi-Fi problem, yet the limit counted
+  it; now a `wan_down` state counts only for a one-path verdict. Two outages that one incident
+  joins (through an episode of another path) were "2 outage(s)"; the limit now counts the
+  incidents of the incident count, so it never names more outages than there are incidents.
 - **The one-path headline names the longest network outage:** the longest outage came from every
   episode but the observer ones, so one 900 s inconclusive episode next to one 3 s network outage
   gave "longest outage 900 s". It now comes from network-caused episodes only (ADR 0002). The

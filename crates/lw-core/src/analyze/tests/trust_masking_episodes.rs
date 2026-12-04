@@ -103,9 +103,9 @@ fn hop_tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), isp_ok: bool,
 
 const PATHS: [(&str, IfaceRole); 2] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
 
-/// Task 0208 (a): hop A answers at 0..=50 s; discovery notes hop B at 55 s; B never answers; both
-/// paths fail beyond the router at 100..=160 s. The hop answered once, but not for the outage.
-fn hop_change_report() -> Report {
+/// Task 0208 (a): hop A answers at 0..=50 s; discovery notes hop B at 55 s; B never answers; the
+/// paths `down` fail beyond the router at 100..=160 s. The hop answered once, but not for the outage.
+fn hop_change_report(down: &[&str]) -> Report {
     let mut a = Analyzer::new(Opts::default());
     for sec in 0..=170 {
         if sec == 55 {
@@ -113,7 +113,7 @@ fn hop_change_report() -> Report {
             a.push(&env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), Record::Event(EventKind::Note { text })));
         }
         for p in PATHS {
-            a.push(&hop_tick("r", sec, p, sec <= 50, (100..=160).contains(&sec)));
+            a.push(&hop_tick("r", sec, p, sec <= 50, down.contains(&p.0) && (100..=160).contains(&sec)));
         }
     }
     a.finish(&[])
@@ -147,7 +147,7 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
     let rows = [
         ("no ISP probe", wan_down_report(None), "1"),
         ("the hop never answers", wan_down_report(Some(false)), "1"),
-        ("(a) a new hop that never answers", hop_change_report(), "1"),
+        ("(a) a new hop that never answers", hop_change_report(&["wlo1", "eth0"]), "1"),
         ("(b) a run without answers", two_runs_report(), "30"),
     ];
     for (name, r, n) in &rows {
@@ -164,6 +164,9 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
             "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them."
         );
         assert!(b.msg.text.starts_with(&want), "{name}: {}", b.msg.text);
+        // Task 0250: M16 counts incidents, so it never counts more outages than there are.
+        let incidents: u32 = r.incidents.values().sum();
+        assert!(n.parse::<u32>().unwrap() <= incidents, "{name}: {n} > {incidents} incidents");
     }
     assert_eq!(rows[3].1.incidents.values().sum::<u32>(), 30, "(b): {:?}", rows[3].1.incidents);
     // The hop answered for the outage: line and internet are separated, no blind.
@@ -173,6 +176,11 @@ fn m16_an_outage_beyond_the_router_with_the_isp_hop_unknown_blinds_the_line() {
 #[test]
 fn m16_no_blind_without_a_failure_beyond_the_router() {
     let r = ps_report(0, 50);
+    assert!(!blind_codes(&r).contains(&"sb_isp_hop_unknown"), "{:?}", r.session_blinds);
+    // Task 0250 item 1: only Wi-Fi fails beyond the router and the cable is fine: the layer
+    // verdict blames the Wi-Fi, so its `WanDown` is not an outage beyond the router.
+    let r = hop_change_report(&["wlo1"]);
+    assert!(r.episodes.iter().all(|e| e.cause == Verdict::WifiProblem), "{:#?}", r.episodes);
     assert!(!blind_codes(&r).contains(&"sb_isp_hop_unknown"), "{:?}", r.session_blinds);
 }
 
