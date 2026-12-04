@@ -32,3 +32,7 @@ check, kept by agent-kit, in place of three local scripts.
 
 `sh scripts/ci.sh --host-checks` passes; `sh scripts/verify-fast.sh` passes; the device CI is green.
 
+
+Files you own: `.agent-kit.toml`, `ratchet-baseline.toml`, `scripts/ci.sh`, `scripts/verify-fast.sh`,
+`.github/workflows/ci.yml`, `tools/*`, `.claude/agents/privacy-auditor.md`, `docs/process/*`,
+`docs/adr/0008-deterministic-gates.md`, `CHANGELOG.md`, `tasks/0257-*`.
