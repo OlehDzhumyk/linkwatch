@@ -4,13 +4,6 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
-### Changed
-- **Process checks use agent-kit:** `ak privacy` replaces `tools/privacy-check.sh` (all patterns
-  are now in the untracked `.git/info/privacy-patterns`), `ak ratchet` replaces
-  `tools/pattern-ratchet.py` (rules in `.agent-kit.toml`, baseline `ratchet-baseline.toml`), and
-  `ak heavy` replaces the `CI_SLOTS` build slots of `scripts/ci.sh --docker`. GitHub CI has no `ak`,
-  so these checks run on the host before each merge and in the pre-commit hook.
-
 ### Fixed
 - **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50
   longest episodes before the ticket text put network-caused ones first. With 50 long unattributed
@@ -443,6 +436,11 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- **Process checks use agent-kit:** `ak privacy` replaces `tools/privacy-check.sh` (all patterns
+  are now in the untracked `.git/info/privacy-patterns`), `ak ratchet` replaces
+  `tools/pattern-ratchet.py` (rules in `.agent-kit.toml`, baseline `ratchet-baseline.toml`), and
+  `ak heavy` replaces the `CI_SLOTS` build slots of `scripts/ci.sh --docker`. GitHub CI has no `ak`,
+  so these checks run on the host before each merge and in the pre-commit hook.
 Refactors without a behaviour change (the golden snapshots are not changed).
 - **Faster GitHub CI (task 0214):** the static musl builds and Debian
   packages are a job of their own (`static`) beside `test`. Both jobs have a cargo cache:
