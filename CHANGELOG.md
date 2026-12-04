@@ -15,7 +15,6 @@ All notable changes to `linkwatch` are documented in this file.
   outages, two short network outages were in no format. For the `isp` audience, network-caused
   episodes are now kept before unattributed ones, and the note of a cut Markdown or HTML table
   says so. Other audiences keep the 50 longest.
-- **The packaged config compresses old session files again:** `/etc/linkwatch/linkwatch.toml`
 - **Old day files are compressed one at a time:** a resumed long session started one gzip per
   old file at once, and midnight one per stream. On a small host this made overrun ticks and
   observer incidents. One compression runs now and the others wait. `close` waits for them for
