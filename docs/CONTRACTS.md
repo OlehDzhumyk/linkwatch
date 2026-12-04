@@ -16,7 +16,7 @@ Rules for every module:
 - Every timeout is explicit. Nothing may hang forever.
 - Pure-Rust dependency stack: tokio(full), serde, serde_json, toml, anyhow, thiserror,
   tracing, tracing-subscriber, socket2(all), libc, netlink-sys, nix, clap, futures, chrono,
-  axum 0.7, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
+  axum 0.8, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
   by cargo feature: `router-audit` = md-5, snmp2 (crypto-rust); `cve` and `alerts` = rustls,
   rustls-rustcrypto, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
   features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Zero C
@@ -37,7 +37,8 @@ pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -
 pub async fn connect(iface: &str, dst: SocketAddr, timeout: Duration) -> ProbeResult;
 
 // crates/lw-sense/src/probe/dns.rs — minimal hand-built DNS A query over UDP bound to interface.
-pub async fn query(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> ProbeResult;
+pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration)
+    -> (ProbeResult, Vec<Ipv4Addr>); // probe result and the A records of the reply
 
 // crates/lw-sense/src/probe/mod.rs
 pub mod icmp; pub mod tcp; pub mod dns;
@@ -63,9 +64,10 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
-// stops at max_bytes or timeout; handles Content-Length, chunked, redirects (max 3, http only),
+// stops at max_bytes, duration or timeout; handles Content-Length, chunked, redirects (max 3, http only),
 // non-200 => err. Tries urls in order until one gives a result.
-pub async fn download(iface: &str, urls: &[String], max_bytes: u64, timeout: Duration) -> SpeedResult;
+pub struct Opts { pub max_bytes: u64, pub timeout: Duration, pub duration: Duration, pub warmup: Duration }
+pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 ```
 
 ## Agent B: storage, site layout, web (`crates/lw-store/src/`, `crates/lw-site/src/lib.rs`, `crates/lw-web/src/`)
@@ -119,7 +121,7 @@ impl Site {
 // examples/site.toml: a small fictional layout (two blocks, explicit right/left unit types, walls/doors);
 // real site files stay outside the repository.
 
-// crates/lw-web/src/ — axum 0.7 server, static UI embedded with include_str! (no CDN, strict CSP, works offline).
+// crates/lw-web/src/ — axum 0.8 server, static UI embedded with include_str! (no CDN, strict CSP, works offline).
 pub async fn serve(listen: SocketAddr, live: Live, data_dir: PathBuf, site: Option<Arc<Site>>,
                    token: Option<String>, control: Option<ControlHandle>,
                    shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()>;
@@ -129,11 +131,12 @@ pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyho
 //   GET  /api/status, /api/minutes?iface=&hours=|minutes=&session=, /api/events?limit=,
 //        /api/speed, /api/scan, /api/site, /api/plan, /api/sessions, /api/report?session=,
 //        /api/report/export?session=&format=md|json, /api/compare?sessions=...&tolerance_s=&format=json|md,
-//        /api/sessions/:id/summary, /api/sessions/:id/events, /api/live (SSE),
+//        /api/support-report?sessions=&audience=&lang=&redact=&format=&tolerance_s=,
+//        /api/sessions/{id}/summary, /api/sessions/{id}/events, /api/live (SSE),
 //        /api/control, /api/router/audit, /api/advice
 //   POST /api/control/session, /api/router/probe, /api/router/cve
 //        (POST mutations require [web] token + SameOrigin + application/json + rate limit)
-// UI: 4-tab layout (Live, Map & Plan, Wi-Fi, System), dark/light auto theme, extensible i18n (EN/UK), interactive tooltips.
+// UI: 4-tab layout (Now, Sessions, Map, Diagnostics), dark/light auto theme, extensible i18n (EN/UK), interactive tooltips.
 // Web bind failure (port in use) => log error, monitor keeps running.
 ```
 
@@ -165,9 +168,28 @@ pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: O
 // crates/lw-router/src/advice.rs — rule-based Wi-Fi, security, router & observer health recommendations.
 pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceResponse;
 
-// crates/lw-notify/ (feature `alerts`: `on.rs`; without it `off.rs` has the same API and drops alerts) —
-// optional non-blocking HTTP/HTTPS webhook / ntfy alert dispatcher with cooldown.
+// crates/lw-notify/ (feature `alerts`: `on.rs`) — optional non-blocking HTTP/HTTPS webhook / ntfy
+// alert dispatcher with cooldown.
+pub struct AlertMsg { pub key: String, pub title: String, pub body: String, pub urgent: bool }
+pub struct Notifier; // send(&self, AlertMsg): never blocks
+pub fn channel() -> (Notifier, mpsc::Receiver<AlertMsg>);
+pub async fn run_loop(cfg: Alerts, rx: mpsc::Receiver<AlertMsg>, shutdown: watch::Receiver<bool>);
+// Without the feature, `off.rs` has the same names: `channel()` returns (Notifier, ()), `send` drops
+// the message, and `run_loop(cfg, (), shutdown)` only warns that no alert is sent.
 // crates/lw-tls/ (built when `cve` or `alerts` is on) — the shared TLS client.
 // config::parse_webhook_url validates the URL in every build, so [alerts] never fails to load.
-pub async fn run_loop(cfg: Alerts, rx: mpsc::Receiver<AlertMsg>, shutdown: watch::Receiver<bool>);
 ```
+
+## Crates without a contract above
+
+One line each. The code and its doc comments are the contract.
+
+- `lw-model`: shared types: on-disk records, message codes (`Msg`), small pure helpers.
+- `lw-core`: the pure core: `classify`, `analyze` (`Analyzer`), `verdict::headline`, `compare`.
+- `lw-config`: the TOML config file, its defaults, validation and the readiness risk codes.
+- `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
+- `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.
+- `lw-run`: `run(cfg, RunOpts, frontend)`: live measurement and session control.
+- `lw-check`: preflight (`check`, `deep`, `calibrate`) and `readiness::assess`.
+- `lw-support-report`: `build_pack(&SupportInput, &SupportOpts)`, redaction and rendering ([SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md)).
+- `lw-security`: `SecurityMonitor`: passive checks of gateway MAC, DHCP, scan results and DNS answers.
