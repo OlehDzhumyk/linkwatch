@@ -1,11 +1,11 @@
 ---
 id: 0171
 title: Q8: one generated matrix test for the spellings of a secret in the support pack redaction
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/implement-task-0171
 ---
 
 ## Why
@@ -26,17 +26,17 @@ Model: Sonnet. Kind: tests, plus the fixes the matrix finds (a behaviour change 
 
 ## Done when
 
-- [ ] A test builds the cross product of: key (`password`, `passwd`, `secret`, `token`,
+- [x] A test builds the cross product of: key (`password`, `passwd`, `secret`, `token`,
       `api_key`, `x-api-key`, `psk`, `authorization` with scheme `Bearer`, `Basic`, `Digest`) x
       separator (`=`, `:`, ` =`, ` :`, `= `, `: `, glued to the key, glued to the value) x quote
       (none, `"`, `'`) x level (Standard, Strict). Each case asserts the secret value is gone.
-- [ ] Control rows assert plain words stay unchanged (`basic setup done`, `the key =5 here`,
+- [x] Control rows assert plain words stay unchanged (`basic setup done`, `the key =5 here`,
       `tokens =5`).
-- [ ] Every case the matrix finds is fixed in `support_report/redact/paths.rs`, with no `allow`.
+- [x] Every case the matrix finds is fixed in `support_report/redact/paths.rs`, with no `allow`.
       This includes task 0156 item 1: the coordinator then marks that item done.
-- [ ] The matrix fails on the old code (show the failing cases in the report). The test has no
+- [x] The matrix fails on the old code (show the failing cases in the report). The test has no
       wall-clock bound (it is a table).
-- [ ] CHANGELOG `Unreleased` / Fixed if a leak is fixed. Full CI passes. No golden change.
+- [x] CHANGELOG `Unreleased` / Fixed if a leak is fixed. Full CI passes. No golden change.
 
 ## How to check
 
