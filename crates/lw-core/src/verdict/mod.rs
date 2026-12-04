@@ -40,9 +40,9 @@
 //! with network incidents gives the health of the measured path first, then the advice. The
 //! health is the availability of the path (all causes but the measuring host, as `f_iface` shows
 //! it) with the inconclusive count, and the longest network-caused outage (ADR 0002). The advice
-//! goes by the role of a configured path that never had link (`IfaceReport::never_had_link`):
-//! connect the cable to an Ethernet path, connect a Wi-Fi path to the Wi-Fi; else add a second
-//! path.
+//! goes by the role of a configured path that never had link (`IfaceReport::never_had_link`) and
+//! whose role differs from the measured one: connect the cable to an Ethernet path, connect a
+//! Wi-Fi path to the Wi-Fi; else add a second path.
 
 use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};

@@ -17,8 +17,8 @@ pub struct Single {
     /// Its longest network-caused outage (`Episode::is_network_caused`) in whole seconds. An
     /// inconclusive, observer or load episode is no network outage (ADR 0002).
     pub longest: String,
-    /// A configured second path that never had link (`f_never_link`); the advice is then to
-    /// connect it, not to add a second path.
+    /// A configured second path of the other role that never had link (`f_never_link`); the
+    /// advice is then to connect it, not to add a second path.
     pub unlinked: Option<Unlinked>,
 }
 
@@ -32,10 +32,17 @@ pub enum Unlinked {
 }
 
 impl Unlinked {
-    /// The configured path among `ifaces` that never had link and whose role has advice. Ethernet
-    /// comes first; a path of another or unknown role has no advice of its own.
-    fn of(ifaces: &[IfaceReport]) -> Option<Self> {
-        let first = |role| ifaces.iter().find(|i| i.never_had_link() && i.role == Some(role)).map(|i| i.iface.clone());
+    /// The configured path among `ifaces` that never had link and whose role has advice and
+    /// differs from the role of the measured path (`measured`): a second path of the same role
+    /// does not separate Wi-Fi from the line. Ethernet comes first; a path of another or unknown
+    /// role has no advice of its own.
+    fn of(ifaces: &[IfaceReport], measured: Option<IfaceRole>) -> Option<Self> {
+        let first = |role| {
+            (measured != Some(role))
+                .then(|| ifaces.iter().find(|i| i.never_had_link() && i.role == Some(role)))
+                .flatten()
+                .map(|i| i.iface.clone())
+        };
         first(IfaceRole::Ethernet).map(Self::Cable).or_else(|| first(IfaceRole::Wifi).map(Self::Wifi))
     }
 }
@@ -52,7 +59,7 @@ pub(super) fn single(report: &Report) -> Option<Single> {
         iface: path.iface.clone(),
         pct: format!("{:.3}", path.availability_pct),
         longest: format!("{:.0}", longest_network_outage_s(report, &path.iface)),
-        unlinked: Unlinked::of(&report.ifaces),
+        unlinked: Unlinked::of(&report.ifaces, path.role),
     })
 }
 
