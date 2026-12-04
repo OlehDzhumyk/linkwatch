@@ -11,7 +11,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
 2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
-   `scripts/ci.sh --docker` waits for a free build slot (`CI_SLOTS`, default 2). So three or
+   `scripts/ci.sh --docker` waits for a free slot of `ak heavy` (`heavy.slots`, default 2). So three or
    four agents may work at once; the limit is how many branches the owner can read, not memory.
 3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
@@ -26,7 +26,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 5. After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
-   (`git diff`, `git log --stat`, privacy-check output) to files and name the files in their brief.
+   (`git diff`, `git log --stat`, `ak privacy` output) to files and name the files in their brief.
    - Subtraction: every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
      already gives, dead code. The coordinator turns each item into a task that deletes (p2,
@@ -39,7 +39,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    - At most 2 review rounds per branch. A branch goes back only for a must-fix finding; a
      should-fix or nit finding goes to a follow-up task.
    - A large review report is a file, not text pasted by hand. This repository is public: run
-     `sh tools/privacy-check.sh --staged` on the staged report, or keep the file under `.git/`.
+     `ak privacy --staged` on the staged report, or keep the file under `.git/`.
    - Second model family (read-only, the same brief): a branch on a risky path (web input and
      auth, hooks and CI gates, the store format, exit codes, config) before its merge; a series
      that changed contracts between branches: one pass on the joint diff before the push. Name the

@@ -83,10 +83,10 @@ jobs:
           cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$RUNNER_TEMP/clippy.json" || rc=$?
           python3 tools/size-ratchet.py render <"$RUNNER_TEMP/clippy.json"
           exit $rc
-      - name: Privacy check
-        run: sh tools/privacy-check.sh && sh tools/test_privacy_check.sh
-      # Task files: `ak tasks check` runs in scripts/ci.sh and verify-fast.sh only (task 0245).
-      # agent-kit is a private repository, so this job cannot install `ak` without a token.
+      # Task files, private patterns and the pattern ratchet (`ak tasks check`, `ak privacy`,
+      # `ak ratchet check`) run in scripts/ci.sh and verify-fast.sh only (tasks 0245, 0257).
+      # agent-kit is a private repository, so this job cannot install `ak` without a token, and the
+      # personal patterns are never in the repository. gitleaks (job "secrets") still runs here.
       # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.
       - name: Agent hook tests
         run: sh .claude/hooks/guard.test.sh && sh .claude/skills/merge-agent/merge.test.sh
@@ -288,9 +288,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  # Deterministic gates with no build (tasks G6, 0157, 0161, 0177): no new unwrap, test sleep,
-  # allow or unsafe (tools/pattern-ratchet.py),
-  # golden or baseline changes carry a trailer (tools/check-trailers.py), every row of an
+  # Deterministic gates with no build (tasks G6, 0161, 0177; the pattern ratchet moved to
+  # `ak ratchet`, task 0257): golden or baseline changes carry a trailer (tools/check-trailers.py), every row of an
   # enforced scenario table has a test (tools/check-scenarios.py), and a path in a doc exists
   # (tools/check-doc-paths.py). Core purity is not here since W11 (task 0123): clippy in the job
   # "test" fails on a banned method or type of a crate (its clippy.toml).
@@ -303,8 +302,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Pattern ratchet (unwrap, test-sleep, allow, unsafe)
-        run: python3 tools/test_pattern_ratchet.py && python3 tools/pattern-ratchet.py check
       # Same two commands as scripts/ci.sh ("doc paths").
       - name: Doc paths (a backticked repo path in the docs exists)
         run: python3 tools/test_check_doc_paths.py && python3 tools/check-doc-paths.py check

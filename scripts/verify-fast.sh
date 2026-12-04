@@ -6,7 +6,7 @@
 #   1. cargo fmt --all --check        rustfmt does not compile the code
 #   2. ak tasks check                 task files (agent-kit; fails when ak is missing)
 #   3. .claude/hooks/guard.test.sh    hook tests
-#   4. tools/privacy-check.sh         private data in tracked files
+#   4. ak privacy, ak ratchet check   private data in tracked files; the pattern ratchet
 #   5. cargo clippy                   only on a Linux host (the crates need netlink, so the Mac
 #                                     cannot compile them); set VERIFY_FAST_CLIPPY=1 to force it
 #                                     or =0 to skip it. No `cargo check` probe: on the Mac it
@@ -27,7 +27,7 @@ clippy_mode() {
 }
 
 if [ "${1:-}" = "--plan" ]; then
-  printf 'fmt\ntasks\nhooks\nprivacy\nclippy: %s\n' "$(clippy_mode)"
+  printf 'fmt\ntasks\nhooks\nprivacy\nratchet\nclippy: %s\n' "$(clippy_mode)"
   exit 0
 fi
 
@@ -38,8 +38,10 @@ command -v ak >/dev/null 2>&1 || { echo "FAIL: ak not found. Install agent-kit (
 ak tasks check
 step "sh .claude/hooks/guard.test.sh"
 sh .claude/hooks/guard.test.sh
-step "sh tools/privacy-check.sh"
-sh tools/privacy-check.sh
+step "ak privacy"
+ak privacy
+step "ak ratchet check"
+ak ratchet check
 
 mode=$(clippy_mode)
 if [ "$mode" = run ]; then

@@ -1,14 +1,13 @@
 #!/bin/sh
-# Installs the git pre-commit hook: tools/privacy-check.sh on the staged files.
+# Installs the git pre-commit hook: `ak privacy --staged` (task 0257) on the staged lines.
 # Run once per clone (worktrees share it).
 set -eu
 hooks="$(git rev-parse --git-common-dir)/hooks"
 cat > "$hooks/pre-commit" <<'H'
 #!/bin/sh
-# Branches made before the check existed have no script: skip there, do not block the commit.
-check="$(git rev-parse --show-toplevel)/tools/privacy-check.sh"
-[ -f "$check" ] || exit 0
-exec sh "$check" --staged
+# Private patterns in .git/info/privacy-patterns. Without ak the commit stops: install agent-kit.
+command -v ak >/dev/null 2>&1 || { echo "pre-commit: ak not found; install agent-kit (tasks/README.md)"; exit 1; }
+exec ak privacy --staged
 H
 chmod +x "$hooks/pre-commit"
 echo "installed: $hooks/pre-commit"

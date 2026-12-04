@@ -3,11 +3,11 @@
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --in-place # in the tree itself (the device CI: ci/remote.conf, task 0248)
-#   scripts/ci.sh --host-checks  # only trailers and task files, on the host (before the device CI)
+#   scripts/ci.sh --host-checks  # only trailers and the ak checks, on the host (before the device CI)
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
 #                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
-#                            # CI_SLOTS=..., default 2: Docker builds at a time, others wait)
+#                            # the build waits for a slot of `ak heavy`: heavy.slots, default 2)
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
 # test build took about 2.5 min). The ignored perf tests still need `--release`.
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
@@ -45,22 +45,24 @@ trailers() {
   fi
 }
 
-# Task files (tasks/README.md): `ak tasks check` of agent-kit (task 0245). The container image has
-# no `ak`, so --docker runs it on the host first. A missing `ak` fails the run.
-task_files() {
+# The checks of agent-kit (tasks 0245, 0257): task files (tasks/README.md), private patterns in the
+# tracked files (personal ones in .git/info/privacy-patterns) and the pattern ratchet
+# (.agent-kit.toml, ratchet-baseline.toml). The container images have no `ak`, so --docker and the
+# device CI run them on the host first. A missing `ak` fails the run.
+ak_checks() {
   command -v ak >/dev/null 2>&1 ||
     { echo "FAIL: ak not found. Install agent-kit (cargo install ... ak-cli, see tasks/README.md)."; return 1; }
-  ak tasks check
+  ak tasks check && ak privacy && ak ratchet check
 }
 
-# --host-checks: only the checks that need the host (trailers, task files), for the device CI
+# --host-checks: only the checks that need the host (trailers, ak checks), for the device CI
 # (merge.sh with CI_HOST, task 0248); the container of the device CI skips them (ENV in ci/Containerfile).
 if [ "${1:-}" = "--host-checks" ]; then
   cd "$root"
   printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
   trailers
-  printf '\n== task files (ak tasks check, on the host)\n'
-  task_files
+  printf '\n== ak checks (tasks, privacy, ratchet; on the host)\n'
+  ak_checks
   exit 0
 fi
 
@@ -70,38 +72,18 @@ if [ "${1:-}" = "--docker" ]; then
   printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
   cd "$root"
   trailers || exit 1
-  printf '\n== task files (ak tasks check, on the host)\n'
-  task_files || exit 1
+  printf '\n== ak checks (tasks, privacy, ratchet; on the host)\n'
+  ak_checks || exit 1
   if [ -z "${OFFLINE:-}" ]; then
     printf '\n== hygiene tools (scripts/install-ci-tools.sh, cached in volume %s)\n' "$volume"
     docker run --rm -v "$root:/repo:ro" -v "$volume:/target" "$image" sh /repo/scripts/install-ci-tools.sh /target/tools/bin ||
       { echo "FAIL: the tools did not install (no network?). Use OFFLINE=1 to run without them."; exit 1; }
   fi
-  # Build slots: at most CI_SLOTS (default 2) Docker builds at a time, from any worktree, so more
-  # agents can work than can compile (Docker on the Mac has about 8 GB). A slot is a directory with
-  # the owner's pid; a slot whose pid is gone is taken over. The slots live in the git common dir, which
-  # every worktree shares and a Claude Code sandbox may write (/tmp is not writable there).
-  # Clear all: rm -rf "$(git rev-parse --git-common-dir)/lw-ci-slots".
-  slots=${CI_SLOTS:-2} slot_dir=${CI_SLOT_DIR:-$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo /tmp)/lw-ci-slots} slot='' waited=no
-  mkdir -p "$slot_dir"
-  while [ -z "$slot" ]; do
-    i=1
-    while [ "$i" -le "$slots" ]; do
-      if mkdir "$slot_dir/$i" 2>/dev/null; then
-        echo $$ >"$slot_dir/$i/pid"; slot=$slot_dir/$i; break
-      fi
-      pid=$(cat "$slot_dir/$i/pid" 2>/dev/null || true)
-      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "${slot_dir:?}/$i"; continue; fi
-      i=$((i + 1))
-    done
-    if [ -z "$slot" ]; then
-      [ "$waited" = yes ] || printf '\n== waiting for a build slot (CI_SLOTS=%s busy: %s)\n' "$slots" "$slot_dir"
-      waited=yes; sleep 5
-    fi
-  done
-  trap 'rm -rf "$slot"' EXIT
+  # At most heavy.slots (default 2) heavy jobs at a time on this machine, from any worktree or
+  # repository (`ak heavy`, task 0257), so more agents can work than can compile (Docker on the Mac
+  # has about 8 GB). `ak heavy status` shows the slots and the waiters.
   trap 'exit 130' INT TERM
-  docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
+  ak heavy run -- docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_TASKS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
     "$image" sh /repo/scripts/ci.sh --in-copy
   exit 0
@@ -180,11 +162,8 @@ rc=0
 cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
 python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
-step "privacy check (generic patterns; personal ones in .git/info/privacy-patterns)"
-sh tools/privacy-check.sh
-sh tools/test_privacy_check.sh
-step "task files (ak tasks check; tasks/README.md)"
-if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else task_files; fi
+step "ak checks (tasks, privacy, ratchet)"
+if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else ak_checks; fi
 step "scenario tables against tests (tools/check-scenarios.py)"
 python3 tools/test_check_scenarios.py
 python3 tools/check-scenarios.py
@@ -227,9 +206,6 @@ step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
-step "pattern ratchet (unwrap, test-sleep, allow, unsafe; tools/pattern-ratchet.py)"
-python3 tools/test_pattern_ratchet.py
-python3 tools/pattern-ratchet.py check
 step "doc paths (backticked repo paths in the docs exist; tools/check-doc-paths.py)"
 python3 tools/test_check_doc_paths.py
 python3 tools/check-doc-paths.py check
