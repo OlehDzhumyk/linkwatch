@@ -11,10 +11,10 @@ branch: t3/task-0248-device-ci
 ## Why
 
 Owner request through the agent-kit coordinator, 2026-12-04. The device CI of agent-kit (task 0121
-there, merged) runs any repository's CI in rootless Podman on the owner's hosts: LAN closed, one
-heavy job per host, `CI_HOST=auto` takes the first free host. It replaces the device slot that 0214
+there, merged) runs any repository's CI in a container on a CI host with no access to the local network;
+`CI_HOST=auto` takes the first free host. It replaces the device slot that 0214
 dropped. Read the agent-kit doc on device CI (sections 1, 2, 3 "The Containerfile of a project"
-and "Owner steps for another project"). Agent-kit's own full CI took 131-167 s there.
+and "Owner steps for another project").
 
 1. `ci/Containerfile`: a Rust image with what `scripts/ci.sh` needs: the toolchain of the
    `deskd-dev-check` image (stable, clippy, rustfmt), Node for the UI check, python3, git, and the
@@ -42,8 +42,8 @@ Model: Sonnet. Kind: CI (owner exception to the tooling pause).
 
 ## Done when
 
-- [x] `ci/Containerfile` and `ci/remote.conf` committed; the image builds and `sh scripts/ci.sh --in-place` passes inside it with no skipped gate (the image was built on the three hosts with `ci-devices.sh on`, not with local Docker).
-- [x] One green device run (owner step) with time and test counts in the report; then item 4. Owner asked on 2026-12-04 to use all machines; the coordinator ran `on --repo`, `check-net` (ok on all three hosts) and `CI_HOST=auto ci-remote.sh`: GREEN on 44fef8f in 97 s (cold target volume), 689 tests passed, 12 skipped, both test runs, `ci: all checks passed`. Local Docker CI takes about 5 min. Item 4 is in the same branch (`merge.sh` with `CI_HOST` and `AK_CI_REMOTE`; `scripts/ci.sh --host-checks`).
+- [x] `ci/Containerfile` and `ci/remote.conf` committed; the image builds and `sh scripts/ci.sh --in-place` passes inside it with no skipped gate (the image was built on the CI hosts with `ci-devices.sh on`, not with local Docker).
+- [x] One green device run (owner step) with time and test counts in the report; then item 4. Owner request, 2026-12-04; the coordinator ran `on --repo`, `check-net` (ok on every host) and `CI_HOST=auto ci-remote.sh`: GREEN on 44fef8f in 97 s (cold target volume), 689 tests passed, 12 skipped, both test runs, `ci: all checks passed`. Local Docker CI takes about 5 min. Item 4 is in the same branch (`merge.sh` with `CI_HOST` and `AK_CI_REMOTE`; `scripts/ci.sh --host-checks`).
 
 ## How to check
 
