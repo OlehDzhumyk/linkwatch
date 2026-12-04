@@ -8,7 +8,7 @@ use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
-use crate::classify::{OwnActivity, ScanTail, is_bad, is_no_link};
+use crate::classify::{OwnActivity, ScanTail, is_bad, is_no_link_tick, lacks_link};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -172,13 +172,21 @@ impl Ingested {
             a.link.had_link = true;
             a.link.last_carrier = Some(ts);
         }
+        // Link in this run: carrier, or a tick with link and address (a recording without
+        // carrier data still has those).
+        if (s.link.carrier || !lacks_link(s.state)) && a.link.linked_run.as_deref() != Some(run) {
+            a.link.linked_run = Some(run.to_string());
+        }
         let own = own_activity(a, run, ts, s);
-        if is_no_link(s.role, s.state) {
+        let linked_in_run = a.link.linked_run.as_deref() == Some(run);
+        if is_no_link_tick(s.role, s.state, linked_in_run) {
             a.link.no_link_ticks += 1;
+            // The live loop knows the carrier of this run only.
+            let last = a.link.last_carrier.filter(|_| linked_in_run);
             match a.link.no_link.last_mut() {
                 // The end never goes back: after a clock step back, `ts + tick` is before it.
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), a.link.last_carrier),
-                _ => a.link.no_link.push((ts, ts + tick, a.link.last_carrier)),
+                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), last),
+                _ => a.link.no_link.push((ts, ts + tick, last)),
             }
             return;
         }

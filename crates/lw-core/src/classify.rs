@@ -226,6 +226,14 @@ pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
     role != IfaceRole::Wifi && lacks_link(s)
 }
 
+/// A tick that the offline analyzer counts as no link (not measured, no outage): a wired path
+/// without link or address, or a Wi-Fi path without them that had no link yet in this run
+/// (`linked_in_run`). A Wi-Fi that never associated takes no part, as in the live loop
+/// ([`takes_part_in_verdict`]); after it had link, losing it is a Wi-Fi failure.
+pub fn is_no_link_tick(role: IfaceRole, s: PathState, linked_in_run: bool) -> bool {
+    is_no_link(role, s) || (role == IfaceRole::Wifi && lacks_link(s) && !linked_in_run)
+}
+
 /// Whether a path takes part in the cross-path verdict at `at`. `last_carrier` is the last time
 /// the path had carrier (`None`: never in this run, so it takes no part). A path with carrier
 /// takes part, and so does Wi-Fi without it. A wired path without carrier takes part only for

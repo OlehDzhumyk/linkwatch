@@ -49,24 +49,34 @@ fn report(row: &WifiRow) -> Report {
     a.finish(&[])
 }
 
-/// The live rule on the same samples: per run, the last carrier of each path; the number of
-/// ticks in which wlo1 takes part in the verdict.
-fn live_wifi_ticks(row: &WifiRow) -> u64 {
+/// The live rule on the same samples: per run, the last carrier of each path. Returns the number
+/// of ticks in which wlo1 takes part, and the verdict in the middle of the cable outage.
+fn live(row: &WifiRow) -> (u64, Verdict) {
     let mut seen: HashMap<(&str, String), DateTime<Utc>> = HashMap::new();
-    let mut n = 0;
+    let (mut n, mut mid) = (0, vec![]);
+    let at_mid = t0() + Duration::seconds((OUTAGE.start + OUTAGE.end) / 2);
     for (ts, run, s) in samples(row) {
         if s.link.carrier {
             seen.insert((run, s.iface.clone()), ts);
         }
         let last = seen.get(&(run, s.iface.clone())).copied();
-        n += u64::from(s.iface == "wlo1" && takes_part_in_verdict(s.role, s.link.carrier, last, ts));
+        let part = takes_part_in_verdict(s.role, s.link.carrier, last, ts);
+        n += u64::from(s.iface == "wlo1" && part);
+        if part && ts == at_mid {
+            mid.push((s.role, s.state));
+        }
     }
-    n
+    (n, crate::classify::verdict(&mid, false))
 }
 
-/// The ticks of wlo1 in the report: measured ticks and Wi-Fi outages, not no-link ticks.
-fn offline_wifi_ticks(row: &WifiRow) -> u64 {
-    report(row).ifaces.iter().find(|i| i.iface == "wlo1").expect("wlo1 in the report").ticks
+/// The same from the report: the ticks of wlo1 (measured ticks and Wi-Fi outages, not no-link
+/// ticks), and the cause of the cable outage.
+fn offline(row: &WifiRow) -> (u64, Verdict) {
+    let r = report(row);
+    let ticks = r.ifaces.iter().find(|i| i.iface == "wlo1").expect("wlo1 in the report").ticks;
+    let eth: Vec<_> = r.episodes.iter().filter(|e| e.iface == "eth0").collect();
+    assert_eq!(eth.len(), 1, "{}: {eth:#?}", row.name);
+    (ticks, eth[0].cause)
 }
 
 const NEVER: WifiRow = WifiRow { name: "never associated", wifi: |_| (false, PathState::LinkDown), run: |_| "r1" };
@@ -99,7 +109,9 @@ fn a_wifi_that_never_associated_is_a_path_that_never_had_link() {
 
 #[test]
 fn offline_and_live_agree_on_when_the_wifi_takes_part() {
-    for (row, ticks) in [(&NEVER, 0), (&LOST, SECS as u64), (&NEW_RUN, 50)] {
-        assert_eq!((offline_wifi_ticks(row), live_wifi_ticks(row)), (ticks, ticks), "{}", row.name);
+    let rows = [(&NEVER, 0, Verdict::SinglePath), (&LOST, SECS as u64, Verdict::Mixed), (&NEW_RUN, 50, Verdict::SinglePath)];
+    for (row, ticks, cause) in rows {
+        assert_eq!(offline(row), (ticks, cause), "{}: offline", row.name);
+        assert_eq!(live(row), (ticks, cause), "{}: live", row.name);
     }
 }

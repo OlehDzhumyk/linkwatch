@@ -25,6 +25,12 @@ All notable changes to `linkwatch` are documented in this file.
   network got "connect the cable". Now only an Ethernet interface gets the cable advice; a Wi-Fi
   interface gets the new code `single_health_no_wifi` ("connect it to the Wi-Fi", EN and UK, web
   and support pack). An interface of another role gets "add a second path".
+- **A Wi-Fi interface that never associated is a path that never had link, in reports too:**
+  offline, a Wi-Fi interface without carrier on every tick counted as one session-long Wi-Fi
+  outage (0 % availability), joined every outage of the other path into one incident and hid
+  `f_never_link` and `single_health_no_wifi`. As in the live view, a Wi-Fi interface takes no
+  part until it has link in the run; after that, losing association is a Wi-Fi outage. The
+  first seconds of a run before the Wi-Fi associates are no longer an outage either.
 - **Support pack masks credentials after a spaced `Authorization` separator:** with
   `Authorization= Basic x`, `Authorization =Basic x`, `Authorization :Bearer x` or
   `Authorization : Digest ...` the credential stayed in the pack, and after

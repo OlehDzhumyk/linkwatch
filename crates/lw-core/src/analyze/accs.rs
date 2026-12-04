@@ -69,7 +69,7 @@ pub(super) struct LinkAcc {
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
     /// Merged intervals without link or address, each with the last time the path had carrier
-    /// up to the end of the interval (`None`: never before; such a path takes no part in the
+    /// in this run up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).
     pub(super) no_link: Vec<NoLinkSpan>,
     /// Merged time spans in which the path had ticks with link (start, end of the last tick).
@@ -77,6 +77,8 @@ pub(super) struct LinkAcc {
     pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) had_link: bool,
+    /// The last run in which the path had link (`classify::is_no_link_tick`).
+    pub(super) linked_run: Option<String>,
 }
 
 /// Probe RTTs and tick counts of one path by local hour and by minute.
