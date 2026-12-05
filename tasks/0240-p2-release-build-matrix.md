@@ -1,7 +1,7 @@
 ---
 id: 0240
 title: P2: before the release: single-feature builds, the minimal binary, musl and Debian builds work after 0213
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0214
@@ -23,9 +23,27 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 ## Done when
 
-- [ ] Each build passes (log lines shown); the binary without features starts and serves `/api/live`.
+- [x] Each build passes (log lines shown); the binary without features starts and serves `/api/live`.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0240 scripts/ci.sh --docker`.
 Files you own: `.github/workflows/ci.yml`, `scripts/ci.sh`, `packaging/**`, `Cargo.toml` (features only), `tasks/0240-*.md`.
+
+## Result (2026-12-05)
+
+All builds ran in local Docker. No change of `Cargo.toml` or `packaging/**` was necessary.
+
+1. `--no-default-features`: builds with no TLS stack and no SNMP, starts, serves `/api/live`
+   (HTTP 200, event stream). The routes of `router-audit` and `cve` answer 404 "not built with".
+2. Each single feature builds, starts and passes clippy and the router route test. The routes of
+   the other features answer 404. `alerts` has no route: without it, `alerts.enabled = true`
+   gives one warning in the log.
+3. musl amd64 and arm64 (static), both `.deb` and both `.tar.gz` build with the commands of the
+   workflows. Each `.deb` installs on Debian bookworm, serves `/api/live` and purges (amd64
+   under emulation; no systemd in the container, so the service unit did not run).
+4. CI: clippy with each single feature added (about 30 s on a warm local cache).
+
+Left for GitHub: the job `static` of `ci.yml` and the job `verify` of `release.yml` on the
+GitHub toolchain. Warning: do not start `release.yml` by hand as a test. Its publish step also
+runs then, and can replace the files of the released version.
