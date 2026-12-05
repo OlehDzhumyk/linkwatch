@@ -146,10 +146,9 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             s.state = inst;
             if let Some(t) = &tr {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
-                *sum.transitions.entry(s.iface.clone()).or_default() += 1;
             }
             let deb = c.state();
-            *sum.state_s.entry(s.iface.clone()).or_default().entry(state_name(deb)).or_default() += period.as_secs_f64();
+            sum.path_tick(&s, deb, tr.is_some(), period);
             if note_link(&mut had_link, &s.iface, s.role, s.link.carrier, at) {
                 states.push((s.role, deb));
             }
@@ -182,7 +181,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
         let v = hold.verdict(verdict, classify::verdict(&states, hop.known()), overrun, at);
-        *sum.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
+        sum.verdict_tick(v, period);
         drop(sum);
         if v != verdict {
             ctx.emit(EventKind::VerdictChange {

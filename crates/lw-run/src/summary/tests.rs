@@ -1,0 +1,152 @@
+//! `summary.json` (the session list) and the report must give the same availability for one
+//! session (task 0192).
+
+use super::*;
+use crate::classify::{self, PathClassifier};
+use crate::config::Classify;
+use crate::session;
+use chrono::{DateTime, TimeZone, Utc};
+use std::net::Ipv4Addr;
+use std::path::Path;
+
+/// With this variable set, the failing input is also written there as a data directory.
+const OUT_ENV: &str = "LINKWATCH_0192_OUT";
+const SESSION: &str = "20260101T120000Z";
+const PERIOD: Duration = Duration::from_secs(1);
+
+/// What one path does in one tick.
+#[derive(Clone, Copy, PartialEq)]
+enum Probe {
+    Up,
+    /// The router answers, the internet does not.
+    WanDown,
+    /// No carrier and no address.
+    NoLink,
+}
+
+/// One path of the input: name, role and what it does at tick `i`.
+type Path_ = (&'static str, IfaceRole, fn(u64) -> Probe);
+
+fn t0() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
+}
+
+fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
+    let linked = p != Probe::NoLink;
+    let up = p == Probe::Up;
+    let gw = linked.then(|| ProbeResult::ok(2.0));
+    Sample {
+        iface: iface.into(),
+        role,
+        link: LinkState {
+            present: true,
+            up: true,
+            carrier: linked,
+            ipv4: linked.then_some(Ipv4Addr::new(192, 0, 2, 10)),
+            gateway: linked.then_some(Ipv4Addr::new(192, 0, 2, 1)),
+            ..LinkState::default()
+        },
+        gw,
+        isp: None,
+        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state: PathState::Unknown,
+        speedtest_active: false,
+        overrun: false,
+        scan_active: false,
+        t: Some(at),
+        freq_mhz: None,
+        pkt_delta: None,
+    }
+}
+
+/// Runs `ticks` ticks through the classifier and the totals as the tick loop does, and returns
+/// the totals and the recorded samples.
+fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
+    let mut sum = Summary::default();
+    let mut classifiers: Vec<PathClassifier> = paths.iter().map(|_| PathClassifier::new(Classify::default(), t0())).collect();
+    let mut recorded = Vec::new();
+    for i in 0..ticks {
+        let at = t0() + chrono::Duration::seconds(i as i64);
+        let mut states = Vec::new();
+        sum.ticks += 1;
+        for ((iface, role, probe), c) in paths.iter().zip(&mut classifiers) {
+            let mut s = sample(iface, *role, probe(i), at);
+            let (inst, tr) = c.feed(&s, false, at);
+            s.state = inst;
+            sum.path_tick(&s, c.state(), tr.is_some(), PERIOD);
+            states.push((*role, c.state()));
+            let seq = recorded.len() as u64 + 1;
+            recorded.push(Envelope {
+                v: SCHEMA_VERSION,
+                run: "r1".into(),
+                seq,
+                ts: at,
+                mono_ns: i * 1_000_000_000,
+                rec: Record::Sample(s),
+            });
+        }
+        sum.verdict_tick(classify::verdict(&states, false), PERIOD);
+    }
+    (sum, recorded)
+}
+
+/// Writes the session directory `<data_dir>/<SESSION>` as a closed session.
+fn write_session(data_dir: &Path, sum: &Summary, recorded: &[Envelope]) -> std::path::PathBuf {
+    let dir = data_dir.join(SESSION);
+    std::fs::create_dir_all(&dir).unwrap();
+    let meta = SessionMeta {
+        v: SCHEMA_VERSION,
+        session: SESSION.into(),
+        started: t0(),
+        host: "synthetic".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        point: None,
+        label: Some("synthetic 0192".into()),
+        note: None,
+        config: serde_json::json!({}),
+        host_id: None,
+        tz_offset_s: Some(0),
+        clock_synced: Some(true),
+        network: None,
+    };
+    let lines: String = recorded.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
+    let end = recorded.last().map_or_else(t0, |e| e.ts);
+    let snap = LiveSnapshot { session: Some(meta.clone()), ..LiveSnapshot::default() };
+    std::fs::write(dir.join("meta.json"), serde_json::to_vec_pretty(&meta).unwrap()).unwrap();
+    std::fs::write(dir.join("samples-20260101.jsonl"), lines).unwrap();
+    std::fs::write(dir.join("heartbeat"), serde_json::json!({"ts": end, "boot_id": "synthetic", "mono_ns": 0}).to_string()).unwrap();
+    std::fs::write(dir.join("summary.json"), sum.json(&snap, recorded.len() as f64).to_string()).unwrap();
+    dir
+}
+
+/// The availability of `summary.json` and of the path that the report shows first (the lowest
+/// availability of the measured paths), with the report's two decimals.
+fn both(dir: &Path) -> (String, String) {
+    let list = crate::store::read::summary(dir).unwrap()["availability_pct"].as_f64().unwrap();
+    let report = session::load(dir, &session::LoadOpts::default()).unwrap().report;
+    let first = report.ifaces.iter().filter(|i| i.ticks > 0).map(|i| i.availability_pct).min_by(f64::total_cmp).unwrap();
+    (format!("{list:.2}"), format!("{first:.2}"))
+}
+
+fn up(_: u64) -> Probe {
+    Probe::Up
+}
+
+/// 20 isolated 1 s drops in 10 000 ticks: the debounce of 3 ticks hides every one.
+fn blips(i: u64) -> Probe {
+    if i % 500 == 250 { Probe::WanDown } else { Probe::Up }
+}
+
+#[test]
+fn isolated_drops_count_in_the_session_list_as_in_the_report() {
+    let (sum, recorded) = record(&[("wlan0", IfaceRole::Wifi, blips)], 10_000);
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = std::env::var_os(OUT_ENV).map_or_else(|| tmp.path().to_path_buf(), Into::into);
+    let (list, report) = both(&write_session(&data_dir, &sum, &recorded));
+    println!("summary.json {list} %, report {report} %");
+    assert_eq!((list.as_str(), report.as_str()), ("99.80", "99.80"), "(summary.json, report)");
+}
