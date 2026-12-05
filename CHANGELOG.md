@@ -469,6 +469,10 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- **CI checks each extension feature alone:** `scripts/ci.sh` and the GitHub job `test` run
+  clippy with only `router-audit`, only `cve` and only `alerts`: once on the binary package
+  (`-p linkwatch`, no test targets), once on all targets of the workspace. A feature forward
+  whose absence still compiles is not seen.
 - **Tests for the run–web seam and the report commands:** a taken web port, the order of the
   shutdown (store first, web last) and the first lines of `analyze`, `compare` and
   `support-report`. No change of behaviour.

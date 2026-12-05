@@ -225,6 +225,17 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 # so there is no separate build step.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
+# Each extension feature alone, twice. "-p linkwatch" without test targets checks what
+# `cargo build -p linkwatch --no-default-features --features X` compiles: only the root forwards X,
+# and no dev-dependency adds a feature. "--all-targets" checks the test code, but it turns X on in
+# every member that has it, so it cannot see a missing forward. A forward whose absence still
+# compiles (only less code is built) passes both.
+for feature in router-audit cve alerts; do
+  step "clippy of the binary with only the feature $feature"
+  cargo clippy --locked -p linkwatch --no-default-features --features "$feature" -- -D warnings
+  step "clippy of all targets with only the feature $feature"
+  cargo clippy --locked --all-targets --no-default-features --features "$feature" -- -D warnings
+done
 # The feature-less test run needs a second full debug build (the most time and memory of a local
 # run); clippy above already type-checks every target without features. GitHub CI always runs
 # it; locally only FULL=1 does.
