@@ -81,7 +81,16 @@ fn every_spelling_of_a_secret_loses_the_value() {
 #[test]
 fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
     let mut failed = Vec::new();
-    for head in ["Authorization:", "Authorization: Basic", "Authorization:Basic", "Authorization: Bearer", "token=Basic", "Bearer", "bearer:", "bearer ="] {
+    for head in [
+        "Authorization:",
+        "Authorization: Basic",
+        "Authorization:Basic",
+        "Authorization: Bearer",
+        "token=Basic",
+        "Bearer",
+        "bearer:",
+        "bearer =",
+    ] {
         for line_break in ["\n", "\r\n"] {
             for level in LEVELS {
                 let raw = format!("{head}{line_break}Host: x");

@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The support pack masks a bearer credential on the next line and after a spaced `=`:**
+  `bearer:` with the value on the next line kept the value, and `bearer = x` masked the `=` and
+  kept `x`. The word after `Basic` or `Bearer` is now masked on a later line too, unless it ends
+  with `:` (a new header, `Host:`) or has a secret key of its own (this replaces the line-end
+  rule of the `Authorization` entry below).
 - **The session list counts availability as the report does:** `availability_pct` of
   `summary.json` counted the debounced verdict, so drops of 1 or 2 s were lost: the list could
   say 100 % where the report said 99.80 %. The monitor now counts every bad tick of each path,

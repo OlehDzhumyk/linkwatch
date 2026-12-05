@@ -69,20 +69,21 @@ enum Expect {
     Separator(Strength),
     /// After a key and its separator (`password:`): the value follows.
     Value(Strength),
-    /// After `Basic` or `Bearer`: the credential follows.
+    /// After `Basic` or `Bearer`: the credential follows, here or on a later line. `=` or `:`
+    /// can come first (`bearer = x`).
     Credential,
     /// After `Digest`: the rest of the line is one secret.
     LineSecret,
 }
 
 impl State {
-    /// Copies a white-space run, unless it lies inside a secret. A line break ends all that a
-    /// scheme word announced: its credential is on the same line.
+    /// Copies a white-space run, unless it lies inside a secret. A line break ends the rest of
+    /// a `Digest` line.
     fn space(&mut self, piece: &str, out: &mut String) {
         if piece.contains(['\n', '\r']) {
             self.dropping_line = false;
             self.new_line = true;
-            if matches!(self.expect, Expect::Credential | Expect::LineSecret) {
+            if self.expect == Expect::LineSecret {
                 self.expect = Expect::Nothing;
             }
         }
@@ -111,6 +112,12 @@ impl State {
             Expect::Separator(key) if is_separator_token(tok, key) => {
                 out.push_str(tok);
                 self.expect = Expect::Value(key);
+                return;
+            }
+            // `bearer` is also a key: its separator is not the credential.
+            Expect::Credential if is_separator_token(tok, Strength::Strong) => {
+                out.push_str(tok);
+                self.expect = before;
                 return;
             }
             _ => {}
@@ -297,14 +304,24 @@ fn after_scheme(scheme: &str) -> Expect {
     if scheme.eq_ignore_ascii_case("digest") { Expect::LineSecret } else { Expect::Credential }
 }
 
-/// Whether `tok` is the secret that `before` announced. A header value does not continue on the
-/// next line when that line starts a new header (`Host:`).
+/// Whether `tok` is the secret that `before` announced. A header value or a credential does not
+/// continue on the next line when that line starts a new header (`Host:`). A credential also
+/// leaves a next-line word with a key of its own to that key (`password=x`).
 fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
     match before {
         Expect::Value(Strength::Header) => !(new_line && tok.ends_with(':')),
-        Expect::Value(_) | Expect::Credential => true,
+        Expect::Value(_) => true,
+        Expect::Credential => !(new_line && starts_own_value(tok)),
         _ => false,
     }
+}
+
+/// Whether `tok` is a header name (`Host:`), a bare secret key, or holds a secret key with its
+/// separator. Such a word on its own line must be read as itself, or its value stays in the text.
+fn starts_own_value(tok: &str) -> bool {
+    let (_, core, trail) = split_wrappers(tok);
+    let holds_key = || tok.char_indices().any(|(i, _)| !tok[..i].ends_with(is_key_char) && secret_at(&tok[i..]).is_some());
+    tok.ends_with(':') || bare_key_strength(core, trail).is_some() || holds_key()
 }
 
 /// What a token with no value in it tells about the next one: it is a bare key, or an
