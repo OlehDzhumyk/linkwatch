@@ -196,6 +196,9 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   is in `crates/lw-web/src/api/report_cache.rs`.
 - `lw-run` (`crates/lw-run/src/`): live measurement. Tick logic (`tick.rs`, `tick/`) is apart from
   the tasks. It uses `classify` and writes through `lw-store`.
+  `availability_pct` of `summary.json` (the session list) follows the report's rule (`summary.rs`):
+  every bad tick of a path counts, and with more paths it is the lowest one, which the report shows
+  first. It covers the last run only and cannot leave out observer episodes.
 - `lw-check` (`crates/lw-check/src/`, R5): preflight. `lib.rs` (items and output), `host.rs`,
   `deep.rs`, `calibrate.rs`, `readiness.rs`.
 

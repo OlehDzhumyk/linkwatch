@@ -1,6 +1,10 @@
 //! Totals of one run of a session: what `summary.json` says when the session closes.
+//!
+//! `availability_pct` follows the rule of the report (task 0192), because the session list shows it:
+//! see [`PathTicks`] and docs/ARCHITECTURE.md §3.2.
 
 use super::Ctx;
+use crate::classify::{is_bad, is_no_link, is_no_link_tick};
 use crate::clock;
 use crate::live::LiveSnapshot;
 use crate::model::*;
@@ -10,10 +14,41 @@ use std::time::Duration;
 #[cfg(test)]
 mod tests;
 
+/// The ticks of one path as the report counts them (`analyze`, stages `ingest` and
+/// `iface_report`): every bad tick of the instantaneous state, not the debounced one, so a drop
+/// of 1 s counts. A tick without link that takes no part (`classify::is_no_link_tick`) is left out.
+/// Observer episodes are not left out: only the analyzer finds them, after the run.
+#[derive(Default)]
+struct PathTicks {
+    /// The path had link in this run.
+    linked: bool,
+    measured: u64,
+    bad: u64,
+}
+
+impl PathTicks {
+    /// One sample; `s.state` is the instantaneous state, as recorded.
+    fn add(&mut self, s: &Sample) {
+        // `is_no_link` of a wired path: the state has no link or no address.
+        self.linked |= s.link.carrier || !is_no_link(IfaceRole::Ethernet, s.state);
+        if is_no_link_tick(s.role, s.state, self.linked) {
+            return;
+        }
+        self.measured += 1;
+        self.bad += u64::from(is_bad(s.state));
+    }
+
+    /// `None` for a path without a measured tick.
+    fn availability_pct(&self) -> Option<f64> {
+        (self.measured > 0).then(|| 100.0 * (1.0 - self.bad as f64 / self.measured as f64))
+    }
+}
+
 /// Totals for summary.json.
 #[derive(Default)]
 pub(crate) struct Summary {
     pub(crate) ticks: u64,
+    paths: BTreeMap<String, PathTicks>,
     state_s: BTreeMap<String, BTreeMap<String, f64>>,
     verdict_s: BTreeMap<String, f64>,
     transitions: BTreeMap<String, u64>,
@@ -22,6 +57,7 @@ pub(crate) struct Summary {
 impl Summary {
     /// One sample of one path: its debounced state, and whether that state just changed.
     pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, period: Duration) {
+        self.paths.entry(s.iface.clone()).or_default().add(s);
         if changed {
             *self.transitions.entry(s.iface.clone()).or_default() += 1;
         }
@@ -38,9 +74,13 @@ impl Summary {
         self.json(&ctx.live.snapshot(), uptime_s)
     }
 
+    /// The lowest availability of the measured paths: the path that the report shows first.
+    /// 0 when no path was measured, as the report says for such a path.
+    fn availability_pct(&self) -> f64 {
+        self.paths.values().filter_map(PathTicks::availability_pct).min_by(f64::total_cmp).unwrap_or(0.0)
+    }
+
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
-        let total: f64 = self.verdict_s.values().sum();
-        let ok: f64 = self.verdict_s.get("all_ok").copied().unwrap_or(0.0);
         // Worst verdict by time spent, excluding all_ok/unknown, for the site plan colour.
         let worst = self
             .verdict_s
@@ -51,7 +91,7 @@ impl Summary {
             .unwrap_or_else(|| "all_ok".into());
         serde_json::json!({
             "v": SCHEMA_VERSION,
-            "availability_pct": if total > 0.0 { 100.0 * ok / total } else { 0.0 },
+            "availability_pct": self.availability_pct(),
             "verdict": worst,
             "ended": chrono::Utc::now(),
             "session": snap.session.as_ref().map(|s| s.session.clone()),

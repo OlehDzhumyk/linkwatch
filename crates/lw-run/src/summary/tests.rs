@@ -136,6 +136,25 @@ fn up(_: u64) -> Probe {
     Probe::Up
 }
 
+/// Five drops: a better path than [`blips`].
+fn few_blips(i: u64) -> Probe {
+    if i % 2000 == 1000 { Probe::WanDown } else { Probe::Up }
+}
+
+/// No link for half of the run, then 20 isolated drops.
+fn late_link(i: u64) -> Probe {
+    match i {
+        0..5000 => Probe::NoLink,
+        _ if i % 250 == 100 => Probe::WanDown,
+        _ => Probe::Up,
+    }
+}
+
+/// The link is lost once, for 10 s.
+fn lost_link(i: u64) -> Probe {
+    if (5000..5010).contains(&i) { Probe::NoLink } else { Probe::Up }
+}
+
 /// 20 isolated 1 s drops in 10 000 ticks: the debounce of 3 ticks hides every one.
 fn blips(i: u64) -> Probe {
     if i % 500 == 250 { Probe::WanDown } else { Probe::Up }
@@ -149,4 +168,24 @@ fn isolated_drops_count_in_the_session_list_as_in_the_report() {
     let (list, report) = both(&write_session(&data_dir, &sum, &recorded));
     println!("summary.json {list} %, report {report} %");
     assert_eq!((list.as_str(), report.as_str()), ("99.80", "99.80"), "(summary.json, report)");
+}
+
+#[test]
+fn the_session_list_follows_the_rule_of_the_report() {
+    use IfaceRole::{Ethernet, Wifi};
+    let cases: [(&str, &[Path_], &str); 6] = [
+        ("no bad tick", &[("eth0", Ethernet, up), ("wlan0", Wifi, up)], "100.00"),
+        ("two paths: the lower one", &[("eth0", Ethernet, few_blips), ("wlan0", Wifi, blips)], "99.80"),
+        ("a cable plugged late is not measured before", &[("eth0", Ethernet, late_link)], "99.60"),
+        ("a Wi-Fi that joins late is not measured before", &[("wlan0", Wifi, late_link)], "99.60"),
+        ("a lost Wi-Fi link is downtime", &[("wlan0", Wifi, lost_link)], "99.90"),
+        ("a pulled cable is not downtime", &[("eth0", Ethernet, lost_link)], "100.00"),
+    ];
+    for (name, paths, want) in cases {
+        let (sum, recorded) = record(paths, 10_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let (list, report) = both(&write_session(tmp.path(), &sum, &recorded));
+        println!("{name}: summary.json {list} %, report {report} %");
+        assert_eq!((list.as_str(), report.as_str()), (want, want), "{name}: (summary.json, report)");
+    }
 }
