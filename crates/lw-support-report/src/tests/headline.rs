@@ -128,3 +128,51 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     assert_eq!(web.code, "all_ok_clean");
     assert_eq!(pack.verdict_headline, expected.text);
 }
+
+#[test]
+fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_wifi_fault() {
+    // What analyze writes: a session with one path names its incidents `SinglePath`.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let drop = |m: i64| {
+        mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::minutes(m), 20, PathState::LanDown, Verdict::SinglePath, IncidentOrigin::Network, false)
+    };
+    let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+    let wifi = mk_session("w1", "bedroom", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)], vec![drop(60), drop(180)]);
+    let pack = build_pack(
+        &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+    );
+    assert!(pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
+    assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord));
+    assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{:?}", pack.asks);
+    assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+}
+
+#[test]
+fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let line = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let with_event = |detail: &str| {
+        let mut sv = dual("g1", -55.0, vec![line.clone()]);
+        sv.report.security_events.push(format!("01-01 12:00:00 [high] rogue_gateway (eth0): {detail}"));
+        sv
+    };
+    let (web, pack) = pack_and_web(&[with_event("default gateway changed from 192.0.2.1 to 192.0.2.254")], SupportLang::En);
+    assert_eq!(web.code, "line", "a gateway change is no DHCP evidence");
+    assert_eq!(pack.verdict_headline, web.text);
+    let (web, pack) = pack_and_web(&[with_event("DHCP server changed from 192.0.2.1 to 192.0.2.99")], SupportLang::Uk);
+    assert_eq!(web.code, "dhcp_server_changed");
+    assert_eq!(pack.verdict_headline, i18n::headline_text(SupportLang::Uk, &web));
+    assert!(!web.text.contains("second") && !web.text.contains("secondary"), "claims more than a change: {}", web.text);
+}
+
+#[test]
+fn a_single_path_with_only_speed_test_drops_names_them() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let load = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(1), 6, PathState::WanDown, Verdict::SinglePath, IncidentOrigin::Network, true);
+    let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 1, None, None)], vec![load]);
+    let (web, pack) = pack_and_web(&[sv], SupportLang::En);
+    assert_ne!(web.code, "single_clean", "{}", web.text);
+    assert!(web.text.contains("speed test"), "{}", web.text);
+    assert_eq!(pack.verdict_headline, web.text);
+}
