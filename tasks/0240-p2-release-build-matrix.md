@@ -1,11 +1,11 @@
 ---
 id: 0240
 title: P2: before the release: single-feature builds, the minimal binary, musl and Debian builds work after 0213
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0214
-branch:
+branch: t3/0240-release-builds
 ---
 
 ## Why
