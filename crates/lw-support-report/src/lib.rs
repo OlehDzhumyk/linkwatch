@@ -346,6 +346,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut mixed_incidents = 0u32;
     let mut router_resets = 0u32;
     let mut rogue_dhcp = false;
+    let mut dhcp_server_changed = false;
+    let mut wifi_path_incidents = 0u32;
     let mut has_router_telemetry = false;
     let mut loaded_rtt_peak: Option<f64> = None;
     let mut idle_rtt_med: Option<f64> = None;
@@ -392,7 +394,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         has_router_telemetry |= s.report.router.as_ref().is_some_and(|rr| rr.samples > 0);
         let evidence = verdict::Evidence::of_report(&s.report);
         router_resets += evidence.router_resets;
-        rogue_dhcp |= evidence.rogue_dhcp;
+        dhcp_server_changed |= evidence.dhcp_server_changed;
+        rogue_dhcp |= s.report.security_events.iter().any(|ev| verdict::is_gateway_or_dhcp_change(ev));
 
         let mut s_has_wired = false;
         let mut s_has_wifi = false;
@@ -449,6 +452,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             if ep.origin == IncidentOrigin::Observer {
                 continue;
             }
+            if ep.role == IfaceRole::Wifi && ep.is_network_caused() {
+                wifi_path_incidents += 1;
+            }
             if is_load_provoked(ep) {
                 load_eps_ts.push(fmt_stamp(ep.start, s.report.tz()));
             } else if ep.is_network_caused() || ep.is_inconclusive() {
@@ -479,9 +485,12 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
     let weak_signal = worst_signal.is_some_and(|s| s < verdict::limits::WEAK_SIGNAL_DBM);
     let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(|r| r >= 60.0);
+    // A Wi-Fi incident, or a network-caused incident of a Wi-Fi path while another session's
+    // path stayed up (a one-path session names its incidents `SinglePath`).
+    let wifi_failed = wifi_incidents > 0 || (wifi_only_corr && wifi_path_incidents > 0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
     let wifi_only_fault =
-        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_incidents > 0;
+        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_failed;
     let load_only_fault = total_net_incidents == 0 && total_load_incidents > 0 && !shared_or_line_corr;
 
     let has_concurrent_dual_observers = cmp_opt.as_ref().is_some_and(|c| c.overlap_hours >= 2.0 && all_ntp_synced);
@@ -731,7 +740,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     }
     findings.extend(before_after_deltas(&session_rows, lang));
 
-    let evidence = verdict::Evidence { other_network: network_mismatch, rogue_dhcp, router_resets };
+    let evidence = verdict::Evidence { other_network: network_mismatch, dhcp_server_changed, router_resets, wifi_only: wifi_only_fault };
     let verdict_headline = pack_headline(input.sessions, evidence, lang);
 
     let methodology = i18n::methodology_lines(lang, min_tick_s, has_wired, has_wifi, all_ntp_synced);

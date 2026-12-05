@@ -32,7 +32,7 @@
 //!
 //! # Sentence
 //!
-//! Evidence outside the incidents comes first: other network, then a second DHCP server on the
+//! Evidence outside the incidents comes first: other network, then a changed DHCP server on the
 //! LAN. A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
@@ -55,7 +55,7 @@ mod single;
 #[cfg(test)]
 mod tests;
 
-pub use evidence::Evidence;
+pub use evidence::{Evidence, is_dhcp_server_change, is_gateway_or_dhcp_change};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
 
@@ -117,7 +117,7 @@ impl Basis {
     /// The headline with the live verdict `live` (see [`headline`]).
     pub fn headline(&self, live: Option<Verdict>) -> Headline {
         let live = live.filter(|v| *v != Verdict::Unknown);
-        explain_with(live.or(self.layer), &Counts { live: live.is_some(), ..self.counts.clone() })
+        explain_with(live.or(evidence::layer(self.layer, &self.counts.evidence)), &Counts { live: live.is_some(), ..self.counts.clone() })
     }
 }
 
@@ -127,7 +127,7 @@ impl Basis {
 #[cfg(any(test, feature = "test-util"))]
 pub const CODES: &[&str] = &[
     "other_network",
-    "rogue_dhcp",
+    "dhcp_server_changed",
     "router_resets",
     "all_ok_observer",
     "all_ok_earlier",
@@ -146,6 +146,7 @@ pub const CODES: &[&str] = &[
     "dns",
     "mixed",
     "single_clean",
+    "single_load",
     "single_health",
     "single_health_no_link",
     "single_health_no_wifi",

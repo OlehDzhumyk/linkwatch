@@ -163,10 +163,14 @@ fn evidence_outside_the_incidents_sets_or_guards_the_headline() {
     use crate::analyze::RouterReport;
     let ifaces = || vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)];
     let resets = Some(RouterReport { samples: 100, uptime_resets: 3, ..Default::default() });
-    // A second DHCP server outranks a line outage.
-    let mut r = report(ifaces(), vec![net_ep(Verdict::LineProblem, 30)], 1, 0);
-    r.security_events.push("12:00:00 [high] rogue_gateway (eth0): second DHCP".into());
-    assert_eq!(headline(&r, None).code, "rogue_dhcp");
+    // A changed DHCP server outranks a line outage; a changed gateway IP is no DHCP evidence.
+    let line = || report(ifaces(), vec![net_ep(Verdict::LineProblem, 30)], 1, 0);
+    let mut r = line();
+    r.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.9".into());
+    assert_eq!(headline(&r, None).code, "dhcp_server_changed");
+    let mut r = line();
+    r.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): default gateway changed from 192.0.2.1 to 192.0.2.9".into());
+    assert_eq!(headline(&r, None).code, "line");
     // Router resets replace "clean", but never a layer that an incident names.
     let mut r = report(ifaces(), vec![], 0, 0);
     r.router = resets.clone();
@@ -179,6 +183,21 @@ fn evidence_outside_the_incidents_sets_or_guards_the_headline() {
     let mut r = report(ifaces(), vec![], 0, 0);
     r.router = Some(RouterReport { samples: 0, uptime_resets: 3, ..Default::default() });
     assert_eq!(headline(&r, None).code, "all_ok_clean");
+}
+
+#[test]
+fn a_single_path_names_speed_test_drops_and_a_held_cable_makes_its_failures_wifi() {
+    // Only load-provoked drops on one path: never "clean".
+    let mut r = report(vec![iface(IfaceRole::Ethernet, None)], vec![ep(Verdict::SinglePath, 6, IncidentOrigin::Network, true)], 0, 0);
+    r.load_incidents = 1;
+    assert_eq!(headline(&r, None).code, "single_load");
+    // Single-path failures with a cable that stayed up elsewhere (support pack evidence).
+    let r = report(vec![iface(IfaceRole::Wifi, Some(-60.0))], vec![net_ep(Verdict::SinglePath, 20)], 1, 0);
+    let mut b = basis(&r);
+    assert_eq!(b.headline(None).verdict, Some(Verdict::SinglePath));
+    b.counts.evidence.wifi_only = true;
+    let h = b.headline(None);
+    assert_eq!((h.verdict, h.code), (Some(Verdict::WifiProblem), "wifi"));
 }
 
 #[test]
@@ -614,7 +633,7 @@ fn evidences() -> [Evidence; 4] {
     [
         Evidence::default(),
         Evidence { other_network: true, ..Default::default() },
-        Evidence { rogue_dhcp: true, ..Default::default() },
+        Evidence { dhcp_server_changed: true, ..Default::default() },
         Evidence { router_resets: 2, ..Default::default() },
     ]
 }

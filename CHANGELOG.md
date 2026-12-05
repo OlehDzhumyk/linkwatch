@@ -8,11 +8,14 @@ All notable changes to `linkwatch` are documented in this file.
 - **The support pack and the web report give the same headline:** the pack had five headlines
   of its own. A weak but clean Wi-Fi (signal -70 to -75 dBm, or many retries, with no Wi-Fi
   incident) next to a healthy cable got "drops occur indoors over Wi-Fi" while the web said
-  "clean". Now `verdict::headline` makes every headline. Other network, a second DHCP server and
-  router resets are headline codes there (`other_network`, `rogue_dhcp`, `router_resets`), so the
-  web also shows a second DHCP server and router resets. A Wi-Fi fault needs a network-caused
-  Wi-Fi incident; it then gets the Wi-Fi headline of the web. Drops only during our own speed
-  test get the web sentence for them. Weak signal uses the one limit of -75 dBm.
+  "clean". Now `verdict::headline` makes every headline. Other network, a changed DHCP server and
+  router resets are headline codes there (`other_network`, `dhcp_server_changed`,
+  `router_resets`), so the web also shows the last two, with a title and tone of their own. A
+  changed default gateway IP alone does not set the DHCP headline. A Wi-Fi fault needs a
+  network-caused incident of a Wi-Fi path: a Wi-Fi incident, or a Wi-Fi-only session that failed
+  while a concurrent cable session stayed up; it gets the Wi-Fi headline. Drops only during our
+  own speed test get the web sentence for them; one path with such drops says so
+  (`single_load`). Weak signal uses the one limit of -75 dBm.
 - **The session list counts availability as the report does:** `availability_pct` of
   `summary.json` counted the debounced verdict, so drops of 1 or 2 s were lost: the list could
   say 100 % where the report said 99.80 %. The monitor now counts every bad tick of each path,

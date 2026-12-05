@@ -95,9 +95,9 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     let line_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
     let load_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 6, PathState::WanDown, Verdict::LineProblem, IncidentOrigin::Network, true);
 
-    // A second DHCP server outranks a line outage.
+    // A changed DHCP server outranks a line outage.
     let mut rogue = dual("r1", -55.0, vec![line_drop()]);
-    rogue.report.security_events.push("12:00:00 [high] rogue_gateway (eth0): second DHCP".into());
+    rogue.report.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.9".into());
     // A real network-caused Wi-Fi incident next to a healthy cable keeps the Wi-Fi headline.
     let wifi_only = dual("w2", -80.0, vec![wifi_drop()]);
     // Drops only during our own speed test.
@@ -106,7 +106,7 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     let mut resets = dual("t1", -55.0, vec![]);
     resets.report.router = Some(RouterReport { samples: 200, uptime_resets: 2, ..Default::default() });
 
-    for (sv, code) in [(rogue, "rogue_dhcp"), (wifi_only, "wifi_weak"), (load_only, "all_ok_load"), (resets, "router_resets")] {
+    for (sv, code) in [(rogue, "dhcp_server_changed"), (wifi_only, "wifi_weak"), (load_only, "all_ok_load"), (resets, "router_resets")] {
         for lang in [SupportLang::En, SupportLang::Uk] {
             let (web, pack) = pack_and_web(std::slice::from_ref(&sv), lang);
             assert_eq!(web.code, code);
@@ -134,10 +134,26 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
     // What analyze writes: a session with one path names its incidents `SinglePath`.
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let drop = |m: i64| {
-        mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::minutes(m), 20, PathState::LanDown, Verdict::SinglePath, IncidentOrigin::Network, false)
+        mk_ep(
+            "wlo1",
+            IfaceRole::Wifi,
+            t0 + Duration::minutes(m),
+            20,
+            PathState::LanDown,
+            Verdict::SinglePath,
+            IncidentOrigin::Network,
+            false,
+        )
     };
     let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
-    let wifi = mk_session("w1", "bedroom", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)], vec![drop(60), drop(180)]);
+    let wifi = mk_session(
+        "w1",
+        "bedroom",
+        None,
+        8.0,
+        vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)],
+        vec![drop(60), drop(180)],
+    );
     let pack = build_pack(
         &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
         &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
@@ -151,7 +167,16 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
 #[test]
 fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let line = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let line = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(2),
+        30,
+        PathState::IspDown,
+        Verdict::LineProblem,
+        IncidentOrigin::Network,
+        false,
+    );
     let with_event = |detail: &str| {
         let mut sv = dual("g1", -55.0, vec![line.clone()]);
         sv.report.security_events.push(format!("01-01 12:00:00 [high] rogue_gateway (eth0): {detail}"));
@@ -169,7 +194,16 @@ fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
 #[test]
 fn a_single_path_with_only_speed_test_drops_names_them() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let load = mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(1), 6, PathState::WanDown, Verdict::SinglePath, IncidentOrigin::Network, true);
+    let load = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(1),
+        6,
+        PathState::WanDown,
+        Verdict::SinglePath,
+        IncidentOrigin::Network,
+        true,
+    );
     let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 1, None, None)], vec![load]);
     let (web, pack) = pack_and_web(&[sv], SupportLang::En);
     assert_ne!(web.code, "single_clean", "{}", web.text);

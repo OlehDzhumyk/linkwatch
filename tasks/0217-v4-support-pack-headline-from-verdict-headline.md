@@ -37,10 +37,16 @@ Files you own: `crates/lw-support-report/src/**`, `crates/lw-core/src/verdict/**
 
 ## Result
 
-- `verdict::Evidence`: other network, second DHCP server, router resets are headline codes of
-  `verdict::headline`; the pack sets only "other network" and translates the headline.
+- `verdict::Evidence`: other network, changed DHCP server, router resets are headline codes of
+  `verdict::headline`; the pack sets "other network" and "Wi-Fi only" (a Wi-Fi-only session
+  beside a concurrent cable session) and translates the headline. A changed gateway IP alone is
+  no DHCP evidence (owner decision 2026-12-05). The web hero and report take title and tone from
+  an evidence headline.
 - The pack's Wi-Fi and load-only headlines are gone: those cases get the web sentence
-  (`wifi`/`wifi_weak`, `all_ok_load`). A Wi-Fi fault needs a network-caused Wi-Fi incident.
+  (`wifi`/`wifi_weak`, `all_ok_load`; one path: `single_load`). A Wi-Fi fault needs a
+  network-caused incident of a Wi-Fi path.
 - Left: `verdict::limits::WEAK_SIGNAL_DBM` and `analyze::attribution::limits::WEAK_SIGNAL_DBM`
   have the same value but are two constants; the second is private to its module (file not
   owned by this task). `tools/size-baseline.json` can lock the smaller `build_pack`.
+- Follow-ups (review, not now): router resets under `all_ok_observer`/`all_ok_load`; live
+  reload on a security event; unused `{n}` of `router_resets`.
