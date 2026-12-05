@@ -1,7 +1,7 @@
 // Now view: the verdict hero (one sentence + path strip), the current measurement and the
 // latest network incidents of the running session.
 import { byId, el, patch } from "./dom.js";
-import { fmtDur, fmtTimeShort, secsSince, verdictLabel } from "./format.js";
+import { fmtDur, fmtTimeShort, headlineLabel, secsSince, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
@@ -16,14 +16,16 @@ export function renderHero() {
     const hero = byId("hero");
     if (!s)
         return;
-    const [label, tone] = verdictLabel(s.verdict);
+    const rep = state.liveReport;
+    // The report sentence describes the whole session; it is only used when it agrees with the
+    // live verdict, so the hero never shows two different stories. Title and tone follow the
+    // sentence that is shown.
+    const agrees = rep !== null && rep.verdict === s.verdict;
+    const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : verdictLabel(s.verdict);
     hero.className = "hero " + tone;
     byId("hero-title").textContent = label;
     byId("hero-since").textContent = s.verdict_since ? t("hero.since", { t: fmtTimeShort(s.verdict_since) }) : "";
-    const rep = state.liveReport;
-    // The report sentence describes the whole session; it is only used when it agrees with the
-    // live verdict, so the hero never shows two different stories.
-    byId("verdict-explain").textContent = rep && rep.verdict === s.verdict ? verdictSentence(rep) : liveSentence();
+    byId("verdict-explain").textContent = agrees ? verdictSentence(rep) : liveSentence();
 }
 export function renderNowMeasure() {
     const box = byId("now-meas-body");

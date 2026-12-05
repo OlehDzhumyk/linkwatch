@@ -2,7 +2,7 @@
 // and the per-point table of the Map view. Also the shared incident row and verdict sentence.
 import { fetchReport } from "./client.js";
 import { byId, el } from "./dom.js";
-import { fmtDur, fmtTime, fmtTimeShort, ms, secsSince, stateLabel, verdictLabel } from "./format.js";
+import { fmtDur, fmtTime, fmtTimeShort, headlineLabel, ms, secsSince, stateLabel, verdictLabel } from "./format.js";
 import { t, tDyn, tMsg } from "./i18n.js";
 import { availTone, dropsTone, pointLabel, progressText, statusChip } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
@@ -292,7 +292,7 @@ export function renderReport() {
     }
     vEl.hidden = false;
     vEl.textContent = verdictSentence(rep);
-    vEl.className = "verdict-explain " + verdictLabel(rep.verdict)[1];
+    vEl.className = "verdict-explain " + headlineLabel(rep.verdict, rep.verdict_code)[1];
     renderKpis(rep);
     renderBlinds(rep);
     renderHourly(rep);
