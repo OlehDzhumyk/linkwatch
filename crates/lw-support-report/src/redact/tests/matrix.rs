@@ -177,6 +177,25 @@ fn a_separator_glued_to_the_value_reads_the_same_after_bearer_and_password() {
     assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
 }
 
+/// No value stands between the glued separator and the stop character: the whole token is masked.
+#[test]
+fn a_glued_separator_with_an_empty_value_does_not_show_the_rest() {
+    for glued in ["=&", ":,", "=;"] {
+        for level in LEVELS {
+            let out = red(level, &format!("bearer {glued}{SECRET} end"));
+            assert_eq!(out, "bearer [redacted-token] end", "{level:?} {glued}");
+        }
+    }
+}
+
+/// After `bearer:` the separator is there, so `:a&b` is the value, not a second separator.
+#[test]
+fn a_value_that_starts_with_a_separator_after_bearer_colon_is_masked_whole() {
+    for level in LEVELS {
+        assert_eq!(red(level, &format!("bearer: :a&{SECRET} end")), "bearer: [redacted-token] end", "{level:?}");
+    }
+}
+
 #[test]
 fn plain_words_stay_as_they_are() {
     for raw in ["basic setup done", "the key =5 here", "tokens =5"] {

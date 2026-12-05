@@ -57,6 +57,8 @@ struct State {
     dropping_line: bool,
     /// A line break came after the last token.
     new_line: bool,
+    /// The last token was a scheme word with no separator (`bearer`), so one can still follow.
+    bare_scheme: bool,
 }
 
 /// What the next token can be: how far a key, its separator and its value are read.
@@ -95,6 +97,7 @@ impl State {
 
     fn token(&mut self, tok: &str, out: &mut String) {
         let new_line = std::mem::take(&mut self.new_line);
+        let bare_scheme = std::mem::take(&mut self.bare_scheme);
         if self.dropping_line {
             return;
         }
@@ -106,7 +109,11 @@ impl State {
             }
             return;
         }
-        let before = std::mem::take(&mut self.expect);
+        let mut before = std::mem::take(&mut self.expect);
+        // `bearer ="x"`: a separator glued to its value reads as after any other key.
+        if bare_scheme && before == Expect::Credential && has_glued_value(tok) {
+            before = Expect::Separator(Strength::Strong);
+        }
         match before {
             Expect::LineSecret => return self.drop_line(out),
             Expect::Separator(key) if is_separator_token(tok, key) => {
@@ -127,6 +134,7 @@ impl State {
         if core.eq_ignore_ascii_case("bearer") || (before == Expect::Value(Strength::Header) && is_credential_scheme(core)) {
             out.push_str(tok);
             self.expect = after_scheme(core);
+            self.bare_scheme = trail.chars().all(|c| matches!(c, '"' | '\''));
         } else if !core.is_empty() && holds_secret(before, new_line, tok) {
             self.mask_token(before, (lead, core, trail), out);
         } else {
@@ -153,6 +161,9 @@ impl State {
         // `token: Basic x`: the scheme word is masked as a value, and its credential too.
         if lead.is_empty() && trail.is_empty() && is_credential_scheme(core) {
             self.expect = after_scheme(core);
+        } else if before == Expect::Credential {
+            // The masked word can be a key all the same (`my_token`, then `= x` on its line).
+            self.expect = expect_after(core, trail);
         }
     }
 
@@ -306,7 +317,7 @@ fn after_scheme(scheme: &str) -> Expect {
 
 /// Whether `tok` is the secret that `before` announced. A header value or a credential does not
 /// continue on the next line when that line starts a new header (`Host:`). A credential also
-/// leaves a next-line word with a key of its own to that key (`password=x`).
+/// leaves a next-line word that holds a key and its separator to that key (`password=x`).
 fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
     match before {
         Expect::Value(Strength::Header) => !(new_line && tok.ends_with(':')),
@@ -316,12 +327,11 @@ fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
     }
 }
 
-/// Whether `tok` is a header name (`Host:`), a bare secret key, or holds a secret key with its
-/// separator. Such a word on its own line must be read as itself, or its value stays in the text.
+/// Whether `tok` is a header name (`Host:`) or holds a secret key with its separator. Such a word
+/// on its own line must be read as itself, or its value stays in the text. A key word with no
+/// separator (`prod-key`) is not such a word: it can be the credential.
 fn starts_own_value(tok: &str) -> bool {
-    let (_, core, trail) = split_wrappers(tok);
-    let holds_key = || tok.char_indices().any(|(i, _)| !tok[..i].ends_with(is_key_char) && secret_at(&tok[i..]).is_some());
-    tok.ends_with(':') || bare_key_strength(core, trail).is_some() || holds_key()
+    tok.ends_with(':') || tok.char_indices().any(|(i, _)| !tok[..i].ends_with(is_key_char) && secret_at(&tok[i..]).is_some())
 }
 
 /// What a token with no value in it tells about the next one: it is a bare key, or an
@@ -377,6 +387,12 @@ fn is_separator_token(tok: &str, key: Strength) -> bool {
 /// `key =5` stays a plain sentence.
 fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
     (key != Strength::Weak && tok.starts_with(['=', ':'])).then(|| value_hit(tok, 1, key)).flatten()
+}
+
+/// A token with a separator and a value (`="x"`). With no value before a stop character
+/// (`=&x`) it is not one: the whole token stays a credential, so nothing of it is shown.
+fn has_glued_value(tok: &str) -> bool {
+    !is_separator_token(tok, Strength::Strong) && glued_value(tok, Strength::Strong).is_some()
 }
 
 /// A secret value found at the start of a string.
