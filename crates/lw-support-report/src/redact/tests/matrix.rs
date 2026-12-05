@@ -122,6 +122,8 @@ fn a_credential_on_the_next_line_is_masked() {
         format!("bearer:\ntoken=Bearer {SECRET}"),
         format!("bearer:\nAuthorization:Basic {SECRET}"),
         format!("bearer:\npassword=\"a {SECRET}\""),
+        format!("bearer:\ntoken = {SECRET}"),
+        format!("bearer:\n\"password\" :\"{SECRET}\""),
     ];
     let mut failed = Vec::new();
     for row in rows {
@@ -130,6 +132,45 @@ fn a_credential_on_the_next_line_is_masked() {
             let out = red(level, &raw);
             if out.contains(SECRET) || !out.ends_with(" end") {
                 failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn a_next_line_credential_that_ends_in_a_key_word_is_masked() {
+    let mut failed = Vec::new();
+    for head in ["bearer:", "Authorization: Bearer", "Authorization: Basic"] {
+        for word in ["my_secret_token", "prod-key", "pass", "eyJh.eyJz.sig"] {
+            for level in LEVELS {
+                let raw = format!("{head}\n{word} end");
+                let out = red(level, &raw);
+                if out != format!("{head}\n[redacted-token] end") {
+                    failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// `bearer` is a key like `password`: a separator glued to the value reads the same (task 0260).
+#[test]
+fn a_separator_glued_to_the_value_reads_the_same_after_bearer_and_password() {
+    let mut failed = Vec::new();
+    for rest in [
+        format!("=\" two {SECRET}\" next"),
+        format!("=\"a {SECRET}\" end"),
+        format!("=Basic {SECRET}"),
+        format!(":Basic {SECRET}"),
+        format!(":{SECRET}&x=1 ok"),
+    ] {
+        for level in LEVELS {
+            let out = red(level, &format!("bearer {rest}"));
+            let want = red(level, &format!("password {rest}")).replacen("password", "bearer", 1);
+            if out.contains(SECRET) || out != want {
+                failed.push(format!("{level:?} {rest:?} -> {out:?}, want {want:?}"));
             }
         }
     }
