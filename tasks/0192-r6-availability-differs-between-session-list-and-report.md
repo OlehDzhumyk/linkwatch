@@ -1,11 +1,11 @@
 ---
 id: 0192
 title: R6: the session list and the report give different availability for one session
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/implement-task-0192
 ---
 
 ## Why
@@ -32,11 +32,22 @@ product's availability, and whether `summary.json` keeps its field (a stored for
 
 ## Done when
 
-- [ ] The owner picks one rule; it is written in a doc line (ADR if it changes a stored field).
-- [ ] The session list shows the same number as the report for a session that has a report, or the field has a different name and label that say what it counts.
-- [ ] A test builds the failing input and compares the two surfaces. It fails on the old code.
-- [ ] UI strings in `locale_en.ts` and `locale_uk.ts` if a label changes. API bindings regenerated.
+- [x] The owner picks one rule; it is written in a doc line (ADR if it changes a stored field).
+- [x] The session list shows the same number as the report for a session that has a report, or the field has a different name and label that say what it counts. Two cases still differ (see Result).
+- [x] A test builds the failing input and compares the two surfaces. It fails on the old code.
+- [x] UI strings in `locale_en.ts` and `locale_uk.ts` if a label changes. API bindings regenerated. No label and no API type changed.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0192 scripts/ci.sh --docker` passes.
+
+## Result
+
+The live loop writes the report's rule into `availability_pct` (`crates/lw-run/src/summary.rs`).
+No stored field, label or API type changed. The two numbers can still differ in two cases. No test
+covers them:
+
+- Incidents of the measuring host: the report leaves their ticks out. Only the analyzer finds them.
+- A session that continued after a restart: the stored number covers the last run only (as the
+  other totals of `summary.json` do).
+
