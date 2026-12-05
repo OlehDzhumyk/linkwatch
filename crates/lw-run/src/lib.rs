@@ -7,6 +7,7 @@ mod background;
 pub mod control;
 mod frontend;
 mod observer;
+mod summary;
 mod tick;
 mod wifi_tasks;
 
@@ -36,6 +37,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
+use summary::Summary;
 use tick::*;
 use tokio::sync::{mpsc, watch};
 use tracing::{error, info, warn};
@@ -537,51 +539,6 @@ async fn signal_task(tx: mpsc::Sender<&'static str>) {
             return;
         }
     }
-}
-
-/// Totals for summary.json.
-#[derive(Default)]
-struct Summary {
-    ticks: u64,
-    state_s: BTreeMap<String, BTreeMap<String, f64>>,
-    verdict_s: BTreeMap<String, f64>,
-    transitions: BTreeMap<String, u64>,
-}
-
-impl Summary {
-    fn to_json(&self, ctx: &Ctx) -> serde_json::Value {
-        let snap = ctx.live.snapshot();
-        let total: f64 = self.verdict_s.values().sum();
-        let ok: f64 = self.verdict_s.get("all_ok").copied().unwrap_or(0.0);
-        // Worst verdict by time spent, excluding all_ok/unknown, for the site plan colour.
-        let worst = self
-            .verdict_s
-            .iter()
-            .filter(|(k, _)| k.as_str() != "all_ok" && k.as_str() != "unknown")
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(k, _)| k.clone())
-            .unwrap_or_else(|| "all_ok".into());
-        serde_json::json!({
-            "v": SCHEMA_VERSION,
-            "availability_pct": if total > 0.0 { 100.0 * ok / total } else { 0.0 },
-            "verdict": worst,
-            "ended": chrono::Utc::now(),
-            "session": snap.session.as_ref().map(|s| s.session.clone()),
-            "point": snap.session.as_ref().and_then(|s| s.point.clone()),
-            "uptime_s": (clock::mono_ns().saturating_sub(ctx.started_mono)) as f64 / 1e9,
-            "ticks": self.ticks,
-            "state_seconds": self.state_s,
-            "verdict_seconds": self.verdict_s,
-            "transitions": self.transitions,
-            "speed": snap.speed.iter().map(|(t, r)| serde_json::json!({"ts": t, "result": r})).collect::<Vec<_>>(),
-            "dropped_records": snap.dropped_records,
-            "isp_hop": snap.isp_hop,
-        })
-    }
-}
-
-fn state_name(s: PathState) -> String {
-    s.as_str().to_string()
 }
 
 fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Option<NetworkFingerprint> {

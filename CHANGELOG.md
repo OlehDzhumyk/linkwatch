@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The session list counts availability as the report does:** `availability_pct` of
+  `summary.json` counted the debounced verdict, so drops of 1 or 2 s were lost: the list could
+  say 100 % where the report said 99.80 %. The monitor now counts every bad tick of each path,
+  and with more than one path it writes the lowest availability. The field name stays. Sessions
+  recorded before keep their stored number. The two numbers can still differ for a session with
+  incidents of the measuring host (the report leaves them out) or with a restart (the stored
+  number covers the last run only).
 - **A reopened session cannot damage a day file that is still compressed:** `close` stops
   waiting after 10 s, but the compression can go on. A new open of the session then wrote the
   same temporary file, and the day could end as an empty `.jsonl.gz` with the `.jsonl`
