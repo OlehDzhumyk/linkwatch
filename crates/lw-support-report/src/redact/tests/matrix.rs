@@ -6,7 +6,7 @@ use super::red;
 use crate::RedactionLevel;
 
 /// A key, and what stands between its separator and the secret (the scheme of a header value).
-const KEYS: [(&str, &str); 14] = [
+const KEYS: [(&str, &str); 15] = [
     ("password", ""),
     ("passwd", ""),
     ("secret", ""),
@@ -14,6 +14,8 @@ const KEYS: [(&str, &str); 14] = [
     ("api_key", ""),
     ("x-api-key", ""),
     ("psk", ""),
+    // A key and a scheme word at once: spaces around `=` or `:` leaked (task 0260).
+    ("bearer", ""),
     ("Authorization", "Bearer "),
     ("Authorization", "Basic "),
     // The secret is not in the first word of a `Digest` value.
@@ -79,7 +81,7 @@ fn every_spelling_of_a_secret_loses_the_value() {
 #[test]
 fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
     let mut failed = Vec::new();
-    for head in ["Authorization:", "Authorization: Basic", "Authorization:Basic", "Authorization: Bearer", "token=Basic", "Bearer"] {
+    for head in ["Authorization:", "Authorization: Basic", "Authorization:Basic", "Authorization: Bearer", "token=Basic", "Bearer", "bearer:", "bearer ="] {
         for line_break in ["\n", "\r\n"] {
             for level in LEVELS {
                 let raw = format!("{head}{line_break}Host: x");
@@ -91,6 +93,38 @@ fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
         }
     }
     assert!(failed.is_empty(), "{} lines lost:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn a_credential_on_the_next_line_is_masked() {
+    let rows = [
+        // Task 0260: the credential is on the next line.
+        format!("bearer:\n{SECRET}"),
+        format!("bearer:\r\n{SECRET}"),
+        format!("bearer =\n{SECRET}"),
+        format!("bearer\n= {SECRET}"),
+        format!("Authorization: Bearer\n{SECRET}"),
+        format!("Authorization: Basic\n{SECRET}"),
+        format!("token=Bearer\n{SECRET}"),
+        format!("bearer:\nBasic {SECRET}"),
+        // The next line has a key of its own: that key still gets its value.
+        format!("bearer:\npassword={SECRET}"),
+        format!("bearer:\npassword = {SECRET}"),
+        format!("bearer:\ntoken=Bearer {SECRET}"),
+        format!("bearer:\nAuthorization:Basic {SECRET}"),
+        format!("bearer:\npassword=\"a {SECRET}\""),
+    ];
+    let mut failed = Vec::new();
+    for row in rows {
+        for level in LEVELS {
+            let raw = format!("{row} end");
+            let out = red(level, &raw);
+            if out.contains(SECRET) || !out.ends_with(" end") {
+                failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
 }
 
 #[test]
