@@ -3,9 +3,8 @@
 //!
 //! Pure: no IO, no clock. The web report calls [`headline`], and [`Basis::headline`] for a report
 //! that it cached earlier. The Markdown and JSON reports (`analyze`, web export) call
-//! [`headline`] without a live verdict. The support pack calls [`headline`] over all its sessions,
-//! after its own evidence headlines (other network, rogue DHCP, cable versus Wi-Fi, drops only under load;
-//! see `support_report::build_pack`).
+//! [`headline`] without a live verdict. The support pack calls [`Basis::headline`] over all its
+//! sessions, with the one fact that only it knows (other network, [`Evidence`]).
 //!
 //! # Rule
 //!
@@ -33,6 +32,8 @@
 //!
 //! # Sentence
 //!
+//! Evidence outside the incidents comes first: other network, then a second DHCP server on the
+//! LAN. A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -48,11 +49,13 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
-mod limits;
+mod evidence;
+pub mod limits;
 mod single;
 #[cfg(test)]
 mod tests;
 
+pub use evidence::Evidence;
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
 
@@ -105,6 +108,7 @@ pub fn basis(report: &Report) -> Basis {
         degraded: worst_degraded(report),
         wifi_signal_med,
         single: single::single(report),
+        evidence: Evidence::of_report(report),
     };
     Basis { layer, counts }
 }
@@ -122,6 +126,9 @@ impl Basis {
 /// keeps this list equal to what `explain_with` returns.
 #[cfg(any(test, feature = "test-util"))]
 pub const CODES: &[&str] = &[
+    "other_network",
+    "rogue_dhcp",
+    "router_resets",
     "all_ok_observer",
     "all_ok_earlier",
     "all_ok_recorded",
@@ -165,6 +172,8 @@ pub struct Counts {
     pub wifi_signal_med: Option<f64>,
     /// The one measured path, when the report has exactly one (`SinglePath` sentence).
     pub single: Option<Single>,
+    /// Facts outside the incidents that change the headline.
+    pub evidence: Evidence,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -197,11 +206,16 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
 pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    evidence::before_layer(verdict, &c.evidence).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
+}
+
+/// The sentence of the layer verdict alone.
+fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
         Some(Verdict::WifiProblem) => match c.wifi_signal_med {
-            Some(s) if s < -75.0 => with(
+            Some(s) if s < limits::WEAK_SIGNAL_DBM => with(
                 verdict,
                 "wifi_weak",
                 "dbm",

@@ -277,6 +277,9 @@ export const EN = {
   "hero.live.single_path": "Only one path is monitored: add a second to tell Wi-Fi from the line.",
   "hero.live.unknown": "Waiting for enough samples to judge the paths.",
 
+  "vc.other_network": "The sessions come from different networks: judge each one separately before you file one ticket.",
+  "vc.rogue_dhcp": "A second DHCP server or router answered on the LAN: fix it locally before you blame the provider.",
+  "vc.router_resets": "The router telemetry shows WAN or uptime resets in this session; no single outage names the router.",
   "vc.all_ok_observer": "The network stayed healthy ({n} incidents of the observer device excluded).",
   "vc.all_ok_earlier": "The paths are healthy now; {n} earlier incidents were recorded in this session.",
   "vc.all_ok_recorded": "{n} incidents were recorded in this session; no single failing layer stands out.",

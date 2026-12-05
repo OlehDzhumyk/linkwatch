@@ -257,8 +257,40 @@ fn has_evening_lan_surge(sessions: &[SessionResult]) -> bool {
     sessions.iter().any(|s| s.report.findings_msg.iter().any(|m| m.code == "f_lan_evening"))
 }
 
-fn has_rogue_dhcp(sessions: &[SessionResult]) -> bool {
-    sessions.iter().any(|s| s.report.security_events.iter().any(|ev| ev.contains("rogue_gateway")))
+/// The point row of a single session: its weakest interface stands for it.
+fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
+    let p = pick_primary_iface(&s.report);
+    let rf: Option<RfPathEstimate> =
+        site.and_then(|site| s.meta.as_ref().and_then(|m| m.point.as_deref()).and_then(|pid| site.estimate_rf(pid)));
+    let hours = s.report.hours;
+    let per_h = |n: u32| if hours > 1e-4 { f64::from(n) / hours } else { 0.0 };
+    let bands: Vec<String> =
+        s.report.ifaces.iter().flat_map(|i| i.bands.iter().map(|b| b.band.clone())).collect::<BTreeSet<_>>().into_iter().collect();
+    SessionRow {
+        id: s.id.clone(),
+        label: s.label.clone(),
+        host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
+        point: s.meta.as_ref().and_then(|m| m.point.clone()),
+        from: s.report.from,
+        to: s.report.to,
+        hours,
+        iface: p.map_or_else(|| "-".into(), |i| i.iface.clone()),
+        bands,
+        availability_pct: p.map_or(0.0, |i| i.availability_pct),
+        outages: p.map_or(0, |i| i.episodes),
+        micro_drops: p.map_or(0, |i| i.micro_drops),
+        stalls: p.map_or(0, |i| i.stalls),
+        outages_per_h: p.map_or(0.0, |i| per_h(i.episodes)),
+        micro_per_h: p.map_or(0.0, |i| per_h(i.micro_drops)),
+        gw_rtt_med: p.and_then(|i| i.gw_rtt_med),
+        net_rtt_med: p.and_then(|i| i.net_rtt_med),
+        loaded_net_rtt_med: p.and_then(|i| i.loaded_net_rtt_med),
+        signal_med: p.and_then(|i| i.signal_med),
+        speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
+        retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
+        observer_incidents: s.report.observer_incidents,
+        rf,
+    }
 }
 
 /// Synthesizes a complete support & escalation pack from analyzed session data.
@@ -286,38 +318,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             session_rows.push((idx, lbl, row.clone()));
         }
     } else if let Some(s) = input.sessions.first() {
-        let p = pick_primary_iface(&s.report);
-        let rf: Option<RfPathEstimate> =
-            input.site.and_then(|site| s.meta.as_ref().and_then(|m| m.point.as_deref()).and_then(|pid| site.estimate_rf(pid)));
-        let hours = s.report.hours;
-        let div_h = if hours > 1e-4 { hours } else { 1.0 };
-        let bands: Vec<String> =
-            s.report.ifaces.iter().flat_map(|i| i.bands.iter().map(|b| b.band.clone())).collect::<BTreeSet<_>>().into_iter().collect();
-        let row = SessionRow {
-            id: s.id.clone(),
-            label: s.label.clone(),
-            host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
-            point: s.meta.as_ref().and_then(|m| m.point.clone()),
-            from: s.report.from,
-            to: s.report.to,
-            hours,
-            iface: p.map_or_else(|| "-".into(), |i| i.iface.clone()),
-            bands,
-            availability_pct: p.map_or(0.0, |i| i.availability_pct),
-            outages: p.map_or(0, |i| i.episodes),
-            micro_drops: p.map_or(0, |i| i.micro_drops),
-            stalls: p.map_or(0, |i| i.stalls),
-            outages_per_h: p.map_or(0.0, |i| if hours > 1e-4 { f64::from(i.episodes) / div_h } else { 0.0 }),
-            micro_per_h: p.map_or(0.0, |i| if hours > 1e-4 { f64::from(i.micro_drops) / div_h } else { 0.0 }),
-            gw_rtt_med: p.and_then(|i| i.gw_rtt_med),
-            net_rtt_med: p.and_then(|i| i.net_rtt_med),
-            loaded_net_rtt_med: p.and_then(|i| i.loaded_net_rtt_med),
-            signal_med: p.and_then(|i| i.signal_med),
-            speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
-            retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
-            observer_incidents: s.report.observer_incidents,
-            rf,
-        };
+        let row = single_session_row(s, input.site);
         let lbl = redactor.point_label(0, &row.label, i18n::point_word(lang));
         points.push(point_row(lbl.clone(), &row, lang));
         session_rows.push((0, lbl, row));
@@ -344,6 +345,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut wifi_incidents = 0u32;
     let mut mixed_incidents = 0u32;
     let mut router_resets = 0u32;
+    let mut rogue_dhcp = false;
     let mut has_router_telemetry = false;
     let mut loaded_rtt_peak: Option<f64> = None;
     let mut idle_rtt_med: Option<f64> = None;
@@ -387,12 +389,10 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         if !s.gaps.is_empty() || !s.report.monitor_gaps.is_empty() {
             any_gaps = true;
         }
-        if let Some(rr) = &s.report.router
-            && rr.samples > 0
-        {
-            has_router_telemetry = true;
-            router_resets += rr.uptime_resets;
-        }
+        has_router_telemetry |= s.report.router.as_ref().is_some_and(|rr| rr.samples > 0);
+        let evidence = verdict::Evidence::of_report(&s.report);
+        router_resets += evidence.router_resets;
+        rogue_dhcp |= evidence.rogue_dhcp;
 
         let mut s_has_wired = false;
         let mut s_has_wifi = false;
@@ -476,13 +476,13 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
     let no_upstream_outages = router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
-    let wifi_symptoms =
-        wifi_incidents > 0 || wifi_only_corr || worst_signal.is_some_and(|s| s < -70.0) || max_retry_rate.is_some_and(|r| r >= 60.0);
+    // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
+    let weak_signal = worst_signal.is_some_and(|s| s < verdict::limits::WEAK_SIGNAL_DBM);
+    let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(|r| r >= 60.0);
     // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
     let wifi_only_fault =
-        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_symptoms;
+        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_incidents > 0;
     let load_only_fault = total_net_incidents == 0 && total_load_incidents > 0 && !shared_or_line_corr;
-    let rogue_dhcp = has_rogue_dhcp(input.sessions);
 
     let has_concurrent_dual_observers = cmp_opt.as_ref().is_some_and(|c| c.overlap_hours >= 2.0 && all_ntp_synced);
 
@@ -731,26 +731,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     }
     findings.extend(before_after_deltas(&session_rows, lang));
 
-    // Headline: evidence that only the pack knows (other network, rogue DHCP, the cable-versus-
-    // Wi-Fi comparison, drops only under load) comes first. Everything else is the one headline
-    // of the web report, `verdict::headline`, computed over all sessions with the same counts.
-    let verdict_headline = if network_mismatch {
-        i18n::headline_mismatch(lang).into()
-    } else if rogue_dhcp {
-        i18n::headline_rogue_dhcp(lang).into()
-    } else if wifi_only_fault {
-        i18n::headline_wifi_only(lang).into()
-    } else if load_only_fault {
-        i18n::headline_load_only(lang).into()
-    } else {
-        let h = verdict::headline(&headline_report(input.sessions), None);
-        if router_resets > 0 && matches!(h.code, "all_ok_clean" | "single_clean") {
-            // Router telemetry saw resets that no incident names: the headline must not say "clean".
-            i18n::headline_router_resets(lang).into()
-        } else {
-            i18n::headline_text(lang, &h)
-        }
-    };
+    let evidence = verdict::Evidence { other_network: network_mismatch, rogue_dhcp, router_resets };
+    let verdict_headline = pack_headline(input.sessions, evidence, lang);
 
     let methodology = i18n::methodology_lines(lang, min_tick_s, has_wired, has_wifi, all_ntp_synced);
     let title = i18n::report_title(lang, opts.audience).into();
@@ -786,6 +768,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     };
     pack.short_text = render::render_short_text(&pack);
     pack
+}
+
+/// The headline of the web report over all sessions, with the evidence of the pack (ADR 0002,
+/// task 0217): `verdict` makes it, the pack only translates it.
+fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: SupportLang) -> String {
+    let mut basis = verdict::basis(&headline_report(sessions));
+    basis.counts.evidence = evidence;
+    i18n::headline_text(lang, &basis.headline(None))
 }
 
 /// The sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the sum of
