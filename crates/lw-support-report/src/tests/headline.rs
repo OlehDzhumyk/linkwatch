@@ -67,11 +67,64 @@ fn pack_and_web(sessions: &[SessionResult], lang: SupportLang) -> (crate::verdic
 #[test]
 fn a_healthy_cable_and_a_weak_but_clean_wifi_get_the_web_headline() {
     // Signal -72 dBm and many retries, but no Wi-Fi incident: a finding, never a Wi-Fi headline.
-    let ifaces =
-        vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None), mk_iface("wlo1", IfaceRole::Wifi, 100.0, 0, Some(-72.0), Some(90.0))];
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 100.0, 0, Some(-72.0), Some(90.0)),
+    ];
     let sv = mk_session("w1", "kitchen", None, 8.0, ifaces, vec![]);
     let (web, pack) = pack_and_web(&[sv], SupportLang::En);
     assert_eq!(web.code, "all_ok_clean");
     assert_eq!(pack.verdict_headline, web.text);
     assert!(!pack.readiness.do_not_file_isp_line_ticket, "no Wi-Fi fault without a Wi-Fi incident");
+}
+
+/// One session: a cable and a Wi-Fi path, with the given episodes.
+fn dual(id: &str, wifi_signal: f64, episodes: Vec<Episode>) -> SessionResult {
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(wifi_signal), None),
+    ];
+    mk_session(id, "kitchen", None, 8.0, ifaces, episodes)
+}
+
+#[test]
+fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = t0 + Duration::hours(2);
+    let wifi_drop = || mk_ep("wlo1", IfaceRole::Wifi, at, 20, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false);
+    let line_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let load_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 6, PathState::WanDown, Verdict::LineProblem, IncidentOrigin::Network, true);
+
+    // A second DHCP server outranks a line outage.
+    let mut rogue = dual("r1", -55.0, vec![line_drop()]);
+    rogue.report.security_events.push("12:00:00 [high] rogue_gateway (eth0): second DHCP".into());
+    // A real network-caused Wi-Fi incident next to a healthy cable keeps the Wi-Fi headline.
+    let wifi_only = dual("w2", -80.0, vec![wifi_drop()]);
+    // Drops only during our own speed test.
+    let load_only = dual("l1", -55.0, vec![load_drop()]);
+    // Router resets that no incident names: never "clean".
+    let mut resets = dual("t1", -55.0, vec![]);
+    resets.report.router = Some(RouterReport { samples: 200, uptime_resets: 2, ..Default::default() });
+
+    for (sv, code) in [(rogue, "rogue_dhcp"), (wifi_only, "wifi_weak"), (load_only, "all_ok_load"), (resets, "router_resets")] {
+        for lang in [SupportLang::En, SupportLang::Uk] {
+            let (web, pack) = pack_and_web(std::slice::from_ref(&sv), lang);
+            assert_eq!(web.code, code);
+            assert_eq!(pack.verdict_headline, i18n::headline_text(lang, &web), "{code} {lang:?}");
+        }
+    }
+
+    // Sessions of different networks: only the pack compares sessions, so only it can know. It
+    // still says what `verdict` says with that fact, and the web never sees it.
+    let mut other = dual("n2", -55.0, vec![]);
+    other.network =
+        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+    let sessions = [dual("n1", -55.0, vec![]), other];
+    let mut basis = crate::verdict::basis(&sessions[0].report);
+    basis.counts.evidence.other_network = true;
+    let expected = basis.headline(None);
+    assert_eq!(expected.code, "other_network");
+    let (web, pack) = pack_and_web(&sessions, SupportLang::En);
+    assert_eq!(web.code, "all_ok_clean");
+    assert_eq!(pack.verdict_headline, expected.text);
 }

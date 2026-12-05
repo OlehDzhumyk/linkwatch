@@ -1,11 +1,11 @@
 ---
 id: 0217
 title: V4: the support pack headline never blames Wi-Fi without a network-caused Wi-Fi incident (ADR 0002, one headline rule)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0209
-branch:
+branch: t3/support-pack-headline-agreement
 ---
 
 ## Why
@@ -27,10 +27,20 @@ Model: Opus. Kind: behaviour change (EN and natural UK strings).
 
 ## Done when
 
-- [ ] A session with a healthy cable, 0 Wi-Fi incidents and signal -72 dBm gives the same headline in the pack and on the web; fails on master.
-- [ ] The agreement test covers the five pack-only cases. Golden diff explained per entry.
+- [x] A session with a healthy cable, 0 Wi-Fi incidents and signal -72 dBm gives the same headline in the pack and on the web; fails on master.
+- [x] The agreement test covers the five pack-only cases. Golden diff explained per entry.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0217 scripts/ci.sh --docker`.
 Files you own: `crates/lw-support-report/src/**`, `crates/lw-core/src/verdict/**`, `src/web/ui/src/locale_*.ts`, `src/web/ui/dist/**`, `testdata/golden/**`, `CHANGELOG.md`, `tasks/0217-*.md`.
+
+## Result
+
+- `verdict::Evidence`: other network, second DHCP server, router resets are headline codes of
+  `verdict::headline`; the pack sets only "other network" and translates the headline.
+- The pack's Wi-Fi and load-only headlines are gone: those cases get the web sentence
+  (`wifi`/`wifi_weak`, `all_ok_load`). A Wi-Fi fault needs a network-caused Wi-Fi incident.
+- Left: `verdict::limits::WEAK_SIGNAL_DBM` and `analyze::attribution::limits::WEAK_SIGNAL_DBM`
+  have the same value but are two constants; the second is private to its module (file not
+  owned by this task). `tools/size-baseline.json` can lock the smaller `build_pack`.
