@@ -225,6 +225,12 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 # so there is no separate build step.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
+# Each extension feature alone (about 30 s on a warm cache): a `cfg` that needs a second feature
+# breaks only here.
+for feature in router-audit cve alerts; do
+  step "clippy with only the feature $feature"
+  cargo clippy --locked --all-targets --no-default-features --features "$feature" -- -D warnings
+done
 # The feature-less test run needs a second full debug build (the most time and memory of a local
 # run); clippy above already type-checks every target without features. GitHub CI always runs
 # it; locally only FULL=1 does.

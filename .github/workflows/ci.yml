@@ -115,6 +115,13 @@ jobs:
         run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
       - name: Tests without extension features
         run: cargo nextest run --locked --no-default-features
+      # Each extension feature alone must compile with its tests: a `cfg` that needs a second
+      # feature breaks only here. Type checks only, about 1 min on a warm cache.
+      - name: Clippy with one extension feature each
+        run: |
+          for feature in router-audit cve alerts; do
+            cargo clippy --locked --all-targets --no-default-features --features "$feature" -- -D warnings
+          done
       # The tests rewrite the TypeScript bindings of the API (ts-rs); they must be committed.
       - name: API bindings are current
         run: |
