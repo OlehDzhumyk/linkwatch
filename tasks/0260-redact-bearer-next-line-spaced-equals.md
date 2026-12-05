@@ -1,11 +1,11 @@
 ---
 id: 0260
 title: R6j: redaction masks a bearer credential on the next line and after a spaced = (after 0247)
-status: todo
+status: done
 priority: p1
 size: xs
 depends: 0247
-branch:
+branch: t3/0260-redaction-matrix-fixes
 ---
 
 ## Why
@@ -22,7 +22,7 @@ Model: Sonnet. Kind: behaviour change (redaction only).
 
 ## Done when
 
-- [ ] Rows in the 0171/0247 matrix (`redact/tests/matrix.rs`) for both inputs fail on master and pass
+- [x] Rows in the 0171/0247 matrix (`redact/tests/matrix.rs`) for both inputs fail on master and pass
   after the fix, at Standard and Strict; the control rows do not change; full CI passes.
 
 ## How to check

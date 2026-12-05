@@ -6,7 +6,7 @@ use super::red;
 use crate::RedactionLevel;
 
 /// A key, and what stands between its separator and the secret (the scheme of a header value).
-const KEYS: [(&str, &str); 14] = [
+const KEYS: [(&str, &str); 15] = [
     ("password", ""),
     ("passwd", ""),
     ("secret", ""),
@@ -14,6 +14,8 @@ const KEYS: [(&str, &str); 14] = [
     ("api_key", ""),
     ("x-api-key", ""),
     ("psk", ""),
+    // A key and a scheme word at once: spaces around `=` or `:` leaked (task 0260).
+    ("bearer", ""),
     ("Authorization", "Bearer "),
     ("Authorization", "Basic "),
     // The secret is not in the first word of a `Digest` value.
@@ -79,7 +81,16 @@ fn every_spelling_of_a_secret_loses_the_value() {
 #[test]
 fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
     let mut failed = Vec::new();
-    for head in ["Authorization:", "Authorization: Basic", "Authorization:Basic", "Authorization: Bearer", "token=Basic", "Bearer"] {
+    for head in [
+        "Authorization:",
+        "Authorization: Basic",
+        "Authorization:Basic",
+        "Authorization: Bearer",
+        "token=Basic",
+        "Bearer",
+        "bearer:",
+        "bearer =",
+    ] {
         for line_break in ["\n", "\r\n"] {
             for level in LEVELS {
                 let raw = format!("{head}{line_break}Host: x");
@@ -91,6 +102,98 @@ fn a_header_or_scheme_word_at_the_end_of_a_line_leaves_the_next_line() {
         }
     }
     assert!(failed.is_empty(), "{} lines lost:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn a_credential_on_the_next_line_is_masked() {
+    let rows = [
+        // Task 0260: the credential is on the next line.
+        format!("bearer:\n{SECRET}"),
+        format!("bearer:\r\n{SECRET}"),
+        format!("bearer =\n{SECRET}"),
+        format!("bearer\n= {SECRET}"),
+        format!("Authorization: Bearer\n{SECRET}"),
+        format!("Authorization: Basic\n{SECRET}"),
+        format!("token=Bearer\n{SECRET}"),
+        format!("bearer:\nBasic {SECRET}"),
+        // The next line has a key of its own: that key still gets its value.
+        format!("bearer:\npassword={SECRET}"),
+        format!("bearer:\npassword = {SECRET}"),
+        format!("bearer:\ntoken=Bearer {SECRET}"),
+        format!("bearer:\nAuthorization:Basic {SECRET}"),
+        format!("bearer:\npassword=\"a {SECRET}\""),
+        format!("bearer:\ntoken = {SECRET}"),
+        format!("bearer:\n\"password\" :\"{SECRET}\""),
+    ];
+    let mut failed = Vec::new();
+    for row in rows {
+        for level in LEVELS {
+            let raw = format!("{row} end");
+            let out = red(level, &raw);
+            if out.contains(SECRET) || !out.ends_with(" end") {
+                failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn a_next_line_credential_that_ends_in_a_key_word_is_masked() {
+    let mut failed = Vec::new();
+    for head in ["bearer:", "Authorization: Bearer", "Authorization: Basic"] {
+        for word in ["my_secret_token", "prod-key", "pass", "eyJh.eyJz.sig"] {
+            for level in LEVELS {
+                let raw = format!("{head}\n{word} end");
+                let out = red(level, &raw);
+                if out != format!("{head}\n[redacted-token] end") {
+                    failed.push(format!("{level:?} {raw:?} -> {out:?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// `bearer` is a key like `password`: a separator glued to the value reads the same (task 0260).
+#[test]
+fn a_separator_glued_to_the_value_reads_the_same_after_bearer_and_password() {
+    let mut failed = Vec::new();
+    for rest in [
+        format!("=\" two {SECRET}\" next"),
+        format!("=\"a {SECRET}\" end"),
+        format!("=Basic {SECRET}"),
+        format!(":Basic {SECRET}"),
+        format!(":{SECRET}&x=1 ok"),
+    ] {
+        for level in LEVELS {
+            let out = red(level, &format!("bearer {rest}"));
+            let want = red(level, &format!("password {rest}")).replacen("password", "bearer", 1);
+            if out.contains(SECRET) || out != want {
+                failed.push(format!("{level:?} {rest:?} -> {out:?}, want {want:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// No value stands between the glued separator and the stop character: the whole token is masked.
+#[test]
+fn a_glued_separator_with_an_empty_value_does_not_show_the_rest() {
+    for glued in ["=&", ":,", "=;"] {
+        for level in LEVELS {
+            let out = red(level, &format!("bearer {glued}{SECRET} end"));
+            assert_eq!(out, "bearer [redacted-token] end", "{level:?} {glued}");
+        }
+    }
+}
+
+/// After `bearer:` the separator is there, so `:a&b` is the value, not a second separator.
+#[test]
+fn a_value_that_starts_with_a_separator_after_bearer_colon_is_masked_whole() {
+    for level in LEVELS {
+        assert_eq!(red(level, &format!("bearer: :a&{SECRET} end")), "bearer: [redacted-token] end", "{level:?}");
+    }
 }
 
 #[test]

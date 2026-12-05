@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The support pack masks a bearer credential on the next line and after a spaced `=`:**
+  `bearer:` with the value on the next line kept the value, and `bearer = x` masked the `=` and
+  kept `x`. A separator glued to the value (`bearer ="x"`) now reads as after `password`. The
+  word after `Basic` or `Bearer` is now masked on a later line too, unless it ends with `:` (a new
+  header, `Host:`) or holds a secret key and its separator (`password=x`).
 - **The session list counts availability as the report does:** `availability_pct` of
   `summary.json` counted the debounced verdict, so drops of 1 or 2 s were lost: the list could
   say 100 % where the report said 99.80 %. The monitor now counts every bad tick of each path,
@@ -27,8 +32,8 @@ All notable changes to `linkwatch` are documented in this file.
   of the value of `Authorization` and `Proxy-Authorization` is now masked: a quoted value to its
   quote, other values to the end of the line (in a query, to `&`). The credential after `Basic`,
   `Bearer` or `Digest` is now also masked after other secret keys (`token=Bearer x`,
-  `proxy_auth: Basic x`). `Basic` or `Bearer` at the end of a line no longer masks the first word
-  of the next line.
+  `proxy_auth: Basic x`). `Basic` or `Bearer` at the end of a line no longer masks a header name
+  (`Host:`) on the next line.
 - **The provider pack keeps confirmed incidents in a long log:** the incident table kept the 50
   longest episodes before the ticket text put network-caused ones first. With 50 long unattributed
   outages, two short network outages were in no format. For the `isp` audience, network-caused
