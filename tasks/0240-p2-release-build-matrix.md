@@ -42,7 +42,14 @@ All builds ran in local Docker. No change of `Cargo.toml` or `packaging/**` was 
 3. musl amd64 and arm64 (static), both `.deb` and both `.tar.gz` build with the commands of the
    workflows. Each `.deb` installs on Debian bookworm, serves `/api/live` and purges (amd64
    under emulation; no systemd in the container, so the service unit did not run).
-4. CI: clippy with each single feature added (about 30 s on a warm local cache).
+4. CI: two clippy runs for each single feature. `-p linkwatch` without test targets checks what
+   the binary build compiles; it fails when `lw-web` does not forward `cve` to `lw-router`. The
+   `--all-targets` run checks the test code and cannot see a missing forward. Local time of the
+   new steps together: about 30 s with only the dependencies built, 26 s after a change of all
+   workspace sources.
+   Not seen by any compile check: a forward whose absence still compiles. Example: the root
+   `router-audit` without `lw-check/router-audit` builds, and `linkwatch check` loses the check
+   of the gateway admin ports. A check of `cargo tree -e features` could see it (not added).
 
 Left for GitHub: the job `static` of `ci.yml` and the job `verify` of `release.yml` on the
 GitHub toolchain. Warning: do not start `release.yml` by hand as a test. Its publish step also
