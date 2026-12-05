@@ -1,0 +1,212 @@
+//! The pack headline is the web headline (ADR 0002, task 0217): `verdict::headline` decides, the
+//! pack only translates it. Synthetic data only.
+
+use super::*;
+
+#[test]
+fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
+    use crate::analyze::attribution::Attribution;
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let ifaces =
+        || vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None), mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-55.0), None)];
+    let pack_of = |episodes: Vec<Episode>, audience| {
+        let sv = mk_session("h1", "kitchen", None, 8.0, ifaces(), episodes);
+        let web = crate::verdict::headline(&sv.report, None);
+        let pack = build_pack(
+            &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
+            &SupportOpts { audience, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        );
+        (web, pack)
+    };
+    let ep = |attribution, origin| {
+        let mut e =
+            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(2), 30, PathState::IspDown, Verdict::LineProblem, origin, false);
+        e.finding.attribution = attribution;
+        e
+    };
+
+    // A network line outage: the pack says what the web says.
+    let (web, pack) = pack_of(vec![ep(Attribution::Network, IncidentOrigin::Network)], SupportAudience::Isp);
+    assert_eq!(web.code, "line");
+    assert_eq!(pack.verdict_headline, web.text);
+
+    // An inconclusive outage is not a line fault: the headline says it could not be attributed.
+    let (web, pack) = pack_of(vec![ep(Attribution::Inconclusive, IncidentOrigin::Network)], SupportAudience::Isp);
+    assert_eq!(web.code, "inconclusive");
+    assert_eq!(pack.verdict_headline, web.text);
+    assert!(pack.verdict_headline.contains("could not be attributed"), "{}", pack.verdict_headline);
+
+    // An observer outage is excluded: no fault headline at all.
+    let (web, pack) = pack_of(vec![ep(Attribution::ObserverConfirmed, IncidentOrigin::Observer)], SupportAudience::Isp);
+    assert_eq!(web.code, "all_ok_observer");
+    assert_eq!(pack.verdict_headline, web.text);
+}
+
+#[test]
+fn every_headline_code_has_a_ukrainian_pack_text() {
+    use crate::verdict::{CODES, Headline};
+    for code in CODES {
+        let h = Headline { verdict: None, code, args: BTreeMap::new(), text: "english".into() };
+        assert_eq!(i18n::headline_text(SupportLang::En, &h), "english");
+        let uk = i18n::headline_text(SupportLang::Uk, &h);
+        assert_ne!(uk, "english", "code {code} has no Ukrainian text");
+        assert!(!uk.is_empty());
+    }
+}
+
+/// A pack for the given sessions, and the web headline of the first one.
+fn pack_and_web(sessions: &[SessionResult], lang: SupportLang) -> (crate::verdict::Headline, SupportPack) {
+    let web = crate::verdict::headline(&sessions[0].report, None);
+    let pack = build_pack(
+        &SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },
+    );
+    (web, pack)
+}
+
+#[test]
+fn a_healthy_cable_and_a_weak_but_clean_wifi_get_the_web_headline() {
+    // Signal -72 dBm and many retries, but no Wi-Fi incident: a finding, never a Wi-Fi headline.
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 100.0, 0, Some(-72.0), Some(90.0)),
+    ];
+    let sv = mk_session("w1", "kitchen", None, 8.0, ifaces, vec![]);
+    let (web, pack) = pack_and_web(&[sv], SupportLang::En);
+    assert_eq!(web.code, "all_ok_clean");
+    assert_eq!(pack.verdict_headline, web.text);
+    assert!(!pack.readiness.do_not_file_isp_line_ticket, "no Wi-Fi fault without a Wi-Fi incident");
+}
+
+/// One session: a cable and a Wi-Fi path, with the given episodes.
+fn dual(id: &str, wifi_signal: f64, episodes: Vec<Episode>) -> SessionResult {
+    let ifaces = vec![
+        mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None),
+        mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(wifi_signal), None),
+    ];
+    mk_session(id, "kitchen", None, 8.0, ifaces, episodes)
+}
+
+#[test]
+fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = t0 + Duration::hours(2);
+    let wifi_drop = || mk_ep("wlo1", IfaceRole::Wifi, at, 20, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false);
+    let line_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let load_drop = || mk_ep("eth0", IfaceRole::Ethernet, at, 6, PathState::WanDown, Verdict::LineProblem, IncidentOrigin::Network, true);
+
+    // A changed DHCP server outranks a line outage.
+    let mut rogue = dual("r1", -55.0, vec![line_drop()]);
+    rogue.report.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.9".into());
+    // A real network-caused Wi-Fi incident next to a healthy cable keeps the Wi-Fi headline.
+    let wifi_only = dual("w2", -80.0, vec![wifi_drop()]);
+    // Drops only during our own speed test.
+    let load_only = dual("l1", -55.0, vec![load_drop()]);
+    // Router resets that no incident names: never "clean".
+    let mut resets = dual("t1", -55.0, vec![]);
+    resets.report.router = Some(RouterReport { samples: 200, uptime_resets: 2, ..Default::default() });
+
+    for (sv, code) in [(rogue, "dhcp_server_changed"), (wifi_only, "wifi_weak"), (load_only, "all_ok_load"), (resets, "router_resets")] {
+        for lang in [SupportLang::En, SupportLang::Uk] {
+            let (web, pack) = pack_and_web(std::slice::from_ref(&sv), lang);
+            assert_eq!(web.code, code);
+            assert_eq!(pack.verdict_headline, i18n::headline_text(lang, &web), "{code} {lang:?}");
+        }
+    }
+
+    // Sessions of different networks: only the pack compares sessions, so only it can know. It
+    // still says what `verdict` says with that fact, and the web never sees it.
+    let mut other = dual("n2", -55.0, vec![]);
+    other.network =
+        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+    let sessions = [dual("n1", -55.0, vec![]), other];
+    let mut basis = crate::verdict::basis(&sessions[0].report);
+    basis.counts.evidence.other_network = true;
+    let expected = basis.headline(None);
+    assert_eq!(expected.code, "other_network");
+    let (web, pack) = pack_and_web(&sessions, SupportLang::En);
+    assert_eq!(web.code, "all_ok_clean");
+    assert_eq!(pack.verdict_headline, expected.text);
+}
+
+#[test]
+fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_wifi_fault() {
+    // What analyze writes: a session with one path names its incidents `SinglePath`.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let drop = |m: i64| {
+        mk_ep(
+            "wlo1",
+            IfaceRole::Wifi,
+            t0 + Duration::minutes(m),
+            20,
+            PathState::LanDown,
+            Verdict::SinglePath,
+            IncidentOrigin::Network,
+            false,
+        )
+    };
+    let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+    let wifi = mk_session(
+        "w1",
+        "bedroom",
+        None,
+        8.0,
+        vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)],
+        vec![drop(60), drop(180)],
+    );
+    let pack = build_pack(
+        &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
+        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+    );
+    assert!(pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
+    assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord));
+    assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{:?}", pack.asks);
+    assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+}
+
+#[test]
+fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let line = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(2),
+        30,
+        PathState::IspDown,
+        Verdict::LineProblem,
+        IncidentOrigin::Network,
+        false,
+    );
+    let with_event = |detail: &str| {
+        let mut sv = dual("g1", -55.0, vec![line.clone()]);
+        sv.report.security_events.push(format!("01-01 12:00:00 [high] rogue_gateway (eth0): {detail}"));
+        sv
+    };
+    let (web, pack) = pack_and_web(&[with_event("default gateway changed from 192.0.2.1 to 192.0.2.254")], SupportLang::En);
+    assert_eq!(web.code, "line", "a gateway change is no DHCP evidence");
+    assert_eq!(pack.verdict_headline, web.text);
+    let (web, pack) = pack_and_web(&[with_event("DHCP server changed from 192.0.2.1 to 192.0.2.99")], SupportLang::Uk);
+    assert_eq!(web.code, "dhcp_server_changed");
+    assert_eq!(pack.verdict_headline, i18n::headline_text(SupportLang::Uk, &web));
+    assert!(!web.text.contains("second") && !web.text.contains("secondary"), "claims more than a change: {}", web.text);
+}
+
+#[test]
+fn a_single_path_with_only_speed_test_drops_names_them() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let load = mk_ep(
+        "eth0",
+        IfaceRole::Ethernet,
+        t0 + Duration::hours(1),
+        6,
+        PathState::WanDown,
+        Verdict::SinglePath,
+        IncidentOrigin::Network,
+        true,
+    );
+    let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 1, None, None)], vec![load]);
+    let (web, pack) = pack_and_web(&[sv], SupportLang::En);
+    assert_ne!(web.code, "single_clean", "{}", web.text);
+    assert!(web.text.contains("speed test"), "{}", web.text);
+    assert_eq!(pack.verdict_headline, web.text);
+}

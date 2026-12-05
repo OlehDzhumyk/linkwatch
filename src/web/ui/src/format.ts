@@ -196,6 +196,19 @@ function lookup(table: { readonly [k: string]: readonly [MsgKey, Tone] }, v: str
   return hit ? [t(hit[0]), hit[1]] : [t("verdict.unknown"), "neutral"];
 }
 
+/**
+ * Title and tone of a report headline. Evidence headlines (verdict::evidence) win over the layer
+ * verdict that they keep, so their title and tone follow the sentence, not the layer.
+ */
+const HEADLINE: { readonly [code: string]: readonly [MsgKey, Tone] } = {
+  other_network: ["headline.other_network", "warn"],
+  dhcp_server_changed: ["headline.dhcp_server_changed", "warn"],
+  router_resets: ["headline.router_resets", "warn"],
+};
+
+export const headlineLabel = (verdict: Verdict | string | null | undefined, code: string): Label =>
+  Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
+
 /** Label of a verdict; also takes free-form strings (session summaries). */
 export const verdictLabel = (v: Verdict | string | null | undefined): Label => lookup(VERDICT, v);
 export const stateLabel = (s: PathState | null | undefined): Label => lookup(PSTATE, s);

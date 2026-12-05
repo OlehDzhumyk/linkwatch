@@ -149,6 +149,9 @@ export const EN = {
   "verdict.mixed": "Mixed problem",
   "verdict.single_path": "Single path",
   "verdict.unknown": "Unknown",
+  "headline.other_network": "Different networks",
+  "headline.dhcp_server_changed": "DHCP server changed",
+  "headline.router_resets": "Router resets",
 
   "pstate.ok": "OK",
   "pstate.degraded": "Degraded",
@@ -277,6 +280,9 @@ export const EN = {
   "hero.live.single_path": "Only one path is monitored: add a second to tell Wi-Fi from the line.",
   "hero.live.unknown": "Waiting for enough samples to judge the paths.",
 
+  "vc.other_network": "The sessions come from different networks: judge each one separately before you file one ticket.",
+  "vc.dhcp_server_changed": "The DHCP server of the LAN changed during the session: check for another router or DHCP server before you blame the provider.",
+  "vc.router_resets": "The router telemetry shows WAN or uptime resets in this session; no single outage names the router.",
   "vc.all_ok_observer": "The network stayed healthy ({n} incidents of the observer device excluded).",
   "vc.all_ok_earlier": "The paths are healthy now; {n} earlier incidents were recorded in this session.",
   "vc.all_ok_recorded": "{n} incidents were recorded in this session; no single failing layer stands out.",
@@ -293,6 +299,7 @@ export const EN = {
   "vc.upstream": "All paths reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart.",
   "vc.dns": "IP probes worked, but name resolution (DNS) failed.",
   "vc.mixed": "Paths failed at different points at the same time — see the incidents for each path.",
+  "vc.single_load": "One path is monitored: no drops except {n} during our own speed test. Add a cable path to separate Wi-Fi from the line.",
   "vc.single_clean": "One path is monitored and it is clean. Add a cable path to separate Wi-Fi from the line.",
   "vc.single_health": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). Add a second path to separate Wi-Fi from the line.",
   "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",

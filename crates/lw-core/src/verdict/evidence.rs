@@ -1,0 +1,86 @@
+//! Facts outside the layer verdict that change the headline (task 0217, ADR 0002).
+//!
+//! The support pack had sentences of its own for them; now every surface gets them here, so the
+//! pack and the web report say the same. Order: other network, then a changed DHCP server, then
+//! the layer sentence; a layer sentence that says "clean" yields to router resets. A cable path
+//! that stayed up while a Wi-Fi path failed makes a single-path layer a Wi-Fi layer.
+
+use super::{Headline, with};
+use crate::analyze::Report;
+use crate::model::Verdict;
+use std::collections::BTreeMap;
+
+/// What a report (or the support pack, over its sessions) knows besides the incidents.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Evidence {
+    /// The sessions come from different networks. Only a caller that compares sessions knows it
+    /// (the support pack); one report never sets it.
+    pub other_network: bool,
+    /// The DHCP server of the LAN changed ([`is_dhcp_server_change`]).
+    pub dhcp_server_changed: bool,
+    /// WAN or uptime resets that the router telemetry saw.
+    pub router_resets: u32,
+    /// A cable path stayed up while a Wi-Fi path failed. Only a caller that compares sessions
+    /// knows it (the support pack: a Wi-Fi-only session beside a concurrent cable session).
+    pub wifi_only: bool,
+}
+
+/// A security event line of a changed default gateway or DHCP server (detector `rogue_gateway`,
+/// `lw_security::SecurityState::check_gateway_dhcp`).
+pub fn is_gateway_or_dhcp_change(event: &str) -> bool {
+    event.contains("rogue_gateway")
+}
+
+/// A security event line of a changed DHCP server. The detector `rogue_gateway` also reports a
+/// changed default gateway IP, which is no DHCP evidence; only the detail tells them apart. Old
+/// recorded sessions have the same detail text.
+pub fn is_dhcp_server_change(event: &str) -> bool {
+    is_gateway_or_dhcp_change(event) && event.contains("DHCP server changed")
+}
+
+impl Evidence {
+    /// The evidence that one report holds.
+    pub fn of_report(r: &Report) -> Self {
+        Self {
+            other_network: false,
+            dhcp_server_changed: r.security_events.iter().any(|ev| is_dhcp_server_change(ev)),
+            router_resets: r.router.as_ref().filter(|rr| rr.samples > 0).map_or(0, |rr| rr.uptime_resets),
+            wifi_only: false,
+        }
+    }
+}
+
+/// The layer verdict with the evidence: a single path that failed while a cable path stayed up
+/// failed on Wi-Fi.
+pub(super) fn layer(layer: Option<Verdict>, ev: &Evidence) -> Option<Verdict> {
+    if ev.wifi_only && layer == Some(Verdict::SinglePath) { Some(Verdict::WifiProblem) } else { layer }
+}
+
+/// The headline that the evidence sets before any layer sentence, if any.
+pub(super) fn before_layer(verdict: Option<Verdict>, ev: &Evidence) -> Option<Headline> {
+    let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
+    if ev.other_network {
+        Some(one("other_network", "Sessions come from different networks — compare metrics separately before filing one ticket."))
+    } else if ev.dhcp_server_changed {
+        Some(one(
+            "dhcp_server_changed",
+            "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP.",
+        ))
+    } else {
+        None
+    }
+}
+
+/// A "clean" layer sentence must not hide router resets that no incident names.
+pub(super) fn after_layer(h: Headline, ev: &Evidence) -> Headline {
+    if ev.router_resets == 0 || !matches!(h.code, "all_ok_clean" | "single_clean") {
+        return h;
+    }
+    with(
+        h.verdict,
+        "router_resets",
+        "n",
+        ev.router_resets.to_string(),
+        "Router telemetry shows WAN or uptime resets during the session; no single outage names the router.".into(),
+    )
+}

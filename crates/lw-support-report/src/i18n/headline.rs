@@ -1,51 +1,6 @@
-//! Headline copy of the support report: fixed sentences and the localized `verdict::headline`.
+//! Headline copy of the support report: the localized `verdict::headline`.
 
 use crate::SupportLang;
-
-pub fn headline_mismatch(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Sessions come from different networks — compare metrics separately before filing one ticket.",
-        SupportLang::Uk => "Сеанси записано в різних мережах — оцінюйте їх окремо до подачі спільного звернення.",
-    }
-}
-
-pub fn headline_rogue_dhcp(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "A secondary DHCP server/router was detected on the LAN — fix local wiring before blaming the ISP.",
-        SupportLang::Uk => {
-            "У локальній мережі виявлено сторонній DHCP-сервер або другий роутер — усуньте це локально до звернення до провайдера."
-        }
-    }
-}
-
-pub fn headline_wifi_only(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => {
-            "The ISP cable connection at the router is stable (~100%); drops occur indoors over Wi-Fi due to walls and corner placement."
-        }
-        SupportLang::Uk => {
-            "Кабельне підключення від провайдера на роутері стабільне (~100%); збої виникають усередині квартири на Wi-Fi через стіни та кутове розміщення."
-        }
-    }
-}
-
-pub fn headline_load_only(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => {
-            "All monitored paths remained healthy when idle; brief stalls occurred only under full download saturation (bufferbloat)."
-        }
-        SupportLang::Uk => {
-            "У стані спокою мережа стабільна; короткі зависання виникали лише під максимальним завантаженням каналу (bufferbloat)."
-        }
-    }
-}
-
-pub fn headline_router_resets(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Router telemetry shows WAN or uptime resets during the session; no single outage names the router.",
-        SupportLang::Uk => "Телеметрія роутера показує скидання WAN або аптайму під час сеансу; жоден окремий обрив не вказує на роутер.",
-    }
-}
 
 /// The headline sentence of `verdict::headline` in the pack language. English is the text of the
 /// headline itself. Ukrainian follows the web UI texts (`vc.<code>` in `locale_uk.ts`); a code
@@ -57,6 +12,11 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
     let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
     let health = || single_health_uk(h);
     match h.code {
+        "other_network" => "Сеанси записано в різних мережах — оцінюйте їх окремо до подачі спільного звернення.".into(),
+        "dhcp_server_changed" => {
+            "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера.".into()
+        }
+        "router_resets" => "Телеметрія роутера показує скидання WAN або лічильника часу роботи під час сеансу; жоден окремий обрив не вказує на роутер.".into(),
         "all_ok_observer" => format!("Мережа працювала нормально (інцидентів пристрою-спостерігача виключено: {}).", arg("n")),
         "all_ok_earlier" => format!("Зараз шляхи в нормі; раніше в цьому сеансі було інцидентів: {}.", arg("n")),
         "all_ok_recorded" => format!("У цьому сеансі зафіксовано інцидентів: {}; жоден окремий рівень не виділяється.", arg("n")),
@@ -75,6 +35,10 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
         }
         "dns" => "IP-перевірки працювали, але розпізнавання імен (DNS) ні.".into(),
         "mixed" => "Шляхи одночасно обривалися в різних місцях — дивіться інциденти кожного шляху.".into(),
+        "single_load" => format!(
+            "Вимірюється один шлях: обривів не було, крім {} під час нашого тесту швидкості. Додайте кабель, щоб відрізнити Wi-Fi від лінії.",
+            arg("n")
+        ),
         "single_clean" => "Вимірюється один шлях, і він чистий. Додайте кабель, щоб відрізнити Wi-Fi від лінії.".into(),
         "single_health" => format!("{} Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", health()),
         "single_health_no_link" => format!(

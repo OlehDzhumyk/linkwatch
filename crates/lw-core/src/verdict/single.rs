@@ -72,6 +72,18 @@ pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Head
     if let Some(h) = caveat(verdict, c) {
         return h;
     }
+    if c.net == 0 && c.load > 0 {
+        let n = c.load;
+        return with(
+            verdict,
+            "single_load",
+            "n",
+            n.to_string(),
+            format!(
+                "Monitoring a single path: no drops except {n} during our own speed test (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults)."
+            ),
+        );
+    }
     if c.net == 0 {
         return Headline {
             verdict,
