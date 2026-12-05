@@ -116,7 +116,7 @@ jobs:
       - name: Tests without extension features
         run: cargo nextest run --locked --no-default-features
       # Each extension feature alone must compile with its tests: a `cfg` that needs a second
-      # feature breaks only here. Type checks only, about 1 min on a warm cache.
+      # feature breaks only here. Type checks only: about 30 s on a warm local cache (not measured on GitHub).
       - name: Clippy with one extension feature each
         run: |
           for feature in router-audit cve alerts; do
