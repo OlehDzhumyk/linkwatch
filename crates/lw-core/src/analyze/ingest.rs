@@ -270,22 +270,33 @@ impl Ingested {
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
 /// within `gap_s` of the last span of the same run extends it. The live loop knows the carrier of
-/// its own run only, so a span never crosses a run: in the new run the carrier of the old one
-/// would become `None`, and the path would lose its part in the verdict of an earlier episode.
+/// its own run only, so a new run starts a new span: else its carrier (`None` at first) would
+/// replace the carrier of the old run, and the path would lose its part in the verdict of an
+/// earlier episode (task 0324). The spans stay sorted and apart, as `windows::overlapping` needs.
 fn record_no_link(a: &mut LinkAcc, run: &str, ts: DateTime<Utc>, tick: Duration, gap_s: i64, linked_in_run: bool) {
     a.no_link_ticks += 1;
     let last = a.last_carrier.filter(|_| linked_in_run);
     let same_run = a.no_link_run.as_deref() == Some(run);
-    match a.no_link.last_mut() {
+    let start = match a.no_link.last_mut() {
         // The end never goes back: after a clock step back, `ts + tick` is before it.
-        Some(iv) if same_run && (ts - iv.1).num_seconds() <= gap_s => (iv.1, iv.2) = (iv.1.max(ts + tick), last),
-        _ => {
-            a.no_link.push((ts, ts + tick, last));
-            if !same_run {
-                a.no_link_run = Some(run.to_string());
-            }
+        Some(iv) if same_run && (ts - iv.1).num_seconds() <= gap_s => {
+            (iv.1, iv.2) = (iv.1.max(ts + tick), last);
+            return;
         }
-    }
+        // A new run after a clock step back: the tick lies in the time of the last span, and a
+        // span of its own would break the order. The span takes the carrier of the new run, as
+        // before task 0324: two runs at the same time cannot both keep theirs.
+        Some(iv) if ts + tick <= iv.1 => {
+            iv.2 = last;
+            return;
+        }
+        // A new run within the gap starts where the last span ended: no time between them looks
+        // linked (`coverage` bridges the gap), and a restart within one tick does not overlap.
+        Some(iv) if (ts - iv.1).num_seconds() <= gap_s => iv.1,
+        _ => ts,
+    };
+    a.no_link.push((start, ts + tick, last));
+    a.no_link_run = Some(run.to_string());
 }
 
 /// Extends the coverage of the path by one tick with link at `ts`. A tick within `gap_s` of the

@@ -223,11 +223,8 @@ fn restart_after_link_loss(reclassify: bool) -> Report {
         let outage = (100..105).contains(&sec);
         let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, outage);
         let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
-        if let Record::Sample(s) = &mut eth.rec
-            && (100..107).contains(&sec)
-        {
-            (s.link.carrier, s.link.ipv4, s.link.gateway) = (false, None, None);
-            (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LinkDown);
+        if (100..107).contains(&sec) {
+            unplugged(&mut eth);
         }
         for e in [&mut wifi, &mut eth] {
             if sec >= 105 {
@@ -249,5 +246,94 @@ fn a_cable_that_lost_link_with_the_outage_stays_a_witness_after_a_restart() {
         let wifi: Vec<_> = r.episodes.iter().filter(|e| e.iface == "wlo1").collect();
         assert_eq!(wifi.len(), 1, "reclassify {reclassify}: {:#?}", r.episodes);
         assert_eq!(wifi[0].cause, Verdict::SinglePath, "reclassify {reclassify}: {:#?}", wifi[0]);
+    }
+}
+
+/// `eth0` without carrier from 100 s to the end; `wlo1` loses the internet (gateway answering)
+/// in `outages` (from, to). A restart at `restart_s` (no tick then) starts run `r2`.
+fn unplug_across_restart(reclassify: bool, restart_s: i64, outages: &[(i64, i64)]) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    for sec in (0..restart_s).chain(restart_s + 1..300) {
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, outages.iter().any(|(from, to)| (*from..*to).contains(&sec)));
+        let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+        if sec >= 100 {
+            unplugged(&mut eth);
+        }
+        for e in [&mut wifi, &mut eth] {
+            if sec > restart_s {
+                e.run = "r2".into();
+            }
+            if reclassify {
+                rc.apply(e);
+            }
+            a.push(e);
+        }
+    }
+    a.finish(&[])
+}
+
+/// The causes of the `wlo1` episodes in time order.
+fn wifi_causes(r: &Report) -> Vec<Verdict> {
+    r.episodes.iter().filter(|e| e.iface == "wlo1").map(|e| e.cause).collect()
+}
+
+/// Review of task 0324: as the live loop decides, per run. A cable unplugged with the outage
+/// witnesses against the router (no layer); 50 s later it does not. In the new run the cable
+/// never had carrier, so it takes no part, also 9 s after its carrier loss in the old run: the
+/// Wi-Fi alone names the layer beyond the router that its gateway answers prove.
+#[test]
+fn a_long_unplug_across_a_restart_is_a_witness_only_in_its_own_run_and_window() {
+    for reclassify in [false, true] {
+        let r = unplug_across_restart(reclassify, 200, &[(100, 106), (150, 156), (230, 236)]);
+        let causes = wifi_causes(&r);
+        assert_eq!(causes.len(), 3, "reclassify {reclassify}: {:#?}", r.episodes);
+        assert_eq!(causes[0], Verdict::SinglePath, "reclassify {reclassify}: the cable lost link with the outage");
+        assert!(causes[1].is_beyond_router() && causes[2].is_beyond_router(), "reclassify {reclassify}: {causes:?}");
+        let r = unplug_across_restart(reclassify, 105, &[(108, 114)]);
+        let causes = wifi_causes(&r);
+        assert!(causes.len() == 1 && causes[0].is_beyond_router(), "reclassify {reclassify}: new run, {causes:?}");
+    }
+}
+
+/// No link and no address in a tick of `e`.
+fn unplugged(e: &mut Envelope) {
+    if let Record::Sample(s) = &mut e.rec {
+        (s.link.carrier, s.link.ipv4, s.link.gateway) = (false, None, None);
+        (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LinkDown);
+    }
+}
+
+/// Review of task 0324 (must). Run `r1` at 150..210 s: `eth0` has link until 200, then none.
+/// Restart with a clock step back: run `r2` at 50..90 s, `eth0` never has carrier, `wlo1` loses
+/// its link at 60..70. The spans without link of `eth0` must stay in time order: a lookup in
+/// unsorted spans found the carrier of `r1` (at 199) for the episode of `r2` and blamed the router.
+/// In `r2` the cable never had carrier, so the Wi-Fi is alone, as in the live loop.
+#[test]
+fn a_clock_step_back_across_a_restart_keeps_the_spans_without_link_in_order() {
+    for reclassify in [false, true] {
+        let mut rc = Reclassifier::new(crate::model::Classify::default());
+        let mut a = Analyzer::new(Opts::default());
+        let r1 = (150..210).map(|sec| (sec, "r1", false, sec >= 200));
+        let r2 = (50..90).map(|sec| (sec, "r2", (60..70).contains(&sec), true));
+        for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
+            let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
+            let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+            if wifi_down {
+                unplugged(&mut wifi);
+            }
+            if eth_down {
+                unplugged(&mut eth);
+            }
+            for e in [&mut wifi, &mut eth] {
+                e.run = run.into();
+                if reclassify {
+                    rc.apply(e);
+                }
+                a.push(e);
+            }
+        }
+        let r = a.finish(&[]);
+        assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}: {:#?}", r.episodes);
     }
 }

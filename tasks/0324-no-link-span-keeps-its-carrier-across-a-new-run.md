@@ -25,8 +25,18 @@ carrier, span becomes (100, 107, None).
 
 - [x] A merge into an existing span never replaces a known `last_carrier` with `None` (or a new
       run starts a new span); a test with the example fails on master.
-- [ ] No golden change, or each entry explained (Golden-change trailer).
+- [x] No golden change, or each entry explained (Golden-change trailer).
 
 ## How to check
 
 `sh scripts/verify-changed.sh`; verdict logic: second-family review.
+
+## Review (second family, gemini-4-neon, 2026-12-06)
+
+Round 1: unsafe, must CONFIRMED: after a clock step back across a restart, the new span came
+after a later one, and `windows::overlapping` (binary search, sorted spans) found the carrier of
+the old run for an episode of the new run (false `RouterProblem`). Fixed: a new run after a step
+back keeps the old span (its carrier becomes the new run's, as before 0324); a new run within the
+gap starts where the last span ended (no hole that `coverage` bridges, no overlap after a restart
+within one tick). Tests added for an episode of the new run 9 s after the carrier loss, a long
+unplug across a restart, and the step back (it fails on the first fix).
