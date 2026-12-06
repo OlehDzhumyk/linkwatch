@@ -25,6 +25,7 @@
  "started": "2026-01-15T06:00:00Z",
  "verdict": "all_ok",
  "verdict_since": "2026-01-15T06:10:00Z",
+ "router_not_excluded": false,
  "ifaces": {
   "wlo1": {
    "name": "wlo1",

@@ -47,6 +47,8 @@ ticks) and offline (`PathContext.alone`).
 - Mutations (Docker): old `says` rule, old advisor count, a constant web fact: each new table fails.
 - Not covered by a test: the wiring in `tick_loop` itself (no test harness for the loop). The pair is
   one local value, and `a_late_tick_holds_the_one_path_fact_with_the_verdict` tests the hold.
-- Second-family review (gemini-4-neon) round 1: 2 must, 1 should, 1 nit, all fixed.
-- Follow-up (should, not done): `ONE_PATH_LAYER_CODES` in now.ts copies the four `single_*` codes of
-  `verdict::one_path::headline`; no test keeps them equal.
+- Second-family review (gemini-4-neon) round 1: 2 must, 1 should, 1 nit, all fixed. Round 2: no
+  must; 2 should in the hero check (an evidence headline such as `dhcp_server_changed`; a status
+  without the new field), both fixed; the UI demo status files get `router_not_excluded`.
+- Follow-up (should, not done): `LAYER_CODES` in now.ts copies the four layer codes of
+  `verdict::one_path::headline`; no test keeps them equal, and the UI has no unit test harness.

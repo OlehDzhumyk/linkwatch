@@ -16,8 +16,15 @@ function liveSentence(): string {
   return tDyn("hero.live." + s.verdict, t("hero.waiting")) + (s.router_not_excluded ? " " + t("hero.one_path") : "");
 }
 
-/** Headline codes of a layer that one path named alone: they end with the router caveat. */
-const ONE_PATH_LAYER_CODES = new Set(["single_line", "single_internet", "single_upstream", "single_dns"]);
+/** Headline codes of the layers that one path can prove; `single_<code>` adds the router caveat. */
+const LAYER_CODES = ["line", "internet", "upstream", "dns"];
+
+/** The report sentence of a layer disagrees with the live router caveat (task 0317). Other
+ * sentences (evidence such as `dhcp_server_changed`) have no caveat to compare. */
+function caveatDiffers(code: string, caveat: boolean): boolean {
+  if (LAYER_CODES.includes(code)) return caveat;
+  return LAYER_CODES.some((c) => code === "single_" + c) && !caveat;
+}
 
 export function renderHero(): void {
   const s = state.status;
@@ -28,8 +35,7 @@ export function renderHero(): void {
   // live verdict, so the hero never shows two different stories. Title and tone follow the
   // sentence that is shown. The report may be up to a minute older than the status, so it must
   // also agree on the router caveat (task 0317).
-  const agrees =
-    rep !== null && rep.verdict === s.verdict && ONE_PATH_LAYER_CODES.has(rep.verdict_code) === s.router_not_excluded;
+  const agrees = rep !== null && rep.verdict === s.verdict && !caveatDiffers(rep.verdict_code, s.router_not_excluded === true);
   const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : verdictLabel(s.verdict);
   hero.className = "hero " + tone;
   byId("hero-title").textContent = label;
