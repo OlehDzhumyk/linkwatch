@@ -295,7 +295,7 @@ pub struct Sample {
     pub state: PathState,
     /// A speed test was running on ANY interface during this tick.
     pub speedtest_active: bool,
-    /// Host late: started or probed over 1.5 periods (older sessions: late start only). See CONTRACTS `lw-run`.
+    /// Host late: started or probed over 1.5 periods, or an RTT over the probe timeout (older: late start only). See CONTRACTS `lw-run`.
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub overrun: bool,

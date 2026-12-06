@@ -1,11 +1,11 @@
 ---
 id: 0301
 title: W3b: a host freeze shorter than 1.5 periods is still counted as a network stall
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0285
-branch:
+branch: t3/implement-task-0286-on-base
 ---
 
 ## Why
@@ -23,9 +23,9 @@ trust). Kind: behaviour change; golden files must not change, or each diff entry
 
 ## Done when
 
-- [ ] A tick with an RTT above the probe timeout is `overrun`; a test with a 1.3 s freeze fails on master.
-- [ ] The alert text in `overrun.rs` names both causes (late start, long run).
-- [ ] CONTRACTS and CHANGELOG state the rule.
+- [x] A tick with an RTT above the probe timeout is `overrun`; a test with a 1.3 s freeze fails on master.
+- [x] The alert text in `overrun.rs` names both causes (late start, long run).
+- [x] CONTRACTS and CHANGELOG state the rule.
 - [ ] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0301-*.md
 
 ## How to check

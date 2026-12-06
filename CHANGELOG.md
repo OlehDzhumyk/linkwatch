@@ -15,6 +15,10 @@ All notable changes to `linkwatch` are documented in this file.
   N flagged tick N+1, and tick N (with an RTT that held the freeze) counted as a network stall.
   Now a tick whose probes run longer than 1.5 periods is `overrun` too, and the analysis does
   not count an overrun tick as a stall. Old sessions keep the old flag; no stored field changed.
+- **A host freeze shorter than 1.5 periods is no network stall:** a tick with a probe RTT above
+  `probe_timeout_ms` is `overrun` too (a responsive host reads every answer within the timeout).
+  Before, a 1.3 s freeze at a 1 s period counted as one network stall. The alert of a stalled
+  host now names both causes: ticks that started late and ticks that ran long.
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,

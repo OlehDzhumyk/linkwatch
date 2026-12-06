@@ -30,7 +30,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - Linux PSI (`/proc/pressure/cpu`, `/proc/pressure/io` `some avg10`).
   - Optional loopback `127.0.0.1` ICMP/UDP echo sanity check during `--deep` self-test.
 - **Mapping:** Elevated `tick_slip_ms` -> mark sample `overrun = true` -> `IncidentOrigin::Observer`.
-- **State:** the `tick_slip_ms` value is **future** (not built). Today `overrun` is set on a tick that ran longer than 1.5 periods, and on a tick that started more than 1.5 periods after the last start (see CONTRACTS).
+- **State:** the `tick_slip_ms` value is **future** (not built). Today `overrun` is set on a tick that ran longer than 1.5 periods, on a tick that started more than 1.5 periods after the last start, and on a tick with an RTT above the probe timeout (see CONTRACTS).
 
 ### H2. Silent Wi-Fi Driver / Firmware Reset Keeping Same `ifindex`
 - **What happens:** Modern Wi-Fi drivers (`iwlwifi`, `mt7921e`, `rtw89`) reset MAC/firmware without removing the netdev (`ifindex` stays identical, so current `ifindex`-change detector in `HostMonitor` misses it).

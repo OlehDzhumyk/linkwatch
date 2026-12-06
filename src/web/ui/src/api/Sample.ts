@@ -18,7 +18,7 @@ rx_delta: number, tx_delta: number, state: PathState,
  */
 speedtest_active: boolean, 
 /**
- * Host late: started or probed over 1.5 periods (older sessions: late start only). See CONTRACTS `lw-run`.
+ * Host late: started or probed over 1.5 periods, or an RTT over the probe timeout (older: late start only). See CONTRACTS `lw-run`.
  */
 overrun?: boolean, 
 /**
