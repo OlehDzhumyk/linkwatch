@@ -1,5 +1,5 @@
 ---
-id: 0286
+id: 0288
 title: W6: small collector inputs: self-traffic over the real interval, counter read errors, per-link DNS, operstate unknown
 status: todo
 priority: p3
@@ -43,8 +43,8 @@ Model: Sonnet or Haiku. Kind: behaviour change (small).
 
 - [ ] One test per item, each fails on master; extend the existing tables.
 - [ ] Golden files unchanged, or each diff entry is explained; CHANGELOG.
-- [ ] Owned files: crates/lw-core/src/analyze/ingest.rs, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
+- [ ] Owned files: crates/lw-core/src/analyze/ingest.rs, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, testdata/golden/**, CHANGELOG.md, tasks/0288-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0286 sh scripts/verify-changed.sh`.
+`TARGET_VOLUME=lw-target-0288 sh scripts/verify-changed.sh`.

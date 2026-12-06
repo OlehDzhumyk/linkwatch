@@ -1,5 +1,5 @@
 ---
-id: 0283
+id: 0285
 title: W3: a host stall marks the stalled tick, and an overrun tick is never a network stall
 status: todo
 priority: p1
@@ -40,8 +40,8 @@ t+3.0 s and is fine. Today: tick N `overrun: false`, one network stall in `stall
 - [ ] `record_stall` does not count an overrun tick as a network stall; an ingest table row fails on master.
 - [ ] The rule and the limit are in CONTRACTS (what `overrun` means); the doc of `Sample.overrun` is updated.
 - [ ] Golden files unchanged, or each diff entry is explained; CHANGELOG.
-- [ ] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, crates/lw-core/src/analyze/ingest.rs, crates/lw-model/src/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0283-*.md
+- [ ] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, crates/lw-core/src/analyze/ingest.rs, crates/lw-model/src/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0285-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0283 sh scripts/verify-changed.sh`, then full CI.
+`TARGET_VOLUME=lw-target-0285 sh scripts/verify-changed.sh`, then full CI.

@@ -112,16 +112,16 @@ line in `lw-session/src/live.rs` (left for the next refresh); write loss countin
 
 ## 4. Proposed queue
 
-New tasks: 0281 (F1), 0282 (F2), 0283 (F3), 0284 (F4), 0285 (F5), 0286 (F6–F8).
+New tasks: 0283 (F1), 0284 (F2), 0285 (F3), 0286 (F4), 0287 (F5), 0288 (F6–F8).
 
-1. 0281 + 0282: one-path layer cause and masking (one branch; same headline and golden files).
-2. 0283: overrun on the stalled tick.
-3. 0284: exact event time for driver reset, roam, connect, channel change.
-4. 0237, then 0285: observation time on events.
+1. 0283 + 0284: one-path layer cause and masking (one branch; same headline and golden files).
+2. 0285: overrun on the stalled tick.
+3. 0286: exact event time for driver reset, roam, connect, channel change.
+4. 0237, then 0287: observation time on events.
 5. 0223: station details (radio vs router on one path).
 6. 0236 (close 0172), then 0178 and 0152.
 7. 0220, 0224, 0225, 0226 (one feature slot per wave).
-8. 0286 and 0261.
+8. 0288 and 0261.
 9. Later: 0238 and the rest of section 3.
 
 Not done in this audit: `lw-check`, `wifi/netlink.rs` attribute parsing, `lw-store` recovery and

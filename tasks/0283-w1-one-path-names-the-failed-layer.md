@@ -1,5 +1,5 @@
 ---
-id: 0281
+id: 0283
 title: W1: one Wi-Fi path names the failed layer (line, internet, DNS, DHCP) instead of single_path
 status: todo
 priority: p1
@@ -46,8 +46,8 @@ gives `upstream_problem`.
 - [ ] Table rows for `IspDown`, `WanDown` (hop known and unknown), `DnsDown`, `NoIp`, `LanDown` on one path; the `IspDown` row fails on master.
 - [ ] Every surface: headline, Markdown, support pack (EN, natural UK), advice, alert, web UI, locales, ts-rs bindings, `dist`; CHANGELOG.
 - [ ] Each golden diff entry is explained (Golden-change trailer).
-- [ ] Owned files: crates/lw-core/src/classify.rs, crates/lw-core/src/analyze/stages/cross_path.rs, crates/lw-core/src/verdict/**, crates/lw-router/src/advice.rs, crates/lw-support-report/src/**, crates/lw-run/src/tick/overrun.rs, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0281-*.md
+- [ ] Owned files: crates/lw-core/src/classify.rs, crates/lw-core/src/analyze/stages/cross_path.rs, crates/lw-core/src/verdict/**, crates/lw-router/src/advice.rs, crates/lw-support-report/src/**, crates/lw-run/src/tick/overrun.rs, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0283-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0281 scripts/ci.sh --docker`.
+`TARGET_VOLUME=lw-target-0283 scripts/ci.sh --docker`.

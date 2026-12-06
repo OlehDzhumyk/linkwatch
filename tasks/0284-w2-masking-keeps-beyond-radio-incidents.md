@@ -1,10 +1,10 @@
 ---
-id: 0282
+id: 0284
 title: W2: weak or busy Wi-Fi does not blind an incident that the gateway proves is beyond the radio
 status: todo
 priority: p1
 size: s
-depends: 0281
+depends: 0283
 branch:
 ---
 
@@ -20,7 +20,7 @@ For `IspDown`, `WanDown` and `DnsDown` the gateway answered through the same rad
 ticks, so the radio did not cause the outage. Blinding `Line` there throws away the one answer a
 Wi-Fi-only user can get. The rule stays right for `LanDown` and `Degraded`.
 
-Depends on 0281 (same headline and golden files; one branch is fine).
+Depends on 0283 (same headline and golden files; one branch is fine).
 
 Model: Sonnet. Kind: behaviour change.
 
@@ -38,8 +38,8 @@ on `Line`; `Router` may stay blinded. Negative row: the same signal with `LanDow
 - [ ] Rows in the blinding table: `WanDown` and `IspDown` at −78 dBm (fail on master), `LanDown` at −78 dBm (unchanged).
 - [ ] Every surface that shows `blinded` and the flip text is checked; locales unchanged or updated in EN and UK; CHANGELOG.
 - [ ] Each golden diff entry is explained.
-- [ ] Owned files: crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/stages/facts.rs, testdata/golden/**, CHANGELOG.md, tasks/0282-*.md
+- [ ] Owned files: crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/stages/facts.rs, testdata/golden/**, CHANGELOG.md, tasks/0284-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0282 sh scripts/verify-changed.sh`, then full CI.
+`TARGET_VOLUME=lw-target-0284 sh scripts/verify-changed.sh`, then full CI.

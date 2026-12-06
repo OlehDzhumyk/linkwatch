@@ -1,5 +1,5 @@
 ---
-id: 0285
+id: 0287
 title: W5: events carry the observation time and monotonic clock from the sender, not the writer
 status: todo
 priority: p2
@@ -38,8 +38,8 @@ the episode at t=10 s. Wanted: `ts` 10.2 s and the `mono_ns` of the emit call.
 - [ ] Events keep the sender time and `mono_ns`; a writer test with a blocked fsync fails on master.
 - [ ] Old recorded sessions read as before (golden files unchanged).
 - [ ] The format rule of 0237 is followed; CONTRACTS names the field; CHANGELOG.
-- [ ] Owned files: crates/lw-store/src/**, crates/lw-run/src/lib.rs, crates/lw-model/src/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0285-*.md
+- [ ] Owned files: crates/lw-store/src/**, crates/lw-run/src/lib.rs, crates/lw-model/src/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0287-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0285 sh scripts/verify-changed.sh`, then full CI.
+`TARGET_VOLUME=lw-target-0287 sh scripts/verify-changed.sh`, then full CI.

@@ -1,5 +1,5 @@
 ---
-id: 0284
+id: 0286
 title: W4: driver reset, roam, connect and channel change carry the time they happened, not the poll time
 status: todo
 priority: p1
@@ -47,9 +47,9 @@ outage t=11–14 s, station poll at t=30 s: today `roam_near` false; wanted true
 - [ ] MLME `CMD_ROAM` and `CMD_CONNECT` are parsed (parser test with a synthetic message) and emitted once.
 - [ ] No duplicate `Roam` from listener and poll (test).
 - [ ] FAILURE-SCENARIOS and HOST-ISOLATION-SCENARIOS rows updated; golden diffs explained; CHANGELOG.
-- [ ] Owned files: crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0284-*.md
+- [ ] Owned files: crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0284 scripts/ci.sh --docker`. A real roam or reset is checked by the
+`TARGET_VOLUME=lw-target-0286 scripts/ci.sh --docker`. A real roam or reset is checked by the
 owner on the device (task 0248); not on `ssh lab` without the owner.
