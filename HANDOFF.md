@@ -16,7 +16,13 @@ Reviews done: tasks 0303, 0304 (range review), 0305 (0286 round 2).
 
 ## In flight
 
-Nothing. Wave 4 workers are done. The watchdog is deleted.
+Wave 5 (started 2026-12-06 night). Briefs: `.git/briefs/<id>.ak.md`. Base 4adaa70.
+| Task | Model | T3 thread |
+|---|---|---|
+| 0303 DNS same server | opus | task thread "Task 0303 DNS same server" (this wave's coordinator thread has the link) |
+| 0236 agreement test | sonnet | task thread "Task 0236 agreement test" |
+Push: `ak merge --finish` was red twice (run 1 killed by the 30 min tool limit; run 2 ssh reset after cargo deny, which was green).
+Local master is 30 commits ahead of origin. Do not retry more than once more.
 
 ## Restart in the new session
 
