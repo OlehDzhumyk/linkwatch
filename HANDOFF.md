@@ -18,7 +18,7 @@ Wave 2, coordinator thread "t3/night-run-wave-2". Base 551be19.
 | Task | Worker thread title | Model | Next action |
 |---|---|---|---|
 | 0283+0284 | 0283+0284 one-path layer verdicts | Opus | report, review (second family), merge |
-| 0288 | 0288 small collector inputs | Sonnet | report, review, merge |
+| 0288 | merged --no-ci (7abd6c5); waits for `--finish` | Sonnet | `--finish` only when no worker worktree is clean at base (task 0289) |
 | review | architecture + quality, 640fa34..551be19 | Opus | file must-fix as tasks |
 
 ## Restart in the new session
