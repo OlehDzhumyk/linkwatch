@@ -7,21 +7,23 @@ Public repository: write no personal data here.
 
 ## State
 
-Updated: 2026-12-06 (night run, end of wave 3). Merged and pushed: 0288, 0289, 0285, and a fix of
-`merge.test.sh` (the test repo read the user's git ignore file). Full CI is green on `runner@sugarlap` (83 s).
-Four merges since the Opus review 7: an architecture and quality review is due (one pass, see Next).
-Lab measurement stopped (owner); lab may run CI (AGENTS rule 2 changed, owner 2026-12-06).
+Updated: 2026-12-06 (night run, end of wave 4). Merged to local master, NOT pushed: 0281 (compare: no data
+for an unmeasured session), 0286+0301 (host and radio events keep their time; RTT above timeout is overrun).
+29 commits ahead of origin. CI evidence: local Docker `OFFLINE=1` green (752 tests; `cargo deny` skipped: its
+advisory fetch failed). `ak merge --finish` on `runner@sugarlap` was red twice: ssh reset after 1187 s and
+1770 s, after the `cargo deny` step; `lab` is not set up for CI (see Needs owner). Cause: network, not code.
+Reviews done: tasks 0303, 0304 (range review), 0305 (0286 round 2).
 
 ## In flight
 
-Wave 4 (briefs in .git/briefs): 0286+0301 (Opus, thread b4853d80 child e24c990b), 0281 (Sonnet, child 77b0bbf0).
-Watchdog: scheduled-task fda4e1c3 (hourly). 0237 waits: it shares golden and CONTRACTS with 0286.
-Review pass (range since review 7) still to run after both workers report.
+Nothing. Wave 4 workers are done. The watchdog is deleted.
 
 ## Restart in the new session
 
-Wave 3 watchdog is deleted. Wave 4 starts as a new thread from a once scheduled task (see the
-scheduled task list: `scheduled-task:edf1c6f9-6114-4b41-8247-1f66a6dd369b`, 06:32 UTC). Three HANDOFF commits are not pushed. The wave 4 thread creates its own hourly watchdog. Waves done: 3 of 6.
+Wave 5 starts as a new thread from a once task (see the scheduled task list). It creates its own hourly
+watchdog. First step of wave 5: `CI_HOST=runner@sugarlap ak merge --finish` (pushes the 29 commits when green).
+If red again with an ssh reset after `cargo deny`: do not retry more than once; keep the local `OFFLINE=1`
+Docker run as evidence and tell the owner. Waves done: 4 of 6.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
@@ -47,21 +49,27 @@ task needs the owner or a device.
 
 ## Next (ordered)
 
-1. Wave 4 start: one review pass on the range since review 7 (architecture-reviewer and quality-reviewer,
-   Opus, read-only: save the diff to a file for them; they have no shell). Its deletion tasks go to the top.
-2. Tasks: 0286 and 0301 together (one worker, both own `tick.rs`; Opus), 0237, 0287, 0300 (Opus; same
-   `ingest.rs` as 0285, merged now), 0236, 0281, 0223, 0293, 0291, 0298, 0297, then 0294-0296, 0299, 0292.
-   0290 (hooks) is p2, risk path, second-family review. 0302 (remove merge.sh) is blocked by `ak` tasks 0167, 0162.
+1. Push: `CI_HOST=runner@sugarlap ak merge --finish` (see Restart). Run it with no worker running.
+2. Wave 5 (2 tasks, no shared files; each a Rust build): 0303 (DNS server per tick, Opus) with 0237 (session
+   format version; share `lw-model`, so check) or 0287; 0304 and 0305 touch `link.rs`, `tick/**`, `lw-model`:
+   one at a time, after 0303. Then 0300 (Opus), 0236, 0223, 0293, 0291, 0298, 0297, 0294-0296, 0299, 0292.
+   0290 (hooks) is p2, risk path. 0302 is blocked by `ak` tasks 0167, 0162.
 3. `ak` requests to send: three gates in `ak merge` (empty branch, deleted root test, raised baseline); no false
-   "tests 6 -> 0" on a test move; accept backticks in `--brief`. Details: `.git/ak-feedback.md`.
+   "tests 6 -> 0" on a test move; accept backticks in `--brief`; an ssh reset is shown as RED (it is not a test
+   result: retry once or say "host lost"). Details: `.git/ak-feedback.md`.
 Choices made for the owner tonight (report): one path stays `single_path` until 0300; DNS probe order is
 configured, link's systemd servers, global list, no gateway fallback; a gap above 10 s between samples uses
 the nominal tick; the agent request on hooks became 0290; remote CI named host, never `auto`;
 `ak merge` config set (remote CI, push after green); lefthook installed (privacy, gitleaks, typos, fmt).
+Wave 4: 0237 moved to a later wave (shares golden and CONTRACTS with 0286), 0281 took its place; the 0286
+worker may edit `ingest.rs`, test files, `demo.rs` and add `not_before` (optional field) to Roam,
+Reconnect, ChannelChange; a poll channel change is no AP evidence (follow-up S-A in 0305).
 
 ## Needs owner
 | Question | Options | Default | Effect |
 |---|---|---|---|
+| `lab` CI: hosts file has no `cpuset=` (lab has isolated CPUs 2,4) | set cpuset; leave | leave | `CI_HOST=lab` fails; only `sugarlap` and local Docker run CI |
+| lefthook (task 0305 notes rules-map C12: no new hook until 2026-12-16) | confirm; remove | confirm | delete `tools/install-hooks.sh` after the answer |
 | Local fixture expectations may be stale since 0249 | check; skip | check before a golden rewrite | skip: a rewrite may hide a defect |
 | 0154: `LOCATED_SHARE_MIN` (done) | 1/3; other | 1/3 | higher names the layer less often |
 | 0153: host-stall alert key (done) | own; shared | own | shared can hold back an urgent alert |
@@ -72,11 +80,15 @@ Owner actions (scratch folders, old containers and volumes, one old stash entry)
 
 ## Counts
 
-- Returns per branch: wave 3: 0289 once (review must), 0285 none.
+- Returns per branch: wave 4: 0281 once (web must), 0286 once (3 must) and a round 2 with 3 should items.
 - Red series: 3 (the third: wave 3 test row of 0289, own cause, fixed). Ratchet exceptions approved: 0.
 - Deletion tasks from reviews: 11 (20 items; 5 done). Auto mode: false stops 2 in 8 tasks before this night.
 
 ## Rules and traps
+
+- `ak` brief owned list must name test files (for example `compare_tests.rs`): the gate blocks a file outside it. Wave 4 lost one retry.
+- `ak merge --finish` pushes by itself; `git push` from a worktree thread is blocked by the guard.
+- `cargo deny` needs the network: a lost network shows as a hang, then an ssh reset. `OFFLINE=1 scripts/ci.sh --docker` skips it.
 
 - Rules: `AGENTS.md`, `docs/process/coordinator.md` (no deploy without the owner).
 - `gemini-4-neon` only for cross-model work, until 2027-01-02.
