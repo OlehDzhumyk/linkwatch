@@ -1,11 +1,11 @@
 ---
 id: 0303
 title: W3c: DNS probes of different paths must ask the same server in the same tick
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0303-dns-probes-same-server-on-base
 ---
 
 ## Why
@@ -27,10 +27,10 @@ different server must not name a layer. Model: Opus (verdict accuracy). Kind: be
 
 ## Done when
 
-- [ ] A two-path table row for case A and case B fails on master and gives a DNS finding, not Wi-Fi.
-- [ ] The server asked is recorded (optional field, TS bindings regenerated and committed).
-- [ ] CONTRACTS and CHANGELOG state the rule; golden diffs explained.
-- [ ] Owned files: crates/lw-sense/src/resolvers.rs, crates/lw-run/src/tick.rs, crates/lw-core/src/classify.rs, crates/lw-model/src/**, src/web/ui/src/api/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0303-*.md
+- [x] A two-path table row for case A and case B fails on master and gives a DNS finding, not Wi-Fi.
+- [x] The server asked is recorded (optional field, TS bindings regenerated and committed).
+- [x] CONTRACTS and CHANGELOG state the rule; golden diffs explained.
+- [x] Owned files: crates/lw-sense/src/resolvers.rs, crates/lw-run/src/tick.rs, crates/lw-core/src/classify.rs, crates/lw-model/src/**, src/web/ui/src/api/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0303-*.md
 
 ## How to check
 

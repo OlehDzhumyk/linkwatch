@@ -198,6 +198,12 @@ One line each. The code and its doc comments are the contract.
   answer within the timeout). The live verdict holds over it, and the analysis never counts it as a
   network stall or degraded time. Sessions recorded by older versions flag only the late start: a
   stall marks the next tick, not the stalled one.
+  DNS (task 0303): all paths ask the same server in a DNS tick (`resolvers::for_paths`:
+  `[targets] dns_servers`, else the per-link servers of all paths together, else the global list;
+  the servers in turn). `ProbeResult.server` of `Sample.dns` records it (older sessions: none).
+  The live verdict (`classify::verdict_with_dns`) gives `Dns`, not a path, when every failing path
+  is `DnsDown` against a server that no good path asked. The offline analysis does not apply this
+  rule: its episodes keep no server.
 - `lw-check`: preflight (`check`, `deep`, `calibrate`) and `readiness::assess`.
 - `lw-support-report`: `build_pack(&SupportInput, &SupportOpts)`, redaction and rendering ([SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md)).
 - `lw-security`: `SecurityMonitor`: passive checks of gateway MAC, DHCP, scan results and DNS answers.
