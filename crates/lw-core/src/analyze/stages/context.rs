@@ -147,7 +147,7 @@ fn episode_notes(ep: &Episode, inp: &ContextInput, base: &Baselines) -> Vec<Msg>
 fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind, tz: FixedOffset) -> Option<Msg> {
     let at = t.with_timezone(&tz).format("%H:%M:%S").to_string();
     match ev {
-        EventKind::Roam { iface, from_bssid, to_bssid } if *iface == ep.iface => Some(crate::msg!(
+        EventKind::Roam { iface, from_bssid, to_bssid, .. } if *iface == ep.iface => Some(crate::msg!(
             "c_roam",
             "{at} roamed {from} → {to}",
             at = at,
@@ -187,7 +187,7 @@ fn event_note(ep: &Episode, t: DateTime<Utc>, ev: &EventKind, tz: FixedOffset) -
                 ),
             })
         }
-        EventKind::ChannelChange { iface, from_mhz, to_mhz } if *iface == ep.iface => Some(crate::msg!(
+        EventKind::ChannelChange { iface, from_mhz, to_mhz, .. } if *iface == ep.iface => Some(crate::msg!(
             "c_channel",
             "{at} channel changed {from} → {to} MHz",
             at = at,

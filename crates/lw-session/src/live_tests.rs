@@ -215,6 +215,7 @@ fn tick(i: i64, wifi_was_bad: &mut bool) -> Vec<Record> {
             iface: "wlo1".into(),
             from_bssid: Some("aa:00:00:00:00:01".into()),
             to_bssid: Some("aa:00:00:00:00:02".into()),
+            not_before: None,
         })),
         211 | 2111 => {
             out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }))

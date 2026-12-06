@@ -394,11 +394,12 @@ fn fs_a10_roam_channel_change_overrun_and_suspend_attribution() {
             iface: "wlo1".into(),
             from_bssid: Some("02:00:00:00:00:01".into()),
             to_bssid: Some("02:00:00:00:00:02".into()),
+            not_before: None,
         }),
     ));
     a.push(&env(
         t0 + Duration::seconds(19),
-        Record::Event(EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260) }),
+        Record::Event(EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260), not_before: None }),
     ));
 
     // Outage 3 (110..120): SuspendGap covers the episode -> Observer origin.
@@ -487,7 +488,7 @@ fn wifi_outage_with_event(at: i64, ev: EventKind) -> Report {
 
 #[test]
 fn fs_a11_channel_change_before_the_outage_is_context_of_a_network_episode() {
-    let ev = EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260) };
+    let ev = EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5260), not_before: None };
     let r = wifi_outage_with_event(18, ev);
     assert_eq!(r.network_incidents, 1, "{r:#?}");
     assert!(r.episodes[0].context.iter().any(|c| c.contains("channel changed")), "{:?}", r.episodes[0].context);
@@ -506,4 +507,30 @@ fn fs_b06_suspend_during_the_outage_makes_it_an_observer_incident() {
     let r = wifi_outage_with_event(25, EventKind::SuspendGap { secs: 12.0 });
     assert_eq!(r.observer_incidents, 1, "{r:#?}");
     assert_eq!(r.network_incidents, 0, "{r:#?}");
+}
+
+/// Task 0286, the roam row: the device roams at 11 s, Wi-Fi fails from 11 s to 14 s, and only the
+/// station poll at 30 s sees the roam (the last poll was at 0 s). The poll event carries its window
+/// (0 s to 30 s), and the roam explains the outage. Matched at the poll time alone (the rule
+/// before), the roam was 16 s after the outage and was not near.
+#[test]
+fn a_roam_seen_only_by_the_poll_matches_by_its_window() {
+    let has_roam = |not_before: Option<i64>| {
+        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let mut a = Analyzer::new(Opts::default());
+        for i in 0..60 {
+            let t = t0 + Duration::seconds(i);
+            if i == 30 {
+                let nb = not_before.map(|s| t0 + Duration::seconds(s));
+                a.push(&env(t, Record::Event(EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: nb })));
+            }
+            a.push(&env(t, samp("wlo1", IfaceRole::Wifi, if (11..14).contains(&i) { PathState::LanDown } else { PathState::Ok }, 3.0)));
+            a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
+        }
+        let r = a.finish(&[]);
+        assert_eq!(r.episodes.len(), 1, "{r:#?}");
+        r.episodes[0].finding.evidence.iter().any(|e| e.msg.code == "a_roam")
+    };
+    assert!(has_roam(Some(0)), "the poll window 0..30 s touches the roam window of the outage");
+    assert!(!has_roam(None), "control: the poll time alone (30 s) is outside the roam window");
 }

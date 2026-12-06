@@ -219,6 +219,7 @@ async fn demo_ui_server() {
                 iface: "wlan0".into(),
                 from_bssid: Some("02:00:00:00:00:01".into()),
                 to_bssid: Some("02:00:00:00:00:02".into()),
+                not_before: None,
             },
             EventKind::DroppedRecords { count: 3 },
         ];

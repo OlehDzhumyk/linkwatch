@@ -3,7 +3,9 @@
 //!
 //! Both sources compare with one last known station and update it, so a change gives one event:
 //! the source that sees it first reports it, and the other then sees no change. The caller keeps
-//! the known station where both sources reach it, and calls these under one lock.
+//! the known station where both sources reach it, and calls these under one lock. The caller marks
+//! an event of the poll with the time of the last poll (`EventKind::seen_by_poll`): the change came
+//! between the two polls. An event of the listener has its exact time.
 
 use super::MlmeEvent;
 use crate::model::{EventKind, WifiStation};
@@ -15,14 +17,14 @@ pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) 
     let Some(p) = known.filter(|p| p.connected && st.connected) else { return Vec::new() };
     let mut out = Vec::new();
     if p.bssid != st.bssid {
-        out.push(EventKind::Roam { iface: iface.to_string(), from_bssid: p.bssid.clone(), to_bssid: st.bssid.clone() });
+        out.push(EventKind::Roam { iface: iface.to_string(), from_bssid: p.bssid.clone(), to_bssid: st.bssid.clone(), not_before: None });
     } else if let (Some(a), Some(b)) = (p.connected_s, st.connected_s)
         && b < a
     {
-        out.push(EventKind::Reconnect { iface: iface.to_string(), bssid: st.bssid.clone() });
+        out.push(EventKind::Reconnect { iface: iface.to_string(), bssid: st.bssid.clone(), not_before: None });
     }
     if p.freq_mhz != st.freq_mhz {
-        out.push(EventKind::ChannelChange { iface: iface.to_string(), from_mhz: p.freq_mhz, to_mhz: st.freq_mhz });
+        out.push(EventKind::ChannelChange { iface: iface.to_string(), from_mhz: p.freq_mhz, to_mhz: st.freq_mhz, not_before: None });
     }
     out
 }
@@ -39,8 +41,10 @@ pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent)
             let was = k.connected.then(|| k.bssid.clone());
             (k.connected, k.bssid, k.connected_s) = (true, bssid.clone(), Some(0));
             match was? {
-                from if from != *bssid => Some(EventKind::Roam { iface: iface.to_string(), from_bssid: from, to_bssid: bssid.clone() }),
-                _ => Some(EventKind::Reconnect { iface: iface.to_string(), bssid: bssid.clone() }),
+                from if from != *bssid => {
+                    Some(EventKind::Roam { iface: iface.to_string(), from_bssid: from, to_bssid: bssid.clone(), not_before: None })
+                }
+                _ => Some(EventKind::Reconnect { iface: iface.to_string(), bssid: bssid.clone(), not_before: None }),
             }
         }
         MlmeEvent::ChannelSwitch { freq_mhz, .. } => {
@@ -49,6 +53,7 @@ pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent)
                 iface: iface.to_string(),
                 from_mhz: from,
                 to_mhz: Some(*freq_mhz),
+                not_before: None,
             })
         }
         MlmeEvent::Disconnect { .. } => None,

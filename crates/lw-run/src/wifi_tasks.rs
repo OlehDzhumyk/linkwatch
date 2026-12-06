@@ -13,6 +13,8 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let wifis: Vec<String> = ctx.ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
     let iv = &ctx.cfg.intervals;
     let mut prev_survey: HashMap<String, SurveyEntry> = HashMap::new();
+    // The time of the last station poll of each interface: a change the poll sees came after it.
+    let mut last_poll: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
     let mut last_full_survey: Option<std::time::Instant> = None;
     let mut n: u64 = 0;
     let base = Duration::from_secs(iv.wifi_s.min(iv.survey_s).max(1));
@@ -44,7 +46,8 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
                             i.wifi = Some(st.clone());
                             Some(changes)
                         });
-                        ctx.emit_all(changes.unwrap_or_default());
+                        let since = last_poll.insert(w.clone(), chrono::Utc::now());
+                        ctx.emit_all(changes.unwrap_or_default().into_iter().map(|e| e.seen_by_poll(since)).collect());
                         ctx.store.send(Record::Wifi(st));
                     }
                     Err(e) => warn!(iface = %w, "station read failed: {e:#}"),
