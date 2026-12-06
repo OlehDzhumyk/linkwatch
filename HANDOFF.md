@@ -10,7 +10,7 @@ Public repository: write no personal data here.
 Updated: 2026-12-06 (night run, end of wave 1). Merged, pushed, local full CI green: 0277 (merge
 gates, `gates.py`), 0268 (no-data row), 0280 (CVE spec, blocked by review: task 0282), audit of
 collector and analyzer (`docs/audit/collector-analyzer-2026-12.md`, tasks 0283-0288).
-The lab measurement is stopped (owner): no new measurement until a finished version exists.
+Lab measurement stopped (owner): no new one until a finished version exists.
 
 ## In flight
 
@@ -62,7 +62,6 @@ Decisions to report to the owner: one path reuses the layer verdicts with "route
 intended golden diffs merge after explanation and second-family review.
 
 ## Needs owner
-
 | Question | Options | Default | Effect |
 |---|---|---|---|
 | AGENTS rule 2 forbids builds on lab; you allowed device CI on all hosts | add exception; take lab out of `auto` while it records | none written | rule and practice disagree |
@@ -78,7 +77,6 @@ Owner actions:
 - `git stash list` shows one old entry (not checked here); the two named before are gone.
 
 Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
-
 ## Counts
 
 - Returns per branch: wave 1: 0277 twice, 0268 none.
@@ -101,3 +99,5 @@ Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
 - `.claude/` is in the global gitignore: new files there need `git add -f`.
 - Split `analyze/tests/trust_masking_episodes.rs` and `lw-support-report/src/tests.rs` before
   the next row, if still large. `build_pack` must shrink when touched.
+- Old unmerged branches from before this night, left untouched: `t3/718c924f`,
+  `t3/implement-task-0247`.
