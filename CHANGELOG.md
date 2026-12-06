@@ -30,6 +30,10 @@ All notable changes to `linkwatch` are documented in this file.
   Wi-Fi outage with the cable down at the same time named the internet (or another layer beyond
   the router) instead of "only one path failed", while the live loop said the latter. A span
   without link now ends at a new run (task 0324).
+- **Events keep the time they happened when the disk is slow:** the writer stamped each line
+  when it wrote it, so after a slow fsync a host event (carrier loss, clock jump, driver reset)
+  could get a time seconds late and miss the 5 s window that ties it to an outage. Each line now
+  keeps the wall and monotonic time of its send. The format does not change (audit F5, task 0287).
 - **Every live surface shows the one-path router caveat at the same time:** four rules decided
   "one path", so Ethernet alone next to a Wi-Fi adapter that never associated got the caveat in
   the alert but not in the advice or on the page, and Wi-Fi alone after an unplugged cable got it

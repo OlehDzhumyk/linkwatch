@@ -6,6 +6,8 @@ use chrono::TimeZone;
 use std::sync::Mutex;
 use tokio::sync::broadcast;
 
+mod late_writer;
+
 struct TestClock(Mutex<DateTime<Utc>>);
 
 impl TestClock {

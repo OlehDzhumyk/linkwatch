@@ -86,7 +86,8 @@ impl SynthSession {
             self.day = Some(ts.date_naive());
             self.w.maintain();
         }
-        self.w.process(recs);
+        let clock = self.clock.clone();
+        self.w.process(recs.into_iter().map(|r| Queued::now(r, clock.as_ref())).collect());
     }
 
     /// Waits for the gzip tasks that the day rotation started.
