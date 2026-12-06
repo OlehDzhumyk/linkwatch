@@ -1,7 +1,7 @@
 ---
 id: 0285
 title: W3: a host stall marks the stalled tick, and an overrun tick is never a network stall
-status: todo
+status: done
 priority: p1
 size: s
 depends:
