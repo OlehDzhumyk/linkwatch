@@ -12,10 +12,12 @@ use std::process::Command;
 use serde_json::Value;
 
 /// The layers, lowest first. A crate may depend on crates of its own layer or of a lower one.
-/// This is the only copy of the order: a new crate gets its place here.
+/// This test is the enforced order. The diagram and the table in ARCHITECTURE section 3.0 are
+/// copies and must agree with it; a new crate gets its place here first.
 const LAYERS: &[(&str, &[&str])] = &[
     ("model", &["lw-model"]),
-    ("core/config", &["lw-core", "lw-config"]),
+    ("core", &["lw-core"]),
+    ("config", &["lw-config"]),
     ("adapters", &["lw-sense", "lw-store"]),
     ("live", &["lw-live"]),
     ("extensions", &["lw-tls", "lw-notify", "lw-security", "lw-site", "lw-speed", "lw-router"]),
@@ -144,6 +146,7 @@ fn each_rule_fails_on_a_known_bad_graph() {
     let rows: &[(Edges, &str)] = &[
         (&[("lw-run", "lw-web", NORMAL)], "upward edge: lw-run (services) depends on lw-web (surfaces)"),
         (&[("lw-store", "lw-live", DEV)], "upward edge: lw-store (adapters) depends on lw-live (live)"),
+        (&[("lw-core", "lw-config", NORMAL)], "upward edge: lw-core (core) depends on lw-config (config)"),
         (&[("lw-core", "tokio", NORMAL)], "pure crate takes tokio: lw-core -> tokio"),
         (&[("lw-model", "tokio-util", DEV)], "pure crate takes tokio: lw-model -> tokio-util"),
         (&[("lw-security", "lw-sense", NORMAL), ("lw-sense", "tokio", NORMAL)], "pure crate takes tokio: lw-security -> lw-sense -> tokio"),

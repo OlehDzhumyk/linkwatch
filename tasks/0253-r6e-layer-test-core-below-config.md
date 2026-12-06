@@ -1,11 +1,11 @@
 ---
 id: 0253
 title: R6e: the layer test keeps lw-core below lw-config (review 6)
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
-branch:
+branch: t3/layer-test-core-below-config
 ---
 
 ## Why
@@ -20,7 +20,7 @@ Model: Sonnet. Kind: architecture test.
 
 ## Done when
 
-- [ ] The bad-graph row `lw-core -> lw-config` fails; master passes. Full CI passes.
+- [x] The bad-graph row `lw-core -> lw-config` fails; master passes. Full CI passes.
 
 ## How to check
 
