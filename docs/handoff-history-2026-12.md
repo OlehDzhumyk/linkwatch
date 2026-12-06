@@ -131,3 +131,16 @@ test fixtures (for example `compare_tests.rs`, `headline.rs`): a cleanup task is
 - A worktree on a base older than 0307 still runs the old guard hook (blocks rebase): merge from
   the main checkout instead. Test a merge result first: `git merge-tree --write-tree`, `commit-tree`,
   a detached worktree, Docker.
+
+## 1.0 lead, thread 4: choices made for the owner
+
+0319: the surface item (caveat in JSON API, Markdown and web rows; `reconcile` in web and CLI)
+moved to 0261 (A5), so 0319 stayed a refactor with no golden change. 0316 R2-5: no change (the
+hop answer is a fact our load cannot make; live reads the same knowledge). 0316 F3: coded and
+tested on `t3/task-0316-f3` but not merged: its second-family review showed false network blame
+after a fast restart (owner row). 0320: split; the core-tree gate script waits for the owner
+(`ak merge` stops ci.yml and ci.sh changes). Architecture review 2 (4 merges): must fixed in 0321;
+should items in 0322, 0323; review F3 pre-existing defect in 0324.
+- Moved from HANDOFF (thread 4): unmerged branches for reading `t3/718c924f`,
+  `t3/implement-task-0247`, `t3/implement-task-0283`, `t3/implement-brief-0300-on-base`; perf
+  numbers vary 15 % or more on the Docker VM (alternate two builds).
