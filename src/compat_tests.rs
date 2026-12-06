@@ -28,7 +28,9 @@ fn entries(cmd: &clap::Command, prefix: &str, out: &mut BTreeSet<String>) {
         if let Some(env) = arg.get_env() {
             out.insert(format!("env {}", env.to_string_lossy()));
         }
-        for v in arg.get_possible_values().iter().filter(|v| !v.is_hide_set()) {
+        // A switch (`--json`) takes no value; clap still lists true and false for it.
+        let values = if arg.get_action().takes_values() { arg.get_possible_values() } else { vec![] };
+        for v in values.iter().filter(|v| !v.is_hide_set()) {
             out.insert(format!("{line}={}", v.get_name()));
         }
         out.insert(line);

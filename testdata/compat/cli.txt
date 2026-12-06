@@ -1,2 +1,48 @@
 # Subcommands, flags and values of the linkwatch 1.0 command line (docs/RELEASE-1.0.md C4).
 # Test: src/compat_tests.rs. Lines are only added, never removed or renamed.
+--config
+--data-dir
+-c
+analyze
+analyze --json
+analyze --reclassify
+analyze --router-log
+analyze <session>
+calibrate
+calibrate --seconds
+check
+check --deep
+compare
+compare --json
+compare --reclassify
+compare --tolerance-s
+compare <sessions>
+config
+env LINKWATCH_CONFIG
+run
+run --label
+run --new-session
+run --no-web
+run --point
+sessions
+support-report
+support-report --audience
+support-report --audience=admin
+support-report --audience=isp
+support-report --audience=landlord
+support-report --format
+support-report --format=html
+support-report --format=json
+support-report --format=md
+support-report --format=text
+support-report --lang
+support-report --lang=en
+support-report --lang=uk
+support-report --reclassify
+support-report --redact
+support-report --redact=none
+support-report --redact=standard
+support-report --redact=strict
+support-report --router-log
+support-report --tolerance-s
+support-report <sessions>
