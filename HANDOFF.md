@@ -26,8 +26,11 @@ is deleted. Master CI is green and pushed to the last merge. The wave 3 task is 
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
-Goal: drive toward 1.0 overnight; skip device tests; quality, architecture, speed; resume after a limit.
+Goal: drive toward 1.0 overnight; no live-product tests on devices (CI may and must run, also on other hosts: sugarlap, fox-lab, lab; faster); quality, architecture, speed; resume after a limit.
 
+Priority 0 (owner, 2026-12-06): use `ak` in place of own repo scripts and checks. Missing or wrong in `ak`:
+ask the `ak` orchestrator (thread "Agent-kit"); if it helps more than one project, you MUST ask; if not, write it here.
+Never write a shell-command parser: use settings permissions (memory: no-command-parser).
 Priority order (nothing is dropped; later items start when collection and analysis are trusted,
 i.e. the audit's must-fix findings are closed):
 1. Collector quality: audit, its fixes, 0235, 0237, 0219-0221, 0223-0231.
@@ -45,7 +48,7 @@ Memory (0238) is later: the measuring computer has enough resources.
 Rules: UI changes, specs, CLI flags and API fields need no owner approval; merge after review;
 mockup + screenshots for UI; second-family review on risk paths; stored formats change only by
 adding. A generally useful tool may be requested from `ak` (log in `.git/ak-feedback.md`, send to its
-coordinator). No release, tag, deploy, `ssh` or device CI: local Docker only. Skip 0134, 0135, 0244.
+coordinator). No release, tag or deploy. CI may run on other hosts (CI_HOST); no device tests of the live product. Skip 0134, 0135, 0244.
 Report each choice to the owner.
 
 Run: at most 6 waves, one per thread, next wave by a T3 scheduled task (once). Each wave thread
