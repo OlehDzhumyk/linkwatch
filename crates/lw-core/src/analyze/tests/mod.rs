@@ -235,6 +235,7 @@ fn periodic_pattern_found() {
 mod cross_path_time;
 mod determinism;
 mod host_and_router;
+mod markdown_anomalies;
 mod never_linked_wifi;
 mod time_zone;
 mod trust_masking_episodes;

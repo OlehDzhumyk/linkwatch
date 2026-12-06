@@ -1,11 +1,11 @@
 ---
 id: 0197
 title: M1: the Markdown anomaly list stops at 100 lines without a note
-status: todo
+status: done
 priority: p3
 size: xs
 depends: 
-branch:
+branch: t3/markdown-anomaly-list-cap
 ---
 
 ## Why
@@ -24,9 +24,9 @@ Model: Sonnet. Kind: behaviour change (Markdown text; golden diff only if a fixt
 
 ## Done when
 
-- [ ] The list ends with a count of the omitted anomalies when it is cut.
-- [ ] The cut keeps the biggest anomalies, or the doc says why the first 100 are right.
-- [ ] Test with 150 anomalies; fails on the old code.
+- [x] The list ends with a count of the omitted anomalies when it is cut.
+- [x] The cut keeps the biggest anomalies, or the doc says why the first 100 are right.
+- [x] Test with 150 anomalies; fails on the old code.
 
 ## How to check
 
