@@ -26,4 +26,4 @@ HANDOFF at `ak merge`. Do not write a parser; keep the gates in `ak`.
 
 ## How to check
 
-Full CI (`CI_HOST=runner@sugarlap`), then one real `ak merge --no-ci` and `--finish`.
+Full CI (`CI_HOST=<host in .git/handover/ci-host.txt>`), then one real `ak merge --no-ci` and `--finish`.
