@@ -30,8 +30,8 @@ Model: Opus (observer blame). Kind: behaviour change.
 
 ## Done when
 
-- [ ] A table row per item that fails before the fix.
-- [ ] Owned files: crates/lw-core/src/analyze/stages/**, crates/lw-core/src/analyze/attribution/**, crates/lw-sense/src/link.rs, crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-model/src/**, src/web/ui/src/locale_en.ts, src/web/ui/src/locale_uk.ts, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, CHANGELOG.md, tasks/0305-*.md
+- [x] A table row per item that fails before the fix (S-A, S-C, 0286 S3; S-B left, see Result).
+- [x] Owned files: crates/lw-core/src/analyze/stages/**, crates/lw-core/src/analyze/attribution/**, crates/lw-sense/src/link.rs, crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-model/src/**, src/web/ui/src/locale_en.ts, src/web/ui/src/locale_uk.ts, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, CHANGELOG.md, tasks/0305-*.md
 
 ## How to check
 
