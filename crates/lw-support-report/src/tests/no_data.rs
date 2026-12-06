@@ -45,10 +45,7 @@ fn a_point_without_measured_time_says_no_data_in_every_format() {
 
         let json: Value = serde_json::to_value(&pack).unwrap();
         let (measured, unmeasured) = (&json["points"][0], &json["points"][1]);
-        assert_eq!(
-            (&measured["hours"], &measured["availability_pct"], &measured["status"]),
-            (&8.0.into(), &99.95.into(), &good.into())
-        );
+        assert_eq!((&measured["hours"], &measured["availability_pct"], &measured["status"]), (&8.0.into(), &99.95.into(), &good.into()));
         assert_eq!((&measured["outages_per_h"], &measured["micro_per_h"]), (&0.0.into(), &0.0.into()));
         assert_eq!(unmeasured["status"], no_data);
         for field in ["hours", "availability_pct", "outages_per_h", "micro_per_h"] {

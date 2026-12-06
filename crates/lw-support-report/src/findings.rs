@@ -3,6 +3,7 @@
 
 use super::SupportLang;
 use super::i18n;
+use super::points::has_measured_time;
 use super::redact::Redactor;
 use crate::compare::{CompareReport, NetworkMatch};
 use crate::model::Msg;
@@ -35,7 +36,7 @@ fn quotes_unmeasured_point(m: &Msg, sessions: &[SessionResult]) -> bool {
     m.code == "cf_best_worst"
         && sessions
             .iter()
-            .filter(|s| !super::has_measured_time(&s.report))
+            .filter(|s| !has_measured_time(&s.report))
             .any(|s| ["best", "worst"].iter().any(|k| m.args.get(*k) == Some(&s.label)))
 }
 
