@@ -75,7 +75,9 @@ Owner actions (cleanup of folders, containers, volumes, stash entries): history 
   `--keep-worktree`. The lead codes in its T3 worktree; `ak merge` runs in the main checkout.
 - The Mac cannot compile: Docker (`ak heavy run -- docker run ... deskd-dev-check`) or CI. `cargo deny`
   needs the network; a lost ssh after it: retry once, else `OFFLINE=1 scripts/ci.sh --docker`.
-- Perf numbers vary 15 % or more on the Docker VM: alternate two builds. Unmerged branches: history.
+- Perf numbers vary 15 % or more on the Docker VM: alternate two builds.
+- Unmerged, for reading: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
+  `t3/implement-brief-0300-on-base` (round-0 0300; merged work is in master).
 - Do not run `--finish` while a worker runs, nor commit while it runs. Write no hex hash here (spelling).
 - Task `status`: only todo, doing, blocked, done (`ak tasks check`, run by the stop hook).
 - Read-only agents and second-family reviewers (git fails in their T3 worktree) need the diff in
