@@ -138,7 +138,7 @@ pub(super) async fn status(State(st): State<AppState>) -> Response {
                 network: m.network.as_ref(),
             }),
             started: snap.started,
-            verdict: snap.verdict,
+            verdict: snap.verdict.map(|l| l.verdict),
             verdict_since: snap.verdict_since,
             router_not_excluded: snap.router_not_excluded(),
             ifaces: snap.ifaces.iter().map(|(name, i)| (name.as_str(), i.status())).collect(),

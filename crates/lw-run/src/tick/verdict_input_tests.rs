@@ -16,7 +16,8 @@ fn tick_of(had: &mut Seen, at: chrono::DateTime<Utc>, wifi: PathState, eth: Path
     if note_link(had, "eth0", IfaceRole::Ethernet, eth_c, at) {
         states.push(classify::VerdictPath::new(IfaceRole::Ethernet, eth));
     }
-    verdict_of_tick(&states, true)
+    let live = verdict_of_tick(&states, true);
+    (live.verdict, live.one_path)
 }
 
 fn tick(had: &mut Seen, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathState, wifi_c: bool, eth_c: bool) -> Verdict {
@@ -24,7 +25,7 @@ fn tick(had: &mut Seen, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathSta
 }
 
 /// Task 0321 (architecture review 2, must): the one rule of "one path" that every surface
-/// reads (`LiveSnapshot::one_path`, ADR 0010 rule 3). Cases A and B of review 1.
+/// reads (`LiveVerdict::one_path`, ADR 0010 rule 3). Cases A and B of review 1.
 #[test]
 fn exactly_one_path_that_takes_part_gets_the_router_caveat() {
     use PathState::{LinkDown, Ok, WanDown};

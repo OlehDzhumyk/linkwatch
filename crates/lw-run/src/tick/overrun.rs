@@ -100,7 +100,7 @@ fn outage_msg(verdict: Verdict, min_outage_s: u64, caveat: Caveat) -> notify::Al
     notify::AlertMsg {
         key: format!("outage:{v_str}"),
         title: format!("linkwatch outage: {v_str}"),
-        body: if caveat.one_path && verdict.provable_by_one_path() {
+        body: if (LiveVerdict { verdict, one_path: caveat.one_path }).router_not_excluded() {
             format!("Verdict {v_str} persisted for >= {min_outage_s} s. {}", lw_core::verdict::ROUTER_NOT_EXCLUDED)
         } else {
             format!("Verdict {v_str} persisted for >= {min_outage_s} s")

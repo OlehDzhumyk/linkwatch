@@ -7,6 +7,7 @@
 
 use super::Headline;
 use crate::analyze::Report;
+pub use crate::model::LiveVerdict;
 use crate::model::Verdict;
 use std::collections::BTreeMap;
 
@@ -18,18 +19,9 @@ pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not e
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
-    /// With a live verdict: exactly one path takes part in it (`LiveSnapshot::one_path`, written
+    /// With a live verdict: exactly one path takes part in it ([`LiveVerdict::one_path`], written
     /// by the monitor from `classify::one_path`). `None` without a live verdict.
     pub live: Option<bool>,
-}
-
-/// The verdict of the running monitor, and whether exactly one path takes part in it. The monitor
-/// decides both in the same tick (`LiveSnapshot::verdict`, `LiveSnapshot::one_path`), so every
-/// surface shows the same caveat as the alert (ADR 0010, task 0317).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LiveVerdict {
-    pub verdict: Verdict,
-    pub one_path: bool,
 }
 
 impl OnePath {
@@ -44,7 +36,8 @@ impl OnePath {
     /// The layer `v` comes from one path. A live verdict: the monitor says so ([`OnePath::live`]);
     /// the paths of now decide, not an earlier episode. Else a one-path episode named `v`.
     pub(super) fn says(&self, v: Verdict) -> bool {
-        v.provable_by_one_path() && self.live.unwrap_or_else(|| self.layers.contains(&v))
+        let one_path = self.live.unwrap_or_else(|| self.layers.contains(&v));
+        LiveVerdict { verdict: v, one_path }.router_not_excluded()
     }
 }
 

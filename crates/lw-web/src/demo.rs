@@ -146,7 +146,7 @@ async fn demo_ui_server() {
     live.update(|s| {
         s.session = Some(meta.clone());
         s.started = Some(meta.started);
-        s.verdict = Some(Verdict::WifiProblem);
+        s.verdict = Some(LiveVerdict { verdict: Verdict::WifiProblem, one_path: false });
         s.verdict_since = Some(now - TimeDelta::minutes(12));
         s.lan = Some(LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 });
         for m in (0..(72 * 60)).step_by(5) {

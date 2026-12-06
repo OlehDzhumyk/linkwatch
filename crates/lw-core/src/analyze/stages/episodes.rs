@@ -120,8 +120,7 @@ impl OpenEp {
         self.own.add(t.own, t.self_traffic, t.overrun);
         // The tick has link (ingest skips the others); our own activity is no evidence. The
         // caller closed a stale episode already, so no gap ends the outage here.
-        let tick = EvidenceTick { at: ts, state: t.state, no_link: false, answered: t.router_answered, own: t.own.any() };
-        self.evidence.tick(tick, i64::MAX);
+        self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, own: t.own.any() });
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
