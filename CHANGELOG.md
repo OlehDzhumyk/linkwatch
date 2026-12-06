@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **`merge.sh --finish` keeps the worktree of a running reviewer:** it removed any clean worktree whose
+  branch was in master. It now removes only worktrees of branches that the series merged.
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,
