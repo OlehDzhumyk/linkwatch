@@ -44,6 +44,16 @@ fn report(ifaces: Vec<IfaceReport>, episodes: Vec<Episode>, net: u32, obs: u32) 
     Report { ifaces, episodes, network_incidents: net, observer_incidents: obs, ..Default::default() }
 }
 
+/// A live verdict in which two or more paths take part.
+fn live(verdict: Verdict) -> Option<LiveVerdict> {
+    Some(LiveVerdict { verdict, one_path: false })
+}
+
+/// A live verdict in which exactly one path takes part (`LiveSnapshot::one_path`).
+fn live_one(verdict: Verdict) -> Option<LiveVerdict> {
+    Some(LiveVerdict { verdict, one_path: true })
+}
+
 fn check(h: &Headline, code: &str, args: &[(&str, &str)], text: &str) {
     assert_eq!(h.code, code);
     let want: BTreeMap<String, String> = args.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
@@ -54,7 +64,7 @@ fn check(h: &Headline, code: &str, args: &[(&str, &str)], text: &str) {
 #[test]
 fn all_ok_observer() {
     let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 0, 2);
-    let h = headline(&r, Some(Verdict::AllOk));
+    let h = headline(&r, live(Verdict::AllOk));
     assert_eq!(h.verdict, Some(Verdict::AllOk));
     check(&h, "all_ok_observer", &[("n", "2")], "Network stayed healthy (2 observer-host incident(s) excluded).");
 }
@@ -62,7 +72,7 @@ fn all_ok_observer() {
 #[test]
 fn all_ok_earlier() {
     let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 3, 1);
-    let h = headline(&r, Some(Verdict::AllOk));
+    let h = headline(&r, live(Verdict::AllOk));
     check(&h, "all_ok_earlier", &[("n", "3")], "Paths are healthy right now; 3 earlier incident(s) recorded in this session.");
 }
 
@@ -76,7 +86,7 @@ fn all_ok_recorded_without_a_live_verdict_does_not_say_right_now() {
     assert!(!h.text.contains("right now"));
     // A live verdict makes the same report say "right now".
     check(
-        &basis(&r).headline(Some(Verdict::AllOk)),
+        &basis(&r).headline(live(Verdict::AllOk)),
         "all_ok_earlier",
         &[("n", "3")],
         "Paths are healthy right now; 3 earlier incident(s) recorded in this session.",
@@ -93,7 +103,7 @@ fn inconclusive_when_the_only_incidents_could_not_be_attributed() {
     let two = || vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)];
     // Without a live verdict, with a live healthy verdict, and on a single path.
     check(&headline(&inconclusive_report(two(), 2), None), "inconclusive", &[("n", "2")], text);
-    check(&headline(&inconclusive_report(two(), 2), Some(Verdict::AllOk)), "inconclusive", &[("n", "2")], text);
+    check(&headline(&inconclusive_report(two(), 2), live(Verdict::AllOk)), "inconclusive", &[("n", "2")], text);
     check(&headline(&inconclusive_report(vec![iface(IfaceRole::Wifi, None)], 2), None), "inconclusive", &[("n", "2")], text);
     // It wins over the notes about excluded observer and load incidents.
     let mut r = inconclusive_report(two(), 2);
@@ -106,10 +116,10 @@ fn inconclusive_when_the_only_incidents_could_not_be_attributed() {
 fn network_incidents_and_a_live_layer_verdict_win_over_inconclusive() {
     let mut r = inconclusive_report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], 2);
     r.network_incidents = 1;
-    assert_eq!(headline(&r, Some(Verdict::AllOk)).code, "all_ok_earlier");
+    assert_eq!(headline(&r, live(Verdict::AllOk)).code, "all_ok_earlier");
     r.episodes = vec![net_ep(Verdict::LineProblem, 30)];
     assert_eq!(headline(&r, None).code, "line");
-    assert_eq!(headline(&r, Some(Verdict::Dns)).code, "dns");
+    assert_eq!(headline(&r, live(Verdict::Dns)).code, "dns");
 }
 
 fn degraded_msg(iface: &str, pct: &str) -> crate::model::Msg {
@@ -123,7 +133,7 @@ fn degraded_when_the_finding_fired_and_there_are_no_network_incidents() {
     r.findings_msg = vec![degraded_msg("wlo1", "12"), degraded_msg("eth0", "31")];
     let text = "No outages, but eth0 had loss or delay for 31% of the time.";
     check(&headline(&r, None), "degraded", &[("iface", "eth0"), ("pct", "31")], text);
-    check(&headline(&r, Some(Verdict::AllOk)), "degraded", &[("iface", "eth0"), ("pct", "31")], text);
+    check(&headline(&r, live(Verdict::AllOk)), "degraded", &[("iface", "eth0"), ("pct", "31")], text);
     // A single path says it too, instead of "monitoring cleanly".
     let mut one = Report { ifaces: vec![iface(IfaceRole::Wifi, None)], ..Default::default() };
     one.findings_msg = vec![degraded_msg("wlo1", "12")];
@@ -138,8 +148,8 @@ fn degraded_when_the_finding_fired_and_there_are_no_network_incidents() {
     assert_eq!(headline(&r, None).code, "inconclusive");
     r.inconclusive_incidents = 0;
     r.network_incidents = 1;
-    assert_eq!(headline(&r, Some(Verdict::AllOk)).code, "all_ok_earlier");
-    assert_eq!(headline(&r, Some(Verdict::LineProblem)).code, "line");
+    assert_eq!(headline(&r, live(Verdict::AllOk)).code, "all_ok_earlier");
+    assert_eq!(headline(&r, live(Verdict::LineProblem)).code, "line");
 }
 
 #[test]
@@ -223,7 +233,7 @@ fn wifi_with_good_unknown_or_boundary_signal() {
 fn wifi_signal_comes_from_the_first_wifi_interface() {
     let r = report(vec![iface(IfaceRole::Ethernet, Some(-90.0)), iface(IfaceRole::Wifi, Some(-50.0))], vec![], 1, 0);
     check(
-        &headline(&r, Some(Verdict::WifiProblem)),
+        &headline(&r, live(Verdict::WifiProblem)),
         "wifi",
         &[],
         "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop.",
@@ -350,7 +360,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
             "The single measured path {path} was up 99.992% of the time (counting downtime of every cause except the measuring host); longest network-caused outage 1 s (7 incident(s))."
         );
         let r = report(ifaces, one_second_on(&path), 7, 0);
-        let h = headline(&r, Some(Verdict::SinglePath));
+        let h = headline(&r, live(Verdict::SinglePath));
         assert_eq!(h.verdict, Some(Verdict::SinglePath));
         check(&h, code, &args, &format!("{health} {advice}"));
     }
@@ -385,7 +395,7 @@ fn single_path_longest_outage_counts_only_network_caused_episodes() {
 fn single_path_with_incidents_and_no_measured_path_counts_incidents() {
     // A cached report without interface figures still has a sentence.
     let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![], 2, 0);
-    let h = headline(&r, Some(Verdict::SinglePath));
+    let h = headline(&r, live(Verdict::SinglePath));
     check(
         &h,
         "single_incidents",
@@ -401,7 +411,7 @@ fn waiting_without_interfaces() {
     assert_eq!(h.verdict, None);
     check(&h, "waiting", &[], text);
     // A live `Unknown` is no live verdict: with no interface there is still nothing to say.
-    let h = headline(&Report::default(), Some(Verdict::Unknown));
+    let h = headline(&Report::default(), live(Verdict::Unknown));
     assert_eq!(h.verdict, None);
     check(&h, "waiting", &[], text);
 }
@@ -410,11 +420,11 @@ fn waiting_without_interfaces() {
 fn live_verdict_wins_over_the_dominant_cause() {
     let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![net_ep(Verdict::LineProblem, 60)], 1, 0);
     assert_eq!(headline(&r, None).code, "line");
-    let h = headline(&r, Some(Verdict::Dns));
+    let h = headline(&r, live_one(Verdict::Dns));
     assert_eq!(h.verdict, Some(Verdict::Dns));
-    // One measured path: the live layer comes from it alone (ADR 0010).
+    // One path takes part in the live verdict: the live layer comes from it alone (ADR 0010).
     assert_eq!(h.code, "single_dns");
-    let h = headline(&r, Some(Verdict::AllOk));
+    let h = headline(&r, live(Verdict::AllOk));
     assert_eq!(h.verdict, Some(Verdict::AllOk));
     assert_eq!(h.code, "all_ok_earlier");
 }
@@ -426,11 +436,19 @@ fn a_cached_basis_gives_the_headline_of_a_fresh_build_for_every_live_verdict() {
     let mut r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(-90.0))], vec![], 0, 0);
     r.inconclusive_incidents = 2;
     let cached = basis(&r);
-    for live in [None, Some(Verdict::Unknown), Some(Verdict::AllOk), Some(Verdict::WifiProblem), Some(Verdict::RouterProblem)] {
+    for live in [
+        None,
+        live(Verdict::Unknown),
+        live(Verdict::AllOk),
+        live(Verdict::WifiProblem),
+        live(Verdict::RouterProblem),
+        live_one(Verdict::Dns),
+        live_one(Verdict::Unknown),
+    ] {
         assert_eq!(cached.headline(live), headline(&r, live), "live {live:?}");
     }
     check(
-        &cached.headline(Some(Verdict::AllOk)),
+        &cached.headline(live(Verdict::AllOk)),
         "inconclusive",
         &[("n", "2")],
         "2 incident(s) could not be attributed — see the limits listed in the report.",
@@ -438,19 +456,19 @@ fn a_cached_basis_gives_the_headline_of_a_fresh_build_for_every_live_verdict() {
     // No live verdict: the layer of the report, not "waiting".
     assert_eq!(cached.headline(None).verdict, Some(Verdict::AllOk));
     // A weak Wi-Fi signal still reaches the sentence of a live Wi-Fi verdict.
-    assert_eq!(cached.headline(Some(Verdict::WifiProblem)).code, "wifi_weak");
+    assert_eq!(cached.headline(live(Verdict::WifiProblem)).code, "wifi_weak");
 }
 
 #[test]
 fn an_unknown_live_verdict_is_no_live_verdict() {
     // The monitor starts with `Unknown`: it must not hide what the report knows.
     let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![net_ep(Verdict::RouterProblem, 60)], 1, 0);
-    let h = headline(&r, Some(Verdict::Unknown));
+    let h = headline(&r, live(Verdict::Unknown));
     assert_eq!(h.verdict, Some(Verdict::RouterProblem));
     assert_eq!(h.code, "router");
     // And it does not make "all_ok_earlier" say "right now": there is no live verdict.
     let ok = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 3, 0);
-    assert_eq!(headline(&ok, Some(Verdict::Unknown)).code, "all_ok_recorded");
+    assert_eq!(headline(&ok, live(Verdict::Unknown)).code, "all_ok_recorded");
 }
 
 #[test]
@@ -621,7 +639,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
                     for wifi_signal_med in [None, Some(-80.0)] {
                         for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
-                            for one_path in [OnePath::default(), OnePath { layers: vec![], single: true }] {
+                            for one_path in [OnePath::default(), OnePath { layers: vec![], live: Some(true) }] {
                                 let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
                                 let c = Counts {
                                     net,
@@ -694,9 +712,20 @@ fn a_layer_of_one_path_says_that_the_router_is_not_excluded() {
         (report(two(), vec![net_ep(Verdict::LineProblem, 60)], 1, 0), None, "line"),
         // A cable that was measured on another day does not prove the one-path episode.
         (report(two(), vec![one_path(Verdict::LineProblem)], 1, 0), None, "single_line"),
-        // A live layer of one measured path, before any episode.
-        (report(wifi(), vec![], 0, 0), Some(Verdict::InternetProblem), "single_internet"),
-        (report(two(), vec![], 0, 0), Some(Verdict::InternetProblem), "internet"),
+        // The live layer: the monitor says how many paths take part now (task 0317), not the
+        // paths that the report measured.
+        (report(wifi(), vec![], 0, 0), live_one(Verdict::InternetProblem), "single_internet"),
+        (report(two(), vec![], 0, 0), live(Verdict::InternetProblem), "internet"),
+        // Wi-Fi alone now; the cable was measured earlier and is unplugged.
+        (report(two(), vec![], 0, 0), live_one(Verdict::InternetProblem), "single_internet"),
+        // Two paths take part now; an earlier episode of one path named the same layer.
+        (report(two(), vec![one_path(Verdict::LineProblem)], 1, 0), live(Verdict::LineProblem), "line"),
+        // Ethernet alone; the Wi-Fi adapter never associated.
+        (
+            report(vec![measured(IfaceRole::Ethernet), iface(IfaceRole::Wifi, None)], vec![], 0, 0),
+            live_one(Verdict::LineProblem),
+            "single_line",
+        ),
     ];
     for (r, live, code) in rows {
         let h = headline(&r, live);

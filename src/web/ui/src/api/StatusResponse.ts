@@ -9,7 +9,12 @@ import type { Verdict } from "./Verdict.js";
 /**
  * `GET /api/status`: live state without the large arrays (minute buckets, events, speed, scans).
  */
-export type StatusResponse = { now: string, session: StatusSession | null, started: string | null, verdict: Verdict | null, verdict_since: string | null, ifaces: { [key in string]: IfaceStatus }, dropped_records: number, isp_hop: string | null, events_count: number, speed_count: number, 
+export type StatusResponse = { now: string, session: StatusSession | null, started: string | null, verdict: Verdict | null, verdict_since: string | null, 
+/**
+ * `verdict` is a layer that one path alone proves: the router itself is not excluded
+ * (ADR 0010; `LiveSnapshot::router_not_excluded`).
+ */
+router_not_excluded: boolean, ifaces: { [key in string]: IfaceStatus }, dropped_records: number, isp_hop: string | null, events_count: number, speed_count: number, 
 /**
  * A site file is configured (`/api/site` answers).
  */

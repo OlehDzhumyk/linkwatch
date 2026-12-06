@@ -118,6 +118,10 @@ pub struct LiveSnapshot {
     pub started: Option<chrono::DateTime<chrono::Utc>>,
     pub verdict: Option<Verdict>,
     pub verdict_since: Option<chrono::DateTime<chrono::Utc>>,
+    /// Exactly one path takes part in `verdict` (`classify::one_path`): a layer of it does not
+    /// exclude the router (ADR 0010). The monitor writes it in the same tick as `verdict`; the
+    /// alert, the headline, the advisor and the web read it (task 0317).
+    pub one_path: bool,
     pub ifaces: BTreeMap<String, IfaceLive>,
     pub last_scan: BTreeMap<String, ScanReport>,
     pub speed: VecDeque<(chrono::DateTime<chrono::Utc>, SpeedResult)>,
@@ -128,6 +132,14 @@ pub struct LiveSnapshot {
     pub router: Option<RouterSample>,
     pub lan: Option<LanSample>,
     pub lan_history: VecDeque<LanPoint>,
+}
+
+impl LiveSnapshot {
+    /// The live verdict is a layer that one path alone proves: a surface that shows it says that
+    /// the router itself is not excluded (ADR 0010).
+    pub fn router_not_excluded(&self) -> bool {
+        self.one_path && self.verdict.is_some_and(Verdict::provable_by_one_path)
+    }
 }
 
 #[derive(Clone)]

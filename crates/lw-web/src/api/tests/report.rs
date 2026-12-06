@@ -15,6 +15,11 @@ use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A live verdict in which two or more paths take part.
+fn monitor(verdict: Verdict) -> Option<crate::verdict::LiveVerdict> {
+    Some(crate::verdict::LiveVerdict { verdict, one_path: false })
+}
+
 #[tokio::test]
 async fn report_export_and_compare_endpoints() {
     let d = tempfile::tempdir().unwrap();
@@ -73,11 +78,11 @@ fn inconclusive_report() -> Report {
 #[test]
 fn a_cached_report_gets_the_headline_of_a_fresh_build_when_the_live_verdict_changes() {
     // Built while the monitor said Wi-Fi problem; now the paths are healthy again.
-    let cached = build_report(inconclusive_report(), "s".into(), Some(Verdict::WifiProblem));
+    let cached = build_report(inconclusive_report(), "s".into(), monitor(Verdict::WifiProblem));
     assert_eq!(cached.response.inconclusive_incidents, 2);
-    let fresh = build_report(inconclusive_report(), "s".into(), Some(Verdict::AllOk)).response;
+    let fresh = build_report(inconclusive_report(), "s".into(), monitor(Verdict::AllOk)).response;
     assert_eq!(fresh.verdict_code, "inconclusive", "the fresh build names the incidents it could not attribute");
-    for live in [Some(Verdict::AllOk), Some(Verdict::Unknown), None] {
+    for live in [monitor(Verdict::AllOk), monitor(Verdict::Unknown), None] {
         let now = cached.with_live(live);
         let fresh = build_report(inconclusive_report(), "s".into(), live).response;
         assert_eq!(serde_json::to_value(&*now).unwrap(), serde_json::to_value(&fresh).unwrap(), "live {live:?}");
@@ -261,6 +266,29 @@ async fn a_busy_running_session_does_not_block_a_cached_report() {
 }
 
 #[tokio::test]
+async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor() {
+    // Task 0317 (ADR 0010): the monitor decides whether one path takes part in its verdict; the
+    // report headline and `/api/status` show what it decided, not a count of their own.
+    for (one_path, code) in [(true, "single_line"), (false, "line")] {
+        let d = tempfile::tempdir().unwrap();
+        let live = Live::new();
+        live.update(|snap| {
+            snap.session = Some(meta_at("S", None, base()));
+            snap.verdict = Some(Verdict::LineProblem);
+            snap.one_path = one_path;
+        });
+        let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+        let (c, body) = get(addr, "/api/report").await;
+        assert_eq!(c, 200, "{body}");
+        assert_eq!(json(&body)["verdict_code"], code, "one path {one_path}: {body}");
+        let (c, body) = get(addr, "/api/status").await;
+        assert_eq!(c, 200, "{body}");
+        assert_eq!(json(&body)["router_not_excluded"], one_path, "{body}");
+        let _ = stop.send(());
+    }
+}
+
+#[tokio::test]
 async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict() {
     // `S` has an outage; the monitor now runs another session (no files here) and says all is well.
     let d = tempfile::tempdir().unwrap();
@@ -270,7 +298,7 @@ async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict()
     let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
     let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
     let cli = build_report(loaded.clone(), "S".into(), None).response;
-    let with_live = build_report(loaded, "S".into(), Some(Verdict::AllOk)).response;
+    let with_live = build_report(loaded, "S".into(), monitor(Verdict::AllOk)).response;
     assert_ne!(cli.verdict_code, with_live.verdict_code, "the test needs a session whose headline the live verdict would change");
     let (code, body) = get(addr, "/api/report?session=S").await;
     assert_eq!(code, 200, "{body}");

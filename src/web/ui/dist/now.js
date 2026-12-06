@@ -1,37 +1,27 @@
 // Now view: the verdict hero (one sentence + path strip), the current measurement and the
 // latest network incidents of the running session.
-import { loadAdvice } from "./audit.js";
 import { byId, el, patch } from "./dom.js";
 import { fmtDur, fmtTimeShort, headlineLabel, secsSince, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
 import { state } from "./state.js";
-/** Short live explanation while no report exists yet (first minute of a session). */
+/** Short live explanation while no report exists yet (first minute of a session). A layer that
+ * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317). */
 function liveSentence() {
-    const v = state.status?.verdict;
-    return v ? tDyn("hero.live." + v, t("hero.waiting")) + onePathCaveat() : t("hero.waiting");
+    const s = state.status;
+    if (!s?.verdict)
+        return t("hero.waiting");
+    return tDyn("hero.live." + s.verdict, t("hero.waiting")) + (s.router_not_excluded ? " " + t("hero.one_path") : "");
 }
-/** The verdict start for which the advice was last fetched again. */
-let adviceAskedFor = null;
-/**
- * The one-path caveat of the live layer (ADR 0010). The server decides it: the advisor adds
- * `verdict_one_path` when the live layer comes from one path alone. Advice made before the
- * verdict started is stale, so it is fetched once again for that verdict.
- */
-function onePathCaveat() {
-    const since = state.status?.verdict_since ?? null;
-    const a = state.advice;
-    if (since === null)
-        return "";
-    if (!a || Date.parse(a.generated_at) < Date.parse(since)) {
-        if (adviceAskedFor !== since) {
-            adviceAskedFor = since;
-            void loadAdvice().then(renderHero);
-        }
-        return "";
-    }
-    return a.items.some((i) => i.code === "verdict_one_path") ? " " + t("hero.one_path") : "";
+/** Headline codes of the layers that one path can prove; `single_<code>` adds the router caveat. */
+const LAYER_CODES = ["line", "internet", "upstream", "dns"];
+/** The report sentence of a layer disagrees with the live router caveat (task 0317). Other
+ * sentences (evidence such as `dhcp_server_changed`) have no caveat to compare. */
+function caveatDiffers(code, caveat) {
+    if (LAYER_CODES.includes(code))
+        return caveat;
+    return LAYER_CODES.some((c) => code === "single_" + c) && !caveat;
 }
 export function renderHero() {
     const s = state.status;
@@ -41,8 +31,9 @@ export function renderHero() {
     const rep = state.liveReport;
     // The report sentence describes the whole session; it is only used when it agrees with the
     // live verdict, so the hero never shows two different stories. Title and tone follow the
-    // sentence that is shown.
-    const agrees = rep !== null && rep.verdict === s.verdict;
+    // sentence that is shown. The report may be up to a minute older than the status, so it must
+    // also agree on the router caveat (task 0317).
+    const agrees = rep !== null && rep.verdict === s.verdict && !caveatDiffers(rep.verdict_code, s.router_not_excluded === true);
     const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : verdictLabel(s.verdict);
     hero.className = "hero " + tone;
     byId("hero-title").textContent = label;

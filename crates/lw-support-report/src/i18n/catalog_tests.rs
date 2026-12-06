@@ -67,8 +67,9 @@ fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
     use crate::model::Verdict;
     let en = parse(include_str!("../../../../src/web/ui/src/locale_en.ts"));
     for v in [Verdict::LineProblem, Verdict::InternetProblem, Verdict::UpstreamProblem, Verdict::Dns] {
-        // No measured path: a live verdict comes from one path.
-        let h = crate::verdict::headline(&crate::analyze::Report::default(), Some(v));
+        // A live verdict in which one path takes part.
+        let h =
+            crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict { verdict: v, one_path: true }));
         let key = format!("vc.{}", h.code);
         assert!(h.code.starts_with("single_"), "{v:?}: {}", h.code);
         assert!(h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", h.text);

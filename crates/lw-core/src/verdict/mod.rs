@@ -57,7 +57,7 @@ mod single;
 mod tests;
 
 pub use evidence::{Evidence, is_dhcp_server_change, is_gateway_or_dhcp_change};
-pub use one_path::{OnePath, ROUTER_NOT_EXCLUDED};
+pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
 
@@ -75,7 +75,7 @@ pub struct Headline {
 }
 
 /// Headline of a report. `live` is the verdict of the running monitor; it wins when present.
-pub fn headline(report: &Report, live: Option<Verdict>) -> Headline {
+pub fn headline(report: &Report, live: Option<LiveVerdict>) -> Headline {
     basis(report).headline(live)
 }
 
@@ -118,9 +118,11 @@ pub fn basis(report: &Report) -> Basis {
 
 impl Basis {
     /// The headline with the live verdict `live` (see [`headline`]).
-    pub fn headline(&self, live: Option<Verdict>) -> Headline {
-        let live = live.filter(|v| *v != Verdict::Unknown);
-        explain_with(live.or(evidence::layer(self.layer, &self.counts.evidence)), &Counts { live: live.is_some(), ..self.counts.clone() })
+    pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
+        let live = live.filter(|l| l.verdict != Verdict::Unknown);
+        let one_path = OnePath { live: live.map(|l| l.one_path), ..self.counts.one_path.clone() };
+        let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
+        explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
     }
 }
 
@@ -223,7 +225,7 @@ pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
 /// The sentence of the layer verdict alone.
 fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
-    if let Some(h) = verdict.filter(|v| c.one_path.says(*v, c.live)).and_then(one_path::headline) {
+    if let Some(h) = verdict.filter(|v| c.one_path.says(*v)).and_then(one_path::headline) {
         return h;
     }
     match verdict {

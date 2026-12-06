@@ -54,7 +54,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     // Interfaces that had carrier at least once in this run. A path that never had link
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
-    let (mut verdict, mut verdict_since) = (Verdict::Unknown, now);
+    // The live verdict, its start, and whether exactly one path takes part in it.
+    let (mut verdict, mut verdict_since, mut one_path) = (Verdict::Unknown, now, false);
     let mut hold = OverrunHold::new(cfg.classify.debounce_ticks);
     let mut alert = OutageAlert::default();
     let mut tick: u64 = 0;
@@ -122,30 +123,39 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let v = hold.verdict(verdict, classify::verdict_of(&states, hop.known()), overrun, at);
+        // The verdict and its one-path fact are held together over late ticks: the alert here, the
+        // headline, the advisor and the web read the same pair (ADR 0010 rule 3, task 0317).
+        let (v, of_one_path) = hold.verdict((verdict, one_path), verdict_of_tick(&states, hop.known()), overrun, at);
+        one_path = of_one_path;
         sum.verdict_tick(v, period);
         drop(sum);
         if v != verdict {
-            ctx.emit(EventKind::VerdictChange {
-                from: verdict,
-                to: v,
-                prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0,
-            });
-            verdict = v;
-            verdict_since = at;
+            emit_verdict_change(&ctx, verdict, v, at - verdict_since);
+            (verdict, verdict_since) = (v, at);
         }
         if let Some(tx) = &ctx.notifier {
-            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path: classify::one_path(&states) };
+            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path };
             alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), caveat, at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);
             snap.verdict_since = Some(verdict_since);
+            snap.one_path = one_path;
             snap.isp_hop = hop.addr();
         });
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }
+}
+
+/// The verdict of the paths of one tick, and whether exactly one path takes part in it.
+fn verdict_of_tick(states: &[classify::VerdictPath], isp_known: bool) -> (Verdict, bool) {
+    (classify::verdict_of(states, isp_known), classify::one_path(states))
+}
+
+/// The event of a verdict change from `from` to `to`; `from` lasted `held`.
+fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: Verdict, held: chrono::TimeDelta) {
+    ctx.emit(EventKind::VerdictChange { from, to, prev_duration_s: held.num_milliseconds() as f64 / 1000.0 });
 }
 
 /// The rotation list of DNS servers of all paths of `ctx`.

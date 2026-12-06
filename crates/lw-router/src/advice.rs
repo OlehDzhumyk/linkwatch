@@ -3,8 +3,8 @@
 
 use super::RouterAudit;
 use chrono::{DateTime, Utc};
-use lw_live::{IfaceLive, LiveSnapshot};
-use lw_model::{IfaceRole, Verdict, freq_to_channel};
+use lw_live::LiveSnapshot;
+use lw_model::{Verdict, freq_to_channel};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -347,11 +347,11 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     AdviceResponse { generated_at: Utc::now(), items }
 }
 
-/// A live layer of one path (`is_comparable`: an unplugged cable is no second path) does not
-/// exclude the router itself (ADR 0010).
+/// A live layer in which one path alone takes part does not exclude the router itself (ADR 0010).
+/// The monitor decides "one path" (`LiveSnapshot::one_path`), so the advice says what the alert
+/// and the headline say (task 0317).
 fn one_path_item(snap: &LiveSnapshot) -> Option<AdviceItem> {
-    let takes_part = |i: &&IfaceLive| i.state.is_some_and(|s| s.is_comparable(i.role.unwrap_or(IfaceRole::Other)));
-    (snap.verdict?.provable_by_one_path() && snap.ifaces.values().filter(takes_part).count() < 2).then(|| AdviceItem {
+    snap.router_not_excluded().then(|| AdviceItem {
         id: "verdict_one_path".into(),
         code: "verdict_one_path".into(),
         args: args(&[]),
@@ -411,89 +411,4 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::PortCheck;
-    use lw_model::*;
-
-    #[test]
-    fn flags_classic_wifi_and_port_misconfigurations() {
-        let mut snap = LiveSnapshot::default();
-        snap.ifaces.insert(
-            "wlo1".into(),
-            IfaceLive {
-                name: "wlo1".into(),
-                role: Some(IfaceRole::Wifi),
-                wifi: Some(WifiStation {
-                    iface: "wlo1".into(),
-                    connected: true,
-                    bssid: Some("02:00:00:00:00:01".into()),
-                    freq_mhz: Some(2422),
-                    channel: Some(3),
-                    width_mhz: Some(40),
-                    signal_avg_dbm: Some(-79),
-                    power_save: Some(true),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        );
-        snap.last_scan.insert(
-            "wlo1".into(),
-            ScanReport {
-                iface: "wlo1".into(),
-                fresh: true,
-                bss: vec![ScanBss {
-                    bssid: "02:00:00:00:00:01".into(),
-                    freq_mhz: 2422,
-                    channel: Some(3),
-                    security: Some("WEP".into()),
-                    wps: true,
-                    associated: true,
-                    ..Default::default()
-                }],
-            },
-        );
-        let audit = RouterAudit {
-            gateway_ip: Some("192.168.0.1".into()),
-            ports: vec![PortCheck { port: 23, service: "Telnet".into(), open: true, risk: "high".into() }],
-            ..Default::default()
-        };
-
-        let res = evaluate(&snap, Some(&audit));
-        let ids: Vec<&str> = res.items.iter().map(|i| i.id.as_str()).collect();
-        let want = ["wifi_weak_wlo1", "wifi_ps_wlo1", "wifi_24_overlap_wlo1", "wifi_24_40mhz_wlo1", "wifi_sec_wlo1", "wifi_wps_wlo1"];
-        assert!(want.iter().all(|id| ids.contains(id)) && ids.contains(&"port_high_23"), "{ids:?}");
-    }
-
-    #[test]
-    fn failing_verdict_is_never_reported_as_clean() {
-        for v in [Verdict::WifiProblem, Verdict::UpstreamProblem] {
-            let res = evaluate(&LiveSnapshot { verdict: Some(v), ..Default::default() }, None);
-            assert_eq!(res.items[0].code, format!("verdict_{}", v.as_str()));
-            assert_eq!(res.items[0].severity, "critical");
-            assert!(res.items.iter().all(|i| i.code != "all_clean"));
-        }
-    }
-
-    /// Task 0300: a layer of one path gets the caveat; an unplugged cable is no second path.
-    #[test]
-    fn a_layer_of_one_path_says_the_router_is_not_excluded() {
-        use PathState::{IspDown, LinkDown};
-        use Verdict::{Dns, LineProblem as Line, WifiProblem as Wifi};
-        let live = |role, s| IfaceLive { role: Some(role), state: Some(s), ..Default::default() };
-        for (v, cable, want) in [(Line, None, true), (Dns, Some(LinkDown), true), (Line, Some(IspDown), false), (Wifi, None, false)] {
-            let wifi = std::iter::once(("wlo1".to_string(), live(IfaceRole::Wifi, IspDown)));
-            let ifaces = wifi.chain(cable.map(|s| ("eth0".to_string(), live(IfaceRole::Ethernet, s)))).collect();
-            let res = evaluate(&LiveSnapshot { verdict: Some(v), ifaces, ..Default::default() }, None);
-            assert_eq!(res.items.iter().any(|i| i.code == "verdict_one_path"), want, "{v:?} with the cable {cable:?}");
-        }
-    }
-
-    #[test]
-    fn clean_snapshot_reports_ok_summary() {
-        let res = evaluate(&LiveSnapshot::default(), None);
-        assert_eq!(res.items.len(), 1);
-        assert_eq!(res.items[0].severity, "ok");
-    }
-}
+mod tests;

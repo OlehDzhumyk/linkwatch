@@ -37,7 +37,9 @@ impl OverrunHold {
         Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None }
     }
 
-    pub(super) fn verdict(&mut self, held: Verdict, of_tick: Verdict, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> Verdict {
+    /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
+    /// verdict comes with its facts (`T`), which are held with it (task 0317).
+    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> T {
         if !overrun {
             self.late_in_row = 0;
             self.on_time_in_row = self.on_time_in_row.saturating_add(1);
@@ -187,6 +189,17 @@ mod tests {
         assert_eq!(hold().verdict(Verdict::AllOk, stalled, true, t0()), Verdict::AllOk, "late tick: the held verdict stays");
         assert_eq!(hold().verdict(Verdict::Unknown, stalled, true, t0()), Verdict::Unknown, "also before the first verdict");
         assert_eq!(hold().verdict(Verdict::AllOk, stalled, false, t0()), Verdict::RouterProblem, "on time: the verdict of the tick");
+    }
+
+    /// Task 0317: the one-path fact of a verdict is held with it, so a late tick cannot give the
+    /// held verdict the router caveat of another set of paths, or take it away.
+    #[test]
+    fn a_late_tick_holds_the_one_path_fact_with_the_verdict() {
+        let line_of_one = (Verdict::LineProblem, true);
+        let line_of_two = (Verdict::LineProblem, false);
+        assert_eq!(hold().verdict(line_of_one, (Verdict::WifiProblem, false), true, t0()), line_of_one, "late tick: held");
+        assert_eq!(hold().verdict(line_of_two, line_of_one, true, t0()), line_of_two, "late tick: held");
+        assert_eq!(hold().verdict(line_of_two, line_of_one, false, t0()), line_of_one, "on time: the pair of the tick");
     }
 
     #[test]
