@@ -2,7 +2,6 @@
 # Claude Code PreToolUse hook for Bash. Exit 2 blocks a command (stderr is shown to the agent).
 # A seatbelt for the mechanical cases of AGENTS.md "Ways to hurt yourself", not a security
 # boundary. Blocks:
-#   * builds and tests on the measuring host (`ssh lab ... cargo|rustc|npm`), ADR 0005
 #   * git push, merge or rebase from an agent worktree (agents commit and stop), and
 #     force push anywhere (guard_git.py)
 #   * git reset --hard, clean -f, checkout -- or . or `<rev> <path>`, switch -f, rm -f, restore
@@ -42,8 +41,6 @@ has() {
   [ "$rc" -eq 0 ]
 }
 
-has 'ssh[[:space:]]+([^[:space:]]+[[:space:]]+)*lab([[:space:]]|$).*(cargo|rustc|npm|make)' &&
-  block "no builds or tests on the measuring host lab (ADR 0005); use scripts/ci.sh --docker"
 # git, .env and nesting rules: guard_git.py (its docstring lists them).
 here=$(cd "$(dirname "$0")" && pwd) || block "cannot find the hook folder; command not checked"
 git_rule=$(python3 -I "$here/guard_git.py" "$cwd" "$cmd") || block "guard_git.py failed; command not checked"

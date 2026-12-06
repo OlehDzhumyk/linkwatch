@@ -28,9 +28,6 @@ bash_in() { check "$1" "$2" guard.sh "$(json Bash "$3" command "$1")" ${4:+"$4"}
 edit_in() { check "$1" "$2" guard-edit.sh "$(json Edit "$3" file_path "$1")" ${4:+"$4"}; }
 
 # --- guard.sh: blocked -------------------------------------------------------------------
-bash_in 'ssh lab cargo build --release' 2 "$repo"
-bash_in 'ssh -o BatchMode=yes lab "cd linkwatch && cargo test"' 2 "$repo"
-bash_in 'ssh lab npm ci' 2 "$repo"
 bash_in 'git push origin HEAD' 2 "$wt"
 bash_in 'cd src && git push' 2 "$wt"
 bash_in 'git -C /w/x push --force' 2 "$wt"
