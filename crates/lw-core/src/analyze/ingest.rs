@@ -4,7 +4,7 @@
 //! and keeps no `Sample`.
 
 use super::Opts;
-use super::accs::PrevWifiCounters;
+use super::accs::{LinkAcc, PrevWifiCounters};
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
@@ -198,14 +198,7 @@ impl Ingested {
         let own = own_activity(a, run, ts, s);
         let linked_in_run = a.link.linked_run.as_deref() == Some(run);
         if is_no_link_tick(s.role, s.state, linked_in_run) {
-            a.link.no_link_ticks += 1;
-            // The live loop knows the carrier of this run only.
-            let last = a.link.last_carrier.filter(|_| linked_in_run);
-            match a.link.no_link.last_mut() {
-                // The end never goes back: after a clock step back, `ts + tick` is before it.
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), last),
-                _ => a.link.no_link.push((ts, ts + tick, last)),
-            }
+            record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }
         a.link.ticks += 1;
@@ -273,6 +266,39 @@ impl Ingested {
             a.radio.busy.sort_by_key(|(t, _)| *t);
         }
     }
+}
+
+/// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
+/// within `gap_s` of the last span of the same run extends it. The live loop knows the carrier of
+/// its own run only, so a new run starts a new span: else its carrier (`None` at first) would
+/// replace the carrier of the old run, and the path would lose its part in the verdict of an
+/// earlier episode (task 0324). The spans stay sorted and apart, as `windows::overlapping` needs.
+fn record_no_link(a: &mut LinkAcc, run: &str, ts: DateTime<Utc>, tick: Duration, gap_s: i64, linked_in_run: bool) {
+    a.no_link_ticks += 1;
+    let last = a.last_carrier.filter(|_| linked_in_run);
+    let same_run = a.no_link_run.as_deref() == Some(run);
+    let start = match a.no_link.last_mut() {
+        // The end never goes back: after a clock step back, `ts + tick` is before it.
+        Some(iv) if same_run && (ts - iv.1).num_seconds() <= gap_s => {
+            (iv.1, iv.2) = (iv.1.max(ts + tick), last);
+            return;
+        }
+        // A new run after a clock step back: a span of its own would break the order. A tick in
+        // the time of the last span gives it the carrier of the new run, as before task 0324: two
+        // runs at the same time cannot both keep theirs. A tick before it changes nothing.
+        Some(iv) if ts + tick <= iv.1 => {
+            if ts + tick > iv.0 {
+                iv.2 = last;
+            }
+            return;
+        }
+        // A new run within the gap starts where the last span ended: no time between them looks
+        // linked (`coverage` bridges the gap), and a restart within one tick does not overlap.
+        Some(iv) if (ts - iv.1).num_seconds() <= gap_s => iv.1,
+        _ => ts,
+    };
+    a.no_link.push((start, ts + tick, last));
+    a.no_link_run = Some(run.to_string());
 }
 
 /// Extends the coverage of the path by one tick with link at `ts`. A tick within `gap_s` of the
