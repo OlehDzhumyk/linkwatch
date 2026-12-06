@@ -152,10 +152,11 @@ impl PathClassifier {
             self.window.pop_front();
         }
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
-        self.linked |= s.link.carrier || !inst.lacks_link();
-        let no_link = is_no_link_tick(s.role, inst, self.linked);
-        let tick = EvidenceTick { at: now, state: inst, no_link, answered: router_answered(s), own };
-        self.outage.tick(tick, self.cfg.merge_gap_s);
+        self.linked |= has_link(s.link.carrier, inst);
+        if !is_no_link_tick(s.role, inst, self.linked) {
+            self.outage.end_if_stale(now, self.cfg.merge_gap_s);
+            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), own });
+        }
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state to a failure or
         // to another failure, and do not let a candidate count across our ticks (review 0316
@@ -243,6 +244,13 @@ pub fn is_bad(s: PathState) -> bool {
 /// is a Wi-Fi failure, so it does not count here.
 pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
     role != IfaceRole::Wifi && s.lacks_link()
+}
+
+/// The path has link in this tick: carrier, or a state with link and address (a recording
+/// without carrier data still has those). A path linked once in a run is "linked in the run" of
+/// [`is_no_link_tick`]; the live classifier, the analyzer and the run summary decide it by this.
+pub fn has_link(carrier: bool, s: PathState) -> bool {
+    carrier || !s.lacks_link()
 }
 
 /// A tick that the offline analyzer counts as no link (not measured, no outage): a wired path

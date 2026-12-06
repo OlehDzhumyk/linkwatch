@@ -311,7 +311,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     }
 
     // The live verdict leads: the advisor must never say "no issues" while paths are failing.
-    if let Some(v) = snap.verdict {
+    if let Some(v) = snap.verdict.map(|l| l.verdict) {
         let (severity, title, rec) = verdict_advice(v);
         if !severity.is_empty() {
             let since = snap.verdict_since.map(|t| t.to_rfc3339()).unwrap_or_default();
@@ -348,7 +348,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
 }
 
 /// A live layer in which one path alone takes part does not exclude the router itself (ADR 0010).
-/// The monitor decides "one path" (`LiveSnapshot::one_path`), so the advice says what the alert
+/// The monitor decides "one path" (`LiveVerdict::one_path`), so the advice says what the alert
 /// and the headline say (task 0317).
 fn one_path_item(snap: &LiveSnapshot) -> Option<AdviceItem> {
     snap.router_not_excluded().then(|| AdviceItem {

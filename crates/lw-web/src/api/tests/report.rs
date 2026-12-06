@@ -7,8 +7,8 @@ use crate::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
 use crate::api::{ReportCache, RunningSession};
 use crate::demo::write_session;
 use crate::live::Live;
-use crate::model::Verdict;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
+use crate::model::{LiveVerdict, Verdict};
 use crate::store::synth::{self, SynthSession};
 use crate::test_util::*;
 use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
@@ -274,8 +274,7 @@ async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor()
         let live = Live::new();
         live.update(|snap| {
             snap.session = Some(meta_at("S", None, base()));
-            snap.verdict = Some(Verdict::LineProblem);
-            snap.one_path = one_path;
+            snap.verdict = Some(LiveVerdict { verdict: Verdict::LineProblem, one_path });
         });
         let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
         let (c, body) = get(addr, "/api/report").await;
@@ -294,7 +293,7 @@ async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict()
     let d = tempfile::tempdir().unwrap();
     let dir = recorded_session(d.path()).await;
     let live = Live::new();
-    live.update(|snap| snap.verdict = Some(Verdict::AllOk));
+    live.update(|snap| snap.verdict = Some(LiveVerdict { verdict: Verdict::AllOk, one_path: false }));
     let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
     let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
     let cli = build_report(loaded.clone(), "S".into(), None).response;

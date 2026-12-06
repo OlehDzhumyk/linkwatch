@@ -49,7 +49,7 @@ fn live(verdict: Verdict) -> Option<LiveVerdict> {
     Some(LiveVerdict { verdict, one_path: false })
 }
 
-/// A live verdict in which exactly one path takes part (`LiveSnapshot::one_path`).
+/// A live verdict in which exactly one path takes part (`LiveVerdict::one_path`).
 fn live_one(verdict: Verdict) -> Option<LiveVerdict> {
     Some(LiveVerdict { verdict, one_path: true })
 }

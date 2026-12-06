@@ -4,7 +4,7 @@
 //! see [`PathTicks`] and docs/ARCHITECTURE.md §3.2.
 
 use super::Ctx;
-use crate::classify::{is_bad, is_no_link, is_no_link_tick};
+use crate::classify::{has_link, is_bad, is_no_link_tick};
 use crate::clock;
 use crate::live::LiveSnapshot;
 use crate::model::*;
@@ -29,8 +29,7 @@ struct PathTicks {
 impl PathTicks {
     /// One sample; `s.state` is the instantaneous state, as recorded.
     fn add(&mut self, s: &Sample) {
-        // `is_no_link` of a wired path: the state has no link or no address.
-        self.linked |= s.link.carrier || !is_no_link(IfaceRole::Ethernet, s.state);
+        self.linked |= has_link(s.link.carrier, s.state);
         if is_no_link_tick(s.role, s.state, self.linked) {
             return;
         }

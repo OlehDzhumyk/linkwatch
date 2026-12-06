@@ -2,6 +2,7 @@
 //! The lowest crate of the workspace: no IO, no clock, no other linkwatch crate.
 
 pub mod classify_cfg;
+mod live_verdict;
 mod model;
 mod msg;
 mod net;
@@ -9,6 +10,7 @@ mod radio;
 pub mod storage_cfg;
 
 pub use classify_cfg::Classify;
+pub use live_verdict::LiveVerdict;
 pub use model::*;
 pub use msg::{Msg, texts};
 pub use net::subnet_cidr;

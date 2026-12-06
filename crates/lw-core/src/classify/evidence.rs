@@ -30,7 +30,7 @@ impl GatewayEvidence {
     pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, min_ticks: 0, own_named_state: false };
 
     /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
-    pub fn add(&mut self, answered: bool) {
+    fn add(&mut self, answered: bool) {
         self.bad_ticks += 1;
         self.answered += u32::from(answered);
     }
@@ -45,14 +45,11 @@ impl GatewayEvidence {
     }
 }
 
-/// One tick of a path, as the outage evidence reads it.
+/// One tick with link of a path, as the outage evidence reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct EvidenceTick {
     pub at: DateTime<Utc>,
     pub state: PathState,
-    /// A tick without link that is no outage ([`super::is_no_link_tick`]): a wired path without
-    /// link or address, or a Wi-Fi path that had no link yet in this run.
-    pub no_link: bool,
     /// [`router_answered`] of the tick.
     pub answered: bool,
     /// Our own speed test, scan or scan tail ran in the tick ([`super::OwnActivity::any`]).
@@ -63,9 +60,11 @@ pub struct EvidenceTick {
 /// (`PathClassifier`) and of the analyzer's open episode (stage `episodes`), so they agree
 /// (ADR 0010, task 0318).
 ///
-/// An outage ends at the first tick with link more than the merge gap after its last bad tick.
-/// A tick without link is no part of an outage: it neither extends nor ends one, nor counts. A tick of our own activity extends the
-/// outage but is no evidence: our load can make the radio fail.
+/// An outage ends at the first tick with link more than the merge gap after its last bad tick
+/// ([`OutageEvidence::end_if_stale`]). A tick without link ([`super::is_no_link_tick`]) is no
+/// part of an outage: the caller feeds it to neither method, so it neither extends nor ends one.
+/// A tick of our own activity extends the outage but is no evidence: our load can make the radio
+/// fail.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutageEvidence {
     last_bad: Option<DateTime<Utc>>,
@@ -84,25 +83,25 @@ impl OutageEvidence {
         self.last_bad.is_some_and(|t| (at - t).num_seconds() > gap_s)
     }
 
-    /// Feeds one tick of the path, in time order. A bad tick after the outage is over starts a
-    /// new one. Returns true when the tick is a bad tick of the outage.
-    pub fn tick(&mut self, t: EvidenceTick, gap_s: i64) -> bool {
-        if t.no_link {
-            return false;
-        }
-        // Any tick with link after the gap ends the outage, as it closes an analyzer episode; a
-        // later clock step back then finds no old evidence (review 0316 R2-3).
-        if self.is_stale(t.at, gap_s) {
+    /// Ends the outage when a tick with link at `at` comes more than `gap_s` seconds after its
+    /// last bad tick, as it closes an analyzer episode; a later clock step back then finds no old
+    /// evidence (review 0316 R2-3). The next bad tick starts a new outage.
+    pub fn end_if_stale(&mut self, at: DateTime<Utc>, gap_s: i64) {
+        if self.is_stale(at, gap_s) {
             *self = Self::new(self.gateway.min_ticks);
         }
+    }
+
+    /// Feeds one tick with link of the path, in time order: a bad tick extends the outage, and
+    /// counts as evidence when it is not our own activity. Call [`Self::end_if_stale`] first.
+    pub fn add(&mut self, t: EvidenceTick) {
         if !super::is_bad(t.state) {
-            return false;
+            return;
         }
         self.last_bad = Some(t.at);
         if !t.own {
             self.gateway.add(t.answered);
         }
-        true
     }
 
     /// The bad ticks of the outage that are not our own activity, and those with a router answer.
