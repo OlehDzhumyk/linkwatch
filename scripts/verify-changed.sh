@@ -44,7 +44,7 @@ if [ "${1:-}" = "--in-container" ]; then
     printf '\n@@verify end %s %s\n' "$name" "$rc"
     [ "$rc" -eq 0 ] || failed=1
   }
-  phase clippy cargo clippy --locked --all-targets "$@" -- -D warnings
+  phase clippy cargo clippy --locked --keep-going --all-targets "$@" -- -D warnings
   phase tests cargo test --locked --no-fail-fast "$@"
   exit "$failed"
 fi
@@ -192,7 +192,7 @@ first_errors() {
   awk -v phase="$1" '
     $1 == "@@verify" { inside = ($2 == "begin" && $3 == phase); block = 0; next }
     !inside || shown >= 30 { next }
-    /^$/ { block = 0; next }
+    /^$/ || /^ +(Running|Compiling|Checking|Finished|Doc-tests) / || /^warning: build failed/ { block = 0; next }
     /^(error|warning)(\[|:)/ || /^---- .* stdout ----$/ || /panicked at / { if (!block) block = 12 }
     /^test .* FAILED$/ { print "  " $0; shown++; next }
     block > 0 { print "  " $0; shown++; block-- }

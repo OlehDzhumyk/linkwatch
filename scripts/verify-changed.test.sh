@@ -1,0 +1,133 @@
+#!/bin/sh
+# Tests of scripts/verify-changed.sh: sh scripts/verify-changed.test.sh
+# A small workspace in a temporary git repository stands for the project: the mapping from changed
+# files to crates runs for real (cargo metadata, no build); stubs of `ak` and `docker` give the
+# output of the container, so the summary and the exit code are tested without Docker.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/verify-changed-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# A git hook sets GIT_DIR and friends; the repository below must not touch the real one.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+export TMPDIR="$tmp"
+w=$tmp/ws
+failed=0
+
+crate() { # dir name [dependency lines]
+  mkdir -p "$w/$1/src"
+  : >"$w/$1/src/lib.rs"
+  printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n%b' "$2" "${3:-}" >"$w/$1/Cargo.toml"
+}
+crate . linkwatch '[workspace]\nmembers = ["crates/*"]\n[dependencies]\ntop = { path = "crates/top" }\nlw-web = { path = "crates/lw-web" }\n'
+crate crates/base base
+crate crates/mid mid '[dependencies]\nbase = { path = "../base" }\n'
+crate crates/top top '[dev-dependencies]\nmid = { path = "../mid" }\n'
+crate crates/alone alone
+crate crates/lw-support-report lw-support-report
+crate crates/lw-web lw-web '[dependencies]\nlw-support-report = { path = "../lw-support-report", optional = true }\n'
+mkdir -p "$w/scripts" "$w/docs" "$w/src/web/ui" "$w/tests" "$w/testdata"
+cp "$here/verify-changed.sh" "$w/scripts/"
+: >"$w/Cargo.lock"
+g() { git -C "$w" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
+g init -q -b master
+g add -A
+g commit -q -m base
+g switch -q -c work
+
+reset() { g reset -q --hard master && g clean -q -fd; }
+touch_file() { # path: change it with a comment that its format allows
+  mkdir -p "$w/$(dirname "$1")"
+  case "$1" in *.rs) echo "// x" >>"$w/$1" ;; *) echo "# x" >>"$w/$1" ;; esac
+}
+
+expect() { # name, expected exit, text that the output must hold...
+  name=$1 want=$2
+  shift 2
+  for text in "$@"; do
+    if [ "$rc" != "$want" ] || ! printf '%s\n' "$out" | grep -qF -- "$text"; then
+      printf 'FAIL: %s (exit %s, want %s, and the text: %s)\n%s\n' "$name" "$rc" "$want" "$text" "$out"
+      failed=1
+      return 0
+    fi
+  done
+  printf 'ok: %s\n' "$name"
+}
+run() { rc=0; out=$(sh "$w/scripts/verify-changed.sh" "$@" 2>&1) || rc=$?; }
+
+plan_case() { # changed file, text...
+  file=$1
+  shift
+  reset
+  touch_file "$file"
+  run --plan
+  expect "plan: $file" 0 "$@"
+}
+plan_case crates/base/src/lib.rs "scope: 4 crates" "changed: base " "dependents: linkwatch, mid, top"
+plan_case crates/alone/src/new.rs "scope: 1 crates" "dependents: none"
+plan_case src/main.rs "changed: linkwatch (src/main.rs)"
+plan_case tests/layers.rs "changed: linkwatch (tests/layers.rs)"
+plan_case src/web/ui/a.ts "changed: lw-support-report (src/web/ui/a.ts), lw-web"
+plan_case Cargo.lock "scope: whole workspace, because of: Cargo.lock"
+plan_case Cargo.toml "scope: whole workspace, because of: Cargo.toml"
+plan_case testdata/s.json "scope: whole workspace"
+plan_case something-new.cfg "scope: whole workspace"
+plan_case docs/a.md "scope: nothing"
+
+reset
+touch_file crates/alone/src/lib.rs
+g commit -q -a -m change
+run --plan
+expect "a committed change counts" 0 "changed: alone "
+reset
+g rm -q -r crates/alone
+run --plan
+expect "a removed crate" 0 "scope: whole workspace, because of: crates/alone/"
+reset
+g rm -q Cargo.lock
+g commit -q -m remove
+run --plan
+expect "a removed file counts" 0 "scope: whole workspace, because of: Cargo.lock"
+
+# The run itself. The stub of docker prints $tmp/container and ends with $tmp/status.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nshift 3\nexec "$@"\n' >"$tmp/bin/ak" # ak heavy run -- <command>
+# shellcheck disable=SC2016 # $* and $(...) are text of the stub
+printf '#!/bin/sh\necho "$*" >"%s/args"\ncat "%s/container"\nexit "$(cat "%s/status")"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
+chmod +x "$tmp/bin/ak" "$tmp/bin/docker"
+PATH=$tmp/bin:$PATH
+container() { # status, clippy exit, clippy lines, test exit, test lines
+  echo "$1" >"$tmp/status"
+  printf '@@verify begin clippy\n%b\n@@verify end clippy %s\n@@verify begin tests\n%b\n@@verify end tests %s\n' \
+    "$3" "$2" "$5" "$4" >"$tmp/container"
+}
+passed='test result: ok. 3 passed; 0 failed'
+lint='    Checking mid\nerror: length comparison to zero\n --> crates/mid/src/lib.rs:2:5'
+broken='test t::boom ... FAILED\n\n---- t::boom stdout ----\nassertion failed at crates/base/src/lib.rs:9\n\n'"$passed"
+
+reset
+touch_file crates/alone/src/lib.rs
+container 0 0 "" 0 "$passed\n$passed"
+run
+expect "green" 0 "clippy: ok" "tests passed: 6" "verify-changed: ok" "full log: "
+expect "green: the selection reaches cargo" 0 "scope: 1 crates"
+out=$(cat "$tmp/args")
+expect "docker gets the crate" 0 "--in-container -p alone"
+container 1 101 "$lint" 0 "$passed"
+run
+expect "a lint fails and is named" 1 "clippy: FAILED" "crates/mid/src/lib.rs:2:5" "tests: ok" "verify-changed: FAIL"
+container 1 0 "" 101 "$broken"
+run
+expect "a test fails and is named" 1 "clippy: ok" "t::boom" "assertion failed at crates/base/src/lib.rs:9" "full log: "
+echo 125 >"$tmp/status"
+echo "docker: no such image" >"$tmp/container"
+run
+expect "the container does not start" 2 "did not finish" "no such image"
+reset
+touch_file docs/a.md
+rm "$tmp/args"
+run
+expect "only docs" 0 "nothing to compile or test"
+[ ! -e "$tmp/args" ] || { echo "FAIL: only docs started docker"; failed=1; }
+
+[ "$failed" = 0 ] && echo "verify-changed tests: all passed"
+exit "$failed"
