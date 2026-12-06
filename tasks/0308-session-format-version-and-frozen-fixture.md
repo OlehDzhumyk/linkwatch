@@ -55,24 +55,40 @@ mutation check.
 6. Mutation: rename one `Sample` field in `lw-model` (serde name); the golden test of both
    fixtures must fail. Write the result here.
 
-## Result (thread 8, 2026-12-06)
+## Result (thread 8, 2026-12-06; review round 1 Opus fixed in round 2)
 
 - `testdata/golden/frozen-v0.13.0/`: the v0.13.0 `Writer` wrote the records of
-  `synthetic-dual-path` (generator and run command in the folder). Its lines show what v0.13.0
-  wrote: `ts` without milliseconds on whole seconds, no sample field `t`, `seq` from 0, a
-  `start` event with the version 0.13.0.
-- `testdata/golden/upgrade-v0.13.0/`: v0.13.0 wrote the records before 10:04:30 and a `stop`
-  (`upgrade`); the writer of master opened the same session, kept the old `meta.json`, continued
-  `seq` (542) under a new `run` and wrote the rest. Two runs, one session.
-- Both `expect*.json` and `snapshot*.json` are equal to those of `synthetic-dual-path` (4 episodes,
-  read; same records, so the same report is the correct one). The live replay tests
-  (`golden_fixtures_in_steps_equal_a_full_load`, cut inside lines) also run on both folders.
-- `sessions_of_the_v0130_writer_stay_in_the_golden_set`: fails when a folder, its `expect.json`, its
-  v0.13.0 `meta.json` or the lines of a writer run are gone.
-- Mutation (Docker, own target dir, `cargo test -p lw-session golden_sessions_match_expectations`):
-  unchanged: pass. `Sample.gw` renamed to `gateway` (an `Option`, so the line still reads): both
-  fixtures fail (`expect-reclassified.json`, `snapshot*.json`). `Sample.speedtest_active` renamed
-  (a required field, so the lines become malformed): both fixtures fail on all four files.
+  `synthetic-dual-path`, with what a v0.13.0 run adds (`run/mod.rs`, `run/tick.rs` of v0.13.0):
+  `meta.json` with the whole default config, `Sample.t`, a heartbeat every 10 s, `start` with
+  version 0.13.0. Its summary equals the one of `synthetic-dual-path`; `snapshot.json` differs only
+  in `to` (lines written 120 ms after `t`).
+- `testdata/golden/upgrade-v0.13.0/`: run 1 by v0.13.0 (to 10:05:07, `stop` `sigterm`), no line
+  for 10 s inside the outage of both paths, run 2 by the master writer: old `meta.json` kept, `seq`
+  continues under a new `run`, `start` with `gap_s` 18 from the heartbeat file, one
+  `channel_change` with `not_before` (a field v0.13.0 did not have; run 1 has one in the old form).
+- Upgrade report, read: the outage is two episodes per path, 8 s and 2 s (the 2 s part counts as a
+  micro-drop and a third network incident); the gap is named ("monitor was not running for 18s",
+  blind `monitor_gap`). Network blame is correct for both parts (both paths wan_down, observed).
+- `sessions_of_the_v0130_writer_stay_in_the_golden_set`: fails when a folder, its `expect.json`, the
+  kept `meta.json`, a writer run or the restart gap is gone, and when the frozen session reads to
+  another summary than its records written now (an update run cannot adopt a reader break).
+- Mutation (Docker, one source copy, own target dir, `cargo test -p lw-session golden`):
+  unchanged: 4 pass. `Sample.gw` renamed (`Option`): both fail (`expect-reclassified.json`,
+  `snapshot*.json`). `Sample.speedtest_active` renamed (required, lines malformed): both fail on
+  all four files. `Sample.t` renamed: both fail (`snapshot*.json`); the three synthetic fixtures do
+  not catch it (their lines have no `t`).
+- Limit: the lines carry samples, events, heartbeats and one speed result; no Wi-Fi, host, survey,
+  scan or LAN lines (CONTRACTS.md says so). The version string cannot tell the writers apart
+  (master is also 0.13.0); the runs are told apart by `run` and the restart.
 - Trap: two source copies with one `CARGO_TARGET_DIR` run a stale test binary (the artifact hash
   does not contain the path; copied files keep old mtimes). Use one copy, `touch` the changed file.
-- CONTRACTS.md "Session format" names the two frozen folders.
+
+## Follow-ups
+
+- Review r1 f2 (should): frozen v0.13.0 Wi-Fi and host lines (`wifi`, `host` streams written by the
+  v0.13.0 writer), so a rename of a `WifiStation` or `HostSample` field fails too. With C4 part 2
+  (0309: session field list).
+- An outage across a restart is two incidents (8 s + 2 s micro-drop). Decide whether episodes of
+  one path join across a named monitor gap shorter than `merge_gap_s`.
+- The gap since the last heartbeat (18 s) is up to `heartbeat_s` longer than the time without
+  lines (10 s); the start could take the time of the last line of the session.

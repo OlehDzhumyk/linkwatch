@@ -3,19 +3,26 @@
 //! It is not built in this repository. Copy it into `src/store/` of `git archive v0.13.0` and add
 //! `#[cfg(test)] mod v0130_writer;` to `src/store/mod.rs` (README.md next to this file).
 //! It feeds the records of a source session through the v0.13.0 `Writer`, one record per batch,
-//! with the test clock at the source `ts`. So `v`, `run`, `seq`, `ts`, `mono_ns` and the field
-//! names of every line are the ones of the v0.13.0 writer. Fields that v0.13.0 does not know are
-//! dropped when the source line is read into the v0.13.0 `Envelope`. The `start` event gets the
-//! version of this binary.
+//! with the test clock at the time a v0.13.0 run would send it. So `v`, `run`, `seq`, `ts`,
+//! `mono_ns` and the field names of every line are the ones of the v0.13.0 writer. Fields that
+//! v0.13.0 does not know are dropped when the source line is read into the v0.13.0 `Envelope`.
+//! What a v0.13.0 run adds and the source lacks is added here, as `run/mod.rs` and `run/tick.rs`
+//! of v0.13.0 do: `meta.json` with the whole default config, `Sample.t` (the tick start; the
+//! line is written 120 ms later), a heartbeat every 10 s, the version in the `start` event.
 //!
 //! Environment: `GEN_SRC` (source session folder), `GEN_OUT` (data folder to write into),
 //! `GEN_SESSION` (session name), optional `GEN_CUT` (RFC 3339): only the records before it are
-//! written, then a `stop` event with the reason `upgrade`.
+//! written, plus one `channel_change` event in the v0.13.0 form, then a `stop` (`sigterm`).
 
 use super::writer::{Writer, WriterInit};
 use super::*;
 use crate::model::{Envelope, EventKind, SessionMeta};
 use std::sync::Mutex;
+
+/// The time from the tick start (`Sample.t`) to the write of the line.
+const WRITE_DELAY_MS: i64 = 120;
+/// `intervals.heartbeat_s` of the v0.13.0 default config.
+const HEARTBEAT_S: i64 = 10;
 
 struct SourceClock(Mutex<DateTime<Utc>>);
 
@@ -37,18 +44,47 @@ fn source_envelopes(src: &Path) -> Vec<Envelope> {
     v
 }
 
-/// The `start` event names the version of the binary that writes it.
-fn this_version(rec: Record) -> Record {
-    match rec {
-        Record::Event(EventKind::Start { gap_s, boot_id, prev_boot_id, .. }) => {
-            Record::Event(EventKind::Start { version: env!("CARGO_PKG_VERSION").into(), gap_s, boot_id, prev_boot_id })
+fn record(v: serde_json::Value) -> Record {
+    serde_json::from_value(v).unwrap()
+}
+
+/// A source record as a v0.13.0 run sends it, and the time of the send.
+fn as_sent(e: Envelope) -> (DateTime<Utc>, Record) {
+    match e.rec {
+        Record::Sample(mut s) => {
+            s.t = Some(e.ts);
+            (e.ts + chrono::Duration::milliseconds(WRITE_DELAY_MS), Record::Sample(s))
         }
-        other => other,
+        Record::Event(EventKind::Start { gap_s, boot_id, prev_boot_id, .. }) => {
+            (e.ts, Record::Event(EventKind::Start { version: env!("CARGO_PKG_VERSION").into(), gap_s, boot_id, prev_boot_id }))
+        }
+        other => (e.ts, other),
     }
 }
 
-fn stop(reason: &str) -> Record {
-    serde_json::from_value(serde_json::json!({"type": "event", "kind": "stop", "reason": reason})).unwrap()
+/// The records of the run in the order of sending: the source ones, the heartbeats, and with a cut
+/// one channel change in the v0.13.0 form.
+fn records(src: &Path, cut: Option<DateTime<Utc>>) -> Vec<(DateTime<Utc>, Record)> {
+    let mut envs = source_envelopes(src);
+    if let Some(cut) = cut {
+        envs.retain(|e| e.ts < cut && !matches!(&e.rec, Record::Event(EventKind::Stop { .. })));
+    }
+    let start = envs[0].ts;
+    let mut out: Vec<(DateTime<Utc>, Record)> = envs.into_iter().map(as_sent).collect();
+    let end = out.last().unwrap().0;
+    let mut at = start + chrono::Duration::seconds(HEARTBEAT_S);
+    while at < end {
+        out.push((at, Record::Heartbeat { uptime_s: (at - start).num_milliseconds() as f64 / 1000.0 }));
+        at += chrono::Duration::seconds(HEARTBEAT_S);
+    }
+    if cut.is_some() {
+        let at = "2026-01-15T10:03:00.050Z".parse().unwrap();
+        let change = serde_json::json!({"type": "event", "kind": "channel_change", "iface": "wlo1", "from_mhz": 5180, "to_mhz": 5200});
+        out.push((at, record(change)));
+        out.push((end, record(serde_json::json!({"type": "event", "kind": "stop", "reason": "sigterm"}))));
+    }
+    out.sort_by_key(|(t, _)| *t);
+    out
 }
 
 fn session_meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
@@ -61,10 +97,10 @@ fn session_meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
         point: None,
         label: None,
         note: None,
-        config: serde_json::json!({"intervals": {"probe_ms": 1000}}),
+        config: serde_json::to_value(crate::config::Config::default()).unwrap(),
         host_id: None,
-        tz_offset_s: None,
-        clock_synced: None,
+        tz_offset_s: Some(0),
+        clock_synced: Some(true),
         network: None,
     }
 }
@@ -74,12 +110,9 @@ async fn write_session_with_the_v0130_writer() {
     let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
     let (src, out, session) = (PathBuf::from(var("GEN_SRC")), PathBuf::from(var("GEN_OUT")), var("GEN_SESSION"));
     let cut: Option<DateTime<Utc>> = std::env::var("GEN_CUT").ok().map(|s| s.parse().unwrap());
-    let mut envs = source_envelopes(&src);
-    if let Some(cut) = cut {
-        envs.retain(|e| e.ts < cut && !matches!(&e.rec, Record::Event(EventKind::Stop { .. })));
-    }
-    let clock = Arc::new(SourceClock(Mutex::new(envs[0].ts)));
-    let prep = prepare(&out, &session_meta(&session, envs[0].ts), clock.as_ref()).unwrap();
+    let recs = records(&src, cut);
+    let clock = Arc::new(SourceClock(Mutex::new(recs[0].0)));
+    let prep = prepare(&out, &session_meta(&session, recs[0].0), clock.as_ref()).unwrap();
     let hooks = Hooks { clock: clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO };
     let mut w = Writer::new(WriterInit {
         dir: prep.session_dir,
@@ -95,14 +128,9 @@ async fn write_session_with_the_v0130_writer() {
         boot_id: "boot-synthetic".into(),
         lock: prep.lock,
     });
-    let last = envs.last().unwrap().ts;
-    for e in envs {
-        *clock.0.lock().unwrap() = e.ts;
-        w.process(vec![this_version(e.rec)]);
-    }
-    if cut.is_some() {
-        *clock.0.lock().unwrap() = last;
-        w.process(vec![stop("upgrade")]);
+    for (at, rec) in recs {
+        *clock.0.lock().unwrap() = at;
+        w.process(vec![rec]);
     }
     w.finish(None).unwrap();
 }

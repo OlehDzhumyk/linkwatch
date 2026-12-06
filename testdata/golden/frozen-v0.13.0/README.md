@@ -9,7 +9,15 @@ intended change of the analyzer.
 ## How it was made
 
 `generator/v0130_writer.rs` feeds the source records through the v0.13.0 `Writer`, one record per
-batch, with the test clock at the source `ts`. `mono_ns` is the real monotonic clock of that run.
+batch, with the test clock at the time a v0.13.0 run sends it. It adds what a v0.13.0 run adds:
+`meta.json` with the whole default config, `Sample.t` (the line is written 120 ms after it), a
+heartbeat every 10 s, the version in the `start` event. So the summary equals the one of
+`synthetic-dual-path` (a test checks it); `snapshot.json` differs only in `to` (the last line is
+written 120 ms later).
+
+`mono_ns` is the real monotonic clock of the generator run: the order is right, but the lines span
+about 25 ms of `mono_ns` and 600 s of `ts`. Today `mono_ns` gives only the order within a run. A
+check that compares the two clocks would see a clock step here: do not use this fixture for it.
 From the repository root, with Docker (the generator is not built here):
 
 ```sh

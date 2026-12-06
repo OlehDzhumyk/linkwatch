@@ -1,16 +1,26 @@
 # upgrade-v0.13.0
 
-One session, two writers (task 0308, docs/RELEASE-1.0.md C3): the v0.13.0 writer wrote the records
-before 10:04:30 and stopped with the reason `upgrade` (run 1); the writer of master at commit
-bf51057 (after v0.13.0) opened the same session, continued `seq` and wrote the rest (run 2). The
-records are the synthetic ones of `../synthetic-dual-path` (no real data). The lines are frozen:
-never write them again (docs/CONTRACTS.md "Session format"). Only `expect*.json` and
-`snapshot*.json` may change, for an intended change of the analyzer.
+One session, two writers (task 0308, docs/RELEASE-1.0.md C3), with the records of
+`../synthetic-dual-path` (no real data). The lines are frozen: never write them again
+(docs/CONTRACTS.md "Session format"). Only `expect*.json` and `snapshot*.json` may change, for an
+intended change of the analyzer.
+
+- Run 1, the v0.13.0 writer: the records before 10:05:08, a heartbeat every 10 s, one
+  `channel_change` in the v0.13.0 form, then `stop` (`sigterm`) at 10:05:07.
+- Upgrade: no line from 10:05:08 to 10:05:17, inside the outage of both paths (10:05:00-10:05:20).
+- Run 2, the writer of master at commit bf51057 (after v0.13.0; its version string is also
+  0.13.0): it keeps the `meta.json` of run 1, continues `seq` under a new `run`, writes `start` with
+  `gap_s` 18 (since the last heartbeat of run 1, at 10:05:00), the rest of the records, and one
+  `channel_change` seen by a poll (`not_before`, a field that v0.13.0 did not have).
+
+What the report shows (read in `expect.json`): the outage of both paths is two episodes per path,
+8 s and 2 s, around the gap; the report names the gap ("monitor was not running for 18s", blind
+`monitor_gap`). It does not join the two parts: it did not see the 10 s between them.
 
 ## How it was made
 
 1. Run 1: as in `../frozen-v0.13.0/README.md`, with `-e GEN_SESSION=upgrade-v0.13.0
-   -e GEN_CUT=2026-01-15T10:04:30Z` and the same output folder `$S/out`.
+   -e GEN_CUT=2026-01-15T10:05:08Z` and the same output folder `$S/out`.
 2. Run 2: `generator/current_writer.rs` in a scratch copy of that commit:
 
 ```sh
@@ -20,7 +30,7 @@ echo '#[cfg(test)] mod current_writer;' >> "$S/cur/crates/lw-store/src/lib.rs"
 docker run --rm -v "$S/cur:/src" -v "$S/out:/out" \
   -v "$PWD/testdata/golden/synthetic-dual-path:/fixture:ro" -w /src \
   -e GEN_SRC=/fixture -e GEN_OUT=/out -e GEN_SESSION=upgrade-v0.13.0 \
-  -e GEN_CUT=2026-01-15T10:04:30Z -e GEN_VERSION=0.13.0-bf51057 deskd-dev-check:latest \
+  -e GEN_RESUME=2026-01-15T10:05:18Z deskd-dev-check:latest \
   cargo test --release --locked -p lw-store --lib current_writer -- --nocapture
 cp "$S/out/upgrade-v0.13.0/"*.jsonl "$S/out/upgrade-v0.13.0/meta.json" testdata/golden/upgrade-v0.13.0/
 LINKWATCH_UPDATE_GOLDEN=1 cargo test -p lw-session golden   # in Docker; adopts expect.json

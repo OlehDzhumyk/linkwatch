@@ -47,7 +47,9 @@ is never counted as a kept line.
 - Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
   `frozen-v0.13.0` was written by the v0.13.0 writer, and `upgrade-v0.13.0` holds one run of
   v0.13.0 and one run of a later writer in one session. Their lines are frozen: never write them
-  again (their `generator/` folders show how they were made). A field rename makes them fail.
+  again (their `generator/` folders show how they were made). A rename of a field that their
+  lines carry (samples, events, heartbeats, one speed result) makes them fail; they have no
+  Wi-Fi, host, survey, scan or LAN lines.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

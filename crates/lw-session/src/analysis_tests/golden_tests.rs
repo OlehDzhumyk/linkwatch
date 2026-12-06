@@ -172,25 +172,40 @@ fn golden_sessions_match_expectations() {
     );
 }
 
-/// C3 (task 0308): the sessions written by v0.13.0 stay in the golden set, so a renamed or
-/// removed field of a stored line fails `golden_sessions_match_expectations`. Their lines are frozen
-/// (docs/CONTRACTS.md "Session format"): `runs` writers wrote each one, the first was v0.13.0.
-#[test]
-fn sessions_of_the_v0130_writer_stay_in_the_golden_set() {
-    for (name, runs) in [("frozen-v0.13.0", 1), ("upgrade-v0.13.0", 2)] {
-        let dir = golden_root().join(name);
-        assert!(dir.join("expect.json").exists(), "{name}: the frozen session or its expect.json is missing");
-        let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
-        assert_eq!(meta["version"], "0.13.0", "{name}: meta.json is the one of the v0.13.0 writer");
-        let mut seen: Vec<String> = Vec::new();
-        for f in crate::store::list_stream_files(&dir).unwrap() {
-            for line in std::fs::read_to_string(&f.path).unwrap().lines() {
-                let run = serde_json::from_str::<Value>(line).unwrap()["run"].as_str().unwrap().to_string();
-                if !seen.contains(&run) {
-                    seen.push(run);
-                }
+/// The `start` events of a session folder in the order of `seq`: (seq, version, gap_s).
+fn starts(dir: &Path) -> Vec<(u64, String, Option<f64>)> {
+    let mut v = Vec::new();
+    for f in crate::store::list_stream_files(dir).unwrap() {
+        for line in std::fs::read_to_string(&f.path).unwrap().lines() {
+            let l: Value = serde_json::from_str(line).unwrap();
+            if l["kind"] == "start" {
+                v.push((l["seq"].as_u64().unwrap(), l["version"].as_str().unwrap().to_string(), l["gap_s"].as_f64()));
             }
         }
-        assert_eq!(seen.len(), runs, "{name}: the lines of each writer run are there");
+    }
+    v.sort_by_key(|s| s.0);
+    v
+}
+
+/// C3 (task 0308): the sessions written by v0.13.0 stay in the golden set, so a renamed or
+/// removed field of a stored line fails `golden_sessions_match_expectations`. Their lines are frozen
+/// (docs/CONTRACTS.md "Session format"). The frozen session holds the records of
+/// `synthetic-dual-path`, so both give the same summary: an update run cannot adopt a reader break.
+#[test]
+fn sessions_of_the_v0130_writer_stay_in_the_golden_set() {
+    let frozen = golden_root().join("frozen-v0.13.0");
+    let upgrade = golden_root().join("upgrade-v0.13.0");
+    for dir in [&frozen, &upgrade] {
+        assert!(dir.join("expect.json").exists(), "{}: the frozen session or its expect.json is missing", dir.display());
+        let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["version"], "0.13.0", "{}: a reopened session keeps the meta.json of its first run", dir.display());
+    }
+    assert_eq!(starts(&frozen), vec![(0, "0.13.0".to_string(), None)], "frozen: one run of v0.13.0 from seq 0");
+    let up = starts(&upgrade);
+    assert!(up.len() == 2 && up[0].0 == 0 && up[1].2.is_some(), "upgrade: run 1 from seq 0, run 2 after a gap: {up:?}");
+    let source = golden_root().join("synthetic-dual-path");
+    for reclassify in [false, true] {
+        let (old, now) = (analyze_dir_with(&frozen, reclassify), analyze_dir_with(&source, reclassify));
+        assert_eq!(summarize(&old), summarize(&now), "frozen-v0.13.0 reads to another report than its records written now");
     }
 }

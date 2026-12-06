@@ -1,6 +1,6 @@
 {
   "causes": {
-    "upstream_problem": 2,
+    "upstream_problem": 4,
     "wifi_problem": 1
   },
   "episodes": [
@@ -22,8 +22,8 @@
       "blinded": [],
       "cause": "upstream_problem",
       "confidence": "high",
-      "duration_s": 20,
-      "end": "2026-01-15T10:05:20Z",
+      "duration_s": 8,
+      "end": "2026-01-15T10:05:08Z",
       "iface": "eth0",
       "onset_state": "wan_down",
       "origin": "network",
@@ -35,12 +35,38 @@
       "blinded": [],
       "cause": "upstream_problem",
       "confidence": "high",
-      "duration_s": 20,
-      "end": "2026-01-15T10:05:20Z",
+      "duration_s": 8,
+      "end": "2026-01-15T10:05:08Z",
       "iface": "wlo1",
       "onset_state": "wan_down",
       "origin": "network",
       "start": "2026-01-15T10:05:00Z",
+      "state": "wan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "upstream_problem",
+      "confidence": "high",
+      "duration_s": 2,
+      "end": "2026-01-15T10:05:20Z",
+      "iface": "eth0",
+      "onset_state": "wan_down",
+      "origin": "network",
+      "start": "2026-01-15T10:05:18Z",
+      "state": "wan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "upstream_problem",
+      "confidence": "high",
+      "duration_s": 2,
+      "end": "2026-01-15T10:05:20Z",
+      "iface": "wlo1",
+      "onset_state": "wan_down",
+      "origin": "network",
+      "start": "2026-01-15T10:05:18Z",
       "state": "wan_down"
     },
     {
@@ -58,22 +84,26 @@
     }
   ],
   "episodes_per_iface": {
-    "eth0": 1,
-    "wlo1": 3
+    "eth0": 2,
+    "wlo1": 4
   },
   "headline": {
     "code": "upstream",
     "verdict": "upstream_problem"
   },
   "incidents": {
-    "upstream_problem": 1,
+    "upstream_problem": 2,
     "wifi_problem": 1
   },
   "load_incidents": 0,
-  "network_incidents": 2,
+  "network_incidents": 3,
   "observer_incidents": 1,
   "observer_trust": "caution",
   "session_blinds": [
+    {
+      "by": "monitor_gap",
+      "element": "timing"
+    },
     {
       "by": "isp_hop_unknown",
       "element": "line"

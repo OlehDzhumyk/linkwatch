@@ -1,1 +1,1 @@
-{"v":1,"run":"c6920d1378784e169569ac11742bc16e","seq":945,"ts":"2026-01-15T10:07:50Z","mono_ns":187362000180614,"type":"speed","iface":"wlo1","url":"https://speed.example.com/file","bytes":5000000,"secs":20.0,"mbps":2.0}
+{"v":1,"run":"51bb7c051ba947c0b2f4a5b4419c784a","seq":969,"ts":"2026-01-15T10:07:50Z","mono_ns":188084345200944,"type":"speed","iface":"wlo1","url":"https://speed.example.com/file","bytes":5000000,"secs":20.0,"mbps":2.0}
