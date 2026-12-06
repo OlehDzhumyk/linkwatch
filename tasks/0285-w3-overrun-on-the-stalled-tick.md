@@ -45,3 +45,10 @@ t+3.0 s and is fine. Today: tick N `overrun: false`, one network stall in `stall
 ## How to check
 
 `TARGET_VOLUME=lw-target-0285 sh scripts/verify-changed.sh`, then full CI.
+
+## Follow-ups
+
+- Finding 1 (should): freeze below 1.5 periods: task 0301.
+- Nit: no test covers the order of `clock.overrun(...)` and `join_all` in `tick_loop` (tick.rs:98).
+- Nit: the ingest table is new (no stall table existed); `analyze/tests/host_and_router.rs` has a similar one.
+- `tools/size-ratchet.py update` was not run: three baseline entries shrank; record them when a task touches those files.

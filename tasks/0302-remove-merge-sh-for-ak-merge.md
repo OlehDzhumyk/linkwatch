@@ -1,0 +1,29 @@
+---
+id: 0302
+title: Remove merge.sh and its test; ak merge is the one merge path
+status: blocked
+priority: p2
+size: s
+depends: 
+branch:
+---
+
+## Why
+
+Owner, 2026-12-06: the shell merge is abandoned in favour of `ak merge`. Blocked until `ak merge`
+has the three gates that only `merge.sh` has: an empty branch, a deleted root test file, a raised
+baseline (agent-kit tasks 0167 and 0162). Then delete `.claude/skills/merge-agent/merge.sh`,
+`merge.test.sh`, `gates.py` if unused, the CI step for them, the `merge.sh` rows of
+`docs/process/rules-map.md` (C4a, C11) and `docs/process/coordinator.md`; point the skill and
+HANDOFF at `ak merge`. Do not write a parser; keep the gates in `ak`.
+
+## Done when
+
+- [ ] agent-kit confirms the three gates (ask the ak orchestrator; log in `.git/ak-feedback.md`).
+- [ ] `merge.sh`, `merge.test.sh` and the CI step are gone; CI is green on a remote host.
+- [ ] Docs and the merge-agent skill name `ak merge` only.
+- [ ] Owned files: .claude/skills/merge-agent/**, scripts/ci.sh, docs/process/**, CHANGELOG.md, tasks/0302-*.md
+
+## How to check
+
+Full CI (`CI_HOST=runner@sugarlap`), then one real `ak merge --no-ci` and `--finish`.
