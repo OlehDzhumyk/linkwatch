@@ -1,0 +1,104 @@
+{
+  "v": 1,
+  "session": "upgrade-v0.13.0",
+  "started": "2026-01-15T10:00:00Z",
+  "host": "host-synthetic",
+  "version": "0.13.0",
+  "config": {
+    "advisor": {
+      "accept": []
+    },
+    "alerts": {
+      "bearer_token": null,
+      "cooldown_s": 300,
+      "enabled": false,
+      "min_outage_s": 60,
+      "security_events": true,
+      "webhook_url": null
+    },
+    "classify": {
+      "debounce": null,
+      "debounce_s": null,
+      "degraded_gw_rtt_ms": 50.0,
+      "degraded_loss_pct": 2.0,
+      "degraded_net_rtt_ms": 150.0,
+      "window": null,
+      "window_s": null
+    },
+    "data_dir": "/var/lib/linkwatch",
+    "interfaces": [],
+    "intervals": {
+      "dns_s": 10,
+      "heartbeat_s": 10,
+      "host_s": 10,
+      "isp_rediscover_s": 600,
+      "lan_s": 0,
+      "probe_ms": 1000,
+      "probe_timeout_ms": 900,
+      "scan_s": 900,
+      "survey_s": 10,
+      "tcp_s": 5,
+      "wifi_s": 10
+    },
+    "profile": "standard",
+    "router": {
+      "enabled": false,
+      "interval_s": 15,
+      "nvd_api_key": null,
+      "upnp": true,
+      "upnp_url": null
+    },
+    "site": {
+      "file": null,
+      "label": null,
+      "point": null
+    },
+    "speed": {
+      "duration_s": 8,
+      "enabled": true,
+      "first_after_s": 60,
+      "interval_min": 360,
+      "max_bytes": 52428800,
+      "peak_end": "00:00",
+      "peak_interval_min": 360,
+      "peak_start": "18:00",
+      "timeout_s": 30,
+      "urls": [
+        "http://ipv4.download.thinkbroadband.com/1GB.zip",
+        "http://proof.ovh.net/files/1Gb.dat"
+      ],
+      "warmup_ms": 1500
+    },
+    "storage": {
+      "compress_old": true,
+      "critical_free_bytes": 20971520,
+      "fsync_s": 5,
+      "min_free_bytes": 209715200,
+      "queue": 4096
+    },
+    "targets": {
+      "dns_name": "example.com",
+      "dns_servers": [],
+      "gateway": null,
+      "internet": [
+        "1.1.1.1",
+        "8.8.8.8",
+        "9.9.9.9"
+      ],
+      "isp_hop": null,
+      "isp_hop_auto": true,
+      "tcp": [
+        "1.1.1.1:443",
+        "8.8.8.8:443"
+      ]
+    },
+    "web": {
+      "enabled": true,
+      "listen": "127.0.0.1:8080",
+      "token": null,
+      "view": "token"
+    }
+  },
+  "tz_offset_s": 0,
+  "clock_synced": true
+}

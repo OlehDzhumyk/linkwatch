@@ -171,3 +171,46 @@ fn golden_sessions_match_expectations() {
         failures.join("\n")
     );
 }
+
+/// The events of one `kind` in a session folder, in the order of `seq`.
+fn events(dir: &Path, kind: &str) -> Vec<Value> {
+    let mut v: Vec<Value> = Vec::new();
+    for f in crate::store::list_stream_files(dir).unwrap() {
+        let lines = std::fs::read_to_string(&f.path).unwrap();
+        v.extend(lines.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).filter(|l| l["kind"] == kind));
+    }
+    v.sort_by_key(|l| l["seq"].as_u64());
+    v
+}
+
+/// The `start` events of a session folder: (seq, version, gap_s).
+fn starts(dir: &Path) -> Vec<(u64, String, Option<f64>)> {
+    let start = |l: Value| (l["seq"].as_u64().unwrap(), l["version"].as_str().unwrap().to_string(), l["gap_s"].as_f64());
+    events(dir, "start").into_iter().map(start).collect()
+}
+
+/// C3 (task 0308): the sessions written by v0.13.0 stay in the golden set, so a renamed or
+/// removed field of a stored line fails `golden_sessions_match_expectations`. Their lines are frozen
+/// (docs/CONTRACTS.md "Session format"). The frozen session holds the records of
+/// `synthetic-dual-path`, so both give the same summary: an update run cannot adopt a reader break.
+#[test]
+fn sessions_of_the_v0130_writer_stay_in_the_golden_set() {
+    let frozen = golden_root().join("frozen-v0.13.0");
+    let upgrade = golden_root().join("upgrade-v0.13.0");
+    for dir in [&frozen, &upgrade] {
+        assert!(dir.join("expect.json").exists(), "{}: the frozen session or its expect.json is missing", dir.display());
+        let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["version"], "0.13.0", "{}: a reopened session keeps the meta.json of its first run", dir.display());
+    }
+    assert_eq!(starts(&frozen), vec![(0, "0.13.0".to_string(), None)], "frozen: one run of v0.13.0 from seq 0");
+    let up = starts(&upgrade);
+    assert!(up.len() == 2 && up[0].0 == 0 && up[1].2.is_some(), "upgrade: run 1 from seq 0, run 2 after a gap: {up:?}");
+    // Both writers name the version 0.13.0; the line form tells them apart (`not_before` is newer).
+    let forms: Vec<bool> = events(&upgrade, "channel_change").iter().map(|l| l.get("not_before").is_some()).collect();
+    assert_eq!(forms, [false, true], "upgrade: a channel change in the v0.13.0 form, then one in the newer form");
+    let source = golden_root().join("synthetic-dual-path");
+    for reclassify in [false, true] {
+        let (old, now) = (analyze_dir_with(&frozen, reclassify), analyze_dir_with(&source, reclassify));
+        assert_eq!(summarize(&old), summarize(&now), "frozen-v0.13.0 reads to another report than its records written now");
+    }
+}

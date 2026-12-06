@@ -1,11 +1,11 @@
 ---
 id: 0308
 title: "1.0 C3: the session format has a version, one written rule, and a frozen v0.13.0 fixture"
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0237
-branch:
+branch: t3/task-0308
 ---
 
 ## Why
@@ -17,18 +17,18 @@ resumed across an upgrade (lines of both versions in one session).
 
 ## Done when
 
-- [ ] `meta.json` (or the first line) carries a format version; the rule "change by adding only"
+- [x] `meta.json` (or the first line) carries a format version; the rule "change by adding only"
       is written in docs/CONTRACTS.md with the version policy.
-- [ ] A frozen session written by the v0.13.0 binary is in `testdata/golden/frozen-v0.13.0/`
+- [x] A frozen session written by the v0.13.0 binary is in `testdata/golden/frozen-v0.13.0/`
       (synthetic content, no private data) with a pinned `expect.json`.
-- [ ] A session with lines of v0.13.0 and of the current version loads with a pinned `expect.json`.
-- [ ] Each test fails when a field is renamed in `lw-model` (checked by a mutation, written in the Result).
+- [x] A session with lines of v0.13.0 and of the current version loads with a pinned `expect.json`.
+- [x] Each test fails when a field is renamed in `lw-model` (checked by a mutation, written in the Result).
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0308 sh scripts/verify-changed.sh`, then full CI.
 
-## Plan (lead, thread 7, 2026-12-06; not started)
+## Plan (lead, thread 7, 2026-12-06; done in thread 8)
 
 Already done by 0237 and 0328: the version `v` in `meta.json` and every line, the rule in
 CONTRACTS.md "Session format", one reader rule for every reader. Left: the two fixtures and the
@@ -54,3 +54,43 @@ mutation check.
    no change to the existing expect/snapshot files). Read each episode of the new expect.json.
 6. Mutation: rename one `Sample` field in `lw-model` (serde name); the golden test of both
    fixtures must fail. Write the result here.
+
+## Result (thread 8, 2026-12-06; Opus review rounds 1 and 2 fixed)
+
+- `testdata/golden/frozen-v0.13.0/`: the v0.13.0 `Writer` wrote the records of
+  `synthetic-dual-path`, with what a v0.13.0 run adds (`run/mod.rs`, `run/tick.rs` of v0.13.0):
+  `meta.json` with the whole default config, `Sample.t`, a heartbeat every 10 s, `start` with
+  version 0.13.0. Its summary equals the one of `synthetic-dual-path`; `snapshot.json` differs only
+  in `to` (lines written 120 ms after `t`).
+- Each run ends with `stop` (`sigterm`) as its last line, after every other record (r2 f9).
+- `testdata/golden/upgrade-v0.13.0/`: run 1 by v0.13.0 (to 10:05:07, `stop` `sigterm`), no line
+  for 10 s inside the outage of both paths, run 2 by the master writer: old `meta.json` kept, `seq`
+  continues under a new `run`, `start` with `gap_s` 18 from the heartbeat file, one
+  `channel_change` with `not_before` (a field v0.13.0 did not have; run 1 has one in the old form).
+- Upgrade report, read: the outage is two episodes per path, 8 s and 2 s (the 2 s part counts as a
+  micro-drop and a third network incident); the gap is named ("monitor was not running for 18s",
+  blind `monitor_gap`). Network blame is correct for both parts (both paths wan_down, observed).
+- `sessions_of_the_v0130_writer_stay_in_the_golden_set`: fails when a folder, its `expect.json`, the
+  kept `meta.json`, a writer run or the restart gap is gone, and when the frozen session reads to
+  another summary than its records written now (an update run cannot adopt a reader break).
+- Mutation (Docker, one source copy, own target dir, `cargo test -p lw-session golden`):
+  unchanged: 4 pass. `Sample.gw` renamed (`Option`): both fail (`expect-reclassified.json`,
+  `snapshot*.json`). `Sample.speedtest_active` renamed (required, lines malformed): both fail on
+  all four files. `Sample.t` renamed: both fail (`snapshot*.json`); the three synthetic fixtures do
+  not catch it (their lines have no `t`).
+- Limit: the lines carry samples, events, heartbeats and one speed result; no Wi-Fi, host, survey,
+  scan or LAN lines (CONTRACTS.md says so). The version string cannot tell the writers apart
+  (master is also 0.13.0); the runs are told apart by `run` and the restart.
+- Trap: two source copies with one `CARGO_TARGET_DIR` run a stale test binary (the artifact hash
+  does not contain the path; copied files keep old mtimes). Use one copy, `touch` the changed file.
+
+## Follow-ups
+
+- Review r1 f2 (should): frozen v0.13.0 Wi-Fi and host lines (`wifi`, `host` streams written by the
+  v0.13.0 writer), so a rename of a `WifiStation` or `HostSample` field fails too. With C4 part 2
+  (0309: session field list).
+- An outage across a restart is two incidents (8 s + 2 s micro-drop): task 0332.
+- The gap since the last heartbeat (18 s) is longer than the time without lines (11 s): task 0331.
+- Review r2 f12 (nit): `meta.config.classify` of v0.13.0 equals the master defaults, and
+  `reclassify` falls back to defaults when the key does not read; no fixture catches a renamed
+  `Classify` key. With 0309 (config keys are in `testdata/compat/`).
