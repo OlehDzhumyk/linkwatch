@@ -349,20 +349,22 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
 }
 
 /// Layer, episode count and outage seconds of every cause that counts, in tie order: the vaguest
-/// verdict first, so it loses every tie.
+/// verdict first, so it loses every tie. `SinglePath` is the vaguest: one path that names no
+/// layer (task 0299). `Mixed` still says that several paths failed together.
 fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     let mut counts: BTreeMap<usize, (Verdict, u32, f64)> = BTreeMap::new();
     let key_of = |v: Verdict| match v {
-        Verdict::Mixed => 0,
-        Verdict::UpstreamProblem => 1,
-        Verdict::AllOk => 2,
+        Verdict::SinglePath => 0,
+        Verdict::Mixed => 1,
+        Verdict::UpstreamProblem => 2,
         Verdict::WifiProblem => 3,
         Verdict::WiredProblem => 4,
         Verdict::RouterProblem => 5,
         Verdict::LineProblem => 6,
         Verdict::InternetProblem => 7,
         Verdict::Dns => 8,
-        Verdict::SinglePath => 9,
+        // Never counted (skipped below); a key of their own keeps the match total.
+        Verdict::AllOk => 9,
         Verdict::Unknown => 10,
     };
     for ep in &rep.episodes {

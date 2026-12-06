@@ -267,6 +267,7 @@ export const UK: Record<MsgKey, string> = {
 
   "hero.since": "з {t}",
   "hero.waiting": "Чекаю на достатньо вимірів, щоб оцінити шляхи.",
+  "hero.one_path": "За одним шляхом несправність самого роутера не виключено.",
   "hero.live.all_ok": "Усі шляхи відповідають нормально.",
   "hero.live.wifi_problem": "Кабель працює, Wi-Fi ні: збій на бездротовій ділянці.",
   "hero.live.wired_problem": "Wi-Fi працює, кабель ні: перевірте кабель або порт роутера.",

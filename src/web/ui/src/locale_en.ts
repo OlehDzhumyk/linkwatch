@@ -268,6 +268,7 @@ export const EN = {
 
   "hero.since": "since {t}",
   "hero.waiting": "Waiting for enough samples to judge the paths.",
+  "hero.one_path": "With one path, the router itself is not excluded.",
   "hero.live.all_ok": "All monitored paths answer normally.",
   "hero.live.wifi_problem": "The cable path works, Wi-Fi fails: the fault is on the wireless hop.",
   "hero.live.wired_problem": "Wi-Fi works, the cable path fails: check the cable or the router port.",

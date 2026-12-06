@@ -507,6 +507,11 @@ fn mixed_loses_a_tie_to_a_concrete_layer() {
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
     let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::UpstreamProblem, 10)];
     assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
+    // Task 0299: `SinglePath` names no layer, so it is the vaguest and loses every tie.
+    for layer in [Verdict::Mixed, Verdict::UpstreamProblem, Verdict::LineProblem, Verdict::InternetProblem, Verdict::Dns] {
+        let eps = vec![net_ep(Verdict::SinglePath, 10), net_ep(layer, 10)];
+        assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(layer), "{layer:?}");
+    }
 }
 
 /// ADR 0009 addendum: `UpstreamProblem` keeps its vote against layers inside the router, and the
