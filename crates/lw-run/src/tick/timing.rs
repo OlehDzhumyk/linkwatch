@@ -126,6 +126,20 @@ mod tests {
         let mut c = clock();
         let flags = [tick(&mut c, 1, 1000, 1050), tick(&mut c, 2, 2000, 4800), tick(&mut c, 3, 5000, 5050), tick(&mut c, 4, 6000, 6050)];
         assert_eq!(flags, [false, true, false, false], "tick N ran 2.8 s; tick N+1 started 0.2 s after its end");
+        // Review round 3 f11: the live hold learns which tick follows a long run.
+        let after = |c: &mut TickClock, n, start, end| {
+            let flag = tick(c, n, start, end);
+            c.late(flag).after_long_run
+        };
+        let mut c = clock();
+        let got = [after(&mut c, 1, 1000, 1050), after(&mut c, 2, 2000, 4800), after(&mut c, 3, 5000, 5050), after(&mut c, 4, 6000, 6050)];
+        assert_eq!(got, [false, false, true, false], "only the tick right after the 2.8 s run");
+        let late_start = [after(&mut c, 5, 9000, 9050), after(&mut c, 6, 10000, 10050)];
+        assert_eq!(late_start, [false, false], "control: a late start is no long run");
+        let start = 10 * S + 11_000 * 1_000_000;
+        let d = c.step(7, chrono::DateTime::from_timestamp(1_800_000_011, 0).unwrap(), start, start);
+        assert!(c.overrun(d.late, start, start + 1_300_000_000, Some(1290.0)), "RTT-only overrun");
+        assert!(!after(&mut c, 8, 12000, 12050), "control: the tick after an RTT-only overrun");
         let mut c = clock();
         let flags = [tick(&mut c, 1, 1000, 1050), tick(&mut c, 2, 2000, 4800), tick(&mut c, 3, 7000, 7050)];
         assert_eq!(flags, [false, true, true], "tick N+1 started 2.2 s after the end of tick N: a second stall");

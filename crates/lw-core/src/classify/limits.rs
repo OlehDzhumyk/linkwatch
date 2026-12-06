@@ -51,8 +51,8 @@ pub const GATEWAY_EVIDENCE_SHARE: f64 = 0.95;
 /// equals the default debounce (`DEFAULT_DEBOUNCE_TICKS`).
 pub const MIN_GATEWAY_EVIDENCE_TICKS: u32 = 3;
 /// A tick is `overrun` when it started later than this many periods after the previous tick
-/// start, or when its probes ran longer than this many periods (`run::tick`,
-/// `timing::TickClock::overrun`). The probe timeout is shorter than one period (`lw-config`
+/// start (after a long probe run of that tick: after the end of that run), or when its probes ran
+/// longer than this many periods (`run::tick`, `timing::TickClock::overrun`). The probe timeout is shorter than one period (`lw-config`
 /// `validate_inputs`), so a probe phase on a responsive host always ends within one period; half a
 /// period more leaves room for scheduler jitter. A longer tick means the measuring host itself was
 /// stalled (CPU, disk, swap, USB reset), and its RTTs and timeouts are no network evidence. The

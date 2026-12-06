@@ -193,11 +193,11 @@ fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
 
 /// Review 0304 f6, f7, f8: the tick right after a long tick (overrun, and the next tick time is
 /// more than 1.5 ticks later, as after a long probe run or a freeze) counts as late in its
-/// episode and is no network stall. After a tick late for another cause (late start, an RTT above
+/// episode, is no network stall or degraded time, and gives no RTT to the percentiles (review round 3 f10). After a tick late for another cause (late start, an RTT above
 /// the timeout) the next tick on the grid is not late: the late share is not doubled.
 #[test]
 fn the_tick_right_after_a_long_tick_counts_as_late() {
-    // Name, tick 10 overrun, time of the next tick (s), next tick bad (else slow but good),
+    // Name, tick 10 overrun, time of the next tick (s), next tick bad (else slow and degraded),
     // late ticks in the episodes, network stalls.
     let rows = [
         ("long probe run, failure on time", true, 13, true, 1, 0),
@@ -212,7 +212,11 @@ fn the_tick_right_after_a_long_tick_counts_as_late() {
         let mut d = Ingested::default();
         let secs = (0..=10).chain(next..next + 10);
         for sec in secs {
-            let state = if sec == next && bad { PathState::LanDown } else { PathState::Ok };
+            let state = match (sec == next, bad) {
+                (true, true) => PathState::LanDown,
+                (true, false) => PathState::Degraded,
+                _ => PathState::Ok,
+            };
             let mut s = sample("wlo1", state);
             s.t = Some(at(sec));
             s.overrun = sec == 10 && late_tick;
@@ -225,5 +229,8 @@ fn the_tick_right_after_a_long_tick_counts_as_late() {
         assert_eq!(got_late, late, "{name}: late ticks in the episodes");
         assert_eq!(d.closed.len(), usize::from(bad), "{name}: episodes");
         assert_eq!(d.ifs["wlo1"].stall.stalls, stalls, "{name}: network stalls");
+        let slow_kept = d.ifs["wlo1"].rtt.hour_gw.iter().flatten().any(|r| *r == 2500.0);
+        assert_eq!(slow_kept, !bad && stalls == 1, "{name}: the slow RTT in the percentiles");
+        assert_eq!(d.ifs["wlo1"].degraded.ticks, u64::from(!bad && stalls == 1), "{name}: degraded time");
     }
 }

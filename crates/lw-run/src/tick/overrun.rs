@@ -56,13 +56,13 @@ impl OverrunHold {
     /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
     /// verdict comes with its facts (`T`), which are held with it (task 0317).
     ///
-    /// A tick on time right after a long tick (its probes ran longer than the limit) that would
-    /// change the verdict counts as late: it can still fail from the host's stall (driver or USB
-    /// recovery, lost beacons). Before task 0304 it was overrun itself. One tick only; the analysis
-    /// has the same rule (`analyze::ingest`, review 0304 f1 and f6).
-    pub(super) fn verdict<T: PartialEq>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
+    /// A tick on time right after a long tick (its probes ran longer than the limit) counts as
+    /// late: it can still fail from the host's stall (driver or USB recovery, lost beacons).
+    /// Before task 0304 it was overrun itself. One tick only; the analysis has the same rule
+    /// (`analyze::ingest`, review 0304 f1, f6 and round 3 f1).
+    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
         let late = late.into();
-        let overrun = late.overrun || (late.after_long_run && of_tick != held);
+        let overrun = late.overrun || late.after_long_run;
         if !overrun {
             self.late_in_row = 0;
             self.on_time_in_row = self.on_time_in_row.saturating_add(1);
@@ -340,6 +340,12 @@ mod tests {
         };
         assert_eq!(keys([(rp, long), (rp, after)]), [("outage:router_problem:host_stalled".to_string(), false)]);
         assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem".to_string(), true)]);
+        // Review round 3 f1: the same freezes after the verdict was already bad on time. The tick
+        // after a long tick keeps the same verdict, but it is late: the stall mark comes.
+        let bad_first = std::iter::once((ok, Late::from(false))).chain([(rp, Late::from(false)); 3]);
+        let got = alerts(bad_first.chain([(rp, long), (rp, after)].into_iter().cycle().take(80)), 60);
+        let got: Vec<_> = got.iter().map(|(_, m)| (m.key.as_str(), m.urgent)).collect();
+        assert_eq!(got, [("outage:router_problem:host_stalled", false)]);
     }
 
     #[test]

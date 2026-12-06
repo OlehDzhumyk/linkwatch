@@ -201,8 +201,8 @@ impl Ingested {
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
         let self_traffic = record_self_traffic(a, ts, s, interval_s, opts);
         record_stall(a, ts, s, own.any() || host_late, self_traffic, opts);
-        // The RTTs of an overrun tick include the host's own freeze: no RTT list takes them.
-        if s.speedtest_active && !s.overrun {
+        // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
+        if s.speedtest_active && !host_late {
             record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
@@ -216,9 +216,9 @@ impl Ingested {
             a.rtt.hour_loss[h] += 1;
         }
         if let Some(bname) = band.as_deref() {
-            record_band(a, bname, s, bad, freq);
+            record_band(a, bname, s, bad, host_late, freq);
         }
-        if !s.speedtest_active && !s.overrun {
+        if !s.speedtest_active && !host_late {
             record_rtt(a, ts, h, s);
         }
         // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
@@ -263,7 +263,10 @@ impl Ingested {
 /// tick before it on the path, in the same run, was a long tick: overrun, and this tick started
 /// more than `OVERRUN_PERIODS` ticks after it, as after a long probe run (review 0304 f1, f6, f7).
 /// A gap of any length counts: a long freeze also gives one. A recording without tick times
-/// never has the rule; its writer flagged that tick itself.
+/// never has the rule; its writer flagged that tick itself. Rare cases where the live hold
+/// (`TickClock`) differs (review round 3 f12): a clock step back over a long tick (no rule here;
+/// a `ClockJump` event is in the log), and a clock step forward, a suspend or a tick task restart
+/// after a tick late for another cause (the rule here; those events already name the host).
 fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool) {
     let gap = since_last_sample(&mut a.last_tick, run, s.t);
     let prev_overrun = std::mem::replace(&mut a.own.prev_overrun, s.overrun);
@@ -285,7 +288,7 @@ fn since_last_sample(last: &mut Option<LastTick>, run: &str, t: Option<DateTime<
             return None;
         }
     };
-    let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
+    let secs = (t - prev).as_seconds_f64();
     (secs > 0.0).then_some(secs)
 }
 
@@ -389,15 +392,15 @@ pub(super) fn record_loaded_rtt(a: &mut IfAcc, s: &Sample) {
     }
 }
 
-/// Counts one tick of a Wi-Fi band: ticks, bad ticks, idle RTTs (not of an overrun tick) and the
-/// channel.
-pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq: Option<u32>) {
+/// Counts one tick of a Wi-Fi band: ticks, bad ticks, idle RTTs (not of a tick on which the host
+/// was late, `host_late`) and the channel.
+pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host_late: bool, freq: Option<u32>) {
     let ba = a.radio.bands.entry(band.to_string()).or_default();
     ba.ticks += 1;
     if bad {
         ba.bad_ticks += 1;
     }
-    if !s.speedtest_active && !s.overrun {
+    if !s.speedtest_active && !host_late {
         if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
             ba.gw.push(r as f32);
         }
@@ -410,8 +413,8 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq
     }
 }
 
-/// Records the idle RTTs of one tick (the caller skips ticks of our own speed test and overrun
-/// ticks).
+/// Records the idle RTTs of one tick (the caller skips ticks of our own speed test and ticks on
+/// which the host was late).
 /// Each value is kept once, in the per-hour list; the overall, evening and off-peak percentiles
 /// pool those lists when the report is built (`stages::iface_report`). The minute buckets keep
 /// raw values only for the newest minute (`minutes::MinuteRtts`).
