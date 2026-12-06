@@ -111,6 +111,13 @@ jobs:
       # The core alone must build, pass clippy and pass its tests: no TLS stack, no SNMP
       # (docs/ARCHITECTURE.md section 3.5). The `cfg(not(feature))` tests run only here.
       # Clippy and the tests compile it, so there is no separate build step.
+      # ARCHITECTURE 3.5: the core build must not need rustls-rustcrypto (only `cve` and `alerts` do).
+      - name: Core build has no rustls-rustcrypto
+        run: |
+          if core_tree=$(cargo tree --locked --no-default-features -e normal --target all -i rustls-rustcrypto 2>&1); then
+            echo "FAIL: the build without extension features pulls rustls-rustcrypto:"; echo "$core_tree"; exit 1
+          fi
+          echo "$core_tree" | grep -q 'did not match any packages' || { echo "$core_tree"; exit 1; }
       - name: Clippy without extension features
         run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
       - name: Tests without extension features
