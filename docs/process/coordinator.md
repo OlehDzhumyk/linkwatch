@@ -66,6 +66,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    `question | options | default (what happens if the owner does not answer) | effect of each`.
    A reversible choice is not listed: pick the default, say which, and proceed.
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
+   Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
    Before a compaction the `PreCompact` hook writes a git snapshot to `.git/handoff-snapshot.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
    or when `python3 tools/agent-metrics.py --since <start>` shows more tokens than the budget,
