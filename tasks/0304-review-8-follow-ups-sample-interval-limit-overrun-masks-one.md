@@ -58,8 +58,14 @@ changes event schema); `tools/install-hooks.sh` (blocked: owner confirmation of 
   times is above `OVERRUN_PERIODS` (1.5 ticks), any length (the capped interval hid a freeze over
   10 s). An RTT-only overrun (no long gap) gives no next-tick rule. Live: `TickClock` keeps the
   end of a long run (`Late.after_long_run`). `OVERRUN_PERIODS` moved to `classify::limits` for
-  both sides. The overrun share (observer trust) counts only the real flag. A general +1 tick on the Overrun
-  candidate was tried and dropped: it moves scenarios A06 and A32.
+  both sides. The overrun share (observer trust) counts only the real flag.
+- Review round 3 (Opus f10, f11, f13; Gemini f1-f3): the tick after a long tick also leaves the RTT
+  lists; the live hold counts it as late whatever its verdict (the `of_tick != held` gate let a
+  bad verdict that came on time escape the stall mark: urgent alert); tick gaps in microseconds;
+  tests read `TickClock::late` and the degraded mask. Opus f12 (rare clock-step and restart
+  cases where live and analysis differ) is written in the `tick_timing` doc.
+- A general +1 tick on the Overrun candidate was tried and dropped: it moves scenarios A06 and
+  A32.
 - S1: the limit is 3.5 ticks (wake-up jitter; Opus f2, Gemini f5). Accepted trade-off (Gemini
   f3): a short suspend below 3.5 ticks dilutes the own-traffic rate up to 3.5 times.
 - Size: `tick_loop` locked at 93 (was 94).

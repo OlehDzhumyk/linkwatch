@@ -26,9 +26,9 @@ All notable changes to `linkwatch` are documented in this file.
   ran on time (a stall after the long tick still flags it); so the overrun share no longer
   doubles. A failure on the tick right after a long tick (its start more than 1.5 ticks after
   the last one) still counts as the host's (recovery from the freeze), in the report (episode,
-  stall and own-load masks) and in the live verdict. The RTTs of an overrun tick (they
-  include the host's freeze) no longer go into the per-hour, per-band and under-load
-  percentiles or the anomaly minutes. With a 5 s tick (Light profile) one or two skipped ticks
+  stall and own-load masks) and in the live verdict. The RTTs of an overrun tick and of the
+  tick after a long tick (they include the host's freeze) no longer go into the per-hour,
+  per-band and under-load percentiles or the anomaly minutes. With a 5 s tick (Light profile) one or two skipped ticks
   keep their real interval for the own-traffic rate (the limit is now the larger of 10 s and 3.5
   ticks), so the rate is no longer doubled.
 - **One path never blames the provider from one or two ticks:** after our own 45 s speed test or
