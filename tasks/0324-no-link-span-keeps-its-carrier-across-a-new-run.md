@@ -40,3 +40,7 @@ back keeps the old span (its carrier becomes the new run's, as before 0324); a n
 gap starts where the last span ended (no hole that `coverage` bridges, no overlap after a restart
 within one tick). Tests added for an episode of the new run 9 s after the carrier loss, a long
 unplug across a restart, and the step back (it fails on the first fix).
+
+Round 2: safe, confidence high. Should applied: a test for a new run within the gap (it fails
+when the new span starts at its own tick). Nit applied: after a step back, a tick before the last
+span changes nothing.

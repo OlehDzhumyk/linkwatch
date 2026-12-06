@@ -337,3 +337,35 @@ fn a_clock_step_back_across_a_restart_keeps_the_spans_without_link_in_order() {
         assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}: {:#?}", r.episodes);
     }
 }
+
+/// Review round 2 of task 0324. `eth0` loses carrier at 100 and has no sample at 101 and 102
+/// (the run ends); run `r2` starts at 103 without carrier, and `eth0` is back at 104, within the
+/// merge gap, so its coverage bridges 100..104. The span of `r2` starts where the old one
+/// ended: a hole between them would show the cable as fine in 101..103, and the Wi-Fi outage
+/// there would become a Wi-Fi fault.
+#[test]
+fn a_restart_within_the_gap_leaves_no_linked_hole_between_spans_without_link() {
+    let mut a = Analyzer::new(Opts::default());
+    for sec in 0..200 {
+        let run = if sec >= 103 { "r2" } else { "r1" };
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
+        if let Record::Sample(s) = &mut wifi.rec
+            && (101..103).contains(&sec)
+        {
+            (s.gw, s.isp, s.net, s.state) =
+                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LanDown);
+        }
+        let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+        if sec == 100 || sec == 103 {
+            unplugged(&mut eth);
+        }
+        let eth = (!(101..103).contains(&sec)).then_some(eth);
+        for e in std::iter::once(wifi).chain(eth) {
+            let mut e = e;
+            e.run = run.into();
+            a.push(&e);
+        }
+    }
+    let r = a.finish(&[]);
+    assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "{:#?}", r.episodes);
+}

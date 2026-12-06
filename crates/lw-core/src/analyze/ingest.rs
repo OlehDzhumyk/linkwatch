@@ -283,11 +283,13 @@ fn record_no_link(a: &mut LinkAcc, run: &str, ts: DateTime<Utc>, tick: Duration,
             (iv.1, iv.2) = (iv.1.max(ts + tick), last);
             return;
         }
-        // A new run after a clock step back: the tick lies in the time of the last span, and a
-        // span of its own would break the order. The span takes the carrier of the new run, as
-        // before task 0324: two runs at the same time cannot both keep theirs.
+        // A new run after a clock step back: a span of its own would break the order. A tick in
+        // the time of the last span gives it the carrier of the new run, as before task 0324: two
+        // runs at the same time cannot both keep theirs. A tick before it changes nothing.
         Some(iv) if ts + tick <= iv.1 => {
-            iv.2 = last;
+            if ts + tick > iv.0 {
+                iv.2 = last;
+            }
             return;
         }
         // A new run within the gap starts where the last span ended: no time between them looks
