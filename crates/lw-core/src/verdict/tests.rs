@@ -7,6 +7,8 @@ use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 
+mod live_dhcp;
+
 fn t0() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap()
 }

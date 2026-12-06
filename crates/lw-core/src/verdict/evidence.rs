@@ -4,6 +4,11 @@
 //! pack and the web report say the same. Order: other network, then a changed DHCP server, then
 //! the layer sentence; a layer sentence that says "clean" yields to router resets. A cable path
 //! that stayed up while a Wi-Fi path failed makes a single-path layer a Wi-Fi layer.
+//!
+//! In the live view a failing layer that the monitor sees now keeps its sentence: a DHCP server
+//! change of the session can be hours old (task 0291). The change stays in the findings
+//! (`f_security`) and in the security events. A report without a live verdict keeps the DHCP
+//! headline (owner decision: it overrides a line outage only when the DHCP server changed).
 
 use super::{Headline, with};
 use crate::analyze::Report;
@@ -56,12 +61,19 @@ pub(super) fn layer(layer: Option<Verdict>, ev: &Evidence) -> Option<Verdict> {
     if ev.wifi_only && layer == Some(Verdict::SinglePath) { Some(Verdict::WifiProblem) } else { layer }
 }
 
-/// The headline that the evidence sets before any layer sentence, if any.
-pub(super) fn before_layer(verdict: Option<Verdict>, ev: &Evidence) -> Option<Headline> {
+/// The running monitor sees a failing layer now (`live`: the verdict is the live one).
+/// `SinglePath` names no layer, and `AllOk` and `Unknown` are no outage.
+fn live_outage(verdict: Option<Verdict>, live: bool) -> bool {
+    live && verdict.is_some_and(|v| !matches!(v, Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown))
+}
+
+/// The headline that the evidence sets before any layer sentence, if any. `live` says that
+/// `verdict` comes from the running monitor.
+pub(super) fn before_layer(verdict: Option<Verdict>, ev: &Evidence, live: bool) -> Option<Headline> {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
     if ev.other_network {
         Some(one("other_network", "Sessions come from different networks — compare metrics separately before filing one ticket."))
-    } else if ev.dhcp_server_changed {
+    } else if ev.dhcp_server_changed && !live_outage(verdict, live) {
         Some(one(
             "dhcp_server_changed",
             "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP.",

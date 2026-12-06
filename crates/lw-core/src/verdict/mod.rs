@@ -33,7 +33,8 @@
 //! # Sentence
 //!
 //! Evidence outside the incidents comes first: other network, then a changed DHCP server on the
-//! LAN. A plain "clean" sentence yields to router resets (`evidence`).
+//! LAN. A live verdict that names a failing layer keeps its own sentence over the DHCP change
+//! (task 0291). A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -219,7 +220,7 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
 pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    evidence::before_layer(verdict, &c.evidence).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
+    evidence::before_layer(verdict, &c.evidence, c.live).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
 }
 
 /// The sentence of the layer verdict alone.
