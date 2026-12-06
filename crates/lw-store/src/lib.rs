@@ -31,6 +31,7 @@ mod compress_queue;
 mod disk;
 pub use disk::free_bytes;
 mod limits;
+mod queued;
 pub mod read;
 mod recover;
 #[cfg(any(test, feature = "test-util"))]
@@ -43,6 +44,7 @@ use lw_sense::clock;
 
 use crate::model::{Envelope, Record, SessionMeta, Storage, Stream};
 use chrono::{DateTime, NaiveDate, Utc};
+use queued::Queued;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -50,7 +52,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
-use writer::{Queued, Writer, WriterInit};
+use writer::{Writer, WriterInit};
 
 pub const META_FILE: &str = "meta.json";
 pub const SUMMARY_FILE: &str = "summary.json";

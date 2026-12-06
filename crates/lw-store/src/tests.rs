@@ -6,6 +6,8 @@ use chrono::TimeZone;
 use std::sync::Mutex;
 use tokio::sync::broadcast;
 
+mod late_writer;
+
 struct TestClock(Mutex<DateTime<Utc>>);
 
 impl TestClock {
@@ -684,45 +686,4 @@ async fn reopen_during_a_compression_that_outlived_close_loses_no_day() {
     let temps: Vec<PathBuf> =
         fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")).collect();
     assert_eq!(temps, Vec::<PathBuf>::new(), "temporary files are left");
-}
-
-/// Audit F5 (task 0287): the writer can write a record seconds after it was sent (a slow disk
-/// holds the writer thread). The line keeps the wall time and the monotonic time of the send,
-/// so the 5 s windows of the host events (carrier loss, clock jump, driver reset) still match.
-#[tokio::test]
-async fn a_line_keeps_the_time_of_its_send_when_the_writer_is_late() {
-    use std::sync::atomic::AtomicBool;
-    use std::sync::mpsc::channel;
-    let d = tempfile::tempdir().unwrap();
-    let sent_at = t(2026, 3, 1, 12, 0, 10);
-    let clock = TestClock::at(sent_at);
-    let ((entered_tx, entered), (release, release_rx)) = (channel::<()>(), channel::<()>());
-    let gate = Mutex::new(Some((entered_tx, release_rx)));
-    let armed = Arc::new(AtomicBool::new(false));
-    let armed2 = armed.clone();
-    // The disk check runs first in every batch: once armed, it holds the writer thread once.
-    let free_space = Arc::new(move |_: &Path| {
-        if armed2.load(Ordering::SeqCst)
-            && let Some((entered, release)) = gate.lock().unwrap().take()
-        {
-            let _ = entered.send(());
-            let _ = release.recv();
-        }
-        Some(u64::MAX)
-    });
-    let hooks = Hooks { free_space, ..hooks(clock.clone()) };
-    let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks).await.unwrap();
-    armed.store(true, Ordering::SeqCst);
-    h.send(note("carrier lost"));
-    let sent_mono = crate::clock::mono_ns();
-    let held = tokio::task::spawn_blocking(move || entered.recv_timeout(Duration::from_secs(10))).await.unwrap();
-    assert!(held.is_ok(), "the writer reached the disk check");
-    clock.set(sent_at + chrono::Duration::seconds(3));
-    release.send(()).unwrap();
-    h.close(serde_json::json!({})).await.unwrap();
-    let env = read::iter(&d.path().join("s"), Stream::Events)
-        .find(|e| matches!(&e.rec, Record::Event(EventKind::Note { text }) if text == "carrier lost"))
-        .expect("the note is written");
-    assert_eq!(env.ts, sent_at, "the wall time of the send, not of the write");
-    assert!(env.mono_ns <= sent_mono, "the monotonic time of the send: {} > {sent_mono}", env.mono_ns);
 }

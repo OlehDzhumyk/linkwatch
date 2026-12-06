@@ -6,9 +6,9 @@
 use super::Sink;
 use super::claim::compress_claimed;
 use super::compress_queue::CompressQueue;
+use super::queued::Queued;
 use super::recover::{self, Heartbeat};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
-use crate::clock::mono_ns;
 use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
 use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
@@ -77,22 +77,6 @@ struct Retry {
 }
 
 /// Everything the writer needs, built by `super::open`.
-/// A record and when its sender made it: wall time (milliseconds, as [`Writer::now`]) and
-/// `CLOCK_MONOTONIC`. The writer can write it seconds later, after a slow fsync (audit F5,
-/// task 0287), and keeps these times.
-pub(crate) struct Queued {
-    pub rec: Record,
-    pub ts: DateTime<Utc>,
-    pub mono_ns: u64,
-}
-
-impl Queued {
-    /// Stamps `rec` now with the wall time of `clock`.
-    pub(crate) fn now(rec: Record, clock: &dyn super::Clock) -> Self {
-        Queued { rec, ts: clock.now().trunc_subsecs(3), mono_ns: mono_ns() }
-    }
-}
-
 pub(crate) struct WriterInit {
     pub dir: PathBuf,
     pub data_dir: PathBuf,
@@ -130,6 +114,9 @@ pub(crate) struct Writer {
     published_drops: u64,
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
+    /// The stamp of the first record of the batch in work. The writer's own events take it, so
+    /// they never come before older queued lines in a file (`ByTime` merges files in order).
+    own_at: Option<(DateTime<Utc>, u64)>,
     boot_id: String,
     /// Holds the flock on `<data_dir>/.lock`; released when the writer is dropped.
     _lock: fd_lock::RwLock<File>,
@@ -159,6 +146,7 @@ impl Writer {
             published_drops: 0,
             heartbeat_failing: false,
             compressions: Vec::new(),
+            own_at: None,
             boot_id: i.boot_id,
             _lock: i.lock,
         }
@@ -166,11 +154,13 @@ impl Writer {
 
     /// Writes one batch from the queue.
     pub(crate) fn process(&mut self, batch: Vec<Queued>) {
+        self.own_at = batch.first().map(|q| (q.ts, q.mono_ns));
         self.check_disk();
         self.emit_pending_drops();
         for q in batch {
             self.write_record(q);
         }
+        self.own_at = None;
         self.flush_all();
         self.maybe_fsync(false);
         self.publish_drop_total();
@@ -236,9 +226,12 @@ impl Writer {
         self.hooks.clock.now().trunc_subsecs(3)
     }
 
-    /// A record of the writer itself, stamped now.
+    /// A record of the writer itself: stamped as the batch in work ([`Writer::own_at`]), or now.
     fn write_own(&mut self, rec: Record) {
-        let q = Queued::now(rec, self.hooks.clock.as_ref());
+        let q = match self.own_at {
+            Some((ts, mono_ns)) => Queued { rec, ts, mono_ns },
+            None => Queued::now(rec, self.hooks.clock.as_ref()),
+        };
         self.write_record(q);
     }
 
@@ -387,6 +380,10 @@ impl Writer {
     fn rotate_idle(&mut self) {
         let today = self.now().date_naive();
         let old: Vec<Stream> = self.files.iter().filter(|(_, f)| f.day < today).map(|(s, _)| *s).collect();
+        if !old.is_empty() {
+            // A late record of a closed day goes to today: its file may be in compression.
+            self.last_day = self.last_day.max(Some(today));
+        }
         for s in old {
             self.close_file(s, true);
         }

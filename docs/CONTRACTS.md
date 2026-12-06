@@ -91,7 +91,7 @@ pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 
 ```rust
 // crates/lw-store/src/ — JSONL writer. Single task owns all files.
-pub struct StoreHandle { pub tx: tokio::sync::mpsc::Sender<Record>, /* ... */ }
+pub struct StoreHandle { /* private queue; each record stamped at `send` */ }
 /// Creates/opens <data_dir>/<session>/, takes an exclusive lock (<data_dir>/.lock, fail if held),
 /// writes meta.json, continues `seq` after the last valid line of existing files,
 /// truncates a partial last line (crash recovery), returns gap since last heartbeat file.
@@ -111,7 +111,8 @@ impl StoreHandle {
 //   previous days gzip-compressed (<name>.jsonl.gz) in background, heartbeat (atomic rename),
 //   summary.json.
 // Each line = serde_json of model::Envelope. Writer assigns seq; ts and mono_ns are stamped at
-//   StoreHandle::send (the sender's time, not the later write; task 0287). Own writer events: write time.
+//   StoreHandle::send (the sender's time, not the later write; task 0287). The writer's own events
+//   take the stamp of the first record of the batch in work, so each file stays in time order.
 // Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
 //   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;
