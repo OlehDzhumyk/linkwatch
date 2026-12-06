@@ -5,6 +5,8 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
+  `operstate` gave `LinkDown` for the whole session.
 - **Each path probes its own DNS servers:** without `[targets] dns_servers`, every path probed the
   global resolv.conf, also a server that only a VPN reaches. The order is now: configured servers,
   the servers of the link (systemd-networkd or systemd-resolved state files), the gateway, the
