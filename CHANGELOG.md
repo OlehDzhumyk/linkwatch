@@ -480,6 +480,8 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- `scripts/verify-changed.sh` runs clippy and the tests of the changed crates and their
+  dependents in Docker, also on macOS, with short output.
 - **The layer test keeps `lw-core` below `lw-config`:** the order gave them one rank, so
   `lw-core -> lw-config` passed. `config` now has a rank of its own, above `core`, and a bad-graph
   row fails that edge. The test is the enforced order; ARCHITECTURE §3.0 copies it.

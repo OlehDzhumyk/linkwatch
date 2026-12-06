@@ -76,8 +76,9 @@ A fix on one path only is the common defect. Say which applied:
 
 - The Mac cannot compile (netlink). Use Docker: commit, then
   `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI; it checks trailers on the
-  host and installs hygiene tools; `OFFLINE=1` skips them). Quick loop:
-  `docker run --rm -v "$PWD:/repo" -v lw-target-<task>:/target -v lw-cargo:/root/.cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=2 -w /repo deskd-dev-check:latest sh -c 'cargo test --locked 2>&1 | tail -15'`.
+  host and installs hygiene tools; `OFFLINE=1` skips them).
+- Before you report: `TARGET_VOLUME=lw-target-<task> sh scripts/verify-changed.sh` (clippy and tests of
+  changed crates and their dependents, in Docker; not full CI).
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
   Never test for a known defect; fix it, or leave it untested and say so.
 - Test at the lowest layer that fails without your fix. Extend an existing table before adding a test.

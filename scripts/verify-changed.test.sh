@@ -90,7 +90,8 @@ expect "a removed file counts" 0 "scope: whole workspace, because of: Cargo.lock
 
 # The run itself. The stub of docker prints $tmp/container and ends with $tmp/status.
 mkdir "$tmp/bin"
-printf '#!/bin/sh\nshift 3\nexec "$@"\n' >"$tmp/bin/ak" # ak heavy run -- <command>
+# shellcheck disable=SC2016 # $1 and $@ are text of the stub
+printf '#!/bin/sh\n[ "$1 $2 $3" = "heavy run --" ] || exit 3\nshift 3\nexec "$@"\n' >"$tmp/bin/ak" # a slot first
 # shellcheck disable=SC2016 # $* and $(...) are text of the stub
 printf '#!/bin/sh\necho "$*" >"%s/args"\ncat "%s/container"\nexit "$(cat "%s/status")"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
 chmod +x "$tmp/bin/ak" "$tmp/bin/docker"
