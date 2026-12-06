@@ -6,8 +6,7 @@ See the web UI with no daemon, no network probing and no Rust build. It runs on 
 
 1. Build the UI once: `npm ci --ignore-scripts && npm run build` (the harness reads `src/web/ui/dist/`).
 2. Run `node scripts/ui-demo.mjs --scenario healthy`.
-3. Open the URL that it prints (`http://127.0.0.1:8099/`).
-4. Stop it with Ctrl-C.
+3. Open the URL that it prints (`http://127.0.0.1:8099/`). Stop it with Ctrl-C.
 
 Options: `--scenario <name>`, `--port <n>` (default 8099), `--lang en|uk`, `--theme auto|light|dark`
 (the last two set the browser storage keys before the page loads).
