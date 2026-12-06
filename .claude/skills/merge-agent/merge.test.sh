@@ -260,5 +260,42 @@ run 'same lints in other syntax, a dependency named lints' 0 ck1
 agent ck2 "mkdir -p crates/d && printf '[package]\\nname = \"d\"\\n\\n[lints]\\nworkspace = true\\n' >crates/d/Cargo.toml"
 run 'new crate with [lints] workspace = true' 0 ck2
 
+# 13. Final round (task 0277). More inputs on master: a test module file without attributes.
+echo 'mod a;' >src/tests.rs
+q git add -A && q git commit -m 'round 2 inputs'
+head=$(git rev-parse HEAD)
+printf '{"fn_max": 80, "functions": {"src/a.rs::f": "99999"}}\n' | put str.json
+printf '{"fn_max": 80, "functions": {"src/a.rs::f": {"x": 1}}}\n' | put tbl.json
+agent bs1 "cp '$tmp/f/str.json' tools/size-baseline.json"
+run 'baseline number turned into a string' 1 bs1
+agent bs2 "cp '$tmp/f/tbl.json' tools/size-baseline.json"
+run 'baseline number turned into a table' 1 bs2
+agent tr1 'rm src/tests.rs'
+run 'deletes a tests.rs' 1 tr1
+printf "$pk"'[ workspace.lints.clippy ]\nunwrap_used = "deny"\n\n[workspace.metadata.cargo-machete]\nignored = ["serde"]\n\n[dependencies]\nserde = "1.0.2"\nlints = "1"\n\n[ lints ]\nworkspace = true\n\n'"$pr" | put c8
+agent cl8 "cp '$tmp/f/c8' Cargo.toml"
+run 'adds [workspace.metadata.cargo-machete]' 1 cl8
+# User git config must not hide a removed test: colour, an external diff, a textconv.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/f/nodiff.sh" && chmod +x "$tmp/f/nodiff.sh"
+echo '*.rs diff=hide' >"$(git rev-parse --git-common-dir)/info/attributes"
+for n in 1 2 3 4; do agent "cc$n" 'printf "#[test]\nfn a() {}\n" >src/lib.rs'; done
+n=0
+for c in 'color.ui always' 'color.diff always' "diff.external $tmp/f/nodiff.sh" 'diff.hide.textconv true'; do
+  n=$((n + 1))
+  q git config "${c%% *}" "${c#* }"
+  run "removed test with git config ${c%% *}" 1 "cc$n"
+  expect "removed-test stop with git config ${c%% *}" "grep -q 'removes 1 test attributes' '$tmp/out'"
+  q git config --unset "${c%% *}"
+done
+q git config diff.external "$tmp/f/nodiff.sh"
+q git branch emptyx "$(git commit-tree 'HEAD^{tree}' -p HEAD -m empty)"
+run 'empty branch with diff.external' 1 emptyx
+q git config --unset diff.external
+rm -f "$(git rev-parse --git-common-dir)/info/attributes"
+expect 'final-round stops leave master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+# A branch named like a path in the main checkout.
+agent src 'echo z >src/z.rs'
+run 'branch named like a directory' 0 src
+
 [ "$fail" = 0 ] && echo "merge tests: $count ok"
 exit "$fail"
