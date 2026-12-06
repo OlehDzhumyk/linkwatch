@@ -39,8 +39,7 @@ part is the patch `.git/handover/ak-migration-owner.patch` (not in the repositor
       file each fail `ak ratchet check` (checked in a scratch clone with the patch config).
 - [ ] The owner applied the patch; device CI and GitHub CI green.
 - [ ] Part 2 merged; no replaced script is left; `ak check fast` and `ak check host` green.
-- [ ] Owned files: `docs/**`, `tools/**`, `scripts/verify-fast.sh`, `tasks/README.md`,
-      `AGENTS.md`, `tasks/0327-ak-migration.md`.
+- [ ] Owned files: `docs/**`, `tools/**`, `scripts/verify-fast.sh`, `tasks/README.md`, `AGENTS.md`, `HANDOFF.md`, `clippy.toml`, `tasks/0327-ak-migration.md`
 
 ## Not replaced (and why)
 
