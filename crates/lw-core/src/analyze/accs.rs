@@ -72,6 +72,8 @@ pub(super) struct LinkAcc {
     /// in this run up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).
     pub(super) no_link: Vec<NoLinkSpan>,
+    /// The run of the last span in `no_link`: a new run starts a new span.
+    pub(super) no_link_run: Option<String>,
     /// Merged time spans in which the path had ticks with link (start, end of the last tick).
     /// Cross-path analysis compares an episode only with paths present during it.
     pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,

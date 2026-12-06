@@ -4,7 +4,7 @@
 //! and keeps no `Sample`.
 
 use super::Opts;
-use super::accs::PrevWifiCounters;
+use super::accs::{LinkAcc, PrevWifiCounters};
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
@@ -198,14 +198,7 @@ impl Ingested {
         let own = own_activity(a, run, ts, s);
         let linked_in_run = a.link.linked_run.as_deref() == Some(run);
         if is_no_link_tick(s.role, s.state, linked_in_run) {
-            a.link.no_link_ticks += 1;
-            // The live loop knows the carrier of this run only.
-            let last = a.link.last_carrier.filter(|_| linked_in_run);
-            match a.link.no_link.last_mut() {
-                // The end never goes back: after a clock step back, `ts + tick` is before it.
-                Some(iv) if (ts - iv.1).num_seconds() <= gap => (iv.1, iv.2) = (iv.1.max(ts + tick), last),
-                _ => a.link.no_link.push((ts, ts + tick, last)),
-            }
+            record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }
         a.link.ticks += 1;
@@ -271,6 +264,26 @@ impl Ingested {
         for a in self.ifs.values_mut() {
             a.radio.signal.sort_by_key(|(t, _)| *t);
             a.radio.busy.sort_by_key(|(t, _)| *t);
+        }
+    }
+}
+
+/// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
+/// within `gap_s` of the last span of the same run extends it. The live loop knows the carrier of
+/// its own run only, so a span never crosses a run: in the new run the carrier of the old one
+/// would become `None`, and the path would lose its part in the verdict of an earlier episode.
+fn record_no_link(a: &mut LinkAcc, run: &str, ts: DateTime<Utc>, tick: Duration, gap_s: i64, linked_in_run: bool) {
+    a.no_link_ticks += 1;
+    let last = a.last_carrier.filter(|_| linked_in_run);
+    let same_run = a.no_link_run.as_deref() == Some(run);
+    match a.no_link.last_mut() {
+        // The end never goes back: after a clock step back, `ts + tick` is before it.
+        Some(iv) if same_run && (ts - iv.1).num_seconds() <= gap_s => (iv.1, iv.2) = (iv.1.max(ts + tick), last),
+        _ => {
+            a.no_link.push((ts, ts + tick, last));
+            if !same_run {
+                a.no_link_run = Some(run.to_string());
+            }
         }
     }
 }

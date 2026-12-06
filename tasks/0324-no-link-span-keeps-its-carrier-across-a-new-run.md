@@ -1,11 +1,11 @@
 ---
 id: 0324
 title: "A no-link span keeps its last carrier across a new run (false one-path layer)"
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/task-0324
 ---
 
 ## Why
@@ -23,7 +23,7 @@ carrier, span becomes (100, 107, None).
 
 ## Done when
 
-- [ ] A merge into an existing span never replaces a known `last_carrier` with `None` (or a new
+- [x] A merge into an existing span never replaces a known `last_carrier` with `None` (or a new
       run starts a new span); a test with the example fails on master.
 - [ ] No golden change, or each entry explained (Golden-change trailer).
 

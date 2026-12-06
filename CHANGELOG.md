@@ -21,6 +21,11 @@ All notable changes to `linkwatch` are documented in this file.
   turn an internet outage into a line verdict in the report. The live verdict and the report
   now count this evidence with one counter, and a cable without link no longer stretches a live
   outage (it did not in the report). ADR 0010, tasks 0316, 0318.
+- **A cable that lost link with an outage stays a witness after a restart:** the report merged
+  the span without link of a cable across a restart and lost the time of its last carrier, so a
+  Wi-Fi outage with the cable down at the same time named the internet (or another layer beyond
+  the router) instead of "only one path failed", while the live loop said the latter. A span
+  without link now ends at a new run (task 0324).
 - **Every live surface shows the one-path router caveat at the same time:** four rules decided
   "one path", so Ethernet alone next to a Wi-Fi adapter that never associated got the caveat in
   the alert but not in the advice or on the page, and Wi-Fi alone after an unplugged cable got it

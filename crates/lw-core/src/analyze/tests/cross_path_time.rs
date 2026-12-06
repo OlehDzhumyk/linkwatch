@@ -211,3 +211,43 @@ fn a_run_that_overlaps_an_earlier_run_in_time_keeps_its_own_hop_answer() {
         assert_eq!((e.state, e.cause), (PathState::WanDown, Verdict::UpstreamProblem), "{e:#?}");
     }
 }
+
+/// Task 0324. Run `r1`: both paths fine for 100 s. At 100..105 the router fails: `wlo1` loses the
+/// internet while its gateway answers, `eth0` loses carrier. Restart at 105; in run `r2` `eth0`
+/// has no carrier at 106 and gets it back at 107. The cable lost link with the outage, so it
+/// witnesses against the router, as in the live loop of `r1`: no layer beyond the router.
+fn restart_after_link_loss(reclassify: bool) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    for sec in (0..105).chain(106..200) {
+        let outage = (100..105).contains(&sec);
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, outage);
+        let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+        if let Record::Sample(s) = &mut eth.rec
+            && (100..107).contains(&sec)
+        {
+            (s.link.carrier, s.link.ipv4, s.link.gateway) = (false, None, None);
+            (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LinkDown);
+        }
+        for e in [&mut wifi, &mut eth] {
+            if sec >= 105 {
+                e.run = "r2".into();
+            }
+            if reclassify {
+                rc.apply(e);
+            }
+            a.push(e);
+        }
+    }
+    a.finish(&[])
+}
+
+#[test]
+fn a_cable_that_lost_link_with_the_outage_stays_a_witness_after_a_restart() {
+    for reclassify in [false, true] {
+        let r = restart_after_link_loss(reclassify);
+        let wifi: Vec<_> = r.episodes.iter().filter(|e| e.iface == "wlo1").collect();
+        assert_eq!(wifi.len(), 1, "reclassify {reclassify}: {:#?}", r.episodes);
+        assert_eq!(wifi[0].cause, Verdict::SinglePath, "reclassify {reclassify}: {:#?}", wifi[0]);
+    }
+}
