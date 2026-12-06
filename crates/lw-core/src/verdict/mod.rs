@@ -51,11 +51,13 @@ use std::collections::BTreeMap;
 
 mod evidence;
 pub mod limits;
+mod one_path;
 mod single;
 #[cfg(test)]
 mod tests;
 
 pub use evidence::{Evidence, is_dhcp_server_change, is_gateway_or_dhcp_change};
+pub use one_path::{OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
 
@@ -108,6 +110,7 @@ pub fn basis(report: &Report) -> Basis {
         degraded: worst_degraded(report),
         wifi_signal_med,
         single: single::single(report),
+        one_path: OnePath::of(report),
         evidence: Evidence::of_report(report),
     };
     Basis { layer, counts }
@@ -151,6 +154,10 @@ pub const CODES: &[&str] = &[
     "single_health_no_link",
     "single_health_no_wifi",
     "single_incidents",
+    "single_line",
+    "single_internet",
+    "single_upstream",
+    "single_dns",
     "waiting",
 ];
 
@@ -173,6 +180,9 @@ pub struct Counts {
     pub wifi_signal_med: Option<f64>,
     /// The one measured path, when the report has exactly one (`SinglePath` sentence).
     pub single: Option<Single>,
+    /// The layers that come from one path alone: their sentence says that the router itself is
+    /// not excluded (ADR 0010).
+    pub one_path: OnePath,
     /// Facts outside the incidents that change the headline.
     pub evidence: Evidence,
 }
@@ -213,6 +223,9 @@ pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
 /// The sentence of the layer verdict alone.
 fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
+    if let Some(h) = verdict.filter(|v| c.one_path.says(*v, c.live)).and_then(one_path::headline) {
+        return h;
+    }
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
         Some(Verdict::WifiProblem) => match c.wifi_signal_med {

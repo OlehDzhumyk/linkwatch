@@ -412,7 +412,8 @@ fn live_verdict_wins_over_the_dominant_cause() {
     assert_eq!(headline(&r, None).code, "line");
     let h = headline(&r, Some(Verdict::Dns));
     assert_eq!(h.verdict, Some(Verdict::Dns));
-    assert_eq!(h.code, "dns");
+    // One measured path: the live layer comes from it alone (ADR 0010).
+    assert_eq!(h.code, "single_dns");
     let h = headline(&r, Some(Verdict::AllOk));
     assert_eq!(h.verdict, Some(Verdict::AllOk));
     assert_eq!(h.code, "all_ok_earlier");
@@ -615,9 +616,22 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
                     for wifi_signal_med in [None, Some(-80.0)] {
                         for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
-                            let degraded = degraded.clone();
-                            let c = Counts { net, observer, load, inconclusive, live, degraded, wifi_signal_med, single, evidence };
-                            seen.insert(explain_with(verdict, &c).code);
+                            for one_path in [OnePath::default(), OnePath { layers: vec![], single: true }] {
+                                let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
+                                let c = Counts {
+                                    net,
+                                    observer,
+                                    load,
+                                    inconclusive,
+                                    live,
+                                    degraded,
+                                    wifi_signal_med,
+                                    single,
+                                    one_path,
+                                    evidence,
+                                };
+                                seen.insert(explain_with(verdict, &c).code);
+                            }
                         }
                     }
                 }
@@ -656,4 +670,32 @@ fn singles() -> [Option<Single>; 5] {
     let expected = [None, Some(None), Some(Some(Unlinked::Cable("eth0".into()))), Some(Some(Unlinked::Wifi("wlo1".into()))), Some(None)];
     assert_eq!(unlinked, expected);
     s
+}
+
+/// Task 0300 (ADR 0010): a layer that one path named alone says that the router itself is not
+/// excluded; the same layer of two paths does not.
+#[test]
+fn a_layer_of_one_path_says_that_the_router_is_not_excluded() {
+    let measured = |role| IfaceReport { ticks: 3600, ..iface(role, None) };
+    let one_path = |cause| Episode { one_path: true, ..net_ep(cause, 60) };
+    let wifi = || vec![measured(IfaceRole::Wifi)];
+    let two = || vec![measured(IfaceRole::Ethernet), measured(IfaceRole::Wifi)];
+    let rows = [
+        (report(wifi(), vec![one_path(Verdict::LineProblem)], 1, 0), None, "single_line"),
+        (report(wifi(), vec![one_path(Verdict::InternetProblem)], 1, 0), None, "single_internet"),
+        (report(wifi(), vec![one_path(Verdict::UpstreamProblem)], 1, 0), None, "single_upstream"),
+        (report(wifi(), vec![one_path(Verdict::Dns)], 1, 0), None, "single_dns"),
+        // Two paths proved the layer together.
+        (report(two(), vec![net_ep(Verdict::LineProblem, 60)], 1, 0), None, "line"),
+        // A cable that was measured on another day does not prove the one-path episode.
+        (report(two(), vec![one_path(Verdict::LineProblem)], 1, 0), None, "single_line"),
+        // A live layer of one measured path, before any episode.
+        (report(wifi(), vec![], 0, 0), Some(Verdict::InternetProblem), "single_internet"),
+        (report(two(), vec![], 0, 0), Some(Verdict::InternetProblem), "internet"),
+    ];
+    for (r, live, code) in rows {
+        let h = headline(&r, live);
+        assert_eq!(h.code, code, "{live:?} {:?}", r.episodes);
+        assert_eq!(h.text.ends_with(ROUTER_NOT_EXCLUDED), code.starts_with("single_"), "{}", h.text);
+    }
 }

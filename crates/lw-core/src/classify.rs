@@ -293,6 +293,12 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     verdict_of(&paths, isp_known)
 }
 
+/// Exactly one path takes part in the verdict ([`PathState::is_comparable`]): a layer of the
+/// verdict comes from that path alone, and the router itself is not excluded (ADR 0010).
+pub fn one_path(paths: &[VerdictPath]) -> bool {
+    paths.iter().filter(|p| p.state.is_comparable(p.role)).count() == 1
+}
+
 /// Cross-path verdict from the debounced states of all monitored interfaces. The live loop and
 /// the offline analyzer (stage `cross_path`) both call it, so one rule decides both.
 /// A wired path without link or address (cable not plugged) cannot be compared, so it is left

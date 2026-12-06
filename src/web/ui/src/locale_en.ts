@@ -306,6 +306,10 @@ export const EN = {
   "vc.single_health_no_wifi": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
   "report.single_inconclusive": ", including {n} incident(s) that could not be attributed to a cause",
   "vc.single_incidents": "The single monitored path had {n} incidents. Add a second path to separate Wi-Fi from the line.",
+  "vc.single_line": "The one path reached the router but failed at the provider's first hop: likely the line. With one path, the router itself is not excluded.",
+  "vc.single_internet": "On the one path the router and the provider answered, but internet targets timed out. With one path, the router itself is not excluded.",
+  "vc.single_upstream": "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart. With one path, the router itself is not excluded.",
+  "vc.single_dns": "On the one path IP probes worked, but name resolution (DNS) failed. With one path, the router itself is not excluded.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
 
   "now.path": "Network path",
