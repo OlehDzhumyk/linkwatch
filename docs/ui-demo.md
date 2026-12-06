@@ -9,8 +9,8 @@ See the web UI with no daemon, no network probing and no Rust build. It runs on 
 3. Open the URL that it prints (`http://127.0.0.1:8099/`).
 4. Stop it with Ctrl-C.
 
-Options: `--scenario <name>`, `--port <n>` (default 8099), `--lang en|uk`, `--theme auto|light|dark`.
-`--lang` and `--theme` set the browser storage keys before the page loads.
+Options: `--scenario <name>`, `--port <n>` (default 8099), `--lang en|uk`, `--theme auto|light|dark`
+(the last two set the browser storage keys before the page loads).
 The harness accepts any token. An unknown route answers 404 JSON and is named once on stderr.
 
 ## Scenarios
