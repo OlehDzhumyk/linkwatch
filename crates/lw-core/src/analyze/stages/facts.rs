@@ -127,6 +127,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         signal_dbm: None,
         busy_pct: None,
         clock_unsynced: host.clock_unsynced,
+        beyond_router_proven: crate::classify::proves_beyond_router(ep.state, ep.flags.gateway),
     };
     if let Some(a) = inp.radios.get(ep.iface.as_str()) {
         let (w0, w1) = (ep.start - Duration::seconds(SIGNAL_WINDOW_S), ep.end + Duration::seconds(SIGNAL_WINDOW_S));

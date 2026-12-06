@@ -1,9 +1,12 @@
 //! One Wi-Fi path (task 0300, ADR 0010): the live verdict and the analyzer name a layer only with
 //! the gateway evidence of the episode, by one rule. The same samples go through the live path
-//! classifier (states and live verdict) and through the analyzer (episode cause).
+//! classifier (states and live verdict) and through the analyzer (episode cause). With a weak
+//! radio, the episode that proves its layer is not blinded; the one that does not stays blinded.
 
 use super::*;
+use crate::analyze::attribution::{Attribution, Element};
 use crate::classify::{PathClassifier, VerdictPath, verdict_of};
+use crate::model::WifiStation;
 use std::net::Ipv4Addr;
 
 /// What answered in one tick of `wlo1`.
@@ -50,15 +53,22 @@ fn sample(t: Tick) -> Sample {
 }
 
 /// What a run of `secs` ticks gives: the live verdict at the last bad tick and the analyzer's
-/// one episode (its state and cause).
+/// one episode (its state, cause, attribution and blinded elements).
 struct Outcome {
     live: Verdict,
     state: PathState,
     cause: Verdict,
+    attribution: Attribution,
+    blinded: Vec<Element>,
 }
 
 /// Runs `secs` one-second ticks of `wlo1` through the live classifier and the analyzer.
 fn run(secs: i64, tick: impl Fn(i64) -> Tick) -> Outcome {
+    run_at(secs, None, tick)
+}
+
+/// As [`run`], with a Wi-Fi station record of `signal_dbm` every 10 s.
+fn run_at(secs: i64, signal_dbm: Option<i32>, tick: impl Fn(i64) -> Tick) -> Outcome {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
     let mut a = Analyzer::new(Opts::default());
@@ -74,10 +84,16 @@ fn run(secs: i64, tick: impl Fn(i64) -> Tick) -> Outcome {
             live = v;
         }
         a.push(&env(at, Record::Sample(s)));
+        if signal_dbm.is_some() && i % 10 == 0 {
+            let w = WifiStation { iface: "wlo1".into(), connected: true, freq_mhz: Some(5180), signal_dbm, ..Default::default() };
+            a.push(&env(at, Record::Wifi(w)));
+        }
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    Outcome { live, state: r.episodes[0].state, cause: r.episodes[0].cause }
+    let e = &r.episodes[0];
+    let blinded = e.finding.blinded.iter().map(|b| b.element).collect();
+    Outcome { live, state: e.state, cause: e.cause, attribution: e.finding.attribution, blinded }
 }
 
 /// The outage ticks 100..400 of a 500 s run; `bad` says what answered in them.
@@ -119,8 +135,29 @@ fn a_run_that_starts_inside_an_outage_proves_no_layer() {
 #[test]
 fn a_mixed_episode_proves_no_layer() {
     // 20 % of the bad ticks cannot reach the router, 80 % reach it but not the internet.
-    let o =
-        run(500, outage(|i| if i < 160 { Tick { gw: false, isp: false, net: false } } else { Tick { gw: true, isp: true, net: false } }));
+    let o = run(500, outage(mixed));
     assert_eq!(o.state, PathState::WanDown, "20 % lan_down is below the near-state share");
     assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
+}
+
+/// The tick of a mixed outage: 20 % of the bad ticks cannot reach the router, 80 % reach it
+/// but not the internet.
+fn mixed(i: i64) -> Tick {
+    if i < 160 { Tick { gw: false, isp: false, net: false } } else { Tick { gw: true, isp: true, net: false } }
+}
+
+#[test]
+fn a_weak_radio_blinds_only_the_episode_that_proves_no_layer() {
+    // The task 0300 reject row: 80 % wan_down + 20 % lan_down at -78 dBm on one path. On the
+    // base it gave a line verdict; it must give single_path and keep the radio blind.
+    let o = run_at(500, Some(-78), outage(mixed));
+    assert_eq!((o.state, o.cause, o.live), (PathState::WanDown, Verdict::SinglePath, Verdict::SinglePath));
+    assert!(o.blinded.contains(&Element::Router) && o.blinded.contains(&Element::Line), "{:?}", o.blinded);
+    assert_eq!(o.attribution, Attribution::Inconclusive);
+    // A clean episode at the same signal: the router answered in every bad tick, so the radio
+    // carried them. The layer stands and nothing is blinded (task 0284).
+    let o = run_at(500, Some(-78), outage(|_| Tick { gw: true, isp: true, net: false }));
+    assert_eq!((o.cause, o.live), (Verdict::InternetProblem, Verdict::InternetProblem));
+    assert!(o.blinded.is_empty(), "{:?}", o.blinded);
+    assert_eq!(o.attribution, Attribution::Network);
 }

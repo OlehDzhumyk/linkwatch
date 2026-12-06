@@ -75,6 +75,9 @@ pub struct IncidentFacts {
     pub busy_pct: Option<f64>,
     /// The session clock was not synchronized: router log lines cannot be matched in time.
     pub clock_unsynced: bool,
+    /// The episode proves that it failed beyond the router: the router answered in its bad ticks
+    /// (`classify::proves_beyond_router`). A weak or busy radio cannot explain it (ADR 0010).
+    pub beyond_router_proven: bool,
 }
 
 impl IncidentFacts {
@@ -106,6 +109,7 @@ impl IncidentFacts {
             signal_dbm: None,
             busy_pct: None,
             clock_unsynced: false,
+            beyond_router_proven: false,
         }
     }
 }
