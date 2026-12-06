@@ -16,6 +16,12 @@ pub(crate) struct Queued {
 impl Queued {
     /// Stamps `rec` now with the wall time of `clock`.
     pub(crate) fn now(rec: Record, clock: &dyn crate::Clock) -> Self {
-        Queued { rec, ts: clock.now().trunc_subsecs(3), mono_ns: mono_ns() }
+        let (ts, mono_ns) = stamp(clock);
+        Queued { rec, ts, mono_ns }
     }
+}
+
+/// The wall time of `clock` (milliseconds) and `CLOCK_MONOTONIC`, now.
+pub(crate) fn stamp(clock: &dyn crate::Clock) -> (DateTime<Utc>, u64) {
+    (clock.now().trunc_subsecs(3), mono_ns())
 }

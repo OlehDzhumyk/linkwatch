@@ -99,6 +99,34 @@ async fn the_events_file_stays_in_time_order_when_a_late_batch_reports_drops() {
     assert!(events.windows(2).all(|w| w[0].ts <= w[1].ts && w[0].mono_ns <= w[1].mono_ns), "{events:#?}");
 }
 
+/// Second-family review of task 0287, round 2: the same for the periodic work. A slow disk holds
+/// it while records queue up and drop; its `DroppedRecords` event must not come after them in time.
+#[tokio::test]
+async fn the_events_file_stays_in_time_order_when_the_periodic_work_is_late() {
+    let d = tempfile::tempdir().unwrap();
+    let sent_at = t(2026, 3, 1, 12, 0, 10);
+    let clock = TestClock::at(sent_at);
+    let (mut held, free_space) = HeldDiskCheck::new();
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let small = Storage { queue: 2, ..cfg() };
+    let (h, _) = open_with(d.path(), meta("s"), &small, live, Hooks { free_space, ..hooks(clock.clone()) }).await.unwrap();
+    h.send(note("early"));
+    wait_feed(&mut feed, 1).await;
+    // Nothing is queued now: the next disk check is the periodic work (once a second).
+    held.arm();
+    held.wait_held().await;
+    for i in 0..6 {
+        h.send(note(&i.to_string()));
+    }
+    clock.set(sent_at + chrono::Duration::seconds(3));
+    held.release();
+    h.close(serde_json::json!({})).await.unwrap();
+    let events = notes_of(&d.path().join("s"));
+    assert!(events.iter().any(|e| matches!(e.rec, Record::Event(EventKind::DroppedRecords { .. }))), "{events:?}");
+    assert!(events.windows(2).all(|w| w[0].ts <= w[1].ts && w[0].mono_ns <= w[1].mono_ns), "{events:#?}");
+}
+
 /// Second-family review of task 0287 (must 1): a record sent before midnight can reach the
 /// writer after the periodic work closed its day file and started to compress it. It goes to
 /// the next day, as after a clock step back: the file in compression is not opened again.

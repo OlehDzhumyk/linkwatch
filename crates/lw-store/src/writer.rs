@@ -166,11 +166,14 @@ impl Writer {
         self.publish_drop_total();
     }
 
-    /// Periodic work without new records (called about once per second).
+    /// Periodic work without new records (called about once per second). Its own events take the
+    /// time it starts: a record sent while a slow disk holds it is written after them.
     pub(crate) fn maintain(&mut self) {
+        self.own_at = Some(super::queued::stamp(self.hooks.clock.as_ref()));
         self.check_disk();
         self.rotate_idle();
         self.emit_pending_drops();
+        self.own_at = None;
         self.flush_all();
         self.maybe_fsync(false);
         self.publish_drop_total();

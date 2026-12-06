@@ -112,7 +112,8 @@ impl StoreHandle {
 //   summary.json.
 // Each line = serde_json of model::Envelope. Writer assigns seq; ts and mono_ns are stamped at
 //   StoreHandle::send (the sender's time, not the later write; task 0287). The writer's own events
-//   take the stamp of the first record of the batch in work, so each file stays in time order.
+//   take the stamp of the first record of the batch in work, or the start of the periodic work,
+//   so each file stays in time order.
 // Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
 //   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;

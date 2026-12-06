@@ -48,7 +48,7 @@ the episode at t=10 s. Wanted: `ts` 10.2 s and the `mono_ns` of the emit call.
 
 - No new field: `Envelope` already has `ts` and `mono_ns`. `StoreHandle::send` stamps them
   (`queued::Queued`), the writer keeps them; the writer's own events (`DroppedRecords`,
-  `DiskPressure`) take the stamp of the first record of the batch in work, else now. No format
+  `DiskPressure`) take the stamp of the first record of the batch in work, or the start of the periodic work. No format
   change, so old sessions read as before.
 - The test holds the writer thread in the disk check while the clock moves 3 s; it fails when
   the writer stamps the line (mutant checked). Not the fsync itself: the hook is the disk check.
@@ -67,3 +67,14 @@ the episode at t=10 s. Wanted: `ts` 10.2 s and the `mono_ns` of the emit call.
    `the_events_file_stays_in_time_order_when_a_late_batch_reports_drops` (mutant checked).
 3. Should 3 (CONTRACTS named a private type), nit 4 (doc comment place) fixed; nit 5 (sleeps in
    the test) fixed by the channel gate `HeldDiskCheck` in `tests/late_writer.rs`.
+
+## Review (second family) round 2: unsafe; fixed
+
+1. Must: the periodic work (`Writer::maintain`) still stamped its own events at write time, so
+   records sent while a slow disk held it could follow a later `DroppedRecords`. Fix: `maintain`
+   stamps its own events with its start time. Test
+   `the_events_file_stays_in_time_order_when_the_periodic_work_is_late` (mutant checked).
+2. Should (on master before 0287, not fixed here): `recover_session` leaves `last_day` at the
+   earlier day when it reopens on a newer day, so a clock step back before the first record can
+   reopen a file that `compress_old` compresses. Follow-up in the next lw-store task.
+3. Nit: the rotation test can wait one more tick (1 s); still no sleep.
