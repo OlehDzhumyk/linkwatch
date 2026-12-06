@@ -22,6 +22,9 @@ HANDOFF at `ak merge`. Do not write a parser; keep the gates in `ak`.
 - [ ] agent-kit confirms the three gates (ask the ak orchestrator; log in `.git/ak-feedback.md`).
 - [ ] `merge.sh`, `merge.test.sh` and the CI step are gone; CI is green on a remote host.
 - [ ] Docs and the merge-agent skill name `ak merge` only.
+- [ ] The device CI of `ak merge --finish` runs `scripts/ci.sh --host-checks` before the container
+      (`merge.ci_remote_command` in the owner's agent-kit project file; review 0327 r1 f1); one red
+      run with a 501-line file fails.
 - [ ] Owned files: .claude/skills/merge-agent/**, scripts/ci.sh, docs/process/**, CHANGELOG.md, tasks/0302-*.md
 
 ## How to check
