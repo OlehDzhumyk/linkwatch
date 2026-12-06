@@ -18,6 +18,8 @@ Owner yes, 2026-12-06. Start after task 0265. A UI worker needs a written target
 - [ ] A feel or a reason that is not known is written as "unknown: owner" and the owner is asked.
 - [ ] The owner decided the open mismatches NOW-E05 and NOW-E08.
 - [ ] One command makes the screenshot of the view from demo data.
+  - Prerequisite done: `node scripts/ui-demo.mjs` serves demo data (`docs/ui-demo.md`). The
+    screenshot command is not written yet.
 
 ## How to check
 

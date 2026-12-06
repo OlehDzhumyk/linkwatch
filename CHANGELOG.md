@@ -4,6 +4,11 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **UI demo harness:** `node scripts/ui-demo.mjs --scenario <name>` serves the built web UI with
+  synthetic data and no daemon or Rust build, for screenshots (`docs/ui-demo.md`). Four
+  scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
+
 ### Fixed
 - **All paths ask the same DNS server in the same second:** each path had its own DNS server
   list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a
