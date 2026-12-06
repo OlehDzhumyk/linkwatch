@@ -11,8 +11,13 @@ trap 'rm -rf "$tmp"' EXIT
 fail=0 count=0
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 TMPDIR="$tmp"
+# Git reads $XDG_CONFIG_HOME/git/ignore (default ~/.config/git/ignore) even without a global
+# config. A user ignore of .claude/ hid the worktrees on one machine only: CI failed, the Mac passed.
+export XDG_CONFIG_HOME="$tmp/xdg"
 r="$tmp/repo"
 q() { "$@" >/dev/null 2>&1; }
+# setup MESSAGE: commit all inputs on master; a failed commit stops the run (rows after it lie).
+setup() { q git add -A && q git commit -m "$1" || { echo "FAIL: setup commit '$1'"; git add -A; exit 1; }; }
 
 git init -q --bare "$tmp/origin.git"
 git init -q -b master "$r"
@@ -20,7 +25,7 @@ cd "$r" || exit 1
 mkdir -p scripts src testdata/golden/local-a
 printf 'if [ -e RED ]; then echo g >gen.ts; echo red; exit 1; fi\necho "ci: ok"\n' >scripts/ci.sh
 printf '#[test]\nfn a() {}\n#[test]\nfn b() {}\n' >src/lib.rs
-echo 'testdata/golden/local-*' >.gitignore
+printf '.claude/worktrees/\ntestdata/golden/local-*\n' >.gitignore
 echo old >testdata/golden/local-a/expect.json
 printf '# Changelog\n\n## Unreleased\n' >CHANGELOG.md
 # Gate inputs (task 0277): a root Python test, two ratchet baselines, lint config, a Cargo.toml.
@@ -36,7 +41,7 @@ cat >"$ct" <<'EOS'
 printf '[package]\nname = "x"\n\n[workspace.lints.clippy]\nunwrap_used = "%s"\n\n[dependencies]\nserde = "%s"\n\n[lints]\n%s\n\n[profile.release]\nlto = "thin"\n' "$2" "$1" "$3"
 EOS
 sh "$ct" 1.0.1 deny 'workspace = true' >Cargo.toml
-q git add -A && q git commit -m base && q git remote add origin "$tmp/origin.git" && q git push -q origin master
+setup base && q git remote add origin "$tmp/origin.git" && q git push -q origin master
 
 # agent BRANCH CMD...: a worktree for BRANCH under .claude/worktrees, then CMD runs in it; commits.
 agent() {
@@ -169,7 +174,7 @@ echo 'test("a", () => {});' >src/a.test.ts
 echo x >src/other.rs
 printf 'echo ok\n' >tests/b.test.sh
 echo '#[test] fn u() {}' >"tests/ü x.rs"
-q git add -A && q git commit -m 'round 1 inputs'
+setup 'round 1 inputs'
 printf 'Repository: x.\nFiles you own: `src/moved.rs`, `docs/*`\nVerify: ci.\n' >"$tmp/brief2"
 
 # 10. A rename is a delete and an add: each gate sees the old path.
@@ -267,7 +272,7 @@ run 'new crate with [lints] workspace = true' 0 ck2
 
 # 13. Final round (task 0277). More inputs on master: a test module file without attributes.
 echo 'mod a;' >src/tests.rs
-q git add -A && q git commit -m 'round 2 inputs'
+setup 'round 2 inputs'
 head=$(git rev-parse HEAD)
 printf '{"fn_max": 80, "functions": {"src/a.rs::f": "99999"}}\n' | put str.json
 printf '{"fn_max": 80, "functions": {"src/a.rs::f": {"x": 1}}}\n' | put tbl.json
