@@ -40,6 +40,9 @@ like to see a CVE analyzer. I am going to sleep, so the work must continue."
 - Editor: wave 2 = Opus spec + mockup, then build.
 - Quality: run `architecture-reviewer` + `quality-reviewer` after 4 merges. Speed: 0241 first.
 - Cap raised from 4 to 6 waves.
+- Owner (2026-12-06): "if the usage limit hits, you may continue." Watchdog: a T3 scheduled task,
+  hourly, bound to the current coordinator thread ("linkwatch night watchdog (wave 1)"). Each new
+  wave thread creates its own watchdog first; the old thread deletes its own at the end of its wave.
 - Owner (2026-12-06, later): "you may make UI changes, write as you want; just make sure the work is
   productive and of good quality." Coordinator reading: no owner approval of mockups, specs, CLI
   flags or API fields during this night run. Merge after review. Keep: spec before build; a mockup
