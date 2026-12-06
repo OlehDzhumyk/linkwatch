@@ -1,0 +1,351 @@
+{
+ "session": "demo-20260115-060000",
+ "from": "2026-01-15T06:00:00Z",
+ "to": "2026-01-15T12:00:00Z",
+ "hours": 6,
+ "verdict": null,
+ "verdict_summary": "1 incidents could not be attributed — see the limits listed in the report.",
+ "verdict_code": "inconclusive",
+ "verdict_args": {
+  "n": "1"
+ },
+ "network_incidents": 0,
+ "load_incidents": 0,
+ "observer_incidents": 2,
+ "inconclusive_incidents": 1,
+ "ifaces": [
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "ticks": 21600,
+   "availability_pct": 99.4,
+   "episodes": 2,
+   "micro_drops": 2,
+   "down_s": 120,
+   "longest_s": 60,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_gw_rtt_med": 9,
+   "loaded_net_rtt_med": 31,
+   "peak_net_rtt_p95": 48,
+   "signal_med": -58,
+   "busy_med": 72,
+   "retry_rate_per_min": 4.2,
+   "stalls": 2,
+   "roams": 1,
+   "speed_med_mbps": 188,
+   "hours": [
+    {
+     "hour": 10,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 11,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 12,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    }
+   ]
+  },
+  {
+   "iface": "eth0",
+   "role": "ethernet",
+   "ticks": 21600,
+   "availability_pct": 99.7,
+   "episodes": 1,
+   "micro_drops": 2,
+   "down_s": 60,
+   "longest_s": 60,
+   "gw_rtt_med": 0.6,
+   "net_rtt_med": 13.1,
+   "loaded_gw_rtt_med": 0.9,
+   "loaded_net_rtt_med": 15,
+   "peak_net_rtt_p95": 17,
+   "signal_med": null,
+   "busy_med": null,
+   "retry_rate_per_min": null,
+   "stalls": 1,
+   "roams": 0,
+   "speed_med_mbps": 94,
+   "hours": [
+    {
+     "hour": 10,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 11,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 12,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    }
+   ]
+  }
+ ],
+ "episodes": [
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "start": "2026-01-15T08:12:00Z",
+   "end": "2026-01-15T08:12:40Z",
+   "duration_s": 40,
+   "state": "lan_down",
+   "onset_state": "lan_down",
+   "cause": "wifi_problem",
+   "origin": "observer",
+   "band": "5 GHz",
+   "speedtest_active": false,
+   "context": [],
+   "finding": {
+    "attribution": "observer_confirmed",
+    "confidence": "high",
+    "host_s": 40,
+    "network_s": 0,
+    "main_suspect": "overrun",
+    "evidence": [
+     {
+      "suspect": "overrun",
+      "explains_s": 40,
+      "host": true,
+      "msg": {
+       "code": "a_overrun",
+       "args": {
+        "s": "40"
+       },
+       "text": "Late probe ticks (host CPU or disk stalls): explain 40 s."
+      }
+     }
+    ],
+    "flip": {
+     "code": "a_flip_mixed",
+     "args": {
+      "s": "40"
+     },
+     "text": "Without the host effect the outage would still last about 40 s."
+    },
+    "network_causes": [],
+    "blinded": []
+   }
+  },
+  {
+   "iface": "eth0",
+   "role": "ethernet",
+   "start": "2026-01-15T08:12:00Z",
+   "end": "2026-01-15T08:12:40Z",
+   "duration_s": 40,
+   "state": "lan_down",
+   "onset_state": "lan_down",
+   "cause": "wired_problem",
+   "origin": "observer",
+   "band": null,
+   "speedtest_active": false,
+   "context": [],
+   "finding": {
+    "attribution": "observer_confirmed",
+    "confidence": "high",
+    "host_s": 40,
+    "network_s": 0,
+    "main_suspect": "overrun",
+    "evidence": [
+     {
+      "suspect": "overrun",
+      "explains_s": 40,
+      "host": true,
+      "msg": {
+       "code": "a_overrun",
+       "args": {
+        "s": "40"
+       },
+       "text": "Late probe ticks (host CPU or disk stalls): explain 40 s."
+      }
+     }
+    ],
+    "flip": {
+     "code": "a_flip_mixed",
+     "args": {
+      "s": "40"
+     },
+     "text": "Without the host effect the outage would still last about 40 s."
+    },
+    "network_causes": [],
+    "blinded": []
+   }
+  },
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "start": "2026-01-15T10:03:00Z",
+   "end": "2026-01-15T10:03:50Z",
+   "duration_s": 50,
+   "state": "wan_down",
+   "onset_state": "wan_down",
+   "cause": "upstream_problem",
+   "origin": "unknown",
+   "band": "5 GHz",
+   "speedtest_active": false,
+   "context": [],
+   "finding": {
+    "attribution": "inconclusive",
+    "confidence": "low",
+    "host_s": 0,
+    "network_s": 0,
+    "main_suspect": null,
+    "evidence": [],
+    "flip": {
+     "code": "a_flip_inconclusive",
+     "args": {},
+     "text": "A second path (for example Ethernet) or the router log would show whether the router or the line failed."
+    },
+    "network_causes": [],
+    "blinded": [
+     {
+      "element": "line",
+      "by": "busy_channel",
+      "msg": {
+       "code": "b_busy_channel",
+       "args": {
+        "pct": "78"
+       },
+       "text": "The Wi-Fi channel was 78% busy: this drop cannot show whether the router or the line failed."
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "findings": [
+  {
+   "code": "f_inconclusive_incidents",
+   "args": {
+    "n": "1"
+   },
+   "text": "1 incident(s) could not be attributed: a condition hid the element they would blame (see the limits listed in the report). They are not counted as network incidents."
+  },
+  {
+   "code": "f_busy",
+   "args": {
+    "iface": "wlo1",
+    "b": "72"
+   },
+   "text": "wlo1: channel busy 72% of the time (median) — strong co-channel interference"
+  }
+ ],
+ "patterns": [],
+ "observer_findings": [
+  {
+   "code": "o_incidents",
+   "args": {
+    "n": "2"
+   },
+   "text": "2 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals."
+  },
+  {
+   "code": "o_power_save",
+   "args": {
+    "ifs": "wlo1"
+   },
+   "text": "Wi-Fi power-save was ON on wlo1 (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)"
+  }
+ ],
+ "observer_trust": {
+  "level": "polluted",
+  "reasons": [
+   {
+    "code": "o_throttled",
+    "args": {
+     "n": "14"
+    },
+    "text": "Observer reported undervoltage or thermal throttling in 14 host samples."
+   },
+   {
+    "code": "o_ntp",
+    "args": {},
+    "text": "Observer clock was not NTP-synchronized during part of the session; cross-device comparisons need care."
+   },
+   {
+    "code": "o_cpu",
+    "args": {
+     "v": "94"
+    },
+    "text": "Observer CPU peaked at 94%."
+   }
+  ]
+ },
+ "session_blinds": [
+  {
+   "element": "latency",
+   "by": "power_save",
+   "share_pct": 63,
+   "msg": {
+    "code": "sb_power_save",
+    "args": {
+     "pct": "63"
+    },
+    "text": "Wi-Fi power-save was on for 63% of the session: stall counts, bufferbloat and RTT medians are not reliable. Outages are still judged."
+   }
+  },
+  {
+   "element": "network",
+   "by": "observer_polluted",
+   "share_pct": 0,
+   "msg": {
+    "code": "sb_observer_polluted",
+    "args": {},
+    "text": "Observer Trust is polluted: every network result is limited to medium confidence."
+   }
+  }
+ ],
+ "router": {
+  "samples": 360,
+  "model": "demo-router",
+  "uptime_resets": 0,
+  "wan_down_samples": 0,
+  "wan_rx_mbps_med": 3.1,
+  "wan_rx_mbps_p95": 11.8
+ },
+ "lan": {
+  "samples": 36,
+  "arp_alive_med": 10,
+  "arp_alive_max": 12,
+  "unique_seen_max": 16
+ }
+}

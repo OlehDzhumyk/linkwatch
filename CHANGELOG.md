@@ -8,6 +8,10 @@ All notable changes to `linkwatch` are documented in this file.
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
+### Added
+- **UI demo harness:** `node scripts/ui-demo.mjs --scenario <name>` serves the built web UI with
+  synthetic data and no daemon or Rust build, for screenshots (`docs/ui-demo.md`). Four
+  scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
 
 ### Fixed
 - **All paths ask the same DNS server in the same second:** each path had its own DNS server

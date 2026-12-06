@@ -1,0 +1,18 @@
+{
+ "generated_at": "2026-01-15T12:00:00Z",
+ "items": [
+  {
+   "id": "wifi_weak:wlo1",
+   "code": "wifi_weak",
+   "args": {
+    "iface": "wlo1",
+    "dbm": "-77"
+   },
+   "severity": "warn",
+   "category": "wifi",
+   "title": "wlo1: weak Wi-Fi signal (-77 dBm)",
+   "evidence": "Average signal -77 dBm, below the usable −75 dBm.",
+   "recommendation": "Move closer, or add a wired access point if drops happen only on Wi-Fi."
+  }
+ ]
+}

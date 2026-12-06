@@ -1,0 +1,61 @@
+{
+ "site": true,
+ "current_point": "demo-living-room",
+ "min_session_s": 3600,
+ "items": [
+  {
+   "point": "demo-living-room",
+   "planned": true,
+   "name": "Living room probe",
+   "building": "demo-building",
+   "building_name": "Demo building",
+   "unit": "flat",
+   "unit_label": "Demo flat",
+   "floor": 0,
+   "note": null,
+   "target_s": 7200,
+   "measured_s": 21600,
+   "sessions": 1,
+   "status": "active",
+   "availability_pct": 100,
+   "drops_per_h": 0,
+   "last_session": "demo-20260115-060000"
+  },
+  {
+   "point": "demo-bedroom",
+   "planned": true,
+   "name": "Bedroom probe",
+   "building": "demo-building",
+   "building_name": "Demo building",
+   "unit": "flat",
+   "unit_label": "Demo flat",
+   "floor": 0,
+   "note": null,
+   "target_s": 7200,
+   "measured_s": 32400,
+   "sessions": 1,
+   "status": "done",
+   "availability_pct": 99.4,
+   "drops_per_h": 0.2,
+   "last_session": "demo-20260114-200000"
+  },
+  {
+   "point": "demo-kitchen",
+   "planned": true,
+   "name": "Kitchen probe",
+   "building": "demo-building",
+   "building_name": "Demo building",
+   "unit": "flat",
+   "unit_label": "Demo flat",
+   "floor": 0,
+   "note": null,
+   "target_s": 7200,
+   "measured_s": 0,
+   "sessions": 0,
+   "status": "todo",
+   "availability_pct": null,
+   "drops_per_h": null,
+   "last_session": null
+  }
+ ]
+}

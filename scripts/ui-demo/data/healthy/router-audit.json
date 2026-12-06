@@ -1,0 +1,42 @@
+{
+ "probed_at": "2026-01-15T11:55:00Z",
+ "gateway_ip": "192.0.2.1",
+ "gateway_mac": "00:00:5e:00:53:01",
+ "adapter_used": "upnp",
+ "vendor": "Demo Vendor",
+ "model": "demo-router",
+ "firmware": "1.0.0",
+ "admin_url": "http://192.0.2.1/",
+ "uptime_s": 864000,
+ "ports": [
+  {
+   "port": 80,
+   "service": "http",
+   "open": true,
+   "risk": "info"
+  },
+  {
+   "port": 443,
+   "service": "https",
+   "open": true,
+   "risk": "ok"
+  },
+  {
+   "port": 23,
+   "service": "telnet",
+   "open": false,
+   "risk": "ok"
+  }
+ ],
+ "details": [
+  {
+   "label": "WAN status",
+   "value": "Connected"
+  },
+  {
+   "label": "Link rate",
+   "value": "100/40 Mbit/s"
+  }
+ ],
+ "warnings": []
+}

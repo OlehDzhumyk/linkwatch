@@ -1,0 +1,15 @@
+{
+ "generated_at": "2026-01-15T12:00:00Z",
+ "items": [
+  {
+   "id": "host_throttled",
+   "code": "host_throttled",
+   "args": {},
+   "severity": "warn",
+   "category": "observer",
+   "title": "The measuring device is throttled",
+   "evidence": "The monitoring device reports throttling.",
+   "recommendation": "Check the power supply and cooling of the measuring device."
+  }
+ ]
+}

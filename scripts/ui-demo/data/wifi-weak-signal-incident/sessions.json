@@ -1,0 +1,52 @@
+{
+ "sessions": [
+  {
+   "id": "demo-20260115-060000",
+   "current": true,
+   "started": "2026-01-15T06:00:00Z",
+   "last_seen": "2026-01-15T12:00:00Z",
+   "host": "host-demo",
+   "version": "0.0.0-demo",
+   "point": "demo-living-room",
+   "label": "demo run",
+   "note": null,
+   "duration_s": 21600,
+   "availability_pct": null,
+   "verdict": null,
+   "drops_per_h": null,
+   "summary": null
+  },
+  {
+   "id": "demo-20260114-200000",
+   "current": false,
+   "started": "2026-01-14T20:00:00Z",
+   "last_seen": "2026-01-15T05:00:00Z",
+   "host": "host-demo",
+   "version": "0.0.0-demo",
+   "point": "demo-bedroom",
+   "label": "demo evening",
+   "note": null,
+   "duration_s": 32400,
+   "availability_pct": 99.4,
+   "verdict": "all_ok",
+   "drops_per_h": 0.2,
+   "summary": null
+  },
+  {
+   "id": "demo-20260113-090000",
+   "current": false,
+   "started": "2026-01-13T13:00:00Z",
+   "last_seen": "2026-01-14T01:00:00Z",
+   "host": "host-demo",
+   "version": "0.0.0-demo",
+   "point": "demo-bedroom",
+   "label": "demo morning",
+   "note": null,
+   "duration_s": 43200,
+   "availability_pct": 98.1,
+   "verdict": "wifi_problem",
+   "drops_per_h": 0.6,
+   "summary": null
+  }
+ ]
+}

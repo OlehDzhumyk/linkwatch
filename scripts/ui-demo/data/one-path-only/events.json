@@ -1,0 +1,45 @@
+{
+ "events": [
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 3,
+   "ts": "2026-01-15T09:00:00.000Z",
+   "mono_ns": 3000000000,
+   "type": "event",
+   "kind": "note",
+   "text": "demo note: window opened"
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 2,
+   "ts": "2026-01-15T06:01:00.000Z",
+   "mono_ns": 2000000000,
+   "type": "event",
+   "kind": "network_info",
+   "fingerprint": {
+    "gateway_ip": "192.0.2.1",
+    "gateway_mac": "00:00:5e:00:53:01",
+    "subnet": "192.0.2.0/24",
+    "bssids": [
+     "00:00:5e:00:53:10"
+    ],
+    "isp_hop": "198.51.100.1"
+   }
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 1,
+   "ts": "2026-01-15T06:00:00.000Z",
+   "mono_ns": 1000000000,
+   "type": "event",
+   "kind": "start",
+   "version": "0.0.0-demo",
+   "boot_id": "boot-demo"
+  }
+ ],
+ "skipped_lines": 0,
+ "cut_lines": 0
+}
