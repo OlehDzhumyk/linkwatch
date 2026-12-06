@@ -27,7 +27,7 @@ Night run, wave 1 (started 2026-12-06). Coordinator thread: the first night chat
 Owner: "you may drive to 1.0; do not worry about device tests; do what you really can. I would
 like to see a CVE analyzer. I am going to sleep, so the work must continue."
 
-- At most 4 waves. One wave per thread; the next wave is a T3 scheduled task (once).
+- At most 6 waves. One wave per thread; the next wave is a T3 scheduled task (once).
 - Stop earlier: the same series red twice, or each next task needs the owner or a device.
 - No release, no tag, no deploy, no `ssh`, no device CI: local Docker only.
 - Wave 2: 0265 (alone with release files), CVE analyzer on a branch that is NOT merged (owner
@@ -35,6 +35,13 @@ like to see a CVE analyzer. I am going to sleep, so the work must continue."
   preparation tasks (0235-0237) and small follow-ups.
 - Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
 - CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
+- Owner added (2026-12-06): if time remains, follow `docs/ROADMAP.md`. Wants a proper apartment
+  editor (ROADMAP §1). Keep quality, architecture and speed. A tool that is useful in general may
+  be requested from `ak` (agent-kit): log it in `.git/ak-feedback.md` and send it to its coordinator.
+- Editor: wave 2 = Opus spec + mockup; build on a branch, NOT merged until the owner agrees
+  (it writes `site.toml` from the web: risk path, second-family review).
+- Quality: run `architecture-reviewer` + `quality-reviewer` after 4 merges. Speed: 0241 first.
+- Cap raised from 4 to 6 waves.
 
 ## Next (ordered)
 
