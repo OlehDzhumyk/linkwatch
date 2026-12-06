@@ -208,7 +208,6 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         }
         c
     });
-    // A layer that one path named alone, beside a concurrent session that stayed up (ADR 0010).
     let fixed = cmp_opt.as_ref().and_then(|c| compare::one_path::reconcile(input.sessions, c));
     let input = &SupportInput { sessions: fixed.as_deref().unwrap_or(input.sessions), ..*input };
 
