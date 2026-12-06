@@ -1,0 +1,21 @@
+# Local git hooks (lefthook). Install once per clone: `lefthook install`.
+# The Mac cannot compile (netlink): clippy and tests stay in Docker CI. Only cheap checks run here.
+# Tools: `brew install lefthook gitleaks typos-cli`. CI runs the same checks again (rules-map H6b).
+pre-commit:
+  parallel: true
+  commands:
+    privacy:
+      # private patterns in .git/info/privacy-patterns (agent-kit)
+      run: ak privacy --staged
+    secrets:
+      run: |
+        command -v gitleaks >/dev/null || { echo "gitleaks missing: brew install gitleaks"; exit 1; }
+        gitleaks git --staged --redact -v
+    spelling:
+      glob: '*.{rs,md,toml,ts,json,yml,yaml,sh}'
+      run: |
+        command -v typos >/dev/null || { echo "typos missing: brew install typos-cli"; exit 1; }
+        typos --config _typos.toml {staged_files}
+    format:
+      glob: '*.rs'
+      run: cargo fmt --all --check
