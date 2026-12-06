@@ -1,11 +1,11 @@
 ---
 id: 0304
 title: Review 8 follow-ups: sample interval limit, overrun masks one tick too many, overrun RTTs in stats, ingest allocations
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0286, 0301
-branch:
+branch: t3/task-0304
 ---
 
 ## Why

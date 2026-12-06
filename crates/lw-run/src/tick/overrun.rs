@@ -5,9 +5,10 @@ use super::*;
 /// The live verdict over late ticks.
 ///
 /// A late tick (`overrun`: it started late, its probes ran long, or a probe answer came later
-/// than the probe timeout; CPU or disk stall, a slow host) has probes that timed out because the measuring host was slow, not because the network
-/// failed. The verdict of such a tick is not used: it would show a network fault in the live status, in the verdict-change
-/// events and in the alerts, and the report headline would follow it. The held verdict stays.
+/// than the probe timeout; CPU or disk stall, a slow host) has probes that timed out because the
+/// measuring host was slow, not because the network failed. The verdict of such a tick is not
+/// used: it would show a network fault in the live status, in the verdict-change events and in
+/// the alerts, and the report headline would follow it. The held verdict stays.
 ///
 /// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
 /// overloaded host every tick is late, and a real outage must not stay hidden. A verdict taken

@@ -165,7 +165,7 @@ pub struct MultiResult {
 pub struct LinkState {
     /// Interface exists in the kernel.
     pub present: bool,
-    /// IFF_UP and operstate "up".
+    /// IFF_UP, and operstate "up" (or "unknown", from a driver that does not set it, with carrier).
     pub up: bool,
     /// Carrier (cable plugged / Wi-Fi associated).
     pub carrier: bool,

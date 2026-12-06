@@ -93,22 +93,28 @@ fn the_scan_tail_of_a_path_starts_again_in_a_new_run() {
 #[test]
 fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
     // 2.6 MB is 10.4 Mbit/s over 2 s and 20.8 Mbit/s over the nominal 1 s tick; the limit is 10.
-    let heavy = |gap_s: i64, bytes: u64, timed: bool| {
+    let heavy_at = |tick_s: f64, gap_s: i64, bytes: u64, timed: bool| {
+        let opts = Opts { tick_s, ..Opts::default() };
         let mut d = Ingested::default();
         for (s, rx) in [(0, 0), (gap_s, bytes)] {
             let mut x = sample("wlo1", PathState::Ok);
             x.rx_delta = rx;
             x.t = timed.then(|| at(s));
-            d.push(&Opts::default(), &env("r1", s, Record::Sample(x)));
+            d.push(&opts, &env("r1", s, Record::Sample(x)));
         }
         d.ifs["wlo1"].own.self_traffic_ticks
     };
+    let heavy = |gap_s, bytes, timed| heavy_at(1.0, gap_s, bytes, timed);
     assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
     assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
     assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
     assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
     // A recording without tick times has only write times, which are late by the probe time.
     assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");
+    // Review 8 S1: a 5 s tick (Light profile) and two skipped ticks. 7 MB is 3.7 Mbit/s over the
+    // real 15 s, 11.2 Mbit/s over the nominal 5 s.
+    assert_eq!(heavy_at(5.0, 15, 7_000_000, true), 0, "5 s tick, two skipped ticks: the real 15 s");
+    assert_eq!(heavy_at(5.0, 16, 7_000_000, true), 1, "above three ticks: a clock step, the nominal 5 s");
 }
 
 #[test]
@@ -150,5 +156,35 @@ fn a_slow_tick_is_a_network_stall_only_when_the_host_was_not_the_cause() {
         }
         let st = &d.ifs["wlo1"].stall;
         assert_eq!((st.stall_events.len(), st.self_traffic_stalls), (stalls, 0), "{name}: {:?}", st.stall_events);
+    }
+}
+
+/// Review 8 S3: the RTT of an overrun tick includes the measuring host's own freeze. No RTT list
+/// (per hour, per band, under load) takes it, so it reaches no percentile of the report.
+#[test]
+fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
+    // Name, overrun, during our own speed test, expected in the idle lists, in the loaded lists.
+    let rows = [
+        ("control: idle tick", false, false, true, false),
+        ("overrun idle tick", true, false, false, false),
+        ("control: tick of our own speed test", false, true, false, true),
+        ("overrun tick of our own speed test", true, true, false, false),
+    ];
+    for (name, overrun, speed, idle, loaded) in rows {
+        let mut d = Ingested::default();
+        for sec in 0..10 {
+            let mut s = sample("wlo1", PathState::Ok);
+            s.freq_mhz = Some(5180);
+            if sec == 5 {
+                s.gw = Some(ProbeResult::ok(2500.0));
+                (s.overrun, s.speedtest_active) = (overrun, speed);
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let a = &d.ifs["wlo1"];
+        let has = |v: &Vec<f32>| v.contains(&2500.0);
+        assert_eq!(a.rtt.hour_gw.iter().any(has), idle, "{name}: per hour");
+        assert_eq!(a.radio.bands.values().any(|b| has(&b.gw)), idle, "{name}: per band");
+        assert_eq!(has(&a.rtt.loaded_gw), loaded, "{name}: under load");
     }
 }

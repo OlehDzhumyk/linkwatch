@@ -4,18 +4,15 @@
 //! and keeps no `Sample`.
 
 use super::Opts;
-use super::accs::{LinkAcc, PrevWifiCounters};
+use super::accs::{LastTick, LinkAcc, PrevWifiCounters};
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
+use super::limits::{MAX_SAMPLE_INTERVAL_S, MAX_SAMPLE_INTERVAL_TICKS};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
 use crate::classify::{OwnActivity, ScanTail, has_link, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
-
-/// A longer time between two samples of a run is not the time of their deltas but a forward clock
-/// step or a suspend: a late tick takes seconds, not more.
-const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
 
 /// The output of stage `ingest`.
 #[derive(Default)]
@@ -29,8 +26,6 @@ pub(super) struct Ingested {
     pub(super) speedtests: Vec<(DateTime<Utc>, String)>,
     pub(super) from: Option<DateTime<Utc>>,
     pub(super) to: Option<DateTime<Utc>>,
-    /// Run and tick time of the last sample of each path ([`Ingested::since_last_sample`]).
-    last_tick: BTreeMap<String, (String, DateTime<Utc>)>,
     /// When the ISP hop was known, run by run (any interface).
     pub(super) hop: super::hop::HopKnown,
     pub(super) host: HostAcc,
@@ -167,24 +162,17 @@ impl Ingested {
         }
     }
 
-    /// Seconds between this tick of the path and the one before it: the time that the byte and
-    /// packet deltas cover. `None` for the first tick of a run, after a clock step (back, or
-    /// forward beyond [`MAX_SAMPLE_INTERVAL_S`]), and in a
-    /// recording without tick times (its write times are late by up to the probe timeout).
-    fn since_last_sample(&mut self, run: &str, s: &Sample) -> Option<f64> {
-        let t = s.t?;
-        let (prev_run, prev) = self.last_tick.insert(s.iface.clone(), (run.to_string(), t))?;
-        let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
-        (prev_run == run && secs > 0.0 && secs <= MAX_SAMPLE_INTERVAL_S).then_some(secs)
-    }
-
     /// One sample: the tick of one path.
     fn sample(&mut self, opts: &Opts, run: &str, ts: DateTime<Utc>, s: &Sample) {
         let gap = opts.merge_gap_s;
         let tick = Duration::milliseconds((opts.tick_s * 1000.0) as i64);
         let tick_s = opts.tick_s;
-        let interval_s = self.since_last_sample(run, s).unwrap_or(tick_s);
-        let a = self.ifs.entry(s.iface.clone()).or_default();
+        // `entry` would allocate the key on every sample; a new path is rare.
+        if !self.ifs.contains_key(&s.iface) {
+            self.ifs.insert(s.iface.clone(), IfAcc::default());
+        }
+        let Some(a) = self.ifs.get_mut(&s.iface) else { return };
+        let interval_s = since_last_sample(&mut a.last_tick, run, s.t, tick_s).unwrap_or(tick_s);
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -209,7 +197,8 @@ impl Ingested {
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
         let self_traffic = record_self_traffic(a, ts, s, interval_s, opts);
         record_stall(a, ts, s, own, self_traffic, opts);
-        if s.speedtest_active {
+        // The RTTs of an overrun tick include the host's own freeze: no RTT list takes them.
+        if s.speedtest_active && !s.overrun {
             record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
@@ -225,7 +214,7 @@ impl Ingested {
         if let Some(bname) = band.as_deref() {
             record_band(a, bname, s, bad, freq);
         }
-        if !s.speedtest_active {
+        if !s.speedtest_active && !s.overrun {
             record_rtt(a, ts, h, s);
         }
         // Episode tracking: a long enough gap closes the open episode, a bad tick extends it.
@@ -264,6 +253,25 @@ impl Ingested {
             a.radio.busy.sort_by_key(|(t, _)| *t);
         }
     }
+}
+
+/// Seconds between this tick of the path and the one before it (`last`, which it updates): the
+/// time that the byte and packet deltas cover. `None` for the first tick of a run, after a clock
+/// step (back, or forward beyond the limit in `limits`), and in a recording without tick times
+/// (its write times are late by up to the probe timeout). The run name is copied only when the
+/// run changes.
+fn since_last_sample(last: &mut Option<LastTick>, run: &str, t: Option<DateTime<Utc>>, tick_s: f64) -> Option<f64> {
+    let t = t?;
+    let prev = match last {
+        Some(l) if l.run == run => std::mem::replace(&mut l.t, t),
+        _ => {
+            *last = Some(LastTick { run: run.to_string(), t });
+            return None;
+        }
+    };
+    let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
+    let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
+    (secs > 0.0 && secs <= max_s).then_some(secs)
 }
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
@@ -320,7 +328,7 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
 
 /// The host's own load (outside our speed test) on this interface: counts a heavy tick and
 /// returns true when this tick or one within the merge gap before it was heavy. The previous
-/// previous ticks count: a path that just failed carries no bytes, but the load caused it.
+/// ticks count: a path that just failed carries no bytes, but the load caused it.
 /// `interval_s` is the time that the deltas of `s` cover.
 pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, interval_s: f64, opts: &Opts) -> bool {
     let secs = interval_s.max(0.2);
@@ -366,14 +374,15 @@ pub(super) fn record_loaded_rtt(a: &mut IfAcc, s: &Sample) {
     }
 }
 
-/// Counts one tick of a Wi-Fi band: ticks, bad ticks, idle RTTs and the channel.
+/// Counts one tick of a Wi-Fi band: ticks, bad ticks, idle RTTs (not of an overrun tick) and the
+/// channel.
 pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq: Option<u32>) {
     let ba = a.radio.bands.entry(band.to_string()).or_default();
     ba.ticks += 1;
     if bad {
         ba.bad_ticks += 1;
     }
-    if !s.speedtest_active {
+    if !s.speedtest_active && !s.overrun {
         if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
             ba.gw.push(r as f32);
         }
@@ -386,7 +395,8 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, freq
     }
 }
 
-/// Records the idle RTTs of one tick (the caller skips ticks of our own speed test).
+/// Records the idle RTTs of one tick (the caller skips ticks of our own speed test and overrun
+/// ticks).
 /// Each value is kept once, in the per-hour list; the overall, evening and off-peak percentiles
 /// pool those lists when the report is built (`stages::iface_report`). The minute buckets keep
 /// raw values only for the newest minute (`minutes::MinuteRtts`).

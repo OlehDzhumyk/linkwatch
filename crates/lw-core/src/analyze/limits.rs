@@ -19,6 +19,15 @@ pub const DEGRADED_RUN_S: f64 = 300.0;
 /// one minute is two classifier windows.
 pub const DEGRADED_MIN_S: f64 = 60.0;
 
+/// Two samples of a run further apart than this are not one interval of their byte deltas but a
+/// forward clock step or a suspend: then the nominal tick is used. A late tick takes seconds, not
+/// more. The limit is the larger of this and [`MAX_SAMPLE_INTERVAL_TICKS`] ticks.
+pub const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
+/// With a long tick (the Light profile: 5 s) one skipped tick is a little longer than
+/// [`MAX_SAMPLE_INTERVAL_S`] (10.003 s); the nominal tick would then halve the time and double
+/// the rate (review 8 S1). Three ticks: two skipped ticks are still one real interval.
+pub const MAX_SAMPLE_INTERVAL_TICKS: f64 = 3.0;
+
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 

@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-const SYS_NET: &str = "/sys/class/net";
+/// The sysfs directory of the network interfaces.
+pub(crate) const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
 const IFF_UP: u32 = 0x1;
 
@@ -22,9 +23,8 @@ pub fn read(iface: &str) -> LinkState {
     if !base.exists() {
         return LinkState::default();
     }
-    // `carrier` returns EINVAL while the interface is administratively down.
-    let carrier = read_trim(&base.join("carrier")).is_some_and(|s| s == "1");
-    let up = is_up(&base);
+    let carrier = carrier_of(&base);
+    let up = is_up(&base, carrier);
     let gateway = std::fs::read_to_string("/proc/net/route").ok().and_then(|t| parse_route_gateway(&t, iface));
     let (ipv4, prefix_len) = match ipv4_of(iface, gateway) {
         Some((a, p)) => (Some(a), Some(p)),
@@ -42,15 +42,20 @@ pub fn read(iface: &str) -> LinkState {
     }
 }
 
-/// Layer 1 is usable: the sysfs directory `base` of an interface says so. `operstate` "unknown"
-/// is from a driver that does not set it (kernel Documentation/networking/operstates.rst): then
-/// the carrier decides. `IFF_RUNNING` is not asked: sysfs `flags` never holds it.
-fn is_up(base: &Path) -> bool {
+/// The carrier of the interface with the sysfs directory `base`. The file returns EINVAL while the
+/// interface is administratively down: no carrier.
+fn carrier_of(base: &Path) -> bool {
+    read_trim(&base.join("carrier")).is_some_and(|s| s == "1")
+}
+
+/// Layer 1 is usable: the sysfs directory `base` of an interface and its `carrier` say so.
+/// `operstate` "unknown" is from a driver that does not set it (kernel
+/// Documentation/networking/operstates.rst): then the carrier decides. `IFF_RUNNING` is not
+/// asked: sysfs `flags` never holds it.
+fn is_up(base: &Path, carrier: bool) -> bool {
     let operstate = read_trim(&base.join("operstate")).unwrap_or_default();
     let flags = read_trim(&base.join("flags")).and_then(|s| parse_hex_u32(&s)).unwrap_or(0);
-    // `carrier` returns EINVAL while the interface is administratively down.
-    let carrier = || read_trim(&base.join("carrier")).is_some_and(|s| s == "1");
-    flags & IFF_UP != 0 && (operstate == "up" || (operstate == "unknown" && carrier()))
+    flags & IFF_UP != 0 && (operstate == "up" || (operstate == "unknown" && carrier))
 }
 
 /// Packets received on `iface` since boot.
@@ -332,7 +337,7 @@ bad line\n";
                 Some(c) => std::fs::write(base.join("carrier"), c).unwrap(),
                 None => drop(std::fs::remove_file(base.join("carrier"))),
             }
-            assert_eq!(is_up(&base), up, "{flags} {operstate} {carrier:?}");
+            assert_eq!(is_up(&base, carrier_of(&base)), up, "{flags} {operstate} {carrier:?}");
         }
         std::fs::remove_dir_all(&base).unwrap();
     }

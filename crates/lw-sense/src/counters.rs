@@ -1,6 +1,6 @@
 //! Cumulative traffic counters of an interface and their change between two ticks.
 
-use crate::link::{read_u64, valid_name};
+use crate::link::{SYS_NET, read_u64, valid_name};
 use std::path::Path;
 
 /// The counters since boot. `None`: the read failed.
@@ -26,7 +26,7 @@ impl Counters {
         if !valid_name(iface) {
             return Self::default();
         }
-        Self::read_in(&Path::new("/sys/class/net").join(iface).join("statistics"))
+        Self::read_in(&Path::new(SYS_NET).join(iface).join("statistics"))
     }
 
     fn read_in(dir: &Path) -> Self {

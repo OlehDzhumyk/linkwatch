@@ -165,6 +165,14 @@ pub(super) struct IfAcc {
     pub(super) stall: StallAcc,
     /// Speed test results (Mbit/s).
     pub(super) speed: Vec<(DateTime<Utc>, f64)>,
+    /// The last sample of the path with a tick time (stage `ingest`).
+    pub(super) last_tick: Option<LastTick>,
+}
+
+/// The run and the tick time of a sample.
+pub(super) struct LastTick {
+    pub(super) run: String,
+    pub(super) t: DateTime<Utc>,
 }
 
 /// What the host (the measuring device) reported during the session.
