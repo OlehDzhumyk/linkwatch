@@ -24,3 +24,9 @@ unmeasured session; the pack drops the whole best/worst line when the unmeasured
 ## How to check
 
 Synthetic data only. Full CI passes.
+
+## Follow-ups
+
+- The measured rule lives in two places: `points.rs::has_measured_time` and `compare.rs` (`SessionRow.measured`). Make `points.rs` read `row.measured`.
+- The Markdown compare row blanks `observer incidents` for a session without ticks. Print the real count.
+- The Markdown `hours` column shows the span next to "no data". Decide whether it should say "no data" too.

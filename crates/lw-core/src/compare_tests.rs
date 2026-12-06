@@ -171,7 +171,7 @@ fn wifi_only_outage_not_labeled_shared_and_gapped_observer_excluded() {
 #[test]
 fn unmeasured_session_shows_no_data_and_is_never_best_or_worst() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24"));
+    let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("198.51.100.0/24"));
     let a = mk_session("A", t0, t0 + Duration::hours(8), "5 GHz", 98.0, vec![], fp.clone());
     let mut b = mk_session("B", t0, t0 + Duration::hours(8), "5 GHz", 0.0, vec![], fp.clone());
     b.report.ifaces[0].ticks = 0;
@@ -189,4 +189,23 @@ fn unmeasured_session_shows_no_data_and_is_never_best_or_worst() {
     let rep = compare(vec![a, b, c], &CompareOpts::default());
     let line = rep.findings.iter().find(|f| f.contains("Best vs worst")).expect("finding");
     assert!(line.contains("A (98.00%") && line.contains("C (90.00%"), "{line}");
+}
+
+/// Two sessions with a time span and no tick with probes: no row has numbers, no best/worst line.
+#[test]
+fn compare_of_two_sessions_without_ticks_has_no_numbers_and_no_best_worst() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("198.51.100.0/24"));
+    let mut sessions = vec![
+        mk_session("A", t0, t0 + Duration::hours(8), "5 GHz", 0.0, vec![], fp.clone()),
+        mk_session("B", t0, t0 + Duration::hours(8), "5 GHz", 0.0, vec![], fp),
+    ];
+    for s in &mut sessions {
+        s.report.ifaces[0].ticks = 0;
+    }
+    let rep = compare(sessions, &CompareOpts::default());
+    assert!(rep.sessions.iter().all(|r| !r.measured && r.hours > 0.0));
+    assert!(!rep.findings.iter().any(|f| f.contains("Best vs worst")), "{:?}", rep.findings);
+    assert!(!to_markdown(&rep).contains("0.00%"));
+    assert!(serde_json::to_value(&rep.sessions[0]).unwrap()["measured"] == false, "the browser reads `measured`");
 }

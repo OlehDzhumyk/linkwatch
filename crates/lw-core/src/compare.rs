@@ -113,8 +113,6 @@ pub struct SessionRow {
     pub retry_rate_per_min: Option<f64>,
     pub observer_incidents: u32,
     /// False when no interface has a tick with probes: the numbers above are zeros nobody measured.
-    #[serde(skip)]
-    #[cfg_attr(feature = "ts", ts(skip))]
     pub measured: bool,
     /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
     pub rf: Option<RfPathEstimate>,
