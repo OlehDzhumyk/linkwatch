@@ -1,11 +1,11 @@
 ---
 id: 0268
 title: V6: the support pack never states a number or blames the provider without evidence
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0268-implementation
 ---
 
 ## Why
@@ -16,9 +16,9 @@ UI/UX critic, task 0267 (2026-12-06, synthetic demo only).
 
 ## Done when
 
-- [ ] A row with no measured time prints "no data" and gets no status; a test fails on the old code.
+- [x] A row with no measured time prints "no data" and gets no status; a test fails on the old code.
 - Item 2 (the dialog warning) moved to task 0279.
-- [ ] Owned files: crates/lw-support-report/src/**, src/web/ui/**, CHANGELOG.md
+- [x] Owned files: crates/lw-support-report/src/**, src/web/ui/**, CHANGELOG.md
 
 ## How to check
 
