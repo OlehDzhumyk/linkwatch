@@ -55,13 +55,14 @@ mutation check.
 6. Mutation: rename one `Sample` field in `lw-model` (serde name); the golden test of both
    fixtures must fail. Write the result here.
 
-## Result (thread 8, 2026-12-06; review round 1 Opus fixed in round 2)
+## Result (thread 8, 2026-12-06; Opus review rounds 1 and 2 fixed)
 
 - `testdata/golden/frozen-v0.13.0/`: the v0.13.0 `Writer` wrote the records of
   `synthetic-dual-path`, with what a v0.13.0 run adds (`run/mod.rs`, `run/tick.rs` of v0.13.0):
   `meta.json` with the whole default config, `Sample.t`, a heartbeat every 10 s, `start` with
   version 0.13.0. Its summary equals the one of `synthetic-dual-path`; `snapshot.json` differs only
   in `to` (lines written 120 ms after `t`).
+- Each run ends with `stop` (`sigterm`) as its last line, after every other record (r2 f9).
 - `testdata/golden/upgrade-v0.13.0/`: run 1 by v0.13.0 (to 10:05:07, `stop` `sigterm`), no line
   for 10 s inside the outage of both paths, run 2 by the master writer: old `meta.json` kept, `seq`
   continues under a new `run`, `start` with `gap_s` 18 from the heartbeat file, one
@@ -88,7 +89,8 @@ mutation check.
 - Review r1 f2 (should): frozen v0.13.0 Wi-Fi and host lines (`wifi`, `host` streams written by the
   v0.13.0 writer), so a rename of a `WifiStation` or `HostSample` field fails too. With C4 part 2
   (0309: session field list).
-- An outage across a restart is two incidents (8 s + 2 s micro-drop). Decide whether episodes of
-  one path join across a named monitor gap shorter than `merge_gap_s`.
-- The gap since the last heartbeat (18 s) is up to `heartbeat_s` longer than the time without
-  lines (10 s); the start could take the time of the last line of the session.
+- An outage across a restart is two incidents (8 s + 2 s micro-drop): task 0332.
+- The gap since the last heartbeat (18 s) is longer than the time without lines (11 s): task 0331.
+- Review r2 f12 (nit): `meta.config.classify` of v0.13.0 equals the master defaults, and
+  `reclassify` falls back to defaults when the key does not read; no fixture catches a renamed
+  `Classify` key. With 0309 (config keys are in `testdata/compat/`).

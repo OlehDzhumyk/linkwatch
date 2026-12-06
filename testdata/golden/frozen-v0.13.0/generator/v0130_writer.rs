@@ -12,7 +12,7 @@
 //!
 //! Environment: `GEN_SRC` (source session folder), `GEN_OUT` (data folder to write into),
 //! `GEN_SESSION` (session name), optional `GEN_CUT` (RFC 3339): only the records before it are
-//! written, plus one `channel_change` event in the v0.13.0 form, then a `stop` (`sigterm`).
+//! written, plus one `channel_change` event in the v0.13.0 form. The run ends with `stop` (`sigterm`).
 
 use super::writer::{Writer, WriterInit};
 use super::*;
@@ -62,16 +62,14 @@ fn as_sent(e: Envelope) -> (DateTime<Utc>, Record) {
     }
 }
 
-/// The records of the run in the order of sending: the source ones, the heartbeats, and with a cut
-/// one channel change in the v0.13.0 form.
+/// The records of the run in the order of sending: the source ones, the heartbeats, with a cut one
+/// channel change in the v0.13.0 form, and last a `stop` (`sigterm`) in place of the source one.
 fn records(src: &Path, cut: Option<DateTime<Utc>>) -> Vec<(DateTime<Utc>, Record)> {
     let mut envs = source_envelopes(src);
-    if let Some(cut) = cut {
-        envs.retain(|e| e.ts < cut && !matches!(&e.rec, Record::Event(EventKind::Stop { .. })));
-    }
+    envs.retain(|e| cut.is_none_or(|cut| e.ts < cut) && !matches!(&e.rec, Record::Event(EventKind::Stop { .. })));
     let start = envs[0].ts;
     let mut out: Vec<(DateTime<Utc>, Record)> = envs.into_iter().map(as_sent).collect();
-    let end = out.last().unwrap().0;
+    let end = out.iter().map(|(t, _)| *t).max().unwrap();
     let mut at = start + chrono::Duration::seconds(HEARTBEAT_S);
     while at < end {
         out.push((at, Record::Heartbeat { uptime_s: (at - start).num_milliseconds() as f64 / 1000.0 }));
@@ -81,9 +79,10 @@ fn records(src: &Path, cut: Option<DateTime<Utc>>) -> Vec<(DateTime<Utc>, Record
         let at = "2026-01-15T10:03:00.050Z".parse().unwrap();
         let change = serde_json::json!({"type": "event", "kind": "channel_change", "iface": "wlo1", "from_mhz": 5180, "to_mhz": 5200});
         out.push((at, record(change)));
-        out.push((end, record(serde_json::json!({"type": "event", "kind": "stop", "reason": "sigterm"}))));
     }
     out.sort_by_key(|(t, _)| *t);
+    // A run sends `stop` after every other record (v0.13.0 `run/mod.rs`: after its tasks end).
+    out.push((end, record(serde_json::json!({"type": "event", "kind": "stop", "reason": "sigterm"}))));
     out
 }
 

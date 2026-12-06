@@ -172,19 +172,21 @@ fn golden_sessions_match_expectations() {
     );
 }
 
-/// The `start` events of a session folder in the order of `seq`: (seq, version, gap_s).
-fn starts(dir: &Path) -> Vec<(u64, String, Option<f64>)> {
-    let mut v = Vec::new();
+/// The events of one `kind` in a session folder, in the order of `seq`.
+fn events(dir: &Path, kind: &str) -> Vec<Value> {
+    let mut v: Vec<Value> = Vec::new();
     for f in crate::store::list_stream_files(dir).unwrap() {
-        for line in std::fs::read_to_string(&f.path).unwrap().lines() {
-            let l: Value = serde_json::from_str(line).unwrap();
-            if l["kind"] == "start" {
-                v.push((l["seq"].as_u64().unwrap(), l["version"].as_str().unwrap().to_string(), l["gap_s"].as_f64()));
-            }
-        }
+        let lines = std::fs::read_to_string(&f.path).unwrap();
+        v.extend(lines.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).filter(|l| l["kind"] == kind));
     }
-    v.sort_by_key(|s| s.0);
+    v.sort_by_key(|l| l["seq"].as_u64());
     v
+}
+
+/// The `start` events of a session folder: (seq, version, gap_s).
+fn starts(dir: &Path) -> Vec<(u64, String, Option<f64>)> {
+    let start = |l: Value| (l["seq"].as_u64().unwrap(), l["version"].as_str().unwrap().to_string(), l["gap_s"].as_f64());
+    events(dir, "start").into_iter().map(start).collect()
 }
 
 /// C3 (task 0308): the sessions written by v0.13.0 stay in the golden set, so a renamed or
@@ -203,6 +205,9 @@ fn sessions_of_the_v0130_writer_stay_in_the_golden_set() {
     assert_eq!(starts(&frozen), vec![(0, "0.13.0".to_string(), None)], "frozen: one run of v0.13.0 from seq 0");
     let up = starts(&upgrade);
     assert!(up.len() == 2 && up[0].0 == 0 && up[1].2.is_some(), "upgrade: run 1 from seq 0, run 2 after a gap: {up:?}");
+    // Both writers name the version 0.13.0; the line form tells them apart (`not_before` is newer).
+    let forms: Vec<bool> = events(&upgrade, "channel_change").iter().map(|l| l.get("not_before").is_some()).collect();
+    assert_eq!(forms, [false, true], "upgrade: a channel change in the v0.13.0 form, then one in the newer form");
     let source = golden_root().join("synthetic-dual-path");
     for reclassify in [false, true] {
         let (old, now) = (analyze_dir_with(&frozen, reclassify), analyze_dir_with(&source, reclassify));

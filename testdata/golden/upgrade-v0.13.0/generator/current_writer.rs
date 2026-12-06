@@ -33,20 +33,20 @@ impl Clock for SourceClock {
     }
 }
 
-/// The source lines at or after `resume`, in the order of time (then of `seq`), without the old start.
+/// The source lines at or after `resume`, in the order of time (then of `seq`), without start and stop.
 fn source_envelopes(src: &Path, resume: DateTime<Utc>) -> Vec<Envelope> {
     let mut v: Vec<Envelope> = list_stream_files(src)
         .unwrap()
         .iter()
         .flat_map(|f| fs::read_to_string(&f.path).unwrap().lines().map(String::from).collect::<Vec<_>>())
         .map(|l| serde_json::from_str::<Envelope>(&l).unwrap())
-        .filter(|e| e.ts >= resume && !matches!(&e.rec, Record::Event(EventKind::Start { .. })))
+        .filter(|e| e.ts >= resume && !matches!(&e.rec, Record::Event(EventKind::Start { .. } | EventKind::Stop { .. })))
         .collect();
     v.sort_by(|a, b| a.ts.cmp(&b.ts).then(a.seq.cmp(&b.seq)));
     v
 }
 
-/// The records of run 2 after its `start`, in the order of sending.
+/// The records of run 2 after its `start`, in the order of sending; last a `stop` (`sigterm`).
 fn records(src: &Path, resume: DateTime<Utc>) -> Vec<(DateTime<Utc>, Record)> {
     let mut out: Vec<(DateTime<Utc>, Record)> = source_envelopes(src, resume)
         .into_iter()
@@ -58,7 +58,7 @@ fn records(src: &Path, resume: DateTime<Utc>) -> Vec<(DateTime<Utc>, Record)> {
             other => (e.ts, other),
         })
         .collect();
-    let end = out.last().unwrap().0;
+    let end = out.iter().map(|(t, _)| *t).max().unwrap();
     let mut at = resume + chrono::Duration::seconds(HEARTBEAT_S);
     while at < end {
         out.push((at, Record::Heartbeat { uptime_s: (at - resume).num_milliseconds() as f64 / 1000.0 }));
@@ -73,6 +73,8 @@ fn records(src: &Path, resume: DateTime<Utc>) -> Vec<(DateTime<Utc>, Record)> {
     };
     out.push((at, Record::Event(change)));
     out.sort_by_key(|(t, _)| *t);
+    // `lw-run` sends `stop` after every other record (after its tasks end).
+    out.push((end, Record::Event(EventKind::Stop { reason: "sigterm".into() })));
     out
 }
 
