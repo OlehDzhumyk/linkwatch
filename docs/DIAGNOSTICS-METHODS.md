@@ -94,7 +94,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 |---|---|---|---|---|---|
 | Uptime, reboot, WAN status, link rates (UPnP, no password) | yes | yes | partly | UPnP IGD SOAP; many routers turn UPnP off | done: `crates/lw-router/src/lib.rs`; causes `router_reboot`, `router_wan_down` |
 | Router log (pasted text) | - | yes | yes | `analyze::parse_router_log` | done: cause `router_log` (FS A4) |
-| Audit on demand: model, firmware, ports, CVE | yes | yes | yes | UPnP, HTTP title, SNMP, OpenWrt, MikroTik, TR-064 | done (frozen): `crates/lw-router/src/{audit,cve}.rs` |
+| Audit on demand: model, firmware, ports, CVE | yes | yes | yes | UPnP, HTTP title, SNMP, OpenWrt, MikroTik, TR-064 | done (frozen): `crates/lw-router/src/audit.rs`, `crates/lw-router/src/cve.rs` |
 | Router busy with ICMP (rate limit) | yes | - | yes | internet answers while the gateway does not | done: FS A7, C2 |
 | CPU, memory, temperature, conntrack, reboot reason, logs (periodic) | - | yes | partly | SNMP HOST-RESOURCES, OpenWrt ubus, MikroTik REST, SSH after an ADR | 0233 (peripheral) |
 | AP-side client view | - | yes | partly | AP station table and logs for the monitor's MAC only | 0233 (peripheral) |

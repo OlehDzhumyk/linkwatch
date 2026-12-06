@@ -231,7 +231,7 @@ ROADMAP "Before 1.0" freezes the RF wall model, CVE/KEV, SNMP/MikroTik and rogue
 architecture makes the freeze real:
 
 - The router code is one crate, `lw-router`.
-  **Done in R6 and task 0213:** `crates/lw-router/src/{lib,audit,advice,cve,types}.rs`. `types.rs` holds the result types
+  **Done in R6 and task 0213:** `crates/lw-router/src/lib.rs`, `crates/lw-router/src/audit.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-router/src/cve.rs`, `crates/lw-router/src/types.rs`. `types.rs` holds the result types
   (`RouterAudit`, `PortCheck`, `CveLookupResponse`, `CveItem`). They exist in every build, so
   the support report and the advisor never depend on a feature.
 - Put each extension behind a cargo feature: `router-audit` (with `snmp2`), `cve` and `alerts`

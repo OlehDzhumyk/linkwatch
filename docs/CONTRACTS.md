@@ -40,7 +40,7 @@ every linkwatch release so far wrote 1). The one reader rule is `Envelope::from_
   `meta.json`, so an older reader still lists the session.
 - Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
 
-## Agent A: measurement (`crates/lw-sense/src/{probe/,link.rs,wifi/}`, `crates/lw-speed/src/lib.rs`)
+## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 
 ```rust
 // crates/lw-sense/src/probe/icmp.rs  — unprivileged ICMP (SOCK_DGRAM, IPPROTO_ICMP), bound to interface
