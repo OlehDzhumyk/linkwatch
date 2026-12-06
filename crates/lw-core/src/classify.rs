@@ -11,7 +11,7 @@ pub mod limits;
 mod scan_tail;
 
 use dns::DnsMemory;
-pub use evidence::{GatewayEvidence, one_path_verdict, proves_beyond_router, router_answered};
+pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
@@ -78,11 +78,12 @@ pub struct PathClassifier {
     /// The one scan tail of the path: the DNS memory and the classifier both take its result.
     scan_tail: ScanTail,
     dns: DnsMemory,
-    /// The bad ticks of the current outage and those with a router answer (ADR 0010). An
-    /// outage ends as an analyzer episode does: no bad tick for more than `merge_gap_s`.
-    episode: GatewayEvidence,
-    /// Time of the last bad tick of the current outage.
-    last_bad: Option<chrono::DateTime<chrono::Utc>>,
+    /// The evidence of the current outage, by the one counter of the analyzer's episodes
+    /// (ADR 0010).
+    outage: OutageEvidence,
+    /// The path had link in this run, as the analyzer decides it (`analyze::ingest`): carrier, or
+    /// a tick with link and address. A Wi-Fi without it yet is no outage ([`is_no_link_tick`]).
+    linked: bool,
 }
 
 /// A debounced transition.
@@ -96,6 +97,7 @@ pub struct Transition {
 
 impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
+        let outage = OutageEvidence::new(cfg.debounce_ticks);
         Self {
             cfg,
             window: VecDeque::new(),
@@ -105,15 +107,15 @@ impl PathClassifier {
             gw_seen: false,
             scan_tail: ScanTail::default(),
             dns: DnsMemory::default(),
-            episode: GatewayEvidence::NONE,
-            last_bad: None,
+            outage,
+            linked: false,
         }
     }
 
     /// The evidence of the current outage of the path, for the live verdict ([`VerdictPath`]).
     /// The offline analyzer counts the same per episode (stage `episodes`).
     pub fn gateway_evidence(&self) -> GatewayEvidence {
-        self.episode
+        self.outage.gateway()
     }
 
     pub fn state(&self) -> PathState {
@@ -150,29 +152,19 @@ impl PathClassifier {
             self.window.pop_front();
         }
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
-        self.count_evidence(inst, router_answered(s), own, now);
+        self.linked |= s.link.carrier || !lacks_link(inst);
+        let no_link = is_no_link_tick(s.role, inst, self.linked);
+        let tick = EvidenceTick { at: now, state: inst, no_link, answered: router_answered(s), own };
+        self.outage.tick(tick, self.cfg.merge_gap_s);
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
-        // instantaneous state in the sample, but do not move the debounced state towards a failure.
-        if own && is_bad(inst) && !is_bad(self.current) {
+        // instantaneous state in the sample, but do not move the debounced state to a failure or
+        // to another failure, and do not let a candidate count across our ticks (review 0316
+        // R2-1). A recovery during our activity still counts.
+        if own && is_bad(inst) {
+            self.candidate = None;
             return (inst, None);
         }
         (inst, self.debounce(inst, now))
-    }
-
-    /// Counts a bad tick of the current outage, by the rule of the analyzer's episodes (stage
-    /// `episodes`): a bad tick more than `merge_gap_s` after the last one starts a new outage,
-    /// and a tick of our own speed test or scan keeps the outage open but is no evidence.
-    fn count_evidence(&mut self, inst: PathState, answered: bool, own: bool, now: chrono::DateTime<chrono::Utc>) {
-        if !is_bad(inst) {
-            return;
-        }
-        if self.last_bad.is_some_and(|t| (now - t).num_seconds() > self.cfg.merge_gap_s) {
-            self.episode = GatewayEvidence::NONE;
-        }
-        self.last_bad = Some(now);
-        if !own {
-            self.episode.add(answered);
-        }
     }
 
     fn degraded(&self) -> bool {

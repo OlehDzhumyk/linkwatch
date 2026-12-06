@@ -43,6 +43,13 @@ pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
 /// layer beyond it; a mixed episode with 20 % of such ticks does not either. 5 % is left for
 /// single lost ICMP replies of a healthy gateway in a long outage.
 pub const GATEWAY_EVIDENCE_SHARE: f64 = 0.95;
+/// One path alone names a layer beyond the router only with at least this many bad ticks that
+/// are not our own activity (`classify::GatewayEvidence`, ADR 0010, task 0316).
+/// Rule plus estimate: a share of one or two ticks is no proof, for example the one tick after
+/// our 45 s speed test. The proof needs the configured debounce (`Classify::debounce_ticks`) of
+/// such ticks, and this many when the debounce is lower (the `light` profile: 1 tick). It
+/// equals the default debounce (`DEFAULT_DEBOUNCE_TICKS`).
+pub const MIN_GATEWAY_EVIDENCE_TICKS: u32 = 3;
 /// The live verdict is held over at most this many late ticks in a row (`run::tick`).
 /// Engineering estimate: a stall of a few seconds is a hiccup of the host; if every tick is late
 /// for longer than this, the host is overloaded for good and a real outage must still be named
@@ -78,6 +85,8 @@ mod tests {
         const { assert!(PARTIAL_LOSS_WEIGHT > 0.0 && PARTIAL_LOSS_WEIGHT <= 1.0) };
         // A mixed episode with 20 % of its ticks without a router answer proves no layer.
         const { assert!(GATEWAY_EVIDENCE_SHARE > 0.8 && GATEWAY_EVIDENCE_SHARE <= 1.0) };
+        // A live outage after our own activity is recorded no earlier than its evidence counts.
+        const { assert!(MIN_GATEWAY_EVIDENCE_TICKS >= crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
         // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.

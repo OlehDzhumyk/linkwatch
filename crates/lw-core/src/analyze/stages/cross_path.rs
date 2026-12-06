@@ -196,7 +196,7 @@ mod tests {
     fn dec_with(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], isp_known: bool, answered: u32) -> Verdict {
         let mut ep = closed("wlo1", role, 0, 60, state);
         ep.flags.isp_known = isp_known;
-        ep.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 60, answered };
+        ep.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 60, answered, ..crate::classify::GatewayEvidence::NONE };
         decide(&ep, others)
     }
 
@@ -388,7 +388,7 @@ mod tests {
         // failed already), but it failed: the Wi-Fi is not alone and its evidence alone must not
         // blame the internet.
         let mut wifi = closed("wlo1", IfaceRole::Wifi, 100, 100, PathState::WanDown);
-        wifi.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 100, answered: 100 };
+        wifi.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 100, answered: 100, ..crate::classify::GatewayEvidence::NONE };
         let eps = [wifi, closed("eth0", IfaceRole::Ethernet, 100, 60, PathState::LanDown)];
         let out = analyze(&eps, &view(&cable_lost(160, 200)), 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);

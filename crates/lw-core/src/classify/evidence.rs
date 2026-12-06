@@ -4,9 +4,11 @@
 //! a gateway that never answers ICMP (`gw_seen` false) or from a run that starts inside an
 //! outage, and the state that names an episode can hide nearer ticks (`dominant_state`). So the
 //! episode counts its own evidence: the bad ticks in which the router answered in the same tick.
+//! One counter ([`OutageEvidence`]) does it for the live classifier and the analyzer's episodes.
 
 use super::limits;
 use crate::model::{PathState, Sample, Verdict};
+use chrono::{DateTime, Utc};
 
 /// The bad ticks of one episode, and how many of them show that the path reached the router.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -15,11 +17,17 @@ pub struct GatewayEvidence {
     pub bad_ticks: u32,
     /// Bad ticks in which the router answered ([`router_answered`]).
     pub answered: u32,
+    /// The configured debounce in ticks (`Classify::debounce_ticks`): the proof needs at least
+    /// this many bad ticks, and never fewer than [`limits::MIN_GATEWAY_EVIDENCE_TICKS`].
+    pub min_ticks: u32,
+    /// Offline only: our own ticks changed the state that names the episode, so the state is no
+    /// proof of a layer (stage `episodes`, ADR 0010 rule 1).
+    pub own_named_state: bool,
 }
 
 impl GatewayEvidence {
     /// No bad tick: proves nothing.
-    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0 };
+    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, min_ticks: 0, own_named_state: false };
 
     /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
     pub fn add(&mut self, answered: bool) {
@@ -27,9 +35,84 @@ impl GatewayEvidence {
         self.answered += u32::from(answered);
     }
 
-    /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks.
+    /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks;
+    /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them and at least the
+    /// debounce (task 0316); our own ticks did not name the state.
     pub fn proves_router_reached(self) -> bool {
-        self.bad_ticks > 0 && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+        !self.own_named_state
+            && self.bad_ticks >= self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS)
+            && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+    }
+}
+
+/// One tick of a path, as the outage evidence reads it.
+#[derive(Debug, Clone, Copy)]
+pub struct EvidenceTick {
+    pub at: DateTime<Utc>,
+    pub state: PathState,
+    /// A tick without link that is no outage ([`super::is_no_link_tick`]): a wired path without
+    /// link or address, or a Wi-Fi path that had no link yet in this run.
+    pub no_link: bool,
+    /// [`router_answered`] of the tick.
+    pub answered: bool,
+    /// Our own speed test, scan or scan tail ran in the tick ([`super::OwnActivity::any`]).
+    pub own: bool,
+}
+
+/// The evidence of the current outage of one path: the one counter of the live classifier
+/// (`PathClassifier`) and of the analyzer's open episode (stage `episodes`), so they agree
+/// (ADR 0010, task 0318).
+///
+/// An outage ends at the first tick with link more than the merge gap after its last bad tick.
+/// A tick without link is no part of an outage: it neither extends nor ends one, nor counts. A tick of our own activity extends the
+/// outage but is no evidence: our load can make the radio fail.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OutageEvidence {
+    last_bad: Option<DateTime<Utc>>,
+    gateway: GatewayEvidence,
+}
+
+impl OutageEvidence {
+    /// No outage yet. Its proof needs at least `debounce_ticks` bad ticks
+    /// ([`GatewayEvidence::min_ticks`]).
+    pub fn new(debounce_ticks: u32) -> Self {
+        Self { last_bad: None, gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE } }
+    }
+
+    /// The last bad tick is more than `gap_s` seconds before `at`: the outage is over.
+    pub fn is_stale(&self, at: DateTime<Utc>, gap_s: i64) -> bool {
+        self.last_bad.is_some_and(|t| (at - t).num_seconds() > gap_s)
+    }
+
+    /// Feeds one tick of the path, in time order. A bad tick after the outage is over starts a
+    /// new one. Returns true when the tick is a bad tick of the outage.
+    pub fn tick(&mut self, t: EvidenceTick, gap_s: i64) -> bool {
+        if t.no_link {
+            return false;
+        }
+        // Any tick with link after the gap ends the outage, as it closes an analyzer episode; a
+        // later clock step back then finds no old evidence (review 0316 R2-3).
+        if self.is_stale(t.at, gap_s) {
+            *self = Self::new(self.gateway.min_ticks);
+        }
+        if !super::is_bad(t.state) {
+            return false;
+        }
+        self.last_bad = Some(t.at);
+        if !t.own {
+            self.gateway.add(t.answered);
+        }
+        true
+    }
+
+    /// The bad ticks of the outage that are not our own activity, and those with a router answer.
+    pub fn gateway(&self) -> GatewayEvidence {
+        self.gateway
+    }
+
+    /// The time of the last bad tick of the outage.
+    pub fn last_bad(&self) -> Option<DateTime<Utc>> {
+        self.last_bad
     }
 }
 
@@ -67,7 +150,7 @@ mod tests {
     use crate::model::{LinkState, MultiResult, ProbeResult};
 
     fn ev(bad_ticks: u32, answered: u32) -> GatewayEvidence {
-        GatewayEvidence { bad_ticks, answered }
+        GatewayEvidence { bad_ticks, answered, ..GatewayEvidence::NONE }
     }
 
     /// Task 0300 rows: the state alone proves nothing; the share of ticks with a router answer
@@ -99,10 +182,21 @@ mod tests {
             (Degraded, 300, 300, true, SinglePath),
             // No bad tick counted: no proof.
             (IspDown, 0, 0, true, SinglePath),
+            // Too few bad ticks that are not our own activity (task 0316): no proof.
+            (WanDown, 1, 1, true, SinglePath),
+            (WanDown, 2, 2, true, SinglePath),
+            (WanDown, 3, 3, true, InternetProblem),
         ];
         for (state, bad, answered, known, want) in rows {
             assert_eq!(one_path_verdict(state, ev(bad, answered), known), want, "{state:?} {answered}/{bad} hop known {known}");
         }
+        // A longer debounce raises the minimum (review 0316, F2); our own ticks that named the
+        // state take the proof away (F1).
+        let slow = |bad, answered| GatewayEvidence { min_ticks: 6, ..ev(bad, answered) };
+        assert_eq!(one_path_verdict(WanDown, slow(5, 5), true), SinglePath);
+        assert_eq!(one_path_verdict(WanDown, slow(6, 6), true), InternetProblem);
+        let named_by_own = GatewayEvidence { own_named_state: true, ..ev(300, 300) };
+        assert_eq!(one_path_verdict(IspDown, named_by_own, true), SinglePath);
     }
 
     #[test]

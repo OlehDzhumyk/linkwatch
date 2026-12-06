@@ -48,7 +48,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | F1-F4, F6-F8 done (0300 merged at 1704908; 0285, 0301, 0286, 0288); F5 open; 0300 round-2 should open (0316) | 0287, 0316 | CODE |
+| C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | F1-F4, F6-F8 done (0300 merged at 1704908; 0285, 0301, 0286, 0288); 0300 round-2 should done (0316, with 0318: one outage-evidence counter live and offline; a layer needs max(debounce, 3) ticks that are not our own; second-family review 2 rounds); F5 open | 0287 | CODE |
 | C2 | Review follow-ups of the collector fixes closed | tests named in the tasks | open | 0304, 0305 | CODE |
 | C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | no version; committed fixtures are regenerated, so they prove nothing about old sessions | 0237, 0308 | CODE |
 | C4 | "Change only by adding" is enforced: committed snapshots of the config keys, the `--help` tree, the API bindings and the session field list; a test fails on a removed or renamed entry | the test, run with one key renamed (fails) | part 1 done: config keys and enum values (read from the reader's own errors, so an unset `Option` key counts) and the CLI (flags, values, defaults, argument counts, global, env, required) in `testdata/compat/`; 13 mutants checked in Docker. Not covered: the types and units of config values. Part 2 open (API bindings, session fields) | 0309 | CODE |
@@ -57,7 +57,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | layer verdict done (0300, second-family review: safe, confidence high); one live one-path fact for every surface (0317); no committed one-path fixture | 0310, 0316, 0299, 0298, 0294 | CODE |
+| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | layer verdict done (0300, second-family review: safe, confidence high); one live one-path fact for every surface (0317); evidence rules one counter live and offline (0316, 0318); no committed one-path fixture | 0310, 0299, 0298, 0294 | CODE |
 | A2 | One threshold in one place: weak signal, retry share | `grep -rn --include='*.rs' -- -75 crates` hits one constant (plus tests); a test at -75 dBm and at retry 60 | 4 copies: two `limits.rs`, `lw-support-report/src/points.rs:37`, `lw-router/src/advice.rs:83`; `<=` against `<`; retry `>=60` against `>60` | 0293, 0131 | CODE |
 | A3 | A live outage keeps its layer headline (an old DHCP change does not replace it) | test of 0291 | open | 0291 | CODE |
 | A4 | Live loop, full load and `--reclassify` give the same report | agreement test of 0236 | done (0236); 0172 duplicates it | close 0172 | CODE |

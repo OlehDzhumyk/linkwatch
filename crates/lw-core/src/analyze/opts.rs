@@ -8,6 +8,9 @@ use chrono::FixedOffset;
 pub struct Opts {
     /// Bad ticks closer than this are merged into one episode.
     pub merge_gap_s: i64,
+    /// The session's debounce in ticks (`Classify::debounce_ticks`): the gateway evidence of a
+    /// one-path episode needs at least this many bad ticks, as live (ADR 0010).
+    pub debounce_ticks: u32,
     /// Episodes up to this length are micro-drops.
     pub micro_max_s: f64,
     /// Robust z-score threshold for anomalous minutes.
@@ -35,6 +38,7 @@ impl Default for Opts {
     fn default() -> Self {
         Self {
             merge_gap_s: lw_model::classify_cfg::MERGE_GAP_S,
+            debounce_ticks: lw_model::classify_cfg::DEFAULT_DEBOUNCE_TICKS,
             micro_max_s: 2.5,
             z: 4.0,
             context_s: 60,
@@ -60,6 +64,7 @@ impl Opts {
             tick_s,
             micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5),
             merge_gap_s: lw_model::classify_cfg::merge_gap_s(probe_ms),
+            debounce_ticks: super::reclassify::classify_cfg(meta).debounce_ticks,
             tz: session_tz(meta),
             ..d
         }
