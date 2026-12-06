@@ -31,7 +31,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 | Ratchet `test-wall-clock` | `ratchet-baseline.toml` | 35 in 6 files | |
 | Ratchet result | `ak ratchet check` | 0 failures, 0 exceptions | |
 | Size baseline: long functions | `tools/size-baseline.json` `functions` | 13 | |
-| Size baseline: long files | `tools/size-baseline.json` `files` | 16 | |
+| Size baseline: long files | `ratchet-baseline.toml` rules `file-lines`, `test-file-lines` (was `files` of `tools/size-baseline.json`) | 16 | |
 | `ak status` | `ak status` | 0 problems, 0 CONFIRMED must, 0 review pending | |
 | `cargo deny` ignores | `deny.toml` | 2 (chrono, paste: unmaintained, no known hole) | |
 

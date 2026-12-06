@@ -48,7 +48,7 @@ rev cc8e37c with `cargo install --git <agent-kit URL> --rev cc8e37c ak-cli --loc
 - `ak tasks list` shows the open tasks; `ak tasks next` shows the best task to start: the highest
   priority `todo` task whose `depends` are all `done` (`--all` for every ready task).
 - `ak tasks move <id> <status>` sets the status; `ak tasks new` writes a task with the next id.
-- `ak tasks check` validates the files. `scripts/ci.sh` and `scripts/verify-fast.sh` run it
+- `ak tasks check` validates the files. `scripts/ci.sh` and the Stop hook (`ak check fast`) run it
   (not GitHub CI: agent-kit is private).
 
 The files are public. Write no personal data, host names or addresses (see `AGENTS.md`).

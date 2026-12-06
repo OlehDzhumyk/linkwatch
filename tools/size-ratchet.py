@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Size ratchet: no new long function or file, and the listed old ones may only shrink.
+"""Function size ratchet: no new long function, and the listed old ones may only shrink.
 
-Limits (see AGENTS.md, "Size rules"):
-  * a function: at most `fn_max` lines (clippy::too_many_lines, threshold in clippy.toml);
-  * a source file: at most `file_max` lines (`test_file_max` for test files).
-Old offenders are listed in tools/size-baseline.json with their current size.
+Limit (see AGENTS.md, "Size rules"): a function has at most `fn_max` lines (clippy::too_many_lines,
+threshold in clippy.toml). Old offenders are listed in tools/size-baseline.json with their size.
+File sizes are the ak ratchet rules file-lines and test-file-lines (.agent-kit.toml, task 0327).
+It stays a script because ak counts long functions per file, not their lines, and its clippy rule
+would compile on every `ak ratchet check` (the Mac cannot).
 
 Usage (one clippy run feeds all steps; --force-warn keeps "-D warnings" from turning the size
 lint into an error, so only this script judges it):
@@ -13,7 +14,7 @@ lint into an error, so only this script judges it):
   tools/size-ratchet.py render < clippy.json   # print the human diagnostics (not the size lint)
   tools/size-ratchet.py check < clippy.json    # CI: fail on a new or grown offender
   tools/size-ratchet.py update < clippy.json   # after a fix: write the smaller sizes
-  tools/size-ratchet.py update --rekey < clippy.json   # after a pure move: new paths, same sizes
+  tools/size-ratchet.py update --rekey < clippy.json   # after a pure move: new keys, same sizes
 
 Standard library only.
 """
@@ -22,14 +23,8 @@ import re
 import sys
 from pathlib import Path
 
-from ratchetlib import is_test_file
-
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tools" / "size-baseline.json"
-SOURCES = [("src", "*.rs"), ("crates", "*.rs"), ("src/web/ui/src", "*.ts")]
-GENERATED = ("src/web/ui/src/api/",)
-# Flat key -> text tables: one file per language keeps the EN/UK parity check simple.
-DATA_FILES = ("src/web/ui/src/locale_en.ts", "src/web/ui/src/locale_uk.ts")
 FN_RE = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 LINES_RE = re.compile(r"too many lines \((\d+)/(\d+)\)")
 
@@ -79,20 +74,6 @@ def render(clippy_json: str, quiet=frozenset({"clippy::too_many_lines"})) -> Non
             print(m["rendered"], end="", file=sys.stderr)
 
 
-def long_files(cfg: dict) -> dict[str, int]:
-    out = {}
-    for base, pattern in SOURCES:
-        for p in sorted((ROOT / base).rglob(pattern)) if (ROOT / base).is_dir() else []:
-            rel = p.relative_to(ROOT).as_posix()
-            if rel.startswith(GENERATED) or rel in DATA_FILES or "/node_modules/" in rel or "/dist/" in rel:
-                continue
-            lines = sum(1 for _ in p.open(encoding="utf-8"))
-            limit = cfg["test_file_max"] if is_test_file(rel) else cfg["file_max"]
-            if lines > limit:
-                out[rel] = lines
-    return out
-
-
 def compare(kind: str, now: dict[str, int], allowed: dict[str, int]) -> list[str]:
     errors = []
     for key, size in now.items():
@@ -113,27 +94,25 @@ def main() -> int:
         print("size-ratchet: no clippy JSON on stdin (did cargo clippy run with --message-format=json?)")
         return 2
     cfg = json.loads(BASELINE.read_text(encoding="utf-8"))
-    fns, files = long_functions(text), long_files(cfg)
+    fns = long_functions(text)
     if mode == "update":
-        rekey = "--rekey" in sys.argv
-        for kind, now in (("functions", fns), ("files", files)):
-            old = cfg[kind]
-            grown = [k for k, v in now.items() if k in old and v > old[k]]
-            new = [k for k in now if k not in old]
-            if grown or (new and not rekey):
-                print(f"refused: {kind} {grown + new} grew or are new; fix them, or use --rekey after a pure move")
-                return 1
-            cfg[kind] = dict(sorted(now.items()))
+        old = cfg["functions"]
+        grown = [k for k, v in fns.items() if k in old and v > old[k]]
+        new = [k for k in fns if k not in old]
+        if grown or (new and "--rekey" not in sys.argv):
+            print(f"refused: functions {grown + new} grew or are new; fix them, or use --rekey after a pure move")
+            return 1
+        cfg["functions"] = dict(sorted(fns.items()))
         BASELINE.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-        print(f"baseline: {len(fns)} functions, {len(files)} files")
+        print(f"baseline: {len(fns)} functions")
         return 0
-    errors = compare("function", fns, cfg["functions"]) + compare("file", files, cfg["files"])
-    shrunk = [k for k, v in {**cfg["functions"], **cfg["files"]}.items() if (fns | files).get(k, 0) < v]
+    errors = compare("function", fns, cfg["functions"])
+    shrunk = [k for k, v in cfg["functions"].items() if fns.get(k, 0) < v]
     for e in errors:
         print(f"size-ratchet: {e}")
     if shrunk:
         print(f"size-ratchet: {len(shrunk)} baseline entr(y/ies) shrank; run `tools/size-ratchet.py update` to lock it in.")
-    print(f"size-ratchet: {len(fns)} long functions, {len(files)} long files (all in the baseline)" if not errors else "size-ratchet: FAILED")
+    print(f"size-ratchet: {len(fns)} long functions (all in the baseline)" if not errors else "size-ratchet: FAILED")
     return 1 if errors else 0
 
 

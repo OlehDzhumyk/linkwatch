@@ -1,7 +1,7 @@
 # linkwatch: notes for AI agents
 
 Read the linked docs; do not ask for a recap.
-This file has a byte budget (`tools/agent-context-budget.json`): cut text before you add text.
+This file has a byte budget (gate `context-bytes`, `.agent-kit.toml`): cut text before you add text.
 
 ## What this is
 
@@ -37,7 +37,7 @@ A rule lives in exactly one place; search before you write one.
 ## Size rules (CI enforces them)
 
 - A function: at most 80 lines (`clippy.toml`). A file: at most 500 lines (800 for test files).
-- Old long functions and files are in `tools/size-baseline.json`. When you touch one, make it smaller.
+- Old long functions: `tools/size-baseline.json`; files: `ratchet-baseline.toml`. When you touch one, make it smaller.
 - Before you add a branch to a long `match` or a step to a long function, extract a function.
 - New code: one concept per file; small structs with typed fields, not maps of strings.
 - Thresholds are named constants in a `limits` module, each with a reason.
