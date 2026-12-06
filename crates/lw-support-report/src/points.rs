@@ -114,6 +114,7 @@ fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
         speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
         retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
         observer_incidents: s.report.observer_incidents,
+        measured: has_measured_time(&s.report),
         rf,
     }
 }
