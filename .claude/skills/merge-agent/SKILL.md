@@ -2,7 +2,7 @@
 name: merge-agent
 description: Merge finished agent branches into master, one branch or a series with one CI; use after agents report done.
 disable-model-invocation: true
-argument-hint: <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] | --finish [--no-push]
+argument-hint: <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [--allow-config-change] | --finish [--no-push]
 ---
 
 Merge the agent branch `$ARGUMENTS` (coordinator rules 4, 6, 10, 11 in
@@ -29,9 +29,10 @@ Series (2–4 branches done close together; CI is long, so run it once):
    (`git revert -m 1 <merge>`), send that task back, and run `--finish` again.
 
 Before the merge, the script stops by itself on a file outside the brief's "Files you own"
-(with `--owns`; without it, read the printed file list yourself) and when the branch removes
-tests (`--allow-test-removal` only with the owner's yes). Then nothing is merged: send the
-branch back.
+(with `--owns`; without it, read the printed file list yourself), when the branch removes
+tests, changes no file, raises a ratchet baseline, or changes lint or compiler config (also
+`[lints]` in a Cargo.toml). `--allow-test-removal`, `--allow-baseline-raise` and
+`--allow-config-change` only with the owner's yes. Then nothing is merged: send the branch back.
 
 If it stops:
 - merge conflict: resolve it (keep both sides of CHANGELOG lines), commit, then run CI with

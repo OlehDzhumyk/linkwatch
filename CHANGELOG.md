@@ -480,6 +480,13 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that
+  changes no file (empty commits, or commits that cancel out); a branch that raises a ratchet
+  baseline (a number grows or a new key appears in a `*baseline*` or `*budget*` file); and a
+  branch that changes linter or compiler config (`clippy.toml`, `rustfmt.toml`, the toolchain,
+  `.cargo/config`, `deny.toml`, and others) or the `[lints]` tables of a `Cargo.toml`. A plain
+  dependency bump passes. The owner can let a branch pass with `--allow-baseline-raise` or
+  `--allow-config-change`; both are off by default. A deleted root `test_*.py` already stopped.
 - `scripts/verify-changed.sh` runs clippy and the tests of the changed crates and their
   dependents in Docker, also on macOS, with short output.
 - **The layer test keeps `lw-core` below `lw-config`:** the order gave them one rank, so
