@@ -1,0 +1,24 @@
+---
+id: 0292
+title: "Merge gates miss a disabled test module and edits of CI and gate files"
+status: todo
+priority: p2
+size: s
+depends: 0289
+branch:
+---
+
+## Why
+
+Opus review 7 (2026-12-06, range 640fa34..551be19), quality 2, 3, 5, 6. `gates.py` counts only `#[test]` lines: a removed `mod tests;` or an added `#[ignore]` passes. `scripts/ci.sh`, workflows, `tools/check-*.py`, `.claude/hooks/**` and the merge skill are not gate files. `.rs` with a NUL byte is binary for `git diff` (add `--text`). GitHub CI has no generic privacy scan now (PLAUSIBLE). Risk path: second-family review. Model: Opus.
+
+## Done when
+
+- [ ] A test row per gap in `merge.test.sh`; each fails on Base.
+- [ ] Gate files need `--allow-config-change`.
+- [ ] CHANGELOG.
+- [ ] Owned files: .claude/skills/merge-agent/**, .github/workflows/**, CHANGELOG.md, tasks/0292-*.md
+
+## How to check
+
+`sh .claude/skills/merge-agent/merge.test.sh`
