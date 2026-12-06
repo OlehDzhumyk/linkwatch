@@ -21,13 +21,22 @@ published release is never replaced. Its table test is `packaging/publish-releas
 1. Hide the bad release: `gh release edit v<bad> --draft`. The "latest" link goes back to the
    release before it. Do not delete the tag: a deleted and pushed again tag can give two
    different files under one name.
-2. On each host, install the release before it: `sudo dpkg -i --force-confold linkwatch_<good>_<arch>.deb`.
+2. On each host, first remove from `/etc/linkwatch/linkwatch.toml` each key that only the bad
+   version knows. The config reader has `deny_unknown_fields`, and the downgrade restarts the
+   service (`postinst`): with such a key the older version does not start. Recorded sessions
+   need nothing: the session reader ignores fields it does not know.
+3. Then install the release before it: `sudo dpkg -i --force-confold linkwatch_<good>_<arch>.deb`.
    dpkg prints "downgrading"; the config in `/etc/linkwatch` stays (checked in Docker,
    2026-12-06: install, edit the config, install an older version, the edit is there).
-3. Recorded sessions stay readable by the older version: the session reader ignores fields it
-   does not know. The config reader does not (`deny_unknown_fields`): remove a config key that
-   only the bad version knows, else the older version does not start.
 4. Fix in a new patch version (`v<bad>` + 1). Never publish a second build under the same tag.
 
-Not tried yet: step 1 on GitHub. It needs a release to hide; try it on the first release
+A publish that failed half way (an upload error) leaves a draft release; a re-run then stops with
+"exists". Delete the draft (`gh release delete v<version>`, without `--cleanup-tag`), then re-run
+the job.
+
+A tag with a suffix (`v1.0.0-rc.1`) is published as a pre-release: it never becomes "Latest".
+Its `.deb` version is `1.0.0~rc.1`, so dpkg upgrades it to `1.0.0`.
+
+Not tried yet: step 1 on GitHub, and whether GitHub keeps the `~` of a candidate's `.deb` name
+(check the asset names against `SHA256SUMS.txt` on the first candidate). Step 1 needs a release to hide; try it on the first release
 candidate that the owner publishes, before the users get the link.

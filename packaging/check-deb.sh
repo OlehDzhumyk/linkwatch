@@ -1,12 +1,16 @@
 #!/bin/sh
 # Check a .deb made by packaging/build-deb.sh: the files are at the paths that docs/INSTALL.md
-# names, with the right modes, the config files are conffiles, and no path points to /usr/local.
+# names, with the right modes, the config files are conffiles, and neither the unit nor a
+# maintainer script points to /usr/local.
 #   packaging/check-deb.sh target/deb/linkwatch_<version>_<arch>.deb
 # Needs dpkg-deb. Exit 1 names each failed check.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 deb=${1:?path to .deb}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
+# Debian order: a pre-release suffix sorts before the release only with `~` (1.0.0~rc.1 < 1.0.0);
+# with `-` dpkg reads it as a revision, and the upgrade from the candidate to 1.0.0 is a downgrade.
+version=$(printf '%s' "$version" | tr '-' '~')
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0
@@ -30,8 +34,8 @@ usr/share/doc/linkwatch/README.md -rw-r--r--
 usr/share/doc/linkwatch/LICENSE.md -rw-r--r--
 EOF
 
-if grep -n '/usr/local' "$work/root/usr/lib/systemd/system/linkwatch.service"; then
-  bad "linkwatch.service names /usr/local (the package installs under /usr)"
+if grep -n '/usr/local' "$work/root/usr/lib/systemd/system/linkwatch.service" "$work"/control/*; then
+  bad "the unit or a maintainer script names /usr/local (the package installs under /usr)"
 fi
 grep -qx 'ExecStart=/usr/bin/linkwatch --config /etc/linkwatch/linkwatch.toml run' \
   "$work/root/usr/lib/systemd/system/linkwatch.service" || bad "ExecStart is not /usr/bin/linkwatch ... run"

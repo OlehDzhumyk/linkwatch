@@ -17,8 +17,13 @@ if gh release view "$tag" >/dev/null 2>&1; then
   exit 1
 fi
 green=$(gh run list --workflow ci.yml --commit "$sha" --status success --json databaseId --jq length)
-if [ "${green:-0}" -lt 1 ]; then
+case $green in ''|*[!0-9]*) echo "publish-release: unexpected answer from gh run list: '$green'"; exit 1 ;; esac
+if [ "$green" -lt 1 ]; then
   echo "publish-release: no green CI run on $sha; push the commit to master and wait for CI first"
   exit 1
 fi
-gh release create "$tag" "$dir"/* --title "linkwatch $tag" --generate-notes
+# A tag with a suffix (v1.0.0-rc.1) is a pre-release: it never becomes "Latest" for users.
+pre=
+case $tag in *-*) pre=--prerelease ;; esac
+# --verify-tag: never make a new tag when the pushed one is gone.
+gh release create "$tag" "$dir"/* --title "linkwatch $tag" --generate-notes --verify-tag $pre

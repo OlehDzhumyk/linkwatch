@@ -5,7 +5,7 @@ status: done
 priority: p1
 size: xs
 depends:
-branch: t3/road-to-1-0
+branch: t3/1-0-release-publish
 ---
 
 ## Why
