@@ -111,3 +111,23 @@ Owner actions:
 - Remove containers `lw-clip-demo`, `lw-clip-demo2` and old `lw-target-*` volumes (also `lw-target-0267`).
 - `git stash list` shows one old entry (not checked here); the two named before are gone.
 
+## 1.0 lead, threads 1-3: choices made for the owner
+
+O1-O6 defaults apply (RELEASE-1.0 §6); 0283 and
+0284 stay `blocked` with a "superseded by 0300" note (their boxes describe the rejected design);
+`--test-change` waived two test rewrites in 0300 (same checks, table form; reasons in the merge);
+0300 round-2 should became task 0316, its nit is in 0316; A11 accepted at +10 % load time.
+Thread 3: the evidence minimum is max(debounce, 3), not a fixed 3 (review F2); round-2 review
+fixes merged without a third review round (2-round limit; each fix follows the reviewer's own
+fix idea, with a test and a mutation check); Q3 second-family pass covers them again.
+
+## Moved from HANDOFF (1.0 thread 3)
+
+Owner actions: scratch folders, old containers and volumes, stash entries `t0292-gates`, `t0292-gates2`,
+`t0292-gates3`: `docs/handoff-history-2026-12.md`. Pre-existing non-documentation IPs and MACs in
+test fixtures (for example `compare_tests.rs`, `headline.rs`): a cleanup task is welcome.
+- Unmerged, left for reading: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
+  `t3/implement-brief-0300-on-base` (the round-0 0300 branch; merged work is in master).
+- A worktree on a base older than 0307 still runs the old guard hook (blocks rebase): merge from
+  the main checkout instead. Test a merge result first: `git merge-tree --write-tree`, `commit-tree`,
+  a detached worktree, Docker.
