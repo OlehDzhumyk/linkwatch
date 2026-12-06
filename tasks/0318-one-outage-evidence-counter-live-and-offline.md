@@ -1,7 +1,7 @@
 ---
 id: 0318
 title: "1.0 C1: one outage-evidence counter for the live classifier and the analyzer"
-status: review
+status: doing
 priority: p1
 size: s
 depends: 0300

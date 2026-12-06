@@ -1,7 +1,7 @@
 ---
 id: 0316
 title: "1.0 C1: one-path gateway evidence counts only with enough ticks that are not our own activity"
-status: review
+status: doing
 priority: p1
 size: s
 depends: 0300
