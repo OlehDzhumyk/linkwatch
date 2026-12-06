@@ -5,6 +5,7 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The Markdown anomaly list no longer cuts silently:** above 100 periods it keeps the 100 longest and ends with a line that counts the rest.
 - **The support pack masks a bearer credential on the next line and after a spaced `=`:**
   `bearer:` with the value on the next line kept the value, and `bearer = x` masked the `=` and
   kept `x`. A separator glued to the value (`bearer ="x"`) now reads as after `password`. The
