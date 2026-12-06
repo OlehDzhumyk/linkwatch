@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 mod headline;
+mod no_data;
 mod pack_text;
 
 fn base_fp() -> NetworkFingerprint {

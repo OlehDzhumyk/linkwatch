@@ -56,6 +56,14 @@ pub fn status_degraded(lang: SupportLang) -> &'static str {
     }
 }
 
+/// Printed in place of the numbers and the status of a point without measured time.
+pub fn no_data(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => "no data",
+        SupportLang::Uk => "немає даних",
+    }
+}
+
 pub fn status_poor(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Poor",
