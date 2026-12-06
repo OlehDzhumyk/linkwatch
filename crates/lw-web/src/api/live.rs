@@ -75,6 +75,9 @@ pub(crate) struct MinutesResponse<'a> {
     /// Older stream lines that were left out because the session is longer than
     /// `MAX_SCAN_LINES` lines per stream (the newest are kept). 0 when nothing was cut.
     pub cut_lines: u64,
+    /// Stream lines of a newer session format: a newer linkwatch wrote them, and this version
+    /// does not read them (docs/CONTRACTS.md, "Session format"). 0 for the live session in memory.
+    pub newer_lines: u64,
 }
 
 /// `GET /api/events`: newest first.
@@ -200,11 +203,18 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
                         .collect(),
                     lan: snap.lan_history.iter().filter(|p| p.t >= cutoff).cloned().collect(),
                     cut_lines: 0,
+                    newer_lines: 0,
                 }
             }))
         }
     };
-    Ok(json_body(&MinutesResponse { hours: resp_hours, ifaces: &hist.ifaces, lan: &hist.lan, cut_lines: hist.cut_lines as u64 }))
+    Ok(json_body(&MinutesResponse {
+        hours: resp_hours,
+        ifaces: &hist.ifaces,
+        lan: &hist.lan,
+        cut_lines: hist.cut_lines as u64,
+        newer_lines: hist.newer_lines,
+    }))
 }
 
 /// Newest events first, from memory.
@@ -301,7 +311,7 @@ type MinuteMap = BTreeMap<String, BTreeMap<DateTime<Utc>, Acc>>;
 
 /// Downsamples a session's samples (and Wi-Fi / LAN records) into minute buckets + LAN points.
 /// Each stream is read from its newest `max_lines` lines; `cut_lines` of the result counts the
-/// older lines that were left out.
+/// older lines that were left out, `newer_lines` the lines of a newer format that were not read.
 pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, max_lines: usize) -> MinutesHistory {
     // Anchor `since` to the session's newest day (not wall-clock now) so querying older
     // recorded sessions still returns their minute buckets.
@@ -321,6 +331,7 @@ pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, ma
     let mut host = open(Stream::Host);
     let mut lan = lan_points(&mut host);
     let cut_lines = samples.dropped() + wifi.dropped() + host.dropped();
+    let newer_lines = samples.newer() + wifi.newer() + host.newer();
     let ifaces = finish_buckets(map);
     let newest_ts = ifaces.values().filter_map(|v| v.last().map(|b| b.t)).chain(lan.iter().map(|p| p.t)).max();
     if let Some(end_ts) = newest_ts {
@@ -332,7 +343,7 @@ pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, ma
         let drop_n = lan.len() - LAN_HISTORY_KEPT;
         lan.drain(..drop_n);
     }
-    MinutesHistory { ifaces, lan, cut_lines }
+    MinutesHistory { ifaces, lan, cut_lines, newer_lines }
 }
 
 fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, iface: Option<&str>, keep: usize) {
@@ -427,6 +438,8 @@ pub(super) struct MinutesHistory {
     pub lan: Vec<LanPoint>,
     /// Older lines left out at the old end of the streams (see [`minutes_from_disk`]).
     pub cut_lines: usize,
+    /// Lines of a newer session format in the streams that were read.
+    pub newer_lines: u64,
 }
 
 type CachedMinutes = Arc<MinutesHistory>;

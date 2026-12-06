@@ -10,6 +10,11 @@ export type SessionEventsResponse = { events: Array<Envelope>,
  */
 skipped_lines: number, 
 /**
+ * Lines of a newer session format: a newer linkwatch wrote them, and this version does not
+ * read them (docs/CONTRACTS.md, "Session format").
+ */
+newer_lines: number, 
+/**
  * Older lines that were left out because the session has more than `MAX_SCAN_LINES` event
  * lines (the newest are kept). 0 when nothing was cut.
  */
