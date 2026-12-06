@@ -14,13 +14,16 @@ Updated: 2026-12-06 (night run; check `git log` for later work).
 
 ## In flight
 
-Night run, wave 1 (started 2026-12-06). Coordinator thread: the first night chat.
+Wave 1. Done: 0268 and 0280 merged and pushed; audit merged locally (`docs/audit/`, tasks 0283-0288).
 
 | Task | T3 thread (delegate id suffix) | Next action |
 |---|---|---|
-| 0277 merge gate (Opus) | night-w1-0277 | level 1 + level 2 (neon) review, then merge |
-| 0268 no-data row (Sonnet) | night-w1-0268 | level 1 review, then merge |
-| 0280 CVE spec (Opus) | night-w1-0280 | merge the docs; owner reads it |
+| 0277 merge gate (Opus) | night-w1-0277, run 2 (review round 1 of 2) | fresh neon + Opus re-check, merge, `--finish` |
+
+Wave 2 (briefs ready in `.git/briefs/`, set `Base:` first): 0283+0284 (Opus), 0288 (Sonnet).
+Wave 3: 0285, 0286, 0237 then 0287, 0236, 0281, 0223.
+Decisions for the owner's report: one path reuses the layer verdicts with "router not excluded";
+golden diffs of intended behaviour merge after `golden-diff-explainer` and a second-family review.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
