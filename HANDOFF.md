@@ -14,11 +14,16 @@ Lab measurement stopped (owner): no new one until a finished version exists.
 
 ## In flight
 
-Nothing.
+Wave 2, coordinator thread "t3/night-run-wave-2". Base 551be19.
+| Task | Worker thread title | Model | Next action |
+|---|---|---|---|
+| 0283+0284 | 0283+0284 one-path layer verdicts | Opus | report, review (second family), merge |
+| 0288 | 0288 small collector inputs | Sonnet | report, review, merge |
+| review | architecture + quality, 640fa34..551be19 | Opus | file must-fix as tasks |
 
 ## Restart in the new session
 
-Create the hourly watchdog bound to the new thread (see "Run"). Waves done: 1 of 6.
+Watchdog `scheduled-task:525edd0d-0ef7-47e7-92d8-778e057d797a` (wave 2, hourly). Waves done: 1 of 6.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
