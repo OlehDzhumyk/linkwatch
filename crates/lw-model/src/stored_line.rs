@@ -5,10 +5,11 @@
 //! still loads. A line of a newer version is not read: its fields can mean something else, and a
 //! wrong reading could blame the network. The reader counts it, and the report names it.
 //!
-//! The version is read from the light view [`LineHead`] (`v` and `seq` only), so a newer line is
-//! [`Unread::Newer`] also when it renamed or removed a field that this version needs. Every reader
-//! of stored lines (the full reader, the line count of the cap, the hop seed) applies
-//! [`readable`] to it, so they agree on which lines exist.
+//! A line is [`Unread::Newer`] when its `v` is not [`readable`], also when it renamed or removed
+//! a field that this version needs: the light view [`LineHead`] (`v` and `seq` only) gives the
+//! version when the full parse fails. Every reader of stored lines applies [`readable`] (the full
+//! reader and the live tail through [`Envelope::from_line`]; the line count of the cap and the hop
+//! seed to the `v` of their light views), so they agree on which lines exist.
 
 use crate::model::{Envelope, SCHEMA_VERSION};
 use serde::Deserialize;

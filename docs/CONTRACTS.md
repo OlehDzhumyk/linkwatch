@@ -27,10 +27,11 @@ Rules for every module:
 
 `meta.json` and every stored line carry the format version `v` (`model::SCHEMA_VERSION`, now 1;
 every linkwatch release so far wrote 1). The one reader rule is in
-`crates/lw-model/src/stored_line.rs`: `readable(v)` decides by the version of the light view
-`LineHead` (`v` and `seq`), and `Envelope::from_line` reads a whole line. Every reader applies
-it: the full load, the live tail, the line count of the cap (`session::Capped`), the hop seed
-and the web endpoints. A newer line is never counted as a kept line.
+`crates/lw-model/src/stored_line.rs`: `readable(v)` decides by the version `v`, and
+`Envelope::from_line` reads a whole line (the light view `LineHead`, `v` and `seq` only, gives
+the version when the full parse fails). Every reader applies it: the full load, the live tail,
+the line count of the cap (`session::Capped`), the hop seed and the web endpoints. A newer line
+is never counted as a kept line.
 
 - A new field is `Option` or `#[serde(default)]`. A reader ignores fields it does not know, so
   old and new lines of the same version load in both directions. No version step.
@@ -40,8 +41,8 @@ and the web endpoints. A newer line is never counted as a kept line.
 - A line with `v` greater than the reader's version is not read: its fields can mean something
   else. The reader counts it, and the report names it in `monitor_gaps` ("lines of a newer
   session format skipped"), apart from malformed lines; the web endpoints that read stream
-  files return it as `newer_lines`. The version is read before the other fields, so a newer line
-  that renamed a field is newer, not malformed. A version step keeps the fields of
+  files return it as `newer_lines`, also for the days that the line limit leaves out. A line
+  whose `v` is above the reader's version is newer, also when its other fields do not parse. A version step keeps the fields of
   `meta.json`, so an older reader still lists the session.
 - Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
 

@@ -119,6 +119,7 @@ impl HopSeed {
                     self.answered.insert(head.run);
                 }
             },
+            |_| {},
         );
     }
 }

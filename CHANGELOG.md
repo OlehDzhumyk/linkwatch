@@ -15,14 +15,12 @@ All notable changes to `linkwatch` are documented in this file.
 - **Session format rule:** `docs/CONTRACTS.md` states how stored sessions change (new fields are
   optional; a renamed field needs a version step). A line written by a newer linkwatch (format
   version `v` above 1) is no longer read as if it were version 1: it is skipped, and the report
-  names it apart from malformed lines (task 0237).
+  names it apart from malformed lines (task 0237). Every reader applies this rule (task 0328): a
+  newer line that renamed a field is named as newer, not as malformed; the line limit of long
+  sessions does not count newer lines, so after a downgrade the readable lines are kept; and
+  `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
-- **Every reader applies one session format rule (task 0328):** a line of a newer format that
-  renamed a field was counted as malformed; it is now named as newer. The line limit of long
-  sessions counted newer lines that the reader skips, so after a downgrade the readable lines
-  could be cut away and the report was empty; newer lines no longer count. `/api/sessions/{id}/events`
-  and `/api/minutes` add `newer_lines`, so a skipped newer line is named there too.
 - **One path never blames the provider from one or two ticks:** after our own 45 s speed test or
   15 s scan, one answered tick beyond the router proved the internet layer in the report and
   removed the weak-signal warning. A layer now needs at least the debounce (3 ticks by default,

@@ -49,3 +49,13 @@ Before any version 2 line exists, every reader must use the same rule (C3).
   also name a newer line that renamed a field. Bindings edited by hand; full CI diffs them.
 - Tests: `stored_line` (renamed v2 line is Newer; array and missing keys have no head), cap
   downgrade input of the task (keeps seq 51-150, newer 100), web events and minutes rows.
+  Each new test fails on a mutant with the old `from_line` and without the `readable` filter
+  (Docker run, 4 of 4 fail); the generated ts-rs bindings equal the committed ones.
+- Review round 1 (Opus): f1 must (the derived head took `[1,2]`) was already fixed; f2 should
+  (newer lines in days that the cut leaves out were counted nowhere) fixed: `Cut.newer_before`
+  adds them to `Capped::newer`; f3, f4 nits (doc wording, CHANGELOG under 0237) fixed.
+
+## Follow-ups
+
+- No test of the hop seed with a newer line; the seed goes through `cap::for_each_line`, which
+  the cap tests cover (review round 1).

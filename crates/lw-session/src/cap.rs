@@ -11,7 +11,8 @@
 //! light view ([`LineHead`]: `v` and `seq`) parses and its version is readable
 //! (`stored_line::readable`, the rule of the reader). A malformed line, a blank line, a line of a
 //! newer format version and a line of a `.jsonl` whose `seq` is already in the `.gz` of that day
-//! do not count. The count does not parse the whole record, so a line of this version that the
+//! do not count; the lines of a newer version in the days that the cut leaves out as a whole are
+//! counted apart, so [`Capped::newer`] names them too. The count does not parse the whole record, so a line of this version that the
 //! reader still rejects (an unknown `type`, a field of the wrong type) counts, and a `.gz` line
 //! like that can raise the `seq` that the dedupe uses. Such lines are rare. The cut can then be a
 //! few lines off: it can leave out a few more or fewer old lines than needed, and the stream can
@@ -21,6 +22,7 @@ use crate::model::{Envelope, LineHead, Stream, stored_line};
 use crate::store::{self, read};
 use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The shortest line the reader returns (`{"v":1,"seq":1,"ts":"…","type":"…"}`) is longer than
@@ -38,6 +40,18 @@ struct Cut {
     skip: usize,
     /// All lines that are left out.
     dropped: usize,
+    /// Lines of a newer format in the days before `first_day`: the reader does not open those
+    /// files, so it cannot count them.
+    newer_before: u64,
+}
+
+/// What the counting pass finds in one day file.
+struct DayCount {
+    day: NaiveDate,
+    /// Lines that the reader returns.
+    lines: usize,
+    /// Lines of a newer format.
+    newer: u64,
 }
 
 /// The envelopes of one stream, without the oldest ones when there are more than `max`.
@@ -47,6 +61,8 @@ pub struct Capped {
     first_day: Option<NaiveDate>,
     left_out: usize,
     dropped: usize,
+    /// Lines of a newer format in the days that are left out as a whole.
+    newer_before: u64,
 }
 
 impl Capped {
@@ -59,7 +75,8 @@ impl Capped {
             None => read::iter(dir, stream),
         };
         let first_day = cut.as_ref().map(|c| c.first_day);
-        Self { it, first_day, left_out: cut.as_ref().map_or(0, |c| c.skip), dropped: cut.map_or(0, |c| c.dropped) }
+        let (left_out, dropped, newer_before) = cut.map_or((0, 0, 0), |c| (c.skip, c.dropped, c.newer_before));
+        Self { it, first_day, left_out, dropped, newer_before }
     }
 
     /// Lines left out at the old end (0 when the stream fits in the limit).
@@ -87,9 +104,9 @@ impl Capped {
         self.it.skipped()
     }
 
-    /// Lines of a newer format version skipped so far.
+    /// Lines of a newer format version skipped so far, with those of the days left out.
     pub fn newer(&self) -> u64 {
-        self.it.newer()
+        self.newer_before + self.it.newer()
     }
 }
 
@@ -113,14 +130,15 @@ fn plan(dir: &Path, stream: Stream, max: usize, since: Option<NaiveDate>) -> Opt
         return None;
     }
     let days = count_days(dir, stream, since);
-    let total: usize = days.iter().map(|d| d.1).sum();
+    let total: usize = days.iter().map(|d| d.lines).sum();
     let dropped = total.checked_sub(max).filter(|d| *d > 0)?;
-    let mut before = 0;
-    for (first_day, n) in days {
-        if dropped < before + n {
-            return Some(Cut { first_day, skip: dropped - before, dropped });
+    let (mut before, mut newer_before) = (0, 0);
+    for d in days {
+        if dropped < before + d.lines {
+            return Some(Cut { first_day: d.day, skip: dropped - before, dropped, newer_before });
         }
-        before += n;
+        before += d.lines;
+        newer_before += d.newer;
     }
     None
 }
@@ -148,27 +166,30 @@ pub(super) trait Numbered: DeserializeOwned {
 /// is a JSON object with a `v` and a `seq`, its version is readable, and it is not a copy of a
 /// line of the `.gz` of its day ([`read::GzDedupe`]). The count can differ from the reader's by
 /// the lines of this version that have a head but fail the full parse.
-fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<(NaiveDate, usize)> {
-    let mut days: Vec<(NaiveDate, usize)> = Vec::new();
+fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<DayCount> {
+    let (mut lines, mut newer) = (BTreeMap::<NaiveDate, usize>::new(), BTreeMap::<NaiveDate, u64>::new());
     for_each_line(
         dir,
         stream,
         |day| since.is_none_or(|d| day >= d),
-        |day, _: LineHead, _| match days.last_mut() {
-            Some((d, n)) if *d == day => *n += 1,
-            _ => days.push((day, 1)),
-        },
+        |day, _: LineHead, _| *lines.entry(day).or_default() += 1,
+        |day| *newer.entry(day).or_default() += 1,
     );
-    days
+    let days: BTreeSet<NaiveDate> = lines.keys().chain(newer.keys()).copied().collect();
+    days.into_iter()
+        .map(|day| DayCount { day, lines: lines.get(&day).copied().unwrap_or(0), newer: newer.get(&day).copied().unwrap_or(0) })
+        .collect()
 }
 
 /// Hands each line that counts (see [`count_days`]) of the days that `wanted` takes to `f`: its
-/// day, its view `T` and its bytes. Oldest first.
+/// day, its view `T` and its bytes. Oldest first. The day of each line of a newer format goes to
+/// `newer`.
 pub(super) fn for_each_line<T: Numbered>(
     dir: &Path,
     stream: Stream,
     wanted: impl Fn(NaiveDate) -> bool,
     mut f: impl FnMut(NaiveDate, T, &[u8]),
+    mut newer: impl FnMut(NaiveDate),
 ) {
     let Ok(files) = store::list_stream_files(dir) else { return };
     let mut dedupe = read::GzDedupe::default();
@@ -179,7 +200,9 @@ pub(super) fn for_each_line<T: Numbered>(
             let read::Line::Ok(bytes) = line else { continue };
             let Ok(view) = serde_json::from_slice::<T>(bytes) else { continue };
             // A newer line is skipped before the dedupe, as the reader does.
-            if stored_line::readable(view.v()) && dedupe.keep(file.day, file.gz, view.seq()) {
+            if !stored_line::readable(view.v()) {
+                newer(file.day);
+            } else if dedupe.keep(file.day, file.gz, view.seq()) {
                 f(file.day, view, bytes);
             }
         }
@@ -275,11 +298,11 @@ mod tests {
         );
         let counted = count_days(d.path(), Stream::Events, None);
         assert_eq!(
-            counted.iter().map(|c| c.1).collect::<Vec<_>>(),
+            counted.iter().map(|c| c.lines).collect::<Vec<_>>(),
             [3, 3],
             "day 1: seq 1, 2, 3; day 2: seq 4, 7, 8 and none of the bad lines"
         );
-        let total: usize = counted.iter().map(|c| c.1).sum();
+        let total: usize = counted.iter().map(|c| c.lines).sum();
         assert_eq!(total, read::iter(d.path(), Stream::Events).count(), "the same lines as the reader");
     }
 
@@ -297,6 +320,13 @@ mod tests {
         let kept: Vec<u64> = c.by_ref().map(|e| e.seq).collect();
         assert_eq!(kept, (51..=150).collect::<Vec<_>>(), "the newest 100 readable lines are kept");
         assert_eq!((c.newer(), c.skipped()), (100, 0), "the newer lines are named as newer, not as malformed");
+
+        // Newer lines in a day that the cut leaves out as a whole are still named.
+        write(d.path(), "events-20260113.jsonl", &(300..305).map(newer).collect::<Vec<_>>());
+        write(d.path(), "events-20260116.jsonl", &(251..=350).map(event).collect::<Vec<_>>());
+        let mut c = Capped::open(d.path(), Stream::Events, Some(100), None);
+        assert_eq!((c.dropped(), c.by_ref().count()), (150, 100), "the days up to the newer day are left out; the newest day is kept");
+        assert_eq!(c.newer(), 105, "5 + 100 newer lines, both in days that the cut leaves out as a whole");
     }
 
     #[test]
