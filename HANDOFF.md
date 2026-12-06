@@ -18,6 +18,7 @@ Not merged: 0300 (second-family review LOW, 4 must) moved by the owner to the 1.
 - 1.0 lead: T3 thread "linkwatch to 1.0 (Opus lead)", branch `t3/road-to-1-0`. It owns task 0300
   (branch `t3/implement-brief-0300-on-base`, review: `.git/handover/0300-review-round1.md`) and writes
   `docs/RELEASE-1.0.md`. Its rules are in its first message; it works wave by wave with `/coordinate`.
+  Its worker branches (`t3/1-0-core-tree-gate`, `t3/1-0-release-publish`, later `t3/1-0-*`) are its own.
 - Inputs for it in `.git/handover/`: `ui-critique-neon.md` (UI critique, 17 findings, 8 must),
   `backlog-audit.md` (92 open tasks classified; unverified items marked DOUBT).
 
@@ -76,6 +77,5 @@ Owner actions: scratch folders, old containers and volumes, stash entries `t0292
 - `ak clip frames` sheets: 12-13 px text is unreadable; take one PNG per screen state instead.
 - Read-only agents have no shell: write the diff to the scratchpad and give them the path.
 - Do not run `--finish` while a worker runs; do not commit while `--finish` runs.
-- `.claude/` is in the global gitignore: new files there need `git add -f`.
 - A short hex hash in HANDOFF prose can look like a word to the spelling check: write no hash there.
-- Rules: `AGENTS.md`, `docs/process/coordinator.md` (no deploy without the owner).
+- Unmerged, left for reading: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283` (replaced by 0300).
