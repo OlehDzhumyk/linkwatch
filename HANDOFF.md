@@ -13,14 +13,15 @@ LiveVerdict type), 0323, 0237 (one session format rule; newer lines skipped and 
 (architecture review 3 items), 0287 (a line keeps the time of its send; audit F5).
 Architecture review 3: `.git/handover/1-0-arch-review-3.md` (8/10). Merges since it: 3 of 4.
 Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237 done, 0308 open), C4, A1.
-Owner answered all open rows on 2026-12-06 (section "Owner decisions" below, RELEASE-1.0 §6).
 
 ## In flight
 
 - None. No worker, no background command.
 - Held, not merged, by decision: `t3/task-0316-f3` (owner left F3 to the lead: keep one episode;
   do not merge); `t3/task-0320` gate part (to become an `ak check` gate, see Next 1).
-- Unmerged, for reading only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`.
+- Unmerged, for reading only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
+  `t3/implement-task-0292-on-base` (ak gates source); reviewer branches (owner may delete):
+  `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
 - Restart: a once scheduled task starts the next 1.0 thread (`/coordinate`, this file). The lead
   works itself; helpers only for dirty context, logs, search; gates stay. Second family:
   `delegate_task` antigravity `gemini-4-neon`, `isolation: worktree`.
@@ -67,12 +68,11 @@ Owner actions: drop stash entry "lead-0323-wip-tag" (an agent drop was denied); 
   then `CI_HOST=runner@sugarlap ak merge --finish --keep-worktree` (pushes after green), main checkout.
 - `ak merge` flags test rewrites; a real rewrite takes `--test-change "<reason, max 200 chars>"`.
 - `ak` brief: plain paths, comma separated, no backticks (`.git/briefs/<id>.ak.md`), plus `tasks/**`.
-  Use `git diff --name-only master...<branch>` (three dots) when master moved on.
-  Read-only agents and second-family reviewers need the diff in `.git/handover/` (three dots too).
+  Use `git diff --name-only master...<branch>` (three dots); reviewers get it in `.git/handover/`.
 - The Mac cannot compile: Docker (`ak heavy run -- docker run ... deskd-dev-check`) or CI.
   After a branch switch: `find crates src -name '*.rs' -exec touch {} +`, then `verify-changed.sh`.
-- The stop hook runs a test-sleep ratchet: no `sleep` in tests; wait on channels.
-- zsh: `f=tasks/0237-*.md` does not glob in an assignment; use the real name.
+- The stop hook runs a test-sleep ratchet: no `sleep` in tests; wait on channels. zsh: a glob in
+  an assignment (`f=tasks/0237-*.md`) does not expand; use the real name.
 - lw-store: the writer's own events take the stamp of the batch in work or of the periodic work;
   a new own event must use `write_own`, never `Queued::now` at write time.
 - The agent-kit thread runs full-access: a linkwatch lead in auto mode cannot send to it; log in
