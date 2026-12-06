@@ -6,13 +6,18 @@
 //! the known station where both sources reach it, and calls these under one lock. The caller marks
 //! an event of the poll with the time of the last poll (`EventKind::seen_by_poll`): the change came
 //! between the two polls. An event of the listener has its exact time.
+//!
+//! A roam changes the channel with the AP: that is part of the roam, not a channel change. The
+//! poll reports no channel change with a roam, and a roam of the listener forgets the known
+//! channel (the event has none), so the next poll does not report the new AP's channel either.
 
 use super::MlmeEvent;
 use crate::model::{EventKind, WifiStation};
 
 /// The events of a station poll `st` of `iface`, against the last known station `known`. A roam
 /// is another AP; a reconnect is the same AP with a younger connection (it re-associated between
-/// two polls). Both need a connection at the last known state and now.
+/// two polls). Both need a connection at the last known state and now. A channel change needs the
+/// same AP and a known last channel.
 pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) -> Vec<EventKind> {
     let Some(p) = known.filter(|p| p.connected && st.connected) else { return Vec::new() };
     let mut out = Vec::new();
@@ -23,7 +28,7 @@ pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) 
     {
         out.push(EventKind::Reconnect { iface: iface.to_string(), bssid: st.bssid.clone(), not_before: None });
     }
-    if p.freq_mhz != st.freq_mhz {
+    if p.bssid == st.bssid && p.freq_mhz.is_some() && p.freq_mhz != st.freq_mhz {
         out.push(EventKind::ChannelChange { iface: iface.to_string(), from_mhz: p.freq_mhz, to_mhz: st.freq_mhz, not_before: None });
     }
     out
@@ -32,8 +37,8 @@ pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) 
 /// The event of an MLME association or channel switch of `iface`, and the update of the last
 /// known station `known`. The same rule as [`poll_changes`]: an association with another AP is a
 /// roam, with the same AP a reconnect, both only while the known station is connected. Without a
-/// known station (no poll yet) there is nothing to compare: no event. A disconnect changes nothing
-/// here (it has its own event).
+/// known station (no poll yet) there is nothing to compare: no event. A roam forgets the known
+/// channel (see the module doc). A disconnect changes nothing here (it has its own event).
 pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent) -> Option<EventKind> {
     let k = known?;
     match ev {
@@ -42,6 +47,7 @@ pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent)
             (k.connected, k.bssid, k.connected_s) = (true, bssid.clone(), Some(0));
             match was? {
                 from if from != *bssid => {
+                    k.freq_mhz = None;
                     Some(EventKind::Roam { iface: iface.to_string(), from_bssid: from, to_bssid: bssid.clone(), not_before: None })
                 }
                 _ => Some(EventKind::Reconnect { iface: iface.to_string(), bssid: bssid.clone(), not_before: None }),
@@ -117,7 +123,7 @@ mod tests {
     fn a_roam_seen_by_the_poll_first_is_not_reported_again_by_the_listener() {
         let mut k = Known(None);
         k.poll(station("aa", 100, 5180));
-        assert_eq!(k.poll(station("bb", 5, 5500)), ["roam", "channel"]);
+        assert_eq!(k.poll(station("bb", 5, 5500)), ["roam"], "the new AP's channel is part of the roam");
         let Some(EventKind::Roam { from_bssid, to_bssid, .. }) =
             poll_changes("wlo1", Some(&station("aa", 1, 1)), &station("bb", 1, 1)).pop()
         else {
@@ -127,6 +133,18 @@ mod tests {
         assert_eq!(k.mlme(MlmeEvent::ChannelSwitch { ifindex: 3, freq_mhz: 5500 }), Vec::<&str>::new(), "the poll saw this channel");
         assert_eq!(k.mlme(MlmeEvent::ChannelSwitch { ifindex: 3, freq_mhz: 5260 }), ["channel"]);
         assert!(k.poll(station("bb", 30, 5260)).is_empty(), "the listener saw this channel");
+    }
+
+    /// Review 0286 M1: two APs on different channels. After a roam, the new AP's channel is no
+    /// channel change (a poll channel change near an outage made the AP side the cause).
+    #[test]
+    fn a_roam_to_an_ap_on_another_channel_is_no_channel_change() {
+        let mut k = Known(None);
+        k.poll(station("aa", 100, 5180));
+        assert_eq!(k.mlme(assoc("bb")), ["roam"]);
+        assert!(k.poll(station("bb", 9, 5500)).is_empty(), "the poll after a listener roam: bb is on 5500 MHz");
+        assert_eq!(k.poll(station("bb", 39, 5260)), ["channel"], "a later change on the same AP is a channel change");
+        assert_eq!(k.poll(station("aa", 2, 5180)), ["roam"], "a roam seen by the poll: no channel change");
     }
 
     #[test]
