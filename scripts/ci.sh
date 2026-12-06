@@ -224,6 +224,10 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 (export TZ=Pacific/Chatham LC_ALL="$locale_name"; tests)
 # The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
 # so there is no separate build step.
+step "the core build has no rustls-rustcrypto (ARCHITECTURE 3.5)"
+core_tree=$(cargo tree --locked --no-default-features -e normal --target all -i rustls-rustcrypto 2>&1) &&
+  { echo "FAIL: the build without extension features pulls rustls-rustcrypto:"; echo "$core_tree"; exit 1; }
+echo "$core_tree" | grep -q 'did not match any packages' || { echo "$core_tree"; exit 1; }
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
 # Each extension feature alone, twice. "-p linkwatch" without test targets checks what
