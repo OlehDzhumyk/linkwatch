@@ -77,6 +77,22 @@ struct Retry {
 }
 
 /// Everything the writer needs, built by `super::open`.
+/// A record and when its sender made it: wall time (milliseconds, as [`Writer::now`]) and
+/// `CLOCK_MONOTONIC`. The writer can write it seconds later, after a slow fsync (audit F5,
+/// task 0287), and keeps these times.
+pub(crate) struct Queued {
+    pub rec: Record,
+    pub ts: DateTime<Utc>,
+    pub mono_ns: u64,
+}
+
+impl Queued {
+    /// Stamps `rec` now with the wall time of `clock`.
+    pub(crate) fn now(rec: Record, clock: &dyn super::Clock) -> Self {
+        Queued { rec, ts: clock.now().trunc_subsecs(3), mono_ns: mono_ns() }
+    }
+}
+
 pub(crate) struct WriterInit {
     pub dir: PathBuf,
     pub data_dir: PathBuf,
@@ -149,11 +165,11 @@ impl Writer {
     }
 
     /// Writes one batch from the queue.
-    pub(crate) fn process(&mut self, batch: Vec<Record>) {
+    pub(crate) fn process(&mut self, batch: Vec<Queued>) {
         self.check_disk();
         self.emit_pending_drops();
-        for rec in batch {
-            self.write_record(rec);
+        for q in batch {
+            self.write_record(q);
         }
         self.flush_all();
         self.maybe_fsync(false);
@@ -220,8 +236,14 @@ impl Writer {
         self.hooks.clock.now().trunc_subsecs(3)
     }
 
-    fn write_record(&mut self, rec: Record) {
-        let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: self.now(), mono_ns: mono_ns(), rec };
+    /// A record of the writer itself, stamped now.
+    fn write_own(&mut self, rec: Record) {
+        let q = Queued::now(rec, self.hooks.clock.as_ref());
+        self.write_record(q);
+    }
+
+    fn write_record(&mut self, q: Queued) {
+        let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: q.ts, mono_ns: q.mono_ns, rec: q.rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
         if self.mode.allows(stream) {
@@ -261,7 +283,7 @@ impl Writer {
         }
         self.reported_drops = total;
         tracing::warn!(count = pending, "store: records dropped");
-        self.write_record(Record::Event(EventKind::DroppedRecords { count: pending }));
+        self.write_own(Record::Event(EventKind::DroppedRecords { count: pending }));
     }
 
     /// Day of the file a record goes to. Never moves backwards (clock jumps).
@@ -439,7 +461,7 @@ impl Writer {
                 tracing::info!(free_bytes = free, skipped = self.disk_skipped, "store: disk space ok, writing all records");
             }
         }
-        self.write_record(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }));
+        self.write_own(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }));
     }
 
     fn write_heartbeat(&mut self, env: &Envelope) {

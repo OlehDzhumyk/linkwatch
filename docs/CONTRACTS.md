@@ -110,7 +110,8 @@ impl StoreHandle {
 //   meta.json, <stream>-YYYYMMDD.jsonl (UTC day; streams: samples, events, wifi, speed),
 //   previous days gzip-compressed (<name>.jsonl.gz) in background, heartbeat (atomic rename),
 //   summary.json.
-// Each line = serde_json of model::Envelope. Writer assigns seq, ts, mono_ns.
+// Each line = serde_json of model::Envelope. Writer assigns seq; ts and mono_ns are stamped at
+//   StoreHandle::send (the sender's time, not the later write; task 0287). Own writer events: write time.
 // Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
 //   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;

@@ -50,7 +50,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
-use writer::{Writer, WriterInit};
+use writer::{Queued, Writer, WriterInit};
 
 pub const META_FILE: &str = "meta.json";
 pub const SUMMARY_FILE: &str = "summary.json";
@@ -128,7 +128,9 @@ enum Control {
 /// Producer side of the store. Cheap to clone.
 #[derive(Clone)]
 pub struct StoreHandle {
-    pub tx: mpsc::Sender<Record>,
+    tx: mpsc::Sender<Queued>,
+    /// Stamps each record at [`StoreHandle::send`] (task 0287).
+    clock: Arc<dyn Clock>,
     ctl: mpsc::Sender<Control>,
     dropped: Arc<AtomicU64>,
     /// False once the writer task has stopped without a close (records are lost from then on).
@@ -137,9 +139,10 @@ pub struct StoreHandle {
 
 impl StoreHandle {
     /// Never blocks: on a full (or closed) queue the record is counted as dropped and a
-    /// `DroppedRecords` event is written later.
+    /// `DroppedRecords` event is written later. The line keeps the time of this call, not the
+    /// time of the write.
     pub fn send(&self, rec: Record) {
-        if self.tx.try_send(rec).is_err() {
+        if self.tx.try_send(Queued::now(rec, self.clock.as_ref())).is_err() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -191,7 +194,8 @@ pub(crate) async fn open_with(
     validate_session_name(&meta.session)?;
     let data_dir = data_dir.to_path_buf();
     let clock = hooks.clock.clone();
-    let prep = tokio::task::spawn_blocking(move || prepare(&data_dir, &meta, clock.as_ref()))
+    let prep_clock = clock.clone();
+    let prep = tokio::task::spawn_blocking(move || prepare(&data_dir, &meta, prep_clock.as_ref()))
         .await
         .map_err(|e| anyhow::anyhow!("store open task failed: {e}"))??;
 
@@ -221,7 +225,7 @@ pub(crate) async fn open_with(
         run_writer(w, rx, ctl_rx).await;
         alive2.store(false, Ordering::Relaxed);
     });
-    Ok((StoreHandle { tx, ctl, dropped: queue_dropped, alive }, info))
+    Ok((StoreHandle { tx, clock, ctl, dropped: queue_dropped, alive }, info))
 }
 
 struct Prepared {
@@ -300,7 +304,7 @@ fn take_lock(data_dir: &Path) -> anyhow::Result<fd_lock::RwLock<File>> {
 }
 
 /// Async half of the writer: receives batches and runs [`Writer`] methods on a blocking thread.
-async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Record>, mut ctl: mpsc::Receiver<Control>) {
+async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Queued>, mut ctl: mpsc::Receiver<Control>) {
     let mut w = Some(w);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -362,7 +366,7 @@ async fn blocking(w: Option<Writer>, f: impl FnOnce(&mut Writer) + Send + 'stati
     }
 }
 
-async fn finish(w: Writer, rest: Vec<Record>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
+async fn finish(w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
     let close_wait = w.close_wait();
     // First: from here on no waiting compression starts, also none that `rest` queues.
     w.stop_compressions();

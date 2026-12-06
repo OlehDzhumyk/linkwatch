@@ -685,3 +685,44 @@ async fn reopen_during_a_compression_that_outlived_close_loses_no_day() {
         fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")).collect();
     assert_eq!(temps, Vec::<PathBuf>::new(), "temporary files are left");
 }
+
+/// Audit F5 (task 0287): the writer can write a record seconds after it was sent (a slow disk
+/// holds the writer thread). The line keeps the wall time and the monotonic time of the send,
+/// so the 5 s windows of the host events (carrier loss, clock jump, driver reset) still match.
+#[tokio::test]
+async fn a_line_keeps_the_time_of_its_send_when_the_writer_is_late() {
+    use std::sync::atomic::AtomicBool;
+    let d = tempfile::tempdir().unwrap();
+    let sent_at = t(2026, 3, 1, 12, 0, 10);
+    let clock = TestClock::at(sent_at);
+    let (held, entered) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (h2, e2) = (held.clone(), entered.clone());
+    // The disk check runs first in every batch: while `held`, it holds the writer thread.
+    let free_space = Arc::new(move |_: &Path| {
+        while h2.load(Ordering::SeqCst) {
+            e2.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Some(u64::MAX)
+    });
+    let hooks = Hooks { free_space, ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks).await.unwrap();
+    held.store(true, Ordering::SeqCst);
+    h.send(note("carrier lost"));
+    let sent_mono = crate::clock::mono_ns();
+    for _ in 0..1000 {
+        if entered.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(entered.load(Ordering::SeqCst), "the writer reached the disk check");
+    clock.set(sent_at + chrono::Duration::seconds(3));
+    held.store(false, Ordering::SeqCst);
+    h.close(serde_json::json!({})).await.unwrap();
+    let env = read::iter(&d.path().join("s"), Stream::Events)
+        .find(|e| matches!(&e.rec, Record::Event(EventKind::Note { text }) if text == "carrier lost"))
+        .expect("the note is written");
+    assert_eq!(env.ts, sent_at, "the wall time of the send, not of the write");
+    assert!(env.mono_ns <= sent_mono, "the monotonic time of the send: {} > {sent_mono}", env.mono_ns);
+}

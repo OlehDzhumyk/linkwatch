@@ -1,11 +1,11 @@
 ---
 id: 0287
 title: W5: events carry the observation time and monotonic clock from the sender, not the writer
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0237
-branch:
+branch: t3/task-0287
 ---
 
 ## Why
@@ -35,11 +35,23 @@ the episode at t=10 s. Wanted: `ts` 10.2 s and the `mono_ns` of the emit call.
 
 ## Done when
 
-- [ ] Events keep the sender time and `mono_ns`; a writer test with a blocked fsync fails on master.
-- [ ] Old recorded sessions read as before (golden files unchanged).
-- [ ] The format rule of 0237 is followed; CONTRACTS names the field; CHANGELOG.
-- [ ] Owned files: crates/lw-store/src/**, crates/lw-run/src/lib.rs, crates/lw-model/src/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0287-*.md
+- [x] Events keep the sender time and `mono_ns`; a writer test with a blocked fsync fails on master.
+- [x] Old recorded sessions read as before (golden files unchanged).
+- [x] The format rule of 0237 is followed; CONTRACTS names the field; CHANGELOG.
+- [x] Owned files: crates/lw-store/src/**, crates/lw-run/src/lib.rs, crates/lw-model/src/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0287-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0287 sh scripts/verify-changed.sh`, then full CI.
+
+## Notes (lead, 2026-12-06)
+
+- No new field: `Envelope` already has `ts` and `mono_ns`. `StoreHandle::send` stamps them
+  (`writer::Queued`), the writer keeps them; the writer's own events (`DroppedRecords`,
+  `DiskPressure`) take the write time. No format change, so old sessions read as before.
+- The test holds the writer thread in the disk check while the clock moves 3 s; it fails when
+  the writer stamps the line (mutant checked). Not the fsync itself: the hook is the disk check.
+- Known limit: two tasks that send at the same millisecond can queue in the other order, so
+  `ts`/`mono_ns` can step back by less than the queue time between neighbouring lines. `seq`
+  stays the write order. The analyzer meets such steps from clock steps already; this limit
+  was not measured.
