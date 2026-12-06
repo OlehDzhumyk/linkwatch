@@ -99,6 +99,6 @@ Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
 - `.claude/` is in the global gitignore: new files there need `git add -f`.
 - Split `analyze/tests/trust_masking_episodes.rs` and `lw-support-report/src/tests.rs` before
   the next row, if still large. `build_pack` must shrink when touched.
-- A commit hash in HANDOFF can hit the typos check (`abd`): write no hash in prose; `--finish` runs `typos`.
+- A short hex hash in HANDOFF prose can look like a word to the spelling check: write no hash there.
 - Old unmerged branches from before this night, left untouched: `t3/718c924f`,
   `t3/implement-task-0247`.
