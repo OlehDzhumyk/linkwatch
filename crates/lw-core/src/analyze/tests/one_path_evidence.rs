@@ -260,8 +260,7 @@ fn our_own_speed_test_gives_no_gateway_evidence_live_or_offline() {
             _ => FINE,
         },
     );
-    assert_eq!(o.live, Verdict::SinglePath);
-    assert!(!matches!(o.cause, Verdict::InternetProblem | Verdict::LineProblem), "{:?}", o.cause);
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
 }
 
 #[test]

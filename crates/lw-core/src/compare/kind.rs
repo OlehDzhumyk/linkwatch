@@ -30,14 +30,15 @@ pub(super) struct Tallies {
 
 /// The kind and the detail text of a cluster; counts it in `t`. `label` names a session.
 ///
-/// A cluster in which every episode is a DNS failure is never local or band-specific: `dns_down`
-/// proves that the radio carried traffic, so it is no Wi-Fi fault at that point (review 0300 R4).
+/// A cluster in which every episode is a DNS failure is never local or band-specific: such an
+/// episode proves that the radio carried traffic (`Verdict::proves_radio_carried_traffic`), so it
+/// is no Wi-Fi fault at that point (review 0300 R4).
 pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Tallies) -> (CorrelatedKind, String) {
     let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
     let unaff_other_band = !aff_bands.is_empty() && c.unaffected.iter().any(|&i| c.session_bands[i].iter().any(|b| !aff_bands.contains(b)));
     let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
     let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Verdict::WifiProblem);
-    let radio_carried = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.cause == Verdict::Dns);
+    let radio_carried = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.cause.proves_radio_carried_traffic());
     let active = c.active;
     if c.unaffected.is_empty() && all_wifi && wired_stayed_up {
         t.wifi_only += 1;

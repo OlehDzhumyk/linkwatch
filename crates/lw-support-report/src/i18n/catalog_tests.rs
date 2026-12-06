@@ -78,5 +78,6 @@ fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
     }
     // The live sentence of the page adds the same caveat (`now.ts`).
     assert_eq!(en.get("hero.one_path").map(String::as_str), Some(crate::verdict::ROUTER_NOT_EXCLUDED));
-    assert!(uk("vc.single_line").unwrap().ends_with(uk("hero.one_path").unwrap()));
+    assert_eq!(uk("hero.one_path"), Some(crate::i18n::ROUTER_NOT_EXCLUDED_UK));
+    assert!(uk("vc.single_line").unwrap().ends_with(crate::i18n::ROUTER_NOT_EXCLUDED_UK));
 }

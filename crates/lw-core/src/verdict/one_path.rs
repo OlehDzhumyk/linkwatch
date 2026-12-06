@@ -35,12 +35,7 @@ pub struct LiveVerdict {
 impl OnePath {
     /// The one-path facts of a report.
     pub(super) fn of(report: &Report) -> Self {
-        let mut layers: Vec<Verdict> = report
-            .episodes
-            .iter()
-            .filter(|e| e.one_path && e.is_network_caused() && e.cause.provable_by_one_path())
-            .map(|e| e.cause)
-            .collect();
+        let mut layers: Vec<Verdict> = report.episodes.iter().filter(|e| e.is_one_path_layer()).map(|e| e.cause).collect();
         layers.sort_by_key(|v| v.as_str());
         layers.dedup();
         OnePath { layers, live: None }

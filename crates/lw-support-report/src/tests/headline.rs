@@ -254,7 +254,7 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
     assert!(rat.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{rat}");
     assert!(en.verdict_headline.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", en.verdict_headline);
     let uk = ask(&pack_of(true, SupportLang::Uk)).expect("the line ask");
-    assert!(uk.ends_with("За одним шляхом несправність самого роутера не виключено."), "{uk}");
+    assert!(uk.ends_with(crate::i18n::ROUTER_NOT_EXCLUDED_UK), "{uk}");
     // The same outages proved by two paths of the session keep the "every path" text.
     let rat = ask(&pack_of(false, SupportLang::En)).expect("the line ask");
     assert!(rat.contains("every monitored path"), "{rat}");

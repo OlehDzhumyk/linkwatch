@@ -130,7 +130,8 @@ pub fn proves_beyond_router(state: PathState, ev: GatewayEvidence) -> bool {
 }
 
 /// The layer verdict of one failing path with no other path to compare. The layer is named only
-/// when [`proves_beyond_router`] holds: `dns_down` gives `Dns`, `isp_down` and `wan_down` the
+/// when [`proves_beyond_router`] holds: `dns_down` gives `Dns` (the radio carried traffic,
+/// `Verdict::proves_radio_carried_traffic`), `isp_down` and `wan_down` the
 /// layer beyond the router as for two paths (ADR 0009). Everything else fails closed to
 /// `SinglePath`, so one path never blames the network without proof. The router itself is not
 /// excluded; every surface says so for a one-path verdict.

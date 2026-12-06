@@ -125,6 +125,14 @@ impl Episode {
         self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution.is_network_caused()
     }
 
+    /// The one rule "a layer that one path named alone" (ADR 0010): no other path took part
+    /// ([`Episode::one_path`]), the episode is network-caused, and its cause is a layer that one
+    /// path can prove (`Verdict::provable_by_one_path`). The router itself is not excluded, so
+    /// every surface that shows such an episode says so.
+    pub fn is_one_path_layer(&self) -> bool {
+        self.one_path && self.is_network_caused() && self.cause.provable_by_one_path()
+    }
+
     /// The analyzer could not judge the network element that the layer verdict blames
     /// (attribution `Inconclusive`), and the episode is neither an observer nor a load episode.
     /// Such an episode is counted on its own. It is never a network fault and never an ISP fault.
