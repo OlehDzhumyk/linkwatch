@@ -144,6 +144,7 @@ fn each_rule_fails_on_a_known_bad_graph() {
     let rows: &[(Edges, &str)] = &[
         (&[("lw-run", "lw-web", NORMAL)], "upward edge: lw-run (services) depends on lw-web (surfaces)"),
         (&[("lw-store", "lw-live", DEV)], "upward edge: lw-store (adapters) depends on lw-live (live)"),
+        (&[("lw-core", "lw-config", NORMAL)], "upward edge: lw-core (core) depends on lw-config (config)"),
         (&[("lw-core", "tokio", NORMAL)], "pure crate takes tokio: lw-core -> tokio"),
         (&[("lw-model", "tokio-util", DEV)], "pure crate takes tokio: lw-model -> tokio-util"),
         (&[("lw-security", "lw-sense", NORMAL), ("lw-sense", "tokio", NORMAL)], "pure crate takes tokio: lw-security -> lw-sense -> tokio"),
