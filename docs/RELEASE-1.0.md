@@ -94,12 +94,12 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Question | Options | Default and reason |
 |---|---|---|---|
-| O1 | New collector signals (0219-0221, 0223-0231) in 1.0? | a) none, the unknowns are named (R4); b) only 0223 (station details: radio or router on one path); c) all of the Night plan list | a: each adds netlink or probe code that no device has checked yet, and ROADMAP freezes new scope until the verdict is validated. 0223 is first after 1.0. |
-| O2 | IPv6 probing in 1.0? | a) not probed, said in the report (R4), shape fixed by an ADR (R5); b) 0228 before 1.0 (size L, needs 0224, 0226, 0235) | a: the ADR keeps the format promise; probing can come in 1.x by adding. |
-| O3 | Sessions longer than about 30 days | a) state the limit (R4) and the report warns; b) bounded aggregates (0238, small result changes) | a: the owner ranked 0238 low. |
-| O4 | Cargo features in the release files | a) all on (0.x rule); b) some off | a: no user loses a function. |
-| O5 | Unmaintained crates chrono and paste (no known hole) | a) accept for 1.0; b) replace chrono with jiff first (R11) | a: no security fault; R11 after 1.0. |
-| O6 | Version 1.0.0, tag, release, deploy; try the GitHub rollback step on the first candidate | owner does it | none: owner only (0133 to retitle). |
+| O1 | New collector signals (0219-0221, 0223-0231) in 1.0? Owner 2026-12-06: **a**. | a) none, the unknowns are named (R4); b) only 0223 (station details: radio or router on one path); c) all of the Night plan list | a: each adds netlink or probe code that no device has checked yet, and ROADMAP freezes new scope until the verdict is validated. 0223 is first after 1.0. |
+| O2 | IPv6 probing in 1.0? Owner 2026-12-06: "yes", read as **b** (0228 with 0224, 0226, 0235); the owner confirms the reading. | a) not probed, said in the report (R4), shape fixed by an ADR (R5); b) 0228 before 1.0 (size L, needs 0224, 0226, 0235) | a: the ADR keeps the format promise; probing can come in 1.x by adding. |
+| O3 | Sessions longer than about 30 days. Owner 2026-12-06: a continuous mode that watches all the time; old data is deleted by age or by a storage budget (task 0326). | a) state the limit (R4) and the report warns; b) bounded aggregates (0238, small result changes) | a: the owner ranked 0238 low. |
+| O4 | Cargo features in the release files. Owner 2026-12-06: **a**. | a) all on (0.x rule); b) some off | a: no user loses a function. |
+| O5 | Unmaintained crates chrono and paste (no known hole). Owner 2026-12-06: **a**, replace after 1.0. | a) accept for 1.0; b) replace chrono with jiff first (R11) | a: no security fault; R11 after 1.0. |
+| O6 | Version 1.0.0, tag, release, deploy; try the GitHub rollback step on the first candidate. Owner 2026-12-06: the lead prepares everything; the owner releases. | owner does it | none: owner only (0133 to retitle). |
 
 ## 7. Devices and data
 
