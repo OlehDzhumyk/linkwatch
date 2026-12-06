@@ -4,8 +4,8 @@
 //! part of [`super::PathClassifier`], so the live loop (`run/tick.rs`) and the replay
 //! (`analyze/reclassify.rs`) apply the same rules.
 
-use super::{PathView, is_bad, is_no_link, limits};
-use crate::model::{PathState, ProbeResult, Sample};
+use super::limits;
+use crate::model::{ProbeResult, Sample};
 
 /// Latest DNS result of one interface and the count of failures in a row. It lives as long as
 /// its classifier: one run.
@@ -41,23 +41,6 @@ impl DnsMemory {
             other => other.as_ref(),
         }
     }
-
-    /// The server of the latest DNS result.
-    pub(super) fn server(&self) -> Option<std::net::Ipv4Addr> {
-        self.last.as_ref().and_then(|d| d.server)
-    }
-}
-
-/// True when the only failures of `paths` are DNS failures against servers that no good path
-/// asked. Then the paths did not do the same thing, and the failure says nothing about a path.
-/// A path without a known server (no result yet, older session) keeps the old comparison.
-pub(super) fn only_other_servers_failed(paths: &[PathView]) -> bool {
-    let bad: Vec<&PathView> = paths.iter().filter(|p| is_bad(p.state) && !is_no_link(p.role, p.state)).collect();
-    let good: Vec<_> =
-        paths.iter().filter(|p| matches!(p.state, PathState::Ok | PathState::Degraded)).filter_map(|p| p.dns_server).collect();
-    !bad.is_empty()
-        && !good.is_empty()
-        && bad.iter().all(|b| b.state == PathState::DnsDown && b.dns_server.is_some_and(|s| !good.contains(&s)))
 }
 
 #[cfg(test)]
