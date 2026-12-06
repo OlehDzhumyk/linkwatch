@@ -3,18 +3,41 @@
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-/// The servers that the path of `iface` probes. A global server can be out of reach for one path
-/// (VPN, per-link resolver), so the first list that is not empty wins:
+/// The servers that every path probes, in the order of the rotation. The first list that is not
+/// empty wins:
 /// 1. `[targets] dns_servers`;
-/// 2. the servers of this link, from the state files of systemd-networkd and systemd-resolved;
+/// 2. the per-link servers of the links `ifaces` (state files of systemd-networkd and
+///    systemd-resolved): the servers that every link with a list has, else all of them
+///    ([`shared`]);
 /// 3. the global list of [`resolv_conf_servers`].
 ///
-/// An empty result means no DNS probe. The gateway is not a fallback: it may have no DNS
-/// listener, which would give a false `DnsDown`. Known limit: without readable per-link files, a
-/// global server that only a VPN reaches still gives `DnsDown` on the other paths.
-pub fn for_path(iface: &str, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
-    let per_link = || crate::link::ifindex_sysfs(iface).map_or_else(Vec::new, |i| per_link_in(Path::new("/run/systemd"), i));
-    pick(configured, per_link, resolv_conf_servers)
+/// All paths ask the same server in the same tick ([`server_of_round`], task 0303): the verdict
+/// compares paths in the same second. An empty result means no DNS probe. The gateway is not a
+/// fallback: it may have no DNS listener, which would give a false `DnsDown`. Known limits: a
+/// server that only one link reaches (VPN, per-link resolver, paths on different networks) gives
+/// `DnsDown` on the other paths when it is asked, and that can name a path.
+pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
+    let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
+    for_links_in(Path::new("/run/systemd"), &links, configured, resolv_conf_servers)
+}
+
+/// [`for_paths`] for the links `ifindexes` (`None`: index not known) below `run_systemd`.
+fn for_links_in(
+    run_systemd: &Path,
+    ifindexes: &[Option<u32>],
+    configured: &[Ipv4Addr],
+    global: impl FnOnce() -> Vec<Ipv4Addr>,
+) -> Vec<Ipv4Addr> {
+    let per_link = || shared(ifindexes.iter().map(|i| i.map_or_else(Vec::new, |i| per_link_in(run_systemd, i))));
+    pick(configured, per_link, global)
+}
+
+/// The server that every path asks in the DNS round `round` (0, 1, 2, ...): the servers in turn.
+/// `None` without servers. A dead server among working ones fails every other round only, which
+/// `DNS_FAILS_TO_COUNT` (2 in a row) hides: such a server is not reported.
+pub fn server_of_round(servers: &[Ipv4Addr], round: u64) -> Option<Ipv4Addr> {
+    let n = u64::try_from(servers.len()).ok().filter(|n| *n > 0)?;
+    servers.get(usize::try_from(round % n).ok()?).copied()
 }
 
 fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
@@ -23,6 +46,25 @@ fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, globa
     }
     let own = per_link();
     if own.is_empty() { global() } else { own }
+}
+
+/// The servers of the links that have a list: those in every list (in the order of the first
+/// list), else, when no server is in all of them, every server once. A link without a list does
+/// not count. Paths on one network share their servers; paths on different networks share none.
+fn shared(lists: impl IntoIterator<Item = Vec<Ipv4Addr>>) -> Vec<Ipv4Addr> {
+    let lists: Vec<Vec<Ipv4Addr>> = lists.into_iter().filter(|l| !l.is_empty()).collect();
+    let Some(first) = lists.first() else { return Vec::new() };
+    let mut common: Vec<Ipv4Addr> = first.iter().filter(|a| lists.iter().all(|l| l.contains(a))).copied().collect();
+    if common.is_empty() {
+        common = lists.into_iter().flatten().collect();
+    }
+    let mut out = Vec::new();
+    for a in common {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
 }
 
 /// IPv4 servers of the link `ifindex` below `run_systemd` (`/run/systemd`): `DNS=` of the
@@ -99,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_probes_configured_then_its_own_then_the_global_servers() {
+    fn paths_probe_configured_then_link_then_global_servers() {
         let (cfg, link, global) = (vec![ip(1)], vec![ip(2)], vec![ip(4)]);
         // (configured, per link, global, result)
         let cases = [
@@ -111,6 +153,44 @@ mod tests {
         ];
         let got: Vec<_> = cases.iter().map(|(c, l, g, _)| pick(c, || l.clone(), || g.clone())).collect();
         assert_eq!(got, cases.map(|c| c.3));
+    }
+
+    /// Task 0303: the servers of two links, as `for_paths` reads them from the systemd files.
+    /// Rows: (servers of link 2, servers of link 3, the list that every path rotates over).
+    #[test]
+    fn every_path_rotates_over_one_list_from_the_files_of_all_links() {
+        let (a, b, w, e1, e2, global) = (ip(1), ip(2), ip(10), ip(20), ip(21), ip(53));
+        let rows = [
+            // Case B: one network; B is a server of Wi-Fi only. Every path asks A.
+            (vec![a, b], vec![a], vec![a]),
+            // Different networks: no common server, so all of them (known limit).
+            (vec![w], vec![e1, e2], vec![w, e1, e2]),
+            // Case A: Ethernet has no per-link list; it asks the Wi-Fi server too.
+            (vec![w], Vec::new(), vec![w]),
+            (Vec::new(), Vec::new(), vec![global]),
+        ];
+        for (l2, l3, want) in rows {
+            let run = std::env::temp_dir().join(format!("lw-sense-dns-{}", uuid::Uuid::new_v4()));
+            let links = run.join("netif/links");
+            std::fs::create_dir_all(&links).unwrap();
+            for (index, list) in [(2, &l2), (3, &l3)] {
+                let text: Vec<String> = list.iter().map(ToString::to_string).collect();
+                std::fs::write(links.join(index.to_string()), format!("DNS={}\n", text.join(" "))).unwrap();
+            }
+            let got = for_links_in(&run, &[Some(2), Some(3), None], &[], || vec![global]);
+            let configured = for_links_in(&run, &[Some(2), Some(3)], &[ip(9)], || vec![global]);
+            std::fs::remove_dir_all(&run).unwrap();
+            assert_eq!(got, want, "links {l2:?} and {l3:?}");
+            assert_eq!(configured, vec![ip(9)], "configured servers win");
+        }
+    }
+
+    #[test]
+    fn the_rotation_takes_the_servers_in_turn() {
+        let (a, b) = (ip(1), ip(2));
+        let rounds: Vec<_> = (0..4).map(|r| server_of_round(&[a, b], r)).collect();
+        assert_eq!(rounds, [Some(a), Some(b), Some(a), Some(b)]);
+        assert_eq!(server_of_round(&[], 3), None, "no server: no DNS probe");
     }
 
     #[test]

@@ -8,4 +8,9 @@ export type ProbeResult = { ok: boolean, rtt_ms?: number,
  * Short machine-readable error code: "timeout", "unreachable",
  * "no_route", "bind_failed", "late_reply", "send_failed", "refused", ...
  */
-err?: string, };
+err?: string, 
+/**
+ * The server asked, for a DNS query only. All paths ask the same one in a tick; sessions
+ * before task 0303 have none.
+ */
+server?: string, };

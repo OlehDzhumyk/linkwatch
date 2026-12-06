@@ -21,7 +21,7 @@
     "crates/lw-check/src/host.rs": 584,
     "crates/lw-config/src/config.rs": 537,
     "crates/lw-core/src/compare.rs": 581,
-    "crates/lw-model/src/model.rs": 695,
+    "crates/lw-model/src/model.rs": 675,
     "crates/lw-router/src/audit.rs": 751,
     "crates/lw-router/src/cve.rs": 700,
     "crates/lw-router/src/lib.rs": 611,

@@ -73,14 +73,14 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         let started_late = clock.start(&ctx, tick, at, tick_start_mono);
 
-        let do_dns = tick.is_multiple_of(dns_every);
+        let dns = dns_server_of_tick(tick, dns_every, || dns_servers(&ctx));
         let do_tcp = tick.is_multiple_of(tcp_every);
         // This tick's copy of the hop: the probes use its address, the answers go back below.
         let mut hop = ctx.isp();
         let st_active = ctx.speedtest_active.load(Ordering::Relaxed);
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
-        let plan = TickPlan { isp: hop.addr(), do_dns, do_tcp, tick, dns_every, timeout };
+        let plan = TickPlan { isp: hop.addr(), dns, do_tcp, timeout };
         // Probe all interfaces concurrently.
         let mut futs = Vec::new();
         for (name, role) in ctx.ifaces.iter() {
@@ -100,10 +100,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             s.scan_active = scanning.contains(&s.iface);
             s.overrun = overrun;
             s.t = Some(at);
-            if let Some((srv, ans)) = dns_ans {
-                let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(&s.iface, srv, &cfg.targets.dns_name, &ans);
-                ctx.emit_all(sec_evs);
-            }
+            check_dns_answers(&ctx, &s.iface, dns_ans);
             let Some(c) = classifiers.get_mut(&s.iface) else { continue };
             let (inst, tr) = classify_sample(c, &mut hop, &s, at);
             s.state = inst;
@@ -151,6 +148,31 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     }
 }
 
+/// The rotation list of DNS servers of all paths of `ctx`.
+fn dns_servers(ctx: &Ctx) -> Vec<Ipv4Addr> {
+    resolvers::for_paths(ctx.ifaces.iter().map(|(n, _)| n.as_str()), &ctx.cfg.targets.dns_servers)
+}
+
+/// The DNS server of the tick `tick`, `None` when it has no DNS query (one every `dns_every`
+/// ticks). The tick plan gives it to every path, so all paths ask the same server in the same
+/// second (task 0303). `servers` is the rotation list ([`resolvers::for_paths`]); it is read on
+/// DNS ticks only.
+fn dns_server_of_tick(tick: u64, dns_every: u64, servers: impl FnOnce() -> Vec<Ipv4Addr>) -> Option<Ipv4Addr> {
+    let every = dns_every.max(1);
+    if !tick.is_multiple_of(every) {
+        return None;
+    }
+    resolvers::server_of_round(&servers(), tick / every)
+}
+
+/// The passive security check of the DNS answers of one path (`dns_ans`: server and answers).
+fn check_dns_answers(ctx: &Ctx, iface: &str, dns_ans: Option<(Ipv4Addr, Vec<Ipv4Addr>)>) {
+    if let Some((srv, ans)) = dns_ans {
+        let evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_dns(iface, srv, &ctx.cfg.targets.dns_name, &ans);
+        ctx.emit_all(evs);
+    }
+}
+
 /// The states of one path in this tick, for the live snapshot.
 #[derive(Clone, Copy)]
 struct LivePath {
@@ -191,10 +213,9 @@ fn update_live_path(il: &mut IfaceLive, acc: &mut BucketAcc, s: &mut Sample, p: 
 #[derive(Clone, Copy)]
 pub(super) struct TickPlan {
     isp: Option<Ipv4Addr>,
-    do_dns: bool,
+    /// The DNS server of this tick, the same for every path; `None`: no DNS query.
+    dns: Option<Ipv4Addr>,
     do_tcp: bool,
-    tick: u64,
-    dns_every: u64,
     timeout: Duration,
 }
 
@@ -216,7 +237,7 @@ pub(super) struct Probed {
 }
 
 pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
-    let TickPlan { isp, do_dns, do_tcp, tick, dns_every, timeout } = plan;
+    let TickPlan { isp, dns, do_tcp, timeout } = plan;
     let IfaceTick { iface, role, link, traffic } = it;
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
@@ -264,15 +285,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         }
     };
     let dns_f = async {
-        if !do_dns {
-            return None;
-        }
-        let servers = resolvers::for_path(&iface, &t.dns_servers);
-        if servers.is_empty() {
-            return None;
-        }
-        // Rotate across servers so one broken resolver is visible but not dominant.
-        let srv = servers[(tick / dns_every.max(1)) as usize % servers.len()];
+        let srv = dns?;
         let (res, ans) = probe::dns::query_with_answers(&iface, srv, &t.dns_name, timeout).await;
         Some((srv, res, ans))
     };
@@ -300,7 +313,7 @@ fn probed(mut s: Sample, a: Answers) -> Probed {
     s.tcp = tcp.as_deref().map(multi);
     let dns_ans = match dns {
         Some((srv, res, ans)) => {
-            s.dns = Some(res);
+            s.dns = Some(res.from_server(srv));
             (!ans.is_empty()).then_some((srv, ans))
         }
         None => None,
@@ -394,6 +407,16 @@ mod verdict_input_tests {
 mod probed_tests {
     use super::*;
 
+    /// Task 0303: a DNS query every 3 ticks, servers A and B. The plan of a tick holds one server
+    /// for all paths; it rotates per DNS tick and is `None` between them.
+    #[test]
+    fn a_dns_tick_has_one_server_in_turn_and_other_ticks_have_none() {
+        let (a, b) = (Ipv4Addr::new(192, 0, 2, 1), Ipv4Addr::new(192, 0, 2, 2));
+        let got: Vec<_> = (0..7).map(|t| dns_server_of_tick(t, 3, || vec![a, b])).collect();
+        assert_eq!(got, [Some(a), None, None, Some(b), None, None, Some(a)]);
+        assert_eq!(dns_server_of_tick(0, 3, Vec::new), None, "no server: no DNS query");
+    }
+
     fn empty_sample() -> Sample {
         Sample {
             iface: "wlo1".into(),
@@ -430,6 +453,7 @@ mod probed_tests {
         };
         let p = probed(empty_sample(), answers(1290.0, 12.0));
         assert_eq!(p.slowest_rtt_ms, Some(1290.0), "the gateway answer read after the freeze");
+        assert_eq!(p.s.dns.as_ref().and_then(|d| d.server), Some(dns_srv), "the server asked is recorded (task 0303)");
         assert_eq!(p.s.gw.as_ref().and_then(|g| g.rtt_ms), Some(1290.0));
         assert_eq!(probed(empty_sample(), answers(3.0, 41.0)).slowest_rtt_ms, Some(41.0), "the DNS answer");
         let none = Answers { gw: Some(ProbeResult::fail("timeout")), isp: None, net: vec![], tcp: None, dns: None };
