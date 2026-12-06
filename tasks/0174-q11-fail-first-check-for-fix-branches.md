@@ -1,7 +1,7 @@
 ---
 id: 0174
 title: Q11: spec for a fail-first check, so a fix test must fail on the old code
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0159
