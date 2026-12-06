@@ -30,8 +30,8 @@ Run the command on a branch with a deliberate fault, then on a clean branch.
 
 ## Result
 
-`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` and the
-GitHub workflow run them).
+`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` runs them;
+the GitHub workflow does not yet).
 Review round 1 (2026-12-06) found three false passes, now fixed: local commits on `master` were
 not checked; only default features were compiled; dev-dependency features hid a broken build.
 Clippy now runs with and without default features, each with and without `--all-targets`. Not
