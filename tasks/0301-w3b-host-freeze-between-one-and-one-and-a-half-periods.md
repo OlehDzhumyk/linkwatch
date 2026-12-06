@@ -26,7 +26,7 @@ trust). Kind: behaviour change; golden files must not change, or each diff entry
 - [x] A tick with an RTT above the probe timeout is `overrun`; a test with a 1.3 s freeze fails on master.
 - [x] The alert text in `overrun.rs` names both causes (late start, long run).
 - [x] CONTRACTS and CHANGELOG state the rule.
-- [ ] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0301-*.md
+- [x] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0301-*.md (also the one-line doc of `Sample.overrun` in lw-model and its ts binding; owned by the 0286 brief)
 
 ## How to check
 
