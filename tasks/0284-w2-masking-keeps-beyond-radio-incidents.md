@@ -1,12 +1,14 @@
 ---
 id: 0284
 title: W2: weak or busy Wi-Fi does not blind an incident that the gateway proves is beyond the radio
-status: todo
+status: blocked
 priority: p1
 size: s
 depends: 0283
-branch:
+branch: t3/implement-task-0283
 ---
+
+> Blocked 2026-12-06: tried on branch `t3/implement-task-0283` (not merged); two review rounds found false network blame (a tick state does not prove a gateway reply for the whole episode). Replaced by task 0300.
 
 ## Why
 

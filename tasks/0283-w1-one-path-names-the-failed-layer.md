@@ -1,12 +1,14 @@
 ---
 id: 0283
 title: W1: one Wi-Fi path names the failed layer (line, internet, DNS, DHCP) instead of single_path
-status: todo
+status: blocked
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/implement-task-0283
 ---
+
+> Blocked 2026-12-06: tried on branch `t3/implement-task-0283` (not merged); two review rounds found false network blame (a tick state does not prove a gateway reply for the whole episode). Replaced by task 0300.
 
 ## Why
 
