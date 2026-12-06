@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::analyze::attribution::{Attribution, Element};
-use crate::classify::{PathClassifier, VerdictPath, verdict_of};
+use crate::classify::{GatewayEvidence, PathClassifier, VerdictPath, verdict_of};
 use crate::model::WifiStation;
 use std::net::Ipv4Addr;
 
@@ -52,10 +52,11 @@ fn sample(t: Tick) -> Sample {
     }
 }
 
-/// What a run of `secs` ticks gives: the live verdict at the last bad tick and the analyzer's
-/// one episode (its state, cause, attribution and blinded elements).
+/// What a run of `secs` ticks gives: the live verdict and the live gateway evidence at the last
+/// bad tick, and the analyzer's last episode (its state, cause, attribution and blinded elements).
 struct Outcome {
     live: Verdict,
+    gateway: GatewayEvidence,
     state: PathState,
     cause: Verdict,
     attribution: Attribution,
@@ -106,7 +107,7 @@ fn run_full(secs: i64, setup: Setup, own: impl Fn(i64) -> Own, tick: impl Fn(i64
     let cfg = crate::model::Classify { debounce_ticks: setup.debounce_ticks, ..Default::default() };
     let mut c = PathClassifier::new(cfg, t0);
     let mut a = Analyzer::new(Opts { debounce_ticks: setup.debounce_ticks, ..Opts::default() });
-    let (mut hop_seen, mut live) = (false, Verdict::Unknown);
+    let (mut hop_seen, mut live, mut gateway) = (false, Verdict::Unknown, GatewayEvidence::NONE);
     for i in 0..secs {
         let at = t0 + Duration::seconds(i);
         let t = tick(i);
@@ -119,7 +120,7 @@ fn run_full(secs: i64, setup: Setup, own: impl Fn(i64) -> Own, tick: impl Fn(i64
         s.state = c.feed(&s, hop_seen, at).0;
         let v = verdict_of(&[VerdictPath { role: setup.role, state: c.state(), gateway: c.gateway_evidence() }], hop_seen);
         if is_bad(s.state) {
-            live = v;
+            (live, gateway) = (v, c.gateway_evidence());
         }
         a.push(&env(at, Record::Sample(s)));
         if setup.signal_dbm.is_some() && i % 10 == 0 {
@@ -131,7 +132,7 @@ fn run_full(secs: i64, setup: Setup, own: impl Fn(i64) -> Own, tick: impl Fn(i64
     let r = a.finish(&[]);
     let e = r.episodes.last().expect("an episode");
     let blinded = e.finding.blinded.iter().map(|b| b.element).collect();
-    (Outcome { live, state: e.state, cause: e.cause, attribution: e.finding.attribution, blinded }, r.episodes.len())
+    (Outcome { live, gateway, state: e.state, cause: e.cause, attribution: e.finding.attribution, blinded }, r.episodes.len())
 }
 
 /// The outage ticks 100..400 of a 500 s run; `bad` says what answered in them.
@@ -226,22 +227,23 @@ fn an_outage_ends_live_as_it_ends_offline_after_the_merge_gap() {
         _ => FINE,
     });
     assert_eq!((o.cause, o.live), (Verdict::InternetProblem, Verdict::InternetProblem));
-    // A pause longer than the gap starts a new outage live: the second outage alone decides.
-    // (The analyzer sees two episodes here; the harness reads one, so check the live part only.)
-    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
-    // Read at the last bad tick: a fine tick after the gap ends the outage (review 0316 R2-3).
-    for i in 0..180 {
-        let tick = match i {
-            10..30 => LAN_DOWN,
-            100..180 => WAN_DOWN,
-            _ => FINE,
-        };
-        let mut s = sample(tick);
-        s.t = Some(t0 + Duration::seconds(i));
-        c.feed(&s, true, t0 + Duration::seconds(i));
-    }
-    let g = c.gateway_evidence();
+    // A pause longer than the gap starts a new outage, live as offline: the second outage alone
+    // decides (a fine tick after the gap ends the outage, review 0316 R2-3).
+    let (o, episodes) = run_full(
+        180,
+        WIFI,
+        |_| Own::default(),
+        |i| {
+            Some(match i {
+                10..30 => LAN_DOWN,
+                100..180 => WAN_DOWN,
+                _ => FINE,
+            })
+        },
+    );
+    assert_eq!(episodes, 2);
+    assert_eq!((o.cause, o.live), (Verdict::InternetProblem, Verdict::InternetProblem));
+    let g = o.gateway;
     assert_eq!((g.bad_ticks, g.answered, g.min_ticks), (80, 80, 3), "the new outage keeps the debounce");
 }
 

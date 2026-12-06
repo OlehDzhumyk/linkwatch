@@ -9,6 +9,9 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
     if lang == SupportLang::En {
         return h.text.clone();
     }
+    if let Some(text) = one_path_uk(h) {
+        return text;
+    }
     let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
     let health = || single_health_uk(h);
     match h.code {
@@ -52,7 +55,6 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
             arg("wifi")
         ),
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
-        "single_line" | "single_internet" | "single_upstream" | "single_dns" => one_path_uk(h),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }
@@ -81,9 +83,9 @@ fn single_health_uk(h: &crate::verdict::Headline) -> String {
 pub const ROUTER_NOT_EXCLUDED_UK: &str = "За одним шляхом несправність самого роутера не виключено.";
 
 /// The sentence of a layer that one path named, in Ukrainian, as `vc.single_*` in `locale_uk.ts`:
-/// what the path saw, then [`ROUTER_NOT_EXCLUDED_UK`] (ADR 0010). Another code keeps the English
-/// text, as in [`headline_text`].
-fn one_path_uk(h: &crate::verdict::Headline) -> String {
+/// what the path saw, then [`ROUTER_NOT_EXCLUDED_UK`] (ADR 0010). `None` for another code: the
+/// one list of these codes in the pack.
+fn one_path_uk(h: &crate::verdict::Headline) -> Option<String> {
     let saw = match h.code {
         "single_line" => "Єдиний шлях доходив до роутера, але обривався на першому вузлі провайдера: імовірно, проблема на лінії.",
         "single_internet" => "На єдиному шляху роутер і провайдер відповідали, а цілі в інтернеті ні.",
@@ -91,7 +93,7 @@ fn one_path_uk(h: &crate::verdict::Headline) -> String {
             "Єдиний шлях доходив до роутера, але обривався за ним. Перший вузол провайдера не було видно, тому не можна сказати, лінія це чи інтернет."
         }
         "single_dns" => "На єдиному шляху IP-перевірки працювали, але розпізнавання імен (DNS) ні.",
-        _ => return h.text.clone(),
+        _ => return None,
     };
-    format!("{saw} {ROUTER_NOT_EXCLUDED_UK}")
+    Some(format!("{saw} {ROUTER_NOT_EXCLUDED_UK}"))
 }

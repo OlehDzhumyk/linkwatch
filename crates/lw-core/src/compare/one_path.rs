@@ -31,13 +31,6 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
         .collect()
 }
 
-/// A layer that one path named alone ([`Episode::is_one_path_layer`]) and that a concurrent
-/// session can correct. `Dns` stays: it proves that the radio carried traffic
-/// (`Verdict::proves_radio_carried_traffic`), so it is no Wi-Fi fault.
-fn correctable(ep: &Episode) -> bool {
-    ep.is_one_path_layer() && !ep.cause.proves_radio_carried_traffic()
-}
-
 /// The ISP hop never decides the corrected cause: the fine paths are `Ok`, so not every path
 /// failed beyond the router (`classify::verdict` names the role of the failing path). Any value
 /// gives the same answer.
@@ -55,7 +48,7 @@ pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<Se
                 continue;
             }
             let during = |e: &Episode| e.start <= ci.end && ci.start <= e.end;
-            for ep in s.report.episodes.iter_mut().filter(|e| correctable(e) && during(e)) {
+            for ep in s.report.episodes.iter_mut().filter(|e| e.is_one_path_beyond_router() && during(e)) {
                 let cause = classify::verdict(&[fine.as_slice(), &[(ep.role, ep.state)]].concat(), ISP_HOP_DOES_NOT_DECIDE);
                 if let Some(n) = s.report.incidents.get_mut(ep.cause.as_str()) {
                     *n = n.saturating_sub(1);
