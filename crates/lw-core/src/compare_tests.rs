@@ -210,3 +210,45 @@ fn compare_of_two_sessions_without_ticks_has_no_numbers_and_no_best_worst() {
     assert!(!to_markdown(&rep).contains("0.00%"));
     assert!(serde_json::to_value(&rep.sessions[0]).unwrap()["measured"] == false, "the browser reads `measured`");
 }
+
+/// Task 0300 rows: a layer that one Wi-Fi path named alone, beside a concurrent session that
+/// stayed up (ADR 0010). (state, cause, one path, same network, cause after)
+#[test]
+fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
+    use PathState::{DnsDown, IspDown, WanDown};
+    use Verdict::{Dns, InternetProblem, LineProblem, UpstreamProblem, WifiProblem};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let rows = [
+        (IspDown, LineProblem, true, true, WifiProblem),
+        (WanDown, InternetProblem, true, true, WifiProblem),
+        (WanDown, UpstreamProblem, true, true, WifiProblem),
+        // `dns_down` proves that the radio carried traffic: no Wi-Fi fault.
+        (DnsDown, Dns, true, true, Dns),
+        // A layer that two paths of the session proved together stays.
+        (IspDown, LineProblem, false, true, LineProblem),
+        // `Unknown` network match: the other session proves nothing.
+        (IspDown, LineProblem, true, false, LineProblem),
+    ];
+    for (state, cause, one_path, same, want) in rows {
+        let fp = if same { mk_fp(Some("02:00:00:00:00:04"), None, Some("192.168.0.0/24")) } else { NetworkFingerprint::default() };
+        let ep = Episode {
+            state,
+            onset_state: state,
+            cause,
+            one_path,
+            ..mk_ep(t0 + Duration::seconds(600), 120, IncidentOrigin::Network, None)
+        };
+        let up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
+        let hit = mk_session("hit", t0, t0 + Duration::hours(2), "5 GHz", 99.0, vec![ep], fp);
+        let sessions = [up, hit];
+        let c = compare(sessions.to_vec(), &CompareOpts::default());
+        assert_eq!(c.network_matches[0].match_kind == NetworkMatch::Same, same, "{cause:?}");
+        let fixed = one_path::reconcile(&sessions, &c);
+        let report = &fixed.as_deref().unwrap_or(&sessions)[1].report;
+        assert_eq!(report.episodes[0].cause, want, "{state:?} {cause:?} one path {one_path} same network {same}");
+        assert_eq!(fixed.is_some(), want != cause, "{cause:?}: changed only when the cause changes");
+        if want != cause {
+            assert_eq!(report.incidents.get(want.as_str()), Some(&1), "the incident moves with its cause");
+        }
+    }
+}

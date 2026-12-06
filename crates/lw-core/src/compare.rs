@@ -13,7 +13,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod best_worst;
-
+pub mod one_path;
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,

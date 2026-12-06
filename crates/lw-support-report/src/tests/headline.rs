@@ -131,37 +131,40 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
 
 #[test]
 fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_wifi_fault() {
-    // What analyze writes: a session with one path names its incidents `SinglePath`.
+    // The cable on the same router stayed up: no layer at or beyond the router failed for the
+    // Wi-Fi host, also when its one path named a layer from its own evidence (ADR 0010).
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let drop = |m: i64| {
-        mk_ep(
-            "wlo1",
-            IfaceRole::Wifi,
-            t0 + Duration::minutes(m),
-            20,
-            PathState::LanDown,
-            Verdict::SinglePath,
-            IncidentOrigin::Network,
-            false,
+    let pack_of = |state, cause| {
+        let drop = |m: i64| Episode {
+            one_path: true,
+            ..mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::minutes(m), 20, state, cause, IncidentOrigin::Network, false)
+        };
+        let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+        let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
+        let wifi = mk_session("w1", "bedroom", None, 8.0, wifi_iface, vec![drop(60), drop(180)]);
+        build_pack(
+            &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
+            &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
         )
     };
-    let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
-    let wifi = mk_session(
-        "w1",
-        "bedroom",
-        None,
-        8.0,
-        vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)],
-        vec![drop(60), drop(180)],
-    );
-    let pack = build_pack(
-        &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
-    );
-    assert!(pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
-    assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord));
-    assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{:?}", pack.asks);
-    assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+    let rows = [
+        (PathState::LanDown, Verdict::SinglePath),
+        (PathState::IspDown, Verdict::LineProblem),
+        (PathState::WanDown, Verdict::InternetProblem),
+        (PathState::WanDown, Verdict::UpstreamProblem),
+    ];
+    for (state, cause) in rows {
+        let pack = pack_of(state, cause);
+        assert!(pack.readiness.do_not_file_isp_line_ticket, "{cause:?}: {:?}", pack.readiness);
+        assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{cause:?}");
+        assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{cause:?}: {:?}", pack.asks);
+        assert!(pack.asks.iter().all(|a| a.code != "isp_check_access_line"), "{cause:?}: {:?}", pack.asks);
+        assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{cause:?}: {}", pack.verdict_headline);
+    }
+    // A one-path DNS failure proves that the radio carried traffic: it is no Wi-Fi fault.
+    let pack = pack_of(PathState::DnsDown, Verdict::Dns);
+    assert!(!pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+    assert_ne!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{}", pack.verdict_headline);
 }
 
 #[test]
