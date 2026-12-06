@@ -692,33 +692,33 @@ async fn reopen_during_a_compression_that_outlived_close_loses_no_day() {
 #[tokio::test]
 async fn a_line_keeps_the_time_of_its_send_when_the_writer_is_late() {
     use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc::channel;
     let d = tempfile::tempdir().unwrap();
     let sent_at = t(2026, 3, 1, 12, 0, 10);
     let clock = TestClock::at(sent_at);
-    let (held, entered) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-    let (h2, e2) = (held.clone(), entered.clone());
-    // The disk check runs first in every batch: while `held`, it holds the writer thread.
+    let ((entered_tx, entered), (release, release_rx)) = (channel::<()>(), channel::<()>());
+    let gate = Mutex::new(Some((entered_tx, release_rx)));
+    let armed = Arc::new(AtomicBool::new(false));
+    let armed2 = armed.clone();
+    // The disk check runs first in every batch: once armed, it holds the writer thread once.
     let free_space = Arc::new(move |_: &Path| {
-        while h2.load(Ordering::SeqCst) {
-            e2.store(true, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(5));
+        if armed2.load(Ordering::SeqCst)
+            && let Some((entered, release)) = gate.lock().unwrap().take()
+        {
+            let _ = entered.send(());
+            let _ = release.recv();
         }
         Some(u64::MAX)
     });
     let hooks = Hooks { free_space, ..hooks(clock.clone()) };
     let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks).await.unwrap();
-    held.store(true, Ordering::SeqCst);
+    armed.store(true, Ordering::SeqCst);
     h.send(note("carrier lost"));
     let sent_mono = crate::clock::mono_ns();
-    for _ in 0..1000 {
-        if entered.load(Ordering::SeqCst) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert!(entered.load(Ordering::SeqCst), "the writer reached the disk check");
+    let held = tokio::task::spawn_blocking(move || entered.recv_timeout(Duration::from_secs(10))).await.unwrap();
+    assert!(held.is_ok(), "the writer reached the disk check");
     clock.set(sent_at + chrono::Duration::seconds(3));
-    held.store(false, Ordering::SeqCst);
+    release.send(()).unwrap();
     h.close(serde_json::json!({})).await.unwrap();
     let env = read::iter(&d.path().join("s"), Stream::Events)
         .find(|e| matches!(&e.rec, Record::Event(EventKind::Note { text }) if text == "carrier lost"))
