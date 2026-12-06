@@ -452,12 +452,8 @@ fn case_a_verdict(wifi_srv: u8) -> Verdict {
         wired.feed(&e, true, at);
     }
     assert_eq!(wifi.state(), PathState::DnsDown);
-    let paths = [&(IfaceRole::Wifi, &wifi), &(IfaceRole::Ethernet, &wired)].map(|(role, c)| PathView {
-        role: *role,
-        state: c.state(),
-        dns_server: c.dns_server(),
-    });
-    verdict_with_dns(&paths, true)
+    let view = |role, c: &PathClassifier| PathView { role, state: c.state(), dns_server: c.dns_server() };
+    verdict_with_dns(&[view(IfaceRole::Wifi, &wifi), view(IfaceRole::Ethernet, &wired)], true)
 }
 
 #[test]
