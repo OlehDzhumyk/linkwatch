@@ -1,6 +1,7 @@
 # linkwatch 1.0: definition and checklist
 
-Status: 2026-12-06, after one independent Opus review of the draft. Kept by the 1.0 coordinator.
+Status: 2026-12-06, after one independent Opus review of the draft; states updated after the
+merges at 1704908 (CI green on runner@sugarlap). Kept by the 1.0 coordinator.
 
 1.0 means: a person with one Wi-Fi path (or Wi-Fi and a cable) records days of data, and the
 report names where the connection fails, or says what linkwatch cannot see. It never blames the
@@ -47,16 +48,16 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | F3, F4, F6-F8 done (0285, 0301, 0286, 0288); F1, F2 in wave 6 (0300); F5 open | 0300, 0287 | CODE |
+| C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | F1-F4, F6-F8 done (0300 merged at 1704908; 0285, 0301, 0286, 0288); F5 open; 0300 round-2 should open (0316) | 0287, 0316 | CODE |
 | C2 | Review follow-ups of the collector fixes closed | tests named in the tasks | open | 0304, 0305 | CODE |
-| C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | no version; committed fixtures are regenerated, so they prove nothing about old sessions | 0237, new task | CODE |
-| C4 | "Change only by adding" is enforced: committed snapshots of the config keys, the `--help` tree, the API bindings and the session field list; a test fails on a removed or renamed entry | the test, run with one key renamed (fails) | not enforced | new task | CODE |
+| C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | no version; committed fixtures are regenerated, so they prove nothing about old sessions | 0237, 0308 | CODE |
+| C4 | "Change only by adding" is enforced: committed snapshots of the config keys, the `--help` tree, the API bindings and the session field list; a test fails on a removed or renamed entry | the test, run with one key renamed (fails) | part 1 done on `t3/road-to-1-0`: config keys and CLI (`testdata/compat/`; a removed line, a new key and a switch value each fail the tests, Docker); part 2 open (API bindings, session fields) | 0309 | CODE |
 
 ## 3. Analyzer (priority 2)
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | wave 6, under review; no committed one-path fixture | 0300, 0299, 0298, 0294, new task | CODE |
+| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | layer verdict done (0300, second-family review: safe, confidence high); no committed one-path fixture | 0310, 0316, 0299, 0298, 0294 | CODE |
 | A2 | One threshold in one place: weak signal, retry share | `grep -rn --include='*.rs' -- -75 crates` hits one constant (plus tests); a test at -75 dBm and at retry 60 | 4 copies: two `limits.rs`, `lw-support-report/src/points.rs:37`, `lw-router/src/advice.rs:83`; `<=` against `<`; retry `>=60` against `>60` | 0293, 0131 | CODE |
 | A3 | A live outage keeps its layer headline (an old DHCP change does not replace it) | test of 0291 | open | 0291 | CODE |
 | A4 | Live loop, full load and `--reclassify` give the same report | agreement test of 0236 | done (0236); 0172 duplicates it | close 0172 | CODE |
@@ -65,8 +66,8 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 | A7 | Compare and advice do not rank a room worse because of a polluted observer | test of 0222 | open | 0222 | CODE |
 | A8 | A channel 6-8 % busy is no anomaly (341 of 396 anomalies of a real night were this) | test of 0198 | open | 0198 | CODE |
 | A9 | A support pack ask is built from its evidence list, never from a second count | test of 0176 | the same defect was fixed 5 times, one ask at a time | 0176 | CODE |
-| A10 | A dead DNS server among working ones is reported, or listed as unknown (R4) | a test with one of two servers dead | `AllOk` today (review 0303 follow-up) | new task | CODE |
-| A11 | Perf: 7-day load and 5-min live refresh within 20 % of ROADMAP §9, on the same host type (Docker VM on the Mac) | perf tests | not run after S1 | 0241 | CODE |
+| A10 | A dead DNS server among working ones is reported, or listed as unknown (R4) | a test with one of two servers dead | `AllOk` today (review 0303 follow-up) | 0311 | CODE |
+| A11 | Perf: 7-day load and 5-min live refresh within 20 % of ROADMAP §9, on the same host type (Docker VM on the Mac) | perf tests | done (0241): A/B against the build before S1, load +10 %, memory -23 %, live refresh equal (ROADMAP §9) | 0241 | CODE |
 
 ## 4. Screens and surfaces (priority 3)
 
@@ -81,12 +82,12 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (5 rows; a mutant fails it) | done, branch `t3/1-0-release-publish` | 0265 | CODE |
-| R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done, same branch (one defect fixed: unit `Documentation=` path) | 0243 | CODE |
-| R3 | The documents match the product | a script: each threshold quoted in `docs/INCIDENT-ATTRIBUTION.md` equals its constant; `docs/UI-DESIGN.md` marked built or historical; README and `docs/FEATURES.md` name only existing views, flags and keys | INCIDENT-ATTRIBUTION and UI-DESIGN stale | 0246, new task | CODE |
-| R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, a dead DNS server among working ones, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | new task | CODE |
-| R5 | An ADR fixes the shape of IPv6 data as additive (extra fields in a sample), so 1.0 does not block it | the ADR | not written | new ADR | CODE |
-| R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | passes; gate in branch `t3/1-0-core-tree-gate` (CI and `scripts/ci.sh`) | none | CODE |
+| R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (6 rows; each of 6 mutants fails it); a tag with `-` is a pre-release | done, merged at 12072b2 | 0265 | CODE |
+| R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done, merged at 12072b2 (unit `Documentation=` path fixed; `1.0.0-rc.1` packs as `1.0.0~rc.1`, so dpkg orders it before `1.0.0`). Not tried: whether GitHub keeps `~` in an asset name (`docs/ops/release.md`) | 0243 | CODE |
+| R3 | The documents match the product | a script: each threshold quoted in `docs/INCIDENT-ATTRIBUTION.md` equals its constant; `docs/UI-DESIGN.md` marked built or historical; README and `docs/FEATURES.md` name only existing views, flags and keys | INCIDENT-ATTRIBUTION and UI-DESIGN stale | 0246, 0312 | CODE |
+| R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, a dead DNS server among working ones, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | 0313 | CODE |
+| R5 | An ADR fixes the shape of IPv6 data as additive (extra fields in a sample), so 1.0 does not block it | the ADR | not written | 0314 | CODE |
+| R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | done: gate in CI and `scripts/ci.sh`, merged at cd2cdc1 | 0315 | CODE |
 | R7 | CHANGELOG has a draft 1.0 section; the release PR text is ready | the file | not written | end of the run | CODE |
 
 ## 6. Owner decisions (defaults apply when the owner does not answer)
@@ -126,6 +127,6 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Class | Criteria |
 |---|---|
-| CODE | Q1-Q4, C1-C4, A1-A11, S1-S4, R1-R7 (30; R1 and R2 done) |
+| CODE | Q1-Q4, C1-C4, A1-A11, S1-S4, R1-R7 (30; R1, R2, R6, A11 done; C1, C4, A1 in part) |
 | OWNER | O1-O6 (6) |
 | DEVICE/DATA | D1-D5 (5) |
