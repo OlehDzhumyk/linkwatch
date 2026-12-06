@@ -1,7 +1,7 @@
 ---
 id: 0289
 title: "merge.sh --finish removes the worktree of a running reviewer (clean, branch already in master)"
-status: todo
+status: done
 priority: p2
 size: xs
 depends: 0277
@@ -15,9 +15,9 @@ still running: a new T3 worktree is clean and its branch is an ancestor of HEAD.
 
 ## Done when
 
-- [ ] `--finish` removes only worktrees of branches that this series merged (named in a merge commit).
-- [ ] A test row: a clean worktree with a branch at an old master commit stays.
-- [ ] Owned files: .claude/skills/merge-agent/**, CHANGELOG.md, tasks/*.md
+- [x] `--finish` removes only worktrees of branches that this series merged (named in a merge commit).
+- [x] A test row: a clean worktree with a branch at an old master commit stays.
+- [x] Owned files: .claude/skills/merge-agent/**, CHANGELOG.md, tasks/*.md
 
 ## How to check
 
