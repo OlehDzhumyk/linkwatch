@@ -79,3 +79,18 @@ fn no_finding_quotes_numbers_of_a_point_without_measured_time() {
     let findings = pack_of(&[first, second], SupportLang::En).findings;
     assert!(findings.iter().all(|f| !f.contains("0.00%") && !f.contains("Before/After")), "{findings:?}");
 }
+
+/// Points A (98 %), B (no measured time, the longest span), C (90 %): the best/worst line names A
+/// and C, and the unmeasured span of B does not hide the short-run warning (task 0281).
+#[test]
+fn best_worst_line_skips_a_point_without_measured_time() {
+    let a = mk_session("a", "A", None, 1.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.0, 0, None, None)], vec![]);
+    let silent = IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), ..Default::default() };
+    let b = mk_session("b", "B", None, 8.0, vec![silent], vec![]);
+    let c = mk_session("c", "C", None, 1.0, vec![mk_iface("wlo2", IfaceRole::Wifi, 90.0, 0, None, None)], vec![]);
+    let pack = pack_of(&[a, b, c], SupportLang::En);
+    let line =
+        pack.findings.iter().find(|f| f.contains("Best vs worst")).unwrap_or_else(|| panic!("no best/worst line: {:?}", pack.findings));
+    assert!(line.contains("A (98.00%") && line.contains("C (90.00%") && !line.contains("B ("), "{line}");
+    assert!(pack.readiness.warnings.iter().any(|w| w.starts_with("Short capture")), "{:?}", pack.readiness.warnings);
+}

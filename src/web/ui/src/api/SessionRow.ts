@@ -3,6 +3,10 @@ import type { RfPathEstimate } from "./RfPathEstimate.js";
 
 export type SessionRow = { id: string, label: string, host: string, point: string | null, from: string | null, to: string | null, hours: number, iface: string, bands: Array<string>, availability_pct: number, outages: number, micro_drops: number, stalls: number, outages_per_h: number, micro_per_h: number, gw_rtt_med: number | null, net_rtt_med: number | null, loaded_net_rtt_med: number | null, signal_med: number | null, speed_med_mbps: number | null, retry_rate_per_min: number | null, observer_incidents: number, 
 /**
+ * False when no interface has a tick with probes: the numbers above are zeros nobody measured.
+ */
+measured: boolean, 
+/**
  * Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
  */
 rf: RfPathEstimate | null, };

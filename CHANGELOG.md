@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Compare names no unmeasured session best or worst:** a session with no measured time showed 0.00 %
+  availability in the rows and the Markdown tables, and could be the worst point. It now shows "no data"
+  (web: "немає даних"), and "Best vs worst" reads measured points only. The support pack ignores the span of such
+  a session in its short-run check and keeps the best/worst line.
 - **`merge.sh --finish` keeps the worktree of a running reviewer:** it removed any clean worktree whose
   branch was in master. It now removes only worktrees of branches that the series merged.
 - **The merge script tests pass in the CI container too:** the scratch repository did not ignore

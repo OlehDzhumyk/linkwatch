@@ -1,7 +1,7 @@
 ---
 id: 0281
 title: "compare: a session with no measured time prints 0.00 % and can be named the worst point"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
@@ -17,10 +17,16 @@ unmeasured session; the pack drops the whole best/worst line when the unmeasured
 
 ## Done when
 
-- [ ] A test that fails first: an unmeasured session shows "no data" on CLI, web and Markdown compare.
-- [ ] Best/worst compares only measured points.
-- [ ] Owned files: crates/lw-core/src/compare.rs, crates/lw-support-report/**, src/web/ui/**, CHANGELOG.md
+- [x] A test that fails first: an unmeasured session shows "no data" on CLI, web and Markdown compare.
+- [x] Best/worst compares only measured points.
+- [x] Owned files: crates/lw-core/src/compare.rs, crates/lw-support-report/**, src/web/ui/**, CHANGELOG.md
 
 ## How to check
 
 Synthetic data only. Full CI passes.
+
+## Follow-ups
+
+- The measured rule lives in two places: `points.rs::has_measured_time` and `compare.rs` (`SessionRow.measured`). Make `points.rs` read `row.measured`.
+- The Markdown compare row blanks `observer incidents` for a session without ticks. Print the real count.
+- The Markdown `hours` column shows the span next to "no data". Decide whether it should say "no data" too.

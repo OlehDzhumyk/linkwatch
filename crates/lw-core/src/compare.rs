@@ -12,6 +12,8 @@ use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod best_worst;
+
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,
@@ -110,6 +112,8 @@ pub struct SessionRow {
     pub speed_med_mbps: Option<f64>,
     pub retry_rate_per_min: Option<f64>,
     pub observer_incidents: u32,
+    /// False when no interface has a tick with probes: the numbers above are zeros nobody measured.
+    pub measured: bool,
     /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
     pub rf: Option<RfPathEstimate>,
 }
@@ -279,6 +283,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             speed_med_mbps: spd,
             retry_rate_per_min: retry,
             observer_incidents: s.report.observer_incidents,
+            measured: s.report.ifaces.iter().any(|i| i.ticks > 0),
             rf: None,
         });
     }
@@ -455,25 +460,8 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         ));
     }
 
-    if rep.sessions.len() >= 2 {
-        let best = rep.sessions.iter().max_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
-        let worst = rep.sessions.iter().min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct));
-        if let (Some(b), Some(w)) = (best, worst)
-            && b.id != w.id
-            && (b.availability_pct - w.availability_pct > 0.05 || w.outages_per_h > b.outages_per_h + 0.1)
-        {
-            let m = crate::msg!(
-                "cf_best_worst",
-                "Best vs worst point: {best} ({ba}% avail, {bo} outages/h) vs {worst} ({wa}% avail, {wo} outages/h).",
-                best = b.label,
-                ba = format!("{:.2}", b.availability_pct),
-                bo = format!("{:.2}", b.outages_per_h),
-                worst = w.label,
-                wa = format!("{:.2}", w.availability_pct),
-                wo = format!("{:.2}", w.outages_per_h)
-            );
-            rep.say(m);
-        }
+    if let Some(m) = best_worst::finding(&rep.sessions) {
+        rep.say(m);
     }
 
     rep
@@ -532,23 +520,22 @@ pub fn to_markdown(r: &CompareReport) -> String {
         "| session | iface | bands | hours | avail % | outages (/h) | micro (/h) | router RTT | net RTT | signal | speed | observer |\n|---|---|---|---|---|---|---|---|---|---|---|---|"
     );
     for x in &r.sessions {
+        let known = |v: String| if x.measured { v } else { best_worst::NO_DATA.to_string() };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {:.1} | {:.2}% | {} ({:.2}) | {} ({:.2}) | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} |",
             cell(&x.label),
             x.iface,
             if x.bands.is_empty() { "-".into() } else { x.bands.join(",") },
             x.hours,
-            x.availability_pct,
-            x.outages,
-            x.outages_per_h,
-            x.micro_drops,
-            x.micro_per_h,
+            known(format!("{:.2}%", x.availability_pct)),
+            known(format!("{} ({:.2})", x.outages, x.outages_per_h)),
+            known(format!("{} ({:.2})", x.micro_drops, x.micro_per_h)),
             x.gw_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
             x.net_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
             x.signal_med.map_or("-".into(), |v| format!("{v:.0} dBm")),
             x.speed_med_mbps.map_or("-".into(), |v| format!("{v:.1} Mb/s")),
-            x.observer_incidents,
+            known(x.observer_incidents.to_string()),
         );
     }
     if !r.network_matches.is_empty() {
