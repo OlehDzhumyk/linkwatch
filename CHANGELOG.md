@@ -5,13 +5,15 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
-- **A dead DNS server no longer looks like a Wi-Fi or cable fault:** each path had its own DNS
-  server list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a
+- **All paths ask the same DNS server in the same second:** each path had its own DNS server
+  list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a
   working global one, and the live verdict blamed Wi-Fi. Now all paths ask the same server in a DNS
-  tick (without `[targets] dns_servers`: the per-link servers of all paths together, else the
-  global list). The DNS result records the server asked (`server`, optional; old sessions load).
-  A DNS failure on one path against a server that the other path did not ask gives the DNS verdict,
-  not a path. Known limit: a server that only one link reaches gives `DnsDown` on the other paths.
+  tick. Without `[targets] dns_servers` the list is the per-link servers that all links have, else
+  all per-link servers, else the global list. A dead server that every path asks gives the DNS
+  verdict. A dead server among working ones fails every other DNS tick only, so it is not
+  reported. The DNS result records the server asked (`server`, optional; old sessions load).
+  Known limit: paths on different networks share no server; each path then also asks the servers
+  of the other network, and a failure there can still name a path.
 - **Compare names no unmeasured session best or worst:** a session with no measured time showed 0.00 %
   availability in the rows and the Markdown tables, and could be the worst point. It now shows "no data"
   (web: "немає даних"), and "Best vs worst" reads measured points only. The support pack ignores the span of such
