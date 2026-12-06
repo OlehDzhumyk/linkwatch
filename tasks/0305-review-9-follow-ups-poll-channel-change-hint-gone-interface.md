@@ -1,11 +1,11 @@
 ---
 id: 0305
 title: Review 9 follow-ups: poll channel change hint, gone-interface alert window, adapter reset text
-status: in-progress
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/review-9-follow-ups
 ---
 
 ## Why
@@ -36,3 +36,15 @@ Model: Opus (observer blame). Kind: behaviour change.
 ## How to check
 
 `TARGET_VOLUME=lw-target-0305 scripts/ci.sh --docker`.
+
+## Result
+
+- S-A done: `IncidentFacts::channel_switch_hint` (any source, by the poll window) gives only the
+  hint line; `ap_side` and unblinding still need an exact time. Row in
+  `stages/facts.rs` `a_channel_change_is_ap_evidence_only_with_an_exact_time`.
+- S-C done: role-neutral `a_driver_reset` text (Rust, `locale_en.ts`, `locale_uk.ts`, dist).
+- host.rs check: no change needed. `host.rs` sends no `DriverReset` since 0286; only
+  `link::IfindexWatch` (each tick) sends it, and `a_new_ifindex_is_a_driver_reset_once` tests
+  that one reset gives one event.
+- 0286 S3 done: `mlme_change` ignores an association without `ATTR_MAC`.
+- S-B left: it needs a typed origin in `HostAlert` (a stored field). The owner decides first.
