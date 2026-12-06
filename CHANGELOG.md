@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The own-traffic rate uses the real time between two samples:** it divided the byte and packet
+  deltas by the nominal tick, so after a skipped tick the rate doubled and a normal tick could count
+  as own load. Recordings without tick times keep the nominal tick.
 - **A support pack point with no measured time says "no data":** it printed "0.00% (Poor)". The
   ticket text, Markdown and HTML now print "no data" and no status. In the JSON, `hours`,
   `availability_pct`, `outages_per_h` and `micro_per_h` of such a point are `null`, and `status`
