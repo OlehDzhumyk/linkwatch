@@ -30,8 +30,9 @@ like to see a CVE analyzer. I am going to sleep, so the work must continue."
 - At most 6 waves. One wave per thread; the next wave is a T3 scheduled task (once).
 - Stop earlier: the same series red twice, or each next task needs the owner or a device.
 - No release, no tag, no deploy, no `ssh`, no device CI: local Docker only.
-- Wave 2: 0265 (alone with release files), CVE analyzer, 0279, editor spec. Wave 3+: 0241 (alone), 0243, 0278, then
-  preparation tasks (0235-0237) and small follow-ups.
+- Order (corrected 2026-12-06 after the owner asked about the tasks in between): release path
+  first (0265, 0269, 0279, 0241, 0243, 0278); at most ONE feature slot per wave (CVE analyzer,
+  then the apartment editor); then follow-ups, preparation 0235-0239, diagnostics 0219-0228, roadmap.
 - Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
 - CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
 - Owner added (2026-12-06): if time remains, follow `docs/ROADMAP.md`. Wants a proper apartment
