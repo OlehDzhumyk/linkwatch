@@ -127,7 +127,11 @@ fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    assert_eq!(r.episodes[0].cause, Verdict::SinglePath, "{:#?}", r.episodes[0]);
+    // No witness: the cause comes from the Wi-Fi episode alone (ADR 0010). The gateway answered
+    // in every bad tick, so it names the layer; a witness would make it `WifiProblem`.
+    let e = &r.episodes[0];
+    assert!(e.one_path, "{e:#?}");
+    assert_eq!(e.cause, Verdict::InternetProblem, "{e:#?}");
 }
 
 /// One run. Hop A answers for 100 s; then discovery sets hop B (the live loop writes the note

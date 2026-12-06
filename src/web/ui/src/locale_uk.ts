@@ -737,6 +737,9 @@ export const UK: Record<MsgKey, string> = {
   "advice.verdict_mixed.title": "Шляхи обриваються в різних місцях",
   "advice.verdict_mixed.evidence": "Поточний висновок: змішана проблема.",
   "advice.verdict_mixed.rec": "Wi-Fi і кабель одночасно обриваються на різних рівнях: перевірте кожен шлях окремо, перш ніж шукати одну причину.",
+  "advice.verdict_one_path.title": "Один шлях: несправність самого роутера не виключено",
+  "advice.verdict_one_path.evidence": "У поточному висновку бере участь лише один шлях: висновок зроблено тільки за ним.",
+  "advice.verdict_one_path.rec": "Під'єднайте другий шлях (наприклад, Ethernet), щоб підтвердити, що роутер працює.",
 
   "k.host": "Хост",
   "k.version": "Версія",

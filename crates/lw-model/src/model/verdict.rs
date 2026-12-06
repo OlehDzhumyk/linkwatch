@@ -42,6 +42,13 @@ impl Verdict {
         self.locates_beyond_router() || self == Verdict::UpstreamProblem
     }
 
+    /// A layer that one path alone can prove with the gateway evidence of its episode
+    /// (`classify::one_path_verdict`, ADR 0010): beyond the router, or DNS. With one path the
+    /// router itself is not excluded, so a surface that shows such a verdict of one path says so.
+    pub fn provable_by_one_path(self) -> bool {
+        self.is_beyond_router() || self == Verdict::Dns
+    }
+
     /// Beyond the router, and the ISP hop tells which layer: seen down (`LineProblem`) or seen
     /// up while the internet fails (`InternetProblem`).
     pub fn locates_beyond_router(self) -> bool {
@@ -59,5 +66,7 @@ mod tests {
         assert_eq!(beyond, [LineProblem, InternetProblem, UpstreamProblem]);
         let located: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.locates_beyond_router()).collect();
         assert_eq!(located, [LineProblem, InternetProblem]);
+        let one_path: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.provable_by_one_path()).collect();
+        assert_eq!(one_path, [LineProblem, InternetProblem, UpstreamProblem, Verdict::Dns]);
     }
 }

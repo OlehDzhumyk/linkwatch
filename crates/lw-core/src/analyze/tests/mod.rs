@@ -226,6 +226,7 @@ fn periodic_pattern_found() {
             context: vec![],
             context_msg: vec![],
             finding: attribution::Finding::network(),
+            one_path: false,
         })
         .collect();
     let p = patterns(&eps, 2.5, utc());

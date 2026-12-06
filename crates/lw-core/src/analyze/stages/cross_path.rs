@@ -16,6 +16,9 @@ pub(in crate::analyze) struct PathContext {
     pub others: Vec<attribution::OtherFailure>,
     /// Other interfaces that had link and traffic during the episode (so they could be compared).
     pub comparable: u32,
+    /// No other path took part (none comparable, none that just lost link): the cause comes from
+    /// this path alone (`classify::one_path_verdict`, ADR 0010).
+    pub alone: bool,
 }
 
 /// One result per episode, in the order of `episodes`.
@@ -55,6 +58,7 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], links: &Parts<LinkAcc>,
                 cause: decide(ep, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len()),
                 others,
                 comparable: fine.len() as u32,
+                alone: fine.is_empty() && lost.is_empty(),
             }
         })
         .collect()

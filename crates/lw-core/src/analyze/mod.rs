@@ -86,6 +86,11 @@ pub struct Episode {
     pub context_msg: Vec<Msg>,
     /// The detective's graded attribution with its evidence (docs/INCIDENT-ATTRIBUTION.md).
     pub finding: attribution::Finding,
+    /// No other path took part during the episode (stage `cross_path`): its cause comes from this
+    /// path alone, so a layer in it does not exclude the router (ADR 0010). The one rule of "one
+    /// path" for the headline and the support pack; the configured interfaces do not count.
+    #[serde(skip)]
+    pub one_path: bool,
 }
 
 /// The one sort key of episodes, attributed or not: start, then interface name, then end.

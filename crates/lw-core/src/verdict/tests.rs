@@ -28,6 +28,7 @@ fn ep(cause: Verdict, secs: i64, origin: IncidentOrigin, speedtest: bool) -> Epi
         context: vec![],
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
+        one_path: false,
     }
 }
 

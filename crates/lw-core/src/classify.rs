@@ -240,13 +240,13 @@ pub fn is_bad(s: PathState) -> bool {
 
 /// The path has no link or no address (`LinkDown` or `NoIp`), whatever its role.
 pub(crate) fn lacks_link(s: PathState) -> bool {
-    matches!(s, PathState::LinkDown | PathState::NoIp)
+    s.lacks_link()
 }
 
 /// A wired path without link or address (cable not plugged). A Wi-Fi path in the same state
 /// is a Wi-Fi failure, so it does not count here.
 pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
-    role != IfaceRole::Wifi && lacks_link(s)
+    role != IfaceRole::Wifi && s.lacks_link()
 }
 
 /// A tick that the offline analyzer counts as no link (not measured, no outage): a wired path
@@ -309,7 +309,7 @@ pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
     if paths.len() >= limits::MIN_COMPARABLE_PATHS && paths.iter().all(|p| lacks_link(p.state)) {
         return Verdict::RouterProblem;
     }
-    let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state != PathState::Unknown && !is_no_link(p.role, p.state)).collect();
+    let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();
     if known.is_empty() {
         return Verdict::Unknown;
     }

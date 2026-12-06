@@ -738,6 +738,9 @@ export const EN = {
   "advice.verdict_mixed.title": "Paths fail at different points",
   "advice.verdict_mixed.evidence": "Live verdict: mixed problem.",
   "advice.verdict_mixed.rec": "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause.",
+  "advice.verdict_one_path.title": "One path: the router itself is not excluded",
+  "advice.verdict_one_path.evidence": "Only one path takes part in the live verdict: it comes from that path alone.",
+  "advice.verdict_one_path.rec": "Connect a second path (for example Ethernet) to confirm that the router works.",
 
   "k.host": "Host",
   "k.version": "Version",
