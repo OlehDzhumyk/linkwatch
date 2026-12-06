@@ -4,7 +4,7 @@ title: "A Wi-Fi outage outside the cable session time is blamed on Wi-Fi"
 status: todo
 priority: p1
 size: s
-depends: 0283
+depends: 0300
 branch:
 ---
 

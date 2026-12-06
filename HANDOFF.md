@@ -7,23 +7,20 @@ Public repository: write no personal data here.
 
 ## State
 
-Updated: 2026-12-06 (night run, end of wave 1). Merged, pushed, local full CI green: 0277 (merge
-gates, `gates.py`), 0268 (no-data row), 0280 (CVE spec, blocked by review: task 0282), audit of
-collector and analyzer (`docs/audit/collector-analyzer-2026-12.md`, tasks 0283-0288).
+Updated: 2026-12-06 (night run, end of wave 2). Merged: 0288 (small collector inputs). Not merged:
+0283+0284 (blocked, replaced by 0300; branch `t3/implement-task-0283` stays for reading). Opus review 7
+(640fa34..551be19) is done: tasks 0291-0299. Local master is ahead of origin: the push waits for a
+green `--finish` (the first one failed on a typo in this file; own cause).
 Lab measurement stopped (owner): no new one until a finished version exists.
 
 ## In flight
 
-Wave 2, coordinator thread "t3/night-run-wave-2". Base 551be19.
-| Task | Worker thread title | Model | Next action |
-|---|---|---|---|
-| 0283+0284 | 0283+0284 one-path layer verdicts | Opus | report, review (second family), merge |
-| 0288 | merged --no-ci (7abd6c5); waits for `--finish` | Sonnet | `--finish` only when no worker worktree is clean at base (task 0289) |
-| review | architecture + quality, 640fa34..551be19 | Opus | file must-fix as tasks |
+Nothing.
 
 ## Restart in the new session
 
-Watchdog `scheduled-task:525edd0d-0ef7-47e7-92d8-778e057d797a` (wave 2, hourly). Waves done: 1 of 6.
+Create the hourly watchdog bound to the new thread (see "Run"). Waves done: 2 of 6. Wave 2 watchdog
+is deleted. First step of wave 3: run `merge.sh --finish` again (no worker is running), then push.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
@@ -55,16 +52,21 @@ review after 4 merges. Stop: same series red twice, or each next task needs the 
 
 ## Next (ordered)
 
-1. Opus `architecture-reviewer` + `quality-reviewer` on `2090a30..HEAD` and older unreviewed
-   merges (due). Read-only; they may run beside the workers.
-2. Wave 2: 0283+0284 (one branch, Opus) and 0288 (Sonnet). Briefs: `.git/briefs/0283.md`,
-   `0288.md`: replace `<Base>` with `git rev-parse --short master`. Second-family review for
-   0283; `golden-diff-explainer` for each golden diff.
-3. Wave 3: 0285, 0286, 0237 then 0287, 0236, 0281, 0223.
-4. Then by the Night plan order. 0289 (merge.sh `--finish` removes a running reviewer's
-   worktree): do early; until then run `--finish` only when no reviewer is running.
-Decisions to report to the owner: one path reuses the layer verdicts with "router not excluded";
-intended golden diffs merge after explanation and second-family review.
+1. `--finish` (CI + push) for 0288. Fix a red gate in the cause, not by skipping it.
+2. Wave 3 (2-3 tasks, no shared files): 0285 (F3, Opus; owns tick.rs and ingest.rs) and 0289 (Sonnet,
+   shell only). 0286 shares `tick.rs` with 0285: next wave. 0293 and 0291 may join if their files do
+   not meet 0285's (check the "Owned files" lines).
+3. Then in order: 0286, 0237, 0287, 0300 (one-path layer with gateway evidence; Opus; needs 0285
+   merged: same `ingest.rs`), 0236, 0281, 0223, 0293, 0291, 0298, 0297, then 0294-0296, 0299, 0292.
+   0290 (hooks, handbook findings) is p2: small, risk path, second-family review.
+4. Then by the Night plan order. After 4 more merges: architecture and quality review (Opus).
+Decisions to report to the owner (2026-12-06 night): layer verdicts for one path were tried and
+stopped (a tick state does not prove a gateway reply for a whole episode; 0300 does it with
+episode evidence); until then one path stays `single_path`. DNS probe order is configured, then the
+links' own systemd servers, then the global list; no gateway fallback (a gateway without a DNS
+listener would give a false `DnsDown`). A gap above 10 s between two samples uses the nominal tick
+(my pick of the value). The peer request to harden the hooks came from an agent: it became task
+0290; the `onFailure` setting waits for the owner.
 
 ## Needs owner
 | Question | Options | Default | Effect |
@@ -73,6 +75,7 @@ intended golden diffs merge after explanation and second-family review.
 | Local fixture expectations may be stale since 0249 | check; skip | check before a golden rewrite | skip: a rewrite may hide a defect |
 | 0154: `LOCATED_SHARE_MIN` (done) | 1/3; other | 1/3 | higher names the layer less often |
 | 0153: host-stall alert key (done) | own; shared | own | shared can hold back an urgent alert |
+| Add `"onFailure": "block"` to the two PreToolUse guard hooks (an agent asked; needs Claude Code 2.1.295+) | add; keep | keep | add: a hook timeout blocks, a wrong effect could block every tool call |
 | Delete the three `git push --force*` deny rows in `.claude/settings.json` | delete; keep | keep | keep: works with hooks off |
 
 Owner actions:
@@ -84,9 +87,9 @@ Owner actions:
 Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
 ## Counts
 
-- Returns per branch: wave 1: 0277 twice, 0268 none.
-- Red series: 1 (wave 1: a docs branch merged without CI failed typos and doc paths; own cause).
-- Deletion tasks from reviews: 8 (13 items; 5 done). Ratchet exceptions approved: 0.
+- Returns per branch: wave 1: 0277 twice, 0268 none. Wave 2: 0288 once, 0283 twice (then dropped).
+- Red series: 2 (wave 1: a docs branch merged without CI failed typos and doc paths; wave 2: a commit hash in HANDOFF failed typos; both own cause).
+- Deletion tasks from reviews: 11 (20 items; 5 done). Ratchet exceptions approved: 0.
 - Auto mode: false stops 2 in 8 tasks before this night.
 
 ## Rules and traps
@@ -104,5 +107,6 @@ Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
 - `.claude/` is in the global gitignore: new files there need `git add -f`.
 - Split `analyze/tests/trust_masking_episodes.rs` and `lw-support-report/src/tests.rs` before
   the next row, if still large. `build_pack` must shrink when touched.
+- A commit hash in HANDOFF can hit the typos check (`abd`): write no hash in prose; `--finish` runs `typos`.
 - Old unmerged branches from before this night, left untouched: `t3/718c924f`,
   `t3/implement-task-0247`.

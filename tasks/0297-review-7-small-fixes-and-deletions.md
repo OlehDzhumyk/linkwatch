@@ -4,7 +4,7 @@ title: "Review 7: small fixes and deletions"
 status: todo
 priority: p3
 size: s
-depends: 0283, 0288
+depends:
 branch:
 ---
 

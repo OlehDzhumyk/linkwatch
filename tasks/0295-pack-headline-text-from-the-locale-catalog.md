@@ -4,7 +4,7 @@ title: "Delete the hand copy of Ukrainian headlines in the support pack"
 status: todo
 priority: p2
 size: s
-depends: 0283, 0294
+depends: 0300
 branch:
 ---
 

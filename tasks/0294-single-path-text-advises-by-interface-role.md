@@ -4,7 +4,7 @@ title: "single_load and single_clean advise to add a cable to an Ethernet-only s
 status: todo
 priority: p2
 size: xs
-depends: 0283
+depends: 0300
 branch:
 ---
 

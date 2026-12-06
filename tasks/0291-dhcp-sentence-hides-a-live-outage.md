@@ -4,7 +4,7 @@ title: "An old DHCP server change replaces the headline of a live outage"
 status: todo
 priority: p1
 size: s
-depends: 0283
+depends:
 branch:
 ---
 
