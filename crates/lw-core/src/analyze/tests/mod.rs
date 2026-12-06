@@ -237,5 +237,6 @@ mod determinism;
 mod host_and_router;
 mod markdown_anomalies;
 mod never_linked_wifi;
+mod one_path_evidence;
 mod time_zone;
 mod trust_masking_episodes;

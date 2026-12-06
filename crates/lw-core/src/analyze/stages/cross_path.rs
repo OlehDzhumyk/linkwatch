@@ -52,7 +52,7 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], links: &Parts<LinkAcc>,
                 self_traffic: false,
             }));
             PathContext {
-                cause: decide(ep.role, ep.state, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len(), ep.flags.isp_known),
+                cause: decide(ep, &other_states(&failing, &fine, &lost, ep), fine.len() + lost.len()),
                 others,
                 comparable: fine.len() as u32,
             }
@@ -135,16 +135,18 @@ fn other_states(
     states
 }
 
-/// The cause of one episode from the states of all other paths, failing and fine.
-/// `comparable` is the number of other paths that took part during the episode.
-fn decide(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], comparable: usize, isp_known: bool) -> Verdict {
-    if comparable == 0 {
-        Verdict::SinglePath
-    } else {
-        let mut st = others.to_vec();
-        st.push((role, state));
-        crate::classify::verdict(&st, isp_known)
+/// The cause of one episode from the states of all other paths, failing and fine, by the rule of
+/// the live verdict (`classify::verdict_of`). `comparable` is the number of other paths that took
+/// part during the episode; without one the episode is alone, and only its own evidence
+/// (`EpFlags::gateway`) can name a layer (`classify::one_path_verdict`, ADR 0010).
+fn decide(ep: &ClosedEp, others: &[(IfaceRole, PathState)], comparable: usize) -> Verdict {
+    let me = crate::classify::VerdictPath { role: ep.role, state: ep.state, gateway: ep.flags.gateway };
+    let mut paths: Vec<crate::classify::VerdictPath> = Vec::with_capacity(others.len() + 1);
+    if comparable > 0 {
+        paths.extend(others.iter().map(|(r, s)| crate::classify::VerdictPath::new(*r, *s)));
     }
+    paths.push(me);
+    crate::classify::verdict_of(&paths, ep.flags.isp_known)
 }
 
 #[cfg(test)]
@@ -185,24 +187,64 @@ mod tests {
         assert!((overlap_needed_s(100.0, 5.0) - 15.0).abs() < 1e-9);
     }
 
+    /// [`decide`] for an episode of `role` in `state` (60 ticks, the hop known or not) without a
+    /// router answer in its ticks.
+    fn dec(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], comparable: usize, isp_known: bool) -> Verdict {
+        dec_with(role, state, others, comparable, isp_known, 0)
+    }
+
+    /// [`dec`] with the router answering in `answered` of the 60 ticks.
+    fn dec_with(
+        role: IfaceRole,
+        state: PathState,
+        others: &[(IfaceRole, PathState)],
+        comparable: usize,
+        isp_known: bool,
+        answered: u32,
+    ) -> Verdict {
+        let mut ep = closed("wlo1", role, 0, 60, state);
+        ep.flags.isp_known = isp_known;
+        ep.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 60, answered };
+        decide(&ep, others, comparable)
+    }
+
+    /// Without a comparable path, only the episode's own evidence names a layer (ADR 0010):
+    /// the same rule as the live verdict of one path (`classify::one_path_verdict`).
     #[test]
-    fn cause_without_a_comparable_path_is_single_path() {
-        assert_eq!(decide(IfaceRole::Wifi, PathState::LanDown, &[], 0, true), Verdict::SinglePath);
+    fn cause_without_a_comparable_path_comes_from_the_episode_evidence() {
+        use PathState::*;
+        let rows = [
+            // state, hop known, router answered in ticks (of 60), cause
+            (IspDown, true, 60, Verdict::LineProblem),
+            (WanDown, true, 60, Verdict::InternetProblem),
+            (WanDown, false, 60, Verdict::UpstreamProblem),
+            (DnsDown, true, 60, Verdict::Dns),
+            (IspDown, true, 0, Verdict::SinglePath),
+            (IspDown, true, 48, Verdict::SinglePath),
+            (LanDown, true, 60, Verdict::SinglePath),
+            (NoIp, true, 60, Verdict::SinglePath),
+        ];
+        for (state, known, answered, want) in rows {
+            assert_eq!(dec_with(IfaceRole::Wifi, state, &[], 0, known, answered), want, "{state:?} {answered}/60");
+        }
+        // A cable that lost link during the episode took part: no proof (task 0299).
+        let lost = [(IfaceRole::Ethernet, LinkDown)];
+        assert_eq!(dec_with(IfaceRole::Wifi, WanDown, &lost, 1, true, 60), Verdict::SinglePath);
     }
 
     #[test]
     fn cause_of_a_lone_failure_names_the_failing_kind_of_path() {
         let wired_ok = [(IfaceRole::Ethernet, PathState::Ok)];
         let wifi_ok = [(IfaceRole::Wifi, PathState::Ok)];
-        assert_eq!(decide(IfaceRole::Wifi, PathState::LanDown, &wired_ok, 1, true), Verdict::WifiProblem);
-        assert_eq!(decide(IfaceRole::Ethernet, PathState::LanDown, &wifi_ok, 1, true), Verdict::WiredProblem);
+        assert_eq!(dec(IfaceRole::Wifi, PathState::LanDown, &wired_ok, 1, true), Verdict::WifiProblem);
+        assert_eq!(dec(IfaceRole::Ethernet, PathState::LanDown, &wifi_ok, 1, true), Verdict::WiredProblem);
     }
 
     #[test]
     fn cause_of_a_joint_failure_comes_from_the_layer_verdict() {
         let others = [(IfaceRole::Ethernet, PathState::WanDown)];
-        assert_eq!(decide(IfaceRole::Wifi, PathState::WanDown, &others, 1, true), Verdict::InternetProblem);
-        assert_eq!(decide(IfaceRole::Wifi, PathState::WanDown, &others, 1, false), Verdict::UpstreamProblem);
+        assert_eq!(dec(IfaceRole::Wifi, PathState::WanDown, &others, 1, true), Verdict::InternetProblem);
+        assert_eq!(dec(IfaceRole::Wifi, PathState::WanDown, &others, 1, false), Verdict::UpstreamProblem);
     }
 
     #[test]
@@ -248,7 +290,7 @@ mod tests {
         );
         let eps = [closed("wlo1", IfaceRole::Wifi, 600, 30, PathState::WanDown)];
         let out = analyze(&eps, &view(&ifs), 1.0);
-        assert_eq!(out[0].cause, Verdict::SinglePath);
+        assert_eq!(out[0].cause, Verdict::SinglePath, "alone and without evidence of its own");
         assert_eq!(out[0].comparable, 0);
         // Present across the drop: a Wi-Fi problem.
         ifs.get_mut("eth0").unwrap().coverage = vec![(t0(), day(3))];
