@@ -1,0 +1,154 @@
+//! Tests of stage `ingest`.
+
+use super::*;
+
+fn at(s: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap()
+}
+
+fn sample(iface: &str, state: PathState) -> Sample {
+    Sample {
+        iface: iface.into(),
+        role: if iface.starts_with('w') { IfaceRole::Wifi } else { IfaceRole::Ethernet },
+        link: LinkState { carrier: true, ..LinkState::default() },
+        gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) }),
+        isp: None,
+        net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state,
+        speedtest_active: false,
+        scan_active: false,
+        overrun: false,
+        t: None,
+        freq_mhz: None,
+        pkt_delta: None,
+    }
+}
+
+fn env(run: &str, s: i64, rec: Record) -> Envelope {
+    Envelope { v: 1, run: run.into(), seq: 0, ts: at(s), mono_ns: 0, rec }
+}
+
+/// Pushes one sample per second of `iface`: `state_at` gives the state of second `s`.
+fn feed(d: &mut Ingested, iface: &str, secs: std::ops::Range<i64>, state_at: impl Fn(i64) -> PathState) {
+    for s in secs {
+        d.push(&Opts::default(), &env("r1", s, Record::Sample(sample(iface, state_at(s)))));
+    }
+}
+
+#[test]
+fn ticks_with_link_make_coverage_and_ticks_without_link_make_a_no_link_span() {
+    let mut d = Ingested::default();
+    feed(&mut d, "eth0", 0..100, |s| if (40..50).contains(&s) { PathState::LinkDown } else { PathState::Ok });
+    let link = &d.ifs["eth0"].link;
+    assert_eq!((link.ticks, link.no_link_ticks, link.bad_ticks), (90, 10, 0), "no-link ticks are not bad ticks");
+    assert_eq!(link.coverage, [(at(0), at(40)), (at(50), at(100))], "the pause is longer than the merge gap");
+    assert_eq!(link.no_link.len(), 1);
+    assert_eq!((link.no_link[0].0, link.no_link[0].1), (at(40), at(50)));
+    assert!(link.had_link);
+    assert_eq!((d.from, d.to), (Some(at(0)), Some(at(99))));
+}
+
+#[test]
+fn a_bad_run_closes_as_one_episode_after_the_merge_gap() {
+    let gap = Opts::default().merge_gap_s;
+    let mut d = Ingested::default();
+    feed(&mut d, "eth0", 0..20, |s| if (5..8).contains(&s) { PathState::LanDown } else { PathState::Ok });
+    assert_eq!(d.closed.len(), 1, "the episode closed when the gap of {gap} s passed");
+    let ep = &d.closed[0];
+    assert_eq!((ep.start, ep.end, ep.ticks, ep.state), (at(5), at(8), 3, PathState::LanDown));
+    assert_eq!(d.ifs["eth0"].link.bad_ticks, 3);
+    // A bad tick at the end stays open: it is not in the closed list yet.
+    feed(&mut d, "eth0", 20..21, |_| PathState::WanDown);
+    assert_eq!(d.closed.len(), 1);
+}
+
+#[test]
+fn only_events_that_a_stage_reads_are_kept_and_roams_are_counted() {
+    let mut d = Ingested::default();
+    let roam = EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None };
+    d.push(&Opts::default(), &env("r1", 2, Record::Event(roam)));
+    d.push(&Opts::default(), &env("r1", 1, Record::Event(EventKind::Note { text: "hello".into() })));
+    d.push(&Opts::default(), &env("r1", 0, Record::Event(EventKind::ClockJump { wall_delta_s: 30.0, mono_delta_s: 0.0 })));
+    d.seal();
+    let kept: Vec<i64> = d.events.iter().map(|(t, _)| (*t - at(0)).num_seconds()).collect();
+    assert_eq!(kept, [0, 2], "the note is not kept; the list is in time order");
+    assert_eq!(d.ifs["wlo1"].radio.roams, 1);
+}
+
+#[test]
+fn the_scan_tail_of_a_path_starts_again_in_a_new_run() {
+    let mut d = Ingested::default();
+    let mut scan = sample("wlo1", PathState::Ok);
+    scan.scan_active = true;
+    d.push(&Opts::default(), &env("r1", 0, Record::Sample(scan)));
+    let a = d.ifs.get_mut("wlo1").expect("path");
+    assert!(own_activity(a, "r1", at(1), &sample("wlo1", PathState::Ok)).scan_tail, "one second after the scan");
+    assert!(!own_activity(a, "r2", at(2), &sample("wlo1", PathState::Ok)).scan_tail, "a new run has no scan yet");
+}
+
+#[test]
+fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
+    // 2.6 MB is 10.4 Mbit/s over 2 s and 20.8 Mbit/s over the nominal 1 s tick; the limit is 10.
+    let heavy = |gap_s: i64, bytes: u64, timed: bool| {
+        let mut d = Ingested::default();
+        for (s, rx) in [(0, 0), (gap_s, bytes)] {
+            let mut x = sample("wlo1", PathState::Ok);
+            x.rx_delta = rx;
+            x.t = timed.then(|| at(s));
+            d.push(&Opts::default(), &env("r1", s, Record::Sample(x)));
+        }
+        d.ifs["wlo1"].own.self_traffic_ticks
+    };
+    assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
+    assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
+    assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
+    assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
+    // A recording without tick times has only write times, which are late by the probe time.
+    assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");
+}
+
+#[test]
+fn wifi_counters_add_deltas_and_take_a_reset_as_a_new_start() {
+    let station = |s: i64, retries: u32| {
+        let w = WifiStation { iface: "wlo1".into(), connected: true, tx_retries: Some(retries), ..WifiStation::default() };
+        env("r1", s, Record::Wifi(w))
+    };
+    let mut d = Ingested::default();
+    for (s, retries) in [(0, 100), (10, 130), (20, 5)] {
+        d.push(&Opts::default(), &station(s, retries));
+    }
+    let c = &d.ifs["wlo1"].counters;
+    assert_eq!(c.tx_retries_total, 35, "30 new retries, then the counter started again at 5");
+    assert!((c.secs - 20.0).abs() < 1e-9);
+}
+
+/// One row of a table: its name, how it marks the sample, the expected count.
+type Row = (&'static str, fn(&mut Sample), usize);
+
+/// A slow answer on a good tick is a network stall, unless the slow answer can be our own doing.
+/// Task 0285: a tick on which the measuring host was stalled (`overrun`) is not a network stall.
+#[test]
+fn a_slow_tick_is_a_network_stall_only_when_the_host_was_not_the_cause() {
+    let rows: [Row; 3] = [
+        ("control: gateway RTT 2500 ms", |_| {}, 1),
+        ("the host was stalled in this tick", |s| s.overrun = true, 0),
+        ("our own scan", |s| s.scan_active = true, 0),
+    ];
+    for (name, mark, stalls) in rows {
+        let mut d = Ingested::default();
+        for sec in 0..10 {
+            let mut s = sample("wlo1", PathState::Ok);
+            if sec == 5 {
+                s.gw = Some(ProbeResult::ok(2500.0));
+                mark(&mut s);
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let st = &d.ifs["wlo1"].stall;
+        assert_eq!((st.stall_events.len(), st.self_traffic_stalls), (stalls, 0), "{name}: {:?}", st.stall_events);
+    }
+}

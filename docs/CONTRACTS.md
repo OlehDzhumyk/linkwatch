@@ -190,6 +190,12 @@ One line each. The code and its doc comments are the contract.
 - `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
 - `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.
 - `lw-run`: `run(cfg, RunOpts, frontend)`: live measurement and session control.
+  `Sample.overrun`: the measuring host was late in this tick. The tick started more than 1.5
+  periods after the last tick start, or its probes (tick start to the end of all probes,
+  monotonic clock) ran longer than 1.5 periods (`tick/limits.rs`, `OVERRUN_PERIODS`). The live
+  verdict holds over it, and the analysis never counts it as a network stall or degraded time.
+  Sessions recorded by older versions flag only the late start: a stall marks the next tick, not
+  the stalled one.
 - `lw-check`: preflight (`check`, `deep`, `calibrate`) and `readiness::assess`.
 - `lw-support-report`: `build_pack(&SupportInput, &SupportOpts)`, redaction and rendering ([SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md)).
 - `lw-security`: `SecurityMonitor`: passive checks of gateway MAC, DHCP, scan results and DNS answers.

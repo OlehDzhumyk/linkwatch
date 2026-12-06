@@ -1,7 +1,7 @@
 ---
 id: 0285
 title: W3: a host stall marks the stalled tick, and an overrun tick is never a network stall
-status: todo
+status: done
 priority: p1
 size: s
 depends:
@@ -36,11 +36,11 @@ t+3.0 s and is fine. Today: tick N `overrun: false`, one network stall in `stall
 
 ## Done when
 
-- [ ] The tick that ran long is `overrun`; a test with a fake clock fails on master.
-- [ ] `record_stall` does not count an overrun tick as a network stall; an ingest table row fails on master.
-- [ ] The rule and the limit are in CONTRACTS (what `overrun` means); the doc of `Sample.overrun` is updated.
-- [ ] Golden files unchanged, or each diff entry is explained; CHANGELOG.
-- [ ] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, crates/lw-core/src/analyze/ingest.rs, crates/lw-model/src/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0285-*.md
+- [x] The tick that ran long is `overrun`; a test with a fake clock fails on master.
+- [x] `record_stall` does not count an overrun tick as a network stall; an ingest table row fails on master.
+- [x] The rule and the limit are in CONTRACTS (what `overrun` means); the doc of `Sample.overrun` is updated.
+- [x] Golden files unchanged, or each diff entry is explained; CHANGELOG.
+- [x] Owned files: crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, crates/lw-core/src/analyze/ingest.rs, crates/lw-model/src/**, docs/CONTRACTS.md, testdata/golden/**, CHANGELOG.md, tasks/0285-*.md
 
 ## How to check
 

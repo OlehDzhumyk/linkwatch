@@ -6,10 +6,13 @@ use lw_sense::counters::{Counters, Traffic};
 use lw_sense::resolvers;
 
 mod hop;
+mod limits;
 mod overrun;
+mod timing;
 pub(super) use hop::IspHop;
 use hop::*;
 use overrun::*;
+use timing::TickClock;
 
 /// Comparable part of a link state (bytes counters excluded).
 pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) {
@@ -29,32 +32,6 @@ pub(super) fn note_link(
         seen.insert(iface.to_string(), at);
     }
     classify::takes_part_in_verdict(role, carrier, seen.get(iface).copied(), at)
-}
-
-/// Emits the suspend and clock-jump events of this tick and updates `last` (wall clock, monotonic
-/// and boot clock at the last tick). Returns whether the tick started late (`overrun`).
-fn note_clock(
-    ctx: &Ctx,
-    tick: u64,
-    at: chrono::DateTime<chrono::Utc>,
-    start_mono: u64,
-    last: &mut (chrono::DateTime<chrono::Utc>, u64, u64),
-    period: Duration,
-) -> bool {
-    let (wall_d, mono_d, boot_d) = (
-        (at - last.0).num_milliseconds() as f64 / 1000.0,
-        start_mono.saturating_sub(last.1) as f64 / 1e9,
-        boot_ns().saturating_sub(last.2) as f64 / 1e9,
-    );
-    if tick > 0 {
-        if boot_d - mono_d > 2.0 {
-            ctx.emit(EventKind::SuspendGap { secs: boot_d - mono_d });
-        } else if (wall_d - mono_d).abs() > 2.0 {
-            ctx.emit(EventKind::ClockJump { wall_delta_s: wall_d, mono_delta_s: mono_d });
-        }
-    }
-    *last = (at, start_mono, boot_ns());
-    tick > 0 && mono_d > period.as_secs_f64() * 1.5
 }
 
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
@@ -81,7 +58,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut verdict_since = now;
     let mut alert = OutageAlert::default();
     let mut tick: u64 = 0;
-    let mut clock = (chrono::Utc::now(), mono_ns(), boot_ns());
+    let mut clock = TickClock::new(period);
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
     let tcp_every = (cfg.intervals.tcp_s * 1000 / cfg.intervals.probe_ms).max(1);
 
@@ -93,7 +70,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let tick_start_mono = mono_ns();
         let at = chrono::Utc::now();
 
-        let overrun = note_clock(&ctx, tick, at, tick_start_mono, &mut clock, period);
+        let started_late = clock.start(&ctx, tick, at, tick_start_mono);
 
         let do_dns = tick.is_multiple_of(dns_every);
         let do_tcp = tick.is_multiple_of(tcp_every);
@@ -118,6 +95,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link: l, traffic }));
         }
         let samples = futures::future::join_all(futs).await;
+        let overrun = clock.overrun(started_late, tick_start_mono, mono_ns());
 
         let mut states = Vec::new();
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
@@ -143,27 +121,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
                 states.push((s.role, deb));
             }
             let acc = accs.entry(s.iface.clone()).or_default();
+            let path = LivePath { inst, deb, since: c.since(), at, period };
             ctx.live.update(|snap| {
                 if let Some(il) = snap.ifaces.get_mut(&s.iface) {
-                    s.freq_mhz = il.wifi.as_ref().filter(|w| w.connected).and_then(|w| w.freq_mhz);
-                    agg::add_sample(&mut il.minutes, acc, &s, inst, at);
-                    if let Some(b) = il.minutes.back_mut() {
-                        b.signal_dbm = il.wifi.as_ref().and_then(|w| w.signal_dbm).or(b.signal_dbm);
-                        b.busy_pct = il.channel_load.as_ref().map(|c| c.busy_pct).or(b.busy_pct);
-                    }
-                    il.ticks += 1;
-                    if s.gw.as_ref().is_some_and(|g| !g.ok) {
-                        il.gw_fail += 1;
-                    }
-                    if s.net.of > 0 && s.net.ok == 0 {
-                        il.net_fail += 1;
-                    }
-                    if classify::is_bad(deb) {
-                        il.down_s += period.as_secs_f64();
-                    }
-                    il.state = Some(deb);
-                    il.state_since = Some(c.since());
-                    il.last = Some(s.clone());
+                    update_live_path(il, acc, &mut s, path);
                 }
             });
             ctx.store.send(Record::Sample(s));
@@ -193,6 +154,42 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }
+}
+
+/// The states of one path in this tick, for the live snapshot.
+#[derive(Clone, Copy)]
+struct LivePath {
+    /// The state of this tick alone.
+    inst: PathState,
+    /// The debounced state.
+    deb: PathState,
+    since: chrono::DateTime<chrono::Utc>,
+    at: chrono::DateTime<chrono::Utc>,
+    period: Duration,
+}
+
+/// Adds the sample `s` of one path to its live snapshot `il` (minute buckets, counters, state).
+/// Sets the frequency of `s` from the live Wi-Fi station.
+fn update_live_path(il: &mut IfaceLive, acc: &mut BucketAcc, s: &mut Sample, p: LivePath) {
+    s.freq_mhz = il.wifi.as_ref().filter(|w| w.connected).and_then(|w| w.freq_mhz);
+    agg::add_sample(&mut il.minutes, acc, s, p.inst, p.at);
+    if let Some(b) = il.minutes.back_mut() {
+        b.signal_dbm = il.wifi.as_ref().and_then(|w| w.signal_dbm).or(b.signal_dbm);
+        b.busy_pct = il.channel_load.as_ref().map(|c| c.busy_pct).or(b.busy_pct);
+    }
+    il.ticks += 1;
+    if s.gw.as_ref().is_some_and(|g| !g.ok) {
+        il.gw_fail += 1;
+    }
+    if s.net.of > 0 && s.net.ok == 0 {
+        il.net_fail += 1;
+    }
+    if classify::is_bad(p.deb) {
+        il.down_s += p.period.as_secs_f64();
+    }
+    il.state = Some(p.deb);
+    il.state_since = Some(p.since);
+    il.last = Some(s.clone());
 }
 
 /// What every interface probes in one tick (the same for all interfaces).

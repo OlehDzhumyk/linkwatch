@@ -7,6 +7,11 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 - **`merge.sh --finish` keeps the worktree of a running reviewer:** it removed any clean worktree whose
   branch was in master. It now removes only worktrees of branches that the series merged.
+- **A host stall marks the stalled tick, and an overrun tick is never a network stall:** the
+  `overrun` flag meant only "this tick started late", so a host freeze inside the probes of tick
+  N flagged tick N+1, and tick N (with an RTT that held the freeze) counted as a network stall.
+  Now a tick whose probes run longer than 1.5 periods is `overrun` too, and the analysis does
+  not count an overrun tick as a stall. Old sessions keep the old flag; no stored field changed.
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,

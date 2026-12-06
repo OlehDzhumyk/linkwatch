@@ -18,7 +18,7 @@ rx_delta: number, tx_delta: number, state: PathState,
  */
 speedtest_active: boolean, 
 /**
- * The tick started late or was skipped because the previous one overran.
+ * Host late: started or probed over 1.5 periods (older sessions: late start only). See CONTRACTS `lw-run`.
  */
 overrun?: boolean, 
 /**
