@@ -408,6 +408,35 @@ fn mixed_when_both_roles_fail_next_to_a_good_path() {
     assert_eq!(verdict(&[(Wifi, Ok), (Ethernet, LanDown), (Ethernet, WanDown)], true), Verdict::WiredProblem);
 }
 
+/// A path-only DNS failure compares paths only when they asked the same server (task 0303).
+/// Case A: `wlo1` asks its own dead server, `eth0` the global one, which works. Case B: the
+/// rotation gave Wi-Fi server B (dead) and Ethernet server A in the same tick. In both cases the
+/// server failed, not the Wi-Fi hop.
+#[test]
+fn a_dns_failure_on_one_path_names_no_path_when_the_other_path_asked_another_server() {
+    use IfaceRole::{Ethernet, Wifi};
+    use PathState::{DnsDown, Ok};
+    let srv = |last: u8| Some(Ipv4Addr::new(192, 0, 2, last));
+    let p = |role, state, dns_server| PathView { role, state, dns_server };
+    // (paths, verdict)
+    let rows = [
+        // Case A: per-link server of Wi-Fi dead, global server of Ethernet works.
+        (vec![p(Wifi, DnsDown, srv(1)), p(Ethernet, Ok, srv(53))], Verdict::Dns),
+        // Case B: Wi-Fi asked B (dead), Ethernet asked A.
+        (vec![p(Wifi, DnsDown, srv(2)), p(Ethernet, Ok, srv(1))], Verdict::Dns),
+        (vec![p(Wifi, Ok, srv(1)), p(Ethernet, DnsDown, srv(2))], Verdict::Dns),
+        // The same server: the path is to blame.
+        (vec![p(Wifi, DnsDown, srv(1)), p(Ethernet, Ok, srv(1))], Verdict::WifiProblem),
+        // Server not known (an older session): as before.
+        (vec![p(Wifi, DnsDown, None), p(Ethernet, Ok, srv(1))], Verdict::WifiProblem),
+        // A failure below DNS is not masked by the server.
+        (vec![p(Wifi, PathState::LanDown, srv(1)), p(Ethernet, Ok, srv(2))], Verdict::WifiProblem),
+    ];
+    for (paths, want) in rows {
+        assert_eq!(verdict_with_dns(&paths, true), want, "{paths:?}");
+    }
+}
+
 #[test]
 fn median_works() {
     assert_eq!(median(vec![]), None);

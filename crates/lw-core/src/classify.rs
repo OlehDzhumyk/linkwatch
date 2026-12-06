@@ -307,5 +307,20 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     Verdict::Mixed
 }
 
+/// One path in the cross-path verdict, with the DNS server behind its latest DNS result (`None`:
+/// no result, or a session recorded before the server was kept).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PathView {
+    pub role: IfaceRole,
+    pub state: PathState,
+    pub dns_server: Option<std::net::Ipv4Addr>,
+}
+
+/// The cross-path [`verdict`] of `paths`, with the DNS servers that they asked.
+pub fn verdict_with_dns(paths: &[PathView], isp_known: bool) -> Verdict {
+    let states: Vec<(IfaceRole, PathState)> = paths.iter().map(|p| (p.role, p.state)).collect();
+    verdict(&states, isp_known)
+}
+
 #[cfg(test)]
 mod tests;
