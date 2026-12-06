@@ -1,7 +1,7 @@
 ---
 id: 0327
 title: ak migration: replace own check scripts with ak gates
-status: doing
+status: done
 priority: p0
 size: m
 depends:
@@ -79,3 +79,9 @@ push (tasks, privacy and the pattern ratchet already did not since the switch to
 ## How to check
 
 `ak docpaths`, `ak ratchet check`, `ak check fast`, `ak check host` (with the patch config).
+
+## Result (lead, 2026-12-06, thread 9)
+
+The owner applied the patch. Checked: `ak check fast` ok (8 ok, 2 skip on the Mac), `ak check host` ok
+(6 gates), one device CI green (merge of 0304, after `ci-devices.sh on` built the new image). The
+Owner action above (`merge.ci_remote_command`) stays open as HANDOFF A2 and task 0302.
