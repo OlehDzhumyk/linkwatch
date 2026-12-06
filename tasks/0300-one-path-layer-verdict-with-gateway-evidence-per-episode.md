@@ -76,3 +76,10 @@ Model: Opus. Kind: behaviour change. Second-family review (verdict logic, every 
 - Live and offline differ for ticks without link: the analyzer leaves them out of the episode,
   the live counter counts them as bad ticks without an answer. The live side is the stricter
   one (a lower share), so it never blames the network falsely.
+- Round 2 (Gemini Neon, safe to merge, confidence high), should: offline evidence can rest on very
+  few non-own ticks. Example: a 45 s speed test (only 30 s are explained), then 1 tick `WanDown`
+  with an answer, gives evidence {1, 1}, `InternetProblem`, and unblinds a weak signal. Live stays
+  `AllOk`. Fix idea: trust the evidence only with at least `debounce_ticks` non-own bad ticks.
+  Tracked for 1.0 (never blame the network falsely).
+- Round 2, nit: 5 s scan + 3 s tail as `LanDown`, then 22 `WanDown` with an answer: live gives
+  `InternetProblem`, offline counts the own ticks in `dominant_state` and gives `SinglePath` (safe side).
