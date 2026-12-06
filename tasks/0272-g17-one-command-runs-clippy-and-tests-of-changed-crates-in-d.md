@@ -22,7 +22,7 @@ macOS.
 - [x] It waits for the `ak heavy` slot limit.
 - [x] A broken lint and a broken test each make it fail (show the output).
 - [x] Time is measured (cold and warm). The task says: Stop hook, or only before the report, and why.
-- [x] Owned files: scripts/verify-changed.sh, scripts/verify-changed.test.sh, docs/process/coordinator.md, AGENTS.md, CHANGELOG.md, tasks/*.md, scripts/ci.sh (one line: run the test)
+- [x] Owned files: scripts/verify-changed.sh, scripts/verify-changed.test.sh, docs/process/coordinator.md, AGENTS.md, CHANGELOG.md, tasks/*.md, scripts/ci.sh (one line: run the test), .github/workflows/ci.yml (one line: run the test; owner yes, 2026-12-06)
 
 ## How to check
 
@@ -30,8 +30,8 @@ Run the command on a branch with a deliberate fault, then on a clean branch.
 
 ## Result
 
-`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` runs them;
-the GitHub workflow does not yet).
+`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` and the
+GitHub workflow run them).
 Review round 1 (2026-12-06) found three false passes, now fixed: local commits on `master` were
 not checked; only default features were compiled; dev-dependency features hid a broken build.
 Clippy now runs with and without default features, each with and without `--all-targets`. Not
