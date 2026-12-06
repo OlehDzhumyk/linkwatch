@@ -85,7 +85,7 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
         let m = crate::msg!("a_carrier_loss", "The cable lost carrier: check the cable, the port and the network card.");
         hint(causes, evidence, NetworkCause::CarrierLoss, m);
     }
-    if f.channel_switch_near && wifi {
+    if (f.channel_switch_near || f.channel_switch_hint) && wifi {
         let m = crate::msg!("a_channel_switch", "The Wi-Fi channel changed (radar detection or the router moved channel).");
         hint(causes, evidence, NetworkCause::ChannelSwitch, m);
     }

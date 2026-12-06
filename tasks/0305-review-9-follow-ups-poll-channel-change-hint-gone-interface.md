@@ -1,7 +1,7 @@
 ---
 id: 0305
 title: Review 9 follow-ups: poll channel change hint, gone-interface alert window, adapter reset text
-status: todo
+status: in-progress
 priority: p1
 size: s
 depends:
