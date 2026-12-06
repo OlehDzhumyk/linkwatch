@@ -1,0 +1,24 @@
+---
+id: 0276
+title: UI: screen card for the Now view and a screenshot script
+status: todo
+priority: p2
+size: m
+depends:
+branch:
+---
+
+## Why
+
+Owner yes, 2026-12-06. Start after task 0265. A UI worker needs a written target to compare with.
+
+## Done when
+
+- [ ] A card for the Now view: how it must feel and must not, relation to other views, what must not happen (format: agent-workflows topics/ux-logic.md).
+- [ ] A feel or a reason that is not known is written as "unknown: owner" and the owner is asked.
+- [ ] The owner decided the open mismatches NOW-E05 and NOW-E08.
+- [ ] One command makes the screenshot of the view from demo data.
+
+## How to check
+
+The owner reads the card; the command gives the screenshot.

@@ -105,6 +105,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 ```
 Repository: linkwatch. Read AGENTS.md first, then <docs the task needs>.
 Task <id>: <one sentence goal>. Kind: refactor (no golden change) | behaviour change.
+Model: <opus|sonnet> because <reason>. Opus if any one of: risk path (keys, data, migrations, CI,
+hooks, release), unknown cause, open design choice; else Sonnet. Size alone is not a reason.
+UI task: Opus makes the mockup, the owner approves it (docs/design/), the worker compares screenshots.
 Base: <commit the worktree must start from>. Check it first: `git merge-base --is-ancestor <Base> HEAD`;
 if it fails and you have no commits yet, `git switch -c <branch>-on-base <Base>` and work there;
 with commits, stop and report (no rebase, no merge).

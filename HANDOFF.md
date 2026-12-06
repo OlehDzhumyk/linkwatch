@@ -14,8 +14,8 @@ Updated: 2026-12-06 (after the second wave; check `git log` for later work).
 
 ## In flight
 
-G17 (changed-crate check; owner: now, freeze exception, 2026-12-06) runs. Else PAUSED. Last wave: 0253 and 0197 (Haiku) merged; 0267 (UI/UX critic) done,
-report in `.git/review/0267-ui-critic.md`. Haiku: first CI green 2 of 2, 1 return (0197: tests
+Nothing. PAUSED (owner). 0272 merged (neon, 2 rounds). The coordinator may push without asking.
+Last wave: 0253, 0197 (Haiku) merged; 0267 (UI critic): `.git/review/0267-ui-critic.md`. Haiku: first CI green 2 of 2, 1 return (0197: tests
 passed on a wrong rule). No Haiku worker again without a new owner decision.
 
 ## Next (ordered)
@@ -24,7 +24,7 @@ passed on a wrong rule). No Haiku worker again without a new owner decision.
    `release.yml` by hand before it is done.
 2. 0268 (p1: the support pack states "0.00 % (Poor)" with no data).
 3. Release path: 0241 (perf; brief ready, run it alone), 0243, 0244, then 0133 (0.14.0).
-4. Follow-ups: 0262, 0263, 0264, 0266, 0269, 0270 (spec first, owner yes), 0271.
+4. Follow-ups: 0275, 0273, 0274, 0276 (after 0265), 0262-0264, 0266, 0269, 0270 (spec first), 0271.
 5. Preparation: 0235 (IpAddr, before 0224, 0226, 0228), 0236, 0237, 0238, 0239.
 6. Diagnostics 0219-0228 in id order; 0229-0234 after the release.
 7. Last: 0184 and 0216 (they touch most files).
