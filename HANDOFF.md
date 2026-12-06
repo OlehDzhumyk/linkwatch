@@ -34,6 +34,8 @@ like to see a CVE analyzer. I am going to sleep, so the work must continue."
   the situation, then a quality analyzer of it." So: (1) collector: audit, then its fixes, 0235,
   0237, 0219-0221, then 0223-0231; (2) analyzer: audit fixes, 0172, 0236, 0222, `compare` 0.00 % defect
   from 0268, 0241 perf, 0238; (3) 0269, 0279, 0265, 0243; (4) CVE analyzer, then apartment editor.
+  Clarified: (3)-(4) are not dropped. Start them when the coordinator is confident in collection and
+  analysis (audit must-fix findings closed) and time remains.
   Collector changes are tested with synthetic inputs only: say so for each (no device test).
 - Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
 - CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
