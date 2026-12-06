@@ -54,9 +54,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     // Interfaces that had carrier at least once in this run. A path that never had link
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
-    let mut verdict = Verdict::Unknown;
+    let (mut verdict, mut verdict_since) = (Verdict::Unknown, now);
     let mut hold = OverrunHold::new(cfg.classify.debounce_ticks);
-    let mut verdict_since = now;
     let mut alert = OutageAlert::default();
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
@@ -110,7 +109,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             let deb = c.state();
             sum.path_tick(&s, deb, tr.is_some(), period);
             if note_link(&mut had_link, &s.iface, s.role, s.link.carrier, at) {
-                states.push((s.role, deb));
+                states.push(classify::VerdictPath { role: s.role, state: deb, gateway: c.gateway_evidence() });
             }
             let acc = accs.entry(s.iface.clone()).or_default();
             let path = LivePath { inst, deb, since: c.since(), at, period };
@@ -123,7 +122,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let v = hold.verdict(verdict, classify::verdict(&states, hop.known()), overrun, at);
+        let v = hold.verdict(verdict, classify::verdict_of(&states, hop.known()), overrun, at);
         sum.verdict_tick(v, period);
         drop(sum);
         if v != verdict {
@@ -136,7 +135,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             verdict_since = at;
         }
         if let Some(tx) = &ctx.notifier {
-            alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), hold.host_stalled(), at, cfg.alerts.min_outage_s);
+            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path: classify::one_path(&states) };
+            alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), caveat, at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);

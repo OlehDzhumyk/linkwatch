@@ -132,7 +132,8 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
 
 - `model`: shared types. Addresses become `IpAddr` when IPv6 work starts (P9).
 - `classify`: per-tick path state (`instant_state`, `PathClassifier`) and the instant layer
-  verdict (`verdict`). Magic numbers move to `classify::limits` (P8).
+  verdict (`verdict`). Magic numbers move to `classify::limits` (P8). One path names a layer
+  only with the gateway evidence of its episode (`one_path_verdict`, ADR 0010).
 - `analyze/`: the session pipeline, as explicit stages (P3):
 
   | Stage | Input | Output | File (`analyze/`) |

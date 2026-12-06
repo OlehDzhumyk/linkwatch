@@ -59,3 +59,23 @@ fn the_one_path_health_says_the_same_in_the_pack_and_on_the_page() {
         }
     }
 }
+
+#[test]
+fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
+    // Task 0300 (ADR 0010): the English sentence is the same in Rust and in `locale_en.ts`, and
+    // ends with the caveat; the pack has the Ukrainian text of the page.
+    use crate::model::Verdict;
+    let en = parse(include_str!("../../../../src/web/ui/src/locale_en.ts"));
+    for v in [Verdict::LineProblem, Verdict::InternetProblem, Verdict::UpstreamProblem, Verdict::Dns] {
+        // No measured path: a live verdict comes from one path.
+        let h = crate::verdict::headline(&crate::analyze::Report::default(), Some(v));
+        let key = format!("vc.{}", h.code);
+        assert!(h.code.starts_with("single_"), "{v:?}: {}", h.code);
+        assert!(h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", h.text);
+        assert_eq!(en.get(key.as_str()), Some(&h.text), "{key}");
+        assert_eq!(Some(crate::i18n::headline_text(SupportLang::Uk, &h).as_str()), uk(&key), "{key}");
+    }
+    // The live sentence of the page adds the same caveat (`now.ts`).
+    assert_eq!(en.get("hero.one_path").map(String::as_str), Some(crate::verdict::ROUTER_NOT_EXCLUDED));
+    assert!(uk("vc.single_line").unwrap().ends_with(uk("hero.one_path").unwrap()));
+}

@@ -226,6 +226,7 @@ fn periodic_pattern_found() {
             context: vec![],
             context_msg: vec![],
             finding: attribution::Finding::network(),
+            one_path: false,
         })
         .collect();
     let p = patterns(&eps, 2.5, utc());
@@ -237,5 +238,6 @@ mod determinism;
 mod host_and_router;
 mod markdown_anomalies;
 mod never_linked_wifi;
+mod one_path_evidence;
 mod time_zone;
 mod trust_masking_episodes;

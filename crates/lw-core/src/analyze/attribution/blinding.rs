@@ -4,7 +4,9 @@ use super::{Attribution, Blind, BlindCause, Confidence, Element, Finding, Incide
 use crate::model::IfaceRole;
 
 /// Section 10 (masking, phase 1): which elements this incident cannot judge. An independent
-/// path or a trusted router log unblinds; a condition below its threshold never blinds.
+/// path or a trusted router log unblinds; a condition below its threshold never blinds. A weak or
+/// busy radio blinds nothing in an episode that proves it failed beyond the router: the router
+/// answered in its bad ticks, so the radio carried them (ADR 0010).
 pub(super) fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
     if r.attribution.is_observer() {
         return;
@@ -27,7 +29,7 @@ pub(super) fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
             ),
         });
     }
-    let cause = if !wifi || independent {
+    let cause = if !wifi || independent || f.beyond_router_proven {
         None
     } else if let Some(b) = f.busy_pct.filter(|b| *b >= limits::BUSY_CHANNEL_PCT) {
         Some((

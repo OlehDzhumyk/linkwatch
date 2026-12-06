@@ -268,6 +268,7 @@ export const EN = {
 
   "hero.since": "since {t}",
   "hero.waiting": "Waiting for enough samples to judge the paths.",
+  "hero.one_path": "With one path, the router itself is not excluded.",
   "hero.live.all_ok": "All monitored paths answer normally.",
   "hero.live.wifi_problem": "The cable path works, Wi-Fi fails: the fault is on the wireless hop.",
   "hero.live.wired_problem": "Wi-Fi works, the cable path fails: check the cable or the router port.",
@@ -306,6 +307,10 @@ export const EN = {
   "vc.single_health_no_wifi": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
   "report.single_inconclusive": ", including {n} incident(s) that could not be attributed to a cause",
   "vc.single_incidents": "The single monitored path had {n} incidents. Add a second path to separate Wi-Fi from the line.",
+  "vc.single_line": "The one path reached the router but failed at the provider's first hop: likely the line. With one path, the router itself is not excluded.",
+  "vc.single_internet": "On the one path the router and the provider answered, but internet targets timed out. With one path, the router itself is not excluded.",
+  "vc.single_upstream": "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart. With one path, the router itself is not excluded.",
+  "vc.single_dns": "On the one path IP probes worked, but name resolution (DNS) failed. With one path, the router itself is not excluded.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
 
   "now.path": "Network path",
@@ -729,7 +734,7 @@ export const EN = {
   "advice.verdict_internet_problem.title": "Internet targets fail beyond the provider",
   "advice.verdict_internet_problem.evidence": "Live verdict: internet problem.",
   "advice.verdict_internet_problem.rec": "The local network and the provider answer; the problem is further upstream.",
-  "advice.verdict_upstream_problem.title": "Every path fails beyond the router",
+  "advice.verdict_upstream_problem.title": "The connection fails beyond the router",
   "advice.verdict_upstream_problem.evidence": "Live verdict: failure beyond the router (line or internet unknown).",
   "advice.verdict_upstream_problem.rec": "The router answers but nothing beyond it does; the provider's first hop does not reply, so line and internet look alike: report the times to the provider.",
   "advice.verdict_dns.title": "Name resolution (DNS) fails",
@@ -738,6 +743,9 @@ export const EN = {
   "advice.verdict_mixed.title": "Paths fail at different points",
   "advice.verdict_mixed.evidence": "Live verdict: mixed problem.",
   "advice.verdict_mixed.rec": "Wi-Fi and the cable fail at different layers at the same time: check each path on its own before you look for one cause.",
+  "advice.verdict_one_path.title": "One path: the router itself is not excluded",
+  "advice.verdict_one_path.evidence": "Only one path takes part in the live verdict: it comes from that path alone.",
+  "advice.verdict_one_path.rec": "Connect a second path (for example Ethernet) to confirm that the router works.",
 
   "k.host": "Host",
   "k.version": "Version",

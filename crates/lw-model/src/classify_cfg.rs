@@ -22,6 +22,17 @@ pub const DEGRADED_LOSS_PCT: f64 = 2.0;
 /// Engineering estimate: a healthy wired or Wi-Fi hop to the router answers in a few
 /// milliseconds; 50 ms means a busy channel or a failing link.
 pub const DEGRADED_GW_RTT_MS: f64 = 50.0;
+/// Bad ticks of a path closer than this many seconds are one outage (one episode), live and in
+/// the analysis. Engineering estimate: a flapping link with calm gaps of a few seconds is one
+/// outage for a person; a calm minute starts a new one. At least two ticks ([`merge_gap_s`]).
+pub const MERGE_GAP_S: i64 = 5;
+
+/// The merge gap for a probe interval: [`MERGE_GAP_S`], and at least two ticks, so one lost
+/// tick never splits an outage.
+pub fn merge_gap_s(probe_ms: u64) -> i64 {
+    MERGE_GAP_S.max((2.0 * probe_ms as f64 / 1000.0).ceil() as i64)
+}
+
 /// A median internet RTT above this (ms) makes a path `Degraded`.
 /// Engineering estimate: a typical home line answers in 10–40 ms; 150 ms is felt in calls.
 pub const DEGRADED_NET_RTT_MS: f64 = 150.0;
@@ -46,6 +57,10 @@ pub struct Classify {
     /// Effective window in ticks. Computed by `resolve`; not a config key.
     #[serde(skip)]
     pub window_ticks: u32,
+    /// Bad ticks closer than this many seconds are one outage ([`merge_gap_s`]). Computed by
+    /// `resolve`; not a config key.
+    #[serde(skip)]
+    pub merge_gap_s: i64,
     pub degraded_loss_pct: f64,
     pub degraded_gw_rtt_ms: f64,
     pub degraded_net_rtt_ms: f64,
@@ -60,6 +75,7 @@ impl Default for Classify {
             window: None,
             debounce_ticks: DEFAULT_DEBOUNCE_TICKS,
             window_ticks: DEFAULT_WINDOW_TICKS,
+            merge_gap_s: MERGE_GAP_S,
             degraded_loss_pct: DEGRADED_LOSS_PCT,
             degraded_gw_rtt_ms: DEGRADED_GW_RTT_MS,
             degraded_net_rtt_ms: DEGRADED_NET_RTT_MS,
@@ -95,10 +111,12 @@ impl Classify {
         ((secs / tick_s).round() as u32).max(1)
     }
 
-    /// Compute the tick counts the classifier uses: max(1, round(seconds / tick_s)).
+    /// Compute the tick counts the classifier uses: max(1, round(seconds / tick_s)), and the
+    /// merge gap.
     pub fn resolve(&mut self, probe_ms: u64) {
         self.debounce_ticks = Self::to_ticks(self.debounce_secs(probe_ms), probe_ms);
         self.window_ticks = Self::to_ticks(self.window_secs(probe_ms), probe_ms);
+        self.merge_gap_s = merge_gap_s(probe_ms);
     }
 }
 

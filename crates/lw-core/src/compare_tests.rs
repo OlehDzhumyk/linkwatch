@@ -1,7 +1,7 @@
 //! Tests of `compare`.
 use super::*;
 use crate::analyze::{BandStats, IfaceReport, Report};
-use crate::model::{IncidentOrigin, PathState};
+use crate::model::{IncidentOrigin, PathState, Verdict};
 use std::net::Ipv4Addr;
 
 fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> NetworkFingerprint {
@@ -67,6 +67,7 @@ fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&
         context: vec![],
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
+        one_path: false,
     }
 }
 
@@ -208,4 +209,80 @@ fn compare_of_two_sessions_without_ticks_has_no_numbers_and_no_best_worst() {
     assert!(!rep.findings.iter().any(|f| f.contains("Best vs worst")), "{:?}", rep.findings);
     assert!(!to_markdown(&rep).contains("0.00%"));
     assert!(serde_json::to_value(&rep.sessions[0]).unwrap()["measured"] == false, "the browser reads `measured`");
+}
+
+/// Task 0300 rows: a layer that one Wi-Fi path named alone, beside a concurrent session that
+/// stayed up (ADR 0010). (state, cause, one path, same network, origin, cause after)
+#[test]
+fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
+    use PathState::{DnsDown, IspDown, WanDown};
+    use Verdict::{Dns, InternetProblem, LineProblem, UpstreamProblem, WifiProblem};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    use IncidentOrigin::Network;
+    let rows = [
+        (IspDown, LineProblem, true, true, Network, WifiProblem),
+        (WanDown, InternetProblem, true, true, Network, WifiProblem),
+        (WanDown, UpstreamProblem, true, true, Network, WifiProblem),
+        // `dns_down` proves that the radio carried traffic: no Wi-Fi fault.
+        (DnsDown, Dns, true, true, Network, Dns),
+        // A layer that two paths of the session proved together stays.
+        (IspDown, LineProblem, false, true, Network, LineProblem),
+        // `Unknown` network match: the other session proves nothing.
+        (IspDown, LineProblem, true, false, Network, LineProblem),
+    ];
+    for (state, cause, one_path, same, origin, want) in rows {
+        let fp = if same { mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24")) } else { NetworkFingerprint::default() };
+        let ep = Episode { state, onset_state: state, cause, one_path, ..mk_ep(t0 + Duration::seconds(600), 120, origin, None) };
+        let up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
+        let hit = mk_session("hit", t0, t0 + Duration::hours(2), "5 GHz", 99.0, vec![ep], fp);
+        let sessions = [up, hit];
+        let c = compare(sessions.to_vec(), &CompareOpts::default());
+        assert_eq!(c.network_matches[0].match_kind == NetworkMatch::Same, same, "{cause:?}");
+        let fixed = one_path::reconcile(&sessions, &c);
+        let report = &fixed.as_deref().unwrap_or(&sessions)[1].report;
+        assert_eq!(report.episodes[0].cause, want, "{state:?} {cause:?} one path {one_path} same network {same}");
+        assert_eq!(fixed.is_some(), want != cause, "{cause:?}: changed only when the cause changes");
+        if want != cause {
+            assert_eq!(report.incidents.get(want.as_str()), Some(&1), "the incident moves with its cause");
+        }
+    }
+}
+
+/// Review 0300 R3: inside an incident that a concurrent session disproves, a one-path episode
+/// that the host explains (or our own speed test provoked) is no network incident. It keeps its
+/// cause and never becomes a Wi-Fi fault or a Wi-Fi incident.
+#[test]
+fn an_episode_the_host_explains_stays_out_of_the_one_path_correction() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let fp = mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24"));
+    let at = t0 + Duration::seconds(600);
+    let one_path = |origin, speedtest_active, secs| Episode {
+        state: PathState::WanDown,
+        onset_state: PathState::WanDown,
+        cause: Verdict::InternetProblem,
+        one_path: true,
+        speedtest_active,
+        ..mk_ep(at, secs, origin, None)
+    };
+    for (other, what) in
+        [(one_path(IncidentOrigin::Observer, false, 120), "observer"), (one_path(IncidentOrigin::Network, true, 30), "load")]
+    {
+        let up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
+        let hit = mk_session(
+            "hit",
+            t0,
+            t0 + Duration::hours(2),
+            "5 GHz",
+            99.0,
+            vec![one_path(IncidentOrigin::Network, false, 120), other],
+            fp.clone(),
+        );
+        let sessions = [up, hit];
+        let c = compare(sessions.to_vec(), &CompareOpts::default());
+        let fixed = one_path::reconcile(&sessions, &c).expect("the network episode is corrected");
+        let report = &fixed[1].report;
+        assert_eq!(report.episodes[0].cause, Verdict::WifiProblem, "{what}");
+        assert_eq!(report.episodes[1].cause, Verdict::InternetProblem, "{what}: the cause stays");
+        assert_eq!(report.incidents.get(Verdict::WifiProblem.as_str()), Some(&1), "{what}: one Wi-Fi incident");
+    }
 }

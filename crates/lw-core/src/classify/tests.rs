@@ -428,3 +428,17 @@ fn fs_c01_one_internet_target_down_is_not_an_outage_but_all_down_is() {
     assert_eq!(instant_state(&sample(true, true, 1), true, None, true), PathState::Ok);
     assert_eq!(instant_state(&sample(true, true, 0), true, None, true), PathState::WanDown);
 }
+
+/// Task 0299: a cable that lost link within `WIRED_LINK_LOSS_WINDOW_S` (a router crash takes both
+/// paths) still takes part in the verdict. With it, one Wi-Fi path names no layer, even with full
+/// gateway evidence; past the window the evidence names it.
+#[test]
+fn a_cable_that_just_lost_link_keeps_one_wifi_path_from_naming_a_layer() {
+    let full = GatewayEvidence { bad_ticks: 60, answered: 60 };
+    let cable = VerdictPath::new(IfaceRole::Ethernet, PathState::LinkDown);
+    for state in [PathState::WanDown, PathState::IspDown, PathState::DnsDown] {
+        let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: full };
+        assert_eq!(verdict_of(&[wifi, cable], true), Verdict::SinglePath, "{state:?}");
+        assert_ne!(verdict_of(&[wifi], true), Verdict::SinglePath, "{state:?}");
+    }
+}

@@ -201,15 +201,15 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let lang = opts.lang;
     let redactor = Redactor::new(opts.redaction, input.sessions);
 
-    let cmp_opt: Option<CompareReport> = if input.sessions.len() >= 2 {
+    let cmp_opt: Option<CompareReport> = (input.sessions.len() >= 2).then(|| {
         let mut c = compare(input.sessions.to_vec(), &CompareOpts { tolerance_s: opts.tolerance_s.max(0.0) });
         if let Some(site) = input.site {
             site.attach_rf(&mut c);
         }
-        Some(c)
-    } else {
-        None
-    };
+        c
+    });
+    let fixed = cmp_opt.as_ref().and_then(|c| compare::one_path::reconcile(input.sessions, c));
+    let input = &SupportInput { sessions: fixed.as_deref().unwrap_or(input.sessions), ..*input };
 
     let (points, session_rows) = build_rows(input, cmp_opt.as_ref(), &redactor, lang);
 

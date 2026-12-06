@@ -668,8 +668,8 @@ mod probe;
 pub use probe::ProbeResult;
 mod host_alert;
 pub use host_alert::host_alert_iface;
+mod path_state;
 mod record;
-mod verdict;
-
 #[cfg(test)]
 mod tests;
+mod verdict;

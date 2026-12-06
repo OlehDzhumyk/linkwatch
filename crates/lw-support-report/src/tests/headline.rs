@@ -131,37 +131,48 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
 
 #[test]
 fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_wifi_fault() {
-    // What analyze writes: a session with one path names its incidents `SinglePath`.
+    // The cable on the same router stayed up: no layer at or beyond the router failed for the
+    // Wi-Fi host, also when its one path named a layer from its own evidence (ADR 0010).
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let drop = |m: i64| {
-        mk_ep(
-            "wlo1",
-            IfaceRole::Wifi,
-            t0 + Duration::minutes(m),
-            20,
-            PathState::LanDown,
-            Verdict::SinglePath,
-            IncidentOrigin::Network,
-            false,
+    let pack_for = |state, cause, audience| {
+        let drop = |m: i64| Episode {
+            one_path: true,
+            ..mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::minutes(m), 20, state, cause, IncidentOrigin::Network, false)
+        };
+        let cable = mk_session("c1", "P1", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+        let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
+        let wifi = mk_session("w1", "P2", None, 8.0, wifi_iface, vec![drop(60), drop(180)]);
+        build_pack(
+            &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
+            &SupportOpts { audience, ..Default::default() },
         )
     };
-    let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
-    let wifi = mk_session(
-        "w1",
-        "bedroom",
-        None,
-        8.0,
-        vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)],
-        vec![drop(60), drop(180)],
-    );
-    let pack = build_pack(
-        &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
-    );
-    assert!(pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
-    assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord));
-    assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{:?}", pack.asks);
-    assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+    let pack_of = |state, cause| pack_for(state, cause, SupportAudience::Isp);
+    let rows = [
+        (PathState::LanDown, Verdict::SinglePath),
+        (PathState::IspDown, Verdict::LineProblem),
+        (PathState::WanDown, Verdict::InternetProblem),
+        (PathState::WanDown, Verdict::UpstreamProblem),
+    ];
+    for (state, cause) in rows {
+        let pack = pack_of(state, cause);
+        assert!(pack.readiness.do_not_file_isp_line_ticket, "{cause:?}: {:?}", pack.readiness);
+        assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{cause:?}");
+        assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{cause:?}: {:?}", pack.asks);
+        assert!(pack.asks.iter().all(|a| a.code != "isp_check_access_line"), "{cause:?}: {:?}", pack.asks);
+        assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{cause:?}: {}", pack.verdict_headline);
+    }
+    // A one-path DNS failure proves that the radio carried traffic: it is no Wi-Fi fault.
+    let pack = pack_of(PathState::DnsDown, Verdict::Dns);
+    assert!(!pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
+    assert_ne!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{}", pack.verdict_headline);
+    // Review 0300 R4: no finding calls it a local Wi-Fi issue, and no audience gets Wi-Fi asks.
+    for audience in [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin] {
+        let pack = pack_for(PathState::DnsDown, Verdict::Dns, audience);
+        assert!(pack.findings.iter().all(|f| !f.contains("Wi-Fi issue")), "{audience:?}: {:?}", pack.findings);
+        let wifi_asks = ["landlord_wired_hallway_ap", "landlord_avoid_wireless_repeaters", "admin_wifi_channel_placement"];
+        assert!(pack.asks.iter().all(|a| !wifi_asks.contains(&a.code.as_str())), "{audience:?}: {:?}", pack.asks);
+    }
 }
 
 #[test]
@@ -209,4 +220,42 @@ fn a_single_path_with_only_speed_test_drops_names_them() {
     assert_ne!(web.code, "single_clean", "{}", web.text);
     assert!(web.text.contains("speed test"), "{}", web.text);
     assert_eq!(pack.verdict_headline, web.text);
+}
+
+#[test]
+fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat() {
+    // Task 0299/0300 (ADR 0010): one Wi-Fi path named the line from its own evidence.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let pack_of = |one_path, lang| {
+        let line = |m: i64| Episode {
+            one_path,
+            ..mk_ep(
+                "wlo1",
+                IfaceRole::Wifi,
+                t0 + Duration::minutes(m),
+                120,
+                PathState::IspDown,
+                Verdict::LineProblem,
+                IncidentOrigin::Network,
+                false,
+            )
+        };
+        let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
+        let s = mk_session("w1", "P2", None, 8.0, wifi_iface, vec![line(60), line(180)]);
+        build_pack(
+            &SupportInput { sessions: &[s], site: None, router_audit: None, cve: None, router_log: &[] },
+            &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },
+        )
+    };
+    let ask = |p: &SupportPack| p.asks.iter().find(|a| a.code == "isp_check_access_line").map(|a| a.rationale.clone());
+    let en = pack_of(true, SupportLang::En);
+    let rat = ask(&en).expect("the line ask");
+    assert!(!rat.contains("every monitored path"), "{rat}");
+    assert!(rat.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{rat}");
+    assert!(en.verdict_headline.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", en.verdict_headline);
+    let uk = ask(&pack_of(true, SupportLang::Uk)).expect("the line ask");
+    assert!(uk.ends_with("За одним шляхом несправність самого роутера не виключено."), "{uk}");
+    // The same outages proved by two paths of the session keep the "every path" text.
+    let rat = ask(&pack_of(false, SupportLang::En)).expect("the line ask");
+    assert!(rat.contains("every monitored path"), "{rat}");
 }

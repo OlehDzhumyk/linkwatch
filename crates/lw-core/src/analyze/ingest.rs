@@ -246,7 +246,16 @@ impl Ingested {
         if bad {
             a.open.add_bad_tick(
                 ts,
-                BadTick { state: s.state, isp_known: self.hop.at(run), hour: h, band, overrun: s.overrun, own, self_traffic },
+                BadTick {
+                    state: s.state,
+                    isp_known: self.hop.at(run),
+                    hour: h,
+                    router_answered: crate::classify::router_answered(s),
+                    band,
+                    overrun: s.overrun,
+                    own,
+                    self_traffic,
+                },
             );
         }
     }

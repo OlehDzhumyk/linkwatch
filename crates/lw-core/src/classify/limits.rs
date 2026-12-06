@@ -36,6 +36,13 @@ pub const MIN_COMPARABLE_PATHS: usize = 2;
 /// Engineering estimate: a router failure drops all links within seconds, so a cable down for
 /// longer than this is an old unplug, not evidence against the router.
 pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
+/// One path alone names a layer beyond the router only when the router answered in at least
+/// this share of the episode's bad ticks (`classify::GatewayEvidence`, ADR 0010).
+/// Rule plus estimate: it must be above `1 - NEAR_STATE_SHARE` (0.75 of the ticks, stage
+/// `episodes`), so an episode with a quarter of its ticks at the router or nearer never names a
+/// layer beyond it; a mixed episode with 20 % of such ticks does not either. 5 % is left for
+/// single lost ICMP replies of a healthy gateway in a long outage.
+pub const GATEWAY_EVIDENCE_SHARE: f64 = 0.95;
 /// The live verdict is held over at most this many late ticks in a row (`run::tick`).
 /// Engineering estimate: a stall of a few seconds is a hiccup of the host; if every tick is late
 /// for longer than this, the host is overloaded for good and a real outage must still be named
@@ -69,6 +76,8 @@ mod tests {
         const { assert!(MIN_COMPARABLE_PATHS >= 2) };
         const { assert!(STALL_CLEAR_ON_TIME_TICKS >= crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
         const { assert!(PARTIAL_LOSS_WEIGHT > 0.0 && PARTIAL_LOSS_WEIGHT <= 1.0) };
+        // A mixed episode with 20 % of its ticks without a router answer proves no layer.
+        const { assert!(GATEWAY_EVIDENCE_SHARE > 0.8 && GATEWAY_EVIDENCE_SHARE <= 1.0) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
         // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.

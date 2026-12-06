@@ -38,8 +38,39 @@ pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
 
 /// `n` outages beyond the router that the ask covers; `line_n` of them saw the ISP hop down. When
 /// the ask names the line it quotes only those times, so the rationale says so when `n` is more.
-pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool) -> String {
-    let mut text = match (lang, has_docsis) {
+/// `one_path`: an outage came from one path alone, so it did not hit "every path" and the router
+/// itself is not excluded (ADR 0010).
+pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool, one_path: bool) -> String {
+    let mut text = if one_path { isp_line_one_path_rat(lang, n, has_docsis) } else { isp_line_every_path_rat(lang, n, has_docsis) };
+    if line_n > 0 && line_n < n {
+        text.push_str(&isp_line_only_line_times(lang, line_n));
+    }
+    text
+}
+
+/// The rationale of outages that one path saw alone.
+fn isp_line_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
+    match (lang, has_docsis) {
+        (SupportLang::En, true) => format!(
+            "{n} unprovoked outage(s) beyond the router on the one monitored path while the router answered on it, matching DOCSIS event log entries. {}",
+            lw_core::verdict::ROUTER_NOT_EXCLUDED
+        ),
+        (SupportLang::En, false) => format!(
+            "{n} unprovoked outage(s) beyond the router on the one monitored path while the router answered on it. {}",
+            lw_core::verdict::ROUTER_NOT_EXCLUDED
+        ),
+        (SupportLang::Uk, true) => format!(
+            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. За одним шляхом несправність самого роутера не виключено."
+        ),
+        (SupportLang::Uk, false) => format!(
+            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. За одним шляхом несправність самого роутера не виключено."
+        ),
+    }
+}
+
+/// The rationale of outages that every monitored path saw together.
+fn isp_line_every_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
+    match (lang, has_docsis) {
         (SupportLang::En, true) => format!(
             "{n} unprovoked outage(s) beyond the router hit every monitored path together while router LAN answered normally, matching DOCSIS event log entries."
         ),
@@ -52,11 +83,7 @@ pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool
         (SupportLang::Uk, false) => format!(
             "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; збої періодичні."
         ),
-    };
-    if line_n > 0 && line_n < n {
-        text.push_str(&isp_line_only_line_times(lang, line_n));
     }
-    text
 }
 
 fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {

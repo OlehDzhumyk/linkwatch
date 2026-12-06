@@ -34,7 +34,7 @@ pub struct Opts {
 impl Default for Opts {
     fn default() -> Self {
         Self {
-            merge_gap_s: 5,
+            merge_gap_s: lw_model::classify_cfg::MERGE_GAP_S,
             micro_max_s: 2.5,
             z: 4.0,
             context_s: 60,
@@ -59,7 +59,7 @@ impl Opts {
         Self {
             tick_s,
             micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5),
-            merge_gap_s: d.merge_gap_s.max((2.0 * tick_s).ceil() as i64),
+            merge_gap_s: lw_model::classify_cfg::merge_gap_s(probe_ms),
             tz: session_tz(meta),
             ..d
         }
