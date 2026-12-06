@@ -8,11 +8,15 @@ bin=${1:?path to linkwatch binary}
 arch=${2:-$(dpkg --print-architecture)}
 out=${3:-$root/target/deb}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
+# Debian order: a pre-release suffix sorts before the release only with `~` (1.0.0~rc.1 < 1.0.0);
+# with `-` dpkg reads it as a revision, and the upgrade from the candidate to 1.0.0 is a downgrade.
+version=$(printf '%s' "$version" | tr '-' '~')
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 install -D -m 0755 "$bin" "$stage/usr/bin/linkwatch"
-sed 's#/usr/local/bin/linkwatch#/usr/bin/linkwatch#' "$root/deploy/linkwatch.service" > "$stage/linkwatch.service"
+# The service of deploy/install.sh names /usr/local; the package installs under /usr.
+sed 's#/usr/local/#/usr/#g' "$root/deploy/linkwatch.service" > "$stage/linkwatch.service"
 install -D -m 0644 "$stage/linkwatch.service" "$stage/usr/lib/systemd/system/linkwatch.service"
 rm "$stage/linkwatch.service"
 install -D -m 0644 "$root/deploy/90-linkwatch.conf" "$stage/etc/sysctl.d/90-linkwatch.conf"

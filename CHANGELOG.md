@@ -14,6 +14,13 @@ All notable changes to `linkwatch` are documented in this file.
   scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
 
 ### Fixed
+- **The `.deb` service unit names the installed documentation:** its `Documentation=` line
+  pointed to `/usr/local/share/doc`, but the package installs under `/usr/share/doc`. CI and the
+  release now check each `.deb` (`packaging/check-deb.sh`: paths, modes, conffiles, version).
+- **A release is never replaced, and needs green CI:** a manual start of `release.yml` uploaded
+  over the release of the `Cargo.toml` version. Now only a pushed `v*` tag publishes, an existing
+  release stops the run, and the commit must have a green CI run. Rollback steps:
+  `docs/ops/release.md`.
 - **All paths ask the same DNS server in the same second:** each path had its own DNS server
   list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a
   working global one, and the live verdict blamed Wi-Fi. Now all paths ask the same server in a DNS

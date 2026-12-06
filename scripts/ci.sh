@@ -203,6 +203,8 @@ step "agent hook and merge script tests (.claude/hooks, .claude/skills/merge-age
 sh .claude/hooks/guard.test.sh
 sh .claude/skills/merge-agent/merge.test.sh
 sh scripts/verify-changed.test.sh
+step "release scripts (packaging/publish-release.sh table test)"
+sh packaging/publish-release.test.sh
 step "agent context budget (AGENTS.md + CLAUDE.md)"
 test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
 step "size ratchet (functions and files; AGENTS.md, Size rules)"
