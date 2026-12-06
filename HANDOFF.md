@@ -1,12 +1,12 @@
 # Handoff
 
-The coordinator updates this file at the end of each session and reads it at the start.
+Updated: 2026-12-06. The coordinator updates this file at the end of each session.
 Keep at most 80 lines; no personal data (public repo). History: `docs/handoff-history-2026-12.md`.
 Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.md`).
 
 ## State
 
-Updated: 2026-12-06 (1.0 lead, thread 4 of the road to 1.0). Local master equals origin/master.
+1.0 lead, thread 4 of the road to 1.0. Local master equals origin/master.
 Goal: linkwatch 1.0 as defined in `docs/RELEASE-1.0.md` (checklist, quality baseline, classes).
 Threads 1-3 merged 0315, 0243, 0265, 0300, C4 part 1, 0241, 0317, 0316, 0318 (RELEASE-1.0).
 Thread 4 merged 0319 (one-path predicates, UK caveat constant, exact asserts), 0320 part a (deb
@@ -20,7 +20,9 @@ ratchet exceptions 0; deletion tasks from reviews 14 (27 items; 7 done).
 ## In flight
 
 - None. No worker, no background command.
-- Held, not merged: `t3/task-0316-f3` (owner row F3); `t3/task-0320` (owner row gate script).
+- Held, not merged: `t3/task-0316-f3` (owner row F3; same commit in reviewer branch
+  `t3/review-0316-f3-restart-episode`); `t3/task-0320` (owner row gate script).
+- Unmerged, for reading only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`.
 
 - Restart: a once scheduled task starts the next 1.0 thread (`/coordinate`, this file). The lead
   works itself; helpers only for dirty context, logs, search; gates stay. Second family:
@@ -66,6 +68,7 @@ Owner actions (cleanup of folders, containers, volumes, stash entries): history 
 - `ak merge` flags test rewrites as removed tests or asserts; read the diff; a real rewrite takes
   `--test-change "<reason, max 200 chars>"`. Never use it for a lost check.
 - `ak` brief: plain paths, comma separated, no backticks (`.git/briefs/<id>.ak.md`); name test files.
+  Read-only agents and second-family reviewers need the diff in `.git/handover/`.
   Make it from `git diff --name-only master..<branch>` plus `tasks/**`: one missed file blocks the
   ownership gate (0317 lost a retry on `tick/overrun.rs`).
 - `--finish --keep-worktree` (else it removes the lead's worktree); `ak merge` in the main checkout.
@@ -74,6 +77,4 @@ Owner actions (cleanup of folders, containers, volumes, stash entries): history 
 - One target volume for two worktrees: cargo trusts mtimes and kept an old `lw-model` (E0599).
   After a switch: `find crates src -name '*.rs' -exec touch {} +`, then `verify-changed.sh`.
 - `ak merge` stops a changed ci.yml or ci.sh (owner only); keep gate edits in their own branch.
-- No `--finish` and no commit while a worker runs. No hex hash here. Task `status`: todo, doing,
-  blocked, done (`ak tasks check`).
-- Read-only agents and second-family reviewers need the diff in `.git/handover/`.
+- No `--finish`, no commit while a worker runs. No hex hash here. Task `status`: todo/doing/blocked/done.
