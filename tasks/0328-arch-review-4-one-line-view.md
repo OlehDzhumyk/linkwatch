@@ -1,11 +1,11 @@
 ---
 id: 0328
 title: Session format: one light line view for version and seq in every reader (arch review 4 should 1-3)
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0328
 ---
 
 ## Why
@@ -23,14 +23,29 @@ Before any version 2 line exists, every reader must use the same rule (C3).
 
 ## Done when
 
-- [ ] One light view `{v, seq}` in `stored_line.rs` (one `readable(v)` rule) serves `from_line`,
+- [x] One light view `{v, seq}` in `stored_line.rs` (one `readable(v)` rule) serves `from_line`,
       the cap count, the seed and the web counts. A newer line is never counted as kept.
-- [ ] Test rows: a v2 line without the v1 fields is `Newer`; the downgrade input above keeps the
+- [x] Test rows: a v2 line without the v1 fields is `Newer`; the downgrade input above keeps the
       100 readable v1 lines; the events and minutes endpoints name the newer lines (web API, live).
-- [ ] Hit every surface: CLI report, web API (ts-rs bindings), live monitor; CHANGELOG Unreleased.
-- [ ] No golden change; the cap.rs:10-16 doc matches.
-- [ ] Owned files: `crates/lw-model/**`, `crates/lw-session/**`, `crates/lw-web/**`, `src/web/ui/src/**`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0328-*.md`
+- [x] Hit every surface: CLI report, web API (ts-rs bindings), live monitor; CHANGELOG Unreleased.
+- [x] No golden change; the cap.rs:10-16 doc matches.
+- Owned files: `crates/lw-model/**`, `crates/lw-session/**`, `crates/lw-web/**`, `src/web/ui/src/**`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0328-*.md`
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-1-0 sh scripts/verify-changed.sh`; each new test fails on master code.
+
+## Notes (lead, 2026-12-06)
+
+- `LineHead {v, seq}` and `readable(v)` in `crates/lw-model/src/stored_line.rs`. The head reads
+  only a JSON object (a derived parser took `[1,2]`; the old count test caught it).
+- `Envelope::from_line` parses the full envelope first and the head only when that fails: the
+  same result as head first, without a second parse of every good line (perf, A11).
+- `cap::for_each_line` skips a line that is not readable before the gz dedupe, as the reader
+  does; the cap count and the seed `Head` (now with `v`) go through it.
+- Web: `newer_lines` in `/api/sessions/{id}/events` and `/api/minutes` (0 for the live session
+  in memory). The UI shows neither `cut_lines` nor `newer_lines`; no UI change.
+- Surfaces: CLI report and live monitor already named newer lines (`monitor_gaps`); they now
+  also name a newer line that renamed a field. Bindings edited by hand; full CI diffs them.
+- Tests: `stored_line` (renamed v2 line is Newer; array and missing keys have no head), cap
+  downgrade input of the task (keeps seq 51-150, newer 100), web events and minutes rows.
