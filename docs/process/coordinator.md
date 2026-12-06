@@ -88,6 +88,13 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 ## Tools
 
+- `sh scripts/verify-changed.sh` (task 0272): clippy `-D warnings` and the tests of the crates changed
+  against the base and of every crate that depends on them, in Docker; also uncommitted files.
+  `--plan` shows the selection without Docker. A path it does not know checks the whole workspace.
+  Clippy runs with and without default features, each with and without `--all-targets`. It does not
+  check each extension feature alone.
+  A worker runs it before the report, not in a Stop hook: the hook has a limit of 120 s, and a run
+  can wait for an `ak heavy` slot. It does not replace full CI. Tests: `scripts/verify-changed.test.sh`.
 - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one script.
   Tests: `.claude/skills/merge-agent/merge.test.sh` (CI).
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
@@ -105,7 +112,8 @@ Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: `<path or glob>`, `<path or glob>` (each in backticks: merge.sh --owns reads them).
 Other agents work on: <list>; do not edit those.
-Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
+Verify: TARGET_VOLUME=lw-target-<id> sh scripts/verify-changed.sh (fast), then
+TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
 Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check
