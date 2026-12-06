@@ -10,6 +10,9 @@ fn dash() -> String {
 
 /// The cells of a point row after the label and the path, not escaped.
 struct PointCells {
+    hours: String,
+    availability: String,
+    outages_per_h: String,
     gw: String,
     net: String,
     wifi: String,
@@ -33,7 +36,16 @@ fn point_cells(p: &SupportPointRow, lang: SupportLang) -> PointCells {
         (Some(d), Some(w), Some(db)) => format!("{d:.1} {}, {w}{} (-{db:.0} dB)", u.metre, u.walls),
         _ => dash(),
     };
-    PointCells { gw: p.gw_rtt_med.map_or_else(dash, |v| format!("{v:.1} {ms}")), net, wifi, rf }
+    let none = || i18n::no_data(lang).to_string();
+    PointCells {
+        hours: p.hours.map_or_else(none, |v| format!("{v:.1}")),
+        availability: p.availability_pct.map_or_else(none, |v| format!("{v:.2}%")),
+        outages_per_h: p.outages_per_h.map_or_else(none, |v| format!("{v:.2}")),
+        gw: p.gw_rtt_med.map_or_else(dash, |v| format!("{v:.1} {ms}")),
+        net,
+        wifi,
+        rf,
+    }
 }
 
 pub(super) fn md_points(s: &mut String, pack: &SupportPack) {
@@ -45,12 +57,12 @@ pub(super) fn md_points(s: &mut String, pack: &SupportPack) {
         let c = point_cells(p, pack.lang);
         let _ = writeln!(
             s,
-            "| {} | {} | {:.1} | {:.2}% | {:.2} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             md_cell(&p.label),
             md_cell(&p.iface),
-            p.hours,
-            p.availability_pct,
-            p.outages_per_h,
+            c.hours,
+            c.availability,
+            c.outages_per_h,
             c.gw,
             c.net,
             c.wifi,
@@ -78,12 +90,12 @@ pub(super) fn html_points(s: &mut String, pack: &SupportPack) {
         let c = point_cells(p, pack.lang);
         let _ = writeln!(
             s,
-            "<tr><td>{}</td><td class=\"mono\">{}</td><td>{:.1}</td><td>{:.2}%</td><td>{:.2}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             html_esc(&p.label),
             html_esc(&p.iface),
-            p.hours,
-            p.availability_pct,
-            p.outages_per_h,
+            html_esc(&c.hours),
+            html_esc(&c.availability),
+            html_esc(&c.outages_per_h),
             html_esc(&c.gw),
             html_esc(&c.net),
             html_esc(&c.wifi),

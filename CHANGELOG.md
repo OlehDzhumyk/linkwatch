@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A support pack point with no measured time says "no data":** it printed "0.00% (Poor)". The
+  ticket text, Markdown and HTML now print "no data" and no status. In the JSON, `hours`,
+  `availability_pct`, `outages_per_h` and `micro_per_h` of such a point are `null`, and `status`
+  is "no data". The pack also leaves its zeros out of the before/after check and the best/worst
+  finding.
 - **The Markdown anomaly list no longer cuts silently:** above 100 periods it keeps the 100 longest and ends with a line that counts the rest.
 - **The support pack masks a bearer credential on the next line and after a spaced `=`:**
   `bearer:` with the value on the next line kept the value, and `bearer = x` masked the `=` and

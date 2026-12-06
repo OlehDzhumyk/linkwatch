@@ -66,7 +66,10 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         let _ = writeln!(s, "\n{}:", h.points);
         for p in pack.points.iter().take(6) {
             let sig = p.signal_med.map_or_else(String::new, |v| format!(", {v:.0} dBm"));
-            let _ = writeln!(s, "- {}: {:.2}% ({}{sig})", p.label, p.availability_pct, p.status);
+            let _ = match p.availability_pct {
+                Some(pct) => writeln!(s, "- {}: {pct:.2}% ({}{sig})", p.label, p.status),
+                None => writeln!(s, "- {}: {}", p.label, p.status),
+            };
         }
     }
 

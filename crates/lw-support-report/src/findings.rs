@@ -24,9 +24,19 @@ pub(super) fn analyzer_findings(
         None => sessions.first().map_or(&[][..], |s| s.report.findings_msg.as_slice()),
     };
     msgs.iter()
-        .filter(|m| !is_lan_finding_code(&m.code))
+        .filter(|m| !is_lan_finding_code(&m.code) && !quotes_unmeasured_point(m, sessions))
         .map(|m| redactor.text(&i18n::message(lang, &with_match_reasons(m, cmp, lang))))
         .collect()
+}
+
+/// The best/worst comparison reads 0.0 for a session without a tick with probes. Do not repeat
+/// it when it names such a session.
+fn quotes_unmeasured_point(m: &Msg, sessions: &[SessionResult]) -> bool {
+    m.code == "cf_best_worst"
+        && sessions
+            .iter()
+            .filter(|s| !super::has_measured_time(&s.report))
+            .any(|s| ["best", "worst"].iter().any(|k| m.args.get(*k) == Some(&s.label)))
 }
 
 /// The network match findings carry English reason texts as arguments: translate those first.

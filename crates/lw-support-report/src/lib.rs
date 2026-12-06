@@ -148,10 +148,11 @@ pub struct SupportPointRow {
     pub label: String,
     pub iface: String,
     pub bands: Vec<String>,
-    pub hours: f64,
-    pub availability_pct: f64,
-    pub outages_per_h: f64,
-    pub micro_per_h: f64,
+    /// `None`, as the next three, when the point has no measured time: no tick with probes.
+    pub hours: Option<f64>,
+    pub availability_pct: Option<f64>,
+    pub outages_per_h: Option<f64>,
+    pub micro_per_h: Option<f64>,
     pub gw_rtt_med: Option<f64>,
     pub net_rtt_med: Option<f64>,
     pub loaded_net_rtt_med: Option<f64>,
@@ -161,6 +162,7 @@ pub struct SupportPointRow {
     pub distance_m: Option<f64>,
     pub walls_crossed: Option<u32>,
     pub obstacle_loss_db: Option<f64>,
+    /// The status word, or "no data" (in the pack language) when there is no measured time.
     pub status: String,
 }
 
@@ -227,15 +229,22 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
     }
 }
 
-fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
+/// Whether some interface of the session has a tick with probes. Without one the numbers of its
+/// [`SessionRow`] are zeros that nobody measured.
+fn has_measured_time(r: &Report) -> bool {
+    r.ifaces.iter().any(|i| i.ticks > 0)
+}
+
+fn point_row(label: String, row: &SessionRow, measured: bool, lang: SupportLang) -> SupportPointRow {
+    let known = |v: f64| measured.then_some(v);
     SupportPointRow {
         label,
         iface: row.iface.clone(),
         bands: row.bands.clone(),
-        hours: row.hours,
-        availability_pct: row.availability_pct,
-        outages_per_h: row.outages_per_h,
-        micro_per_h: row.micro_per_h,
+        hours: known(row.hours),
+        availability_pct: known(row.availability_pct),
+        outages_per_h: known(row.outages_per_h),
+        micro_per_h: known(row.micro_per_h),
         gw_rtt_med: row.gw_rtt_med,
         net_rtt_med: row.net_rtt_med,
         loaded_net_rtt_med: row.loaded_net_rtt_med,
@@ -245,7 +254,7 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
         distance_m: row.rf.as_ref().map(|r| r.distance_m),
         walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
         obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
-        status: best_point_status(row, lang),
+        status: if measured { best_point_status(row, lang) } else { i18n::no_data(lang).into() },
     }
 }
 
@@ -314,14 +323,17 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     if let Some(ref mut cmp) = cmp_opt {
         for (idx, row) in cmp.sessions.iter().enumerate() {
             let lbl = redactor.point_label(idx, &row.label, i18n::point_word(lang));
-            points.push(point_row(lbl.clone(), row, lang));
-            session_rows.push((idx, lbl, row.clone()));
+            let measured = has_measured_time(&input.sessions[idx].report);
+            points.push(point_row(lbl.clone(), row, measured, lang));
+            if measured {
+                session_rows.push((idx, lbl, row.clone()));
+            }
         }
     } else if let Some(s) = input.sessions.first() {
         let row = single_session_row(s, input.site);
         let lbl = redactor.point_label(0, &row.label, i18n::point_word(lang));
-        points.push(point_row(lbl.clone(), &row, lang));
-        session_rows.push((0, lbl, row));
+        // One session has nothing to compare before and after.
+        points.push(point_row(lbl, &row, has_measured_time(&s.report), lang));
     }
 
     // Aggregate measurements across sessions.
