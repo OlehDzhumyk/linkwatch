@@ -125,18 +125,18 @@ done
 root=$(git rev-parse --show-toplevel)
 main_checkout_on_clean_master
 git rev-parse --verify -q "refs/heads/$branch" >/dev/null || die "no local branch $branch"
-ahead=$(git rev-list --count "master..$branch")
+ahead=$(git rev-list --count "master..$branch" --)
 [ "$ahead" -gt 0 ] || die "$branch has no commits that master does not have"
-! git diff --quiet "master...$branch" ||
+! git diff --quiet --no-ext-diff --no-textconv "master...$branch" -- ||
   die "$branch changes no file (empty commits, or commits that cancel out); nothing merged. Send it back"
 wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0=="branch " b {print p}')
 if [ -n "$wt" ] && [ -n "$(git -C "$wt" status --porcelain --untracked-files=no)" ]; then
   die "the agent worktree $wt has uncommitted changes; ask the agent to commit them first"
 fi
 echo "== $branch ($ahead commits):"
-git log --oneline "master..$branch"
+git log --oneline "master..$branch" --
 echo "== files the merge changes (compare with the brief):"
-git -c core.quotePath=false diff --no-renames --name-status "master...$branch" | head -n 60
+git -c core.quotePath=false diff --no-color --no-ext-diff --no-renames --name-status "master...$branch" -- | head -n 60
 
 # 2. Before the merge: ownership, removed tests, raised baselines, lint and compiler config
 # (gates.py; renames count as a delete and an add, so each gate sees the old path too).
@@ -156,7 +156,7 @@ git ls-files --others --exclude-standard | sort >"$work/untracked.before"
 
 # 3. Merge.
 echo "== merging $branch into master (master was $(git rev-parse --short "$before"))"
-[ -n "$msg" ] || msg="Merge branch '$branch' ($(git log -1 --format=%s "$branch"))"
+[ -n "$msg" ] || msg="Merge branch '$branch' ($(git log -1 --format=%s "$branch" --))"
 if ! git merge --no-ff -m "$msg" "$branch"; then
   echo "merge-agent: merge conflict. Resolve it, commit, then run CI by hand (SKILL.md). Undo: git merge --abort" >&2
   git diff --name-only --diff-filter=U >&2

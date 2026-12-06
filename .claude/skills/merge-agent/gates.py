@@ -9,13 +9,16 @@ Compares BRANCH with its merge base with master. Exit 1 when a gate stops; each 
     "Files you own:" line and its indented lines (CHANGELOG.md and tasks/*.md always may).
   - removed tests: more #[test] lines removed than added in *.rs, or a deleted test file.
   - baselines: a ratchet baseline (*baseline*.json|toml, *budget*.json) may only shrink: a number
-    that grows or a new key stops; so do a deleted, renamed or symlinked baseline, a parse error
-    and a value that is not a number, a string, a date, a table or an array.
+    that grows, a new key, or a number turned into a string or a table stops; so do a deleted,
+    renamed or symlinked baseline, a parse error and a value that is not a number, a string, a
+    date, a table or an array.
   - config: any change to a linter or compiler config file; a change to the lints tables of a
-    Cargo.toml (also [package.metadata.cargo-machete]). A new Cargo.toml with no lints, or only
-    `[lints] workspace = true`, passes; a deleted one passes (the whole crate goes).
+    Cargo.toml (also [package.metadata.cargo-machete], [workspace.metadata.cargo-machete]). A new
+    Cargo.toml with no lints, or only `[lints] workspace = true`, passes; a deleted one passes
+    (the whole crate goes).
 Rename detection is off: a rename is a delete of the old path and an add of the new one, so every
-gate sees both paths. Paths are read with -z, so spaces and non-ASCII names are exact.
+gate sees both paths. Diffs ignore user color, external diff and textconv config.
+Paths are read with -z, so spaces and non-ASCII names are exact.
 Standard library and git only (tomllib: Python 3.11 or later).
 """
 
@@ -43,11 +46,14 @@ CONFIG = re.compile(
 )
 CARGO = re.compile(r"(^|/)Cargo\.toml$")
 TEST_FILE = re.compile(
-    r"(^|/)tests?/|_tests?\.rs$|\.test\.[jt]sx?$|\.test\.sh$|(^|/)test_[^/]*\.py$|_test\.py$"
+    r"(^|/)tests?/|(^|/)tests?\.rs$|_tests?\.rs$|\.test\.[jt]sx?$|\.test\.sh$|(^|/)test_[^/]*\.py$|_test\.py$"
 )
 TEST_ATTR = re.compile(rb"^[-+][ \t]*#\[(test|tokio::test)")
 ALWAYS_OWNED = ("CHANGELOG.md", "tasks/*.md")
 REGULAR = ("100644", "100755")
+# User git config (color.ui, diff.external, a textconv driver) must not change what a gate reads.
+DIFF = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames")
+MISSING = object()
 
 
 class Shape(Exception):
@@ -73,7 +79,7 @@ def git(*args: str) -> bytes:
 
 
 def changes(base: str, branch: str) -> list[Change]:
-    out = git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, branch).split(b"\0")
+    out = git(*DIFF, "--raw", "--no-abbrev", "-z", base, branch, "--").split(b"\0")
     result = []
     for i in range(0, len(out) - 1, 2):
         meta = out[i].decode().lstrip(":").split()
@@ -118,7 +124,7 @@ def check_ownership(brief: str, paths: list[str]) -> list[str]:
 
 
 def check_removed_tests(base: str, branch: str, chs: list[Change]) -> list[str]:
-    diff = git("diff", "--no-renames", base, branch, "--", "*.rs").splitlines()
+    diff = git(*DIFF, base, branch, "--", "*.rs").splitlines()
     removed = sum(1 for ln in diff if TEST_ATTR.match(ln) and ln.startswith(b"-"))
     added = sum(1 for ln in diff if TEST_ATTR.match(ln) and ln.startswith(b"+"))
     gone = [c.path for c in chs if c.status == "D" and TEST_FILE.search(c.path)]
@@ -184,8 +190,13 @@ def baseline_raises(c: Change) -> list[str]:
         raise Shape(f"{c.path}: was not a regular file (mode {c.old_mode})")
     old_data = blob(c.old_sha)
     old = numbers(parse(c.path, old_data)) if old_data is not None else {}
-    new = numbers(parse(c.path, blob(c.new_sha) or b""))
-    out = []
+    new_doc = parse(c.path, blob(c.new_sha) or b"")
+    new = numbers(new_doc)
+    out = [
+        f"{c.path}: {'.'.join(k)} ({old[k]} -> a {type(at(new_doc, k)).__name__})"
+        for k in old
+        if k not in new and at(new_doc, k) is not MISSING
+    ]
     for k, v in new.items():
         name = ".".join(k)
         if k not in old:
@@ -193,6 +204,21 @@ def baseline_raises(c: Change) -> list[str]:
         elif v > old[k]:
             out.append(f"{c.path}: {name} ({old[k]} -> {v})")
     return out
+
+
+def at(doc: Any, key: tuple[str, ...]) -> Any:
+    """The value at a key path of numbers(), or MISSING when the path is gone."""
+    for part in key:
+        if isinstance(doc, dict) and part in doc:
+            doc = doc[part]
+        elif isinstance(doc, list) and part.startswith("[") and part[1:-1].isdigit():
+            i = int(part[1:-1])
+            if i >= len(doc):
+                return MISSING
+            doc = doc[i]
+        else:
+            return MISSING
+    return doc
 
 
 def check_baselines(chs: list[Change]) -> list[str]:
@@ -217,12 +243,17 @@ def lints(doc: dict[str, Any]) -> dict[str, Any]:
     ws = doc.get("workspace", {})
     pkg = doc.get("package", {})
     meta = pkg.get("metadata", {}) if isinstance(pkg, dict) else None
-    if not (isinstance(ws, dict) and isinstance(pkg, dict) and isinstance(meta, dict)):
-        raise Shape("[workspace], [package] or [package.metadata] is not a table")
+    wmeta = ws.get("metadata", {}) if isinstance(ws, dict) else None
+    if not (
+        isinstance(ws, dict) and isinstance(pkg, dict)
+        and isinstance(meta, dict) and isinstance(wmeta, dict)
+    ):
+        raise Shape("[workspace], [package] or a [*.metadata] is not a table")
     found = {
         "lints": doc.get("lints"),
         "workspace.lints": ws.get("lints"),
         "package.metadata.cargo-machete": meta.get("cargo-machete"),
+        "workspace.metadata.cargo-machete": wmeta.get("cargo-machete"),
     }
     return {k: v for k, v in found.items() if v is not None}
 
