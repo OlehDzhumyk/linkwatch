@@ -113,21 +113,7 @@ pub fn to_markdown(r: &Report) -> String {
             );
         }
     }
-    if !r.anomalies.is_empty() {
-        let _ = writeln!(s, "\n## Anomalous periods\n");
-        for a in r.anomalies.iter().take(100) {
-            let _ = writeln!(
-                s,
-                "- {} {} {}–{}: peak {:.1}, usual {:.1}",
-                a.iface,
-                a.metric,
-                lt(a.start),
-                a.end.with_timezone(&r.tz()).format("%H:%M"),
-                a.peak,
-                a.baseline
-            );
-        }
-    }
+    anomalies_section(&mut s, r);
     if !r.router_log_matches.is_empty() {
         let _ = writeln!(s, "\n## Router log\n");
         for x in &r.router_log_matches {
@@ -172,6 +158,50 @@ pub fn to_markdown(r: &Report) -> String {
         }
     }
     s
+}
+
+/// The anomaly list. A cut says how many periods it leaves out, so no reader takes the list for
+/// the whole session.
+fn anomalies_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
+    if r.anomalies.is_empty() {
+        return;
+    }
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
+    let _ = writeln!(s, "\n## Anomalous periods\n");
+    let shown = listed_anomalies(&r.anomalies);
+    for a in &shown {
+        let _ = writeln!(
+            s,
+            "- {} {} {}–{}: peak {:.1}, usual {:.1}",
+            a.iface,
+            a.metric,
+            lt(a.start),
+            a.end.with_timezone(&r.tz()).format("%H:%M"),
+            a.peak,
+            a.baseline
+        );
+    }
+    let left_out = r.anomalies.len() - shown.len();
+    if left_out > 0 {
+        let limit = super::limits::MARKDOWN_ANOMALY_LINES;
+        let _ = writeln!(s, "- … {left_out} more anomalies not shown (the longest {limit} are listed)");
+    }
+}
+
+/// The anomalies the list prints, in their order in the report. Over the limit, the longest
+/// ones are kept; of equal length, the earlier start wins.
+fn listed_anomalies(all: &[Anomaly]) -> Vec<&Anomaly> {
+    let limit = super::limits::MARKDOWN_ANOMALY_LINES;
+    if all.len() <= limit {
+        return all.iter().collect();
+    }
+    let len = |a: &Anomaly| a.end - a.start;
+    let mut order: Vec<usize> = (0..all.len()).collect();
+    order.sort_by(|&x, &y| len(&all[y]).cmp(&len(&all[x])).then(all[x].start.cmp(&all[y].start)));
+    let mut keep = order[..limit].to_vec();
+    keep.sort_unstable();
+    keep.into_iter().map(|i| &all[i]).collect()
 }
 
 /// The title, the period and the headline: what a person reads first. A report without a live

@@ -19,6 +19,9 @@ pub const DEGRADED_RUN_S: f64 = 300.0;
 /// one minute is two classifier windows.
 pub const DEGRADED_MIN_S: f64 = 60.0;
 
+/// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
+pub const MARKDOWN_ANOMALY_LINES: usize = 100;
+
 #[cfg(test)]
 mod tests {
     use super::*;
