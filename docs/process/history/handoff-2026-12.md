@@ -144,3 +144,6 @@ should items in 0322, 0323; review F3 pre-existing defect in 0324.
 - Moved from HANDOFF (thread 4): unmerged branches for reading `t3/718c924f`,
   `t3/implement-task-0247`, `t3/implement-task-0283`, `t3/implement-brief-0300-on-base`; perf
   numbers vary 15 % or more on the Docker VM (alternate two builds).
+- Moved from HANDOFF (threads 6-7): thread 6 merged 0327 part 1; thread 7 merged 0328 (one line
+  view `{v, seq}` and one `readable(v)` rule for every reader; `newer_lines` in two web endpoints;
+  review round 1 Opus in `reviews/`; device CI green, pushed).

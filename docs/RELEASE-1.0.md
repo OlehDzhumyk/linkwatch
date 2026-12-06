@@ -50,7 +50,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 |---|---|---|---|---|---|
 | C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | done: F1-F4, F6-F8 (0300 merged at 1704908; 0285, 0301, 0286, 0288); 0300 round-2 should done (0316, with 0318: one outage-evidence counter live and offline; a layer needs max(debounce, 3) ticks that are not our own; second-family review 2 rounds); F5 (0287: a line keeps the time of its send, not of a late write) | 0287 | CODE |
 | C2 | Review follow-ups of the collector fixes closed | tests named in the tasks | open | 0304, 0305 | CODE |
-| C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | version `v` and the rule in CONTRACTS.md "Session format" (0237; a newer line is skipped and named); every reader applies one rule, also the line cap and the web counts (0328); committed fixtures are regenerated, so they prove nothing about old sessions | 0328, 0308 | CODE |
+| C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | done: version `v` and the rule in CONTRACTS.md "Session format" (0237); one reader rule for every reader (0328); frozen fixtures `frozen-v0.13.0` (the v0.13.0 writer) and `upgrade-v0.13.0` (v0.13.0 run, then a master run, gap inside an outage) with pinned expectations; a renamed `gw`, `speedtest_active` or `t` fails both (0308). Not covered: Wi-Fi and host lines (follow-up with 0309) | 0308; 0331, 0332 | CODE |
 | C4 | "Change only by adding" is enforced: committed snapshots of the config keys, the `--help` tree, the API bindings and the session field list; a test fails on a removed or renamed entry | the test, run with one key renamed (fails) | part 1 done: config keys and enum values (read from the reader's own errors, so an unset `Option` key counts) and the CLI (flags, values, defaults, argument counts, global, env, required) in `testdata/compat/`; 13 mutants checked in Docker. Not covered: the types and units of config values. Part 2 open (API bindings, session fields) | 0309 | CODE |
 
 ## 3. Analyzer (priority 2)
@@ -127,6 +127,6 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Class | Criteria |
 |---|---|
-| CODE | Q1-Q4, C1-C4, A1-A11, S1-S4, R1-R7 (30; R1, R2, R6, A11 done; C1, C4, A1 in part) |
+| CODE | Q1-Q4, C1-C4, A1-A11, S1-S4, R1-R7 (30; R1, R2, R6, A11, C3 done; C1, C4, A1 in part) |
 | OWNER | O1-O6 (6) |
 | DEVICE/DATA | D1-D5 (5) |
