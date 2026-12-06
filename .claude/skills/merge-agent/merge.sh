@@ -86,7 +86,7 @@ if [ "${1:-}" = "--finish" ]; then
   echo "== series since $base:"
   git log --first-parent --merges --oneline "$base..HEAD"
   # Tips of the branches this series merged (second parent of each merge); read before the push.
-  merged_tips=$(git log --first-parent --merges --format=%P "$base..HEAD" | awk 'NF>=2{print $2}')
+  merged_tips=$(git log --first-parent --merges --format=%P "$base..HEAD" | awk '{for (i=2; i<=NF; i++) print $i}')
   if ! run_ci; then
     echo "merge-agent: find the branch that broke it (one step per merge):" >&2
     echo "  git bisect start --first-parent HEAD $base && git bisect run sh scripts/ci.sh --docker" >&2
@@ -96,14 +96,16 @@ if [ "${1:-}" = "--finish" ]; then
   if [ "$push" = yes ]; then git push origin master; else echo "== CI green; not pushed (--no-push)"; fi
   # Remove clean agent worktrees of the branches this series merged. A branch that only sits in
   # master's history (a new reviewer worktree) stays: its tip is not a merge's second parent.
-  git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' |
-  while IFS="$(printf '\t')" read -r wt b; do
-    case "$wt" in */.t3/worktrees/*|*/.claude/worktrees/*) ;; *) continue ;; esac
-    tip=$(git rev-parse "refs/heads/$b")
-    printf '%s\n' "$merged_tips" | grep -qx "$tip" || continue
-    [ -z "$(git -C "$wt" status --porcelain)" ] || { echo "kept $wt (local changes)"; continue; }
-    remove_worktree "$wt" "$b" || echo "kept $wt (git worktree remove failed)"
-  done
+  if [ -n "$merged_tips" ]; then
+    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' |
+    while IFS="$(printf '\t')" read -r wt b; do
+      case "$wt" in */.t3/worktrees/*|*/.claude/worktrees/*) ;; *) continue ;; esac
+      tip=$(git rev-parse --verify -q "refs/heads/$b") || continue
+      printf '%s\n' "$merged_tips" | grep -Fqx "$tip" || continue
+      [ -z "$(git -C "$wt" status --porcelain)" ] || { echo "kept $wt (local changes)"; continue; }
+      remove_worktree "$wt" "$b" || echo "kept $wt (git worktree remove failed)"
+    done
+  fi
   echo "== series done"
   exit 0
 fi

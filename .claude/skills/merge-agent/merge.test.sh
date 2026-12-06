@@ -95,6 +95,9 @@ expect 'green merge copied local golden' "grep -qx new '$r/testdata/golden/local
 
 # 5. Series: --no-ci, then --finish removes the locked worktree.
 q git worktree add -b stay "$r/.claude/worktrees/stay"
+# A worktree whose branch ref is gone must not abort --finish after the push.
+q git worktree add -b gone "$r/.claude/worktrees/gone"
+q git update-ref -d refs/heads/gone
 agent s1 'echo s >src/s1.rs'
 run 'series --no-ci' 0 s1 --no-ci
 run 'series --finish' 0 --finish
