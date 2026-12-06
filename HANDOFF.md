@@ -7,29 +7,21 @@ Public repository: write no personal data here.
 
 ## State
 
-Updated: 2026-12-06 (night run, end of wave 4). Merged to local master, NOT pushed: 0281 (compare: no data
-for an unmeasured session), 0286+0301 (host and radio events keep their time; RTT above timeout is overrun).
-29 commits ahead of origin. CI evidence: local Docker `OFFLINE=1` green (752 tests; `cargo deny` skipped: its
-advisory fetch failed). `ak merge --finish` on `runner@sugarlap` was red twice: ssh reset after 1187 s and
-1770 s, after the `cargo deny` step; `lab` is not set up for CI (see Needs owner). Cause: network, not code.
-Reviews done: tasks 0303, 0304 (range review), 0305 (0286 round 2).
+Updated: 2026-12-06 (night run, end of wave 5). Local master equals origin/master: all pushed.
+Wave 5 merged: 0303 (all paths ask one shared DNS server per tick, rotation over servers common to all
+links; `ProbeResult.server` recorded; the verdict rule was dropped after review), 0236 (agreement test: live,
+load, reclassify). Push: `CI_HOST=runner@sugarlap ak merge --finish` green (84 s; the run before it was red
+twice: a 30 min tool limit, then an ssh reset after cargo deny). Reviews: Opus on 0303 (1 must, 3 should,
+all fixed in round 1); privacy-auditor clean on both. Waves done: 5 of 6.
 
 ## In flight
 
-Wave 5 (started 2026-12-06 night). Briefs: `.git/briefs/<id>.ak.md`. Base 4adaa70.
-| Task | Model | T3 thread |
-|---|---|---|
-| 0303 DNS same server | opus | task thread "Task 0303 DNS same server" (this wave's coordinator thread has the link) |
-| 0236 agreement test | sonnet | task thread "Task 0236 agreement test" |
-Push: `ak merge --finish` was red twice (run 1 killed by the 30 min tool limit; run 2 ssh reset after cargo deny, which was green).
-Local master is 30 commits ahead of origin. Do not retry more than once more.
+Nothing. Wave 5 workers are done. The wave 5 watchdog is deleted.
 
 ## Restart in the new session
 
-Wave 5 starts as a new thread from a once task (see the scheduled task list). It creates its own hourly
-watchdog. First step of wave 5: `CI_HOST=runner@sugarlap ak merge --finish` (pushes the 29 commits when green).
-If red again with an ssh reset after `cargo deny`: do not retry more than once; keep the local `OFFLINE=1`
-Docker run as evidence and tell the owner. Waves done: 4 of 6.
+Wave 6 (the last) starts as a new thread from a once task. It creates its own hourly watchdog and ends
+with the morning report for the owner: merged, each choice made for the owner, not done, one recommendation.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
@@ -55,21 +47,23 @@ task needs the owner or a device.
 
 ## Next (ordered)
 
-1. Push: `CI_HOST=runner@sugarlap ak merge --finish` (see Restart). Run it with no worker running.
-2. Wave 5 (2 tasks, no shared files; each a Rust build): 0303 (DNS server per tick, Opus) with 0237 (session
-   format version; share `lw-model`, so check) or 0287; 0304 and 0305 touch `link.rs`, `tick/**`, `lw-model`:
-   one at a time, after 0303. Then 0300 (Opus), 0236, 0223, 0293, 0291, 0298, 0297, 0294-0296, 0299, 0292.
-   0290 (hooks) is p2, risk path. 0302 is blocked by `ak` tasks 0167, 0162.
-3. `ak` requests to send: three gates in `ak merge` (empty branch, deleted root test, raised baseline); no false
+1. Wave 6 (2 tasks, no shared files, check with grep): 0300 (Opus; one path gets a layer verdict with gateway
+   evidence per episode) and 0291 (DHCP sentence hides a live outage) or 0293 (one weak-signal limit).
+   Then 0304, 0305 (touch `link.rs`, `tick/**`, `lw-model`: one at a time), 0223, 0298 (after 0300), 0297,
+   0294-0296, 0299, 0292, 0237, 0287. 0290 (hooks) is p2, risk path. 0302 is blocked by `ak` tasks 0167, 0162.
+2. `ak` requests to send: three gates in `ak merge` (empty branch, deleted root test, raised baseline); no false
    "tests 6 -> 0" on a test move; accept backticks in `--brief`; an ssh reset is shown as RED (it is not a test
-   result: retry once or say "host lost"). Details: `.git/ak-feedback.md`.
+   result: say "host lost"); `--test-change` message could name the new tests. Details: `.git/ak-feedback.md`.
+3. Follow-up from review 0303 (accepted, no task yet): a dead server among working ones is never reported
+   (`DNS_FAILS_TO_COUNT` 2 in a row, one of two servers dead gives AllOk); count failures per server. Size
+   baseline: 3 entries shrank and are not locked (`size-ratchet update` needs a clippy JSON from Docker).
 Choices made for the owner tonight (report): one path stays `single_path` until 0300; DNS probe order is
 configured, link's systemd servers, global list, no gateway fallback; a gap above 10 s between samples uses
-the nominal tick; the agent request on hooks became 0290; remote CI named host, never `auto`;
-`ak merge` config set (remote CI, push after green); lefthook installed (privacy, gitleaks, typos, fmt).
-Wave 4: 0237 moved to a later wave (shares golden and CONTRACTS with 0286), 0281 took its place; the 0286
-worker may edit `ingest.rs`, test files, `demo.rs` and add `not_before` (optional field) to Roam,
-Reconnect, ChannelChange; a poll channel change is no AP evidence (follow-up S-A in 0305).
+the nominal tick; the agent request on hooks became 0290; remote CI named host, never `auto`; `ak merge` config
+set (remote CI, push after green); lefthook installed. Wave 5: the DNS server is stored in `Sample.dns.server`
+(inside `ProbeResult`, not top level, to avoid 4 `lw-session` files); no new verdict value; 0303 merged with a
+`--test-change` waiver for one removed test (rule changed on purpose); the different-server verdict rule was
+removed (it fired only on stale data); known limit: paths on different networks share no server.
 
 ## Needs owner
 | Question | Options | Default | Effect |
@@ -86,9 +80,8 @@ Owner actions (scratch folders, old containers and volumes, one old stash entry)
 
 ## Counts
 
-- Returns per branch: wave 4: 0281 once (web must), 0286 once (3 must) and a round 2 with 3 should items.
-- Red series: 3 (the third: wave 3 test row of 0289, own cause, fixed). Ratchet exceptions approved: 0.
-- Deletion tasks from reviews: 11 (20 items; 5 done). Auto mode: false stops 2 in 8 tasks before this night.
+- Returns per branch: wave 5: 0303 once (1 must, 3 should). Red series: 3. Ratchet exceptions approved: 0.
+- Deletion tasks from reviews: 11 (20 items; 5 done).
 
 ## Rules and traps
 
