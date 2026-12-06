@@ -70,7 +70,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
    Before a compaction the `PreCompact` hook writes a git snapshot to `.git/handoff-snapshot.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
-   or when ccusage (pinned, agent-kit `docs/recipes.md` §3) shows more tokens than the budget,
+   or when ccusage (pinned; agent-kit recipes, section 3) shows more tokens than the budget,
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
    `/usage-limits`; the owner checks it before leaving.
    Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent

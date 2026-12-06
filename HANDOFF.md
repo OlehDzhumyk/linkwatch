@@ -1,7 +1,7 @@
 # Handoff
 
 Updated: 2026-12-06. The coordinator updates this file at the end of each session.
-Keep at most 80 lines; no personal data (public repo). History: `docs/handoff-history-2026-12.md`.
+Keep at most 80 lines; no personal data (public repo). History: `docs/process/history/handoff-2026-12.md`.
 Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.md`).
 
 ## State
