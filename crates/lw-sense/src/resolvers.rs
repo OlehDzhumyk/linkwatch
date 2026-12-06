@@ -7,27 +7,22 @@ use std::path::Path;
 /// (VPN, per-link resolver), so the first list that is not empty wins:
 /// 1. `[targets] dns_servers`;
 /// 2. the servers of this link, from the state files of systemd-networkd and systemd-resolved;
-/// 3. the gateway of the path;
-/// 4. the global list of [`resolv_conf_servers`].
-pub fn for_path(iface: &str, configured: &[Ipv4Addr], gateway: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
+/// 3. the global list of [`resolv_conf_servers`].
+///
+/// An empty result means no DNS probe. The gateway is not a fallback: it may have no DNS
+/// listener, which would give a false `DnsDown`. Known limit: without readable per-link files, a
+/// global server that only a VPN reaches still gives `DnsDown` on the other paths.
+pub fn for_path(iface: &str, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
     let per_link = || crate::link::ifindex_sysfs(iface).map_or_else(Vec::new, |i| per_link_in(Path::new("/run/systemd"), i));
-    pick(configured, per_link, gateway, resolv_conf_servers)
+    pick(configured, per_link, resolv_conf_servers)
 }
 
-fn pick(
-    configured: &[Ipv4Addr],
-    per_link: impl FnOnce() -> Vec<Ipv4Addr>,
-    gateway: Option<Ipv4Addr>,
-    global: impl FnOnce() -> Vec<Ipv4Addr>,
-) -> Vec<Ipv4Addr> {
+fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
     if !configured.is_empty() {
         return configured.to_vec();
     }
     let own = per_link();
-    if !own.is_empty() {
-        return own;
-    }
-    gateway.map_or_else(global, |g| vec![g])
+    if own.is_empty() { global() } else { own }
 }
 
 /// IPv4 servers of the link `ifindex` below `run_systemd` (`/run/systemd`): `DNS=` of the
@@ -104,18 +99,18 @@ mod tests {
     }
 
     #[test]
-    fn a_path_probes_configured_then_its_own_then_the_gateway_then_the_global_servers() {
-        let (cfg, link, gw, global) = (vec![ip(1)], vec![ip(2)], Some(ip(3)), vec![ip(4)]);
-        // (configured, per link, gateway, result)
+    fn a_path_probes_configured_then_its_own_then_the_global_servers() {
+        let (cfg, link, global) = (vec![ip(1)], vec![ip(2)], vec![ip(4)]);
+        // (configured, per link, global, result)
         let cases = [
-            (cfg.clone(), link.clone(), gw, ip(1)),
-            (Vec::new(), link, gw, ip(2)),
-            (Vec::new(), Vec::new(), gw, ip(3)),
-            (Vec::new(), Vec::new(), None, ip(4)),
+            (cfg.clone(), link.clone(), global.clone(), cfg),
+            (Vec::new(), link.clone(), global.clone(), link),
+            (Vec::new(), Vec::new(), global.clone(), global),
+            // Only a local stub: no DNS probe.
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
         ];
-        for (configured, per_link, gateway, want) in cases {
-            assert_eq!(pick(&configured, || per_link, gateway, || global.clone()), [want]);
-        }
+        let got: Vec<_> = cases.iter().map(|(c, l, g, _)| pick(c, || l.clone(), || g.clone())).collect();
+        assert_eq!(got, cases.map(|c| c.3));
     }
 
     #[test]

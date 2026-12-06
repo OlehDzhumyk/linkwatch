@@ -266,7 +266,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         if !do_dns {
             return None;
         }
-        let servers = resolvers::for_path(&iface, &t.dns_servers, gw_target);
+        let servers = resolvers::for_path(&iface, &t.dns_servers);
         if servers.is_empty() {
             return None;
         }
