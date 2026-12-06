@@ -4,9 +4,11 @@
 //! a gateway that never answers ICMP (`gw_seen` false) or from a run that starts inside an
 //! outage, and the state that names an episode can hide nearer ticks (`dominant_state`). So the
 //! episode counts its own evidence: the bad ticks in which the router answered in the same tick.
+//! One counter ([`OutageEvidence`]) does it for the live classifier and the analyzer's episodes.
 
 use super::limits;
 use crate::model::{PathState, Sample, Verdict};
+use chrono::{DateTime, Utc};
 
 /// The bad ticks of one episode, and how many of them show that the path reached the router.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -27,9 +29,71 @@ impl GatewayEvidence {
         self.answered += u32::from(answered);
     }
 
-    /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks.
+    /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks, and
+    /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them (task 0316).
     pub fn proves_router_reached(self) -> bool {
-        self.bad_ticks > 0 && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+        self.bad_ticks >= limits::MIN_GATEWAY_EVIDENCE_TICKS
+            && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+    }
+}
+
+/// One tick of a path, as the outage evidence reads it.
+#[derive(Debug, Clone, Copy)]
+pub struct EvidenceTick {
+    pub at: DateTime<Utc>,
+    pub state: PathState,
+    /// A tick without link that is no outage ([`super::is_no_link_tick`]): a wired path without
+    /// link or address, or a Wi-Fi path that had no link yet in this run.
+    pub no_link: bool,
+    /// [`router_answered`] of the tick.
+    pub answered: bool,
+    /// Our own speed test, scan or scan tail ran in the tick ([`super::OwnActivity::any`]).
+    pub own: bool,
+}
+
+/// The evidence of the current outage of one path: the one counter of the live classifier
+/// (`PathClassifier`) and of the analyzer's open episode (stage `episodes`), so they agree
+/// (ADR 0010, task 0318).
+///
+/// An outage ends after more than the merge gap without a bad tick. A tick without link is no
+/// part of an outage: it neither extends one nor counts. A tick of our own activity extends the
+/// outage but is no evidence: our load can make the radio fail.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OutageEvidence {
+    last_bad: Option<DateTime<Utc>>,
+    gateway: GatewayEvidence,
+}
+
+impl OutageEvidence {
+    /// The last bad tick is more than `gap_s` seconds before `at`: the outage is over.
+    pub fn is_stale(&self, at: DateTime<Utc>, gap_s: i64) -> bool {
+        self.last_bad.is_some_and(|t| (at - t).num_seconds() > gap_s)
+    }
+
+    /// Feeds one tick of the path, in time order. A bad tick after the outage is over starts a
+    /// new one. Returns true when the tick is a bad tick of the outage.
+    pub fn tick(&mut self, t: EvidenceTick, gap_s: i64) -> bool {
+        if !super::is_bad(t.state) || t.no_link {
+            return false;
+        }
+        if self.is_stale(t.at, gap_s) {
+            *self = Self::default();
+        }
+        self.last_bad = Some(t.at);
+        if !t.own {
+            self.gateway.add(t.answered);
+        }
+        true
+    }
+
+    /// The bad ticks of the outage that are not our own activity, and those with a router answer.
+    pub fn gateway(&self) -> GatewayEvidence {
+        self.gateway
+    }
+
+    /// The time of the last bad tick of the outage.
+    pub fn last_bad(&self) -> Option<DateTime<Utc>> {
+        self.last_bad
     }
 }
 
@@ -99,6 +163,10 @@ mod tests {
             (Degraded, 300, 300, true, SinglePath),
             // No bad tick counted: no proof.
             (IspDown, 0, 0, true, SinglePath),
+            // Too few bad ticks that are not our own activity (task 0316): no proof.
+            (WanDown, 1, 1, true, SinglePath),
+            (WanDown, 2, 2, true, SinglePath),
+            (WanDown, 3, 3, true, InternetProblem),
         ];
         for (state, bad, answered, known, want) in rows {
             assert_eq!(one_path_verdict(state, ev(bad, answered), known), want, "{state:?} {answered}/{bad} hop known {known}");

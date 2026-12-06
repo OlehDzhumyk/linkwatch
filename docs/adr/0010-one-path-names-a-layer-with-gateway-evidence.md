@@ -37,7 +37,20 @@ Rules that follow:
    least two ticks), not when the debounced state recovers: a pause of a few fine ticks between
    a `lan_down` stretch and a `wan_down` stretch keeps them one mixed episode. A tick of our own
    speed test or scan stays in the episode but is no evidence: our load can make the radio
-   fail (review 0300 R1).
+   fail (review 0300 R1). A tick without link (`classify::is_no_link_tick`: a wired path
+   without link or address, a Wi-Fi that had no link yet in the run) is no part of an outage
+   on either side: it neither extends one nor counts (task 0318). One counter does all of this
+   for both sides (`classify::OutageEvidence`). The evidence needs at least
+   `MIN_GATEWAY_EVIDENCE_TICKS` (3) bad ticks that are not our own activity: one tick after our
+   45 s speed test is no proof (task 0316). The limit counts observations, so it is a fixed
+   number of ticks on both sides, not the configured debounce. Live already needs the debounce
+   (3 ticks by default) of such ticks before a state change after our own activity.
+   The state of the outage is not one rule: live reads the debounced state of now, which our
+   own activity never moves; offline names the episode from all its ticks (`dominant_state`),
+   our own ones too. Example: our 5 s scan and its 3 s tail as `lan_down`, then 22 answered
+   `wan_down` ticks give `internet` live and `single_path` offline. The difference can only
+   remove a layer offline: both sides read the same evidence, and with 95 % of the other ticks
+   answered, only our own ticks can make the offline state nearer than the live one.
 2. "One path" is the paths that took part (`PathState::is_comparable`), not the configured
    interfaces: an unplugged cable is no second path. Offline, a path that failed during the
    episode took part, also when its link went away later in the episode (review 0300 R2). A cable that lost link within

@@ -1,11 +1,11 @@
 ---
 id: 0316
 title: "1.0 C1: one-path gateway evidence counts only with enough ticks that are not our own activity"
-status: todo
+status: review
 priority: p1
 size: s
 depends: 0300
-branch:
+branch: t3/task-0318-0316
 ---
 
 ## Why
@@ -27,15 +27,15 @@ This blames the provider from one tick: against the 1.0 rule "never blame the ne
 
 ## Done when
 
-- [ ] The episode evidence names a layer beyond the router only when it has at least
+- [x] The episode evidence names a layer beyond the router only when it has at least
       `debounce_ticks` bad ticks that are not our own activity; with fewer, the cause is
       `SinglePath` and masking stays.
-- [ ] The live rule and the offline rule stay one rule (ADR 0010): the same limit on both sides,
+- [x] The live rule and the offline rule stay one rule (ADR 0010): the same limit on both sides,
       or a written reason why live already meets it.
-- [ ] A table test in `crates/lw-core/src/analyze/tests/one_path_evidence.rs` with the two
+- [x] A table test in `crates/lw-core/src/analyze/tests/one_path_evidence.rs` with the two
       examples above (speed test, scan) gives `SinglePath` offline and live. It fails on the
       code at 1704908.
-- [ ] The round-2 nit of 0300 (a 5 s scan and a 3 s tail as `LanDown`, then 22 `WanDown` with an
+- [x] The round-2 nit of 0300 (a 5 s scan and a 3 s tail as `LanDown`, then 22 `WanDown` with an
       answer: live `InternetProblem`, offline `SinglePath`) is decided: the same answer on both
       sides, or a written reason in ADR 0010.
 - [ ] A second-family review (verdict logic, owner rule).
@@ -43,3 +43,12 @@ This blames the provider from one tick: against the 1.0 rule "never blame the ne
 ## How to check
 
 `sh scripts/verify-changed.sh` in Docker. Mutation: remove the limit; the new table test fails.
+
+## Result
+
+- The limit is `classify::limits::MIN_GATEWAY_EVIDENCE_TICKS` (3), in `GatewayEvidence::proves_router_reached`,
+  so live and offline read one rule. It is a fixed number of ticks, not the configured
+  `debounce_ticks`: it counts observations. A const assert keeps it at least the default debounce.
+- The round-2 nit stays different on purpose: a written reason in ADR 0010 rule 1 and the test
+  `an_episode_that_starts_in_our_scan_names_its_state_offline_from_all_its_ticks`.
+- Mutation: the limit removed fails the new table rows and the integration test.

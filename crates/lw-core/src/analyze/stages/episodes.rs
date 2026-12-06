@@ -11,7 +11,7 @@
 use super::super::engine::IfAcc;
 use super::super::*;
 use super::windows::BAND_BACKFILL_S;
-use crate::classify::GatewayEvidence;
+use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence};
 use attribution::OwnTicks;
 
 /// An attributed episode with the per-episode counters that the later stages need.
@@ -48,14 +48,14 @@ impl ClosedEp {
 #[derive(Default, Clone)]
 pub(in crate::analyze) struct OpenEp {
     start: Option<DateTime<Utc>>,
-    last_bad: Option<DateTime<Utc>>,
     ticks: u32,
     /// Bad ticks per state, in the order the states first appeared.
     states: Vec<(PathState, u32)>,
     /// Bad ticks per state in which the ISP hop was known.
     hop_known: Vec<(PathState, u32)>,
-    /// Bad ticks in which the router answered (ADR 0010).
-    gateway: GatewayEvidence,
+    /// The last bad tick and the gateway evidence: the one counter of the live classifier
+    /// (`classify::OutageEvidence`, ADR 0010).
+    evidence: OutageEvidence,
     bands: BTreeMap<String, u32>,
     hour_ticks: [u32; 24],
     /// Bad ticks with our own activity or the host's own load (dose for the attribution).
@@ -96,10 +96,10 @@ pub(in crate::analyze) struct EpFlags {
 impl OpenEp {
     /// The last bad tick is more than `gap_s` seconds before `ts`: the episode is over.
     pub(in crate::analyze) fn is_stale(&self, ts: DateTime<Utc>, gap_s: i64) -> bool {
-        self.last_bad.is_some_and(|lb| (ts - lb).num_seconds() > gap_s)
+        self.evidence.is_stale(ts, gap_s)
     }
 
-    /// Adds a bad tick at `ts`.
+    /// Adds a bad tick at `ts` with link. Close a stale episode first ([`OpenEp::is_stale`]).
     ///
     /// An `isp_down` taken while the hop was not known counts as `wan_down`
     /// (`classify::without_unseen_hop`), tick by tick as the live loop decides (ADR 0009). Only
@@ -108,14 +108,12 @@ impl OpenEp {
     /// (`session::load`), so for them this changes nothing.
     pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
         self.start.get_or_insert(ts);
-        self.last_bad = Some(ts);
         self.ticks += 1;
         self.own.add(t.own, t.self_traffic, t.overrun);
-        // Our own speed test or scan can make the radio fail: such a tick is no evidence of the
-        // layer (the live classifier skips it the same way).
-        if !t.own.any() {
-            self.gateway.add(t.router_answered);
-        }
+        // The tick has link (ingest skips the others); our own activity is no evidence. The
+        // caller closed a stale episode already, so no gap ends the outage here.
+        let tick = EvidenceTick { at: ts, state: t.state, no_link: false, answered: t.router_answered, own: t.own.any() };
+        self.evidence.tick(tick, i64::MAX);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
@@ -129,7 +127,7 @@ impl OpenEp {
 
     /// Close the episode (if any) and reset the accumulator.
     pub(in crate::analyze) fn close(&mut self, iface: &str, role: Option<IfaceRole>, tick: Duration, tick_s: f64) -> Option<ClosedEp> {
-        let (Some(st), Some(lb)) = (self.start, self.last_bad) else { return None };
+        let (Some(st), Some(lb)) = (self.start, self.evidence.last_bad()) else { return None };
         let open = std::mem::take(self);
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
@@ -138,7 +136,7 @@ impl OpenEp {
         let context = open_context(&open);
         let flags = EpFlags {
             isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
-            gateway: open.gateway,
+            gateway: open.evidence.gateway(),
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,

@@ -1,11 +1,11 @@
 ---
 id: 0318
 title: "1.0 C1: one outage-evidence counter for the live classifier and the analyzer"
-status: todo
+status: review
 priority: p1
 size: s
 depends: 0300
-branch:
+branch: t3/task-0318-0316
 ---
 
 ## Why
@@ -19,13 +19,23 @@ offline `InternetProblem`. Do this together with 0316 (minimum non-own ticks): s
 
 ## Done when
 
-- [ ] One `OutageEvidence::tick(now, gap, state, answered, own)` in `classify/evidence.rs`, used by
+- [x] One `OutageEvidence::tick(now, gap, state, answered, own)` in `classify/evidence.rs`, used by
       both sides; it skips no-link ticks on both sides.
-- [ ] The example above gives the same cause live and offline (table test in
+- [x] The example above gives the same cause live and offline (table test in
       `analyze/tests/one_path_evidence.rs`); it fails on the current code.
-- [ ] ADR 0010 updated; the "no-link tick difference" follow-up in task 0300 is closed.
+- [x] ADR 0010 updated; the "no-link tick difference" follow-up in task 0300 is closed.
 - [ ] Second-family review (verdict logic).
 
 ## How to check
 
 `sh scripts/verify-changed.sh` in Docker; each new test fails on the code before the fix (mutation).
+
+## Result
+
+- `classify::OutageEvidence::tick(EvidenceTick, gap_s)` (one struct argument instead of five
+  arguments). `PathClassifier` and `OpenEp` both hold one. Live tracks "linked in this run" as
+  the analyzer does, so a Wi-Fi that never associated is no outage either.
+- The test uses 30 s without link instead of 10 s: with 10 s the old live share is 200 of 210,
+  above 95 %, so the old code gave the same answer.
+- Not tested: the live skip of a never-associated Wi-Fi (that path takes no part in a verdict).
+- Mutation: live without the no-link skip fails the new test.

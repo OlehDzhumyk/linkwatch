@@ -14,6 +14,12 @@ All notable changes to `linkwatch` are documented in this file.
   scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
 
 ### Fixed
+- **One path never blames the provider from one or two ticks:** after our own 45 s speed test or
+  15 s scan, one answered tick beyond the router proved the internet layer in the report and
+  removed the weak-signal warning. A layer now needs at least 3 bad ticks that are not our own
+  activity. The live verdict and the report now count this evidence with one counter, and a
+  cable without link no longer stretches a live outage (it did not in the report). ADR 0010,
+  tasks 0316, 0318.
 - **Every live surface shows the one-path router caveat at the same time:** four rules decided
   "one path", so Ethernet alone next to a Wi-Fi adapter that never associated got the caveat in
   the alert but not in the advice or on the page, and Wi-Fi alone after an unplugged cable got it
