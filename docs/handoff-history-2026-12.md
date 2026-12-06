@@ -102,3 +102,12 @@ Parked until `ak`: 0182, 0183, 0190, 0206. Deferred to 1.0: 0166, 0180.
 when the function is split. A deploy without a terminal must keep the old packaged config
 (`compress_old`, 0218): add to the deploy recipe (0243). Fix the `seed_hop` comments with the next
 `lw-core` change (0205).
+
+## 2026-12-06 night: owner actions moved from HANDOFF
+
+Owner actions:
+- Delete the scratch folder of the live-data worker (519 MB; path in the report of thread
+  "Test the current linkwatch master") and the Docker volume `lw-target-livetest`.
+- Remove containers `lw-clip-demo`, `lw-clip-demo2` and old `lw-target-*` volumes (also `lw-target-0267`).
+- `git stash list` shows one old entry (not checked here); the two named before are gone.
+

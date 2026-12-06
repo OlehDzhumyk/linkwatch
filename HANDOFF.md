@@ -60,13 +60,10 @@ review after 4 merges. Stop: same series red twice, or each next task needs the 
    merged: same `ingest.rs`), 0236, 0281, 0223, 0293, 0291, 0298, 0297, then 0294-0296, 0299, 0292.
    0290 (hooks, handbook findings) is p2: small, risk path, second-family review.
 4. Then by the Night plan order. After 4 more merges: architecture and quality review (Opus).
-Decisions to report to the owner (2026-12-06 night): layer verdicts for one path were tried and
-stopped (a tick state does not prove a gateway reply for a whole episode; 0300 does it with
-episode evidence); until then one path stays `single_path`. DNS probe order is configured, then the
-links' own systemd servers, then the global list; no gateway fallback (a gateway without a DNS
-listener would give a false `DnsDown`). A gap above 10 s between two samples uses the nominal tick
-(my pick of the value). The peer request to harden the hooks came from an agent: it became task
-0290; the `onFailure` setting waits for the owner.
+Choices made for the owner tonight (report): one path stays `single_path` until 0300 (a tick
+state does not prove a gateway reply for a whole episode); DNS probe order is configured, link's
+systemd servers, global list, no gateway fallback; a gap above 10 s between samples uses the nominal
+tick (my value); the agent request on hooks became 0290 (`onFailure` waits for the owner).
 
 ## Needs owner
 | Question | Options | Default | Effect |
@@ -78,12 +75,7 @@ listener would give a false `DnsDown`). A gap above 10 s between two samples use
 | Add `"onFailure": "block"` to the two PreToolUse guard hooks (an agent asked; needs Claude Code 2.1.295+) | add; keep | keep | add: a hook timeout blocks, a wrong effect could block every tool call |
 | Delete the three `git push --force*` deny rows in `.claude/settings.json` | delete; keep | keep | keep: works with hooks off |
 
-Owner actions:
-- Delete the scratch folder of the live-data worker (519 MB; path in the report of thread
-  "Test the current linkwatch master") and the Docker volume `lw-target-livetest`.
-- Remove containers `lw-clip-demo`, `lw-clip-demo2` and old `lw-target-*` volumes (also `lw-target-0267`).
-- `git stash list` shows one old entry (not checked here); the two named before are gone.
-
+Owner actions (scratch folders, old containers and volumes, one old stash entry): `docs/handoff-history-2026-12.md`, 2026-12-06 night.
 Small follow-ups: see `docs/handoff-history-2026-12.md` (2026-12-06).
 ## Counts
 
