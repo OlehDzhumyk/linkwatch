@@ -24,8 +24,8 @@ Two goals for every row:
 | A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer | tested |
 | A8 | Evening congestion (high RTT, low speed, no loss) | Degraded state; hourly profile; evening speed finding | tested (degraded), handled (report) |
 | A9 | Bufferbloat: latency rises only under load | RTT during speed test recorded, excluded from Degraded, reported; saturation by one host can induce RTT spikes/stalls on sibling observers and load-coincident micro-drops on the testing host, so episodes during `speedtest_active` must be distinguished from unprovoked idle line outages | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
-| A10 | Client roams to an extender/booster with the same SSID | `roam` event, context on episodes, roam count finding | tested (analyze) |
-| A11 | Router changes channel (auto channel, DFS radar on 5 GHz) | `channel_change` event (polling + nl80211 multicast) | tested (analyze) |
+| A10 | Client roams to an extender/booster with the same SSID | `roam` event at once from nl80211 `CMD_ROAM` or `CMD_CONNECT` to another AP (the station poll is the fallback, one event per roam; a poll event carries its window from the last poll, and the analysis matches the window), context on episodes, roam count finding | tested (wifi, analyze) |
+| A11 | Router changes channel (auto channel, DFS radar on 5 GHz) | `channel_change` event (nl80211 multicast at once, polling as the fallback; one event per change; the new AP's channel after a roam is no channel change); only a change with an exact time is AP-side evidence | tested (wifi, analyze) |
 | A12 | Co-channel interference from neighbours | scan shows same-channel networks; busy %; Wi-Fi retry rate delta | tested (retry rate in analyze) |
 | A13 | AP deauthenticates the client (reason code) | `wifi_disconnect` event with reason and initiator (`by_ap`) | tested (parser + analyze) |
 | A14 | DHCP lease change / IP change mid-run | `link_change` event, probes follow new address | handled |
@@ -40,10 +40,10 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| B1 | Wi-Fi driver/firmware reset on the observer | `host` stream `driver_reset` alert (`ifindex` change), observer origin | tested (host, analyze) |
+| B1 | Wi-Fi driver/firmware reset on the observer | `driver_reset` alert (the interface goes away or its `ifindex` changes, read every tick: the alert has the time of the first tick that saw it), observer origin | tested (link, tick, analyze) |
 | B2 | Power-save of the observer's Wi-Fi adds latency | `power_save` read via nl80211, `HostAlert`, `check` & UI & report warning | tested (wifi, host, analyze) |
 | B3 | Raspberry Pi undervoltage / thermal throttling | `host` stream + `HostAlert`, lower Observer Trust. Near an outage it is a weak host suspect that explains at most 15 s; the incident is excluded from network totals only when host effects cover 80 % or more of it and nothing contradicts them | tested (host, analyze) |
-| B4 | CPU starvation: tick loop late | `overrun` flag; observer origin when late ticks (with other host effects) cover 80 % or more of the outage and nothing contradicts them; stalled loop stops watchdog | tested (analyze) |
+| B4 | CPU starvation: tick loop late | `overrun` flag (late start, long tick, or an RTT above the probe timeout); observer origin when late ticks (with other host effects) cover 80 % or more of the outage and nothing contradicts them; stalled loop stops watchdog | tested (analyze) |
 | B5 | Out of memory | `host` `low_memory` alert + systemd `MemoryMax`, restart, gap recorded | tested (host) |
 | B6 | Host suspends | `suspend_gap` event, episodes attributed to observer | tested (analyze) |
 | B7 | Power cut / hard reboot | next start records `gap_s` from heartbeat and `prev_boot_id` | tested (store) |

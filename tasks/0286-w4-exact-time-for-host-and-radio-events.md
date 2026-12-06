@@ -1,11 +1,11 @@
 ---
 id: 0286
 title: W4: driver reset, roam, connect and channel change carry the time they happened, not the poll time
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/implement-task-0286-on-base
 ---
 
 ## Why
@@ -43,13 +43,19 @@ outage t=11–14 s, station poll at t=30 s: today `roam_near` false; wanted true
 
 ## Done when
 
-- [ ] `DriverReset` from an ifindex change has the tick time; the row above fails on master.
-- [ ] MLME `CMD_ROAM` and `CMD_CONNECT` are parsed (parser test with a synthetic message) and emitted once.
-- [ ] No duplicate `Roam` from listener and poll (test).
-- [ ] FAILURE-SCENARIOS and HOST-ISOLATION-SCENARIOS rows updated; golden diffs explained; CHANGELOG.
-- [ ] Owned files: crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
+- [x] `DriverReset` from an ifindex change has the tick time; the row above fails on master.
+- [x] MLME `CMD_ROAM` and `CMD_CONNECT` are parsed (parser test with a synthetic message) and emitted once.
+- [x] No duplicate `Roam` from listener and poll (test).
+- [x] FAILURE-SCENARIOS and HOST-ISOLATION-SCENARIOS rows updated; golden diffs explained (none changed); CHANGELOG.
+- [x] Owned files (plus the files the coordinator added for the poll window on 2026-12-06): crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0286 scripts/ci.sh --docker`. A real roam or reset is checked by the
 owner on the device (task 0248); not on `ssh lab` without the owner.
+
+## Follow-ups
+
+- MLO connect (Wi-Fi 7) has no `NL80211_ATTR_MAC`: `MlmeEvent::Associated { bssid: None }`.
+  `wifi::station::mlme_change` must not change the known BSSID then, and must not emit
+  `Roam { from: aa, to: None }`. Not done in 0286 (review round 1, S3).

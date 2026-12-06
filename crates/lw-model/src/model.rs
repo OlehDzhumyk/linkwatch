@@ -295,7 +295,7 @@ pub struct Sample {
     pub state: PathState,
     /// A speed test was running on ANY interface during this tick.
     pub speedtest_active: bool,
-    /// Host late: started or probed over 1.5 periods (older sessions: late start only). See CONTRACTS `lw-run`.
+    /// Host late: started or probed over 1.5 periods, or an RTT over the probe timeout (older: late start only). See CONTRACTS `lw-run`.
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub overrun: bool,
@@ -471,30 +471,6 @@ pub enum HostAlertKind {
     Other,
 }
 
-impl HostAlertKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::HighCpu => "high_cpu",
-            Self::LowMemory => "low_memory",
-            Self::DriverReset => "driver_reset",
-            Self::WifiPowerSave => "wifi_power_save",
-            Self::Undervoltage => "undervoltage",
-            Self::ThermalThrottle => "thermal_throttle",
-            Self::ClockUnsynced => "clock_unsynced",
-            Self::Other => "other",
-        }
-    }
-}
-
-/// The interface of a host alert. Uses the typed `iface`. For old records without it,
-/// this is the one place that reads the `"<iface>: ..."` prefix of `detail`.
-pub fn host_alert_iface<'a>(iface: Option<&'a str>, detail: &'a str) -> Option<&'a str> {
-    iface.or_else(|| {
-        let end = detail.find([':', ' '])?;
-        (end > 0).then(|| &detail[..end])
-    })
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -533,6 +509,9 @@ pub enum EventKind {
         from_bssid: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         to_bssid: Option<String>,
+        /// Seen by a poll: the change came after this time (the last poll). None: at the event time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        not_before: Option<chrono::DateTime<chrono::Utc>>,
     },
     ChannelChange {
         iface: String,
@@ -540,6 +519,9 @@ pub enum EventKind {
         from_mhz: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         to_mhz: Option<u32>,
+        /// Seen by a poll: the change came after this time (the last poll). None: at the event time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        not_before: Option<chrono::DateTime<chrono::Utc>>,
     },
     ClockJump {
         wall_delta_s: f64,
@@ -567,6 +549,9 @@ pub enum EventKind {
         iface: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         bssid: Option<String>,
+        /// Seen by a poll: the change came after this time (the last poll). None: at the event time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        not_before: Option<chrono::DateTime<chrono::Utc>>,
     },
     /// Kernel nl80211 MLME disconnect/deauth/disassoc event with reason code.
     WifiDisconnect {
@@ -700,6 +685,9 @@ pub struct SessionMeta {
     pub network: Option<NetworkFingerprint>,
 }
 
+mod event;
+mod host_alert;
+pub use host_alert::host_alert_iface;
 mod record;
 mod verdict;
 

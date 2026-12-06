@@ -128,6 +128,7 @@ impl Gen {
                 iface: "wlo1".into(),
                 from_bssid: Some("02:00:00:00:00:01".into()),
                 to_bssid: Some("02:00:00:00:00:02".into()),
+                not_before: None,
             }));
         }
         if i % 2400 == 1800 {
@@ -224,6 +225,7 @@ fn many_events_many_episodes() {
                     iface: "wlo1".into(),
                     from_bssid: Some("02:00:00:00:00:01".into()),
                     to_bssid: Some("02:00:00:00:00:02".into()),
+                    not_before: None,
                 }
             } else {
                 EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }

@@ -4,8 +4,8 @@ use super::*;
 
 /// The live verdict over late ticks.
 ///
-/// A late tick (`overrun`: it started late or its probes ran long; CPU or disk stall, a slow
-/// host) has probes that timed out because the measuring host was slow, not because the network
+/// A late tick (`overrun`: it started late, its probes ran long, or a probe answer came later
+/// than the probe timeout; CPU or disk stall, a slow host) has probes that timed out because the measuring host was slow, not because the network
 /// failed. The verdict of such a tick is not used: it would show a network fault in the live status, in the verdict-change
 /// events and in the alerts, and the report headline would follow it. The held verdict stays.
 ///
@@ -78,7 +78,8 @@ fn outage_msg(verdict: Verdict, min_outage_s: u64, host_stalled: bool) -> notify
             key: format!("outage:{v_str}:host_stalled"),
             title: format!("linkwatch: measuring host stalled ({v_str}, not confirmed as a network fault)"),
             body: format!(
-                "Verdict {v_str} persisted for >= {min_outage_s} s while the measuring host started its ticks late. \
+                "Verdict {v_str} persisted for >= {min_outage_s} s while the measuring host was stalled: its ticks \
+                 started late or ran long (a probe answer came later than the probe timeout). \
                  The probes can have timed out on the host, not on the network."
             ),
             urgent: false,
@@ -235,6 +236,8 @@ mod tests {
         );
         assert!(got[0].1.title.contains("host stalled") && got[0].1.title.contains("not confirmed"), "{}", got[0].1.title);
         assert_eq!(got[1].1.title, "linkwatch outage: router_problem");
+        let body = &got[0].1.body;
+        assert!(body.contains("started late") && body.contains("ran long"), "both causes of a late tick: {body}");
     }
 
     #[test]

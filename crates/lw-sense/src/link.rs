@@ -4,7 +4,8 @@
 //! safe to call from async code once per tick. Nothing panics: a missing
 //! interface or unreadable file gives `present = false` or default values.
 
-use crate::model::{IfaceRole, LinkState};
+use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState};
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
@@ -189,6 +190,55 @@ pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
     read_trim(&Path::new(SYS_NET).join(iface).join("ifindex"))?.parse().ok()
 }
 
+/// Driver resets: the interface went away, or the kernel gave it a new index (the driver or the
+/// USB device made the interface again). Fed once per tick, so the event has the time of the tick
+/// that saw the reset begin, not the time of a slow poll or of the return of the interface.
+#[derive(Debug, Default)]
+pub struct IfindexWatch {
+    last: HashMap<String, KnownIndex>,
+}
+
+/// The last index of an interface, and whether the interface is gone since then.
+#[derive(Debug, Clone, Copy)]
+struct KnownIndex {
+    idx: u32,
+    gone: bool,
+}
+
+impl IfindexWatch {
+    /// Takes the index `idx` of `iface` in this tick (`None`: the interface is gone; `Some(0)`:
+    /// unreadable, no information). Returns the `DriverReset` alert in the first tick without the
+    /// interface, or when the index changed in one tick. The return after a gap gives no second
+    /// alert: the alert of the gap already has the time the reset began.
+    pub fn observe(&mut self, iface: &str, idx: Option<u32>) -> Option<EventKind> {
+        if idx == Some(0) {
+            return None;
+        }
+        let Some(k) = self.last.get_mut(iface) else {
+            if let Some(idx) = idx {
+                self.last.insert(iface.to_string(), KnownIndex { idx, gone: false });
+            }
+            return None;
+        };
+        match idx {
+            None if k.gone => None,
+            None => {
+                k.gone = true;
+                Some(driver_reset(iface, format!("{iface}: interface gone (kernel ifindex {})", k.idx)))
+            }
+            Some(idx) => {
+                let prev = std::mem::replace(k, KnownIndex { idx, gone: false });
+                (!prev.gone && prev.idx != idx)
+                    .then(|| driver_reset(iface, format!("{iface}: kernel ifindex changed {} -> {idx}", prev.idx)))
+            }
+        }
+    }
+}
+
+fn driver_reset(iface: &str, detail: String) -> EventKind {
+    EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail }
+}
+
 /// Parses `/proc/net/arp` lines into `(ip, mac_lowercase, iface)` for valid complete entries.
 pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
     let mut out = Vec::new();
@@ -305,6 +355,31 @@ bad line\n";
         assert!(!read("does-not-exist0").present);
         assert!(!read("../../etc").present);
         assert!(ifindex_sysfs("../x").is_none());
+    }
+
+    #[test]
+    fn a_new_ifindex_is_a_driver_reset_once() {
+        let mut w = IfindexWatch::default();
+        let seen: Vec<bool> = [Some(3), Some(3), Some(0), Some(7), Some(7), None, None, Some(9), Some(9)]
+            .into_iter()
+            .map(|i| w.observe("wlo1", i).is_some())
+            .collect();
+        assert_eq!(
+            seen,
+            [false, false, false, true, false, true, false, false, false],
+            "first index, same, unreadable, new index, same, gone (the reset begins), still gone, back, same"
+        );
+        let mut w3 = IfindexWatch::default();
+        w3.observe("wlo1", Some(3));
+        let Some(EventKind::HostAlert { detail, .. }) = w3.observe("wlo1", None) else { panic!("a gap is a reset") };
+        assert_eq!(detail, "wlo1: interface gone (kernel ifindex 3)");
+        let ev = IfindexWatch { last: HashMap::from([("wlo1".into(), KnownIndex { idx: 3, gone: false })]) }.observe("wlo1", Some(7));
+        let Some(EventKind::HostAlert { alert, iface, detail }) = ev else { panic!("{ev:?}") };
+        assert_eq!(
+            (alert, iface.as_deref(), detail.as_str()),
+            (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7")
+        );
+        assert!(w.observe("eth0", Some(9)).is_none(), "each interface has its own index");
     }
 
     #[test]

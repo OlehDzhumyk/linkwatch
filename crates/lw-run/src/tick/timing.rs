@@ -1,6 +1,6 @@
 //! The timing of one tick: suspend and clock-jump events, and the `overrun` flag.
 
-use super::limits::OVERRUN_PERIODS;
+use super::limits::{OVERRUN_PERIODS, RTT_OVER_TIMEOUT_FRAC, RTT_OVER_TIMEOUT_MIN_MS};
 use super::*;
 
 type Wall = chrono::DateTime<chrono::Utc>;
@@ -8,6 +8,8 @@ type Wall = chrono::DateTime<chrono::Utc>;
 /// The clocks at the start of the last tick: wall clock, monotonic and boot clock.
 pub(super) struct TickClock {
     period: Duration,
+    /// The probe timeout (`probe_timeout_ms`).
+    timeout: Duration,
     last: (Wall, u64, u64),
 }
 
@@ -21,8 +23,8 @@ struct ClockStep {
 }
 
 impl TickClock {
-    pub(super) fn new(period: Duration) -> Self {
-        Self { period, last: (chrono::Utc::now(), mono_ns(), boot_ns()) }
+    pub(super) fn new(period: Duration, timeout: Duration) -> Self {
+        Self { period, timeout, last: (chrono::Utc::now(), mono_ns(), boot_ns()) }
     }
 
     /// Emits the suspend and clock-jump events of this tick. Returns whether the tick started late.
@@ -39,10 +41,20 @@ impl TickClock {
     }
 
     /// The `overrun` flag of a tick: it started late (`started_late`, from [`TickClock::start`]),
-    /// or its probes ran from `start_mono` to `end_mono` (monotonic ns) longer than the limit. A
-    /// host stall inside the probe phase so marks the stalled tick itself, not only the next one.
-    pub(super) fn overrun(&self, started_late: bool, start_mono: u64, end_mono: u64) -> bool {
-        started_late || self.longer_than_limit(end_mono.saturating_sub(start_mono) as f64 / 1e9)
+    /// its probes ran from `start_mono` to `end_mono` (monotonic ns) longer than the limit, or a
+    /// probe of the tick read its answer clearly later than the probe timeout (`slowest_rtt_ms`, the
+    /// largest RTT of the tick; the margin is in `limits`). A host stall inside the probe phase so marks the stalled tick
+    /// itself, not only the next one, also when the stall is shorter than the limit.
+    pub(super) fn overrun(&self, started_late: bool, start_mono: u64, end_mono: u64, slowest_rtt_ms: Option<f64>) -> bool {
+        started_late
+            || self.longer_than_limit(end_mono.saturating_sub(start_mono) as f64 / 1e9)
+            || slowest_rtt_ms.is_some_and(|r| r > self.rtt_limit_ms())
+    }
+
+    /// The RTT above which the tick is overrun: the probe timeout and a margin for timer jitter.
+    fn rtt_limit_ms(&self) -> f64 {
+        let timeout_ms = self.timeout.as_secs_f64() * 1000.0;
+        timeout_ms + RTT_OVER_TIMEOUT_MIN_MS.max(timeout_ms * RTT_OVER_TIMEOUT_FRAC)
     }
 
     fn longer_than_limit(&self, secs: f64) -> bool {
@@ -74,23 +86,87 @@ mod tests {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let start = 10 * S + start_ms * 1_000_000;
         let d = c.step(n, t0 + chrono::Duration::milliseconds(start_ms as i64), start, start);
-        c.overrun(d.late, start, 10 * S + end_ms * 1_000_000)
+        c.overrun(d.late, start, 10 * S + end_ms * 1_000_000, None)
+    }
+
+    fn clock() -> TickClock {
+        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        TickClock { period: Duration::from_millis(1000), timeout: Duration::from_millis(900), last: (t0, 10 * S, 10 * S) }
     }
 
     /// Task 0285, synthetic case: period 1 s; the host is frozen from 0.3 s to 2.8 s of tick N.
     #[test]
     fn a_host_stall_marks_the_stalled_tick_and_the_late_next_tick() {
-        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let mut c = TickClock { period: Duration::from_millis(1000), last: (t0, 10 * S, 10 * S) };
+        let mut c = clock();
         let flags = [tick(&mut c, 1, 1000, 1050), tick(&mut c, 2, 2000, 4800), tick(&mut c, 3, 5000, 5050), tick(&mut c, 4, 6000, 6050)];
         assert_eq!(flags, [false, true, true, false], "tick N ran 2.8 s; tick N+1 started 3 s after N");
     }
 
     #[test]
     fn a_tick_at_the_limit_is_not_overrun() {
-        let c = TickClock { period: Duration::from_millis(1000), last: (chrono::Utc::now(), 0, 0) };
-        assert!(!c.overrun(false, 5 * S, 5 * S + 1_500_000_000), "1.5 s is the limit");
-        assert!(c.overrun(false, 5 * S, 5 * S + 1_501_000_000));
-        assert!(c.overrun(true, 5 * S, 5 * S + 10), "a late start stays overrun");
+        let c = clock();
+        assert!(!c.overrun(false, 5 * S, 5 * S + 1_500_000_000, None), "1.5 s is the limit");
+        assert!(c.overrun(false, 5 * S, 5 * S + 1_501_000_000, None));
+        assert!(c.overrun(true, 5 * S, 5 * S + 10, None), "a late start stays overrun");
+    }
+
+    /// Task 0301: period 1000 ms, timeout 900 ms; the host is frozen from 0.05 s to 1.30 s of the
+    /// tick, and the gateway answer is read with RTT 1290 ms. The tick ran 1.3 s, below the limit.
+    /// An RTT above the probe timeout cannot happen on a responsive host: the tick is overrun.
+    #[test]
+    fn an_rtt_above_the_probe_timeout_marks_the_tick() {
+        let c = clock();
+        let (start, end) = (5 * S, 5 * S + 1_300_000_000);
+        assert!(c.overrun(false, start, end, Some(1290.0)), "the freeze is in the RTT");
+        assert!(!c.overrun(false, start, end, Some(900.0)), "an RTT at the timeout is possible on a responsive host");
+        assert!(!c.overrun(false, start, end, Some(900.4)), "review 0286 S1: timer jitter after the timeout");
+        assert!(!c.overrun(false, start, end, Some(950.0)), "the margin: 50 ms (5 % of 900 ms is less)");
+        assert!(c.overrun(false, start, end, Some(950.5)), "above the margin");
+        assert!(!c.overrun(false, start, end, None), "no answer: no RTT to judge");
+    }
+
+    /// A good Wi-Fi tick with the gateway RTT `gw_ms` and the flag `overrun`.
+    fn sample(gw_ms: f64, overrun: bool) -> Sample {
+        Sample {
+            iface: "wlo1".into(),
+            role: IfaceRole::Wifi,
+            link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },
+            gw: Some(ProbeResult::ok(gw_ms)),
+            isp: None,
+            net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0) },
+            tcp: None,
+            dns: None,
+            rx_delta: 0,
+            tx_delta: 0,
+            state: PathState::Ok,
+            speedtest_active: false,
+            overrun,
+            scan_active: false,
+            t: None,
+            freq_mhz: None,
+            pkt_delta: None,
+        }
+    }
+
+    /// Task 0301, the whole way: the 1.3 s freeze of tick 5 gives no network stall in the report.
+    /// The rule of task 0285 alone (`slowest_rtt_ms` not used) gives one.
+    #[test]
+    fn a_freeze_shorter_than_the_limit_is_no_network_stall() {
+        let stalls = |use_rtt: bool| {
+            let c = clock();
+            let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+            let mut a = analyze::Analyzer::new(analyze::Opts::default());
+            for sec in 0..10u64 {
+                let (gw_ms, ran_ms) = if sec == 5 { (1290.0, 1300) } else { (4.0, 30) };
+                let start = (100 + sec) * S;
+                let overrun = c.overrun(false, start, start + ran_ms * 1_000_000, use_rtt.then_some(gw_ms));
+                let ts = t0 + chrono::Duration::seconds(sec as i64);
+                let rec = Record::Sample(sample(gw_ms, overrun));
+                a.push(&Envelope { v: 1, run: "r1".into(), seq: sec, ts, mono_ns: start, rec });
+            }
+            a.report(&[]).ifaces.iter().find(|r| r.iface == "wlo1").map(|r| r.stalls)
+        };
+        assert_eq!(stalls(true), Some(0), "the stalled tick is overrun: no network stall");
+        assert_eq!(stalls(false), Some(1), "control: the rule of task 0285 alone counts one network stall");
     }
 }

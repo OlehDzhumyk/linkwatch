@@ -523,7 +523,10 @@ fn a22_e2e_channel_switch() {
         100..106,
         0..0,
         PathState::LanDown,
-        vec![(101, Record::Event(EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5500) }))],
+        vec![(
+            101,
+            Record::Event(EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5500), not_before: None }),
+        )],
     );
     let f = &ep(&r, "wlo1").finding;
     assert_eq!(f.attribution, Attribution::Network, "{f:#?}");

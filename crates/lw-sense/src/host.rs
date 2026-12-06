@@ -1,11 +1,11 @@
 //! Measuring host health (`host` stream): CPU, memory, disk, temperature,
-//! Raspberry Pi throttling/undervoltage, clock sync, Wi-Fi power-save and driver resets.
+//! Raspberry Pi throttling/undervoltage, clock sync and Wi-Fi power-save. Driver resets are found
+//! each tick (`link::IfindexWatch`).
 //!
 //! Reads `/proc` and `/sys` directly and asks a local `chronyd` over its read-only UDP
 //! command port; never spawns subprocesses and never panics.
 
-use crate::link;
-use crate::model::{EventKind, HostAlertKind, HostSample, IfaceRole};
+use crate::model::{EventKind, HostAlertKind, HostSample};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -296,7 +296,6 @@ pub const ADVISOR_CLEARED_PREFIX: &str = "advisor: ";
 #[derive(Debug, Default)]
 pub struct HostMonitor {
     prev_cpu: Option<(u64, u64)>,
-    prev_ifindex: HashMap<String, u32>,
     high_cpu_streak: u32,
     was_throttled: bool,
     was_low_mem: bool,
@@ -323,12 +322,7 @@ impl HostMonitor {
     }
 
     /// One host sample; `disk_free_bytes` comes from the store adapter (no store import here).
-    pub fn sample(
-        &mut self,
-        disk_free_bytes: Option<u64>,
-        ifaces: &[(String, IfaceRole)],
-        wifi_power_save: BTreeMap<String, bool>,
-    ) -> (HostSample, Vec<EventKind>) {
+    pub fn sample(&mut self, disk_free_bytes: Option<u64>, wifi_power_save: BTreeMap<String, bool>) -> (HostSample, Vec<EventKind>) {
         let cpu_raw = std::fs::read_to_string("/proc/stat").ok().and_then(|s| parse_proc_stat(&s));
         let cpu_pct = match (self.prev_cpu, cpu_raw) {
             (Some((b0, t0)), Some((b1, t1))) if t1 > t0 => {
@@ -348,32 +342,21 @@ impl HostMonitor {
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
         let clock_synced = Some(clock_synced());
-
-        let mut ifindexes = Vec::with_capacity(ifaces.len());
-        for (name, _) in ifaces {
-            if let Some(idx) = link::ifindex_sysfs(name) {
-                ifindexes.push((name.clone(), idx));
-            }
-        }
-
-        self.evaluate(
-            HostSample {
-                cpu_pct,
-                load1,
-                mem_used_pct,
-                mem_avail_mb,
-                disk_free_bytes,
-                temp_c,
-                rpi_throttled,
-                throttled: false,
-                clock_synced,
-                wifi_power_save,
-            },
-            &ifindexes,
-        )
+        self.evaluate(HostSample {
+            cpu_pct,
+            load1,
+            mem_used_pct,
+            mem_avail_mb,
+            disk_free_bytes,
+            temp_c,
+            rpi_throttled,
+            throttled: false,
+            clock_synced,
+            wifi_power_save,
+        })
     }
 
-    pub(crate) fn evaluate(&mut self, mut sample: HostSample, ifindexes: &[(String, u32)]) -> (HostSample, Vec<EventKind>) {
+    pub(crate) fn evaluate(&mut self, mut sample: HostSample) -> (HostSample, Vec<EventKind>) {
         let mut events = Vec::new();
         let rpi_active = sample.rpi_throttled.is_some_and(|v| v & 0x0f != 0);
         let over_temp = sample.temp_c.is_some_and(|t| t >= 95.0);
@@ -410,20 +393,6 @@ impl HostMonitor {
             });
         }
         self.was_low_mem = low_mem;
-
-        for (name, idx) in ifindexes {
-            if let Some(&prev) = self.prev_ifindex.get(name)
-                && prev != 0
-                && *idx != prev
-            {
-                events.push(EventKind::HostAlert {
-                    alert: HostAlertKind::DriverReset,
-                    iface: Some(name.clone()),
-                    detail: format!("{name}: kernel ifindex changed {prev} -> {idx}"),
-                });
-            }
-            self.prev_ifindex.insert(name.clone(), *idx);
-        }
 
         if !self.accepted("wifi_power_save") {
             for (iface, &on) in &sample.wifi_power_save {
@@ -535,7 +504,7 @@ mod tests {
             ..Default::default()
         };
 
-        let (s1, ev1) = m.evaluate(base.clone(), &[("wlo1".into(), 3)]);
+        let (s1, ev1) = m.evaluate(base.clone());
         assert!(s1.throttled);
         assert!(ev1.iter().any(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::Undervoltage, .. })));
         assert!(ev1.iter().any(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })));
@@ -543,13 +512,12 @@ mod tests {
         assert!(!ev1.iter().any(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::HighCpu, .. })));
 
         // Second high-CPU sample: still below streak 3; undervoltage/low_mem/ps do not repeat.
-        let (_, ev2) = m.evaluate(base.clone(), &[("wlo1".into(), 3)]);
+        let (_, ev2) = m.evaluate(base.clone());
         assert!(ev2.is_empty(), "{ev2:?}");
 
-        // Third high-CPU sample + ifindex jump => high_cpu and driver_reset fire.
-        let (_, ev3) = m.evaluate(base, &[("wlo1".into(), 7)]);
+        // Third high-CPU sample => high_cpu fires.
+        let (_, ev3) = m.evaluate(base);
         assert!(ev3.iter().any(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::HighCpu, .. })));
-        assert!(ev3.iter().any(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::DriverReset, .. })));
     }
 
     fn sample(ps: Option<bool>, synced: Option<bool>) -> HostSample {
@@ -584,22 +552,21 @@ mod tests {
     #[test]
     fn advisor_events_once_per_session() {
         let mut m = HostMonitor::new();
-        let ix = [("wlo1".to_string(), 3u32)];
-        assert!(adv(&m.evaluate(sample(Some(false), Some(true)), &ix).1).is_empty());
-        assert_eq!(adv(&m.evaluate(sample(Some(true), Some(false)), &ix).1), ["start:wifi_power_save", "start:clock_unsynced"]);
-        assert!(m.evaluate(sample(Some(true), Some(false)), &ix).1.is_empty());
+        assert!(adv(&m.evaluate(sample(Some(false), Some(true))).1).is_empty());
+        assert_eq!(adv(&m.evaluate(sample(Some(true), Some(false))).1), ["start:wifi_power_save", "start:clock_unsynced"]);
+        assert!(m.evaluate(sample(Some(true), Some(false))).1.is_empty());
         // Unknown clock state changes nothing.
-        assert!(m.evaluate(sample(Some(true), None), &ix).1.is_empty());
-        assert_eq!(adv(&m.evaluate(sample(Some(false), Some(true)), &ix).1), ["note:wifi_power_save", "note:clock_unsynced"]);
+        assert!(m.evaluate(sample(Some(true), None)).1.is_empty());
+        assert_eq!(adv(&m.evaluate(sample(Some(false), Some(true))).1), ["note:wifi_power_save", "note:clock_unsynced"]);
         // Conditions return: silent for the rest of the session.
-        assert!(m.evaluate(sample(Some(true), Some(false)), &ix).1.is_empty());
-        assert!(m.evaluate(sample(Some(false), Some(true)), &ix).1.is_empty());
+        assert!(m.evaluate(sample(Some(true), Some(false))).1.is_empty());
+        assert!(m.evaluate(sample(Some(false), Some(true))).1.is_empty());
     }
 
     #[test]
     fn accepted_advisor_conditions_are_silent() {
         let mut m = HostMonitor::with_accept(vec!["wifi_power_save".into(), "clock_unsynced".into()]);
-        assert!(m.evaluate(sample(Some(true), Some(false)), &[]).1.is_empty());
-        assert!(m.evaluate(sample(Some(false), Some(true)), &[]).1.is_empty());
+        assert!(m.evaluate(sample(Some(true), Some(false))).1.is_empty());
+        assert!(m.evaluate(sample(Some(false), Some(true))).1.is_empty());
     }
 }

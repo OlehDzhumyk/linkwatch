@@ -69,7 +69,7 @@ fn a_bad_run_closes_as_one_episode_after_the_merge_gap() {
 #[test]
 fn only_events_that_a_stage_reads_are_kept_and_roams_are_counted() {
     let mut d = Ingested::default();
-    let roam = EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None };
+    let roam = EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: None };
     d.push(&Opts::default(), &env("r1", 2, Record::Event(roam)));
     d.push(&Opts::default(), &env("r1", 1, Record::Event(EventKind::Note { text: "hello".into() })));
     d.push(&Opts::default(), &env("r1", 0, Record::Event(EventKind::ClockJump { wall_delta_s: 30.0, mono_delta_s: 0.0 })));

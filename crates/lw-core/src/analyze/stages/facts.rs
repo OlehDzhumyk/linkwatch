@@ -84,6 +84,10 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
     let around =
         |before_s: i64, after_s: i64| in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s));
     let ev_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| around(before_s, after_s).iter().any(|(_, ev)| pred(ev));
+    // A roam that only a poll saw matches by its window (`windows::span_in_window`): a hint only.
+    let span_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| {
+        span_in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s)).any(|(_, ev)| pred(ev))
+    };
     let router_near = |times: &[DateTime<Utc>], window_s: i64| {
         !in_window_times(times, ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s)).is_empty()
     };
@@ -114,8 +118,9 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         clock_jump_near: ev_near(CLOCK_JUMP_WINDOW_S, CLOCK_JUMP_WINDOW_S, &|ev| matches!(ev, EventKind::ClockJump { .. })),
         router_reboot_near: router_near(&inp.router_events.reboots, ROUTER_REBOOT_WINDOW_S),
         router_wan_down_near: router_near(&inp.router_events.wan_down, ROUTER_WAN_DOWN_WINDOW_S),
-        channel_switch_near: ev_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| matches!(ev, EventKind::ChannelChange { iface, .. } if *iface == ep.iface)),
-        roam_near: ev_near(ROAM_BEFORE_S, ROAM_AFTER_S, &|ev| matches!(ev, EventKind::Roam { iface, .. } if *iface == ep.iface)),
+        // Strong evidence of the AP side: only a change with an exact time (not one a poll saw).
+        channel_switch_near: ev_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| matches!(ev, EventKind::ChannelChange { iface, not_before: None, .. } if *iface == ep.iface)),
+        roam_near: span_near(ROAM_BEFORE_S, ROAM_AFTER_S, &|ev| matches!(ev, EventKind::Roam { iface, .. } if *iface == ep.iface)),
         carrier_loss_near: ev_near(CARRIER_LOSS_WINDOW_S, CARRIER_LOSS_WINDOW_S, &|ev| matches!(ev, EventKind::LinkChange { iface, from, to } if *iface == ep.iface && from.carrier && !to.carrier)),
         no_ip: ep.state == PathState::NoIp,
         signal_dbm: None,
@@ -169,7 +174,7 @@ mod tests {
 
     #[test]
     fn events_count_only_inside_their_window() {
-        let roam = |s: i64| (at(s), EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None });
+        let roam = |s: i64| (at(s), EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: None });
         // 10 s before the start is the edge of the roam window; 11 s is outside.
         assert!(facts_of(vec![roam(90)], HostAcc::default(), RouterEvents::default(), vec![]).roam_near);
         assert!(!facts_of(vec![roam(89)], HostAcc::default(), RouterEvents::default(), vec![]).roam_near);
@@ -177,8 +182,23 @@ mod tests {
         assert!(facts_of(vec![roam(113)], HostAcc::default(), RouterEvents::default(), vec![]).roam_near);
         assert!(!facts_of(vec![roam(114)], HostAcc::default(), RouterEvents::default(), vec![]).roam_near);
         // A roam of another interface does not count.
-        let other = vec![(at(100), EventKind::Roam { iface: "wlan1".into(), from_bssid: None, to_bssid: None })];
+        let other = vec![(at(100), EventKind::Roam { iface: "wlan1".into(), from_bssid: None, to_bssid: None, not_before: None })];
         assert!(!facts_of(other, HostAcc::default(), RouterEvents::default(), vec![]).roam_near);
+    }
+
+    /// Review 0286 M1: a channel change is strong AP-side evidence, so only one with an exact time
+    /// counts. A channel change that a poll saw (its window touches the episode 100..108 s) does
+    /// not; a roam that a poll saw counts by its window (a hint).
+    #[test]
+    fn only_a_channel_change_with_an_exact_time_counts() {
+        let ch = |t: i64, nb: Option<i64>| {
+            (at(t), EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5500), not_before: nb.map(at) })
+        };
+        let near = |evs| facts_of(evs, HostAcc::default(), RouterEvents::default(), vec![]).channel_switch_near;
+        assert!(near(vec![ch(100, None)]), "the listener saw it at the start");
+        assert!(!near(vec![ch(110, Some(95))]), "a poll at 110 s, the last poll at 95 s");
+        let roam = (at(125), EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: Some(at(95)) });
+        assert!(facts_of(vec![roam], HostAcc::default(), RouterEvents::default(), vec![]).roam_near, "a poll window 95..125 s");
     }
 
     #[test]

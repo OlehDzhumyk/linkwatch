@@ -30,10 +30,10 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - Linux PSI (`/proc/pressure/cpu`, `/proc/pressure/io` `some avg10`).
   - Optional loopback `127.0.0.1` ICMP/UDP echo sanity check during `--deep` self-test.
 - **Mapping:** Elevated `tick_slip_ms` -> mark sample `overrun = true` -> `IncidentOrigin::Observer`.
-- **State:** the `tick_slip_ms` value is **future** (not built). Today `overrun` is set on a tick that ran longer than 1.5 periods, and on a tick that started more than 1.5 periods after the last start (see CONTRACTS).
+- **State:** the `tick_slip_ms` value is **future** (not built). Today `overrun` is set on a tick that ran longer than 1.5 periods, on a tick that started more than 1.5 periods after the last start, and on a tick with an RTT above the probe timeout (see CONTRACTS).
 
 ### H2. Silent Wi-Fi Driver / Firmware Reset Keeping Same `ifindex`
-- **What happens:** Modern Wi-Fi drivers (`iwlwifi`, `mt7921e`, `rtw89`) reset MAC/firmware without removing the netdev (`ifindex` stays identical, so current `ifindex`-change detector in `HostMonitor` misses it).
+- **What happens:** Modern Wi-Fi drivers (`iwlwifi`, `mt7921e`, `rtw89`) reset MAC/firmware without removing the netdev (`ifindex` stays identical, so the `ifindex`-change detector of the tick, `link::IfindexWatch`, misses it).
 - **Signals:**
   - Sudden drop of `/sys/class/net/<if>/statistics/rx_packets` or nl80211 `inactive_ms` jump without an AP deauth frame (`by_ap = None`, `timed_out = false`).
   - `/sys/class/net/<if>/carrier_changes` increment without AP-initiated disconnect.
@@ -155,7 +155,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 
 ### H22. Client Background Scan / Aggressive Roaming
 - **What happens:** `wpa_supplicant` `bgscan` or `iwd` roaming makes the client jump between 2.4 and 5 GHz below about −65 dBm. It looks like an unstable Wi-Fi.
-- **Signals:** nl80211 roam events with the same SSID and no AP deauth; `bgscan` in the `wpa_supplicant` config.
+- **Signals:** nl80211 roam events (`CMD_ROAM`, or `CMD_CONNECT` to another AP; recorded at once) with the same SSID and no AP deauth; `bgscan` in the `wpa_supplicant` config.
 - **Mapping:** already partly visible as roams; future: tag client-initiated roams as `Observer`.
 - **State:** **future** (not built; roams are recorded as events).
 
