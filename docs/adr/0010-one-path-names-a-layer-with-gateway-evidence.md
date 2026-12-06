@@ -32,9 +32,15 @@ above 1 − `NEAR_STATE_SHARE` (75 %), so a mixed episode never passes. Else it 
 Rules that follow:
 
 1. One rule for live and offline: `PathClassifier` counts the evidence of its current episode,
-   the analyzer of each closed episode; both call `classify::verdict_of`.
+   the analyzer of each closed episode; both call `classify::verdict_of`. An episode ends in
+   both after more than `merge_gap_s` without a bad tick (`classify_cfg::merge_gap_s`: 5 s, at
+   least two ticks), not when the debounced state recovers: a pause of a few fine ticks between
+   a `lan_down` stretch and a `wan_down` stretch keeps them one mixed episode. A tick of our own
+   speed test or scan stays in the episode but is no evidence: our load can make the radio
+   fail (review 0300 R1).
 2. "One path" is the paths that took part (`PathState::is_comparable`), not the configured
-   interfaces: an unplugged cable is no second path. A cable that lost link within
+   interfaces: an unplugged cable is no second path. Offline, a path that failed during the
+   episode took part, also when its link went away later in the episode (review 0300 R2). A cable that lost link within
    `WIRED_LINK_LOSS_WINDOW_S` still takes part, and keeps one Wi-Fi path from naming a layer.
 3. The router itself is not excluded. Every surface says so: headline codes `single_line`,
    `single_internet`, `single_upstream`, `single_dns` end with "With one path, the router
@@ -43,8 +49,10 @@ Rules that follow:
    ask have it too. `Episode::one_path` carries the fact.
 4. A concurrent session on the same network (`Same` or `Likely`) that stayed up disproves a
    layer that one path named beyond the router: the episode gets the cause of the paths
-   together (`compare::one_path::reconcile`). A one-path `dns` stays: `dns_down` proves that the
-   radio carried traffic.
+   together (`compare::one_path::reconcile`). Only a network-caused episode changes: one that
+   the host or our own speed test explains keeps its cause (review 0300 R3). A one-path `dns`
+   stays: `dns_down` proves that the radio carried traffic, so a cluster of DNS failures is
+   never a local or band-specific Wi-Fi incident either (R4).
 5. A weak or busy radio blinds nothing in an episode with that proof (task 0284): the router
    answered, so the radio carried the ticks. Without the proof the blind stays and the finding
    is inconclusive.

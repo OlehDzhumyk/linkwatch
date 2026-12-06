@@ -69,6 +69,11 @@ fn run(secs: i64, tick: impl Fn(i64) -> Tick) -> Outcome {
 
 /// As [`run`], with a Wi-Fi station record of `signal_dbm` every 10 s.
 fn run_at(secs: i64, signal_dbm: Option<i32>, tick: impl Fn(i64) -> Tick) -> Outcome {
+    run_with(secs, signal_dbm, |_| false, tick)
+}
+
+/// As [`run_at`]; our own speed test runs in the ticks where `speedtest` is true.
+fn run_with(secs: i64, signal_dbm: Option<i32>, speedtest: impl Fn(i64) -> bool, tick: impl Fn(i64) -> Tick) -> Outcome {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
     let mut a = Analyzer::new(Opts::default());
@@ -77,6 +82,7 @@ fn run_at(secs: i64, signal_dbm: Option<i32>, tick: impl Fn(i64) -> Tick) -> Out
         let at = t0 + Duration::seconds(i);
         let mut s = sample(tick(i));
         s.t = Some(at);
+        s.speedtest_active = speedtest(i);
         hop_seen |= s.isp.as_ref().is_some_and(|p| p.ok);
         s.state = c.feed(&s, hop_seen, at).0;
         let v = verdict_of(&[VerdictPath { role: IfaceRole::Wifi, state: c.state(), gateway: c.gateway_evidence() }], hop_seen);
@@ -160,4 +166,66 @@ fn a_weak_radio_blinds_only_the_episode_that_proves_no_layer() {
     assert_eq!((o.cause, o.live), (Verdict::InternetProblem, Verdict::InternetProblem));
     assert!(o.blinded.is_empty(), "{:?}", o.blinded);
     assert_eq!(o.attribution, Attribution::Network);
+}
+
+/// A path that cannot reach the router (gateway silent), and one that reaches it but not the
+/// internet.
+const LAN_DOWN: Tick = Tick { gw: false, isp: false, net: false };
+const WAN_DOWN: Tick = Tick { gw: true, isp: true, net: false };
+
+#[test]
+fn an_outage_ends_live_as_it_ends_offline_after_the_merge_gap() {
+    // Review 0300 R1 (c): 20 s that cannot reach the router, 4 fine ticks, 80 s beyond the router.
+    // The analyzer merges a pause up to `merge_gap_s` (5 s) into one episode: 80 of 100 bad ticks
+    // with a router answer prove no layer. The live verdict must not start a new outage at the
+    // debounced recovery and blame the internet with 80 of 80.
+    let o = run(300, |i| match i {
+        100..120 => LAN_DOWN,
+        124..204 => WAN_DOWN,
+        _ => FINE,
+    });
+    assert_eq!(o.state, PathState::WanDown);
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
+    // Review 0300 R1 (a): a recovery of 3 ticks is inside the gap, so live and analyzer read the
+    // same 106 bad ticks: 103 with a router answer prove the internet layer in both.
+    let o = run(300, |i| match i {
+        100..200 | 206..209 => WAN_DOWN,
+        203..206 => LAN_DOWN,
+        _ => FINE,
+    });
+    assert_eq!((o.cause, o.live), (Verdict::InternetProblem, Verdict::InternetProblem));
+    // A pause longer than the gap starts a new outage live: the second outage alone decides.
+    // (The analyzer sees two episodes here; the harness reads one, so check the live part only.)
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
+    for i in 0..200 {
+        let tick = match i {
+            10..30 => LAN_DOWN,
+            100..180 => WAN_DOWN,
+            _ => FINE,
+        };
+        let mut s = sample(tick);
+        s.t = Some(t0 + Duration::seconds(i));
+        c.feed(&s, true, t0 + Duration::seconds(i));
+    }
+    assert_eq!(c.gateway_evidence(), crate::classify::GatewayEvidence { bad_ticks: 80, answered: 80 });
+}
+
+#[test]
+fn our_own_speed_test_gives_no_gateway_evidence_live_or_offline() {
+    // Review 0300 R1 (b): 100 ticks beyond the router during our own speed test, then 3 that
+    // cannot reach the router and 3 beyond it. Only the 6 ticks without the test are evidence:
+    // 3 of 6 answered, so no layer is proven, live or offline.
+    let o = run_with(
+        300,
+        None,
+        |i| (100..200).contains(&i),
+        |i| match i {
+            100..200 | 203..206 => WAN_DOWN,
+            200..203 => LAN_DOWN,
+            _ => FINE,
+        },
+    );
+    assert_eq!(o.live, Verdict::SinglePath);
+    assert!(!matches!(o.cause, Verdict::InternetProblem | Verdict::LineProblem), "{:?}", o.cause);
 }

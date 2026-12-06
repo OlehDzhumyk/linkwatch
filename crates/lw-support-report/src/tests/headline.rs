@@ -134,19 +134,20 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
     // The cable on the same router stayed up: no layer at or beyond the router failed for the
     // Wi-Fi host, also when its one path named a layer from its own evidence (ADR 0010).
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let pack_of = |state, cause| {
+    let pack_for = |state, cause, audience| {
         let drop = |m: i64| Episode {
             one_path: true,
             ..mk_ep("wlo1", IfaceRole::Wifi, t0 + Duration::minutes(m), 20, state, cause, IncidentOrigin::Network, false)
         };
-        let cable = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+        let cable = mk_session("c1", "P1", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
         let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
-        let wifi = mk_session("w1", "bedroom", None, 8.0, wifi_iface, vec![drop(60), drop(180)]);
+        let wifi = mk_session("w1", "P2", None, 8.0, wifi_iface, vec![drop(60), drop(180)]);
         build_pack(
             &SupportInput { sessions: &[cable, wifi], site: None, router_audit: None, cve: None, router_log: &[] },
-            &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+            &SupportOpts { audience, ..Default::default() },
         )
     };
+    let pack_of = |state, cause| pack_for(state, cause, SupportAudience::Isp);
     let rows = [
         (PathState::LanDown, Verdict::SinglePath),
         (PathState::IspDown, Verdict::LineProblem),
@@ -165,6 +166,13 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
     let pack = pack_of(PathState::DnsDown, Verdict::Dns);
     assert!(!pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
     assert_ne!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{}", pack.verdict_headline);
+    // Review 0300 R4: no finding calls it a local Wi-Fi issue, and no audience gets Wi-Fi asks.
+    for audience in [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin] {
+        let pack = pack_for(PathState::DnsDown, Verdict::Dns, audience);
+        assert!(pack.findings.iter().all(|f| !f.contains("Wi-Fi issue")), "{audience:?}: {:?}", pack.findings);
+        let wifi_asks = ["landlord_wired_hallway_ap", "landlord_avoid_wireless_repeaters", "admin_wifi_channel_placement"];
+        assert!(pack.asks.iter().all(|a| !wifi_asks.contains(&a.code.as_str())), "{audience:?}: {:?}", pack.asks);
+    }
 }
 
 #[test]
@@ -233,7 +241,7 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
             )
         };
         let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
-        let s = mk_session("w1", "bedroom", None, 8.0, wifi_iface, vec![line(60), line(180)]);
+        let s = mk_session("w1", "P2", None, 8.0, wifi_iface, vec![line(60), line(180)]);
         build_pack(
             &SupportInput { sessions: &[s], site: None, router_audit: None, cve: None, router_log: &[] },
             &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },

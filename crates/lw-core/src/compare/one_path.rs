@@ -31,11 +31,12 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
         .collect()
 }
 
-/// A layer beyond the router that one path named alone. `Dns` stays: `dns_down` proves that the
-/// radio carried traffic, and an answer to another host proves nothing about this host's
-/// resolver, so it is no Wi-Fi fault.
+/// A layer beyond the router that one path named alone, in a network-caused episode. `Dns` stays:
+/// `dns_down` proves that the radio carried traffic, and an answer to another host proves nothing
+/// about this host's resolver, so it is no Wi-Fi fault. An episode that the host or our own load
+/// explains is no network incident and stays as it is.
 fn one_path_layer(ep: &Episode) -> bool {
-    ep.one_path && ep.cause.is_beyond_router()
+    ep.one_path && ep.cause.is_beyond_router() && ep.is_network_caused()
 }
 
 /// The sessions with the causes that a concurrent session on the same network corrects, with

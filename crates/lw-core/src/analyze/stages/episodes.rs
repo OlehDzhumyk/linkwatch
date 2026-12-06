@@ -111,7 +111,11 @@ impl OpenEp {
         self.last_bad = Some(ts);
         self.ticks += 1;
         self.own.add(t.own, t.self_traffic, t.overrun);
-        self.gateway.add(t.router_answered);
+        // Our own speed test or scan can make the radio fail: such a tick is no evidence of the
+        // layer (the live classifier skips it the same way).
+        if !t.own.any() {
+            self.gateway.add(t.router_answered);
+        }
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;

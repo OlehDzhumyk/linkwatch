@@ -78,9 +78,11 @@ pub struct PathClassifier {
     /// The one scan tail of the path: the DNS memory and the classifier both take its result.
     scan_tail: ScanTail,
     dns: DnsMemory,
-    /// The bad ticks of the current outage and those with a router answer: from the first bad
-    /// tick until the path is fine again, both by the tick and debounced (ADR 0010).
+    /// The bad ticks of the current outage and those with a router answer (ADR 0010). An
+    /// outage ends as an analyzer episode does: no bad tick for more than `merge_gap_s`.
     episode: GatewayEvidence,
+    /// Time of the last bad tick of the current outage.
+    last_bad: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A debounced transition.
@@ -104,6 +106,7 @@ impl PathClassifier {
             scan_tail: ScanTail::default(),
             dns: DnsMemory::default(),
             episode: GatewayEvidence::NONE,
+            last_bad: None,
         }
     }
 
@@ -147,7 +150,7 @@ impl PathClassifier {
             self.window.pop_front();
         }
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
-        self.count_evidence(inst, router_answered(s));
+        self.count_evidence(inst, router_answered(s), own, now);
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state towards a failure.
         if own && is_bad(inst) && !is_bad(self.current) {
@@ -156,13 +159,19 @@ impl PathClassifier {
         (inst, self.debounce(inst, now))
     }
 
-    /// Counts a bad tick of the current outage; a fine tick while the debounced state is fine
-    /// ends it.
-    fn count_evidence(&mut self, inst: PathState, answered: bool) {
-        if is_bad(inst) {
-            self.episode.add(answered);
-        } else if !is_bad(self.current) {
+    /// Counts a bad tick of the current outage, by the rule of the analyzer's episodes (stage
+    /// `episodes`): a bad tick more than `merge_gap_s` after the last one starts a new outage,
+    /// and a tick of our own speed test or scan keeps the outage open but is no evidence.
+    fn count_evidence(&mut self, inst: PathState, answered: bool, own: bool, now: chrono::DateTime<chrono::Utc>) {
+        if !is_bad(inst) {
+            return;
+        }
+        if self.last_bad.is_some_and(|t| (now - t).num_seconds() > self.cfg.merge_gap_s) {
             self.episode = GatewayEvidence::NONE;
+        }
+        self.last_bad = Some(now);
+        if !own {
+            self.episode.add(answered);
         }
     }
 

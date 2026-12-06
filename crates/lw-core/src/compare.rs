@@ -10,9 +10,10 @@ use crate::analyze::{Episode, SessionResult};
 use crate::model::{IfaceRole, Msg, NetworkFingerprint, Verdict};
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 mod best_worst;
+mod kind;
 pub mod one_path;
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
@@ -319,10 +320,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         }
     }
 
-    let mut local_counts: BTreeMap<usize, u32> = BTreeMap::new();
-    let mut shared_count = 0u32;
-    let mut wifi_only_count = 0u32;
-    let mut band_counts: BTreeMap<String, u32> = BTreeMap::new();
+    let mut tally = kind::Tallies::default();
     for c in clusters {
         let aff_idx: BTreeSet<usize> = c.items.iter().map(|(i, _)| *i).collect();
         let active: Vec<usize> = sessions
@@ -346,53 +344,14 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         let affected: Vec<String> = aff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
         let unaffected: Vec<String> = unaff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
 
-        let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
-        let unaff_other_band = !aff_bands.is_empty() && unaff_idx.iter().any(|&i| session_bands[i].iter().any(|b| !aff_bands.contains(b)));
-
-        let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
-        let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Verdict::WifiProblem);
-
-        let (kind, detail) = if unaff_idx.is_empty() && all_wifi && wired_stayed_up {
-            wifi_only_count += 1;
-            if aff_bands.len() == 1
-                && let Some(b) = aff_bands.iter().next()
-            {
-                (
-                    CorrelatedKind::WifiOnlyOutage,
-                    format!(
-                        "all {} active Wi-Fi observers failed on {b} while a co-located wired path stayed online (AP / Wi-Fi radio issue)",
-                        active.len()
-                    ),
-                )
-            } else {
-                (
-                    CorrelatedKind::WifiOnlyOutage,
-                    format!(
-                        "all {} active Wi-Fi observers failed while a co-located wired path stayed online (AP / Wi-Fi radio issue)",
-                        active.len()
-                    ),
-                )
-            }
-        } else if unaff_idx.is_empty() {
-            shared_count += 1;
-            (CorrelatedKind::SharedOutage, format!("all {} active observers failed simultaneously (router / line / ISP)", active.len()))
-        } else if aff_idx.len() == 1
-            && let Some(&only) = aff_idx.iter().next()
-        {
-            *local_counts.entry(only).or_default() += 1;
-            (
-                CorrelatedKind::LocalOnly,
-                format!("only {} failed while {} other observer(s) stayed online (local Wi-Fi)", sessions[only].label, unaff_idx.len()),
-            )
-        } else if aff_bands.len() == 1
-            && unaff_other_band
-            && let Some(b) = aff_bands.into_iter().next()
-        {
-            *band_counts.entry(b.clone()).or_default() += 1;
-            (CorrelatedKind::BandSpecific, format!("only {b} observers failed while other band(s) stayed online"))
-        } else {
-            (CorrelatedKind::PartialOverlap, format!("{} of {} active observers failed", aff_idx.len(), active.len()))
+        let view = kind::ClusterView {
+            items: &c.items,
+            affected: &aff_idx,
+            unaffected: &unaff_idx,
+            active: active.len(),
+            session_bands: &session_bands,
         };
+        let (kind, detail) = kind::of(&view, |i| sessions[i].label.clone(), &mut tally);
         rep.correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
     }
 
@@ -427,17 +386,17 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
             h = h,
             tol = tol
         ));
-        if shared_count > 0 {
+        if tally.shared > 0 {
             rep.say(crate::msg!(
                 "cf_shared",
                 "{n} shared outage(s) hit every active observer at the same time — router, cable line, or ISP problem.",
-                n = shared_count
+                n = tally.shared
             ));
         }
-        if wifi_only_count > 0 {
-            rep.say(crate::msg!("cf_wifi_only", "{n} Wi-Fi-only outage(s) hit every Wi-Fi observer while a co-located wired connection stayed online — router Wi-Fi / AP problem, not the upstream line.", n = wifi_only_count));
+        if tally.wifi_only > 0 {
+            rep.say(crate::msg!("cf_wifi_only", "{n} Wi-Fi-only outage(s) hit every Wi-Fi observer while a co-located wired connection stayed online — router Wi-Fi / AP problem, not the upstream line.", n = tally.wifi_only));
         }
-        for (idx, count) in local_counts {
+        for (idx, count) in tally.local {
             rep.say(crate::msg!(
                 "cf_local",
                 "{label}: {n} local outage(s) happened while other active observer(s) stayed online — Wi-Fi issue at this point.",
@@ -445,7 +404,7 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
                 n = count
             ));
         }
-        for (band, count) in band_counts {
+        for (band, count) in tally.band {
             rep.say(crate::msg!(
                 "cf_band",
                 "{band}: {n} band-specific outage(s) occurred while other frequency band(s) stayed online.",

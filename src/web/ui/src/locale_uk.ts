@@ -733,7 +733,7 @@ export const UK: Record<MsgKey, string> = {
   "advice.verdict_internet_problem.title": "Цілі в інтернеті не відповідають за провайдером",
   "advice.verdict_internet_problem.evidence": "Поточний висновок: проблема інтернету.",
   "advice.verdict_internet_problem.rec": "Локальна мережа і провайдер відповідають; проблема далі.",
-  "advice.verdict_upstream_problem.title": "Усі шляхи обриваються за роутером",
+  "advice.verdict_upstream_problem.title": "З'єднання обривається за роутером",
   "advice.verdict_upstream_problem.evidence": "Поточний висновок: збій за роутером (лінія чи інтернет — невідомо).",
   "advice.verdict_upstream_problem.rec": "Роутер відповідає, а далі ніщо; перший вузол провайдера не відповідає, тому лінію й інтернет не розрізнити: повідомте провайдеру час збоїв.",
   "advice.verdict_dns.title": "Розпізнавання імен (DNS) не працює",

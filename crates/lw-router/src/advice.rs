@@ -393,7 +393,7 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
         ),
         Verdict::UpstreamProblem => (
             "critical",
-            "Every path fails beyond the router",
+            "The connection fails beyond the router",
             "The router answers but nothing beyond it does; the provider's first hop does not reply, so line and internet look alike: report the times to the ISP.",
         ),
         Verdict::Dns => (

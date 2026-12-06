@@ -734,7 +734,7 @@ export const EN = {
   "advice.verdict_internet_problem.title": "Internet targets fail beyond the provider",
   "advice.verdict_internet_problem.evidence": "Live verdict: internet problem.",
   "advice.verdict_internet_problem.rec": "The local network and the provider answer; the problem is further upstream.",
-  "advice.verdict_upstream_problem.title": "Every path fails beyond the router",
+  "advice.verdict_upstream_problem.title": "The connection fails beyond the router",
   "advice.verdict_upstream_problem.evidence": "Live verdict: failure beyond the router (line or internet unknown).",
   "advice.verdict_upstream_problem.rec": "The router answers but nothing beyond it does; the provider's first hop does not reply, so line and internet look alike: report the times to the provider.",
   "advice.verdict_dns.title": "Name resolution (DNS) fails",
