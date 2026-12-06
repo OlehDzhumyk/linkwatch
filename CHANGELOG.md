@@ -19,6 +19,13 @@ All notable changes to `linkwatch` are documented in this file.
   `probe_timeout_ms` is `overrun` too (a responsive host reads every answer within the timeout).
   Before, a 1.3 s freeze at a 1 s period counted as one network stall. The alert of a stalled
   host now names both causes: ticks that started late and ticks that ran long.
+- **A driver reset has the time it happened:** the `ifindex` change was found by the host poll
+  (every 30 s), so the alert came up to 30 s late, missed the 5 s rule of the analysis, and the
+  network was blamed. The tick now reads the `ifindex` of every interface each second.
+- **Roam and reconnect have the time they happened:** the nl80211 listener now reads `CMD_ROAM`
+  and `CMD_CONNECT` and records `roam` or `reconnect` at once. The station poll stays the
+  fallback; it and the listener give one event per change (also one `channel_change` after a
+  channel switch, not two).
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,
