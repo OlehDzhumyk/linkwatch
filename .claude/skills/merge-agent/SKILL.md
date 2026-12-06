@@ -31,8 +31,11 @@ Series (2–4 branches done close together; CI is long, so run it once):
 Before the merge, the script stops by itself on a file outside the brief's "Files you own"
 (with `--owns`; without it, read the printed file list yourself), when the branch removes
 tests, changes no file, raises a ratchet baseline, or changes lint or compiler config (also
-`[lints]` in a Cargo.toml). `--allow-test-removal`, `--allow-baseline-raise` and
-`--allow-config-change` only with the owner's yes. Then nothing is merged: send the branch back.
+`[lints]` in a Cargo.toml). The gates are in `gates.py` (python3 3.11 or later). A rename
+counts as a delete and an add; a file the gate cannot parse stops. A new key in a baseline
+counts as a raise, so a pure move (`update --rekey`) also needs `--allow-baseline-raise`.
+`--allow-test-removal`, `--allow-baseline-raise` and `--allow-config-change` only with the
+owner's yes. Then nothing is merged: send the branch back.
 
 If it stops:
 - merge conflict: resolve it (keep both sides of CHANGELOG lines), commit, then run CI with
