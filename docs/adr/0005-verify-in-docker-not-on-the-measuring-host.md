@@ -12,7 +12,7 @@ session; a build there loads the CPU and makes observer incidents in the data we
 
 All builds and tests run in `scripts/ci.sh --docker` (own target volume, `JOBS=2` by default so
 several agents fit in memory) or in GitHub CI. `lab` is used only to deploy a release: the `.deb` from the GitHub release files, copied over
-ssh, never a build on `lab`. No hook blocks builds over `ssh lab` (the rule was removed on 2026-12-06 by the owner); the rule stays a convention.
+ssh, never a build on `lab`. No hook blocks builds over `ssh lab`: the owner removed the `guard.sh` hook on 2026-12-06. The rule stays a convention; the Claude Code permission classifier and green CI are the checks.
 
 ## Consequences
 

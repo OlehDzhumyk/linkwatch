@@ -4,6 +4,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Removed
+- **Agent shell guard hook:** `.claude/hooks/guard.sh` and `guard_git.py` are removed (owner,
+  2026-12-06). Agent shell commands are checked by the Claude Code permission classifier, the
+  `permissions.deny` rows and green CI with lefthook. `guard-edit.sh` still blocks `.env` files
+  for the Read, Edit and Write tools.
+
 ### Fixed
 - **All paths ask the same DNS server in the same second:** each path had its own DNS server
   list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a

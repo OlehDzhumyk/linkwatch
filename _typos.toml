@@ -23,8 +23,6 @@ cna = "cna"
 caf = "caf"
 hax = "hax"
 iin = "iin"
-# `git clean -nd` flags in a guard test row.
-nd = "nd"
 # The crate flate2.
 flate = "flate"
 # MikroTik RouterOS, lower case as in its CPE product name (docs/CVE-ANALYZER.md).
