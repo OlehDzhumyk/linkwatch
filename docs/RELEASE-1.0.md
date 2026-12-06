@@ -81,12 +81,12 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (5 rows; a mutant fails it) | done, branch `t3/road-to-1-0` | 0265 | CODE |
-| R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done (one defect fixed: unit `Documentation=` path) | 0243 | CODE |
+| R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (5 rows; a mutant fails it) | done, branch `t3/1-0-release-publish` | 0265 | CODE |
+| R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done, same branch (one defect fixed: unit `Documentation=` path) | 0243 | CODE |
 | R3 | The documents match the product | a script: each threshold quoted in `docs/INCIDENT-ATTRIBUTION.md` equals its constant; `docs/UI-DESIGN.md` marked built or historical; README and `docs/FEATURES.md` name only existing views, flags and keys | INCIDENT-ATTRIBUTION and UI-DESIGN stale | 0246, new task | CODE |
 | R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, a dead DNS server among working ones, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | new task | CODE |
 | R5 | An ADR fixes the shape of IPv6 data as additive (extra fields in a sample), so 1.0 does not block it | the ADR | not written | new ADR | CODE |
-| R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | not checked | new task | CODE |
+| R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | passes; gate in branch `t3/1-0-core-tree-gate` (CI and `scripts/ci.sh`) | none | CODE |
 | R7 | CHANGELOG has a draft 1.0 section; the release PR text is ready | the file | not written | end of the run | CODE |
 
 ## 6. Owner decisions (defaults apply when the owner does not answer)
