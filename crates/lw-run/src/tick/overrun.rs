@@ -29,19 +29,26 @@ pub(super) struct OverrunHold {
     stalled: bool,
     /// When the mark last cleared.
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The last tick was late (its own flag, not a recovery tick).
+    last_late: bool,
 }
 
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
     pub(super) fn new(debounce_ticks: u32) -> Self {
         let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(debounce_ticks);
-        Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None }
+        Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None, last_late: false }
     }
 
     /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
     /// verdict comes with its facts (`T`), which are held with it (task 0317).
-    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> T {
-        if !overrun {
+    ///
+    /// A tick on time right after a late tick that would change the verdict counts as late: it can
+    /// still fail from the host's stall (driver or USB recovery, lost beacons). One tick only; the
+    /// analysis has the same rule (`analyze::ingest`, review 0304 f1).
+    pub(super) fn verdict<T: PartialEq>(&mut self, held: T, of_tick: T, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> T {
+        let recovery = std::mem::replace(&mut self.last_late, overrun) && of_tick != held;
+        if !overrun && !recovery {
             self.late_in_row = 0;
             self.on_time_in_row = self.on_time_in_row.saturating_add(1);
             if self.stalled && self.on_time_in_row >= self.clear_after {
@@ -292,6 +299,23 @@ mod tests {
         assert!(!hold.host_stalled());
         // A slower debounce needs more ticks on time.
         assert_eq!(OverrunHold::new(need + 4).clear_after, need + 4);
+    }
+
+    /// Review 0304 f1: a tick on time right after a late tick can still fail from the host's
+    /// stall. It holds a change of the verdict once, and counts as late for the hold.
+    #[test]
+    fn the_tick_after_a_late_tick_holds_a_change_once() {
+        let mut h = hold();
+        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "late: held");
+        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, false, t0()), Verdict::AllOk, "right after it: held once");
+        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, false, t0()), Verdict::RouterProblem, "then the tick's verdict");
+        // Long ticks and failures on time in turn: the outage alert names the host, never the
+        // network (without the rule each tick on time ended the hold: an urgent outage alert).
+        let ok = std::iter::once((Verdict::AllOk, false));
+        let turns = [(Verdict::RouterProblem, true), (Verdict::RouterProblem, false)].into_iter().cycle().take(80);
+        let got = alerts(ok.chain(turns), 60);
+        let sum: Vec<(&str, bool)> = got.iter().map(|(_, m)| (m.key.as_str(), m.urgent)).collect();
+        assert_eq!(sum, [("outage:router_problem:host_stalled", false)], "{got:?}");
     }
 
     #[test]

@@ -172,7 +172,7 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
-        let interval_s = since_last_sample(&mut a.last_tick, run, s.t, tick_s).unwrap_or(tick_s);
+        let (interval_s, after_late) = tick_timing(a, run, s, tick_s);
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -232,7 +232,9 @@ impl Ingested {
                     hour: h,
                     router_answered: crate::classify::router_answered(s),
                     band,
-                    overrun: s.overrun,
+                    // A bad tick right after a late one can still fail from the host's stall
+                    // (driver or USB recovery, lost beacons): the episode counts it as late.
+                    overrun: s.overrun || after_late,
                     own,
                     self_traffic,
                     debounce_ticks: opts.debounce_ticks,
@@ -253,6 +255,15 @@ impl Ingested {
             a.radio.busy.sort_by_key(|(t, _)| *t);
         }
     }
+}
+
+/// The time that the deltas of `s` cover (the nominal tick when it is not known), and whether the
+/// tick before it on the path, in the same run, was overrun (review 0304 f1: before task 0304 the
+/// tick after a long tick was overrun too, and an episode counted its failure as late).
+fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool) {
+    let interval = since_last_sample(&mut a.last_tick, run, s.t, tick_s);
+    let after_late = std::mem::replace(&mut a.own.prev_overrun, s.overrun) && interval.is_some();
+    (interval.unwrap_or(tick_s), after_late)
 }
 
 /// Seconds between this tick of the path and the one before it (`last`, which it updates): the

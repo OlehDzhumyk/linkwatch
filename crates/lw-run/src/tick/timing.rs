@@ -169,6 +169,36 @@ mod tests {
         }
     }
 
+    /// Review 0304 f1, the whole way, one Wi-Fi path: the host freezes in tick 6 (its probes run
+    /// 2.8 s; the answers came before the freeze), and tick 7 fails on time (driver recovery).
+    /// Tick 7 is not overrun (S2), but its episode counts it as late: the report blames the host,
+    /// not the network. Without the rule the episode had no late tick: a network episode.
+    #[test]
+    fn a_failure_right_after_a_host_freeze_is_blamed_on_the_host() {
+        let mut c = clock();
+        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let mut a = analyze::Analyzer::new(analyze::Opts::default());
+        let mut flags = vec![];
+        for (i, start_ms) in [1000u64, 2000, 3000, 4000, 5000, 6000, 9000, 10000, 11000, 12000, 13000, 14000].into_iter().enumerate() {
+            let tick_no = i as u64 + 1;
+            let ran_ms = if tick_no == 6 { 2800 } else { 50 };
+            let overrun = tick(&mut c, tick_no, start_ms, start_ms + ran_ms);
+            flags.push(overrun);
+            let mut s = sample(4.0, overrun);
+            if tick_no == 7 {
+                (s.gw, s.net.ok, s.state) = (Some(ProbeResult::fail("timeout")), 0, PathState::LanDown);
+            }
+            let ts = t0 + chrono::Duration::milliseconds(start_ms as i64);
+            s.t = Some(ts);
+            a.push(&Envelope { v: 1, run: "r1".into(), seq: tick_no, ts, mono_ns: start_ms * 1_000_000, rec: Record::Sample(s) });
+        }
+        assert_eq!(&flags[5..7], [true, false], "the freeze tick is overrun, the tick on time after it is not");
+        let r = a.report(&[]);
+        let ep = r.episodes.iter().find(|e| e.iface == "wlo1").expect("one episode");
+        assert_eq!(ep.ticks, 1, "{ep:#?}");
+        assert_eq!(ep.origin, IncidentOrigin::Observer, "{:#?}", ep.finding);
+    }
+
     /// Task 0301, the whole way: the 1.3 s freeze of tick 5 gives no network stall in the report.
     /// The rule of task 0285 alone (`slowest_rtt_ms` not used) gives one.
     #[test]

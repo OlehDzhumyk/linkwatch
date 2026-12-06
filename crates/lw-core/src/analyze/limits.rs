@@ -25,8 +25,9 @@ pub const DEGRADED_MIN_S: f64 = 60.0;
 pub const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
 /// With a long tick (the Light profile: 5 s) one skipped tick is a little longer than
 /// [`MAX_SAMPLE_INTERVAL_S`] (10.003 s); the nominal tick would then halve the time and double
-/// the rate (review 8 S1). Three ticks: two skipped ticks are still one real interval.
-pub const MAX_SAMPLE_INTERVAL_TICKS: f64 = 3.0;
+/// the rate (review 8 S1). Two skipped ticks are three ticks plus the wake-up jitter of the
+/// loop (milliseconds; the timer keeps its grid), so half a tick more is still one real interval.
+pub const MAX_SAMPLE_INTERVAL_TICKS: f64 = 3.5;
 
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
