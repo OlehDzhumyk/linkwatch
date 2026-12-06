@@ -25,3 +25,5 @@ hax = "hax"
 iin = "iin"
 # The crate flate2.
 flate = "flate"
+# MikroTik RouterOS, lower case as in its CPE product name (docs/CVE-ANALYZER.md).
+routeros = "routeros"
