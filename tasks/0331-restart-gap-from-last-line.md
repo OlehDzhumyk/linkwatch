@@ -1,11 +1,11 @@
 ---
 id: 0331
 title: "A restart gap counts from the last line of the session, not from the last heartbeat"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0308
-branch:
+branch: t3/restart-gap-outage-across-restart
 ---
 
 ## Why
@@ -19,12 +19,28 @@ share is too large.
 
 ## Done when
 
-- [ ] The gap of a restart is the time from the last line of the session (or the later of the
+- [x] The gap of a restart is the time from the last line of the session (or the later of the
       heartbeat and the last line) to the start; a table row fails on master.
-- [ ] The `upgrade-v0.13.0` expect.json changes only in the gap (about 11 s) and the blind share;
+- [x] The `upgrade-v0.13.0` expect.json changes only in the gap (about 11 s) and the blind share;
       Golden-change trailer with each diff entry explained.
-- [ ] `docs/CONTRACTS.md` names where the gap comes from.
+- [x] `docs/CONTRACTS.md` names where the gap comes from.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-1-0 sh scripts/verify-changed.sh`, then full CI.
+
+## Result
+
+- Store (`lw-store` `prepare`): `gap_s` counts from the later of the heartbeat file and the
+  latest `ts` of the last lines of the stream files (`recover::Recovered::last_ts`). A session
+  with lines and no heartbeat file now gets a gap too. Rows:
+  `restart_gap_counts_from_the_later_of_heartbeat_and_last_line`.
+- Reader (`lw-session` `restart_gap`): the stored `gap_s` of older sessions is cut to the time
+  since the last sample or event line of an earlier run before the `start`. `LiveSession` holds a
+  `start` as it holds the hop notes, so it sees the same lines before it as a full load. Rows:
+  `restart_gap::tests`.
+- Golden: `upgrade-v0.13.0` snapshots only: 18 s -> 11 s in `monitor_gaps` and the
+  `monitor_gap` blind (share 3.005 -> 1.8164 %). `expect.json` has no gap field, so it does not
+  change. The local fixture `local-k-b` changes the same way (78 s -> 77 s).
+- Not changed: the doc comment of `EventKind::Start::gap_s` in `lw-model` (not owned by this
+  task) still says "since last heartbeat".

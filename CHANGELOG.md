@@ -615,6 +615,11 @@ All notable changes to `linkwatch` are documented in this file.
   problem"). The old JSON name `mixed` is still read (`serde` alias). Reports, snapshots and the
   web API now write `host_and_network`. The Markdown attribution cell shows
   `host_and_network (host N s)`.
+- **A restart gap counts from the last line (task 0331):** the gap of a restart (`start.gap_s`,
+  "monitor was not running for N s", blind `monitor_gap`) counts from the later of the last
+  heartbeat and the last line of the run before. A heartbeat comes only every `heartbeat_s`, so
+  the gap was up to 10 s too long. The store writes the new value; the readers cut the stored
+  value of older sessions the same way.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

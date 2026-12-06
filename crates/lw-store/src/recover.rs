@@ -28,16 +28,21 @@ pub(crate) struct Heartbeat {
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct TailRepair {
     pub last_seq: Option<u64>,
+    /// `ts` of the last valid line (`None` for a line without one).
+    pub last_ts: Option<DateTime<Utc>>,
     pub truncated_bytes: u64,
 }
 
+/// What recovery reads of a line.
 #[derive(Deserialize)]
-struct SeqOnly {
+struct Head {
     seq: u64,
+    #[serde(default)]
+    ts: Option<DateTime<Utc>>,
 }
 
-fn parse_seq(line: &[u8]) -> Option<u64> {
-    serde_json::from_slice::<SeqOnly>(line).ok().map(|s| s.seq)
+fn parse_head(line: &[u8]) -> Option<Head> {
+    serde_json::from_slice::<Head>(line).ok()
 }
 
 /// Makes the file end on a complete, valid line.
@@ -54,14 +59,14 @@ pub(crate) fn repair_tail(path: &Path) -> io::Result<TailRepair> {
             break;
         }
         let tail = last_line(&mut f, len)?;
-        let seq = tail.bytes.as_deref().and_then(parse_seq);
-        if let Some(seq) = seq {
+        if let Some(head) = tail.bytes.as_deref().and_then(parse_head) {
             if !tail.has_newline {
                 f.seek(SeekFrom::End(0))?;
                 f.write_all(b"\n")?;
                 changed = true;
             }
-            out.last_seq = Some(seq);
+            out.last_seq = Some(head.seq);
+            out.last_ts = head.ts;
             break;
         }
         f.set_len(tail.start)?;
@@ -118,15 +123,15 @@ fn last_line(f: &mut File, len: u64) -> io::Result<Tail> {
     Ok(Tail { start, bytes, has_newline })
 }
 
-/// Last valid seq of a (possibly compressed) file, scanning it from the start.
-fn last_seq_scan(path: &Path, gz: bool) -> Option<u64> {
+/// Last valid line of a (possibly compressed) file, scanning it from the start.
+fn last_head_scan(path: &Path, gz: bool) -> Option<Head> {
     let mut r = open_lines(path, gz).ok()?;
     let mut last = None;
     while let Ok(Some(line)) = r.next_line() {
         if let Line::Ok(b) = line
-            && let Some(s) = parse_seq(b)
+            && let Some(h) = parse_head(b)
         {
-            last = Some(s);
+            last = Some(h);
         }
     }
     last
@@ -141,6 +146,8 @@ pub(crate) struct Recovered {
     /// Uncompressed files of days before `today` (to gzip in the background).
     pub old_files: Vec<PathBuf>,
     pub truncated_bytes: u64,
+    /// The latest `ts` of the last lines of the files read (the end of the previous run).
+    pub last_ts: Option<DateTime<Utc>>,
 }
 
 /// Repairs all stream files of `dir` and finds where `seq` continues.
@@ -164,7 +171,9 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
         if !newest && !plain_paths.contains(sib.as_path()) {
             continue;
         }
-        let s = last_seq_scan(&f.path, true);
+        let head = last_head_scan(&f.path, true);
+        let s = head.as_ref().map(|h| h.seq);
+        out.last_ts = out.last_ts.max(head.and_then(|h| h.ts));
         max_seq = max_seq.max(s);
         gz_last.insert(sib, s);
     }
@@ -196,6 +205,7 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
             }
         }
         max_seq = max_seq.max(rep.last_seq);
+        out.last_ts = out.last_ts.max(rep.last_ts);
         plain.push(f);
     }
     out.next_seq = max_seq.map_or(0, |s| s.saturating_add(1));
@@ -274,7 +284,7 @@ mod tests {
         let p = d.path().join("x.jsonl");
         fs::write(&p, "{\"seq\":9}").unwrap();
         let r = repair_tail(&p).unwrap();
-        assert_eq!(r, TailRepair { last_seq: Some(9), truncated_bytes: 0 });
+        assert_eq!(r, TailRepair { last_seq: Some(9), last_ts: None, truncated_bytes: 0 });
         assert_eq!(fs::read_to_string(&p).unwrap(), "{\"seq\":9}\n");
     }
 

@@ -372,7 +372,7 @@
   "load_incidents": 0,
   "micro_max_s": 2.5,
   "monitor_gaps": [
-    "01-15 10:05 monitor was not running for 18s"
+    "01-15 10:05 monitor was not running for 11s"
   ],
   "network_incidents": 3,
   "observer_findings": [
@@ -408,12 +408,12 @@
       "element": "timing",
       "msg": {
         "args": {
-          "secs": "18"
+          "secs": "11"
         },
         "code": "sb_monitor_gap",
-        "text": "The monitor did not measure for 18 s in total: nothing can be concluded inside these gaps (see monitor gaps)."
+        "text": "The monitor did not measure for 11 s in total: nothing can be concluded inside these gaps (see monitor gaps)."
       },
-      "share_pct": 3.005
+      "share_pct": 1.8164
     },
     {
       "by": "isp_hop_unknown",

@@ -29,7 +29,7 @@ use super::acc::Acc;
 use super::seed::is_hop_note;
 use super::{LoadOpts, SessionResult};
 use crate::analyze::hop::event_first;
-use crate::model::{Envelope, Record, Stream, Unread};
+use crate::model::{Envelope, EventKind, Record, Stream, Unread};
 use crate::store::{self, StreamFile, read};
 use chrono::NaiveDate;
 use std::collections::VecDeque;
@@ -48,9 +48,9 @@ pub struct LiveSession {
     pub(super) held_peak: usize,
 }
 
-/// The order in which [`LiveSession::refresh`] reads the streams. The new hop notes are held and go
-/// in between the new samples by the ordering rule (`analyze::hop::event_first`), as in
-/// [`super::load`] (`by_time`); see [`Merge`].
+/// The order in which [`LiveSession::refresh`] reads the streams. The new hop notes and `start`
+/// events are held and go in between the new samples by the ordering rule
+/// (`analyze::hop::event_first`), as in [`super::load`] (`by_time`); see [`Merge`].
 const READ_ORDER: [Stream; 5] = [Stream::Events, Stream::Samples, Stream::Wifi, Stream::Speed, Stream::Host];
 
 /// How far one stream has been read.
@@ -199,10 +199,11 @@ impl LiveSession {
     }
 }
 
-/// Where the lines of one refresh go. The new hop notes ([`is_hop_note`]) are held, and each goes
-/// in before the first new sample that [`event_first`] puts after it: the order of `by_time`, so
-/// the ISP hop rule (`analyze::hop`) sees what a full load gives it. All other lines are pushed at
-/// once, so the first refresh of a long session holds neither its samples nor its heartbeats.
+/// Where the lines of one refresh go. The new hop notes ([`is_hop_note`]) and `start` events are
+/// held ([`held`]), and each goes in before the first new sample that [`event_first`] puts after
+/// it: the order of `by_time`, so the ISP hop rule (`analyze::hop`) and the gap of a restart
+/// (`restart_gap`) see what a full load gives them. All other lines are pushed at once, so the
+/// first refresh of a long session holds neither its samples nor its heartbeats.
 ///
 /// Limit: after a clock step back between two runs, `by_time` can keep a note behind an event of
 /// the older run that has a later time. Here the note goes in by its own time.
@@ -212,16 +213,21 @@ impl LiveSession {
 struct Merge<'a> {
     acc: &'a mut Acc,
     notes: VecDeque<Envelope>,
-    /// Hold the hop notes that come (the event stream is being read).
+    /// Hold the events of [`held`] that come (the event stream is being read).
     hold: bool,
     /// The longest `notes` was.
     #[cfg(test)]
     peak: usize,
 }
 
+/// The events that wait for the samples before them: hop notes, and `start` (one per run).
+fn held(env: &Envelope) -> bool {
+    is_hop_note(env) || matches!(env.rec, Record::Event(EventKind::Start { .. }))
+}
+
 impl Merge<'_> {
     fn take(&mut self, env: Envelope) {
-        if self.hold && is_hop_note(&env) {
+        if self.hold && held(&env) {
             self.notes.push_back(env);
             #[cfg(test)]
             {
