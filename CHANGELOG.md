@@ -7,16 +7,18 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
-- **Each path probes its own DNS servers:** without `[targets] dns_servers`, every path probed the
-  global resolv.conf, also a server that only a VPN reaches. The order is now: configured servers,
-  the servers of the link (systemd-networkd or systemd-resolved state files), the gateway, the
-  global list. A host without readable per-link files probes the gateway.
+- **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,
+  every path probed the global resolv.conf, also a server that only a VPN reaches. The order is now:
+  configured servers, the servers of the link (systemd-networkd or systemd-resolved state files),
+  the global list. Known limit: without readable per-link files, a VPN-only global server still
+  gives `DnsDown` on the other paths.
 - **A failed counter read gives no traffic:** the interface counters read as 0 on an error, so the
   next good read showed the whole counter as one tick of own traffic. Now that tick and the next one
   have no byte and packet deltas.
 - **The own-traffic rate uses the real time between two samples:** it divided the byte and packet
   deltas by the nominal tick, so after a skipped tick the rate doubled and a normal tick could count
-  as own load. Recordings without tick times keep the nominal tick.
+  as own load. Recordings without tick times, and gaps above 10 s (clock step, suspend), keep the
+  nominal tick.
 - **A support pack point with no measured time says "no data":** it printed "0.00% (Poor)". The
   ticket text, Markdown and HTML now print "no data" and no status. In the JSON, `hours`,
   `availability_pct`, `outages_per_h` and `micro_per_h` of such a point are `null`, and `status`

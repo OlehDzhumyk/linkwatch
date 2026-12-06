@@ -53,7 +53,11 @@ Model: Sonnet or Haiku. Kind: behaviour change (small).
 
 - Item 4 does not ask `IFF_RUNNING`: sysfs `flags` holds `0x1003` on a running interface (checked
   in a container). Carrier and `IFF_UP` decide when `operstate` is `unknown`.
-- Item 3: a host without readable per-link state files probes the gateway. A gateway that does not
-  answer DNS then gives `DnsDown`; `[targets] dns_servers` overrides it. Not checked on a real
-  host: which per-link files the service user can read.
+- Item 3 order: configured, per-link, global. No gateway fallback, unlike "Why" 3: with an empty
+  global list `master` sent no DNS probe, and a gateway without a DNS listener would give a new
+  false `DnsDown`.
+- Item 3 known limit: without readable per-link files, a VPN-only global server still gives
+  `DnsDown` (as on `master`). Not checked on a real host: which per-link files the service user
+  can read.
+- Item 1: a gap above 10 s between two samples counts as the nominal tick (clock step, suspend).
 - Golden files unchanged.
