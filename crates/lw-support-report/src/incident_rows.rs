@@ -63,7 +63,6 @@ pub(super) struct IncidentRows {
 /// Times of the episodes that the ISP, router and DNS asks can quote, newest first.
 /// `internet_problem` episodes are not here: the ISP hop answered, so the ISP ask has nothing to
 /// send to the access line.
-#[derive(Default)]
 pub(super) struct AskStamps {
     line: Vec<String>,
     upstream: Vec<String>,
@@ -77,11 +76,11 @@ impl AskStamps {
     /// The times of all `eps`, not only of the rows of the table: an episode that is not a row
     /// still has to be quoted. Inconclusive episodes are not quoted (they never reach an ask).
     fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
-        let mut out = Self::default();
-        for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
-            if ep.is_one_path_layer() && ep.cause.is_beyond_router() {
-                out.paths = i18n::OutagePaths::One;
-            }
+        let quoted: Vec<&(usize, &Episode)> = eps.iter().filter(|(_, ep)| !ep.is_inconclusive()).collect();
+        let one = quoted.iter().any(|(_, ep)| ep.is_one_path_beyond_router());
+        let paths = if one { i18n::OutagePaths::One } else { i18n::OutagePaths::Every };
+        let mut out = Self { line: vec![], upstream: vec![], router: vec![], dns: vec![], paths };
+        for (idx, ep) in quoted {
             let list = match ep.cause {
                 Verdict::LineProblem => &mut out.line,
                 Verdict::UpstreamProblem => &mut out.upstream,

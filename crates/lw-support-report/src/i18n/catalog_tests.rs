@@ -81,3 +81,26 @@ fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
     assert_eq!(uk("hero.one_path"), Some(crate::i18n::ROUTER_NOT_EXCLUDED_UK));
     assert!(uk("vc.single_line").unwrap().ends_with(crate::i18n::ROUTER_NOT_EXCLUDED_UK));
 }
+
+#[test]
+fn the_page_compares_the_router_caveat_by_every_layer_code_of_one_path() {
+    // Architecture review 2, should 5: `now.ts` keeps a list of the headline codes of a layer
+    // that one path proves (`LAYER_CODES`); `single_<code>` is the same layer with the router
+    // caveat. The list must equal what the headline gives, or the page shows two stories.
+    use crate::model::Verdict;
+    let now = include_str!("../../../../src/web/ui/src/now.ts");
+    let list = now.split_once("const LAYER_CODES = [").and_then(|(_, r)| r.split_once(']')).expect("LAYER_CODES in now.ts").0;
+    let page: std::collections::BTreeSet<&str> = list.split(',').map(|c| c.trim().trim_matches('"')).filter(|c| !c.is_empty()).collect();
+    let live = |verdict, one_path| {
+        crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict { verdict, one_path }))
+    };
+    let mut rust = std::collections::BTreeSet::new();
+    for v in Verdict::ALL {
+        let h = live(v, true);
+        let Some(code) = h.code.strip_prefix("single_").filter(|_| h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED)) else { continue };
+        assert_eq!(live(v, false).code, code, "{v:?}: the code without the caveat");
+        rust.insert(code);
+    }
+    assert!(!rust.is_empty(), "no one-path layer headline");
+    assert_eq!(page, rust);
+}

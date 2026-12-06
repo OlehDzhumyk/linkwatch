@@ -133,6 +133,13 @@ impl Episode {
         self.one_path && self.is_network_caused() && self.cause.provable_by_one_path()
     }
 
+    /// A layer beyond the router that one path named alone ([`Episode::is_one_path_layer`]):
+    /// not `Dns`, which proves that the radio carried traffic. A concurrent session can correct
+    /// it, and it did not hit "every path".
+    pub fn is_one_path_beyond_router(&self) -> bool {
+        self.is_one_path_layer() && self.cause.is_beyond_router()
+    }
+
     /// The analyzer could not judge the network element that the layer verdict blames
     /// (attribution `Inconclusive`), and the episode is neither an observer nor a load episode.
     /// Such an episode is counted on its own. It is never a network fault and never an ISP fault.

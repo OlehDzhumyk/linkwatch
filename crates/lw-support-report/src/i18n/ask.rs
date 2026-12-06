@@ -37,14 +37,14 @@ pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
     }
 }
 
-/// Which paths saw the outages beyond the router that the ISP ask covers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Which paths saw the outages beyond the router that the ISP ask covers. No default: "every
+/// path" is the strong claim, so the caller decides it from the episodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutagePaths {
     /// Every monitored path saw them together.
-    #[default]
     Every,
-    /// An outage came from one path alone (`Episode::is_one_path_layer`): it did not hit "every
-    /// path", and the router itself is not excluded (ADR 0010).
+    /// An outage came from one path alone (`Episode::is_one_path_beyond_router`): it did not hit
+    /// "every path", and the router itself is not excluded (ADR 0010).
     One,
 }
 
