@@ -1,0 +1,352 @@
+{
+ "session": "demo-20260115-060000",
+ "from": "2026-01-15T06:00:00Z",
+ "to": "2026-01-15T12:00:00Z",
+ "hours": 6,
+ "verdict": "wifi_problem",
+ "verdict_summary": "The cable stayed stable while Wi-Fi failed: weak signal (median -77 dBm).",
+ "verdict_code": "wifi_weak",
+ "verdict_args": {
+  "dbm": "-77"
+ },
+ "network_incidents": 3,
+ "load_incidents": 0,
+ "observer_incidents": 0,
+ "inconclusive_incidents": 0,
+ "ifaces": [
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "ticks": 21600,
+   "availability_pct": 97.2,
+   "episodes": 3,
+   "micro_drops": 2,
+   "down_s": 600,
+   "longest_s": 300,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_gw_rtt_med": 9,
+   "loaded_net_rtt_med": 31,
+   "peak_net_rtt_p95": 48,
+   "signal_med": -70,
+   "busy_med": 24,
+   "retry_rate_per_min": 38.5,
+   "stalls": 3,
+   "roams": 1,
+   "speed_med_mbps": 188,
+   "hours": [
+    {
+     "hour": 10,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 11,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 12,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    }
+   ]
+  },
+  {
+   "iface": "eth0",
+   "role": "ethernet",
+   "ticks": 21600,
+   "availability_pct": 100,
+   "episodes": 0,
+   "micro_drops": 0,
+   "down_s": 0,
+   "longest_s": 0,
+   "gw_rtt_med": 0.6,
+   "net_rtt_med": 13.1,
+   "loaded_gw_rtt_med": 0.9,
+   "loaded_net_rtt_med": 15,
+   "peak_net_rtt_p95": 17,
+   "signal_med": null,
+   "busy_med": null,
+   "retry_rate_per_min": null,
+   "stalls": 0,
+   "roams": 0,
+   "speed_med_mbps": 94,
+   "hours": [
+    {
+     "hour": 10,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 11,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 12,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 0.6,
+     "net_rtt_med": 13,
+     "net_rtt_p95": 15,
+     "episodes": 0,
+     "micro_drops": 0
+    }
+   ]
+  }
+ ],
+ "episodes": [
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "start": "2026-01-15T07:30:00Z",
+   "end": "2026-01-15T07:33:00Z",
+   "duration_s": 180,
+   "state": "lan_down",
+   "onset_state": "lan_down",
+   "cause": "wifi_problem",
+   "origin": "network",
+   "band": "5 GHz",
+   "speedtest_active": false,
+   "context": [
+    {
+     "code": "c_signal",
+     "args": {
+      "min": "-81",
+      "base": "-70"
+     },
+     "text": "signal dropped to -81 dBm (usual -70)"
+    }
+   ],
+   "finding": {
+    "attribution": "network",
+    "confidence": "high",
+    "host_s": 0,
+    "network_s": 180,
+    "main_suspect": null,
+    "evidence": [
+     {
+      "explains_s": 0,
+      "host": false,
+      "msg": {
+       "code": "a_weak_signal",
+       "args": {
+        "dbm": "-79"
+       },
+       "text": "The Wi-Fi signal was weak (-79 dBm)."
+      }
+     }
+    ],
+    "flip": {
+     "code": "a_flip_other_path",
+     "args": {},
+     "text": "If another path or the router log had failed at the same time, this would be a network fault."
+    },
+    "network_causes": [
+     "weak_signal"
+    ],
+    "blinded": []
+   }
+  },
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "start": "2026-01-15T09:30:00Z",
+   "end": "2026-01-15T09:32:00Z",
+   "duration_s": 120,
+   "state": "lan_down",
+   "onset_state": "lan_down",
+   "cause": "wifi_problem",
+   "origin": "network",
+   "band": "5 GHz",
+   "speedtest_active": false,
+   "context": [
+    {
+     "code": "c_signal",
+     "args": {
+      "min": "-81",
+      "base": "-70"
+     },
+     "text": "signal dropped to -81 dBm (usual -70)"
+    }
+   ],
+   "finding": {
+    "attribution": "network",
+    "confidence": "high",
+    "host_s": 0,
+    "network_s": 120,
+    "main_suspect": null,
+    "evidence": [
+     {
+      "explains_s": 0,
+      "host": false,
+      "msg": {
+       "code": "a_weak_signal",
+       "args": {
+        "dbm": "-79"
+       },
+       "text": "The Wi-Fi signal was weak (-79 dBm)."
+      }
+     }
+    ],
+    "flip": {
+     "code": "a_flip_other_path",
+     "args": {},
+     "text": "If another path or the router log had failed at the same time, this would be a network fault."
+    },
+    "network_causes": [
+     "weak_signal"
+    ],
+    "blinded": []
+   }
+  },
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "start": "2026-01-15T11:30:00Z",
+   "end": "2026-01-15T11:35:00Z",
+   "duration_s": 300,
+   "state": "lan_down",
+   "onset_state": "lan_down",
+   "cause": "wifi_problem",
+   "origin": "network",
+   "band": "5 GHz",
+   "speedtest_active": false,
+   "context": [
+    {
+     "code": "c_signal",
+     "args": {
+      "min": "-81",
+      "base": "-70"
+     },
+     "text": "signal dropped to -81 dBm (usual -70)"
+    }
+   ],
+   "finding": {
+    "attribution": "network",
+    "confidence": "high",
+    "host_s": 0,
+    "network_s": 300,
+    "main_suspect": null,
+    "evidence": [
+     {
+      "explains_s": 0,
+      "host": false,
+      "msg": {
+       "code": "a_weak_signal",
+       "args": {
+        "dbm": "-79"
+       },
+       "text": "The Wi-Fi signal was weak (-79 dBm)."
+      }
+     }
+    ],
+    "flip": {
+     "code": "a_flip_other_path",
+     "args": {},
+     "text": "If another path or the router log had failed at the same time, this would be a network fault."
+    },
+    "network_causes": [
+     "weak_signal"
+    ],
+    "blinded": []
+   }
+  }
+ ],
+ "findings": [
+  {
+   "code": "f_iface_sig",
+   "args": {
+    "iface": "wlo1",
+    "role": "wifi",
+    "avail": "97.2",
+    "ep": "3",
+    "micro": "2",
+    "longest": "300",
+    "gw": "4.1",
+    "net": "19.5",
+    "sig": "-70"
+   },
+   "text": "wlo1 (wifi): available 97.2%, 3 outages, 2 micro-drops, longest 300s, router RTT 4.1 ms, internet RTT 19.5 ms, signal -70 dBm"
+  },
+  {
+   "code": "f_iface",
+   "args": {
+    "iface": "eth0",
+    "role": "ethernet",
+    "avail": "100",
+    "ep": "0",
+    "micro": "0",
+    "longest": "0",
+    "gw": "0.6",
+    "net": "13.1"
+   },
+   "text": "eth0 (ethernet): available 100%, 0 outages, 0 micro-drops, longest 0s, router RTT 0.6 ms, internet RTT 13.1 ms"
+  },
+  {
+   "code": "f_retries",
+   "args": {
+    "iface": "wlo1",
+    "rate": "38.5"
+   },
+   "text": "wlo1: high Wi-Fi retries (38.5/min) — co-channel interference or weak link"
+  }
+ ],
+ "patterns": [
+  {
+   "code": "pt_evening",
+   "args": {
+    "iface": "wlo1",
+    "n": "2",
+    "total": "3"
+   },
+   "text": "wlo1: 2 of 3 drops happen in the evening (18–24), when everyone is online"
+  }
+ ],
+ "observer_findings": [],
+ "observer_trust": {
+  "level": "clean",
+  "reasons": []
+ },
+ "session_blinds": [],
+ "router": {
+  "samples": 360,
+  "model": "demo-router",
+  "uptime_resets": 0,
+  "wan_down_samples": 0,
+  "wan_rx_mbps_med": 3.1,
+  "wan_rx_mbps_p95": 11.8
+ },
+ "lan": {
+  "samples": 36,
+  "arp_alive_med": 10,
+  "arp_alive_max": 12,
+  "unique_seen_max": 16
+ }
+}

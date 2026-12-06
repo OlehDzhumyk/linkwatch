@@ -1,0 +1,85 @@
+{
+ "generated_at": "2026-01-15T12:00:00Z",
+ "audience": "isp",
+ "lang": "en",
+ "redaction": "standard",
+ "title": "linkwatch support report (demo)",
+ "verdict_headline": "No network fault proven: the measuring host had faults",
+ "methodology": [
+  "One probe per second to the gateway, the ISP hop, internet targets and DNS.",
+  "Wi-Fi and Ethernet are measured at the same second."
+ ],
+ "readiness": {
+  "level": "low",
+  "warnings": [
+   "The measuring host had faults: do not file an ISP line ticket."
+  ],
+  "warning_codes": [
+   "observer_polluted"
+  ],
+  "do_not_file_isp_line_ticket": true,
+  "suggested_audience": null
+ },
+ "ruled_out": {
+  "wired_ethernet_tested": true,
+  "ntp_clock_synced": false,
+  "wifi_power_save_off": false,
+  "router_zero_reboots": true,
+  "observer_faults_excluded": true,
+  "load_incidents_excluded": true,
+  "host_continuous_uptime": true,
+  "items": [
+   "Router did not reboot",
+   "Cable path stayed up"
+  ]
+ },
+ "asks": [],
+ "findings": [
+  "No network fault proven: the measuring host had faults",
+  "Cable path availability 100%."
+ ],
+ "session_limits": [
+  "Observer Trust is polluted: network results are limited to medium confidence."
+ ],
+ "points": [
+  {
+   "label": "demo-living-room",
+   "iface": "wlo1",
+   "bands": [
+    "5 GHz"
+   ],
+   "hours": 6,
+   "availability_pct": 100,
+   "outages_per_h": 0,
+   "micro_per_h": 0,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_net_rtt_med": 31,
+   "signal_med": -58,
+   "retry_rate_per_min": 4.2,
+   "speed_med_mbps": 188,
+   "distance_m": 4.5,
+   "walls_crossed": 1,
+   "obstacle_loss_db": 5,
+   "status": "measured"
+  }
+ ],
+ "incidents": [
+  {
+   "start_utc": "2026-01-15T10:03:00Z",
+   "start_local": "2026-01-15T10:03:00Z",
+   "duration_s": 50,
+   "iface": "wlo1",
+   "state": "wan_down",
+   "cause": "upstream_problem",
+   "detail": "Channel 78% busy; the line and the router cannot be told apart",
+   "inconclusive": true
+  }
+ ],
+ "incidents_total": 1,
+ "security_notes": [],
+ "free_text_notes": [
+  "demo note"
+ ],
+ "short_text": "No network fault proven: the measuring host had faults\nSession demo-20260115-060000, 6 h, host host-demo.\nPaths: wlo1, eth0."
+}

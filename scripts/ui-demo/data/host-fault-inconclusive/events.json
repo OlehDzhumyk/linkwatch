@@ -1,0 +1,125 @@
+{
+ "events": [
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 9,
+   "ts": "2026-01-15T10:04:00.000Z",
+   "mono_ns": 9000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "wlo1",
+   "from": "wan_down",
+   "to": "ok",
+   "prev_duration_s": 50
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 8,
+   "ts": "2026-01-15T10:03:00.000Z",
+   "mono_ns": 8000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "wlo1",
+   "from": "ok",
+   "to": "wan_down",
+   "prev_duration_s": 6500
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 7,
+   "ts": "2026-01-15T08:13:00.000Z",
+   "mono_ns": 7000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "eth0",
+   "from": "lan_down",
+   "to": "ok",
+   "prev_duration_s": 40
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 6,
+   "ts": "2026-01-15T08:13:00.000Z",
+   "mono_ns": 6000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "wlo1",
+   "from": "lan_down",
+   "to": "ok",
+   "prev_duration_s": 40
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 5,
+   "ts": "2026-01-15T08:12:00.000Z",
+   "mono_ns": 5000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "eth0",
+   "from": "ok",
+   "to": "lan_down",
+   "prev_duration_s": 7000
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 4,
+   "ts": "2026-01-15T08:12:00.000Z",
+   "mono_ns": 4000000000,
+   "type": "event",
+   "kind": "state_change",
+   "iface": "wlo1",
+   "from": "ok",
+   "to": "lan_down",
+   "prev_duration_s": 7000
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 3,
+   "ts": "2026-01-15T08:12:00.000Z",
+   "mono_ns": 3000000000,
+   "type": "event",
+   "kind": "host_alert",
+   "alert": "throttling",
+   "detail": "undervoltage detected",
+   "iface": "wlo1"
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 2,
+   "ts": "2026-01-15T06:01:00.000Z",
+   "mono_ns": 2000000000,
+   "type": "event",
+   "kind": "network_info",
+   "fingerprint": {
+    "gateway_ip": "192.0.2.1",
+    "gateway_mac": "00:00:5e:00:53:01",
+    "subnet": "192.0.2.0/24",
+    "bssids": [
+     "00:00:5e:00:53:10"
+    ],
+    "isp_hop": "198.51.100.1"
+   }
+  },
+  {
+   "v": 1,
+   "run": "demo-run",
+   "seq": 1,
+   "ts": "2026-01-15T06:00:00.000Z",
+   "mono_ns": 1000000000,
+   "type": "event",
+   "kind": "start",
+   "version": "0.0.0-demo",
+   "boot_id": "boot-demo"
+  }
+ ],
+ "skipped_lines": 0,
+ "cut_lines": 0
+}

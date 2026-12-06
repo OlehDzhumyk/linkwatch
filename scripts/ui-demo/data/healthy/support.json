@@ -1,0 +1,68 @@
+{
+ "generated_at": "2026-01-15T12:00:00Z",
+ "audience": "isp",
+ "lang": "en",
+ "redaction": "standard",
+ "title": "linkwatch support report (demo)",
+ "verdict_headline": "No fault found: all paths healthy",
+ "methodology": [
+  "One probe per second to the gateway, the ISP hop, internet targets and DNS.",
+  "Wi-Fi and Ethernet are measured at the same second."
+ ],
+ "readiness": {
+  "level": "high",
+  "warnings": [],
+  "warning_codes": [],
+  "do_not_file_isp_line_ticket": false,
+  "suggested_audience": null
+ },
+ "ruled_out": {
+  "wired_ethernet_tested": true,
+  "ntp_clock_synced": true,
+  "wifi_power_save_off": true,
+  "router_zero_reboots": true,
+  "observer_faults_excluded": true,
+  "load_incidents_excluded": true,
+  "host_continuous_uptime": true,
+  "items": [
+   "Router did not reboot",
+   "Cable path stayed up"
+  ]
+ },
+ "asks": [],
+ "findings": [
+  "No fault found: all paths healthy",
+  "Cable path availability 100%."
+ ],
+ "session_limits": [],
+ "points": [
+  {
+   "label": "demo-living-room",
+   "iface": "wlo1",
+   "bands": [
+    "5 GHz"
+   ],
+   "hours": 6,
+   "availability_pct": 100,
+   "outages_per_h": 0,
+   "micro_per_h": 0,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_net_rtt_med": 31,
+   "signal_med": -52,
+   "retry_rate_per_min": 4.2,
+   "speed_med_mbps": 188,
+   "distance_m": 4.5,
+   "walls_crossed": 1,
+   "obstacle_loss_db": 5,
+   "status": "measured"
+  }
+ ],
+ "incidents": [],
+ "incidents_total": 0,
+ "security_notes": [],
+ "free_text_notes": [
+  "demo note"
+ ],
+ "short_text": "No fault found: all paths healthy\nSession demo-20260115-060000, 6 h, host host-demo.\nPaths: wlo1, eth0."
+}

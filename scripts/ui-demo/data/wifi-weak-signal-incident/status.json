@@ -1,0 +1,207 @@
+{
+ "now": "2026-01-15T12:00:00Z",
+ "session": {
+  "v": 1,
+  "session": "demo-20260115-060000",
+  "started": "2026-01-15T06:00:00Z",
+  "host": "host-demo",
+  "version": "0.0.0-demo",
+  "point": "demo-living-room",
+  "label": "demo run",
+  "note": null,
+  "host_id": "demo-host-id",
+  "tz_offset_s": 0,
+  "clock_synced": true,
+  "network": {
+   "gateway_ip": "192.0.2.1",
+   "gateway_mac": "00:00:5e:00:53:01",
+   "subnet": "192.0.2.0/24",
+   "bssids": [
+    "00:00:5e:00:53:10"
+   ],
+   "isp_hop": "198.51.100.1"
+  }
+ },
+ "started": "2026-01-15T06:00:00Z",
+ "verdict": "wifi_problem",
+ "verdict_since": "2026-01-15T11:56:00Z",
+ "ifaces": {
+  "wlo1": {
+   "name": "wlo1",
+   "role": "wifi",
+   "state": "degraded",
+   "state_since": "2026-01-15T11:56:00Z",
+   "last": {
+    "iface": "wlo1",
+    "role": "wifi",
+    "link": {
+     "present": true,
+     "up": true,
+     "carrier": true,
+     "ipv4": "192.0.2.10",
+     "prefix_len": 24,
+     "gateway": "192.0.2.1",
+     "rx_bytes": 912345678,
+     "tx_bytes": 123456789
+    },
+    "gw": {
+     "ok": false,
+     "err": "timeout"
+    },
+    "isp": {
+     "ok": false,
+     "err": "timeout"
+    },
+    "net": {
+     "ok": 1,
+     "of": 3,
+     "rtt_ms": 140
+    },
+    "tcp": {
+     "ok": 1,
+     "of": 3,
+     "rtt_ms": 150
+    },
+    "dns": {
+     "ok": true,
+     "rtt_ms": 22,
+     "server": "198.51.100.53"
+    },
+    "rx_delta": 52000,
+    "tx_delta": 9100,
+    "state": "degraded",
+    "speedtest_active": false,
+    "t": "2026-01-15T12:00:00Z",
+    "pkt_delta": 90,
+    "freq_mhz": 5180
+   },
+   "wifi": {
+    "iface": "wlo1",
+    "connected": true,
+    "bssid": "00:00:5e:00:53:10",
+    "ssid": "demo-net",
+    "freq_mhz": 5180,
+    "channel": 36,
+    "width_mhz": 80,
+    "signal_dbm": -79,
+    "signal_avg_dbm": -79,
+    "tx_bitrate_mbps": 24,
+    "rx_bitrate_mbps": 36,
+    "tx_retries": 4210,
+    "tx_failed": 120,
+    "beacon_loss": 9,
+    "connected_s": 21000,
+    "power_save": false
+   },
+   "channel_load": {
+    "iface": "wlo1",
+    "freq_mhz": 5180,
+    "noise_dbm": -92,
+    "busy_pct": 24,
+    "rx_pct": 9,
+    "tx_pct": 6,
+    "interval_ms": 60000
+   },
+   "minutes_count": 360,
+   "ticks": 21600,
+   "gw_fail": 600,
+   "net_fail": 600,
+   "down_s": 600
+  },
+  "eth0": {
+   "name": "eth0",
+   "role": "ethernet",
+   "state": "ok",
+   "state_since": "2026-01-15T06:10:00Z",
+   "last": {
+    "iface": "eth0",
+    "role": "ethernet",
+    "link": {
+     "present": true,
+     "up": true,
+     "carrier": true,
+     "ipv4": "192.0.2.11",
+     "prefix_len": 24,
+     "gateway": "192.0.2.1",
+     "rx_bytes": 912345678,
+     "tx_bytes": 123456789
+    },
+    "gw": {
+     "ok": true,
+     "rtt_ms": 0.6
+    },
+    "isp": {
+     "ok": true,
+     "rtt_ms": 6.2
+    },
+    "net": {
+     "ok": 3,
+     "of": 3,
+     "rtt_ms": 13.1
+    },
+    "tcp": {
+     "ok": 3,
+     "of": 3,
+     "rtt_ms": 16
+    },
+    "dns": {
+     "ok": true,
+     "rtt_ms": 15,
+     "server": "198.51.100.53"
+    },
+    "rx_delta": 52000,
+    "tx_delta": 9100,
+    "state": "ok",
+    "speedtest_active": false,
+    "t": "2026-01-15T12:00:00Z",
+    "pkt_delta": 90
+   },
+   "wifi": null,
+   "channel_load": null,
+   "minutes_count": 360,
+   "ticks": 21600,
+   "gw_fail": 0,
+   "net_fail": 0,
+   "down_s": 0
+  }
+ },
+ "dropped_records": 0,
+ "isp_hop": "198.51.100.1",
+ "events_count": 12,
+ "speed_count": 3,
+ "site": true,
+ "host": {
+  "cpu_pct": 6,
+  "load1": 0.2,
+  "mem_used_pct": 38,
+  "mem_avail_mb": 2400,
+  "disk_free_bytes": 90000000000,
+  "temp_c": 49,
+  "rpi_throttled": 0,
+  "throttled": false,
+  "clock_synced": true,
+  "wifi_power_save": {
+   "wlo1": false
+  }
+ },
+ "router": {
+  "source": "upnp",
+  "model": "demo-router",
+  "wan_access": "DSL",
+  "phy_status": "Up",
+  "wan_status": "Connected",
+  "uptime_s": 864000,
+  "link_down_mbps": 100,
+  "link_up_mbps": 40,
+  "wan_rx_mbps": 3.2,
+  "wan_tx_mbps": 0.6
+ },
+ "lan": {
+  "iface": "eth0",
+  "prefix_len": 24,
+  "probed": 254,
+  "ping_alive": 8,
+  "arp_alive": 10,
+  "unique_seen": 13
+ }
+}

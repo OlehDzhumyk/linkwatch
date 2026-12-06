@@ -1,0 +1,81 @@
+{
+ "scan": {
+  "wlo1": {
+   "report": {
+    "iface": "wlo1",
+    "fresh": true,
+    "bss": [
+     {
+      "bssid": "00:00:5e:00:53:10",
+      "ssid": "demo-net",
+      "freq_mhz": 5180,
+      "channel": 36,
+      "width_mhz": 80,
+      "signal_dbm": -70,
+      "seen_ms_ago": 800,
+      "associated": true,
+      "security": "WPA2-PSK",
+      "wps": false,
+      "pmf": "optional"
+     },
+     {
+      "bssid": "00:00:5e:00:53:11",
+      "ssid": "demo-net",
+      "freq_mhz": 5240,
+      "channel": 48,
+      "width_mhz": 80,
+      "signal_dbm": -84,
+      "seen_ms_ago": 800,
+      "associated": false,
+      "security": "WPA2-PSK",
+      "wps": false,
+      "pmf": "optional"
+     },
+     {
+      "bssid": "00:00:5e:00:53:20",
+      "ssid": "demo-neighbor-a",
+      "freq_mhz": 5180,
+      "channel": 36,
+      "width_mhz": 80,
+      "signal_dbm": -66,
+      "seen_ms_ago": 800,
+      "associated": false,
+      "security": "WPA2-PSK",
+      "wps": false,
+      "pmf": "optional"
+     },
+     {
+      "bssid": "00:00:5e:00:53:21",
+      "ssid": "demo-neighbor-b",
+      "freq_mhz": 2437,
+      "channel": 6,
+      "width_mhz": 80,
+      "signal_dbm": -61,
+      "seen_ms_ago": 800,
+      "associated": false,
+      "security": "WPA2-PSK",
+      "wps": false,
+      "pmf": "optional"
+     },
+     {
+      "bssid": "00:00:5e:00:53:22",
+      "ssid": "demo-neighbor-c",
+      "freq_mhz": 2412,
+      "channel": 1,
+      "width_mhz": 80,
+      "signal_dbm": -72,
+      "seen_ms_ago": 800,
+      "associated": false,
+      "security": "WPA2-PSK",
+      "wps": false,
+      "pmf": "optional"
+     }
+    ]
+   },
+   "our_channel": 36,
+   "our_freq_mhz": 5180,
+   "our_bssid": "00:00:5e:00:53:10",
+   "our_ssid": "demo-net"
+  }
+ }
+}

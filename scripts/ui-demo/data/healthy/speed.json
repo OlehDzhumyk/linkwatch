@@ -1,0 +1,40 @@
+{
+ "speed": [
+  {
+   "t": "2026-01-15T11:00:00Z",
+   "result": {
+    "iface": "wlo1",
+    "url": "https://speed.example.invalid/100mb.bin",
+    "bytes": 104857600,
+    "secs": 4.3,
+    "mbps": 194,
+    "mbps_all": 184.3,
+    "warmup_excluded_s": 1
+   }
+  },
+  {
+   "t": "2026-01-15T09:00:00Z",
+   "result": {
+    "iface": "wlo1",
+    "url": "https://speed.example.invalid/100mb.bin",
+    "bytes": 104857600,
+    "secs": 4.5,
+    "mbps": 186,
+    "mbps_all": 176.7,
+    "warmup_excluded_s": 1
+   }
+  },
+  {
+   "t": "2026-01-15T07:00:00Z",
+   "result": {
+    "iface": "wlo1",
+    "url": "https://speed.example.invalid/100mb.bin",
+    "bytes": 104857600,
+    "secs": 4.5,
+    "mbps": 188,
+    "mbps_all": 178.6,
+    "warmup_excluded_s": 1
+   }
+  }
+ ]
+}

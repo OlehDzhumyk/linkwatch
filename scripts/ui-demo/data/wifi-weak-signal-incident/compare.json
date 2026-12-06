@@ -1,0 +1,130 @@
+{
+ "tolerance_s": 2,
+ "network_matches": [
+  {
+   "a": "demo-20260115-060000",
+   "b": "demo-20260114-200000",
+   "match_kind": "same",
+   "reason": "same gateway MAC (00:00:5e:00:53:01)",
+   "reason_msg": {
+    "code": "n_same_mac",
+    "args": {
+     "mac": "00:00:5e:00:53:01"
+    },
+    "text": "same gateway MAC (00:00:5e:00:53:01)"
+   }
+  }
+ ],
+ "clock_warnings": [],
+ "clock_warnings_msg": [],
+ "sessions": [
+  {
+   "id": "demo-20260115-060000",
+   "label": "demo run",
+   "host": "host-demo",
+   "point": "demo-living-room",
+   "from": "2026-01-15T06:00:00Z",
+   "to": "2026-01-15T12:00:00Z",
+   "hours": 6,
+   "iface": "wlo1",
+   "bands": [
+    "5 GHz"
+   ],
+   "availability_pct": 98.9,
+   "outages": 3,
+   "micro_drops": 1,
+   "stalls": 3,
+   "outages_per_h": 0.5,
+   "micro_per_h": 0.2,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_net_rtt_med": 31,
+   "signal_med": -70,
+   "speed_med_mbps": 188,
+   "retry_rate_per_min": 6.5,
+   "observer_incidents": 0,
+   "measured": true,
+   "rf": {
+    "router_point": "demo-router",
+    "distance_m": 4.5,
+    "walls_crossed": 1,
+    "floors_crossed": 0,
+    "obstacle_loss_db": 5
+   }
+  },
+  {
+   "id": "demo-20260114-200000",
+   "label": "demo evening",
+   "host": "host-demo",
+   "point": "demo-bedroom",
+   "from": "2026-01-15T06:00:00Z",
+   "to": "2026-01-15T12:00:00Z",
+   "hours": 9,
+   "iface": "wlo1",
+   "bands": [
+    "5 GHz"
+   ],
+   "availability_pct": 99.4,
+   "outages": 0,
+   "micro_drops": 1,
+   "stalls": 0,
+   "outages_per_h": 0,
+   "micro_per_h": 0.1,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_net_rtt_med": 31,
+   "signal_med": -58,
+   "speed_med_mbps": 188,
+   "retry_rate_per_min": 6.5,
+   "observer_incidents": 0,
+   "measured": true,
+   "rf": {
+    "router_point": "demo-router",
+    "distance_m": 4.5,
+    "walls_crossed": 1,
+    "floors_crossed": 0,
+    "obstacle_loss_db": 5
+   }
+  },
+  {
+   "id": "demo-20260113-090000",
+   "label": "demo morning",
+   "host": "host-demo",
+   "point": null,
+   "from": "2026-01-15T06:00:00Z",
+   "to": "2026-01-15T12:00:00Z",
+   "hours": 12,
+   "iface": "wlo1",
+   "bands": [
+    "5 GHz"
+   ],
+   "availability_pct": 98.1,
+   "outages": 2,
+   "micro_drops": 1,
+   "stalls": 2,
+   "outages_per_h": 0.2,
+   "micro_per_h": 0.1,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_net_rtt_med": 31,
+   "signal_med": -61,
+   "speed_med_mbps": 188,
+   "retry_rate_per_min": 6.5,
+   "observer_incidents": 0,
+   "measured": true,
+   "rf": null
+  }
+ ],
+ "overlap_hours": 0,
+ "correlated": [],
+ "findings": [
+  "No sessions overlap in time: the comparison shows rates and signal side by side."
+ ],
+ "findings_msg": [
+  {
+   "code": "cf_no_overlap",
+   "args": {},
+   "text": "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed."
+  }
+ ]
+}

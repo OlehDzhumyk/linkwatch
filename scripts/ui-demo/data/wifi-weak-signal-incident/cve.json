@@ -1,0 +1,10 @@
+{
+ "queried_at": "2026-01-15T12:00:00Z",
+ "cached": false,
+ "source": "demo",
+ "query": "demo-router",
+ "total": 0,
+ "kev_count": 0,
+ "items": [],
+ "note": "Demo data: no lookup was made."
+}

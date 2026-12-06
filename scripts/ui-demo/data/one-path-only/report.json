@@ -1,0 +1,108 @@
+{
+ "session": "demo-20260115-060000",
+ "from": "2026-01-15T06:00:00Z",
+ "to": "2026-01-15T12:00:00Z",
+ "hours": 6,
+ "verdict": "single_path",
+ "verdict_summary": "One path is monitored and it is clean. Add a cable path to separate Wi-Fi from the line.",
+ "verdict_code": "single_clean",
+ "verdict_args": {},
+ "network_incidents": 0,
+ "load_incidents": 0,
+ "observer_incidents": 0,
+ "inconclusive_incidents": 0,
+ "ifaces": [
+  {
+   "iface": "wlo1",
+   "role": "wifi",
+   "ticks": 21600,
+   "availability_pct": 100,
+   "episodes": 0,
+   "micro_drops": 0,
+   "down_s": 0,
+   "longest_s": 0,
+   "gw_rtt_med": 4.1,
+   "net_rtt_med": 19.5,
+   "loaded_gw_rtt_med": 9,
+   "loaded_net_rtt_med": 31,
+   "peak_net_rtt_p95": 48,
+   "signal_med": -55,
+   "busy_med": 24,
+   "retry_rate_per_min": 4.2,
+   "stalls": 0,
+   "roams": 1,
+   "speed_med_mbps": 188,
+   "hours": [
+    {
+     "hour": 10,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 11,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    },
+    {
+     "hour": 12,
+     "ticks": 3600,
+     "loss_pct": 0,
+     "gw_rtt_med": 4,
+     "net_rtt_med": 19,
+     "net_rtt_p95": 31,
+     "episodes": 0,
+     "micro_drops": 0
+    }
+   ]
+  }
+ ],
+ "episodes": [],
+ "findings": [
+  {
+   "code": "f_iface_sig",
+   "args": {
+    "iface": "wlo1",
+    "role": "wifi",
+    "avail": "100",
+    "ep": "0",
+    "micro": "0",
+    "longest": "0",
+    "gw": "4.1",
+    "net": "19.5",
+    "sig": "-55"
+   },
+   "text": "wlo1 (wifi): available 100%, 0 outages, 0 micro-drops, longest 0s, router RTT 4.1 ms, internet RTT 19.5 ms, signal -55 dBm"
+  }
+ ],
+ "patterns": [],
+ "observer_findings": [],
+ "observer_trust": {
+  "level": "clean",
+  "reasons": []
+ },
+ "session_blinds": [],
+ "router": {
+  "samples": 360,
+  "model": "demo-router",
+  "uptime_resets": 0,
+  "wan_down_samples": 0,
+  "wan_rx_mbps_med": 3.1,
+  "wan_rx_mbps_p95": 11.8
+ },
+ "lan": {
+  "samples": 36,
+  "arp_alive_med": 10,
+  "arp_alive_max": 12,
+  "unique_seen_max": 16
+ }
+}
