@@ -1,8 +1,9 @@
 #!/bin/sh
 # Merge one agent branch into master the way docs/process/coordinator.md says, in order:
 #   1. checks: main checkout, on master, clean tree, branch exists and changes at least one file
-#   2. before the merge: file ownership (--owns <brief file>), removed tests and a raised ratchet
-#      baseline stop it (--allow-test-removal, --allow-baseline-raise: owner only, off by default)
+#   2. before the merge: file ownership (--owns <brief file>), removed tests, a raised ratchet
+#      baseline and changed lint or compiler config (also [lints] in a Cargo.toml) stop it
+#      (--allow-test-removal, --allow-baseline-raise, --allow-config-change: owner only, off by default)
 #   3. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   4. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
 #   5. full CI: Docker on lw-target-master, or the device CI with CI_HOST (run_ci); skipped
@@ -10,7 +11,7 @@
 #      files go, and the copied local golden files get their old content back
 #   6. git push origin master
 #   7. removes the agent worktree (unlocked first) and deletes the merged branch
-# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [-m <message>]
+# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [--allow-config-change] [-m <message>]
 #        sh .claude/skills/merge-agent/merge.sh --finish [--no-push]
 # --owns: a file with the brief; the paths or globs in backticks on its "Files you own:" line and
 # the indented lines below it are the files the branch may change (CHANGELOG.md and tasks/*.md
@@ -148,6 +149,36 @@ check_baselines() {
   die "nothing merged. Send the branch back. Rerun with --allow-baseline-raise only if the owner agrees"
 }
 
+# Linter and compiler config: clippy, rustfmt, toolchain, cargo config, cargo-deny, typos, the
+# agent-kit ratchet rules, tsconfig, eslint, ruff, shellcheck. In Cargo.toml only the lints tables.
+config_files='(^|/)\.?clippy\.toml$|(^|/)\.?rustfmt\.toml$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/config(\.toml)?$|(^|/)deny\.toml$|(^|/)_?typos\.toml$|(^|/)\.agent-kit\.toml$|(^|/)tsconfig[^/]*\.json$|(^|/)\.?eslint[^/]*$|(^|/)\.?ruff\.toml$|(^|/)\.shellcheckrc$'
+
+# lints_tables: stdin is a Cargo.toml. Prints the lines of [lints], [lints.*], [workspace.lints]
+# and [workspace.lints.*], and dotted or inline `lints` keys; no comments, no blank lines.
+lints_tables() {
+  awk '/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[(workspace\.)?lints[].]/) }
+    /^[ \t]*(#|$)/ { next }
+    on || /^[ \t]*(workspace\.)?lints[ \t]*[.=]/'
+}
+
+# check_config: stops before the merge when the branch changes a linter or compiler config file,
+# or the lints tables of a Cargo.toml. A dependency bump passes; a deleted Cargo.toml (the whole
+# crate goes) passes.
+check_config() {
+  [ "$allow_config_change" = no ] || return 0
+  mb=$(git merge-base master "$branch")
+  changed=$(git diff --name-only "master...$branch" | grep -E "$config_files" || true)
+  for f in $(git diff --name-only "master...$branch" | grep -E '(^|/)Cargo\.toml$' || true); do
+    git cat-file -e "$branch:$f" 2>/dev/null || continue
+    { git show "$mb:$f" 2>/dev/null || true; } | lints_tables >"$work/lints.old"
+    git show "$branch:$f" | lints_tables >"$work/lints.new"
+    cmp -s "$work/lints.old" "$work/lints.new" || changed="$changed $f([lints])"
+  done
+  [ -n "$changed" ] || return 0
+  echo "merge-agent: $branch changes linter or compiler config:$changed" >&2
+  die "nothing merged. Send the branch back. Rerun with --allow-config-change only if the owner agrees"
+}
+
 # undo_merge: back to $before after red CI. Local golden files get their old content back; files
 # that CI made (ts-rs bindings) and that were not there before go. Older untracked files stay.
 undo_merge() {
@@ -189,9 +220,9 @@ if [ "${1:-}" = "--finish" ]; then
   echo "== series done"
   exit 0
 fi
-[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [-m <message>] | merge.sh --finish [--no-push]"
+[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [--allow-config-change] [-m <message>] | merge.sh --finish [--no-push]"
 branch=$1; shift
-push=yes keep=no msg='' allow_test_removal=no allow_baseline_raise=no ci=yes owns=''
+push=yes keep=no msg='' allow_test_removal=no allow_baseline_raise=no allow_config_change=no ci=yes owns=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --owns) [ $# -ge 2 ] || die "--owns needs a brief file"; owns=$2; shift ;;
@@ -200,6 +231,7 @@ while [ $# -gt 0 ]; do
     --keep-worktree) keep=yes ;;
     --allow-test-removal) allow_test_removal=yes ;;
     --allow-baseline-raise) allow_baseline_raise=yes ;;
+    --allow-config-change) allow_config_change=yes ;;
     -m) [ $# -ge 2 ] || die "-m needs a message"; msg=$2; shift ;;
     *) die "unknown option: $1" ;;
   esac
@@ -223,12 +255,13 @@ git log --oneline "master..$branch"
 echo "== files the merge changes (compare with the brief):"
 git diff --name-status "master...$branch" | head -n 60
 
-# 2. Before the merge: ownership, removed tests, raised baselines.
+# 2. Before the merge: ownership, removed tests, raised baselines, lint and compiler config.
 work=$(mktemp -d "${TMPDIR:-/tmp}/merge-agent.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 if [ -n "$owns" ]; then check_ownership "$owns"; else echo "== ownership not checked (no --owns): compare the list above with the brief"; fi
 check_removed_tests
 check_baselines
+check_config
 
 before=$(git rev-parse HEAD)
 git ls-files --others --exclude-standard | sort >"$work/untracked.before"
