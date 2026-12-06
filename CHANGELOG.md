@@ -563,6 +563,11 @@ All notable changes to `linkwatch` are documented in this file.
   search, not by a scan of all spans per episode. No change in results.
 - **Markdown report header names the time zone** (`times in UTC+02:00`, or `UTC`) and no
   longer says "local time" for a session without an offset.
+- **An old DHCP server change no longer replaces the live headline of an outage.** In the live
+  view a failing layer that the monitor sees now (every layer verdict; not `single_path`, which
+  names no layer) keeps its own sentence. The DHCP change stays in the findings and the security
+  events.
+  A finished report keeps the DHCP headline over a line outage (`verdict::headline`, task 0291).
 
 ### Changed
 - **The support dialog says what Standard redaction does not hide:** a note next to the
