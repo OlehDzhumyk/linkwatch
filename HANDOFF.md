@@ -9,8 +9,8 @@ Public repository: write no personal data here.
 
 Updated: 2026-12-06 (night run, end of wave 2). Merged: 0288 (small collector inputs). Not merged:
 0283+0284 (blocked, replaced by 0300; branch `t3/implement-task-0283` stays for reading). Opus review 7
-(640fa34..551be19) is done: tasks 0291-0299. Local master is ahead of origin: the push waits for a
-green `--finish` (the first one failed on a typo in this file; own cause).
+(640fa34..551be19) is done: tasks 0291-0299. Pushed after a green `--finish` (two earlier runs failed
+on a typo in this file; own cause). Later HANDOFF commits are local; the push guard stopped the push.
 Lab measurement stopped (owner): no new one until a finished version exists.
 
 ## In flight
@@ -20,7 +20,7 @@ Nothing.
 ## Restart in the new session
 
 Create the hourly watchdog bound to the new thread (see "Run"). Waves done: 2 of 6. Wave 2 watchdog
-is deleted. First step of wave 3: run `merge.sh --finish` again (no worker is running), then push.
+is deleted. Master CI is green and pushed to the last merge. The wave 3 task is scheduled once (04:19 UTC).
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
@@ -52,7 +52,7 @@ review after 4 merges. Stop: same series red twice, or each next task needs the 
 
 ## Next (ordered)
 
-1. `--finish` (CI + push) for 0288. Fix a red gate in the cause, not by skipping it.
+1. Nothing is left to finish: 0288 is merged. Push the last HANDOFF commits if the guard allows it.
 2. Wave 3 (2-3 tasks, no shared files): 0285 (F3, Opus; owns tick.rs and ingest.rs) and 0289 (Sonnet,
    shell only). 0286 shares `tick.rs` with 0285: next wave. 0293 and 0291 may join if their files do
    not meet 0285's (check the "Owned files" lines).
