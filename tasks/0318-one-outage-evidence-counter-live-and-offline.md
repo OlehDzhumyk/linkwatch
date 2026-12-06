@@ -37,5 +37,8 @@ offline `InternetProblem`. Do this together with 0316 (minimum non-own ticks): s
   the analyzer does, so a Wi-Fi that never associated is no outage either.
 - The test uses 30 s without link instead of 10 s: with 10 s the old live share is 200 of 210,
   above 95 %, so the old code gave the same answer.
-- Not tested: the live skip of a never-associated Wi-Fi (that path takes no part in a verdict).
+- The live skip of a Wi-Fi before its first link is tested
+  (`a_wifi_before_its_first_link_is_no_outage_live_or_offline`): a Wi-Fi that associates into
+  an outage takes part, so the ticks before its link must not dilute the evidence.
+- Mutation: live without the first-link rule fails that test.
 - Mutation: live without the no-link skip fails the new test.

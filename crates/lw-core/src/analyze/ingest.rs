@@ -255,6 +255,7 @@ impl Ingested {
                     overrun: s.overrun,
                     own,
                     self_traffic,
+                    debounce_ticks: opts.debounce_ticks,
                 },
             );
         }

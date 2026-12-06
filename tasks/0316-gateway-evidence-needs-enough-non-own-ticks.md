@@ -46,9 +46,23 @@ This blames the provider from one tick: against the 1.0 rule "never blame the ne
 
 ## Result
 
-- The limit is `classify::limits::MIN_GATEWAY_EVIDENCE_TICKS` (3), in `GatewayEvidence::proves_router_reached`,
-  so live and offline read one rule. It is a fixed number of ticks, not the configured
-  `debounce_ticks`: it counts observations. A const assert keeps it at least the default debounce.
-- The round-2 nit stays different on purpose: a written reason in ADR 0010 rule 1 and the test
+- The minimum is `max(Classify::debounce_ticks, MIN_GATEWAY_EVIDENCE_TICKS)` (3), in
+  `GatewayEvidence::proves_router_reached`, so live and offline read one rule. The analyzer
+  takes the debounce of the session (`Opts::debounce_ticks` from `reclassify::classify_cfg`).
+- Second-family review round 1 (Gemini Neon, not safe, confidence high): F1 must (our own ticks
+  could make an offline episode `isp_down` and give a line verdict) fixed by
+  `GatewayEvidence::own_named_state`; F2 must (a fixed 3 ignored a debounce above 3) fixed by
+  the maximum; F5 tests added (2-tick boundary, Line blinded, Wi-Fi before its first link,
+  debounce 6). F1 part (b), debounce against the merge gap: no proof gap, reason in ADR 0010.
+- The round-2 nit of 0300 stays different on purpose: ADR 0010 rule 1 and the test
   `an_episode_that_starts_in_our_scan_names_its_state_offline_from_all_its_ticks`.
-- Mutation: the limit removed fails the new table rows and the integration test.
+- Mutation: each of the minimum, the debounce and the own-named state removed fails a test.
+
+## Follow-ups
+
+- Review 0316 F3 (should, CONFIRMED): offline keeps an open episode across a new run within
+  `merge_gap_s`; live and `--reclassify` start a new counter. Fix idea: close `a.open` on a run
+  change (`ingest.rs`, like `scan_tail_run`). Check golden fixtures for a restart in an outage.
+- Review 0316 F4 (nit): after a clock step back, live may reuse the evidence of an outage that
+  offline closed. Fix idea: reset the live counter on a good tick after the merge gap.
+- Not tested: `Opts::for_session` reads the session debounce (one line).

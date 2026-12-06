@@ -97,6 +97,7 @@ pub struct Transition {
 
 impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
+        let outage = OutageEvidence::new(cfg.debounce_ticks);
         Self {
             cfg,
             window: VecDeque::new(),
@@ -106,7 +107,7 @@ impl PathClassifier {
             gw_seen: false,
             scan_tail: ScanTail::default(),
             dns: DnsMemory::default(),
-            outage: OutageEvidence::default(),
+            outage,
             linked: false,
         }
     }

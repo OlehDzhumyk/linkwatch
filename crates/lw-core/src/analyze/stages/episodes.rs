@@ -53,6 +53,8 @@ pub(in crate::analyze) struct OpenEp {
     states: Vec<(PathState, u32)>,
     /// Bad ticks per state in which the ISP hop was known.
     hop_known: Vec<(PathState, u32)>,
+    /// Bad ticks per state that are not our own activity.
+    states_not_own: Vec<(PathState, u32)>,
     /// The last bad tick and the gateway evidence: the one counter of the live classifier
     /// (`classify::OutageEvidence`, ADR 0010).
     evidence: OutageEvidence,
@@ -76,6 +78,9 @@ pub(in crate::analyze) struct BadTick {
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
+    /// The configured debounce in ticks: the gateway evidence needs at least this many
+    /// (`classify::GatewayEvidence::min_ticks`).
+    pub debounce_ticks: u32,
 }
 
 /// Counters of a closed episode that are not part of the public [`Episode`].
@@ -107,6 +112,9 @@ impl OpenEp {
     /// not record it, and a load that leaves out old lines first seeds the hop state with them
     /// (`session::load`), so for them this changes nothing.
     pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
+        if self.start.is_none() {
+            self.evidence = OutageEvidence::new(t.debounce_ticks);
+        }
         self.start.get_or_insert(ts);
         self.ticks += 1;
         self.own.add(t.own, t.self_traffic, t.overrun);
@@ -120,6 +128,9 @@ impl OpenEp {
         }
         let state = crate::classify::without_unseen_hop(t.state, t.isp_known);
         count(&mut self.states, state);
+        if !t.own.any() {
+            count(&mut self.states_not_own, state);
+        }
         if t.isp_known {
             count(&mut self.hop_known, state);
         }
@@ -136,7 +147,8 @@ impl OpenEp {
         let context = open_context(&open);
         let flags = EpFlags {
             isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
-            gateway: open.evidence.gateway(),
+            // Our own ticks named the state: it proves no layer (ADR 0010 rule 1).
+            gateway: GatewayEvidence { own_named_state: dominant_state(&open.states_not_own) != state, ..open.evidence.gateway() },
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,
@@ -288,6 +300,7 @@ mod tests {
             overrun: false,
             own: Default::default(),
             self_traffic: false,
+            debounce_ticks: 0,
         }
     }
 
@@ -304,7 +317,7 @@ mod tests {
         }
         let ep = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
         assert_eq!(ep.state, PathState::WanDown, "20 % lan_down is below the near-state share");
-        assert_eq!(ep.flags.gateway, GatewayEvidence { bad_ticks: 100, answered: 80 });
+        assert_eq!(ep.flags.gateway, GatewayEvidence { bad_ticks: 100, answered: 80, ..GatewayEvidence::NONE });
         assert!(!ep.flags.gateway.proves_router_reached());
     }
 
