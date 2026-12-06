@@ -19,6 +19,7 @@ branch:
 ## Why
 ## Done when
 - [ ] One check per line. Each line can pass or fail.
+- [ ] A new signal adds a fixture to the agreement table (`crates/lw-session/src/tests/agreement.rs`).
 ## How to check
 ```
 

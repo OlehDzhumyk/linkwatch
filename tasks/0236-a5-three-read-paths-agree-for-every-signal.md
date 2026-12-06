@@ -1,11 +1,11 @@
 ---
 id: 0236
 title: A5: one agreement test: live, full load and `--reclassify` give the same report for every fixture and every new signal
-status: todo
+status: done
 priority: p2
 size: m
 depends: 0217
-branch:
+branch: t3/three-read-paths-agree-on-base
 ---
 
 ## Why
@@ -28,7 +28,7 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 ## Done when
 
-- [ ] The table runs all golden fixtures through the three paths and fails on a scratch change that breaks one path (shown). Full CI passes.
+- [x] The table runs all golden fixtures through the three paths and fails on a scratch change that breaks one path (shown). Full CI passes.
 
 ## How to check
 
