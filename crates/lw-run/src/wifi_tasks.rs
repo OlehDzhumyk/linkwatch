@@ -12,7 +12,6 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let mut nl = wifi::Nl80211::open().context("cannot open nl80211")?;
     let wifis: Vec<String> = ctx.ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
     let iv = &ctx.cfg.intervals;
-    let mut prev_station: HashMap<String, WifiStation> = HashMap::new();
     let mut prev_survey: HashMap<String, SurveyEntry> = HashMap::new();
     let mut last_full_survey: Option<std::time::Instant> = None;
     let mut n: u64 = 0;
@@ -37,26 +36,15 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
                                 }
                             });
                         }
-                        if let Some(p) = prev_station.get(w).filter(|p| p.connected && st.connected) {
-                            if p.bssid != st.bssid {
-                                ctx.emit(EventKind::Roam { iface: w.clone(), from_bssid: p.bssid.clone(), to_bssid: st.bssid.clone() });
-                            } else if let (Some(a), Some(b)) = (p.connected_s, st.connected_s)
-                                && b < a
-                            {
-                                // Same AP, but the connection is younger than before: it re-associated
-                                // between two polls (disassociation shorter than the poll interval).
-                                ctx.emit(EventKind::Reconnect { iface: w.clone(), bssid: st.bssid.clone() });
-                            }
-                            if p.freq_mhz != st.freq_mhz {
-                                ctx.emit(EventKind::ChannelChange { iface: w.clone(), from_mhz: p.freq_mhz, to_mhz: st.freq_mhz });
-                            }
-                        }
-                        prev_station.insert(w.clone(), st.clone());
-                        ctx.live.update(|s| {
-                            if let Some(i) = s.ifaces.get_mut(w) {
-                                i.wifi = Some(st.clone());
-                            }
+                        // The live station is the last known one; the MLME listener updates it too
+                        // (`mlme_change`), so a change it reported gives no second event here.
+                        let changes = ctx.live.update(|s| {
+                            let i = s.ifaces.get_mut(w)?;
+                            let changes = wifi::poll_changes(w, i.wifi.as_ref(), &st);
+                            i.wifi = Some(st.clone());
+                            Some(changes)
                         });
+                        ctx.emit_all(changes.unwrap_or_default());
                         ctx.store.send(Record::Wifi(st));
                     }
                     Err(e) => warn!(iface = %w, "station read failed: {e:#}"),
@@ -186,7 +174,8 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
     }
 }
 
-/// Kernel nl80211 MLME multicast listener (captures disconnect reason codes & initiator).
+/// Kernel nl80211 MLME multicast listener: disconnect reason codes and initiator, channel switch,
+/// connect and roam at the time the kernel reports them.
 pub(super) async fn wifi_events_loop(ctx: Ctx) -> anyhow::Result<()> {
     let c = ctx.clone();
     tokio::task::spawn_blocking(move || wifi_events_blocking(c)).await.context("wifi_events thread")?
@@ -225,7 +214,7 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
             }
         };
         for ev in batch {
-            match ev {
+            match ev.clone() {
                 wifi::MlmeEvent::Disconnect { ifindex, bssid, reason_code, by_ap, timed_out } => {
                     if !ifmap.contains_key(&ifindex) {
                         ifmap = build_ifindex_map(&ctx.ifaces);
@@ -234,12 +223,15 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
                     let reason = reason_code.map(|c| wifi::nl80211::reason_name(c).to_string());
                     ctx.emit(EventKind::WifiDisconnect { iface, bssid, reason_code, reason, by_ap, timed_out });
                 }
-                wifi::MlmeEvent::ChannelSwitch { ifindex, freq_mhz } => {
+                wifi::MlmeEvent::ChannelSwitch { ifindex, .. } | wifi::MlmeEvent::Associated { ifindex, .. } => {
                     if !ifmap.contains_key(&ifindex) {
                         ifmap = build_ifindex_map(&ctx.ifaces);
                     }
                     let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
-                    ctx.emit(EventKind::ChannelChange { iface, from_mhz: None, to_mhz: Some(freq_mhz) });
+                    // Under the lock of the live station, as the poll: one event per change.
+                    let change =
+                        ctx.live.update(|s| wifi::mlme_change(&iface, s.ifaces.get_mut(&iface).and_then(|i| i.wifi.as_mut()), &ev));
+                    ctx.emit_all(change.into_iter().collect());
                 }
             }
         }

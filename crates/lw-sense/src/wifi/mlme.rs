@@ -1,0 +1,188 @@
+//! The nl80211 `mlme` multicast listener: disconnects, channel switches, connects and roams, at the
+//! time the kernel reports them.
+
+use super::*;
+
+/// Kernel MLME multicast events received on the nl80211 `mlme` group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MlmeEvent {
+    Disconnect {
+        ifindex: u32,
+        bssid: Option<String>,
+        reason_code: Option<u16>,
+        by_ap: Option<bool>,
+        timed_out: bool,
+    },
+    ChannelSwitch {
+        ifindex: u32,
+        freq_mhz: u32,
+    },
+    /// The interface is associated with the AP `bssid`: a successful `CMD_CONNECT`, or a
+    /// `CMD_ROAM` (`roam`: the driver moved to another AP itself).
+    Associated {
+        ifindex: u32,
+        bssid: Option<String>,
+        roam: bool,
+    },
+}
+
+/// Non-blocking-friendly (timeout-bounded) nl80211 `mlme` multicast listener.
+#[derive(Debug)]
+pub struct Nl80211Events {
+    sock: GenlSocket,
+    family: u16,
+}
+
+impl Nl80211Events {
+    pub fn open(timeout: Duration) -> Result<Self> {
+        let mut ctrl = GenlSocket::open(NL_TIMEOUT)?;
+        let (family, groups) = ctrl.family_info("nl80211").context("nl80211 is not available")?;
+        let group_id =
+            groups.into_iter().find(|(n, _)| n == "mlme").map(|(_, id)| id).context("nl80211 multicast group 'mlme' not found")?;
+        let sock = GenlSocket::open_multicast(group_id, timeout)?;
+        Ok(Self { sock, family })
+    }
+
+    /// Waits up to the socket timeout for multicast events and returns all parsed events.
+    pub fn next_events(&mut self) -> Result<Vec<MlmeEvent>> {
+        let Some(buf) = self.sock.recv_datagram()? else {
+            return Ok(Vec::new());
+        };
+        let msgs = netlink::parse_messages(&buf)?;
+        Ok(msgs.into_iter().filter_map(|m| parse_mlme_msg(self.family, m)).collect())
+    }
+}
+
+pub(crate) fn parse_mlme_msg(family: u16, msg: netlink::Msg<'_>) -> Option<MlmeEvent> {
+    if msg.ty != family {
+        return None;
+    }
+    let cmd = *msg.payload.first()?;
+    let attrs = parse_attrs(genl_payload(msg.payload)).ok()?;
+    let ifindex = find(&attrs, ATTR_IFINDEX)?.u32()?;
+    match cmd {
+        CMD_DISCONNECT | CMD_DEAUTHENTICATE | CMD_DISASSOCIATE | CMD_CONN_FAILED => {
+            let mut bssid = find(&attrs, ATTR_MAC).and_then(|a| mac_string(a.data));
+            let mut reason_code = find(&attrs, ATTR_REASON_CODE).and_then(|a| a.u16());
+            let mut by_ap = find(&attrs, ATTR_DISCONNECTED_BY_AP).map(|_| true);
+            let timed_out = find(&attrs, ATTR_TIMED_OUT).is_some();
+            if let Some(frame) = find(&attrs, ATTR_FRAME).map(|a| a.data)
+                && frame.len() >= 26
+            {
+                if bssid.is_none() {
+                    bssid = mac_string(&frame[16..22]);
+                }
+                if reason_code.is_none() && (frame[0] & 0x0c) == 0 && matches!(frame[0] & 0xf0, 0xa0 | 0xc0) {
+                    reason_code = Some(u16::from_le_bytes([frame[24], frame[25]]));
+                }
+                if by_ap.is_none() {
+                    by_ap = Some(frame[10..16] == frame[16..22]);
+                }
+            }
+            Some(MlmeEvent::Disconnect { ifindex, bssid, reason_code, by_ap, timed_out })
+        }
+        CMD_CH_SWITCH_NOTIFY => {
+            let freq_mhz = find(&attrs, ATTR_WIPHY_FREQ)?.u32()?;
+            Some(MlmeEvent::ChannelSwitch { ifindex, freq_mhz })
+        }
+        CMD_CONNECT | CMD_ROAM => associated(cmd, ifindex, &attrs),
+        _ => None,
+    }
+}
+
+/// A connect or a roam. The kernel sends `CMD_CONNECT` also for a failed connect: its status code
+/// is not 0 (IEEE 802.11 status code; the kernel always puts it), and it is no association.
+/// mac80211 drivers with station management in user space (wpa_supplicant) report a roam as a `CMD_CONNECT`
+/// to another AP; drivers that roam themselves send `CMD_ROAM`.
+fn associated(cmd: u8, ifindex: u32, attrs: &[Attr<'_>]) -> Option<MlmeEvent> {
+    let roam = cmd == CMD_ROAM;
+    if !roam && find(attrs, ATTR_STATUS_CODE).and_then(|a| a.u16()) != Some(0) {
+        return None;
+    }
+    let bssid = find(attrs, ATTR_MAC).and_then(|a| mac_string(a.data));
+    Some(MlmeEvent::Associated { ifindex, bssid, roam })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::netlink::tests::nla;
+    use super::*;
+
+    fn parse(cmd: u8, attrs: &[Vec<u8>]) -> Option<MlmeEvent> {
+        let payload = [&[cmd, 0, 0, 0][..], &attrs.concat()].concat();
+        parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &payload })
+    }
+
+    #[test]
+    fn fs_b02_mlme_parse() {
+        let disc_attrs = [
+            nla(ATTR_IFINDEX, &4u32.to_ne_bytes()),
+            nla(ATTR_MAC, &[0x02, 0, 0, 0, 0, 1]),
+            nla(ATTR_REASON_CODE, &4u16.to_ne_bytes()),
+            nla(ATTR_DISCONNECTED_BY_AP, &[]),
+        ]
+        .concat();
+        let disc_payload = [&[CMD_DISCONNECT, 0, 0, 0][..], &disc_attrs].concat();
+        let ev = parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &disc_payload }).unwrap();
+        assert_eq!(
+            ev,
+            MlmeEvent::Disconnect {
+                ifindex: 4,
+                bssid: Some("02:00:00:00:00:01".into()),
+                reason_code: Some(4),
+                by_ap: Some(true),
+                timed_out: false,
+            }
+        );
+
+        // 802.11 Deauth frame (type=0, subtype=0xc => 0xc0): SA == BSSID => by_ap=Some(true), reason=7
+        let mut frame = vec![0u8; 26];
+        frame[0] = 0xc0;
+        frame[10..16].copy_from_slice(&[0x02, 0, 0, 0, 0, 9]);
+        frame[16..22].copy_from_slice(&[0x02, 0, 0, 0, 0, 9]);
+        frame[24..26].copy_from_slice(&7u16.to_le_bytes());
+        let deauth_attrs = [nla(ATTR_IFINDEX, &5u32.to_ne_bytes()), nla(ATTR_FRAME, &frame)].concat();
+        let deauth_payload = [&[CMD_DEAUTHENTICATE, 0, 0, 0][..], &deauth_attrs].concat();
+        assert_eq!(
+            parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &deauth_payload }),
+            Some(MlmeEvent::Disconnect {
+                ifindex: 5,
+                bssid: Some("02:00:00:00:00:09".into()),
+                reason_code: Some(7),
+                by_ap: Some(true),
+                timed_out: false,
+            })
+        );
+
+        let cs_attrs = [nla(ATTR_IFINDEX, &4u32.to_ne_bytes()), nla(ATTR_WIPHY_FREQ, &5260u32.to_ne_bytes())].concat();
+        let cs_payload = [&[CMD_CH_SWITCH_NOTIFY, 0, 0, 0][..], &cs_attrs].concat();
+        assert_eq!(
+            parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &cs_payload }),
+            Some(MlmeEvent::ChannelSwitch { ifindex: 4, freq_mhz: 5260 })
+        );
+
+        // Wrong family or truncated payload must return None, never panic.
+        assert_eq!(parse_mlme_msg(99, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &cs_payload }), None);
+        assert_eq!(parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &[CMD_DISCONNECT] }), None);
+    }
+
+    #[test]
+    fn connect_and_roam_are_associations() {
+        let ifx = nla(ATTR_IFINDEX, &4u32.to_ne_bytes());
+        let mac = nla(ATTR_MAC, &[0x02, 0, 0, 0, 0, 7]);
+        let bssid = Some("02:00:00:00:00:07".to_string());
+        let status = |s: u16| nla(ATTR_STATUS_CODE, &s.to_ne_bytes());
+        assert_eq!(
+            parse(CMD_ROAM, &[ifx.clone(), mac.clone()]),
+            Some(MlmeEvent::Associated { ifindex: 4, bssid: bssid.clone(), roam: true })
+        );
+        assert_eq!(
+            parse(CMD_CONNECT, &[ifx.clone(), mac.clone(), status(0)]),
+            Some(MlmeEvent::Associated { ifindex: 4, bssid, roam: false })
+        );
+        assert_eq!(parse(CMD_CONNECT, &[ifx.clone(), mac.clone(), status(1)]), None, "a failed connect");
+        assert_eq!(parse(CMD_CONNECT, &[ifx.clone(), mac.clone()]), None, "no status: not known to be a success");
+        assert_eq!(parse(CMD_ROAM, &[ifx, nla(ATTR_MAC, &[1, 2])]), Some(MlmeEvent::Associated { ifindex: 4, bssid: None, roam: true }));
+        assert_eq!(parse(CMD_ROAM, &[mac]), None, "no interface index");
+    }
+}

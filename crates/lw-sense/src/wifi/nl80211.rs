@@ -18,6 +18,10 @@ pub const CMD_GET_SURVEY: u8 = 50;
 pub const CMD_DEAUTHENTICATE: u8 = 39;
 /// NL80211_CMD_DISASSOCIATE
 pub const CMD_DISASSOCIATE: u8 = 40;
+/// NL80211_CMD_CONNECT
+pub const CMD_CONNECT: u8 = 46;
+/// NL80211_CMD_ROAM
+pub const CMD_ROAM: u8 = 47;
 /// NL80211_CMD_DISCONNECT
 pub const CMD_DISCONNECT: u8 = 48;
 /// NL80211_CMD_GET_POWER_SAVE
@@ -52,6 +56,8 @@ pub const ATTR_REASON_CODE: u16 = 54;
 pub const ATTR_TIMED_OUT: u16 = 65;
 /// NL80211_ATTR_DISCONNECTED_BY_AP (flag)
 pub const ATTR_DISCONNECTED_BY_AP: u16 = 71;
+/// NL80211_ATTR_STATUS_CODE (u16, IEEE 802.11 status code)
+pub const ATTR_STATUS_CODE: u16 = 72;
 /// NL80211_ATTR_SURVEY_INFO (nested, enum nl80211_survey_info)
 pub const ATTR_SURVEY_INFO: u16 = 84;
 /// NL80211_ATTR_PS_STATE (u32, enum nl80211_ps_state)
