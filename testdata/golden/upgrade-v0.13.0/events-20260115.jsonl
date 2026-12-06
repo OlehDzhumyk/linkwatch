@@ -1,0 +1,4 @@
+{"v":1,"run":"5d1ea853ebf04d5cbfe28d381611255a","seq":0,"ts":"2026-01-15T10:00:00Z","mono_ns":187340310484480,"type":"event","kind":"start","version":"0.13.0","boot_id":"boot-synthetic"}
+{"v":1,"run":"5d1ea853ebf04d5cbfe28d381611255a","seq":541,"ts":"2026-01-15T10:04:29Z","mono_ns":187340318815147,"type":"event","kind":"stop","reason":"upgrade"}
+{"v":1,"run":"c6920d1378784e169569ac11742bc16e","seq":542,"ts":"2026-01-15T10:04:30Z","mono_ns":187361991127739,"type":"event","kind":"start","version":"0.13.0-bf51057","boot_id":"boot-synthetic"}
+{"v":1,"run":"c6920d1378784e169569ac11742bc16e","seq":1204,"ts":"2026-01-15T10:09:59Z","mono_ns":187362008405864,"type":"event","kind":"stop","reason":"synthetic"}

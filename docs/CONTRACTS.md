@@ -45,6 +45,9 @@ is never counted as a kept line.
   whose `v` is above the reader's version is newer, also when its other fields do not parse. A version step keeps the fields of
   `meta.json`, so an older reader still lists the session.
 - Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
+  `frozen-v0.13.0` was written by the v0.13.0 writer, and `upgrade-v0.13.0` holds one run of
+  v0.13.0 and one run of a later writer in one session. Their lines are frozen: never write them
+  again (their `generator/` folders show how they were made). A field rename makes them fail.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

@@ -171,3 +171,26 @@ fn golden_sessions_match_expectations() {
         failures.join("\n")
     );
 }
+
+/// C3 (task 0308): the sessions written by v0.13.0 stay in the golden set, so a renamed or
+/// removed field of a stored line fails `golden_sessions_match_expectations`. Their lines are frozen
+/// (docs/CONTRACTS.md "Session format"): `runs` writers wrote each one, the first was v0.13.0.
+#[test]
+fn sessions_of_the_v0130_writer_stay_in_the_golden_set() {
+    for (name, runs) in [("frozen-v0.13.0", 1), ("upgrade-v0.13.0", 2)] {
+        let dir = golden_root().join(name);
+        assert!(dir.join("expect.json").exists(), "{name}: the frozen session or its expect.json is missing");
+        let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["version"], "0.13.0", "{name}: meta.json is the one of the v0.13.0 writer");
+        let mut seen: Vec<String> = Vec::new();
+        for f in crate::store::list_stream_files(&dir).unwrap() {
+            for line in std::fs::read_to_string(&f.path).unwrap().lines() {
+                let run = serde_json::from_str::<Value>(line).unwrap()["run"].as_str().unwrap().to_string();
+                if !seen.contains(&run) {
+                    seen.push(run);
+                }
+            }
+        }
+        assert_eq!(seen.len(), runs, "{name}: the lines of each writer run are there");
+    }
+}
