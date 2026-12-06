@@ -1,0 +1,74 @@
+# Config keys and enum values of linkwatch 1.0 (docs/RELEASE-1.0.md C4).
+# Test: crates/lw-config/src/compat_tests.rs. Lines are only added, never removed or renamed.
+advisor.accept
+alerts.bearer_token
+alerts.cooldown_s
+alerts.enabled
+alerts.min_outage_s
+alerts.security_events
+alerts.webhook_url
+classify.debounce
+classify.debounce_s
+classify.degraded_gw_rtt_ms
+classify.degraded_loss_pct
+classify.degraded_net_rtt_ms
+classify.window
+classify.window_s
+data_dir
+interfaces[].name
+interfaces[].role
+interfaces[].role = "ethernet"
+interfaces[].role = "other"
+interfaces[].role = "wifi"
+intervals.dns_s
+intervals.heartbeat_s
+intervals.host_s
+intervals.isp_rediscover_s
+intervals.lan_s
+intervals.probe_ms
+intervals.probe_timeout_ms
+intervals.scan_s
+intervals.survey_s
+intervals.tcp_s
+intervals.wifi_s
+profile
+profile = "detailed"
+profile = "light"
+profile = "standard"
+router.enabled
+router.interval_s
+router.nvd_api_key
+router.upnp
+router.upnp_url
+site.file
+site.label
+site.point
+speed.duration_s
+speed.enabled
+speed.first_after_s
+speed.interval_min
+speed.max_bytes
+speed.peak_end
+speed.peak_interval_min
+speed.peak_start
+speed.timeout_s
+speed.urls
+speed.warmup_ms
+storage.compress_old
+storage.critical_free_bytes
+storage.fsync_s
+storage.min_free_bytes
+storage.queue
+targets.dns_name
+targets.dns_servers
+targets.gateway
+targets.internet
+targets.isp_hop
+targets.isp_hop_auto
+targets.tcp
+web.enabled
+web.listen
+web.token
+web.view
+web.view = "open"
+web.view = "token"

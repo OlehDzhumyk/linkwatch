@@ -1,0 +1,2 @@
+# Subcommands, flags and values of the linkwatch 1.0 command line (docs/RELEASE-1.0.md C4).
+# Test: src/compat_tests.rs. Lines are only added, never removed or renamed.
