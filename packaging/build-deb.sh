@@ -7,10 +7,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${1:?path to linkwatch binary}
 arch=${2:-$(dpkg --print-architecture)}
 out=${3:-$root/target/deb}
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
-# Debian order: a pre-release suffix sorts before the release only with `~` (1.0.0~rc.1 < 1.0.0);
-# with `-` dpkg reads it as a revision, and the upgrade from the candidate to 1.0.0 is a downgrade.
-version=$(printf '%s' "$version" | tr '-' '~')
+version=$(sh "$root/packaging/deb-version.sh")
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 

@@ -8,7 +8,7 @@ use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
-use crate::classify::{OwnActivity, ScanTail, is_bad, is_no_link_tick, lacks_link};
+use crate::classify::{OwnActivity, ScanTail, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -192,7 +192,7 @@ impl Ingested {
         }
         // Link in this run: carrier, or a tick with link and address (a recording without
         // carrier data still has those).
-        if (s.link.carrier || !lacks_link(s.state)) && a.link.linked_run.as_deref() != Some(run) {
+        if (s.link.carrier || !s.state.lacks_link()) && a.link.linked_run.as_deref() != Some(run) {
             a.link.linked_run = Some(run.to_string());
         }
         let own = own_activity(a, run, ts, s);

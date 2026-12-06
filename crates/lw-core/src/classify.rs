@@ -152,7 +152,7 @@ impl PathClassifier {
             self.window.pop_front();
         }
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
-        self.linked |= s.link.carrier || !lacks_link(inst);
+        self.linked |= s.link.carrier || !inst.lacks_link();
         let no_link = is_no_link_tick(s.role, inst, self.linked);
         let tick = EvidenceTick { at: now, state: inst, no_link, answered: router_answered(s), own };
         self.outage.tick(tick, self.cfg.merge_gap_s);
@@ -239,11 +239,6 @@ pub fn is_bad(s: PathState) -> bool {
     !matches!(s, PathState::Ok | PathState::Degraded | PathState::Unknown)
 }
 
-/// The path has no link or no address (`LinkDown` or `NoIp`), whatever its role.
-pub(crate) fn lacks_link(s: PathState) -> bool {
-    s.lacks_link()
-}
-
 /// A wired path without link or address (cable not plugged). A Wi-Fi path in the same state
 /// is a Wi-Fi failure, so it does not count here.
 pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
@@ -255,7 +250,7 @@ pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
 /// (`linked_in_run`). A Wi-Fi that never associated takes no part, as in the live loop
 /// ([`takes_part_in_verdict`]); after it had link, losing it is a Wi-Fi failure.
 pub fn is_no_link_tick(role: IfaceRole, s: PathState, linked_in_run: bool) -> bool {
-    is_no_link(role, s) || (role == IfaceRole::Wifi && lacks_link(s) && !linked_in_run)
+    is_no_link(role, s) || (role == IfaceRole::Wifi && s.lacks_link() && !linked_in_run)
 }
 
 /// Whether a path takes part in the cross-path verdict at `at`. `last_carrier` is the last time
@@ -313,7 +308,7 @@ pub fn one_path(paths: &[VerdictPath]) -> bool {
 /// One failing path left alone names a layer only with the evidence of its episode (`alone`).
 pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
     // Every path lost link at the same time (more than one path): the router itself.
-    if paths.len() >= limits::MIN_COMPARABLE_PATHS && paths.iter().all(|p| lacks_link(p.state)) {
+    if paths.len() >= limits::MIN_COMPARABLE_PATHS && paths.iter().all(|p| p.state.lacks_link()) {
         return Verdict::RouterProblem;
     }
     let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();
