@@ -490,7 +490,9 @@ All notable changes to `linkwatch` are documented in this file.
   The gates now run in `.claude/skills/merge-agent/gates.py`: a rename counts as a delete and an
   add (it hid a file from the ownership, test and config gates), paths with spaces or non-ASCII
   names are exact, and baselines and Cargo.toml lints are parsed as JSON or TOML. A file the gate
-  cannot parse, a symlinked baseline, or a deleted or renamed baseline stops.
+  cannot parse, a symlinked baseline, or a deleted or renamed baseline stops. So does a baseline
+  number turned into a string. The user's git config (colour, an external diff, a textconv) no
+  longer hides a removed test from the gate.
 - `scripts/verify-changed.sh` runs clippy and the tests of the changed crates and their
   dependents in Docker, also on macOS, with short output.
 - **The layer test keeps `lw-core` below `lw-config`:** the order gave them one rank, so
