@@ -82,12 +82,7 @@ mod tests {
     fn a_host_stall_marks_the_stalled_tick_and_the_late_next_tick() {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let mut c = TickClock { period: Duration::from_millis(1000), last: (t0, 10 * S, 10 * S) };
-        let flags = [
-            tick(&mut c, 1, 1000, 1050),
-            tick(&mut c, 2, 2000, 4800),
-            tick(&mut c, 3, 5000, 5050),
-            tick(&mut c, 4, 6000, 6050),
-        ];
+        let flags = [tick(&mut c, 1, 1000, 1050), tick(&mut c, 2, 2000, 4800), tick(&mut c, 3, 5000, 5050), tick(&mut c, 4, 6000, 6050)];
         assert_eq!(flags, [false, true, true, false], "tick N ran 2.8 s; tick N+1 started 3 s after N");
     }
 
