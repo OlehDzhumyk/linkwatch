@@ -56,8 +56,9 @@ ak_checks() {
   ak check --keep-going host
 }
 
-# --host-checks: only the checks that need the host (trailers, ak checks), for the device CI
-# (merge.sh with CI_HOST, task 0248); the container of the device CI skips them (ENV in ci/Containerfile).
+# --host-checks: only the checks that need the host (trailers, `ak check host`), for the device CI:
+# `merge.ci_remote_command` (the owner's agent-kit project file) runs it before ci-remote.sh, and
+# the container of the device CI skips them (ENV in ci/Containerfile).
 if [ "${1:-}" = "--host-checks" ]; then
   cd "$root"
   printf '\n== commit trailers (ak trailers, on the host)\n'

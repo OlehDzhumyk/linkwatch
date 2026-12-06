@@ -22,7 +22,8 @@ RUN sh /tmp/install-ci-tools.sh /usr/local/bin \
     | tar -xz -C /tmp \
  && cp "/tmp/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl/cargo-deny" /usr/local/bin/ \
  && rm -rf /tmp/cargo-deny-* /tmp/install-ci-tools.sh
-# The host checks the commit trailers and the task files (`ak` is not in the image) before the run.
+# `ak` is not in the image: `scripts/ci.sh --host-checks` runs the trailers and `ak check host` on the
+# host before the run (`merge.ci_remote_command` of the owner's agent-kit project file).
 ENV CI_TRAILERS_ON_HOST=1 CI_TASKS_ON_HOST=1 CARGO_TARGET_DIR=/work/src/target
 # A normal user (uid 1000). The target, the registry and the uv cache in its home are volume mount
 # points of the device CI.

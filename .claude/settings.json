@@ -19,6 +19,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "out=$(\"$HOME/.cargo/bin/ak\" trailers 2>&1); rc=$?; if [ \"$rc\" = 1 ]; then printf '%s\\n' \"$out\" | tail -n 20 >&2; exit 2; fi; exit 0",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [
