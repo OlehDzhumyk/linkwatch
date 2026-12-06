@@ -22,8 +22,8 @@ pub(super) const CHANNEL_CHANGE_AFTER_S: i64 = 5;
 pub(super) const ROAM_BEFORE_S: i64 = 10;
 pub(super) const ROAM_AFTER_S: i64 = 5;
 /// A change that only a poll saw (`not_before`: roam, reconnect, channel change) matches by its
-/// window, from the last poll to the event. Events are searched up to this long after a span, so
-/// a longer window matches only by its event time. Four times the default station poll (`wifi_s`
+/// window, from the last poll to the event. A longer window matches only by its event time (polls
+/// that failed for a long time say too little about when the change came). Four times the default station poll (`wifi_s`
 /// 30 s) leaves room for slow or failed polls; a longer window says too little about the time.
 pub(super) const POLL_WINDOW_MAX_S: i64 = 120;
 /// A carrier loss on the interface this close to the episode is its cause.
@@ -58,7 +58,7 @@ pub(super) fn in_window<T>(v: &[(DateTime<Utc>, T)], lo: DateTime<Utc>, hi: Date
 }
 
 /// The events of the time-sorted `events` whose span (`EventKind::span`: the event time, or the
-/// window of a change that a poll saw) touches `lo..=hi`.
+/// window of a change that a poll saw, at most [`POLL_WINDOW_MAX_S`] long) touches `lo..=hi`.
 pub(super) fn span_in_window(
     events: &[(DateTime<Utc>, EventKind)],
     lo: DateTime<Utc>,
@@ -66,6 +66,7 @@ pub(super) fn span_in_window(
 ) -> impl Iterator<Item = &(DateTime<Utc>, EventKind)> {
     in_window(events, lo, hi + Duration::seconds(POLL_WINDOW_MAX_S)).iter().filter(move |(t, ev)| {
         let (from, to) = ev.span(*t);
+        let from = if to - from > Duration::seconds(POLL_WINDOW_MAX_S) { to } else { from };
         from <= hi && to >= lo
     })
 }
@@ -121,12 +122,16 @@ mod tests {
             (at(t), EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: nb.map(at) })
         };
         let found = |evs: &[(DateTime<Utc>, EventKind)]| span_in_window(evs, at(1), at(19)).count();
+        let found_100 = |evs: &[(DateTime<Utc>, EventKind)]| span_in_window(evs, at(100), at(104)).count();
         assert_eq!(found(&[roam(30, None)]), 0, "an exact time after the span");
         assert_eq!(found(&[roam(30, Some(0))]), 1, "a poll window from 0 s to 30 s touches 1..19 s");
         assert_eq!(found(&[roam(30, Some(20))]), 0, "the window starts after the span");
         assert_eq!(found(&[roam(0, None)]), 0, "an exact time before the span");
         assert_eq!(found(&[roam(10, None)]), 1, "an exact time in the span");
         assert_eq!(found(&[roam(19 + POLL_WINDOW_MAX_S + 1, Some(0))]), 0, "a window longer than the search");
+        // Review 0286 M2: polls failed from 0 s to 220 s; the window is too long to place the roam.
+        assert_eq!(found_100(&[roam(220, Some(0))]), 0, "a 220 s window matches only by its event time");
+        assert_eq!(found_100(&[roam(220, Some(100))]), 1, "a window of POLL_WINDOW_MAX_S still matches");
     }
 
     #[test]
