@@ -95,3 +95,10 @@ Order from Fable's plan (`.git/review/0213-fable-review.md`):
 5. Preparation (owner, 2026-12-03): architecture 0235 (IpAddr), 0236 (three paths agree), 0237 (format version), 0238 (memory for long sessions), 0239 (telemetry interface, before 0233/0234). Release 0240-0244 (build matrix, perf, run-web seam, deploy recipe, test on the copied session); P1 (0133) depends on them.
 
 Parked until `ak`: 0182, 0183, 0190, 0206. Deferred to 1.0: 0166, 0180.
+
+## Small follow-ups (moved from HANDOFF.md, 2026-12-06)
+
+`support_report::build_pack` has its own never-had-link test: use `IfaceReport::never_had_link()`
+when the function is split. A deploy without a terminal must keep the old packaged config
+(`compress_old`, 0218): add to the deploy recipe (0243). Fix the `seed_hop` comments with the next
+`lw-core` change (0205).
