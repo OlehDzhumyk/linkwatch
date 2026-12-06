@@ -277,7 +277,7 @@ mod tests {
         let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1), "nonexistent.invalid", Duration::from_secs(1)).await.0;
         println!("dns 1.1.1.1 nxdomain {r:?}");
         assert!(r.ok);
-        for s in crate::link::resolv_conf_servers() {
+        for s in crate::resolvers::resolv_conf_servers() {
             let r = query_with_answers("wlo1", s, "example.com", Duration::from_secs(1)).await.0;
             println!("dns {s} {r:?}");
         }

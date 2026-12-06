@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::clock::{boot_ns, mono_ns};
+use lw_sense::counters::{Counters, Traffic};
+use lw_sense::resolvers;
 
 mod hop;
 mod overrun;
@@ -70,7 +72,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         ctx.ifaces.iter().map(|(n, _)| (n.clone(), PathClassifier::new(cfg.classify.clone(), now))).collect();
     let mut accs: HashMap<String, BucketAcc> = HashMap::new();
     let mut prev_links: HashMap<String, LinkState> = HashMap::new();
-    let mut prev_pkts: HashMap<String, u64> = HashMap::new();
+    let mut prev_counters: HashMap<String, Counters> = HashMap::new();
     // Interfaces that had carrier at least once in this run. A path that never had link
     // (unused Ethernet port) takes no part in the verdict.
     let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
@@ -110,22 +112,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             {
                 ctx.emit(EventKind::LinkChange { iface: name.clone(), from: prev.clone(), to: l.clone() });
             }
-            let rx_delta = prev_links.get(name).map_or(0, |p| l.rx_bytes.saturating_sub(p.rx_bytes));
-            let tx_delta = prev_links.get(name).map_or(0, |p| l.tx_bytes.saturating_sub(p.tx_bytes));
             prev_links.insert(name.clone(), l.clone());
-            let pkts = link::packets(name);
-            let pkt_delta = match (pkts, prev_pkts.get(name)) {
-                (Some(now), Some(prev)) => Some(now.saturating_sub(*prev)),
-                _ => None,
-            };
-            if let Some(p) = pkts {
-                prev_pkts.insert(name.clone(), p);
-            }
-            futs.push(probe_iface(
-                ctx.cfg.clone(),
-                plan,
-                IfaceTick { iface: name.clone(), role: *role, link: l, rx_delta, tx_delta, pkt_delta },
-            ));
+            let counters = Counters::read(name);
+            let traffic = counters.since(prev_counters.insert(name.clone(), counters));
+            futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link: l, traffic }));
         }
         let samples = futures::future::join_all(futs).await;
 
@@ -221,14 +211,12 @@ pub(super) struct IfaceTick {
     iface: String,
     role: IfaceRole,
     link: LinkState,
-    rx_delta: u64,
-    tx_delta: u64,
-    pkt_delta: Option<u64>,
+    traffic: Traffic,
 }
 
 pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> (Sample, Option<(Ipv4Addr, Vec<Ipv4Addr>)>) {
     let TickPlan { isp, do_dns, do_tcp, tick, dns_every, timeout } = plan;
-    let IfaceTick { iface, role, link, rx_delta, tx_delta, pkt_delta } = it;
+    let IfaceTick { iface, role, link, traffic } = it;
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
     let mut s = Sample {
@@ -240,15 +228,15 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         net: MultiResult { ok: 0, of: t.internet.len() as u8, rtt_ms: None },
         tcp: None,
         dns: None,
-        rx_delta,
-        tx_delta,
+        rx_delta: traffic.rx_bytes,
+        tx_delta: traffic.tx_bytes,
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,
         scan_active: false,
         t: None,
         freq_mhz: None,
-        pkt_delta,
+        pkt_delta: traffic.packets,
     };
     if !usable {
         return (s, None);
@@ -278,7 +266,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         if !do_dns {
             return None;
         }
-        let servers = if t.dns_servers.is_empty() { link::resolv_conf_servers() } else { t.dns_servers.clone() };
+        let servers = resolvers::for_path(&iface, &t.dns_servers);
         if servers.is_empty() {
             return None;
         }

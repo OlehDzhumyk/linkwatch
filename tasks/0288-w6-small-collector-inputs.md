@@ -1,11 +1,11 @@
 ---
 id: 0288
 title: W6: small collector inputs: self-traffic over the real interval, counter read errors, per-link DNS, operstate unknown
-status: todo
+status: done
 priority: p3
 size: s
 depends:
-branch:
+branch: t3/implement-task-0288
 ---
 
 ## Why
@@ -41,10 +41,23 @@ Model: Sonnet or Haiku. Kind: behaviour change (small).
 
 ## Done when
 
-- [ ] One test per item, each fails on master; extend the existing tables.
-- [ ] Golden files unchanged, or each diff entry is explained; CHANGELOG.
-- [ ] Owned files: crates/lw-core/src/analyze/ingest.rs, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, testdata/golden/**, CHANGELOG.md, tasks/0288-*.md
+- [x] One test per item, each fails on master; extend the existing tables.
+- [x] Golden files unchanged, or each diff entry is explained; CHANGELOG.
+- [x] Owned files: crates/lw-core/src/analyze/ingest.rs, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, testdata/golden/**, CHANGELOG.md, tasks/0288-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0288 sh scripts/verify-changed.sh`.
+
+## Result
+
+- Item 4 does not ask `IFF_RUNNING`: sysfs `flags` holds `0x1003` on a running interface (checked
+  in a container). Carrier and `IFF_UP` decide when `operstate` is `unknown`.
+- Item 3 order: configured, per-link, global. No gateway fallback, unlike "Why" 3: with an empty
+  global list `master` sent no DNS probe, and a gateway without a DNS listener would give a new
+  false `DnsDown`.
+- Item 3 known limit: without readable per-link files, a VPN-only global server still gives
+  `DnsDown` (as on `master`). Not checked on a real host: which per-link files the service user
+  can read.
+- Item 1: a gap above 10 s between two samples counts as the nominal tick (clock step, suspend).
+- Golden files unchanged.

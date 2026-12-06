@@ -21,11 +21,9 @@ pub fn read(iface: &str) -> LinkState {
     if !base.exists() {
         return LinkState::default();
     }
-    let operstate = read_trim(&base.join("operstate")).unwrap_or_default();
-    let flags = read_trim(&base.join("flags")).and_then(|s| parse_hex_u32(&s)).unwrap_or(0);
     // `carrier` returns EINVAL while the interface is administratively down.
     let carrier = read_trim(&base.join("carrier")).is_some_and(|s| s == "1");
-    let up = flags & IFF_UP != 0 && operstate == "up";
+    let up = is_up(&base);
     let gateway = std::fs::read_to_string("/proc/net/route").ok().and_then(|t| parse_route_gateway(&t, iface));
     let (ipv4, prefix_len) = match ipv4_of(iface, gateway) {
         Some((a, p)) => (Some(a), Some(p)),
@@ -38,18 +36,20 @@ pub fn read(iface: &str) -> LinkState {
         ipv4,
         prefix_len,
         gateway,
-        rx_bytes: read_u64(&base.join("statistics/rx_bytes")),
-        tx_bytes: read_u64(&base.join("statistics/tx_bytes")),
+        rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
+        tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
     }
 }
 
-/// Packets received + sent on `iface` since boot.
-pub fn packets(iface: &str) -> Option<u64> {
-    if !valid_name(iface) {
-        return None;
-    }
-    let st = Path::new(SYS_NET).join(iface).join("statistics");
-    Some(read_u64(&st.join("rx_packets")).saturating_add(read_u64(&st.join("tx_packets"))))
+/// Layer 1 is usable: the sysfs directory `base` of an interface says so. `operstate` "unknown"
+/// is from a driver that does not set it (kernel Documentation/networking/operstates.rst): then
+/// the carrier decides. `IFF_RUNNING` is not asked: sysfs `flags` never holds it.
+fn is_up(base: &Path) -> bool {
+    let operstate = read_trim(&base.join("operstate")).unwrap_or_default();
+    let flags = read_trim(&base.join("flags")).and_then(|s| parse_hex_u32(&s)).unwrap_or(0);
+    // `carrier` returns EINVAL while the interface is administratively down.
+    let carrier = || read_trim(&base.join("carrier")).is_some_and(|s| s == "1");
+    flags & IFF_UP != 0 && (operstate == "up" || (operstate == "unknown" && carrier()))
 }
 
 /// Packets received on `iface` since boot.
@@ -95,40 +95,12 @@ pub fn list_candidates() -> Vec<(String, IfaceRole)> {
     out
 }
 
-/// IPv4 name servers from `/etc/resolv.conf`, plus the upstream servers of
-/// systemd-resolved from `/run/systemd/resolve/resolv.conf`. Loopback
-/// addresses (the 127.0.0.53 stub) are skipped. Order kept, duplicates removed.
-pub fn resolv_conf_servers() -> Vec<Ipv4Addr> {
-    let mut out = Vec::new();
-    for p in ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"] {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            for a in parse_resolv_conf(&t) {
-                if !out.contains(&a) {
-                    out.push(a);
-                }
-            }
-        }
-    }
-    out
-}
-
-fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
-    text.lines()
-        .filter_map(|l| {
-            let mut it = l.split_whitespace();
-            (it.next() == Some("nameserver")).then(|| it.next()).flatten()
-        })
-        .filter_map(|s| s.parse::<Ipv4Addr>().ok())
-        .filter(|a| !a.is_loopback())
-        .collect()
-}
-
 fn is_virtual_name(n: &str) -> bool {
     n == "lo" || ["docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc"].iter().any(|p| n.starts_with(p))
 }
 
 /// Interface names are at most 15 bytes and must not contain path parts.
-fn valid_name(n: &str) -> bool {
+pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() < 16 && !n.contains('/') && n != "." && n != ".."
 }
 
@@ -136,8 +108,8 @@ fn read_trim(p: &Path) -> Option<String> {
     std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
-fn read_u64(p: &Path) -> u64 {
-    read_trim(p).and_then(|s| s.parse().ok()).unwrap_or(0)
+pub(crate) fn read_u64(p: &Path) -> Option<u64> {
+    read_trim(p).and_then(|s| s.parse().ok())
 }
 
 fn parse_hex_u32(s: &str) -> Option<u32> {
@@ -289,10 +261,30 @@ bad line\n";
     }
 
     #[test]
-    fn resolv_conf_skips_stub_and_junk() {
-        let t =
-            "# comment\nnameserver 127.0.0.53\nnameserver 192.168.0.1\nnameserver ::1\nnameserver\nsearch lan\nnameserver 1.1.1.1 extra\n";
-        assert_eq!(parse_resolv_conf(t), vec![Ipv4Addr::new(192, 168, 0, 1), Ipv4Addr::new(1, 1, 1, 1)]);
+    fn up_from_sysfs() {
+        let base = std::env::temp_dir().join(format!("lw-sense-up-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        // (flags, operstate, carrier file, up). sysfs `flags` never holds IFF_RUNNING (0x40).
+        let cases = [
+            ("0x1003", "up", Some("1"), true),
+            ("0x1003", "unknown", Some("1"), true),
+            ("0x1043", "unknown", Some("1"), true),
+            ("0x1003", "unknown", Some("0"), false),
+            ("0x1003", "unknown", None, false),
+            ("0x1002", "unknown", Some("1"), false),
+            ("0x1003", "down", Some("0"), false),
+            ("0x1003", "dormant", Some("1"), false),
+        ];
+        for (flags, operstate, carrier, up) in cases {
+            std::fs::write(base.join("flags"), format!("{flags}\n")).unwrap();
+            std::fs::write(base.join("operstate"), format!("{operstate}\n")).unwrap();
+            match carrier {
+                Some(c) => std::fs::write(base.join("carrier"), c).unwrap(),
+                None => drop(std::fs::remove_file(base.join("carrier"))),
+            }
+            assert_eq!(is_up(&base), up, "{flags} {operstate} {carrier:?}");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

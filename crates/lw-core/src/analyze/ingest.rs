@@ -13,6 +13,10 @@ use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 
+/// A longer time between two samples of a run is not the time of their deltas but a forward clock
+/// step or a suspend: a late tick takes seconds, not more.
+const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
+
 /// The output of stage `ingest`.
 #[derive(Default)]
 pub(super) struct Ingested {
@@ -25,6 +29,8 @@ pub(super) struct Ingested {
     pub(super) speedtests: Vec<(DateTime<Utc>, String)>,
     pub(super) from: Option<DateTime<Utc>>,
     pub(super) to: Option<DateTime<Utc>>,
+    /// Run and tick time of the last sample of each path ([`Ingested::since_last_sample`]).
+    last_tick: BTreeMap<String, (String, DateTime<Utc>)>,
     /// When the ISP hop was known, run by run (any interface).
     pub(super) hop: super::hop::HopKnown,
     pub(super) host: HostAcc,
@@ -161,11 +167,23 @@ impl Ingested {
         }
     }
 
+    /// Seconds between this tick of the path and the one before it: the time that the byte and
+    /// packet deltas cover. `None` for the first tick of a run, after a clock step (back, or
+    /// forward beyond [`MAX_SAMPLE_INTERVAL_S`]), and in a
+    /// recording without tick times (its write times are late by up to the probe timeout).
+    fn since_last_sample(&mut self, run: &str, s: &Sample) -> Option<f64> {
+        let t = s.t?;
+        let (prev_run, prev) = self.last_tick.insert(s.iface.clone(), (run.to_string(), t))?;
+        let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
+        (prev_run == run && secs > 0.0 && secs <= MAX_SAMPLE_INTERVAL_S).then_some(secs)
+    }
+
     /// One sample: the tick of one path.
     fn sample(&mut self, opts: &Opts, run: &str, ts: DateTime<Utc>, s: &Sample) {
         let gap = opts.merge_gap_s;
         let tick = Duration::milliseconds((opts.tick_s * 1000.0) as i64);
         let tick_s = opts.tick_s;
+        let interval_s = self.since_last_sample(run, s).unwrap_or(tick_s);
         let a = self.ifs.entry(s.iface.clone()).or_default();
         a.link.role = Some(s.role);
         if s.link.carrier {
@@ -198,7 +216,7 @@ impl Ingested {
         }
         let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        let self_traffic = record_self_traffic(a, ts, s, opts);
+        let self_traffic = record_self_traffic(a, ts, s, interval_s, opts);
         record_stall(a, ts, s, own, self_traffic, opts);
         if s.speedtest_active {
             record_loaded_rtt(a, s);
@@ -268,12 +286,13 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
 
 /// The host's own load (outside our speed test) on this interface: counts a heavy tick and
 /// returns true when this tick or one within the merge gap before it was heavy. The previous
-/// ticks count: a path that just failed carries no bytes, but the load caused it.
-pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, opts: &Opts) -> bool {
-    let tick_s = opts.tick_s.max(0.2);
+/// previous ticks count: a path that just failed carries no bytes, but the load caused it.
+/// `interval_s` is the time that the deltas of `s` cover.
+pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, interval_s: f64, opts: &Opts) -> bool {
+    let secs = interval_s.max(0.2);
     let heavy = !s.speedtest_active
-        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / tick_s >= opts.self_traffic_bps
-            || s.pkt_delta.is_some_and(|p| p as f64 / tick_s >= opts.self_traffic_pps));
+        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
+            || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps));
     if heavy {
         a.own.self_traffic_ticks += 1;
         a.own.evening_self_ticks += u64::from(is_evening(ts, opts.tz));
@@ -438,6 +457,27 @@ mod tests {
         let a = d.ifs.get_mut("wlo1").expect("path");
         assert!(own_activity(a, "r1", at(1), &sample("wlo1", PathState::Ok)).scan_tail, "one second after the scan");
         assert!(!own_activity(a, "r2", at(2), &sample("wlo1", PathState::Ok)).scan_tail, "a new run has no scan yet");
+    }
+
+    #[test]
+    fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
+        // 2.6 MB is 10.4 Mbit/s over 2 s and 20.8 Mbit/s over the nominal 1 s tick; the limit is 10.
+        let heavy = |gap_s: i64, bytes: u64, timed: bool| {
+            let mut d = Ingested::default();
+            for (s, rx) in [(0, 0), (gap_s, bytes)] {
+                let mut x = sample("wlo1", PathState::Ok);
+                x.rx_delta = rx;
+                x.t = timed.then(|| at(s));
+                d.push(&Opts::default(), &env("r1", s, Record::Sample(x)));
+            }
+            d.ifs["wlo1"].own.self_traffic_ticks
+        };
+        assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
+        assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
+        assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
+        assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
+        // A recording without tick times has only write times, which are late by the probe time.
+        assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");
     }
 
     #[test]
