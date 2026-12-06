@@ -57,7 +57,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 
 | Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
 |---|---|---|---|---|---|
-| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | layer verdict done (0300, second-family review: safe, confidence high); no committed one-path fixture | 0310, 0316, 0299, 0298, 0294 | CODE |
+| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | layer verdict done (0300, second-family review: safe, confidence high); one live one-path fact for every surface (0317); no committed one-path fixture | 0310, 0316, 0299, 0298, 0294 | CODE |
 | A2 | One threshold in one place: weak signal, retry share | `grep -rn --include='*.rs' -- -75 crates` hits one constant (plus tests); a test at -75 dBm and at retry 60 | 4 copies: two `limits.rs`, `lw-support-report/src/points.rs:37`, `lw-router/src/advice.rs:83`; `<=` against `<`; retry `>=60` against `>60` | 0293, 0131 | CODE |
 | A3 | A live outage keeps its layer headline (an old DHCP change does not replace it) | test of 0291 | open | 0291 | CODE |
 | A4 | Live loop, full load and `--reclassify` give the same report | agreement test of 0236 | done (0236); 0172 duplicates it | close 0172 | CODE |
