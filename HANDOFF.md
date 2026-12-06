@@ -22,8 +22,9 @@ Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237, 0328 done; 0308 open
   Applies cleanly (thread 7 check). The classifier denies `git am` to agents: the owner applies.
 - Held, not merged, by decision: `t3/task-0316-f3` (keep one episode; do not merge);
   `t3/task-0320` gate part (now the `core-tree` gate in the owner patch).
-- Unmerged, read only: `t3/718c924f`, `t3/implement-task-0247`, `-0283`, `-0292-on-base`; reviewer
-  branches `t3/review-0316-f3-restart-episode`, `-0322-verdict-refactor`, `-one-path-verdict-0323`.
+- Unmerged, read only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
+  `t3/implement-task-0292-on-base`, `t3/review-0316-f3-restart-episode`,
+  `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
 - Restart: a once scheduled task starts the next 1.0 thread (`/coordinate`, this file). The lead
   works itself; helpers only for dirty context, logs, search; gates stay. Second family:
   `delegate_task` antigravity `gemini-4-neon`, `isolation: worktree`.
