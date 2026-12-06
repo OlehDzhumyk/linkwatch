@@ -277,14 +277,8 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         Some((srv, res, ans))
     };
     let (gw, isp_r, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
-    let slowest_rtt_ms = gw
-        .iter()
-        .chain(&isp_r)
-        .chain(&net)
-        .chain(tcp.iter().flatten())
-        .chain(dns.as_ref().map(|(_, r, _)| r))
-        .filter_map(|r| r.rtt_ms)
-        .reduce(f64::max);
+    let slowest_rtt_ms =
+        slowest_rtt(gw.iter().chain(&isp_r).chain(&net).chain(tcp.iter().flatten()).chain(dns.as_ref().map(|(_, r, _)| r)));
     s.gw = gw;
     s.isp = isp_r;
     s.net = multi(&net);
@@ -297,6 +291,11 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         None => None,
     };
     Probed { s, dns_ans, slowest_rtt_ms }
+}
+
+/// The largest RTT of the probe results `rs`.
+fn slowest_rtt<'a>(rs: impl Iterator<Item = &'a ProbeResult>) -> Option<f64> {
+    rs.filter_map(|r| r.rtt_ms).reduce(f64::max)
 }
 
 pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
