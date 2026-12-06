@@ -53,3 +53,9 @@ outage t=11–14 s, station poll at t=30 s: today `roam_near` false; wanted true
 
 `TARGET_VOLUME=lw-target-0286 scripts/ci.sh --docker`. A real roam or reset is checked by the
 owner on the device (task 0248); not on `ssh lab` without the owner.
+
+## Follow-ups
+
+- MLO connect (Wi-Fi 7) has no `NL80211_ATTR_MAC`: `MlmeEvent::Associated { bssid: None }`.
+  `wifi::station::mlme_change` must not change the known BSSID then, and must not emit
+  `Roam { from: aa, to: None }`. Not done in 0286 (review round 1, S3).

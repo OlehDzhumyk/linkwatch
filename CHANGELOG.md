@@ -16,12 +16,15 @@ All notable changes to `linkwatch` are documented in this file.
   Now a tick whose probes run longer than 1.5 periods is `overrun` too, and the analysis does
   not count an overrun tick as a stall. Old sessions keep the old flag; no stored field changed.
 - **A host freeze shorter than 1.5 periods is no network stall:** a tick with a probe RTT above
-  `probe_timeout_ms` is `overrun` too (a responsive host reads every answer within the timeout).
+  `probe_timeout_ms` by more than a margin (the larger of 50 ms and 5 % of the timeout, for timer
+  jitter) is `overrun` too (a responsive host reads every answer within the timeout).
   Before, a 1.3 s freeze at a 1 s period counted as one network stall. The alert of a stalled
   host now names both causes: ticks that started late and ticks that ran long.
 - **A driver reset has the time it happened:** the `ifindex` change was found by the host poll
   (every 30 s), so the alert came up to 30 s late, missed the 5 s rule of the analysis, and the
-  network was blamed. The tick now reads the `ifindex` of every interface each second.
+  network was blamed. The tick now reads the `ifindex` of every interface each second. When the
+  interface goes away and comes back later, the alert has the time of the first tick without it,
+  not the time of its return.
 - **Roam and reconnect have the time they happened:** the nl80211 listener now reads `CMD_ROAM`
   and `CMD_CONNECT` and records `roam` or `reconnect` at once. The station poll stays the
   fallback; it and the listener give one event per change (also one `channel_change` after a
@@ -30,7 +33,9 @@ All notable changes to `linkwatch` are documented in this file.
   stores `not_before`, the time of the last poll (an optional field; old sessions load and keep
   the old rule). The analysis takes the change as near an outage when the window from the last
   poll to the event touches the roam or channel window of the outage. Before, a roam 1 s before a
-  4 s outage, polled 16 s later, was not near.
+  4 s outage, polled 16 s later, was not near. A window longer than 120 s matches only by its
+  event time. A channel change from the poll is not AP-side evidence (only one with an exact time
+  is), and the new AP's channel after a roam is no channel change.
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,
