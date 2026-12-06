@@ -12,6 +12,8 @@
 
 use crate::model::{Envelope, SCHEMA_VERSION};
 use serde::Deserialize;
+use serde::de::{self, Deserializer, MapAccess, Visitor};
+use std::fmt;
 
 /// Why a stored line was not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,13 +25,56 @@ pub enum Unread {
 }
 
 /// The light view of a stored line: the two fields that every version keeps. Parsing it skips
-/// the record, so a counting pass costs much less than a full [`Envelope`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// the record, so a counting pass costs much less than a full [`Envelope`]. Only a JSON object
+/// has a head, as only an object is an envelope (a derived parser also takes `[v, seq]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineHead {
     /// The format version of the line.
     pub v: u32,
     /// The number of the line in its data dir.
     pub seq: u64,
+}
+
+impl<'de> Deserialize<'de> for LineHead {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(HeadVisitor)
+    }
+}
+
+struct HeadVisitor;
+
+/// A key of a stored line, read without a copy of the key.
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum Field {
+    V,
+    Seq,
+    #[serde(other)]
+    Other,
+}
+
+impl<'de> Visitor<'de> for HeadVisitor {
+    type Value = LineHead;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a stored line with `v` and `seq`")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<LineHead, A::Error> {
+        let (mut v, mut seq) = (None, None);
+        while let Some(key) = map.next_key::<Field>()? {
+            match key {
+                Field::V if v.is_some() => return Err(de::Error::duplicate_field("v")),
+                Field::Seq if seq.is_some() => return Err(de::Error::duplicate_field("seq")),
+                Field::V => v = Some(map.next_value()?),
+                Field::Seq => seq = Some(map.next_value()?),
+                Field::Other => {
+                    map.next_value::<de::IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(LineHead { v: v.ok_or_else(|| de::Error::missing_field("v"))?, seq: seq.ok_or_else(|| de::Error::missing_field("seq"))? })
+    }
 }
 
 /// Whether this version reads a line of format version `v`.
@@ -88,8 +133,12 @@ mod tests {
         let broken = format!(r#"{{"v":{SCHEMA_VERSION},"seq":5,"time":"2026-01-15T10:00:00.000Z"}}"#);
         assert_eq!(Envelope::from_line(broken.as_bytes()).map(|e| e.seq), Err(Unread::Malformed));
         assert_eq!(LineHead::from_line(broken.as_bytes()), Ok(LineHead { v: SCHEMA_VERSION, seq: 5 }));
-        // Without `v` or `seq` a line has no head.
+        // Without `v` or `seq`, or when it is not an object, a line has no head.
         assert_eq!(LineHead::from_line(br#"{"seq":5}"#), Err(Unread::Malformed));
         assert_eq!(LineHead::from_line(br#"{"v":1}"#), Err(Unread::Malformed));
+        assert_eq!(LineHead::from_line(b"[1,2]"), Err(Unread::Malformed));
+        // A repeated key: the head and the full parse agree, so the count and the reader agree.
+        let twice = line(SCHEMA_VERSION, r#","seq":2"#);
+        assert_eq!(LineHead::from_line(twice.as_bytes()).is_ok(), Envelope::from_line(twice.as_bytes()).is_ok());
     }
 }
