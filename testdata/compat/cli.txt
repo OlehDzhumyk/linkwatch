@@ -1,0 +1,85 @@
+# Subcommands, flags, values, defaults and argument counts of the linkwatch 1.0 command line (docs/RELEASE-1.0.md C4).
+# Test: src/compat_tests.rs. Lines are only added, never removed or renamed.
+--config
+--config args=1
+--config env=LINKWATCH_CONFIG
+--config global
+--data-dir
+--data-dir args=1
+--data-dir global
+--version
+--version args=0
+-V
+-c
+analyze
+analyze --json
+analyze --json args=0
+analyze --reclassify
+analyze --reclassify args=0
+analyze --router-log
+analyze --router-log args=1
+analyze <1>
+analyze <1> args=1
+calibrate
+calibrate --seconds
+calibrate --seconds args=1
+calibrate --seconds default=60
+check
+check --deep
+check --deep args=0
+compare
+compare --json
+compare --json args=0
+compare --reclassify
+compare --reclassify args=0
+compare --tolerance-s
+compare --tolerance-s args=1
+compare --tolerance-s default=2
+compare <1>
+compare <1> args=2..
+compare <1> required
+config
+run
+run --label
+run --label args=1
+run --new-session
+run --new-session args=0
+run --no-web
+run --no-web args=0
+run --point
+run --point args=1
+sessions
+support-report
+support-report --audience
+support-report --audience args=1
+support-report --audience default=isp
+support-report --audience=admin
+support-report --audience=isp
+support-report --audience=landlord
+support-report --format
+support-report --format args=1
+support-report --format default=text
+support-report --format=html
+support-report --format=json
+support-report --format=md
+support-report --format=text
+support-report --lang
+support-report --lang args=1
+support-report --lang default=en
+support-report --lang=en
+support-report --lang=uk
+support-report --reclassify
+support-report --reclassify args=0
+support-report --redact
+support-report --redact args=1
+support-report --redact default=standard
+support-report --redact=none
+support-report --redact=standard
+support-report --redact=strict
+support-report --router-log
+support-report --router-log args=1
+support-report --tolerance-s
+support-report --tolerance-s args=1
+support-report --tolerance-s default=2
+support-report <1>
+support-report <1> args=1..

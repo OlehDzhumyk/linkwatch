@@ -8,6 +8,8 @@ depends: 0283
 branch: t3/implement-task-0283
 ---
 
+> Superseded 2026-12-06 by task 0300 (merged, CI green at 1704908), which uses gateway evidence per episode instead of the tick state. The boxes below describe the rejected design; they stay open on purpose. Do not start this task.
+
 > Blocked 2026-12-06: tried on branch `t3/implement-task-0283` (not merged); two review rounds found false network blame (a tick state does not prove a gateway reply for the whole episode). Replaced by task 0300.
 
 ## Why

@@ -1,11 +1,11 @@
 ---
 id: 0241
 title: P3: before the release: perf tests after S1 match or beat ROADMAP §9
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/road-to-1-0
 ---
 
 ## Why
@@ -21,7 +21,13 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 ## Done when
 
-- [ ] Numbers in ROADMAP §9 with the commit; no regression over 20 %, or a task for it.
+- [x] Numbers in ROADMAP §9 with the commit; no regression over 20 %, or a task for it.
+
+## Result (2026-12-06, 1.0 lead)
+
+A/B in Docker, 6 alternating rounds, `21980bb` against `cdb18d1`: load +10 %, parse +7 %,
+memory -23 %, live refresh equal; perf-many equal. No regression over 20 %. Not measured: a thin-LTO
+build (the VM lacks memory) and a Raspberry Pi (RELEASE-1.0 D2). Logs were local only.
 
 ## How to check
 

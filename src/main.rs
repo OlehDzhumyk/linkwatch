@@ -4,6 +4,8 @@
 // The binary only parses arguments and wires the crates (ADR 0007): the commands are in `cli/`,
 // every rule is in a library crate.
 mod cli;
+#[cfg(test)]
+mod compat_tests;
 
 use lw_check as check;
 use lw_run as run;

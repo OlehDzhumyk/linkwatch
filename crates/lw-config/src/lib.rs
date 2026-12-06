@@ -4,3 +4,6 @@
 mod config;
 
 pub use config::*;
+
+#[cfg(test)]
+mod compat_tests;
