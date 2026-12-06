@@ -186,6 +186,8 @@ One line each. The code and its doc comments are the contract.
 
 - `lw-model`: shared types: on-disk records, message codes (`Msg`), small pure helpers.
 - `lw-core`: the pure core: `classify`, `analyze` (`Analyzer`), `verdict::headline`, `compare`.
+  One path names a layer only with the gateway evidence of its episode; live and offline use
+  `classify::verdict_of`, and every one-path layer says that the router is not excluded (ADR 0010).
 - `lw-config`: the TOML config file, its defaults, validation and the readiness risk codes.
 - `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
 - `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.

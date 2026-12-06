@@ -1,11 +1,11 @@
 ---
 id: 0300
 title: "One Wi-Fi path names the failed layer: gateway evidence per episode (replaces 0283 and 0284)"
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/implement-brief-0300-on-base
 ---
 
 ## Why
@@ -40,11 +40,11 @@ Model: Opus. Kind: behaviour change. Second-family review (verdict logic, every 
 
 ## Done when
 
-- [ ] A synthetic row per requirement 1: gateway never answers; run starts in an outage; mixed episode 80/20; clean episode. Each fails on Base where behaviour changes.
-- [ ] ADR 0010 records the decision and the evidence rule.
-- [ ] Surfaces: headline, Markdown, pack EN/UK, advice, alert, UI locales, `dist`, ts-rs; CHANGELOG.
-- [ ] Each golden diff entry explained.
-- [ ] Owned files: crates/lw-core/**, crates/lw-model/src/**, crates/lw-router/src/advice.rs, crates/lw-notify/src/**, crates/lw-support-report/src/**, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, docs/ARCHITECTURE.md, tools/size-baseline.json, CHANGELOG.md, tasks/0300-*.md
+- [x] A synthetic row per requirement 1: gateway never answers; run starts in an outage; mixed episode 80/20; clean episode. Each fails on Base where behaviour changes.
+- [x] ADR 0010 records the decision and the evidence rule.
+- [x] Surfaces: headline, Markdown, pack EN/UK, advice, alert, UI locales, `dist`, ts-rs; CHANGELOG.
+- [x] Each golden diff entry explained.
+- [x] Owned files: crates/lw-core/**, crates/lw-model/src/**, crates/lw-router/src/advice.rs, crates/lw-notify/src/**, crates/lw-support-report/src/**, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/**, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, docs/ARCHITECTURE.md, tools/size-baseline.json, CHANGELOG.md, tasks/0300-*.md
 
 ## How to check
 

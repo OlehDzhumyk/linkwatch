@@ -1,0 +1,68 @@
+# 0010. One path names a layer only with the gateway evidence of its episode
+
+* Status: accepted
+* Date: 2026-12-06
+
+## Context
+
+A session with one path (Wi-Fi only is a first-class case) always got the layer verdict
+`single_path`, whatever its episodes showed (audit 2026-12, F1, F2). Tasks 0283 and 0284 tried to
+let one path name a layer from its state, and failed review twice: the state of a tick is no
+proof for a whole episode.
+
+* `isp_down` and `wan_down` also come from a gateway that never answers ICMP (`gw_seen` false),
+  and from a run that starts inside an outage.
+* The state that names an episode (`dominant_state`) takes a nearer state at 25 % of the bad
+  ticks: 80 % `wan_down` and 20 % `lan_down` is a `wan_down` episode. At -78 dBm this gave a
+  line verdict for ticks that did not reach the router.
+* `dns_down` has the same mixed-episode gap.
+
+Owner rule: the network is never blamed falsely.
+
+## Decision
+
+The episode counts its own evidence: its bad ticks, and the bad ticks in which the router
+answered in the same tick (`GatewayEvidence`; `classify::router_answered`: the gateway answered
+ICMP, or an internet target answered by address). One failing path with no other path names a
+layer only when its state is beyond the router and the router answered in at least
+`GATEWAY_EVIDENCE_SHARE` (95 %) of its bad ticks (`classify::one_path_verdict`). The share is
+above 1 − `NEAR_STATE_SHARE` (75 %), so a mixed episode never passes. Else it fails closed to
+`single_path`.
+
+Rules that follow:
+
+1. One rule for live and offline: `PathClassifier` counts the evidence of its current episode,
+   the analyzer of each closed episode; both call `classify::verdict_of`.
+2. "One path" is the paths that took part (`PathState::is_comparable`), not the configured
+   interfaces: an unplugged cable is no second path. A cable that lost link within
+   `WIRED_LINK_LOSS_WINDOW_S` still takes part, and keeps one Wi-Fi path from naming a layer.
+3. The router itself is not excluded. Every surface says so: headline codes `single_line`,
+   `single_internet`, `single_upstream`, `single_dns` end with "With one path, the router
+   itself is not excluded." (`verdict::ROUTER_NOT_EXCLUDED`, the same text in `locale_en.ts`);
+   the live alert, the advice `verdict_one_path`, the live sentence of the page and the ISP
+   ask have it too. `Episode::one_path` carries the fact.
+4. A concurrent session on the same network (`Same` or `Likely`) that stayed up disproves a
+   layer that one path named beyond the router: the episode gets the cause of the paths
+   together (`compare::one_path::reconcile`). A one-path `dns` stays: `dns_down` proves that the
+   radio carried traffic.
+5. A weak or busy radio blinds nothing in an episode with that proof (task 0284): the router
+   answered, so the radio carried the ticks. Without the proof the blind stays and the finding
+   is inconclusive.
+6. `single_path` names no layer, so it loses every headline tie.
+
+## Consequences
+
+* Good: a Wi-Fi only session names the line, the internet or DNS when its episode proves it,
+  and never from a silent gateway, a run that starts in an outage or a mixed episode.
+* Good: the live verdict, the report and the support pack use one rule.
+* Bad / cost: four new headline codes and texts on every surface; sessions with one path now
+  show a layer where they showed `single_path`. A router fault that drops only its WAN side
+  still reads as the line with one path; the caveat says so.
+
+## Alternatives considered
+
+* The layer from the state alone (0283 round 1): fails on the three cases above.
+* Every bad tick must show a router answer (share 1.0): one lost gateway reply in a long
+  outage would hide a proven layer.
+* A new verdict value for "one path, layer X": every surface would need to read it, and the
+  existing layer values already have the right meaning plus a caveat.

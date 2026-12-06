@@ -5,6 +5,20 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One Wi-Fi path names the failed layer, only with proof (ADR 0010):** a session with one
+  path always said `single_path`. Now each episode counts its bad ticks in which the router
+  answered (gateway or an internet target by address). With at least 95 % of them, one path
+  names the line, the internet, upstream or DNS, live and in the report, by one rule
+  (`classify::verdict_of`). A gateway that never answers, a run that starts inside an outage
+  and a mixed episode (80 % `wan_down` + 20 % `lan_down`) still give `single_path`. The paths
+  that took part decide "one path"; an unplugged cable is no second path. Every surface says
+  "With one path, the router itself is not excluded.": the headline (new codes `single_line`,
+  `single_internet`, `single_upstream`, `single_dns`), the support pack (EN, UK), the live
+  sentence and the alert, the advice `verdict_one_path` and the ISP line ask (no "every
+  monitored path"). A concurrent session on the same network that stayed up turns such a layer
+  into a Wi-Fi (or wired) fault; a one-path DNS failure stays DNS. A weak or busy radio blinds
+  nothing in an episode with that proof (task 0284); without it the blind stays.
+  `single_path` now loses every headline tie (task 0299).
 - **All paths ask the same DNS server in the same second:** each path had its own DNS server
   list, so in the same second Wi-Fi could ask a dead per-link server while the cable asked a
   working global one, and the live verdict blamed Wi-Fi. Now all paths ask the same server in a DNS
