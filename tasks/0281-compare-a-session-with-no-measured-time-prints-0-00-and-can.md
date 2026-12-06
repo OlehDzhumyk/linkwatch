@@ -17,9 +17,9 @@ unmeasured session; the pack drops the whole best/worst line when the unmeasured
 
 ## Done when
 
-- [ ] A test that fails first: an unmeasured session shows "no data" on CLI, web and Markdown compare.
-- [ ] Best/worst compares only measured points.
-- [ ] Owned files: crates/lw-core/src/compare.rs, crates/lw-support-report/**, src/web/ui/**, CHANGELOG.md
+- [x] A test that fails first: an unmeasured session shows "no data" on CLI, web and Markdown compare.
+- [x] Best/worst compares only measured points.
+- [x] Owned files: crates/lw-core/src/compare.rs, crates/lw-support-report/**, src/web/ui/**, CHANGELOG.md
 
 ## How to check
 
