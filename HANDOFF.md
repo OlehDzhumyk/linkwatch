@@ -6,24 +6,24 @@ Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.m
 
 ## State
 
-1.0 lead, thread 6 of the road to 1.0. Local master equals origin/master.
+1.0 lead, thread 7 of the road to 1.0. Local master equals origin/master.
 Goal: linkwatch 1.0 as defined in `docs/RELEASE-1.0.md` (checklist, quality baseline, classes).
-Threads 1-5: see history file. Thread 6 merged 0327 part 1 (docs pass `ak docpaths` and the old
-check; `tools/agent-metrics.py` replaced by ccusage). Review round 1 (Opus): `reviews/`.
-Architecture review 4: `.git/handover/1-0-arch-review-4.md` (8/10, no must). Merges since it: 0 of 4.
-Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237 done, 0308 open), C4, A1.
+Threads 1-5: see history file. Thread 6 merged 0327 part 1. Thread 7 merged 0328 (one line view
+`{v, seq}` and one `readable(v)` rule for every reader; `newer_lines` in two web endpoints;
+review round 1 Opus in `reviews/`; device CI green, pushed).
+Architecture review 4: `.git/handover/1-0-arch-review-4.md` (8/10, no must). Merges since it: 1 of 4.
+Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237, 0328 done; 0308 open), C4, A1.
 
 ## In flight
 
 - None. No worker, no background command.
 - 0327 waits on the owner: patch `.git/handover/ak-migration-owner.patch` (3 commits: CI, hooks
   and gates use ak; delete the replaced scripts; review fixes). Part 2 is in the patch (commit B).
+  Applies cleanly (thread 7 check). The classifier denies `git am` to agents: the owner applies.
 - Held, not merged, by decision: `t3/task-0316-f3` (keep one episode; do not merge);
   `t3/task-0320` gate part (now the `core-tree` gate in the owner patch).
-- Unmerged, for reading only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
-  `t3/implement-task-0292-on-base`; reviewer branches (owner may delete):
-  `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
-  `t3/task-0327-ak-migration` is merged (worktree kept).
+- Unmerged, read only: `t3/718c924f`, `t3/implement-task-0247`, `-0283`, `-0292-on-base`; reviewer
+  branches `t3/review-0316-f3-restart-episode`, `-0322-verdict-refactor`, `-one-path-verdict-0323`.
 - Restart: a once scheduled task starts the next 1.0 thread (`/coordinate`, this file). The lead
   works itself; helpers only for dirty context, logs, search; gates stay. Second family:
   `delegate_task` antigravity `gemini-4-neon`, `isolation: worktree`.
@@ -32,8 +32,8 @@ Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237 done, 0308 open), C4,
 
 1. After the owner applied the patch: check `ak check fast`, `ak check host`, one device CI; close
    0327 and 0302 (0302 also needs the `ci_remote_command` line, review f1). Do not wait for it.
-2. C3: first 0328 (one line view for every reader; arch review 4), then 0308 (frozen v0.13.0
-   session written by v0.13.0 code at tag v0.13.0, single-crate layout `src/store`; a session resumed across an upgrade; mutation: rename a field). C2: 0304, 0305.
+2. C3: 0308 (follow its "Plan" section: generators with the v0.13.0 writer, upgrade fixture,
+   mutation). C2: 0304, 0305.
 3. Check the local fixture expectations against the current code before any golden rewrite (owner).
 4. 0326 continuous mode with retention (O3; ADR first; Opus). IPv6: 0228 with 0224, 0226, 0235 (O2).
 5. A2 0293, A3 0291, A10 0311, A8 0198, A9 0176, A5 0261, A7 0222, A6 0152; close 0172; A1 0310.
@@ -54,7 +54,7 @@ O1 a; O2 b (probe IPv6 in 1.0); O3 continuous mode (0326); O4 a; O5 a (replace c
 
 | # | Question | Options | Default |
 |---|----------|---------|---------|
-| A1 | Apply the ak migration patch (task 0327) | `git am .git/handover/ak-migration-owner.patch` on master / no | apply |
+| A1 | Apply the ak migration patch (task 0327); agents cannot (classifier) | owner runs `git am .git/handover/ak-migration-owner.patch` on master / no | apply |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` as in tasks/0327 "Owner action" / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 
@@ -74,4 +74,6 @@ Owner actions: drop stash entry "lead-0323-wip-tag" (an agent drop was denied).
 - Owner-only files (`.agent-kit.toml`, `.claude/`, ci.sh, ci.yml): test in a scratch clone and
   give a `git format-patch` in `.git/handover/`. No `sleep` in tests. lw-store own events: `write_own` (until 0329).
 - The agent-kit thread runs full-access: log in `.git/ak-feedback.md`; the owner relays.
+- ts-rs bindings in Docker: `cargo test -p linkwatch -p lw-web` (the root package turns on `ts`;
+  `-p lw-web` alone does not compile the export tests).
 - No `--finish`, no commit while a worker runs. No hex hash here. Task `status`: todo/doing/blocked/done.
