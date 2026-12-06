@@ -15,6 +15,7 @@ Found by 0240, confirmed by the coordinator (read of the workflow). The publish 
 ## Done when
 
 - [ ] The publish step runs only for a `v*` tag ref.
+- [ ] A rollback step for a bad release is written and was tried once (not on a published release).
 - [ ] Owned files: .github/workflows/release.yml, CHANGELOG.md
 
 ## How to check
