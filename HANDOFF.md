@@ -34,9 +34,13 @@ Claude Opus), then passed a second `gemini-4-neon` round. Owner decision: the DH
 overrides a line outage only when the DHCP server changed. New tasks 0262-0266 (0265 p1: a manual
 start of `release.yml` can replace a published release; do not start it by hand).
 GitHub CI of that series is green (441caf9).
-RUNNING (2026-12-05): 0253 and 0197 (Haiku), 0267 (UI/UX critic, Opus, `ak clip`). Then pause.
-Release path left: 0265, 0241 (perf; brief ready, run it alone), 0243, 0244, 0133.
-Haiku experiment (owner): count CI green first try, returns, findings; Sonnet reviews each branch.
+PAUSED after the wave of 2026-12-06. Merged: 0253 and 0197 (Haiku), 0267 (UI/UX critic; report in
+.git/review/0267-ui-critic.md). New: 0268 (p1, blocks the release), 0269-0271.
+Haiku experiment result: 2 tasks, first CI green 2 of 2, returns 1 (0197: tests passed on a wrong
+rule), code correct in both. If used again, list the wrong implementations a test must fail on.
+Waiting for the owner (asked 2026-12-06; relayed by the research coordinator, not yet confirmed):
+merge branch t3/handoff-compact (carry this section over); 0265 next, with a tried rollback step;
+gate-file protection now or after the freeze (rule 12). Recommended: yes, yes, after 2026-12-16.
 Owner cleanup: containers `lw-clip-demo`, `lw-clip-demo2`; volumes `lw-target-clip`,
 `lw-target-0240` and other `lw-target-*` of this wave.
 Owner decisions open: (1) AGENTS.md rule 2 forbids builds on lab, the owner allowed device CI on all
