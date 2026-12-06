@@ -52,7 +52,7 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
             arg("wifi")
         ),
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
-        "single_line" | "single_internet" | "single_upstream" | "single_dns" => one_path_uk(h.code),
+        "single_line" | "single_internet" | "single_upstream" | "single_dns" => one_path_uk(h),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }
@@ -77,16 +77,21 @@ fn single_health_uk(h: &crate::verdict::Headline) -> String {
     )
 }
 
+/// [`crate::verdict::ROUTER_NOT_EXCLUDED`] in Ukrainian, as `hero.one_path` in `locale_uk.ts`.
+pub const ROUTER_NOT_EXCLUDED_UK: &str = "За одним шляхом несправність самого роутера не виключено.";
+
 /// The sentence of a layer that one path named, in Ukrainian, as `vc.single_*` in `locale_uk.ts`:
-/// what the path saw, then that the router itself is not excluded (ADR 0010).
-fn one_path_uk(code: &str) -> String {
-    let saw = match code {
+/// what the path saw, then [`ROUTER_NOT_EXCLUDED_UK`] (ADR 0010). Another code keeps the English
+/// text, as in [`headline_text`].
+fn one_path_uk(h: &crate::verdict::Headline) -> String {
+    let saw = match h.code {
         "single_line" => "Єдиний шлях доходив до роутера, але обривався на першому вузлі провайдера: імовірно, проблема на лінії.",
         "single_internet" => "На єдиному шляху роутер і провайдер відповідали, а цілі в інтернеті ні.",
         "single_upstream" => {
             "Єдиний шлях доходив до роутера, але обривався за ним. Перший вузол провайдера не було видно, тому не можна сказати, лінія це чи інтернет."
         }
-        _ => "На єдиному шляху IP-перевірки працювали, але розпізнавання імен (DNS) ні.",
+        "single_dns" => "На єдиному шляху IP-перевірки працювали, але розпізнавання імен (DNS) ні.",
+        _ => return h.text.clone(),
     };
-    format!("{saw} За одним шляхом несправність самого роутера не виключено.")
+    format!("{saw} {ROUTER_NOT_EXCLUDED_UK}")
 }

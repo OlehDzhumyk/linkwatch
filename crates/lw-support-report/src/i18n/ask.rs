@@ -1,5 +1,6 @@
 //! Localized copy of the "ask" items of the support report: one summary and one rationale per item.
 
+use super::ROUTER_NOT_EXCLUDED_UK;
 use crate::SupportLang;
 
 pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
@@ -36,12 +37,24 @@ pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
     }
 }
 
+/// Which paths saw the outages beyond the router that the ISP ask covers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum OutagePaths {
+    /// Every monitored path saw them together.
+    #[default]
+    Every,
+    /// An outage came from one path alone (`Episode::is_one_path_layer`): it did not hit "every
+    /// path", and the router itself is not excluded (ADR 0010).
+    One,
+}
+
 /// `n` outages beyond the router that the ask covers; `line_n` of them saw the ISP hop down. When
 /// the ask names the line it quotes only those times, so the rationale says so when `n` is more.
-/// `one_path`: an outage came from one path alone, so it did not hit "every path" and the router
-/// itself is not excluded (ADR 0010).
-pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool, one_path: bool) -> String {
-    let mut text = if one_path { isp_line_one_path_rat(lang, n, has_docsis) } else { isp_line_every_path_rat(lang, n, has_docsis) };
+pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool, paths: OutagePaths) -> String {
+    let mut text = match paths {
+        OutagePaths::One => isp_line_one_path_rat(lang, n, has_docsis),
+        OutagePaths::Every => isp_line_every_path_rat(lang, n, has_docsis),
+    };
     if line_n > 0 && line_n < n {
         text.push_str(&isp_line_only_line_times(lang, line_n));
     }
@@ -60,10 +73,10 @@ fn isp_line_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String 
             lw_core::verdict::ROUTER_NOT_EXCLUDED
         ),
         (SupportLang::Uk, true) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. За одним шляхом несправність самого роутера не виключено."
+            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. {ROUTER_NOT_EXCLUDED_UK}"
         ),
         (SupportLang::Uk, false) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. За одним шляхом несправність самого роутера не виключено."
+            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {ROUTER_NOT_EXCLUDED_UK}"
         ),
     }
 }

@@ -46,7 +46,14 @@ impl Verdict {
     /// (`classify::one_path_verdict`, ADR 0010): beyond the router, or DNS. With one path the
     /// router itself is not excluded, so a surface that shows such a verdict of one path says so.
     pub fn provable_by_one_path(self) -> bool {
-        self.is_beyond_router() || self == Verdict::Dns
+        self.is_beyond_router() || self.proves_radio_carried_traffic()
+    }
+
+    /// IP probes worked and only name resolution failed (`dns_down` on every failing path): the
+    /// radio carried traffic, so the failure is no Wi-Fi fault. An answer to another host proves
+    /// nothing about this host's resolver, so a concurrent session cannot move it either.
+    pub fn proves_radio_carried_traffic(self) -> bool {
+        self == Verdict::Dns
     }
 
     /// Beyond the router, and the ISP hop tells which layer: seen down (`LineProblem`) or seen
@@ -68,5 +75,7 @@ mod tests {
         assert_eq!(located, [LineProblem, InternetProblem]);
         let one_path: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.provable_by_one_path()).collect();
         assert_eq!(one_path, [LineProblem, InternetProblem, UpstreamProblem, Verdict::Dns]);
+        let radio: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.proves_radio_carried_traffic()).collect();
+        assert_eq!(radio, [Verdict::Dns]);
     }
 }

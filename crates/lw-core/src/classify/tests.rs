@@ -436,9 +436,11 @@ fn fs_c01_one_internet_target_down_is_not_an_outage_but_all_down_is() {
 fn a_cable_that_just_lost_link_keeps_one_wifi_path_from_naming_a_layer() {
     let full = GatewayEvidence { bad_ticks: 60, answered: 60, ..GatewayEvidence::NONE };
     let cable = VerdictPath::new(IfaceRole::Ethernet, PathState::LinkDown);
-    for state in [PathState::WanDown, PathState::IspDown, PathState::DnsDown] {
+    for (state, alone) in
+        [(PathState::WanDown, Verdict::InternetProblem), (PathState::IspDown, Verdict::LineProblem), (PathState::DnsDown, Verdict::Dns)]
+    {
         let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: full };
         assert_eq!(verdict_of(&[wifi, cable], true), Verdict::SinglePath, "{state:?}");
-        assert_ne!(verdict_of(&[wifi], true), Verdict::SinglePath, "{state:?}");
+        assert_eq!(verdict_of(&[wifi], true), alone, "{state:?}");
     }
 }

@@ -69,8 +69,8 @@ pub(super) struct AskStamps {
     upstream: Vec<String>,
     router: Vec<String>,
     dns: Vec<String>,
-    /// An outage beyond the router came from one path alone (`Episode::one_path`, ADR 0010).
-    one_path: bool,
+    /// Which paths saw the outages beyond the router.
+    paths: i18n::OutagePaths,
 }
 
 impl AskStamps {
@@ -79,7 +79,9 @@ impl AskStamps {
     fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
         let mut out = Self::default();
         for (idx, ep) in eps.iter().filter(|(_, ep)| !ep.is_inconclusive()) {
-            out.one_path |= ep.one_path && ep.cause.is_beyond_router();
+            if ep.is_one_path_layer() && ep.cause.is_beyond_router() {
+                out.paths = i18n::OutagePaths::One;
+            }
             let list = match ep.cause {
                 Verdict::LineProblem => &mut out.line,
                 Verdict::UpstreamProblem => &mut out.upstream,
@@ -181,7 +183,7 @@ pub(super) fn isp_line_ask(lang: SupportLang, stamps: &AskStamps, counts: [u32; 
         severity: AskSeverity::High,
         target: SupportAudience::Isp,
         summary: i18n::ask_isp_line_sum(lang, names_line).into(),
-        rationale: i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.one_path),
+        rationale: i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.paths),
         evidence_timestamps: stamps.quoted(names_line),
     }
 }

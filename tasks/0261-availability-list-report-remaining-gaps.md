@@ -3,7 +3,7 @@ id: 0261
 title: R6: the session list and the report still differ for host incidents, restarted sessions and paths with no link (after 0192)
 status: todo
 priority: p2
-size: s
+size: m
 depends: 0192
 branch:
 ---
@@ -35,7 +35,12 @@ Model: Sonnet. Kind: behaviour change.
 - [ ] Item 3: the web report skips paths with 0 ticks, as the support pack does; a UI test fails on master.
 - [ ] Items 1 and 2: the owner's rule is written in a doc line, and a test per case compares the two surfaces.
 - [ ] One function holds the availability rule; `lw-run` calls it.
-- [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/**, crates/lw-core/src/analyze/**, CHANGELOG.md, tasks/0261-*.md
+- [ ] From 0319 (architecture review of 0300, RELEASE-1.0 A5): the JSON API, the Markdown and the
+      web report rows of a one-path layer episode (`Episode::is_one_path_layer`) show the router
+      caveat (`Episode::one_path` is `#[serde(skip)]` today); `compare::one_path::reconcile` gives
+      the same cause in the web and CLI report as in the support pack, or the difference is listed
+      in R4 (0313). A behaviour change: Golden-change trailer if a snapshot changes.
+- [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
 
 ## How to check
 
