@@ -12,7 +12,8 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 install -D -m 0755 "$bin" "$stage/usr/bin/linkwatch"
-sed 's#/usr/local/bin/linkwatch#/usr/bin/linkwatch#' "$root/deploy/linkwatch.service" > "$stage/linkwatch.service"
+# The service of deploy/install.sh names /usr/local; the package installs under /usr.
+sed 's#/usr/local/#/usr/#g' "$root/deploy/linkwatch.service" > "$stage/linkwatch.service"
 install -D -m 0644 "$stage/linkwatch.service" "$stage/usr/lib/systemd/system/linkwatch.service"
 rm "$stage/linkwatch.service"
 install -D -m 0644 "$root/deploy/90-linkwatch.conf" "$stage/etc/sysctl.d/90-linkwatch.conf"

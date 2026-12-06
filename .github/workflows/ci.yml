@@ -90,6 +90,8 @@ jobs:
       # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.
       - name: Agent hook tests
         run: sh .claude/hooks/guard.test.sh && sh .claude/skills/merge-agent/merge.test.sh && sh scripts/verify-changed.test.sh
+      - name: Release script tests
+        run: sh packaging/publish-release.test.sh
       # Every agent session reads AGENTS.md and CLAUDE.md: cut text before adding (raise the budget on purpose).
       - name: Agent context budget
         run: test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
@@ -197,6 +199,7 @@ jobs:
           cargo build --locked --release --target aarch64-unknown-linux-musl
           packaging/build-deb.sh target/x86_64-unknown-linux-musl/release/linkwatch amd64
           packaging/build-deb.sh target/aarch64-unknown-linux-musl/release/linkwatch arm64
+          for deb in target/deb/linkwatch_*.deb; do packaging/check-deb.sh "$deb"; done
       - name: Prune the target directory (workspace crates out, size cap)
         id: prune-target
         if: env.SAVE_CACHE == 'true' && steps.target.outputs.cache-hit != 'true'

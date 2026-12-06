@@ -52,6 +52,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,7 +77,8 @@ jobs:
             target=${pair%%:*}
             arch=${pair##*:}
             bin="target/$target/release/linkwatch"
-            packaging/build-deb.sh "$bin" "$arch" dist-release
+            deb=$(packaging/build-deb.sh "$bin" "$arch" dist-release)
+            packaging/check-deb.sh "$deb"
 
             stage=$(mktemp -d)
             pkg="$stage/linkwatch_${ver}_linux_${arch}"
@@ -93,15 +95,11 @@ jobs:
 
           (cd dist-release && sha256sum -- * > SHA256SUMS.txt)
           ls -lh dist-release
+      # Publish only for a pushed `v*` tag. A manual start (workflow_dispatch) is a dry run: it
+      # verifies and builds, and publishes nothing. packaging/publish-release.sh never replaces a
+      # published release and needs a green CI run on this commit (docs/ops/release.md).
       - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          tag=${GITHUB_REF_NAME:-v$ver}
-          [[ "$tag" == v* ]] || tag="v$ver"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist-release/* --clobber
-          else
-            gh release create "$tag" dist-release/* --title "linkwatch $tag" --generate-notes
-          fi
+        run: packaging/publish-release.sh "$GITHUB_REF_NAME" dist-release

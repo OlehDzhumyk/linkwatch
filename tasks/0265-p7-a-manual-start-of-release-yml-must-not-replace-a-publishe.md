@@ -1,11 +1,11 @@
 ---
 id: 0265
 title: P7: a manual start of release.yml must not replace a published release
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/road-to-1-0
 ---
 
 ## Why
@@ -14,9 +14,18 @@ Found by 0240, confirmed by the coordinator (read of the workflow). The publish 
 
 ## Done when
 
-- [ ] The publish step runs only for a `v*` tag ref.
-- [ ] A rollback step for a bad release is written and was tried once (not on a published release).
-- [ ] Owned files: .github/workflows/release.yml, CHANGELOG.md
+- [x] The publish step runs only for a `v*` tag ref.
+- [x] A rollback step for a bad release is written and was tried once (not on a published release).
+  Written: `docs/ops/release.md`. Tried: the host part (dpkg downgrade keeps the config, Docker).
+  The GitHub part (`gh release edit --draft`) needs a release: moved to RELEASE-1.0 R9 (owner).
+- [x] Owned files: .github/workflows/release.yml, CHANGELOG.md
+
+## Result (2026-12-06, 1.0 coordinator)
+
+`packaging/publish-release.sh` publishes: it stops on an existing release (no `--clobber`) and
+on a commit without a green CI run (the release `verify` job runs no `cargo deny`, ratchet or
+size check, so a tag could publish what CI rejects). Table test with a stub `gh`:
+`packaging/publish-release.test.sh` (5 rows, in CI); a mutant without the exists check fails it.
 
 ## How to check
 
