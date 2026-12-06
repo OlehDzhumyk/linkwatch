@@ -1,7 +1,10 @@
 #!/bin/sh
 # Merge one agent branch into master the way docs/process/coordinator.md says, in order:
-#   1. checks: main checkout, on master, clean tree, branch exists
-#   2. before the merge: file ownership (--owns <brief file>) and removed tests stop it
+#   1. checks: main checkout, on master, clean tree, branch exists and changes at least one file
+#   2. before the merge (gates.py, python3 3.11+): file ownership (--owns <brief file>), removed
+#      tests, a raised ratchet baseline and changed lint or compiler config (also [lints] in a
+#      Cargo.toml) stop it. A rename counts as a delete and an add. A file the gate cannot parse
+#      stops it. --allow-test-removal, --allow-baseline-raise, --allow-config-change: owner only.
 #   3. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   4. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
 #   5. full CI: Docker on lw-target-master, or the device CI with CI_HOST (run_ci); skipped
@@ -9,7 +12,7 @@
 #      files go, and the copied local golden files get their old content back
 #   6. git push origin master
 #   7. removes the agent worktree (unlocked first) and deletes the merged branch
-# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>]
+# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [--allow-config-change] [-m <message>]
 #        sh .claude/skills/merge-agent/merge.sh --finish [--no-push]
 # --owns: a file with the brief; the paths or globs in backticks on its "Files you own:" line and
 # the indented lines below it are the files the branch may change (CHANGELOG.md and tasks/*.md
@@ -19,6 +22,7 @@
 # of the merged branches; red -> nothing is pushed or undone, and it prints the merges to bisect.
 # Stops at the first failure and prints what is left to do. Never force-pushes.
 set -eu
+here=$(cd "$(dirname "$0")" && pwd)
 die() { printf 'merge-agent: %s\n' "$1" >&2; exit 1; }
 
 # Full CI. The log goes to a file, so the coordinator's context gets only the result. Returns the
@@ -56,47 +60,6 @@ main_checkout_on_clean_master() {
 remove_worktree() {
   git worktree unlock "$1" 2>/dev/null || true
   git worktree remove "$1" && echo "removed worktree $1" && git branch -d -q "$2" && echo "deleted branch $2"
-}
-
-# owned_globs FILE: the backticked items of the "Files you own:" line and its indented lines.
-owned_globs() {
-  awk '
-    /Files you own:|You may edit:/ { on=1; print; next }
-    on && /^[ \t]+[^ \t]/ { print; next }
-    on { exit }' "$1" | grep -o '`[^`]*`' | tr -d '`' || true
-}
-
-# check_ownership FILE: stops when the branch changes a file that no owned glob matches.
-check_ownership() {
-  [ -f "$1" ] || die "brief file not found: $1"
-  globs=$(owned_globs "$1")
-  [ -n "$globs" ] || die "no paths in backticks after 'Files you own:' in $1"
-  outside=
-  set -f  # the globs are patterns, not paths on disk
-  for f in $(git diff --name-only "master...$branch"); do
-    ok=no
-    for g in $globs CHANGELOG.md 'tasks/*.md'; do
-      # shellcheck disable=SC2254  # $g is a pattern on purpose
-      case "$f" in $g|$g/*) ok=yes; break ;; esac
-    done
-    [ "$ok" = yes ] || outside="$outside $f"
-  done
-  set +f
-  [ -z "$outside" ] || die "files outside 'Files you own' ($1):$outside. Send the branch back; nothing merged."
-  echo "== ownership: every changed file is in the brief"
-}
-
-# check_removed_tests: stops before the merge when the branch removes #[test] lines or test files.
-check_removed_tests() {
-  removed=$(git diff "master...$branch" -- '*.rs' | grep -cE '^-[[:space:]]*#\[(test|tokio::test)' || true)
-  added=$(git diff "master...$branch" -- '*.rs' | grep -cE '^\+[[:space:]]*#\[(test|tokio::test)' || true)
-  gone=$(git diff --name-only --diff-filter=D "master...$branch" |
-    grep -E '(^|/)tests?/|_tests?\.rs$|\.test\.[jt]s$|(^|/)test_[^/]*\.py$' || true)
-  [ "$allow_test_removal" = no ] || return 0
-  if [ "$removed" -gt "$added" ] || [ -n "$gone" ]; then
-    echo "merge-agent: $branch removes $removed test attributes and adds $added; deleted test files: ${gone:-none}." >&2
-    die "nothing merged. Rerun with --allow-test-removal only if the owner agrees"
-  fi
 }
 
 # undo_merge: back to $before after red CI. Local golden files get their old content back; files
@@ -140,9 +103,9 @@ if [ "${1:-}" = "--finish" ]; then
   echo "== series done"
   exit 0
 fi
-[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>] | merge.sh --finish [--no-push]"
+[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [--allow-config-change] [-m <message>] | merge.sh --finish [--no-push]"
 branch=$1; shift
-push=yes keep=no msg='' allow_test_removal=no ci=yes owns=''
+push=yes keep=no msg='' allow_test_removal=no allow_baseline_raise=no allow_config_change=no ci=yes owns=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --owns) [ $# -ge 2 ] || die "--owns needs a brief file"; owns=$2; shift ;;
@@ -150,6 +113,8 @@ while [ $# -gt 0 ]; do
     --no-ci) ci=no; push=no; keep=yes ;;
     --keep-worktree) keep=yes ;;
     --allow-test-removal) allow_test_removal=yes ;;
+    --allow-baseline-raise) allow_baseline_raise=yes ;;
+    --allow-config-change) allow_config_change=yes ;;
     -m) [ $# -ge 2 ] || die "-m needs a message"; msg=$2; shift ;;
     *) die "unknown option: $1" ;;
   esac
@@ -160,20 +125,28 @@ done
 root=$(git rev-parse --show-toplevel)
 main_checkout_on_clean_master
 git rev-parse --verify -q "refs/heads/$branch" >/dev/null || die "no local branch $branch"
-ahead=$(git rev-list --count "master..$branch")
+ahead=$(git rev-list --count "master..$branch" --)
 [ "$ahead" -gt 0 ] || die "$branch has no commits that master does not have"
+! git diff --quiet --no-ext-diff --no-textconv "master...$branch" -- ||
+  die "$branch changes no file (empty commits, or commits that cancel out); nothing merged. Send it back"
 wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0=="branch " b {print p}')
 if [ -n "$wt" ] && [ -n "$(git -C "$wt" status --porcelain --untracked-files=no)" ]; then
   die "the agent worktree $wt has uncommitted changes; ask the agent to commit them first"
 fi
 echo "== $branch ($ahead commits):"
-git log --oneline "master..$branch"
+git log --oneline "master..$branch" --
 echo "== files the merge changes (compare with the brief):"
-git diff --name-status "master...$branch" | head -n 60
+git -c core.quotePath=false diff --no-color --no-ext-diff --no-renames --name-status "master...$branch" -- | head -n 60
 
-# 2. Before the merge: ownership and removed tests.
-if [ -n "$owns" ]; then check_ownership "$owns"; else echo "== ownership not checked (no --owns): compare the list above with the brief"; fi
-check_removed_tests
+# 2. Before the merge: ownership, removed tests, raised baselines, lint and compiler config
+# (gates.py; renames count as a delete and an add, so each gate sees the old path too).
+command -v python3 >/dev/null || die "python3 (3.11 or later) is needed for the gates"
+set -- "$branch"
+[ -z "$owns" ] || set -- "$@" --owns "$owns"
+[ "$allow_test_removal" = no ] || set -- "$@" --allow-test-removal
+[ "$allow_baseline_raise" = no ] || set -- "$@" --allow-baseline-raise
+[ "$allow_config_change" = no ] || set -- "$@" --allow-config-change
+python3 -I "$here/gates.py" "$@" || die "nothing merged. Send the branch back, or rerun with the flag above only if the owner agrees"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/merge-agent.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -183,7 +156,7 @@ git ls-files --others --exclude-standard | sort >"$work/untracked.before"
 
 # 3. Merge.
 echo "== merging $branch into master (master was $(git rev-parse --short "$before"))"
-[ -n "$msg" ] || msg="Merge branch '$branch' ($(git log -1 --format=%s "$branch"))"
+[ -n "$msg" ] || msg="Merge branch '$branch' ($(git log -1 --format=%s "$branch" --))"
 if ! git merge --no-ff -m "$msg" "$branch"; then
   echo "merge-agent: merge conflict. Resolve it, commit, then run CI by hand (SKILL.md). Undo: git merge --abort" >&2
   git diff --name-only --diff-filter=U >&2

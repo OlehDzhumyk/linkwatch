@@ -21,8 +21,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    and only the bad merge is reverted and sent back. A single branch still gets `merge.sh <branch>`;
    red CI undoes that merge by itself. CI on GitHub must be green before the next release. Save
    each brief to `.git/briefs/<id>.md` (outside the tree) and pass it with `--owns`: before the
-   merge, the script stops on a file outside "Files you own" or a removed test. Such a branch goes
-   back, not a fix on master (tests that pass are not proof of a mergeable change).
+   merge, the script stops on a file outside "Files you own", a removed test, an empty branch, a
+   raised ratchet baseline, or changed lint or compiler config (also `[lints]` in a Cargo.toml).
+   An `--allow-*` flag only with the owner's yes. Such a branch goes back, not a fix on master (tests that pass are not proof of a mergeable change).
 5. After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
