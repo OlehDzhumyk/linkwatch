@@ -32,15 +32,15 @@ Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237 done, 0308 open), C4,
 
 1. After the owner applied the patch: check `ak check fast`, `ak check host`, one device CI; close
    0327 and 0302 (0302 also needs the `ci_remote_command` line, review f1). Do not wait for it.
-2. C3: 0308 (frozen v0.13.0 session written by v0.13.0 code at tag v0.13.0, single-crate layout
-   `src/store`; a session resumed across an upgrade; mutation: rename a field). C2: 0304, 0305.
+2. C3: first 0328 (one line view for every reader; arch review 4), then 0308 (frozen v0.13.0
+   session written by v0.13.0 code at tag v0.13.0, single-crate layout `src/store`; a session resumed across an upgrade; mutation: rename a field). C2: 0304, 0305.
 3. Check the local fixture expectations against the current code before any golden rewrite (owner).
 4. 0326 continuous mode with retention (O3; ADR first; Opus). IPv6: 0228 with 0224, 0226, 0235 (O2).
 5. A2 0293, A3 0291, A10 0311, A8 0198, A9 0176, A5 0261, A7 0222, A6 0152; close 0172; A1 0310.
 6. C4 part 2: 0309. S1-S4 (0269, 0279, 0270, 0278; 0270 needs no owner approval) with
    `.git/handover/ui-critique-neon.md`. R3 0312, 0246; R4 0313; R5 0314 (ADR); R7 CHANGELOG draft.
-7. Arch review 4: 0328 (one line view for every reader; p1, before C3 0308), 0329, 0330 (with
-   review-3 should 4); review-3 nits and subtraction items; 0287 round-2 should (`recover_session`).
+7. Arch review 4: 0329, 0330 (with review-3 should 4); review-3 nits and subtraction items;
+   0287 round-2 should (`recover_session`).
 8. Last: Q3, Q4, Q2; then prepare the release for the owner (O6: version, notes, rollback step).
 
 ## Owner decisions (2026-12-06)
