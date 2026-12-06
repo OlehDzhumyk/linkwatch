@@ -16,7 +16,7 @@ fn flags_classic_wifi_and_port_misconfigurations() {
             wifi: Some(WifiStation {
                 iface: "wlo1".into(),
                 connected: true,
-                bssid: Some("02:00:00:00:00:01".into()),
+                bssid: Some("00:00:5e:00:53:01".into()),
                 freq_mhz: Some(2422),
                 channel: Some(3),
                 width_mhz: Some(40),
@@ -33,7 +33,7 @@ fn flags_classic_wifi_and_port_misconfigurations() {
             iface: "wlo1".into(),
             fresh: true,
             bss: vec![ScanBss {
-                bssid: "02:00:00:00:00:01".into(),
+                bssid: "00:00:5e:00:53:01".into(),
                 freq_mhz: 2422,
                 channel: Some(3),
                 security: Some("WEP".into()),
@@ -44,7 +44,7 @@ fn flags_classic_wifi_and_port_misconfigurations() {
         },
     );
     let audit = RouterAudit {
-        gateway_ip: Some("192.168.0.1".into()),
+        gateway_ip: Some("192.0.2.1".into()),
         ports: vec![PortCheck { port: 23, service: "Telnet".into(), open: true, risk: "high".into() }],
         ..Default::default()
     };
