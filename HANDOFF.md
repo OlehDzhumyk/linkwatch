@@ -33,11 +33,10 @@ Docker CI green on the series. All three went back once after the wave review (`
 Claude Opus), then passed a second `gemini-4-neon` round. Owner decision: the DHCP headline
 overrides a line outage only when the DHCP server changed. New tasks 0262-0266 (0265 p1: a manual
 start of `release.yml` can replace a published release; do not start it by hand).
-Check GitHub CI for the pushed series first.
+GitHub CI of that series is green (441caf9).
+RUNNING (2026-12-05): 0253 and 0197 (Haiku), 0267 (UI/UX critic, Opus, `ak clip`). Then pause.
 Release path left: 0265, 0241 (perf; brief ready, run it alone), 0243, 0244, 0133.
-Next wave (owner, 2026-12-05): experiment, Haiku writes code for 1-2 tasks (proposed: 0253, and
-0197 with "keep the biggest anomalies"); a stronger model reviews each. Count: CI green first try,
-returns, findings. Start it in a new coordinator thread (Opus), one wave per thread.
+Haiku experiment (owner): count CI green first try, returns, findings; Sonnet reviews each branch.
 Owner cleanup: containers `lw-clip-demo`, `lw-clip-demo2`; volumes `lw-target-clip`,
 `lw-target-0240` and other `lw-target-*` of this wave.
 Owner decisions open: (1) AGENTS.md rule 2 forbids builds on lab, the owner allowed device CI on all
