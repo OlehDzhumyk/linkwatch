@@ -30,18 +30,21 @@ like to see a CVE analyzer. I am going to sleep, so the work must continue."
 - At most 6 waves. One wave per thread; the next wave is a T3 scheduled task (once).
 - Stop earlier: the same series red twice, or each next task needs the owner or a device.
 - No release, no tag, no deploy, no `ssh`, no device CI: local Docker only.
-- Wave 2: 0265 (alone with release files), CVE analyzer on a branch that is NOT merged (owner
-  sees it first), Opus mockups for 0279 and 0269. Wave 3+: 0241 (alone), 0243, 0278, then
+- Wave 2: 0265 (alone with release files), CVE analyzer, 0279, editor spec. Wave 3+: 0241 (alone), 0243, 0278, then
   preparation tasks (0235-0237) and small follow-ups.
 - Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
 - CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
 - Owner added (2026-12-06): if time remains, follow `docs/ROADMAP.md`. Wants a proper apartment
   editor (ROADMAP §1). Keep quality, architecture and speed. A tool that is useful in general may
   be requested from `ak` (agent-kit): log it in `.git/ak-feedback.md` and send it to its coordinator.
-- Editor: wave 2 = Opus spec + mockup; build on a branch, NOT merged until the owner agrees
-  (it writes `site.toml` from the web: risk path, second-family review).
+- Editor: wave 2 = Opus spec + mockup, then build.
 - Quality: run `architecture-reviewer` + `quality-reviewer` after 4 merges. Speed: 0241 first.
 - Cap raised from 4 to 6 waves.
+- Owner (2026-12-06, later): "you may make UI changes, write as you want; just make sure the work is
+  productive and of good quality." Coordinator reading: no owner approval of mockups, specs, CLI
+  flags or API fields during this night run. Merge after review. Keep: spec before build; a mockup
+  and screenshots for UI; level 2 review on risk paths (web write of `site.toml`); additive
+  changes only to stored formats. Still no release, tag or deploy. Report each such choice.
 
 ## Next (ordered)
 
