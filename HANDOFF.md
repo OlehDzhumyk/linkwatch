@@ -15,7 +15,9 @@ Lab measurement stopped (owner): no new one until a finished version exists.
 
 ## In flight
 
-Nothing.
+Wave 3 (started 2026-12-06 night): 0285 (Opus, brief `.git/briefs/0285.md`, thread 'Task 0285 overrun on stalled tick') and
+0289 (Sonnet, small, no brief, thread 'Task 0289 finish keeps running worktrees'). Branch names: see `git worktree list`.
+Watchdog task `scheduled-task:024456cc-25d1-4b33-91ff-231773a1b771` (hourly, bound to the wave 3 thread).
 
 ## Restart in the new session
 
