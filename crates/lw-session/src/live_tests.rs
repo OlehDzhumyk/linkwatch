@@ -43,7 +43,7 @@ fn assert_same(live: &mut LiveSession, dir: &Path, opts: &LoadOpts, what: &str) 
     unreachable!();
 }
 
-fn stream_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn stream_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
     let mut v: Vec<(String, Vec<u8>)> = fs::read_dir(dir)
         .unwrap()
         .flatten()
@@ -54,7 +54,7 @@ fn stream_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
     v
 }
 
-fn append(path: &Path, bytes: &[u8]) {
+pub(crate) fn append(path: &Path, bytes: &[u8]) {
     fs::OpenOptions::new().create(true).append(true).open(path).unwrap().write_all(bytes).unwrap();
 }
 
@@ -92,7 +92,7 @@ fn replay(src: &Path, steps: usize, mid_line: bool, opts: &LoadOpts) {
     assert_same(&mut live, src, opts, "final state against the source folder");
 }
 
-fn golden_dirs() -> Vec<PathBuf> {
+pub(crate) fn golden_dirs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden");
     let mut v: Vec<PathBuf> = fs::read_dir(root).unwrap().flatten().map(|e| e.path()).filter(|p| p.join("meta.json").exists()).collect();
     v.sort();
