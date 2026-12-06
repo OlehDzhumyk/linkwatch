@@ -63,8 +63,8 @@ pub struct EvidenceTick {
 /// (`PathClassifier`) and of the analyzer's open episode (stage `episodes`), so they agree
 /// (ADR 0010, task 0318).
 ///
-/// An outage ends after more than the merge gap without a bad tick. A tick without link is no
-/// part of an outage: it neither extends one nor counts. A tick of our own activity extends the
+/// An outage ends at the first tick with link more than the merge gap after its last bad tick.
+/// A tick without link is no part of an outage: it neither extends nor ends one, nor counts. A tick of our own activity extends the
 /// outage but is no evidence: our load can make the radio fail.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutageEvidence {
@@ -87,11 +87,16 @@ impl OutageEvidence {
     /// Feeds one tick of the path, in time order. A bad tick after the outage is over starts a
     /// new one. Returns true when the tick is a bad tick of the outage.
     pub fn tick(&mut self, t: EvidenceTick, gap_s: i64) -> bool {
-        if !super::is_bad(t.state) || t.no_link {
+        if t.no_link {
             return false;
         }
+        // Any tick with link after the gap ends the outage, as it closes an analyzer episode; a
+        // later clock step back then finds no old evidence (review 0316 R2-3).
         if self.is_stale(t.at, gap_s) {
             *self = Self::new(self.gateway.min_ticks);
+        }
+        if !super::is_bad(t.state) {
+            return false;
         }
         self.last_bad = Some(t.at);
         if !t.own {

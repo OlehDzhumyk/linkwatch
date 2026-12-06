@@ -46,10 +46,9 @@ pub const GATEWAY_EVIDENCE_SHARE: f64 = 0.95;
 /// One path alone names a layer beyond the router only with at least this many bad ticks that
 /// are not our own activity (`classify::GatewayEvidence`, ADR 0010, task 0316).
 /// Rule plus estimate: a share of one or two ticks is no proof, for example the one tick after
-/// our 45 s speed test. It counts observations, not time, so it does not follow the configured
-/// debounce; it equals the default debounce (`DEFAULT_DEBOUNCE_TICKS`), so at the default probe
-/// interval a live outage that starts after our own activity is recorded at the same tick as it
-/// reaches this count.
+/// our 45 s speed test. The proof needs the configured debounce (`Classify::debounce_ticks`) of
+/// such ticks, and this many when the debounce is lower (the `light` profile: 1 tick). It
+/// equals the default debounce (`DEFAULT_DEBOUNCE_TICKS`).
 pub const MIN_GATEWAY_EVIDENCE_TICKS: u32 = 3;
 /// The live verdict is held over at most this many late ticks in a row (`run::tick`).
 /// Engineering estimate: a stall of a few seconds is a hiccup of the host; if every tick is late

@@ -1,7 +1,7 @@
 ---
 id: 0318
 title: "1.0 C1: one outage-evidence counter for the live classifier and the analyzer"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0300
@@ -24,7 +24,7 @@ offline `InternetProblem`. Do this together with 0316 (minimum non-own ticks): s
 - [x] The example above gives the same cause live and offline (table test in
       `analyze/tests/one_path_evidence.rs`); it fails on the current code.
 - [x] ADR 0010 updated; the "no-link tick difference" follow-up in task 0300 is closed.
-- [ ] Second-family review (verdict logic).
+- [x] Second-family review (verdict logic): two rounds, see task 0316.
 
 ## How to check
 

@@ -157,8 +157,11 @@ impl PathClassifier {
         let tick = EvidenceTick { at: now, state: inst, no_link, answered: router_answered(s), own };
         self.outage.tick(tick, self.cfg.merge_gap_s);
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
-        // instantaneous state in the sample, but do not move the debounced state towards a failure.
-        if own && is_bad(inst) && !is_bad(self.current) {
+        // instantaneous state in the sample, but do not move the debounced state to a failure or
+        // to another failure, and do not let a candidate count across our ticks (review 0316
+        // R2-1). A recovery during our activity still counts.
+        if own && is_bad(inst) {
+            self.candidate = None;
             return (inst, None);
         }
         (inst, self.debounce(inst, now))

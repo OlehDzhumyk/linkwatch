@@ -230,7 +230,8 @@ fn an_outage_ends_live_as_it_ends_offline_after_the_merge_gap() {
     // (The analyzer sees two episodes here; the harness reads one, so check the live part only.)
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
-    for i in 0..200 {
+    // Read at the last bad tick: a fine tick after the gap ends the outage (review 0316 R2-3).
+    for i in 0..180 {
         let tick = match i {
             10..30 => LAN_DOWN,
             100..180 => WAN_DOWN,
@@ -241,7 +242,7 @@ fn an_outage_ends_live_as_it_ends_offline_after_the_merge_gap() {
         c.feed(&s, true, t0 + Duration::seconds(i));
     }
     let g = c.gateway_evidence();
-    assert_eq!((g.bad_ticks, g.answered), (80, 80));
+    assert_eq!((g.bad_ticks, g.answered, g.min_ticks), (80, 80, 3), "the new outage keeps the debounce");
 }
 
 #[test]
@@ -393,4 +394,72 @@ fn a_wifi_before_its_first_link_is_no_outage_live_or_offline() {
     );
     assert_eq!(episodes, 1);
     assert_eq!((o.state, o.cause, o.live), (PathState::WanDown, Verdict::InternetProblem, Verdict::InternetProblem));
+}
+
+#[test]
+fn our_own_ticks_never_move_the_live_state() {
+    // Review 0316 R2-1 (a): 3 ticks beyond the router prove the internet layer live; then our
+    // 5 s scan stops at the ISP hop. Our ticks must not turn the live verdict into the line.
+    let scan = |i| Own { scan: (103..108).contains(&i), ..Own::default() };
+    let (o, _) = run_full(300, WIFI, scan, |i| {
+        Some(match i {
+            100..103 => WAN_DOWN,
+            103..108 => Tick { gw: true, isp: false, net: false },
+            _ => FINE,
+        })
+    });
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::InternetProblem));
+    // (b): 2 ticks beyond the router, our 45 s speed test, 1 tick beyond the router. The 3 ticks
+    // are no debounce across our test, so live records no outage.
+    let speed = |i| Own { speedtest: (102..147).contains(&i), ..Own::default() };
+    let (o, _) = run_full(300, WIFI, speed, |i| {
+        Some(match i {
+            100..102 | 147 => WAN_DOWN,
+            102..147 => LAN_DOWN,
+            _ => FINE,
+        })
+    });
+    assert_eq!((o.state, o.cause, o.live), (PathState::LanDown, Verdict::SinglePath, Verdict::AllOk));
+}
+
+#[test]
+fn a_new_outage_after_the_gap_keeps_the_debounce_live() {
+    // Review 0316 R2-2: a debounce of 10 ticks. 10 ticks beyond the router, 7 fine ticks (more
+    // than the merge gap, less than the debounce, so live still shows the outage), then 3 ticks
+    // beyond the router: a new outage with 3 ticks, below the debounce, live as offline.
+    let slow = Setup { debounce_ticks: 10, ..WIFI };
+    let (o, episodes) = run_full(
+        300,
+        slow,
+        |_| Own::default(),
+        |i| match i {
+            100..110 | 117..120 => Some(WAN_DOWN),
+            _ => Some(FINE),
+        },
+    );
+    assert_eq!(episodes, 2);
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
+}
+
+#[test]
+fn a_clock_step_back_finds_no_old_evidence_live() {
+    // Review 0316 R2-3: 300 s beyond the router, 20 fine ticks, then the clock steps back 60 s.
+    // 10 ticks that cannot reach the router and 3 beyond it are a new outage: 3 of 13 prove no
+    // layer. Before, live kept the old 100 of 100 (no bad tick after the gap had reset it) and
+    // the step back looked like no gap: 303 of 313, the internet layer.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut c = PathClassifier::new(crate::model::Classify::default(), t0);
+    let ticks = (0..400)
+        .map(|i| (i, if (100..400).contains(&i) { WAN_DOWN } else { FINE }))
+        .chain((400..420).map(|i| (i, FINE)))
+        .chain((360..370).map(|i| (i, LAN_DOWN)))
+        .chain((370..373).map(|i| (i, WAN_DOWN)));
+    for (i, tick) in ticks {
+        let at = t0 + Duration::seconds(i);
+        let mut s = sample(tick);
+        s.t = Some(at);
+        c.feed(&s, true, at);
+    }
+    let v = verdict_of(&[VerdictPath { role: IfaceRole::Wifi, state: c.state(), gateway: c.gateway_evidence() }], true);
+    assert_eq!(v, Verdict::SinglePath);
 }
