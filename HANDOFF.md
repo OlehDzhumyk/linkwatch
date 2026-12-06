@@ -66,8 +66,8 @@ the old packaged config (`compress_old`, 0218): add to the deploy recipe (0243).
 
 ## Rules and traps
 
-- Rules: `AGENTS.md`, `docs/process/coordinator.md` (no deploy without the owner). FREEZE until 2026-12-16: no new
-  process mechanism, except a check born from a review.
+- Rules: `AGENTS.md`, `docs/process/coordinator.md` (no deploy without the owner).
+- FREEZE until 2026-12-16: no new process mechanism, except a check born from a review.
 - `gemini-4-neon` only for cross-model work, until 2027-01-02.
 - The Mac cannot compile: use Docker CI. Do not build on `ssh lab`.
 - Device CI: each host needs the image of the current `ci/Containerfile`.

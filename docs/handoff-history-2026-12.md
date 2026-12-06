@@ -2,6 +2,7 @@
 
 This is the full HANDOFF.md before it was cut on 2026-12-06. It is history, not current state.
 Read the new HANDOFF.md first.
+One change to the copy: the name of a deleted script is no longer written as a path (doc-path check).
 
 ---
 
@@ -53,7 +54,7 @@ Post-release candidates: a reopen may miss the `seq` of a file that an old compr
 (0259); no test that the web task ends on stop (0242).
 ak feedback log: .git/ak-feedback.md (local). Device CI: every host needs the image of the current
 ci/Containerfile.
-Decisions for the owner (coordinator, 2026-12-03): N1 layer test now (0215); aliases later (0216); UI stays; dead `tools/check-rule-globs.py` deleted; 0192 takes the report's number; 0166 and 0180 deferred to 1.0.
+Decisions for the owner (coordinator, 2026-12-03): N1 layer test now (0215); aliases later (0216); UI stays; the dead check-rule-globs script deleted; 0192 takes the report's number; 0166 and 0180 deferred to 1.0.
 The lab measurement is stopped and disabled: no new measurement until a finished version exists (owner).
 Opus review 6 (63fb442..640fa34, 2026-12-04): architecture 7/10, quality 7/10 (accuracy 6, performance 8, security 7); must fix: 0249 (Wi-Fi that never associated: the 0209 Wi-Fi advice cannot occur offline, offline differs from live), 0250 (M16 counts Wi-Fi WanDown as beyond the router), 0251 (ISP ticket loses network rows after the 50-row cut), 0252 (packaged compress_old starts unbounded parallel gzip). More: 0247 widened (two more spellings, now p1), 0253 (layer rank core/config), 0254 and 0255 (subtraction). Subtraction count 7. Rule for workers: split `analyze/tests/trust_masking_episodes.rs` (723 lines) and `lw-support-report/src/tests.rs` (773) before the next row; `build_pack` must shrink when touched. Release 0.14.0 (0133) and the RC (0244) now depend on 0247, 0249-0252. Merges since review 6: 0.
 Opus review 5 (756f448..ec7a641, 2026-12-03): architecture 7/10, quality 6/10; must fix: 0208 (hop-unknown limit is off after one answer anywhere), 0209 (one-path headline advice and longest outage). Tasks 0208-0212; subtraction count 10. Merges since the last review: 0. No release or lab deploy before 0208 and 0209.
