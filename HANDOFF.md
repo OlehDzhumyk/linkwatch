@@ -22,39 +22,36 @@ Night run, wave 1 (started 2026-12-06). Coordinator thread: the first night chat
 | 0268 no-data row (Sonnet) | night-w1-0268 | level 1 review, then merge |
 | 0280 CVE spec (Opus) | night-w1-0280 | merge the docs; owner reads it |
 
-## Night plan (owner, 2026-12-06)
+## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
-Owner: "you may drive to 1.0; do not worry about device tests; do what you really can. I would
-like to see a CVE analyzer. I am going to sleep, so the work must continue."
+Goal: drive toward 1.0 while the owner sleeps. Skip what needs a real device. Work is productive and
+of good quality; keep architecture and speed. Continue after a usage limit.
 
-- At most 6 waves. One wave per thread; the next wave is a T3 scheduled task (once).
-- Stop earlier: the same series red twice, or each next task needs the owner or a device.
-- No release, no tag, no deploy, no `ssh`, no device CI: local Docker only.
-- ORDER (owner, 2026-12-06, newest, wins): "first of all I want a very high quality collector of
-  the situation, then a quality analyzer of it." So: (1) collector: audit, then its fixes, 0235,
-  0237, 0219-0221, then 0223-0231; (2) analyzer: audit fixes, 0172, 0236, 0222, `compare` 0.00 % defect
-  from 0268, 0241 perf, 0238; (3) 0269, 0279, 0265, 0243; (4) CVE analyzer, then apartment editor.
-  Clarified: (3)-(4) are not dropped. Start them when the coordinator is confident in collection and
-  analysis (audit must-fix findings closed) and time remains.
-  Collector changes are tested with synthetic inputs only: say so for each (no device test).
-- Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
-- CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
-- Owner added (2026-12-06): if time remains, follow `docs/ROADMAP.md`. Wants a proper apartment
-  editor (ROADMAP §1). Keep quality, architecture and speed. A tool that is useful in general may
-  be requested from `ak` (agent-kit): log it in `.git/ak-feedback.md` and send it to its coordinator.
-- Editor: wave 2 = Opus spec + mockup, then build.
-- Quality: run `architecture-reviewer` + `quality-reviewer` after 4 merges. Speed: 0241 first.
-- Cap raised from 4 to 6 waves.
-- Owner (2026-12-06): "if the usage limit hits, you may continue." Watchdog: a T3 scheduled task,
-  hourly, bound to the current coordinator thread ("linkwatch night watchdog (wave 1)"). Each new
-  wave thread creates its own watchdog first; the old thread deletes its own at the end of its wave.
-- Owner (2026-12-06, later): "you may make UI changes, write as you want; just make sure the work is
-  productive and of good quality." Coordinator reading: no owner approval of mockups, specs, CLI
-  flags or API fields during this night run. Merge after review. Keep: spec before build; a mockup
-  and screenshots for UI; level 2 review on risk paths (web write of `site.toml`); additive
-  changes only to stored formats. Still no release, tag or deploy. Report each such choice.
+Priority order (nothing is dropped; later items start when collection and analysis are trusted,
+i.e. the audit's must-fix findings are closed):
+1. Collector quality: audit, its fixes, 0235, 0237, 0219-0221, 0223-0231.
+2. Analyzer quality: audit fixes, 0281, 0172, 0236, 0222, 0241 (perf).
+3. Screens and release preparation: 0269, 0279, 0265, 0243, 0278.
+4. CVE analyzer (spec merged: `docs/CVE-ANALYZER.md`), then a proper apartment editor (ROADMAP §1).
+5. Rest of `docs/ROADMAP.md`.
+
+Product constraint (owner): there is no long cable here, and many users have none. **Wi-Fi only
+(one path) is a first-class case:** each conclusion must be useful and honest without Ethernet.
+Memory (0238) is later: the measuring computer has enough resources.
+
+Rules: UI changes, specs, CLI flags and API fields need no owner approval; merge after review;
+mockup + screenshots for UI; second-family review on risk paths; stored formats change only by
+adding. A generally useful tool may be requested from `ak` (log in `.git/ak-feedback.md`, send to its
+coordinator). No release, tag, deploy, `ssh` or device CI: local Docker only. Skip 0134, 0135, 0244.
+Report each choice to the owner.
+
+Run: at most 6 waves, one per thread, next wave by a T3 scheduled task (once). Each wave thread
+creates an hourly watchdog bound to itself and deletes it at its end. Architecture and quality
+review after 4 merges. Stop: same series red twice, or each next task needs the owner or a device.
 
 ## Next (ordered)
+
+During the night run the "Night plan" order above wins over this list.
 
 1. 0277 (merge.sh gate cases; Opus, neon), then 0265, alone, with a tried rollback step (owner, 2026-12-06). Do not start
    `release.yml` by hand before it is done.
