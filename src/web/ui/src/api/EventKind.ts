@@ -5,15 +5,15 @@ import type { NetworkFingerprint } from "./NetworkFingerprint.js";
 import type { PathState } from "./PathState.js";
 import type { Verdict } from "./Verdict.js";
 
-export type EventKind = { "kind": "start", version: string, gap_s?: number, boot_id: string, prev_boot_id?: string, } | { "kind": "stop", reason: string, } | { "kind": "state_change", iface: string, from: PathState, to: PathState, prev_duration_s: number, } | { "kind": "verdict_change", from: Verdict, to: Verdict, prev_duration_s: number, } | { "kind": "link_change", iface: string, from: LinkState, to: LinkState, } | { "kind": "roam", iface: string, from_bssid?: string, to_bssid?: string,
+export type EventKind = { "kind": "start", version: string, gap_s?: number, boot_id: string, prev_boot_id?: string, } | { "kind": "stop", reason: string, } | { "kind": "state_change", iface: string, from: PathState, to: PathState, prev_duration_s: number, } | { "kind": "verdict_change", from: Verdict, to: Verdict, prev_duration_s: number, } | { "kind": "link_change", iface: string, from: LinkState, to: LinkState, } | { "kind": "roam", iface: string, from_bssid?: string, to_bssid?: string, 
 /**
  * Seen by a poll: the change came after this time (the last poll). None: at the event time.
  */
-not_before?: string, } | { "kind": "channel_change", iface: string, from_mhz?: number, to_mhz?: number,
+not_before?: string, } | { "kind": "channel_change", iface: string, from_mhz?: number, to_mhz?: number, 
 /**
  * Seen by a poll: the change came after this time (the last poll). None: at the event time.
  */
-not_before?: string, } | { "kind": "clock_jump", wall_delta_s: number, mono_delta_s: number, } | { "kind": "suspend_gap", secs: number, } | { "kind": "dropped_records", count: number, } | { "kind": "task_restart", task: string, error: string, } | { "kind": "disk_pressure", free_bytes: number, mode: string, } | { "kind": "note", text: string, } | { "kind": "reconnect", iface: string, bssid?: string,
+not_before?: string, } | { "kind": "clock_jump", wall_delta_s: number, mono_delta_s: number, } | { "kind": "suspend_gap", secs: number, } | { "kind": "dropped_records", count: number, } | { "kind": "task_restart", task: string, error: string, } | { "kind": "disk_pressure", free_bytes: number, mode: string, } | { "kind": "note", text: string, } | { "kind": "reconnect", iface: string, bssid?: string, 
 /**
  * Seen by a poll: the change came after this time (the last poll). None: at the event time.
  */
