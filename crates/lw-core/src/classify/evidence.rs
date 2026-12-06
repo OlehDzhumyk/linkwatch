@@ -1,0 +1,147 @@
+//! Gateway evidence of one episode, and the layer verdict of one path alone (ADR 0010).
+//!
+//! The state of a tick is no proof for a whole episode: `isp_down` and `wan_down` come also from
+//! a gateway that never answers ICMP (`gw_seen` false) or from a run that starts inside an
+//! outage, and the state that names an episode can hide nearer ticks (`dominant_state`). So the
+//! episode counts its own evidence: the bad ticks in which the router answered in the same tick.
+
+use super::limits;
+use crate::model::{PathState, Sample, Verdict};
+
+/// The bad ticks of one episode, and how many of them show that the path reached the router.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GatewayEvidence {
+    /// Bad ticks of the episode.
+    pub bad_ticks: u32,
+    /// Bad ticks in which the router answered ([`router_answered`]).
+    pub answered: u32,
+}
+
+impl GatewayEvidence {
+    /// No bad tick: proves nothing.
+    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0 };
+
+    /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
+    pub fn add(&mut self, answered: bool) {
+        self.bad_ticks += 1;
+        self.answered += u32::from(answered);
+    }
+
+    /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks.
+    pub fn proves_router_reached(self) -> bool {
+        self.bad_ticks > 0 && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+    }
+}
+
+/// The router answered through this path in this tick: the gateway answered ICMP, or an
+/// internet target answered by address (that traffic went through the router).
+pub fn router_answered(s: &Sample) -> bool {
+    s.gw.as_ref().is_some_and(|g| g.ok) || s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0)
+}
+
+/// The episode proves that it failed beyond the radio and the router's LAN side: its state is
+/// beyond the router (`isp_down`, `wan_down`, `dns_down`) and its evidence shows the router
+/// answered in its bad ticks. A weak or busy radio cannot explain such an episode.
+pub fn proves_beyond_router(state: PathState, ev: GatewayEvidence) -> bool {
+    matches!(state, PathState::IspDown | PathState::WanDown | PathState::DnsDown) && ev.proves_router_reached()
+}
+
+/// The layer verdict of one failing path with no other path to compare. The layer is named only
+/// when [`proves_beyond_router`] holds: `dns_down` gives `Dns`, `isp_down` and `wan_down` the
+/// layer beyond the router as for two paths (ADR 0009). Everything else fails closed to
+/// `SinglePath`, so one path never blames the network without proof. The router itself is not
+/// excluded; every surface says so for a one-path verdict.
+pub fn one_path_verdict(state: PathState, ev: GatewayEvidence, isp_known: bool) -> Verdict {
+    if !proves_beyond_router(state, ev) {
+        Verdict::SinglePath
+    } else if state == PathState::DnsDown {
+        Verdict::Dns
+    } else {
+        super::beyond_router(state == PathState::IspDown, isp_known)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{LinkState, MultiResult, ProbeResult};
+
+    fn ev(bad_ticks: u32, answered: u32) -> GatewayEvidence {
+        GatewayEvidence { bad_ticks, answered }
+    }
+
+    /// Task 0300 rows: the state alone proves nothing; the share of ticks with a router answer
+    /// does. (state, bad ticks, answered, hop known, verdict)
+    #[test]
+    fn one_path_names_a_layer_only_with_a_router_answer_in_its_bad_ticks() {
+        use PathState::*;
+        use Verdict::{Dns, InternetProblem, LineProblem, SinglePath, UpstreamProblem};
+        let rows = [
+            // Clean episode: the router answered in every bad tick.
+            (IspDown, 600, 600, true, LineProblem),
+            (WanDown, 300, 300, true, InternetProblem),
+            (WanDown, 300, 300, false, UpstreamProblem),
+            (DnsDown, 120, 120, true, Dns),
+            // A few lost gateway replies in a long outage still prove it.
+            (IspDown, 600, 580, true, LineProblem),
+            // The gateway never answers ICMP: no proof.
+            (IspDown, 600, 0, true, SinglePath),
+            (WanDown, 300, 0, false, SinglePath),
+            // Mixed episode: 80 % of the bad ticks reached the router, 20 % did not.
+            (WanDown, 120, 96, true, SinglePath),
+            (DnsDown, 120, 96, true, SinglePath),
+            // The run starts inside the outage: the first ticks have no answer.
+            (IspDown, 100, 70, true, SinglePath),
+            // Radio or router, no address, no link: a second path is needed.
+            (LanDown, 300, 300, true, SinglePath),
+            (NoIp, 300, 300, true, SinglePath),
+            (LinkDown, 300, 300, true, SinglePath),
+            (Degraded, 300, 300, true, SinglePath),
+            // No bad tick counted: no proof.
+            (IspDown, 0, 0, true, SinglePath),
+        ];
+        for (state, bad, answered, known, want) in rows {
+            assert_eq!(one_path_verdict(state, ev(bad, answered), known), want, "{state:?} {answered}/{bad} hop known {known}");
+        }
+    }
+
+    #[test]
+    fn the_router_answered_when_the_gateway_or_the_internet_answered() {
+        let link = LinkState { present: true, up: true, carrier: true, ..LinkState::default() };
+        let base = Sample {
+            iface: "wlo1".into(),
+            role: crate::model::IfaceRole::Wifi,
+            link,
+            gw: Some(ProbeResult::fail("timeout")),
+            isp: None,
+            net: MultiResult { ok: 0, of: 3, rtt_ms: None },
+            tcp: None,
+            dns: None,
+            rx_delta: 0,
+            tx_delta: 0,
+            state: PathState::WanDown,
+            speedtest_active: false,
+            overrun: false,
+            scan_active: false,
+            t: None,
+            freq_mhz: None,
+            pkt_delta: None,
+        };
+        assert!(!router_answered(&base), "a silent gateway and no internet: no answer");
+        assert!(router_answered(&Sample { gw: Some(ProbeResult::ok(4.0)), ..base.clone() }));
+        assert!(router_answered(&Sample { net: MultiResult { ok: 1, of: 3, rtt_ms: Some(15.0) }, ..base.clone() }));
+        assert!(router_answered(&Sample { gw: None, tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) }), ..base.clone() }));
+        assert!(!router_answered(&Sample { gw: None, ..base }), "no gateway probe");
+    }
+
+    #[test]
+    fn evidence_counts_bad_ticks_and_answers() {
+        let mut e = GatewayEvidence::NONE;
+        assert!(!e.proves_router_reached());
+        for answered in [true, true, false] {
+            e.add(answered);
+        }
+        assert_eq!(e, ev(3, 2));
+        assert!(!e.proves_router_reached());
+    }
+}

@@ -11,6 +11,7 @@
 use super::super::engine::IfAcc;
 use super::super::*;
 use super::windows::BAND_BACKFILL_S;
+use crate::classify::GatewayEvidence;
 use attribution::OwnTicks;
 
 /// An attributed episode with the per-episode counters that the later stages need.
@@ -53,6 +54,8 @@ pub(in crate::analyze) struct OpenEp {
     states: Vec<(PathState, u32)>,
     /// Bad ticks per state in which the ISP hop was known.
     hop_known: Vec<(PathState, u32)>,
+    /// Bad ticks in which the router answered (ADR 0010).
+    gateway: GatewayEvidence,
     bands: BTreeMap<String, u32>,
     hour_ticks: [u32; 24],
     /// Bad ticks with our own activity or the host's own load (dose for the attribution).
@@ -65,6 +68,8 @@ pub(in crate::analyze) struct BadTick {
     /// The ISP hop was known at this tick in its run (`analyze::hop::HopKnown::at`).
     pub isp_known: bool,
     pub hour: usize,
+    /// The router answered through the path in this tick (`classify::router_answered`).
+    pub router_answered: bool,
     /// Wi-Fi band of the tick, when known.
     pub band: Option<String>,
     pub overrun: bool,
@@ -79,6 +84,10 @@ pub(in crate::analyze) struct EpFlags {
     /// The ISP hop was known in at least half of the ticks that have the episode state: the
     /// layer verdict of the episode takes it (stage `cross_path`).
     pub isp_known: bool,
+    /// The bad ticks and those with a router answer: the proof of a one-path layer verdict
+    /// (`classify::one_path_verdict`, stage `cross_path`) and of an outage beyond the radio
+    /// (stage `attribute`).
+    pub gateway: GatewayEvidence,
     pub own: OwnTicks,
     pub bands: BTreeMap<String, u32>,
     pub hour_ticks: [u32; 24],
@@ -102,6 +111,7 @@ impl OpenEp {
         self.last_bad = Some(ts);
         self.ticks += 1;
         self.own.add(t.own, t.self_traffic, t.overrun);
+        self.gateway.add(t.router_answered);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
@@ -124,6 +134,7 @@ impl OpenEp {
         let context = open_context(&open);
         let flags = EpFlags {
             isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
+            gateway: open.gateway,
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,
@@ -266,7 +277,33 @@ mod tests {
     use super::*;
 
     fn tick(state: PathState) -> BadTick {
-        BadTick { state, isp_known: true, hour: 3, band: None, overrun: false, own: Default::default(), self_traffic: false }
+        BadTick {
+            state,
+            isp_known: true,
+            hour: 3,
+            router_answered: true,
+            band: None,
+            overrun: false,
+            own: Default::default(),
+            self_traffic: false,
+        }
+    }
+
+    /// An episode keeps how many of its bad ticks had a router answer (task 0300): 80 `wan_down`
+    /// ticks with the gateway answering and 20 `lan_down` ticks without proves no layer.
+    #[test]
+    fn a_closed_episode_counts_its_ticks_with_a_router_answer() {
+        const { assert!(crate::classify::limits::GATEWAY_EVIDENCE_SHARE > 1.0 - NEAR_STATE_SHARE) };
+        let mut o = OpenEp::default();
+        for s in 0..100 {
+            let lan = s < 20;
+            let state = if lan { PathState::LanDown } else { PathState::WanDown };
+            o.add_bad_tick(at(s), BadTick { router_answered: !lan, ..tick(state) });
+        }
+        let ep = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
+        assert_eq!(ep.state, PathState::WanDown, "20 % lan_down is below the near-state share");
+        assert_eq!(ep.flags.gateway, GatewayEvidence { bad_ticks: 100, answered: 80 });
+        assert!(!ep.flags.gateway.proves_router_reached());
     }
 
     fn at(s: i64) -> DateTime<Utc> {

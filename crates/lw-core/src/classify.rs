@@ -6,10 +6,12 @@ use crate::model::{IfaceRole, PathState, ProbeResult, Sample, Verdict};
 use std::collections::VecDeque;
 
 mod dns;
+mod evidence;
 pub mod limits;
 mod scan_tail;
 
 use dns::DnsMemory;
+pub use evidence::{GatewayEvidence, one_path_verdict, proves_beyond_router, router_answered};
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
@@ -291,20 +293,24 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
         // If even the cable cannot reach the router, the router (or its LAN side) is the problem.
         return Verdict::RouterProblem;
     }
-    // Every path reaches the router and fails beyond it. Only the ISP hop tells the line from the
-    // internet: seen down on one path, the line; seen and answering, the internet; never seen,
-    // neither can be named (ADR 0009).
     if all(&|s| matches!(s, PathState::IspDown | PathState::WanDown)) {
-        return if bad.iter().any(|(_, s)| *s == PathState::IspDown) {
-            Verdict::LineProblem
-        } else if isp_known {
-            Verdict::InternetProblem
-        } else {
-            Verdict::UpstreamProblem
-        };
+        return beyond_router(bad.iter().any(|(_, s)| *s == PathState::IspDown), isp_known);
     }
     // The failures sit at different layers (router side, ISP side, DNS, ...).
     Verdict::Mixed
+}
+
+/// Every failing path reaches the router and fails beyond it. Only the ISP hop tells the line
+/// from the internet: seen down on one path (`isp_down`), the line; seen and answering, the
+/// internet; never seen, neither can be named (ADR 0009).
+fn beyond_router(isp_down: bool, isp_known: bool) -> Verdict {
+    if isp_down {
+        Verdict::LineProblem
+    } else if isp_known {
+        Verdict::InternetProblem
+    } else {
+        Verdict::UpstreamProblem
+    }
 }
 
 #[cfg(test)]
