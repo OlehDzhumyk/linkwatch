@@ -12,7 +12,7 @@
 #      and the stop after MAX_BLOCKS blocks is allowed (the file is deleted too). So a red base,
 #      or a read-only reviewer in a red worktree, is held back twice and then released.
 # Fails open: input it cannot read or parse, a missing python3 or git allows the stop, because a
-# broken Stop hook must not trap the agent (guard.sh, for the dangerous commands, fails closed).
+# broken Stop hook must not trap the agent.
 # Tests: .claude/hooks/guard.test.sh.
 set -u
 MAX_BLOCKS=2
