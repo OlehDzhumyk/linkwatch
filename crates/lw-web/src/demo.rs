@@ -79,6 +79,22 @@ pub(super) fn write_session(
     }
 }
 
+/// Events of the demo session: one of each kind the UI shows.
+fn demo_events() -> [EventKind; 5] {
+    [
+        EventKind::Start { version: "0.1.0".into(), gap_s: Some(3600.0), boot_id: "a".into(), prev_boot_id: Some("b".into()) },
+        EventKind::StateChange { iface: "wlan0".into(), from: PathState::Ok, to: PathState::LanDown, prev_duration_s: 7200.0 },
+        EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 7200.0 },
+        EventKind::Roam {
+            iface: "wlan0".into(),
+            from_bssid: Some("02:00:00:00:00:01".into()),
+            to_bssid: Some("02:00:00:00:00:02".into()),
+            not_before: None,
+        },
+        EventKind::DroppedRecords { count: 3 },
+    ]
+}
+
 pub(super) fn demo_summary(avail: f64, verdict: &str, transitions: u64) -> serde_json::Value {
     serde_json::json!({"verdict": verdict, "availability_pct": avail, "transitions": {"wlan0": transitions}})
 }
@@ -211,18 +227,7 @@ async fn demo_ui_server() {
                 ..Default::default()
             },
         ));
-        let evs = [
-            EventKind::Start { version: "0.1.0".into(), gap_s: Some(3600.0), boot_id: "a".into(), prev_boot_id: Some("b".into()) },
-            EventKind::StateChange { iface: "wlan0".into(), from: PathState::Ok, to: PathState::LanDown, prev_duration_s: 7200.0 },
-            EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 7200.0 },
-            EventKind::Roam {
-                iface: "wlan0".into(),
-                from_bssid: Some("02:00:00:00:00:01".into()),
-                to_bssid: Some("02:00:00:00:00:02".into()),
-                not_before: None,
-            },
-            EventKind::DroppedRecords { count: 3 },
-        ];
+        let evs = demo_events();
         for (n, e) in evs.into_iter().enumerate() {
             s.events.push_back(Envelope {
                 v: 1,
