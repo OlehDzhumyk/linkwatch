@@ -1,5 +1,5 @@
 #!/bin/sh
-# Table tests for the Claude Code hooks in this folder: guard-edit.sh (Read|Edit|Write),
+# Table tests for the Claude Code hooks in this folder:
 # format-rs.sh and check-trailers.sh (PostToolUse), precompact-snapshot.sh (PreCompact),
 # stop-verify.sh (Stop, SubagentStop). They feed sample hook JSON on stdin and compare the exit code.
 # No compile, no network, no Docker: python3 and a POSIX shell only. CI runs it (scripts/ci.sh,
@@ -24,27 +24,6 @@ check() {
   got=$(printf '%s' "$input" | env "$@" /bin/sh "$here/$script" >/dev/null 2>&1; echo $?)
   [ "$got" = "$want" ] || { echo "FAIL (want $want, got $got): $script: $label"; fail=1; }
 }
-edit_in() { check "$1" "$2" guard-edit.sh "$(json Edit "$3" file_path "$1")" ${4:+"$4"}; }
-
-# --- guard-edit.sh: blocked --------------------------------------------------------------
-edit_in "$repo/.env" 2 "$repo"
-edit_in '.env.local' 2 "$wt"
-edit_in "$repo/src/../.env" 2 "$repo"
-# --- guard-edit.sh: allowed --------------------------------------------------------------
-edit_in "$repo/testdata/golden/basic/expect.json" 0 "$repo"
-edit_in 'tools/size-baseline.json' 0 "$wt"
-edit_in "$repo/.github/workflows/ci.yml" 0 "$repo"
-edit_in "$repo/src/main.rs" 0 "$repo"
-edit_in "$repo/.env.example" 0 "$repo"
-edit_in "$repo/src/env.rs" 0 "$repo"
-edit_in '' 0 "$repo"
-# --- guard-edit.sh: fails closed ---------------------------------------------------------
-check 'not JSON' 2 guard-edit.sh 'this is not json'
-check 'empty input' 2 guard-edit.sh ''
-check 'no tool_input' 2 guard-edit.sh '{}'
-check 'tool_input is null' 2 guard-edit.sh '{"tool_input":null}'
-check 'file_path is a number' 2 guard-edit.sh '{"tool_input":{"file_path":5}}'
-check 'no python3 or tools on PATH' 2 guard-edit.sh '{"tool_input":{"file_path":"/x/src/a.rs"}}' PATH=/nonexistent
 
 # --- format-rs.sh: a fake rustfmt records its arguments ----------------------------------
 tmp=$(mktemp -d)
@@ -94,14 +73,6 @@ tr_in 'git status' 0
 tr_in 'echo git commit is a phrase' 0
 gq commit -q --amend -m 'golden' -m 'Golden-change: test reason'
 tr_in 'git commit --amend' 0
-# --- guard-edit.sh: a symlink does not hide a .env target (realpath) ---------------------
-mkdir "$tmp/sec" && : >"$tmp/sec/.env" && : >"$tmp/sec/notes.txt"
-ln -s "$tmp/sec/.env" "$tmp/sec/innocent.txt"
-ln -s "$tmp/sec/.env" "$tmp/sec/.env.example"
-edit_in "$tmp/sec/innocent.txt" 2 "$tmp"
-edit_in 'sec/innocent.txt' 2 "$tmp"
-edit_in "$tmp/sec/.env.example" 2 "$tmp"
-edit_in "$tmp/sec/notes.txt" 0 "$tmp"
 # --- a real linked worktree for the hooks below ---------------------------------------
 gq worktree add -q -b agent "$tmp/wt2"
 # --- precompact-snapshot.sh: writes to the git dir, keeps 5, never blocks ----------------

@@ -56,7 +56,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
    entry.
 4. **Touching other Docker containers or volumes.** Use your own target volume only.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
-6. **Secrets.** Never read `.env` files (hooks block it). Never echo a password or token, or put one in a task text or commit.
+6. **Secrets.** Never read `.env` files (deny rows and the classifier block it). Never echo a password or token, or put one in a task text or commit.
 
 ## Hit every surface
 
