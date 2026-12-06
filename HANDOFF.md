@@ -32,7 +32,10 @@ i.e. the audit's must-fix findings are closed):
 1. Collector quality: audit, its fixes, 0235, 0237, 0219-0221, 0223-0231.
 2. Analyzer quality: audit fixes, 0281, 0172, 0236, 0222, 0241 (perf).
 3. Screens and release preparation: 0269, 0279, 0265, 0243, 0278.
-4. CVE analyzer (spec merged: `docs/CVE-ANALYZER.md`), then a proper apartment editor (ROADMAP §1).
+4. CVE analyzer (spec merged: `docs/CVE-ANALYZER.md`; review blocked it: no CVE code before task
+   0282), then a proper apartment editor (ROADMAP §1).
+Stay on this course (owner agreed, 2026-12-06): do not start a lower item to fill a free slot while
+a higher item has ready work.
 5. Rest of `docs/ROADMAP.md`.
 
 Product constraint (owner): there is no long cable here, and many users have none. **Wi-Fi only
