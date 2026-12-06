@@ -206,7 +206,7 @@ tomlb 'count = +99, reason = "x"' plus.toml
 tomlb 'count = 0x64, reason = "x"' hex.toml
 tomlb 'reason = "count = 1", count = 5' rsn.toml
 printf 'version = 1\nrules.sleep."src/a.rs" = { count = 3, reason = "x" }\n' | put inl.toml
-tomlb 'count = 2, reason = "was \\"foo\\": 1 before"' q.toml
+tomlb 'count = 2, reason = "was \"foo\": 1 before"' q.toml
 printf 'version = 1\n\n[rules."sleep"] # one rule\n"src/a.rs" = { count = 2, reason = "y" }\n' | put cmt.toml
 n=0
 for c in "nl.json:tools/size-baseline.json" "exp.json:tools/size-baseline.json" \
