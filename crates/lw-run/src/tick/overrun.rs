@@ -71,21 +71,13 @@ impl OverrunHold {
     }
 }
 
-/// What limits the claim of a live verdict in its alert.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Caveat {
-    /// [`OverrunHold::host_stalled`].
-    pub host_stalled: bool,
-    /// Exactly one path takes part in the verdict (`classify::one_path`).
-    pub one_path: bool,
-}
-
-/// The outage alert. When the host ran late, the alert names the host, not the network, and has
-/// its own key: the urgent alert that can follow it is not held back by its cooldown. A layer of
-/// one path says that the router itself is not excluded (ADR 0010).
-fn outage_msg(verdict: Verdict, min_outage_s: u64, caveat: Caveat) -> notify::AlertMsg {
-    let v_str = verdict.as_str();
-    if caveat.host_stalled {
+/// The outage alert. When the host ran late ([`OverrunHold::host_stalled`]), the alert names the
+/// host, not the network, and has its own key: the urgent alert that can follow it is not held
+/// back by its cooldown. A layer of one path says that the router itself is not excluded
+/// (ADR 0010).
+fn outage_msg(live: LiveVerdict, min_outage_s: u64, host_stalled: bool) -> notify::AlertMsg {
+    let v_str = live.verdict.as_str();
+    if host_stalled {
         return notify::AlertMsg {
             key: format!("outage:{v_str}:host_stalled"),
             title: format!("linkwatch: measuring host stalled ({v_str}, not confirmed as a network fault)"),
@@ -100,7 +92,7 @@ fn outage_msg(verdict: Verdict, min_outage_s: u64, caveat: Caveat) -> notify::Al
     notify::AlertMsg {
         key: format!("outage:{v_str}"),
         title: format!("linkwatch outage: {v_str}"),
-        body: if (LiveVerdict { verdict, one_path: caveat.one_path }).router_not_excluded() {
+        body: if live.router_not_excluded() {
             format!("Verdict {v_str} persisted for >= {min_outage_s} s. {}", lw_core::verdict::ROUTER_NOT_EXCLUDED)
         } else {
             format!("Verdict {v_str} persisted for >= {min_outage_s} s")
@@ -125,26 +117,26 @@ impl OutageAlert {
     pub(super) fn on_verdict(
         &mut self,
         tx: &notify::Notifier,
-        verdict: Verdict,
+        live: LiveVerdict,
         since: chrono::DateTime<chrono::Utc>,
-        caveat: Caveat,
+        host_stalled: bool,
         at: chrono::DateTime<chrono::Utc>,
         min_outage_s: u64,
     ) {
-        if let Some(msg) = self.decide(verdict, since, caveat, at, min_outage_s) {
+        if let Some(msg) = self.decide(live, since, host_stalled, at, min_outage_s) {
             tx.send(msg);
         }
     }
 
     fn decide(
         &mut self,
-        verdict: Verdict,
+        live: LiveVerdict,
         since: chrono::DateTime<chrono::Utc>,
-        caveat: Caveat,
+        host_stalled: bool,
         at: chrono::DateTime<chrono::Utc>,
         min_outage_s: u64,
     ) -> Option<notify::AlertMsg> {
-        let host_stalled = caveat.host_stalled;
+        let verdict = live.verdict;
         // Every verdict but these names a failure. SinglePath is only returned when the single
         // comparable path is failing.
         let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
@@ -152,7 +144,7 @@ impl OutageAlert {
         if is_bad && !open && (at - since).num_seconds() >= min_outage_s as i64 {
             self.sent_for = Some(verdict);
             self.as_stall = host_stalled;
-            return Some(outage_msg(verdict, min_outage_s, caveat));
+            return Some(outage_msg(live, min_outage_s, host_stalled));
         }
         if verdict != Verdict::AllOk {
             return None;
@@ -231,8 +223,8 @@ mod tests {
             if v != verdict {
                 (verdict, since) = (v, at);
             }
-            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path: false };
-            out.extend(alert.decide(verdict, hold.outage_since(since), caveat, at, min_outage_s).map(|m| (i, m)));
+            let live = LiveVerdict { verdict, one_path: false };
+            out.extend(alert.decide(live, hold.outage_since(since), hold.host_stalled(), at, min_outage_s).map(|m| (i, m)));
         }
         out
     }
@@ -306,15 +298,16 @@ mod tests {
         // Task 0300 (ADR 0010): the alert of one path has the caveat of the headline.
         let caveat = lw_core::verdict::ROUTER_NOT_EXCLUDED;
         let rows = [
-            (Verdict::LineProblem, Caveat { one_path: true, host_stalled: false }, true),
-            (Verdict::Dns, Caveat { one_path: true, host_stalled: false }, true),
-            (Verdict::LineProblem, Caveat { one_path: false, host_stalled: false }, false),
-            (Verdict::SinglePath, Caveat { one_path: true, host_stalled: false }, false),
-            (Verdict::WifiProblem, Caveat { one_path: true, host_stalled: false }, false),
+            (Verdict::LineProblem, true, true),
+            (Verdict::Dns, true, true),
+            (Verdict::LineProblem, false, false),
+            (Verdict::SinglePath, true, false),
+            (Verdict::WifiProblem, true, false),
         ];
-        for (verdict, c, says) in rows {
-            let msg = OutageAlert::default().decide(verdict, t0(), c, t0() + Duration::seconds(60), 30).expect("an outage alert");
-            assert_eq!(msg.body.ends_with(caveat), says, "{verdict:?} {c:?}: {}", msg.body);
+        for (verdict, one_path, says) in rows {
+            let live = LiveVerdict { verdict, one_path };
+            let msg = OutageAlert::default().decide(live, t0(), false, t0() + Duration::seconds(60), 30).expect("an outage alert");
+            assert_eq!(msg.body.ends_with(caveat), says, "{live:?}: {}", msg.body);
         }
     }
 }

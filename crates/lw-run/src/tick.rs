@@ -134,8 +134,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
         live = v;
         if let Some(tx) = &ctx.notifier {
-            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path: live.one_path };
-            alert.on_verdict(tx, live.verdict, hold.outage_since(verdict_since), caveat, at, cfg.alerts.min_outage_s);
+            alert.on_verdict(tx, live, hold.outage_since(verdict_since), hold.host_stalled(), at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(live);

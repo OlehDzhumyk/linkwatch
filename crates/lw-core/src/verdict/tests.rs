@@ -639,7 +639,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
                     for wifi_signal_med in [None, Some(-80.0)] {
                         for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
-                            for one_path in [OnePath::default(), OnePath { layers: vec![], live: Some(true) }] {
+                            for one_path in [
+                                OnePath::default(),
+                                OnePath { layers: vec![], live: verdict.map(|verdict| LiveVerdict { verdict, one_path: true }) },
+                            ] {
                                 let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
                                 let c = Counts {
                                     net,

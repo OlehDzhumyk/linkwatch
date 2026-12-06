@@ -304,37 +304,48 @@ fn unplugged(e: &mut Envelope) {
     }
 }
 
-/// Review of task 0324 (must). Run `r1` at 150..210 s: `eth0` has link until 200, then none.
-/// Restart with a clock step back: run `r2` at 50..90 s, `eth0` never has carrier, `wlo1` loses
-/// its link at 60..70. The spans without link of `eth0` must stay in time order: a lookup in
-/// unsorted spans found the carrier of `r1` (at 199) for the episode of `r2` and blamed the router.
-/// In `r2` the cable never had carrier, so the Wi-Fi is alone, as in the live loop.
+/// Run `r1` at 150..210 s: `eth0` has link until 200, then none. Restart with a clock step back:
+/// run `r2` at `r2` s, `eth0` never has carrier, `wlo1` loses its link at `wifi_down`.
+fn step_back(reclassify: bool, r2: std::ops::Range<i64>, wifi_down: std::ops::Range<i64>) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    let r1 = (150..210).map(|sec| (sec, "r1", false, sec >= 200));
+    let r2 = r2.map(|sec| (sec, "r2", wifi_down.contains(&sec), true));
+    for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
+        let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+        if wifi_down {
+            unplugged(&mut wifi);
+        }
+        if eth_down {
+            unplugged(&mut eth);
+        }
+        for e in [&mut wifi, &mut eth] {
+            e.run = run.into();
+            if reclassify {
+                rc.apply(e);
+            }
+            a.push(e);
+        }
+    }
+    a.finish(&[])
+}
+
+/// Review of task 0324 (must). `r2` at 50..90 s, before the span of `r1`: the spans without
+/// link of `eth0` must stay in time order. A lookup in unsorted spans found the carrier of `r1`
+/// (at 199) for the episode of `r2` and blamed the router. In `r2` the cable never had carrier,
+/// so the Wi-Fi is alone, as in the live loop.
+///
+/// Architecture review 3 (should 2): `r2` at 203..230 s, inside the span of `r1`. Two runs at
+/// the same time cannot both keep their carrier; the span takes the carrier of `r2` (none), so
+/// the Wi-Fi outage of `r2` at 205..208 is not blamed on the router with the carrier of `r1`.
 #[test]
 fn a_clock_step_back_across_a_restart_keeps_the_spans_without_link_in_order() {
     for reclassify in [false, true] {
-        let mut rc = Reclassifier::new(crate::model::Classify::default());
-        let mut a = Analyzer::new(Opts::default());
-        let r1 = (150..210).map(|sec| (sec, "r1", false, sec >= 200));
-        let r2 = (50..90).map(|sec| (sec, "r2", (60..70).contains(&sec), true));
-        for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
-            let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
-            let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
-            if wifi_down {
-                unplugged(&mut wifi);
-            }
-            if eth_down {
-                unplugged(&mut eth);
-            }
-            for e in [&mut wifi, &mut eth] {
-                e.run = run.into();
-                if reclassify {
-                    rc.apply(e);
-                }
-                a.push(e);
-            }
+        for (r2, wifi_down) in [(50..90, 60..70), (203..230, 205..208)] {
+            let r = step_back(reclassify, r2.clone(), wifi_down);
+            assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}, r2 {r2:?}: {:#?}", r.episodes);
         }
-        let r = a.finish(&[]);
-        assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}: {:#?}", r.episodes);
     }
 }
 

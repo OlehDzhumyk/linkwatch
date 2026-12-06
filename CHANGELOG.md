@@ -34,7 +34,7 @@ All notable changes to `linkwatch` are documented in this file.
   "one path", so Ethernet alone next to a Wi-Fi adapter that never associated got the caveat in
   the alert but not in the advice or on the page, and Wi-Fi alone after an unplugged cable got it
   in the alert but not in the headline. Now the monitor decides it once per tick
-  (`LiveSnapshot::one_path`) and every surface reads it; `/api/status` adds
+  (`LiveSnapshot::verdict`, a `LiveVerdict`) and every surface reads it; `/api/status` adds
   `router_not_excluded` (ADR 0010, task 0317).
 - **The `.deb` service unit names the installed documentation:** its `Documentation=` line
   pointed to `/usr/local/share/doc`, but the package installs under `/usr/share/doc`. CI and the

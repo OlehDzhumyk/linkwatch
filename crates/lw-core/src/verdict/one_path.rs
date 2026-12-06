@@ -19,9 +19,9 @@ pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not e
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
-    /// With a live verdict: exactly one path takes part in it ([`LiveVerdict::one_path`], written
-    /// by the monitor from `classify::one_path`). `None` without a live verdict.
-    pub live: Option<bool>,
+    /// The live verdict and whether exactly one path takes part in it, as the monitor wrote
+    /// them in the same tick (`classify::one_path`). `None` without a live verdict.
+    pub live: Option<LiveVerdict>,
 }
 
 impl OnePath {
@@ -33,11 +33,12 @@ impl OnePath {
         OnePath { layers, live: None }
     }
 
-    /// The layer `v` comes from one path. A live verdict: the monitor says so ([`OnePath::live`]);
-    /// the paths of now decide, not an earlier episode. Else a one-path episode named `v`.
+    /// The layer `v` comes from one path. A live verdict (then `v` is its verdict): the monitor
+    /// says so ([`OnePath::live`]); the paths of now decide, not an earlier episode. Else a
+    /// one-path episode named `v`.
     pub(super) fn says(&self, v: Verdict) -> bool {
-        let one_path = self.live.unwrap_or_else(|| self.layers.contains(&v));
-        LiveVerdict { verdict: v, one_path }.router_not_excluded()
+        debug_assert!(self.live.is_none_or(|l| l.verdict == v), "the headline of a live verdict names it");
+        self.live.unwrap_or(LiveVerdict { verdict: v, one_path: self.layers.contains(&v) }).router_not_excluded()
     }
 }
 
