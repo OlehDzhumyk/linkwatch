@@ -24,3 +24,7 @@ TLS stack. It passes today; nothing kept it so.
 Review 2026-12-06 (Opus, level 1): no must or should; the gate is strictly stricter. Nit kept for
 later: the pass depends on the cargo text "did not match any packages" (a change gives a false
 failure, never a false pass).
+
+## How to check
+
+`sh scripts/ci.sh` (the core-tree step) and the GitHub CI job; a mutant that adds the crate to the core build fails it.
