@@ -125,3 +125,27 @@ fn wifi_counters_add_deltas_and_take_a_reset_as_a_new_start() {
     assert_eq!(c.tx_retries_total, 35, "30 new retries, then the counter started again at 5");
     assert!((c.secs - 20.0).abs() < 1e-9);
 }
+
+/// A slow answer on a good tick is a network stall, unless the slow answer can be our own doing.
+/// Task 0285: a tick on which the measuring host was stalled (`overrun`) is not a network stall.
+#[test]
+fn a_slow_tick_is_a_network_stall_only_when_the_host_was_not_the_cause() {
+    let rows: [(&str, fn(&mut Sample), usize); 3] = [
+        ("control: gateway RTT 2500 ms", |_| {}, 1),
+        ("the host was stalled in this tick", |s| s.overrun = true, 0),
+        ("our own scan", |s| s.scan_active = true, 0),
+    ];
+    for (name, mark, stalls) in rows {
+        let mut d = Ingested::default();
+        for sec in 0..10 {
+            let mut s = sample("wlo1", PathState::Ok);
+            if sec == 5 {
+                s.gw = Some(ProbeResult::ok(2500.0));
+                mark(&mut s);
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let st = &d.ifs["wlo1"].stall;
+        assert_eq!((st.stall_events.len(), st.self_traffic_stalls), (stalls, 0), "{name}: {:?}", st.stall_events);
+    }
+}

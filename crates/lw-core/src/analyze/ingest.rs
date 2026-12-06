@@ -303,11 +303,12 @@ pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, 
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap
 /// are one stall. A stall during the host's own traffic is counted apart; ticks of our own speed
-/// test, scan or scan tail and bad ticks are never stalls.
+/// test, scan or scan tail, overrun ticks (the measuring host was stalled, so the RTT includes
+/// its own freeze) and bad ticks are never stalls.
 pub(super) fn record_stall(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, own: OwnActivity, self_traffic: bool, opts: &Opts) {
     let gw_slow = s.gw.as_ref().and_then(|g| g.rtt_ms).is_some_and(|r| r > opts.stall_gw_ms);
     let net_slow = s.net.rtt_ms.is_some_and(|r| r > opts.stall_net_ms);
-    if own.any() || is_bad(s.state) || !(gw_slow || net_slow) {
+    if own.any() || s.overrun || is_bad(s.state) || !(gw_slow || net_slow) {
         return;
     }
     if a.stall.last_stall.is_none_or(|l| (ts - l).num_seconds() > opts.merge_gap_s) {
