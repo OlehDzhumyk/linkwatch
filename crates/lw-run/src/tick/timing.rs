@@ -1,6 +1,6 @@
 //! The timing of one tick: suspend and clock-jump events, and the `overrun` flag.
 
-use super::limits::OVERRUN_PERIODS;
+use super::limits::{OVERRUN_PERIODS, RTT_OVER_TIMEOUT_FRAC, RTT_OVER_TIMEOUT_MIN_MS};
 use super::*;
 
 type Wall = chrono::DateTime<chrono::Utc>;
@@ -42,13 +42,19 @@ impl TickClock {
 
     /// The `overrun` flag of a tick: it started late (`started_late`, from [`TickClock::start`]),
     /// its probes ran from `start_mono` to `end_mono` (monotonic ns) longer than the limit, or a
-    /// probe of the tick read its answer later than the probe timeout (`slowest_rtt_ms`, the
-    /// largest RTT of the tick). A host stall inside the probe phase so marks the stalled tick
+    /// probe of the tick read its answer clearly later than the probe timeout (`slowest_rtt_ms`, the
+    /// largest RTT of the tick; the margin is in `limits`). A host stall inside the probe phase so marks the stalled tick
     /// itself, not only the next one, also when the stall is shorter than the limit.
     pub(super) fn overrun(&self, started_late: bool, start_mono: u64, end_mono: u64, slowest_rtt_ms: Option<f64>) -> bool {
         started_late
             || self.longer_than_limit(end_mono.saturating_sub(start_mono) as f64 / 1e9)
-            || slowest_rtt_ms.is_some_and(|r| r > self.timeout.as_secs_f64() * 1000.0)
+            || slowest_rtt_ms.is_some_and(|r| r > self.rtt_limit_ms())
+    }
+
+    /// The RTT above which the tick is overrun: the probe timeout and a margin for timer jitter.
+    fn rtt_limit_ms(&self) -> f64 {
+        let timeout_ms = self.timeout.as_secs_f64() * 1000.0;
+        timeout_ms + RTT_OVER_TIMEOUT_MIN_MS.max(timeout_ms * RTT_OVER_TIMEOUT_FRAC)
     }
 
     fn longer_than_limit(&self, secs: f64) -> bool {
@@ -113,6 +119,9 @@ mod tests {
         let (start, end) = (5 * S, 5 * S + 1_300_000_000);
         assert!(c.overrun(false, start, end, Some(1290.0)), "the freeze is in the RTT");
         assert!(!c.overrun(false, start, end, Some(900.0)), "an RTT at the timeout is possible on a responsive host");
+        assert!(!c.overrun(false, start, end, Some(900.4)), "review 0286 S1: timer jitter after the timeout");
+        assert!(!c.overrun(false, start, end, Some(950.0)), "the margin: 50 ms (5 % of 900 ms is less)");
+        assert!(c.overrun(false, start, end, Some(950.5)), "above the margin");
         assert!(!c.overrun(false, start, end, None), "no answer: no RTT to judge");
     }
 

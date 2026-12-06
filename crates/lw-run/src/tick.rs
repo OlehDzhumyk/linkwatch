@@ -220,7 +220,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     let IfaceTick { iface, role, link, traffic } = it;
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
-    let mut s = Sample {
+    let s = Sample {
         iface: iface.clone(),
         role,
         link: link.clone(),
@@ -276,11 +276,26 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         let (res, ans) = probe::dns::query_with_answers(&iface, srv, &t.dns_name, timeout).await;
         Some((srv, res, ans))
     };
-    let (gw, isp_r, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
-    let slowest_rtt_ms =
-        slowest_rtt(gw.iter().chain(&isp_r).chain(&net).chain(tcp.iter().flatten()).chain(dns.as_ref().map(|(_, r, _)| r)));
+    let (gw, isp, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
+    probed(s, Answers { gw, isp, net, tcp, dns })
+}
+
+/// The answers of the probes of one interface in a tick.
+struct Answers {
+    gw: Option<ProbeResult>,
+    isp: Option<ProbeResult>,
+    net: Vec<ProbeResult>,
+    tcp: Option<Vec<ProbeResult>>,
+    /// The DNS server, its result and its answers.
+    dns: Option<(Ipv4Addr, ProbeResult, Vec<Ipv4Addr>)>,
+}
+
+/// The sample `s` with the probe answers `a`, and the largest RTT of all of them.
+fn probed(mut s: Sample, a: Answers) -> Probed {
+    let Answers { gw, isp, net, tcp, dns } = a;
+    let slowest_rtt_ms = slowest_rtt(gw.iter().chain(&isp).chain(&net).chain(tcp.iter().flatten()).chain(dns.as_ref().map(|(_, r, _)| r)));
     s.gw = gw;
-    s.isp = isp_r;
+    s.isp = isp;
     s.net = multi(&net);
     s.tcp = tcp.as_deref().map(multi);
     let dns_ans = match dns {
@@ -372,5 +387,52 @@ mod verdict_input_tests {
         tick(&mut had, t0() + CD::seconds(700), PathState::Ok, PathState::Ok, true, true);
         let v = tick(&mut had, t0() + CD::seconds(702), PathState::LinkDown, PathState::LinkDown, false, false);
         assert_eq!(v, Verdict::RouterProblem);
+    }
+}
+
+#[cfg(test)]
+mod probed_tests {
+    use super::*;
+
+    fn empty_sample() -> Sample {
+        Sample {
+            iface: "wlo1".into(),
+            role: IfaceRole::Wifi,
+            link: LinkState::default(),
+            gw: None,
+            isp: None,
+            net: MultiResult { ok: 0, of: 0, rtt_ms: None },
+            tcp: None,
+            dns: None,
+            rx_delta: 0,
+            tx_delta: 0,
+            state: PathState::Unknown,
+            speedtest_active: false,
+            overrun: false,
+            scan_active: false,
+            t: None,
+            freq_mhz: None,
+            pkt_delta: None,
+        }
+    }
+
+    /// Review 0286 S2: the slowest RTT of a tick comes from every probe, the gateway included.
+    #[test]
+    fn the_slowest_rtt_takes_every_probe_with_the_gateway() {
+        let ok = ProbeResult::ok;
+        let dns_srv = Ipv4Addr::new(192, 0, 2, 53);
+        let answers = |gw: f64, dns: f64| Answers {
+            gw: Some(ok(gw)),
+            isp: Some(ok(8.0)),
+            net: vec![ok(15.0), ProbeResult::fail("timeout"), ok(20.0)],
+            tcp: Some(vec![ok(30.0)]),
+            dns: Some((dns_srv, ok(dns), vec![])),
+        };
+        let p = probed(empty_sample(), answers(1290.0, 12.0));
+        assert_eq!(p.slowest_rtt_ms, Some(1290.0), "the gateway answer read after the freeze");
+        assert_eq!(p.s.gw.as_ref().and_then(|g| g.rtt_ms), Some(1290.0));
+        assert_eq!(probed(empty_sample(), answers(3.0, 41.0)).slowest_rtt_ms, Some(41.0), "the DNS answer");
+        let none = Answers { gw: Some(ProbeResult::fail("timeout")), isp: None, net: vec![], tcp: None, dns: None };
+        assert_eq!(probed(empty_sample(), none).slowest_rtt_ms, None, "no answer: no RTT");
     }
 }
