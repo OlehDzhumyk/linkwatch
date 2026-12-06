@@ -82,6 +82,8 @@ fn a_layer_of_one_path_says_the_router_is_not_excluded() {
         (Dns, vec![path("wlo1", IfaceRole::Wifi, IspDown), path("eth0", IfaceRole::Ethernet, LinkDown)], true, true),
         // Both paths take part.
         (Line, vec![path("wlo1", IfaceRole::Wifi, IspDown), path("eth0", IfaceRole::Ethernet, IspDown)], false, false),
+        // The snapshot lists one path, but the monitor says that two take part.
+        (Line, vec![path("wlo1", IfaceRole::Wifi, IspDown)], false, false),
         // One path cannot prove a Wi-Fi fault, so it has no caveat.
         (Wifi, vec![path("wlo1", IfaceRole::Wifi, IspDown)], true, false),
     ];

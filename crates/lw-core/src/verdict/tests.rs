@@ -443,6 +443,7 @@ fn a_cached_basis_gives_the_headline_of_a_fresh_build_for_every_live_verdict() {
         live(Verdict::WifiProblem),
         live(Verdict::RouterProblem),
         live_one(Verdict::Dns),
+        live_one(Verdict::Unknown),
     ] {
         assert_eq!(cached.headline(live), headline(&r, live), "live {live:?}");
     }
@@ -638,7 +639,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
                     for wifi_signal_med in [None, Some(-80.0)] {
                         for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
-                            for one_path in [OnePath::default(), OnePath { layers: vec![], live: true }] {
+                            for one_path in [OnePath::default(), OnePath { layers: vec![], live: Some(true) }] {
                                 let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
                                 let c = Counts {
                                     net,
@@ -717,6 +718,8 @@ fn a_layer_of_one_path_says_that_the_router_is_not_excluded() {
         (report(two(), vec![], 0, 0), live(Verdict::InternetProblem), "internet"),
         // Wi-Fi alone now; the cable was measured earlier and is unplugged.
         (report(two(), vec![], 0, 0), live_one(Verdict::InternetProblem), "single_internet"),
+        // Two paths take part now; an earlier episode of one path named the same layer.
+        (report(two(), vec![one_path(Verdict::LineProblem)], 1, 0), live(Verdict::LineProblem), "line"),
         // Ethernet alone; the Wi-Fi adapter never associated.
         (
             report(vec![measured(IfaceRole::Ethernet), iface(IfaceRole::Wifi, None)], vec![], 0, 0),

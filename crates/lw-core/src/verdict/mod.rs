@@ -120,7 +120,7 @@ impl Basis {
     /// The headline with the live verdict `live` (see [`headline`]).
     pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
         let live = live.filter(|l| l.verdict != Verdict::Unknown);
-        let one_path = OnePath { live: live.is_some_and(|l| l.one_path), ..self.counts.one_path.clone() };
+        let one_path = OnePath { live: live.map(|l| l.one_path), ..self.counts.one_path.clone() };
         let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
         explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
     }

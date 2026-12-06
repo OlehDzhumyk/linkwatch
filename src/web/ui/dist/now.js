@@ -14,6 +14,8 @@ function liveSentence() {
         return t("hero.waiting");
     return tDyn("hero.live." + s.verdict, t("hero.waiting")) + (s.router_not_excluded ? " " + t("hero.one_path") : "");
 }
+/** Headline codes of a layer that one path named alone: they end with the router caveat. */
+const ONE_PATH_LAYER_CODES = new Set(["single_line", "single_internet", "single_upstream", "single_dns"]);
 export function renderHero() {
     const s = state.status;
     const hero = byId("hero");
@@ -22,8 +24,9 @@ export function renderHero() {
     const rep = state.liveReport;
     // The report sentence describes the whole session; it is only used when it agrees with the
     // live verdict, so the hero never shows two different stories. Title and tone follow the
-    // sentence that is shown.
-    const agrees = rep !== null && rep.verdict === s.verdict;
+    // sentence that is shown. The report may be up to a minute older than the status, so it must
+    // also agree on the router caveat (task 0317).
+    const agrees = rep !== null && rep.verdict === s.verdict && ONE_PATH_LAYER_CODES.has(rep.verdict_code) === s.router_not_excluded;
     const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : verdictLabel(s.verdict);
     hero.className = "hero " + tone;
     byId("hero-title").textContent = label;

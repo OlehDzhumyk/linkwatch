@@ -18,9 +18,9 @@ pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not e
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
-    /// Exactly one path takes part in the live verdict (`LiveSnapshot::one_path`, written by the
-    /// monitor from `classify::one_path`). Never set without a live verdict.
-    pub live: bool,
+    /// With a live verdict: exactly one path takes part in it (`LiveSnapshot::one_path`, written
+    /// by the monitor from `classify::one_path`). `None` without a live verdict.
+    pub live: Option<bool>,
 }
 
 /// The verdict of the running monitor, and whether exactly one path takes part in it. The monitor
@@ -43,13 +43,13 @@ impl OnePath {
             .collect();
         layers.sort_by_key(|v| v.as_str());
         layers.dedup();
-        OnePath { layers, live: false }
+        OnePath { layers, live: None }
     }
 
-    /// The layer `v` comes from one path: a one-path episode named it, or it is the live verdict
-    /// of one path ([`OnePath::live`]).
+    /// The layer `v` comes from one path. A live verdict: the monitor says so ([`OnePath::live`]);
+    /// the paths of now decide, not an earlier episode. Else a one-path episode named `v`.
     pub(super) fn says(&self, v: Verdict) -> bool {
-        v.provable_by_one_path() && (self.layers.contains(&v) || self.live)
+        v.provable_by_one_path() && self.live.unwrap_or_else(|| self.layers.contains(&v))
     }
 }
 
