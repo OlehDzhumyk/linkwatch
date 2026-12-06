@@ -51,14 +51,12 @@ Done CODE criteria: R1, R2, R6, A11, C1. In part: C3 (0237 done, 0308 open), C4,
 
 F3: lead decides (keep one episode). 0320 gate: via ak. 0270: no approval. lab cpuset: leave.
 Local fixtures: check. 0129 and 0238: keep both. `~` in asset name: try on the first candidate.
-O1 a; O2 "yes", read as b (probe IPv6 in 1.0), confirm with the owner; O3 continuous mode (0326);
+O1 a; O2 b (probe IPv6 in 1.0; owner confirmed "yes IPv6"); O3 continuous mode (0326);
 O4 a; O5 a (replace chrono after 1.0); O6 the lead prepares, the owner releases.
 
 ## Needs owner
 
-| Question | Options | Default | Effect |
-|---|---|---|---|
-| O2 reading: "yes" = IPv6 probing in 1.0 (0228, size L, plus 0224, 0226, 0235)? | b; a | b | b adds about 4 tasks before 1.0 |
+None open (all rows answered on 2026-12-06).
 
 Owner actions: drop stash entry "lead-0323-wip-tag" (an agent drop was denied); history file, end.
 
