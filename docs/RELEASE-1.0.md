@@ -1,0 +1,131 @@
+# linkwatch 1.0: definition and checklist
+
+Status: 2026-12-06, after one independent Opus review of the draft. Kept by the 1.0 coordinator.
+
+1.0 means: a person with one Wi-Fi path (or Wi-Fi and a cable) records days of data, and the
+report names where the connection fails, or says what linkwatch cannot see. It never blames the
+network for a fault of the measuring host, and never blames the provider without evidence. After
+1.0 the stored session format, the config keys, the CLI flags and the JSON API change only by
+adding, and a test fails when one is removed or renamed.
+
+"1.0 ready" = every CODE criterion is closed and verified, and every OWNER and DEVICE/DATA
+criterion is in `HANDOFF.md` "Needs owner" with options and a default. The release (version
+1.0.0, tag, publish, deploy) is the owner's step (O6).
+
+Classes: **CODE** = agents can close it. **OWNER** = needs an owner decision. **DEVICE/DATA** =
+needs a device, a real recorded night (private, local only), labels, or a Raspberry Pi.
+
+## 0. Quality baseline (no number may be worse at the end)
+
+Taken at `f1636d6` (master, 2026-12-06), from the repository root.
+
+| Number | Command | Baseline | At 1.0 |
+|---|---|---|---|
+| GitHub CI on master | `gh run list -L 1 --branch master` | green, run 47662011098 | |
+| Test functions | `grep -rE '^\s*#\[(tokio::)?test' --include='*.rs' crates src tests \| wc -l` | 670 | |
+| Ignored tests | `grep -rE '#\[ignore' --include='*.rs' crates src tests \| wc -l` | 12 (perf only) | |
+| `#[allow(` in Rust | `ak ratchet check` (rule `allow`) | 0 | |
+| `#[expect(` in Rust | `grep -rE '#!?\[expect\(' --include='*.rs' crates src \| wc -l` | 8 | |
+| Ratchet `test-sleep` | `ratchet-baseline.toml` | 9 in 6 files | |
+| Ratchet `test-wall-clock` | `ratchet-baseline.toml` | 35 in 6 files | |
+| Ratchet result | `ak ratchet check` | 0 failures, 0 exceptions | |
+| Size baseline: long functions | `tools/size-baseline.json` `functions` | 13 | |
+| Size baseline: long files | `tools/size-baseline.json` `files` | 16 | |
+| `ak status` | `ak status` | 0 problems, 0 CONFIRMED must, 0 review pending | |
+| `cargo deny` ignores | `deny.toml` | 2 (chrono, paste: unmaintained, no known hole) | |
+
+## 1. Quality gates (CODE)
+
+| Id | Criterion | How to check | State 2026-12-06 | Tasks |
+|---|---|---|---|---|
+| Q1 | Full CI green on the release commit, local and GitHub | the GitHub CI run id of that commit; `packaging/publish-release.sh` refuses a commit without one | green on master | each merge |
+| Q2 | Every number of section 0 is equal or better | section 0 commands | baseline taken | end of the run |
+| Q3 | `architecture-reviewer` and `quality-reviewer` on `v0.13.0..HEAD`; a second-family pass on verdict and web paths; no open CONFIRMED must | review files; `ak status` | not run for this range | end of the run |
+| Q4 | Security review of web input, the token, redaction and the support pack | `/security-review` report; each finding closed or in a task | not run for this range | end of the run |
+
+## 2. Collector (priority 1)
+
+| Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
+|---|---|---|---|---|---|
+| C1 | Audit 2026-12 findings closed | each finding has a test that fails on the old code | F3, F4, F6-F8 done (0285, 0301, 0286, 0288); F1, F2 in wave 6 (0300); F5 open | 0300, 0287 | CODE |
+| C2 | Review follow-ups of the collector fixes closed | tests named in the tasks | open | 0304, 0305 | CODE |
+| C3 | The session format has a version and one written rule; a frozen v0.13.0 session and a session resumed across an upgrade (lines of both versions) load with a pinned `expect.json` | golden tests | no version; committed fixtures are regenerated, so they prove nothing about old sessions | 0237, new task | CODE |
+| C4 | "Change only by adding" is enforced: committed snapshots of the config keys, the `--help` tree, the API bindings and the session field list; a test fails on a removed or renamed entry | the test, run with one key renamed (fails) | not enforced | new task | CODE |
+
+## 3. Analyzer (priority 2)
+
+| Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
+|---|---|---|---|---|---|
+| A1 | One Wi-Fi path names the failed layer when the gateway proves the radio carried traffic; weak or busy Wi-Fi does not blind it; a committed one-path golden fixture shows it | the fixture's `expect.json`; tests of 0300 | wave 6, under review; no committed one-path fixture | 0300, 0299, 0298, 0294, new task | CODE |
+| A2 | One threshold in one place: weak signal, retry share | `grep -rn --include='*.rs' -- -75 crates` hits one constant (plus tests); a test at -75 dBm and at retry 60 | 4 copies: two `limits.rs`, `lw-support-report/src/points.rs:37`, `lw-router/src/advice.rs:83`; `<=` against `<`; retry `>=60` against `>60` | 0293, 0131 | CODE |
+| A3 | A live outage keeps its layer headline (an old DHCP change does not replace it) | test of 0291 | open | 0291 | CODE |
+| A4 | Live loop, full load and `--reclassify` give the same report | agreement test of 0236 | done (0236); 0172 duplicates it | close 0172 | CODE |
+| A5 | Session list, report, compare and support pack agree for one session | tests of 0261 | open | 0261 | CODE |
+| A6 | Each handled row of `docs/FAILURE-SCENARIOS.md` has a test that fails when the verdict is wrong | `tools/check-scenarios.py`; tests of 0152 | rows checked for presence only | 0152 | CODE |
+| A7 | Compare and advice do not rank a room worse because of a polluted observer | test of 0222 | open | 0222 | CODE |
+| A8 | A channel 6-8 % busy is no anomaly (341 of 396 anomalies of a real night were this) | test of 0198 | open | 0198 | CODE |
+| A9 | A support pack ask is built from its evidence list, never from a second count | test of 0176 | the same defect was fixed 5 times, one ask at a time | 0176 | CODE |
+| A10 | A dead DNS server among working ones is reported, or listed as unknown (R4) | a test with one of two servers dead | `AllOk` today (review 0303 follow-up) | new task | CODE |
+| A11 | Perf: 7-day load and 5-min live refresh within 20 % of ROADMAP §9, on the same host type (Docker VM on the Mac) | perf tests | not run after S1 | 0241 | CODE |
+
+## 4. Screens and surfaces (priority 3)
+
+| Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
+|---|---|---|---|---|---|
+| S1 | Now and Sessions never contradict themselves and never show stale data as live | a `node --test` test of the status function: data older than the limit gives "stale"; the Now headline equals the Sessions row; screenshots with the UI demo script of wave 6 (synthetic data) | open; the UI has type checks only | 0269 | CODE |
+| S2 | The support dialog warns first and does not preselect the provider on a Wi-Fi or observer verdict | a `node --test` test of the preselect function for each verdict; screenshots | open | 0279 | CODE |
+| S3 | A person without network knowledge sees one problem and the next step | mockup, screenshots, a test that the Now view has one primary sentence | open | 0270 | CODE |
+| S4 | Each verdict and attribution reaches the headline, Markdown, support pack, web UI, advisor and alerts, in EN and UK | the daemon on a fake config (0278) fails on a changed headline | no end-to-end check | 0278 | CODE |
+
+## 5. Release preparation
+
+| Id | Criterion | How to check | State 2026-12-06 | Tasks | Class |
+|---|---|---|---|---|---|
+| R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (5 rows; a mutant fails it) | done, branch `t3/road-to-1-0` | 0265 | CODE |
+| R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done (one defect fixed: unit `Documentation=` path) | 0243 | CODE |
+| R3 | The documents match the product | a script: each threshold quoted in `docs/INCIDENT-ATTRIBUTION.md` equals its constant; `docs/UI-DESIGN.md` marked built or historical; README and `docs/FEATURES.md` name only existing views, flags and keys | INCIDENT-ATTRIBUTION and UI-DESIGN stale | 0246, new task | CODE |
+| R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, a dead DNS server among working ones, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | new task | CODE |
+| R5 | An ADR fixes the shape of IPv6 data as additive (extra fields in a sample), so 1.0 does not block it | the ADR | not written | new ADR | CODE |
+| R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | not checked | new task | CODE |
+| R7 | CHANGELOG has a draft 1.0 section; the release PR text is ready | the file | not written | end of the run | CODE |
+
+## 6. Owner decisions (defaults apply when the owner does not answer)
+
+| Id | Question | Options | Default and reason |
+|---|---|---|---|
+| O1 | New collector signals (0219-0221, 0223-0231) in 1.0? | a) none, the unknowns are named (R4); b) only 0223 (station details: radio or router on one path); c) all of the Night plan list | a: each adds netlink or probe code that no device has checked yet, and ROADMAP freezes new scope until the verdict is validated. 0223 is first after 1.0. |
+| O2 | IPv6 probing in 1.0? | a) not probed, said in the report (R4), shape fixed by an ADR (R5); b) 0228 before 1.0 (size L, needs 0224, 0226, 0235) | a: the ADR keeps the format promise; probing can come in 1.x by adding. |
+| O3 | Sessions longer than about 30 days | a) state the limit (R4) and the report warns; b) bounded aggregates (0238, small result changes) | a: the owner ranked 0238 low. |
+| O4 | Cargo features in the release files | a) all on (0.x rule); b) some off | a: no user loses a function. |
+| O5 | Unmaintained crates chrono and paste (no known hole) | a) accept for 1.0; b) replace chrono with jiff first (R11) | a: no security fault; R11 after 1.0. |
+| O6 | Version 1.0.0, tag, release, deploy; try the GitHub rollback step on the first candidate | owner does it | none: owner only (0133 to retitle). |
+
+## 7. Devices and data
+
+| Id | Criterion | How to check | State |
+|---|---|---|---|
+| D1 | The release candidate runs one real night (MLME roam and connect, `ifindex` per tick, per-link DNS files): no observer incident caused by linkwatch | live night on a real host | not done; no device tests now (owner) |
+| D2 | A 7-day session on a Raspberry Pi stays inside `MemoryMax=256M` | perf test on a Pi | no Pi number |
+| D3 | Verdicts on labelled real nights: no network blame on a night labelled observer or Wi-Fi; a redacted real fixture is public after the owner reads it | confusion table test; 0135 | no labels, no public real fixture |
+| D4 | The release candidate on a copied 5-day session (0244) gives the same verdicts as 0.13.0, or each change is explained | replay in Docker on the local copy (private, coordinator) | skipped tonight (owner) |
+| D5 | How often masking ends in "inconclusive" for one path (ARCHITECTURE §4.6); if it is the common answer, the report says what to add | count on the local real fixtures (aggregates only) | not counted |
+
+## 8. Not 1.0 (and why)
+
+- **New collector signals and IPv6 probing:** see O1 and O2.
+- **0235** (`IpAddr` types): the JSON of an IPv4 address is the same string with either type, and
+  the Rust types are no public interface (linkwatch ships a binary, not a library).
+- **CVE analyzer** (0282) and **apartment editor** (ROADMAP §1): owner order puts them after
+  collector and analyzer quality.
+- **Deduplication without a user-visible fault** (0295, 0296), **process and agent tooling**
+  (0290, 0292, 0273-0275, 0302, 0109-0112), **cleanups** (0128, 0166, 0184, 0189, 0212, 0216,
+  0254, 0255, 0262, 0263, 0297): welcome when a wave touches the files; the size and ratchet
+  rules already stop growth.
+
+## 9. Counts
+
+| Class | Criteria |
+|---|---|
+| CODE | Q1-Q4, C1-C4, A1-A11, S1-S4, R1-R7 (30; R1 and R2 done) |
+| OWNER | O1-O6 (6) |
+| DEVICE/DATA | D1-D5 (5) |
