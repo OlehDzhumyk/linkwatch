@@ -1,11 +1,11 @@
 ---
 id: 0317
 title: "1.0 A1: one live one-path fact read by the alert, the headline, the advisor and the web"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0300
-branch:
+branch: t3/architecture-review-task-0317
 ---
 
 ## Why

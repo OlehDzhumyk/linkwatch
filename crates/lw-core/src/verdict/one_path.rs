@@ -18,9 +18,18 @@ pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not e
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
-    /// One path of the report was measured (`ticks > 0`; a path measures only with link), or
-    /// none was and at most one is configured: a live verdict comes from one path.
-    pub single: bool,
+    /// Exactly one path takes part in the live verdict (`LiveSnapshot::one_path`, written by the
+    /// monitor from `classify::one_path`). Never set without a live verdict.
+    pub live: bool,
+}
+
+/// The verdict of the running monitor, and whether exactly one path takes part in it. The monitor
+/// decides both in the same tick (`LiveSnapshot::verdict`, `LiveSnapshot::one_path`), so every
+/// surface shows the same caveat as the alert (ADR 0010, task 0317).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LiveVerdict {
+    pub verdict: Verdict,
+    pub one_path: bool,
 }
 
 impl OnePath {
@@ -34,16 +43,13 @@ impl OnePath {
             .collect();
         layers.sort_by_key(|v| v.as_str());
         layers.dedup();
-        let measured = report.ifaces.iter().filter(|i| i.ticks > 0).count();
-        // Nothing measured yet: the configured paths are all there is to go by.
-        let single = if measured == 0 { report.ifaces.len() <= 1 } else { measured == 1 };
-        OnePath { layers, single }
+        OnePath { layers, live: false }
     }
 
     /// The layer `v` comes from one path: a one-path episode named it, or it is the live verdict
-    /// (`live`) of a report with one measured path.
-    pub(super) fn says(&self, v: Verdict, live: bool) -> bool {
-        v.provable_by_one_path() && (self.layers.contains(&v) || (live && self.single))
+    /// of one path ([`OnePath::live`]).
+    pub(super) fn says(&self, v: Verdict) -> bool {
+        v.provable_by_one_path() && (self.layers.contains(&v) || self.live)
     }
 }
 

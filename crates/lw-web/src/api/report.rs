@@ -5,9 +5,8 @@ use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, Rep
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::AppState;
 use crate::analyze::Report;
-use crate::model::Verdict;
 use crate::session;
-use crate::verdict;
+use crate::verdict::{self, LiveVerdict};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -107,7 +106,7 @@ pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
 }
 
 /// The report as the UI gets it. `live_verdict` is the verdict of the running monitor, if any.
-pub(super) fn build_report(rep: Report, id: String, live_verdict: Option<Verdict>) -> CachedReport {
+pub(super) fn build_report(rep: Report, id: String, live_verdict: Option<LiveVerdict>) -> CachedReport {
     let basis = verdict::basis(&rep);
     let mut response = ReportResponse {
         session: id,
@@ -170,7 +169,7 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
-    let monitor_verdict = st.live.read(|s| s.verdict);
+    let monitor_verdict = st.live.read(|s| s.verdict.map(|verdict| LiveVerdict { verdict, one_path: s.one_path }));
     let (id, dir) = resolve_report_target(&st, q.session)?;
     let Some(dir) = dir else {
         // The running session before its first file, or no session at all.

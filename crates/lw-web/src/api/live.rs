@@ -32,6 +32,9 @@ pub(crate) struct StatusResponse<'a> {
     pub started: Option<DateTime<Utc>>,
     pub verdict: Option<Verdict>,
     pub verdict_since: Option<DateTime<Utc>>,
+    /// `verdict` is a layer that one path alone proves: the router itself is not excluded
+    /// (ADR 0010; `LiveSnapshot::router_not_excluded`).
+    pub router_not_excluded: bool,
     pub ifaces: BTreeMap<&'a str, IfaceStatus<'a>>,
     pub dropped_records: u64,
     pub isp_hop: Option<std::net::Ipv4Addr>,
@@ -137,6 +140,7 @@ pub(super) async fn status(State(st): State<AppState>) -> Response {
             started: snap.started,
             verdict: snap.verdict,
             verdict_since: snap.verdict_since,
+            router_not_excluded: snap.router_not_excluded(),
             ifaces: snap.ifaces.iter().map(|(name, i)| (name.as_str(), i.status())).collect(),
             dropped_records: snap.dropped_records,
             isp_hop: snap.isp_hop,

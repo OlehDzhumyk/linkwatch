@@ -126,26 +126,30 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         sum.verdict_tick(v, period);
         drop(sum);
         if v != verdict {
-            ctx.emit(EventKind::VerdictChange {
-                from: verdict,
-                to: v,
-                prev_duration_s: (at - verdict_since).num_milliseconds() as f64 / 1000.0,
-            });
-            verdict = v;
-            verdict_since = at;
+            emit_verdict_change(&ctx, verdict, v, at - verdict_since);
+            (verdict, verdict_since) = (v, at);
         }
+        // One rule for every surface: the alert here, the headline, the advisor and the web read
+        // it from the snapshot (ADR 0010 rule 3, task 0317).
+        let one_path = classify::one_path(&states);
         if let Some(tx) = &ctx.notifier {
-            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path: classify::one_path(&states) };
+            let caveat = Caveat { host_stalled: hold.host_stalled(), one_path };
             alert.on_verdict(tx, verdict, hold.outage_since(verdict_since), caveat, at, cfg.alerts.min_outage_s);
         }
         ctx.live.update(|snap| {
             snap.verdict = Some(verdict);
             snap.verdict_since = Some(verdict_since);
+            snap.one_path = one_path;
             snap.isp_hop = hop.addr();
         });
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }
+}
+
+/// The event of a verdict change from `from` to `to`; `from` lasted `held`.
+fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: Verdict, held: chrono::TimeDelta) {
+    ctx.emit(EventKind::VerdictChange { from, to, prev_duration_s: held.num_milliseconds() as f64 / 1000.0 });
 }
 
 /// The rotation list of DNS servers of all paths of `ctx`.

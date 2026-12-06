@@ -4,9 +4,8 @@
 use super::report_types::ReportResponse;
 use super::{attachment_response, json_body};
 use crate::analyze::Report;
-use crate::model::Verdict;
 use crate::session::{LiveSession, LoadOpts};
-use crate::verdict;
+use crate::verdict::{self, LiveVerdict};
 use axum::response::Response;
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
@@ -24,7 +23,7 @@ pub(crate) struct CachedReport {
 
 impl CachedReport {
     /// The report with the headline for the live verdict `live`.
-    pub(crate) fn with_live(&self, live: Option<Verdict>) -> Cow<'_, ReportResponse> {
+    pub(crate) fn with_live(&self, live: Option<LiveVerdict>) -> Cow<'_, ReportResponse> {
         let h = self.basis.headline(live);
         let r = &self.response;
         if h.verdict == r.verdict && h.code == r.verdict_code && h.args == r.verdict_args {
@@ -36,7 +35,7 @@ impl CachedReport {
     }
 
     /// The JSON response for the live verdict `live`.
-    pub(crate) fn json(&self, live: Option<Verdict>) -> Response {
+    pub(crate) fn json(&self, live: Option<LiveVerdict>) -> Response {
         json_body(&*self.with_live(live))
     }
 }
