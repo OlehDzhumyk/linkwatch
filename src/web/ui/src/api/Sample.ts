@@ -18,10 +18,7 @@ rx_delta: number, tx_delta: number, state: PathState,
  */
 speedtest_active: boolean, 
 /**
- * The measuring host was late in this tick: the tick started more than 1.5 periods after
- * the last tick start, or its probes ran longer than 1.5 periods (a host stall inside the
- * probe phase). Its RTTs and timeouts are no network evidence. Sessions recorded by older
- * versions set it only on the late start, so a stall there marks the next tick.
+ * Host late: started or probed over 1.5 periods (older sessions: late start only). See CONTRACTS `lw-run`.
  */
 overrun?: boolean, 
 /**
