@@ -25,6 +25,8 @@ All notable changes to `linkwatch` are documented in this file.
   (the listener was down) shows the channel-switch hint again; it is still no access-point
   evidence, so it does not raise the confidence or excuse the host. The adapter reset line no
   longer says "Wi-Fi driver": the same alert comes for a wired or a pulled USB adapter.
+  A Wi-Fi 7 MLO connect without the AP address is no longer a roam to "no AP"; the poll
+  reports the roam or the reconnect.
 - **Host stalls count once, and their RTTs leave the statistics (task 0304):** the tick after a
   long tick is no longer flagged `overrun` when only the long tick delayed it and its own probes
   ran on time (a stall after the long tick still flags it); so the overrun share no longer
