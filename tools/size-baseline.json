@@ -5,7 +5,7 @@
   "functions": {
     "crates/lw-check/src/lib.rs::check": 257,
     "crates/lw-core/src/analyze/markdown.rs::to_markdown": 154,
-    "crates/lw-core/src/compare.rs::compare": 260,
+    "crates/lw-core/src/compare.rs::compare": 220,
     "crates/lw-router/src/advice.rs::evaluate": 263,
     "crates/lw-router/src/cve.rs::lookup_cves": 91,
     "crates/lw-run/src/lib.rs::run_session": 142,
@@ -20,7 +20,7 @@
   "files": {
     "crates/lw-check/src/host.rs": 584,
     "crates/lw-config/src/config.rs": 537,
-    "crates/lw-core/src/compare.rs": 568,
+    "crates/lw-core/src/compare.rs": 527,
     "crates/lw-model/src/model.rs": 675,
     "crates/lw-router/src/audit.rs": 751,
     "crates/lw-router/src/cve.rs": 700,
