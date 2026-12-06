@@ -26,6 +26,11 @@ All notable changes to `linkwatch` are documented in this file.
   and `CMD_CONNECT` and records `roam` or `reconnect` at once. The station poll stays the
   fallback; it and the listener give one event per change (also one `channel_change` after a
   channel switch, not two).
+- **A roam or channel change seen only by the station poll matches by its window:** the event
+  stores `not_before`, the time of the last poll (an optional field; old sessions load and keep
+  the old rule). The analysis takes the change as near an outage when the window from the last
+  poll to the event touches the roam or channel window of the outage. Before, a roam 1 s before a
+  4 s outage, polled 16 s later, was not near.
 - **`operstate` "unknown" with carrier is a link that is up:** a driver that does not set
   `operstate` gave `LinkDown` for the whole session.
 - **A path probes its own DNS servers when the host gives them:** without `[targets] dns_servers`,

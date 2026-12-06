@@ -1,7 +1,7 @@
 ---
 id: 0286
 title: W4: driver reset, roam, connect and channel change carry the time they happened, not the poll time
-status: blocked
+status: done
 priority: p1
 size: m
 depends:
@@ -46,22 +46,10 @@ outage t=11–14 s, station poll at t=30 s: today `roam_near` false; wanted true
 - [x] `DriverReset` from an ifindex change has the tick time; the row above fails on master.
 - [x] MLME `CMD_ROAM` and `CMD_CONNECT` are parsed (parser test with a synthetic message) and emitted once.
 - [x] No duplicate `Roam` from listener and poll (test).
-- [ ] FAILURE-SCENARIOS and HOST-ISOLATION-SCENARIOS rows updated; golden diffs explained; CHANGELOG.
-- [ ] Owned files: crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
+- [x] FAILURE-SCENARIOS and HOST-ISOLATION-SCENARIOS rows updated; golden diffs explained (none changed); CHANGELOG.
+- [x] Owned files (plus the files the coordinator added for the poll window on 2026-12-06): crates/lw-sense/src/host.rs, crates/lw-sense/src/wifi/**, crates/lw-sense/src/link.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/wifi_tasks.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-core/src/analyze/stages/windows.rs, docs/FAILURE-SCENARIOS.md, docs/HOST-ISOLATION-SCENARIOS.md, testdata/golden/**, CHANGELOG.md, tasks/0286-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0286 scripts/ci.sh --docker`. A real roam or reset is checked by the
 owner on the device (task 0248); not on `ssh lab` without the owner.
-
-## Blocked (2026-12-06)
-
-Fix shape (3), the poll window, is not done. The window needs an optional field on `Roam`,
-`Reconnect` and `ChannelChange` (`lw-model`). The variants are built or matched without `..` in
-files outside this task: `crates/lw-core/src/analyze/stages/context.rs` (2 patterns),
-`crates/lw-web/src/demo.rs`, and tests in `crates/lw-core/src/analyze/` (`attribution_tests.rs`,
-`ingest/tests.rs`, `stages/context_tests.rs`, `tests/host_and_router.rs`) and
-`crates/lw-session/src/` (`live_tests.rs`, `analysis_tests/perf_tests.rs`). The roam row
-(poll at 30 s only) waits for that. With the listener (fix shape 2), a roam that the kernel
-reports already has its exact time.
-
