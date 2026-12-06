@@ -7,13 +7,15 @@ Public repository: write no personal data here.
 
 ## State
 
-Updated: 2026-12-06 (1.0 lead, thread 1 of the road to 1.0). Local master equals origin/master.
+Updated: 2026-12-06 (1.0 lead, thread 2 of the road to 1.0). Local master equals origin/master.
 Goal: linkwatch 1.0 as defined in `docs/RELEASE-1.0.md` (checklist, quality baseline, classes).
 Merged in this thread, CI green on runner@sugarlap: R6 core-tree gate (0315), release publish and
 `.deb` (0243, 0265), one-path layer verdict (0300, second-family review: safe, confidence high),
 compat snapshots of config keys and CLI (C4 part 1), perf A/B (0241, A11 done), RELEASE-1.0 states.
-Done of 30 CODE criteria: R1, R2, R6, A11. In part: C1, C4, A1 (A1 has an open must, 0317). Section 0: no number worse
-(tests 670 to 695; size baselines shrank in 3 functions and 1 file; all other numbers equal).
+Thread 2 merged 0317 (one live one-path fact for alert, headline, advisor, `/api/status`, hero;
+second-family review 2 rounds, all must/should fixed; CI green on runner@sugarlap).
+Done of 30 CODE criteria: R1, R2, R6, A11. In part: C1, C4, A1 (A1 must 0317 closed). Section 0: no number worse
+(tests 670 to 697; size baselines shrank in 4 functions and 2 files; all other numbers equal).
 
 ## In flight
 
@@ -27,9 +29,9 @@ Done of 30 CODE criteria: R1, R2, R6, A11. In part: C1, C4, A1 (A1 has an open m
 
 ## Next (ordered; RELEASE-1.0 ids)
 
-1. Architecture review of the last 4 merges (6/10, `.git/handover/1-0-arch-review.md`): 0317 (must:
-   four rules decide "one path" on live surfaces), 0318 with 0316 (one evidence counter; too few
-   non-own ticks blame the provider), 0319 (predicates, UK text, exact asserts), 0320 (subtraction).
+1. Rest of the architecture review (`.git/handover/1-0-arch-review.md`; 0317 done): 0318 with 0316
+   (one evidence counter; too few non-own ticks blame the provider), 0319 (predicates, UK text,
+   exact asserts), 0320 (subtraction). Merges since the last architecture review: 1 of 4.
 2. C1: 0287 (F5). C2: 0304, 0305.
 3. A2 0293 (one weak-signal threshold; DOUBT D1), A3 0291, A10 0311, A8 0198, A9 0176, A5 0261,
    A7 0222, A6 0152; close 0172 as a duplicate of 0236 (A4); A1 fixture 0310.
@@ -61,8 +63,9 @@ test fixtures (for example `compare_tests.rs`, `headline.rs`): a cleanup task is
 
 ## Counts
 
-- Returns per branch: 0300 twice (review rounds 1 and 2), compat once (Sonnet review). Red series: 0.
-- Ratchet exceptions: 0. Deletion tasks from reviews: 11 (20 items; 5 done).
+- Returns per branch: 0300 twice (review rounds 1 and 2), compat once (Sonnet review), 0317 twice
+  (second-family rounds 1 and 2). Red series: 0.
+- Ratchet exceptions: 0. Deletion tasks from reviews: 11 (20 items; 6 done: 0317 removed the advisor count and the hero advice fetch).
 
 ## Pending
 
@@ -75,6 +78,8 @@ test fixtures (for example `compare_tests.rs`, `headline.rs`): a cleanup task is
 - `ak merge` flags test rewrites as removed tests or asserts; read the diff; a real rewrite takes
   `--test-change "<reason, max 200 chars>"`. Never use it for a lost check.
 - `ak` brief: plain paths, comma separated, no backticks (`.git/briefs/<id>.ak.md`); name test files.
+  Make it from `git diff --name-only master..<branch>` plus `tasks/**`: one missed file blocks the
+  ownership gate (0317 lost a retry on `tick/overrun.rs`).
 - `--finish` removes the worktrees of the merged branches, also the coordinator's own one.
 - A worktree on a base older than 0307 still runs the old guard hook (blocks rebase): merge from
   the main checkout instead. Test a merge result first: `git merge-tree --write-tree`, `commit-tree`,
