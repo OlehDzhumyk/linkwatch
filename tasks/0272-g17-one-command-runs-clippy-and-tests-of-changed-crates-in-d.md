@@ -22,7 +22,7 @@ macOS.
 - [x] It waits for the `ak heavy` slot limit.
 - [x] A broken lint and a broken test each make it fail (show the output).
 - [x] Time is measured (cold and warm). The task says: Stop hook, or only before the report, and why.
-- [x] Owned files: scripts/verify-changed.sh, scripts/verify-changed.test.sh, docs/process/coordinator.md, AGENTS.md, CHANGELOG.md, tasks/*.md
+- [x] Owned files: scripts/verify-changed.sh, scripts/verify-changed.test.sh, docs/process/coordinator.md, AGENTS.md, CHANGELOG.md, tasks/*.md, scripts/ci.sh (one line: run the test)
 
 ## How to check
 
@@ -30,8 +30,8 @@ Run the command on a branch with a deliberate fault, then on a clean branch.
 
 ## Result
 
-`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (not yet in CI: `scripts/ci.sh`
-is not a file of this task). Measured on the development Mac, 2026-12-06: empty target volume and
+`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` runs them; the
+GitHub workflow does not). Measured on the development Mac, 2026-12-06: empty target volume and
 whole workspace 101 s (crate registry already cached); warm 14 s (no source change), 23 s (one leaf
 crate), 46 s (`lw-model`, all 17 crates). The wait for an `ak heavy` slot comes on top.
 Run it before the report, not in a Stop hook: the hook limit is 120 s, a cold run leaves 19 s of
