@@ -14,7 +14,7 @@ Updated: 2026-12-06 (after the second wave; check `git log` for later work).
 
 ## In flight
 
-Nothing. PAUSED (owner). Last wave: 0253 and 0197 (Haiku) merged; 0267 (UI/UX critic) done,
+G17 (changed-crate check; owner: now, freeze exception, 2026-12-06) runs. Else PAUSED. Last wave: 0253 and 0197 (Haiku) merged; 0267 (UI/UX critic) done,
 report in `.git/review/0267-ui-critic.md`. Haiku: first CI green 2 of 2, 1 return (0197: tests
 passed on a wrong rule). No Haiku worker again without a new owner decision.
 
