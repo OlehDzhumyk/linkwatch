@@ -19,7 +19,7 @@
 # always may). Without --owns the script prints the file list for a check by hand.
 # Series (one CI for several branches): merge each with --no-ci (steps 1-4 only: no CI, no push,
 # the worktree stays), then --finish: one full CI on master; green -> push and remove the worktrees
-# of the merged branches; red -> nothing is pushed or undone, and it prints the merges to bisect.
+# of the merged branches only; red -> nothing is pushed or undone, and it prints the merges to bisect.
 # Stops at the first failure and prints what is left to do. Never force-pushes.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -85,6 +85,8 @@ if [ "${1:-}" = "--finish" ]; then
   git rev-parse --verify -q "$base" >/dev/null || base=$(git rev-list --max-parents=0 HEAD | tail -n 1)
   echo "== series since $base:"
   git log --first-parent --merges --oneline "$base..HEAD"
+  # Tips of the branches this series merged (second parent of each merge); read before the push.
+  merged_tips=$(git log --first-parent --merges --format=%P "$base..HEAD" | awk '{for (i=2; i<=NF; i++) print $i}')
   if ! run_ci; then
     echo "merge-agent: find the branch that broke it (one step per merge):" >&2
     echo "  git bisect start --first-parent HEAD $base && git bisect run sh scripts/ci.sh --docker" >&2
@@ -92,14 +94,18 @@ if [ "${1:-}" = "--finish" ]; then
     exit 1
   fi
   if [ "$push" = yes ]; then git push origin master; else echo "== CI green; not pushed (--no-push)"; fi
-  # Remove clean agent worktrees whose branch is now in master.
-  git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' |
-  while IFS="$(printf '\t')" read -r wt b; do
-    case "$wt" in */.t3/worktrees/*|*/.claude/worktrees/*) ;; *) continue ;; esac
-    git merge-base --is-ancestor "$b" HEAD || continue
-    [ -z "$(git -C "$wt" status --porcelain)" ] || { echo "kept $wt (local changes)"; continue; }
-    remove_worktree "$wt" "$b" || echo "kept $wt (git worktree remove failed)"
-  done
+  # Remove clean agent worktrees of the branches this series merged. A branch that only sits in
+  # master's history (a new reviewer worktree) stays: its tip is not a merge's second parent.
+  if [ -n "$merged_tips" ]; then
+    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' |
+    while IFS="$(printf '\t')" read -r wt b; do
+      case "$wt" in */.t3/worktrees/*|*/.claude/worktrees/*) ;; *) continue ;; esac
+      tip=$(git rev-parse --verify -q "refs/heads/$b") || continue
+      printf '%s\n' "$merged_tips" | grep -Fqx "$tip" || continue
+      [ -z "$(git -C "$wt" status --porcelain)" ] || { echo "kept $wt (local changes)"; continue; }
+      remove_worktree "$wt" "$b" || echo "kept $wt (git worktree remove failed)"
+    done
+  fi
   echo "== series done"
   exit 0
 fi

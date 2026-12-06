@@ -94,10 +94,15 @@ expect 'green merge deleted the branch' "! git -C '$r' rev-parse -q --verify ref
 expect 'green merge copied local golden' "grep -qx new '$r/testdata/golden/local-a/expect.json'"
 
 # 5. Series: --no-ci, then --finish removes the locked worktree.
+q git worktree add -b stay "$r/.claude/worktrees/stay"
+# A worktree whose branch ref is gone must not abort --finish after the push.
+q git worktree add -b gone "$r/.claude/worktrees/gone"
+q git update-ref -d refs/heads/gone
 agent s1 'echo s >src/s1.rs'
 run 'series --no-ci' 0 s1 --no-ci
 run 'series --finish' 0 --finish
 expect 'finish removed the locked worktree' "[ ! -d '$r/.claude/worktrees/s1' ]"
+expect 'finish keeps a clean worktree of a branch at an old master commit' "[ -d '$r/.claude/worktrees/stay' ] && git -C '$r' rev-parse -q --verify refs/heads/stay"
 
 # 6. A deleted root test_*.py stops before the merge (task 0277).
 head=$(git rev-parse HEAD)
