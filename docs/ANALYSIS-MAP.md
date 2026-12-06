@@ -1,0 +1,243 @@
+# Analysis map: what the analysis does and what influences what
+
+This map describes the code at base commit `b573cb0`. The code can change after this commit.
+It adds no rule. A rule lives in the code and in the docs below. This file points to the code.
+
+Read first (this map does not repeat them):
+
+- Stage table and the rule "network-caused": [ARCHITECTURE.md](ARCHITECTURE.md) §3.1.
+- Detective: inputs, suspects, thresholds, masking rules M1–M16:
+  [INCIDENT-ATTRIBUTION.md](INCIDENT-ATTRIBUTION.md) (§6a, §10).
+- Methods per signal: [DIAGNOSTICS-METHODS.md](DIAGNOSTICS-METHODS.md). Observer cases H1–H24:
+  [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md). Failure cases:
+  [FAILURE-SCENARIOS.md](FAILURE-SCENARIOS.md). Advisor: [ADVISOR.md](ADVISOR.md).
+- Decisions: [ADR 0002](adr/0002-layer-verdict-and-attribution.md) (verdict and attribution),
+  [ADR 0009](adr/0009-unseen-isp-hop-is-upstream-not-line.md) (unseen ISP hop).
+
+Cite format: `path.rs:function`. Paths start under `crates/`, without that prefix.
+Values are the values at the base commit.
+
+## 1. Pipeline
+
+1. Raw signals. Sensors write records through the store; the run loop owns them.
+   - Probes (gateway, ISP hop, internet ICMP, TCP, DNS): `lw-run/src/tick.rs:probe_iface`.
+   - Link and carrier: `lw-sense/src/link.rs:read`. Driver reset (ifindex change):
+     `lw-sense/src/link.rs:observe`.
+   - Wi-Fi station and channel load: `lw-run/src/wifi_tasks.rs:wifi_blocking`. Scan:
+     `lw-run/src/wifi_tasks.rs:wifi_scan_blocking`.
+   - Host (CPU, memory, throttle, clock, power-save): `lw-sense/src/host.rs:evaluate`, run by
+     `lw-run/src/observer.rs:host_blocking`.
+   - Router telemetry and LAN count: `lw-run/src/observer.rs:router_loop`, `lan_loop`.
+   - Speed test: `lw-run/src/background.rs:speed_loop`.
+2. Tick timing: suspend, clock jump, `overrun` flag: `lw-run/src/tick/timing.rs:overrun`.
+3. Sample and path state: `lw-core/src/classify.rs:PathClassifier::feed` calls `instant_state`, then the
+   Degraded window, then the debounce. The result is `Sample::state` (instantaneous, not debounced):
+   `lw-run/src/tick.rs:tick_loop`.
+4. Live layer verdict: `lw-core/src/classify.rs:verdict` over the debounced states, then
+   `lw-run/src/tick/overrun.rs:verdict` (hold over late ticks).
+5. Live consumers of the live verdict: alerts `lw-run/src/tick/overrun.rs:decide` and
+   `lw-notify/src/on.rs:run_loop`; live snapshot `lw-live/src/lib.rs`; the web headline.
+6. Load a session: `lw-session/src/lib.rs:load`, live: `lw-session/src/live.rs:refresh`.
+   Optional replay of the classifier: `lw-core/src/analyze/reclassify.rs:Reclassifier`.
+7. Analyzer stages in order, `lw-core/src/analyze/engine.rs:Analyzer::report`:
+   `lw-core/src/analyze/ingest.rs:push` -> `lw-core/src/analyze/stages/episodes.rs:finalize` -> `lw-core/src/analyze/stages/cross_path.rs:analyze` (layer
+   verdict of each episode, calls `classify::verdict`) -> `lw-core/src/analyze/stages/facts.rs:attribute` (facts, then
+   `lw-core/src/analyze/attribution.rs:attribute`) -> `lw-core/src/analyze/stages/context.rs:annotate` -> `lw-core/src/analyze/stages/iface_report.rs:build`
+   -> `lw-core/src/analyze/stages/incidents.rs:merge` -> `lw-core/src/analyze/stages/telemetry.rs:router_report` ->
+   `lw-core/src/analyze/stages/observer.rs:assess` -> `lw-core/src/analyze/stages/masking.rs:session_blinds`, `cap_polluted` ->
+   `lw-core/src/analyze/stages/summary.rs:assemble`.
+8. The one rule "counts as network-caused": `lw-core/src/analyze/mod.rs:Episode::is_network_caused`.
+9. Headline: `lw-core/src/verdict/mod.rs:headline` (and `basis`, `Basis::headline`). It is the only maker.
+10. Surfaces:
+    - CLI and Markdown: `lw-core/src/analyze/markdown.rs`, `lw-core/src/analyze/export.rs:with_headline`.
+    - Web report: `lw-web/src/api/report.rs:build_report` (passes the live verdict).
+    - Support pack: `lw-support-report/src/lib.rs:pack_headline`.
+    - Advisor: `lw-router/src/advice.rs:evaluate` (reads the live snapshot, not the report).
+    - Preflight advice: `lw-check/src/readiness.rs:assess`.
+
+## 2. Influence table
+
+Columns: what changes, where, named constant. "path state" is `PathState`. "layer" is `Verdict`.
+"attr" is `Attribution`. "Config" values are defaults of `lw-model/src/classify_cfg.rs`.
+
+| Signal | What it changes | Where | Constant = value |
+|---|---|---|---|
+| Carrier, link up, present | `LinkDown`; wired path leaves the layer verdict after a delay | `lw-core/src/classify.rs:instant_state`, `takes_part_in_verdict` | `WIRED_LINK_LOSS_WINDOW_S` = 15 s |
+| No IPv4 or no gateway | `NoIp`; network cause "DHCP" | `lw-core/src/classify.rs:instant_state`; `lw-core/src/analyze/attribution/network.rs:router_and_link_hints` | none |
+| Internet ICMP or TCP answer | any answer: path works (`Ok`, `DnsDown`) | `lw-core/src/classify.rs:instant_state` | none |
+| Gateway reply lost | `LanDown`, only after the gateway answered once in the run | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
+| ISP hop reply lost | `IspDown` if the hop is known, else `WanDown` | `lw-core/src/classify.rs:instant_state`, `without_unseen_hop`; known per run: `lw-core/src/analyze/hop.rs:HopKnown` | none (ADR 0009) |
+| Internet loss in window | `Degraded` | `lw-core/src/classify.rs:PathClassifier::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
+| Gateway loss in window | `Degraded`; zero if the gateway never answered in the window | same | `MIN_LOST_GW_PROBES` = 2 |
+| Evidence in window | `Degraded` needs enough counted ticks | same | `MIN_EVIDENCE_TICKS` = 5, `EVIDENCE_WINDOW_DIVISOR` = 2 |
+| Gateway RTT median | `Degraded` | same | `DEGRADED_GW_RTT_MS` = 50 ms |
+| Internet RTT median | `Degraded` | same | `DEGRADED_NET_RTT_MS` = 150 ms |
+| State must hold | debounce before a transition | `lw-core/src/classify.rs:PathClassifier::debounce` | `DEFAULT_DEBOUNCE_TICKS` = 3 |
+| DNS failure count | `DnsDown` only from the Nth failure in a row; cleared by carrier loss | `lw-core/src/classify/dns.rs:DnsMemory::record`, `for_state` | `DNS_FAILS_TO_COUNT` = 2 |
+| DNS server of the tick | one server for all paths in one tick | `lw-run/src/tick.rs:dns_server_of_tick` | none |
+| Own scan, scan tail, speed test | classifier: no new outage, DNS loss ignored, tick not counted for Degraded | `lw-core/src/classify/scan_tail.rs:ScanTail::feed`, `lw-core/src/classify.rs:PathClassifier::feed` | `SCAN_TAIL_HOLD_S` = 3 s |
+| Own scan, speed test | attr suspect `Scan`, `SpeedTest` (strong) | `lw-core/src/analyze/attribution/candidates.rs:own_load` | `SCAN_BASE_S` 2, `SCAN_MAX_S` 12, `SPEEDTEST_BASE_S` 5, `SPEEDTEST_MAX_S` 30 (s) |
+| Own heavy traffic | attr suspect `SelfTraffic`; stalls counted apart; Degraded run excluded | `lw-core/src/analyze/ingest.rs:record_self_traffic`; `lw-core/src/analyze/attribution/candidates.rs:own_load` | `Opts::self_traffic_bps` 10e6, `self_traffic_pps` 2000 (`lw-core/src/analyze/opts.rs`); `SELF_TRAFFIC_BASE_S` 5, `SELF_TRAFFIC_MAX_S` 30 |
+| Late tick (`overrun`) | live: verdict held; attr suspect `Overrun`; trust | `lw-run/src/tick/timing.rs:overrun`; `lw-run/src/tick/overrun.rs:OverrunHold::verdict`; `lw-core/src/analyze/attribution/candidates.rs:own_load` | `OVERRUN_PERIODS` 1.5, `RTT_OVER_TIMEOUT_MIN_MS` 50, `RTT_OVER_TIMEOUT_FRAC` 0.05, `MAX_HELD_OVERRUN_TICKS` 5, `STALL_CLEAR_ON_TIME_TICKS` 5, `OVERRUN_STRONG_SHARE` 0.5 |
+| Slow RTT without loss | a stall (not an outage, not a verdict input) | `lw-core/src/analyze/ingest.rs:record_stall` | `Opts::stall_gw_ms` 200, `stall_net_ms` 500 |
+| Signal dBm (median, episode ±60 s) | network hint "weak signal"; blinds router and line | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `attribution/network.rs:wifi_quality_hints`; `attribution/blinding.rs:apply_masking` | `WEAK_SIGNAL_DBM` = −75; `SIGNAL_WINDOW_S` = 60 |
+| Signal dBm (session median) | headline "weak Wi-Fi"; support pack counts a Wi-Fi symptom | `lw-core/src/verdict/mod.rs:layer_sentence`; `lw-support-report/src/lib.rs:build_pack` | `verdict::limits::WEAK_SIGNAL_DBM` = −75 |
+| Channel busy % (median) | network hint "busy channel"; blinds router and line | same as signal | `BUSY_CHANNEL_PCT` = 70 |
+| Host CPU | finding and trust "caution"; no suspect | `lw-core/src/analyze/stages/observer.rs:findings`, `observer_trust` | `CPU_ALERT_PCT` = 85 |
+| Host temperature | finding only | `lw-core/src/analyze/stages/observer.rs:findings` | `TEMP_ALERT_C` = 75 |
+| Throttle or undervoltage | attr suspect `Throttling` (weak); trust | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `THROTTLE_MAX_S` 15; `THROTTLED_POLLUTED_SHARE` 0.1; `HOST_NEAR_BEFORE_S` 30, `HOST_NEAR_AFTER_S` 15 |
+| Low memory | attr suspect `LowMemory` (weak) | same | `LOW_MEMORY_MAX_S` = 15 |
+| Wi-Fi power-save | suspect `PowerSave` (weak); session blind M4; trust | `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:power_save_blind`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `POWER_SAVE_MAX_TICKS` 2; `POWER_SAVE_BLIND_PCT` 5 % |
+| Suspend gap | attr suspect `Suspend` (confirmed); session blind M9 | `lw-run/src/tick/timing.rs:TickClock::start`; `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind` | `SUSPEND_WINDOW_S` 10; live limit is the literal 2.0 s (D12) |
+| Monitor restart gap | session blind M9; note | `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind`, `lw-core/src/analyze/stages/context.rs:notices` | `START_GAP_MIN_S` = 5 s |
+| Clock jump | attr suspect `ClockJump` (strong) | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `CLOCK_JUMP_WINDOW_S` 5; `CLOCK_JUMP_MAX_S` 5; live limit is the literal 2.0 s (D12) |
+| Clock not synced | router log not used; blind "clock"; trust "caution" | `attribution/network.rs:collect`, `lw-core/src/analyze/attribution/blinding.rs:apply_masking` | none |
+| Driver reset | attr suspect `DriverReset` (strong); later reset is a consequence | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `DRIVER_RESET_MAX_OFFSET_S` = 5 |
+| DHCP server change | headline sentence before any layer sentence | `lw-security/src/lib.rs:check_gateway_dhcp`; `lw-core/src/verdict/evidence.rs:is_dhcp_server_change`, `before_layer` | none |
+| Router reboot, WAN down, log line | network evidence; contradicts any host suspect; unblinds; headline "router resets" | `lw-core/src/analyze/stages/telemetry.rs:router_events`; `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/verdict/evidence.rs:after_layer` | `UPTIME_RESET_SLACK_S` 30; `ROUTER_REBOOT_WINDOW_S` 60; `ROUTER_WAN_DOWN_WINDOW_S` 30; `ROUTER_LOG_WINDOW_S` 120 |
+| AP disconnect, channel change, roam, carrier loss | network evidence (AP side or cable side) | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/attribution/network.rs:NetworkSignals::contradicts` | `AP_DISCONNECT_WINDOW_S` 15; `CHANNEL_CHANGE_BEFORE_S` 15; `ROAM_BEFORE_S` 10; `CARRIER_LOSS_WINDOW_S` 5 |
+| Other path fails at the same time | episode layer; contradicts host suspects; confidence | `lw-core/src/analyze/stages/cross_path.rs:analyze`, `overlap_needed_s` | overlap = min(half, 3 ticks) |
+| Bad ticks in an episode | dominant state (nearest layer with a share) | `lw-core/src/analyze/stages/episodes.rs:dominant_state` | `NEAR_STATE_SHARE` = 0.25; `Opts::merge_gap_s` 5 |
+| Host share of the outage | attr grade | `lw-core/src/analyze/attribution/grade.rs:initial_attribution` | `OBSERVER_RATIO` 0.8; `MIXED_RATIO` 0.1 |
+| Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | literal 45 s (see D7) |
+| Degraded share or run | finding `f_degraded`; headline "degraded" only without network incidents | `lw-core/src/analyze/detect.rs:degraded_is_finding`; `lw-core/src/verdict/mod.rs:caveat` | `DEGRADED_SHARE_PCT` 5, `DEGRADED_RUN_S` 300, `DEGRADED_MIN_S` 60 |
+| Beyond-router episodes with hop seen | `UpstreamProblem` headline becomes line or internet | `lw-core/src/verdict/mod.rs:dominant_cause` | `LOCATED_SHARE_MIN` = 1/3 |
+
+## 3. Masking and observer
+
+### 3.1 What makes a finding `inconclusive`
+
+1. Default value: `Attribution::default()` is `Inconclusive`. An episode that no stage graded stays
+   inconclusive (`lw-core/src/analyze/attribution.rs`).
+2. Per incident, `lw-core/src/analyze/attribution/blinding.rs:apply_masking`. All of these must hold:
+   - the attribution is not an observer result;
+   - the path is Wi-Fi;
+   - no independent evidence: no comparable path, no failing other path, no trusted router log hit
+     (log hit and clock synced), no router reboot or WAN down, no AP disconnect or channel change;
+   - the channel was busy (`BUSY_CHANNEL_PCT`), or else the signal was weak (`WEAK_SIGNAL_DBM`).
+     Busy wins; only one cause is named.
+   Result: router and line are blinded. `Network`, `NetworkDespiteHost`, `HostAndNetwork` become
+   `Inconclusive` with `Confidence::Low`.
+3. Clock not synced with a router log hit: a blind "clock" is listed. It does not change the
+   attribution alone (same function).
+4. Session blinds (`lw-core/src/analyze/stages/masking.rs:session_blinds`) are listed in the report and
+   change no episode, except M10:
+   M4 power-save, M9 monitor gap, M10 polluted observer, M13 own traffic in the evening,
+   M6 own speed tests in the evening, M16 ISP hop unknown (`beyond_router_hop_unknown`).
+5. M10 is the only session blind with an effect on episodes: `cap_polluted` limits every
+   non-observer episode to `Confidence::Medium`.
+6. Consumers: `Episode::is_inconclusive` is counted apart (`lw-core/src/analyze/stages/incidents.rs:merge`); the
+   headline adds a caveat (`lw-core/src/verdict/mod.rs:caveat`). It is never a network fault.
+
+### 3.2 What stops blame on the network (observer faults)
+
+1. Classifier (live and replay): own scan, scan tail and speed test open no outage and give no
+   Degraded evidence (`lw-core/src/classify.rs:PathClassifier::feed`).
+2. Live loop: late ticks do not change the live verdict for up to `MAX_HELD_OVERRUN_TICKS` ticks.
+   After that the verdict carries a host-stall mark and the alert names the host, not the network
+   (`lw-run/src/tick/overrun.rs:OverrunHold`, `outage_msg`).
+3. Analyzer, per episode: host suspects in `lw-core/src/analyze/attribution/candidates.rs`: `Scan`, `SpeedTest`, `SelfTraffic`,
+   `Overrun`, `Suspend`, `DriverReset`, `Throttling`, `LowMemory`, `PowerSave`, `ClockJump`.
+   The grade is in `lw-core/src/analyze/attribution/grade.rs:initial_attribution`:
+   - host share ≥ `OBSERVER_RATIO` and not contradicted: `ObserverConfirmed` (strong suspect) or
+     `ObserverLikely` (weak);
+   - share ≥ `MIXED_RATIO`: `HostAndNetwork`; below: `NetworkDespiteHost`.
+4. A contradiction (`lw-core/src/analyze/attribution/network.rs:contradicts`): router side evidence
+   contradicts every suspect. Cable side contradicts interface-only or weak suspects. A failing other
+   path contradicts a speed test, a scan, power-save, and any weak or interface-only suspect. Own
+   traffic needs a failing other path that had no own traffic. AP side evidence contradicts a scan,
+   power-save and own traffic.
+5. Origin: `lw-core/src/analyze/stages/facts.rs:origin_of`. An observer result gives `IncidentOrigin::Observer`;
+   such an incident is counted as observer incident (`lw-core/src/analyze/stages/incidents.rs:merge`).
+6. Observer Trust (`lw-core/src/analyze/stages/observer.rs:observer_trust`): `polluted`, `caution` or `clean` from
+   power-save, late ticks (`OVERRUN_POLLUTED_PCT` 1, `OVERRUN_CAUTION_PCT` 0.1), throttle,
+   clock, own traffic (`SELF_TRAFFIC_MIN_S` 60), observer incidents, CPU.
+7. Counters of own load: ticks of own load are never stalls (`lw-core/src/analyze/ingest.rs:record_stall`) and never
+   a Degraded run (`lw-core/src/analyze/ingest.rs:sample`).
+
+## 4. Single path and two paths
+
+| Place | One path | Two or more paths |
+|---|---|---|
+| `lw-core/src/classify.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem`, `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
+| Wired path without link | not a "known" path; leaves the verdict | counts for `WIRED_LINK_LOSS_WINDOW_S` (`takes_part_in_verdict`) |
+| Path that never had link | takes no part (`lw-run/src/tick.rs:note_link`) | an unused port does not make `RouterProblem` |
+| `lw-core/src/analyze/stages/cross_path.rs:decide` | no comparable path: `SinglePath` | `classify::verdict` over this path and the others |
+| Attribution confidence (`lw-core/src/analyze/attribution/network.rs:collect`) | `Low` unless the router or AP or cable shows it | `Medium` with a comparable path; `High` with a failing other path |
+| Masking (`lw-core/src/analyze/attribution/blinding.rs`) | no independent path: Wi-Fi busy or weak gives `Inconclusive` | a comparable path unblinds |
+| Observer confidence (`lw-core/src/analyze/attribution/grade.rs:observer_confidence`) | at most `Medium` | `High` if covers the outage and a comparable path stayed fine |
+| Contradiction (`lw-core/src/analyze/attribution/network.rs:contradicts`) | no other path to contradict | other failing path contradicts host suspects |
+| Headline layer (`lw-core/src/verdict/mod.rs:basis`) | no network incident: `SinglePath` sentence (`verdict/single.rs`) | no network incident: `AllOk` |
+| Support pack (`lw-core/src/verdict/evidence.rs:layer`) | a cable session beside it turns `SinglePath` into `WifiProblem` | not used inside one report |
+| Live alert (`lw-run/src/tick/overrun.rs:decide`) | `SinglePath` counts as bad | any verdict but `AllOk`, `Unknown` is bad |
+
+## 5. DOUBT list
+
+Two code paths seem to apply different rules to one thing. Nothing here is fixed.
+"Not verified" marks what I did not read in the code.
+
+- **D1. Weak signal: four copies and two comparisons.** `<=` in
+  `lw-core/src/analyze/attribution/blinding.rs:42` and `lw-core/src/analyze/attribution/network.rs:101`; `<` in
+  `lw-core/src/verdict/mod.rs:219`, `lw-support-report/src/lib.rs:375`. Literals: `−75.0` in
+  `lw-support-report/src/points.rs:37`, `−75` in `lw-router/src/advice.rs:83`. Constants:
+  `lw-core/src/verdict/limits.rs:16` and `lw-core/src/analyze/attribution/limits.rs:33`. Inputs differ:
+  median at the episode (`lw-core/src/analyze/stages/facts.rs:incident_facts`), session median of the first Wi-Fi interface
+  (`lw-core/src/verdict/mod.rs:101`), lowest value over sessions (`lw-support-report/src/lib.rs:313`,
+  not verified in detail), live average (`lw-router/src/advice.rs:evaluate`). At exactly −75 dBm the answers differ.
+- **D2. Busy channel.** 70 % with `>=` in `lw-core/src/analyze/attribution/limits.rs:35`
+  (used at `lw-core/src/analyze/attribution/blinding.rs:32`, `lw-core/src/analyze/attribution/network.rs:105`). The advisor uses `> 60.0` at
+  `lw-router/src/advice.rs:144`.
+- **D3. Host CPU.** The sensor event "high CPU" needs 92 % three times in a row
+  (`lw-sense/src/host.rs:374`, `:376`). The analyzer finding uses 85 % at
+  `lw-core/src/analyze/stages/observer.rs:13`. No analyzer stage reads the high-CPU event
+  (grep in `crates/lw-core/src` finds none).
+- **D4. Temperature.** Throttled at 95 °C in `lw-sense/src/host.rs:362`; finding at 75 °C in
+  `lw-core/src/analyze/stages/observer.rs:16`; advisor at 75 and 85 in `lw-router/src/advice.rs:298`,
+  `:304`. Three scales for one sensor. Whether this is on purpose: not verified.
+- **D5. A tick of own load is not the same set in two places.** The classifier skips scan, scan tail
+  and speed test (`lw-core/src/classify.rs:126`) and never reads `Sample::overrun` or own traffic.
+  The analyzer also skips late ticks and own traffic for Degraded runs
+  (`lw-core/src/analyze/ingest.rs:225`). A late Degraded tick counts in the live window and not in the
+  analyzer run.
+- **D6. Power-save flag is session-wide for an incident.** `power_save_on` is true if the interface had
+  power-save on at any time (`lw-core/src/analyze/stages/facts.rs:111`, set at
+  `lw-core/src/analyze/ingest.rs:119`, `:132`). The blind M4 needs 5 % of readings
+  (`lw-core/src/analyze/stages/masking.rs:17`). So one reading gives a weak `PowerSave` suspect to every outage of 2 ticks or
+  less on that interface. Also two streams add to the same counters
+  (`lw-core/src/analyze/ingest.rs:116`, `:129`); whether both exist in one session: not verified.
+- **D7. Speed test: two limits.** Attribution lets a test explain at most 30 s
+  (`lw-core/src/analyze/attribution/limits.rs:15`). The load-incident rule uses a literal 45 s
+  (`lw-core/src/analyze/mod.rs:136`). The 45 is not in a `limits` module.
+- **D8. Speed test flag is global.** `lw-run/src/tick.rs:99` marks every path with
+  `speedtest_active`. The test runs on one interface at a time (`lw-run/src/background.rs:153`).
+  The other path's failures are then also "own". Whether this is on purpose: not verified.
+- **D9. Live verdict and analyzer use different inputs.** Live: debounced states of this tick
+  (`lw-run/src/tick.rs:112`, `:126`). Recorded `Sample::state` is the instantaneous state
+  (`lw-run/src/tick.rs:106`). Analyzer: dominant state of each episode and an overlap rule
+  (`lw-core/src/analyze/stages/cross_path.rs:76`). Both call `classify::verdict`. The headline lets
+  the live verdict win (`lw-core/src/verdict/mod.rs:76`).
+- **D10. Live alert ignores attribution and masking.** `lw-run/src/tick/overrun.rs:133` raises an urgent
+  alert for any verdict but `AllOk` and `Unknown`. A Wi-Fi drop that the analyzer later calls
+  `Inconclusive` still alerts. Only the host-stall mark softens it. Whether this is on purpose: not verified.
+- **D11. Late ticks in live counters.** The classifier takes late ticks as normal
+  (`lw-core/src/classify.rs:119` reads no `overrun`), and live `down_s` adds all bad debounced ticks
+  (`lw-run/src/tick.rs:205`). The analyzer calls such outages observer incidents. How the web shows
+  live `down_s`: not verified.
+- **D12. Literals outside a `limits` module** (AGENTS.md asks for named constants there):
+  `lw-run/src/tick/timing.rs:34`, `:36` (2.0 s, suspend and clock jump);
+  `lw-sense/src/host.rs:361`, `:362`, `:374`, `:387` (0x0f, 95 °C, 92 %, 95 %);
+  `lw-support-report/src/points.rs:37`, `:39`, `:42`, `:43`, `:44` (99.0, 99.8, −67, 60.0, 150.0);
+  `lw-core/src/analyze/stages/masking.rs:17`–`:24`, `lw-core/src/analyze/stages/observer.rs:13`–`:26`, `lw-core/src/analyze/stages/episodes.rs:220`,
+  `lw-core/src/analyze/stages/context.rs:30`, `lw-core/src/analyze/stages/windows.rs:7`–`:36` (module-local constants, not `analyze::limits`).
+- **D13. Retry rate 60.** Two literals: `lw-support-report/src/lib.rs:376` and
+  `lw-support-report/src/points.rs:43`. Loaded RTT 150 ms at `lw-support-report/src/points.rs:44` equals
+  `DEGRADED_NET_RTT_MS` but is a separate literal, and it is a loaded value, not a median.
+- **D14. Router event windows.** 120 s for a log line (`lw-core/src/analyze/stages/windows.rs:13`), 60 s for a reboot
+  (`lw-core/src/analyze/stages/windows.rs:32`), 30 s for WAN down (`lw-core/src/analyze/stages/windows.rs:34`). The comment gives a reason for the reboot
+  window only; the other two: not verified.
+- **D15. Docs that disagree with code.** INCIDENT-ATTRIBUTION.md line 159 says the limits are in
+  `lw-core/src/analyze/attribution.rs`; they are in `lw-core/src/analyze/attribution/limits.rs`.
+  `lw-core/src/verdict/mod.rs:25` says "`Mixed`"; the enum value is `HostAndNetwork` (`mixed` is a serde
+  alias, `lw-core/src/analyze/attribution.rs`).
+
+Count: 15 items.
