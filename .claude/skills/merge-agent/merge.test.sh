@@ -23,6 +23,19 @@ printf '#[test]\nfn a() {}\n#[test]\nfn b() {}\n' >src/lib.rs
 echo 'testdata/golden/local-*' >.gitignore
 echo old >testdata/golden/local-a/expect.json
 printf '# Changelog\n\n## Unreleased\n' >CHANGELOG.md
+# Gate inputs (task 0277): a root Python test, two ratchet baselines, lint config, a Cargo.toml.
+mkdir -p tools crates/c
+echo 'def test_a(): pass' >test_a.py
+printf '{\n  "fn_max": 80,\n  "functions": {\n    "src/a.rs::f": 90,\n    "src/a.rs::g": 95\n  }\n}\n' >tools/size-baseline.json
+printf 'version = 1\n\n[rules."sleep"]\n"src/a.rs" = { count = 2, reason = "old", raised = "2026-12-01" }\n' >ratchet-baseline.toml
+echo 'too-many-lines-threshold = 80' >clippy.toml
+echo 'too-many-lines-threshold = 80' >crates/c/clippy.toml
+# sh $ct DEP_VERSION CLIPPY_LEVEL LINTS_LINE: a root Cargo.toml.
+ct="$tmp/cargo_toml.sh"
+cat >"$ct" <<'EOS'
+printf '[package]\nname = "x"\n\n[workspace.lints.clippy]\nunwrap_used = "%s"\n\n[dependencies]\nserde = "%s"\n\n[lints]\n%s\n\n[profile.release]\nlto = "thin"\n' "$2" "$1" "$3"
+EOS
+sh "$ct" 1.0.1 deny 'workspace = true' >Cargo.toml
 q git add -A && q git commit -m base && q git remote add origin "$tmp/origin.git" && q git push -q origin master
 
 # agent BRANCH CMD...: a worktree for BRANCH under .claude/worktrees, then CMD runs in it; commits.
@@ -85,6 +98,61 @@ agent s1 'echo s >src/s1.rs'
 run 'series --no-ci' 0 s1 --no-ci
 run 'series --finish' 0 --finish
 expect 'finish removed the locked worktree' "[ ! -d '$r/.claude/worktrees/s1' ]"
+
+# 6. A deleted root test_*.py stops before the merge (task 0277).
+head=$(git rev-parse HEAD)
+agent pydel 'rm test_a.py'
+run 'deletes a root test_*.py' 1 pydel
+expect 'python test stop leaves master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ] && grep -q 'test_a.py' '$tmp/out'"
+
+# 7. An empty branch stops: no commits, or commits with no change.
+q git branch empty0
+run 'branch without commits' 1 empty0
+q git branch empty1 "$(git commit-tree 'HEAD^{tree}' -p HEAD -m empty)"
+run 'branch with an empty commit' 1 empty1
+agent undo 'echo t >tmp.txt && git add tmp.txt && git commit -qm add && rm tmp.txt'
+run 'branch whose commits cancel out' 1 undo
+expect 'empty stop leaves master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ] && grep -q 'changes no file' '$tmp/out'"
+
+# 8. A raised ratchet baseline stops; a lowered one passes; the owner's flag lets a raise pass.
+agent bj "printf '{\n  \"fn_max\": 80,\n  \"functions\": {\n    \"src/a.rs::f\": 91,\n    \"src/a.rs::g\": 95\n  }\n}\n' >tools/size-baseline.json"
+run 'raises a JSON baseline entry' 1 bj
+expect 'baseline stop names the entry' "grep -q 'src/a.rs::f' '$tmp/out'"
+agent bn "printf '{\n  \"fn_max\": 80,\n  \"functions\": {\n    \"src/a.rs::f\": 90,\n    \"src/a.rs::g\": 95,\n    \"src/b.rs::h\": 81\n  }\n}\n' >tools/size-baseline.json"
+run 'adds a JSON baseline entry' 1 bn
+agent bm "printf '{\n  \"fn_max\": 85,\n  \"functions\": {\n    \"src/a.rs::f\": 90,\n    \"src/a.rs::g\": 95\n  }\n}\n' >tools/size-baseline.json"
+run 'raises a JSON baseline limit' 1 bm
+agent bt "printf 'version = 1\n\n[rules.\"sleep\"]\n\"src/a.rs\" = { count = 3, reason = \"old\", raised = \"2026-12-01\" }\n' >ratchet-baseline.toml"
+run 'raises a TOML baseline count' 1 bt
+expect 'baseline stop leaves master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+agent bl "printf '{\n  \"fn_max\": 80,\n  \"functions\": {\n    \"src/a.rs::f\": 85\n  }\n}\n' >tools/size-baseline.json && printf 'version = 1\n\n[rules.\"sleep\"]\n\"src/a.rs\" = { count = 1, reason = \"new text\", raised = \"2026-12-06\" }\n' >ratchet-baseline.toml"
+run 'lowers baselines' 0 bl
+agent bt2 "printf 'version = 1\n\n[rules.\"sleep\"]\n\"src/a.rs\" = { count = 2, reason = \"new text\", raised = \"2026-12-06\" }\n' >ratchet-baseline.toml"
+run 'raise with the owner flag' 0 bt2 --allow-baseline-raise
+
+# 9. Lint or compiler config stops; a plain dependency bump passes; the owner's flag lets it pass.
+head=$(git rev-parse HEAD)
+agent l1 'echo "too-many-lines-threshold = 200" >clippy.toml'
+run 'changes the root clippy.toml' 1 l1
+expect 'config stop names the file' "grep -q 'clippy.toml' '$tmp/out'"
+agent l2 'echo "too-many-lines-threshold = 200" >crates/c/clippy.toml'
+run 'changes a crate clippy.toml' 1 l2
+agent l3 'mkdir -p .cargo && echo "[build]" >.cargo/config.toml'
+run 'adds .cargo/config.toml' 1 l3
+agent l4 'echo "max_width = 200" >rustfmt.toml'
+run 'adds rustfmt.toml' 1 l4
+agent l5 "sh '$ct' 1.0.1 allow 'workspace = true' >Cargo.toml"
+run 'changes [workspace.lints.clippy] in Cargo.toml' 1 l5
+agent l6 "sh '$ct' 1.0.1 deny 'workspace = false' >Cargo.toml"
+run 'changes [lints] in Cargo.toml' 1 l6
+agent l7 "mkdir -p crates/c && printf '[package]\nname = \"c\"\n\n[lints.clippy]\nunwrap_used = \"allow\"\n' >crates/c/Cargo.toml"
+run 'adds [lints.clippy] in a new crate Cargo.toml' 1 l7
+expect 'config stop leaves master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+agent d1 "sh '$ct' 1.0.2 deny 'workspace = true' >Cargo.toml"
+run 'plain dependency bump' 0 d1
+agent d2 "printf '[package]\nname = \"c\"\n\n[dependencies]\nserde = \"1\"\n' >crates/c/Cargo.toml"
+run 'new crate Cargo.toml without lints' 0 d2
+run 'config change with the owner flag' 0 l1 --allow-config-change
 
 [ "$fail" = 0 ] && echo "merge tests: $count ok"
 exit "$fail"
