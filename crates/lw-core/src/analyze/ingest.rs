@@ -13,6 +13,10 @@ use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 
+/// A longer time between two samples of a run is not the time of their deltas but a forward clock
+/// step or a suspend: a late tick takes seconds, not more.
+const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
+
 /// The output of stage `ingest`.
 #[derive(Default)]
 pub(super) struct Ingested {
@@ -164,13 +168,14 @@ impl Ingested {
     }
 
     /// Seconds between this tick of the path and the one before it: the time that the byte and
-    /// packet deltas cover. `None` for the first tick of a run, after a clock step back, and in a
+    /// packet deltas cover. `None` for the first tick of a run, after a clock step (back, or
+    /// forward beyond [`MAX_SAMPLE_INTERVAL_S`]), and in a
     /// recording without tick times (its write times are late by up to the probe timeout).
     fn since_last_sample(&mut self, run: &str, s: &Sample) -> Option<f64> {
         let t = s.t?;
         let (prev_run, prev) = self.last_tick.insert(s.iface.clone(), (run.to_string(), t))?;
         let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
-        (prev_run == run && secs > 0.0).then_some(secs)
+        (prev_run == run && secs > 0.0 && secs <= MAX_SAMPLE_INTERVAL_S).then_some(secs)
     }
 
     /// One sample: the tick of one path.
@@ -456,7 +461,7 @@ mod tests {
 
     #[test]
     fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
-        // 2.6 MB is 20.8 Mbit/s in 1 s and 10.4 Mbit/s over the nominal tick; the limit is 10 Mbit/s.
+        // 2.6 MB is 10.4 Mbit/s over 2 s and 20.8 Mbit/s over the nominal 1 s tick; the limit is 10.
         let heavy = |gap_s: i64, bytes: u64, timed: bool| {
             let mut d = Ingested::default();
             for (s, rx) in [(0, 0), (gap_s, bytes)] {
@@ -470,6 +475,7 @@ mod tests {
         assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
         assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
         assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
+        assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
         // A recording without tick times has only write times, which are late by the probe time.
         assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");
     }
