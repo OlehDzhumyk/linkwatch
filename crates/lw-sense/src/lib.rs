@@ -11,6 +11,7 @@ pub mod host;
 pub mod lan;
 pub mod link;
 pub mod probe;
+pub mod resolvers;
 pub mod wifi;
 
 // The shared types live in lw-model; `crate::model::..` keeps the path it had in the root crate.

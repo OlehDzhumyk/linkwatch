@@ -3,6 +3,7 @@
 use super::*;
 use crate::clock::{boot_ns, mono_ns};
 use lw_sense::counters::{Counters, Traffic};
+use lw_sense::resolvers;
 
 mod hop;
 mod overrun;
@@ -265,7 +266,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         if !do_dns {
             return None;
         }
-        let servers = if t.dns_servers.is_empty() { link::resolv_conf_servers() } else { t.dns_servers.clone() };
+        let servers = resolvers::for_path(&iface, &t.dns_servers, gw_target);
         if servers.is_empty() {
             return None;
         }

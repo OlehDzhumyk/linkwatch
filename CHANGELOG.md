@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Each path probes its own DNS servers:** without `[targets] dns_servers`, every path probed the
+  global resolv.conf, also a server that only a VPN reaches. The order is now: configured servers,
+  the servers of the link (systemd-networkd or systemd-resolved state files), the gateway, the
+  global list. A host without readable per-link files probes the gateway.
 - **A failed counter read gives no traffic:** the interface counters read as 0 on an error, so the
   next good read showed the whole counter as one tick of own traffic. Now that tick and the next one
   have no byte and packet deltas.

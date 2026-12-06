@@ -86,34 +86,6 @@ pub fn list_candidates() -> Vec<(String, IfaceRole)> {
     out
 }
 
-/// IPv4 name servers from `/etc/resolv.conf`, plus the upstream servers of
-/// systemd-resolved from `/run/systemd/resolve/resolv.conf`. Loopback
-/// addresses (the 127.0.0.53 stub) are skipped. Order kept, duplicates removed.
-pub fn resolv_conf_servers() -> Vec<Ipv4Addr> {
-    let mut out = Vec::new();
-    for p in ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"] {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            for a in parse_resolv_conf(&t) {
-                if !out.contains(&a) {
-                    out.push(a);
-                }
-            }
-        }
-    }
-    out
-}
-
-fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
-    text.lines()
-        .filter_map(|l| {
-            let mut it = l.split_whitespace();
-            (it.next() == Some("nameserver")).then(|| it.next()).flatten()
-        })
-        .filter_map(|s| s.parse::<Ipv4Addr>().ok())
-        .filter(|a| !a.is_loopback())
-        .collect()
-}
-
 fn is_virtual_name(n: &str) -> bool {
     n == "lo" || ["docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc"].iter().any(|p| n.starts_with(p))
 }
@@ -277,13 +249,6 @@ bad line\n";
         assert_eq!(parse_route_gateway(ROUTE, "enp1s0"), Some(Ipv4Addr::new(192, 168, 1, 1)));
         assert_eq!(parse_route_gateway(ROUTE, "eth9"), None);
         assert_eq!(parse_route_gateway("", "wlo1"), None);
-    }
-
-    #[test]
-    fn resolv_conf_skips_stub_and_junk() {
-        let t =
-            "# comment\nnameserver 127.0.0.53\nnameserver 192.168.0.1\nnameserver ::1\nnameserver\nsearch lan\nnameserver 1.1.1.1 extra\n";
-        assert_eq!(parse_resolv_conf(t), vec![Ipv4Addr::new(192, 168, 0, 1), Ipv4Addr::new(1, 1, 1, 1)]);
     }
 
     #[test]
