@@ -23,6 +23,23 @@ Rules for every module:
   toolchain needed for cross-compiled musl builds.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 
+## Session format (every writer and reader)
+
+`meta.json` and every stored line carry the format version `v` (`model::SCHEMA_VERSION`, now 1;
+every linkwatch release so far wrote 1). The one reader rule is `Envelope::from_line`
+(`crates/lw-model/src/stored_line.rs`).
+
+- A new field is `Option` or `#[serde(default)]`. A reader ignores fields it does not know, so
+  old and new lines of the same version load in both directions. No version step.
+- A new stream is optional for the loader: a session without its files loads.
+- A renamed or removed field, or a field that changes its meaning, needs a version step, and the
+  reader of the new version keeps a reader for the old form.
+- A line with `v` greater than the reader's version is not read: its fields can mean something
+  else. The reader counts it, and the report names it in `monitor_gaps` ("lines of a newer
+  session format skipped"), apart from malformed lines. A version step keeps the fields of
+  `meta.json`, so an older reader still lists the session.
+- Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
+
 ## Agent A: measurement (`crates/lw-sense/src/{probe/,link.rs,wifi/}`, `crates/lw-speed/src/lib.rs`)
 
 ```rust

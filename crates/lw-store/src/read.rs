@@ -4,7 +4,7 @@
 //! All readers are synchronous and bounded per line; call them from a blocking thread.
 
 use super::{META_FILE, SUMMARY_FILE, StreamFile, list_stream_files};
-use crate::model::{Envelope, SessionMeta, Stream};
+use crate::model::{Envelope, SessionMeta, Stream, Unread};
 use chrono::NaiveDate;
 use flate2::read::MultiGzDecoder;
 use std::collections::VecDeque;
@@ -147,7 +147,8 @@ fn run_lines<R: BufRead>(reader: R, base: u64, hold_partial: bool, mut f: impl F
 
 /// Iterator over the envelopes of one stream, oldest day first.
 ///
-/// Malformed lines and unreadable files are skipped and counted in [`EnvelopeIter::skipped`].
+/// Malformed lines and unreadable files are skipped and counted in [`EnvelopeIter::skipped`],
+/// lines of a newer format version in [`EnvelopeIter::newer`].
 /// When a day exists both as `.gz` and as `.jsonl` (crash during compression), lines of the
 /// `.jsonl` whose `seq` is already in the `.gz` are not returned twice.
 pub struct EnvelopeIter {
@@ -156,12 +157,18 @@ pub struct EnvelopeIter {
     cur: Option<(FileLines, NaiveDate, bool)>,
     dedupe: GzDedupe,
     skipped: u64,
+    newer: u64,
 }
 
 impl EnvelopeIter {
     /// Number of malformed lines and unreadable files skipped so far.
     pub fn skipped(&self) -> u64 {
         self.skipped
+    }
+
+    /// Number of lines of a newer format version skipped so far ([`Unread::Newer`]).
+    pub fn newer(&self) -> u64 {
+        self.newer
     }
 
     fn open_next(&mut self) -> bool {
@@ -210,6 +217,7 @@ enum Step {
     Eof,
     Broken,
     Bad,
+    Newer,
     Blank,
     Env(Box<Envelope>),
 }
@@ -230,9 +238,10 @@ impl Iterator for EnvelopeIter {
                 Err(_) => Step::Broken,
                 Ok(Some(Line::TooLong)) => Step::Bad,
                 Ok(Some(Line::Ok(bytes))) if bytes.iter().all(u8::is_ascii_whitespace) => Step::Blank,
-                Ok(Some(Line::Ok(bytes))) => match serde_json::from_slice::<Envelope>(bytes) {
+                Ok(Some(Line::Ok(bytes))) => match Envelope::from_line(bytes) {
                     Ok(env) => Step::Env(Box::new(env)),
-                    Err(_) => Step::Bad,
+                    Err(Unread::Malformed) => Step::Bad,
+                    Err(Unread::Newer) => Step::Newer,
                 },
             };
             let env = match step {
@@ -247,6 +256,10 @@ impl Iterator for EnvelopeIter {
                 }
                 Step::Bad => {
                     self.skipped += 1;
+                    continue;
+                }
+                Step::Newer => {
+                    self.newer += 1;
                     continue;
                 }
                 Step::Blank => continue,
@@ -267,7 +280,7 @@ pub fn iter(session_dir: &Path, stream: Stream) -> EnvelopeIter {
         Ok(v) => v.into_iter().filter(|f| f.stream == stream).collect(),
         Err(_) => VecDeque::new(),
     };
-    EnvelopeIter { files, cur: None, dedupe: GzDedupe::default(), skipped: 0 }
+    EnvelopeIter { files, cur: None, dedupe: GzDedupe::default(), skipped: 0, newer: 0 }
 }
 
 /// Like [`iter`], but skips day files before `since`.

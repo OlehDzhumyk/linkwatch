@@ -504,9 +504,17 @@ fn malformed_lines_are_counted_once() {
     live.refresh();
     live.refresh();
     append(&p, b"also bad\n");
+    // Task 0237: a line of a newer format version is counted apart, live as in a full load.
+    let newer = format!(
+        r#"{{"v":{},"run":"r","seq":5,"ts":"2026-03-01T10:00:05.000Z","mono_ns":0,"type":"event","kind":"note","text":"n"}}"#,
+        SCHEMA_VERSION + 1
+    );
+    append(&p, format!("{newer}\n").as_bytes());
     live.refresh();
     let r = live.report();
     assert!(r.report.monitor_gaps.iter().any(|g| g == "2 malformed lines skipped while reading"), "{:?}", r.report.monitor_gaps);
+    let note = "1 lines of a newer session format skipped: a newer linkwatch reads them";
+    assert!(r.report.monitor_gaps.iter().any(|g| g == note), "{:?}", r.report.monitor_gaps);
     assert_same(&mut live, dir, &LoadOpts::default(), "malformed lines");
 }
 

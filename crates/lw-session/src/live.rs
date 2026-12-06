@@ -29,7 +29,7 @@ use super::acc::Acc;
 use super::seed::is_hop_note;
 use super::{LoadOpts, SessionResult};
 use crate::analyze::hop::event_first;
-use crate::model::{Envelope, Record, Stream};
+use crate::model::{Envelope, Record, Stream, Unread};
 use crate::store::{self, StreamFile, read};
 use chrono::NaiveDate;
 use std::collections::VecDeque;
@@ -337,7 +337,7 @@ impl Cursor {
     /// `dedup`: skip lines whose `seq` the day already has (a `.jsonl` next to its `.gz`).
     fn take_lines(&mut self, path: &Path, gz: bool, from: u64, hold_partial: bool, m: &mut Merge<'_>, dedup: bool) -> Result<u64, Step> {
         let known = if dedup { self.max_seq } else { None };
-        let mut skipped = 0u64;
+        let (mut skipped, mut newer) = (0u64, 0u64);
         let mut max_seq = self.max_seq;
         let chunk = read::read_range(path, gz, from, hold_partial, |line| {
             let read::Line::Ok(bytes) = line else {
@@ -347,9 +347,16 @@ impl Cursor {
             if bytes.iter().all(u8::is_ascii_whitespace) {
                 return true;
             }
-            let Ok(env) = serde_json::from_slice::<Envelope>(bytes) else {
-                skipped += 1;
-                return true;
+            let env = match Envelope::from_line(bytes) {
+                Ok(env) => env,
+                Err(Unread::Malformed) => {
+                    skipped += 1;
+                    return true;
+                }
+                Err(Unread::Newer) => {
+                    newer += 1;
+                    return true;
+                }
             };
             if known.is_some_and(|m| env.seq <= m) {
                 return true;
@@ -359,6 +366,7 @@ impl Cursor {
             true
         });
         m.acc.skipped += skipped;
+        m.acc.newer += newer;
         self.max_seq = max_seq;
         match chunk {
             Ok(c) => {

@@ -8,6 +8,7 @@ mod msg;
 mod net;
 mod radio;
 pub mod storage_cfg;
+mod stored_line;
 
 pub use classify_cfg::Classify;
 pub use live_verdict::LiveVerdict;
@@ -16,3 +17,4 @@ pub use msg::{Msg, texts};
 pub use net::subnet_cidr;
 pub use radio::freq_to_channel;
 pub use storage_cfg::Storage;
+pub use stored_line::Unread;

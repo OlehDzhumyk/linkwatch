@@ -85,6 +85,11 @@ impl Capped {
     pub fn skipped(&self) -> u64 {
         self.it.skipped()
     }
+
+    /// Lines of a newer format version skipped so far.
+    pub fn newer(&self) -> u64 {
+        self.it.newer()
+    }
 }
 
 impl Iterator for Capped {

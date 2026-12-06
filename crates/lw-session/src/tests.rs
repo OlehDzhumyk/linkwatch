@@ -75,6 +75,16 @@ fn malformed_lines_are_counted_in_monitor_gaps() {
     write_session(d.path(), &[suspend(1), "{not json".into(), suspend(3)]);
     let r = load(d.path(), &LoadOpts::default()).unwrap();
     assert!(r.report.monitor_gaps.iter().any(|g| g == "1 malformed lines skipped while reading"), "{:?}", r.report.monitor_gaps);
+    // Task 0237: a line of a newer format version is not read (its fields can mean something
+    // else) and is named apart from the malformed lines.
+    let newer =
+        line(4, 40, r#""kind":"suspend_gap","secs":10.0"#).replacen(r#""v":1"#, &format!(r#""v":{}"#, crate::model::SCHEMA_VERSION + 1), 1);
+    write_session(d.path(), &[suspend(1), "{not json".into(), suspend(3), newer]);
+    let r2 = load(d.path(), &LoadOpts::default()).unwrap();
+    assert_eq!(r2.gaps, r.gaps, "the newer line adds no gap");
+    assert!(r2.report.monitor_gaps.iter().any(|g| g == "1 malformed lines skipped while reading"), "{:?}", r2.report.monitor_gaps);
+    let note = "1 lines of a newer session format skipped: a newer linkwatch reads them";
+    assert!(r2.report.monitor_gaps.iter().any(|g| g == note), "{:?}", r2.report.monitor_gaps);
 }
 
 fn cut_opts(max: usize) -> LoadOpts {

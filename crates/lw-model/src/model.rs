@@ -1,5 +1,5 @@
-//! Shared record types. This is the on-disk contract (JSON Lines) and the
-//! in-memory contract between modules. Change only with a SCHEMA_VERSION bump.
+//! Shared record types: the on-disk contract (JSON Lines) and the in-memory contract between
+//! modules. A change follows the session format rule (docs/CONTRACTS.md, `stored_line`).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
