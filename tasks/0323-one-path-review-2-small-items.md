@@ -34,3 +34,8 @@ Architecture review 2 (`.git/handover/1-0-arch-review-2.md`), should 4, 5, 6 and
   the plain layer code); a report field would change what the page compares for evidence codes.
 - The merge-gap test now uses `run_full`; `Outcome` carries the live gateway evidence, so the
   debounce check stays, and the offline cause of the new outage is checked too.
+
+## Review (second family, gemini-4-neon, 2026-12-06)
+
+Round 1: safe, confidence high. Nit applied: the `LAYER_CODES` test checks that every verdict
+one path can prove ends with the router caveat and has a `single_` code, and no other does.

@@ -97,7 +97,14 @@ fn the_page_compares_the_router_caveat_by_every_layer_code_of_one_path() {
     let mut rust = std::collections::BTreeSet::new();
     for v in Verdict::ALL {
         let h = live(v, true);
-        let Some(code) = h.code.strip_prefix("single_").filter(|_| h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED)) else { continue };
+        let caveat = h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED);
+        // Every layer that one path can prove gets the caveat, and no other verdict does
+        // (second-family review of task 0323).
+        assert_eq!(caveat, v.provable_by_one_path(), "{v:?}: {}", h.text);
+        if !caveat {
+            continue;
+        }
+        let code = h.code.strip_prefix("single_").unwrap_or_else(|| panic!("{v:?}: {} has no single_ prefix", h.code));
         assert_eq!(live(v, false).code, code, "{v:?}: the code without the caveat");
         rust.insert(code);
     }
