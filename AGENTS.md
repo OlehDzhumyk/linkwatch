@@ -49,8 +49,8 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
 1. **Leaking private data.** The repository is public. Real sessions only in
    `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
    LAN IPs, SSIDs, place names, router models in commits or fixtures.
-2. **Loading the measuring host.** Do not build, test or run anything on `ssh lab`. It records
-   a live session; a build there makes observer incidents. Lab is for deploys the owner asks for.
+2. **Loading the measuring host.** While `ssh lab` records a live session, run no build or test
+   there: it makes observer incidents. Owner 2026-12-06: it records nothing now; CI may run there.
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
    entry.
