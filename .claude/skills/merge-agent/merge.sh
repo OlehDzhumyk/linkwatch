@@ -1,7 +1,8 @@
 #!/bin/sh
 # Merge one agent branch into master the way docs/process/coordinator.md says, in order:
 #   1. checks: main checkout, on master, clean tree, branch exists and changes at least one file
-#   2. before the merge: file ownership (--owns <brief file>) and removed tests stop it
+#   2. before the merge: file ownership (--owns <brief file>), removed tests and a raised ratchet
+#      baseline stop it (--allow-test-removal, --allow-baseline-raise: owner only, off by default)
 #   3. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   4. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
 #   5. full CI: Docker on lw-target-master, or the device CI with CI_HOST (run_ci); skipped
@@ -9,7 +10,7 @@
 #      files go, and the copied local golden files get their old content back
 #   6. git push origin master
 #   7. removes the agent worktree (unlocked first) and deletes the merged branch
-# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>]
+# Usage: sh .claude/skills/merge-agent/merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [-m <message>]
 #        sh .claude/skills/merge-agent/merge.sh --finish [--no-push]
 # --owns: a file with the brief; the paths or globs in backticks on its "Files you own:" line and
 # the indented lines below it are the files the branch may change (CHANGELOG.md and tasks/*.md
@@ -99,6 +100,54 @@ check_removed_tests() {
   fi
 }
 
+# Ratchet baselines: their numbers may only shrink (ADR 0006). Names like ratchet-baseline.toml,
+# tools/size-baseline.json, tools/agent-context-budget.json.
+baseline_files='(^|/)[^/]*baseline[^/]*\.(json|toml)$|(^|/)[^/]*budget[^/]*\.json$'
+
+# baseline_numbers: stdin is a JSON or TOML baseline. Prints "<section>|<key><TAB><number>" for
+# each JSON "key": N, TOML key = N and TOML key = { count = N, ... }. Strings and dates are skipped.
+baseline_numbers() {
+  awk '
+    /^[ \t]*#/ { next }
+    /^[ \t]*\[/ { sec = $0; gsub(/[ \t]/, "", sec); next }
+    /"[^"]*"[ \t]*:[ \t]*\{[ \t]*$/ { sec = $0; sub(/^[ \t]*"/, "", sec); sub(/".*/, "", sec); next }
+    {
+      s = $0; found = 0
+      while (match(s, /"[^"]*"[ \t]*:[ \t]*-?[0-9]+/)) {
+        m = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        k = m; sub(/^"/, "", k); sub(/"[ \t]*:.*/, "", k)
+        v = m; sub(/.*:[ \t]*/, "", v)
+        print sec "|" k "\t" v; found = 1
+      }
+      if (found || $0 !~ /=/) next
+      k = $0; sub(/[ \t]*=.*/, "", k); gsub(/^[ \t]+|"/, "", k)
+      rest = $0; sub(/^[^=]*=[ \t]*/, "", rest)
+      if (rest ~ /^-?[0-9]+[ \t]*(#.*)?$/) { v = rest; sub(/[ \t#].*/, "", v); print sec "|" k "\t" v }
+      else if (match(rest, /count[ \t]*=[ \t]*-?[0-9]+/)) {
+        v = substr(rest, RSTART, RLENGTH); sub(/.*=[ \t]*/, "", v); print sec "|" k "\t" v
+      }
+    }'
+}
+
+# check_baselines: stops before the merge when the branch raises a ratchet baseline: a number in
+# a baseline file grows, or a new key appears. Lower numbers, removed keys and reason texts pass.
+check_baselines() {
+  [ "$allow_baseline_raise" = no ] || return 0
+  mb=$(git merge-base master "$branch")
+  raised=
+  for f in $(git diff --name-only "master...$branch" | grep -E "$baseline_files" || true); do
+    { git show "$mb:$f" 2>/dev/null || true; } | baseline_numbers >"$work/baseline.old"
+    { git show "$branch:$f" 2>/dev/null || true; } | baseline_numbers >"$work/baseline.new"
+    up=$(awk -F '\t' 'FILENAME == ARGV[1] { old[$1] = $2; next }
+      !($1 in old) { print $1 " (new: " $2 ")"; next }
+      $2 + 0 > old[$1] + 0 { print $1 " (" old[$1] " -> " $2 ")" }' "$work/baseline.old" "$work/baseline.new")
+    [ -z "$up" ] || raised="$raised$(printf '\n  %s: ' "$f")$(echo "$up" | paste -sd ' ' -)"
+  done
+  [ -n "$raised" ] || return 0
+  echo "merge-agent: $branch raises a ratchet baseline (a baseline may only shrink):$raised" >&2
+  die "nothing merged. Send the branch back. Rerun with --allow-baseline-raise only if the owner agrees"
+}
+
 # undo_merge: back to $before after red CI. Local golden files get their old content back; files
 # that CI made (ts-rs bindings) and that were not there before go. Older untracked files stay.
 undo_merge() {
@@ -140,9 +189,9 @@ if [ "${1:-}" = "--finish" ]; then
   echo "== series done"
   exit 0
 fi
-[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [-m <message>] | merge.sh --finish [--no-push]"
+[ $# -ge 1 ] || die "usage: merge.sh <branch> [--owns <brief file>] [--no-ci] [--no-push] [--keep-worktree] [--allow-test-removal] [--allow-baseline-raise] [-m <message>] | merge.sh --finish [--no-push]"
 branch=$1; shift
-push=yes keep=no msg='' allow_test_removal=no ci=yes owns=''
+push=yes keep=no msg='' allow_test_removal=no allow_baseline_raise=no ci=yes owns=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --owns) [ $# -ge 2 ] || die "--owns needs a brief file"; owns=$2; shift ;;
@@ -150,6 +199,7 @@ while [ $# -gt 0 ]; do
     --no-ci) ci=no; push=no; keep=yes ;;
     --keep-worktree) keep=yes ;;
     --allow-test-removal) allow_test_removal=yes ;;
+    --allow-baseline-raise) allow_baseline_raise=yes ;;
     -m) [ $# -ge 2 ] || die "-m needs a message"; msg=$2; shift ;;
     *) die "unknown option: $1" ;;
   esac
@@ -173,12 +223,13 @@ git log --oneline "master..$branch"
 echo "== files the merge changes (compare with the brief):"
 git diff --name-status "master...$branch" | head -n 60
 
-# 2. Before the merge: ownership and removed tests.
-if [ -n "$owns" ]; then check_ownership "$owns"; else echo "== ownership not checked (no --owns): compare the list above with the brief"; fi
-check_removed_tests
-
+# 2. Before the merge: ownership, removed tests, raised baselines.
 work=$(mktemp -d "${TMPDIR:-/tmp}/merge-agent.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+if [ -n "$owns" ]; then check_ownership "$owns"; else echo "== ownership not checked (no --owns): compare the list above with the brief"; fi
+check_removed_tests
+check_baselines
+
 before=$(git rev-parse HEAD)
 git ls-files --others --exclude-standard | sort >"$work/untracked.before"
 : >"$work/golden.copied"
