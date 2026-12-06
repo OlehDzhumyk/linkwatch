@@ -119,9 +119,9 @@ const KIND_KEY: { readonly [k: string]: readonly [MsgKey, Tone] } = {
 function renderCompare(rep: CompareReport): void {
   const body = byId("compare-body");
   const head = el("tr", null, el("th", { text: t("cmp.metric") }), ...rep.sessions.map((s) => el("th", { class: "num", text: s.label || s.id })));
-  // A session without samples in the compared window has no rates: show a dash, not 0.00 %.
+  // A session without samples in the compared window has no rates: say "no data", not 0.00 %.
   const has = rep.sessions.map((s) => s.hours > 0);
-  const val = (i: number, v: string): string => (has[i] ? v : "–");
+  const val = (i: number, v: string): string => (has[i] ? v : t("report.no_data_short"));
   const row = (label: string, cells: string[], tones?: (string | null)[]): HTMLElement =>
     el("tr", null, el("td", { text: label }), ...cells.map((c, i) => el("td", { class: "num " + (tones?.[i] === "bad" ? "err" : tones?.[i] === "ok" ? "ok" : ""), text: c })));
   const table = el("table", { class: "tbl cmp-table" },

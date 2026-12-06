@@ -1,7 +1,7 @@
 ---
 id: 0281
 title: "compare: a session with no measured time prints 0.00 % and can be named the worst point"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
