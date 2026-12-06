@@ -47,11 +47,23 @@ the episode at t=10 s. Wanted: `ts` 10.2 s and the `mono_ns` of the emit call.
 ## Notes (lead, 2026-12-06)
 
 - No new field: `Envelope` already has `ts` and `mono_ns`. `StoreHandle::send` stamps them
-  (`writer::Queued`), the writer keeps them; the writer's own events (`DroppedRecords`,
-  `DiskPressure`) take the write time. No format change, so old sessions read as before.
+  (`queued::Queued`), the writer keeps them; the writer's own events (`DroppedRecords`,
+  `DiskPressure`) take the stamp of the first record of the batch in work, else now. No format
+  change, so old sessions read as before.
 - The test holds the writer thread in the disk check while the clock moves 3 s; it fails when
   the writer stamps the line (mutant checked). Not the fsync itself: the hook is the disk check.
 - Known limit: two tasks that send at the same millisecond can queue in the other order, so
   `ts`/`mono_ns` can step back by less than the queue time between neighbouring lines. `seq`
   stays the write order. The analyzer meets such steps from clock steps already; this limit
   was not measured.
+
+## Review (second family) round 1: unsafe; fixed
+
+1. Must 1: a record sent before midnight reached the writer after the idle rotation closed its
+   day file, and reopened the file in compression. Fix: `rotate_idle` moves `last_day` to today.
+   Test `a_late_record_of_a_rotated_day_goes_to_the_next_day` (mutant checked).
+2. Must 2: own events stamped at write time came before older queued records, so the events file
+   went back in time (`ByTime` delivers events late). Fix: `Writer::own_at`. Test
+   `the_events_file_stays_in_time_order_when_a_late_batch_reports_drops` (mutant checked).
+3. Should 3 (CONTRACTS named a private type), nit 4 (doc comment place) fixed; nit 5 (sleeps in
+   the test) fixed by the channel gate `HeldDiskCheck` in `tests/late_writer.rs`.
