@@ -5,13 +5,13 @@ use super::*;
 use crate::model::{Envelope, EventKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample, Verdict};
 use chrono::{DateTime, Utc};
 
-fn at(sec: i64) -> DateTime<Utc> {
+pub(super) fn at(sec: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()
 }
 
 /// A sample of `iface` at second `sec`, written at monotonic second `mono`. The gateway answers;
 /// `isp`: the ISP hop answered; `net`: the internet answered.
-fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, state: PathState) -> Envelope {
+pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, state: PathState) -> Envelope {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let role = if iface == "eth0" { IfaceRole::Ethernet } else { IfaceRole::Wifi };
     let s = Sample {
@@ -43,7 +43,7 @@ fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, state: PathSta
     Envelope { v: 1, run: "r1".into(), seq: mono, ts: at(sec), mono_ns: mono * 1_000_000_000, rec: Record::Sample(s) }
 }
 
-fn note(sec: i64, mono: u64) -> Envelope {
+pub(super) fn note(sec: i64, mono: u64) -> Envelope {
     let text = crate::analyze::hop::change_note(std::net::Ipv4Addr::new(198, 51, 100, 9), None);
     Envelope { v: 1, run: "r1".into(), seq: mono, ts: at(sec), mono_ns: mono * 1_000_000_000, rec: Record::Event(EventKind::Note { text }) }
 }
@@ -53,7 +53,7 @@ fn write(dir: &Path, name: &str, envs: &[Envelope]) {
     std::fs::write(dir.join(name), text).unwrap();
 }
 
-fn session(samples: &[Envelope], events: &[Envelope]) -> tempfile::TempDir {
+pub(super) fn session(samples: &[Envelope], events: &[Envelope]) -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("meta.json"), META).unwrap();
     write(d.path(), "samples-20270115.jsonl", samples);

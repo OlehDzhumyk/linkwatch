@@ -6,6 +6,7 @@ use super::*;
 use std::io::Write;
 use std::path::Path;
 
+mod agreement;
 mod hop;
 mod proptests;
 
