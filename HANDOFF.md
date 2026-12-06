@@ -19,7 +19,7 @@ Nothing.
 ## Restart in the new session
 
 Wave 3 watchdog is deleted. Wave 4 starts as a new thread from a once scheduled task (see the
-scheduled task list). The wave 4 thread creates its own hourly watchdog. Waves done: 3 of 6.
+scheduled task list: `scheduled-task:edf1c6f9-6114-4b41-8247-1f66a6dd369b`, 06:32 UTC). Three HANDOFF commits are not pushed. The wave 4 thread creates its own hourly watchdog. Waves done: 3 of 6.
 
 ## Night plan (owner, 2026-12-06; this restates all of the night's messages)
 
