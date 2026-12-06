@@ -29,26 +29,41 @@ pub(super) struct OverrunHold {
     stalled: bool,
     /// When the mark last cleared.
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// The last tick was late (its own flag, not a recovery tick).
-    last_late: bool,
+}
+
+/// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Late {
+    /// The tick's own `overrun` flag (`Sample.overrun`).
+    pub(super) overrun: bool,
+    /// The probes of the last tick ran longer than the limit (that tick was overrun).
+    pub(super) after_long_run: bool,
+}
+
+impl From<bool> for Late {
+    fn from(overrun: bool) -> Self {
+        Self { overrun, after_long_run: false }
+    }
 }
 
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
     pub(super) fn new(debounce_ticks: u32) -> Self {
         let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(debounce_ticks);
-        Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None, last_late: false }
+        Self { late_in_row: 0, on_time_in_row: 0, clear_after, stalled: false, cleared_at: None }
     }
 
     /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
     /// verdict comes with its facts (`T`), which are held with it (task 0317).
     ///
-    /// A tick on time right after a late tick that would change the verdict counts as late: it can
-    /// still fail from the host's stall (driver or USB recovery, lost beacons). One tick only; the
-    /// analysis has the same rule (`analyze::ingest`, review 0304 f1).
-    pub(super) fn verdict<T: PartialEq>(&mut self, held: T, of_tick: T, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> T {
-        let recovery = std::mem::replace(&mut self.last_late, overrun) && of_tick != held;
-        if !overrun && !recovery {
+    /// A tick on time right after a long tick (its probes ran longer than the limit) that would
+    /// change the verdict counts as late: it can still fail from the host's stall (driver or USB
+    /// recovery, lost beacons). Before task 0304 it was overrun itself. One tick only; the analysis
+    /// has the same rule (`analyze::ingest`, review 0304 f1 and f6).
+    pub(super) fn verdict<T: PartialEq>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
+        let late = late.into();
+        let overrun = late.overrun || (late.after_long_run && of_tick != held);
+        if !overrun {
             self.late_in_row = 0;
             self.on_time_in_row = self.on_time_in_row.saturating_add(1);
             if self.stalled && self.on_time_in_row >= self.clear_after {
@@ -221,7 +236,7 @@ mod tests {
 
     /// Feeds ticks (`(verdict of the tick, late)`, one per second) to a hold and an outage alert
     /// as `tick_loop` does. Returns the alerts with the index of their tick.
-    fn alerts(ticks: impl IntoIterator<Item = (Verdict, bool)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
+    fn alerts<L: Into<Late>>(ticks: impl IntoIterator<Item = (Verdict, L)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
         let (mut hold, mut alert) = (hold(), OutageAlert::default());
         let (mut verdict, mut since) = (Verdict::Unknown, t0());
         let mut out = vec![];
@@ -301,21 +316,30 @@ mod tests {
         assert_eq!(OverrunHold::new(need + 4).clear_after, need + 4);
     }
 
-    /// Review 0304 f1: a tick on time right after a late tick can still fail from the host's
-    /// stall. It holds a change of the verdict once, and counts as late for the hold.
+    /// Review 0304 f1 and f6: a tick on time right after a long tick (its probes ran longer than
+    /// the limit) can still fail from the host's stall. It holds a change of the verdict once, and
+    /// counts as late for the hold. After a tick late for another cause (late start, an RTT above
+    /// the timeout) the next tick on time is not held.
     #[test]
-    fn the_tick_after_a_late_tick_holds_a_change_once() {
+    fn the_tick_after_a_long_tick_holds_a_change_once() {
+        let (long, after) = (Late { overrun: true, after_long_run: false }, Late { overrun: false, after_long_run: true });
+        let (ok, rp) = (Verdict::AllOk, Verdict::RouterProblem);
         let mut h = hold();
-        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "late: held");
-        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, false, t0()), Verdict::AllOk, "right after it: held once");
-        assert_eq!(h.verdict(Verdict::AllOk, Verdict::RouterProblem, false, t0()), Verdict::RouterProblem, "then the tick's verdict");
+        assert_eq!(h.verdict(ok, rp, long, t0()), ok, "long tick: held");
+        assert_eq!(h.verdict(ok, rp, after, t0()), ok, "on time right after it: held once");
+        assert_eq!(h.verdict(ok, rp, false, t0()), rp, "then the tick's verdict");
+        let mut h = hold();
+        assert_eq!(h.verdict(ok, rp, true, t0()), ok, "late for another cause: held");
+        assert_eq!(h.verdict(ok, rp, false, t0()), rp, "the next tick on time is not held");
         // Long ticks and failures on time in turn: the outage alert names the host, never the
-        // network (without the rule each tick on time ended the hold: an urgent outage alert).
-        let ok = std::iter::once((Verdict::AllOk, false));
-        let turns = [(Verdict::RouterProblem, true), (Verdict::RouterProblem, false)].into_iter().cycle().take(80);
-        let got = alerts(ok.chain(turns), 60);
-        let sum: Vec<(&str, bool)> = got.iter().map(|(_, m)| (m.key.as_str(), m.urgent)).collect();
-        assert_eq!(sum, [("outage:router_problem:host_stalled", false)], "{got:?}");
+        // network. Without the rule each tick on time ended the hold: an urgent outage alert, as
+        // still for ticks late for another cause.
+        let keys = |turns: [(Verdict, Late); 2]| {
+            let got = alerts(std::iter::once((ok, Late::from(false))).chain(turns.into_iter().cycle().take(80)), 60);
+            got.iter().map(|(_, m)| (m.key.clone(), m.urgent)).collect::<Vec<_>>()
+        };
+        assert_eq!(keys([(rp, long), (rp, after)]), [("outage:router_problem:host_stalled".to_string(), false)]);
+        assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem".to_string(), true)]);
     }
 
     #[test]

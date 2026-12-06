@@ -51,10 +51,14 @@ changes event schema); `tools/install-hooks.sh` (blocked: owner confirmation of 
 - S3: overrun ticks leave the RTT lists only (hour, band, under load, anomaly minutes). Loss counts
   stay: `stages/iface_report.rs` subtracts the ticks of observer-origin episodes from them and from
   the totals; a skip at ingest would subtract them twice (both reviewers agree).
-- S2 plus review round 1 f1 (must, Opus and Gemini): a bad tick right after an overrun tick in the
-  same run counts as late in its episode (`ingest::tick_timing`), and the live hold holds a change
-  on that tick once and counts it as late. One tick only, for any cause of the overrun. The
-  overrun share (observer trust) counts only the real flag. A general +1 tick on the Overrun
+- S2 plus review round 1 f1 (must, Opus and Gemini): a bad tick right after a long tick in the
+  same run counts as late in its episode, its stall and its own-load mask (`ingest::tick_timing`),
+  and the live hold holds a change on that tick once and counts it as late. One tick only.
+- Review round 2 (Opus f6, f7, f8; Gemini f1): "long tick" means the raw gap between the two tick
+  times is above `OVERRUN_PERIODS` (1.5 ticks), any length (the capped interval hid a freeze over
+  10 s). An RTT-only overrun (no long gap) gives no next-tick rule. Live: `TickClock` keeps the
+  end of a long run (`Late.after_long_run`). `OVERRUN_PERIODS` moved to `classify::limits` for
+  both sides. The overrun share (observer trust) counts only the real flag. A general +1 tick on the Overrun
   candidate was tried and dropped: it moves scenarios A06 and A32.
 - S1: the limit is 3.5 ticks (wake-up jitter; Opus f2, Gemini f5). Accepted trade-off (Gemini
   f3): a short suspend below 3.5 ticks dilutes the own-traffic rate up to 3.5 times.

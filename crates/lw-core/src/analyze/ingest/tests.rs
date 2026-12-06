@@ -190,3 +190,40 @@ fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
         assert_eq!((has(&a.rtt.loaded_gw), has(&a.rtt.loaded_net)), (loaded, loaded), "{name}: under load");
     }
 }
+
+/// Review 0304 f6, f7, f8: the tick right after a long tick (overrun, and the next tick time is
+/// more than 1.5 ticks later, as after a long probe run or a freeze) counts as late in its
+/// episode and is no network stall. After a tick late for another cause (late start, an RTT above
+/// the timeout) the next tick on the grid is not late: the late share is not doubled.
+#[test]
+fn the_tick_right_after_a_long_tick_counts_as_late() {
+    // Name, tick 10 overrun, time of the next tick (s), next tick bad (else slow but good),
+    // late ticks in the episodes, network stalls.
+    let rows = [
+        ("long probe run, failure on time", true, 13, true, 1, 0),
+        ("freeze of 12 s, failure on time", true, 22, true, 1, 0),
+        ("late for another cause, failure on the grid", true, 11, true, 0, 0),
+        ("control: no late tick, failure after a gap", false, 13, true, 0, 0),
+        ("long probe run, slow answer on time", true, 13, false, 0, 0),
+        ("late for another cause, slow answer on the grid", true, 11, false, 0, 1),
+        ("control: no late tick, slow answer after a gap", false, 13, false, 0, 1),
+    ];
+    for (name, late_tick, next, bad, late, stalls) in rows {
+        let mut d = Ingested::default();
+        let secs = (0..=10).chain(next..next + 10);
+        for sec in secs {
+            let state = if sec == next && bad { PathState::LanDown } else { PathState::Ok };
+            let mut s = sample("wlo1", state);
+            s.t = Some(at(sec));
+            s.overrun = sec == 10 && late_tick;
+            if sec == next && !bad {
+                s.gw = Some(ProbeResult::ok(2500.0));
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let got_late: u32 = d.closed.iter().map(|e| e.flags.own.overrun).sum();
+        assert_eq!(got_late, late, "{name}: late ticks in the episodes");
+        assert_eq!(d.closed.len(), usize::from(bad), "{name}: episodes");
+        assert_eq!(d.ifs["wlo1"].stall.stalls, stalls, "{name}: network stalls");
+    }
+}

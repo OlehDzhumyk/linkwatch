@@ -1,7 +1,8 @@
 //! The timing of one tick: suspend and clock-jump events, and the `overrun` flag.
 
-use super::limits::{CLOCK_STEP_S, OVERRUN_PERIODS, RTT_OVER_TIMEOUT_FRAC, RTT_OVER_TIMEOUT_MIN_MS};
+use super::limits::{CLOCK_STEP_S, RTT_OVER_TIMEOUT_FRAC, RTT_OVER_TIMEOUT_MIN_MS};
 use super::*;
+use classify::limits::OVERRUN_PERIODS;
 
 type Wall = chrono::DateTime<chrono::Utc>;
 
@@ -14,6 +15,8 @@ pub(super) struct TickClock {
     /// The end of the probes of the last tick (monotonic ns), when they ran longer than the limit.
     /// That tick is overrun already, and the next tick starts late because of it.
     long_run_end: Option<u64>,
+    /// The probes of the last tick ran longer than the limit (seen at the start of this tick).
+    after_long_run: bool,
 }
 
 /// The time from the start of the last tick to this one, on each clock (seconds).
@@ -27,7 +30,7 @@ struct ClockStep {
 
 impl TickClock {
     pub(super) fn new(period: Duration, timeout: Duration) -> Self {
-        Self { period, timeout, last: (chrono::Utc::now(), mono_ns(), boot_ns()), long_run_end: None }
+        Self { period, timeout, last: (chrono::Utc::now(), mono_ns(), boot_ns()), long_run_end: None, after_long_run: false }
     }
 
     /// Emits the suspend and clock-jump events of this tick. Returns whether the tick started late.
@@ -55,6 +58,12 @@ impl TickClock {
         started_late || long_run || slowest_rtt_ms.is_some_and(|r| r > self.rtt_limit_ms())
     }
 
+    /// The lateness of this tick for the live hold: its `overrun` flag, and whether the last tick
+    /// ran long.
+    pub(super) fn late(&self, overrun: bool) -> Late {
+        Late { overrun, after_long_run: self.after_long_run }
+    }
+
     /// The RTT above which the tick is overrun: the probe timeout and a margin for timer jitter.
     fn rtt_limit_ms(&self) -> f64 {
         let timeout_ms = self.timeout.as_secs_f64() * 1000.0;
@@ -71,6 +80,7 @@ impl TickClock {
     fn step(&mut self, tick: u64, at: Wall, start_mono: u64, boot: u64) -> ClockStep {
         let mono_d = start_mono.saturating_sub(self.last.1) as f64 / 1e9;
         let after_long_run = self.long_run_end.take().map(|end| start_mono.saturating_sub(end) as f64 / 1e9);
+        self.after_long_run = after_long_run.is_some();
         let d = ClockStep {
             wall_d: (at - self.last.0).num_milliseconds() as f64 / 1000.0,
             mono_d,
@@ -104,6 +114,7 @@ mod tests {
             timeout: Duration::from_millis(900),
             last: (t0, 10 * S, 10 * S),
             long_run_end: None,
+            after_long_run: false,
         }
     }
 
@@ -169,34 +180,38 @@ mod tests {
         }
     }
 
-    /// Review 0304 f1, the whole way, one Wi-Fi path: the host freezes in tick 6 (its probes run
-    /// 2.8 s; the answers came before the freeze), and tick 7 fails on time (driver recovery).
-    /// Tick 7 is not overrun (S2), but its episode counts it as late: the report blames the host,
-    /// not the network. Without the rule the episode had no late tick: a network episode.
+    /// Review 0304 f1 and f7, the whole way, one Wi-Fi path: the host freezes in tick 6 (its probes
+    /// run 2.8 s or 12 s; the answers came before the freeze), and tick 7 fails on time (driver
+    /// recovery). Tick 7 is not overrun (S2), but its episode counts it as late: the report
+    /// blames the host, not the network. Without the rule the episode had no late tick.
     #[test]
     fn a_failure_right_after_a_host_freeze_is_blamed_on_the_host() {
-        let mut c = clock();
-        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let mut a = analyze::Analyzer::new(analyze::Opts::default());
-        let mut flags = vec![];
-        for (i, start_ms) in [1000u64, 2000, 3000, 4000, 5000, 6000, 9000, 10000, 11000, 12000, 13000, 14000].into_iter().enumerate() {
-            let tick_no = i as u64 + 1;
-            let ran_ms = if tick_no == 6 { 2800 } else { 50 };
-            let overrun = tick(&mut c, tick_no, start_ms, start_ms + ran_ms);
-            flags.push(overrun);
-            let mut s = sample(4.0, overrun);
-            if tick_no == 7 {
-                (s.gw, s.net.ok, s.state) = (Some(ProbeResult::fail("timeout")), 0, PathState::LanDown);
+        for ran_ms in [2800u64, 12_000] {
+            let mut c = clock();
+            let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+            let mut a = analyze::Analyzer::new(analyze::Opts::default());
+            let mut flags = vec![];
+            let mut start_ms = 0;
+            for tick_no in 1..=14u64 {
+                // Ticks on the 1 s grid; after the freeze the next tick starts 0.2 s after its end.
+                start_ms = if tick_no == 7 { start_ms + ran_ms + 200 } else { start_ms + 1000 };
+                let run_ms = if tick_no == 6 { ran_ms } else { 50 };
+                let overrun = tick(&mut c, tick_no, start_ms, start_ms + run_ms);
+                flags.push(overrun);
+                let mut s = sample(4.0, overrun);
+                if tick_no == 7 {
+                    (s.gw, s.net.ok, s.state) = (Some(ProbeResult::fail("timeout")), 0, PathState::LanDown);
+                }
+                let ts = t0 + chrono::Duration::milliseconds(start_ms as i64);
+                s.t = Some(ts);
+                a.push(&Envelope { v: 1, run: "r1".into(), seq: tick_no, ts, mono_ns: start_ms * 1_000_000, rec: Record::Sample(s) });
             }
-            let ts = t0 + chrono::Duration::milliseconds(start_ms as i64);
-            s.t = Some(ts);
-            a.push(&Envelope { v: 1, run: "r1".into(), seq: tick_no, ts, mono_ns: start_ms * 1_000_000, rec: Record::Sample(s) });
+            assert_eq!(&flags[5..7], [true, false], "{ran_ms} ms: the freeze tick is overrun, the tick on time after it is not");
+            let r = a.report(&[]);
+            let ep = r.episodes.iter().find(|e| e.iface == "wlo1").expect("one episode");
+            assert_eq!(ep.ticks, 1, "{ran_ms} ms: {ep:#?}");
+            assert_eq!(ep.origin, IncidentOrigin::Observer, "{ran_ms} ms: {:#?}", ep.finding);
         }
-        assert_eq!(&flags[5..7], [true, false], "the freeze tick is overrun, the tick on time after it is not");
-        let r = a.report(&[]);
-        let ep = r.episodes.iter().find(|e| e.iface == "wlo1").expect("one episode");
-        assert_eq!(ep.ticks, 1, "{ep:#?}");
-        assert_eq!(ep.origin, IncidentOrigin::Observer, "{:#?}", ep.finding);
     }
 
     /// Task 0301, the whole way: the 1.3 s freeze of tick 5 gives no network stall in the report.

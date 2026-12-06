@@ -9,6 +9,7 @@ use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::limits::{MAX_SAMPLE_INTERVAL_S, MAX_SAMPLE_INTERVAL_TICKS};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
+use crate::classify::limits::OVERRUN_PERIODS;
 use crate::classify::{OwnActivity, ScanTail, has_link, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
@@ -172,7 +173,10 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
-        let (interval_s, after_late) = tick_timing(a, run, s, tick_s);
+        let (interval_s, after_long) = tick_timing(a, run, s, tick_s);
+        // The host was late in this tick, or it is the tick right after a long tick: before task
+        // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
+        let host_late = s.overrun || after_long;
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -196,13 +200,13 @@ impl Ingested {
         let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
         let self_traffic = record_self_traffic(a, ts, s, interval_s, opts);
-        record_stall(a, ts, s, own, self_traffic, opts);
+        record_stall(a, ts, s, own.any() || host_late, self_traffic, opts);
         // The RTTs of an overrun tick include the host's own freeze: no RTT list takes them.
         if s.speedtest_active && !s.overrun {
             record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = own.any() || s.overrun || self_traffic;
+        let own_load = own.any() || host_late || self_traffic;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
         let h = local_hour(ts, opts.tz) as usize;
         a.rtt.hour_ticks[h] += 1;
@@ -232,9 +236,7 @@ impl Ingested {
                     hour: h,
                     router_answered: crate::classify::router_answered(s),
                     band,
-                    // A bad tick right after a late one can still fail from the host's stall
-                    // (driver or USB recovery, lost beacons): the episode counts it as late.
-                    overrun: s.overrun || after_late,
+                    overrun: host_late,
                     own,
                     self_traffic,
                     debounce_ticks: opts.debounce_ticks,
@@ -258,20 +260,23 @@ impl Ingested {
 }
 
 /// The time that the deltas of `s` cover (the nominal tick when it is not known), and whether the
-/// tick before it on the path, in the same run, was overrun (review 0304 f1: before task 0304 the
-/// tick after a long tick was overrun too, and an episode counted its failure as late).
+/// tick before it on the path, in the same run, was a long tick: overrun, and this tick started
+/// more than `OVERRUN_PERIODS` ticks after it, as after a long probe run (review 0304 f1, f6, f7).
+/// A gap of any length counts: a long freeze also gives one. A recording without tick times
+/// never has the rule; its writer flagged that tick itself.
 fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool) {
-    let interval = since_last_sample(&mut a.last_tick, run, s.t, tick_s);
-    let after_late = std::mem::replace(&mut a.own.prev_overrun, s.overrun) && interval.is_some();
-    (interval.unwrap_or(tick_s), after_late)
+    let gap = since_last_sample(&mut a.last_tick, run, s.t);
+    let prev_overrun = std::mem::replace(&mut a.own.prev_overrun, s.overrun);
+    let after_long = prev_overrun && gap.is_some_and(|g| g > OVERRUN_PERIODS * tick_s);
+    let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
+    (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long)
 }
 
-/// Seconds between this tick of the path and the one before it (`last`, which it updates): the
-/// time that the byte and packet deltas cover. `None` for the first tick of a run, after a clock
-/// step (back, or forward beyond the limit in `limits`), and in a recording without tick times
-/// (its write times are late by up to the probe timeout). The run name is copied only when the
-/// run changes.
-fn since_last_sample(last: &mut Option<LastTick>, run: &str, t: Option<DateTime<Utc>>, tick_s: f64) -> Option<f64> {
+/// Seconds between the tick time of this sample of the path and the one before it (`last`, which
+/// it updates). `None` for the first tick of a run, after a clock step back, and in a recording
+/// without tick times (its write times are late by up to the probe timeout). The run name is
+/// copied only when the run changes.
+fn since_last_sample(last: &mut Option<LastTick>, run: &str, t: Option<DateTime<Utc>>) -> Option<f64> {
     let t = t?;
     let prev = match last {
         Some(l) if l.run == run => std::mem::replace(&mut l.t, t),
@@ -281,8 +286,7 @@ fn since_last_sample(last: &mut Option<LastTick>, run: &str, t: Option<DateTime<
         }
     };
     let secs = (t - prev).num_milliseconds() as f64 / 1000.0;
-    let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
-    (secs > 0.0 && secs <= max_s).then_some(secs)
+    (secs > 0.0).then_some(secs)
 }
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
@@ -355,13 +359,13 @@ pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, 
 }
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap
-/// are one stall. A stall during the host's own traffic is counted apart; ticks of our own speed
-/// test, scan or scan tail, overrun ticks (the measuring host was stalled, so the RTT includes
-/// its own freeze) and bad ticks are never stalls.
-pub(super) fn record_stall(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, own: OwnActivity, self_traffic: bool, opts: &Opts) {
+/// are one stall. A stall during the host's own traffic is counted apart. Ticks of our own speed
+/// test, scan or scan tail and ticks on which the host was late (`own_or_late`: overrun, so the
+/// RTT includes its own freeze, or right after a long tick) and bad ticks are never stalls.
+pub(super) fn record_stall(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, own_or_late: bool, self_traffic: bool, opts: &Opts) {
     let gw_slow = s.gw.as_ref().and_then(|g| g.rtt_ms).is_some_and(|r| r > opts.stall_gw_ms);
     let net_slow = s.net.rtt_ms.is_some_and(|r| r > opts.stall_net_ms);
-    if own.any() || s.overrun || is_bad(s.state) || !(gw_slow || net_slow) {
+    if own_or_late || is_bad(s.state) || !(gw_slow || net_slow) {
         return;
     }
     if a.stall.last_stall.is_none_or(|l| (ts - l).num_seconds() > opts.merge_gap_s) {
