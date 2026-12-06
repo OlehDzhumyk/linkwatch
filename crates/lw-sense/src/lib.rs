@@ -6,6 +6,7 @@
 #![deny(unreachable_pub)]
 
 pub mod clock;
+pub mod counters;
 pub mod host;
 pub mod lan;
 pub mod link;

@@ -38,18 +38,9 @@ pub fn read(iface: &str) -> LinkState {
         ipv4,
         prefix_len,
         gateway,
-        rx_bytes: read_u64(&base.join("statistics/rx_bytes")),
-        tx_bytes: read_u64(&base.join("statistics/tx_bytes")),
+        rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
+        tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
     }
-}
-
-/// Packets received + sent on `iface` since boot.
-pub fn packets(iface: &str) -> Option<u64> {
-    if !valid_name(iface) {
-        return None;
-    }
-    let st = Path::new(SYS_NET).join(iface).join("statistics");
-    Some(read_u64(&st.join("rx_packets")).saturating_add(read_u64(&st.join("tx_packets"))))
 }
 
 /// Packets received on `iface` since boot.
@@ -128,7 +119,7 @@ fn is_virtual_name(n: &str) -> bool {
 }
 
 /// Interface names are at most 15 bytes and must not contain path parts.
-fn valid_name(n: &str) -> bool {
+pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() < 16 && !n.contains('/') && n != "." && n != ".."
 }
 
@@ -136,8 +127,8 @@ fn read_trim(p: &Path) -> Option<String> {
     std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
-fn read_u64(p: &Path) -> u64 {
-    read_trim(p).and_then(|s| s.parse().ok()).unwrap_or(0)
+pub(crate) fn read_u64(p: &Path) -> Option<u64> {
+    read_trim(p).and_then(|s| s.parse().ok())
 }
 
 fn parse_hex_u32(s: &str) -> Option<u32> {

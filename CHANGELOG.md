@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **A failed counter read gives no traffic:** the interface counters read as 0 on an error, so the
+  next good read showed the whole counter as one tick of own traffic. Now that tick and the next one
+  have no byte and packet deltas.
 - **The own-traffic rate uses the real time between two samples:** it divided the byte and packet
   deltas by the nominal tick, so after a skipped tick the rate doubled and a normal tick could count
   as own load. Recordings without tick times keep the nominal tick.
