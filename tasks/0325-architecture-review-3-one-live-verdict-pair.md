@@ -35,3 +35,10 @@ removed `LiveSnapshot::one_path`.
 ## How to check
 
 `sh scripts/verify-changed.sh`.
+
+## Review (second family, gemini-4-neon, 2026-12-06)
+
+Round 1: safe, confidence high. Nits applied: a row where `r2` comes before the span of `r1`
+and `r1` has an outage at 200..205 (`RouterProblem` stays; it fails when the inner guard
+`ts + tick > iv.0` is removed, mutant checked); `unwrap_or_else` in `OnePath::says`. Nit 3
+(spans keep no run id) is a known limit, written in `record_no_link`.

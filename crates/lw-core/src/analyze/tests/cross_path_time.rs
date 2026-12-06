@@ -5,6 +5,7 @@
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
+use std::ops::Range;
 
 fn link_ok() -> LinkState {
     LinkState {
@@ -304,13 +305,14 @@ fn unplugged(e: &mut Envelope) {
     }
 }
 
-/// Run `r1` at 150..210 s: `eth0` has link until 200, then none. Restart with a clock step back:
-/// run `r2` at `r2` s, `eth0` never has carrier, `wlo1` loses its link at `wifi_down`.
-fn step_back(reclassify: bool, r2: std::ops::Range<i64>, wifi_down: std::ops::Range<i64>) -> Report {
+/// Run `r1` at 150..210 s: `eth0` has link until 200, then none; `wlo1` loses its link at
+/// `r1_down`. Restart with a clock step back: run `r2` at `r2` s, `eth0` never has carrier,
+/// `wlo1` loses its link at `r2_down`.
+fn step_back(reclassify: bool, r1_down: Range<i64>, r2: Range<i64>, r2_down: Range<i64>) -> Report {
     let mut rc = Reclassifier::new(crate::model::Classify::default());
     let mut a = Analyzer::new(Opts::default());
-    let r1 = (150..210).map(|sec| (sec, "r1", false, sec >= 200));
-    let r2 = r2.map(|sec| (sec, "r2", wifi_down.contains(&sec), true));
+    let r1 = (150..210).map(|sec| (sec, "r1", r1_down.contains(&sec), sec >= 200));
+    let r2 = r2.map(|sec| (sec, "r2", r2_down.contains(&sec), true));
     for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
         let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
         let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
@@ -339,12 +341,21 @@ fn step_back(reclassify: bool, r2: std::ops::Range<i64>, wifi_down: std::ops::Ra
 /// Architecture review 3 (should 2): `r2` at 203..230 s, inside the span of `r1`. Two runs at
 /// the same time cannot both keep their carrier; the span takes the carrier of `r2` (none), so
 /// the Wi-Fi outage of `r2` at 205..208 is not blamed on the router with the carrier of `r1`.
+///
+/// Second-family review of task 0325: `r2` before the span changes nothing in it. Both paths
+/// lose link at 200..205 in `r1`, so the cable keeps its carrier of 199 and witnesses that the
+/// router failed, as in the live loop of `r1`.
 #[test]
 fn a_clock_step_back_across_a_restart_keeps_the_spans_without_link_in_order() {
     for reclassify in [false, true] {
-        for (r2, wifi_down) in [(50..90, 60..70), (203..230, 205..208)] {
-            let r = step_back(reclassify, r2.clone(), wifi_down);
-            assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}, r2 {r2:?}: {:#?}", r.episodes);
+        let rows = [
+            (0..0, 50..90, 60..70, Verdict::SinglePath),
+            (0..0, 203..230, 205..208, Verdict::SinglePath),
+            (200..205, 50..90, 0..0, Verdict::RouterProblem),
+        ];
+        for (r1_down, r2, r2_down, want) in rows {
+            let r = step_back(reclassify, r1_down, r2.clone(), r2_down);
+            assert_eq!(wifi_causes(&r), [want], "reclassify {reclassify}, r2 {r2:?}: {:#?}", r.episodes);
         }
     }
 }

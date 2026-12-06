@@ -38,7 +38,7 @@ impl OnePath {
     /// one-path episode named `v`.
     pub(super) fn says(&self, v: Verdict) -> bool {
         debug_assert!(self.live.is_none_or(|l| l.verdict == v), "the headline of a live verdict names it");
-        self.live.unwrap_or(LiveVerdict { verdict: v, one_path: self.layers.contains(&v) }).router_not_excluded()
+        self.live.unwrap_or_else(|| LiveVerdict { verdict: v, one_path: self.layers.contains(&v) }).router_not_excluded()
     }
 }
 
