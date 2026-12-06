@@ -1,6 +1,6 @@
 #!/bin/sh
 # Merge one agent branch into master the way docs/process/coordinator.md says, in order:
-#   1. checks: main checkout, on master, clean tree, branch exists
+#   1. checks: main checkout, on master, clean tree, branch exists and changes at least one file
 #   2. before the merge: file ownership (--owns <brief file>) and removed tests stop it
 #   3. git merge --no-ff (CHANGELOG.md merges with merge=union, .gitattributes)
 #   4. copies the agent's gitignored testdata/golden/local-*/*.json into the main checkout (rule 11)
@@ -162,6 +162,8 @@ main_checkout_on_clean_master
 git rev-parse --verify -q "refs/heads/$branch" >/dev/null || die "no local branch $branch"
 ahead=$(git rev-list --count "master..$branch")
 [ "$ahead" -gt 0 ] || die "$branch has no commits that master does not have"
+[ -n "$(git diff --name-only "master...$branch")" ] ||
+  die "$branch changes no file (empty commits, or commits that cancel out); nothing merged. Send it back"
 wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0=="branch " b {print p}')
 if [ -n "$wt" ] && [ -n "$(git -C "$wt" status --porcelain --untracked-files=no)" ]; then
   die "the agent worktree $wt has uncommitted changes; ask the agent to commit them first"
