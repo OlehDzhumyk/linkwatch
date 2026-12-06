@@ -154,5 +154,111 @@ agent d2 "printf '[package]\nname = \"c\"\n\n[dependencies]\nserde = \"1\"\n' >c
 run 'new crate Cargo.toml without lints' 0 d2
 run 'config change with the owner flag' 0 l1 --allow-config-change
 
+# Review round 1 (task 0277). put NAME: stdin to $tmp/f/NAME, for agents to copy.
+mkdir -p "$tmp/f"
+put() { cat >"$tmp/f/$1"; }
+# More inputs on master: lint config to rename, test files, a file with a non-ASCII name.
+mkdir -p .cargo tests
+printf '[alias]\nx = "build"\n' >.cargo/config.toml
+echo 'test("a", () => {});' >src/a.test.ts
+echo x >src/other.rs
+printf 'echo ok\n' >tests/b.test.sh
+echo '#[test] fn u() {}' >"tests/ü x.rs"
+q git add -A && q git commit -m 'round 1 inputs'
+printf 'Repository: x.\nFiles you own: `src/moved.rs`, `docs/*`\nVerify: ci.\n' >"$tmp/brief2"
+
+# 10. A rename is a delete and an add: each gate sees the old path.
+head=$(git rev-parse HEAD)
+agent rn1 'git mv clippy.toml notes.txt'
+run 'renames clippy.toml away' 1 rn1
+agent rn2 'git mv .cargo/config.toml .cargo/x.txt'
+run 'renames .cargo/config.toml away' 1 rn2
+agent rn3 'git mv test_a.py helper_a.py'
+run 'renames a root test_*.py away' 1 rn3
+agent rn4 'git mv src/a.test.ts src/a.ts'
+run 'renames a .test.ts away' 1 rn4
+agent rn5 'git mv src/other.rs src/moved.rs'
+run 'renames an unowned file into an owned path' 1 rn5 --owns "$tmp/brief2"
+expect 'rename stop names the old path' "grep -q 'src/other.rs' '$tmp/out'"
+agent rn6 'rm tests/b.test.sh'
+run 'deletes a .test.sh' 1 rn6
+agent rn7 'rm "tests/ü x.rs"'
+run 'deletes a test file with a non-ASCII name' 1 rn7
+expect 'non-ASCII stop names the file' "grep -q 'tests/ü x.rs' '$tmp/out'"
+agent sp1 'mkdir -p "src/ü x" && echo x >"src/ü x/y.rs"'
+run 'unowned path with a space' 1 sp1 --owns "$tmp/brief2"
+expect 'space stop names the file' "grep -q 'src/ü x/y.rs' '$tmp/out'"
+expect 'rename stops leave master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+agent sp2 'mkdir -p docs && echo d >"docs/a b ü.md"'
+run 'owned path with a space' 0 sp2 --owns "$tmp/brief2"
+
+# 11. Baselines are parsed as JSON or TOML; a parse error, an unknown shape, a symlink, a
+# deleted or renamed baseline stop. On master: fn_max 80, src/a.rs::f 85; sleep count 2.
+head=$(git rev-parse HEAD)
+printf '{\n  "fn_max": 80,\n  "functions": {\n    "src/a.rs::f":\n      99\n  }\n}\n' | put nl.json
+printf '{"fn_max": 80, "functions": {"src/a.rs::f": 9e2}}\n' | put exp.json
+printf '{"fn_max": 80, "functions": {"src/a.rs::f": 85,}}\n' | put bad.json
+printf '{"fn_max": 80, "functions": {"src/a.rs::f": true}}\n' | put bool.json
+printf '{"functions": {"src/a.rs::f": 85}, "fn_max": 80}\n' | put ord.json
+tomlb() { printf 'version = 1\n\n[rules."sleep"]\n"src/a.rs" = { %s }\n' "$1" | put "$2"; }
+tomlb 'count = 1_00, reason = "x"' us.toml
+tomlb 'count = +99, reason = "x"' plus.toml
+tomlb 'count = 0x64, reason = "x"' hex.toml
+tomlb 'reason = "count = 1", count = 5' rsn.toml
+printf 'version = 1\nrules.sleep."src/a.rs" = { count = 3, reason = "x" }\n' | put inl.toml
+tomlb 'count = 2, reason = "was \\"foo\\": 1 before"' q.toml
+printf 'version = 1\n\n[rules."sleep"] # one rule\n"src/a.rs" = { count = 2, reason = "y" }\n' | put cmt.toml
+n=0
+for c in "nl.json:tools/size-baseline.json" "exp.json:tools/size-baseline.json" \
+  "bad.json:tools/size-baseline.json" "bool.json:tools/size-baseline.json" \
+  "us.toml:ratchet-baseline.toml" "plus.toml:ratchet-baseline.toml" "hex.toml:ratchet-baseline.toml" \
+  "rsn.toml:ratchet-baseline.toml" "inl.toml:ratchet-baseline.toml"; do
+  n=$((n + 1))
+  agent "bx$n" "cp '$tmp/f/${c%%:*}' '${c#*:}'"
+  run "baseline ${c%%:*} stops" 1 "bx$n"
+done
+agent bx10 'ln -sf ../ratchet-baseline.toml tools/size-baseline.json'
+run 'baseline turned into a symlink' 1 bx10
+agent bx11 'rm tools/size-baseline.json'
+run 'deletes a baseline' 1 bx11
+agent bx12 'git mv ratchet-baseline.toml notes.toml'
+run 'renames a baseline away' 1 bx12
+expect 'baseline stops leave master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+agent bo1 "cp '$tmp/f/ord.json' tools/size-baseline.json"
+run 'reordered JSON keys pass' 0 bo1
+agent bo2 "cp '$tmp/f/q.toml' ratchet-baseline.toml"
+run 'quoted key-like text in a reason passes' 0 bo2
+agent bo3 "cp '$tmp/f/cmt.toml' ratchet-baseline.toml"
+run 'comment after a TOML table header passes' 0 bo3
+
+# 12. Lints in any valid TOML form; more config names; false stops that must pass.
+head=$(git rev-parse HEAD)
+pk='[package]\nname = "x"\n\n'
+dp='[dependencies]\nserde = "1.0.2"\n\n'
+pr='[profile.release]\nlto = "thin"\n'
+printf "$pk"'[ workspace . lints . clippy ]\nunwrap_used = "allow"\n\n'"$dp"'[lints]\nworkspace = true\n\n'"$pr" | put c1
+printf "$pk"'[workspace.lints.clippy]\nunwrap_used = "deny"\n\n'"$dp"'["lints"]\nworkspace = false\n\n'"$pr" | put c2
+printf "$pk"'[workspace]\nlints.clippy.unwrap_used = "allow"\n\n'"$dp"'[lints]\nworkspace = true\n\n'"$pr" | put c3
+printf 'workspace.lints.clippy.unwrap_used = "allow"\n'"$pk$dp"'[lints]\nworkspace = true\n\n'"$pr" | put c4
+printf 'lints = { workspace = false }\n'"$pk"'[workspace.lints.clippy]\nunwrap_used = "deny"\n\n'"$dp$pr" | put c5
+printf "$pk"'[package.metadata.cargo-machete]\nignored = ["serde"]\n\n[workspace.lints.clippy]\nunwrap_used = "deny"\n\n'"$dp"'[lints]\nworkspace = true\n\n'"$pr" | put c6
+printf "$pk"'[workspace.lints.clippy\nunwrap_used = "deny"\n' | put c7
+printf "$pk"'[ workspace.lints.clippy ] # same\nunwrap_used = "deny"\n\n[dependencies]\nserde = "1.0.2"\nlints = "1"\n\n[ lints ]\nworkspace = true\n\n'"$pr" | put ok1
+for i in 1 2 3 4 5 6 7; do
+  agent "cl$i" "cp '$tmp/f/c$i' Cargo.toml"
+  run "Cargo.toml lints form c$i stops" 1 "cl$i"
+done
+agent cn1 'mkdir -p .config && echo "[profile.default]" >.config/nextest.toml'
+run 'adds .config/nextest.toml' 1 cn1
+agent cn2 'echo "[default]" >.typos.toml'
+run 'adds .typos.toml' 1 cn2
+agent cn3 'echo "disable=SC2016" >shellcheckrc'
+run 'adds shellcheckrc' 1 cn3
+expect 'lint stops leave master' "[ \"\$(git -C '$r' rev-parse HEAD)\" = '$head' ]"
+agent ck1 "cp '$tmp/f/ok1' Cargo.toml"
+run 'same lints in other syntax, a dependency named lints' 0 ck1
+agent ck2 "mkdir -p crates/d && printf '[package]\\nname = \"d\"\\n\\n[lints]\\nworkspace = true\\n' >crates/d/Cargo.toml"
+run 'new crate with [lints] workspace = true' 0 ck2
+
 [ "$fail" = 0 ] && echo "merge tests: $count ok"
 exit "$fail"
