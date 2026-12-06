@@ -18,8 +18,8 @@ pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not e
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
-    /// At most one path of the report was measured (`ticks > 0`; a path measures only with link):
-    /// a live verdict comes from one path.
+    /// One path of the report was measured (`ticks > 0`; a path measures only with link), or
+    /// none was and at most one is configured: a live verdict comes from one path.
     pub single: bool,
 }
 
@@ -35,7 +35,9 @@ impl OnePath {
         layers.sort_by_key(|v| v.as_str());
         layers.dedup();
         let measured = report.ifaces.iter().filter(|i| i.ticks > 0).count();
-        OnePath { layers, single: measured <= 1 }
+        // Nothing measured yet: the configured paths are all there is to go by.
+        let single = if measured == 0 { report.ifaces.len() <= 1 } else { measured == 1 };
+        OnePath { layers, single }
     }
 
     /// The layer `v` comes from one path: a one-path episode named it, or it is the live verdict
