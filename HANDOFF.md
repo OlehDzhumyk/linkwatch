@@ -16,7 +16,10 @@ all fixed in round 1); privacy-auditor clean on both. Waves done: 5 of 6.
 
 ## In flight
 
-Nothing. Wave 5 workers are done. The wave 5 watchdog is deleted.
+Wave 6 (started 2026-12-06 night; hourly watchdog bound to the wave 6 coordinator thread):
+- 0300, Opus worker, T3 child thread b4853d80 (title "0300 one-path layer verdict"); brief `.git/briefs/0300.md`.
+- 0292, Opus worker, T3 child thread (title "0292 merge gate gaps"); brief `.git/briefs/0292.md`.
+Branches: see `git branch --list 't3/*'` (worktree branches). Next action: review each branch, merge by `ak merge`.
 
 ## Restart in the new session
 
