@@ -23,7 +23,6 @@ Not merged: 0300 (second-family review LOW, 4 must) moved by the owner to the 1.
   `backlog-audit.md` (92 open tasks classified; unverified items marked DOUBT).
 
 ## Restart in the new session
-
 No scheduled task. The wave 6 watchdog is deleted. No wave 7 (owner).
 
 ## Next (ordered)
