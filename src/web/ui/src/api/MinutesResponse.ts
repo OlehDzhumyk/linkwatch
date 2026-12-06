@@ -10,4 +10,9 @@ export type MinutesResponse = { hours: number, ifaces: { [key in string]: Array<
  * Older stream lines that were left out because the session is longer than
  * `MAX_SCAN_LINES` lines per stream (the newest are kept). 0 when nothing was cut.
  */
-cut_lines: number, };
+cut_lines: number, 
+/**
+ * Stream lines of a newer session format: a newer linkwatch wrote them, and this version
+ * does not read them (docs/CONTRACTS.md, "Session format"). 0 for the live session in memory.
+ */
+newer_lines: number, };

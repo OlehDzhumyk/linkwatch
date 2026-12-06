@@ -7,18 +7,19 @@
 //! The cut is made in whole day files, and inside the first day file that is read, by leaving out
 //! its oldest lines.
 //!
-//! The count is an estimate that is close to what the reader returns. A line counts when it is a
-//! JSON object with a `seq`; a malformed line, a blank line and a line of a `.jsonl` whose `seq`
-//! is already in the `.gz` of that day do not count. The count does not parse the whole record,
-//! so a line with a valid `seq` that the reader still rejects (an unknown `type`, a field of the
-//! wrong type) counts, and a `.gz` line like that can raise the `seq` that the dedupe uses. Such
-//! lines are rare. The cut can then be a few lines off: it can leave out a few more or fewer old
-//! lines than needed, and the stream can hold a few lines more or fewer than `max`.
+//! The count is an estimate that is close to what the reader returns. A line counts when its
+//! light view ([`LineHead`]: `v` and `seq`) parses and its version is readable
+//! (`stored_line::readable`, the rule of the reader). A malformed line, a blank line, a line of a
+//! newer format version and a line of a `.jsonl` whose `seq` is already in the `.gz` of that day
+//! do not count. The count does not parse the whole record, so a line of this version that the
+//! reader still rejects (an unknown `type`, a field of the wrong type) counts, and a `.gz` line
+//! like that can raise the `seq` that the dedupe uses. Such lines are rare. The cut can then be a
+//! few lines off: it can leave out a few more or fewer old lines than needed, and the stream can
+//! hold a few lines more or fewer than `max`.
 
-use crate::model::{Envelope, Stream};
+use crate::model::{Envelope, LineHead, Stream, stored_line};
 use crate::store::{self, read};
 use chrono::NaiveDate;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::path::Path;
 
@@ -124,35 +125,36 @@ fn plan(dir: &Path, stream: Stream, max: usize, since: Option<NaiveDate>) -> Opt
     None
 }
 
-/// What the counting pass reads of a line: only the `seq`.
-#[derive(Deserialize)]
-struct SeqOnly {
-    seq: u64,
-}
+impl Numbered for LineHead {
+    fn v(&self) -> u32 {
+        self.v
+    }
 
-impl Numbered for SeqOnly {
     fn seq(&self) -> u64 {
         self.seq
     }
 }
 
-/// A light view of a line: what [`for_each_line`] needs of it to drop copies.
+/// A light view of a line: what [`for_each_line`] needs of it to skip newer lines and drop copies.
 pub(super) trait Numbered: DeserializeOwned {
+    /// The format version of the line.
+    fn v(&self) -> u32;
     fn seq(&self) -> u64;
 }
 
-/// The number of lines per day that the reader would return, oldest day first. The pass reads each
-/// line as `{"seq": …}` and skips the rest of it: a whole [`Envelope`] (a tagged record with many
-/// fields) is parsed once, by the reader that follows, not twice. A line counts when it is a JSON
-/// object with a `seq` and is not a copy of a line of the `.gz` of its day ([`read::GzDedupe`]).
-/// The count can differ from the reader's by the lines that have a `seq` but fail the full parse.
+/// The number of lines per day that the reader would return, oldest day first. The pass reads
+/// each line as its [`LineHead`] and skips the rest of it: a whole [`Envelope`] (a tagged record
+/// with many fields) is parsed once, by the reader that follows, not twice. A line counts when it
+/// is a JSON object with a `v` and a `seq`, its version is readable, and it is not a copy of a
+/// line of the `.gz` of its day ([`read::GzDedupe`]). The count can differ from the reader's by
+/// the lines of this version that have a head but fail the full parse.
 fn count_days(dir: &Path, stream: Stream, since: Option<NaiveDate>) -> Vec<(NaiveDate, usize)> {
     let mut days: Vec<(NaiveDate, usize)> = Vec::new();
     for_each_line(
         dir,
         stream,
         |day| since.is_none_or(|d| day >= d),
-        |day, _: SeqOnly, _| match days.last_mut() {
+        |day, _: LineHead, _| match days.last_mut() {
             Some((d, n)) if *d == day => *n += 1,
             _ => days.push((day, 1)),
         },
@@ -176,7 +178,8 @@ pub(super) fn for_each_line<T: Numbered>(
         while let Ok(Some(line)) = lines.next_line() {
             let read::Line::Ok(bytes) = line else { continue };
             let Ok(view) = serde_json::from_slice::<T>(bytes) else { continue };
-            if dedupe.keep(file.day, file.gz, view.seq()) {
+            // A newer line is skipped before the dedupe, as the reader does.
+            if stored_line::readable(view.v()) && dedupe.keep(file.day, file.gz, view.seq()) {
                 f(file.day, view, bytes);
             }
         }
@@ -278,6 +281,22 @@ mod tests {
         );
         let total: usize = counted.iter().map(|c| c.1).sum();
         assert_eq!(total, read::iter(d.path(), Stream::Events).count(), "the same lines as the reader");
+    }
+
+    #[test]
+    fn lines_of_a_newer_version_do_not_count_as_lines_kept() {
+        // Task 0328: a downgrade. Day 1 has 150 lines of this version; day 2 has 100 lines of a
+        // newer version that renamed the fields of this one. The newer lines are not read, so
+        // they must not push the readable lines out of the limit.
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "events-20260114.jsonl", &(1..=150).map(event).collect::<Vec<_>>());
+        let newer = |seq: u64| format!(r#"{{"v":{},"seq":{seq},"time":"2026-01-15T10:00:00.000Z"}}"#, crate::model::SCHEMA_VERSION + 1);
+        write(d.path(), "events-20260115.jsonl", &(151..=250).map(newer).collect::<Vec<_>>());
+        let mut c = Capped::open(d.path(), Stream::Events, Some(100), None);
+        assert_eq!(c.dropped(), 50, "only the readable lines count");
+        let kept: Vec<u64> = c.by_ref().map(|e| e.seq).collect();
+        assert_eq!(kept, (51..=150).collect::<Vec<_>>(), "the newest 100 readable lines are kept");
+        assert_eq!((c.newer(), c.skipped()), (100, 0), "the newer lines are named as newer, not as malformed");
     }
 
     #[test]

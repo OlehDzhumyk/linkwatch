@@ -36,6 +36,9 @@ pub(crate) struct SessionEventsResponse {
     pub events: Vec<Envelope>,
     /// Lines that could not be parsed.
     pub skipped_lines: u64,
+    /// Lines of a newer session format: a newer linkwatch wrote them, and this version does not
+    /// read them (docs/CONTRACTS.md, "Session format").
+    pub newer_lines: u64,
     /// Older lines that were left out because the session has more than `MAX_SCAN_LINES` event
     /// lines (the newest are kept). 0 when nothing was cut.
     pub cut_lines: u64,
@@ -118,9 +121,9 @@ pub(super) async fn session_summary(State(st): State<AppState>, UrlPath(id): Url
 }
 
 /// The last `limit` events of a session, newest first (heartbeats excluded), from the newest
-/// `max_lines` lines of its event stream. Also the number of lines that could not be parsed and
-/// the number of older lines that were left out.
-pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usize) -> (Vec<Envelope>, u64, usize) {
+/// `max_lines` lines of its event stream. Also the number of lines that could not be parsed, of
+/// lines of a newer format, and of older lines that were left out.
+pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usize) -> SessionEventsResponse {
     let mut ring: VecDeque<Envelope> = VecDeque::with_capacity(limit);
     let mut lines = session::Capped::open(dir, Stream::Events, Some(max_lines), None);
     for env in lines.by_ref() {
@@ -131,15 +134,20 @@ pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usiz
             ring.push_back(env);
         }
     }
-    (ring.into_iter().rev().collect(), lines.skipped(), lines.dropped())
+    SessionEventsResponse {
+        events: ring.into_iter().rev().collect(),
+        skipped_lines: lines.skipped(),
+        newer_lines: lines.newer(),
+        cut_lines: lines.dropped() as u64,
+    }
 }
 
 /// Last `limit` events of a session, newest first (heartbeats excluded).
 pub(super) async fn session_events(State(st): State<AppState>, UrlPath(id): UrlPath<String>, Query(q): Query<LimitQuery>) -> ApiResult {
     let dir = session_dir(&st, &id)?;
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
-    let (events, skipped, cut) = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
-    Ok(json_body(&SessionEventsResponse { events, skipped_lines: skipped, cut_lines: cut as u64 }))
+    let events = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
+    Ok(json_body(&events))
 }
 
 #[derive(Deserialize)]

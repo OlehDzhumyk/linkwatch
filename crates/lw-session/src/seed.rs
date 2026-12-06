@@ -27,6 +27,7 @@ use std::path::Path;
 /// What is read of a sample line of a day that is left out as a whole.
 #[derive(Deserialize)]
 struct Head {
+    v: u32,
     run: String,
     seq: u64,
     ts: DateTime<Utc>,
@@ -43,6 +44,10 @@ struct Answer {
 }
 
 impl cap::Numbered for Head {
+    fn v(&self) -> u32 {
+        self.v
+    }
+
     fn seq(&self) -> u64 {
         self.seq
     }

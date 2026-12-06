@@ -161,14 +161,16 @@ fn minutes_from_a_long_session_keep_the_newest_lines_and_count_the_cut() {
     // A whole minute, so that the bucket times equal the line times.
     let t0 = chrono::DateTime::from_timestamp(1_700_000_040, 0).unwrap();
     let minute = |i: i64| t0 + chrono::TimeDelta::minutes(i);
-    let lines: Vec<String> = (0..10).map(|i| sample_line(i as u64 + 1, minute(i))).collect();
+    let mut lines: Vec<String> = (0..10).map(|i| sample_line(i as u64 + 1, minute(i))).collect();
+    // Task 0328: a line of a newer format is named and does not count as a kept line.
+    lines.push(format!(r#"{{"v":{},"seq":11,"time":"x"}}"#, crate::model::SCHEMA_VERSION + 1));
     std::fs::write(d.path().join(format!("samples-{}.jsonl", t0.format("%Y%m%d"))), lines.join("\n") + "\n").unwrap();
 
     let h = super::super::live::minutes_from_disk(d.path(), None, 60, 4);
     let buckets = &h.ifaces["wlo1"];
     let times: Vec<_> = buckets.iter().map(|b| b.t).collect();
     assert_eq!(times, [minute(6), minute(7), minute(8), minute(9)], "the newest four lines stay, the oldest six go");
-    assert_eq!(h.cut_lines, 6);
+    assert_eq!((h.cut_lines, h.newer_lines), (6, 1));
     let all = super::super::live::minutes_from_disk(d.path(), None, 60, 10);
-    assert_eq!((all.ifaces["wlo1"].len(), all.cut_lines), (10, 0));
+    assert_eq!((all.ifaces["wlo1"].len(), all.cut_lines, all.newer_lines), (10, 0, 1));
 }
