@@ -71,8 +71,8 @@ What enforces this, and what does not:
 - **A test** (`tests/layers.rs`, over `cargo metadata --no-deps`): a crate depends on no crate of
   a higher layer, a pure crate (`lw-model`, `lw-core`, `lw-security`) takes no tokio, and every
   crate is in a layer. Normal and dev dependencies both count. The order, lowest first, is written
-  in `LAYERS` of the test: model; core and config; adapter; state; extension; service; surface;
-  binary.
+  in `LAYERS` of the test: model; core; config; adapter; state; extension; service; surface;
+  binary. The test is the enforced order; the diagram above and the table below are copies.
 - **Review only:** the exact "Depends on" column below, for edges that keep the order (for example
   `lw-config` in `lw-store`), and tokio that comes through a crate from outside the workspace.
 

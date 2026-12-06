@@ -479,6 +479,9 @@ All notable changes to `linkwatch` are documented in this file.
   `host_and_network (host N s)`.
 
 ### Internal
+- **The layer test keeps `lw-core` below `lw-config`:** the order gave them one rank, so
+  `lw-core -> lw-config` passed. `config` now has a rank of its own, above `core`, and a bad-graph
+  row fails that edge. The test is the enforced order; ARCHITECTURE §3.0 copies it.
 - **CI checks each extension feature alone:** `scripts/ci.sh` and the GitHub job `test` run
   clippy with only `router-audit`, only `cve` and only `alerts`: once on the binary package
   (`-p linkwatch`, no test targets), once on all targets of the workspace. A feature forward

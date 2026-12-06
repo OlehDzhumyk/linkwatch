@@ -12,10 +12,12 @@ use std::process::Command;
 use serde_json::Value;
 
 /// The layers, lowest first. A crate may depend on crates of its own layer or of a lower one.
-/// This is the only copy of the order: a new crate gets its place here.
+/// This test is the enforced order. The diagram and the table in ARCHITECTURE section 3.0 are
+/// copies and must agree with it; a new crate gets its place here first.
 const LAYERS: &[(&str, &[&str])] = &[
     ("model", &["lw-model"]),
-    ("core/config", &["lw-core", "lw-config"]),
+    ("core", &["lw-core"]),
+    ("config", &["lw-config"]),
     ("adapters", &["lw-sense", "lw-store"]),
     ("live", &["lw-live"]),
     ("extensions", &["lw-tls", "lw-notify", "lw-security", "lw-site", "lw-speed", "lw-router"]),
