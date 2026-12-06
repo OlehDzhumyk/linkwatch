@@ -14,7 +14,9 @@ Lab measurement stopped (owner); lab may run CI (AGENTS rule 2 changed, owner 20
 
 ## In flight
 
-Nothing.
+Wave 4 (briefs in .git/briefs): 0286+0301 (Opus, thread b4853d80 child e24c990b), 0281 (Sonnet, child 77b0bbf0).
+Watchdog: scheduled-task fda4e1c3 (hourly). 0237 waits: it shares golden and CONTRACTS with 0286.
+Review pass (range since review 7) still to run after both workers report.
 
 ## Restart in the new session
 
