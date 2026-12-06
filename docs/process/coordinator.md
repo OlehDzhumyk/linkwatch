@@ -77,10 +77,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    approved. If returns or red series grow, the briefs or the task size are wrong.
 10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `tools/check-trailers.py` names the fix.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
-12. Freeze: no new process mechanism (hook, gate, skill, or script for
-    the workflow) until 2026-12-16. Then the owner measures.
-    A task that adds a mechanism waits in `HANDOFF.md` "Needs owner". A check born from a review
-    finding (a ratchet rule, a gate, a test of a class) is allowed (owner, 2026-12-02).
+12. No process freeze (owner, 2026-12-06). Measure a new mechanism as you go: task returns and
+    owner rewrites (rule 9).
 13. Workers run in auto mode (owner, 2026-12-02; agent-workflows WORKFLOW section 7, rule 6):
     `delegate_task` with provider `claudeAgent`, `runtimeMode: "auto"`, `isolation: "worktree"`.
     Count false stops (the mode blocked a safe action) in `HANDOFF.md` "Counts". More than 1

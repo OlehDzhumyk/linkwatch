@@ -20,7 +20,7 @@ passed on a wrong rule). No Haiku worker again without a new owner decision.
 
 ## Next (ordered)
 
-1. 0265 first, alone, with a tried rollback step (owner, 2026-12-06). Do not start
+1. 0277 (merge.sh gate cases; Opus, neon), then 0265, alone, with a tried rollback step (owner, 2026-12-06). Do not start
    `release.yml` by hand before it is done.
 2. 0268 (p1: the support pack states "0.00 % (Poor)" with no data).
 3. Release path: 0241 (perf; brief ready, run it alone), 0243, 0244, then 0133 (0.14.0).
@@ -28,7 +28,7 @@ passed on a wrong rule). No Haiku worker again without a new owner decision.
 5. Preparation: 0235 (IpAddr, before 0224, 0226, 0228), 0236, 0237, 0238, 0239.
 6. Diagnostics 0219-0228 in id order; 0229-0234 after the release.
 7. Last: 0184 and 0216 (they touch most files).
-- After 2026-12-16: protect gate files (CI, hooks, `merge.sh`); owner, 2026-12-06. Until then
+- After 0277: protect gate files (CI, hooks, `merge.sh`); owner, 2026-12-06. Until then
   the coordinator checks by hand why a branch changes them.
 - Owner (2026-12-03): product work only, at most 3 workers.
 - Post-release candidates: a reopen may miss the `seq` of a file that an old compression
@@ -67,7 +67,7 @@ the old packaged config (`compress_old`, 0218): add to the deploy recipe (0243).
 ## Rules and traps
 
 - Rules: `AGENTS.md`, `docs/process/coordinator.md` (no deploy without the owner).
-- FREEZE until 2026-12-16: no new process mechanism, except a check born from a review.
+- No process freeze (owner, 2026-12-06).
 - `gemini-4-neon` only for cross-model work, until 2027-01-02.
 - The Mac cannot compile: use Docker CI. Do not build on `ssh lab`.
 - Device CI: each host needs the image of the current `ci/Containerfile`.
