@@ -91,6 +91,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 - `sh scripts/verify-changed.sh` (task 0272): clippy `-D warnings` and the tests of the crates changed
   against the base and of every crate that depends on them, in Docker; also uncommitted files.
   `--plan` shows the selection without Docker. A path it does not know checks the whole workspace.
+  Clippy runs with and without default features, each with and without `--all-targets`. It does not
+  check each extension feature alone.
   A worker runs it before the report, not in a Stop hook: the hook has a limit of 120 s, and a run
   can wait for an `ak heavy` slot. It does not replace full CI. Tests: `scripts/verify-changed.test.sh`.
 - `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one script.

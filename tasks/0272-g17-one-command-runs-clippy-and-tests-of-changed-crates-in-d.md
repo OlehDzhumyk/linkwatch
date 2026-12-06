@@ -30,9 +30,16 @@ Run the command on a branch with a deliberate fault, then on a clean branch.
 
 ## Result
 
-`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` runs them; the
-GitHub workflow does not). Measured on the development Mac, 2026-12-06: empty target volume and
-whole workspace 101 s (crate registry already cached); warm 14 s (no source change), 23 s (one leaf
-crate), 46 s (`lw-model`, all 17 crates). The wait for an `ak heavy` slot comes on top.
-Run it before the report, not in a Stop hook: the hook limit is 120 s, a cold run leaves 19 s of
-margin, and a slot wait has no useful bound. A Stop hook would also run after every turn.
+`scripts/verify-changed.sh`; tests: `sh scripts/verify-changed.test.sh` (`scripts/ci.sh` and the
+GitHub workflow run them).
+Review round 1 (2026-12-06) found three false passes, now fixed: local commits on `master` were
+not checked; only default features were compiled; dev-dependency features hid a broken build.
+Clippy now runs with and without default features, each with and without `--all-targets`. Not
+covered: each extension feature alone (`router-audit`, `cve`, `alerts`) and tests without default
+features; full CI covers them.
+Warm times on the development Mac after the fix, 2026-12-06: whole workspace with no source change
+16 s; one leaf crate 9-16 s; `lw-model` (all 17 crates) 45-60 s; the first run of the new
+compilations on a warm volume 53 s. The cold time was not measured again (before the fix: 101 s with
+two compilations of the four; expect more). The wait for an `ak heavy` slot comes on top.
+Run it before the report, not in a Stop hook: the hook limit is 120 s, a cold run is near that
+limit or over it, and a slot wait has no useful bound. A Stop hook would also run after every turn.
