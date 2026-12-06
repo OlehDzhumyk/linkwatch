@@ -126,11 +126,14 @@ fn wifi_counters_add_deltas_and_take_a_reset_as_a_new_start() {
     assert!((c.secs - 20.0).abs() < 1e-9);
 }
 
+/// One row of a table: its name, how it marks the sample, the expected count.
+type Row = (&'static str, fn(&mut Sample), usize);
+
 /// A slow answer on a good tick is a network stall, unless the slow answer can be our own doing.
 /// Task 0285: a tick on which the measuring host was stalled (`overrun`) is not a network stall.
 #[test]
 fn a_slow_tick_is_a_network_stall_only_when_the_host_was_not_the_cause() {
-    let rows: [(&str, fn(&mut Sample), usize); 3] = [
+    let rows: [Row; 3] = [
         ("control: gateway RTT 2500 ms", |_| {}, 1),
         ("the host was stalled in this tick", |s| s.overrun = true, 0),
         ("our own scan", |s| s.scan_active = true, 0),
