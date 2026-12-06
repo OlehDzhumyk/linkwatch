@@ -1,11 +1,11 @@
 ---
 id: 0237
 title: A6: a format version in the session meta and one rule for new recorded fields (optional, defaulted, old sessions load)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/task-0237
 ---
 
 ## Why
@@ -24,9 +24,19 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 ## Done when
 
-- [ ] Meta has the version; old fixtures load unchanged; the rule is in CONTRACTS.md. No golden change except the documented meta field (Golden-change trailer).
+- [x] Meta has the version; old fixtures load unchanged; the rule is in CONTRACTS.md. No golden change except the documented meta field (Golden-change trailer).
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0237 scripts/ci.sh --docker`.
 Files you own: `crates/lw-model/src/**`, `crates/lw-store/src/**`, `crates/lw-session/src/**`, `docs/CONTRACTS.md`, `testdata/golden/**`, `CHANGELOG.md`, `tasks/0237-*.md`.
+
+## Notes (lead, 2026-12-06)
+
+- The version already existed: `v` in `meta.json` and in every line (`SCHEMA_VERSION`, always 1),
+  so no new field and no golden change. Missing `v` never occurred; it stays required.
+- Choices written in CONTRACTS.md "Session format": unknown fields load (forward tolerance, as
+  before); a line with a newer `v` is skipped and counted apart (`Envelope::from_line`, the one
+  reader rule for the full load, the live tail and the hop seed).
+- Not here: a frozen v0.13.0 session and a session resumed across an upgrade with pinned
+  `expect.json` (task 0308, C3).

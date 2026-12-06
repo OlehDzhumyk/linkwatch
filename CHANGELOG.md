@@ -12,6 +12,10 @@ All notable changes to `linkwatch` are documented in this file.
 - **UI demo harness:** `node scripts/ui-demo.mjs --scenario <name>` serves the built web UI with
   synthetic data and no daemon or Rust build, for screenshots (`docs/ui-demo.md`). Four
   scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
+- **Session format rule:** `docs/CONTRACTS.md` states how stored sessions change (new fields are
+  optional; a renamed field needs a version step). A line written by a newer linkwatch (format
+  version `v` above 1) is no longer read as if it were version 1: it is skipped, and the report
+  names it apart from malformed lines (task 0237).
 
 ### Fixed
 - **One path never blames the provider from one or two ticks:** after our own 45 s speed test or

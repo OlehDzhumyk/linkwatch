@@ -108,7 +108,7 @@ impl HopSeed {
                 self.notes_up_to(&head.order_key(), sink);
                 if head.isp.is_some_and(|a| a.ok)
                     && !self.answered.contains(&head.run)
-                    && let Ok(env) = serde_json::from_slice::<Envelope>(bytes)
+                    && let Ok(env) = Envelope::from_line(bytes)
                 {
                     sink(&env);
                     self.answered.insert(head.run);

@@ -101,6 +101,7 @@ impl Reader {
     /// Counts the skipped lines and notes a cut at the line limit.
     fn done(self, acc: &mut Acc, opts: &LoadOpts) {
         acc.skipped += self.it.skipped();
+        acc.newer += self.it.newer();
         if let (dropped @ 1.., Some(max)) = (self.it.dropped(), opts.max_lines) {
             tracing::warn!("session {}: stream {:?} is longer than {max} lines; the oldest {dropped} are left out", acc.id, self.stream);
             acc.note_cut(self.stream, dropped, max, self.first_ts);

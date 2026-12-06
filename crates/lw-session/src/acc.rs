@@ -56,6 +56,8 @@ pub(super) struct Acc {
     clock_synced: Option<bool>,
     /// Malformed lines and unreadable files, counted by the readers.
     pub(super) skipped: u64,
+    /// Lines of a newer format version, counted by the readers (`Unread::Newer`).
+    pub(super) newer: u64,
     /// Envelopes taken.
     pub(super) count: usize,
     /// Streams that were cut at the line limit (see `cap`), one message each.
@@ -90,6 +92,7 @@ impl Acc {
             events: FromEvents::default(),
             wifi_bssids: Vec::new(),
             skipped: 0,
+            newer: 0,
             count: 0,
             cuts: Vec::new(),
         })
@@ -214,6 +217,9 @@ impl Acc {
         let mut report = self.analyzer.report(&opts.router_log);
         if self.skipped > 0 {
             report.monitor_gaps.push(format!("{} malformed lines skipped while reading", self.skipped));
+        }
+        if self.newer > 0 {
+            report.monitor_gaps.push(format!("{} lines of a newer session format skipped: a newer linkwatch reads them", self.newer));
         }
         for m in &self.cuts {
             report.monitor_gaps.push(m.text.clone());
