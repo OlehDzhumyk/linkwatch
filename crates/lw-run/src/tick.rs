@@ -110,7 +110,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
             let deb = c.state();
             sum.path_tick(&s, deb, tr.is_some(), period);
             if note_link(&mut had_link, &s.iface, s.role, s.link.carrier, at) {
-                states.push((s.role, deb));
+                states.push(classify::PathView { role: s.role, state: deb, dns_server: c.dns_server() });
             }
             let acc = accs.entry(s.iface.clone()).or_default();
             let path = LivePath { inst, deb, since: c.since(), at, period };
@@ -123,7 +123,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         }
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let v = hold.verdict(verdict, classify::verdict(&states, hop.known()), overrun, at);
+        let v = hold.verdict(verdict, classify::verdict_with_dns(&states, hop.known()), overrun, at);
         sum.verdict_tick(v, period);
         drop(sum);
         if v != verdict {

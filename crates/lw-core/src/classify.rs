@@ -109,6 +109,12 @@ impl PathClassifier {
         self.since
     }
 
+    /// The DNS server of the latest DNS result of the path (`None`: no result in this run, or
+    /// a session recorded before the server was kept).
+    pub fn dns_server(&self) -> Option<std::net::Ipv4Addr> {
+        self.dns.server()
+    }
+
     /// Feed one sample. Returns the instantaneous (windowed, not debounced) state
     /// and a transition if the debounced state changed. Call it on every tick of the path, in
     /// time order: the live loop and `--reclassify` both do, so they agree.
@@ -316,8 +322,14 @@ pub struct PathView {
     pub dns_server: Option<std::net::Ipv4Addr>,
 }
 
-/// The cross-path [`verdict`] of `paths`, with the DNS servers that they asked.
+/// The cross-path [`verdict`] of `paths`, with the DNS servers that they asked. The live loop
+/// uses it. A DNS failure compares paths only when they asked the same server: when every failing
+/// path is `DnsDown` against a server that no good path asked, the server failed, not a path, so
+/// the verdict is `Dns` and names no path ([`dns::only_other_servers_failed`], task 0303).
 pub fn verdict_with_dns(paths: &[PathView], isp_known: bool) -> Verdict {
+    if dns::only_other_servers_failed(paths) {
+        return Verdict::Dns;
+    }
     let states: Vec<(IfaceRole, PathState)> = paths.iter().map(|p| (p.role, p.state)).collect();
     verdict(&states, isp_known)
 }

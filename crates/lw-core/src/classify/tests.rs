@@ -437,6 +437,35 @@ fn a_dns_failure_on_one_path_names_no_path_when_the_other_path_asked_another_ser
     }
 }
 
+/// Case A from samples, as the live loop feeds them: every tick has a DNS query; `wlo1` asks
+/// `wifi_srv` and gets no answer, `eth0` asks `192.0.2.53` and gets one.
+fn case_a_verdict(wifi_srv: u8) -> Verdict {
+    let srv = |last: u8| Ipv4Addr::new(192, 0, 2, last);
+    let (mut wifi, mut wired) = (PathClassifier::new(cfg(), t0()), PathClassifier::new(cfg(), t0()));
+    for i in 0..6 {
+        let at = t0() + chrono::Duration::seconds(i);
+        let mut w = sample(true, true, 3);
+        w.dns = Some(ProbeResult::fail("timeout").from_server(srv(wifi_srv)));
+        let mut e = Sample { iface: "eth0".into(), role: IfaceRole::Ethernet, ..sample(true, true, 3) };
+        e.dns = Some(ProbeResult::ok(9.0).from_server(srv(53)));
+        wifi.feed(&w, true, at);
+        wired.feed(&e, true, at);
+    }
+    assert_eq!(wifi.state(), PathState::DnsDown);
+    let paths = [&(IfaceRole::Wifi, &wifi), &(IfaceRole::Ethernet, &wired)].map(|(role, c)| PathView {
+        role: *role,
+        state: c.state(),
+        dns_server: c.dns_server(),
+    });
+    verdict_with_dns(&paths, true)
+}
+
+#[test]
+fn the_server_of_each_dns_result_reaches_the_verdict() {
+    assert_eq!(case_a_verdict(1), Verdict::Dns, "Wi-Fi asked another, dead server");
+    assert_eq!(case_a_verdict(53), Verdict::WifiProblem, "the same server: Wi-Fi is to blame");
+}
+
 #[test]
 fn median_works() {
     assert_eq!(median(vec![]), None);
