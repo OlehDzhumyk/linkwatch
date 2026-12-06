@@ -7,16 +7,34 @@ Write no personal data here (the repository is public).
 
 ## State
 
-Updated: 2026-12-06 (after the second wave; check `git log` for later work).
+Updated: 2026-12-06 (night run; check `git log` for later work).
 - 0260, 0240, 0217 are merged and pushed. GitHub CI of that series was green (441caf9).
 - 0192 is done. The lab measurement is stopped and disabled (owner): no new measurement
   until a finished version exists.
 
 ## In flight
 
-Nothing. PAUSED (owner). 0272 merged (neon, 2 rounds). The coordinator may push without asking.
-Last wave: 0253, 0197 (Haiku) merged; 0267 (UI critic): `.git/review/0267-ui-critic.md`. Haiku: first CI green 2 of 2, 1 return (0197: tests
-passed on a wrong rule). No Haiku worker again without a new owner decision.
+Night run, wave 1 (started 2026-12-06). Coordinator thread: the first night chat.
+
+| Task | T3 thread (delegate id suffix) | Next action |
+|---|---|---|
+| 0277 merge gate (Opus) | night-w1-0277 | level 1 + level 2 (neon) review, then merge |
+| 0268 no-data row (Sonnet) | night-w1-0268 | level 1 review, then merge |
+| 0280 CVE spec (Opus) | night-w1-0280 | merge the docs; owner reads it |
+
+## Night plan (owner, 2026-12-06)
+
+Owner: "you may drive to 1.0; do not worry about device tests; do what you really can. I would
+like to see a CVE analyzer. I am going to sleep, so the work must continue."
+
+- At most 4 waves. One wave per thread; the next wave is a T3 scheduled task (once).
+- Stop earlier: the same series red twice, or each next task needs the owner or a device.
+- No release, no tag, no deploy, no `ssh`, no device CI: local Docker only.
+- Wave 2: 0265 (alone with release files), CVE analyzer on a branch that is NOT merged (owner
+  sees it first), Opus mockups for 0279 and 0269. Wave 3+: 0241 (alone), 0243, 0278, then
+  preparation tasks (0235-0237) and small follow-ups.
+- Skip: 0134, 0135, 0244 (device, owner or private data), the release 0.14.0 itself.
+- CVE: the owner request overrides the ROADMAP "Before 1.0" freeze for CVE only.
 
 ## Next (ordered)
 
