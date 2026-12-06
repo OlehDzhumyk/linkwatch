@@ -58,7 +58,23 @@ part is the patch `.git/handover/ak-migration-owner.patch` (not in the repositor
   of `tools/size-baseline.json` needs `Baseline-change` (also a smaller number); a glob in a doc
   must match a file.
 - Weaker: `ak trailers` skips merge commits (the old script checked a conflict resolution); `ak
-  docpaths` skips a `{a,b}` path (part 1 writes the 5 such paths out).
+  docpaths` skips a `{a,b}` path (part 1 writes the 5 such paths out) and also paths with
+  `> $ ~ , ; = |`; its marker has no reason text (the reason stays as a plain comment).
+- Weaker (review round 1): C11, the copy of the local golden outputs, is by hand (`ak merge` does
+  not copy); a red `ak merge --finish` does not undo the merges; GitHub CI loses the file-size
+  check (no `ak` there); the history files in `docs/process/history/` are not path-checked; the
+  Stop hook command exits 127 when `~/.cargo/bin/ak` is missing, so the worker is not held (the
+  old hook held it twice). The commit trailer check runs after each Bash call (PostToolUse) and at
+  Stop, not only after `git commit`.
+
+## Owner action (review round 1, f1, must)
+
+`ak merge --finish` with a device CI host runs `merge.ci_remote_command` only; the container skips
+the host gates. Before or with the patch, the owner sets in the agent-kit project file of linkwatch:
+`merge.ci_remote_command = ["sh", "-c", "sh scripts/ci.sh --host-checks && exec sh <agent-kit>/scripts/ci-remote.sh --repo <linkwatch>"]`
+(the two paths as in the current value). Then one red device run with a 501-line file must fail.
+Without it, tasks, privacy, the ratchets, doc paths, the budget and trailers do not run before a
+push (tasks, privacy and the pattern ratchet already did not since the switch to `ak merge`).
 
 ## How to check
 
