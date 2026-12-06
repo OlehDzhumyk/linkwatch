@@ -2,7 +2,7 @@
 id: 0269
 title: UX2: the Now and Sessions screens must not contradict themselves or show stale data as live
 status: todo
-priority: p2
+priority: p1
 size: m
 depends:
 branch:

@@ -22,9 +22,9 @@ passed on a wrong rule). No Haiku worker again without a new owner decision.
 
 1. 0277 (merge.sh gate cases; Opus, neon), then 0265, alone, with a tried rollback step (owner, 2026-12-06). Do not start
    `release.yml` by hand before it is done.
-2. 0268 (p1: the support pack states "0.00 % (Poor)" with no data).
-3. Release path: 0241 (perf; brief ready, run it alone), 0243, 0244, then 0133 (0.14.0).
-4. Follow-ups: 0275, 0273, 0274, 0276 (after 0265), 0262-0264, 0266, 0269, 0270 (spec first), 0271.
+2. 0268 (p1: the support pack states "0.00 % (Poor)" with no data), then 0269 (in 0.14.0; UI task).
+3. Release path: 0241 (perf; brief ready, run it alone), 0243, 0278, 0244, then 0133 (0.14.0).
+4. Follow-ups: 0275, 0273, 0274, 0276 (after 0265), 0262-0264, 0266, 0270 (spec first), 0271.
 5. Preparation: 0235 (IpAddr, before 0224, 0226, 0228), 0236, 0237, 0238, 0239.
 6. Diagnostics 0219-0228 in id order; 0229-0234 after the release.
 7. Last: 0184 and 0216 (they touch most files).
