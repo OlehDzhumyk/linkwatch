@@ -4,20 +4,38 @@
 use super::*;
 use lw_sense::counters::Counters;
 
+/// Reads the kernel index of an interface (`link::ifindex_sysfs`; a fake one in tests).
+type IfindexReader = Box<dyn Fn(&str) -> Option<u32> + Send>;
+
 /// What the last tick read of every interface.
-#[derive(Default)]
 pub(super) struct LinkTrack {
     links: HashMap<String, LinkState>,
     counters: HashMap<String, Counters>,
     ifindex: link::IfindexWatch,
+    ifindex_of: IfindexReader,
+}
+
+impl Default for LinkTrack {
+    fn default() -> Self {
+        Self::with_reader(Box::new(link::ifindex_sysfs))
+    }
 }
 
 impl LinkTrack {
+    fn with_reader(ifindex_of: IfindexReader) -> Self {
+        Self { links: HashMap::new(), counters: HashMap::new(), ifindex: link::IfindexWatch::default(), ifindex_of }
+    }
+
+    /// The `DriverReset` alert of `iface` in this tick, if any (`link::IfindexWatch`).
+    fn driver_reset(&mut self, iface: &str) -> Option<EventKind> {
+        self.ifindex.observe(iface, (self.ifindex_of)(iface))
+    }
+
     /// Reads the link state and the traffic since the last tick of `iface`. Emits a `LinkChange`
-    /// event when the link state changed, and a `DriverReset` alert when the kernel index changed:
-    /// both carry the time of this tick.
+    /// event when the link state changed, and a `DriverReset` alert when the interface went away or
+    /// the kernel index changed: both carry the time of this tick.
     pub(super) fn read(&mut self, ctx: &Ctx, iface: &str) -> (LinkState, Traffic) {
-        if let Some(reset) = self.ifindex.observe(iface, link::ifindex_sysfs(iface)) {
+        if let Some(reset) = self.driver_reset(iface) {
             ctx.emit(reset);
         }
         let l = link::read(iface);
@@ -64,9 +82,9 @@ mod tests {
         }
     }
 
-    /// The finding of the one episode, and the times of the driver resets: Wi-Fi `wlo1` fails from
-    /// 12 s to 18 s, Ethernet `eth0` stays fine. `resets` gives the time of each reset alert.
-    fn finding(resets: impl Fn(&mut IfindexWatch, i64) -> Option<EventKind>) -> (Vec<Attribution>, Vec<i64>) {
+    /// The finding of the one episode, and the times of the driver resets: Wi-Fi `wlo1` fails in
+    /// the seconds `bad`, Ethernet `eth0` stays fine. `resets` gives the time of each reset alert.
+    fn finding(bad: std::ops::Range<i64>, resets: impl Fn(&mut IfindexWatch, i64) -> Option<EventKind>) -> (Vec<Attribution>, Vec<i64>) {
         let t0 = Wall::from_timestamp(1_800_000_000, 0).unwrap();
         let mut a = analyze::Analyzer::new(analyze::Opts::default());
         let (mut watch, mut at) = (IfindexWatch::default(), vec![]);
@@ -77,7 +95,7 @@ mod tests {
                 at.push(i);
                 a.push(&env(0, Record::Event(ev)));
             }
-            let wifi = if (12..18).contains(&i) { PathState::LanDown } else { PathState::Ok };
+            let wifi = if bad.contains(&i) { PathState::LanDown } else { PathState::Ok };
             a.push(&env(1, Record::Sample(sample("wlo1", IfaceRole::Wifi, wifi))));
             a.push(&env(2, Record::Sample(sample("eth0", IfaceRole::Ethernet, PathState::Ok))));
         }
@@ -91,9 +109,41 @@ mod tests {
     #[test]
     fn a_driver_reset_has_the_time_of_the_tick_that_saw_it() {
         let ifindex = |i: i64| if i < 11 { 3 } else { 7 };
-        let tick = finding(|w, i| w.observe("wlo1", Some(ifindex(i))));
+        let tick = finding(12..18, |w, i| w.observe("wlo1", Some(ifindex(i))));
         assert_eq!(tick, (vec![Attribution::ObserverConfirmed], vec![11]), "found by the tick");
-        let host_poll = finding(|w, i| if i % 30 == 0 { w.observe("wlo1", Some(ifindex(i))) } else { None });
+        let host_poll = finding(12..18, |w, i| if i % 30 == 0 { w.observe("wlo1", Some(ifindex(i))) } else { None });
         assert_eq!(host_poll, (vec![Attribution::Network], vec![30]), "control: found by the 30 s host poll");
+    }
+
+    /// Review 0286 M3: the interface is gone from 11 s to 17 s (no sysfs file) and comes back with
+    /// ifindex 7 at 18 s; Wi-Fi fails from 11 s to 25 s. The reset has the time it began (11 s).
+    /// Taken when the interface came back (the rule before), it was 7 s late and the network was
+    /// blamed.
+    #[test]
+    fn a_driver_reset_with_a_gap_has_the_time_the_interface_went_away() {
+        let ifindex = |i: i64| match i {
+            ..11 => Some(3),
+            11..18 => None,
+            _ => Some(7),
+        };
+        let gap = finding(11..26, |w, i| w.observe("wlo1", ifindex(i)));
+        assert_eq!(gap, (vec![Attribution::ObserverConfirmed], vec![11]), "the first tick without the interface");
+        let on_return = finding(11..26, |w, i| ifindex(i).and_then(|x| w.observe("wlo1", Some(x))));
+        assert_eq!(on_return, (vec![Attribution::Network], vec![18]), "control: the gap ignored");
+    }
+
+    /// The tick reads the index through its reader and feeds the watch: a new index of the reader
+    /// gives one alert.
+    #[test]
+    fn the_tick_feeds_the_index_it_reads_to_the_watch() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let idx = std::sync::Arc::new(AtomicU32::new(3));
+        let read = idx.clone();
+        let mut track = LinkTrack::with_reader(Box::new(move |_| Some(read.load(Ordering::Relaxed))));
+        assert!(track.driver_reset("wlo1").is_none(), "the first index");
+        idx.store(7, Ordering::Relaxed);
+        let Some(EventKind::HostAlert { alert, .. }) = track.driver_reset("wlo1") else { panic!("a new index is a reset") };
+        assert_eq!(alert, HostAlertKind::DriverReset);
+        assert!(track.driver_reset("wlo1").is_none(), "one alert");
     }
 }
