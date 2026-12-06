@@ -7,6 +7,9 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 - **`merge.sh --finish` keeps the worktree of a running reviewer:** it removed any clean worktree whose
   branch was in master. It now removes only worktrees of branches that the series merged.
+- **The merge script tests pass in the CI container too:** the scratch repository did not ignore
+  `.claude/worktrees/`, so a commit of test inputs failed and two rows checked nothing. A user
+  git ignore file hid this on one machine. The tests now ignore that file and stop on a failed setup commit.
 - **A host stall marks the stalled tick, and an overrun tick is never a network stall:** the
   `overrun` flag meant only "this tick started late", so a host freeze inside the probes of tick
   N flagged tick N+1, and tick N (with an RTT that held the freeze) counted as a network stall.
