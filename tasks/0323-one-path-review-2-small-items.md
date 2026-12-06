@@ -21,7 +21,7 @@ Architecture review 2 (`.git/handover/1-0-arch-review-2.md`), should 4, 5, 6 and
 - [x] `one_path_uk` returns `Option`; the four `single_*` codes are listed once.
 - [x] Nits: `OutagePaths` computed explicitly (no default). Not done: `debounce_ticks` given to
       `OpenEp` once (`IfAcc` comes from `or_default()` in six places; each would need the options).
-- [ ] Not here (gate file, owner): release.yml Cargo version `sed` copied from deb-version.sh.
+- Not here (gate file, owner): release.yml Cargo version `sed` copied from deb-version.sh.
 
 ## How to check
 
