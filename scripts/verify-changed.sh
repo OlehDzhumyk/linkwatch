@@ -7,7 +7,9 @@
 #   sh scripts/verify-changed.sh --plan         # what would be checked, and why; no Docker
 #   TARGET_VOLUME=... (default lw-target-ci), IMAGE=..., JOBS=... (default 2): as scripts/ci.sh
 # Exit: 0 passed or no Rust input changed; 1 a check failed; 2 the check could not run.
-# The base: the merge-base with origin/master or master, whichever is nearer to HEAD.
+# The base: the older of the merge-bases with origin/master and with master, so commits that are
+# only local (also on master itself) are checked. On master, or detached, without origin/master:
+# no base holds all committed work, so the whole workspace is checked.
 #
 # From a changed file to crates (`plan` below):
 #   crates/<dir>/**             that crate
@@ -19,7 +21,10 @@
 # Every crate that depends on a changed crate (also through other crates, dev and optional
 # dependencies included) is checked too: a change of a public item or of behaviour breaks the
 # build or the tests of its users, and CI would be red where this command was green.
-# Not run here (full CI does): fmt, the feature sets, the other time zone, UI, hygiene, ratchets.
+# Clippy runs four times: {all targets, build only} x {default features, no default features}.
+# "Build only" (no --all-targets) has no dev-dependency features (`test-util`, `ts`), as cargo build.
+# Not run here (full CI does): fmt, each extension feature alone (router-audit, cve, alerts), tests
+# without default features, the other time zone, UI, hygiene, ratchets.
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
@@ -28,14 +33,15 @@ root=$(pwd -P)
 if [ "${1:-}" = "--in-container" ]; then
   shift
   # The same fixed path as scripts/ci.sh: test binaries hold the path of the source tree.
-  work=/tmp/linkwatch-ci
+  # The two variables are for the tests only; docker does not pass them into the container.
+  repo=${VERIFY_CHANGED_REPO:-/repo} work=${VERIFY_CHANGED_WORK:-/tmp/linkwatch-ci}
   rm -rf "$work" && mkdir "$work"
-  tar -C /repo --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
+  tar -C "$repo" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
   if [ -f .git ]; then rm -f .git; fi
   export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=never PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
   failed=0
-  phase() { # name command...: both phases run, so one report names every failure
+  phase() { # name command...: every phase runs, so one report names every failure
     name=$1
     shift
     printf '@@verify begin %s\n' "$name"
@@ -45,6 +51,9 @@ if [ "${1:-}" = "--in-container" ]; then
     [ "$rc" -eq 0 ] || failed=1
   }
   phase clippy cargo clippy --locked --keep-going --all-targets "$@" -- -D warnings
+  phase clippy-build cargo clippy --locked --keep-going "$@" -- -D warnings
+  phase clippy-no-default cargo clippy --locked --keep-going --all-targets --no-default-features "$@" -- -D warnings
+  phase clippy-no-default-build cargo clippy --locked --keep-going --no-default-features "$@" -- -D warnings
   phase tests cargo test --locked --no-fail-fast "$@"
   exit "$failed"
 fi
@@ -71,8 +80,17 @@ find_base() {
   fi
   for ref in origin/master master; do
     found=$(git merge-base "$ref" HEAD 2>/dev/null) || continue
-    if [ -z "$base" ] || git merge-base --is-ancestor "$base" "$found"; then base=$found used=$ref; fi
+    if [ -z "$base" ]; then
+      base=$found used=$ref
+      continue
+    fi
+    older=$(git merge-base "$base" "$found") || continue
+    [ "$older" = "$base" ] || used=$ref
+    base=$older
   done
+  # Without origin/master, master (or a detached HEAD) is its own merge-base: commits would be unseen.
+  git rev-parse -q --verify origin/master >/dev/null && return 0
+  case "$(git symbolic-ref -q --short HEAD || true)" in master | "") base="" used="" ;; esac
 }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/verify-changed.XXXXXX") || die "mktemp"
@@ -85,7 +103,7 @@ if [ -n "$base" ]; then
   git -c core.quotepath=false diff --name-only --no-renames "$base" >"$tmp/files" || die "git diff"
   git -c core.quotepath=false ls-files --others --exclude-standard >>"$tmp/files" || die "git ls-files"
 else
-  echo "(no origin/master or master)" >"$tmp/files"
+  echo "(no base that holds all committed work)" >"$tmp/files"
 fi
 cargo metadata --no-deps --offline --format-version 1 >"$tmp/metadata" 2>"$tmp/err" ||
   die "cargo metadata: $(head -n 5 "$tmp/err")"
@@ -187,11 +205,11 @@ took=$(($(date +%s) - start))
 
 phase_rc() { sed -n "s/^@@verify end $1 //p" "$log" | tail -n 1; }
 
-# The first error blocks of one phase, at most 30 lines. A block ends at an empty line.
+# The first error blocks of one phase, at most $2 lines. A block ends at an empty line.
 first_errors() {
-  awk -v phase="$1" '
+  awk -v phase="$1" -v limit="$2" '
     $1 == "@@verify" { inside = ($2 == "begin" && $3 == phase); block = 0; next }
-    !inside || shown >= 30 { next }
+    !inside || shown >= limit { next }
     /^$/ || /^ +(Running|Compiling|Checking|Finished|Doc-tests) / || /^warning: build failed/ { block = 0; next }
     /^(error|warning)(\[|:)/ || /^---- .* stdout ----$/ || /panicked at / { if (!block) block = 12 }
     /^test .* FAILED$/ { print "  " $0; shown++; next }
@@ -199,26 +217,30 @@ first_errors() {
   ' "$log"
 }
 
-clippy=$(phase_rc clippy)
-tests=$(phase_rc tests)
-if [ -z "$clippy" ] || [ -z "$tests" ]; then
+phases="clippy clippy-build clippy-no-default clippy-no-default-build tests"
+for name in $phases; do
+  [ -n "$(phase_rc "$name")" ] && continue
   echo "verify-changed: FAIL: the checks did not finish (exit $rc after $took s). Last lines:"
   tail -n 15 "$log"
   echo "full log: $log"
   exit 2
-fi
-for name in clippy tests; do
-  if [ "$name" = clippy ]; then code=$clippy; else code=$tests; fi
+done
+# The first failed phase shows more; the others often repeat its errors.
+failed=0 lines=30
+for name in $phases; do
+  code=$(phase_rc "$name")
   if [ "$code" = 0 ]; then
     echo "$name: ok"
-  else
-    echo "$name: FAILED (exit $code). First errors:"
-    first_errors "$name"
+    continue
   fi
+  failed=1
+  echo "$name: FAILED (exit $code). First errors:"
+  first_errors "$name" "$lines"
+  lines=8
 done
 passed=$(sed -n 's/^test result: [A-Za-z]*\. \([0-9]*\) passed.*/\1/p' "$log" | awk '{ n += $1 } END { print n + 0 }')
 echo "tests passed: $passed"
-if [ "$clippy" = 0 ] && [ "$tests" = 0 ] && [ "$rc" = 0 ]; then
+if [ "$failed" = 0 ] && [ "$rc" = 0 ]; then
   echo "verify-changed: ok in $took s (this is not full CI); full log: $log"
   exit 0
 fi

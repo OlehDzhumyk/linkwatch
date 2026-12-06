@@ -2,7 +2,8 @@
 # Tests of scripts/verify-changed.sh: sh scripts/verify-changed.test.sh
 # A small workspace in a temporary git repository stands for the project: the mapping from changed
 # files to crates runs for real (cargo metadata, no build); stubs of `ak` and `docker` give the
-# output of the container, so the summary and the exit code are tested without Docker.
+# output of the container, so the summary and the exit code are tested without Docker. The last part
+# runs the container path itself with a stub `cargo`, so the cargo command lines are tested.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/verify-changed-test.XXXXXX")
@@ -96,10 +97,14 @@ printf '#!/bin/sh\n[ "$1 $2 $3" = "heavy run --" ] || exit 3\nshift 3\nexec "$@"
 printf '#!/bin/sh\necho "$*" >"%s/args"\ncat "%s/container"\nexit "$(cat "%s/status")"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
 chmod +x "$tmp/bin/ak" "$tmp/bin/docker"
 PATH=$tmp/bin:$PATH
+phase_out() { printf '@@verify begin %s\n%b\n@@verify end %s %s\n' "$1" "$3" "$1" "$2"; } # name exit lines
 container() { # status, clippy exit, clippy lines, test exit, test lines
   echo "$1" >"$tmp/status"
-  printf '@@verify begin clippy\n%b\n@@verify end clippy %s\n@@verify begin tests\n%b\n@@verify end tests %s\n' \
-    "$3" "$2" "$5" "$4" >"$tmp/container"
+  {
+    phase_out clippy "$2" "$3"
+    for name in clippy-build clippy-no-default clippy-no-default-build; do phase_out "$name" 0 ""; done
+    phase_out tests "$4" "$5"
+  } >"$tmp/container"
 }
 passed='test result: ok. 3 passed; 0 failed'
 lint='    Checking mid\nerror: length comparison to zero\n --> crates/mid/src/lib.rs:2:5'
@@ -129,6 +134,83 @@ rm "$tmp/args"
 run
 expect "only docs" 0 "nothing to compile or test"
 [ ! -e "$tmp/args" ] || { echo "FAIL: only docs started docker"; failed=1; }
+
+# M1: commits that are only local, on master itself, are checked.
+start=$(g rev-parse master)
+on_master() { # origin/master: "start" or "none"
+  reset
+  g switch -q master
+  g update-ref -d refs/remotes/origin/master
+  [ "$1" = none ] || g update-ref refs/remotes/origin/master "$start"
+  touch_file crates/alone/src/lib.rs
+  g commit -q -a -m local
+}
+off_master() {
+  g reset -q --hard "$start"
+  g update-ref -d refs/remotes/origin/master
+  g switch -q work
+}
+on_master start
+run --plan
+expect "a commit on master that origin/master lacks" 0 "changed: alone "
+off_master
+on_master none
+run --plan
+expect "a commit on master without origin/master" 0 "scope: whole workspace"
+off_master
+reset
+touch_file crates/alone/src/lib.rs
+g commit -q -a -m pushed
+g update-ref refs/remotes/origin/master HEAD
+run --plan
+expect "an older base wins over origin/master at HEAD" 0 "changed: alone "
+off_master
+
+# The container path, with a stub cargo. STUB_BREAKS names the compilation that is broken.
+real_cargo=$(command -v cargo)
+cat >"$tmp/bin/cargo" <<STUB
+#!/bin/sh
+[ "\$1" != metadata ] || exec "$real_cargo" "\$@"
+echo "\$*" >>"$tmp/cargo.log"
+case "\${STUB_BREAKS:-}: \$*" in
+  "all: "*) ;;
+  "no-default: clippy "*--no-default-features*) ;;
+  "build: clippy "*--all-targets*) exit 0 ;;
+  "build: clippy "*) ;;
+  *) exit 0 ;;
+esac
+echo "error: stub breaks this compilation"
+exit 101
+STUB
+cat >"$tmp/bin/docker" <<STUB
+#!/bin/sh
+while [ "\$1" != --in-container ]; do shift; done
+VERIFY_CHANGED_REPO="$w" VERIFY_CHANGED_WORK="$tmp/work" exec sh "$w/scripts/verify-changed.sh" "\$@"
+STUB
+chmod +x "$tmp/bin/cargo" "$tmp/bin/docker"
+
+reset
+touch_file crates/alone/src/lib.rs
+: >"$tmp/cargo.log"
+run
+expect "container path, green" 0 "verify-changed: ok"
+flags="clippy --locked --keep-going"
+out=$(cat "$tmp/cargo.log") rc=0
+expect "the cargo command lines" 0 "$flags --all-targets -p alone -- -D warnings" "$flags -p alone -- -D warnings" \
+  "$flags --all-targets --no-default-features -p alone -- -D warnings" \
+  "$flags --no-default-features -p alone -- -D warnings" "test --locked --no-fail-fast -p alone"
+export STUB_BREAKS=no-default # M2
+run
+expect "code that only a build without features compiles" 1 "clippy: ok" "clippy-no-default: FAILED" "tests: ok"
+export STUB_BREAKS=build # M3
+run
+expect "code that needs a dev-dependency feature" 1 "clippy: ok" "clippy-build: FAILED" "tests: ok"
+export STUB_BREAKS=all # M1, the whole run
+on_master start
+run
+expect "a broken local commit on master" 1 "changed: alone " "verify-changed: FAIL"
+off_master
+unset STUB_BREAKS
 
 [ "$failed" = 0 ] && echo "verify-changed tests: all passed"
 exit "$failed"
