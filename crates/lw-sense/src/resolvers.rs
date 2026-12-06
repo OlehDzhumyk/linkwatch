@@ -3,18 +3,33 @@
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-/// The servers that the path of `iface` probes. A global server can be out of reach for one path
-/// (VPN, per-link resolver), so the first list that is not empty wins:
+/// The servers that every path probes, in the order of the rotation. The first list that is not
+/// empty wins:
 /// 1. `[targets] dns_servers`;
-/// 2. the servers of this link, from the state files of systemd-networkd and systemd-resolved;
+/// 2. the servers of the links `ifaces` together (in that order, duplicates removed), from the
+///    state files of systemd-networkd and systemd-resolved;
 /// 3. the global list of [`resolv_conf_servers`].
 ///
-/// An empty result means no DNS probe. The gateway is not a fallback: it may have no DNS
-/// listener, which would give a false `DnsDown`. Known limit: without readable per-link files, a
-/// global server that only a VPN reaches still gives `DnsDown` on the other paths.
-pub fn for_path(iface: &str, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
-    let per_link = || crate::link::ifindex_sysfs(iface).map_or_else(Vec::new, |i| per_link_in(Path::new("/run/systemd"), i));
+/// All paths ask the same server in the same tick ([`server_of_round`]): the verdict compares
+/// paths in the same second, and a dead server that only one path asks would look like a fault of
+/// that path (task 0303). An empty result means no DNS probe. The gateway is not a fallback: it
+/// may have no DNS listener, which would give a false `DnsDown`. Known limit: a server that only
+/// one link reaches (VPN, per-link resolver) gives `DnsDown` on the other paths.
+pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
+    let per_link = || {
+        let lists = ifaces
+            .into_iter()
+            .map(|iface| crate::link::ifindex_sysfs(iface).map_or_else(Vec::new, |i| per_link_in(Path::new("/run/systemd"), i)));
+        union(lists)
+    };
     pick(configured, per_link, resolv_conf_servers)
+}
+
+/// The server that every path asks in the DNS round `round` (0, 1, 2, ...): the servers in turn,
+/// so one broken server is visible but not dominant. `None` without servers.
+pub fn server_of_round(servers: &[Ipv4Addr], round: u64) -> Option<Ipv4Addr> {
+    let n = u64::try_from(servers.len()).ok().filter(|n| *n > 0)?;
+    servers.get(usize::try_from(round % n).ok()?).copied()
 }
 
 fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
@@ -23,6 +38,17 @@ fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, globa
     }
     let own = per_link();
     if own.is_empty() { global() } else { own }
+}
+
+/// The servers of all `lists`, in order, each once.
+fn union(lists: impl IntoIterator<Item = Vec<Ipv4Addr>>) -> Vec<Ipv4Addr> {
+    let mut out = Vec::new();
+    for a in lists.into_iter().flatten() {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
 }
 
 /// IPv4 servers of the link `ifindex` below `run_systemd` (`/run/systemd`): `DNS=` of the
@@ -99,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_probes_configured_then_its_own_then_the_global_servers() {
+    fn paths_probe_configured_then_link_then_global_servers() {
         let (cfg, link, global) = (vec![ip(1)], vec![ip(2)], vec![ip(4)]);
         // (configured, per link, global, result)
         let cases = [
@@ -111,6 +137,20 @@ mod tests {
         ];
         let got: Vec<_> = cases.iter().map(|(c, l, g, _)| pick(c, || l.clone(), || g.clone())).collect();
         assert_eq!(got, cases.map(|c| c.3));
+    }
+
+    /// Task 0303, case B: `wlo1` has servers A and B, `eth0` has A. Before, in round 1 Wi-Fi asked
+    /// B and Ethernet asked A. Now both paths ask the same server in every round.
+    #[test]
+    fn every_path_asks_the_same_server_in_a_round() {
+        let (a, b) = (ip(1), ip(2));
+        let servers = pick(&[], || union([vec![a, b], vec![a]]), Vec::new);
+        assert_eq!(servers, vec![a, b], "the link lists together, each server once");
+        let rounds: Vec<_> = (0..4).map(|r| server_of_round(&servers, r)).collect();
+        assert_eq!(rounds, [Some(a), Some(b), Some(a), Some(b)]);
+        assert_eq!(server_of_round(&[], 3), None, "no server: no DNS probe");
+        // Case A: Wi-Fi has its own server, Ethernet has none: Ethernet asks it too.
+        assert_eq!(union([vec![a], Vec::new()]), vec![a]);
     }
 
     #[test]
