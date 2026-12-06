@@ -24,10 +24,12 @@ All notable changes to `linkwatch` are documented in this file.
 - **Host stalls count once, and their RTTs leave the statistics (task 0304):** the tick after a
   long tick is no longer flagged `overrun` when only the long tick delayed it and its own probes
   ran on time (a stall after the long tick still flags it); so the overrun share no longer
-  doubles. The RTTs of an overrun tick (they include the host's freeze) no longer go into the
-  per-hour, per-band and under-load percentiles. With a 5 s tick (Light profile) one or two
-  skipped ticks keep their real interval for the own-traffic rate (the limit is now the larger of
-  10 s and three ticks), so the rate is no longer doubled.
+  doubles. A failure on the tick right after a late tick still counts as the host's (recovery
+  from the stall), in the report and in the live verdict. The RTTs of an overrun tick (they
+  include the host's freeze) no longer go into the per-hour, per-band and under-load
+  percentiles or the anomaly minutes. With a 5 s tick (Light profile) one or two skipped ticks
+  keep their real interval for the own-traffic rate (the limit is now the larger of 10 s and 3.5
+  ticks), so the rate is no longer doubled.
 - **One path never blames the provider from one or two ticks:** after our own 45 s speed test or
   15 s scan, one answered tick beyond the router proved the internet layer in the report and
   removed the weak-signal warning. A layer now needs at least the debounce (3 ticks by default,

@@ -1,7 +1,7 @@
 ---
 id: 0304
 title: Review 8 follow-ups: sample interval limit, overrun masks one tick too many, overrun RTTs in stats, ingest allocations
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0286, 0301
@@ -39,9 +39,32 @@ changes event schema); `tools/install-hooks.sh` (blocked: owner confirmation of 
 
 ## Done when
 
-- [ ] Each of S1-S3 has a table row that fails on master.
-- [ ] Owned files: crates/lw-core/src/analyze/ingest.rs, crates/lw-core/src/analyze/limits.rs, crates/lw-run/src/tick/**, crates/lw-sense/src/link.rs, crates/lw-sense/src/counters.rs, crates/lw-model/src/model.rs, tools/size-baseline.json, docs/CONTRACTS.md, CHANGELOG.md, tasks/0304-*.md
+- [x] Each of S1-S3 has a table row that fails on master.
+- [x] Owned files (also `crates/lw-core/src/analyze/accs.rs`): crates/lw-core/src/analyze/ingest.rs, crates/lw-core/src/analyze/limits.rs, crates/lw-run/src/tick/**, crates/lw-sense/src/link.rs, crates/lw-sense/src/counters.rs, crates/lw-model/src/model.rs, tools/size-baseline.json, docs/CONTRACTS.md, CHANGELOG.md, tasks/0304-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0304 scripts/ci.sh --docker`.
+
+## Decisions (lead, 2026-12-06)
+
+- S3: overrun ticks leave the RTT lists only (hour, band, under load, anomaly minutes). Loss counts
+  stay: `stages/iface_report.rs` subtracts the ticks of observer-origin episodes from them and from
+  the totals; a skip at ingest would subtract them twice (both reviewers agree).
+- S2 plus review round 1 f1 (must, Opus and Gemini): a bad tick right after an overrun tick in the
+  same run counts as late in its episode (`ingest::tick_timing`), and the live hold holds a change
+  on that tick once and counts it as late. One tick only, for any cause of the overrun. The
+  overrun share (observer trust) counts only the real flag. A general +1 tick on the Overrun
+  candidate was tried and dropped: it moves scenarios A06 and A32.
+- S1: the limit is 3.5 ticks (wake-up jitter; Opus f2, Gemini f5). Accepted trade-off (Gemini
+  f3): a short suspend below 3.5 ticks dilutes the own-traffic rate up to 3.5 times.
+- Size: `tick_loop` locked at 93 (was 94).
+
+## Follow-ups
+
+- Gemini f2 (live debounce keeps a stall after the hold): pre-existing, task 0333.
+- Gemini f4 dismissed: tokio `Skip` fires a missed tick at once, so after an RTT-only overrun
+  (run below 1.5 periods) the next tick starts within 1.5 periods of the last start.
+- The Overrun candidate explains one tick per late tick, not the wall time of a long tick
+  (Gemini, case 1C; pre-existing): a 2-tick episode with a 2.8 s freeze is `HostAndNetwork` on
+  master and here. Candidate for the next attribution task (0305 or later).
