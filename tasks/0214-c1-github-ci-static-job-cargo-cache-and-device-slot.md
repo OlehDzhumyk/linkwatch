@@ -23,7 +23,7 @@ is 2 s, so self-hosted runners cut no queue. The local merge CI on the loaded Ma
    stale caches. `release.yml` does not change.
 2. Device slot (plan option B, not self-hosted runners: the repo is public and must not run fork
    PRs on a self-hosted runner). Write in `docs/ops/ci-slot.md` plus scripts under `ops/ci-slot/`:
-   how `scripts/ci.sh --docker` runs on fox-lab, sugarlap or lab over ssh in a container under a
+   how `scripts/ci.sh --docker` runs on a device CI host over ssh in a container under a
    separate user, one heavy Rust job per machine (a slot lock shared with agent-kit), the container
    reaches the internet but not the LAN, nothing on lab's isolated CPUs 2 and 4 (cpuset), and one
    script that turns everything off and back on, leaving the machine as it was. No change to kernel,

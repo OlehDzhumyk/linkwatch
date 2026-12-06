@@ -1,7 +1,7 @@
 # linkwatch 1.0: definition and checklist
 
 Status: 2026-12-06, after one independent Opus review of the draft; states updated after the
-merges at 1704908 (CI green on runner@sugarlap). Kept by the 1.0 coordinator.
+merges at 1704908 (CI green on the device CI host). Kept by the 1.0 coordinator.
 
 1.0 means: a person with one Wi-Fi path (or Wi-Fi and a cable) records days of data, and the
 report names where the connection fails, or says what linkwatch cannot see. It never blames the
