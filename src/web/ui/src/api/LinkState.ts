@@ -9,7 +9,7 @@ export type LinkState = {
  */
 present: boolean, 
 /**
- * IFF_UP and operstate "up".
+ * IFF_UP, and operstate "up" (or "unknown", from a driver that does not set it, with carrier).
  */
 up: boolean, 
 /**

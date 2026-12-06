@@ -5,9 +5,10 @@ use super::*;
 /// The live verdict over late ticks.
 ///
 /// A late tick (`overrun`: it started late, its probes ran long, or a probe answer came later
-/// than the probe timeout; CPU or disk stall, a slow host) has probes that timed out because the measuring host was slow, not because the network
-/// failed. The verdict of such a tick is not used: it would show a network fault in the live status, in the verdict-change
-/// events and in the alerts, and the report headline would follow it. The held verdict stays.
+/// than the probe timeout; CPU or disk stall, a slow host) has probes that timed out because the
+/// measuring host was slow, not because the network failed. The verdict of such a tick is not
+/// used: it would show a network fault in the live status, in the verdict-change events and in
+/// the alerts, and the report headline would follow it. The held verdict stays.
 ///
 /// The hold ends after [`classify::limits::MAX_HELD_OVERRUN_TICKS`] late ticks in a row. On an
 /// overloaded host every tick is late, and a real outage must not stay hidden. A verdict taken
@@ -30,6 +31,21 @@ pub(super) struct OverrunHold {
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Late {
+    /// The tick's own `overrun` flag (`Sample.overrun`).
+    pub(super) overrun: bool,
+    /// The probes of the last tick ran longer than the limit (that tick was overrun).
+    pub(super) after_long_run: bool,
+}
+
+impl From<bool> for Late {
+    fn from(overrun: bool) -> Self {
+        Self { overrun, after_long_run: false }
+    }
+}
+
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
     pub(super) fn new(debounce_ticks: u32) -> Self {
@@ -39,7 +55,14 @@ impl OverrunHold {
 
     /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
     /// verdict comes with its facts (`T`), which are held with it (task 0317).
-    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, overrun: bool, at: chrono::DateTime<chrono::Utc>) -> T {
+    ///
+    /// A tick on time right after a long tick (its probes ran longer than the limit) counts as
+    /// late: it can still fail from the host's stall (driver or USB recovery, lost beacons).
+    /// Before task 0304 it was overrun itself. One tick only; the analysis has the same rule
+    /// (`analyze::ingest`, review 0304 f1, f6 and round 3 f1).
+    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
+        let late = late.into();
+        let overrun = late.overrun || late.after_long_run;
         if !overrun {
             self.late_in_row = 0;
             self.on_time_in_row = self.on_time_in_row.saturating_add(1);
@@ -213,7 +236,7 @@ mod tests {
 
     /// Feeds ticks (`(verdict of the tick, late)`, one per second) to a hold and an outage alert
     /// as `tick_loop` does. Returns the alerts with the index of their tick.
-    fn alerts(ticks: impl IntoIterator<Item = (Verdict, bool)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
+    fn alerts<L: Into<Late>>(ticks: impl IntoIterator<Item = (Verdict, L)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
         let (mut hold, mut alert) = (hold(), OutageAlert::default());
         let (mut verdict, mut since) = (Verdict::Unknown, t0());
         let mut out = vec![];
@@ -291,6 +314,38 @@ mod tests {
         assert!(!hold.host_stalled());
         // A slower debounce needs more ticks on time.
         assert_eq!(OverrunHold::new(need + 4).clear_after, need + 4);
+    }
+
+    /// Review 0304 f1 and f6: a tick on time right after a long tick (its probes ran longer than
+    /// the limit) can still fail from the host's stall. It holds a change of the verdict once, and
+    /// counts as late for the hold. After a tick late for another cause (late start, an RTT above
+    /// the timeout) the next tick on time is not held.
+    #[test]
+    fn the_tick_after_a_long_tick_holds_a_change_once() {
+        let (long, after) = (Late { overrun: true, after_long_run: false }, Late { overrun: false, after_long_run: true });
+        let (ok, rp) = (Verdict::AllOk, Verdict::RouterProblem);
+        let mut h = hold();
+        assert_eq!(h.verdict(ok, rp, long, t0()), ok, "long tick: held");
+        assert_eq!(h.verdict(ok, rp, after, t0()), ok, "on time right after it: held once");
+        assert_eq!(h.verdict(ok, rp, false, t0()), rp, "then the tick's verdict");
+        let mut h = hold();
+        assert_eq!(h.verdict(ok, rp, true, t0()), ok, "late for another cause: held");
+        assert_eq!(h.verdict(ok, rp, false, t0()), rp, "the next tick on time is not held");
+        // Long ticks and failures on time in turn: the outage alert names the host, never the
+        // network. Without the rule each tick on time ended the hold: an urgent outage alert, as
+        // still for ticks late for another cause.
+        let keys = |turns: [(Verdict, Late); 2]| {
+            let got = alerts(std::iter::once((ok, Late::from(false))).chain(turns.into_iter().cycle().take(80)), 60);
+            got.iter().map(|(_, m)| (m.key.clone(), m.urgent)).collect::<Vec<_>>()
+        };
+        assert_eq!(keys([(rp, long), (rp, after)]), [("outage:router_problem:host_stalled".to_string(), false)]);
+        assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem".to_string(), true)]);
+        // Review round 3 f1: the same freezes after the verdict was already bad on time. The tick
+        // after a long tick keeps the same verdict, but it is late: the stall mark comes.
+        let bad_first = std::iter::once((ok, Late::from(false))).chain([(rp, Late::from(false)); 3]);
+        let got = alerts(bad_first.chain([(rp, long), (rp, after)].into_iter().cycle().take(80)), 60);
+        let got: Vec<_> = got.iter().map(|(_, m)| (m.key.as_str(), m.urgent)).collect();
+        assert_eq!(got, [("outage:router_problem:host_stalled", false)]);
     }
 
     #[test]

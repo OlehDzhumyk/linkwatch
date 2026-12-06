@@ -125,7 +125,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
         // The verdict and its one-path fact are held together over late ticks: the alert here, the
         // headline, the advisor and the web read the same pair (ADR 0010 rule 3, task 0317).
-        let v = hold.verdict(live, verdict_of_tick(&states, hop.known()), overrun, at);
+        let v = hold.verdict(live, verdict_of_tick(&states, hop.known()), clock.late(overrun), at);
         sum.verdict_tick(v.verdict, period);
         drop(sum);
         if v.verdict != live.verdict {

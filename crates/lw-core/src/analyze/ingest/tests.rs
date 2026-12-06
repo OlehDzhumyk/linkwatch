@@ -93,22 +93,28 @@ fn the_scan_tail_of_a_path_starts_again_in_a_new_run() {
 #[test]
 fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
     // 2.6 MB is 10.4 Mbit/s over 2 s and 20.8 Mbit/s over the nominal 1 s tick; the limit is 10.
-    let heavy = |gap_s: i64, bytes: u64, timed: bool| {
+    let heavy_at = |tick_s: f64, gap_ms: i64, bytes: u64, timed: bool| {
+        let opts = Opts { tick_s, ..Opts::default() };
         let mut d = Ingested::default();
-        for (s, rx) in [(0, 0), (gap_s, bytes)] {
+        for (ms, rx) in [(0, 0), (gap_ms, bytes)] {
             let mut x = sample("wlo1", PathState::Ok);
             x.rx_delta = rx;
-            x.t = timed.then(|| at(s));
-            d.push(&Opts::default(), &env("r1", s, Record::Sample(x)));
+            x.t = timed.then(|| at(0) + Duration::milliseconds(ms));
+            d.push(&opts, &env("r1", ms / 1000, Record::Sample(x)));
         }
         d.ifs["wlo1"].own.self_traffic_ticks
     };
+    let heavy = |gap_s: i64, bytes, timed| heavy_at(1.0, gap_s * 1000, bytes, timed);
     assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
     assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
     assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
     assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
     // A recording without tick times has only write times, which are late by the probe time.
     assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");
+    // Review 8 S1: a 5 s tick (Light profile) and two skipped ticks, with 3 ms of wake-up jitter.
+    // 7 MB is 3.7 Mbit/s over the real 15.003 s, 11.2 Mbit/s over the nominal 5 s.
+    assert_eq!(heavy_at(5.0, 15_003, 7_000_000, true), 0, "5 s tick, two skipped ticks: the real 15.003 s");
+    assert_eq!(heavy_at(5.0, 17_600, 7_000_000, true), 1, "above 3.5 ticks: a clock step, the nominal 5 s");
 }
 
 #[test]
@@ -150,5 +156,81 @@ fn a_slow_tick_is_a_network_stall_only_when_the_host_was_not_the_cause() {
         }
         let st = &d.ifs["wlo1"].stall;
         assert_eq!((st.stall_events.len(), st.self_traffic_stalls), (stalls, 0), "{name}: {:?}", st.stall_events);
+    }
+}
+
+/// Review 8 S3: the RTT of an overrun tick includes the measuring host's own freeze. No RTT list
+/// (per hour, per band, under load) takes it, so it reaches no percentile of the report.
+#[test]
+fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
+    // Name, overrun, during our own speed test, expected in the idle lists, in the loaded lists.
+    let rows = [
+        ("control: idle tick", false, false, true, false),
+        ("overrun idle tick", true, false, false, false),
+        ("control: tick of our own speed test", false, true, false, true),
+        ("overrun tick of our own speed test", true, true, false, false),
+    ];
+    for (name, overrun, speed, idle, loaded) in rows {
+        let mut d = Ingested::default();
+        for sec in 0..10 {
+            let mut s = sample("wlo1", PathState::Ok);
+            s.freq_mhz = Some(5180);
+            if sec == 5 {
+                (s.gw, s.net.rtt_ms) = (Some(ProbeResult::ok(2500.0)), Some(2500.0));
+                (s.overrun, s.speedtest_active) = (overrun, speed);
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let a = &d.ifs["wlo1"];
+        let has = |v: &Vec<f32>| v.contains(&2500.0);
+        let hour = (a.rtt.hour_gw.iter().any(has), a.rtt.hour_net.iter().any(has));
+        assert_eq!(hour, (idle, idle), "{name}: per hour");
+        let band = a.radio.bands.values().map(|b| (has(&b.gw), has(&b.net))).next();
+        assert_eq!(band, Some((idle, idle)), "{name}: per band");
+        assert_eq!((has(&a.rtt.loaded_gw), has(&a.rtt.loaded_net)), (loaded, loaded), "{name}: under load");
+    }
+}
+
+/// Review 0304 f6, f7, f8: the tick right after a long tick (overrun, and the next tick time is
+/// more than 1.5 ticks later, as after a long probe run or a freeze) counts as late in its
+/// episode, is no network stall or degraded time, and gives no RTT to the percentiles (review round 3 f10). After a tick late for another cause (late start, an RTT above
+/// the timeout) the next tick on the grid is not late: the late share is not doubled.
+#[test]
+fn the_tick_right_after_a_long_tick_counts_as_late() {
+    // Name, tick 10 overrun, time of the next tick (s), next tick bad (else slow and degraded),
+    // late ticks in the episodes, network stalls.
+    let rows = [
+        ("long probe run, failure on time", true, 13, true, 1, 0),
+        ("freeze of 12 s, failure on time", true, 22, true, 1, 0),
+        ("late for another cause, failure on the grid", true, 11, true, 0, 0),
+        ("control: no late tick, failure after a gap", false, 13, true, 0, 0),
+        ("long probe run, slow answer on time", true, 13, false, 0, 0),
+        ("late for another cause, slow answer on the grid", true, 11, false, 0, 1),
+        ("control: no late tick, slow answer after a gap", false, 13, false, 0, 1),
+    ];
+    for (name, late_tick, next, bad, late, stalls) in rows {
+        let mut d = Ingested::default();
+        let secs = (0..=10).chain(next..next + 10);
+        for sec in secs {
+            let state = match (sec == next, bad) {
+                (true, true) => PathState::LanDown,
+                (true, false) => PathState::Degraded,
+                _ => PathState::Ok,
+            };
+            let mut s = sample("wlo1", state);
+            s.t = Some(at(sec));
+            s.overrun = sec == 10 && late_tick;
+            if sec == next && !bad {
+                s.gw = Some(ProbeResult::ok(2500.0));
+            }
+            d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
+        }
+        let got_late: u32 = d.closed.iter().map(|e| e.flags.own.overrun).sum();
+        assert_eq!(got_late, late, "{name}: late ticks in the episodes");
+        assert_eq!(d.closed.len(), usize::from(bad), "{name}: episodes");
+        assert_eq!(d.ifs["wlo1"].stall.stalls, stalls, "{name}: network stalls");
+        let slow_kept = d.ifs["wlo1"].rtt.hour_gw.iter().flatten().any(|r| *r == 2500.0);
+        assert_eq!(slow_kept, !bad && stalls == 1, "{name}: the slow RTT in the percentiles");
+        assert_eq!(d.ifs["wlo1"].degraded.ticks, u64::from(!bad && stalls == 1), "{name}: degraded time");
     }
 }

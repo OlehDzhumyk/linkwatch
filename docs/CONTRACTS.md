@@ -223,14 +223,9 @@ One line each. The code and its doc comments are the contract.
 - `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
 - `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.
 - `lw-run`: `run(cfg, RunOpts, frontend)`: live measurement and session control.
-  `Sample.overrun`: the measuring host was late in this tick. The tick started more than 1.5
-  periods after the last tick start, or its probes (tick start to the end of all probes,
-  monotonic clock) ran longer than 1.5 periods (`tick/limits.rs`, `OVERRUN_PERIODS`), or a
-  probe of the tick has an RTT above `probe_timeout_ms` by more than the margin in
-  `tick/limits.rs` (the larger of 50 ms and 5 % of the timeout; a responsive host reads every
-  answer within the timeout). The live verdict holds over it, and the analysis never counts it as a
-  network stall or degraded time. Sessions recorded by older versions flag only the late start: a
-  stall marks the next tick, not the stalled one.
+  `Sample.overrun`: the measuring host was late in this tick (rule: `classify/limits.rs` `OVERRUN_PERIODS`).
+  The live verdict holds over it, and the analysis never counts it as a network stall, degraded
+  time or an RTT of a percentile. Sessions of older versions flag only the late start.
   DNS (task 0303): all paths ask the same server in a DNS tick (`resolvers::for_paths`:
   `[targets] dns_servers`, else the per-link servers that every link with a list has, else all
   per-link servers, else the global list; the servers in turn). `ProbeResult.server` of
