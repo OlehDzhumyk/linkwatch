@@ -92,4 +92,4 @@ Owner actions (scratch folders, old containers and volumes, one old stash entry)
 - Split `analyze/tests/trust_masking_episodes.rs` and `lw-support-report/src/tests.rs` before the next row,
   if still large. `build_pack` must shrink when touched.
 - A short hex hash in HANDOFF prose can look like a word to the spelling check: write no hash there.
-- Old unmerged branches from before this night, left untouched: `t3/718c924f`, `t3/implement-task-0247`.
+- Unmerged branches, left untouched: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283` (blocked, replaced by 0300; for reading).
