@@ -811,7 +811,7 @@ export const EN = {
   "m.a_self_traffic": "The host's own heavy traffic on this path: explains up to {s} s.",
   "m.a_overrun": "Late probe ticks (host CPU or disk stalls): explain {s} s.",
   "m.a_suspend": "The host was suspended: it measured nothing during the outage.",
-  "m.a_driver_reset": "The Wi-Fi driver reset at the start of the outage.",
+  "m.a_driver_reset": "The network adapter of this path reset or went away at the start of the outage.",
   "m.a_throttling": "Undervoltage or thermal throttling near the outage: explains up to {s} s.",
   "m.a_low_memory": "The host was low on memory near the outage: explains up to {s} s.",
   "m.a_power_save": "Wi-Fi power-save was on: explains a {s} s drop (missed beacons).",

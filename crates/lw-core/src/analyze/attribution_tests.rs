@@ -134,12 +134,22 @@ fn a10_driver_reset_after_start_is_a_consequence() {
     assert!(r.evidence.iter().any(|e| e.msg.code == "a_driver_reset_after"), "{r:#?}");
 }
 
+/// Review 9 S-C: the reset of a wired or USB adapter (it went away) is not a "Wi-Fi driver"
+/// reset; the text is role-neutral, the same in Rust and on the page.
 #[test]
 fn a11_driver_reset_first_confirms_observer() {
-    let mut f = eth_ok(wifi(40));
-    f.driver_reset_offset_s = Some(-2.0);
-    let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
+    for f in [wifi(40), eth(40)] {
+        let mut f = eth_ok(f);
+        f.driver_reset_offset_s = Some(-2.0);
+        let r = attribute(&f);
+        assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
+        let line = r.evidence.iter().find(|e| e.msg.code == "a_driver_reset").expect("the reset line");
+        assert!(!line.msg.text.contains("Wi-Fi"), "{:?}: {}", f.role, line.msg.text);
+        let page = format!("\"m.a_driver_reset\": \"{}\",", line.msg.text);
+        assert!(include_str!("../../../../src/web/ui/src/locale_en.ts").contains(&page), "locale_en.ts: {page}");
+        let uk = include_str!("../../../../src/web/ui/src/locale_uk.ts").lines().find(|l| l.contains("\"m.a_driver_reset\":"));
+        assert!(uk.is_some_and(|l| !l.contains("Wi-Fi")), "locale_uk.ts: {uk:?}");
+    }
 }
 
 #[test]
