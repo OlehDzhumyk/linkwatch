@@ -5,6 +5,7 @@
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
 use std::net::Ipv4Addr;
+use std::ops::Range;
 
 fn link_ok() -> LinkState {
     LinkState {
@@ -304,37 +305,58 @@ fn unplugged(e: &mut Envelope) {
     }
 }
 
-/// Review of task 0324 (must). Run `r1` at 150..210 s: `eth0` has link until 200, then none.
-/// Restart with a clock step back: run `r2` at 50..90 s, `eth0` never has carrier, `wlo1` loses
-/// its link at 60..70. The spans without link of `eth0` must stay in time order: a lookup in
-/// unsorted spans found the carrier of `r1` (at 199) for the episode of `r2` and blamed the router.
-/// In `r2` the cable never had carrier, so the Wi-Fi is alone, as in the live loop.
+/// Run `r1` at 150..210 s: `eth0` has link until 200, then none; `wlo1` loses its link at
+/// `r1_down`. Restart with a clock step back: run `r2` at `r2` s, `eth0` never has carrier,
+/// `wlo1` loses its link at `r2_down`.
+fn step_back(reclassify: bool, r1_down: Range<i64>, r2: Range<i64>, r2_down: Range<i64>) -> Report {
+    let mut rc = Reclassifier::new(crate::model::Classify::default());
+    let mut a = Analyzer::new(Opts::default());
+    let r1 = (150..210).map(|sec| (sec, "r1", r1_down.contains(&sec), sec >= 200));
+    let r2 = r2.map(|sec| (sec, "r2", r2_down.contains(&sec), true));
+    for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
+        let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
+        if wifi_down {
+            unplugged(&mut wifi);
+        }
+        if eth_down {
+            unplugged(&mut eth);
+        }
+        for e in [&mut wifi, &mut eth] {
+            e.run = run.into();
+            if reclassify {
+                rc.apply(e);
+            }
+            a.push(e);
+        }
+    }
+    a.finish(&[])
+}
+
+/// Review of task 0324 (must). `r2` at 50..90 s, before the span of `r1`: the spans without
+/// link of `eth0` must stay in time order. A lookup in unsorted spans found the carrier of `r1`
+/// (at 199) for the episode of `r2` and blamed the router. In `r2` the cable never had carrier,
+/// so the Wi-Fi is alone, as in the live loop.
+///
+/// Architecture review 3 (should 2): `r2` at 203..230 s, inside the span of `r1`. Two runs at
+/// the same time cannot both keep their carrier; the span takes the carrier of `r2` (none), so
+/// the Wi-Fi outage of `r2` at 205..208 is not blamed on the router with the carrier of `r1`.
+///
+/// Second-family review of task 0325: `r2` before the span changes nothing in it. Both paths
+/// lose link at 200..205 in `r1`, so the cable keeps its carrier of 199 and witnesses that the
+/// router failed, as in the live loop of `r1`.
 #[test]
 fn a_clock_step_back_across_a_restart_keeps_the_spans_without_link_in_order() {
     for reclassify in [false, true] {
-        let mut rc = Reclassifier::new(crate::model::Classify::default());
-        let mut a = Analyzer::new(Opts::default());
-        let r1 = (150..210).map(|sec| (sec, "r1", false, sec >= 200));
-        let r2 = (50..90).map(|sec| (sec, "r2", (60..70).contains(&sec), true));
-        for (sec, run, wifi_down, eth_down) in r1.chain(r2) {
-            let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, false);
-            let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
-            if wifi_down {
-                unplugged(&mut wifi);
-            }
-            if eth_down {
-                unplugged(&mut eth);
-            }
-            for e in [&mut wifi, &mut eth] {
-                e.run = run.into();
-                if reclassify {
-                    rc.apply(e);
-                }
-                a.push(e);
-            }
+        let rows = [
+            (0..0, 50..90, 60..70, Verdict::SinglePath),
+            (0..0, 203..230, 205..208, Verdict::SinglePath),
+            (200..205, 50..90, 0..0, Verdict::RouterProblem),
+        ];
+        for (r1_down, r2, r2_down, want) in rows {
+            let r = step_back(reclassify, r1_down, r2.clone(), r2_down);
+            assert_eq!(wifi_causes(&r), [want], "reclassify {reclassify}, r2 {r2:?}: {:#?}", r.episodes);
         }
-        let r = a.finish(&[]);
-        assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "reclassify {reclassify}: {:#?}", r.episodes);
     }
 }
 

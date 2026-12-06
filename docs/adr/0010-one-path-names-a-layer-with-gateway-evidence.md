@@ -63,9 +63,9 @@ Rules that follow:
    itself is not excluded." (`verdict::ROUTER_NOT_EXCLUDED`, the same text in `locale_en.ts`);
    the live alert, the advice `verdict_one_path`, the live sentence of the page and the ISP
    ask have it too. `Episode::one_path` carries the fact offline. Live, the monitor decides it
-   once per tick (`classify::one_path`) and writes `LiveSnapshot::one_path`; the alert, the live
-   headline, the advice, `/api/status` (`router_not_excluded`) and the page read it, so no
-   surface counts paths on its own (task 0317).
+   once per tick (`classify::one_path`) and writes it with the verdict (`LiveSnapshot::verdict`,
+   a `LiveVerdict`); the alert, the live headline, the advice, `/api/status`
+   (`router_not_excluded`) and the page read it, so no surface counts paths on its own (task 0317).
 4. A concurrent session on the same network (`Same` or `Likely`) that stayed up disproves a
    layer that one path named beyond the router: the episode gets the cause of the paths
    together (`compare::one_path::reconcile`). Only a network-caused episode changes: one that
