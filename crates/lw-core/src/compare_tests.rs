@@ -1,7 +1,7 @@
 //! Tests of `compare`.
 use super::*;
 use crate::analyze::{BandStats, IfaceReport, Report};
-use crate::model::{IncidentOrigin, PathState};
+use crate::model::{IncidentOrigin, PathState, Verdict};
 use std::net::Ipv4Addr;
 
 fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> NetworkFingerprint {

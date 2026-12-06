@@ -7,7 +7,7 @@
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
 use crate::analyze::{Episode, SessionResult};
-use crate::model::{IfaceRole, Msg, NetworkFingerprint, Verdict};
+use crate::model::{IfaceRole, Msg, NetworkFingerprint};
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::BTreeSet;
