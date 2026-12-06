@@ -22,6 +22,7 @@ Opus review 7 (2026-12-06, range 640fa34..551be19). Each line is one commit. Mod
 - [ ] Lower the baseline of `lw-run/src/lib.rs`; fix the stale doc at `verdict/mod.rs` and "1 more anomalies".
 - [ ] `path_tick` allocates less; finished compression handles are pruned.
 - [ ] The `_typos.toml` comment names no router vendor.
+- [ ] Move `MAX_SAMPLE_INTERVAL_S` (`analyze/ingest.rs`) to `analyze/limits.rs`; add rows for exactly 10 s and 11 s (0288 re-check).
 - [ ] Owned files: crates/lw-core/src/**, crates/lw-run/src/**, crates/lw-store/src/**, tools/size-baseline.json, _typos.toml, testdata/golden/**, CHANGELOG.md, tasks/0297-*.md
 
 ## How to check
