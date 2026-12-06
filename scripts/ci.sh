@@ -3,7 +3,7 @@
 # (clippy) and Node. Use it while the repository has no GitHub remote, or before a push.
 #   scripts/ci.sh            # in the source tree
 #   scripts/ci.sh --in-place # in the tree itself (the device CI: ci/remote.conf, task 0248)
-#   scripts/ci.sh --host-checks  # only trailers and the ak checks, on the host (before the device CI)
+#   scripts/ci.sh --host-checks  # only trailers and `ak check host`, on the host (before the device CI)
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
 #                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
@@ -28,7 +28,8 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 # Commit trailers (task G6): the range is the commits of this branch, from the merge-base with
-# origin/master (what CI compares with), else with the local master. Needs git data and python3.
+# origin/master (what CI compares with), else with the local master. Needs git data and ak
+# (`ak trailers`, rules [check.trailers.*] in .agent-kit.toml; task 0327).
 # Sets host_skips when the check cannot run.
 host_skips=0
 trailers() {
@@ -41,27 +42,27 @@ trailers() {
     host_skips=$((host_skips + 1))
   else
     echo "range: $base..HEAD (merge-base with $used)"
-    python3 tools/check-trailers.py "$base..HEAD"
+    ak trailers "$base..HEAD"
   fi
 }
 
-# The checks of agent-kit (tasks 0245, 0257): task files (tasks/README.md), private patterns in the
-# tracked files (personal ones in .git/info/privacy-patterns) and the pattern ratchet
-# (.agent-kit.toml, ratchet-baseline.toml). The container images have no `ak`, so --docker and the
-# device CI run them on the host first. A missing `ak` fails the run.
+# The gates of agent-kit (tasks 0245, 0257, 0327): the set `host` of .agent-kit.toml (task files,
+# private patterns, the pattern and file-size ratchet, doc paths, the agent context budget, the core
+# tree of ARCHITECTURE 3.5). The container images have no `ak`, so --docker and the device CI run
+# them on the host first. A missing `ak` fails the run.
 ak_checks() {
   command -v ak >/dev/null 2>&1 ||
     { echo "FAIL: ak not found. Install agent-kit (cargo install ... ak-cli, see tasks/README.md)."; return 1; }
-  ak tasks check && ak privacy && ak ratchet check
+  ak check --keep-going host
 }
 
 # --host-checks: only the checks that need the host (trailers, ak checks), for the device CI
 # (merge.sh with CI_HOST, task 0248); the container of the device CI skips them (ENV in ci/Containerfile).
 if [ "${1:-}" = "--host-checks" ]; then
   cd "$root"
-  printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
+  printf '\n== commit trailers (ak trailers, on the host)\n'
   trailers
-  printf '\n== ak checks (tasks, privacy, ratchet; on the host)\n'
+  printf '\n== ak check host (on the host)\n'
   ak_checks
   exit 0
 fi
@@ -69,10 +70,10 @@ fi
 if [ "${1:-}" = "--docker" ]; then
   image=${IMAGE:-deskd-dev-check:latest}
   volume=${TARGET_VOLUME:-lw-target-ci}
-  printf '\n== commit trailers (tools/check-trailers.py, on the host)\n'
+  printf '\n== commit trailers (ak trailers, on the host)\n'
   cd "$root"
   trailers || exit 1
-  printf '\n== ak checks (tasks, privacy, ratchet; on the host)\n'
+  printf '\n== ak check host (on the host)\n'
   ak_checks || exit 1
   if [ -z "${OFFLINE:-}" ]; then
     printf '\n== hygiene tools (scripts/install-ci-tools.sh, cached in volume %s)\n' "$volume"
@@ -162,7 +163,7 @@ rc=0
 cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
 python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
-step "ak checks (tasks, privacy, ratchet)"
+step "ak check host"
 if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else ak_checks; fi
 step "scenario tables against tests (tools/check-scenarios.py)"
 python3 tools/test_check_scenarios.py
@@ -170,8 +171,7 @@ python3 tools/check-scenarios.py
 # Core purity needs no step of its own since W11 (task 0123): the step "clippy" fails on a banned
 # method or type of a crate (its clippy.toml), and a core crate cannot import tokio or a higher
 # crate at all (its Cargo.toml).
-step "commit trailers (tools/check-trailers.py)"
-python3 tools/test_check_trailers.py
+step "commit trailers (ak trailers)"
 if [ -n "${CI_TRAILERS_ON_HOST:-}" ]; then
   echo "checked on the host before the container started"
 elif has_git; then
@@ -199,19 +199,14 @@ hygiene zizmor zizmor --offline --no-progress .
 # cargo-deny (deny.toml) is in the image; the advisory database needs network access.
 step "dependency policy (cargo deny: advisories, licences, bans, sources)"
 hygiene cargo-deny cargo deny --locked check
-step "agent hook and merge script tests (.claude/hooks, .claude/skills/merge-agent)"
+step "agent hook and script tests (.claude/hooks, scripts/verify-changed.sh)"
 sh .claude/hooks/guard.test.sh
-sh .claude/skills/merge-agent/merge.test.sh
 sh scripts/verify-changed.test.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
-step "agent context budget (AGENTS.md + CLAUDE.md)"
-test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
-step "size ratchet (functions and files; AGENTS.md, Size rules)"
+# The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).
+step "size ratchet (long functions; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
-step "doc paths (backticked repo paths in the docs exist; tools/check-doc-paths.py)"
-python3 tools/test_check_doc_paths.py
-python3 tools/check-doc-paths.py check
 step "tests ($runner)"
 tests
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
@@ -226,10 +221,7 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 (export TZ=Pacific/Chatham LC_ALL="$locale_name"; tests)
 # The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
 # so there is no separate build step.
-step "the core build has no rustls-rustcrypto (ARCHITECTURE 3.5)"
-core_tree=$(cargo tree --locked --no-default-features -e normal --target all -i rustls-rustcrypto 2>&1) &&
-  { echo "FAIL: the build without extension features pulls rustls-rustcrypto:"; echo "$core_tree"; exit 1; }
-echo "$core_tree" | grep -q 'did not match any packages' || { echo "$core_tree"; exit 1; }
+# ARCHITECTURE 3.5 (no rustls-rustcrypto in the core build) is the gate core-tree of `ak check host`.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
 # Each extension feature alone, twice. "-p linkwatch" without test targets checks what

@@ -31,3 +31,94 @@ fix = "count the work and assert the count, or run the work in a thread and wait
 pattern = '#!?\[allow\('
 files = ["**/*.rs"]
 fix = "fix the lint, or write `#[expect(<lint>, reason = \"...\")]` so the attribute fails when it is not needed"
+
+# File size (task 0327; was the file part of tools/size-ratchet.py). AGENTS.md "Size rules": a
+# file at most 500 lines, a test file at most 800. The test names are those of `test_files`.
+[ratchet.rules."file-lines"]
+type = "max_lines"
+limit = 500
+files = ["src/**/*.rs", "crates/**/*.rs", "src/web/ui/src/**/*.ts"]
+exclude = ["src/web/ui/src/api/**", "src/web/ui/src/locale_en.ts", "src/web/ui/src/locale_uk.ts", "**/tests/**", "**/tests.rs", "**/test_util.rs", "**/*_tests.rs"]
+fix = "split the file along one concern per file (AGENTS.md, Size rules); do not raise the baseline"
+
+[ratchet.rules."test-file-lines"]
+type = "max_lines"
+limit = 800
+files = ["src/**/tests/**/*.rs", "crates/**/tests/**/*.rs", "src/**/tests.rs", "crates/**/tests.rs", "src/**/test_util.rs", "crates/**/test_util.rs", "src/**/*_tests.rs", "crates/**/*_tests.rs"]
+fix = "split the test file by the behaviour it tests (AGENTS.md, Size rules); do not raise the baseline"
+
+# Commit trailers (task 0327; was tools/check-trailers.py). AGENTS.md "Ways to hurt yourself" 3.
+# Stricter than the old script: a pure move and a README in a fixture need the trailer too.
+[check.trailers.golden]
+paths = ["testdata/golden/*/**/*", "**/golden_tests.rs"]
+trailer = "Golden-change"
+
+# Any change of the function baseline needs the reason, also a smaller number.
+[check.trailers.size-baseline]
+paths = ["tools/size-baseline.json"]
+trailer = "Baseline-change"
+
+# Backtick paths in the docs exist (task 0327; was tools/check-doc-paths.py). ADRs and task files
+# are history and are not read. A deliberate miss: `<!-- ak:path-ok until YYYY-MM-DD -->`.
+[check.doc_paths]
+dirs = ["src", "crates", "tools", "scripts", "docs", ".claude", ".github"]
+files = ["AGENTS.md", "docs/*.md", "docs/process/*.md"]
+
+# Gates of `ak check` (task 0327). `fast`: the Stop hook of a worker (`ak hook stop`); seconds, no
+# Docker. `host`: what scripts/ci.sh runs on the host before the container (the images have no ak).
+[check.sets]
+fast = ["fmt", "tasks", "guard-test", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree", "trailers", "clippy"]
+host = ["tasks", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree"]
+
+[check.gates.fmt]
+command = ["cargo", "fmt", "--all", "--check"]
+inputs = ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs"]
+inputs_checked = true
+
+[check.gates.tasks]
+command = ["ak", "tasks", "check"]
+count_pattern = '^tasks: ok \((\d+) files\)'
+
+[check.gates.guard-test]
+command = ["sh", ".claude/hooks/guard.test.sh"]
+count_pattern = '^guard tests: (\d+) ok'
+
+[check.gates.privacy]
+command = ["ak", "privacy"]
+count_pattern = '^privacy: ok \(checked (\d+) files'
+allow_empty = "ci"
+
+[check.gates.ratchet]
+command = ["ak", "ratchet", "check"]
+count_pattern = '^ratchet: \d+ failures?, .*, (\d+) files?'
+
+[check.gates.docpaths]
+command = ["ak", "docpaths"]
+count_pattern = '^docpaths: ok \((\d+) paths'
+
+# The agent context files: every session reads them (was tools/agent-context-bytes.sh and its
+# budget file). To raise the budget, change the number here (a coordinator change).
+[check.gates.context-bytes]
+command = ["sh", "-c", "n=$(cat AGENTS.md CLAUDE.md | wc -c | tr -d ' '); echo \"context-bytes: $n of 5644 bytes, 2 files\"; [ \"$n\" -le 5644 ]"]
+count_pattern = '^context-bytes: \d+ of \d+ bytes, (\d+) files'
+
+# ARCHITECTURE 3.5 (R6, tasks 0315, 0320): the build without extension features has no
+# rustls-rustcrypto. cargo tree only resolves; it compiles nothing, so it runs on the Mac too.
+[check.gates.core-tree]
+command = ["sh", "-c", "out=$(cargo tree --locked --no-default-features -e normal --target all -i rustls-rustcrypto 2>&1) && { echo 'FAIL: the build without extension features pulls rustls-rustcrypto:'; echo \"$out\"; exit 1; }; echo \"$out\" | grep -q 'did not match any packages' || { echo \"$out\"; exit 1; }; echo 'core-tree: ok (1 build without rustls-rustcrypto)'"]
+count_pattern = '^core-tree: ok \((\d+) build'
+requires = ["cargo"]
+
+# The branch commits carry their trailers (default range: the merge base with master to HEAD).
+# On master the range is empty: a skip. scripts/ci.sh checks the range from origin/master itself.
+[check.gates.trailers]
+command = ["ak", "trailers"]
+count_pattern = '^trailers: ok \((\d+) commits'
+allow_empty = true
+
+# Clippy only on a Linux host: the crates need netlink, so the Mac cannot compile them. On the Mac
+# the gate prints why and is a skip, never ok.
+[check.gates.clippy]
+command = ["sh", "-c", "if [ \"$(uname -s)\" != Linux ]; then echo 'clippy: skipped, this host cannot compile (not Linux)'; exit 0; fi; cargo clippy --locked --all-targets -- -D warnings && echo 'clippy: ok (1 workspace)'"]
+count_pattern = '^clippy: ok \((\d+) workspace'
+allow_empty = true

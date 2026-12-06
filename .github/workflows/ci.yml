@@ -83,19 +83,18 @@ jobs:
           cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$RUNNER_TEMP/clippy.json" || rc=$?
           python3 tools/size-ratchet.py render <"$RUNNER_TEMP/clippy.json"
           exit $rc
-      # Task files, private patterns and the pattern ratchet (`ak tasks check`, `ak privacy`,
-      # `ak ratchet check`) run in scripts/ci.sh and verify-fast.sh only (tasks 0245, 0257).
+      # The gates of agent-kit (`ak check host`: task files, private patterns, the pattern and
+      # file-size ratchet, doc paths, the agent context budget, the core tree; `ak trailers`) run in
+      # scripts/ci.sh and the Stop hook only (tasks 0245, 0257, 0327). `ak merge --finish` runs the
+      # device CI before every push.
       # agent-kit is a private repository, so this job cannot install `ak` without a token, and the
       # personal patterns are never in the repository. gitleaks (job "secrets") still runs here.
-      # The agent hooks (.claude/hooks) fail closed; their table tests and the merge script tests need no build.
+      # The agent hooks (.claude/hooks) fail closed; their table tests and the script tests need no build.
       - name: Agent hook tests
-        run: sh .claude/hooks/guard.test.sh && sh .claude/skills/merge-agent/merge.test.sh && sh scripts/verify-changed.test.sh
+        run: sh .claude/hooks/guard.test.sh && sh scripts/verify-changed.test.sh
       - name: Release script tests
         run: sh packaging/publish-release.test.sh
-      # Every agent session reads AGENTS.md and CLAUDE.md: cut text before adding (raise the budget on purpose).
-      - name: Agent context budget
-        run: test "$(tools/agent-context-bytes.sh)" -le "$(python3 -c 'import json;print(json.load(open("tools/agent-context-budget.json"))["bytes"])')"
-      # No new function over 80 lines or file over 500 lines; old ones may only shrink.
+      # No new function over 80 lines; old ones may only shrink. File sizes: `ak ratchet` (file-lines).
       - name: Size ratchet
         run: python3 tools/size-ratchet.py check <"$RUNNER_TEMP/clippy.json"
       - name: Tests
@@ -308,54 +307,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .
 
-  # Deterministic gates with no build (tasks G6, 0161, 0177; the pattern ratchet moved to
-  # `ak ratchet`, task 0257): golden or baseline changes carry a trailer (tools/check-trailers.py), every row of an
-  # enforced scenario table has a test (tools/check-scenarios.py), and a path in a doc exists
-  # (tools/check-doc-paths.py). Core purity is not here since W11 (task 0123): clippy in the job
-  # "test" fails on a banned method or type of a crate (its clippy.toml).
+  # Deterministic gates with no build: every row of an enforced scenario table has a test
+  # (tools/check-scenarios.py). Trailers and doc paths are `ak trailers` and `ak docpaths` (task
+  # 0327, scripts/ci.sh). Core purity is not here since W11 (task 0123): clippy in the job "test"
+  # fails on a banned method or type of a crate (its clippy.toml).
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      # Full history: the trailer check needs the merge-base with master.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      # Same two commands as scripts/ci.sh ("doc paths").
-      - name: Doc paths (a backticked repo path in the docs exists)
-        run: python3 tools/test_check_doc_paths.py && python3 tools/check-doc-paths.py check
       # Same two commands as scripts/ci.sh ("scenario tables against tests").
       - name: Scenario tables against tests (tools/check-scenarios.py)
         run: python3 tools/test_check_scenarios.py && python3 tools/check-scenarios.py
-      - name: Commit trailer check tests
-        run: python3 tools/test_check_trailers.py
-      - name: Commit trailers (Golden-change, Baseline-change)
-        # A push to master checks the pushed commits (BEFORE..HEAD); a pull request checks its branch.
-        # A push range that is unknown (new branch), rewritten (forced push) or empty fails, unless
-        # the merge-base of the old and the new master still gives a non-empty range.
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              echo "::error::push range unknown: the previous master ($BEFORE) is not in the history. Check the range by hand: python3 tools/check-trailers.py <old master>..HEAD"
-              exit 1
-            fi
-            base=$BEFORE
-            if ! git merge-base --is-ancestor "$BEFORE" HEAD; then
-              base=$(git merge-base "$BEFORE" HEAD || true)
-              echo "forced push: $BEFORE is not an ancestor of HEAD; using the merge-base ${base:-none}"
-            fi
-            if [ -z "$base" ] || [ -z "$(git rev-list "$base..HEAD")" ]; then
-              echo "::error::push range ${base:-?}..HEAD is empty: no pushed commit can be checked (history rewrite?). Check the range by hand."
-              exit 1
-            fi
-          else
-            base=$(git merge-base origin/master HEAD)
-          fi
-          echo "range: $base..HEAD"
-          python3 tools/check-trailers.py "$base..HEAD"
 
   # cargo-deny (deny.toml) replaces cargo-audit: RustSec advisories, licences, banned crates
   # (openssl: the project is pure Rust) and sources (crates.io only).

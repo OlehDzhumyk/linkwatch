@@ -16,12 +16,11 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
 4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
-   as a series: each with `merge.sh <branch> --no-ci`, then one `merge.sh --finish` (one full CI,
-   push, worktree removal). A red series is bisected per merge (`git bisect start --first-parent`)
-   and only the bad merge is reverted and sent back. A single branch still gets `merge.sh <branch>`;
-   red CI undoes that merge by itself. CI on GitHub must be green before the next release. Save
-   each brief to `.git/briefs/<id>.md` (outside the tree) and pass it with `--owns`: before the
-   merge, the script stops on a file outside "Files you own", a removed test, an empty branch, a
+   as a series: each with `ak merge <branch> --task <id> --brief <file> --no-ci`, then one
+   `ak merge --finish` (one full CI, push, worktree removal). A red series is bisected per merge
+   (`git bisect start --first-parent`) and only the bad merge is reverted and sent back. CI on GitHub must be green before the next release. Save
+   each brief to `.git/briefs/<id>.md` (outside the tree) and pass it with `--brief`: before the
+   merge, `ak merge` stops on a file outside "Files you own", a removed test, an empty branch, a
    raised ratchet baseline, or changed lint or compiler config (also `[lints]` in a Cargo.toml).
    An `--allow-*` flag only with the owner's yes. Such a branch goes back, not a fix on master (tests that pass are not proof of a mergeable change).
 5. After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
@@ -68,7 +67,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    A reversible choice is not listed: pick the default, say which, and proceed.
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
    Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
-   Before a compaction the `PreCompact` hook writes a git snapshot to `.git/handoff-snapshot.md`;
+   Before a compaction the `PreCompact` hook (`ak hook precompact`) writes a git snapshot to
+   `.git/agent-kit/state/handoff-snapshot-<time>.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
    or when ccusage (pinned; agent-kit recipes, section 3) shows more tokens than the budget,
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
@@ -76,7 +76,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent
    back), red series, deletion tasks from reviews (items and tasks done), ratchet exceptions
    approved. If returns or red series grow, the briefs or the task size are wrong.
-10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `tools/check-trailers.py` names the fix.
+10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `ak trailers` names the fix.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 12. No process freeze (owner, 2026-12-06). Measure a new mechanism as you go: task returns and
     owner rewrites (rule 9).
@@ -94,8 +94,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
   check each extension feature alone.
   A worker runs it before the report, not in a Stop hook: the hook has a limit of 120 s, and a run
   can wait for an `ak heavy` slot. It does not replace full CI. Tests: `scripts/verify-changed.test.sh`.
-- `/merge-agent <branch>` (`.claude/skills/merge-agent`, user-only): rules 4, 10, 11 in one script.
-  Tests: `.claude/skills/merge-agent/merge.test.sh` (CI).
+- `ak merge` (agent-kit): rules 4 and 10 (task 0327 replaced the merge-agent skill). Rule 11 is by hand.
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 
@@ -112,7 +111,7 @@ if it fails and you have no commits yet, `git switch -c <branch>-on-base <Base>`
 with commits, stop and report (no rebase, no merge).
 Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
-Files you own: `<path or glob>`, `<path or glob>` (each in backticks: merge.sh --owns reads them).
+Files you own: `<path or glob>`, `<path or glob>` (each in backticks: `ak merge --brief` reads them).
 Other agents work on: <list>; do not edit those.
 Verify: TARGET_VOLUME=lw-target-<id> sh scripts/verify-changed.sh (fast), then
 TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
