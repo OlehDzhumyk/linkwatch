@@ -34,3 +34,12 @@ Architecture review 2 (`.git/handover/1-0-arch-review-2.md`), should 1-3 and 5 s
   advice tests set `verdict: Some(LiveVerdict { .. })`) and in the `tick_of` harness; every
   assert is the same. `OverrunHold::verdict` stays generic, so its 0317 test is unchanged.
 - `has_link` also replaces the third copy in `lw-run/src/summary.rs` (`is_no_link(Ethernet, ..)`).
+
+## Follow-ups
+
+Second-family review (gemini-4-neon, 2026-12-06): safe, confidence high. Nits, not done here:
+- No test covers the tick loop when the verdict stays and `one_path` changes (the caveat must
+  follow, with no verdict-change event); `overrun.rs` hold test still uses a tuple.
+- `Caveat { one_path }` and `outage_msg` rebuild a `LiveVerdict`: pass `LiveVerdict` to
+  `OutageAlert` instead.
+- The web test of the one-path caveat could also assert `/api/status` `verdict`.
