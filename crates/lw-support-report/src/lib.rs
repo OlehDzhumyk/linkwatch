@@ -250,10 +250,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut free_text_notes: BTreeSet<String> = BTreeSet::new();
 
     for (idx, s) in input.sessions.iter().enumerate() {
-        // The span of a point with no measured time is not observation time.
-        if points::has_measured_time(&s.report) {
-            max_hours = max_hours.max(s.report.hours);
-        }
+        max_hours = max_hours.max(points::measured_hours(&s.report));
         if s.report.tick_s > 0.0 {
             min_tick_s = s.report.tick_s;
         }

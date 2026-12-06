@@ -55,6 +55,11 @@ pub(super) fn has_measured_time(r: &Report) -> bool {
     r.ifaces.iter().any(|i| i.ticks > 0)
 }
 
+/// The span of the session, or 0 for a point with no measured time: that span is not observation time.
+pub(super) fn measured_hours(r: &Report) -> f64 {
+    if has_measured_time(r) { r.hours } else { 0.0 }
+}
+
 fn point_row(label: String, row: &SessionRow, measured: bool, lang: SupportLang) -> SupportPointRow {
     let known = |v: f64| measured.then_some(v);
     SupportPointRow {
