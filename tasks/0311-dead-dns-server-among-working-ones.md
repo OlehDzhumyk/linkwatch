@@ -1,7 +1,7 @@
 ---
 id: 0311
 title: "1.0 A10: a dead DNS server among working ones is reported, or listed as unknown"
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -17,10 +17,10 @@ gets no hint.
 
 ## Done when
 
-- [ ] A test with two servers, one dead for the whole session: the report names the dead server
+- [x] A test with two servers, one dead for the whole session: the report names the dead server
       (a finding or a note), or the "cannot see" list (task 0313) names this case. Pick one and
       write why in the Result.
-- [ ] The verdict stays `AllOk` (no network blame for a server the paths did not need).
+- [x] The verdict stays `AllOk` (no network blame for a server the paths did not need).
 
 ## How to check
 

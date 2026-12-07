@@ -18,9 +18,9 @@ not own, so a 10-minute session gets a network `Degraded` finding for own traffi
 
 ## Done when
 
-- [ ] Decide: own-traffic limits become `Classify` keys and the classifier skips those ticks, or the
+- [x] Decide: own-traffic limits become `Classify` keys and the classifier skips those ticks, or the
       analyzer drops degraded ticks within one window after own traffic. Record the decision here.
-- [ ] A row with the burst input above gives no `Degraded` finding; it fails on the old code.
+- [x] A row with the burst input above gives no `Degraded` finding; it fails on the old code.
 - [ ] Live, full load and `--reclassify` agree; no golden change, or each entry explained.
 
 ## How to check
@@ -41,6 +41,8 @@ window, but the analyzer count goes on: at most one window after a restart is dr
 Test: `lw-session` `tests::own_traffic` (the burst input gives no finding, fails on 93c661e with
 `f_degraded` 12 %; idle loss and a real run with a burst at its end still give it). The agreement
 table (`tests::agreement`) has the burst session and compares Degraded ticks per path.
+Committed golden fixtures: no change (CI green at 15a5763). The third box stays open until the
+local golden check (`testdata/golden/local-*`, coordinator) shows no change or explains each.
 
 ## Follow-ups
 
