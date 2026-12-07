@@ -28,7 +28,7 @@ Review of 0333 (Opus round 2, f2-f7). None blocked the merge.
 ## Decisions
 
 In the 0333 task file, section "Decisions of the follow-up (task 0339)": no flap rule (f2); the
-cap trade-offs kept (f3, f4); the tight proof pair, only for `d <= MAX_HELD_OVERRUN_TICKS` (f5,
+cap trade-offs kept (f3, f4); the tight proof pair, every profile (f5,
 f6); late ticks with partial loss cross `degraded_loss_pct`, a known limit (f7). The stale
 unclosed episode row is in `analyze/tests/open_outage.rs` (0336 Gemini r2 f6).
 

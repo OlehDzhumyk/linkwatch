@@ -97,9 +97,13 @@ report (analysis) is not affected.
   `d - 1` bad ticks keep them bad, and the recovery needs `d` good ticks. The `(2d - 1)`-th tick
   on time is `all_ok` for the stall and bad for the outage. So a window of `2d - 3` ticks must
   show the bad verdict of the `(2d - 2)`-th tick for both and leaks the stall; a window of
-  `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. The pair needs
-  `d <= MAX_HELD_OVERRUN_TICKS`: with more late ticks the hold ends first and shows the verdict
-  with the stall mark. Row: `the_longest_stall_on_time_ends_inside_the_settle_window`.
+  `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. The pair needs one
+  late tick or more, not `d`: the row uses `STALL x min(d, MAX_HELD_OVERRUN_TICKS)` (review 0339
+  r1 f1), so every profile, `Detailed` (d = 6) too. With fewer than `d` late ticks the paths turn
+  bad on a tick on time, and the last bad verdict on time is still the `(2d - 2)`-th. Row:
+  `the_longest_stall_on_time_ends_inside_the_settle_window`. Only the flapping row keeps
+  `d <= MAX_HELD_OVERRUN_TICKS`: it needs paths made bad by the late ticks alone, and with
+  `d > MAX_HELD_OVERRUN_TICKS` the `d`-th late tick is past the hold (shown with the stall mark).
 - Late ticks with partial loss (review 2 f7): they cross `degraded_loss_pct`. The loss window of
   `PathClassifier` counts every tick whose instant state is `ok`, late or not. Two late ticks with
   one internet target lost, in the default window of 30 ticks, give 2 / 30 x 0.5 = 3.3 % > 2 %:

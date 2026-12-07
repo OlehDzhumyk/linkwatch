@@ -136,9 +136,11 @@ const RP: Verdict = Verdict::RouterProblem;
 const LIGHT_TO_DETAILED: [u32; 5] = [1, 2, 3, 5, 6];
 const LIMIT: usize = classify::limits::MAX_HELD_OVERRUN_TICKS as usize;
 
-/// The debounces of [`LIGHT_TO_DETAILED`] whose `debounce` late ticks stay inside the hold. With
-/// more, the last late tick is past the hold and shows its verdict with the stall mark
-/// (`a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window`).
+/// The debounces of [`LIGHT_TO_DETAILED`] whose `debounce` late ticks stay inside the hold: only
+/// there can late ticks alone make the debounced paths bad. With more, the `debounce`-th late
+/// tick is past the hold and shows its verdict with the stall mark
+/// (`a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window`); fewer late ticks leave
+/// the paths good. For a row that needs bad paths after the stall alone.
 fn held_debounces() -> impl Iterator<Item = u32> {
     LIGHT_TO_DETAILED.into_iter().filter(|d| *d as usize <= LIMIT)
 }
@@ -276,12 +278,15 @@ fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
 /// Review 0333 r2 f5, f6: the stall that needs the whole settle window. `STALL x d`, then
 /// `d - 1` bad ticks on time and `d` good ticks: the tick verdicts on time are bad up to the
 /// `2d - 2`-th, the same as for an outage on time (task 0333 Decisions, the tight pair). A window
-/// of `2d - 3` ticks shows the stall. Only debounces whose `d` late ticks stay inside the hold.
+/// of `2d - 3` ticks shows the stall. The pair needs at least one late tick, not `d`: with
+/// `k = min(d, MAX_HELD_OVERRUN_TICKS)` late ticks the paths are bad from the `max(d - k, 1)`-th
+/// tick on time (an `AllOk` tick before it shows at once), and the last bad verdict on time is
+/// still the `2d - 2`-th. So every profile, `Detailed` (d = 6) too.
 #[test]
 fn the_longest_stall_on_time_ends_inside_the_settle_window() {
-    for debounce in held_debounces() {
+    for debounce in LIGHT_TO_DETAILED {
         let d = debounce as usize;
-        let got = verdicts(debounce, &ticks(&[(STALL, d), (DEAD, d - 1), (OK, d)]));
+        let got = verdicts(debounce, &ticks(&[(STALL, d.min(LIMIT)), (DEAD, d - 1), (OK, d)]));
         assert_eq!(first(&got, RP), None, "debounce {debounce}: {got:?}");
     }
 }
