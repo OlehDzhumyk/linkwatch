@@ -73,10 +73,10 @@ This blames the provider from one tick: against the 1.0 rule "never blame the ne
   2026-12-06: done on branch `t3/task-0316-f3` (test fails on the old code, no golden change), NOT
   merged: the second-family review (`.git/handover/0316-f3-review.md`) shows that the split drops
   the observer attribution of the tail (driver reset, suspend, own scan) and counts one outage as
-  two incidents, so it can blame the network falsely. Owner decides (HANDOFF "Needs owner").
+  two incidents, so it can blame the network falsely. Owner decides (HANDOFF "Needs owner"). (decided fa38a0b: keep one episode, `t3/task-0316-f3` stays unmerged; the lost carrier part is fixed d8e45de, task 0324.)
 - Review 0316 R2-5 (nit): `isp_known` of an episode counts our own ticks, so a speed test that
   sees the ISP hop can turn `upstream` into `internet` (both beyond the router). Decided
   2026-12-06: no change (second-family review agrees). The hop is known from its first echo
   answer in the run (`HopKnown`), as the live verdict reads it; our load cannot make the hop
   answer. Counting only the ticks that are not our own would make report and live differ (A4).
-- Not tested: `Opts::for_session` reads the session debounce (one line).
+- Not tested: `Opts::for_session` reads the session debounce (one line). -> 0353.

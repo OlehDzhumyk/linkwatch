@@ -24,4 +24,4 @@ existing docs, no copied text. Written by a Sonnet worker at base b573cb0.
 
 ## Follow-ups
 
-- DOUBT D1 (weak signal `<=` vs `<`, 4 copies; task 0293), D5 (classifier ignores overrun and own traffic), D7 (speed test 30 s vs 45 s) can change a verdict for the same data: rule on them first.
+- DOUBT D1 (weak signal `<=` vs `<`, 4 copies; task 0293), D5 (classifier ignores overrun and own traffic), D7 (speed test 30 s vs 45 s) can change a verdict for the same data: rule on them first. D1 fixed a4eee15 (task 0293: one `is_weak_signal`, `<=`); D5 -> 0340; D7 -> 0351.
