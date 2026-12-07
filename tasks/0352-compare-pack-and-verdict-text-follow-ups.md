@@ -20,11 +20,14 @@ compare table, the support pack and one doc line.
 - [ ] 0281: the Markdown compare row prints the real `observer incidents` count for a session
       without ticks (now `known()` blanks it, `compare.rs:497`); a row fails on master.
 - [ ] 0281: decide whether the `hours` column says "no data" for such a session; record it here.
-- [ ] 0300 R7: `incident_rows.rs` `AskStamps::from_episodes` says "on the one monitored path"
-      only when every quoted beyond-router episode is one-path (now: any); a row with two two-path
-      line episodes and one one-path episode fails on master.
+- [ ] 0300 R7: `incident_rows.rs` `AskStamps::from_episodes` never says "on the one monitored path"
+      when a quoted beyond-router episode had two paths; the exact text is the worker's choice. A row
+      with two two-path line episodes and one one-path episode fails on master.
 - [ ] 0300 R8: the `verdict/mod.rs` module doc (rule 2) names the tie order of `tally`
       (`SinglePath`, then `Mixed`, lose every tie); it says only `Mixed` now.
+- [ ] 0293 r1 f5: a weak-signal sentence never shows a dBm value that reads as weak while the
+      predicate says not weak (verdict, `markdown.rs`, `compare.rs`, `render.rs` round with `{:.0}`):
+      compare and print the same rounded value, or print one decimal; a row at -74.6 fails on master.
 - [ ] No golden change, or each entry explained.
 
 ## How to check

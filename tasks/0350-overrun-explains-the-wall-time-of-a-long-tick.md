@@ -2,7 +2,7 @@
 id: 0350
 title: "Overrun candidate explains the wall time of a long tick, not one tick per late tick"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends:
 branch:

@@ -28,6 +28,9 @@ Not in scope: skipping overrun in `debounce()` (it would hide an outage when eve
 - [ ] `DnsMemory::record` does not count an overrun tick as a DNS failure (`d.ok || (!own && !s.overrun)`);
       check `OutageEvidence` treats overrun like own (`own || s.overrun`). A row each, failing on
       the old code.
+- [ ] Own traffic (ANALYSIS-MAP D5): the classifier skips own-traffic ticks in the loss window as
+      the analyzer does for Degraded runs (`analyze/ingest.rs`), or this file records why not; a row
+      if it changes.
 - [ ] A row: the 0339 item 4 input gives no `degraded` state on the late case and `degraded` with
       the same partial ticks on time; it fails on the old code.
 - [ ] Golden diff: none expected; each entry explained if any (golden-diff-explainer).

@@ -2,7 +2,7 @@
 id: 0346
 title: "Shared limits in lw-model; drop the lw-router -> lw-core edge; advice text from the constant"
 status: todo
-priority: p1
+priority: p2
 size: s
 depends:
 branch:

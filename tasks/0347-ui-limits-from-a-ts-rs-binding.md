@@ -23,8 +23,8 @@ boundary. Depends on 0346 (limits in `lw-model`) and 0345 (the UI file split) to
       shows; the API sends it once (status or a small endpoint).
 - [ ] `status.ts` tones and the tip texts read the binding; no numeric threshold literal stays in
       `status.ts` or in the locale texts.
-- [ ] A test fails when a Rust limit changes and the binding does not (the generated file is
-      committed).
+- [ ] A test asserts that the `Limits` values the API sends equal the Rust constants (a binding
+      carries types, not values); the generated binding file is committed.
 - [ ] Values unchanged: the UI shows the same tones as before for the same data.
 - [ ] `npm run check && npm run build` green; `dist` committed.
 
