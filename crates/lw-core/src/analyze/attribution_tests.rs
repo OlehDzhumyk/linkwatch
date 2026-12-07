@@ -253,6 +253,12 @@ fn a22_channel_switch_is_network() {
     assert_eq!(r.attribution, Attribution::Network, "{r:#?}");
     assert_eq!(r.confidence, Confidence::High, "{r:#?}");
     assert_eq!(r.network_causes.first(), Some(&NetworkCause::ChannelSwitch), "{r:#?}");
+    // Review of 0305 f10: a change that only the poll saw (no exact time) is the last cause. A
+    // NoIp episode names DHCP first, not the channel.
+    let mut f = eth_ok(wifi(6));
+    (f.channel_switch_hint, f.no_ip) = (true, true);
+    let r = attribute(&f);
+    assert_eq!(r.network_causes, [NetworkCause::Dhcp, NetworkCause::ChannelSwitch], "{r:#?}");
 }
 
 #[test]

@@ -27,6 +27,8 @@ All notable changes to `linkwatch` are documented in this file.
   a real access-point outage made it an observer incident, and the outage left the network
   totals. The `host_alert` event has a new optional field `cause` (`gone` or `index_change`);
   session files written before have none and keep the 5 s window.
+  A channel change that only the station poll saw is now the last network cause: a no-address
+  episode names DHCP first (review of 0305, f10).
 - **Review 9 follow-ups (task 0305):** a Wi-Fi channel change that only the station poll saw
   (the listener was down) shows the channel-switch hint again; it is still no access-point
   evidence, so it does not raise the confidence or excuse the host. The adapter reset line no
