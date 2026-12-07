@@ -11,11 +11,12 @@ use std::net::Ipv4Addr;
 
 /// A DNS query every this many ticks; the servers take turns, one per query.
 const DNS_EVERY: i64 = 5;
-const SERVERS: [Ipv4Addr; 2] = [Ipv4Addr::new(192, 0, 2, 53), Ipv4Addr::new(198, 51, 100, 53)];
+/// The first two take turns; the third is the one server of a changed list.
+const SERVERS: [Ipv4Addr; 3] = [Ipv4Addr::new(192, 0, 2, 53), Ipv4Addr::new(198, 51, 100, 53), Ipv4Addr::new(203, 0, 113, 53)];
 
 /// The server whose turn it is at `sec`.
 fn turn(sec: i64) -> usize {
-    (sec / DNS_EVERY) as usize % SERVERS.len()
+    (sec / DNS_EVERY) as usize % 2
 }
 
 /// The query of a path at a query tick `sec`: the server and whether it answered; `None`: no query.
@@ -69,6 +70,20 @@ fn outage(name: &'static str, query: Query) -> Case {
     Case { verdict: Verdict::Dns, episodes: &[PathState::DnsDown, PathState::DnsDown], ..healthy(name, query, None) }
 }
 
+/// The ISP hop and the internet do not answer from second 400: a line outage on the path.
+fn line_out(s: &mut Sample, sec: i64) {
+    if sec >= 400 {
+        (s.isp, s.net.ok, s.net.rtt_ms) = (Some(ProbeResult::fail("timeout")), 0, None);
+    }
+}
+
+/// The rows with a line outage: the paths do not reach the internet, so a lost query says nothing
+/// about its server (review 0370 r1 f1).
+fn line_outage(name: &'static str, query: Query, named: Option<(usize, &'static str)>) -> Case {
+    let episodes = &[PathState::IspDown, PathState::IspDown];
+    Case { tune: line_out, verdict: Verdict::LineProblem, episodes, ..healthy(name, query, named) }
+}
+
 /// Server 1 fails every query that it gets, and gets queries only before second 50: 5 per path.
 fn five_queries_per_path(sec: i64) -> Option<(usize, bool)> {
     let i = turn(sec);
@@ -83,6 +98,20 @@ fn cases() -> Vec<Case> {
         healthy("control: no server dead", |s, _| Some((turn(s), true)), None),
         outage("control: both servers dead for 200 s", |s, _| Some((turn(s), !(200..400).contains(&s)))),
         outage("the only configured server is dead", |_, _| Some((0, false))),
+        line_outage(
+            "the list changes to one server as the line fails",
+            |s, _| {
+                if s < 400 { Some((turn(s), true)) } else { Some((2, false)) }
+            },
+            None,
+        ),
+        // 80 queries before the outage; the 80 lost ones in it do not count.
+        line_outage("dead server, then a line outage", |s, _| Some((turn(s), turn(s) != 1 && s < 400)), Some((1, "80"))),
+        // The paths reach the internet in a DNS outage, so its lost queries count: 120, not 80.
+        Case {
+            named: Some((1, "120")),
+            ..outage("dead server, then both servers dead for 200 s", |s, _| Some((turn(s), turn(s) != 1 && !(200..400).contains(&s))))
+        },
         healthy("10 failed queries, 5 on each of two paths", |s, _| five_queries_per_path(s), Some((1, "10"))),
         healthy("9 failed queries", |s, iface| five_queries_per_path(s).filter(|_| iface == "eth0" || s != 45), None),
         // A lost query during our own speed test says nothing, as in the classifier.

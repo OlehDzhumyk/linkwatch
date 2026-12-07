@@ -5,7 +5,7 @@ use super::super::accs::LinkAcc;
 use super::super::engine::{IfAcc, is_evening, minute};
 use super::super::{DnsServerCount, Opts};
 use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
-use crate::model::Sample;
+use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -65,12 +65,14 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
     a.own.scan_tail.feed(s, ts)
 }
 
-/// Counts the DNS query of the tick `s` for the server that it asked (task 0370). A query from a
-/// path without link or address says nothing about the server. A lost query during our own load or
-/// on a late host (`discounted`) does not count either, as in the classifier's DNS memory.
+/// Counts the DNS query of the tick `s` for the server that it asked (task 0370). An answer always
+/// counts. A lost query counts only when the path reached the internet in the tick (a good state,
+/// or `dns_down`): below that, the loss says nothing about the server. It does not count either
+/// during our own load or on a late host (`discounted`), as in the classifier's DNS memory.
 pub(super) fn record_dns(servers: &mut BTreeMap<Ipv4Addr, DnsServerCount>, s: &Sample, discounted: bool) {
-    let Some(d) = s.dns.as_ref().filter(|d| d.ok || !discounted) else { return };
-    let Some(server) = d.server.filter(|_| !s.state.lacks_link()) else { return };
+    let reached = !is_bad(s.state) || s.state == PathState::DnsDown;
+    let Some(d) = s.dns.as_ref().filter(|d| d.ok || (reached && !discounted)) else { return };
+    let Some(server) = d.server else { return };
     let count = servers.entry(server).or_default();
     count.queries += 1;
     count.answers += u64::from(d.ok);

@@ -69,8 +69,9 @@ All notable changes to `linkwatch` are documented in this file.
 ### Added
 - **The report names a dead DNS server (task 0370):** a server that answered none of at least
   10 queries, while another server answered, is a finding (`f_dns_server_dead`) in the report,
-  Markdown, support pack and web UI, in English and Ukrainian. The verdict, episodes, incidents
-  and alerts do not change.
+  Markdown, support pack and web UI, in English and Ukrainian. A lost query counts only when the
+  path reached the internet, so an outage of the line names no server. The verdict, episodes,
+  incidents and alerts do not change.
 - **UI demo harness:** `node scripts/ui-demo.mjs --scenario <name>` serves the built web UI with
   synthetic data and no daemon or Rust build, for screenshots (`docs/ui-demo.md`). Four
   scenarios: healthy, weak Wi-Fi signal, host fault, one path. No product behaviour change.
