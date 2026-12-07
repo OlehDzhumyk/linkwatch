@@ -177,3 +177,71 @@ fn notices_list_gaps_restarts_drops_and_security_events() {
     assert!(n.security_events[0].ends_with("[warn] arp (-): new gateway MAC"));
     assert!(n.router_log_matches.is_empty());
 }
+
+/// ADR 0011 (task 0332): an episode that starts at the first tick of its path after a named
+/// monitor gap is cut at its start: blind `timing` by `monitor_gap`, confidence at most medium.
+#[test]
+fn an_episode_at_the_first_tick_after_a_monitor_gap_is_cut_at_its_start() {
+    let start = |g: f64| EventKind::Start { version: "x".into(), gap_s: Some(g), boot_id: "b".into(), prev_boot_id: None };
+    let suspend = |secs: f64| EventKind::SuspendGap { secs };
+    let run1 = (at(900), at(989));
+    // (row, gap event, coverage spans of the path, observer finding, cut)
+    let rows = [
+        ("first tick after a restart", (at(1000), start(11.0)), vec![run1, (at(1000), at(1010))], false, true),
+        ("first tick after a host suspend", (at(1001), suspend(11.0)), vec![run1, (at(1000), at(1010))], false, true),
+        ("a fine tick after the gap saw the outage begin", (at(999), start(11.0)), vec![run1, (at(999), at(1010))], false, false),
+        ("a restart of exactly 5 s is no named gap", (at(1000), start(5.0)), vec![run1, (at(1000), at(1010))], false, false),
+        (
+            "a suspend that starts after the episode start does not cut it",
+            (at(1003), suspend(2.0)),
+            vec![run1, (at(1000), at(1010))],
+            false,
+            false,
+        ),
+        ("a short gap inside one coverage span", (at(1000), start(6.0)), vec![(at(900), at(1010))], false, true),
+        ("a restart of 3 s is no named gap", (at(1000), start(3.0)), vec![run1, (at(1000), at(1010))], false, false),
+        ("the gap ends before the span before", (at(950), start(11.0)), vec![run1, (at(1000), at(1010))], false, false),
+        ("the path is first seen long after the gap", (at(900), start(20.0)), vec![(at(1000), at(1010))], false, false),
+        ("an observer finding stays", (at(1000), start(11.0)), vec![run1, (at(1000), at(1010))], true, false),
+    ];
+    for (row, gap, coverage, observer, cut) in rows {
+        let mut ep = episode("eth0", IfaceRole::Ethernet, 1000, 2, PathState::WanDown);
+        ep.finding.confidence = attribution::Confidence::High;
+        if observer {
+            ep.finding.attribution = attribution::Attribution::ObserverConfirmed;
+        }
+        let mut ifs = BTreeMap::new();
+        ifs.insert("eth0".to_string(), IfAcc::default());
+        ifs.get_mut("eth0").unwrap().link.coverage = coverage;
+        let events = [gap];
+        let inp = ContextInput {
+            events: &events,
+            links: parts(&ifs, |a| &a.link),
+            radios: parts(&ifs, |a| &a.radio),
+            speedtests: &[],
+            router_log: &[],
+            lan_samples: &[],
+            context_s: 60,
+            tz: utc(),
+        };
+        let mut eps = vec![tracked(ep)];
+        annotate(&mut eps, &inp);
+        let f = &eps[0].0.finding;
+        let blinds: Vec<_> = f.blinded.iter().map(|b| (b.element, b.by, b.msg.text.as_str())).collect();
+        if cut {
+            let secs = match &events[0].1 {
+                EventKind::Start { gap_s, .. } => gap_s.unwrap_or_default(),
+                EventKind::SuspendGap { secs } => *secs,
+                _ => 0.0,
+            };
+            let text =
+                format!("The monitor did not run for {secs:.0} s before this outage: its real start and its first state are not known.");
+            let text = text.as_str();
+            assert_eq!(blinds, [(attribution::Element::Timing, attribution::BlindCause::MonitorGap, text)], "{row}");
+            assert_eq!(f.confidence, attribution::Confidence::Medium, "{row}");
+        } else {
+            assert!(blinds.is_empty(), "{row}: {blinds:?}");
+            assert_eq!(f.confidence, attribution::Confidence::High, "{row}");
+        }
+    }
+}

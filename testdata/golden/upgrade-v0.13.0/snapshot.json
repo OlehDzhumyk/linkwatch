@@ -99,7 +99,20 @@
       "end": "2026-01-15T10:05:20Z",
       "finding": {
         "attribution": "network",
-        "confidence": "high",
+        "blinded": [
+          {
+            "by": "monitor_gap",
+            "element": "timing",
+            "msg": {
+              "args": {
+                "secs": "11"
+              },
+              "code": "b_monitor_gap_start",
+              "text": "The monitor did not run for 11 s before this outage: its real start and its first state are not known."
+            }
+          }
+        ],
+        "confidence": "medium",
         "evidence": [
           {
             "explains_s": 0.0,
@@ -132,7 +145,20 @@
       "end": "2026-01-15T10:05:20Z",
       "finding": {
         "attribution": "network",
-        "confidence": "high",
+        "blinded": [
+          {
+            "by": "monitor_gap",
+            "element": "timing",
+            "msg": {
+              "args": {
+                "secs": "11"
+              },
+              "code": "b_monitor_gap_start",
+              "text": "The monitor did not run for 11 s before this outage: its real start and its first state are not known."
+            }
+          }
+        ],
+        "confidence": "medium",
         "evidence": [
           {
             "explains_s": 0.0,
@@ -372,7 +398,7 @@
   "load_incidents": 0,
   "micro_max_s": 2.5,
   "monitor_gaps": [
-    "01-15 10:05 monitor was not running for 18s"
+    "01-15 10:05 monitor was not running for 11s"
   ],
   "network_incidents": 3,
   "observer_findings": [
@@ -408,12 +434,12 @@
       "element": "timing",
       "msg": {
         "args": {
-          "secs": "18"
+          "secs": "11"
         },
         "code": "sb_monitor_gap",
-        "text": "The monitor did not measure for 18 s in total: nothing can be concluded inside these gaps (see monitor gaps)."
+        "text": "The monitor did not measure for 11 s in total: nothing can be concluded inside these gaps (see monitor gaps)."
       },
-      "share_pct": 3.005
+      "share_pct": 1.8164
     },
     {
       "by": "isp_hop_unknown",

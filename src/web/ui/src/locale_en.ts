@@ -839,6 +839,7 @@ export const EN = {
   "m.sb_own_speed_tests": "The monitor ran {n} speed tests in the evening hours (more often than every 2 h): evening congestion patterns are confounded with its own load.",
   "m.b_weak_signal": "The Wi-Fi signal was weak ({dbm} dBm): this drop cannot show whether the router or the line failed.",
   "m.b_clock_unsynced": "The host clock was not synchronized: a router log line near this time was not used as evidence.",
+  "m.b_monitor_gap_start": "The monitor did not run for {secs} s before this outage: its real start and its first state are not known.",
   "m.a_flip_other_path": "If another path or the router log had failed at the same time, this would be a network fault.",
   "m.a_flip_router_log": "If the router log showed an event at this time, this would be a network fault.",
   "m.a_flip_mixed": "Without the host effect the outage would still last about {s} s.",

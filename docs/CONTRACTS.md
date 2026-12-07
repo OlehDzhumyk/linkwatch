@@ -50,6 +50,11 @@ is never counted as a kept line.
   again (their `generator/` folders show how they were made). A rename of a field that their
   lines carry (samples, events, heartbeats, one speed result) makes them fail; they have no
   Wi-Fi, host, survey, scan or LAN lines.
+- `start.gap_s`: writers before task 0331 counted it from the last heartbeat only. The readers
+  (`session::restart_gap`, full load and live tail) cut it to the time since the last sample or
+  event line of the run written before (by `seq`), so old and new sessions give the same gap.
+  No version step. Known limit: the web event timeline reads the raw events and shows the stored
+  `gap_s`.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 
@@ -105,7 +110,9 @@ pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 pub struct StoreHandle { /* private queue; each record stamped at `send` */ }
 /// Creates/opens <data_dir>/<session>/, takes an exclusive lock (<data_dir>/.lock, fail if held),
 /// writes meta.json, continues `seq` after the last valid line of existing files,
-/// truncates a partial last line (crash recovery), returns gap since last heartbeat file.
+/// truncates a partial last line (crash recovery), returns the gap since the previous run of
+/// this session stopped: since the later of its heartbeat file and the line with the highest seq
+/// of its stream files (a heartbeat comes only every heartbeat_s; task 0331). `None` for a new session.
 pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink)
     -> anyhow::Result<(StoreHandle, OpenInfo)>;
 /// What the writer tells the live view. `Live` (crate lw-live) implements it; `()` ignores all.

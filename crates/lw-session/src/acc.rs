@@ -7,8 +7,10 @@
 //! streams meet, so each fact is kept per source stream and combined in the fixed order of
 //! `Stream::ALL` when the result is built. A full load merges samples and events by time and then
 //! reads the other streams one after the other; a live session reads all of them a little at a
-//! time, events first (only the hop notes wait for their samples). Both end in the same state.
+//! time, events first (only the hop notes and `start` wait for their samples). Both end in the
+//! same state.
 
+use super::restart_gap::RunEnds;
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
 use crate::analyze::{self, Analyzer};
 use crate::classify;
@@ -62,6 +64,8 @@ pub(super) struct Acc {
     pub(super) count: usize,
     /// Streams that were cut at the line limit (see `cap`), one message each.
     cuts: Vec<Msg>,
+    /// Cuts the gap of a restart to the last line before it (`restart_gap`).
+    run_ends: RunEnds,
 }
 
 impl Acc {
@@ -95,6 +99,7 @@ impl Acc {
             newer: 0,
             count: 0,
             cuts: Vec::new(),
+            run_ends: RunEnds::default(),
         })
     }
 
@@ -114,18 +119,17 @@ impl Acc {
         if let Some(rc) = self.reclassifier.as_mut() {
             rc.apply(&mut env);
         }
+        self.run_ends.take(&mut env);
         self.from_ts = Some(self.from_ts.map_or(env.ts, |f| f.min(env.ts)));
         self.to_ts = Some(self.to_ts.map_or(env.ts, |t| t.max(env.ts)));
         match &env.rec {
             Record::Event(EventKind::NetworkInfo { fingerprint }) => merge_fingerprint(&mut self.events.network, fingerprint),
             Record::Event(EventKind::ClockJump { .. }) => self.events.clock_jumps += 1,
-            Record::Event(EventKind::Start { gap_s: Some(g), .. }) if *g > 5.0 => {
-                let start = env.ts - Duration::milliseconds((*g * 1000.0).round() as i64);
-                self.events.gaps.push((start, env.ts));
-            }
-            Record::Event(EventKind::SuspendGap { secs }) if *secs > 0.0 => {
-                let start = env.ts - Duration::milliseconds((*secs * 1000.0).round() as i64);
-                self.events.gaps.push((start, env.ts));
+            Record::Event(ev @ (EventKind::Start { .. } | EventKind::SuspendGap { .. })) => {
+                if let Some(g) = analyze::limits::named_gap(ev) {
+                    let start = env.ts - Duration::milliseconds((g * 1000.0).round() as i64);
+                    self.events.gaps.push((start, env.ts));
+                }
             }
             Record::Sample(s) => {
                 let sa = &mut self.samples;
@@ -204,6 +208,8 @@ impl Acc {
                 network.bssids.push(b.clone());
             }
         }
+        // By the time of the event: a live session pushes a held `start` after the events of its refresh.
+        self.events.gaps.sort_by_key(|g| g.1);
         let mut gaps: Vec<Gap> = self.samples.gaps.iter().chain(&self.events.gaps).copied().collect();
         if let (Some(f), Some(t), Some(fa), Some(la)) = (self.from_ts, self.to_ts, self.samples.first_active, self.samples.last_active) {
             if (fa - f).num_milliseconds() as f64 / 1000.0 > self.gap_thresh_s {

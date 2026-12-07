@@ -358,6 +358,42 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
     h.close(serde_json::json!({})).await.unwrap();
 }
 
+/// A heartbeat comes only every `heartbeat_s`: the gap of a restart counts from the later of the
+/// last heartbeat and the last line of the session (task 0331). The last line is the one with the
+/// highest `seq`: after a clock step back, an idle stream keeps a later time (review 0331 G f1).
+#[tokio::test]
+async fn restart_gap_counts_from_the_later_of_heartbeat_and_last_line() {
+    let at = |s| t(2026, 3, 1, 12, 0, s);
+    let (ev, sa) = (Stream::Events, Stream::Samples);
+    // (row, heartbeat, last lines (stream, seq, time), gap at 12:01:00)
+    let rows = [
+        ("last line after the heartbeat", Some(at(0)), vec![(ev, 4, at(7))], Some(53.0)),
+        ("heartbeat after the last line", Some(at(10)), vec![(ev, 4, at(7))], Some(50.0)),
+        ("lines, no heartbeat file", None, vec![(ev, 4, at(7))], Some(53.0)),
+        ("new session", None, vec![], None),
+        ("clock step back: the highest seq counts", None, vec![(ev, 10, at(30)), (sa, 20, at(5))], Some(55.0)),
+    ];
+    for (row, hb, lines, want) in rows {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("s1");
+        fs::create_dir_all(&dir).unwrap();
+        for (stream, seq, ts) in lines {
+            let rec = if stream == Stream::Events { note("last") } else { sample() };
+            let env = Envelope { v: 1, run: "r0".into(), seq, ts, mono_ns: 1, rec };
+            let name = stream_file_name(stream, ts.date_naive());
+            fs::write(dir.join(name), format!("{}\n", serde_json::to_string(&env).unwrap())).unwrap();
+        }
+        if let Some(ts) = hb {
+            let hb = recover::Heartbeat { ts, boot_id: "b0".into(), mono_ns: 1 };
+            fs::write(dir.join(HEARTBEAT_FILE), serde_json::to_vec(&hb).unwrap()).unwrap();
+        }
+        let clock = TestClock::at(t(2026, 3, 1, 12, 1, 0));
+        let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
+        assert_eq!(info.gap_s, want, "{row}");
+        h.close(serde_json::json!({})).await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn bad_session_name_is_rejected() {
     let d = tempfile::tempdir().unwrap();

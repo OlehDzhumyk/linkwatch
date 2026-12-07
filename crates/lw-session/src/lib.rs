@@ -33,6 +33,7 @@ mod cap;
 pub use cap::Capped;
 mod live;
 pub use live::LiveSession;
+mod restart_gap;
 mod seed;
 
 #[cfg(test)]

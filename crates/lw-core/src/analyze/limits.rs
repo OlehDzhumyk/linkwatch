@@ -29,6 +29,22 @@ pub const MAX_SAMPLE_INTERVAL_S: f64 = 10.0;
 /// loop (milliseconds; the timer keeps its grid), so half a tick more is still one real interval.
 pub const MAX_SAMPLE_INTERVAL_TICKS: f64 = 3.5;
 
+/// A monitor restart gap longer than this (s) is a named monitor gap (see [`named_gap`]).
+/// Engineering estimate: shorter gaps are a normal service restart.
+pub const START_GAP_MIN_S: f64 = 5.0;
+
+/// The length (s) of the monitor gap that `ev` ends, when the report names it in `monitor_gaps`:
+/// a restart with `gap_s` above [`START_GAP_MIN_S`], or a host suspend. The one rule for the
+/// notices, the `monitor_gap` blinds, the cut episodes (ADR 0011) and the session gaps.
+pub fn named_gap(ev: &crate::model::EventKind) -> Option<f64> {
+    use crate::model::EventKind;
+    match ev {
+        EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => Some(*g),
+        EventKind::SuspendGap { secs } if *secs > 0.0 => Some(*secs),
+        _ => None,
+    }
+}
+
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 

@@ -3,7 +3,8 @@
 //! [`annotate`] adds context notes to every episode: events of its interface, other Wi-Fi paths
 //! that stayed up, a speed test nearby, a signal drop, a busy channel, router log lines and busy
 //! LAN devices. [`notices`] builds the router log matches, the monitor gaps and the security
-//! events of the report.
+//! events of the report. [`annotate`] also marks an episode cut at its start by a monitor gap
+//! (ADR 0011, `mark_cut_at_start`): this stage reads the events and the coverage.
 
 use super::super::accs::{LinkAcc, Parts, RadioAcc};
 use super::super::*;
@@ -25,9 +26,10 @@ const LAN_JUMP_RATIO: f64 = 1.5;
 /// A LAN median needs at least this many samples.
 /// Engineering estimate: fewer samples are one scan, not a baseline.
 const LAN_BASELINE_MIN_SAMPLES: usize = 4;
-/// A monitor restart gap longer than this (s) is listed as a gap.
-/// Engineering estimate: shorter gaps are a normal service restart.
-pub(super) const START_GAP_MIN_S: f64 = 5.0;
+/// A named monitor gap ends at most this far (s) from the first tick of a path after it: the
+/// `start` event comes just before the first tick, a suspend event in the tick that sees the jump.
+/// Engineering estimate: a few ticks; a path that is first seen later saw its outage begin.
+const RUN_START_SLACK_S: i64 = 5;
 
 /// Everything outside the episodes that the notes need.
 pub(in crate::analyze) struct ContextInput<'a> {
@@ -111,6 +113,59 @@ pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput)
             ep.note(m);
         }
     }
+    let gaps = named_gaps(inp.events);
+    for (ep, _) in episodes.iter_mut() {
+        if let Some(secs) = inp.links.get(ep.iface.as_str()).and_then(|l| gap_before(ep, &l.coverage, &gaps)) {
+            mark_cut_at_start(ep, secs);
+        }
+    }
+}
+
+/// The gaps that [`notices`] lists as the monitor not measuring: (end, seconds).
+fn named_gaps(events: &[(DateTime<Utc>, EventKind)]) -> Vec<(DateTime<Utc>, f64)> {
+    events.iter().filter_map(|(t, ev)| limits::named_gap(ev).map(|g| (*t, g))).collect()
+}
+
+/// The length of the latest named gap right before `ep`, when `ep` starts at the first tick of
+/// its path after it (ADR 0011, rule 2): the gap begins (`end - secs`) at or before the episode
+/// start, the episode starts within [`RUN_START_SLACK_S`] of the gap end, and no coverage span of
+/// the path starts between the gap begin and the episode (such a span is a tick after the gap).
+/// A short gap does not split the coverage (`ingest::record_coverage` joins spans up to
+/// `merge_gap_s` apart); then only the slack shows the first tick.
+fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &[(DateTime<Utc>, f64)]) -> Option<f64> {
+    let slack = Duration::seconds(RUN_START_SLACK_S);
+    let fits = |end: DateTime<Utc>, secs: f64| {
+        let begin = end - Duration::milliseconds((secs * 1000.0).round() as i64);
+        begin.max(end - slack) <= ep.start && ep.start <= end + slack && !span_starts_in(coverage, begin, ep.start)
+    };
+    gaps.iter().rev().find(|(end, secs)| fits(*end, *secs)).map(|(_, secs)| *secs)
+}
+
+/// Whether a span of the sorted `coverage` starts in `[from, to)`.
+fn span_starts_in(coverage: &[(DateTime<Utc>, DateTime<Utc>)], from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
+    let i = coverage.partition_point(|s| s.0 < from);
+    coverage.get(i).is_some_and(|s| s.0 < to)
+}
+
+/// ADR 0011: the real start and the first state of an episode cut by a monitor gap are not
+/// known, and its layer verdict reads that first state. The finding keeps its attribution and
+/// gets the blind and at most medium confidence. An observer finding stays as it is (as in
+/// `attribution::apply_masking`).
+fn mark_cut_at_start(ep: &mut Episode, gap_s: f64) {
+    let f = &mut ep.finding;
+    if f.attribution.is_observer() {
+        return;
+    }
+    f.blinded.push(attribution::Blind {
+        element: attribution::Element::Timing,
+        by: attribution::BlindCause::MonitorGap,
+        msg: crate::msg!(
+            "b_monitor_gap_start",
+            "The monitor did not run for {secs} s before this outage: its real start and its first state are not known.",
+            secs = format!("{gap_s:.0}")
+        ),
+    });
+    f.confidence = f.confidence.min(attribution::Confidence::Medium);
 }
 
 /// Median number of active LAN devices over the session, when there are enough samples.
@@ -272,10 +327,12 @@ pub(in crate::analyze) fn notices(
     let day = |t: &DateTime<Utc>| t.with_timezone(&tz).format("%m-%d %H:%M");
     for (t, ev) in events {
         match ev {
-            EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => {
-                out.monitor_gaps.push(format!("{} monitor was not running for {:.0}s", day(t), g))
+            EventKind::Start { .. } | EventKind::SuspendGap { .. } => {
+                if let Some(g) = limits::named_gap(ev) {
+                    let what = if matches!(ev, EventKind::Start { .. }) { "monitor was not running for" } else { "host suspended" };
+                    out.monitor_gaps.push(format!("{} {what} {g:.0}s", day(t)));
+                }
             }
-            EventKind::SuspendGap { secs } => out.monitor_gaps.push(format!("{} host suspended {:.0}s", day(t), secs)),
             EventKind::TaskRestart { task, error } => out.monitor_gaps.push(format!("{} task {task} restarted: {error}", day(t))),
             EventKind::DroppedRecords { count } => out.monitor_gaps.push(format!("{} {count} records dropped", day(t))),
             EventKind::Security { detector, severity, iface, detail } => {

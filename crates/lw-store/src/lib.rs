@@ -115,7 +115,9 @@ impl Default for Hooks {
 /// Facts found while opening a session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenInfo {
-    /// Seconds since the last heartbeat of a previous run (this session, else the newest in data_dir).
+    /// Seconds since a previous run of this session stopped: since the later of its last heartbeat
+    /// and the line with the highest `seq` of its stream files (a heartbeat comes only every
+    /// `heartbeat_s`, task 0331). `None` for a new session.
     pub gap_s: Option<f64>,
     /// Boot id stored in that heartbeat.
     pub prev_boot_id: Option<String>,
@@ -267,8 +269,9 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
     let rec = recover::recover_session(&session_dir, now.date_naive())
         .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", session_dir.display()))?;
     let hb = recover::latest_heartbeat(&session_dir);
+    let stopped = hb.as_ref().map(|h| h.ts).max(rec.last_ts);
     let info = OpenInfo {
-        gap_s: hb.as_ref().map(|h| (now - h.ts).num_milliseconds() as f64 / 1000.0),
+        gap_s: stopped.map(|t| (now - t).num_milliseconds() as f64 / 1000.0),
         prev_boot_id: hb.map(|h| h.boot_id),
         next_seq: rec.next_seq,
     };
