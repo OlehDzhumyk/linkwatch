@@ -90,7 +90,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 14. Fewer round-1 findings (owner via agent-workflows, 2026-12-07). Most round-1 musts checked
     product rules that the brief did not name.
     - Take `Invariants:` and `Hard cases:` from the reviewer prompts and the last reviews of the
-      area. Paste the same two lines into the reviewer brief; the review file has `invariants: given`.
+      area. Paste the same two lines into the reviewer brief; its Lead note starts "Invariants given."
     - A brief has about 25 lines, not counting "Files you own". Each line has a report field or
       the `ak merge` gate, or it goes; the Read, Other agents, WIP, Resume and Setup lines stay (rule 8, Tools).
       Link files; do not copy them. A new line replaces a line, or moves one into a test or gate.
