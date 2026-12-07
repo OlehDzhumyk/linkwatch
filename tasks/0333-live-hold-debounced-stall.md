@@ -67,10 +67,14 @@ report (analysis) is not affected.
 - No flap rule in `PathClassifier` (review 2 f2). After a stall, on-time flapping (`STALL x3`,
   then `OK, OK, DEAD` again and again) keeps the debounced state bad, as on master, and the hold
   shows it after the settle window, without the stall mark. Reasons: (1) every third tick on time
-  loses all probes: that is network evidence, not the stall. (2) The stall only decides on which
-  side of the debounce hysteresis the flapping starts; an outage on time before the same flapping
-  (`DEAD x3`, then `OK, OK, DEAD`) gives the same verdicts, and the hold cannot tell the two
-  apart. (3) A flap rule in `PathClassifier` changes the recorded transitions and `--reclassify`
+  loses all probes: that is network evidence, not the stall. (2) The stall decides on which side
+  of the debounce hysteresis the flapping starts (review 0339 r1 f2). With no stall, the same
+  flapping stays `all_ok` (the paths never get `d` bad ticks in a row). After `STALL x d` it shows
+  `router_problem` without the stall mark and, after `min_outage_s`, an urgent outage alert. An
+  outage on time before the same flapping (`DEAD x d`) gives the same verdicts and alerts, and
+  the hold cannot tell the two apart. The trade-off: a stall can turn flapping that showed
+  nothing into an urgent network alert; we accept it, as the full loss on every `d`-th tick on
+  time is a real network fault. (3) A flap rule in `PathClassifier` changes the recorded transitions and `--reclassify`
   (golden files) for every flapping path, not only after a stall. Row:
   `on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time`.
 - The cap and a real outage on time (review 2 f3), kept. When late ticks and bad ticks on time

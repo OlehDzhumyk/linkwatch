@@ -258,20 +258,25 @@ fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
 
 /// Review 0333 r2 f2: on-time flapping after a stall (`OK x (debounce - 1), DEAD` again and
 /// again). The paths never get `debounce` good ticks in a row, so their debounced state stays
-/// bad, as on master. After the settle window the hold shows it without the stall mark, the same
-/// verdicts as the same flapping after an outage on time (task 0333 Decisions: no flap rule).
+/// bad, as on master. After the settle window the hold shows it without the stall mark, with the
+/// same verdicts and alerts (urgent) as the same flapping after an outage on time; the same
+/// flapping alone stays `AllOk` (task 0333 Decisions: no flap rule). From debounce 2: with
+/// debounce 1 the input is `DEAD` on every tick, not flapping.
 #[test]
 fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
-    for debounce in held_debounces() {
+    for debounce in held_debounces().filter(|d| *d >= 2) {
         let d = debounce as usize;
-        let flap: Vec<T> = ticks(&[(OK, d - 1), (DEAD, 1)]).repeat(6);
+        let flap: Vec<T> = ticks(&[(OK, d - 1), (DEAD, 1)]).repeat(12);
+        assert_eq!(first(&verdicts(debounce, &flap), RP), None, "debounce {debounce}: flapping alone");
         let run = live(debounce, &[ticks(&[(STALL, d)]), flap.clone()].concat());
         let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
-        let after_outage = verdicts(debounce, &[ticks(&[(DEAD, d)]), flap].concat());
+        let after_outage = live(debounce, &[ticks(&[(DEAD, d)]), flap].concat());
         let window_end = d + 2 * d - 2;
         assert_eq!(first(&got, RP), Some(window_end), "debounce {debounce}: {got:?}");
-        assert_eq!(got[window_end..], after_outage[window_end..], "debounce {debounce}");
+        assert_eq!(run.shown[window_end..], after_outage.shown[window_end..], "debounce {debounce}");
         assert!(run.shown[window_end..].iter().all(|s| *s == (RP, false)), "debounce {debounce}: {:?}", run.shown);
+        assert_eq!(run.alerts, after_outage.alerts, "debounce {debounce}");
+        assert_eq!(run.alerts, [("outage:router_problem".to_string(), true)], "debounce {debounce}");
     }
 }
 
