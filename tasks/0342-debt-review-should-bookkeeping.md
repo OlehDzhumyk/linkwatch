@@ -11,11 +11,7 @@ branch:
 ## Why
 
 Owner 2026-12-07: a debt wave after wave 3. `ak status` lists about 20 shoulds of merged review
-rounds without a `-> NNNN` task id; 11 done task files keep open `## How to check
-
-`ak status` lists no merged-round should without a task id; `ak privacy` ok.
-
-## Follow-ups` lines.
+rounds without a `-> NNNN` task id; 11 done task files keep open `## Follow-ups` lines.
 
 ## Done when
 
@@ -25,5 +21,9 @@ rounds without a `-> NNNN` task id; 11 done task files keep open `## How to chec
       moved to a task file, or dropped with a reason. Same work is grouped into one new task.
 - [ ] New task files are small and follow `tasks/README.md`; no code change in this branch.
 - [ ] `ak status` shows no merged-round should without a task id.
+
+## How to check
+
+`ak status` lists no merged-round should without a task id; `ak privacy` ok.
 
 ## Follow-ups
