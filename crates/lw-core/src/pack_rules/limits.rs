@@ -1,4 +1,5 @@
-//! Thresholds of the pack rules, each with its reason (tasks 0348, 0349).
+//! Thresholds of the pack rules, each with its reason (tasks 0348, 0349, 0367). The limits that the web UI
+//! shows too are in `lw_model::limits`; the weak signal and the retry rate are in `crate::limits`.
 
 /// A wired path with this availability (percent) or more is healthy, so it can show that a fault
 /// is only on Wi-Fi. At most 18 s down each hour. Engineering estimate.
@@ -19,3 +20,12 @@ pub const MIN_OVERLAP_HOURS: f64 = 2.0;
 /// A router audit uptime of this many seconds or more (one hour) shows that the router did not
 /// just restart. Engineering estimate.
 pub const MIN_ROUTER_UPTIME_S: u64 = 3600;
+
+/// A loaded RTT (ms) at or above this is slow: calls and games stutter from about 150 ms one
+/// way (ITU-T G.114). Engineering estimate. It marks a point "degraded" and is the floor of the
+/// bufferbloat ask.
+pub const SLOW_LOADED_RTT_MS: f64 = 150.0;
+
+/// Loaded RTT this many times the idle RTT is queueing (bufferbloat), not distance. Engineering
+/// estimate.
+pub const BUFFERBLOAT_RATIO: f64 = 3.0;

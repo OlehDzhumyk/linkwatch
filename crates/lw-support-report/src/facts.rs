@@ -1,8 +1,8 @@
 //! `PackFacts`: the measurements of all sessions that `build_pack` reads, counted once.
 //!
 //! Only counts and flags of the analyzed reports live here. The rules that judge them
-//! (`wifi_only_fault`, `load_only_fault`, readiness, ruled-out facts) are in
-//! `lw_core::pack_rules`; the asks are in the crate root.
+//! (`wifi_only_fault`, `load_only_fault`, asks, readiness, ruled-out facts) are in
+//! `lw_core::pack_rules`.
 
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
 use crate::incident_rows::{self, fmt_stamp};
@@ -133,6 +133,10 @@ impl<'a> PackFacts<'a> {
 
     /// The facts of the sessions of `input`, as the pack rules read them.
     pub(crate) fn rule_facts(&self, input: &SupportInput<'_>) -> RuleFacts {
+        let risks = || {
+            let ports = input.router_audit.into_iter().flat_map(|a| &a.ports);
+            ports.filter(|p| pack_rules::is_risky_port(p.open, &p.risk))
+        };
         RuleFacts {
             has_sessions: !input.sessions.is_empty(),
             has_wired: self.has_wired(),
@@ -159,6 +163,17 @@ impl<'a> PackFacts<'a> {
             has_router_telemetry: self.has_router_telemetry,
             router_audit_uptime_s: input.router_audit.and_then(|a| a.uptime_s),
             rogue_dhcp: self.rogue_dhcp,
+            line_incidents: self.line_incidents,
+            upstream_incidents: self.upstream_incidents,
+            loaded_rtt_peak_ms: self.loaded_rtt_peak,
+            idle_rtt_ms: self.idle_rtt_med,
+            evening_speed_collapse: self.evening_speed_collapse,
+            evening_rtt_spike: self.evening_rtt_spike,
+            evening_lan_surge: has_evening_lan_surge(input.sessions),
+            risky_ports: risks().next().is_some(),
+            high_risk_ports: risks().any(|p| p.risk == "high"),
+            known_cves: input.cve.is_some_and(|c| c.total > 0),
+            exploited_cves: input.cve.is_some_and(|c| c.kev_count > 0),
         }
     }
 
@@ -275,4 +290,8 @@ impl<'a> PackFacts<'a> {
             }
         }
     }
+}
+
+fn has_evening_lan_surge(sessions: &[SessionResult]) -> bool {
+    sessions.iter().any(|s| s.report.findings_msg.iter().any(|m| m.code == "f_lan_evening"))
 }

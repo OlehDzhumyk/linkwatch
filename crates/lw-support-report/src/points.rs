@@ -45,7 +45,7 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
         || row.micro_per_h >= pack_limits::DEGRADED_MICRO_PER_H
         || row.signal_med.is_some_and(|s| s < DEGRADED_SIGNAL_DBM)
         || row.retry_rate_per_min.is_some_and(lw_core::limits::is_high_retry_rate)
-        || row.loaded_net_rtt_med.is_some_and(|r| r >= pack_limits::SLOW_LOADED_RTT_MS)
+        || row.loaded_net_rtt_med.is_some_and(|r| r >= lw_core::pack_rules::limits::SLOW_LOADED_RTT_MS)
     {
         i18n::status_degraded(lang).into()
     } else {

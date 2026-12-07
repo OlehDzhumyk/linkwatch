@@ -195,3 +195,66 @@ fn only_observed_facts_are_ruled_out() {
     }
     assert_eq!(ruled_out(&RuleFacts::default()).items, [], "no sessions");
 }
+
+type Peak = Option<f64>;
+
+/// Bufferbloat starts at 150 ms and at 3 times the idle RTT, both limits included.
+#[test]
+fn bufferbloat_starts_at_its_limits() {
+    let rows: [(Peak, Peak, bool); 7] = [
+        (Some(150.0), None, true),
+        (Some(149.9), None, false),
+        (Some(150.0), Some(50.0), true),
+        (Some(150.0), Some(50.1), false),
+        (Some(300.0), Some(100.0), true),
+        (Some(299.9), Some(100.0), false),
+        (Some(149.9), Some(10.0), false),
+    ];
+    for (loaded, idle, want) in rows {
+        let mut f = healthy(same);
+        (f.loaded_rtt_peak_ms, f.idle_rtt_ms) = (loaded, idle);
+        let due = asks(&f, &FaultRules::judge(&f, None), Audience::Isp);
+        assert_eq!(due.iter().any(|a| a.kind == AskKind::Bufferbloat), want, "{loaded:?} ms, idle {idle:?}");
+    }
+}
+
+/// A name, the change, the reader of the pack and the asks with their severity and reader.
+type AskRow<'a> = (&'a str, Change, Audience, &'a [(AskKind, Severity, Audience)]);
+
+#[test]
+fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
+    use AskKind as K;
+    use Audience::{Admin, Isp, Landlord};
+    use Severity::{Critical, High, Info, Medium};
+    let ap = [(K::LandlordWiredAp, High, Landlord), (K::LandlordNoRepeaters, Medium, Landlord)];
+    let rows: [AskRow; 16] = [
+        ("healthy", same, Isp, &[]),
+        ("a second DHCP server", |f| f.rogue_dhcp = true, Isp, &[(K::RogueDhcp, Critical, Admin)]),
+        ("a line incident", |f| f.line_incidents = 1, Admin, &[(K::IspAccessLine, High, Isp)]),
+        ("an upstream incident", |f| f.upstream_incidents = 1, Isp, &[(K::IspAccessLine, High, Isp)]),
+        ("a router reset, to the ISP", |f| f.router_resets = 1, Isp, &[(K::Router, High, Isp)]),
+        ("a router incident, to the landlord", |f| f.router_incidents = 1, Landlord, &[(K::Router, High, Admin)]),
+        ("DNS, to the landlord", |f| f.dns_incidents = 1, Landlord, &[(K::Dns, Medium, Isp)]),
+        ("DNS, to the admin", |f| f.dns_incidents = 1, Admin, &[(K::Dns, Medium, Admin)]),
+        ("only under load", |f| f.load_incidents = 1, Isp, &[(K::Bufferbloat, Medium, Isp)]),
+        ("slow under load", |f| f.loaded_rtt_peak_ms = Some(200.0), Admin, &[(K::Bufferbloat, Info, Admin)]),
+        ("evening on the cable", |f| f.evening_rtt_spike = true, Admin, &[(K::EveningCongestion, Medium, Isp)]),
+        ("weak signal, to the ISP", |f| f.worst_signal_dbm = Some(-80.0), Isp, &[]),
+        ("weak signal, to the admin", |f| f.worst_signal_dbm = Some(-80.0), Admin, &[(K::AdminWifi, Medium, Admin)]),
+        ("weak signal, to the landlord", |f| f.worst_signal_dbm = Some(-80.0), Landlord, &ap),
+        ("Wi-Fi only, to the ISP", |f| f.wifi_incidents = 1, Isp, &ap),
+        ("a risky port", |f| f.risky_ports = true, Isp, &[(K::FirmwareHardening, Medium, Admin)]),
+    ];
+    for (name, change, audience, want) in rows {
+        let f = healthy(change);
+        let got: Vec<_> = asks(&f, &FaultRules::judge(&f, None), audience).iter().map(|a| (a.kind, a.severity, a.target)).collect();
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[test]
+fn only_an_open_high_or_warn_port_is_risky() {
+    for (open, risk, want) in [(true, "high", true), (true, "warn", true), (true, "info", false), (false, "high", false)] {
+        assert_eq!(is_risky_port(open, risk), want, "{open} {risk}");
+    }
+}
