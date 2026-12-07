@@ -1,0 +1,30 @@
+---
+id: 0356
+title: "0341 split nits: a LanTarget struct, narrower pub, no test import in the lw-run root"
+status: todo
+priority: p3
+size: s
+depends: 0341
+branch:
+---
+
+## Why
+
+Opus r1 of 0341 (f1-f3, nits). The splits keep behaviour, but add a tuple alias where two fields
+are `String` (a swap compiles), bare `pub` on fields of private structs, and a `#[cfg(test)]` import
+in `crates/lw-run/src/lib.rs`.
+
+## Done when
+
+- [ ] `LanTarget` (crates/lw-run/src/observer.rs) is a struct with named typed fields.
+- [ ] Fields of `PackFacts` (lw-support-report facts.rs), `IfaceScan` (lw-check preflight_net.rs) and
+      `TickFacts` (lw-run tick/paths.rs) use `pub(crate)`, `pub(super)` or no qualifier.
+- [ ] `crates/lw-run/src/lib.rs` has no `#[cfg(test)] use`; tests import from `crate::session_choice`.
+- [ ] No behaviour change; no test removed; no golden change.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0356 sh scripts/verify-changed.sh`.
+
+## Follow-ups
+

@@ -22,6 +22,8 @@ that needs the same answer must copy the rule. 0341 splits the long functions fi
 - [ ] Each rule has a table test at the core layer; the pack tests stay green with no assert removed.
 - [ ] No golden change; no support pack text change.
 
+- [ ] `has_wired`/`has_wifi` leave `FaultRules`: they are facts (methods on `PackFacts`), not rules (0341 r1 f4).
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-0349 sh scripts/verify-changed.sh`, then full CI.
