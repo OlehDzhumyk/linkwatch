@@ -204,9 +204,35 @@ async function checkPrintedDbm(ui, fail) {
   if (!rec.includes("−75")) fail(`advice: the action text does not fill the limit token ("${rec}")`);
 }
 
+/** The stall view on every live surface (task 0364; review 0364 Opus r1 f1): a surface that
+ * uses `verdictLabel` in place of `liveLabel` shows a red layer name and fails here. */
+function checkStallView(ui, fail) {
+  const { dom, state } = ui;
+  const want = ui.i18n.t("headline.live_host_stalled");
+  for (const verdict of ["router_problem", "wifi_problem", "line_problem"]) {
+    state.status = liveStatus({ verdict, host_stalled: true });
+    state.liveReport = null;
+    state.lastUpdateMs = Date.now();
+    ui.cards.renderHeader();
+    ui.sessions.renderSessionList();
+    ui.now.renderHero();
+    const pill = dom.byId("verdict");
+    const row = dom.byId("session-list").querySelector("span.pill");
+    const hero = dom.byId("hero-title");
+    const views = [["header pill (cards.ts)", pill.textContent, pill.className],
+      ["live session row (sessions.ts)", row?.textContent, row?.className ?? ""],
+      ["hero (now.ts)", hero.textContent, dom.byId("hero").className]];
+    for (const [where, text, cls] of views) {
+      if (text !== want) fail(`stall view: ${where} shows "${text}" for ${verdict} with the stall mark; want "${want}"`);
+      if (/\bbad\b/.test(cls)) fail(`stall view: ${where} has the tone "bad" for ${verdict} with the stall mark (a network fault)`);
+    }
+  }
+}
+
 /** Runs all view checks. */
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
+  checkStallView(ui, fail);
   checkStale(ui, fail);
   checkNoDataText(ui, fail);
   checkOpenEpisode(ui, fail);
