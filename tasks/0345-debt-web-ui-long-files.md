@@ -20,4 +20,8 @@ Owner 2026-12-07: debt wave after wave 3. Split from 0341 (Rust). The `file-line
       `npm run check && npm run build` pass; `dist` committed; no locale text change.
 - [ ] One concept per new module; no circular imports.
 
+## How to check
+
+`npm run check && npm run build`, then full CI; no locale or golden file change.
+
 ## Follow-ups

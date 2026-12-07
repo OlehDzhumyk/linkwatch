@@ -30,4 +30,8 @@ Gemini r1 of 0339 (f2 must, f3 should). Both exist on master; 0339 had no behavi
 - [ ] Live loop, full load and `--reclassify` agree (A4 test stays green); golden diff none or explained.
 - [ ] Second-family review (observer rule).
 
+## How to check
+
+`TARGET_VOLUME=lw-target-0343 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects).
+
 ## Follow-ups
