@@ -1,11 +1,11 @@
 ---
 id: 0343
 title: "OverrunHold: sparse late ticks never hide an on-time outage that already shows"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0339
-branch:
+branch: t3/task-0343-on-base
 ---
 
 ## Why
@@ -22,12 +22,12 @@ Gemini r1 of 0339 (f2 must, f3 should). Both exist on master; 0339 had no behavi
 
 ## Done when
 
-- [ ] A late tick inside an outage that already shows on time does not move it to `host_stalled`
+- [x] A late tick inside an outage that already shows on time does not move it to `host_stalled`
       and does not reset `outage_since`; rows for the two-sparse-ticks case and the periodic case,
       each failing on the old code.
-- [ ] f3: decide (Opus) whether debounce treats Ok and Degraded as one good class for the candidate;
+- [x] f3: decide (Opus) whether debounce treats Ok and Degraded as one good class for the candidate;
       a row either way; the overrun.rs doc says what is true.
-- [ ] Live loop, full load and `--reclassify` agree (A4 test stays green); golden diff none or explained.
+- [x] Live loop, full load and `--reclassify` agree (A4 test stays green); golden diff none or explained.
 - [ ] Second-family review (observer rule).
 
 ## Decisions (Opus, 2026-12-07)
@@ -208,5 +208,17 @@ D1-D4 approved. Q1: as master (a long stall inside a confirmed outage gets the m
 ## How to check
 
 `TARGET_VOLUME=lw-target-0343 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects).
+
+## Done (code step, 2026-12-07)
+
+- Rows: `stall_tests::table` R1-R14, R16; unit rows R6b, R15 in `overrun_tests.rs`; R17
+  (`an_outage_on_time_after_a_stall_shows_after_the_settle_window`: first RP at `k + 2d - 2` ->
+  `k + d - 1`) and R18 (`a_broken_stall_reaches_the_cap_one_tick_earlier`, first part: RP @10 with
+  the mark -> RP @9 without it; the second part keeps its result).
+- Code: `OverrunHold` (rules 1-16) and `AlertGate` (rules 17-18) in `overrun.rs` and
+  `outage_alert.rs`; `TickClass` (`tick_class.rs`) from `Paths::record` and
+  `PathClassifier::own_activity` (rule 19). D3 needed no change in `PathClassifier::feed`: an own
+  bad tick already reset the candidate. f3 was done in task 0340
+  (`a_recovery_counts_ok_and_degraded_ticks_together`).
 
 ## Follow-ups
