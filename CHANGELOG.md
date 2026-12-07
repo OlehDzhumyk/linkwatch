@@ -620,6 +620,11 @@ All notable changes to `linkwatch` are documented in this file.
   heartbeat and the last line of the run before. A heartbeat comes only every `heartbeat_s`, so
   the gap was up to 10 s too long. The store writes the new value; the readers cut the stored
   value of older sessions the same way.
+- **An outage cut at its start by a monitor gap is marked (task 0332, ADR 0011):** an episode
+  that starts at the first tick of its path after a restart gap above 5 s or a host suspend gets
+  the blind `timing` by `monitor_gap` ("The monitor did not run for N s before this outage: its
+  real start and its first state are not known.") and at most `medium` confidence. It is not
+  joined with the episode before the gap, so it still counts as an incident.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

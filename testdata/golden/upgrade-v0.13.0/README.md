@@ -16,10 +16,9 @@ intended change of the analyzer.
 What the report shows (read in `expect.json`): the outage of both paths is two episodes per path,
 8 s and 2 s, around the gap; the report names the gap ("monitor was not running for 11s", blind
 `monitor_gap`). The stored `gap_s` is 18 (since the heartbeat at 10:05:00); the reader counts from
-the last line of run 1, the `stop` at 10:05:07 (task 0331). One known limit is pinned here, so a
-fix shows as an intended diff:
-- the 2 s part is a second incident, and its start, the first tick of run 2, is not named as
-  unknown (task 0332).
+the last line of run 1, the `stop` at 10:05:07 (task 0331). The 2 s parts start at the first tick
+of run 2, so they are cut at their start (ADR 0011, task 0332): blind `timing` by `monitor_gap`,
+confidence `medium`. They still count as incidents (3 network incidents, 2 upstream).
 
 ## How it was made
 

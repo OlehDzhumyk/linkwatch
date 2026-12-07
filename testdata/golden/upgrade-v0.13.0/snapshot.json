@@ -99,7 +99,20 @@
       "end": "2026-01-15T10:05:20Z",
       "finding": {
         "attribution": "network",
-        "confidence": "high",
+        "blinded": [
+          {
+            "by": "monitor_gap",
+            "element": "timing",
+            "msg": {
+              "args": {
+                "secs": "11"
+              },
+              "code": "b_monitor_gap_start",
+              "text": "The monitor did not run for 11 s before this outage: its real start and its first state are not known."
+            }
+          }
+        ],
+        "confidence": "medium",
         "evidence": [
           {
             "explains_s": 0.0,
@@ -132,7 +145,20 @@
       "end": "2026-01-15T10:05:20Z",
       "finding": {
         "attribution": "network",
-        "confidence": "high",
+        "blinded": [
+          {
+            "by": "monitor_gap",
+            "element": "timing",
+            "msg": {
+              "args": {
+                "secs": "11"
+              },
+              "code": "b_monitor_gap_start",
+              "text": "The monitor did not run for 11 s before this outage: its real start and its first state are not known."
+            }
+          }
+        ],
+        "confidence": "medium",
         "evidence": [
           {
             "explains_s": 0.0,
