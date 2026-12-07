@@ -15,7 +15,6 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-ui (0269, 0279, 0361, liveLabel test; 0370 blocked) | t3/w8-ui | Stack w8-ui 0269+0279+0361+0370 (Opus) | r1 Opus changes (f1 dBm tie rounding, f2/f3 stale rows); round 2 fixes running, owner agreed; local golden 809 ok at dab3ac7 | short r2 check, merge; 0370 after w8-analyze; 0376, 0377 (owner: format) |
 | w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick (neon) | r1 Opus changes (f1: Lapsed delays a real flapping outage); neon running, owner agreed | round 2 after neon; give 0365 file; merge |
 | w8-analyze (0372, 0176, 0373) | t3/w8-analyze | Review w8-analyze (Opus), Review w8-analyze (neon) | reported ff720fe (CI green; pack-hashes UK plural, intended); reviews and local golden check running, owner agreed | merge; follow-ups after merges: 0176 S2 (lib.rs, sessions API, main.rs), 0373 f4 (verdict/mod.rs export) |
 
@@ -31,7 +30,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 1. Wave 7 (owner 2026-12-07: three Opus stacks; base 93c661e) merged: w7-pack (0369, 0298; 0176 blocked), w7-evidence (0358, 0311; r3 in .git/handover/wave16 only; findings task 0372), w7-alerts (0362, 0363, 0364 code; owner round-3 exceptions for 0358 and 0363). Follow-ups: 0371 (p1, Opus), 0372.
-2. Wave 8 (owner 2026-12-07: after arch review 10): briefs in .git/briefs/ w8-ui (0269, 0279, 0361, 0370, liveLabel test), w8-tick (0371, 0354; local-Docker worker), w8-analyze (0372, 0176 with an incident number on Episode, 0373). Then v0.14.0 candidate plus 3-5 days of real recording (0133, 0244). Stash entry `w8ui-0361-red` (d835e35) is applied and committed; dropping it was denied to agents: owner may drop it.
+2. Wave 8 (owner 2026-12-07: after arch review 10): briefs in .git/briefs/ w8-ui (0269, 0279, 0361, 0370, liveLabel test), w8-tick (0371, 0354; local-Docker worker), w8-analyze (0372, 0176 with an incident number on Episode, 0373). w8-ui merged --no-ci (0269, 0279, 0361, liveLabel test; 0370 after w8-analyze; follow-ups 0376, 0377). Then v0.14.0 candidate plus 3-5 days of real recording (0133, 0244). Stash entry `w8ui-0361-red` (d835e35) is applied and committed; dropping it was denied to agents: owner may drop it.
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
