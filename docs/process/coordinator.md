@@ -75,7 +75,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
    `/usage-limits`; the owner checks it before leaving.
    No hand counters in `HANDOFF.md`: numbers come from scripts and files (review files, git, rule 14).
-   At the end of each wave, rewrite `HANDOFF.md` and run
+   At the end of each wave, follow `.claude/skills/reflect/SKILL.md`, rewrite `HANDOFF.md` and run
    `bash .claude/skills/coordinate/handoff-check.sh` in the main checkout. Fix each FAIL line
    before the wave ends; give each WARN line to the owner.
    If returns or red series grow, the briefs or the task size are wrong.
