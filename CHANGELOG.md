@@ -4,6 +4,12 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Support pack availability band (task 0348):** a measuring point is "Good" from 99.9 %
+  availability, as in the web UI (owner, 2026-12-07). Before, the pack said "Good" from 99.8 %,
+  so a point at 99.85 % was "Good" in the pack and not good in the UI; it is now "Degraded".
+  No other pack text changes (the pack rules moved into the core, task 0349).
+
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
