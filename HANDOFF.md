@@ -18,7 +18,6 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 | 0357 | worktree from 0cc2996 | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
 | 0367 | worktree from 0cc2996 | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
 | 0364 design | worktree from 0cc2996 | Task 0364 design (Opus) | running, owner agreed | owner approves the decision, then code brief |
-| arch review 9 | read only | Architecture review 9 (Opus) | running, owner agreed | findings to tasks |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -31,9 +30,9 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367, 0364 design, arch review 9.
+1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367, 0364 design.
 2. After 0357: 0354, 0362, 0363, 0364 code, one at a time (all touch `lw-run/src/tick/`). After 0367: 0361.
-   0366 box 2 (ci.sh patch `.git/handover/0366-ci.patch`) waits for the owner.
+   Owner ci.sh patches: `.git/handover/0366-ci.patch` (0366 box 2), `arch9-f1-ci.patch` (2 orphan script tests).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
@@ -63,5 +62,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - review pending: 0357 Opus + neon; 0367 Opus (after the workers report)
 - wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
-- Last architecture pass: review 8, 2026-12-07, 7/10; review 9 running (range 28b6239..0cc2996)
+- Last architecture pass: review 9, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-9.md`); merges since: 0
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)

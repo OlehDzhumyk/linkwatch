@@ -25,6 +25,8 @@ Owner rule (ak first): if `ak` has a command for this check, use it and delete t
 - [x] A changed source in the same worktree always rebuilds (a test fails when a stale binary runs).
 - [ ] `ci.sh --docker` uses a per-worktree target, or the script is replaced by an `ak` command.
 - [x] `verify-changed.test.sh` covers `VERIFY_CHANGED_TREE`.
+- [ ] `scripts/verify-changed.sh` header states one checkout per target volume: its cleanup deletes `wt/*`
+      folders that this checkout's worktree list does not show (arch review 9 f5, 2026-12-07).
 - [x] AGENTS.md and HANDOFF trap lines match the result (lead after merge; coordinator.md template line too).
 
 ## How to check

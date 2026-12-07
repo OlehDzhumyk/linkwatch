@@ -29,6 +29,9 @@ for Rust text near -75 dBm. Other surfaces still round on their own.
       or a named detector constant with a reason (0347 report, 2026-12-07).
 - [ ] `lw_core` attribution `BUSY_CHANNEL_PCT` (70) reads `lw_model::limits::BUSY_CONGESTED_PCT`: one rule, one
       definition (0347 Opus r1 f1, 2026-12-07).
+- [ ] `src/web/ui/src/status.ts:22` `limitVars()` returns a typed `LimitVars` object with fixed keys, not
+      `Record<string, string>`; `site.ts:124` reads fields (arch review 9 f2, 2026-12-07).
+- [ ] `src/web/ui/src/audit.ts:51` the `.rec` text gets the same limit tokens as `.evidence` (arch review 9 f3).
 - [ ] A row for each item fails on master. No golden change, or each entry explained.
 
 ## How to check
