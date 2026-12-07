@@ -4,11 +4,11 @@ use super::*;
 
 /// The facts of one tick that every sample of the tick gets.
 pub(super) struct TickFacts {
-    pub at: chrono::DateTime<chrono::Utc>,
-    pub period: Duration,
-    pub overrun: bool,
-    pub speedtest_active: bool,
-    pub scanning: HashSet<String>,
+    pub(super) at: chrono::DateTime<chrono::Utc>,
+    pub(super) period: Duration,
+    pub(super) overrun: bool,
+    pub(super) speedtest_active: bool,
+    pub(super) scanning: HashSet<String>,
 }
 
 /// What the tick loop keeps per path between ticks.

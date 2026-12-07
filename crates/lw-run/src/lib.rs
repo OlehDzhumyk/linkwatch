@@ -32,8 +32,6 @@ use anyhow::Context;
 use background::*;
 use futures::FutureExt;
 use observer::*;
-#[cfg(test)]
-use session_choice::{changed_sections, same_measurement};
 use session_choice::{choose_session, initial_fingerprint};
 use session_run::run_session;
 use std::collections::{BTreeMap, HashMap, HashSet};
