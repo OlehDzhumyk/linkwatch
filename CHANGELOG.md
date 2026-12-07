@@ -678,7 +678,8 @@ All notable changes to `linkwatch` are documented in this file.
   At exactly -75 dBm the headline now says "weak Wi-Fi signal" and the support pack counts a
   Wi-Fi symptom (the point is "poor"), as the attribution already did. At exactly 60 retries per
   minute the analysis now gives the "high Wi-Fi retries" finding, as the support pack already
-  did. The limits and their predicates are in `lw_core::limits`.
+  did. The limits and their predicates are in `lw_core::limits`. The advisor (`wifi_weak`) and
+  the web UI (signal card tone, tips) use the same boundary: -75 dBm is weak.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

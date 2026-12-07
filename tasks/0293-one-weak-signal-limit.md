@@ -14,8 +14,8 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), architecture must-fix 1, CON
 
 ## Done when
 
-- [x] One constant and one predicate; attribution, verdict and the support pack use it.
-- [x] A test at exactly -75 dBm: attribution and headline agree (fails on Base).
+- [x] One constant and one predicate; attribution, verdict, the support pack and the advisor use it. The web UI tone uses the same boundary (-75 dBm is weak).
+- [x] A test at exactly -75 dBm: attribution and headline agree (fails on Base); the advisor and one-path blinding have rows at -75 dBm too.
 - [x] CHANGELOG.
 - [x] Owned files: crates/lw-core/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0293-*.md
 

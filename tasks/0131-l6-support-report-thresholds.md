@@ -14,7 +14,8 @@ A rule must live in one place (AGENTS.md). The support report copies thresholds 
 
 ## Done when
 
-- [x] The thresholds live once in `limits` (weak signal, retry rate; `lw_core::limits`). Open: the 150 ms loaded RTT of the support pack and the -75 of `lw-router` (no lw-core dependency); see the report of branch t3/implement-task-0293.
+- [x] The shared thresholds live once in `lw_core::limits` (weak signal, retry rate); the support pack and the advisor of `lw-router` call its predicates.
+- [x] The pack-only thresholds (-67 dBm degraded band, 150 ms loaded RTT, bufferbloat ratio) are named constants with reasons in `crates/lw-support-report/src/pack_limits.rs`.
 - [x] The retry comparison is the same everywhere; golden diff explained if any.
 
 ## How to check
