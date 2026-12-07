@@ -1,7 +1,7 @@
 ---
 id: 0351
 title: "Speed test: name the 45 s load-incident limit and state why it differs from 30 s"
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
@@ -17,11 +17,11 @@ and nothing says why the two values differ.
 
 ## Done when
 
-- [ ] The 45 s is a named constant in `analyze/limits.rs` with a reason.
-- [ ] The reason states the relation to the 30 s attribution limit; if they must be equal, that is
+- [x] The 45 s is a named constant in `analyze/limits.rs` with a reason.
+- [x] The reason states the relation to the 30 s attribution limit; if they must be equal, that is
       a behaviour change: record the decision first and explain each golden diff entry.
-- [ ] A boundary row for `is_load_provoked` at the limit.
-- [ ] ANALYSIS-MAP row and D7 updated.
+- [x] A boundary row for `is_load_provoked` at the limit.
+- [x] ANALYSIS-MAP row and D7 updated.
 
 ## How to check
 
