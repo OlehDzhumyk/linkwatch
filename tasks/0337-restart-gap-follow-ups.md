@@ -31,11 +31,13 @@ block the merge.
 ## Results
 
 - Item 1: `recent_events` calls `session::cut_start_gaps`, which runs the `RunEnds` rule of
-  `lw-session` over the sample and event lines (from the day before the earliest stored gap
-  begin, with the same line limit). No new API field.
+  `lw-session` over the sample and event lines, with the same line limit, only for a `start`
+  that can have a run before it, from the day before that run can have ended (review r1 f1: the
+  first start of a session reads nothing). No new API field.
 - Item 2: `upgrade-v0.13.0` is the only committed golden session with a named restart; the first
-  tick of each path comes 0.12 s after its `start`. No golden session has a suspend. The value
-  (5 ticks) stays; the reason is at the constant.
+  tick of each path comes 0.12 s after its `start`, but the synthetic generator of that fixture
+  sets this delay, so it is no measurement of a real writer. No golden session has a suspend.
+  The value (5 ticks) stays an engineering estimate; the reason is at the constant (review r1 f2).
 - Item 4: measured in Docker (release), synthetic session of 3 days, 2 paths, 1 s tick, 20 runs,
   522 740 sample and event lines. `load`: 0.686 s (best of 3). `RunEnds::take` over the same
   lines (the whole step, so an upper bound of the lookup): 0.0162 s (best of 5), 31 ns per line,
