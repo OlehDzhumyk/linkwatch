@@ -6,12 +6,13 @@
 use super::Sink;
 use super::claim::compress_claimed;
 use super::compress_queue::CompressQueue;
-use super::queued::Queued;
+use super::disk::DiskMode;
+use super::queued::{Queued, Stamp, stamp};
 use super::recover::{self, Heartbeat};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
 use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
-use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write};
@@ -23,44 +24,6 @@ use tokio::task::JoinHandle;
 
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
-
-/// What the writer stores, decided from free disk space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DiskMode {
-    Normal,
-    /// Below `min_free_bytes`: drop samples and Wi-Fi records, keep events and speed tests.
-    EventsOnly,
-    /// Below `critical_free_bytes`: write nothing (live feed still works).
-    Stopped,
-}
-
-impl DiskMode {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            DiskMode::Normal => "normal",
-            DiskMode::EventsOnly => "events_only",
-            DiskMode::Stopped => "stopped",
-        }
-    }
-
-    fn allows(self, s: Stream) -> bool {
-        match self {
-            DiskMode::Normal => true,
-            DiskMode::EventsOnly => matches!(s, Stream::Events | Stream::Speed),
-            DiskMode::Stopped => false,
-        }
-    }
-
-    pub(crate) fn classify(free: u64, cfg: &Storage) -> Self {
-        if free < cfg.critical_free_bytes {
-            DiskMode::Stopped
-        } else if free < cfg.min_free_bytes {
-            DiskMode::EventsOnly
-        } else {
-            DiskMode::Normal
-        }
-    }
-}
 
 struct OpenFile {
     day: NaiveDate,
@@ -114,9 +77,6 @@ pub(crate) struct Writer {
     published_drops: u64,
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
-    /// The stamp of the first record of the batch in work. The writer's own events take it, so
-    /// they never come before older queued lines in a file (`ByTime` merges files in order).
-    own_at: Option<(DateTime<Utc>, u64)>,
     boot_id: String,
     /// Holds the flock on `<data_dir>/.lock`; released when the writer is dropped.
     _lock: fd_lock::RwLock<File>,
@@ -146,21 +106,20 @@ impl Writer {
             published_drops: 0,
             heartbeat_failing: false,
             compressions: Vec::new(),
-            own_at: None,
             boot_id: i.boot_id,
             _lock: i.lock,
         }
     }
 
-    /// Writes one batch from the queue.
+    /// Writes one batch from the queue. The writer's own events take the stamp of its first record,
+    /// so each file stays in time order (`ByTime` merges files in order).
     pub(crate) fn process(&mut self, batch: Vec<Queued>) {
-        self.own_at = batch.first().map(|q| (q.ts, q.mono_ns));
-        self.check_disk();
-        self.emit_pending_drops();
+        let at = batch.first().map_or_else(|| stamp(self.hooks.clock.as_ref()), |q| (q.ts, q.mono_ns));
+        self.check_disk(at);
+        self.emit_pending_drops(at);
         for q in batch {
             self.write_record(q);
         }
-        self.own_at = None;
         self.flush_all();
         self.maybe_fsync(false);
         self.publish_drop_total();
@@ -169,11 +128,10 @@ impl Writer {
     /// Periodic work without new records (called about once per second). Its own events take the
     /// time it starts: a record sent while a slow disk holds it is written after them.
     pub(crate) fn maintain(&mut self) {
-        self.own_at = Some(super::queued::stamp(self.hooks.clock.as_ref()));
-        self.check_disk();
-        self.rotate_idle();
-        self.emit_pending_drops();
-        self.own_at = None;
+        let at = stamp(self.hooks.clock.as_ref());
+        self.check_disk(at);
+        self.rotate_idle(at.0.date_naive());
+        self.emit_pending_drops(at);
         self.flush_all();
         self.maybe_fsync(false);
         self.publish_drop_total();
@@ -182,7 +140,7 @@ impl Writer {
 
     /// Final flush and fsync; writes summary.json when given.
     pub(crate) fn finish(&mut self, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
-        self.emit_pending_drops();
+        self.emit_pending_drops(stamp(self.hooks.clock.as_ref()));
         self.flush_all();
         self.maybe_fsync(true);
         self.publish_drop_total();
@@ -225,17 +183,9 @@ impl Writer {
         }
     }
 
-    fn now(&self) -> DateTime<Utc> {
-        self.hooks.clock.now().trunc_subsecs(3)
-    }
-
-    /// A record of the writer itself: stamped as the batch in work ([`Writer::own_at`]), or now.
-    fn write_own(&mut self, rec: Record) {
-        let q = match self.own_at {
-            Some((ts, mono_ns)) => Queued { rec, ts, mono_ns },
-            None => Queued::now(rec, self.hooks.clock.as_ref()),
-        };
-        self.write_record(q);
+    /// A record of the writer itself, with the time of the work that caused it.
+    fn write_own(&mut self, rec: Record, (ts, mono_ns): Stamp) {
+        self.write_record(Queued { rec, ts, mono_ns });
     }
 
     fn write_record(&mut self, q: Queued) {
@@ -268,7 +218,7 @@ impl Writer {
     }
 
     /// Writes one DroppedRecords event for drops not yet reported.
-    fn emit_pending_drops(&mut self) {
+    fn emit_pending_drops(&mut self, at: Stamp) {
         let total = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
         let pending = total.saturating_sub(self.reported_drops);
         if pending == 0 {
@@ -279,7 +229,7 @@ impl Writer {
         }
         self.reported_drops = total;
         tracing::warn!(count = pending, "store: records dropped");
-        self.write_own(Record::Event(EventKind::DroppedRecords { count: pending }));
+        self.write_own(Record::Event(EventKind::DroppedRecords { count: pending }), at);
     }
 
     /// Day of the file a record goes to. Never moves backwards (clock jumps).
@@ -380,8 +330,7 @@ impl Writer {
     }
 
     /// Closes files of past days even when their stream is idle.
-    fn rotate_idle(&mut self) {
-        let today = self.now().date_naive();
+    fn rotate_idle(&mut self, today: NaiveDate) {
         let old: Vec<Stream> = self.files.iter().filter(|(_, f)| f.day < today).map(|(s, _)| *s).collect();
         if !old.is_empty() {
             // A late record of a closed day goes to today: its file may be in compression.
@@ -437,7 +386,7 @@ impl Writer {
         }
     }
 
-    fn check_disk(&mut self) {
+    fn check_disk(&mut self, at: Stamp) {
         if self.last_disk_check.is_some_and(|t| t.elapsed() < self.hooks.disk_check_every) {
             return;
         }
@@ -461,7 +410,7 @@ impl Writer {
                 tracing::info!(free_bytes = free, skipped = self.disk_skipped, "store: disk space ok, writing all records");
             }
         }
-        self.write_own(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }));
+        self.write_own(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }), at);
     }
 
     fn write_heartbeat(&mut self, env: &Envelope) {
