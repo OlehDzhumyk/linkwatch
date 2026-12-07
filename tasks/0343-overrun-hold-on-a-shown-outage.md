@@ -1,7 +1,7 @@
 ---
 id: 0343
 title: "OverrunHold: sparse late ticks never hide an on-time outage that already shows"
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0339
@@ -68,6 +68,138 @@ states, a refund of the cap count, the alert wait `OverrunHold::unconfirmed`, no
   clears the evidence; a blip of one tick near the end of a stall fires an urgent alert.
 
 Design step first: a written state table of OverrunHold with every reviewer sequence as a row, then code.
+
+## State table (design, Opus, 2026-12-07)
+
+Values for the rows: d = 3 (`debounce_ticks`), settle = 4, cap = 9, `MAX_HELD_OVERRUN_TICKS` = 5,
+clear_after = 5, `min_outage_s` = 10 (the `stall_tests::live` harness) unless a row says otherwise.
+
+### States
+
+The fields of `OverrunHold`. Two are new (marked *new*); the others keep their master meaning.
+
+- `late_in_row`, `on_time_in_row`: late ticks and ticks on time in a row.
+- `settling`: a window is open (a late tick was held while no outage was confirmed).
+- `held_in_row`: the held ticks of the window, for the cap.
+- `evidence_run` (*new*): E ticks (below) in a row since the last late tick or G tick.
+- `confirmed` (*new*): the failing verdict that shows was confirmed on time: `d` E ticks in a row.
+- `stalled` (the stall mark), `cleared_at` (when the mark last cleared; `outage_since`).
+- `d` (*new* parameter): the debounce, for `evidence_run`.
+
+### Inputs per tick
+
+- `late`: `overrun || after_long_run` (as master).
+- `of_tick`: the `LiveVerdict` over the debounced path states. `held`: the verdict shown before.
+- `class` of a tick on time, from the paths that take part in the verdict (`note_link`):
+  - **E** (evidence): a path without own activity in this tick (`OwnActivity::any` false) has a
+    bad instant state (`classify::is_bad`).
+  - **N** (own): not E, and a path with own activity (scan, scan tail, speed test) has a bad
+    instant state.
+  - **G** (good): neither. A good instant state with a bad `of_tick` is G (the debounced stall).
+- A verdict is *failing* when it is not `AllOk` and not `Unknown`.
+
+Tick symbols (the rows start after the harness's `OK x10`; index 0 is the first tick listed):
+`OK`; `DEAD` (on time, both paths dead); `STALL` (late, both dead); `LATE_OK` (late, both up);
+`LONG` (late: probes ran long, both dead); `AFTER` (the tick after `LONG`: `after_long_run`, both
+dead); `UP_DEAD` (on time, gateways answer, internet dead on both: `UpstreamProblem`); `SCAN` (on
+time, `wlo1` scans and is dead, `eth0` up: class N). RP = `RouterProblem`, UP = `UpstreamProblem`.
+
+### Rows
+
+"Alerts" lists key and tick index; `u` = urgent, `hs` = `:host_stalled` (not urgent), `rec` =
+recovery. "Old" is master (head 7989bd4), traced by hand. "Late share" is the share of late ticks
+among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, `OBSERVER_RATIO`
+0.8); the offline class of each row is not checked here.
+
+| id | source | input | shown verdict, mark | alerts | old | late share |
+|---|---|---|---|---|---|---|
+| R1 | Opus r1 f1, hard 1a | `DEAD x3, [STALL, OK, OK] x10` | RP from 2; mark from 15, stays | hs @15 | RP from 2, mark from 12; hs @12 (passes; guards the 0340 r1 code: urgent) | 0.77 |
+| R2 | Gemini r1 f1, hard 1b | `OK x10, DEAD x3, [OK, STALL] x15` | RP from 12; mark from 23, stays | hs @23 | **u @22** (fails) | 0.83 |
+| R3 | Opus r2 f1, hard 2a | `LATE_OK, [DEAD x4, STALL] x10`; the same with `x8` | AllOk 0-2; RP from 3; no mark | u @13 (both lengths) | RP and mark from 11, stays; hs @21 (fails) | 0.2 |
+| R4 | Gemini r2 f1 (r1 f5), hard 2b | `[LATE_OK, OK x3] x12, [DEAD x4, STALL] x8` | AllOk 0-49, no mark on any tick (none at 36, the cap); RP from 50; no mark | u @60 | mark from 36 while AllOk; RP and mark from 57; hs @67 (fails) | 0.2 |
+| R5 | Gemini r2 f2, hard 3a | `[LONG, AFTER, DEAD x4] x12` | AllOk 0-3; RP from 4; no mark | u @14 | RP and mark from 9, stays; hs @19 (fails) | 0.33 |
+| R6 | Gemini r1 f2, hard 3b (layer) | `DEAD x6, [STALL, UP_DEAD x4] x6` | RP 2-8; UP from 9; no mark | u `outage:upstream_problem` @19 | RP to 14; UP and mark from 15; hs @25 (fails) | 0.17 |
+| R6b | Gemini r1 f2, hard 3b (one_path), unit | R11 at hold level; `of_tick` on time flips between `{RP, one_path false}` and `{RP, one_path true}` | `of_tick` on each tick on time, `held` on late ticks; no mark | u @12 | mark from 14 | 0.18 |
+| R7 | Gemini r2 f3, hard 4a | `[STALL x3, SCAN] x10` | AllOk 0-8; RP and mark from 9, stays | hs @19; no u | the same (passes; guards the 0340 r2 code: u) | own and late only |
+| R8 | Gemini r2 f4, hard 4b (blip in an open window) | `DEAD x3, STALL, OK, OK, STALL, OK, OK, STALL, OK, DEAD, OK x10` | RP 2-13; AllOk from 14; no mark | none | mark @12; hs @12, rec @14 (0340 r2: u) | 0.43 |
+| R9 | Gemini r2 f4, hard 4b (blip in a marked stall) | `[STALL x3, OK, OK] x6, STALL x3, DEAD, OK x10` | AllOk 0-8; RP and mark 9-35; AllOk from 36; mark clears @37 | hs @19, rec @36 | the same (passes) | 0.95 |
+| R10 | Why f2 (two sparse ticks) | `DEAD x5, STALL, DEAD x4, STALL, DEAD x20` | RP from 2; no mark; `outage_since` = tick 2 on every tick | u @12 | mark @14, clears @15, `outage_since` moves to 15 (fails; u @12 only by alignment) | 0.06 |
+| R11 | Why f2 (periodic) | `DEAD x5, [STALL, DEAD x4] x10` | RP from 2; no mark | u @12 | mark from 14, never clears (fails) | 0.18 |
+| R12 | a mark from a long stall, then a periodic outage | `STALL x6, [DEAD x4, STALL] x10` | AllOk 0-4; RP from 5; mark 5-10, clears @11 (`outage_since` 11) | u @21 | mark from 5, never clears; hs @15, no u (fails) | 0.35 |
+| R13 | long stall in a confirmed outage (Q1) | `DEAD x5, STALL x8, DEAD x20` | RP from 2; mark 10-16 (the 6th late tick in a row), clears @17 | hs @12, u @27 | the same | 0.24 |
+| R14 | Invariant 2, `min_outage_s` 5 | `DEAD x3, STALL x5, OK x6` | RP 2-9; AllOk from 10; no mark | none | **u @7** (fails) | 0.63 |
+| R15 | Opus r2 f2, unit | `held` AllOk; `(late, of_tick RP) x3`, then `(on time, G, of_tick RP) x4` | AllOk on all 7 ticks; no mark | none | a helper that takes E from `of_tick` shows RP on tick 5 (fails) | n/a |
+| R16 | control: the tight pair (0333) | `STALL x3, DEAD x2, OK x6` | AllOk on every tick; no mark | none | the same | 0.6 |
+| R17 | changed row (D1) | `STALL x k, DEAD x12`, k = 1..5 | first RP at `k + d - 1`; no mark | none | first RP at `k + 2d - 2` | <= 0.29 |
+| R18 | changed row (D1) | `STALL, OK, STALL x5, DEAD x4` | RP @9; no mark | none | RP @10 with the mark | 0.6 |
+
+### Rules
+
+On a late tick:
+
+1. `late_in_row += 1`; `evidence_run = 0`; `on_time_in_row = 0` unless `confirmed`.
+2. If `late_in_row > MAX_HELD_OVERRUN_TICKS`: show at the end (rule 16); `on_time_in_row = 0`.
+3. Else if `confirmed`: return `held`. No window opens; the tick does not count for the cap.
+4. Else if `held_in_row >= cap`: show at the end.
+5. Else: `settling = true`; `held_in_row += 1`; return `held`.
+
+On a tick on time:
+
+6. `late_in_row = 0`.
+7. E: `evidence_run += 1`; `on_time_in_row += 1`.
+8. G: `evidence_run = 0`; `confirmed = false`; `on_time_in_row += 1`.
+9. N: `on_time_in_row = 0` unless `confirmed`; nothing else changes.
+10. If `stalled` and `on_time_in_row >= clear_after`: the mark clears (`cleared_at = at`).
+11. If E, `evidence_run >= d` and `of_tick` is failing: `confirmed = true`.
+12. If `confirmed`, or not `settling`, or `on_time_in_row > settle`: show `of_tick` (rule 15).
+13. Else if `of_tick` is `AllOk`: return it; the window goes on.
+14. Else if `held_in_row >= cap`: show at the end. Else `held_in_row += 1`; return `held`.
+
+Show:
+
+15. Show `v`: `settling = false`; `held_in_row = 0`. If `v` is not failing, `confirmed = false`.
+16. Show at the end: the mark is set only when `v` is failing; `confirmed = false`; then rule 15.
+
+The alert (`OutageAlert::decide` gets the gate from the hold):
+
+17. While `stalled`, the outage alert names the host (as master).
+18. Else the urgent outage alert can go only on a tick on time of class E with `settling` false.
+    On every other tick no outage alert goes. The recovery message has no gate.
+
+Rules for the code step:
+
+19. Compute the class in the loop of `Paths::record`; no second `Vec` per tick (Opus r2 f3).
+    `PathClassifier` gives the own activity of its last tick (the one `ScanTail`; no second rule).
+20. Each unit row gives the class as an input; never derive it from `of_tick` (Opus r2 f2, R15).
+21. The hold writes no recorded field, and the analyzer reads no `VerdictChange` event (no match
+    in `lw-core` or `lw-session`). So full load, `LiveSession` and `--reclassify` read the same
+    input as before: A4 stays green by construction, and no golden diff is expected.
+22. Existing rows that keep their result: unit rows with class G for held on-time ticks
+    (`the_tick_after_a_long_tick_counts_as_late`, `the_stall_mark_needs_every_tick_on_time...`)
+    and class E for on-time failures (`an_outage_alerts_as_a_host_stall...`); `stall_tests` rows
+    R16, flapping after a stall, `[STALL, DEAD]` in turn, late and good ticks in turn, the tick past
+    the hold. Changed: R17, R18 (D1).
+
+### Decisions (this design; the coordinator confirms)
+
+- D1: an outage with `d` E ticks in a row shows on its `d`-th tick on time, as without late ticks
+  (0333: a bad run kept by late ticks ends after at most `d - 1` bad ticks on time). The bound
+  `2d - 1` stays for a bad verdict without such evidence. R3 needs it: 4 ticks on time between
+  late ticks are fewer than `2d - 1` = 5.
+- D2: rule 18. "No urgent alert from late or own ticks" is then true by construction (R14, R8).
+- D3: an own failure (N) is no evidence and no tick on time for the settle and clear counts: an own
+  bad tick also resets the recovery count of the classifier (`PathClassifier::feed`).
+- D4: under `confirmed`, late and N ticks hold the verdict and do not break the count of ticks on
+  time, so a mark clears inside a periodic outage (R12). A long stall still ends it (rule 2).
+
+### Open questions
+
+- Q1 (R13): a stall of more than `MAX_HELD_OVERRUN_TICKS` late ticks in a row inside a confirmed
+  outage gets the mark, and the outage time starts again when it clears (master rule). The outage
+  does not show on time during the stall. Recommended: keep it (the stall time is no evidence).
+- Q2: `OutageAlert` measures from the start of the current verdict; an outage whose layer changes
+  every few seconds can stay under `min_outage_s` and send no alert. Not caused by the hold.
+  Recommended: a follow-up task, not 0343.
 
 ## How to check
 
