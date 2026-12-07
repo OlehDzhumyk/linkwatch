@@ -15,9 +15,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Review w7-alerts (Opus), Review w7-alerts (neon) | reported (worker local golden ok, CI green 54cf023); reviews running, owner agreed | Opus + neon review, local golden check, merge first |
-| w7-evidence (0358, 0311) | t3/w7-evidence | Stack w7-evidence 0358+0311 (Opus) | round 2 fixes running (r1 changes: counter desync), owner agreed | r2 review Opus + neon, local golden check, merge |
-| w7-pack (0369, 0176, 0298) | t3/w7-pack | Stack w7-pack 0369+0176+0298 (Opus) | Opus r1 approve; f1 (cable gaps) fix running, owner agreed | merge 0369 + 0298; 0176 later: incident number on Episode in analyze (Opus r1) |
+| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | r1: Opus approve, neon changes (f1 must: rule 31 confirms majority-stall runs before the cap); round 2 fixes running, owner agreed | r2 review Opus + neon, local golden check, merge |
+| w7-evidence (0358, 0311) | t3/w7-evidence | Review w7-evidence r2 (neon) | r2: Opus changes (f1 lost flag when gw ignores ICMP, f2 loose test); neon r2 running, owner agreed | owner decides round 3; then merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -30,7 +29,7 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 7 (owner 2026-12-07: three Opus workers, each a stack of one theme; base 93c661e): w7-alerts, w7-evidence, w7-pack. One review per stack, checked per task commit range.
+1. Wave 7 (owner 2026-12-07: three Opus workers, each a stack of one theme; base 93c661e): w7-alerts, w7-evidence, w7-pack. w7-pack merged --no-ci (0369, 0298 done; 0176 blocked); run `ak merge --finish` after the other two. One review per stack, checked per task commit range.
 2. Then UI/UX stack 0269 + 0279 + 0361 + 0370 (after w7-alerts: shared UI files and dist); 0354 (tick); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
