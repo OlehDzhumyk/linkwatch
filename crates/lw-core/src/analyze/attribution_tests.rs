@@ -536,7 +536,7 @@ fn ep<'a>(r: &'a Report, iface: &str) -> &'a Episode {
 /// to 1.5 ticks after the start (a dongle pulled at 103 s is a consequence, and the outage stays
 /// in the network totals). An index change and an old alert without a cause keep the 5 s window.
 #[test]
-fn a_gone_alert_is_a_cause_only_within_one_tick_of_the_start() {
+fn a_gone_alert_is_a_cause_only_within_one_and_a_half_ticks_of_the_start() {
     let rows = [
         (103, Some(HostAlertCause::Gone), Attribution::Network, "dongle pulled 3 s into a real outage"),
         (100, Some(HostAlertCause::Gone), Attribution::ObserverConfirmed, "gone at the episode start"),
