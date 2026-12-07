@@ -689,6 +689,9 @@ All notable changes to `linkwatch` are documented in this file.
   time since the last heartbeat, so the timeline showed a longer gap than the report (task 0337).
 - An episode is cut at its start by a monitor gap also when its path has a one-tick coverage
   span at exactly the gap begin: that tick is the last one before the gap (task 0337).
+- Late ticks of a stalled host (task 0340): they no longer enter the loss window (`degraded`),
+  count as a DNS failure or count as gateway evidence of a path, live and offline, and they do
+  not name the state of an episode. A recovery counts `ok` and `degraded` ticks together.
 
 ### Internal
 - **No function over 80 lines and no file over 500 lines in core, services and surfaces (task 0341):**

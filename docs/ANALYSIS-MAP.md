@@ -132,7 +132,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 ### 3.2 What stops blame on the network (observer faults)
 
 1. Classifier (live and replay): own scan, scan tail and speed test open no outage and give no
-   Degraded evidence (`lw-core/src/classify.rs:PathClassifier::feed`).
+   Degraded evidence; late ticks give no Degraded, DNS or gateway evidence
+   (`lw-core/src/classify.rs:PathClassifier::feed`, task 0340).
 2. Live loop: late ticks do not change the live verdict for up to `MAX_HELD_OVERRUN_TICKS` ticks.
    After that the verdict carries a host-stall mark and the alert names the host, not the network
    (`lw-run/src/tick/overrun.rs:OverrunHold`, `outage_msg`). After a held late tick the settle
@@ -198,11 +199,16 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
 - **D4. Temperature.** Throttled at 95 °C in `lw-sense/src/host.rs:362`; finding at 75 °C in
   `lw-core/src/analyze/stages/observer.rs:16`; advisor at 75 and 85 in `lw-router/src/advice.rs:298`,
   `:304`. Three scales for one sensor. Whether this is on purpose: not verified.
-- **D5. A tick of own load is not the same set in two places.** The classifier skips scan, scan tail
-  and speed test (`lw-core/src/classify.rs:126`) and never reads `Sample::overrun` or own traffic.
-  The analyzer also skips late ticks and own traffic for Degraded runs
-  (`lw-core/src/analyze/ingest.rs:225`). A late Degraded tick counts in the live window and not in the
-  analyzer run.
+- **D5. A tick of own load is not the same set in two places.** In the loss window, the DNS memory
+  and the outage evidence the classifier skips scan, scan tail and speed test ticks, and late ticks
+  (`Sample::overrun`; a late tick does not enter the window at all)
+  (`lw-core/src/classify.rs:PathClassifier::feed`, task 0340). For Degraded runs the analyzer also
+  skips the tick after a long tick and own traffic (`own_load` in
+  `lw-core/src/analyze/ingest.rs:Ingested::sample`). The classifier does not: both rules need analyzer
+  options (the tick length, the own-traffic limits) that are not `Classify` keys. The analyzer skips
+  own traffic only up to the merge gap (5 s) after a heavy tick, but a burst keeps the live window
+  `degraded` for 30 s: the recorded `degraded` ticks after the merge gap count as network Degraded
+  time (bursts about 40 s apart give a finding; task 0340 Decisions, a known defect).
 - **D6. Power-save flag is session-wide for an incident.** `power_save_on` is true if the interface had
   power-save on at any time (`lw-core/src/analyze/stages/facts.rs:111`, set at
   `lw-core/src/analyze/ingest.rs:119`, `:132`). The blind M4 needs 5 % of readings
