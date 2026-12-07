@@ -1,0 +1,95 @@
+//! Records of the measuring host, the router and the LAN (the `host`, `router` and `lan` streams).
+
+use super::*;
+
+/// Health metrics of the measuring host itself (recorded on the `host` stream).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct HostSample {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load1: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mem_used_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mem_avail_mb: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_free_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpi_throttled: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub throttled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_synced: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub wifi_power_save: BTreeMap<String, bool>,
+}
+
+/// Read-only router telemetry collected via UPnP IGD (optional, disabled by default).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct RouterSample {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_access: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phy_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uptime_s: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_down_mbps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_up_mbps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_rx_mbps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_tx_mbps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_rx_pps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_tx_pps: Option<f64>,
+    /// True when the router's cumulative byte counter is clamped at i32/u32 MAX.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub bytes_saturated: bool,
+}
+
+impl RouterSample {
+    /// True when the router reports that the WAN is not up.
+    ///
+    /// UPnP IGD values (compared case-insensitively):
+    /// - `ConnectionStatus` (WANIPConnection): Unconfigured, Connecting, Connected,
+    ///   PendingDisconnect, Disconnecting, Disconnected. Only `Connected` is up.
+    /// - `PhysicalLinkStatus` (WANCommonInterfaceConfig): Up, Down, Initializing, Unavailable. Only `Up` is up.
+    ///
+    /// A missing value is not "down": routers that do not report it stay silent.
+    pub fn wan_down(&self) -> bool {
+        self.wan_status.as_deref().is_some_and(|s| !s.eq_ignore_ascii_case("Connected"))
+            || self.phy_status.as_deref().is_some_and(|s| !s.eq_ignore_ascii_case("Up"))
+    }
+}
+
+/// Active device count on the local subnet (counts only; no addresses or MACs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct LanSample {
+    pub iface: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix_len: Option<u8>,
+    pub probed: u32,
+    pub ping_alive: u32,
+    pub arp_alive: u32,
+    pub unique_seen: u32,
+}
