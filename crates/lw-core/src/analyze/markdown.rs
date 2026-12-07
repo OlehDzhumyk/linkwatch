@@ -57,7 +57,7 @@ fn bands_section(s: &mut String, r: &Report) {
                     b.micro_drops,
                     b.gw_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
                     b.net_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
-                    b.signal_med.map_or("-".into(), |v| format!("{v:.0} dBm")),
+                    b.signal_med.map_or("-".into(), |v| format!("{} dBm", crate::verdict::printed_dbm(v))),
                     chs,
                 );
             }

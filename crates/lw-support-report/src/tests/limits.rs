@@ -26,6 +26,24 @@ fn a_signal_at_minus_75_dbm_is_weak() {
     }
 }
 
+/// Task 0352 (0293 r1 f5): the pack never prints "-75" for a signal that it does not call weak.
+/// The ticket text, both tables, the Wi-Fi ask and the before/after line print the same value.
+#[test]
+fn the_pack_prints_a_signal_near_the_limit_as_the_rule_reads_it() {
+    for (signal, text) in [(-75.4, "-75 dBm"), (-75.0, "-75 dBm"), (-74.6, "-74.6 dBm")] {
+        // Many retries give the Wi-Fi ask also when the signal is not weak.
+        let p = pack(signal, 100.0);
+        let rationale = &p.asks.iter().find(|a| a.code == "admin_wifi_channel_placement").expect("the Wi-Fi ask").rationale;
+        for doc in [&p.short_text, &render_markdown(&p), &render_html(&p), rationale] {
+            assert!(doc.contains(text), "{signal}: {doc}");
+            assert_eq!(doc.contains("-75 dBm"), text == "-75 dBm", "{signal}: {doc}");
+        }
+        let line = crate::i18n::before_after_summary(SupportLang::En, "kitchen", 99.0, 99.0, 0, 0, Some(signal), Some(signal), None, None);
+        let number = text.trim_end_matches(" dBm");
+        assert!(line.contains(&format!("Wi-Fi {number} → {number} dBm")), "{line}");
+    }
+}
+
 /// At exactly 60 retries per minute the rate is high, as the anomaly detector says.
 #[test]
 fn a_retry_rate_of_60_per_minute_is_high() {

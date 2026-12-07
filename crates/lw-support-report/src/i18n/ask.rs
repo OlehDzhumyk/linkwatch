@@ -2,6 +2,7 @@
 
 use super::ROUTER_NOT_EXCLUDED_UK;
 use crate::SupportLang;
+use lw_core::verdict::printed_dbm;
 
 pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
     match lang {
@@ -263,7 +264,7 @@ pub fn ask_admin_wifi_sum(lang: SupportLang) -> &'static str {
 }
 
 pub fn ask_admin_wifi_rat(lang: SupportLang, worst_sig: Option<f64>, retries: Option<f64>) -> String {
-    let s = worst_sig.map_or("-".into(), |v| format!("{v:.0} dBm"));
+    let s = worst_sig.map_or("-".into(), |v| format!("{} dBm", printed_dbm(v)));
     let r = retries.map_or("-".into(), |v| format!("{v:.0}/min"));
     match lang {
         SupportLang::En => {

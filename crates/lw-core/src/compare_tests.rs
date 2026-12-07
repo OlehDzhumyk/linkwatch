@@ -292,3 +292,17 @@ fn an_episode_the_host_explains_stays_out_of_the_one_path_correction() {
         assert_eq!(report.incidents.get(Verdict::WifiProblem.as_str()), Some(&1), "{what}: one Wi-Fi incident");
     }
 }
+
+/// Task 0352 (0293 r1 f5): the compare row never prints "-75" for a signal that is not weak.
+#[test]
+fn the_compare_row_prints_a_signal_near_the_limit_as_the_rule_reads_it() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    for (signal, text) in [(-75.4, "-75 dBm"), (-75.0, "-75 dBm"), (-74.6, "-74.6 dBm")] {
+        let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("198.51.100.0/24"));
+        let mut a = mk_session("A", t0, t0 + Duration::hours(8), "5 GHz", 98.0, vec![], fp);
+        a.report.ifaces[0].signal_med = Some(signal);
+        let md = to_markdown(&compare(vec![a], &CompareOpts::default()));
+        let row = md.lines().find(|l| l.starts_with("| A |")).unwrap();
+        assert!(row.contains(&format!("| {text} |")), "{signal}: {row}");
+    }
+}

@@ -28,8 +28,8 @@ fn point_cells(p: &SupportPointRow, lang: SupportLang) -> PointCells {
         _ => dash(),
     };
     let wifi = match (p.signal_med, p.retry_rate_per_min) {
-        (Some(sig), Some(ret)) => format!("{sig:.0} dBm ({ret:.0}{})", u.per_min),
-        (Some(sig), None) => format!("{sig:.0} dBm"),
+        (Some(sig), Some(ret)) => format!("{} dBm ({ret:.0}{})", printed_dbm(sig), u.per_min),
+        (Some(sig), None) => format!("{} dBm", printed_dbm(sig)),
         _ => dash(),
     };
     let rf = match (p.distance_m, p.walls_crossed, p.obstacle_loss_db) {

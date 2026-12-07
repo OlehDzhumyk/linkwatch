@@ -299,7 +299,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
             known(format!("{} ({:.2})", x.micro_drops, x.micro_per_h)),
             x.gw_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
             x.net_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
-            x.signal_med.map_or("-".into(), |v| format!("{v:.0} dBm")),
+            x.signal_med.map_or("-".into(), |v| format!("{} dBm", crate::verdict::printed_dbm(v))),
             x.speed_med_mbps.map_or("-".into(), |v| format!("{v:.1} Mb/s")),
             // Counted from the host's own events, so it is real also without a tick.
             x.observer_incidents,
