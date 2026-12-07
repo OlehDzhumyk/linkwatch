@@ -38,6 +38,14 @@ pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = crate::classify::limits::OV
 const _: () = assert!(1.0 < DRIVER_GONE_MAX_OFFSET_TICKS && DRIVER_GONE_MAX_OFFSET_TICKS < 2.0);
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
+/// One late tick explains at most this wall time (task 0350). A longer gap before it is a
+/// suspend, a clock step or lost records, not one stall of the host: `Suspend` and `ClockJump`
+/// own those. It is the bound at which stage `ingest` stops reading a gap as one interval
+/// (`analyze::limits::MAX_SAMPLE_INTERVAL_S`), so the two cannot drift apart.
+pub(crate) const OVERRUN_TICK_MAX_S: f64 = crate::analyze::limits::MAX_SAMPLE_INTERVAL_S;
+/// The same cap in ticks, for a long tick (the larger one counts):
+/// `analyze::limits::MAX_SAMPLE_INTERVAL_TICKS`.
+pub(crate) const OVERRUN_TICK_MAX_TICKS: f64 = crate::analyze::limits::MAX_SAMPLE_INTERVAL_TICKS;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
 pub(crate) const OVERRUN_STRONG_SHARE: f64 = 0.5;
 /// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.

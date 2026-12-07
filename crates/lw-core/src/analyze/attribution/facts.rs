@@ -1,5 +1,6 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
+use super::limits;
 use crate::classify::OwnActivity;
 use crate::model::{HostAlertCause, IfaceRole};
 
@@ -18,16 +19,32 @@ pub struct OwnTicks {
     pub self_traffic: u32,
     /// Ticks that the monitor loop took late.
     pub overrun: u32,
+    /// The wall time that those late ticks blinded, in ms ([`OwnTicks::late_tick_s`], task 0350).
+    pub overrun_ms: u64,
 }
 
 impl OwnTicks {
-    /// Counts one bad tick.
-    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, overrun: bool) {
+    /// Counts one bad tick. `late_s` is the wall time of a late tick ([`OwnTicks::late_tick_s`]).
+    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, overrun: bool, late_s: f64) {
         self.scan += u32::from(own.scan);
         self.scan_tail += u32::from(own.scan_tail);
         self.speedtest += u32::from(own.speedtest);
         self.self_traffic += u32::from(self_traffic);
         self.overrun += u32::from(overrun);
+        if overrun {
+            self.overrun_ms += (late_s.max(0.0) * 1000.0).round() as u64;
+        }
+    }
+
+    /// The wall time that one late tick blinded (task 0350): the gap from the tick before it in the
+    /// same run (`gap_s`), at least one tick, at most the cap (`limits::OVERRUN_TICK_MAX_S` or
+    /// `limits::OVERRUN_TICK_MAX_TICKS` ticks, the larger). A gap counts at the tick that ends
+    /// it, so a long tick and the after-long tick behind it count its time once. No gap (the first
+    /// tick of a run, a clock step back, a recording without tick times): one tick.
+    pub fn late_tick_s(gap_s: Option<f64>, tick_s: f64) -> f64 {
+        let t = tick_s.max(limits::MIN_TICK_S);
+        let cap = limits::OVERRUN_TICK_MAX_S.max(limits::OVERRUN_TICK_MAX_TICKS * t);
+        gap_s.unwrap_or(t).clamp(t, cap)
     }
 }
 

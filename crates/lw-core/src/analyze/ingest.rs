@@ -5,6 +5,7 @@
 
 use super::Opts;
 use super::accs::{LastTick, LinkAcc, PrevWifiCounters};
+use super::attribution::OwnTicks;
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::limits::{MAX_SAMPLE_INTERVAL_S, MAX_SAMPLE_INTERVAL_TICKS};
 use super::stages::episodes::{BadTick, ClosedEp};
@@ -173,10 +174,11 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
-        let (interval_s, after_long) = tick_timing(a, run, s, tick_s);
+        let (interval_s, after_long, gap_s) = tick_timing(a, run, s, tick_s);
         // The host was late in this tick, or it is the tick right after a long tick: before task
         // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
         let host_late = s.overrun || after_long;
+        let late_s = if host_late { OwnTicks::late_tick_s(gap_s, tick_s) } else { 0.0 };
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -237,6 +239,7 @@ impl Ingested {
                     router_answered: crate::classify::router_answered(s),
                     band,
                     overrun: host_late,
+                    late_s,
                     sample_overrun: s.overrun,
                     own,
                     self_traffic,
@@ -262,7 +265,7 @@ impl Ingested {
     }
 }
 
-/// The time that the deltas of `s` cover (the nominal tick when it is not known), and whether the
+/// The time that the deltas of `s` cover (the nominal tick when it is not known), whether the
 /// tick before it on the path, in the same run, was a long tick: overrun, and this tick started
 /// more than `OVERRUN_PERIODS` ticks after it, as after a long probe run (review 0304 f1, f6, f7).
 /// A gap of any length counts: a long freeze also gives one. A recording without tick times
@@ -270,12 +273,14 @@ impl Ingested {
 /// (`TickClock`) differs (review round 3 f12): a clock step back over a long tick (no rule here;
 /// a `ClockJump` event is in the log), and a clock step forward, a suspend or a tick task restart
 /// after a tick late for another cause (the rule here; those events already name the host).
-fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool) {
+/// The third value is the raw gap since that tick (`None` when not known): the wall time of a
+/// late tick (`attribution::OwnTicks::late_tick_s`, task 0350).
+fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool, Option<f64>) {
     let gap = since_last_sample(&mut a.last_tick, run, s.t);
     let prev_overrun = std::mem::replace(&mut a.own.prev_overrun, s.overrun);
     let after_long = prev_overrun && gap.is_some_and(|g| g > OVERRUN_PERIODS * tick_s);
     let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
-    (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long)
+    (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long, gap)
 }
 
 /// Seconds between the tick time of this sample of the path and the one before it (`last`, which

@@ -63,7 +63,9 @@ fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
         let strong = f.ticks > 0 && f64::from(f.own.overrun) >= limits::OVERRUN_STRONG_SHARE * f64::from(f.ticks);
         c.push(Candidate {
             suspect: Suspect::Overrun,
-            explains_s: f.own.overrun as f64 * t,
+            // The wall time of the late ticks, not one tick each: a 2.8 s freeze blinds about
+            // three ticks (task 0350). Each tick is capped in `OwnTicks::late_tick_s`.
+            explains_s: f.own.overrun_ms as f64 / 1000.0,
             strength: if strong { Strength::Strong } else { Strength::Weak },
             iface_only: false,
         });

@@ -6,6 +6,8 @@ use super::attribution::*;
 use super::*;
 use crate::classify::is_bad;
 
+mod late_ticks;
+
 const TOL: f64 = 0.01;
 
 fn wifi(ticks: u32) -> IncidentFacts {
@@ -28,6 +30,11 @@ fn both_out(mut f: IncidentFacts) -> IncidentFacts {
     f.other_failed = vec![failed(name, role, false)];
     f.comparable_paths = 1;
     f
+}
+/// `ticks` late ticks of one tick each (1 s, no longer gap).
+fn late(f: &mut IncidentFacts, ticks: u32) {
+    f.own.overrun = ticks;
+    f.own.overrun_ms = u64::from(ticks) * 1000;
 }
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < TOL
@@ -95,7 +102,7 @@ fn a05_throttling_with_router_log_is_network() {
 #[test]
 fn a06_two_late_ticks_do_not_excuse_30s_outage() {
     let mut f = eth_ok(wifi(30));
-    f.own.overrun = 2;
+    late(&mut f, 2);
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::NetworkDespiteHost, "{r:#?}");
 }
@@ -103,7 +110,7 @@ fn a06_two_late_ticks_do_not_excuse_30s_outage() {
 #[test]
 fn a07_mostly_late_ticks_confirm_observer() {
     let mut f = eth_ok(wifi(30));
-    f.own.overrun = 25;
+    late(&mut f, 25);
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
 }
@@ -389,7 +396,7 @@ fn a31_carrier_loss_on_cable() {
 #[test]
 fn a32_strong_overrun_with_router_log_is_mixed() {
     let mut f = eth_ok(wifi(30));
-    f.own.overrun = 15;
+    late(&mut f, 15);
     f.router_hit = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -442,7 +449,7 @@ fn host_s_ignores_contradicted_suspects() {
     // Scan (5 s) is contradicted by the AP; a strong overrun (15 s) is not.
     let mut f = eth_ok(wifi(30));
     f.own.scan = 3;
-    f.own.overrun = 15;
+    late(&mut f, 15);
     f.ap_disconnect = true;
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::HostAndNetwork, "{r:#?}");
@@ -467,7 +474,7 @@ fn observer_confidence_medium_strong_without_comparable_path() {
     assert_eq!(r.confidence, Confidence::Medium, "{r:#?}");
     // Strong but not covering the whole outage (overrun 25 of 30): medium too.
     let mut f = eth_ok(wifi(30));
-    f.own.overrun = 25;
+    late(&mut f, 25);
     assert_eq!(attribute(&f).confidence, Confidence::Medium);
 }
 
@@ -722,7 +729,7 @@ fn m03_weak_signal_blinds_router_and_line() {
 fn m05_unsynced_clock_ignores_router_log() {
     // The router log line is not counter-evidence: the strong overrun is not contradicted.
     let mut f = eth_ok(wifi(30));
-    f.own.overrun = 25;
+    late(&mut f, 25);
     f.router_hit = true;
     f.clock_unsynced = true;
     let r = attribute(&f);
@@ -748,7 +755,7 @@ fn m05_unsynced_clock_ignores_router_log() {
 fn m11_small_conditions_never_blind() {
     // 2 of 30 ticks late, a moderately busy channel and a usable signal: nothing is blinded.
     let mut f = wifi(30);
-    f.own.overrun = 2;
+    late(&mut f, 2);
     f.busy_pct = Some(40.0);
     f.signal_dbm = Some(-60.0);
     let r = attribute(&f);
