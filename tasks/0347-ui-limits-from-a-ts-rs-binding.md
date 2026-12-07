@@ -27,6 +27,8 @@ boundary. Depends on 0346 (limits in `lw-model`) and 0345 (the UI file split) to
       carries types, not values); the generated binding file is committed.
 - [ ] The binding carries `lw_model::limits::GOOD_AVAILABILITY_PCT` (99.9, the one band of pack
       and UI, owner 2026-12-07, task 0348); `availTone` reads it.
+- [ ] `pack_limits::POOR_AVAILABILITY_PCT` (99.0) and the UI copy of that value come from one
+      constant (wave 4 Opus review of 0348, 2026-12-07).
 - [ ] Values unchanged: the UI shows the same tones as before for the same data.
 - [ ] `npm run check && npm run build` green; `dist` committed.
 
