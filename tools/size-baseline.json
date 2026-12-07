@@ -1,7 +1,7 @@
 {
   "fn_max": 80,
   "functions": {
-    "crates/lw-router/src/advice.rs::evaluate": 263,
+    "crates/lw-router/src/advice.rs::evaluate": 255,
     "crates/lw-router/src/cve.rs::lookup_cves": 91
   }
 }

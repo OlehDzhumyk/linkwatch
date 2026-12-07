@@ -20,6 +20,8 @@ UI/UX critic, task 0267 (2026-12-06, synthetic demo only).
 - [ ] The empty text follows the cause.
 - [ ] An open bad episode is listed while it lasts.
 - [ ] Stale data greys the headline and says when the last data came; control buttons are disabled.
+- [ ] Arch review 10 S1: delete `hero.host_stalled` (same text as `vc.live_host_stalled`); `now.ts` reads `vc.live_host_stalled`.
+- [ ] Arch review 10: extract parts of `cards.ts` `pathRow` (about 86 lines) before adding rows.
 - [ ] Owned files: src/web/ui/**, CHANGELOG.md
 
 ## How to check

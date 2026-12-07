@@ -31,6 +31,10 @@ the merged code (6f74b1d).
 - [ ] The second case sends no urgent alert (the weak count survives one OK tick, or the agent's rule); a red row.
 - [ ] The 0343 "Open" list no longer names the case.
 
+- [ ] Arch review 10 f5: `Verdict::names_failure()` in lw-model; `LiveVerdict::failing`, `verdict/mod.rs:391` and the tests (`live_verdict.rs`, `verdict/tests/live_host_stall.rs`, `stall_tests/views.rs`) call it.
+- [ ] Arch review 10 f9: the `overrun.rs` module doc names the current rules and rows (and the broken wrap at :31-33).
+- [ ] Arch review 10 f10: `verdict/host_stall.rs:7-8` comment is true (or the Rust and UI texts are the same).
+
 ## How to check
 
 `ak check fast`; full CI; local golden check (no golden change, or each entry explained).

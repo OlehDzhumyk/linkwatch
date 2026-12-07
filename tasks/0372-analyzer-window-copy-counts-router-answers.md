@@ -28,6 +28,10 @@ run (`gw_seen`). The classifier counts it only when a counted tick in the curren
 - [ ] A row with a heavy router-loss tick after an answer; `window_loss = net loss only` fails it.
 - [ ] D5 and the code comment state the f2 case as it is, or the fix removes it.
 
+- [ ] Arch review 10 f2, first commit: `Ingest::sample` (`analyze/ingest.rs:170`, 75 of 80 lines) loses the link step and the quality step to own functions.
+- [ ] Arch review 10 f1: one `classify::LossWindow` type holds the late, window-size, counted and per-window router-answer rules; `PathClassifier` and the analyzer both drive it; `step_loss_window` is deleted.
+- [ ] Arch review 10 f11: `ingest.rs` uses `classify::discounted` where it writes `own.any() || host_late` by hand.
+
 ## How to check
 
 `ak check fast`; full CI; local golden check (no golden change, or each entry explained).

@@ -1,11 +1,11 @@
 ---
 id: 0176
 title: Q13: a support pack ask is built from its evidence list (type, not a second count)
-status: blocked
+status: todo
 priority: p2
 size: m
 depends: 0169, 0170
-branch: t3/w7-pack
+branch:
 ---
 
 > Blocked 2026-12-07 (stack w7-pack, worker): "count = length of the list" and "pack text
@@ -21,6 +21,11 @@ branch: t3/w7-pack
 > place". Decision needed: make `groups` visible to `pack_rules` (or give each `Episode` its
 > incident number), then do this task. Task 0369 moved the time lists to
 > `lw-core` `pack_rules::AskTimes`: build the evidence type there.
+
+> Decision (coordinator, 2026-12-07, arch review 10 f7): `analyze::stages::incidents::groups` becomes
+> `pub(crate)`; `pack_rules` builds the incident list with it. No new `Episode` field (it is serialized,
+> so it would change `snapshot.json`). Owned files: `crates/lw-core/src/pack_rules/**`,
+> `crates/lw-core/src/analyze/stages/incidents.rs`, `crates/lw-support-report/src/**`.
 
 ## Why
 
@@ -50,9 +55,12 @@ Model: Sonnet. Kind: refactor (the pack text does not change; golden files do no
       only with times listed. (Rows of 0162 and 0170 stay.)
 - [ ] The pack text of every golden and test fixture is unchanged. Full CI passes.
 
+- [ ] Arch review 10 f8: `asks.rs:79` uses `first_quoted` / `incident_rows::MAX_QUOTED`, not a literal 5.
+- [ ] Arch review 10 S2: `SupportAudience` and `AskSeverity` go; the lw-core `pack_rules::Audience` and `Severity` get `Serialize` and the ts derive and are re-exported.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-0176 scripts/ci.sh --docker` passes.
-Files you own: `crates/lw-support-report/src/**`, `tasks/0176-*.md`.
+Files you own: see the decision at the top.
 
 Review 2 (2026-12-02) adds: `crates/lw-support-report/src/incident_rows.rs:113` `line_incidents.max(1)` hides a set mismatch (stamps count episodes, `line_n` counts incidents): one line outage on two paths quotes 2 times but the text says "only the 1 outage(s)"; a line episode inside an incident keyed as another verdict gives `line_incidents` 0 and the text still says 1. Fold this into this task.
