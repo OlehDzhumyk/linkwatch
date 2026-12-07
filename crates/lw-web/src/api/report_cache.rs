@@ -7,10 +7,26 @@ use crate::analyze::Report;
 use crate::session::{LiveSession, LoadOpts};
 use crate::verdict::{self, LiveVerdict};
 use axum::response::Response;
+use chrono::{DateTime, Utc};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// What the running monitor says now: its verdict and when that verdict began
+/// (`LiveSnapshot::verdict_since`). Default: no live verdict (a session that is over).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Monitor {
+    pub verdict: Option<LiveVerdict>,
+    pub since: Option<DateTime<Utc>>,
+}
+
+impl Monitor {
+    /// The headline of `basis` for this moment of the monitor.
+    pub(crate) fn headline(self, basis: &verdict::Basis) -> verdict::Headline {
+        basis.headline_since(self.verdict, self.since)
+    }
+}
 
 /// A report as the UI gets it, with what is needed to give it the headline of any later moment.
 pub(crate) struct CachedReport {
@@ -22,9 +38,9 @@ pub(crate) struct CachedReport {
 }
 
 impl CachedReport {
-    /// The report with the headline for the live verdict `live`.
-    pub(crate) fn with_live(&self, live: Option<LiveVerdict>) -> Cow<'_, ReportResponse> {
-        let h = self.basis.headline(live);
+    /// The report with the headline for the monitor at the moment `live`.
+    pub(crate) fn with_live(&self, live: Monitor) -> Cow<'_, ReportResponse> {
+        let h = live.headline(&self.basis);
         let r = &self.response;
         if h.verdict == r.verdict && h.code == r.verdict_code && h.args == r.verdict_args {
             return Cow::Borrowed(r);
@@ -34,8 +50,8 @@ impl CachedReport {
         Cow::Owned(r)
     }
 
-    /// The JSON response for the live verdict `live`.
-    pub(crate) fn json(&self, live: Option<LiveVerdict>) -> Response {
+    /// The JSON response for the monitor at the moment `live`.
+    pub(crate) fn json(&self, live: Monitor) -> Response {
         json_body(&*self.with_live(live))
     }
 }

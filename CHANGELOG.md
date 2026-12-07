@@ -565,9 +565,10 @@ All notable changes to `linkwatch` are documented in this file.
   longer says "local time" for a session without an offset.
 - **An old DHCP server change no longer replaces the live headline of an outage.** In the live
   view a failing layer that the monitor sees now (every layer verdict; not `single_path`, which
-  names no layer) keeps its own sentence. The DHCP change stays in the findings and the security
-  events.
-  A finished report keeps the DHCP headline over a line outage (`verdict::headline`, task 0291).
+  names no layer) keeps its own sentence when the last DHCP server change came more than 600 s
+  before the live verdict began (`verdict::limits::DHCP_CHANGE_OLD_S`). A recent change, or one
+  whose time is not known, keeps the DHCP headline. The DHCP change stays in the findings and the
+  security events. A finished report keeps the DHCP headline over a line outage (task 0291).
 
 ### Changed
 - **The support dialog says what Standard redaction does not hide:** a note next to the
