@@ -29,3 +29,6 @@ the analyzer stack of wave 8, the rest of 0361 in the UI stack.
 ## How to check
 
 `ak check fast`; full CI.
+
+## Follow-ups
+- Arch review 11 f13 (2026-12-07): `analyze/detect.rs:185` RX-busy limit `30.0` is a bare literal; name it in `limits`.

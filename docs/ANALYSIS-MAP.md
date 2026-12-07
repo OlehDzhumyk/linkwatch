@@ -33,7 +33,7 @@ Values are the values at the base commit.
 3. Sample and path state: `lw-core/src/classify.rs:PathClassifier::feed` calls `instant_state`, then the
    Degraded window, then the debounce. The result is `Sample::state` (instantaneous, not debounced):
    `lw-run/src/tick.rs:tick_loop`.
-4. Live layer verdict: `lw-core/src/classify.rs:verdict` over the debounced states, then
+4. Live layer verdict: `lw-core/src/classify/cross_path.rs:verdict` over the debounced states, then
    `lw-run/src/tick/overrun.rs:verdict` (hold over late ticks).
 5. Live consumers of the live verdict: alerts `lw-run/src/tick/overrun.rs:decide` and
    `lw-notify/src/on.rs:run_loop`; live snapshot `lw-live/src/lib.rs`; the web headline.
@@ -67,7 +67,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Internet ICMP or TCP answer | any answer: path works (`Ok`, `DnsDown`) | `lw-core/src/classify.rs:instant_state` | none |
 | Gateway reply lost | `LanDown`, only after the gateway answered once in the run | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
 | ISP hop reply lost | `IspDown` if the hop is known, else `WanDown` | `lw-core/src/classify.rs:instant_state`, `without_unseen_hop`; known per run: `lw-core/src/analyze/hop.rs:HopKnown` | none (ADR 0009) |
-| Internet loss in window | `Degraded` | `lw-core/src/classify.rs:PathClassifier::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
+| Internet loss in window | `Degraded` | `lw-core/src/classify/loss_window.rs:LossWindow::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
 | Gateway loss in window | `Degraded`; zero if the gateway never answered in the window | same | `MIN_LOST_GW_PROBES` = 2 |
 | Evidence in window | `Degraded` needs enough counted ticks | same | `MIN_EVIDENCE_TICKS` = 5, `EVIDENCE_WINDOW_DIVISOR` = 2 |
 | Gateway RTT median | `Degraded` | same | `DEGRADED_GW_RTT_MS` = 50 ms |
@@ -165,7 +165,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 
 | Place | One path | Two or more paths |
 |---|---|---|
-| `lw-core/src/classify.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem`, `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
+| `lw-core/src/classify/cross_path.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem`, `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
 | Wired path without link | not a "known" path; leaves the verdict | counts for `WIRED_LINK_LOSS_WINDOW_S` (`takes_part_in_verdict`) |
 | Path that never had link | takes no part (`lw-run/src/tick.rs:note_link`) | an unused port does not make `RouterProblem` |
 | `lw-core/src/analyze/stages/cross_path.rs:decide` | no comparable path: `SinglePath` | `classify::verdict` over this path and the others |

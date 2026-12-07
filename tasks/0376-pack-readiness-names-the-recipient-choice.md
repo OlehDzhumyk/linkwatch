@@ -26,3 +26,6 @@ RogueDhcp, and a rename of the warning code silently turns the warn-first path o
 ## How to check
 
 `ak check fast`; `npm run check && npm run build` (commit dist); full CI.
+
+## Follow-ups
+- Arch review 11 f10 (2026-12-07): `support.ts` `renderPack` is 68/80 lines; extract the warnings box first. f1/S6: `warnFirst` and the `"warn_observer_polluted"` literal go with the readiness field.

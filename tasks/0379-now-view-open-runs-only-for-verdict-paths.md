@@ -1,0 +1,38 @@
+---
+id: 0379
+title: "The Now view lists an open incident only for a path in the verdict whose live verdict names a layer"
+status: todo
+priority: p1
+size: s
+depends:
+branch:
+---
+
+## Why
+
+Quality review before v0.14.0 (2026-12-07, Opus, range f2d4921..10e6dbd), f1 must CONFIRMED (code
+path) and f2 should PLAUSIBLE. `src/web/ui/src/now.ts` `openRuns` lists every path whose debounced
+live state is bad as an open network incident and adds 1 to `now-inc-count`. Input: `eth0`
+carrier=false all run (`link_down`, `note_link` keeps it out of the verdict), `wlo1` ok, verdict
+`all_ok`, report 0 network incidents. Result: "eth0 Link down since ..., still open", count 1, while
+the headline says all paths are fine. f2: a Wi-Fi USB reset or power-save `link_down` is counted
+as a network incident until the report gives it `origin=observer`. Release blocker (live view and
+report must agree).
+
+## Done when
+
+- [ ] Red first: a row in `views.mjs` (check-ui) for the unplugged-cable input above fails on base.
+- [ ] A path is listed only when it takes part in the verdict and the live verdict names a layer.
+      Preferred: the monitor sends a per-path open-episode flag, so the UI holds no rule. That is an
+      API field addition (ts-rs): owner yes first (coordinator rule 1); without it, use only
+      existing API fields and say which.
+- [ ] f2: open runs are not added to `now-inc-count`, or they show a neutral "being checked" tone.
+- [ ] Arch review 11 f2 (PLAUSIBLE): a run during our own speed test or scan (`speedtest_active`,
+      `scan_active`) is not counted either; best: the server sends open runs with their origin.
+- [ ] EN and UK strings; UI build; dist committed.
+
+## How to check
+
+`npm run check && npm run build`; full CI.
+
+## Follow-ups
