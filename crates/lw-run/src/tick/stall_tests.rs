@@ -231,6 +231,24 @@ fn an_outage_shows_when_late_and_bad_ticks_come_in_turn() {
     assert!(run.shown[from..].iter().all(|(v, stalled)| *v == RP && *stalled), "{:?}", run.shown);
 }
 
+/// Review 0333 r2 f4 (task 0333 Decisions, a broken stall reaches the cap): with debounce 3,
+/// `STALL, OK, STALL x5` holds 6 ticks, so the cap (9) comes one tick earlier than after a clean
+/// stall. The mark names the host: no urgent alert.
+#[test]
+fn a_broken_stall_reaches_the_cap_one_tick_earlier() {
+    let broken = [STALL, OK, STALL, STALL, STALL, STALL, STALL];
+    // An outage on time shows on the 4th tick on time with the stall mark, not on the 5th.
+    let run = live(3, &[&broken[..], &[DEAD; 4]].concat());
+    let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+    assert_eq!(first(&got, RP), Some(10), "{got:?}");
+    assert_eq!(run.shown[10], (RP, true), "{:?}", run.shown);
+    // A stall that ends on time shows for one tick (the 4th on time), with the stall mark.
+    let run = live(3, &[&broken[..], &[DEAD, DEAD, OK, OK, OK]].concat());
+    let rp: Vec<_> = run.shown.iter().enumerate().filter(|(_, s)| s.0 == RP).collect();
+    assert_eq!(rp, [(10, &(RP, true))], "{:?}", run.shown);
+    assert!(run.alerts.iter().all(|(_, urgent)| !urgent), "{:?}", run.alerts);
+}
+
 /// Gemini f1: a recovery across a late tick shows on the first tick on time whose verdict is
 /// `AllOk`; a held bad verdict on good ticks would lengthen the outage of the alert.
 #[test]

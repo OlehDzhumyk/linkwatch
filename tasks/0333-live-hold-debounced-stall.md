@@ -93,7 +93,7 @@ report (analysis) is not affected.
   mark (not on the 5th without it), and `STALL, OK, STALL x5, DEAD x2, OK x3` shows the stall
   verdict for one tick (the 4th on time) with the stall mark. The mark names the host: no urgent
   alert and no network blame. The count stays simple: it limits the held ticks of one window,
-  whatever ticks come between.
+  whatever ticks come between. Row: `a_broken_stall_reaches_the_cap_one_tick_earlier`.
 - The tight proof pair (review 2 f5, f6; it replaces the example of round 2 as the proof that
   `2 * (debounce_ticks - 1)` is minimal). Let `d` be `debounce_ticks`. The stall
   `STALL x d, DEAD x (d - 1), OK x d` and the outage `STALL x d, DEAD x (2d - 1)` give the same
