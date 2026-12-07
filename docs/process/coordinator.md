@@ -92,7 +92,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
     - Take `Invariants:` and `Hard cases:` from the reviewer prompts and the last reviews of the
       area. Paste the same two lines into the reviewer brief; the review file has `invariants: given`.
     - A brief has about 25 lines, not counting "Files you own". Each line has a report field or
-      the `ak merge` gate, or it goes; the WIP, Resume and Setup lines stay (rule 8, Tools).
+      the `ak merge` gate, or it goes; the Read, Other agents, WIP, Resume and Setup lines stay (rule 8, Tools).
       Link files; do not copy them. A new line replaces a line, or moves one into a test or gate.
     - A SELF-REVIEW "no" or "not checked" goes into `NOT DONE:`, so the report gate blocks the merge.
     - A must of the same kind that comes back becomes a deterministic test or gate (example: the
@@ -131,8 +131,8 @@ Invariants (the reviewer gets the same questions):
 Hard cases (state logic: a state table, one row per case, before code):
 - <sequences that reviewers broke before in this area>
 Read: AGENTS.md, tasks/<id>-*.md, <docs the task needs>. Setup: <cp line of the brief skill>.
-Base: <commit>. Check: `git merge-base --is-ancestor <Base> HEAD`; if it fails and you have no
-commits, `git switch -c <branch>-on-base <Base>`; with commits, stop and report.
+Base: <commit>. Check: `git merge-base --is-ancestor <commit> HEAD`; if it fails and you have no
+commits, `git switch -c <branch>-on-base <commit>`; with commits, stop and report.
 Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: `<path or glob>`, `<path or glob>`
@@ -140,11 +140,11 @@ Other agents work on: <list>; do not edit those.
 Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
 also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh.
 WIP: the first WIP commit within about 10 minutes (rule 8). Resume: with commits, read
-`git log --oneline <Base>..HEAD` and `git status`, commit what is left, continue from the first open item.
+`git log --oneline <commit>..HEAD` and `git status`, commit what is left, continue from the first open item.
 Set status: done in the task file (design: doing). Commit; do not push or merge.
 Stop when: all items are committed and CI is green; or the same check fails 3 times, or an
 item needs a file you do not own or a decision the brief lacks.
-Report: `STATUS: done (...)` or blocked, commits, Base check, CI result, Rejects output, golden diff,
+Report (`STATUS:` and `NOT DONE:` each on its own line): `STATUS: done (...)` or blocked, commits, Base check, CI result, Rejects output, golden diff,
 surfaces hit, `SELF-REVIEW:` one line per Invariant and Hard case: yes/no plus a test name or
 file:line ("yes" without evidence = "not checked"), then `NOT DONE:` (none, or each "no" and "not checked").
 ```
