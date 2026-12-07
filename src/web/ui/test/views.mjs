@@ -229,6 +229,55 @@ function checkStallView(ui, fail) {
   }
 }
 
+/** Task 0361 r1 F1: the UI copy of `printed_dbm` gives the strings of the Rust rule. Expected
+ * strings: printed by `detect_tests::the_interface_line_prints_the_signal_as_the_one_dbm_rule`
+ * (same values), where Rust `{:.0}` rounds a tie to even. UI copy until task 0377. */
+async function checkPrintedDbmParity(ui, fail) {
+  const status = await ui.dist("status");
+  status.setLimits(LIMITS);
+  const rows = [[-74.5, "-74"], [-72.5, "-72"], [-74.6, "-74.6"], [-75.0, "-75"], [-75.5, "-76"], [-74.75, "-74.8"], [-74.96, "-74.9"]];
+  for (const [dbm, want] of rows) {
+    const got = status.printedDbm(dbm);
+    if (got !== want) fail(`dBm parity: the UI prints ${dbm} as "${got}"; the Rust rule prints "${want}"`);
+  }
+}
+
+/** Task 0269 r1 F2: a change of the stale state colours the live session row again at once. */
+function checkStaleSessionRow(ui, fail) {
+  const { dom, state } = ui;
+  state.status = liveStatus({ verdict: "router_problem" });
+  state.liveReport = null;
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  ui.sessions.renderSessionList();
+  const tone = () => dom.byId("session-list").querySelector("span.pill")?.className ?? "";
+  state.lastUpdateMs = Date.now() - 300_000;
+  ui.live.updateStaleState();
+  if (/\bbad\b/.test(tone())) fail(`stale: the live session row keeps its live tone ("${tone()}") when data goes stale`);
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  if (!/\bbad\b/.test(tone())) fail(`stale: the live session row does not get its colour back with fresh data ("${tone()}")`);
+}
+
+/** Task 0269 r1 F3: while data is stale, no open run is shown as live. Link down since 30 min,
+ * the last data came 29 min ago: no "still open (30 min)". Choice: the run is hidden. */
+function checkStaleOpenRun(ui, fail) {
+  const { dom, state } = ui;
+  state.status = liveStatus({ verdict: "wifi_problem", ifaces: { wlo1: iface("wlo1", "link_down", 1800), eth0: iface("eth0", "ok", 3600) } });
+  state.liveReport = emptyReport();
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  ui.now.renderNowIncidents();
+  state.lastUpdateMs = Date.now() - 1740_000;
+  ui.live.updateStaleState();
+  const list = dom.byId("now-incidents").textContent;
+  const open = ui.i18n.t("now.open_run", { state: "", t: "", d: "" }).replace(/[^a-z]+/gi, " ").trim().split(" ").pop();
+  if (list.includes("wlo1") || (open && list.includes(open))) fail(`stale: an open run is shown as live while data is stale ("${list}")`);
+  if (dom.byId("now-inc-count").textContent !== "0") fail(`stale: the incident count still counts the open run (${dom.byId("now-inc-count").textContent})`);
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+}
+
 /** Runs all view checks. */
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
@@ -238,5 +287,8 @@ export async function runViewTests(root, fail) {
   checkOpenEpisode(ui, fail);
   await checkSupportDialog(ui, fail);
   await checkPrintedDbm(ui, fail);
+  await checkPrintedDbmParity(ui, fail);
+  checkStaleSessionRow(ui, fail);
+  checkStaleOpenRun(ui, fail);
   return ui;
 }

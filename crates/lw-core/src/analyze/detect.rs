@@ -404,21 +404,3 @@ fn tail_findings(r: &Report, f: &mut Vec<Msg>) {
 #[cfg(test)]
 #[path = "detect_tests.rs"]
 mod tests;
-
-/// The signal in the interface line prints as `verdict::printed_dbm` does (task 0361).
-#[cfg(test)]
-mod printed_signal {
-    use super::*;
-
-    #[test]
-    fn the_interface_line_prints_the_signal_as_the_one_dbm_rule() {
-        for (med, text) in [(-74.6, "-74.6"), (-74.96, "-74.9"), (-75.0, "-75"), (-80.4, "-80"), (-60.2, "-60")] {
-            let i =
-                IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), ticks: 3600, signal_med: Some(med), ..Default::default() };
-            let r = Report { ifaces: vec![i], ..Default::default() };
-            let f = findings(&r);
-            let line = f.iter().find(|m| m.code == "f_iface_sig").expect("f_iface_sig");
-            assert_eq!(line.args["sig"], text, "signal {med}");
-        }
-    }
-}
