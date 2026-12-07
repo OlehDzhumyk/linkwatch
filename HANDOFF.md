@@ -4,10 +4,10 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-07 18:50 by coordinator thread 12
+Updated: 2026-12-07 21:10 by coordinator thread 12
 
 ## 1. State
-- master HEAD: 35e6eda — CI: green at 35e6eda (sugarlap) — on origin since: 2026-12-07 — last release: none
+- master HEAD: 0cc2996 — CI: green at 3487281 (sugarlap; 0cc2996 is docs only) — on origin since: 2026-12-07 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -15,9 +15,10 @@ Updated: 2026-12-07 18:50 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0365 | t3/task-0365-on-base | Task 0365 OverrunHold modes (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
-| 0347 | t3/task-0347-on-base | Task 0347 UI limits binding (Sonnet) | running, owner agreed | Opus review, merge |
-| 0366 | t3/task-0366-on-base | Task 0366 local checks (Sonnet) | running, owner agreed | Opus review; ci.sh patch to the owner |
+| 0357 | worktree from 0cc2996 | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
+| 0367 | worktree from 0cc2996 | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
+| 0364 design | worktree from 0cc2996 | Task 0364 design (Opus) | running, owner agreed | owner approves the decision, then code brief |
+| arch review 9 | read only | Architecture review 9 (Opus) | running, owner agreed | findings to tasks |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -30,8 +31,9 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 5 (briefs `.git/briefs/`, base 5bfb0d9): 0365, 0347, 0366. Merge 0365 first.
-2. After 0365: 0357 (shares `lw-run/src/tick/`), 0354 (tick), 0362, 0363, 0364. After 0347: 0367, 0361 (pack and UI files).
+1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367, 0364 design, arch review 9.
+2. After 0357: 0354, 0362, 0363, 0364 code, one at a time (all touch `lw-run/src/tick/`). After 0367: 0361.
+   0366 box 2 (ci.sh patch `.git/handover/0366-ci.patch`) waits for the owner.
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
@@ -59,7 +61,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - Owner-only files (`.agent-kit.toml`, CI files): a patch in `.git/handover/`.
 
 ## 6. Pending
-- review pending: 0347, 0366 (one Opus pass when 0366 reports); 0365 Opus + neon
-- wave end: create `docs/process/canon.md` (canon commit 963f794 + deliberate differences; agent-workflows coordinator, owner approved); then each wave end read its CHANGES.md rows newer than that commit
-- Last architecture pass: review 8, 2026-12-07, 7/10 (`.git/handover/1-0-arch-review-8.md`); merges since: 5 (0360, 0351, 0348, 0330, 0368)
+- review pending: 0357 Opus + neon; 0367 Opus (after the workers report)
+- wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
+- Last architecture pass: review 8, 2026-12-07, 7/10; review 9 running (range 28b6239..0cc2996)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)
