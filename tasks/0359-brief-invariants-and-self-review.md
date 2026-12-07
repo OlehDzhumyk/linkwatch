@@ -21,7 +21,7 @@ own-activity ticks). The author cannot meet a check it does not see.
       `Hard cases:`, Stop when and Report last, `SELF-REVIEW:` in Report; about 25 lines.
 - [x] Rule 14: source of the invariants, the line limit, a must that comes back becomes a test or
       gate, architecture review before a series in one area, the round-1 measure and baseline.
-- [x] Owner patch for `.claude/skills/brief/SKILL.md`: `.git/handover/brief-skill-invariants.md`.
+- [x] Owner patch for `.claude/skills/brief/SKILL.md`: `.git/handover/brief-SKILL.md` (the whole new file).
 
 ## How to check
 
