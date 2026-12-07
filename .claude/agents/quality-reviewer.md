@@ -21,6 +21,12 @@ Check, and give a concrete failing input for every accuracy finding:
 3. Security: web input validation, token and same-origin checks on POST, path traversal in session
    ids, size limits, secrets in logs, redaction in the support pack, TLS use only behind features.
 4. Privacy: real data or personal strings in commits or fixtures (the repository is public).
+5. Brief (when the brief has `Invariants:` and `Hard cases:` lines; question 9 of the canon):
+   does the code meet each question and row? Check each `SELF-REVIEW:` answer against the code;
+   an answer without evidence counts as no.
+6. Bulk change (the same edit in many places, a migration, generated files; canon question 10):
+   is there a script in the diff or report that you can rerun, and does a rerun give the same
+   diff? No script = no.
 
 Output:
 ```

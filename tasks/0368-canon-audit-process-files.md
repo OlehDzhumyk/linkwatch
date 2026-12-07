@@ -24,7 +24,7 @@ budget, neon only on risky paths, Docker volume rules.
 - [x] Worker rules (brief skill template): red-first (a bug or behaviour change starts with a test
       that fails on the base; keep the red output for the report) and the lever line (bulk edit:
       first unit by hand, then a script; diff the two; commit the script).
-- [ ] Reviewer briefs and `.claude/agents/quality-reviewer.md`: questions 9 (Invariants, Hard cases,
+- [x] Reviewer briefs and `.claude/agents/quality-reviewer.md`: questions 9 (Invariants, Hard cases,
       SELF-REVIEW evidence) and 10 (bulk change needs a rerunnable script).
 - [ ] `.claude/skills/reflect/` and `.claude/skills/decision-log/` from the canon, adapted to
       linkwatch paths; `scripts/log-decision.sh` with its test; `.audit/` in `.gitignore`.

@@ -35,4 +35,9 @@ Write the brief for task(s) `$ARGUMENTS`.
    not copy the task text or AGENTS.md. A new line replaces one.
 6. Save the brief to `$(git rev-parse --git-common-dir)/briefs/<id>.md` (outside the tree;
    `ak merge --brief` reads it). Print the brief. Do not start the agent unless the user asked for it.
-7. Give the reviewer brief the same Invariants and Hard cases lines.
+7. Give the reviewer brief the same Invariants and Hard cases lines, and these two questions:
+   - Q9: does the code meet each `Invariants:` question and `Hard cases:` row? Check each
+     `SELF-REVIEW:` answer against the code; an answer without evidence counts as no.
+   - Q10: bulk change (the same edit in many places, a migration, generated files): is there a
+     script in the diff or report that a reviewer can rerun, and does a rerun give the same diff?
+     No script = no.
