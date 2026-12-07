@@ -319,12 +319,10 @@ fn the_longest_stall_on_time_ends_inside_the_settle_window() {
     }
 }
 
-/// Review 0333 r2 f7: late ticks with partial loss feed the loss window of the path classifier.
-/// Two of them in the window of 30 ticks cross `degraded_loss_pct` (2 / 30 x the partial weight
-/// 0.5 = 3.3 % > 2 %). Precondition: the same partial ticks on time make the paths `degraded`.
-/// Late, they do so too (not asserted: a known limit, task 0333 Decisions, task 0340). A
-/// `degraded` path is not bad: the live verdict stays `AllOk`, without the stall mark and
-/// without an alert.
+/// Review 0333 r2 f7, task 0340: two ticks with partial loss in the window of 30 ticks cross
+/// `degraded_loss_pct` (2 / 30 x the partial weight 0.5 = 3.3 % > 2 %). On time they make the
+/// paths `degraded`. Late, they do not enter the loss window of the path classifier: no path is
+/// `degraded`, the live verdict stays `AllOk`, without the stall mark and without an alert.
 #[test]
 fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
     for debounce in LIGHT_TO_DETAILED {
@@ -332,8 +330,14 @@ fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
             let on_time = live(debounce, &ticks(&[(OK, 20), (PARTIAL, late), (OK, 40)]));
             assert!(on_time.degraded.iter().any(|d| *d), "debounce {debounce}, {late} on time: no degraded path");
             let run = live(debounce, &ticks(&[(OK, 20), (LATE_PARTIAL, late), (OK, 40)]));
+            assert!(!run.degraded.iter().any(|d| *d), "debounce {debounce}, {late} late: a degraded path");
             assert!(run.shown.iter().all(|s| *s == (Verdict::AllOk, false)), "debounce {debounce}, {late} late: {:?}", run.shown);
             assert!(run.alerts.is_empty(), "debounce {debounce}, {late} late: {:?}", run.alerts);
         }
     }
+    // Review 0340 r1 Gemini f7: late ticks without loss do not shrink the loss window. One
+    // partial tick in 30 is 1.7 % weighed; with 6 late ticks in the window it would be 1 in 24,
+    // 2.1 %. It guards the round-1 variant (late ticks pushed as uncounted); it passes on base.
+    let run = live(3, &ticks(&[(OK, 29), (PARTIAL, 1), (LATE_OK, 6), (OK, 23)]));
+    assert!(!run.degraded.iter().any(|d| *d), "late ticks shrank the window");
 }

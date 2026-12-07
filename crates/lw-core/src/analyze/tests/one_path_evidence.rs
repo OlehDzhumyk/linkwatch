@@ -75,7 +75,7 @@ fn run_at(secs: i64, signal_dbm: Option<i32>, tick: impl Fn(i64) -> Tick) -> Out
 
 /// As [`run_at`]; our own speed test runs in the ticks where `speedtest` is true.
 fn run_with(secs: i64, signal_dbm: Option<i32>, speedtest: impl Fn(i64) -> bool, tick: impl Fn(i64) -> Tick) -> Outcome {
-    let own = |i| Own { speedtest: speedtest(i), scan: false };
+    let own = |i| Own { speedtest: speedtest(i), ..Own::default() };
     let (o, episodes) = run_full(secs, Setup { signal_dbm, ..WIFI }, own, |i| Some(tick(i)));
     assert_eq!(episodes, 1, "one episode expected");
     o
@@ -97,6 +97,8 @@ const WIFI: Setup = Setup { role: IfaceRole::Wifi, signal_dbm: None, debounce_ti
 struct Own {
     speedtest: bool,
     scan: bool,
+    /// The host was late in the tick (`Sample::overrun`).
+    late: bool,
 }
 
 /// Runs `secs` one-second ticks of one path through the live classifier and the analyzer. The
@@ -115,7 +117,7 @@ fn run_full(secs: i64, setup: Setup, own: impl Fn(i64) -> Own, tick: impl Fn(i64
         if t.is_none() {
             (s.link, s.gw, s.isp) = (LinkState { carrier: false, ipv4: None, gateway: None, ..s.link }, None, None);
         }
-        (s.t, s.role, s.speedtest_active, s.scan_active) = (Some(at), setup.role, own(i).speedtest, own(i).scan);
+        (s.t, s.role, s.speedtest_active, s.scan_active, s.overrun) = (Some(at), setup.role, own(i).speedtest, own(i).scan, own(i).late);
         hop_seen |= s.isp.as_ref().is_some_and(|p| p.ok);
         s.state = c.feed(&s, hop_seen, at).0;
         let v = verdict_of(&[VerdictPath { role: setup.role, state: c.state(), gateway: c.gateway_evidence() }], hop_seen);
@@ -266,6 +268,25 @@ fn our_own_speed_test_gives_no_gateway_evidence_live_or_offline() {
 }
 
 #[test]
+fn late_ticks_give_no_gateway_evidence_live_or_offline() {
+    // Task 0340: as our own speed test, a late tick (`overrun`) is no evidence: its probes beyond
+    // the router can have timed out on the stalled host. 100 late ticks beyond the router, then
+    // 3 on time that cannot reach the router and 3 beyond it: 3 of 6 answered, no layer, live or
+    // offline. Before, the 100 late ticks proved a layer beyond the router.
+    let late = |i| Own { late: (100..200).contains(&i), ..Own::default() };
+    let (o, episodes) = run_full(300, WIFI, late, |i| {
+        Some(match i {
+            100..200 | 203..206 => WAN_DOWN,
+            200..203 => LAN_DOWN,
+            _ => FINE,
+        })
+    });
+    assert_eq!(episodes, 1);
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
+    assert_eq!((o.gateway.bad_ticks, o.gateway.answered), (6, 3), "the live evidence counts the ticks on time only");
+}
+
+#[test]
 fn ticks_without_link_are_no_outage_live_or_offline() {
     // Task 0318 (architecture review of 0300): wired only. 100 s beyond the router, 30 s without
     // link, 2 fine ticks, 100 s beyond the router. The ticks without link are no outage, so the
@@ -352,15 +373,20 @@ fn our_own_ticks_never_change_the_layer_offline() {
     // it, all answered. Our 8 ticks make the episode `isp_down` offline (8 of 30 are above the
     // near-state share). A line verdict from our own scan would blame the provider's line; the
     // state that our ticks named proves no layer. Live, our ticks never move the state.
-    let scan = |i| Own { scan: (100..105).contains(&i), ..Own::default() };
-    let (o, _) = run_full(300, WIFI, scan, |i| {
-        Some(match i {
-            100..108 => Tick { gw: true, isp: false, net: false },
-            108..130 => WAN_DOWN,
-            _ => FINE,
-        })
-    });
-    assert_eq!((o.state, o.cause, o.live), (PathState::IspDown, Verdict::SinglePath, Verdict::InternetProblem));
+    // Review 0340 r1 (Opus f2, Gemini f3): 8 late ticks (`overrun`) at the ISP hop are the same:
+    // they name the state but prove no layer. Before, offline gave `LineProblem`.
+    let scan = |i: i64| Own { scan: (100..105).contains(&i), ..Own::default() };
+    let late = |i: i64| Own { late: (100..108).contains(&i), ..Own::default() };
+    for (name, own) in [("our scan", &scan as &dyn Fn(i64) -> Own), ("late ticks", &late)] {
+        let (o, _) = run_full(300, WIFI, own, |i| {
+            Some(match i {
+                100..108 => Tick { gw: true, isp: false, net: false },
+                108..130 => WAN_DOWN,
+                _ => FINE,
+            })
+        });
+        assert_eq!((o.state, o.cause, o.live), (PathState::IspDown, Verdict::SinglePath, Verdict::InternetProblem), "{name}");
+    }
 }
 
 #[test]

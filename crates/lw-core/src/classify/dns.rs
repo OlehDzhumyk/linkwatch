@@ -20,11 +20,12 @@ impl DnsMemory {
     /// that the monitor itself was active in the tick (`OwnActivity::any`: speed test, Wi-Fi scan
     /// or the scan tail). Call it on every tick of the interface, in time order.
     ///
-    /// - A query lost during our own activity is our own doing: it does not count. A good
-    ///   answer always counts.
+    /// - A query lost during our own activity is our own doing: it does not count. A query lost
+    ///   in a late tick (`s.overrun`) can have timed out on the stalled host: it does not count
+    ///   either (task 0340). A good answer always counts.
     /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
     pub(super) fn record(&mut self, s: &Sample, own: bool) {
-        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !own) {
+        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || (!own && !s.overrun)) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
             self.last = Some(d.clone());
         }
@@ -52,14 +53,16 @@ mod tests {
         ProbeResult::fail("timeout")
     }
 
-    /// Records one tick: its DNS result, our own activity, and the carrier.
+    /// Records one tick: its DNS result, our own activity, and the carrier. `late` marks the
+    /// next ticks late (`Sample::overrun`).
     struct Feed {
         m: DnsMemory,
+        late: bool,
     }
 
     impl Feed {
         fn new() -> Self {
-            Self { m: DnsMemory::default() }
+            Self { m: DnsMemory::default(), late: false }
         }
 
         fn tick(&mut self, dns: Option<ProbeResult>, own_activity: bool, carrier: bool) -> &DnsMemory {
@@ -77,7 +80,7 @@ mod tests {
                 state: PathState::Ok,
                 speedtest_active: false,
                 scan_active: false,
-                overrun: false,
+                overrun: self.late,
                 t: None,
                 freq_mhz: None,
                 pkt_delta: None,
@@ -97,12 +100,17 @@ mod tests {
         assert!(f.tick(Some(ProbeResult::ok(5.0)), false, true).for_state().is_some_and(|d| d.ok), "an answer resets the streak");
     }
 
+    /// Our own activity and a late tick (task 0340) hide a lost query, not an answer. Control: the
+    /// same two losses on time and without our activity count.
     #[test]
-    fn own_activity_hides_a_loss_but_not_an_answer() {
-        let mut f = Feed::new();
-        f.tick(Some(fail()), true, true);
-        assert!(f.tick(Some(fail()), true, true).for_state().is_none(), "lost queries during our own load are ignored");
-        assert!(f.tick(Some(ProbeResult::ok(5.0)), true, true).for_state().is_some_and(|d| d.ok));
+    fn own_activity_or_a_late_tick_hides_a_loss_but_not_an_answer() {
+        for (name, own, late, counted) in [("own", true, false, false), ("late", false, true, false), ("control", false, false, true)] {
+            let mut f = Feed::new();
+            f.late = late;
+            f.tick(Some(fail()), own, true);
+            assert_eq!(f.tick(Some(fail()), own, true).for_state().is_some_and(|d| !d.ok), counted, "{name}");
+            assert!(f.tick(Some(ProbeResult::ok(5.0)), own, true).for_state().is_some_and(|d| d.ok), "{name}");
+        }
     }
 
     #[test]

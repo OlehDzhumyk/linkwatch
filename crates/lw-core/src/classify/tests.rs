@@ -104,6 +104,28 @@ fn debounce_requires_consecutive_ticks() {
     assert!((tr.prev_duration_s - 6.0).abs() < 1e-9);
 }
 
+/// Task 0343 f3: a recovery needs `debounce_ticks` good ticks in a row; `ok` and `degraded` are
+/// both good. Good ticks that switch between them (one internet target lost on every second
+/// tick, at the edge of `degraded_loss_pct`) end the outage on the third good tick. Before, each
+/// switch started the count again and the path stayed bad.
+#[test]
+fn a_recovery_counts_ok_and_degraded_ticks_together() {
+    let sec = |n| t0() + chrono::Duration::seconds(n);
+    // A window of 9 good ticks that switch: 4 or 5 of them lost a target, 22 % or 28 % weighed.
+    let mut c = PathClassifier::new(Cfg { window_ticks: 9, degraded_loss_pct: 25.0, ..cfg() }, t0());
+    let good = |i: i64| sample(true, true, if i % 2 == 0 { 2 } else { 3 });
+    for i in 0..9 {
+        c.feed(&good(i), true, sec(i));
+    }
+    for i in 9..12 {
+        c.feed(&sample(false, false, 0), true, sec(i));
+    }
+    assert_eq!(c.state(), PathState::LanDown);
+    let insts: Vec<PathState> = (12..15).map(|i| c.feed(&good(i), true, sec(i)).0).collect();
+    assert!(insts.contains(&PathState::Ok) && insts.contains(&PathState::Degraded), "precondition: the good ticks switch: {insts:?}");
+    assert_eq!(c.state(), insts[2], "the third good tick ends the outage: {insts:?}");
+}
+
 #[test]
 fn mixed_failures_do_not_reset_wrongly() {
     let mut c = PathClassifier::new(cfg(), t0());
