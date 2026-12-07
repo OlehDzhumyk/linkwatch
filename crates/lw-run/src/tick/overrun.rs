@@ -1,4 +1,5 @@
-//! The live verdict over late ticks (`OverrunHold`). The state table and the rules: task 0343.
+//! The live verdict over late ticks (`OverrunHold`). The transition table: task 0365; the rules
+//! and rows: task 0343.
 
 use super::*;
 
@@ -20,55 +21,16 @@ use mode::{Mode, StallMark, Weak};
 /// network for what can be a host stall. This is true also inside an outage that already shows
 /// (task 0343 Q1): the outage time of the alert starts again when the mark clears.
 ///
-/// Evidence on time (task 0343). Each tick on time has a class ([`TickClass`]) from the instant
-/// states of its paths: evidence (a path without our own activity is bad), own (only paths with
-/// our own scan or speed test are bad: no evidence, and no tick on time for the counts below,
-/// D3) or good. `debounce_ticks` evidence ticks in a row, with a failing verdict of the tick,
-/// confirm the outage. A confirmed outage shows on its `debounce_ticks`-th tick on time, as
-/// without late ticks (D1). While it is confirmed, late ticks and own ticks hold it: they open no
-/// window, they do not count for the cap, and they do not break the count of ticks on time, so a
-/// stall mark clears inside a periodic outage (D4). A good tick ends the confirmation.
-///
-/// The settle window (task 0333), for a bad verdict that is not confirmed. The debounced path
-/// states take the bad states of late ticks, and each late bad tick starts their recovery count
-/// again. So after a held late tick the hold goes on over ticks on time until
-/// `2 * (debounce_ticks - 1)` of them came in a row since the last late tick (`settle`). A bad
-/// run that holds late ticks ends after at most `debounce_ticks - 1` bad ticks on time (more of
-/// them confirm an outage), and the recovery needs `debounce_ticks` good ticks: a stall that the
-/// ticks on time do not continue shows on no tick after the window. Ok and Degraded count as one
-/// recovery (`PathClassifier::debounce`, task 0340): a switch between them never keeps a stall
-/// past the window. Rules in the window:
-/// - Every late tick starts the window again; a late good tick too, as the late ticks before it
-///   can have started a bad run.
-/// - A tick on time whose verdict is `AllOk` is shown at once: a recovery is not held. The
-///   window goes on after it.
-/// - The bound: a bad verdict without `debounce_ticks` evidence ticks in a row shows on the
-///   `2 * debounce_ticks - 1`-th tick on time in a row after the last late tick.
-/// - When the held ticks of the window (late ticks and ticks on time, since the window began) reach
-///   `cap` (`MAX_HELD_OVERRUN_TICKS + settle`), a failing held verdict shows with the stall mark
-///   and is pinned (rule 28); after a good held verdict, the verdict of the tick shows, with the
-///   mark when it is failing. Late and on-time ticks in turn then do not hide an outage, and the
-///   alert does not blame the network for them. A good verdict at the cap gets no mark.
-///
-/// After the window the hold shows what the debounced states say. When a path fails on time
-/// again before it got `debounce_ticks` good ticks in a row (on-time flapping), its debounced
-/// state stays bad, as without the hold (task 0333 Decisions, task 0339).
-///
-/// The mark clears only after `clear_after` ticks on time in a row (at least
-/// [`classify::limits::STALL_CLEAR_ON_TIME_TICKS`] and one more than the settle window): the
-/// verdict comes from debounced states, which can keep the stall that long after the host is on
-/// time again. When the mark clears, the outage time of the alert starts again
-/// ([`OverrunHold::outage_since`]): the time of the stall is no evidence of a network outage.
-///
-/// The weak cap (R23): late ticks with too little evidence between them end a confirmed outage
-/// at `cap` with the mark. At the cap of a window or at the weak cap, a failing held verdict
-/// shows with the mark and is pinned (rule 28, R20, owner 2026-12-07): a layer that the stall
-/// made bad never shows. The pin ends on `debounce_ticks` evidence ticks in a row, on `AllOk`
-/// (late or on time, R29) or when the mark clears. A good held verdict at a window cap is not
-/// pinned: the verdict of the tick shows, with the mark when it is failing.
-///
-/// The alert ([`OverrunHold::alert_gate`], D2): while the mark is set, the alert names the host.
-/// Else the urgent alert can go only on a tick on time of class evidence with no window open.
+/// The modes ([`Mode`]: idle, settling, confirmed, pinned), the stall mark and every transition
+/// are in the table of `tasks/0365-overrun-hold-explicit-modes.md`; the rules 1-30, the
+/// decisions D1-D4 and the rows R1-R29 are in `tasks/0343-overrun-hold-on-a-shown-outage.md`.
+/// In short: `debounce_ticks` evidence ticks on time ([`TickClass`]) confirm an outage, which
+/// late and own ticks then hold; a late tick without one opens a settle window of
+/// `2 * (debounce_ticks - 1)` ticks on time (task 0333); the cap of a window, or of a confirmed
+/// outage held by late ticks, shows a failing held layer with the mark and pins it. The mark
+/// clears after `clear_after` ticks on time in a row, and the outage time of the alert starts
+/// again ([`OverrunHold::outage_since`]). The alert ([`OverrunHold::alert_gate`], D2): while the
+/// mark is set, it names the host; else the urgent alert goes only after evidence on time.
 ///
 /// The hold writes no recorded field: full load and `--reclassify` read the same samples.
 pub(super) struct OverrunHold {
