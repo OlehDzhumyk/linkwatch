@@ -202,9 +202,32 @@ fn idle_loss(s: i64) -> bool {
 /// without them, less those (f2).
 #[test]
 fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
-    // Name, the marked path, the tick with the heavy traffic, the tick without it.
-    type Row = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
-    let rows: [Row; 9] = [
+    // Every row is checked; the failures are listed together.
+    let mut fails = Vec::new();
+    for (name, iface, with, without) in hidden_loss_rows() {
+        let (dw, dn) = (session_on(iface, with), session_on(iface, without));
+        for reclassify in [false, true] {
+            let opts = LoadOpts { reclassify, ..Default::default() };
+            let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
+            let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
+            let (nw, nn) = (ticks(&rw), ticks(&rn));
+            let want = nn - near_heavy_degraded(dn.path(), iface, with, without);
+            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without, want {want}");
+            let finding = (degraded_finding(&rw), degraded_finding(&rn));
+            if nn == 0 || nw != want || finding.0 != finding.1 {
+                fails.push(format!("{what}; finding with, without: {finding:?}"));
+            }
+        }
+    }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// Name, the marked path, the tick with the heavy traffic, the tick without it.
+type HiddenLossRow = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
+
+/// The rows of [`a_heavy_tick_outside_the_classifier_window_hides_no_real_loss`].
+fn hidden_loss_rows() -> [HiddenLossRow; 9] {
+    [
         (
             "Opus f1: lossless heavy tick every 25 s in idle loss",
             "wlo1",
@@ -285,23 +308,5 @@ fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
             },
             |s| Tick { partial_loss: idle_loss(s), gw_silent: !(s < 10 || (20..25).contains(&s)), ..Default::default() },
         ),
-    ];
-    // Every row is checked; the failures are listed together.
-    let mut fails = Vec::new();
-    for (name, iface, with, without) in rows {
-        let (dw, dn) = (session_on(iface, with), session_on(iface, without));
-        for reclassify in [false, true] {
-            let opts = LoadOpts { reclassify, ..Default::default() };
-            let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
-            let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
-            let (nw, nn) = (ticks(&rw), ticks(&rn));
-            let want = nn - near_heavy_degraded(dn.path(), iface, with, without);
-            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without, want {want}");
-            let finding = (degraded_finding(&rw), degraded_finding(&rn));
-            if nn == 0 || nw != want || finding.0 != finding.1 {
-                fails.push(format!("{what}; finding with, without: {finding:?}"));
-            }
-        }
-    }
-    assert!(fails.is_empty(), "{}", fails.join("\n"));
+    ]
 }
