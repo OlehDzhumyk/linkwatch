@@ -1275,7 +1275,6 @@ dependencies = [
  "flate2",
  "futures",
  "lw-config",
- "lw-core",
  "lw-live",
  "lw-model",
  "lw-tls",
