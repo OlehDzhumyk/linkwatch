@@ -17,6 +17,7 @@ mod limits;
 mod no_data;
 mod observer;
 mod pack_text;
+mod uk_plural;
 mod wifi_only;
 
 const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
