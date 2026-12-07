@@ -106,7 +106,8 @@ fn clean_snapshot_reports_ok_summary() {
 }
 
 /// Task 0293: the advisor uses the weak-signal limit of the core (`<=`), so at exactly -75 dBm
-/// it gives the weak-signal item, as the headline and the support pack say "weak".
+/// it gives the weak-signal item, as the headline and the support pack say "weak". Task 0346:
+/// the item names the limit of `lw_model::limits`, with a typographic minus.
 #[test]
 fn weak_signal_item_starts_at_the_core_limit() {
     for (dbm, want) in [(-76, true), (-75, true), (-74, false)] {
@@ -114,6 +115,11 @@ fn weak_signal_item_starts_at_the_core_limit() {
         let wifi = WifiStation { iface: "wlo1".into(), connected: true, signal_avg_dbm: Some(dbm), ..Default::default() };
         snap.ifaces.insert("wlo1".into(), IfaceLive { name: "wlo1".into(), wifi: Some(wifi), ..Default::default() });
         let res = evaluate(&snap, None);
-        assert_eq!(res.items.iter().any(|i| i.code == "wifi_weak"), want, "{dbm} dBm");
+        let item = res.items.iter().find(|i| i.code == "wifi_weak");
+        assert_eq!(item.is_some(), want, "{dbm} dBm");
+        if let Some(i) = item {
+            let limit = format!("the −{} dBm weak limit", -lw_model::limits::WEAK_SIGNAL_DBM);
+            assert!(i.evidence.contains(&limit), "{}", i.evidence);
+        }
     }
 }

@@ -4,10 +4,23 @@
 use super::RouterAudit;
 use chrono::{DateTime, Utc};
 use lw_live::LiveSnapshot;
-use lw_model::limits::is_weak_signal;
+use lw_model::limits::{WEAK_SIGNAL_DBM, is_weak_signal};
 use lw_model::{Verdict, freq_to_channel};
 use serde::Serialize;
 use std::collections::BTreeMap;
+
+/// Limits of the advisor only. An advisor item is a hint about the settings at this moment, not a
+/// finding about a recorded outage, so these values are not those of the analyzer.
+mod limits {
+    /// A channel busy more than this share of the time gets a "try another channel" hint. Lower
+    /// than the 70 % of the attribution: that one says that a drop cannot be judged, this one only
+    /// offers a channel that the scan shows as cleaner. Engineering estimate.
+    pub const BUSY_CHANNEL_PCT: f64 = 60.0;
+    /// Internet RTT above this while the WAN carries traffic suggests bufferbloat. An absolute
+    /// value, because the live snapshot has no idle RTT; the analyzer compares the RTT during
+    /// speed tests with the idle RTT of the session. Engineering estimate.
+    pub const BUFFERBLOAT_RTT_MS: f64 = 80.0;
+}
 
 fn args(pairs: &[(&str, String)]) -> BTreeMap<String, String> {
     pairs.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect()
@@ -68,6 +81,22 @@ fn cleanest_channel(snap: &LiveSnapshot, iface: &str, band_5: bool, current_ch: 
     best.map(|(c, _, n)| (c, n))
 }
 
+fn weak_signal_item(name: &str, s: i32) -> AdviceItem {
+    let limit = WEAK_SIGNAL_DBM.to_string().replace('-', "−");
+    AdviceItem {
+        id: format!("wifi_weak_{name}"),
+        code: "wifi_weak".into(),
+        args: args(&[("iface", name.to_string()), ("dbm", s.to_string())]),
+        severity: "warn".into(),
+        category: "wifi".into(),
+        title: format!("{name}: weak Wi-Fi signal ({s} dBm)"),
+        evidence: format!("Average RSSI is {s} dBm (at or below the {limit} dBm weak limit)"),
+        recommendation:
+            "Move closer, use a wired AP/mesh node if drops isolate to Wi-Fi, or move the router clear of concrete walls and bathrooms."
+                .into(),
+    }
+}
+
 pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceResponse {
     let mut items: Vec<AdviceItem> = Vec::new();
 
@@ -83,16 +112,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
             if let Some(s) = sig
                 && is_weak_signal(f64::from(s))
             {
-                items.push(AdviceItem {
-                    id: format!("wifi_weak_{name}"),
-                    code: "wifi_weak".into(),
-                    args: args(&[("iface", name.to_string()), ("dbm", s.to_string())]),
-                    severity: "warn".into(),
-                    category: "wifi".into(),
-                    title: format!("{name}: weak Wi-Fi signal ({s} dBm)"),
-                    evidence: format!("Average RSSI is {s} dBm (at or below the −75 dBm weak limit)"),
-                    recommendation: "Move closer, use a wired AP/mesh node if drops isolate to Wi-Fi, or move the router clear of concrete walls and bathrooms.".into(),
-                });
+                items.push(weak_signal_item(name, s));
             }
 
             if w.power_save == Some(true) {
@@ -142,7 +162,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
             }
 
             if let Some(cl) = &st.channel_load
-                && cl.busy_pct > 60.0
+                && cl.busy_pct > limits::BUSY_CHANNEL_PCT
                 && let Some(c) = ch
                 && (is_24 || is_5)
                 && let Some((best, cnt)) = cleanest_channel(snap, name, is_5, Some(c))
@@ -256,7 +276,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
         }
         let max_net_rtt = snap.ifaces.values().filter_map(|i| i.last.as_ref()?.net.rtt_ms).fold(0.0f64, f64::max);
         let wan_mbps = r.wan_rx_mbps.unwrap_or(0.0).max(r.wan_tx_mbps.unwrap_or(0.0));
-        if wan_mbps > 50.0 && max_net_rtt > 80.0 {
+        if wan_mbps > 50.0 && max_net_rtt > limits::BUFFERBLOAT_RTT_MS {
             items.push(AdviceItem {
                 id: "router_bufferbloat".into(),
                 code: "router_bufferbloat".into(),
