@@ -28,10 +28,13 @@ pub const PARTIAL_LOSS_WEIGHT: f64 = 0.5;
 /// Router loss counts only after at least this many lost router probes in the window.
 /// Engineering estimate: one lost ICMP reply is noise whatever the percentage says.
 pub const MIN_LOST_GW_PROBES: usize = 2;
+/// One path in the verdict: its layer comes from that path alone (`classify::one_path`).
+/// Rule, not a measurement: the count of "alone".
+pub const ONE_PATH_COUNT: usize = 1;
 /// A cross-path verdict needs at least this many paths.
 /// Rule, not a measurement: with one path nothing can be compared, so the verdict is
-/// `SinglePath` or `Unknown`.
-pub const MIN_COMPARABLE_PATHS: usize = 2;
+/// `SinglePath`, `Unknown`, or a layer that the one path proves (ADR 0010).
+pub const MIN_COMPARABLE_PATHS: usize = ONE_PATH_COUNT + 1;
 /// A wired path that lost carrier still takes part in the cross-path verdict for this long (s).
 /// Engineering estimate: a router failure drops all links within seconds, so a cable down for
 /// longer than this is an old unplug, not evidence against the router.
