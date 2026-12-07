@@ -620,28 +620,27 @@ fn a_restart_gap_counts_from_the_last_line_before_it_as_in_a_full_load() {
     let d = tempfile::tempdir().unwrap();
     let mut meta = synth::meta("R", base());
     meta.config = json!({"intervals": {"probe_ms": 1000}});
-    fs::write(d.path().join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
-    let line = |run: &str, seq: u64, sec: i64, rec: Record| {
-        let env = Envelope { v: 1, run: run.into(), seq, ts: base() + Duration::seconds(sec), mono_ns: 0, rec };
-        serde_json::to_string(&env).unwrap() + "\n"
-    };
+    let at = |sec: i64| base() + Duration::seconds(sec);
     let start =
         |gap: Option<f64>| Record::Event(EventKind::Start { version: "0".into(), gap_s: gap, boot_id: "b".into(), prev_boot_id: None });
     let note = || Record::Event(EventKind::Note { text: "n".into() });
     let ok = || sample("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0);
-    let mut events = line("r1", 0, 0, start(None)) + &line("r1", 1, 1, note());
-    let mut samples: String = (2..12).map(|i| line("r1", i, i as i64, ok())).collect();
+    let mut s = SynthSession::create(d.path(), &meta, base()).unwrap();
+    s.write(at(0), vec![start(None)]);
+    s.write(at(1), vec![note()]);
+    (2..12).for_each(|i| s.write(at(i), vec![ok()]));
     // Run 2 starts at +110; its stored gap counts from a heartbeat at +5.
-    events += &line("r2", 12, 110, start(Some(105.0)));
-    samples += &(13..16).map(|i| line("r2", i, 98 + i as i64, ok())).collect::<String>();
+    let (mut s, _) = s.restart("r2", "b", at(110)).unwrap();
+    s.write(at(110), vec![start(Some(105.0))]);
+    (111..114).for_each(|i| s.write(at(i), vec![ok()]));
     // Run 3, after a clock step back: its lines have earlier times than the start of run 2.
-    events += &(line("r3", 16, 60, start(Some(10.0))) + &line("r3", 17, 61, note()));
-    fs::write(d.path().join("events-20260301.jsonl"), events).unwrap();
-    fs::write(d.path().join("samples-20260301.jsonl"), samples).unwrap();
+    let (mut s, _) = s.restart("r3", "b", at(60)).unwrap();
+    s.write(at(60), vec![start(Some(10.0))]);
+    s.write(at(61), vec![note()]);
     let opts = LoadOpts::default();
-    let full = load(d.path(), &opts).unwrap();
+    let full = load(s.dir(), &opts).unwrap();
     assert!(full.report.monitor_gaps.iter().any(|g| g.ends_with("monitor was not running for 99s")), "{:?}", full.report.monitor_gaps);
-    let mut live = LiveSession::open(d.path(), opts.clone()).unwrap();
+    let mut live = LiveSession::open(s.dir(), opts.clone()).unwrap();
     assert!(live.refresh() > 0);
-    assert_same(&mut live, d.path(), &opts, "one refresh");
+    assert_same(&mut live, s.dir(), &opts, "one refresh");
 }

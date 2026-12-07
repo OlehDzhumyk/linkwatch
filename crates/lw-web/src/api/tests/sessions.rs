@@ -230,17 +230,11 @@ async fn the_disk_permit_stays_with_the_read_when_the_client_disconnects() {
 /// write. The `start` of run 2 at 100 s stored 20 s; the report and the timeline say 11 s.
 #[test]
 fn the_event_timeline_shows_the_restart_gap_of_the_report() {
-    use crate::model::{Envelope, IfaceRole, PathState, Sample, Stream};
+    use crate::model::{IfaceRole, PathState, Sample};
+    use crate::store::synth::{self, SynthSession};
     let d = tempfile::tempdir().unwrap();
     let t0 = chrono::DateTime::parse_from_rfc3339("2026-06-01T12:00:00Z").unwrap().to_utc();
-    let line = |run: &str, seq: u64, s: i64, rec: Record| Envelope {
-        v: 1,
-        run: run.into(),
-        seq,
-        ts: t0 + chrono::TimeDelta::seconds(s),
-        mono_ns: 0,
-        rec,
-    };
+    let at = |s: i64| t0 + chrono::TimeDelta::seconds(s);
     let sample = Record::Sample(Sample {
         iface: "eth0".into(),
         role: IfaceRole::Ethernet,
@@ -261,20 +255,18 @@ fn the_event_timeline_shows_the_restart_gap_of_the_report() {
         pkt_delta: None,
     });
     let start = Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(20.0), boot_id: "b".into(), prev_boot_id: None });
-    let files: [(Stream, Vec<Envelope>); 3] = [
-        (Stream::Samples, vec![line("r1", 1, 0, sample.clone()), line("r1", 3, 89, sample)]),
-        (Stream::Events, vec![line("r1", 2, 80, Record::Heartbeat { uptime_s: 80.0 }), line("r2", 5, 100, start)]),
-        (Stream::Host, vec![line("r1", 4, 95, Record::Host(Default::default()))]),
-    ];
-    for (stream, envs) in files {
-        let body: String = envs.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
-        std::fs::write(d.path().join(format!("{}-20260601.jsonl", stream.name())), body).unwrap();
-    }
-    let r = super::super::sessions::recent_events(d.path(), 10, 100);
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", t0), t0).unwrap();
+    s.write(at(0), vec![sample.clone()]);
+    s.write(at(80), vec![Record::Heartbeat { uptime_s: 80.0 }]);
+    s.write(at(89), vec![sample]);
+    s.write(at(95), vec![Record::Host(Default::default())]);
+    let (mut s, _) = s.restart("r2", "b", at(100)).unwrap();
+    s.write(at(100), vec![start]);
+    let r = super::super::sessions::recent_events(s.dir(), 10, 100);
     let gaps: Vec<_> = r.events.iter().filter_map(|e| serde_json::to_value(&e.rec).unwrap().get("gap_s").cloned()).collect();
     assert_eq!(gaps, [serde_json::json!(11.0)], "the timeline gap is the reader gap, not the stored 20 s");
     // Review 0337 r1 f4: the same gap as the one that a full load of the folder reports.
-    let report = crate::session::load(d.path(), &crate::session::LoadOpts::default()).unwrap().report;
+    let report = crate::session::load(s.dir(), &crate::session::LoadOpts::default()).unwrap().report;
     let named = format!("monitor was not running for {}s", gaps[0].as_f64().unwrap());
     assert!(report.monitor_gaps.iter().any(|g| g.ends_with(&named)), "{named:?} in {:?}", report.monitor_gaps);
 }

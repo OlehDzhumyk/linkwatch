@@ -4,7 +4,7 @@ use crate::clock::mono_ns;
 use crate::model::Record;
 use chrono::{DateTime, SubsecRound, Utc};
 
-/// A record and when its sender made it: wall time (milliseconds, as `Writer::now`) and
+/// A record and when its sender made it: wall time (milliseconds) and
 /// `CLOCK_MONOTONIC`. The writer can write it seconds later, after a slow fsync (audit F5,
 /// task 0287), and keeps these times.
 pub(crate) struct Queued {
@@ -21,7 +21,10 @@ impl Queued {
     }
 }
 
-/// The wall time of `clock` (milliseconds) and `CLOCK_MONOTONIC`, now.
-pub(crate) fn stamp(clock: &dyn crate::Clock) -> (DateTime<Utc>, u64) {
+/// A wall time (milliseconds) and a `CLOCK_MONOTONIC` time in ns.
+pub(crate) type Stamp = (DateTime<Utc>, u64);
+
+/// The [`Stamp`] of now, with the wall time of `clock`.
+pub(crate) fn stamp(clock: &dyn crate::Clock) -> Stamp {
     (clock.now().trunc_subsecs(3), mono_ns())
 }
