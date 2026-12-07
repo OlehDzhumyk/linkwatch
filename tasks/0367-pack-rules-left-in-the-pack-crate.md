@@ -1,11 +1,11 @@
 ---
 id: 0367
 title: "Pack rules left in lw-support-report move to lw-core pack_rules"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0349
-branch:
+branch: t3/task-0367-on-base
 ---
 
 ## Why
@@ -17,9 +17,9 @@ Also `docs/ARCHITECTURE.md` does not list `pack_rules`.
 
 ## Done when
 
-- [ ] Ask gates, point status and evening surge live in `lw-core` `pack_rules`; the pack crate formats only.
-- [ ] `docs/ARCHITECTURE.md` lists `pack_rules`.
-- [ ] No golden change (refactor).
+- [x] Ask gates, point status and evening surge live in `lw-core` `pack_rules`; the pack crate formats only.
+- [x] `docs/ARCHITECTURE.md` lists `pack_rules`.
+- [x] No golden change (refactor).
 
 ## How to check
 
