@@ -12,6 +12,8 @@ use super::observer::Observer;
 
 /// The outputs of the stages.
 pub(in crate::analyze) struct Parts {
+    /// The start of the outage that is open at the end of the data (stage `episodes`).
+    pub outage_start: Option<DateTime<Utc>>,
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub tick_s: f64,
@@ -57,7 +59,7 @@ pub(in crate::analyze) fn assemble(p: Parts) -> Report {
         monitor_gaps: p.notices.monitor_gaps,
         security_events: p.notices.security_events,
         last_dhcp_server_change: p.notices.last_dhcp_server_change,
-        named_gaps: p.notices.named_gaps,
+        outage_start: p.outage_start,
         observer_trust: p.observer.trust,
         session_blinds: p.blinds,
         router: p.router,
@@ -82,6 +84,7 @@ mod tests {
 
     fn parts(episodes: Vec<Episode>) -> Parts {
         Parts {
+            outage_start: None,
             from: Some(t0()),
             to: Some(t0() + Duration::seconds(7200)),
             tick_s: 1.0,
@@ -111,6 +114,8 @@ mod tests {
         e.cause = Verdict::WiredProblem;
         e.origin = IncidentOrigin::Network;
         let mut p = parts(vec![e]);
+        let p_outage = Some(t0() + Duration::seconds(100));
+        p.outage_start = p_outage;
         p.counts = IncidentCounts {
             observer: 1,
             load: 2,
@@ -118,13 +123,11 @@ mod tests {
             network: 3,
             by_cause: BTreeMap::from([("wired_problem".to_string(), 3)]),
         };
-        let gap = super::super::context::MonitorGap { end: t0(), secs: 9.0 };
         p.notices = Notices {
             router_log_matches: vec!["r".into()],
             monitor_gaps: vec!["g".into()],
             security_events: vec!["s".into()],
             last_dhcp_server_change: Some(t0()),
-            named_gaps: vec![gap],
         };
         p.observer.findings = vec![crate::msg!("o_ntp", "clock")];
         p.blinds = vec![SessionBlind {
@@ -141,7 +144,7 @@ mod tests {
         assert_eq!(rep.observer_findings, vec!["clock".to_string()]);
         assert_eq!(rep.observer_findings_msg.len(), 1);
         assert_eq!((rep.router_log_matches.len(), rep.monitor_gaps.len(), rep.security_events.len()), (1, 1, 1));
-        assert_eq!((rep.last_dhcp_server_change, rep.named_gaps.clone()), (Some(t0()), vec![gap]));
+        assert_eq!((rep.last_dhcp_server_change, rep.outage_start), (Some(t0()), p_outage));
         assert_eq!(rep.session_blinds.len(), 1);
         assert_eq!(rep.episodes.len(), 1);
         assert_eq!(rep.findings.len(), rep.findings_msg.len());

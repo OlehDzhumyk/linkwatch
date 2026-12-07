@@ -32,7 +32,7 @@ pub struct Evidence {
 }
 
 /// A security event line of a changed default gateway or DHCP server (detector `rogue_gateway`,
-/// `lw_security::SecurityState::check_gateway_dhcp`).
+/// `lw_security::SecurityMonitor::check_gateway_dhcp`).
 pub fn is_gateway_or_dhcp_change(event: &str) -> bool {
     event.contains("rogue_gateway")
 }

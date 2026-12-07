@@ -34,21 +34,21 @@ const RUN_START_SLACK_S: i64 = 5;
 /// One gap in which the monitor did not measure, as [`notices`] lists it (`limits::named_gap`):
 /// the time of the event that ends it and its length.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MonitorGap {
-    pub end: DateTime<Utc>,
-    pub secs: f64,
+struct MonitorGap {
+    end: DateTime<Utc>,
+    secs: f64,
 }
 
 impl MonitorGap {
     /// The last line before the gap.
-    pub fn begin(&self) -> DateTime<Utc> {
+    fn begin(&self) -> DateTime<Utc> {
         self.end - Duration::milliseconds((self.secs * 1000.0).round() as i64)
     }
 
     /// `start` can be the first tick of a path after the gap: it is not before the gap begins,
     /// and it is within [`RUN_START_SLACK_S`] of the gap end (ADR 0011, rule 2). The caller also
     /// checks that no tick of the path came between.
-    pub fn may_end_at(&self, start: DateTime<Utc>) -> bool {
+    fn may_end_at(&self, start: DateTime<Utc>) -> bool {
         let slack = Duration::seconds(RUN_START_SLACK_S);
         self.begin().max(self.end - slack) <= start && start <= self.end + slack
     }
@@ -78,8 +78,6 @@ pub(in crate::analyze) struct Notices {
     pub security_events: Vec<String>,
     /// The time of the last DHCP server change ([`is_dhcp_server_change`]).
     pub last_dhcp_server_change: Option<DateTime<Utc>>,
-    /// The named gaps of `monitor_gaps`, typed.
-    pub named_gaps: Vec<MonitorGap>,
 }
 
 /// The usual Wi-Fi levels of one interface over the session: the signal and busy notes compare
@@ -345,8 +343,7 @@ pub(in crate::analyze) fn notices(
     router_log: &[RouterLine],
     tz: FixedOffset,
 ) -> Notices {
-    let mut out =
-        Notices { router_log_matches: router_log_matches(episodes, router_log, tz), named_gaps: named_gaps(events), ..Default::default() };
+    let mut out = Notices { router_log_matches: router_log_matches(episodes, router_log, tz), ..Default::default() };
     let day = |t: &DateTime<Utc>| t.with_timezone(&tz).format("%m-%d %H:%M");
     for (t, ev) in events {
         match ev {
@@ -373,7 +370,7 @@ pub(in crate::analyze) fn notices(
 }
 
 /// A security event of a changed DHCP server. The detector `rogue_gateway`
-/// (`lw_security::SecurityState::check_gateway_dhcp`) also reports a changed default gateway IP,
+/// (`lw_security::SecurityMonitor::check_gateway_dhcp`) also reports a changed default gateway IP,
 /// which is no DHCP evidence; only its detail text tells them apart, in new and old sessions.
 fn is_dhcp_server_change(detector: &str, detail: &str) -> bool {
     detector == "rogue_gateway" && detail.starts_with("DHCP server changed")

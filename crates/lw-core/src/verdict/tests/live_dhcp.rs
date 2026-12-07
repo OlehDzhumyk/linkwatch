@@ -56,40 +56,65 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
 
 /// The first tick of the live outage at hour 50.
 const OUTAGE_S: i64 = 50 * HOUR_S + 60;
-/// The monitor did not run for this long in a restart (s).
-const RESTART_GAP_S: i64 = 6;
 
 fn time(sec: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()
 }
 
-/// A session of two paths: healthy ticks at hour 1 and from hour 50, both paths `IspDown` from
-/// [`OUTAGE_S`] after the ISP hop answered (ADR 0009), and a DHCP server change at `dhcp_at`.
+/// A time without ticks: the seconds `from..to` have none; at `to` the ticks go on. With
+/// `start_gap_s` the monitor restarts at `to` (a `start` event with that gap, a new run);
+/// without it the host froze (no event, same run).
 #[derive(Clone, Copy)]
+struct Hole {
+    from: i64,
+    to: i64,
+    start_gap_s: Option<f64>,
+}
+
+/// A monitor restart 700 s into the outage: 6 s without ticks, a named gap of 6 s.
+const RESTART_700: Hole = Hole { from: OUTAGE_S + 700, to: OUTAGE_S + 706, start_gap_s: Some(6.0) };
+
+/// A session of two paths: healthy ticks at hour 1 and from 10 min before hour 50, both paths `IspDown` from
+/// [`OUTAGE_S`] after the ISP hop answered (ADR 0009), and a DHCP server change at `dhcp_at`.
+#[derive(Clone)]
 struct Plan {
     dhcp_at: i64,
     /// The first second after the data.
     end: i64,
     /// From this second the Wi-Fi path is `LanDown`: the live verdict changes its kind.
     flip_at: Option<i64>,
+    /// The Wi-Fi path fails only from this second (the Ethernet path from [`OUTAGE_S`]).
+    wifi_from: Option<i64>,
+    /// Both paths are healthy in these seconds.
+    good: Option<(i64, i64)>,
     /// From this second both paths are healthy again: no outage is open at the end.
     recover_at: Option<i64>,
-    /// At this second the monitor stops; it starts again [`RESTART_GAP_S`] later.
-    restart_at: Option<i64>,
-    /// Every tick after the restart is late (`overrun`): the host explains those episodes.
-    late_after_restart: bool,
+    holes: Vec<Hole>,
+    /// Every tick after the first hole is late (`overrun`): the host explains those episodes.
+    late_after_hole: bool,
 }
 
 impl Plan {
     fn change_at(dhcp_at: i64) -> Self {
-        Plan { dhcp_at, end: 50 * HOUR_S + 300, flip_at: None, recover_at: None, restart_at: None, late_after_restart: false }
+        Plan {
+            dhcp_at,
+            end: 50 * HOUR_S + 300,
+            flip_at: None,
+            wifi_from: None,
+            good: None,
+            recover_at: None,
+            holes: vec![],
+            late_after_hole: false,
+        }
     }
 
     fn state(&self, sec: i64, role: IfaceRole) -> PathState {
         let after = |t: Option<i64>| t.is_some_and(|t| sec >= t);
-        if sec < OUTAGE_S || after(self.recover_at) {
+        let wifi = role == IfaceRole::Wifi;
+        let good = self.good.is_some_and(|(a, b)| (a..b).contains(&sec));
+        if sec < OUTAGE_S || after(self.recover_at) || good || (wifi && self.wifi_from.is_some_and(|t| sec < t)) {
             PathState::Ok
-        } else if role == IfaceRole::Wifi && after(self.flip_at) {
+        } else if wifi && after(self.flip_at) {
             PathState::LanDown
         } else {
             PathState::IspDown
@@ -98,24 +123,22 @@ impl Plan {
 
     fn report(&self) -> crate::analyze::Report {
         let mut a = Analyzer::new(Opts::default());
-        for sec in (HOUR_S..HOUR_S + 120).chain(50 * HOUR_S..self.end) {
-            let run = match self.restart_at {
-                Some(r) if sec >= r + RESTART_GAP_S => "r2",
-                Some(r) if sec >= r => continue,
-                _ => "r1",
-            };
-            if self.restart_at == Some(sec - RESTART_GAP_S) {
-                let gap = Some(RESTART_GAP_S as f64);
-                a.push(&env(
-                    run,
-                    sec,
-                    Record::Event(EventKind::Start { version: "x".into(), gap_s: gap, boot_id: "b".into(), prev_boot_id: None }),
-                ));
+        let mut run = 1;
+        for sec in (HOUR_S..HOUR_S + 120).chain(50 * HOUR_S - 600..self.end) {
+            if self.holes.iter().any(|h| (h.from..h.to).contains(&sec)) {
+                continue;
             }
+            let passed = self.holes.iter().filter(|h| sec >= h.to).count();
+            if let Some(gap) = self.holes.iter().find(|h| h.to == sec).and_then(|h| h.start_gap_s) {
+                run += 1;
+                let ev = EventKind::Start { version: "x".into(), gap_s: Some(gap), boot_id: "b".into(), prev_boot_id: None };
+                a.push(&env(&format!("r{run}"), sec, Record::Event(ev)));
+            }
+            let run = format!("r{run}");
             for p in PATHS {
-                let mut t = tick(run, sec, p, self.state(sec, p.1));
+                let mut t = tick(&run, sec, p, self.state(sec, p.1));
                 if let Record::Sample(s) = &mut t.rec {
-                    s.overrun = self.late_after_restart && run == "r2";
+                    s.overrun = self.late_after_hole && passed > 0;
                 }
                 a.push(&t);
             }
@@ -123,7 +146,7 @@ impl Plan {
                 let detail = "DHCP server changed from 192.0.2.1 to 192.0.2.9".into();
                 let ev =
                     EventKind::Security { detector: "rogue_gateway".into(), severity: "high".into(), iface: Some("eth0".into()), detail };
-                a.push(&env(run, sec, Record::Event(ev)));
+                a.push(&env(&run, sec, Record::Event(ev)));
             }
         }
         a.finish(&[])
@@ -142,48 +165,62 @@ impl Plan {
 fn only_a_dhcp_change_long_before_a_live_outage_yields_to_the_layer_sentence() {
     let base = Plan::change_at;
     let long = |dhcp_at| Plan { end: OUTAGE_S + 800, ..base(dhcp_at) };
+    let recent = || long(OUTAGE_S - 30);
+    let hole = |from: i64, to: i64, start_gap_s| Hole { from: OUTAGE_S + from, to: OUTAGE_S + to, start_gap_s };
+    let dhcp = "dhcp_server_changed";
     let rows = [
-        ("a recent change may cause the outage (a rogue router as gateway)", base(OUTAGE_S - 30), "dhcp_server_changed"),
+        ("a recent change may cause the outage (a rogue router as gateway)", base(OUTAGE_S - 30), dhcp),
         ("a change at hour 1 does not explain an outage at hour 50", base(HOUR_S + 60), "line"),
-        ("a change after the outage began", base(OUTAGE_S + 30), "dhcp_server_changed"),
+        ("a change after the outage began", base(OUTAGE_S + 30), dhcp),
         (
             "no outage is open at the end of the report: its start is not known",
             Plan { recover_at: Some(OUTAGE_S + 200), ..base(HOUR_S + 60) },
-            "dhcp_server_changed",
+            dhcp,
         ),
+        ("the live verdict changes its kind 700 s into the outage", Plan { flip_at: Some(OUTAGE_S + 700), ..recent() }, dhcp),
+        ("the Wi-Fi path fails 700 s after the Ethernet path", Plan { wifi_from: Some(OUTAGE_S + 700), ..recent() }, dhcp),
+        ("the monitor restarts 700 s into the outage", Plan { holes: vec![RESTART_700], ..recent() }, dhcp),
+        ("an old change, a restart in the outage", Plan { holes: vec![RESTART_700], ..long(HOUR_S + 60) }, "line"),
+        ("the host explains the outage after a restart", Plan { holes: vec![RESTART_700], late_after_hole: true, ..recent() }, dhcp),
+        ("two restarts in one outage", Plan { holes: vec![hole(300, 306, Some(6.0)), RESTART_700], ..recent() }, dhcp),
         (
-            "the live verdict changes its kind 700 s into the outage",
-            Plan { flip_at: Some(OUTAGE_S + 700), ..long(OUTAGE_S - 30) },
-            "dhcp_server_changed",
+            "a short restart (gap 4.3 s, no named gap; first tick 6 s later)",
+            Plan { holes: vec![hole(700, 705, Some(4.3))], ..recent() },
+            dhcp,
         ),
+        ("a graceful stop 3.5 s after the last bad tick, gap 6.5 s", Plan { holes: vec![hole(700, 709, Some(6.5))], ..recent() }, dhcp),
+        ("a host freeze of 6 s without an event", Plan { holes: vec![hole(700, 705, None)], ..recent() }, dhcp),
         (
-            "the monitor restarts 700 s into the outage",
-            Plan { restart_at: Some(OUTAGE_S + 700), ..long(OUTAGE_S - 30) },
-            "dhcp_server_changed",
-        ),
-        ("an old change, a restart in the outage", Plan { restart_at: Some(OUTAGE_S + 700), ..long(HOUR_S + 60) }, "line"),
-        (
-            "the host explains the outage after a restart 700 s into it",
-            Plan { restart_at: Some(OUTAGE_S + 700), late_after_restart: true, ..long(OUTAGE_S - 30) },
-            "dhcp_server_changed",
+            // 300 s before the first outage, 706 s before the second: only the second is open.
+            "an earlier outage of the paths ended with good ticks before a restart",
+            Plan { good: Some((OUTAGE_S + 300, OUTAGE_S + 400)), holes: vec![hole(400, 406, Some(6.0))], ..long(OUTAGE_S - 300) },
+            "line",
         ),
     ];
+    let mut wrong = vec![];
     for (row, plan, code) in rows {
         let r = plan.report();
         let live = plan.live();
         assert!(!matches!(live.verdict, Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown), "{row}: a live outage, {live:?}");
         assert!(r.episodes.iter().any(|e| e.cause == Verdict::LineProblem), "{row}: a line outage: {:?}", r.episodes);
-        if plan.late_after_restart {
+        if plan.late_after_hole {
             let after: Vec<_> = r.episodes.iter().filter(|e| e.start > time(OUTAGE_S + 700)).collect();
             assert!(!after.is_empty() && after.iter().all(|e| e.finding.attribution.is_observer()), "{row}: {after:?}");
         }
-        assert_eq!(basis(&r).headline(Some(live)).code, code, "{row}");
+        if !plan.holes.is_empty() {
+            assert!(r.episodes.iter().filter(|e| e.iface == "eth0").count() > 1, "{row}: the hole splits the episode");
+        }
+        let got = basis(&r).headline(Some(live)).code;
+        if got != code {
+            wrong.push(format!("{row}: {got}, want {code}"));
+        }
         // The change stays visible as a finding and as a security event.
         assert!(r.findings_msg.iter().any(|m| m.code == "f_security"), "{row}: {:?}", r.findings_msg);
         assert_eq!(r.last_dhcp_server_change, Some(time(plan.dhcp_at)), "{row}: {:?}", r.security_events);
         // The same data as a finished report: the DHCP headline overrides the line outage.
-        assert_eq!(headline(&r, None).code, "dhcp_server_changed", "{row}: finished report");
+        assert_eq!(headline(&r, None).code, dhcp, "{row}: finished report");
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

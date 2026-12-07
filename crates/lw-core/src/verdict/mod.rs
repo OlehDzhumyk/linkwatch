@@ -35,8 +35,8 @@
 //! Evidence outside the incidents comes first: other network, then a changed DHCP server on the
 //! LAN. A live verdict that names a failing layer keeps its own sentence over a DHCP change that
 //! came more than `limits::DHCP_CHANGE_OLD_S` before the live outage began (tasks 0291, 0336).
-//! The outage began at the earliest start of the episodes still open at the end of the report
-//! (`dhcp_age::outage_start`). A plain "clean" sentence yields to router resets (`evidence`).
+//! The outage began at `Report::outage_start` (the analyzer follows it across restarts).
+//! A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so

@@ -47,7 +47,6 @@ pub use markdown::to_markdown;
 pub use opts::Opts;
 use serde::{Deserialize, Serialize};
 pub use session_result::SessionResult;
-pub use stages::context::MonitorGap;
 pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use tz::utc;
@@ -378,10 +377,13 @@ pub struct Report {
     /// The time of the last DHCP server change among the security events (stage `context`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_dhcp_server_change: Option<DateTime<Utc>>,
-    /// The named monitor gaps of `monitor_gaps`, typed. Not in the JSON: the live headline reads
-    /// them to follow an outage across a monitor restart (`verdict::dhcp_age`).
+    /// The start of the outage that is open at the end of the data: the earliest start of the
+    /// open outage of a path, where an outage ends only at a tick with link that is not bad
+    /// (`OpenEp::open_outage_start`), so it survives restarts, stops and host freezes. Not in
+    /// the JSON: it describes the end of the data, which only the live headline reads
+    /// (`verdict::dhcp_age`), and a finished report must not change.
     #[serde(skip)]
-    pub named_gaps: Vec<MonitorGap>,
+    pub outage_start: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observer_findings: Vec<String>,
     #[serde(default)]

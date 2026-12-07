@@ -176,7 +176,6 @@ fn notices_list_gaps_restarts_drops_and_security_events() {
     assert_eq!(n.security_events.len(), 1);
     assert!(n.security_events[0].ends_with("[warn] arp (-): new gateway MAC"));
     assert!(n.router_log_matches.is_empty());
-    assert_eq!(n.named_gaps.iter().map(|g| (g.end, g.secs)).collect::<Vec<_>>(), vec![(at(10), 90.0), (at(20), 30.0)]);
     assert_eq!(n.last_dhcp_server_change, None, "an ARP event is no DHCP change");
 }
 

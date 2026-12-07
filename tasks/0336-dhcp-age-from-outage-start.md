@@ -19,12 +19,12 @@ and the headline blames the line: false network blame.
 
 ## Done when
 
-- [x] The age is measured from the outage start: the earliest start of the episodes still open
-      at `r.to`, computed in lw-core (`verdict::Basis`), so it survives restarts.
+- [x] The age is measured from the outage start, computed in lw-core (`Report.outage_start`, set
+      by the analyzer), so it survives verdict kind changes, restarts, stops and host freezes.
 - [x] A row fails on master: change at outage start - 30 s, verdict kind flips at +700 s ->
       `dhcp_server_changed`. A restart row too.
-- [x] One shared const for the security event time format, used by
-      `analyze/stages/context.rs` and `verdict/dhcp_age.rs` (f3).
+- [x] ~~One shared const for the security event time format (f3).~~ Replaced by the lead: the
+      typed `Report.last_dhcp_server_change`; no event time is read back from text, so no const.
 - [x] Wrap the long doc line in `crates/lw-core/src/verdict/mod.rs` (f4, nit).
 
 ## Decisions
@@ -36,9 +36,14 @@ and the headline blames the line: false network blame.
   `Report` has no ts binding, so no binding changes.
 - The support pack keeps `is_gateway_or_dhcp_change` (detector id `rogue_gateway`) for its
   rogue-DHCP ask: that ask also covers a gateway change and a second DHCP server.
-- The chain across a restart reads the named gaps (`Report.named_gaps`, `#[serde(skip)]`: not in
-  the JSON), not the ADR 0011 blind, which observer findings do not get. One rule for "starts at
-  the first tick after a gap": `MonitorGap::may_end_at`, also used by `mark_cut_at_start`.
+- Lead (review round 1): the analyzer computes the outage start (`OpenEp`, stage `episodes`). A
+  path's outage starts at its first bad tick after a tick with link that is not bad. A hole
+  without ticks (a restart of any gap, a graceful stop, a host freeze) closes an episode but not
+  the outage; no gap event is needed. `Report.outage_start` is the earliest outage start of the
+  paths whose episode is open at the end of the data. It is `#[serde(skip)]`: it describes the end
+  of the data, only the live headline reads it, and so the JSON and the golden files stay the
+  same. A wrong link can only move the start earlier, which keeps the DHCP headline.
+- The plumbing needs one line in `analyze/engine.rs` (the stage order); no other worker edits it.
 - f2: `Counts` keeps one value, `dhcp_change_lead_s`. `live` stays a bool: the lead comes from the
   report, not from the live input.
 - Known limit: the outage start needs an episode that is open at the end of the report. A live

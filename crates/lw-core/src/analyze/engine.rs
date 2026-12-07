@@ -156,6 +156,7 @@ impl Analyzer {
 
         // 10. summary
         summary::assemble(summary::Parts {
+            outage_start: episodes::open_outage_start(&d.ifs, d.to, self.opts.merge_gap_s),
             from: d.from,
             to: d.to,
             tick_s,

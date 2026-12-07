@@ -242,6 +242,8 @@ impl Ingested {
                     debounce_ticks: opts.debounce_ticks,
                 },
             );
+        } else {
+            a.open.add_good_tick();
         }
     }
 
