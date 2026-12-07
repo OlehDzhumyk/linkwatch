@@ -50,8 +50,8 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
 - `ak review add` stops at round 2. A round 3 (owner exception only) goes into the r2 file; close musts with `ak review verify`.
 - After a rebase, the review gate needs `head` set to the equal commit (check with `git range-diff`).
-- Local golden check: each worktree has its own target (0360), but the build trusts file times (0366):
-  touch the sources and check the test count. To check another worktree, copy the script into `<wt>/.vc/`.
+- Local golden check: per-worktree target (0360) and content-based file times (0366). A branch without 0366:
+  `git ls-files | xargs touch -c` first, one run at a time. To check another worktree, copy the script into `<wt>/.vc/`.
 - `delegate_task` worktrees start from the parent's commit: every brief has `Base:` and the switch line.
 - Report gate: exactly `NOT DONE: none`. Tasks gate: no `status: done` while a box is open.
 - Owned files in a brief: backticked paths only. `ak privacy` runs inside the worktree.

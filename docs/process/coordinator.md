@@ -142,7 +142,7 @@ Items (one commit each):
 Files you own: `<path or glob>`, `<path or glob>`
 Other agents work on: <list>; do not edit those.
 Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
-also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh. If the base has no task 0360, run
+also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh. If the base has no task 0366, run
 `git ls-files | xargs touch -c` first and only one such run at a time (else a false green).
 WIP: the first WIP commit within about 10 minutes (rule 8). Resume: with commits, read
 `git log --oneline <commit>..HEAD` and `git status`, commit what is left, continue from the first open item.

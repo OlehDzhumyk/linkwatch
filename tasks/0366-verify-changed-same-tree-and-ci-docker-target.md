@@ -25,7 +25,7 @@ Owner rule (ak first): if `ak` has a command for this check, use it and delete t
 - [x] A changed source in the same worktree always rebuilds (a test fails when a stale binary runs).
 - [ ] `ci.sh --docker` uses a per-worktree target, or the script is replaced by an `ak` command.
 - [x] `verify-changed.test.sh` covers `VERIFY_CHANGED_TREE`.
-- [ ] AGENTS.md and HANDOFF trap lines match the result.
+- [x] AGENTS.md and HANDOFF trap lines match the result (lead after merge; coordinator.md template line too).
 
 ## How to check
 
