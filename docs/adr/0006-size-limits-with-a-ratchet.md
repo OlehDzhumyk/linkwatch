@@ -21,3 +21,14 @@ fails on a new offender or a grown old one; old offenders are listed in
 ## Alternatives considered
 
 * `#[allow]` on each old function: touches many files and hides the debt in the code.
+
+## Addendum (2026-12-07, tasks 0327 and 0338)
+
+The limits do not change. The tool and the baseline of the file sizes changed.
+
+* File sizes are the ak ratchet rules `file-lines` (500) and `test-file-lines` (800) in
+  `.agent-kit.toml`. Their baseline is `ratchet-baseline.toml`.
+* `tools/size-ratchet.py` and `tools/size-baseline.json` hold function sizes only.
+* A pure move of a long file is `ak ratchet update --rename <old> <new>`. A split that raises a
+  count needs `--allow-increase --reason`.
+* GitHub CI has no `ak` (a private tool). It does not check file sizes; the device CI does.

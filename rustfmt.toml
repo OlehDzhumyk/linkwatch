@@ -1,4 +1,4 @@
 # rustfmt settings. The code uses long lines, so keep rustfmt close to that style: this keeps
-# the file and function sizes that tools/size-baseline.json measures. CI: `cargo fmt --all --check`.
+# the file and function sizes that the size ratchets count (ADR 0006). CI: `cargo fmt --all --check`.
 max_width = 140
 use_small_heuristics = "Max"
