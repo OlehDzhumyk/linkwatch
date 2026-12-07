@@ -1,7 +1,7 @@
 ---
 id: 0350
 title: "Overrun candidate explains the wall time of a long tick, not one tick per late tick"
-status: doing
+status: done
 priority: p1
 size: s
 depends:
@@ -23,7 +23,7 @@ blamed on the network. Observer rule.
 - [x] A row: 2-tick episode with one 2.8 s late tick at a 1 s tick gives observer, not
       `HostAndNetwork`; it fails on master. A control row: a short late tick explains one tick.
 - [x] Golden diff: each entry explained, if any (golden-diff-explainer).
-- [ ] Second-family review (observer rule). Open: the coordinator runs it; status stays `doing`
+- [x] Second-family review (observer rule): gemini-4-neon r1-r3 (r3 owner exception), approve on 13dc511
       until it is done.
 
 ## Cases
