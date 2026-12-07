@@ -1,7 +1,7 @@
 ---
 id: 0334
 title: "Host alert cause: an \"interface gone\" alert is a host cause only near its exact time"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0305
@@ -23,17 +23,31 @@ Model: Opus (observer blame, stored event format). Kind: behaviour change, addit
 
 ## Done when
 
-- [ ] `HostAlertCause` (`gone`, `index_change`) as optional `cause` on `EventKind::HostAlert`
+- [x] `HostAlertCause` (`gone`, `index_change`) as optional `cause` on `EventKind::HostAlert`
       (`serde(default, skip_serializing_if)`); ts-rs bindings committed. An old line reads as `None`.
-- [ ] `IfindexWatch` sets the cause.
-- [ ] A `gone` alert is a cause only when its offset from the episode start is at most one tick.
+- [x] `IfindexWatch` sets the cause.
+- [x] A `gone` alert is a cause only when its offset from the episode start is at most one tick.
       An index change and an old alert without a cause keep the 5 s window.
-- [ ] Table rows: AP outage from 100 s with gone at 103 s is not an observer attribution; gone at
+- [x] Table rows: AP outage from 100 s with gone at 103 s is not an observer attribution; gone at
       the episode start is observer as before; an old alert without a cause at 103 s as before.
-- [ ] CHANGELOG `Unreleased`; stored-format doc.
-- [ ] Owned files: crates/lw-model/src/model/host_alert.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/tests.rs, crates/lw-model/src/lib.rs, crates/lw-sense/src/link.rs, crates/lw-sense/src/host.rs, crates/lw-run/src/tick/links.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/attribution_tests.rs, crates/lw-core/src/analyze/stages/facts.rs, src/web/ui/src/api/**, docs/HOST-ISOLATION-SCENARIOS.md, docs/FAILURE-SCENARIOS.md, CHANGELOG.md, tasks/0334-*.md
+- [x] CHANGELOG `Unreleased`; stored-format doc.
+- [x] Owned files: crates/lw-model/src/model/host_alert.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/tests.rs, crates/lw-model/src/lib.rs, crates/lw-sense/src/link.rs, crates/lw-sense/src/host.rs, crates/lw-run/src/tick/links.rs, crates/lw-run/src/observer.rs, crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/attribution_tests.rs, crates/lw-core/src/analyze/stages/facts.rs, src/web/ui/src/api/**, docs/HOST-ISOLATION-SCENARIOS.md, docs/FAILURE-SCENARIOS.md, CHANGELOG.md, tasks/0334-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0334 sh scripts/verify-changed.sh`, then
 `TARGET_VOLUME=lw-target-0334 scripts/ci.sh --docker`.
+
+## Result
+
+- `HostAlertCause` (`gone`, `index_change`, `other` for unknown values) in
+  `crates/lw-model/src/model/host_alert.rs`; `HostAlertKind` moved there too, so `model.rs`
+  is 15 lines shorter (ratchet lowered). `EventKind::host_alert` builds an alert without a cause.
+- `IfindexWatch` sets `gone` or `index_change`.
+- Rule: `attribution/candidates.rs` with `limits::DRIVER_GONE_MAX_OFFSET_TICKS`; the fact
+  `driver_reset_gone` comes from the earliest reset of the interface (`stages/facts.rs`).
+- Rows: `attribution_tests.rs` `a_gone_alert_is_a_cause_only_within_one_tick_of_the_start`,
+  `tick/links.rs` `a_dongle_pulled_during_a_real_outage_does_not_take_the_blame`. Both fail with
+  the rule turned off (ObserverConfirmed instead of Network).
+- Not done here (files of other owners): docs/INCIDENT-ATTRIBUTION.md rows for the
+  `driver_reset_gone` fact and the one-tick limit; the coordinator adds them.
