@@ -21,7 +21,7 @@ budget, neon only on risky paths, Docker volume rules.
       `HANDOFF.md`. Its canon test (`scripts/test-handoff-check.sh`) runs green here.
 - [x] `docs/process/coordinator.md` rules 9 and 13 name no "Counts" section (numbers come from
       scripts, not hand counters); rule 9 says to run handoff-check.sh at the end of each wave.
-- [ ] Worker rules (brief skill template): red-first (a bug or behaviour change starts with a test
+- [x] Worker rules (brief skill template): red-first (a bug or behaviour change starts with a test
       that fails on the base; keep the red output for the report) and the lever line (bulk edit:
       first unit by hand, then a script; diff the two; commit the script).
 - [ ] Reviewer briefs and `.claude/agents/quality-reviewer.md`: questions 9 (Invariants, Hard cases,

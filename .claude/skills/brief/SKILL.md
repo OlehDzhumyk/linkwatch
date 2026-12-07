@@ -24,6 +24,11 @@ Write the brief for task(s) `$ARGUMENTS`.
      break. Take them from `.claude/agents/*.md` and the last `reviews/*` files of the touched files.
    - `Hard cases:` the sequences reviewers broke before in this area. State logic: ask for a
      state table, one row per case, before code.
+   - `Red-first:` (bug or behaviour change) first a test that fails on the base; run it and keep
+     the red output for the report (field `RED:`). Then fix.
+   - `Lever:` (bulk edit, migration, analysis: more than a few obvious edits) do the first unit by
+     hand, then a script for all units; diff its result on that unit against the hand version.
+     Commit the script under `scripts/` or name its path in the report (field `SCRIPT:`).
    - `Files you own:` backticked paths only, nothing else on that line (`ak merge --brief` reads it).
 5. Keep it at about 25 lines, not counting "Files you own". Goal and Rejects first, Stop when and
    Report last. Each line needs a report field or the `ak merge` gate, or it goes. Link files; do
