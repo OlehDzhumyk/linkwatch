@@ -1,0 +1,30 @@
+---
+id: 0341
+title: "Debt wave: long functions and long files of core and services to zero"
+status: todo
+priority: p1
+size: m
+depends:
+branch:
+---
+
+## Why
+
+Owner 2026-12-07: a debt wave after wave 3, before the next 1.0 items. Target: zero entries of
+core, state, services and surfaces in `tools/size-baseline.json` (functions over 80 lines) and in
+the `file-lines` rule of `ratchet-baseline.toml` (files over 500 lines). Frozen extensions
+(`lw-router`, `lw-site`, `lw-notify`, `lw-tls`, `lw-security`, `lw-speed`) keep their entries.
+
+## Done when
+
+- [ ] Each function of `tools/size-baseline.json` outside the frozen extensions is at most 80
+      lines; its entry is removed. Test functions count (split by table rows, not by copying).
+- [ ] Each `file-lines` entry outside the frozen extensions is at most 500 lines (800 for a test
+      file); `ak ratchet update` lowers or removes the entry.
+- [ ] Pure refactor: no change to any `expect*.json` / `snapshot*.json`, no test renamed without
+      `--test-change`, no behaviour change, no CHANGELOG user entry (one "### Internal" line).
+- [ ] One concept per new file; no new `pub` beyond what the split needs.
+- [ ] If the work is larger than one branch (size M), stop after a green CI with the list of what
+      is left; the lead gives the rest to a second branch.
+
+## Follow-ups
