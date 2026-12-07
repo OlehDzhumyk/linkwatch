@@ -128,7 +128,7 @@ fn a09_clean_path_failing_too_makes_it_mixed() {
 #[test]
 fn a10_driver_reset_after_start_is_a_consequence() {
     let mut f = eth_ok(wifi(40));
-    f.driver_reset_offset_s = Some(20.0);
+    f.driver_reset = Some(DriverReset { offset_s: 20.0, cause: None });
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::Network, "{r:#?}");
     assert!(r.evidence.iter().any(|e| e.msg.code == "a_driver_reset_after"), "{r:#?}");
@@ -140,7 +140,7 @@ fn a10_driver_reset_after_start_is_a_consequence() {
 fn a11_driver_reset_first_confirms_observer() {
     for f in [wifi(40), eth(40)] {
         let mut f = eth_ok(f);
-        f.driver_reset_offset_s = Some(-2.0);
+        f.driver_reset = Some(DriverReset { offset_s: -2.0, cause: None });
         let r = attribute(&f);
         assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
         let line = r.evidence.iter().find(|e| e.msg.code == "a_driver_reset").expect("the reset line");
@@ -175,7 +175,7 @@ fn a11b_gone_alert_window_is_one_and_a_half_ticks() {
     for (tick, off, gone, observer, why) in rows {
         let mut f = eth_ok(wifi(40));
         (f.tick_s, f.duration_s) = (tick, 40.0 * tick);
-        (f.driver_reset_offset_s, f.driver_reset_gone) = (Some(off), gone);
+        f.driver_reset = Some(DriverReset { offset_s: off, cause: gone.then_some(HostAlertCause::Gone) });
         let r = attribute(&f);
         let want = if observer { Attribution::ObserverConfirmed } else { Attribution::Network };
         assert_eq!(r.attribution, want, "{why}: {r:#?}");

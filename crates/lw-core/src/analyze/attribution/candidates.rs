@@ -1,7 +1,7 @@
 //! Host effects that apply to one incident, with what each can explain (section 4 of the design).
 
 use super::{Evidence, IncidentFacts, Strength, Suspect, limits};
-use crate::model::{IfaceRole, Msg};
+use crate::model::{HostAlertCause, IfaceRole, Msg};
 
 pub(super) struct Candidate {
     pub suspect: Suspect,
@@ -75,15 +75,11 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
     if f.suspend_near {
         c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
     }
-    // An index change only bounds the time of the reset; an "interface gone" alert has it exactly.
-    // Both are stamped by a tick, so the fixed window never ends before the tick-scaled one.
-    let gone_off = limits::DRIVER_GONE_MAX_OFFSET_TICKS * t;
-    let max_off = if f.driver_reset_gone { gone_off } else { limits::DRIVER_RESET_MAX_OFFSET_S.max(gone_off) };
-    match f.driver_reset_offset_s {
-        Some(off) if off <= max_off => {
+    match f.driver_reset.map(|r| (r.offset_s, driver_reset_max_offset_s(r.cause, t))) {
+        Some((off, max_off)) if off <= max_off => {
             c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })
         }
-        Some(off) => notes.push(Evidence {
+        Some((off, _)) => notes.push(Evidence {
             suspect: Some(Suspect::DriverReset),
             explains_s: 0.0,
             host: false,
@@ -121,6 +117,17 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
             strength: Strength::Weak,
             iface_only: true,
         });
+    }
+}
+
+/// How late after the start a driver reset is still the cause. An "interface gone" alert has the
+/// exact time; an index change (or an unknown or missing cause) only bounds it. Both are stamped
+/// by a tick, so the fixed window never ends before the tick-scaled one (task 0335).
+fn driver_reset_max_offset_s(cause: Option<HostAlertCause>, t: f64) -> f64 {
+    let ticks_s = limits::DRIVER_GONE_MAX_OFFSET_TICKS * t;
+    match cause {
+        Some(HostAlertCause::Gone) => ticks_s,
+        Some(HostAlertCause::IndexChange | HostAlertCause::Other) | None => limits::DRIVER_RESET_MAX_OFFSET_S.max(ticks_s),
     }
 }
 

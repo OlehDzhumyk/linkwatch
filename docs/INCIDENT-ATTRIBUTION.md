@@ -34,8 +34,7 @@ Built by the engine from data that every session already records. No new measure
 | `iface`, `role`, `duration_s`, `ticks` (bad ticks), `tick_s` | episode |
 | `scan_ticks`, `speedtest_ticks`, `self_traffic_ticks`, `overrun_ticks` | bad ticks of the episode with that `Sample` flag (own traffic includes the merge gap before) |
 | `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]` |
-| `driver_reset_offset_s` | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`, seconds from `start` (negative = before) |
-| `driver_reset_gone` | that first reset has cause `gone` (exact time: the interface went away; task 0334) |
+| `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
 | `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]` |
 | `power_save_on` | Wi-Fi power-save was on for this iface during the session |
 | `other_failed` | other interfaces whose outage covers at least half (or 3 ticks) of this one, with their role and the host flags they had |
