@@ -206,6 +206,41 @@ fn anomalies_detected() {
     assert_eq!(an[0].peak, 90.0);
 }
 
+/// Task 0351: the load-episode limit is inclusive at 45.0 s and exclusive above it. Ticks are
+/// whole seconds, so the fractional rows are built directly. (origin, speed test, duration s, load)
+#[test]
+fn load_provoked_boundary_is_45_s_and_never_an_observer() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let rows = [
+        (IncidentOrigin::Network, true, 45.0, true),
+        (IncidentOrigin::Network, true, 45.1, false),
+        (IncidentOrigin::Observer, true, 45.0, false),
+        (IncidentOrigin::Observer, true, 10.0, false),
+        (IncidentOrigin::Network, false, 45.0, false),
+    ];
+    for (origin, speedtest_active, duration_s, load) in rows {
+        let ep = Episode {
+            iface: "wlo1".into(),
+            role: IfaceRole::Wifi,
+            start: t0,
+            end: t0 + Duration::milliseconds((duration_s * 1000.0) as i64),
+            duration_s,
+            ticks: duration_s as u32,
+            state: PathState::WanDown,
+            onset_state: PathState::WanDown,
+            cause: Verdict::InternetProblem,
+            origin,
+            band: None,
+            speedtest_active,
+            context: vec![],
+            context_msg: vec![],
+            finding: attribution::Finding::network(),
+            one_path: false,
+        };
+        assert_eq!(is_load_provoked(&ep), load, "{origin:?} speed test {speedtest_active} {duration_s} s");
+    }
+}
+
 #[test]
 fn periodic_pattern_found() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
