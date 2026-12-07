@@ -63,8 +63,10 @@ const STALL: T = DEAD.late(LATE);
 const LATE_OK: T = OK.late(LATE);
 /// The Wi-Fi path dead, the Ethernet path up, on time.
 const WIFI_DEAD: T = T { wifi: false, eth: true, partial: false, late: ON_TIME };
-/// A late tick on which one internet target of each path did not answer.
-const LATE_PARTIAL: T = T { partial: true, ..OK }.late(LATE);
+/// A tick on time on which one internet target of each path did not answer.
+const PARTIAL: T = T { partial: true, ..OK };
+/// The same, late.
+const LATE_PARTIAL: T = PARTIAL.late(LATE);
 
 impl T {
     const fn dead(self) -> T {
@@ -82,6 +84,8 @@ struct Run {
     shown: Vec<(Verdict, bool)>,
     /// The outage alerts: key and urgency.
     alerts: Vec<(String, bool)>,
+    /// After each tick: the debounced state of a path is `Degraded`.
+    degraded: Vec<bool>,
 }
 
 /// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
@@ -94,7 +98,7 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
     let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
     let mut since = t0;
-    let mut run = Run { shown: vec![], alerts: vec![] };
+    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
         let mut states = vec![];
@@ -112,6 +116,7 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
         run.alerts.extend(msg.map(|m| (m.key, m.urgent)));
         if i >= 10 {
             run.shown.push((shown.verdict, hold.host_stalled()));
+            run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
         }
     }
     run
@@ -298,13 +303,16 @@ fn the_longest_stall_on_time_ends_inside_the_settle_window() {
 
 /// Review 0333 r2 f7: late ticks with partial loss feed the loss window of the path classifier.
 /// Two of them in the window of 30 ticks cross `degraded_loss_pct` (2 / 30 x the partial weight
-/// 0.5 = 3.3 % > 2 %), so the path state is `degraded` for the rest of the window, on time too
-/// (not asserted: a known limit, task 0333 Decisions). A `degraded` path is not bad: the live
-/// verdict stays `AllOk`, without the stall mark and without an alert.
+/// 0.5 = 3.3 % > 2 %). Precondition: the same partial ticks on time make the paths `degraded`.
+/// Late, they do so too (not asserted: a known limit, task 0333 Decisions, task 0340). A
+/// `degraded` path is not bad: the live verdict stays `AllOk`, without the stall mark and
+/// without an alert.
 #[test]
 fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
     for debounce in LIGHT_TO_DETAILED {
         for late in [2, LIMIT] {
+            let on_time = live(debounce, &ticks(&[(OK, 20), (PARTIAL, late), (OK, 40)]));
+            assert!(on_time.degraded.iter().any(|d| *d), "debounce {debounce}, {late} on time: no degraded path");
             let run = live(debounce, &ticks(&[(OK, 20), (LATE_PARTIAL, late), (OK, 40)]));
             assert!(run.shown.iter().all(|s| *s == (Verdict::AllOk, false)), "debounce {debounce}, {late} late: {:?}", run.shown);
             assert!(run.alerts.is_empty(), "debounce {debounce}, {late} late: {:?}", run.alerts);
