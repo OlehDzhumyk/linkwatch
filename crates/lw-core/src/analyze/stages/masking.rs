@@ -2,7 +2,8 @@
 //! (docs/INCIDENT-ATTRIBUTION.md, section 10, rule 3), reported once and never per incident.
 //!
 //! Below its share a condition blinds nothing (rule 2). M7 (VPN) has no signal in the data.
-//! The per-incident masking (M1, M3) is part of [`attribution::attribute`].
+//! The per-incident masking (M1, M3) is part of [`attribution::attribute`]. The two marks that
+//! need the whole session are here too: [`mark_cut_at_start`] and [`cap_polluted`].
 
 use super::super::accs::{OwnLoadAcc, Parts, RttAcc};
 use super::super::engine::{HostAcc, is_evening};
@@ -157,13 +158,39 @@ fn evening_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
     out
 }
 
+/// The one cap of this file: a finding that is not about the observer is at most medium.
+fn cap_network(f: &mut attribution::Finding) {
+    if !f.attribution.is_observer() {
+        f.confidence = f.confidence.min(attribution::Confidence::Medium);
+    }
+}
+
 /// M10: a polluted observer cannot back a firm network verdict. Observer findings keep theirs.
 pub(in crate::analyze) fn cap_polluted(episodes: &mut [Episode], level: TrustLevel) {
     if level == TrustLevel::Polluted {
-        for e in episodes.iter_mut().filter(|e| !e.finding.attribution.is_observer()) {
-            e.finding.confidence = e.finding.confidence.min(attribution::Confidence::Medium);
-        }
+        episodes.iter_mut().for_each(|e| cap_network(&mut e.finding));
     }
+}
+
+/// ADR 0011: the real start and the first state of an episode cut by a monitor gap are not
+/// known, and its layer verdict reads that first state. The finding keeps its attribution and
+/// gets the blind and at most medium confidence. An observer finding stays as it is (as in
+/// `attribution::apply_masking`).
+pub(super) fn mark_cut_at_start(ep: &mut Episode, gap_s: f64) {
+    let f = &mut ep.finding;
+    if f.attribution.is_observer() {
+        return;
+    }
+    f.blinded.push(attribution::Blind {
+        element: E::Timing,
+        by: C::MonitorGap,
+        msg: crate::msg!(
+            "b_monitor_gap_start",
+            "The monitor did not run for {secs} s before this outage: its real start and its first state are not known.",
+            secs = format!("{gap_s:.0}")
+        ),
+    });
+    cap_network(f);
 }
 
 #[cfg(test)]
