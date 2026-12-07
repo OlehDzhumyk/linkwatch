@@ -35,6 +35,7 @@ Built by the engine from data that every session already records. No new measure
 | `scan_ticks`, `speedtest_ticks`, `self_traffic_ticks`, `overrun_ticks` | bad ticks of the episode with that `Sample` flag (own traffic includes the merge gap before) |
 | `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]` |
 | `driver_reset_offset_s` | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`, seconds from `start` (negative = before) |
+| `driver_reset_gone` | that first reset has cause `gone` (exact time: the interface went away; task 0334) |
 | `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]` |
 | `power_save_on` | Wi-Fi power-save was on for this iface during the session |
 | `other_failed` | other interfaces whose outage covers at least half (or 3 ticks) of this one, with their role and the host flags they had |
@@ -55,7 +56,7 @@ Built by the engine from data that every session already records. No new measure
 | `self_traffic` (host's own load) | this iface only | `self_traffic_ticks·tick + 5 s`, max 30 s | strong | other path without own traffic failing = counter-evidence |
 | `overrun` (late ticks) | all paths | `overrun_ticks·tick` | strong if ≥ 50 % of ticks, else weak | each late tick explains one tick, no more |
 | `suspend` | all paths | whole outage | confirmed | the host was not running |
-| `driver_reset` | this iface only | whole outage, **only if** offset ≤ +5 s | strong | later than +5 s = a consequence, not the cause (noted) |
+| `driver_reset` | this iface only | whole outage, **only if** offset ≤ +5 s (cause `gone`: ≤ +1.5 ticks, `DRIVER_GONE_MAX_OFFSET_TICKS`) | strong | later = a consequence, not the cause (noted) |
 | `throttling` | all paths | max 15 s | weak | throttling causes late ticks; alone it is a hint |
 | `low_memory` | all paths | max 15 s | weak | |
 | `power_save` | this Wi-Fi iface only | whole outage **only if** ≤ 2 ticks | weak | power-save adds latency and 1–2 missed beacons, not long full loss |
