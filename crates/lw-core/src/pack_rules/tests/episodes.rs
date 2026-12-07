@@ -1,10 +1,10 @@
 //! Pack rules that read episodes: the times the asks may quote and the rows the table keeps
-//! (task 0369).
+//! (task 0369), the Wi-Fi outages that can show a Wi-Fi-only fault (task 0298).
 
 use super::*;
-use crate::analyze::Episode;
 use crate::analyze::attribution::{Attribution, Finding};
-use crate::model::{IfaceRole, IncidentOrigin, PathState, Verdict};
+use crate::analyze::{Episode, IfaceReport, Report, SessionResult};
+use crate::model::{IfaceRole, IncidentOrigin, NetworkFingerprint, PathState, Verdict};
 use chrono::{DateTime, Duration, Utc};
 
 fn t0() -> DateTime<Utc> {
@@ -104,5 +104,63 @@ fn only_the_admin_without_a_router_audit_reads_the_passive_scope_note() {
         [(Audience::Admin, false, true), (Audience::Admin, true, false), (Audience::Isp, false, false), (Audience::Landlord, false, false)]
     {
         assert_eq!(passive_scope_only(audience, audited), want, "{audience:?} audited={audited}");
+    }
+}
+
+/// A session from `from_h` to `to_h` hours after `t0` with paths of `roles` and the episodes `eps`.
+fn session(from_h: i64, to_h: i64, roles: &[IfaceRole], eps: Vec<Episode>) -> SessionResult {
+    let iface = |&role: &IfaceRole| IfaceReport { role: Some(role), ticks: 100, ..Default::default() };
+    let report = Report {
+        from: Some(t0() + Duration::hours(from_h)),
+        to: Some(t0() + Duration::hours(to_h)),
+        ifaces: roles.iter().map(iface).collect(),
+        episodes: eps,
+        ..Default::default()
+    };
+    SessionResult {
+        id: String::new(),
+        label: String::new(),
+        meta: None,
+        network: NetworkFingerprint::default(),
+        clock_synced: Some(true),
+        clock_jumps: 0,
+        gaps: vec![],
+        report,
+    }
+}
+
+/// A network-caused Wi-Fi outage in `state`, `h` hours after `t0`.
+fn wifi_ep(state: PathState, h: i64) -> Episode {
+    let mut e = ep(Verdict::SinglePath, h * 60, 30);
+    (e.iface, e.role, e.state, e.onset_state) = ("wlo1".into(), IfaceRole::Wifi, state, state);
+    e
+}
+
+#[test]
+fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi_only() {
+    use IfaceRole::{Ethernet, Wifi};
+    use PathState::*;
+    let cable = || session(0, 8, &[Ethernet], vec![]);
+    let rows: [(&str, Vec<SessionResult>, u32); 9] = [
+        ("cable session at that time", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
+        ("one dual-path session", vec![session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(LinkDown, 1)])], 1),
+        ("cable session over before", vec![cable(), session(7, 15, &[Wifi], vec![wifi_ep(LanDown, 12)])], 0),
+        ("no cable ever", vec![session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 0),
+        (
+            "a cable path with no ticks",
+            vec![session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)]), {
+                let mut s = cable();
+                s.report.ifaces[0].ticks = 0;
+                s
+            }],
+            0,
+        ),
+        ("ISP hop down: the gateway answered", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(IspDown, 1)])], 0),
+        ("internet down: the gateway answered", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(WanDown, 1)])], 0),
+        ("DNS down: the gateway answered", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(DnsDown, 1)])], 0),
+        ("inconclusive", vec![cable(), session(0, 8, &[Wifi], vec![inconclusive(wifi_ep(LanDown, 1))])], 0),
+    ];
+    for (name, sessions, want) in rows {
+        assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
     }
 }

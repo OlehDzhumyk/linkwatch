@@ -38,7 +38,6 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) router_resets: u32,
     pub(crate) rogue_dhcp: bool,
     pub(crate) dhcp_server_changed: bool,
-    pub(crate) wifi_path_incidents: u32,
     pub(crate) has_router_telemetry: bool,
     pub(crate) loaded_rtt_peak: Option<f64>,
     pub(crate) idle_rtt_med: Option<f64>,
@@ -101,7 +100,6 @@ impl<'a> PackFacts<'a> {
             router_resets: 0,
             rogue_dhcp: false,
             dhcp_server_changed: false,
-            wifi_path_incidents: 0,
             has_router_telemetry: false,
             loaded_rtt_peak: None,
             idle_rtt_med: None,
@@ -146,7 +144,7 @@ impl<'a> PackFacts<'a> {
             beyond_router_incidents: self.beyond_router,
             dns_incidents: self.dns_incidents,
             wifi_incidents: self.wifi_incidents,
-            wifi_path_incidents: self.wifi_path_incidents,
+            wifi_only_episodes: pack_rules::wifi_only_episodes(input.sessions),
             mixed_incidents: self.mixed_incidents,
             worst_signal_dbm: self.worst_signal,
             max_retry_per_min: self.max_retry_rate,
@@ -266,9 +264,6 @@ impl<'a> PackFacts<'a> {
         for ep in &s.report.episodes {
             if ep.origin == IncidentOrigin::Observer {
                 continue;
-            }
-            if ep.role == IfaceRole::Wifi && ep.is_network_caused() {
-                self.wifi_path_incidents += 1;
             }
             if is_load_provoked(ep) {
                 self.load_eps_ts.push(fmt_stamp(ep.start, s.report.tz()));
