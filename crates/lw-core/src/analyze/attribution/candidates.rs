@@ -76,7 +76,9 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
         c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
     }
     // An index change only bounds the time of the reset; an "interface gone" alert has it exactly.
-    let max_off = if f.driver_reset_gone { limits::DRIVER_GONE_MAX_OFFSET_TICKS * t } else { limits::DRIVER_RESET_MAX_OFFSET_S };
+    // Both are stamped by a tick, so the fixed window never ends before the tick-scaled one.
+    let gone_off = limits::DRIVER_GONE_MAX_OFFSET_TICKS * t;
+    let max_off = if f.driver_reset_gone { gone_off } else { limits::DRIVER_RESET_MAX_OFFSET_S.max(gone_off) };
     match f.driver_reset_offset_s {
         Some(off) if off <= max_off => {
             c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })

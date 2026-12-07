@@ -24,6 +24,9 @@ pub(crate) const LOW_MEMORY_MAX_S: f64 = 15.0;
 /// A clock step distorts the timing of about one short window. Engineering estimate.
 pub(crate) const CLOCK_JUMP_MAX_S: f64 = 5.0;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
+/// For causes other than `gone` the window is at least `DRIVER_GONE_MAX_OFFSET_TICKS` ticks (task
+/// 0335): the alert is stamped by the next tick, so at a 5 s tick a reset at the start shows at
+/// +5 s plus the wake jitter, and a fixed 5 s window would blame the network.
 pub(crate) const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
 /// An "interface gone" alert has the time of the first tick without the interface (task 0334). A
 /// cause is seen at most one tick after the start, plus the wake jitter of the timer and the work
