@@ -645,6 +645,14 @@ All notable changes to `linkwatch` are documented in this file.
   the blind `timing` by `monitor_gap` ("The monitor did not run for N s before this outage: its
   real start and its first state are not known.") and at most `medium` confidence. It is not
   joined with the episode before the gap, so it still counts as an incident.
+- **The live DHCP headline measures the change age from the outage start (task 0336):** the
+  age of the last DHCP server change is counted to the earliest start of the episodes still open
+  at the end of the report, not to the monitor's `verdict_since`. An episode cut at its start by
+  a monitor gap continues the episode of its path before the gap. A change of the verdict kind
+  (for example line to mixed) or a monitor restart during the outage no longer makes a recent
+  change look old, so the DHCP headline stays (it was the layer sentence: false network blame).
+  No open episode: the age is not known and the DHCP headline stays. The web report no longer
+  reads `verdict_since` for the headline; `/api/status` still shows it.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

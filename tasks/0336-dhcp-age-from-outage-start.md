@@ -1,11 +1,11 @@
 ---
 id: 0336
 title: "Live DHCP headline: measure the change age from the outage start, not the verdict kind start"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0291
-branch:
+branch: t3/task-0336
 ---
 
 ## Why
@@ -19,13 +19,13 @@ and the headline blames the line: false network blame.
 
 ## Done when
 
-- [ ] The age is measured from the outage start: the earliest start of the episodes still open
+- [x] The age is measured from the outage start: the earliest start of the episodes still open
       at `r.to`, computed in lw-core (`verdict::Basis`), so it survives restarts.
-- [ ] A row fails on master: change at outage start - 30 s, verdict kind flips at +700 s ->
+- [x] A row fails on master: change at outage start - 30 s, verdict kind flips at +700 s ->
       `dhcp_server_changed`. A restart row too.
-- [ ] One shared const for the security event time format, used by
+- [x] One shared const for the security event time format, used by
       `analyze/stages/context.rs` and `verdict/dhcp_age.rs` (f3).
-- [ ] Wrap the long doc line in `crates/lw-core/src/verdict/mod.rs` (f4, nit).
+- [x] Wrap the long doc line in `crates/lw-core/src/verdict/mod.rs` (f4, nit).
 
 ## How to check
 
