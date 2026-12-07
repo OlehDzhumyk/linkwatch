@@ -4,7 +4,7 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-07 18:25 by coordinator thread 12
+Updated: 2026-12-07 18:50 by coordinator thread 12
 
 ## 1. State
 - master HEAD: 35e6eda — CI: green at 35e6eda (sugarlap) — on origin since: 2026-12-07 — last release: none
@@ -15,7 +15,9 @@ Updated: 2026-12-07 18:25 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| none | - | - | - | wave 5 briefs (0365 first) |
+| 0365 | t3/task-0365-on-base | Task 0365 OverrunHold modes (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
+| 0347 | t3/task-0347-on-base | Task 0347 UI limits binding (Sonnet) | running, owner agreed | Opus review, merge |
+| 0366 | t3/task-0366-on-base | Task 0366 local checks (Sonnet) | running, owner agreed | Opus review; ci.sh patch to the owner |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -28,9 +30,9 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. 0365 — OverrunHold explicit modes (p1; Opus, neon review); 0362, 0363, 0364 depend on it.
-2. Wave 5 in parallel with 0365: 0347, 0357 (+ arch 8 f4-f6), 0367, 0366, 0358, 0361.
-3. Then 0354, 0353, 0297, 0212; 0326 design (Opus; ADR first). After 0365: 0362, 0363, 0364.
+1. Wave 5 (briefs `.git/briefs/`, base 5bfb0d9): 0365, 0347, 0366. Merge 0365 first.
+2. After 0365: 0357 (shares `lw-run/src/tick/`), 0354 (tick), 0362, 0363, 0364. After 0347: 0367, 0361 (pack and UI files).
+3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
 
