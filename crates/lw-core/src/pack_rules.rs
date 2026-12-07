@@ -1,10 +1,12 @@
-//! The rules of a support pack: which fault the evidence shows, how ready the pack is to send,
-//! and what is already ruled out (task 0349, ADR 0001). The pack counts the facts and writes the
+//! The rules of a support pack: which fault the evidence shows, which asks it gives, how good each
+//! point is, how ready the pack is to send and what is already ruled out (tasks 0349, 0367, ADR
+//! 0001). The pack counts the facts and writes the
 //! words; the decisions are here. The correlation between sessions comes from [`crate::compare`].
 
 mod asks;
 mod faults;
 pub mod limits;
+mod point;
 mod readiness;
 mod ruled_out;
 
@@ -13,6 +15,7 @@ mod tests;
 
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port};
 pub use faults::{FaultRules, is_healthy_wired};
+pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, readiness};
 pub use ruled_out::{RuledOut, RuledOutItem, ruled_out};
 

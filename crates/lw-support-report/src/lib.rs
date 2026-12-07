@@ -17,7 +17,6 @@ mod facts;
 mod findings;
 pub mod i18n;
 mod incident_rows;
-mod pack_limits;
 mod pack_types;
 mod points;
 mod redact;
