@@ -84,7 +84,7 @@ fn demo_events() -> [EventKind; 5] {
     [
         EventKind::Start { version: "0.1.0".into(), gap_s: Some(3600.0), boot_id: "a".into(), prev_boot_id: Some("b".into()) },
         EventKind::StateChange { iface: "wlan0".into(), from: PathState::Ok, to: PathState::LanDown, prev_duration_s: 7200.0 },
-        EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 7200.0 },
+        EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 7200.0, host_stalled: false },
         EventKind::Roam {
             iface: "wlan0".into(),
             from_bssid: Some("02:00:00:00:00:01".into()),
@@ -306,7 +306,7 @@ async fn demo_ui_server() {
     live.update(|s| {
         s.session = Some(meta.clone());
         s.started = Some(meta.started);
-        s.verdict = Some(LiveVerdict { verdict: Verdict::WifiProblem, one_path: false });
+        s.verdict = Some(LiveVerdict::new(Verdict::WifiProblem, false));
         s.verdict_since = Some(now - TimeDelta::minutes(12));
         fill_lan_and_paths(s, now);
         fill_scan_speed_events(s, now);

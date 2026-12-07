@@ -35,6 +35,9 @@ pub(crate) struct StatusResponse<'a> {
     /// `verdict` is a layer that one path alone proves: the router itself is not excluded
     /// (ADR 0010; `LiveSnapshot::router_not_excluded`).
     pub router_not_excluded: bool,
+    /// `verdict` shows the stall view: the measuring host stalled, and the layer is not confirmed
+    /// as a network fault (task 0364; `LiveSnapshot::host_stall_caveat`).
+    pub host_stalled: bool,
     pub ifaces: BTreeMap<&'a str, IfaceStatus<'a>>,
     pub dropped_records: u64,
     pub isp_hop: Option<std::net::Ipv4Addr>,
@@ -144,6 +147,7 @@ pub(super) async fn status(State(st): State<AppState>) -> Response {
             verdict: snap.verdict.map(|l| l.verdict),
             verdict_since: snap.verdict_since,
             router_not_excluded: snap.router_not_excluded(),
+            host_stalled: snap.host_stall_caveat(),
             ifaces: snap.ifaces.iter().map(|(name, i)| (name.as_str(), i.status())).collect(),
             dropped_records: snap.dropped_records,
             isp_hop: snap.isp_hop,

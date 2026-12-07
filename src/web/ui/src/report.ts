@@ -33,6 +33,8 @@ export function verdictSentence(rep: ReportResponse): string {
   const args: Record<string, string> = { ...rep.verdict_args };
   const inc = args["inconclusive"];
   if (inc !== undefined) args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+  // The stall sentence names the layer (task 0364): the label, not the server value.
+  if (args["layer"] !== undefined) args["layer"] = verdictLabel(args["layer"])[0];
   return tDyn("vc." + rep.verdict_code, rep.verdict_summary, args);
 }
 

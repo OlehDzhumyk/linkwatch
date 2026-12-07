@@ -4,7 +4,7 @@
 import type { CompareReport } from "./api/CompareReport.js";
 import { compareUrl, fetchCompare } from "./client.js";
 import { byId, el } from "./dom.js";
-import { type Tone, fmtDur, fmtTime, fmtTimeShort, ms, verdictLabel } from "./format.js";
+import { type Tone, fmtDur, fmtTime, fmtTimeShort, liveLabel, ms, verdictLabel } from "./format.js";
 import { type MsgKey, t, tMsg } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
@@ -65,7 +65,7 @@ export function renderSessionList(): void {
   const cur = state.sessions.find((s) => s.current);
   const st = state.status;
   const liveTitle = t("sess.live") + (st?.session?.point ? " · " + pointLabel(st.session.point) : "");
-  const [vLbl, vTone] = verdictLabel(st?.verdict);
+  const [vLbl, vTone] = liveLabel(st);
   const rows: HTMLElement[] = [
     item(LIVE, liveTitle, st?.started ? t("hero.since", { t: fmtTimeShort(st.started) }) : "",
       [el("span", { class: "pill small " + vTone, text: vLbl })], cur?.id ?? null),

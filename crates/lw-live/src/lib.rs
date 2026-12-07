@@ -138,6 +138,11 @@ impl LiveSnapshot {
     pub fn router_not_excluded(&self) -> bool {
         self.verdict.is_some_and(LiveVerdict::router_not_excluded)
     }
+
+    /// The live verdict shows the stall view ([`LiveVerdict::host_stall_caveat`], task 0364).
+    pub fn host_stall_caveat(&self) -> bool {
+        self.verdict.is_some_and(LiveVerdict::host_stall_caveat)
+    }
 }
 
 #[derive(Clone)]

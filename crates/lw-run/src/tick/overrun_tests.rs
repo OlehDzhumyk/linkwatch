@@ -16,7 +16,7 @@ fn hold() -> OverrunHold {
 
 /// The live verdict `verdict` of more than one path.
 const fn lv(verdict: Verdict) -> LiveVerdict {
-    LiveVerdict { verdict, one_path: false }
+    LiveVerdict::new(verdict, false)
 }
 
 const ON_TIME: Late = Late { overrun: false, after_long_run: false };
@@ -45,7 +45,7 @@ fn a_late_tick_does_not_change_the_live_verdict() {
 /// held verdict the router caveat of another set of paths, or take it away.
 #[test]
 fn a_late_tick_holds_the_one_path_fact_with_the_verdict() {
-    let line_of_one = LiveVerdict { verdict: Verdict::LineProblem, one_path: true };
+    let line_of_one = LiveVerdict::new(Verdict::LineProblem, true);
     let line_of_two = lv(Verdict::LineProblem);
     assert_eq!(hold().verdict(line_of_one, lv(Verdict::WifiProblem), LATE, E, t0()), line_of_one, "late tick: held");
     assert_eq!(hold().verdict(line_of_two, line_of_one, LATE, E, t0()), line_of_two, "late tick: held");
@@ -197,7 +197,7 @@ fn the_tick_after_a_long_tick_counts_as_late() {
 #[test]
 fn r6b_a_periodic_late_tick_holds_a_confirmed_outage_whose_one_path_fact_flips() {
     let ok = lv(Verdict::AllOk);
-    let of = |i: usize| LiveVerdict { verdict: Verdict::RouterProblem, one_path: i % 2 == 1 };
+    let of = |i: usize| LiveVerdict::new(Verdict::RouterProblem, i % 2 == 1);
     // Ticks 0 and 1: the paths fail on time, their debounced states are still good.
     let mut ticks = vec![(ok, ON_TIME, E), (ok, ON_TIME, E)];
     ticks.extend((2..5).map(|i| (of(i), ON_TIME, E)));

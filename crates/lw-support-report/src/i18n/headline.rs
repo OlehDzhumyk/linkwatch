@@ -55,6 +55,10 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
             arg("wifi")
         ),
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
+        "live_host_stalled" => format!(
+            "Вимірювальний пристрій гальмував; його проби могли не дочекатися відповіді через сам пристрій. Шляхи показують «{}», але збій мережі не підтверджено.",
+            arg("layer")
+        ),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }

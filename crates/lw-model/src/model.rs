@@ -252,6 +252,11 @@ pub enum EventKind {
         from: Verdict,
         to: Verdict,
         prev_duration_s: f64,
+        /// The new verdict shows the stall view (`LiveVerdict::host_stall_caveat`, task 0364):
+        /// the measuring host stalled, the layer is not confirmed. Optional: absent is false
+        /// (CONTRACTS "Session format": a new field with a default). The analyzer does not read it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        host_stalled: bool,
     },
     LinkChange {
         iface: String,

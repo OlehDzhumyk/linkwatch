@@ -28,7 +28,7 @@ pub(super) struct Step {
 impl VerdictTrack {
     pub(super) fn new(debounce_ticks: u32, min_outage_s: u64, now: chrono::DateTime<chrono::Utc>) -> Self {
         Self {
-            live: LiveVerdict { verdict: Verdict::Unknown, one_path: false },
+            live: LiveVerdict::new(Verdict::Unknown, false),
             since: now,
             bad_since: None,
             hold: OverrunHold::new(debounce_ticks),
@@ -39,16 +39,20 @@ impl VerdictTrack {
 
     /// One tick: the hold, the live verdict and its start, then the alert. The only place of
     /// this order; the tick loop and the test harnesses call it. The verdict and its one-path
-    /// fact are held together over late ticks: the alert here, the headline, the advisor and the
-    /// web read the same pair (ADR 0010 rule 3, task 0317).
+    /// fact are held together over late ticks, and the stall mark of the tick goes with them: the
+    /// alert here, the headline, the advisor and the web read the same value (ADR 0010 rule 3,
+    /// tasks 0317, 0364).
     pub(super) fn step(&mut self, of_tick: LiveVerdict, late: Late, class: TickClass, at: chrono::DateTime<chrono::Utc>) -> Step {
-        let v = self.hold.verdict(self.live, of_tick, late, class, at);
+        let mut v = self.hold.verdict(self.live, of_tick, late, class, at);
+        // Task 0364 rule 1: the mark of this tick travels with the verdict. The hold never reads
+        // it; a mark change is no verdict change (only `.verdict` is compared below).
+        v.host_stalled = self.hold.host_stalled();
         let change = (v.verdict != self.live.verdict).then(|| (self.live.verdict, at - self.since));
         if change.is_some() {
             self.since = at;
         }
         self.live = v;
-        self.bad_since = if failing(v) { Some(self.bad_since.unwrap_or(at)) } else { None };
+        self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
         let alert = self.alert.decide(v, self.outage_since(), self.hold.alert_gate(), at, self.min_outage_s);
         Step { live: v, change, alert }
     }
@@ -66,6 +70,12 @@ impl VerdictTrack {
         self.hold.host_stalled()
     }
 
+    /// The outage alert that the last tick may send ([`OverrunHold::alert_gate`]).
+    #[cfg(test)]
+    pub(super) fn alert_gate(&self) -> AlertGate {
+        self.hold.alert_gate()
+    }
+
     /// The hold keeps a held layer with the mark ([`OverrunHold::pinned`]).
     #[cfg(test)]
     pub(super) fn pinned(&self) -> bool {
@@ -76,7 +86,7 @@ impl VerdictTrack {
     /// (when alerts are on), and the verdict, its start and the ISP hop live.
     pub(super) fn publish(&self, ctx: &Ctx, step: Step, isp_hop: Option<Ipv4Addr>) {
         if let Some((from, lasted)) = step.change {
-            emit_verdict_change(ctx, from, step.live.verdict, lasted);
+            emit_verdict_change(ctx, from, step.live, lasted);
         }
         if let (Some(tx), Some(msg)) = (&ctx.notifier, step.alert) {
             tx.send(msg);

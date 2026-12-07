@@ -61,7 +61,7 @@ fn flags_classic_wifi_and_port_misconfigurations() {
 #[test]
 fn failing_verdict_is_never_reported_as_clean() {
     for v in [Verdict::WifiProblem, Verdict::UpstreamProblem] {
-        let res = evaluate(&LiveSnapshot { verdict: Some(LiveVerdict { verdict: v, one_path: false }), ..Default::default() }, None);
+        let res = evaluate(&LiveSnapshot { verdict: Some(LiveVerdict::new(v, false)), ..Default::default() }, None);
         assert_eq!(res.items[0].code, format!("verdict_{}", v.as_str()));
         assert_eq!(res.items[0].severity, "critical");
         assert!(res.items.iter().all(|i| i.code != "all_clean"));
@@ -88,14 +88,30 @@ fn a_layer_of_one_path_says_the_router_is_not_excluded() {
         (Wifi, vec![path("wlo1", IfaceRole::Wifi, IspDown)], true, false),
     ];
     for (v, ifaces, one_path, want) in rows {
-        let snap = LiveSnapshot {
-            verdict: Some(LiveVerdict { verdict: v, one_path }),
-            ifaces: ifaces.into_iter().collect(),
-            ..Default::default()
-        };
+        let snap =
+            LiveSnapshot { verdict: Some(LiveVerdict::new(v, one_path)), ifaces: ifaces.into_iter().collect(), ..Default::default() };
         let res = evaluate(&snap, None);
         assert_eq!(res.items.iter().any(|i| i.code == "verdict_one_path"), want, "{v:?}, one path {one_path}");
     }
+}
+
+/// Task 0364: a failing live verdict with the stall mark gets the stall item in place of the item
+/// of its layer; the one-path item stays (another fact). `AllOk` with the mark has no stall item.
+#[test]
+fn a_failing_live_verdict_with_the_stall_mark_names_the_host() {
+    let stalled = |v, one_path| LiveSnapshot {
+        verdict: Some(LiveVerdict { host_stalled: true, ..LiveVerdict::new(v, one_path) }),
+        ..Default::default()
+    };
+    for v in [Verdict::RouterProblem, Verdict::SinglePath, Verdict::UpstreamProblem] {
+        let codes: Vec<String> = evaluate(&stalled(v, false), None).items.into_iter().map(|i| i.code).collect();
+        assert!(codes.contains(&"verdict_host_stalled".to_string()), "{v:?}: {codes:?}");
+        assert!(!codes.contains(&format!("verdict_{}", v.as_str())), "{v:?}: {codes:?}");
+    }
+    let codes: Vec<String> = evaluate(&stalled(Verdict::UpstreamProblem, true), None).items.into_iter().map(|i| i.code).collect();
+    assert!(codes.contains(&"verdict_one_path".to_string()), "{codes:?}");
+    let codes: Vec<String> = evaluate(&stalled(Verdict::AllOk, false), None).items.into_iter().map(|i| i.code).collect();
+    assert_eq!(codes, ["all_clean"]);
 }
 
 #[test]

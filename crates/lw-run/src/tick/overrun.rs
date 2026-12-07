@@ -60,11 +60,6 @@ pub(super) struct OverrunHold {
 /// one late rule of the classifier crate ([`classify::Late::host_late`]).
 pub(super) use classify::Late;
 
-/// A verdict that names a failure.
-pub(super) fn failing(v: LiveVerdict) -> bool {
-    !matches!(v.verdict, Verdict::AllOk | Verdict::Unknown)
-}
-
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
     pub(super) fn new(debounce_ticks: u32) -> Self {
@@ -161,7 +156,8 @@ impl OverrunHold {
             }
             self.cleared_at = Some(at);
         }
-        if class == TickClass::Evidence && failing(of_tick) && (self.evidence_run >= self.debounce || self.window_evidence(held, of_tick)) {
+        if class == TickClass::Evidence && of_tick.failing() && (self.evidence_run >= self.debounce || self.window_evidence(held, of_tick))
+        {
             self.confirm();
         }
         if matches!(self.mode, Mode::Pinned(_)) {
@@ -209,7 +205,7 @@ impl OverrunHold {
         let Mode::Settling { evidence, .. } = &mut self.mode else {
             return false;
         };
-        if stalled || !failing(held) || of_tick.verdict != held.verdict {
+        if stalled || !held.failing() || of_tick.verdict != held.verdict {
             return false;
         }
         *evidence += 1;
@@ -239,13 +235,13 @@ impl OverrunHold {
     /// 2026-12-07); a good held verdict gives the verdict of the tick with the mark, so late and
     /// bad ticks in turn never hide an outage.
     fn window_cap(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
-        if failing(held) { self.pin(held) } else { self.show_stalled(of_tick) }
+        if held.failing() { self.pin(held) } else { self.show_stalled(of_tick) }
     }
 
     /// Shows the failing `held` with the mark and keeps it ([`Mode::Pinned`]).
     fn pin(&mut self, held: LiveVerdict) -> LiveVerdict {
         let v = self.show_stalled(held);
-        if failing(held)
+        if held.failing()
             && let Some(mark) = self.mark.take()
         {
             self.mode = Mode::Pinned(mark);
@@ -328,7 +324,7 @@ impl OverrunHold {
     fn show(&mut self, v: LiveVerdict) -> LiveVerdict {
         let ends = match self.mode {
             Mode::Settling { .. } => true,
-            Mode::Confirmed(_) => !failing(v),
+            Mode::Confirmed(_) => !v.failing(),
             Mode::Idle | Mode::Pinned(_) => false,
         };
         if ends {
@@ -340,7 +336,7 @@ impl OverrunHold {
     /// Shows `v` at the end of the hold: with the stall mark when it is failing.
     fn show_stalled(&mut self, v: LiveVerdict) -> LiveVerdict {
         self.leave_mode();
-        if failing(v) {
+        if v.failing() {
             self.mark.get_or_insert_with(StallMark::set);
         }
         v

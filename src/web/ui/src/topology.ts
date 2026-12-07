@@ -129,7 +129,8 @@ export function renderTopology(): void {
   const dns = aggHopStatus(ifObjs, (l) => (l.dns ? { ok: l.dns.ok, failed: !l.dns.ok, rtt_ms: l.dns.rtt_ms } : null));
 
   const gwIp = ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway ?? null;
-  const rtrBad = s.verdict === "router_problem" || Boolean(rtr?.wan_status && rtr.wan_status.toLowerCase() !== "connected");
+  // In the stall view the router layer is not confirmed (task 0364): no red router from it.
+  const rtrBad = (s.verdict === "router_problem" && !s.host_stalled) || Boolean(rtr?.wan_status && rtr.wan_status.toLowerCase() !== "connected");
   const rtrTone: Tone = rtrBad ? "bad" : worst === "bad" && names.length === 1 ? "warn" : "ok";
   const netTone: Tone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
   const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
