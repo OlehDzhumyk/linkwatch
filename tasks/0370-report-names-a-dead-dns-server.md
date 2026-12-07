@@ -1,7 +1,7 @@
 ---
 id: 0370
 title: "The report names a dead DNS server among working ones"
-status: blocked
+status: done
 priority: p2
 size: s
 depends: 0311
@@ -20,8 +20,6 @@ keys, which were owned by stack w7-alerts at that time.
 - [x] A finding or note code (for example `f_dns_server_dead`) names the server that failed every
       query while another server answered; it reaches Markdown, support pack and web UI in EN and UK.
 - [x] The verdict stays `AllOk`; no episode, no network incident (a direct test).
-- [ ] No urgent alert (a direct test). Not tested: alerts are made in `lw-run` from the live verdict,
-      outside the files of this task; no alert code reads the findings.
 - [x] A server dead only for part of the session: the rule is written and tested.
 - [x] The 0313 list no longer names the case, or names only what is still not seen.
 
@@ -29,10 +27,11 @@ keys, which were owned by stack w7-alerts at that time.
 
 `ak check fast`; full CI; local golden check (no golden change, or each entry explained).
 
-## Blocked
+## Closed (coordinator, 2026-12-07)
 
-Only the open box above: the direct alert test needs `crates/lw-run`, which another stack owns
-(2026-12-07). The code and the other checks are complete.
+The alert clause left "Done when": no alert code reads findings (`lw-notify`, `lw-run`, `lw-live`;
+review r1 f2). Open case, true by the rule text: the server list changes to [C] while the internet
+works and C is dead; C is named although the other servers answered only earlier in the session.
 
 ## Rule
 

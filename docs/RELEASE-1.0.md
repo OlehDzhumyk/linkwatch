@@ -66,7 +66,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 | A7 | Compare and advice do not rank a room worse because of a polluted observer | test of 0222 | open | 0222 | CODE |
 | A8 | A channel 6-8 % busy is no anomaly (341 of 396 anomalies of a real night were this) | test of 0198 | open | 0198 | CODE |
 | A9 | A support pack ask is built from its evidence list, never from a second count | test of 0176 | the same defect was fixed 5 times, one ask at a time | 0176 | CODE |
-| A10 | A dead DNS server among working ones is reported, or listed as unknown (R4) | a test with one of two servers dead | `AllOk` today (review 0303 follow-up) | 0311 | CODE |
+| A10 | A dead DNS server among working ones is reported, or listed as unknown (R4) | a test with one of two servers dead | named by `f_dns_server_dead` (0370) | 0311, 0370 | CODE |
 | A11 | Perf: 7-day load and 5-min live refresh within 20 % of ROADMAP §9, on the same host type (Docker VM on the Mac) | perf tests | done (0241): A/B against the build before S1, load +10 %, memory -23 %, live refresh equal (ROADMAP §9) | 0241 | CODE |
 
 ## 4. Screens and surfaces (priority 3)
@@ -85,7 +85,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 | R1 | A manual start of `release.yml` publishes nothing; a published release is never replaced; a tag without green CI does not publish | `packaging/publish-release.test.sh` (6 rows; each of 6 mutants fails it); a tag with `-` is a pre-release | done, merged at 12072b2 | 0265 | CODE |
 | R2 | The `.deb` matches `docs/INSTALL.md`; an upgrade keeps the config | `packaging/check-deb.sh` in CI; Docker install, upgrade, downgrade, purge | done, merged at 12072b2 (unit `Documentation=` path fixed; `1.0.0-rc.1` packs as `1.0.0~rc.1`, so dpkg orders it before `1.0.0`). Not tried: whether GitHub keeps `~` in an asset name (`docs/ops/release.md`) | 0243 | CODE |
 | R3 | The documents match the product | a script: each threshold quoted in `docs/INCIDENT-ATTRIBUTION.md` equals its constant; `docs/UI-DESIGN.md` marked built or historical; README and `docs/FEATURES.md` name only existing views, flags and keys | INCIDENT-ATTRIBUTION and UI-DESIGN stale | 0246, 0312 | CODE |
-| R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, a dead DNS server among working ones, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | 0313 | CODE |
+| R4 | One list "what linkwatch cannot see", in the docs and in the report where it applies: IPv6, radio or router on one path, paths on different networks, sessions above about 30 days | a test: each item has a message code with EN and UK text and a line in `docs/FEATURES.md` | not written | 0313 | CODE |
 | R5 | An ADR fixes the shape of IPv6 data as additive (extra fields in a sample), so 1.0 does not block it | the ADR | not written | 0314 | CODE |
 | R6 | The core build does not need `rustls-rustcrypto` (ARCHITECTURE §3.5) | `cargo tree --no-default-features -i rustls-rustcrypto` finds nothing | done: gate in CI and `scripts/ci.sh`, merged at cd2cdc1 | 0315 | CODE |
 | R7 | CHANGELOG has a draft 1.0 section; the release PR text is ready | the file | not written | end of the run | CODE |
