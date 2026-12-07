@@ -15,7 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick r3 (Opus), Review w8-tick r3 (neon) | round 3 done 27fe17b: oracle P1-P4, exhaustive 9.8M sequences 0 counterexamples (bb771bc: P2 519, P3 7091, P4 38); CI green; golden 970; owner to see R26 (u 12 -> 14 after own scan) and R54 (u 17, base 15) | final reviews (no ak record: findings into a task); owner decision R26/R54; merge |
+| w8-0354 (0354) | t3/w8-0354 | Review w8-0354 (Opus) | 0354 alone on master (owner 2026-12-07); CI green 033d947 | merge after review; 0371 back to design (task file: rounds 1-3, findings, owner delay rule); branch t3/w8-tick kept, not merged |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
