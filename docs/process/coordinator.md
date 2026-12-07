@@ -150,6 +150,6 @@ Set status: done in the task file (design: doing). Commit; do not push or merge.
 Stop when: all items are committed and CI is green; or the same check fails 3 times, or an
 item needs a file you do not own or a decision the brief lacks.
 Report (`STATUS:` and `NOT DONE:` each on its own line): `STATUS: done (...)` or blocked, commits, Base check, CI result, Rejects output, golden diff,
-surfaces hit, `SELF-REVIEW:` one line per Invariant and Hard case: yes/no plus a test name or
+surfaces hit, `false stop:` (none, or each blocked safe action), `SELF-REVIEW:` one line per Invariant and Hard case: yes/no plus a test name or
 file:line ("yes" without evidence = "not checked"), then `NOT DONE:` (none, or each "no" and "not checked").
 ```
