@@ -21,6 +21,12 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Pulled adapter during a real outage (task 0334):** an "interface gone" alert has the exact
+  time of the reset, so it explains an outage only when it comes at most one tick after the
+  outage began. Before, it had the 5 s window of an index change: a USB adapter pulled 3 s into
+  a real access-point outage made it an observer incident, and the outage left the network
+  totals. The `host_alert` event has a new optional field `cause` (`gone` or `index_change`);
+  session files written before have none and keep the 5 s window.
 - **Review 9 follow-ups (task 0305):** a Wi-Fi channel change that only the station poll saw
   (the listener was down) shows the channel-switch hint again; it is still no access-point
   evidence, so it does not raise the confidence or excuse the host. The adapter reset line no
