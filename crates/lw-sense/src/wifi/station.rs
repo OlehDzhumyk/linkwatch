@@ -39,9 +39,12 @@ pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) 
 /// roam, with the same AP a reconnect, both only while the known station is connected. Without a
 /// known station (no poll yet) there is nothing to compare: no event. A roam forgets the known
 /// channel (see the module doc). A disconnect changes nothing here (it has its own event).
+/// An association without the AP address (an MLO connect of Wi-Fi 7 has no `NL80211_ATTR_MAC`)
+/// cannot tell a roam from a reconnect: it changes nothing, and the next poll compares the AP.
 pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent) -> Option<EventKind> {
     let k = known?;
     match ev {
+        MlmeEvent::Associated { bssid: None, .. } => None,
         MlmeEvent::Associated { bssid, .. } => {
             let was = k.connected.then(|| k.bssid.clone());
             (k.connected, k.bssid, k.connected_s) = (true, bssid.clone(), Some(0));
@@ -145,6 +148,20 @@ mod tests {
         assert!(k.poll(station("bb", 9, 5500)).is_empty(), "the poll after a listener roam: bb is on 5500 MHz");
         assert_eq!(k.poll(station("bb", 39, 5260)), ["channel"], "a later change on the same AP is a channel change");
         assert_eq!(k.poll(station("aa", 2, 5180)), ["roam"], "a roam seen by the poll: no channel change");
+    }
+
+    /// Task 0286 follow-up S3: an MLO connect has no AP address. It is no roam to "no AP", and
+    /// the known AP stays, so the poll still reports the roam (by its poll window).
+    #[test]
+    fn an_association_without_an_ap_address_changes_nothing() {
+        let mut k = Known(None);
+        k.poll(station("aa", 100, 5180));
+        let mlo = MlmeEvent::Associated { ifindex: 3, bssid: None, roam: true };
+        assert!(k.mlme(mlo.clone()).is_empty(), "no roam from aa to an unknown AP");
+        assert_eq!(k.0.as_ref().and_then(|s| s.bssid.as_deref()), Some("aa"), "the known AP stays");
+        assert_eq!(k.poll(station("bb", 4, 6115)), ["roam"], "the poll sees the new AP");
+        assert!(k.mlme(mlo).is_empty());
+        assert_eq!(k.poll(station("bb", 2, 6115)), ["reconnect"], "the poll sees a younger link to the same AP");
     }
 
     #[test]

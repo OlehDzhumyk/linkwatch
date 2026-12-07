@@ -129,7 +129,9 @@ pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
         Suspect::SelfTraffic => crate::msg!("a_self_traffic", "The host's own heavy traffic on this path: explains up to {s} s.", s = s_),
         Suspect::Overrun => crate::msg!("a_overrun", "Late probe ticks (host CPU or disk stalls): explain {s} s.", s = s_),
         Suspect::Suspend => crate::msg!("a_suspend", "The host was suspended: it measured nothing during the outage."),
-        Suspect::DriverReset => crate::msg!("a_driver_reset", "The Wi-Fi driver reset at the start of the outage."),
+        Suspect::DriverReset => {
+            crate::msg!("a_driver_reset", "The network adapter of this path reset or went away at the start of the outage.")
+        }
         Suspect::Throttling => {
             crate::msg!("a_throttling", "Undervoltage or thermal throttling near the outage: explains up to {s} s.", s = s_)
         }

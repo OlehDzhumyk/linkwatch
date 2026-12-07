@@ -64,7 +64,10 @@ pub struct IncidentFacts {
     pub clock_jump_near: bool,
     pub router_reboot_near: bool,
     pub router_wan_down_near: bool,
+    /// A channel change with an exact time: strong evidence of the access point side.
     pub channel_switch_near: bool,
+    /// A channel change of any source, also one a poll saw: only the hint line, no AP evidence.
+    pub channel_switch_hint: bool,
     pub roam_near: bool,
     pub carrier_loss_near: bool,
     /// The episode's main state was "link but no address".
@@ -103,6 +106,7 @@ impl IncidentFacts {
             router_reboot_near: false,
             router_wan_down_near: false,
             channel_switch_near: false,
+            channel_switch_hint: false,
             roam_near: false,
             carrier_loss_near: false,
             no_ip: false,
