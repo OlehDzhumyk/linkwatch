@@ -1,7 +1,7 @@
 ---
 id: 0363
 title: "A flapping outage with sparse late ticks still sends its urgent alert"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0343, 0365
@@ -23,7 +23,7 @@ against the 0343 goal: sparse late ticks never hide an on-time outage that alrea
       or a written reason why not. Record it here. (Decision below: row R31, rule 31.)
 - [x] If a row: a `stall_tests::table` row that fails on master, and the fix.
       (`stall_tests::table::r31_...`; `OverrunHold::window_evidence`.)
-- [ ] The review is recorded.
+- [x] The review is recorded.
 
 ## Decision (Opus, 2026-12-07)
 

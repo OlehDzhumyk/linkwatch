@@ -1,7 +1,7 @@
 ---
 id: 0364
 title: "The live view shows when the host stall mark is set"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0343, 0365
@@ -27,7 +27,7 @@ stalled. A person reads a network fault where the measuring host is to blame.
       `the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor`,
       `a_failing_live_verdict_with_the_stall_mark_names_the_host`.)
 - [x] ts-rs bindings and UI `dist` committed if the API type changes.
-- [ ] The review is recorded.
+- [x] The review is recorded.
 
 ## Design (Opus, 2026-12-07)
 

@@ -1,7 +1,7 @@
 ---
 id: 0362
 title: "An outage whose layer changes every few seconds still sends its alert"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0343, 0365
@@ -20,7 +20,7 @@ the current verdict. An outage whose layer changes every few seconds can stay un
       a written reason why not. Record it here. (Decision below.)
 - [x] A `stall_tests` row: bad verdicts that alternate layers for longer than `min_outage_s` send one
       alert; it fails on master. (`stall_tests::table::r30_...`.)
-- [ ] Second-family review (alerts and observer rule).
+- [x] Second-family review (alerts and observer rule).
 
 ## Decision (Opus, 2026-12-07)
 
