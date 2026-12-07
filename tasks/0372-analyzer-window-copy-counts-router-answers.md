@@ -1,11 +1,11 @@
 ---
 id: 0372
 title: "The analyzer's own-traffic window copy follows the classifier's router-answer rule"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0358
-branch:
+branch: t3/w8-analyze
 ---
 
 ## Why
@@ -23,14 +23,17 @@ run (`gw_seen`). The classifier counts it only when a counted tick in the curren
 
 ## Done when
 
-- [ ] The analyzer copy uses the classifier's own answer count per window (no copied rule).
-- [ ] A row with the f1 input finds `f_degraded`; it fails on the base commit (field `RED:`).
+- [x] The analyzer copy uses the classifier's own answer count per window (no copied rule).
+- [x] A row with the f1 input finds `f_degraded`; it fails on the base commit (field `RED:`).
 - [ ] A row with a heavy router-loss tick after an answer; `window_loss = net loss only` fails it.
-- [ ] D5 and the code comment state the f2 case as it is, or the fix removes it.
+      Row "r3 f3: router loss on heavy bursts" is in; the mutant run was not done (the worker's
+      permission rules blocked a commit off the branch). By count: the mutant drops only the merge
+      gap (101..106), so 23 Degraded ticks per burst stay and `degraded_ticks == 0` fails.
+- [x] D5 and the code comment state the f2 case as it is, or the fix removes it.
 
-- [ ] Arch review 10 f2, first commit: `Ingest::sample` (`analyze/ingest.rs:170`, 75 of 80 lines) loses the link step and the quality step to own functions.
-- [ ] Arch review 10 f1: one `classify::LossWindow` type holds the late, window-size, counted and per-window router-answer rules; `PathClassifier` and the analyzer both drive it; `step_loss_window` is deleted.
-- [ ] Arch review 10 f11: `ingest.rs` uses `classify::discounted` where it writes `own.any() || host_late` by hand.
+- [x] Arch review 10 f2, first commit: `Ingest::sample` (`analyze/ingest.rs:170`, 75 of 80 lines) loses the link step and the quality step to own functions.
+- [x] Arch review 10 f1: one `classify::LossWindow` type holds the late, window-size, counted and per-window router-answer rules; `PathClassifier` and the analyzer both drive it; `step_loss_window` is deleted.
+- [x] Arch review 10 f11: `ingest.rs` uses `classify::discounted` where it writes `own.any() || host_late` by hand.
 
 ## How to check
 
