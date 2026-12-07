@@ -645,6 +645,12 @@ All notable changes to `linkwatch` are documented in this file.
   the blind `timing` by `monitor_gap` ("The monitor did not run for N s before this outage: its
   real start and its first state are not known.") and at most `medium` confidence. It is not
   joined with the episode before the gap, so it still counts as an incident.
+- **The live verdict does not show a host stall after the late ticks end (task 0333):** after a
+  held late tick, the live verdict stays held for `debounce_ticks - 1` ticks on time. Before, the
+  debounced path states kept the bad states of the late ticks, and the live status and a
+  verdict-change event showed a network fault for up to `debounce_ticks - 1` s after a stall of
+  3 or more late ticks. A real outage on time still shows on the `debounce_ticks`-th tick on time,
+  as an outage without a stall does. The report is not affected.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

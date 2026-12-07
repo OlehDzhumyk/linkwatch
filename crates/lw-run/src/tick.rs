@@ -343,6 +343,8 @@ pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
 }
 
 #[cfg(test)]
+mod stall_tests;
+#[cfg(test)]
 mod verdict_input_tests;
 
 #[cfg(test)]

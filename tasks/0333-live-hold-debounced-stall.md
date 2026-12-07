@@ -1,7 +1,7 @@
 ---
 id: 0333
 title: "Live verdict after a stall: the debounced path states keep the stall after the hold ends"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0304
@@ -21,10 +21,10 @@ report (analysis) is not affected.
 
 ## Done when
 
-- [ ] Decide (Opus): skip late ticks in the bad-state debounce, or hold the verdict for
+- [x] Decide (Opus): skip late ticks in the bad-state debounce, or hold the verdict for
       `debounce_ticks` on-time ticks after a held late run. A real outage must not stay hidden
       longer than the debounce.
-- [ ] A table row fails on master: 3 late bad ticks, then on-time good ticks: no live verdict
+- [x] A table row fails on master: 3 late bad ticks, then on-time good ticks: no live verdict
       change. Second-family review (observer rule).
 
 ## Decisions (Opus, 2026-12-07)
