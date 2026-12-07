@@ -19,7 +19,7 @@ count is too high and the start is not named as unknown.
 
 ## Done when
 
-- [ ] Decide (Opus, ADR if it changes the verdict rules): join the episodes of one path across a
+- [x] Decide (Opus, ADR if it changes the verdict rules): join the episodes of one path across a
       named monitor gap, or mark the episode that starts at a run start as cut at its start.
 - [ ] A table row fails on master; `upgrade-v0.13.0` expect.json changes as decided; Golden-change
       trailer with each diff entry explained. Second-family review (verdict logic).
@@ -27,3 +27,17 @@ count is too high and the start is not named as unknown.
 ## How to check
 
 `TARGET_VOLUME=lw-target-1-0 sh scripts/verify-changed.sh`, then full CI.
+
+## Decision (Opus, 2026-12-06)
+
+Mark, do not join: ADR `docs/adr/0011-an-episode-cut-by-a-monitor-gap-is-marked-not-joined.md`.
+
+- An episode that starts at the first tick of its path after a named monitor gap (a restart with
+  `gap_s` above `START_GAP_MIN_S`, or a host suspend) gets one `blinded` entry (element
+  `timing`, by `monitor_gap`) and at most `medium` confidence. Attribution and cause stay.
+- Why not join: the joined episode would say that the outage went on inside the gap, and M9 says
+  nothing can be concluded there. A join must also come before attribution (stage `facts`,
+  `engine.rs`), outside the files of this task.
+- Uses existing fields only (`Finding::blinded`, `Element::Timing`, `BlindCause::MonitorGap`,
+  `Finding::confidence`). The blind needs one new message code; see Result.
+- The count stays 3 network incidents in `upgrade-v0.13.0`: one per measured part.
