@@ -25,7 +25,9 @@ observer. This is false network blame.
 - [x] Rename `a_gone_alert_is_a_cause_only_within_one_tick_of_the_start` (the limit is 1.5 ticks).
 - [x] `span_near` comment in `stages/facts.rs` names the poll channel-change hint; a test asserts
       that the hint does not contradict a host suspect (0305 Gemini f1, nit).
-- [ ] Second-family review (observer rule; the lead starts it). [x] docs/INCIDENT-ATTRIBUTION.md window row updated.
+- [x] docs/INCIDENT-ATTRIBUTION.md window row updated.
+
+Second-family review (observer rule): the lead starts it after this branch.
 
 ## How to check
 
