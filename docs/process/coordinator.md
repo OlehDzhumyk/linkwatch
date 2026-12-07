@@ -31,7 +31,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    - Subtraction: every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
      already gives, dead code. The coordinator turns each item into a task that deletes (p2,
-     Sonnet) and counts them (rule 9). A review with count 0 says so.
+     Sonnet). A review with no item says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
@@ -74,17 +74,19 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    or when ccusage (pinned; agent-kit recipes, section 3) shows more tokens than the budget,
    or when the same series is red twice, or the queue needs the owner. The agent cannot see
    `/usage-limits`; the owner checks it before leaving.
-   Keep `HANDOFF.md` "Counts" current. These four numbers, no others: returns per branch (sent
-   back), red series, deletion tasks from reviews (items and tasks done), ratchet exceptions
-   approved. If returns or red series grow, the briefs or the task size are wrong.
+   No hand counters in `HANDOFF.md`: numbers come from scripts and files (review files, git, rule 14).
+   At the end of each wave, rewrite `HANDOFF.md` and run
+   `bash .claude/skills/coordinate/handoff-check.sh` in the main checkout. Fix each FAIL line
+   before the wave ends; give each WARN line to the owner.
+   If returns or red series grow, the briefs or the task size are wrong.
 10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `ak trailers` names the fix.
 11. After you merge a branch that changed golden output, copy its `testdata/golden/local-*/*.json` (gitignored) from the agent worktree into the main checkout before CI.
 12. No process freeze (owner, 2026-12-06). Measure a new mechanism as you go: task returns and
-    owner rewrites (rule 9).
+    owner rewrites (rule 14).
 13. Workers run in auto mode (owner, 2026-12-02; agent-workflows WORKFLOW section 7, rule 6):
     `delegate_task` with provider `claudeAgent`, `runtimeMode: "auto"`, `isolation: "worktree"`.
-    Count false stops (the mode blocked a safe action) in `HANDOFF.md` "Counts". More than 1
-    false stop per 10 tasks: report it to the owner. Model: Opus if any one of: risk path (keys,
+    A worker report names each false stop (the mode blocked a safe action) on a `false stop:`
+    line. More than 1 per 10 tasks in the reports: report it to the owner. Model: Opus if any one of: risk path (keys,
     data, migrations, CI, hooks, release), unknown cause, open design choice; else Sonnet. Size
     alone is not a reason. UI task: Opus makes the mockup, the owner approves it (docs/design/).
 14. Fewer round-1 findings (owner via agent-workflows, 2026-12-07). Most round-1 musts checked
