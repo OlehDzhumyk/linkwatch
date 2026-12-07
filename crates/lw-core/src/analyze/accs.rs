@@ -139,9 +139,10 @@ pub(super) struct OwnLoadAcc {
     /// (`classify::LossWindow::holds_own_loss`, task 0372). A new run starts a new one.
     pub(super) loss_window: crate::classify::LossWindow,
     /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
-    /// belongs to: a new run starts a new tail, as the live classifier does.
+    /// belongs to (`None` before the first tick; `Some("")` is a run too, task 0378): a new run
+    /// starts a new tail and a new loss window, as the live classifier does.
     pub(super) scan_tail: crate::classify::ScanTail,
-    pub(super) scan_tail_run: String,
+    pub(super) scan_tail_run: Option<String>,
 }
 
 /// Stalls of one path: it answered, but too late.

@@ -208,8 +208,7 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   options (the tick length, the own-traffic limits) that are not `Classify` keys. So a burst of own
   traffic with partial loss keeps the live window, the live path state and its state changes
   `degraded` for one window (30 ticks). The analyzer drives its own copy of that window
-  (`classify::LossWindow`, the type of the classifier itself; `step_loss_window` in
-  `lw-core/src/analyze/ingest/record.rs`, tasks 0358, 0372): the same ticks enter it (also a tick
+  (`classify::LossWindow`, the type of the classifier itself; tasks 0358, 0372): the same ticks enter it (also a tick
   without link; a late tick does not), a new run empties it, and the same rules count a tick
   (state `ok` or `degraded`, not our scan or speed test) and a lost router probe (only while a
   counted tick in the window answered the router). The analyzer only marks the heavy ticks. While

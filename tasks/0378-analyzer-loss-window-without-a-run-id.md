@@ -1,11 +1,11 @@
 ---
 id: 0378
 title: "The analyzer loss window works when a session has no run id"
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0372
-branch:
+branch: t3/w9-ingest
 ---
 
 ## Why
@@ -20,9 +20,17 @@ stays (`record.rs`, `docs/ANALYSIS-MAP.md` D5).
 
 ## Done when
 
-- [ ] `scan_tail_run` is `Option<String>` (or the window is sized at first use); a row with
+- [x] `scan_tail_run` is `Option<String>` (or the window is sized at first use); a row with
       `run == ""` and 3 lossy heavy bursts gives 0 Degraded ticks, the same as a named run.
-- [ ] `step_loss_window` is deleted; D5 names `LossWindow` only.
+- [x] `step_loss_window` is deleted; D5 names `LossWindow` only.
+
+## Hard cases
+
+| Case | Row in `lw-session/src/tests/own_traffic.rs` (`a_run_without_an_id_...`) |
+|---|---|
+| `""` run first, then a named run | "no run id first, then a named run": 0 Degraded ticks |
+| A named run, then `""` | "a named run first, then no run id": 0 Degraded ticks |
+| Window size is `classify.window_ticks` in both | "window size ..." rows: the same count as the named run, not zero |
 
 ## How to check
 

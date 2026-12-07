@@ -79,6 +79,9 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Loss window of a session without a run id (task 0378):** the analyzer sizes its copy of the
+  loss window also when the run id is empty. Such a session counts no `degraded` tick after a heavy
+  own-traffic burst with loss, as a named run does. No writer makes an empty run id now.
 - **Own traffic bursts no longer give a Degraded finding (task 0358):** the path classifier keeps
   the host's own heavy-traffic ticks in its 30-tick loss window, so a 2-tick burst with partial
   loss marks the path `degraded` for about 30 s after it. The analysis (report, Markdown, support

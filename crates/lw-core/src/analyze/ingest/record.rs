@@ -2,9 +2,9 @@
 //! and Wi-Fi bands.
 
 use super::super::Opts;
-use super::super::accs::{LinkAcc, OwnLoadAcc};
+use super::super::accs::LinkAcc;
 use super::super::engine::{IfAcc, is_evening, minute};
-use crate::classify::{LossWindow, OwnActivity, ScanTail, WindowTick, is_bad};
+use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
 use crate::model::Sample;
 use chrono::{DateTime, Duration, Utc};
 
@@ -54,9 +54,9 @@ pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, 
 /// classifier, so both see the same scan tail; a new run starts a new tail and an empty loss
 /// window of `window_ticks` ticks ([`LossWindow`]), as there.
 pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample, window_ticks: u32) -> OwnActivity {
-    if a.own.scan_tail_run != run {
+    if a.own.scan_tail_run.as_deref() != Some(run) {
         a.own.scan_tail = ScanTail::default();
-        a.own.scan_tail_run = run.to_string();
+        a.own.scan_tail_run = Some(run.to_string());
         // A new run starts the classifier with an empty loss window (task 0358).
         a.own.loss_window = LossWindow::new(window_ticks);
     }
@@ -82,18 +82,6 @@ pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, heavy: bool,
         a.own.last_self_traffic = Some(ts);
     }
     heavy || a.own.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= opts.merge_gap_s)
-}
-
-/// Puts the tick `s` into the copy of the classifier's loss window and returns true while a heavy
-/// own-traffic tick with loss that the window counts is in it (tasks 0358, 0372; ANALYSIS-MAP
-/// D5). The classifier keeps such a tick in its window, so a short burst with partial loss keeps
-/// the path `degraded` for one window after it: those ticks are no network evidence. The rules of
-/// the window (late, size, counted, router answers per window) are the classifier's own
-/// ([`LossWindow`]); only the heavy mark is the analyzer's. Every tick enters, also one without
-/// link, as in the classifier.
-pub(super) fn step_loss_window(o: &mut OwnLoadAcc, s: &Sample, heavy: bool, (own, late): (bool, bool)) -> bool {
-    o.loss_window.push(s, WindowTick { state: s.state, own, late, heavy });
-    o.loss_window.holds_own_loss()
 }
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap
