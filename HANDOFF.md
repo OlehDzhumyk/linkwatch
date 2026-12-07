@@ -15,7 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | round 2 running: Opus r1 + neon r1 changes (neon f1, f2 must: Lapsed loses weak count, no on-time expiry; f3 KeptEvidence opens gate; table in 0365); 0354 approved | r2 review Opus + neon; merge |
+| w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick r2 (Opus), Review w8-tick r2 (neon) | round 2 done bb771bc (R41-R45 red then green; 0365 table; CI green; local golden 959) | r2 reviews; merge if no must (round 3 needs owner) |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
