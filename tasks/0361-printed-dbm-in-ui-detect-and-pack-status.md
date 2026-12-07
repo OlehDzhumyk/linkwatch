@@ -25,6 +25,8 @@ for Rust text near -75 dBm. Other surfaces still round on their own.
       plural forms for n = 2..4 and 5+.
 - [ ] f6: one doc line on `SynthSession::create` (`crates/lw-store/src/synth.rs:88`): it compresses
       old day files of an existing folder.
+- [ ] `crates/lw-core/src/analyze/detect.rs:293` `busy_med > 50.0` reads `lw_model::limits::BUSY_CROWDED_PCT`
+      or a named detector constant with a reason (0347 report, 2026-12-07).
 - [ ] A row for each item fails on master. No golden change, or each entry explained.
 
 ## How to check

@@ -44,6 +44,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 | A8 | Old 15 GB `debug/` folder in volume `lw-target-local` | delete / keep | keep until the owner deletes it |
 | A9 | 4 old stash entries (3 from 0292 gates, 1 scaffold WIP) | drop / keep | keep |
+| A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
