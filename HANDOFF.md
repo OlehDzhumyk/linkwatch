@@ -25,6 +25,7 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
   - Wave 3, after 0346 and 0352 merge: 0347 (UI limits binding), 0348+0349 (pack limits and rules), 0330 (verdict Counts.live; gemini-4-neon review).
   - Wave 4, after 0350 and 0343 code merge: 0351, 0357, 0358, 0353, 0297, 0212. 0354: owner chose the per-interface flag (task file).
 - ak 170c5b1 installed 2026-12-07 (agent-kit coordinator; old binary `~/.cargo/bin/ak.prev-8f2de5c`). New: `ak ratchet` command rules, `ak docpaths`/`ak trailers` count lines, `review status --branch`, `ak clean --only volume` (lists only; put task-volume patterns only in `clean.volume_patterns`, never cargo/target caches). `ak merge` config gate and orphan check have gaps until ak 0180. `check-doc-paths.py` is already gone. Next (ak first): 0338 item "function size as `ak ratchet` command rule; delete `tools/size-ratchet.py` and `size-baseline.json`" (CI gate files: `scripts/ci.sh:165,210`, `.github/workflows/ci.yml:84,99`; second-family review).
+- ak e2bae94 installed 2026-12-07 (coordinator note 3): guard retired (no effect here); 0178/0179 command-rule fixes. `ak ratchet` still counts per file, so the 0338 size-ratchet.py replacement stays held (wish A in `.git/ak-feedback.md`).
 - Trap: local `verify-changed.sh` can pass on stale binaries while worktrees share `lw-target-local` (task 0360). Run it in one worktree at a time; check the test count.
 - Held branches (do not merge, do not delete):
   - `t3/task-0340-on-base`: the OverrunHold code of 0343 after two review rounds; open musts in
