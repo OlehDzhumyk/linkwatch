@@ -89,7 +89,7 @@ What enforces this, and what does not:
 | extension | `lw-security` | passive security detectors | model |
 | extension | `lw-site` | the site model | core (compare types) |
 | extension | `lw-speed` | the speed test | model, sense |
-| extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, config, live, tls |
+| extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, core (`limits::is_weak_signal`; task 0346 removes it), config, live, tls |
 | service | `lw-session` | `session::load`, `LiveSession` | model, core, store |
 | service | `lw-run` | live measurement, `control`, the `Frontend` seam | model, config, core, sense, store, live, notify, security, site, speed, router |
 | service | `lw-check` | preflight | model, config, sense, store, router, run |
