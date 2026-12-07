@@ -1,0 +1,161 @@
+//! The words of each ask, of the evening-surge finding and of the point status (task 0369, review
+//! 0367 r1 f1): a swap of two codes, two i18n calls or two of their arguments fails here.
+
+use super::*;
+use crate::asks::AskWords;
+use crate::facts::PackFacts;
+use crate::points::status_word;
+use crate::redact::Redactor;
+use lw_core::pack_rules::{Ask, Audience, PointStatus, RuleFacts, Severity};
+
+/// One ask kind: its code, its summary and its rationale for the facts of [`words_of`].
+struct Row {
+    kind: AskKind,
+    code: &'static str,
+    sum: fn(SupportLang) -> &'static str,
+    rat: fn(SupportLang) -> String,
+}
+
+fn rows() -> [Row; 10] {
+    use i18n::*;
+    [
+        Row { kind: AskKind::RogueDhcp, code: "local_rogue_dhcp", sum: ask_rogue_dhcp_sum, rat: |l| ask_rogue_dhcp_rat(l).into() },
+        Row {
+            kind: AskKind::IspAccessLine,
+            code: "isp_check_access_line",
+            sum: |l| ask_isp_line_sum(l, false),
+            rat: |l| ask_isp_line_rat(l, 9, 0, false, OutagePaths::Every),
+        },
+        Row { kind: AskKind::Router, code: "replace_or_inspect_router", sum: ask_router_sum, rat: |l| ask_router_rat(l, 3, 4, true) },
+        Row { kind: AskKind::Dns, code: "dns_resolver_check", sum: ask_dns_sum, rat: |l| ask_dns_rat(l, 5) },
+        Row {
+            kind: AskKind::Bufferbloat,
+            code: "sqm_or_bridge_mode",
+            sum: ask_bufferbloat_sum,
+            rat: |l| ask_bufferbloat_rat(l, Some(300.0), Some(20.0), 6),
+        },
+        Row {
+            kind: AskKind::EveningCongestion,
+            code: "isp_evening_congestion",
+            sum: ask_evening_congestion_sum,
+            rat: |l| ask_evening_congestion_rat(l).into(),
+        },
+        Row {
+            kind: AskKind::LandlordWiredAp,
+            code: "landlord_wired_hallway_ap",
+            sum: ask_landlord_poe_sum,
+            rat: |l| ask_landlord_poe_rat(l, None, None),
+        },
+        Row {
+            kind: AskKind::LandlordNoRepeaters,
+            code: "landlord_avoid_wireless_repeaters",
+            sum: ask_landlord_no_repeater_sum,
+            rat: |l| ask_landlord_no_repeater_rat(l).into(),
+        },
+        Row {
+            kind: AskKind::AdminWifi,
+            code: "admin_wifi_channel_placement",
+            sum: ask_admin_wifi_sum,
+            rat: |l| ask_admin_wifi_rat(l, Some(-77.0), Some(123.0)),
+        },
+        Row {
+            kind: AskKind::FirmwareHardening,
+            code: "admin_firmware_hardening",
+            sum: ask_sec_hardening_sum,
+            rat: |l| ask_sec_hardening_rat(l, &[], 0, 0),
+        },
+    ]
+}
+
+/// The ask of `due` in `lang`, with a different number in each fact that a rationale quotes.
+fn words_of(due: &Ask, lang: SupportLang) -> SupportAsk {
+    let input = SupportInput { sessions: &[], site: None, router_audit: None, cve: None, router_log: &[] };
+    let redactor = Redactor::new(RedactionLevel::Standard, &[]);
+    let mut f = PackFacts::collect(&[], &redactor);
+    (f.router_incidents, f.router_resets, f.dns_incidents, f.total_load_incidents) = (3, 4, 5, 6);
+    (f.loaded_rtt_peak, f.idle_rtt_med, f.worst_signal, f.max_retry_rate) = (Some(300.0), Some(20.0), Some(-77.0), Some(123.0));
+    let facts = RuleFacts { line_incidents: 2, upstream_incidents: 7, ..Default::default() };
+    let stamps = crate::incident_rows::build(&[], &input, &redactor, lang, SupportAudience::Isp).stamps;
+    let words = AskWords {
+        lang,
+        input: &input,
+        facts: &facts,
+        f: &f,
+        points: &[],
+        stamps: &stamps,
+        has_docsis: false,
+        host_continuous_uptime: true,
+    };
+    words.ask(due)
+}
+
+#[test]
+fn each_ask_kind_has_its_own_code_summary_and_rationale() {
+    let rows = rows();
+    for lang in [SupportLang::En, SupportLang::Uk] {
+        for row in &rows {
+            let ask = words_of(&Ask { kind: row.kind, severity: Severity::High, target: Audience::Admin }, lang);
+            assert_eq!(ask.code, row.code, "{:?}", row.kind);
+            assert_eq!(ask.summary, (row.sum)(lang), "{lang:?} {:?}", row.kind);
+            assert_eq!(ask.rationale, (row.rat)(lang), "{lang:?} {:?}", row.kind);
+            assert!(ask.evidence_timestamps.is_empty(), "{lang:?} {:?}: no episode, no time", row.kind);
+        }
+        // The table itself names each code and each text once, so a row cannot hide a swap.
+        let distinct = |v: Vec<String>| v.iter().collect::<std::collections::BTreeSet<_>>().len();
+        assert_eq!(distinct(rows.iter().map(|r| r.code.to_string()).collect()), rows.len());
+        assert_eq!(distinct(rows.iter().map(|r| (r.sum)(lang).to_string()).collect()), rows.len(), "{lang:?}");
+        assert_eq!(distinct(rows.iter().map(|r| (r.rat)(lang)).collect()), rows.len(), "{lang:?}");
+    }
+}
+
+#[test]
+fn an_ask_keeps_the_severity_and_the_reader_that_the_rules_gave() {
+    let severities = [
+        (Severity::Critical, AskSeverity::Critical),
+        (Severity::High, AskSeverity::High),
+        (Severity::Medium, AskSeverity::Medium),
+        (Severity::Info, AskSeverity::Info),
+    ];
+    let targets =
+        [(Audience::Isp, SupportAudience::Isp), (Audience::Landlord, SupportAudience::Landlord), (Audience::Admin, SupportAudience::Admin)];
+    for (severity, want_severity) in severities {
+        for (target, want_target) in targets {
+            let ask = words_of(&Ask { kind: AskKind::Dns, severity, target }, SupportLang::En);
+            assert_eq!((ask.severity, ask.target), (want_severity, want_target));
+        }
+    }
+}
+
+#[test]
+fn each_point_status_has_its_own_word() {
+    let rows = [
+        (Some(PointStatus::Good), "Good", "Добре"),
+        (Some(PointStatus::Degraded), "Degraded", "Погіршено"),
+        (Some(PointStatus::Poor), "Poor", "Погано"),
+        (None, "no data", "немає даних"),
+    ];
+    for (status, en, uk) in rows {
+        assert_eq!((status_word(status, SupportLang::En).as_str(), status_word(status, SupportLang::Uk).as_str()), (en, uk), "{status:?}");
+    }
+}
+
+/// A one-path cable session with the evening findings of `codes`.
+fn evening_pack(codes: &[&str], lang: SupportLang) -> SupportPack {
+    let mut sv = mk_session("e1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 0, None, None)], vec![]);
+    sv.report.findings_msg = codes.iter().map(|c| Msg { code: (*c).into(), text: String::new(), args: BTreeMap::new() }).collect();
+    let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+    build_pack(&input, &SupportOpts { lang, ..Default::default() })
+}
+
+#[test]
+fn the_household_evening_surge_finding_comes_only_with_more_devices_in_the_evening() {
+    for lang in [SupportLang::En, SupportLang::Uk] {
+        let surge = i18n::finding_household_evening_surge(lang);
+        let household = evening_pack(&["f_evening_speed", "f_lan_evening"], lang);
+        assert!(household.findings.iter().any(|f| f == surge), "{lang:?}: {:?}", household.findings);
+        assert!(!household.asks.iter().any(|a| a.code == "isp_evening_congestion"), "{lang:?}");
+        let upstream = evening_pack(&["f_evening_rtt"], lang);
+        assert!(!upstream.findings.iter().any(|f| f == surge), "{lang:?}: {:?}", upstream.findings);
+        assert!(upstream.asks.iter().any(|a| a.code == "isp_evening_congestion"), "{lang:?}");
+    }
+}

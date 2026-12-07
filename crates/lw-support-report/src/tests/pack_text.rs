@@ -45,8 +45,6 @@ fn one_path_session() -> SessionResult {
     sv
 }
 
-const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
-
 fn pack_for(sv: &SessionResult, audience: SupportAudience, lang: SupportLang) -> SupportPack {
     let input = SupportInput { sessions: std::slice::from_ref(sv), site: None, router_audit: None, cve: None, router_log: &[] };
     build_pack(&input, &SupportOpts { audience, lang, ..Default::default() })

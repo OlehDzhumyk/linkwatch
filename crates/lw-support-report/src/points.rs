@@ -34,7 +34,7 @@ pub struct SupportPointRow {
     pub status: String,
 }
 
-fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
+pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
     match status {
         Some(PointStatus::Good) => i18n::status_good(lang),
         Some(PointStatus::Degraded) => i18n::status_degraded(lang),
