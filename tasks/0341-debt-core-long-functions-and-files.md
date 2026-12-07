@@ -14,6 +14,7 @@ Owner 2026-12-07: a debt wave after wave 3, before the next 1.0 items. Target: z
 core, state, services and surfaces in `tools/size-baseline.json` (functions over 80 lines) and in
 the `file-lines` rule of `ratchet-baseline.toml` (files over 500 lines). Frozen extensions
 (`lw-router`, `lw-site`, `lw-notify`, `lw-tls`, `lw-security`, `lw-speed`) keep their entries.
+Scope: Rust only. The web UI files (`src/web/ui/src/*.ts`) are task 0345.
 
 ## Done when
 
