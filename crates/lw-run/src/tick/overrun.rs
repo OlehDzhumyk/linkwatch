@@ -90,8 +90,9 @@ impl OverrunHold {
     ///
     /// A tick on time right after a long tick (its probes ran longer than the limit) counts as
     /// late: it can still fail from the host's stall (driver or USB recovery, lost beacons).
-    /// Before task 0304 it was overrun itself. One tick only; the analysis has the same rule
-    /// (`analyze::ingest`, review 0304 f1, f6 and round 3 f1).
+    /// Before task 0304 it was overrun itself. One tick only; the analysis and the path
+    /// classifier have the same rule (`classify::Late`, review 0304 f1, f6 and round 3 f1; task
+    /// 0357).
     pub(super) fn verdict(
         &mut self,
         held: LiveVerdict,

@@ -81,6 +81,8 @@ pub struct PathClassifier {
     scan_tail: ScanTail,
     /// Our own activity (speed test, scan, scan tail) was in the last tick fed.
     own: bool,
+    /// The tick times of the path: the tick right after a long tick is late (task 0357).
+    late: LateTrack,
     dns: DnsMemory,
     /// The evidence of the current outage, by the one counter of the analyzer's episodes
     /// (ADR 0010).
@@ -111,6 +113,7 @@ impl PathClassifier {
             gw_seen: false,
             scan_tail: ScanTail::default(),
             own: false,
+            late: LateTrack::default(),
             dns: DnsMemory::default(),
             outage,
             linked: false,
@@ -141,22 +144,25 @@ impl PathClassifier {
     /// and a transition if the debounced state changed. Call it on every tick of the path, in
     /// time order: the live loop and `--reclassify` both do, so they agree.
     ///
-    /// The monitor's own activity in the tick is computed once here, and the DNS memory and the
-    /// loss window both take it. A DNS query lost during our own activity does not count
+    /// The monitor's own activity in the tick and the lateness of the host ([`Late::host_late`]:
+    /// overrun, or the tick right after a long tick, the one rule of the live hold and the
+    /// analyzer; task 0357) are computed once here. The DNS memory, the loss window and the outage
+    /// evidence all take them ([`discounted`]): a DNS query lost in such a tick does not count
     /// ([`DnsMemory::record`]).
     pub fn feed(&mut self, s: &Sample, isp_known: bool, now: chrono::DateTime<chrono::Utc>) -> (PathState, Option<Transition>) {
         let own = self.scan_tail.feed(s, now).any();
+        let late = self.late.feed(s, self.cfg.tick_s).0.host_late();
         self.own = own;
-        self.dns.record(s, own);
+        self.dns.record(s, discounted(own, late));
         self.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
         let base = instant_state(s, isp_known, self.dns.for_state(), self.gw_seen);
-        self.note_window(s, base, own);
+        self.note_window(s, base, own, late);
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
         self.linked |= has_link(s.link.carrier, inst);
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
-            // A late tick is no evidence, as our own activity (task 0340).
-            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), discounted: discounted(own, s.overrun) });
+            // A late tick is no evidence, as our own activity (tasks 0340, 0357).
+            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), discounted: discounted(own, late) });
         }
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state to a failure or
@@ -171,11 +177,12 @@ impl PathClassifier {
 
     /// Puts the tick into the loss window. Ticks of our speed test, scan and scan tail stay in it
     /// but do not count for loss/latency: we load the link or the radio is off-channel or still
-    /// coming back. A late tick (`overrun`) does not enter it at all: its probes can have timed
-    /// out on the stalled host, and an entry that does not count would push a counted tick out and
-    /// shrink the evidence (task 0340, review r1 Gemini f7).
-    fn note_window(&mut self, s: &Sample, base: PathState, own: bool) {
-        if s.overrun {
+    /// coming back. A late tick (`late`: overrun, or right after a long tick) does not enter it at
+    /// all: its probes can have timed out on the stalled host, and an entry that does not count
+    /// would push a counted tick out and shrink the evidence (tasks 0340, 0357; review r1 Gemini
+    /// f7).
+    fn note_window(&mut self, s: &Sample, base: PathState, own: bool, late: bool) {
+        if late {
             return;
         }
         self.window.push_back(Obs {

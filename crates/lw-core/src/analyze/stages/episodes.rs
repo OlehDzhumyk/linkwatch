@@ -83,9 +83,6 @@ pub(in crate::analyze) struct BadTick {
     pub band: Option<String>,
     /// The host was late (own `overrun`, or the tick after a long tick): the tick's wall time.
     pub late_s: Option<f64>,
-    /// The tick's own `overrun` flag (`Sample::overrun`), without the tick after a long tick: the
-    /// live classifier reads only this one, so the gateway evidence agrees (task 0340).
-    pub sample_overrun: bool,
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
@@ -134,7 +131,7 @@ impl OpenEp {
         self.own.add(t.own, t.self_traffic, t.late_s);
         // The tick has link (ingest skips the others); a discounted tick is no evidence. The
         // caller closed a stale episode already, so no gap ends the outage here.
-        let discounted = discounted(t.own.any(), t.sample_overrun);
+        let discounted = discounted(t.own.any(), t.late_s.is_some());
         self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, discounted });
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {

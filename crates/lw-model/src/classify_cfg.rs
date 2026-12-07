@@ -11,6 +11,8 @@ pub const DEFAULT_DEBOUNCE_S: f64 = 3.0;
 /// Engineering estimate: long enough for a stable median at one probe per second, short enough
 /// to follow a degrading link within half a minute.
 pub const DEFAULT_WINDOW_S: f64 = 30.0;
+/// The default probe interval (s): the tick length of [`Classify::default`].
+pub const DEFAULT_TICK_S: f64 = 1.0;
 /// [`DEFAULT_DEBOUNCE_S`] in ticks at the default probe interval (1 s).
 pub const DEFAULT_DEBOUNCE_TICKS: u32 = 3;
 /// [`DEFAULT_WINDOW_S`] in ticks at the default probe interval (1 s).
@@ -61,6 +63,11 @@ pub struct Classify {
     /// `resolve`; not a config key.
     #[serde(skip)]
     pub merge_gap_s: i64,
+    /// The tick length in seconds (`intervals.probe_ms`): the classifier reads the tick right
+    /// after a long tick by it (`classify::LateTrack`, task 0357). Computed by `resolve`; not a
+    /// config key.
+    #[serde(skip)]
+    pub tick_s: f64,
     pub degraded_loss_pct: f64,
     pub degraded_gw_rtt_ms: f64,
     pub degraded_net_rtt_ms: f64,
@@ -76,6 +83,7 @@ impl Default for Classify {
             debounce_ticks: DEFAULT_DEBOUNCE_TICKS,
             window_ticks: DEFAULT_WINDOW_TICKS,
             merge_gap_s: MERGE_GAP_S,
+            tick_s: DEFAULT_TICK_S,
             degraded_loss_pct: DEGRADED_LOSS_PCT,
             degraded_gw_rtt_ms: DEGRADED_GW_RTT_MS,
             degraded_net_rtt_ms: DEGRADED_NET_RTT_MS,
@@ -111,12 +119,13 @@ impl Classify {
         ((secs / tick_s).round() as u32).max(1)
     }
 
-    /// Compute the tick counts the classifier uses: max(1, round(seconds / tick_s)), and the
-    /// merge gap.
+    /// Compute the tick counts the classifier uses: max(1, round(seconds / tick_s)), the
+    /// merge gap and the tick length.
     pub fn resolve(&mut self, probe_ms: u64) {
         self.debounce_ticks = Self::to_ticks(self.debounce_secs(probe_ms), probe_ms);
         self.window_ticks = Self::to_ticks(self.window_secs(probe_ms), probe_ms);
         self.merge_gap_s = merge_gap_s(probe_ms);
+        self.tick_s = probe_ms.max(1) as f64 / 1000.0;
     }
 }
 
@@ -141,5 +150,18 @@ mod tests {
         c.resolve(1000);
         assert_eq!((f64::from(c.debounce_ticks), f64::from(c.window_ticks)), (DEFAULT_DEBOUNCE_S, DEFAULT_WINDOW_S));
         assert_eq!((c.debounce_ticks, c.window_ticks), (DEFAULT_DEBOUNCE_TICKS, DEFAULT_WINDOW_TICKS));
+        assert_eq!(c.tick_s, DEFAULT_TICK_S);
+    }
+
+    /// Task 0357: the tick length is no config key. It is not written, and a config file that
+    /// names it is refused.
+    #[test]
+    fn the_tick_length_is_no_config_key() {
+        let mut c = Classify::default();
+        c.resolve(5000);
+        assert_eq!(c.tick_s, 5.0);
+        let json = serde_json::to_value(&c).unwrap();
+        assert!(json.get("tick_s").is_none(), "{json}");
+        assert!(serde_json::from_value::<Classify>(serde_json::json!({ "tick_s": 5.0 })).is_err());
     }
 }

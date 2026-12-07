@@ -11,7 +11,6 @@ fn tick(state: PathState) -> BadTick {
         router_answered: true,
         band: None,
         late_s: None,
-        sample_overrun: false,
         own: Default::default(),
         self_traffic: false,
         debounce_ticks: 0,

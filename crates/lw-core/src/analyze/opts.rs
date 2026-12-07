@@ -55,16 +55,17 @@ impl Default for Opts {
 impl Opts {
     /// Options for a session, with the probe interval from its stored configuration.
     pub fn for_session(meta: Option<&SessionMeta>) -> Self {
-        let probe_ms =
-            meta.and_then(|m| m.config.pointer("/intervals/probe_ms")).and_then(|v| v.as_u64()).filter(|v| *v > 0).unwrap_or(1000);
-        let tick_s = probe_ms as f64 / 1000.0;
+        // The tick length, the merge gap and the debounce of the classifier settings: the
+        // classifier of `--reclassify` reads the same values (task 0357).
+        let c = super::reclassify::classify_cfg(meta);
+        let tick_s = c.tick_s;
         let d = Self::default();
         // A micro-drop is at most two ticks; merging needs at least two ticks of gap.
         Self {
             tick_s,
             micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5),
-            merge_gap_s: lw_model::classify_cfg::merge_gap_s(probe_ms),
-            debounce_ticks: super::reclassify::classify_cfg(meta).debounce_ticks,
+            merge_gap_s: c.merge_gap_s,
+            debounce_ticks: c.debounce_ticks,
             tz: session_tz(meta),
             ..d
         }
