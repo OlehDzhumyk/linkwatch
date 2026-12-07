@@ -37,7 +37,7 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
 /// notifier cooldown never lets a repeat through.
 fn advisor_alert(ev: &EventKind) -> Option<notify::AlertMsg> {
     match ev {
-        EventKind::HostAlert { alert: alert @ (HostAlertKind::WifiPowerSave | HostAlertKind::ClockUnsynced), detail, iface } => {
+        EventKind::HostAlert { alert: alert @ (HostAlertKind::WifiPowerSave | HostAlertKind::ClockUnsynced), detail, iface, .. } => {
             Some(notify::AlertMsg {
                 key: format!("advisor:{}:{}", alert.as_str(), iface.as_deref().unwrap_or("-")),
                 title: format!("linkwatch: {}", alert.as_str()),

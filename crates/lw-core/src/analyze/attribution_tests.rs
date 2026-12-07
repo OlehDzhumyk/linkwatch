@@ -501,14 +501,7 @@ fn a10_e2e_driver_reset_after_start() {
         100..140,
         0..0,
         PathState::LanDown,
-        vec![(
-            120,
-            Record::Event(EventKind::HostAlert {
-                alert: HostAlertKind::DriverReset,
-                detail: "wlo1: kernel ifindex changed 3 -> 7".into(),
-                iface: None,
-            }),
-        )],
+        vec![(120, Record::Event(EventKind::host_alert(HostAlertKind::DriverReset, "wlo1: kernel ifindex changed 3 -> 7", None)))],
     );
     let f = &ep(&r, "wlo1").finding;
     assert_eq!(f.attribution, Attribution::Network, "{f:#?}");

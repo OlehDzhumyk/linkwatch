@@ -132,7 +132,7 @@ impl Gen {
             }));
         }
         if i % 2400 == 1800 {
-            out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }));
+            out.push(Record::Event(EventKind::host_alert(HostAlertKind::HighCpu, "cpu 95%", None)));
         }
         out
     }
@@ -228,7 +228,7 @@ fn many_events_many_episodes() {
                     not_before: None,
                 }
             } else {
-                EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }
+                EventKind::host_alert(HostAlertKind::HighCpu, "cpu 95%", None)
             };
             a.push(&env(t, Record::Event(ev)));
             events += 1;

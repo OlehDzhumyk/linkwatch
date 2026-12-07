@@ -367,7 +367,7 @@ impl HostMonitor {
             let undervolt = sample.rpi_throttled.is_some_and(|v| v & 0x1 != 0);
             let alert = if undervolt { HostAlertKind::Undervoltage } else { HostAlertKind::ThermalThrottle };
             let detail = format!("rpi_throttled={:?}, temp_c={:?}", sample.rpi_throttled.map(|v| format!("0x{v:x}")), sample.temp_c);
-            events.push(EventKind::HostAlert { alert, detail, iface: None });
+            events.push(EventKind::host_alert(alert, detail, None));
         }
         self.was_throttled = throttled;
 
@@ -377,6 +377,7 @@ impl HostMonitor {
                 events.push(EventKind::HostAlert {
                     alert: HostAlertKind::HighCpu,
                     iface: None,
+                    cause: None,
                     detail: format!("CPU usage {:.1}%", sample.cpu_pct.unwrap_or(0.0)),
                 });
             }
@@ -389,6 +390,7 @@ impl HostMonitor {
             events.push(EventKind::HostAlert {
                 alert: HostAlertKind::LowMemory,
                 iface: None,
+                cause: None,
                 detail: format!("memory {:.1}% used ({:?} MB free)", sample.mem_used_pct.unwrap_or(0.0), sample.mem_avail_mb),
             });
         }
@@ -400,6 +402,7 @@ impl HostMonitor {
                     Some(Edge::Started) => events.push(EventKind::HostAlert {
                         alert: HostAlertKind::WifiPowerSave,
                         iface: Some(iface.clone()),
+                        cause: None,
                         detail: format!("{iface}: Wi-Fi power_save is ON (spoils: latency numbers; can double RTT and add jitter)"),
                     }),
                     Some(Edge::Cleared) => events.push(EventKind::Note {
@@ -415,6 +418,7 @@ impl HostMonitor {
                 Some(Edge::Started) => events.push(EventKind::HostAlert {
                     alert: HostAlertKind::ClockUnsynced,
                     iface: None,
+                    cause: None,
                     detail: "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)".into(),
                 }),
                 Some(Edge::Cleared) => {

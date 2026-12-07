@@ -40,7 +40,7 @@ fn events_of_this_interface_and_of_the_host_become_notes() {
         (at(990), EventKind::Roam { iface: "wlo1".into(), from_bssid: Some("aa".into()), to_bssid: None, not_before: None }),
         (at(995), EventKind::Roam { iface: "wlan1".into(), from_bssid: None, to_bssid: None, not_before: None }),
         (at(1001), EventKind::SuspendGap { secs: 12.0 }),
-        (at(1002), EventKind::HostAlert { alert: HostAlertKind::LowMemory, detail: "mem 97%".into(), iface: None }),
+        (at(1002), EventKind::host_alert(HostAlertKind::LowMemory, "mem 97%", None)),
         (at(2000), EventKind::ClockJump { wall_delta_s: 3.0, mono_delta_s: 0.0 }),
     ];
     let ep = annotated(ev, BTreeMap::new(), vec![], vec![]);

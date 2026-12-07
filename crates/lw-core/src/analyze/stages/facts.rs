@@ -101,7 +101,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         suspend_near: ev_near(SUSPEND_WINDOW_S, SUSPEND_WINDOW_S, &|ev| matches!(ev, EventKind::SuspendGap { .. })),
         driver_reset_offset_s: in_window(events, near_lo, near_hi)
             .iter()
-            .filter(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface } if host_alert_iface(iface.as_deref(), detail) == Some(ep.iface.as_str())))
+            .filter(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface, .. } if host_alert_iface(iface.as_deref(), detail) == Some(ep.iface.as_str())))
             .map(|(t, _)| (*t - ep.start).num_milliseconds() as f64 / 1000.0)
             .reduce(f64::min),
         throttled_near: {
@@ -242,9 +242,7 @@ mod tests {
 
     #[test]
     fn driver_reset_of_this_interface_gives_its_offset_from_the_start() {
-        let reset = |s: i64, iface: &str| {
-            (at(s), EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "iwlwifi".into(), iface: Some(iface.into()) })
-        };
+        let reset = |s: i64, iface: &str| (at(s), EventKind::host_alert(HostAlertKind::DriverReset, "iwlwifi", Some(iface)));
         let f =
             facts_of(vec![reset(95, "wlo1"), reset(97, "wlo1"), reset(99, "wlan1")], HostAcc::default(), RouterEvents::default(), vec![]);
         assert_eq!(f.driver_reset_offset_s, Some(-5.0), "the earliest reset of this interface");

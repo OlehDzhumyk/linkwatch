@@ -241,7 +241,7 @@ impl IfindexWatch {
 }
 
 fn driver_reset(iface: &str, detail: String) -> EventKind {
-    EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail }
+    EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: None }
 }
 
 /// Parses `/proc/net/arp` lines into `(ip, mac_lowercase, iface)` for valid complete entries.
@@ -379,7 +379,7 @@ bad line\n";
         let Some(EventKind::HostAlert { detail, .. }) = w3.observe("wlo1", None) else { panic!("a gap is a reset") };
         assert_eq!(detail, "wlo1: interface gone (kernel ifindex 3)");
         let ev = IfindexWatch { last: HashMap::from([("wlo1".into(), KnownIndex { idx: 3, gone: false })]) }.observe("wlo1", Some(7));
-        let Some(EventKind::HostAlert { alert, iface, detail }) = ev else { panic!("{ev:?}") };
+        let Some(EventKind::HostAlert { alert, iface, detail, .. }) = ev else { panic!("{ev:?}") };
         assert_eq!(
             (alert, iface.as_deref(), detail.as_str()),
             (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7")

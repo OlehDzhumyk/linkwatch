@@ -431,24 +431,6 @@ pub struct SpeedResult {
     pub err: Option<String>,
 }
 
-/// Kind of an observer (host) alert. The JSON strings are the same as in old session files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum HostAlertKind {
-    HighCpu,
-    LowMemory,
-    DriverReset,
-    WifiPowerSave,
-    Undervoltage,
-    ThermalThrottle,
-    /// The clock lost NTP synchronization during the run.
-    ClockUnsynced,
-    /// Any alert name this version does not know (for example from a newer version).
-    #[serde(other)]
-    Other,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -554,6 +536,9 @@ pub enum EventKind {
         /// Interface the alert is about. Old session files have none: use `host_alert_iface`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         iface: Option<String>,
+        /// What the sensor saw (task 0334). Old session files have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<HostAlertCause>,
     },
     /// Passive security anomaly detected on the local network.
     Security {
@@ -667,7 +652,7 @@ mod event;
 mod probe;
 pub use probe::ProbeResult;
 mod host_alert;
-pub use host_alert::host_alert_iface;
+pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
 mod path_state;
 mod record;
 #[cfg(test)]
