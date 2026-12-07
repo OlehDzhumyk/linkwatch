@@ -276,3 +276,29 @@ fn r16_the_tight_pair_after_a_stall_does_not_show() {
     shown("R16", &run, &[(0, OK_V, false)]);
     alerts("R16", &run, &[]);
 }
+
+/// Task 0362: the layer changes every 4 ticks (`DEAD` makes the router layer, `UP_DEAD` the
+/// upstream layer), so no verdict lasts `min_outage_s`. The outage time counts from the start of
+/// the bad run across the layer changes: one urgent alert, 10 s after the run began, with the
+/// layer of its tick. Before: no alert at all.
+#[test]
+fn r30_an_outage_whose_layer_changes_still_sends_its_alert() {
+    let run = live(3, &seq(&[(&[DEAD, DEAD, DEAD, DEAD, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 5)]));
+    // The router layer from 2, then each layer for 4 ticks (`d - 1` ticks after its input).
+    let spans: Vec<_> =
+        [(0, OK_V, false)].into_iter().chain((0..10).map(|k| (2 + 4 * k, if k % 2 == 0 { RP } else { UP }, false))).collect();
+    shown("R30", &run, &spans);
+    alerts("R30", &run, &[(12, U, true)]);
+}
+
+/// Task 0363: a flapping outage on time (`DEAD`, `OK` in turn) with one late tick in 5. A good
+/// tick ends the confirmation, so each late tick opens a settle window. In the window, `d`
+/// evidence ticks of the held layer (not in a row) confirm it again, so the window never reaches
+/// its cap: no stall mark, and the urgent alert at the first such confirmation after 10 s.
+/// Before: the cap at tick 19 set the mark for ever, and no urgent alert went.
+#[test]
+fn r31_a_flapping_outage_with_sparse_late_ticks_sends_its_urgent_alert() {
+    let run = live(3, &seq(&[(&[DEAD], 5), (&[STALL, DEAD, OK, DEAD, OK], 10)]));
+    shown("R31", &run, &[(0, OK_V, false), (2, RP, false)]);
+    alerts("R31", &run, &[(16, U, true)]);
+}
