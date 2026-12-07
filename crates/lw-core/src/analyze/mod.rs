@@ -151,9 +151,10 @@ impl Episode {
 }
 
 /// True when a non-observer episode occurred during the monitor's own speed test and was short
-/// enough (<= 45 s) to represent self-induced saturation rather than an idle unprovoked outage.
+/// enough (<= [`limits::LOAD_EPISODE_MAX_S`]) to represent self-induced saturation rather than an
+/// idle unprovoked outage.
 pub fn is_load_provoked(ep: &Episode) -> bool {
-    ep.origin != IncidentOrigin::Observer && ep.speedtest_active && ep.duration_s <= 45.0
+    ep.origin != IncidentOrigin::Observer && ep.speedtest_active && ep.duration_s <= limits::LOAD_EPISODE_MAX_S
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
