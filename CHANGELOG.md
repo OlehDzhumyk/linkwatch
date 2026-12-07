@@ -20,6 +20,12 @@ All notable changes to `linkwatch` are documented in this file.
   sessions does not count newer lines, so after a downgrade the readable lines are kept; and
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
+### Changed
+- **Web UI modules (task 0345):** `timeline.ts`, `site.ts` and `wifi.ts` are split by concept
+  into smaller modules (chart helpers, timeline overlay, session and LAN timelines, site
+  geometry, live RF, plan SVG parts, plan zoom, topology, spectrum, masked MAC), each under
+  500 lines. The server serves the new modules. No UI or behaviour change.
+
 ### Fixed
 - **Pulled adapter during a real outage (task 0334):** an "interface gone" alert has the exact
   time of the reset, so it explains an outage only when it comes at most 1.5 ticks after the
