@@ -36,3 +36,7 @@ Stale: `state.isStale` (60 s, as the old `conn.stale` pill); the control buttons
 `switch-pt-btn` and `meas-open` (the only buttons that ask the monitor to act on the session).
 An open run comes from the live path state (`IfaceStatus.state`, `state_since`) when no report
 episode of that interface ends after its start; none under `host_stalled`.
+Round 2 (review r1 F2, F3): a change of the stale state also renders the session list and the
+recent incidents again (`checkStaleSessionRow`). While data is stale no run is listed as open: it
+is hidden, not greyed, because its age would count from now, not from the last data
+(`checkStaleOpenRun`).

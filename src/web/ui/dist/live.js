@@ -5,7 +5,8 @@ import { byId } from "./dom.js";
 import { loadEvents, loadSpeed, renderEvents } from "./events.js";
 import { LIVE, bus, isStale, state } from "./state.js";
 import { t } from "./i18n.js";
-import { renderHero } from "./now.js";
+import { renderHero, renderNowIncidents } from "./now.js";
+import { renderSessionList } from "./sessions.js";
 import { loadLiveReport, renderReport } from "./report.js";
 import { hasLimits, setLimits } from "./status.js";
 import { renderSystem, renderSystemEvents } from "./system.js";
@@ -79,10 +80,13 @@ export function updateStaleState() {
         byId(id, HTMLButtonElement).disabled = stale;
     if (stale !== shownStale) {
         shownStale = stale;
-        // The headline greys at once, not at the next poll (task 0269).
+        // The headline, the live session row and the open runs follow at once, not at the next
+        // poll (task 0269).
         if (state.status) {
             renderHeader();
             renderHero();
+            renderSessionList();
+            renderNowIncidents();
         }
     }
     const conn = byId("conn");

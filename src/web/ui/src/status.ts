@@ -47,6 +47,18 @@ export function limitVars(): LimitVars {
   };
 }
 
+/**
+ * Whole number as Rust `{:.0}` prints it: a tie rounds to the even neighbour (-74.5 to -74),
+ * where `toFixed(0)` rounds it away from zero. A float with a fraction of .5 is exact, so the
+ * tie test is exact.
+ */
+function wholeHalfEven(x: number): string {
+  const lo = Math.floor(x);
+  const frac = x - lo;
+  const n = frac > 0.5 ? lo + 1 : frac < 0.5 ? lo : lo % 2 === 0 ? lo : lo + 1;
+  return String(n);
+}
+
 /** One decimal step: the smallest change that a value printed with one decimal shows. */
 const ONE_DECIMAL_DB = 0.1;
 
@@ -54,12 +66,15 @@ const ONE_DECIMAL_DB = 0.1;
  * A Wi-Fi signal in dBm, without the unit, as `lw_core::verdict::printed_dbm` prints it (task
  * 0361): whole dBm, except where rounding would move a signal that is not weak onto the weak
  * limit; such a value gets one decimal (-74.6 prints as -74.6), at least one step above the limit.
+ * A UI copy of the Rust rule until task 0377; `checkPrintedDbmParity` holds the two equal.
  */
 export function printedDbm(dbm: number): string {
-  const whole = dbm.toFixed(0);
+  const whole = wholeHalfEven(dbm);
   if (!limits) return whole;
   const weak = limits.signal_weak_dbm;
   if (dbm <= weak || Number(whole) > weak) return whole;
+  // Only values in (weak, weak + 0.5) get here; their one exact tie at one decimal (-74.75)
+  // rounds to the same digit both ways (-74.8), so `toFixed(1)` matches Rust `{:.1}` there.
   return Math.max(dbm, weak + ONE_DECIMAL_DB).toFixed(1);
 }
 

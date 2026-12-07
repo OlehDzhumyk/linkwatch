@@ -32,3 +32,4 @@ decisions: `readiness.do_not_file_isp_line_ticket` (the redirect of `pack_rules:
 the warning code `warn_observer_polluted`; it asks the pack for the provider while no recipient
 is chosen, because only that pack carries the redirect. `checkSupportDialog` in
 `src/web/ui/test/views.mjs` failed on bcd4940 (4 failures) and passes.
+warn-first observer join is a UI rule until task 0376.

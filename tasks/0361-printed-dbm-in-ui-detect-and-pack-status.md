@@ -48,3 +48,7 @@ reads the weak limit from `/api/limits`; its 0.1 step is the one-decimal resolut
 a text with a limit token to show the change: `advice.wifi_weak.rec` now names the weak limit.
 `printed_dbm` signature unchanged (task 0373). No golden change expected (`f_iface_sig` args are
 checked: no f_iface_sig in any golden snapshot prints -75, so none changes).
+UI copy of printed_dbm until task 0377. Round 2 (review 0361 r1 F1): the copy rounds a whole-dBm
+tie to even as Rust `{:.0}` does; `checkPrintedDbmParity` (-74.5, -72.5, -74.6, -75.0, -75.5,
+-74.75, -74.96) uses the strings that the Rust row in `detect_tests.rs` prints (F5: the row moved
+there).

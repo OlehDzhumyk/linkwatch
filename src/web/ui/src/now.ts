@@ -89,10 +89,11 @@ export function renderNowMeasure(): void {
  * Paths that are bad now and that no report episode covers yet: the report closes an episode
  * only when it ends, so an open one is listed from the live state while it lasts (task 0269).
  * Under the stall view a bad path is not a network incident (task 0364), so none is listed.
+ * Without fresh data the path state is not the state now, so no run is listed as open.
  */
 function openRuns(episodes: readonly ReportEpisode[]): HTMLElement[] {
   const s = state.status;
-  if (!s || s.host_stalled) return [];
+  if (!s || s.host_stalled || isStale()) return [];
   return Object.values(s.ifaces).flatMap((i) => {
     const [label, tone] = stateLabel(i.state);
     const since = i.state_since;

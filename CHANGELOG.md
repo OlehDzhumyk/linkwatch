@@ -24,7 +24,7 @@ All notable changes to `linkwatch` are documented in this file.
   that is bad now is listed under "Recent incidents" while it lasts (the report lists an episode
   only when it ends), except in the stall view. A session without samples says that the monitor
   recorded none; only a session younger than one minute says that the report comes after the
-  first minute.
+  first minute. While data is stale, no bad path is listed as still open.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"
