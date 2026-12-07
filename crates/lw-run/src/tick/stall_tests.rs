@@ -7,10 +7,12 @@ use super::*;
 use crate::config::Classify;
 use chrono::{Duration as CD, TimeZone, Utc};
 
-/// One tick of a path: the gateway and the internet answer (`up`), or neither does. With
-/// `partial` one of the three internet targets does not answer.
-fn sample(iface: &str, role: IfaceRole, up: bool, partial: bool, overrun: bool) -> Sample {
-    let probe = if up { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
+/// One tick of a path: the gateway and the internet answer (`up`), or neither does (with
+/// `t.gw_only` the gateway still answers). With `t.partial` one of the three internet targets
+/// does not answer; with `t.scan` our Wi-Fi scan runs on `wlo1`.
+fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
+    let (partial, overrun) = (t.partial, t.late.overrun);
+    let probe = if up || t.gw_only { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
         iface: iface.into(),
         role,
@@ -34,7 +36,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, partial: bool, overrun: bool) 
         state: PathState::Unknown,
         speedtest_active: false,
         overrun,
-        scan_active: false,
+        scan_active: t.scan && role == IfaceRole::Wifi,
         t: None,
         freq_mhz: None,
         pkt_delta: None,
@@ -48,6 +50,10 @@ struct T {
     eth: bool,
     /// One internet target of each path does not answer.
     partial: bool,
+    /// A dead path still gets an answer from its gateway (the failure is beyond the router).
+    gw_only: bool,
+    /// Our Wi-Fi scan runs on `wlo1` in this tick.
+    scan: bool,
     late: Late,
 }
 
@@ -56,17 +62,25 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, partial: false, late: ON_TIME };
+const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, late: ON_TIME };
 const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
 const LATE_OK: T = OK.late(LATE);
 /// The Wi-Fi path dead, the Ethernet path up, on time.
-const WIFI_DEAD: T = T { wifi: false, eth: true, partial: false, late: ON_TIME };
+const WIFI_DEAD: T = T { wifi: false, ..OK };
 /// A tick on time on which one internet target of each path did not answer.
 const PARTIAL: T = T { partial: true, ..OK };
 /// The same, late.
 const LATE_PARTIAL: T = PARTIAL.late(LATE);
+/// A long tick (its probes ran long): late, both paths dead.
+const LONG: T = STALL;
+/// The tick on time after [`LONG`]: late for the hold, both paths dead.
+const AFTER: T = DEAD.late(AFTER_LONG);
+/// On time: the gateways answer, the internet is dead on both paths (`UpstreamProblem`).
+const UP_DEAD: T = T { gw_only: true, ..DEAD };
+/// On time: `wlo1` scans and is dead, `eth0` is up.
+const SCAN: T = T { scan: true, ..WIFI_DEAD };
 
 impl T {
     const fn dead(self) -> T {
@@ -86,11 +100,21 @@ struct Run {
     alerts: Vec<(String, bool)>,
     /// After each tick: the debounced state of a path is `Degraded`.
     degraded: Vec<bool>,
+    /// The outage alerts with the index of their tick: key and urgency.
+    alerts_at: Vec<(usize, String, bool)>,
+    /// After each tick: the index of the tick where the outage time of the alert starts
+    /// ([`OverrunHold::outage_since`]; negative: in the ten good ticks before).
+    outage_since: Vec<i64>,
 }
 
 /// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
 /// `verdict_of_tick`, the hold and the outage alert (`min_outage_s` 10).
 fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
+    live_with(debounce_ticks, ticks, 10)
+}
+
+/// [`live`] with the alert after `min_outage_s`.
+fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
     let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
@@ -98,13 +122,13 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
     let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
     let mut since = t0;
-    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![] };
+    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
         let mut states = vec![];
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
-            classify_sample(c, &mut hop, &sample(name, *role, up, t.partial, t.late.overrun), at);
+            classify_sample(c, &mut hop, &sample(name, *role, up, t), at);
             states.push(classify::VerdictPath::new(*role, c.state()));
         }
         let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, at);
@@ -112,9 +136,15 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
             since = at;
         }
         shown = v;
-        let msg = alert.decide(shown, hold.outage_since(since), hold.host_stalled(), at, 10);
+        let msg = alert.decide(shown, hold.outage_since(since), hold.host_stalled(), at, min_outage_s);
+        if let Some(m) = &msg
+            && i >= 10
+        {
+            run.alerts_at.push((i as usize - 10, m.key.clone(), m.urgent));
+        }
         run.alerts.extend(msg.map(|m| (m.key, m.urgent)));
         if i >= 10 {
+            run.outage_since.push((hold.outage_since(since) - t0).num_seconds() - 10);
             run.shown.push((shown.verdict, hold.host_stalled()));
             run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
         }
@@ -160,8 +190,9 @@ fn a_held_stall_does_not_show_on_the_on_time_ticks_after_it() {
     }
 }
 
-/// Control: the router fails on time after the stall. It shows on the `2 * debounce - 1`-th tick
-/// on time (the bound of the settle window), without the stall mark.
+/// Control: the router fails on time after the stall. It shows on the `debounce`-th tick on time,
+/// as without the stall (task 0343 D1, row R17: `debounce` failures on time in a row confirm it),
+/// without the stall mark. Before task 0343 it showed on the `2 * debounce - 1`-th.
 #[test]
 fn an_outage_on_time_after_a_stall_shows_after_the_settle_window() {
     for debounce in LIGHT_TO_DETAILED {
@@ -171,7 +202,7 @@ fn an_outage_on_time_after_a_stall_shows_after_the_settle_window() {
         for late in 1..=LIMIT {
             let run = live(debounce, &ticks(&[(STALL, late), (DEAD, 12)]));
             let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
-            let at = late + 2 * d - 2;
+            let at = late + d - 1;
             assert_eq!(first(&got, RP), Some(at), "debounce {debounce}, {late} late ticks: {got:?}");
             assert!(!run.shown[at].1, "no stall mark: {:?}", run.shown);
         }
@@ -237,11 +268,12 @@ fn an_outage_shows_when_late_and_bad_ticks_come_in_turn() {
 #[test]
 fn a_broken_stall_reaches_the_cap_one_tick_earlier() {
     let broken = [STALL, OK, STALL, STALL, STALL, STALL, STALL];
-    // An outage on time shows on the 4th tick on time with the stall mark, not on the 5th.
+    // Task 0343 D1 (row R18): an outage on time shows on its 3rd failure on time, without the
+    // mark. Before task 0343 it showed on the 4th, at the cap, with the mark.
     let run = live(3, &[&broken[..], &[DEAD; 4]].concat());
     let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
-    assert_eq!(first(&got, RP), Some(10), "{got:?}");
-    assert_eq!(run.shown[10], (RP, true), "{:?}", run.shown);
+    assert_eq!(first(&got, RP), Some(9), "{got:?}");
+    assert_eq!(run.shown[9..], [(RP, false), (RP, false)], "{:?}", run.shown);
     // A stall that ends on time shows for one tick (the 4th on time), with the stall mark.
     let run = live(3, &[&broken[..], &[DEAD, DEAD, OK, OK, OK]].concat());
     let rp: Vec<_> = run.shown.iter().enumerate().filter(|(_, s)| s.0 == RP).collect();
@@ -340,4 +372,147 @@ fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
     // 2.1 %. It guards the round-1 variant (late ticks pushed as uncounted); it passes on base.
     let run = live(3, &ticks(&[(OK, 29), (PARTIAL, 1), (LATE_OK, 6), (OK, 23)]));
     assert!(!run.degraded.iter().any(|d| *d), "late ticks shrank the window");
+}
+
+/// Task 0343: the rows of the state table (`tasks/0343-overrun-hold-on-a-shown-outage.md`).
+/// Debounce 3 (settle 4, cap 9), `min_outage_s` 10 unless a row says otherwise.
+mod table {
+    use super::*;
+
+    const OK_V: Verdict = Verdict::AllOk;
+    const UP: Verdict = Verdict::UpstreamProblem;
+    const HS: &str = "outage:router_problem:host_stalled";
+    const U: &str = "outage:router_problem";
+    const REC: &str = "outage:recovery";
+
+    /// `parts` in order, each part `n` times over.
+    fn seq(parts: &[(&[T], usize)]) -> Vec<T> {
+        parts.iter().flat_map(|(p, n)| p.repeat(*n)).collect()
+    }
+
+    /// Checks the shown verdict and stall mark of every tick: `spans` are `(from, verdict, mark)`,
+    /// each up to the next span or the end.
+    fn shown(id: &str, run: &Run, spans: &[(usize, Verdict, bool)]) {
+        let want: Vec<(Verdict, bool)> = (0..run.shown.len())
+            .map(|i| spans.iter().rev().find(|(from, ..)| *from <= i).map_or((OK_V, false), |(_, v, m)| (*v, *m)))
+            .collect();
+        for (i, (got, want)) in run.shown.iter().zip(&want).enumerate() {
+            assert_eq!(got, want, "{id}: tick {i}: {:?}", run.shown);
+        }
+    }
+
+    fn alerts(id: &str, run: &Run, want: &[(usize, &str, bool)]) {
+        let got: Vec<(usize, &str, bool)> = run.alerts_at.iter().map(|(i, k, u)| (*i, k.as_str(), *u)).collect();
+        assert_eq!(got, want, "{id}");
+    }
+
+    #[test]
+    fn r1_a_stall_after_an_outage_on_time_reaches_the_cap_with_the_mark() {
+        let run = live(3, &seq(&[(&[DEAD], 3), (&[STALL, OK, OK], 10)]));
+        shown("R1", &run, &[(0, OK_V, false), (2, RP, false), (15, RP, true)]);
+        alerts("R1", &run, &[(15, HS, false)]);
+    }
+
+    #[test]
+    fn r2_good_ticks_and_late_ticks_in_turn_after_an_outage_send_no_urgent_alert() {
+        let run = live(3, &seq(&[(&[OK], 10), (&[DEAD], 3), (&[OK, STALL], 15)]));
+        shown("R2", &run, &[(0, OK_V, false), (12, RP, false), (23, RP, true)]);
+        alerts("R2", &run, &[(23, HS, false)]);
+    }
+
+    #[test]
+    fn r3_a_periodic_outage_after_a_late_good_tick_shows_on_time() {
+        for n in [10, 8] {
+            let run = live(3, &seq(&[(&[LATE_OK], 1), (&[DEAD, DEAD, DEAD, DEAD, STALL], n)]));
+            shown("R3", &run, &[(0, OK_V, false), (3, RP, false)]);
+            alerts("R3", &run, &[(13, U, true)]);
+        }
+    }
+
+    #[test]
+    fn r4_late_good_ticks_do_not_fill_the_cap_for_a_later_outage() {
+        let run = live(3, &seq(&[(&[LATE_OK, OK, OK, OK], 12), (&[DEAD, DEAD, DEAD, DEAD, STALL], 8)]));
+        shown("R4", &run, &[(0, OK_V, false), (50, RP, false)]);
+        alerts("R4", &run, &[(60, U, true)]);
+    }
+
+    #[test]
+    fn r5_a_long_tick_and_the_tick_after_it_do_not_hide_an_outage() {
+        let run = live(3, &seq(&[(&[LONG, AFTER, DEAD, DEAD, DEAD, DEAD], 12)]));
+        shown("R5", &run, &[(0, OK_V, false), (4, RP, false)]);
+        alerts("R5", &run, &[(14, U, true)]);
+    }
+
+    #[test]
+    fn r6_a_layer_change_inside_a_periodic_outage_keeps_the_urgent_alert() {
+        let run = live(3, &seq(&[(&[DEAD], 6), (&[STALL, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 6)]));
+        shown("R6", &run, &[(0, OK_V, false), (2, RP, false), (9, UP, false)]);
+        alerts("R6", &run, &[(19, "outage:upstream_problem", true)]);
+    }
+
+    #[test]
+    fn r7_failures_of_our_own_scan_between_late_ticks_are_no_evidence() {
+        let run = live(3, &seq(&[(&[STALL, STALL, STALL, SCAN], 10)]));
+        shown("R7", &run, &[(0, OK_V, false), (9, RP, true)]);
+        alerts("R7", &run, &[(19, HS, false)]);
+    }
+
+    #[test]
+    fn r8_one_bad_tick_on_time_in_an_open_window_sends_no_alert() {
+        let input = [DEAD, DEAD, DEAD, STALL, OK, OK, STALL, OK, OK, STALL, OK, DEAD];
+        let run = live(3, &[&input[..], &[OK; 10]].concat());
+        shown("R8", &run, &[(0, OK_V, false), (2, RP, false), (14, OK_V, false)]);
+        alerts("R8", &run, &[]);
+    }
+
+    #[test]
+    fn r9_one_bad_tick_on_time_in_a_marked_stall_sends_no_urgent_alert() {
+        let run = live(3, &seq(&[(&[STALL, STALL, STALL, OK, OK], 6), (&[STALL], 3), (&[DEAD], 1), (&[OK], 10)]));
+        shown("R9", &run, &[(0, OK_V, false), (9, RP, true), (36, OK_V, true), (37, OK_V, false)]);
+        alerts("R9", &run, &[(19, HS, false), (36, REC, false)]);
+    }
+
+    #[test]
+    fn r10_two_sparse_late_ticks_keep_an_outage_on_time_and_its_start() {
+        let run = live(3, &seq(&[(&[DEAD], 5), (&[STALL], 1), (&[DEAD], 4), (&[STALL], 1), (&[DEAD], 20)]));
+        shown("R10", &run, &[(0, OK_V, false), (2, RP, false)]);
+        alerts("R10", &run, &[(12, U, true)]);
+        assert!(run.outage_since[2..].iter().all(|s| *s == 2), "R10: {:?}", run.outage_since);
+    }
+
+    #[test]
+    fn r11_a_periodic_late_tick_does_not_mark_an_outage_on_time() {
+        let run = live(3, &seq(&[(&[DEAD], 5), (&[STALL, DEAD, DEAD, DEAD, DEAD], 10)]));
+        shown("R11", &run, &[(0, OK_V, false), (2, RP, false)]);
+        alerts("R11", &run, &[(12, U, true)]);
+    }
+
+    #[test]
+    fn r12_the_mark_of_a_long_stall_clears_inside_a_periodic_outage() {
+        let run = live(3, &seq(&[(&[STALL], 6), (&[DEAD, DEAD, DEAD, DEAD, STALL], 10)]));
+        shown("R12", &run, &[(0, OK_V, false), (5, RP, true), (11, RP, false)]);
+        alerts("R12", &run, &[(21, U, true)]);
+        assert_eq!(run.outage_since[11], 11, "R12: {:?}", run.outage_since);
+    }
+
+    #[test]
+    fn r13_a_long_stall_inside_a_confirmed_outage_gets_the_mark() {
+        let run = live(3, &seq(&[(&[DEAD], 5), (&[STALL], 8), (&[DEAD], 20)]));
+        shown("R13", &run, &[(0, OK_V, false), (2, RP, false), (10, RP, true), (17, RP, false)]);
+        alerts("R13", &run, &[(12, HS, false), (27, U, true)]);
+    }
+
+    #[test]
+    fn r14_no_urgent_alert_from_late_ticks_or_from_good_ticks_after_them() {
+        let run = live_with(3, &seq(&[(&[DEAD], 3), (&[STALL], 5), (&[OK], 6)]), 5);
+        shown("R14", &run, &[(0, OK_V, false), (2, RP, false), (10, OK_V, false)]);
+        alerts("R14", &run, &[]);
+    }
+
+    #[test]
+    fn r16_the_tight_pair_after_a_stall_does_not_show() {
+        let run = live(3, &seq(&[(&[STALL], 3), (&[DEAD], 2), (&[OK], 6)]));
+        shown("R16", &run, &[(0, OK_V, false)]);
+        alerts("R16", &run, &[]);
+    }
 }
