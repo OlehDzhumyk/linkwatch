@@ -39,5 +39,5 @@ Write the brief for task(s) `$ARGUMENTS`.
    - Q9: does the code meet each `Invariants:` question and `Hard cases:` row? Check each
      `SELF-REVIEW:` answer against the code; an answer without evidence counts as no.
    - Q10: bulk change (the same edit in many places, a migration, generated files): is there a
-     script in the diff or report that a reviewer can rerun, and does a rerun give the same diff?
-     No script = no.
+     script in the diff or report, and does the report or the coordinator's check output show
+     that a rerun gives the same diff? No script, or no rerun evidence = no.

@@ -83,5 +83,8 @@ expect 0 "old unpushed commit still passes";              warns "old unpushed co
 INTEGRATION_MAX_DAYS=5 expect 0 "limit from env"
 warns "limit from env" no "integration age"
 
+outside=$tmp/outside; mkdir -p "$outside"; printf '%s\n' "$good" >"$outside/HANDOFF.md"
+expect 1 "file outside the repo fails" "$outside/HANDOFF.md"
+
 (( bad == 0 )) && echo "OK: $count handoff-check cases"
 exit $bad

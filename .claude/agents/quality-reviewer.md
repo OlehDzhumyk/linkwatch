@@ -25,8 +25,8 @@ Check, and give a concrete failing input for every accuracy finding:
    does the code meet each question and row? Check each `SELF-REVIEW:` answer against the code;
    an answer without evidence counts as no.
 6. Bulk change (the same edit in many places, a migration, generated files; canon question 10):
-   is there a script in the diff or report that you can rerun, and does a rerun give the same
-   diff? No script = no.
+   is there a script in the diff or report, and does the report or the coordinator's check
+   output show that a rerun gives the same diff? No script, or no rerun evidence = no.
 
 Output:
 ```

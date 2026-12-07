@@ -64,7 +64,8 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     git merge-base --is-ancestor "$b" "$base" 2>/dev/null && continue
     if grep -qF -- "$b" "$f"; then ok; else fail "unmerged branch '$b' is not named in $f"; fi
   done
-  if [[ -z "$(git status --porcelain -- "$f")" ]]; then ok; else fail "$f has uncommitted changes: commit it"; fi
+  if ! st=$(git status --porcelain -- "$f" 2>&1); then fail "git status failed for $f (outside this repo?): $st"
+  elif [[ -z "$st" ]]; then ok; else fail "$f has uncommitted changes: commit it"; fi
   # Integration age (WARN): the oldest commit on this branch that its remote branch does not have.
   cur=$(git branch --show-current)
   up=$(git for-each-ref --format='%(upstream:short)' "refs/heads/$cur" 2>/dev/null)
