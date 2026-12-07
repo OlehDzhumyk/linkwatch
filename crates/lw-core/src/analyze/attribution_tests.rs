@@ -495,6 +495,30 @@ fn ep<'a>(r: &'a Report, iface: &str) -> &'a Episode {
     v[0]
 }
 
+/// Task 0334 (review 9 S-B): a real AP outage on Wi-Fi from 100 s, Ethernet fine, and a driver
+/// reset of `wlo1` at `at` s. An "interface gone" alert has an exact time: it is a cause only up
+/// to one tick after the start (a dongle pulled at 103 s is a consequence, and the outage stays
+/// in the network totals). An index change and an old alert without a cause keep the 5 s window.
+#[test]
+fn a_gone_alert_is_a_cause_only_within_one_tick_of_the_start() {
+    let rows = [
+        (103, Some(HostAlertCause::Gone), Attribution::Network, "dongle pulled 3 s into a real outage"),
+        (100, Some(HostAlertCause::Gone), Attribution::ObserverConfirmed, "gone at the episode start"),
+        (101, Some(HostAlertCause::Gone), Attribution::ObserverConfirmed, "gone one tick after the start"),
+        (103, Some(HostAlertCause::IndexChange), Attribution::ObserverConfirmed, "index change: 5 s window"),
+        (103, None, Attribution::ObserverConfirmed, "old alert without a cause: as before"),
+    ];
+    for (at, cause, want, why) in rows {
+        let alert =
+            EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "wlo1: reset".into(), iface: Some("wlo1".into()), cause };
+        let r = run(100..140, 0..0, PathState::LanDown, vec![(at, Record::Event(alert))]);
+        let f = &ep(&r, "wlo1").finding;
+        assert_eq!(f.attribution, want, "{why}: {f:#?}");
+        let network = u32::from(want == Attribution::Network);
+        assert_eq!((r.network_incidents, r.observer_incidents), (network, 1 - network), "{why}");
+    }
+}
+
 #[test]
 fn a10_e2e_driver_reset_after_start() {
     let r = run(

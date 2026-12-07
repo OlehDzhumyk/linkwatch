@@ -76,6 +76,20 @@ fn origin_of(cause: Verdict, finding: &attribution::Finding, facts: &attribution
     }
 }
 
+/// The earliest driver reset of the episode's interface in `events`: its offset in seconds from
+/// the episode start, and whether it is an "interface gone" alert (exact time; task 0334).
+fn first_driver_reset(events: &[(DateTime<Utc>, EventKind)], ep: &ClosedEp) -> Option<(f64, bool)> {
+    let resets = events.iter().filter_map(|(t, ev)| match ev {
+        EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface, cause }
+            if host_alert_iface(iface.as_deref(), detail) == Some(ep.iface.as_str()) =>
+        {
+            Some(((*t - ep.start).num_milliseconds() as f64 / 1000.0, *cause == Some(HostAlertCause::Gone)))
+        }
+        _ => None,
+    });
+    resets.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// The facts for one episode (docs/INCIDENT-ATTRIBUTION.md).
 pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput) -> attribution::IncidentFacts {
     let flags = &ep.flags;
@@ -92,6 +106,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
     let router_near = |times: &[DateTime<Utc>], window_s: i64| {
         !in_window_times(times, ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s)).is_empty()
     };
+    let reset = first_driver_reset(in_window(events, near_lo, near_hi), ep);
     let mut facts = attribution::IncidentFacts {
         role: ep.role,
         duration_s: ep.duration_s,
@@ -99,32 +114,45 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         tick_s: inp.tick_s,
         own: flags.own,
         suspend_near: ev_near(SUSPEND_WINDOW_S, SUSPEND_WINDOW_S, &|ev| matches!(ev, EventKind::SuspendGap { .. })),
-        driver_reset_offset_s: in_window(events, near_lo, near_hi)
-            .iter()
-            .filter(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface, .. } if host_alert_iface(iface.as_deref(), detail) == Some(ep.iface.as_str())))
-            .map(|(t, _)| (*t - ep.start).num_milliseconds() as f64 / 1000.0)
-            .reduce(f64::min),
+        driver_reset_offset_s: reset.map(|r| r.0),
+        driver_reset_gone: reset.is_some_and(|r| r.1),
         throttled_near: {
             let (lo, hi) = (host.throttled_at.partition_point(|t| *t < near_lo), host.throttled_at.partition_point(|t| *t <= near_hi));
             lo < hi
         },
-        low_memory_near: in_window(events, near_lo, near_hi).iter().any(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })),
+        low_memory_near: in_window(events, near_lo, near_hi)
+            .iter()
+            .any(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })),
         power_save_on: host.power_save_ifaces.contains(&ep.iface),
         other_failed: path.others.clone(),
         comparable_paths: path.comparable,
         router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),
-        ap_disconnect: ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| {
-            matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if *iface == ep.iface && (*by_ap == Some(true) || *timed_out))
-        }),
+        ap_disconnect: ev_near(
+            AP_DISCONNECT_WINDOW_S,
+            AP_DISCONNECT_WINDOW_S,
+            &|ev| matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if *iface == ep.iface && (*by_ap == Some(true) || *timed_out)),
+        ),
         clock_jump_near: ev_near(CLOCK_JUMP_WINDOW_S, CLOCK_JUMP_WINDOW_S, &|ev| matches!(ev, EventKind::ClockJump { .. })),
         router_reboot_near: router_near(&inp.router_events.reboots, ROUTER_REBOOT_WINDOW_S),
         router_wan_down_near: router_near(&inp.router_events.wan_down, ROUTER_WAN_DOWN_WINDOW_S),
         // Strong evidence of the AP side: only a change with an exact time (not one a poll saw).
-        channel_switch_near: ev_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| matches!(ev, EventKind::ChannelChange { iface, not_before: None, .. } if *iface == ep.iface)),
+        channel_switch_near: ev_near(
+            CHANNEL_CHANGE_BEFORE_S,
+            CHANNEL_CHANGE_AFTER_S,
+            &|ev| matches!(ev, EventKind::ChannelChange { iface, not_before: None, .. } if *iface == ep.iface),
+        ),
         // Any change, also one a poll saw (by its window): the hint line only, no AP evidence.
-        channel_switch_hint: span_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| matches!(ev, EventKind::ChannelChange { iface, .. } if *iface == ep.iface)),
+        channel_switch_hint: span_near(
+            CHANNEL_CHANGE_BEFORE_S,
+            CHANNEL_CHANGE_AFTER_S,
+            &|ev| matches!(ev, EventKind::ChannelChange { iface, .. } if *iface == ep.iface),
+        ),
         roam_near: span_near(ROAM_BEFORE_S, ROAM_AFTER_S, &|ev| matches!(ev, EventKind::Roam { iface, .. } if *iface == ep.iface)),
-        carrier_loss_near: ev_near(CARRIER_LOSS_WINDOW_S, CARRIER_LOSS_WINDOW_S, &|ev| matches!(ev, EventKind::LinkChange { iface, from, to } if *iface == ep.iface && from.carrier && !to.carrier)),
+        carrier_loss_near: ev_near(
+            CARRIER_LOSS_WINDOW_S,
+            CARRIER_LOSS_WINDOW_S,
+            &|ev| matches!(ev, EventKind::LinkChange { iface, from, to } if *iface == ep.iface && from.carrier && !to.carrier),
+        ),
         no_ip: ep.state == PathState::NoIp,
         signal_dbm: None,
         busy_pct: None,
@@ -246,6 +274,20 @@ mod tests {
         let f =
             facts_of(vec![reset(95, "wlo1"), reset(97, "wlo1"), reset(99, "wlan1")], HostAcc::default(), RouterEvents::default(), vec![]);
         assert_eq!(f.driver_reset_offset_s, Some(-5.0), "the earliest reset of this interface");
+        assert!(!f.driver_reset_gone, "an alert without a cause has no exact time");
+        let gone = |s: i64, cause| {
+            let ev = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "d".into(), iface: Some("wlo1".into()), cause };
+            (at(s), ev)
+        };
+        let f = facts_of(
+            vec![gone(101, Some(HostAlertCause::IndexChange)), gone(103, Some(HostAlertCause::Gone))],
+            HostAcc::default(),
+            RouterEvents::default(),
+            vec![],
+        );
+        assert_eq!((f.driver_reset_offset_s, f.driver_reset_gone), (Some(1.0), false), "the earliest reset gives the cause");
+        let f = facts_of(vec![gone(103, Some(HostAlertCause::Gone))], HostAcc::default(), RouterEvents::default(), vec![]);
+        assert_eq!((f.driver_reset_offset_s, f.driver_reset_gone), (Some(3.0), true));
     }
 
     #[test]

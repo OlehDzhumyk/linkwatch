@@ -25,6 +25,9 @@ pub(crate) const LOW_MEMORY_MAX_S: f64 = 15.0;
 pub(crate) const CLOCK_JUMP_MAX_S: f64 = 5.0;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
 pub(crate) const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
+/// An "interface gone" alert has the time of the first tick without the interface (task 0334): a
+/// cause comes at most one tick after the start; later it is a consequence (a pulled adapter).
+pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = 1.0;
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.

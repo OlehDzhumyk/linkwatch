@@ -132,6 +132,16 @@ mod tests {
         assert_eq!(on_return, (vec![Attribution::Network], vec![18]), "control: the gap ignored");
     }
 
+    /// Task 0334: a real AP outage from 100 s; the user pulls the USB Wi-Fi dongle at 103 s. The
+    /// "interface gone" alert has the exact time: 3 s after the outage began, it is a consequence.
+    /// Control: the dongle gone at 100 s (the outage start) still explains the outage.
+    #[test]
+    fn a_dongle_pulled_during_a_real_outage_does_not_take_the_blame() {
+        let gone_at = |at: i64| move |w: &mut IfindexWatch, i: i64| w.observe("wlo1", (i < at).then_some(3));
+        assert_eq!(finding(40..55, gone_at(43)), (vec![Attribution::Network], vec![43]), "pulled 3 s into the outage");
+        assert_eq!(finding(40..55, gone_at(40)), (vec![Attribution::ObserverConfirmed], vec![40]), "gone at the start");
+    }
+
     /// The tick reads the index through its reader and feeds the watch: a new index of the reader
     /// gives one alert.
     #[test]

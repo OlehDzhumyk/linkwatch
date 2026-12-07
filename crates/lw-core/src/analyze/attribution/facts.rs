@@ -53,6 +53,8 @@ pub struct IncidentFacts {
     pub suspend_near: bool,
     /// First driver reset of this iface near the incident, seconds from its start.
     pub driver_reset_offset_s: Option<f64>,
+    /// That reset is an "interface gone" alert: its time is exact (task 0334).
+    pub driver_reset_gone: bool,
     pub throttled_near: bool,
     pub low_memory_near: bool,
     pub power_save_on: bool,
@@ -95,6 +97,7 @@ impl IncidentFacts {
             own: OwnTicks::default(),
             suspend_near: false,
             driver_reset_offset_s: None,
+            driver_reset_gone: false,
             throttled_near: false,
             low_memory_near: false,
             power_save_on: false,
