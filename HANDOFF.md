@@ -15,7 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0357 | t3/task-0357-on-base | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
+| 0357 | t3/task-0357-on-base | Review 0357 (Opus), Review 0357 (neon) | reported; reviews running, owner agreed | merge; fix ADR 0010:51 own_named_state -> discounted_named_state |
 | 0367 | t3/task-0367-on-base | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
