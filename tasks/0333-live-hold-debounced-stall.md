@@ -111,14 +111,16 @@ report (analysis) is not affected.
 - Late ticks with partial loss (review 2 f7): they cross `degraded_loss_pct`. The loss window of
   `PathClassifier` counts every tick whose instant state is `ok`, late or not. Two late ticks with
   one internet target lost, in the default window of 30 ticks, give 2 / 30 x 0.5 = 3.3 % > 2 %:
-  the path state is `degraded` for the rest of the window (29 ticks on time in the check). Kept
-  in this task, a known limit: (1) a `degraded` path is not bad, so the live verdict stays
-  `all_ok`, without an alert (row `late_ticks_with_partial_loss_do_not_change_the_live_verdict`).
-  (2) The analyzer skips the late tick itself (`own_load` in `analyze::ingest`), but it counts the
-  ticks on time recorded `degraded` after it. A finding needs a run of `DEGRADED_MIN_S` (60 s), so
-  one stall does not make one; stalls less than one window apart can. The fix (late ticks not
-  `counted` in the loss window) changes recorded states and `--reclassify`, so it is a behaviour
-  change for its own task.
+  the path state is `degraded` until the first late tick leaves the window: 29 ticks, 1 late and
+  28 on time. Kept in this task, a known limit: (1) a `degraded` path is not bad, so the live
+  verdict stays `all_ok`, without an alert (row
+  `late_ticks_with_partial_loss_do_not_change_the_live_verdict`; its precondition: the same ticks
+  on time make the path `degraded`). (2) The analyzer skips the late tick itself (`own_load` in
+  `analyze::ingest`), but it counts the 28 ticks on time recorded `degraded` after it.
+  `DEGRADED_MIN_S` (60 s) is not a run (review 0339 r1 Gemini f4): the share rule adds up all
+  `degraded` time (`total_s`, with a share of at least 5 %). So one stall does not make a finding,
+  but three such stalls minutes apart can. The fix (late ticks not `counted` in the loss window)
+  changes recorded states and `--reclassify`: task 0340.
 
 ## How to check
 
