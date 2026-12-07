@@ -25,7 +25,7 @@ impl DnsMemory {
     ///   either (task 0340). A good answer always counts.
     /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
     pub(super) fn record(&mut self, s: &Sample, own: bool) {
-        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || (!own && !s.overrun)) {
+        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !super::discounted(own, s.overrun)) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
             self.last = Some(d.clone());
         }

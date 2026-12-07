@@ -1,5 +1,5 @@
 //! The host was late in a tick: the one rule of the live hold (`run::tick::overrun`) and of the
-//! analyzer (`analyze::ingest`).
+//! analyzer (`analyze::ingest`); a tick that is no network evidence ([`discounted`]).
 
 use super::limits::OVERRUN_PERIODS;
 use crate::model::Sample;
@@ -21,6 +21,13 @@ impl Late {
     pub fn host_late(self) -> bool {
         self.overrun || self.after_long_run
     }
+}
+
+/// The tick is no network evidence: our own speed test, scan or scan tail ran in it (`own`,
+/// [`super::OwnActivity::any`]), or the host was late (`host_late`, [`Late::host_late`]). The one
+/// rule of the loss window, the DNS memory, the outage evidence and the analyzer's episodes.
+pub fn discounted(own: bool, host_late: bool) -> bool {
+    own || host_late
 }
 
 /// The tick before this one on the path was a long tick: overrun (`prev_overrun`), and this tick

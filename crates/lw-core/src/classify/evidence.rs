@@ -20,14 +20,15 @@ pub struct GatewayEvidence {
     /// The configured debounce in ticks (`Classify::debounce_ticks`): the proof needs at least
     /// this many bad ticks, and never fewer than [`limits::MIN_GATEWAY_EVIDENCE_TICKS`].
     pub min_ticks: u32,
-    /// Offline only: our own ticks changed the state that names the episode, so the state is no
-    /// proof of a layer (stage `episodes`, ADR 0010 rule 1).
-    pub own_named_state: bool,
+    /// Offline only: discounted ticks (our own activity or a late host, [`super::discounted`])
+    /// changed the state that names the episode, so the state is no proof of a layer (stage
+    /// `episodes`, ADR 0010 rule 1).
+    pub discounted_named_state: bool,
 }
 
 impl GatewayEvidence {
     /// No bad tick: proves nothing.
-    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, min_ticks: 0, own_named_state: false };
+    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, min_ticks: 0, discounted_named_state: false };
 
     /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
     fn add(&mut self, answered: bool) {
@@ -37,9 +38,9 @@ impl GatewayEvidence {
 
     /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks;
     /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them and at least the
-    /// debounce (task 0316); our own ticks did not name the state.
+    /// debounce (task 0316); discounted ticks did not name the state.
     pub fn proves_router_reached(self) -> bool {
-        !self.own_named_state
+        !self.discounted_named_state
             && self.bad_ticks >= self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS)
             && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
     }
@@ -52,9 +53,9 @@ pub struct EvidenceTick {
     pub state: PathState,
     /// [`router_answered`] of the tick.
     pub answered: bool,
-    /// The tick is no evidence: our own speed test, scan or scan tail ran in it
-    /// ([`super::OwnActivity::any`]), or the host was late (`Sample::overrun`, task 0340).
-    pub own: bool,
+    /// The tick is no evidence ([`super::discounted`]): our own speed test, scan or scan tail ran
+    /// in it, or the host was late (task 0340).
+    pub discounted: bool,
 }
 
 /// The evidence of the current outage of one path: the one counter of the live classifier
@@ -100,7 +101,7 @@ impl OutageEvidence {
             return;
         }
         self.last_bad = Some(t.at);
-        if !t.own {
+        if !t.discounted {
             self.gateway.add(t.answered);
         }
     }
@@ -196,7 +197,7 @@ mod tests {
         let slow = |bad, answered| GatewayEvidence { min_ticks: 6, ..ev(bad, answered) };
         assert_eq!(one_path_verdict(WanDown, slow(5, 5), true), SinglePath);
         assert_eq!(one_path_verdict(WanDown, slow(6, 6), true), InternetProblem);
-        let named_by_own = GatewayEvidence { own_named_state: true, ..ev(300, 300) };
+        let named_by_own = GatewayEvidence { discounted_named_state: true, ..ev(300, 300) };
         assert_eq!(one_path_verdict(IspDown, named_by_own, true), SinglePath);
     }
 

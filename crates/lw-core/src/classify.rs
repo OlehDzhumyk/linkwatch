@@ -13,7 +13,7 @@ mod scan_tail;
 
 use dns::DnsMemory;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
-pub use late::{Late, LateTrack, after_long_run};
+pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
@@ -156,7 +156,7 @@ impl PathClassifier {
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
             // A late tick is no evidence, as our own activity (task 0340).
-            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), own: own || s.overrun });
+            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), discounted: discounted(own, s.overrun) });
         }
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state to a failure or
