@@ -33,3 +33,6 @@ Scope: Rust only. The web UI files (`src/web/ui/src/*.ts`) are task 0345.
 `TARGET_VOLUME=lw-target-0341 sh scripts/verify-changed.sh`, then full CI; `git diff --name-only <base>..HEAD -- testdata` is empty.
 
 ## Follow-ups
+- ADR 0001 debt (arch review 6, f5): the fault rules of the support pack stay in
+  `crates/lw-support-report/src/lib.rs` (`FaultRules::judge`: `wifi_only_fault`, `load_only_fault`;
+  `readiness`, `readiness_level`, `ruled_out`, and the asks). A separate task moves them to `lw-core`.
