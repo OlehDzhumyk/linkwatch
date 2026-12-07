@@ -1,11 +1,11 @@
 ---
 id: 0330
 title: verdict: delete Counts.live; read one_path.live (arch review 4 should 5)
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0330-on-base
 ---
 
 ## Why

@@ -96,7 +96,7 @@ pub struct Basis {
     /// The layer verdict without a live verdict: the dominant cause, else the default for the
     /// number of interfaces.
     pub layer: Option<Verdict>,
-    /// The counts and facts for the sentence. `live` is set by [`Basis::headline`].
+    /// The counts and facts for the sentence. [`Basis::headline`] sets `one_path.live`.
     pub counts: Counts,
 }
 
@@ -113,7 +113,6 @@ pub fn basis(report: &Report) -> Basis {
         observer: report.observer_incidents,
         load: report.load_incidents,
         inconclusive: report.inconclusive_incidents,
-        live: false,
         degraded: worst_degraded(report),
         wifi_signal_med,
         single: single::single(report),
@@ -129,7 +128,7 @@ impl Basis {
     pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
         let live = live.filter(|l| l.verdict != Verdict::Unknown);
         let one_path = OnePath { live, ..self.counts.one_path.clone() };
-        let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
+        let counts = Counts { one_path, ..self.counts.clone() };
         explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
     }
 }
@@ -182,8 +181,6 @@ pub struct Counts {
     pub load: u32,
     /// Incidents that the analyzer could not attribute.
     pub inconclusive: u32,
-    /// The verdict comes from the running monitor. Without it, no sentence says "right now".
-    pub live: bool,
     /// The interface with the longest `f_degraded` share, when the finding fired.
     pub degraded: Option<Degraded>,
     /// Median signal (dBm) of the first Wi-Fi interface.
@@ -191,7 +188,7 @@ pub struct Counts {
     /// The one measured path, when the report has exactly one (`SinglePath` sentence).
     pub single: Option<Single>,
     /// The layers that come from one path alone: their sentence says that the router itself is
-    /// not excluded (ADR 0010).
+    /// not excluded (ADR 0010). Also the live verdict ([`OnePath::live`]).
     pub one_path: OnePath,
     /// Facts outside the incidents that change the headline.
     pub evidence: Evidence,
@@ -224,7 +221,7 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 
 /// The sentence for one verdict and the counts of its report, without choosing the verdict.
 ///
-/// `c.live` says that the verdict comes from the running monitor.
+/// `c.one_path.live` is set when the verdict comes from the running monitor.
 ///
 /// A report without network incidents may still have something to say next to a healthy or
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
@@ -307,7 +304,7 @@ fn all_ok_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
             obs_inc.to_string(),
             format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."),
         )
-    } else if net_inc > 0 && c.live {
+    } else if net_inc > 0 && c.one_path.live.is_some() {
         with(
             verdict,
             "all_ok_earlier",

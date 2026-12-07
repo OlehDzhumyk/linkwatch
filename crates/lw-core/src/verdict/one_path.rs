@@ -20,7 +20,8 @@ pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
     /// The live verdict and whether exactly one path takes part in it, as the monitor wrote
-    /// them in the same tick (`classify::one_path`). `None` without a live verdict.
+    /// them in the same tick (`classify::one_path`). `None` without a live verdict: then no
+    /// sentence says "right now".
     pub live: Option<LiveVerdict>,
 }
 
