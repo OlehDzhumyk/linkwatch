@@ -15,9 +15,6 @@ version = 1
 "crates/lw-site/src/lib.rs" = { count = 1082, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-speed/src/lib.rs" = { count = 675, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-support-report/src/lib.rs" = { count = 694, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"src/web/ui/src/site.ts" = { count = 736, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"src/web/ui/src/timeline.ts" = { count = 852, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"src/web/ui/src/wifi.ts" = { count = 614, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 
 [rules."test-sleep"]
 "crates/lw-run/src/tests.rs" = { count = 2, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }

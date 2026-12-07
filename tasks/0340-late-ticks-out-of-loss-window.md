@@ -34,4 +34,8 @@ Not in scope: skipping overrun in `debounce()` (it would hide an outage when eve
 - [ ] Second-family review (observer rule).
 - [ ] 0333 Decisions: the "its own task" line names 0340.
 
+## How to check
+
+`TARGET_VOLUME=lw-target-0340 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects).
+
 ## Follow-ups

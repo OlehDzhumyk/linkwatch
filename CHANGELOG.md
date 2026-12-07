@@ -585,6 +585,10 @@ All notable changes to `linkwatch` are documented in this file.
   security events. A finished report keeps the DHCP headline over a line outage (task 0291).
 
 ### Changed
+- **Web UI modules (task 0345):** `timeline.ts`, `site.ts` and `wifi.ts` are split by concept
+  into smaller modules (chart helpers, timeline overlay, session and LAN timelines, site
+  geometry, live RF, plan SVG parts, plan zoom, topology, spectrum, masked MAC), each under
+  500 lines. The server serves the new modules. No UI or behaviour change.
 - **The support dialog says what Standard redaction does not hide:** a note next to the
   download buttons (English and Ukrainian) tells that Standard hides paths, secrets and the
   device half of MAC addresses, and that only Strict also hides IP addresses, Wi-Fi names

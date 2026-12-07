@@ -22,4 +22,8 @@ rounds without a `-> NNNN` task id; 11 done task files keep open `## Follow-ups`
 - [ ] New task files are small and follow `tasks/README.md`; no code change in this branch.
 - [ ] `ak status` shows no merged-round should without a task id.
 
+## How to check
+
+`ak status` lists no merged-round should without a task id; `ak privacy` ok.
+
 ## Follow-ups
