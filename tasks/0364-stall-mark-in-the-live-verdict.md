@@ -20,6 +20,7 @@ stalled. A person reads a network fault where the measuring host is to blame.
 
 - [x] Decide (Opus): the mark as a field on the live verdict, or the shown verdict becomes
       inconclusive while the mark is set. Record it here.
+      Owner approved option (a) and Q1-Q3 as recommended (2026-12-07).
 - [ ] The live snapshot, web live view (`locale_en.ts`, `locale_uk.ts`) and headline say that the
       host stalled. A test fails when the mark is set and the live view shows no caveat.
 - [ ] ts-rs bindings and UI `dist` committed if the API type changes.

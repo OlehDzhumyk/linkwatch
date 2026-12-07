@@ -5,7 +5,9 @@
 #   scripts/ci.sh --in-place # in the tree itself (the device CI: ci/remote.conf, task 0248)
 #   scripts/ci.sh --host-checks  # only trailers and `ak check host`, on the host (before the device CI)
 #   scripts/ci.sh --docker   # in a container (IMAGE=..., default deskd-dev-check:latest;
-#                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache;
+#                            # TARGET_VOLUME=..., default lw-target-ci: its own build cache, with one
+#                            # folder per worktree and file times from file contents, as in
+#                            # scripts/verify-changed.sh (tasks 0360, 0366);
 #                            # JOBS=..., default 2: parallel rustc jobs, so several agents fit in memory;
 #                            # the build waits for a slot of `ak heavy`: heavy.slots, default 2)
 # Tests run in the dev profile: no release build and no LTO (they ran under 2 s; the release
@@ -13,7 +15,7 @@
 # The tests run with cargo-nextest when it is installed, else with `cargo test` (same tests).
 # The hygiene checks (cargo-machete, typos, actionlint, zizmor) need tools that the image
 # does not have, and the image is shared with other projects, so it stays as it is. With --docker
-# the script installs them into your target volume ($CARGO_TARGET_DIR/tools/bin, one run of
+# the script installs them into your target volume (tools/bin at its top, one run of
 # scripts/install-ci-tools.sh; a later run finds them and does nothing). OFFLINE=1 skips the
 # install: a missing tool then prints "skipped: <tool> not installed", and the last line says
 # "passed with N skipped gates". Without --docker the script uses the tools it finds.
@@ -87,7 +89,9 @@ if [ "${1:-}" = "--docker" ]; then
   trap 'exit 130' INT TERM
   ak heavy run -- docker run --rm -v "$root:/repo:ro" -v "$volume:/target" -v lw-cargo:/root/.cargo/registry \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CI_TRAILERS_ON_HOST=1 -e CI_TASKS_ON_HOST=1 -e CI_HOST_SKIPS="$host_skips" -e FULL="${FULL:-}" \
-    "$image" sh /repo/scripts/ci.sh --in-copy
+    -e VERIFY_CHANGED_TREE="$(sh scripts/verify-changed.sh --tree-key)" -e VERIFY_CHANGED_LIVE="$(sh scripts/verify-changed.sh --live-keys)" \
+    -e CI_TOOLS_DIR=/target/tools/bin \
+    "$image" sh /repo/scripts/verify-changed.sh --in-tree-target sh /repo/scripts/ci.sh --in-copy
   exit 0
 fi
 
@@ -109,6 +113,7 @@ else
   cd "$work"
   # A git worktree has a .git file that points to the owner's home path: no usable git data here.
   if [ -f .git ]; then rm -f .git; fi
+  sh scripts/verify-changed.sh --stamp-sources
 fi
 
 export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=always
@@ -119,7 +124,8 @@ export PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
 git config --global --add safe.directory "$work" 2>/dev/null || true
 # Tests: cargo-nextest when installed, else cargo test. No doctests (`doctest = false` in each library
 # crate). The root Cargo.toml lists every crate in `default-members`, so no command needs `--workspace`.
-if [ -d "${CARGO_TARGET_DIR:-/nonexistent}/tools/bin" ]; then PATH="$CARGO_TARGET_DIR/tools/bin:$PATH"; fi
+tools=${CI_TOOLS_DIR:-${CARGO_TARGET_DIR:-/nonexistent}/tools/bin}
+if [ -d "$tools" ]; then PATH="$tools:$PATH"; fi
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 step() { printf '\n== %s\n' "$*"; }
@@ -203,6 +209,8 @@ hygiene cargo-deny cargo deny --locked check
 step "agent hook and script tests (.claude/hooks, scripts/verify-changed.sh)"
 sh .claude/hooks/guard.test.sh
 sh scripts/verify-changed.test.sh
+sh scripts/test-handoff-check.sh
+sh scripts/test-decision-log.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
 # The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).
