@@ -20,6 +20,10 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
   - 0343 design (Opus): state table in `tasks/0343-*.md`; owner approves before code.
   - 0350 (Opus): overrun wall time; then reviews Opus + gemini-4-neon (observer rule).
   - 0346 (Sonnet): DONE on `t3/task-0346-implementation` @046154e, CI green; waits for the wave review (Sonnet). At merge: size-baseline update (`evaluate` shorter). UI -75 literals: task 0347.
+- Thread 12 wave 2 (debt, Sonnet, base 5b8c9e0): 0329+0355 (lw-store), 0352 (compare/pack text), 0356 (split nits). Review: one batch after all report.
+- Debt plan, next waves (start each after the merges it needs):
+  - Wave 3, after 0346 and 0352 merge: 0347 (UI limits binding), 0348+0349 (pack limits and rules), 0330 (verdict Counts.live; gemini-4-neon review).
+  - Wave 4, after 0350 and 0343 code merge: 0351, 0357, 0358, 0353, 0297, 0212. 0354 needs the owner's decision (per-interface speed-test flag).
 - Held branches (do not merge, do not delete):
   - `t3/task-0340-on-base`: the OverrunHold code of 0343 after two review rounds; open musts in
     `reviews/2026-12-07-0340-*-r2.md` (one a regression). Reference only for 0343.
