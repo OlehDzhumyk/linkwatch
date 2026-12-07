@@ -1,17 +1,17 @@
 ---
 id: 0349
 title: "Pack rules (wifi_only_fault, load_only_fault, readiness, ruled-out) move from build_pack to core"
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0341
-branch:
+branch: t3/task-0348-on-base
 ---
 
 ## Why
 
 Architecture review 6 (2026-12-07) f5. ADR 0001: rules live in the pure core; surfaces format.
-`build_pack` (`crates/lw-support-report/src/lib.rs:201`) decides `wifi_only_fault`,
+`build_pack` (crate `lw-support-report`) decides `wifi_only_fault`,
 `load_only_fault`, the readiness level and the "already ruled out" list itself. Another surface
 that needs the same answer must copy the rule. 0341 splits the long functions first.
 
