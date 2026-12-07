@@ -61,7 +61,7 @@ Owner actions: drop stash entry "lead-0323-wip-tag" (an agent drop was denied).
 - Review files: front matter (task, model, round, date, branch, head, status, outcome, fN lines);
   `ak review add` only validates them. A round-1 must stays open until `ak review verify --in <worktree>
   --model M --round 1 --by "<check>" <id> fN`; commit the review files on master before `ak merge`.
-  A should in a merged round needs `-> <task id>` (a warning, not a stop). No round 3.
+  A should in a merged round needs `-> NNNN` with the task id (a warning, not a stop). No round 3.
 - `ak merge` flags renamed tests; a real rewrite takes `--test-change "<reason, max 200 chars>"`.
 - Brief for ak: `Files you own:` from `git diff --name-only $(git merge-base master <b>) <b>`; add a
   file the branch got from master (it shows as outside the list).
