@@ -1,11 +1,11 @@
 ---
 id: 0341
 title: "Debt wave: long functions and long files of core and services to zero"
-status: todo
+status: doing
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0341-on-base
 ---
 
 ## Why
