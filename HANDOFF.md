@@ -7,7 +7,7 @@
 Updated: 2026-12-07 21:10 by coordinator thread 12
 
 ## 1. State
-- master HEAD: 0cc2996 — CI: green at 3487281 (sugarlap; 0cc2996 is docs only) — on origin since: 2026-12-07 — last release: none
+- master HEAD: bbb6e5a — CI: green at bbb6e5a (sugarlap) — on origin since: 2026-12-07 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -17,7 +17,6 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 |------|-------------------|-----------|--------------|-------------|
 | 0357 | t3/task-0357-on-base | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
 | 0367 | t3/task-0367-on-base | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
-| 0364 design | worktree from 0cc2996 | Task 0364 design (Opus) | running, owner agreed | owner approves the decision, then code brief |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -30,9 +29,8 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367, 0364 design.
+1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367. 0364 design merged, owner approved Q1-Q3.
 2. After 0357: 0354, 0362, 0363, 0364 code, one at a time (all touch `lw-run/src/tick/`). After 0367: 0361.
-   Owner ci.sh patches: `.git/handover/0366-ci.patch` (0366 box 2), `arch9-f1-ci.patch` (2 orphan script tests).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
