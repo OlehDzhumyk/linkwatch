@@ -1,15 +1,19 @@
 // Site plan as a status map: building switcher, a side view of the building (floors stacked,
 // one cell per flat) and the selected flat drawn in detail with walls, doors, vertical neighbors,
 // and adjacent-floor overlay.
+// SVG parts: site_draw.ts; pan and zoom: site_zoom.ts; live RF matches: site_live.ts.
 import { fetchSessions, fetchSite } from "./client.js";
 import { byId, el, sv } from "./dom.js";
-import { band, freqToChannel } from "./format.js";
 import { availTone, dropsTone, planItem, pointClass, pointLabel, progressText, resultText, sessionList, statusChip, statusText, } from "./points.js";
 import { renderSessionList } from "./sessions.js";
 import { ADJ_FLOORS, COLOR_MODES, bus, oneOf, state } from "./state.js";
 import { t, tDyn } from "./i18n.js";
 import { maskedMac } from "./wifi.js";
 import { tip } from "./tips.js";
+import { appendAdjOverlay, appendDoor, appendRfRay, floorName, pointShape } from "./site_draw.js";
+import { pointInPoly, polyPoints } from "./site_geom.js";
+import { liveBssidMap, pointMatches } from "./site_live.js";
+import { boxStr, wireMapPanZoom, zoomFor } from "./site_zoom.js";
 const WALL_LOSS = {
     concrete: "wall.concrete",
     brick: "wall.brick",
@@ -17,93 +21,6 @@ const WALL_LOSS = {
     glass: "wall.glass",
     wood: "wall.wood",
 };
-/** Floor name: "Ground floor" for 0, else "Floor n". */
-function floorName(n) {
-    // `n` counts from 0 (ground). EN says "Ground floor", "Floor 1"; UK counts from 1, so
-    // locales get both numbers (`n` and `n1`).
-    return n === 0 ? t("map.ground") : t("map.floor_n", { n, n1: n + 1 });
-}
-/** Crossing point of segments a–b and c–d, or null. */
-function segHit(a, b, c, d) {
-    const r = [b[0] - a[0], b[1] - a[1]];
-    const q = [d[0] - c[0], d[1] - c[1]];
-    const den = (r[0] ?? 0) * (q[1] ?? 0) - (r[1] ?? 0) * (q[0] ?? 0);
-    if (Math.abs(den) < 1e-9)
-        return null;
-    const tt = ((c[0] - a[0]) * (q[1] ?? 0) - (c[1] - a[1]) * (q[0] ?? 0)) / den;
-    const uu = ((c[0] - a[0]) * (r[1] ?? 0) - (c[1] - a[1]) * (r[0] ?? 0)) / den;
-    if (tt <= 0.01 || tt >= 0.99 || uu < 0 || uu > 1)
-        return null;
-    return [a[0] + tt * (r[0] ?? 0), a[1] + tt * (r[1] ?? 0)];
-}
-function liveBssidMap() {
-    const map = new Map();
-    for (const s of Object.values(state.scan)) {
-        const our = (s.our_bssid ?? "").toLowerCase();
-        for (const b of s.report.bss) {
-            const k = b.bssid.toLowerCase();
-            if (!k)
-                continue;
-            const connected = Boolean(b.associated || (our && our === k));
-            const ch = b.channel ?? freqToChannel(b.freq_mhz);
-            map.set(k, { b, connected, ch, band: band(b.freq_mhz), sig: undefined });
-        }
-    }
-    for (const i of Object.values(state.status?.ifaces ?? {})) {
-        const w = i.wifi;
-        if (w && w.connected && w.bssid) {
-            const k = w.bssid.toLowerCase();
-            const prev = map.get(k);
-            map.set(k, {
-                b: prev?.b,
-                connected: true,
-                ch: w.channel ?? prev?.ch,
-                band: band(w.freq_mhz) || prev?.band,
-                sig: w.signal_avg_dbm ?? w.signal_dbm,
-            });
-        }
-    }
-    return map;
-}
-function pointMatches(p, liveMap) {
-    const macs = [...(p.bssids ?? []), p.mac ?? ""].filter(Boolean).map((m) => m.toLowerCase());
-    const hits = [];
-    for (const m of macs) {
-        const h = liveMap.get(m);
-        if (h)
-            hits.push({ mac: m, ...h });
-    }
-    return hits;
-}
-function pointShape(p, cls, onClick) {
-    const [x, y] = p.at;
-    const attrs = onClick ? { onclick: onClick } : {};
-    if (p.kind === "router") {
-        return sv("rect", { x: x - 0.22, y: y - 0.22, width: 0.44, height: 0.44, class: cls, transform: "rotate(45 " + x + " " + y + ")", ...attrs });
-    }
-    if (p.kind === "ap") {
-        return sv("rect", { x: x - 0.22, y: y - 0.22, width: 0.44, height: 0.44, rx: 0.08, class: cls, ...attrs });
-    }
-    if (p.kind === "booster") {
-        const pts = [[x, y - 0.28], [x + 0.26, y + 0.2], [x - 0.26, y + 0.2]].map((q) => q.join(",")).join(" ");
-        return sv("polygon", { points: pts, class: cls, ...attrs });
-    }
-    return sv("circle", { cx: x, cy: y, r: p.kind === "probe" ? 0.25 : 0.21, class: cls, ...attrs });
-}
-const polyPoints = (poly) => poly.map((p) => p.join(",")).join(" ");
-function pointInPoly(poly, p) {
-    let inside = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const a = poly[i];
-        const b = poly[j];
-        if (!a || !b)
-            continue;
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) {
-            inside = !inside;
-        }
-    }
-    return inside;
-}
 /** Enter and Space activate a focusable SVG shape like a button. */
 function keyActivate(fn) {
     return (ev) => {
@@ -200,239 +117,12 @@ function renderLegend() {
         b.setAttribute("aria-pressed", on ? "true" : "false");
     }
 }
-function appendDoor(svg, d) {
-    const [x1, y1] = d.from;
-    const [x2, y2] = d.to;
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const len = Math.hypot(dx, dy);
-    if (len <= 1e-4)
-        return;
-    const kindCls = " door-" + d.kind;
-    svg.append(sv("line", { x1, y1, x2, y2, class: "door-gap" }));
-    if (d.swing === "sliding") {
-        const ux = (-dy / len) * 0.06;
-        const uy = (dx / len) * 0.06;
-        svg.append(sv("line", { x1: x1 + ux, y1: y1 + uy, x2: x2 + ux, y2: y2 + uy, class: "door-leaf" + kindCls }));
-        svg.append(sv("line", { x1: x1 - ux, y1: y1 - uy, x2: x2 - ux, y2: y2 - uy, class: "door-leaf" + kindCls }));
-    }
-    else if (d.swing === "double") {
-        const hx = dx / 2;
-        const hy = dy / 2;
-        const hr = len / 2;
-        const o1x = x1 + hy;
-        const o1y = y1 - hx;
-        const o2x = x2 + hy;
-        const o2y = y2 - hx;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
-        svg.append(sv("path", { d: `M ${mx} ${my} A ${hr} ${hr} 0 0 0 ${o1x} ${o1y}`, class: "door-arc" + kindCls }));
-        svg.append(sv("path", { d: `M ${mx} ${my} A ${hr} ${hr} 0 0 1 ${o2x} ${o2y}`, class: "door-arc" + kindCls }));
-        svg.append(sv("line", { x1, y1, x2: o1x, y2: o1y, class: "door-leaf" + kindCls }));
-        svg.append(sv("line", { x1: x2, y1: y2, x2: o2x, y2: o2y, class: "door-leaf" + kindCls }));
-    }
-    else {
-        const open = d.swing === "left" ? [x1 + dy, y1 - dx] : [x1 - dy, y1 + dx];
-        const sweep = d.swing === "left" ? 0 : 1;
-        svg.append(sv("path", { d: `M ${x2} ${y2} A ${len} ${len} 0 0 ${sweep} ${open[0]} ${open[1]}`, class: "door-arc" + kindCls }));
-        svg.append(sv("line", { x1, y1, x2: open[0], y2: open[1], class: "door-leaf" + kindCls }));
-    }
-    const label = d.label ?? (d.kind === "exit" ? t("map.exit") : null);
-    if (label) {
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
-        const ox = d.swing === "left" ? dy / len : -dy / len;
-        const oy = d.swing === "left" ? -dx / len : dx / len;
-        svg.append(sv("text", { x: mx + ox * 0.52, y: my + oy * 0.52, class: "door-lbl" + kindCls, text: label }));
-    }
-}
-function appendAdjOverlay(svg, b, u, floor) {
-    if (state.adjFloor === "off")
-        return;
-    const targetFloor = state.adjFloor === "above" ? floor + 1 : floor - 1;
-    const fl = b.floors.find((x) => x.floor === targetFloor);
-    if (!fl)
-        return;
-    const prefix = (state.adjFloor === "above" ? "↑ " : "↓ ") + floorName(targetFloor);
-    for (const adj of fl.units) {
-        if (adj.x >= u.x + u.width_m || adj.x + adj.width_m <= u.x || adj.y >= u.y + u.depth_m || adj.y + adj.depth_m <= u.y) {
-            continue;
-        }
-        for (const r of adj.rooms) {
-            svg.append(sv("polygon", { points: polyPoints(r.poly), class: "ghost-room" }));
-        }
-        for (const p of adj.points) {
-            if (p.kind !== "router" && p.kind !== "ap" && p.kind !== "booster")
-                continue;
-            const g = pointShape(p, "ghost-pt " + p.kind, null);
-            svg.append(g);
-            svg.append(sv("text", { x: p.at[0], y: p.at[1] - 0.36, class: "ghost-lbl", text: prefix + ": " + p.name }));
-        }
-    }
-}
-/** Line from the router to the selected room, with marks where it crosses walls (RF estimate). */
-function appendRfRay(svg, u) {
-    const room = u.rooms.find((r) => r.full_id === state.selected);
-    const rf = room?.rf;
-    if (!room || !rf)
-        return;
-    const router = u.points.find((p) => p.full_id === rf.router_point);
-    if (!router)
-        return;
-    const a = router.at;
-    const b = room.centroid;
-    // The ray goes under the room names (inserted before the first label), the wall marks and
-    // the dB label on top. The label sits next to the router, away from the room text.
-    svg.append(sv("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: "rf-ray" }));
-    // Room names go back on top of the ray (they have a halo, so the line passes under them).
-    for (const tx of svg.querySelectorAll("text.room-name, text.room-sub"))
-        svg.append(tx);
-    for (const w of u.walls) {
-        const hit = segHit(a, b, w.from, w.to);
-        if (hit)
-            svg.append(sv("circle", { cx: hit[0], cy: hit[1], r: 0.11, class: "rf-hit" }));
-    }
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const k = Math.min(0.9, 1.4 / len);
-    const nx = -(b[1] - a[1]) / len;
-    const ny = (b[0] - a[0]) / len;
-    svg.append(sv("text", {
-        x: a[0] + (b[0] - a[0]) * k + nx * 0.35,
-        y: a[1] + (b[1] - a[1]) * k + ny * 0.35,
-        class: "rf-lbl",
-        text: "≈ " + rf.obstacle_loss_db.toFixed(0) + " dB",
-    }));
-}
-let zoomUnitId = null;
-let zoomBox = null;
-function clampZoom(z, base) {
-    const w = Math.max(base.w / 4, Math.min(base.w, z.w));
-    const h = Math.max(base.h / 4, Math.min(base.h, z.h));
-    const x = Math.max(base.x, Math.min(base.x + base.w - w, z.x));
-    const y = Math.max(base.y, Math.min(base.y + base.h - h, z.y));
-    return { x, y, w, h };
-}
-const isZoomed = (z, base) => z.w < base.w - 1e-3;
-const boxStr = (z) => [z.x, z.y, z.w, z.h].map((v) => v.toFixed(3)).join(" ");
-function wireMapPanZoom(svg, base, fitBtn) {
-    const applyZoom = (next) => {
-        const clamped = next ? clampZoom(next, base) : null;
-        zoomBox = clamped && isZoomed(clamped, base) ? clamped : null;
-        const cur = zoomBox ?? base;
-        svg.setAttribute("viewBox", boxStr(cur));
-        const zoomed = zoomBox !== null;
-        svg.classList.toggle("zoomed", zoomed);
-        fitBtn.disabled = !zoomed;
-    };
-    const stepZoom = (factor, fx = 0.5, fy = 0.5) => {
-        const cur = zoomBox ?? base;
-        const nw = cur.w * factor;
-        const nh = cur.h * factor;
-        if (nw >= base.w - 1e-3) {
-            applyZoom(null);
-            return;
-        }
-        const ax = cur.x + cur.w * fx;
-        const ay = cur.y + cur.h * fy;
-        applyZoom({ x: ax - nw * fx, y: ay - nh * fy, w: nw, h: nh });
-    };
-    const pointers = new Map();
-    let panAnchor = null;
-    let pinchDist = 0;
-    let suppressClick = false;
-    svg.addEventListener("click", (ev) => {
-        if (suppressClick) {
-            suppressClick = false;
-            ev.stopPropagation();
-            ev.preventDefault();
-        }
-    }, true);
-    svg.addEventListener("pointerdown", (ev) => {
-        if (ev.button !== 0 && ev.pointerType === "mouse")
-            return;
-        pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-        if (pointers.size === 2) {
-            const pts = [...pointers.values()];
-            if (pts[0] && pts[1])
-                pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-            panAnchor = null;
-        }
-        else if (pointers.size === 1 && zoomBox) {
-            panAnchor = { x: ev.clientX, y: ev.clientY, box: zoomBox, moved: false };
-        }
-    });
-    svg.addEventListener("pointermove", (ev) => {
-        if (!pointers.has(ev.pointerId))
-            return;
-        pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-        const rect = svg.getBoundingClientRect();
-        if (!rect.width || !rect.height)
-            return;
-        if (pointers.size === 2 && pinchDist > 0) {
-            const pts = [...pointers.values()];
-            const p0 = pts[0], p1 = pts[1];
-            if (!p0 || !p1)
-                return;
-            const d = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-            if (d > 4) {
-                const fx = ((p0.x + p1.x) / 2 - rect.left) / rect.width;
-                const fy = ((p0.y + p1.y) / 2 - rect.top) / rect.height;
-                stepZoom(pinchDist / d, Math.max(0, Math.min(1, fx)), Math.max(0, Math.min(1, fy)));
-                pinchDist = d;
-                suppressClick = true;
-            }
-            return;
-        }
-        if (panAnchor && zoomBox) {
-            const dx = ev.clientX - panAnchor.x;
-            const dy = ev.clientY - panAnchor.y;
-            if (!panAnchor.moved && Math.hypot(dx, dy) >= 6) {
-                panAnchor.moved = true;
-                suppressClick = true;
-                svg.classList.add("panning");
-            }
-            if (panAnchor.moved) {
-                applyZoom({
-                    x: panAnchor.box.x - (dx / rect.width) * panAnchor.box.w,
-                    y: panAnchor.box.y - (dy / rect.height) * panAnchor.box.h,
-                    w: panAnchor.box.w,
-                    h: panAnchor.box.h,
-                });
-            }
-        }
-    });
-    const endPointer = (ev) => {
-        pointers.delete(ev.pointerId);
-        if (pointers.size < 2)
-            pinchDist = 0;
-        if (pointers.size === 0) {
-            panAnchor = null;
-            svg.classList.remove("panning");
-        }
-    };
-    svg.addEventListener("pointerup", endPointer);
-    svg.addEventListener("pointercancel", endPointer);
-    svg.addEventListener("wheel", (ev) => {
-        if (!ev.ctrlKey && !zoomBox)
-            return;
-        ev.preventDefault();
-        const rect = svg.getBoundingClientRect();
-        const fx = rect.width ? (ev.clientX - rect.left) / rect.width : 0.5;
-        const fy = rect.height ? (ev.clientY - rect.top) / rect.height : 0.5;
-        stepZoom(ev.deltaY < 0 ? 0.82 : 1 / 0.82, Math.max(0, Math.min(1, fx)), Math.max(0, Math.min(1, fy)));
-    }, { passive: false });
-    applyZoom(zoomBox);
-    return { applyZoom, stepZoom };
-}
 /** The selected flat in detail. */
 function renderUnit(b, u, floor) {
     const liveMap = liveBssidMap();
     const pad = 0.45, top = 0.35;
     const base = { x: u.x - pad, y: u.y - top, w: u.width_m + 2 * pad, h: u.depth_m + top + pad };
-    if (zoomUnitId !== u.full_id) {
-        zoomUnitId = u.full_id;
-        zoomBox = null;
-    }
+    const zoomBox = zoomFor(u.full_id);
     const svg = sv("svg", {
         class: "plan",
         viewBox: boxStr(zoomBox ?? base),
