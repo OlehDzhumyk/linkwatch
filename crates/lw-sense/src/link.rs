@@ -4,7 +4,7 @@
 //! safe to call from async code once per tick. Nothing panics: a missing
 //! interface or unreadable file gives `present = false` or default values.
 
-use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -229,19 +229,21 @@ impl IfindexWatch {
             None if k.gone => None,
             None => {
                 k.gone = true;
-                Some(driver_reset(iface, format!("{iface}: interface gone (kernel ifindex {})", k.idx)))
+                Some(driver_reset(iface, HostAlertCause::Gone, format!("{iface}: interface gone (kernel ifindex {})", k.idx)))
             }
             Some(idx) => {
                 let prev = std::mem::replace(k, KnownIndex { idx, gone: false });
-                (!prev.gone && prev.idx != idx)
-                    .then(|| driver_reset(iface, format!("{iface}: kernel ifindex changed {} -> {idx}", prev.idx)))
+                (!prev.gone && prev.idx != idx).then(|| {
+                    driver_reset(iface, HostAlertCause::IndexChange, format!("{iface}: kernel ifindex changed {} -> {idx}", prev.idx))
+                })
             }
         }
     }
 }
 
-fn driver_reset(iface: &str, detail: String) -> EventKind {
-    EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: None }
+/// `Gone` has the exact time of the reset; `IndexChange` only bounds it (attribution uses this).
+fn driver_reset(iface: &str, cause: HostAlertCause, detail: String) -> EventKind {
+    EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: Some(cause) }
 }
 
 /// Parses `/proc/net/arp` lines into `(ip, mac_lowercase, iface)` for valid complete entries.
@@ -376,13 +378,13 @@ bad line\n";
         );
         let mut w3 = IfindexWatch::default();
         w3.observe("wlo1", Some(3));
-        let Some(EventKind::HostAlert { detail, .. }) = w3.observe("wlo1", None) else { panic!("a gap is a reset") };
-        assert_eq!(detail, "wlo1: interface gone (kernel ifindex 3)");
+        let Some(EventKind::HostAlert { detail, cause, .. }) = w3.observe("wlo1", None) else { panic!("a gap is a reset") };
+        assert_eq!((detail.as_str(), cause), ("wlo1: interface gone (kernel ifindex 3)", Some(HostAlertCause::Gone)));
         let ev = IfindexWatch { last: HashMap::from([("wlo1".into(), KnownIndex { idx: 3, gone: false })]) }.observe("wlo1", Some(7));
-        let Some(EventKind::HostAlert { alert, iface, detail, .. }) = ev else { panic!("{ev:?}") };
+        let Some(EventKind::HostAlert { alert, iface, detail, cause }) = ev else { panic!("{ev:?}") };
         assert_eq!(
-            (alert, iface.as_deref(), detail.as_str()),
-            (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7")
+            (alert, iface.as_deref(), detail.as_str(), cause),
+            (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7", Some(HostAlertCause::IndexChange))
         );
         assert!(w.observe("eth0", Some(9)).is_none(), "each interface has its own index");
     }
