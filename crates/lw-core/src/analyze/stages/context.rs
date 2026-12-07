@@ -337,8 +337,10 @@ pub(in crate::analyze) fn notices(
             EventKind::DroppedRecords { count } => out.monitor_gaps.push(format!("{} {count} records dropped", day(t))),
             EventKind::Security { detector, severity, iface, detail } => {
                 let who = iface.as_deref().unwrap_or("-");
-                out.security_events
-                    .push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&tz).format("%m-%d %H:%M:%S")));
+                out.security_events.push(format!(
+                    "{} [{severity}] {detector} ({who}): {detail}",
+                    t.with_timezone(&tz).format(crate::analyze::SECURITY_EVENT_TIME_FMT)
+                ));
             }
             _ => {}
         }

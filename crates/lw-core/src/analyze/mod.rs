@@ -52,6 +52,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use tz::utc;
 pub use tz::{session_tz, zone_label};
 
+/// The time at the start of a security event line (`Report::security_events`), in the time zone
+/// of the session. The headline reads it back to know how old a DHCP server change is.
+pub(crate) const SECURITY_EVENT_TIME_FMT: &str = "%m-%d %H:%M:%S";
+
 /// Markdown table cells must not contain `|` or line breaks.
 fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace(['\n', '\r'], " ")
