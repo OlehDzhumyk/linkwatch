@@ -129,6 +129,19 @@ fn session(from_h: i64, to_h: i64, roles: &[IfaceRole], eps: Vec<Episode>) -> Se
     }
 }
 
+/// A cable session from 0 to 8 h with no data from 2 to 3 h (review 0298 r1 f1).
+fn gapped_cable() -> SessionResult {
+    let mut s = session(0, 8, &[IfaceRole::Ethernet], vec![]);
+    s.gaps = vec![(t0() + Duration::hours(2), t0() + Duration::hours(3))];
+    s
+}
+
+/// `e` 30 minutes later.
+fn half_past(mut e: Episode) -> Episode {
+    (e.start, e.end) = (e.start + Duration::minutes(30), e.end + Duration::minutes(30));
+    e
+}
+
 /// A network-caused Wi-Fi outage in `state`, `h` hours after `t0`.
 fn wifi_ep(state: PathState, h: i64) -> Episode {
     let mut e = ep(Verdict::SinglePath, h * 60, 30);
@@ -141,7 +154,7 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
     use IfaceRole::{Ethernet, Wifi};
     use PathState::*;
     let cable = || session(0, 8, &[Ethernet], vec![]);
-    let rows: [(&str, Vec<SessionResult>, u32); 9] = [
+    let rows: [(&str, Vec<SessionResult>, u32); 11] = [
         ("cable session at that time", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
         ("one dual-path session", vec![session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(LinkDown, 1)])], 1),
         ("cable session over before", vec![cable(), session(7, 15, &[Wifi], vec![wifi_ep(LanDown, 12)])], 0),
@@ -159,6 +172,8 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
         ("internet down: the gateway answered", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(WanDown, 1)])], 0),
         ("DNS down: the gateway answered", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(DnsDown, 1)])], 0),
         ("inconclusive", vec![cable(), session(0, 8, &[Wifi], vec![inconclusive(wifi_ep(LanDown, 1))])], 0),
+        ("cable gap at that time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![half_past(wifi_ep(LanDown, 2))])], 0),
+        ("cable gap at another time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
     ];
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
