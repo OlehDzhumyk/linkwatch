@@ -676,6 +676,8 @@ All notable changes to `linkwatch` are documented in this file.
   pack no longer read the time back from the text of the event line.
 
 ### Internal
+- **serde_json 1.0.154 -> 1.0.157 (Cargo.lock only):** clears RUSTSEC-2026-0649 (`RawValue` from
+  a `Map`) and RUSTSEC-2026-0650 (stack overflow when a `Value` is parsed), so `cargo deny` passes.
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that
   changes no file (empty commits, or commits that cancel out); a branch that raises a ratchet
   baseline (a number grows or a new key appears in a `*baseline*` or `*budget*` file); and a
