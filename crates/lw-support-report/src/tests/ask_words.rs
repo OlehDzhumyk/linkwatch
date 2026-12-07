@@ -23,8 +23,8 @@ fn rows() -> [Row; 10] {
         Row {
             kind: AskKind::IspAccessLine,
             code: "isp_check_access_line",
-            sum: |l| ask_isp_line_sum(l, false),
-            rat: |l| ask_isp_line_rat(l, 9, 0, false, OutagePaths::Every),
+            sum: |l| ask_isp_line_sum(l, true),
+            rat: |l| ask_isp_line_rat(l, 9, 2, false, OutagePaths::Every),
         },
         Row { kind: AskKind::Router, code: "replace_or_inspect_router", sum: ask_router_sum, rat: |l| ask_router_rat(l, 3, 4, true) },
         Row { kind: AskKind::Dns, code: "dns_resolver_check", sum: ask_dns_sum, rat: |l| ask_dns_rat(l, 5) },
@@ -67,14 +67,27 @@ fn rows() -> [Row; 10] {
     ]
 }
 
+/// A session with 2 line, 7 upstream, 3 router and 5 DNS incidents, one hour apart: the counts
+/// of the ISP, router and DNS asks come from these (task 0176).
+fn evidence_session() -> SessionResult {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let causes = [(Verdict::LineProblem, 2), (Verdict::UpstreamProblem, 7), (Verdict::RouterProblem, 3), (Verdict::Dns, 5)];
+    let eps = causes.into_iter().flat_map(|(c, n)| std::iter::repeat_n(c, n)).enumerate().map(|(h, cause)| {
+        let start = t0 + Duration::hours(h as i64);
+        mk_ep("eth0", IfaceRole::Ethernet, start, 30, PathState::WanDown, cause, IncidentOrigin::Network, false)
+    });
+    mk_session("s1", "kitchen", None, 20.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 17, None, None)], eps.collect())
+}
+
 /// The ask of `due` in `lang`, with a different number in each fact that a rationale quotes.
 fn words_of(due: &Ask, lang: SupportLang) -> SupportAsk {
-    let input = SupportInput { sessions: &[], site: None, router_audit: None, cve: None, router_log: &[] };
+    let sessions = [evidence_session()];
+    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
     let redactor = Redactor::new(RedactionLevel::Standard, &[]);
     let mut f = PackFacts::collect(&[], &redactor);
-    (f.router_incidents, f.router_resets, f.dns_incidents, f.total_load_incidents) = (3, 4, 5, 6);
+    (f.router_resets, f.total_load_incidents) = (4, 6);
     (f.loaded_rtt_peak, f.idle_rtt_med, f.worst_signal, f.max_retry_rate) = (Some(300.0), Some(20.0), Some(-77.0), Some(123.0));
-    let facts = RuleFacts { line_incidents: 2, upstream_incidents: 7, ..Default::default() };
+    let facts = RuleFacts::default();
     let stamps = crate::incident_rows::build(&[], &input, &redactor, lang, SupportAudience::Isp).stamps;
     let words = AskWords {
         lang,
@@ -98,7 +111,14 @@ fn each_ask_kind_has_its_own_code_summary_and_rationale() {
             assert_eq!(ask.code, row.code, "{:?}", row.kind);
             assert_eq!(ask.summary, (row.sum)(lang), "{lang:?} {:?}", row.kind);
             assert_eq!(ask.rationale, (row.rat)(lang), "{lang:?} {:?}", row.kind);
-            assert!(ask.evidence_timestamps.is_empty(), "{lang:?} {:?}: no episode, no time", row.kind);
+            // Only the asks with evidence quote times: the ISP ask its 2 line times.
+            let want = match row.kind {
+                AskKind::IspAccessLine => 2,
+                AskKind::Router => 3,
+                AskKind::Dns => 5,
+                _ => 0,
+            };
+            assert_eq!(ask.evidence_timestamps.len(), want, "{lang:?} {:?}", row.kind);
         }
         // The table itself names each code and each text once, so a row cannot hide a swap.
         let distinct = |v: Vec<String>| v.iter().collect::<std::collections::BTreeSet<_>>().len();

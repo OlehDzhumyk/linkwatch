@@ -17,7 +17,7 @@ mod wifi_only;
 #[cfg(test)]
 mod tests;
 
-pub use ask_times::{AskTimes, OutagePaths};
+pub use ask_times::{AskEvidence, AskTimes, OutagePaths};
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};

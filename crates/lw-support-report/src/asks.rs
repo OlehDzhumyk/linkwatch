@@ -6,7 +6,7 @@ use super::incident_rows::{self, AskStamps};
 use super::points::SupportPointRow;
 use super::redact::Redactor;
 use super::{AskSeverity, SupportAsk, SupportAudience, SupportInput, SupportLang, SupportOpts, i18n};
-use lw_core::pack_rules::{self, Ask, AskKind, Audience, RuleFacts, Severity};
+use lw_core::pack_rules::{self, Ask, AskEvidence, AskKind, Audience, RuleFacts, Severity};
 
 impl From<SupportAudience> for Audience {
     fn from(a: SupportAudience) -> Self {
@@ -22,6 +22,9 @@ impl From<SupportAudience> for Audience {
 pub(super) struct AskWords<'a, 's> {
     pub(super) lang: SupportLang,
     pub(super) input: &'a SupportInput<'a>,
+    // The counts of the asks come from their evidence (task 0176). `lib.rs` (stack w8-ui) still
+    // sets this field; remove it there.
+    #[expect(dead_code, reason = "lib.rs, owned by another stack, still sets it (task 0176)")]
     pub(super) facts: &'a RuleFacts,
     pub(super) f: &'a PackFacts<'s>,
     pub(super) points: &'a [SupportPointRow],
@@ -63,20 +66,20 @@ impl AskWords<'_, '_> {
             AskKind::Router => (
                 "replace_or_inspect_router",
                 i18n::ask_router_sum(lang),
-                i18n::ask_router_rat(lang, f.router_incidents, f.router_resets, self.host_continuous_uptime),
-                incident_rows::first_quoted(self.stamps.router()),
+                i18n::ask_router_rat(lang, count(self.stamps.router()), f.router_resets, self.host_continuous_uptime),
+                incident_rows::quoted(self.stamps.router()),
             ),
             AskKind::Dns => (
                 "dns_resolver_check",
                 i18n::ask_dns_sum(lang),
-                i18n::ask_dns_rat(lang, f.dns_incidents),
-                incident_rows::first_quoted(self.stamps.dns()),
+                i18n::ask_dns_rat(lang, count(self.stamps.dns())),
+                incident_rows::quoted(self.stamps.dns()),
             ),
             AskKind::Bufferbloat => (
                 "sqm_or_bridge_mode",
                 i18n::ask_bufferbloat_sum(lang),
                 i18n::ask_bufferbloat_rat(lang, f.loaded_rtt_peak, f.idle_rtt_med, f.total_load_incidents),
-                f.load_eps_ts.iter().take(5).cloned().collect(),
+                incident_rows::first_quoted(&f.load_eps_ts),
             ),
             AskKind::EveningCongestion => (
                 "isp_evening_congestion",
@@ -106,8 +109,7 @@ impl AskWords<'_, '_> {
     }
 
     fn isp_line(&self) -> Words {
-        let counts = [self.facts.isp_incidents(), self.facts.line_incidents];
-        let (summary, rationale, times) = incident_rows::isp_line_words(self.lang, self.stamps, counts, self.has_docsis);
+        let (summary, rationale, times) = incident_rows::isp_line_words(self.lang, self.stamps, self.has_docsis);
         ("isp_check_access_line", summary, rationale, times)
     }
 
@@ -117,6 +119,11 @@ impl AskWords<'_, '_> {
         let max_loss = self.points.iter().filter_map(|p| p.obstacle_loss_db).reduce(f64::max);
         i18n::ask_landlord_poe_rat(self.lang, max_walls, max_loss)
     }
+}
+
+/// The incident count of an ask: the length of its evidence (task 0176), never a second count.
+fn count(evidence: Option<&AskEvidence<String>>) -> u32 {
+    evidence.map_or(0, AskEvidence::incidents)
 }
 
 /// The risky ports and the CVE counts, as the hardening ask and the security notes say them.

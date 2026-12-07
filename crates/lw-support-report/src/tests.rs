@@ -80,7 +80,16 @@ fn mk_ep(
     }
 }
 
-fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Vec<IfaceReport>, episodes: Vec<Episode>) -> SessionResult {
+/// A session; its episodes are sorted by start, as a report keeps them.
+fn mk_session(
+    id: &str,
+    label: &str,
+    point: Option<&str>,
+    hours: f64,
+    ifaces: Vec<IfaceReport>,
+    mut episodes: Vec<Episode>,
+) -> SessionResult {
+    episodes.sort_by(|a, b| a.time_order(b));
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let t1 = t0 + Duration::milliseconds((hours * 3_600_000.0) as i64);
     let mut net_inc = 0u32;

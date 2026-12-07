@@ -39,9 +39,10 @@ pub(in crate::analyze) fn cause_counts(episodes: &[Episode]) -> BTreeMap<String,
 }
 
 /// The incident groups: index ranges of the episodes (sorted by start) that overlap in time,
-/// until the next gap. The one overlap rule of a session: [`merge`] and the M16 count of stage
-/// `masking` both group with it (task 0250).
-pub(in crate::analyze) fn groups(spans: impl IntoIterator<Item = (DateTime<Utc>, DateTime<Utc>)>) -> Vec<std::ops::Range<usize>> {
+/// until the next gap. The one overlap rule of a session: [`merge`], the M16 count of stage
+/// `masking` and the evidence of the pack asks (`pack_rules::AskTimes`, task 0176) group with it
+/// (task 0250).
+pub(crate) fn groups(spans: impl IntoIterator<Item = (DateTime<Utc>, DateTime<Utc>)>) -> Vec<std::ops::Range<usize>> {
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
     let mut end: Option<DateTime<Utc>> = None;
     for (i, (start, stop)) in spans.into_iter().enumerate() {
@@ -79,6 +80,19 @@ impl<'a> Group<'a> {
         }
         g
     }
+}
+
+/// The network incidents of `episodes` (sorted by start), in time order: the cause of each (its
+/// longest network-caused episode, as [`merge`] counts it) and its episodes. The support pack
+/// builds the evidence of its asks from them (task 0176).
+pub(crate) fn network_incidents(episodes: &[Episode]) -> Vec<(Verdict, &[Episode])> {
+    groups(episodes.iter().map(|e| (e.start, e.end)))
+        .into_iter()
+        .filter_map(|r| {
+            let slice = &episodes[r];
+            Group::of(slice).longest_network.map(|l| (l.cause, slice))
+        })
+        .collect()
 }
 
 /// Merge episodes (sorted by start) into incidents and count them.

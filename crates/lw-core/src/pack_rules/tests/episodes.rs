@@ -43,9 +43,17 @@ fn one_path(mut e: Episode) -> Episode {
     e
 }
 
-/// The times of `eps`, each named by its index.
+/// The evidence of `eps` (newest first, as the pack lists them), each episode named by its index.
 fn times(eps: &[Episode]) -> AskTimes<usize> {
-    AskTimes::from_episodes(eps.iter().enumerate().map(|(i, e)| (e, i)))
+    let mut by_start: Vec<(usize, Episode)> = eps.iter().cloned().enumerate().collect();
+    by_start.sort_by(|a, b| a.1.time_order(&b.1));
+    let (names, session): (Vec<usize>, Vec<Episode>) = by_start.into_iter().unzip();
+    AskTimes::from_sessions([session.as_slice()], |_, e| names[session.iter().position(|x| std::ptr::eq(x, e)).unwrap()])
+}
+
+/// The times an ask shows (all of them), and its incident count.
+fn shown(e: Option<&AskEvidence<usize>>) -> (Vec<usize>, u32) {
+    e.map_or((vec![], 0), |e| (e.shown(usize::MAX).copied().collect(), e.incidents()))
 }
 
 #[test]
@@ -61,13 +69,71 @@ fn each_ask_may_quote_only_the_confirmed_times_of_its_layer() {
         ep(Dns, 0, 10),
     ];
     let t = times(&eps);
-    assert_eq!((t.router(), t.dns()), (&[1][..], &[2, 6][..]));
-    assert!(!t.names_line(), "an inconclusive line episode is no line time");
-    assert_eq!(t.isp(), &[0], "without a line time the ISP ask quotes the upstream times");
+    assert_eq!((shown(t.router()), shown(t.dns())), ((vec![1], 1), (vec![2, 6], 2)));
+    assert!(t.line().is_none(), "an inconclusive line episode is no line time");
+    assert_eq!(shown(t.isp()), (vec![0], 1), "without a line time the ISP ask quotes the upstream times");
 
     let with_line = times(&[ep(UpstreamProblem, 2, 10), ep(LineProblem, 1, 10)]);
-    assert!(with_line.names_line());
-    assert_eq!(with_line.isp(), &[1], "with a line time the ISP ask quotes only line times");
+    assert!(with_line.line().is_some());
+    assert_eq!(shown(with_line.isp()), (vec![1], 1), "with a line time the ISP ask quotes only line times");
+    assert_eq!(with_line.isp_incidents(), 2);
+}
+
+/// `e` on the Wi-Fi path.
+fn on_wifi(mut e: Episode) -> Episode {
+    (e.iface, e.role) = ("wlo1".into(), IfaceRole::Wifi);
+    e
+}
+
+/// Task 0176: an ask counts incidents and quotes the times of their episodes of its layer, from
+/// one list. One outage on two paths is one incident with two times (`synthetic-dual-path`); a
+/// line episode inside an incident named by another layer is no line incident and no line time
+/// (review 2 of task 0176: `line_incidents.max(1)`).
+#[test]
+fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
+    use Verdict::*;
+    // Name, the episodes (newest first), the ISP evidence (times, incidents), line evidence.
+    type Row = (&'static str, Vec<Episode>, (Vec<usize>, u32), bool);
+    let rows: [Row; 4] = [
+        ("one outage on two paths", vec![on_wifi(ep(UpstreamProblem, 5, 10)), ep(UpstreamProblem, 5, 10)], (vec![0, 1], 1), false),
+        (
+            "two outages on two paths",
+            vec![ep(LineProblem, 9, 10), on_wifi(ep(LineProblem, 9, 10)), ep(LineProblem, 1, 10)],
+            (vec![1, 0, 2], 2),
+            true,
+        ),
+        // The upstream episode is the longest: it names the incident; the line episode is not quoted.
+        ("a line episode in an upstream incident", vec![ep(LineProblem, 5, 10), on_wifi(ep(UpstreamProblem, 5, 60))], (vec![1], 1), false),
+        ("two outages apart", vec![ep(UpstreamProblem, 9, 10), ep(UpstreamProblem, 1, 10)], (vec![0, 1], 2), false),
+    ];
+    for (name, eps, want, line) in rows {
+        let t = times(&eps);
+        assert_eq!(shown(t.isp()), want, "{name}");
+        assert_eq!(t.line().is_some(), line, "{name}");
+    }
+}
+
+/// Task 0176: 51 newer episodes of other layers do not push the one episode of a layer out of
+/// its ask; each ask names its layer only with its times.
+#[test]
+fn the_oldest_episode_of_a_layer_stays_in_its_ask_behind_51_others() {
+    use Verdict::*;
+    let layers = [LineProblem, UpstreamProblem, RouterProblem, Dns];
+    for wanted in layers {
+        // Not the other ISP layer: the line evidence would take the place of the upstream one.
+        let other = if wanted == RouterProblem { Dns } else { RouterProblem };
+        let mut eps: Vec<Episode> = (0..51).rev().map(|i| ep(other, 10 + i, 10)).collect();
+        eps.push(ep(wanted, 0, 10));
+        let t = times(&eps);
+        let pick = |v: Verdict| match v {
+            LineProblem => t.line(),
+            UpstreamProblem => t.isp(),
+            RouterProblem => t.router(),
+            _ => t.dns(),
+        };
+        assert_eq!(shown(pick(wanted)), (vec![51], 1), "{wanted:?}");
+        assert_eq!(shown(pick(other)).1, 51, "{wanted:?}: {other:?}");
+    }
 }
 
 #[test]
