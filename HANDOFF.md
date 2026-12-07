@@ -18,11 +18,8 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 
 - Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`):
   - 0343 design (Opus): DONE on `t3/0343-design` @bd57aaa (19 rows, D1-D4, Q1, Q2). Owner 2026-12-07: D1-D4 approved; Q1 as master (stall mark, outage time restarts); Q2 is a follow-up task. Code step: next wave, from `t3/0343-design`.
-  - 0350 (Opus): DONE on `t3/implement-task-0350` @93fbfcf, CI green, verify-changed ok, no golden diff; status `doing` until the second-family review (Opus + gemini-4-neon). Reviewers: check the clock-step case (no own row).
-  - 0346 (Sonnet): DONE on `t3/task-0346-implementation` @046154e, CI green; waits for the wave review (Sonnet). At merge: size-baseline update (`evaluate` shorter). UI -75 literals: task 0347.
-- Thread 12 wave 2 (debt, Sonnet, base 5b8c9e0): 0329+0355 (lw-store), 0352 (compare/pack text), 0356 (split nits). Review: one batch after all report.
-  - 0352: DONE on `t3/task-0352-on-base` @6841601, CI green, no golden diff. Follow-ups: `analyze/detect.rs` dBm rounding (after 0350), web UI rounding and compare row (task file).
-  - 0356: items 1-2 on `t3/task-0356-on-base` @d7dc693, CI green; `blocked` on 2 crate-root imports (`lw-run/src/lib.rs:20`, `lw-support-report/src/lib.rs:12`): 4 one-line edits listed in its task report, one in `tests/pack_text.rs` (0352). Do them after 0352 merges, on the merged base.
+  - 0350 (Opus): DONE on `t3/implement-task-0350` @93fbfcf, CI green, verify-changed ok, no golden diff; r1: neon f1 MUST (forward clock step read as host stall, hides a real outage) = Opus f1 should; sent back to the worker 2026-12-07. Opus f2 (gap before the episode start) waits for the owner.
+- Thread 12 wave 2 merged 2026-12-07: 0346, 0329+0355, 0352, 0356 (Opus r1: 0 must; follow-ups in 0361).
 - Debt plan, next waves (start each after the merges it needs):
   - Wave 3, after 0346 and 0352 merge: 0347 (UI limits binding), 0348+0349 (pack limits and rules), 0330 (verdict Counts.live; gemini-4-neon review).
   - Wave 4, after 0350 and 0343 code merge: 0351, 0357, 0358, 0353, 0297, 0212. 0354: owner chose the per-interface flag (task file).
