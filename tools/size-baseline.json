@@ -1,18 +1,7 @@
 {
   "fn_max": 80,
   "functions": {
-    "crates/lw-check/src/lib.rs::check": 257,
-    "crates/lw-core/src/analyze/markdown.rs::to_markdown": 154,
-    "crates/lw-core/src/compare.rs::compare": 220,
     "crates/lw-router/src/advice.rs::evaluate": 263,
-    "crates/lw-router/src/cve.rs::lookup_cves": 91,
-    "crates/lw-run/src/lib.rs::run_session": 142,
-    "crates/lw-run/src/observer.rs::lan_loop": 92,
-    "crates/lw-run/src/tick.rs::tick_loop": 93,
-    "crates/lw-support-report/src/lib.rs::build_pack": 427,
-    "crates/lw-support-report/src/tests.rs::s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n": 82,
-    "crates/lw-web/src/api/tests/live.rs::old_session_minutes_still_readable": 83,
-    "crates/lw-web/src/demo.rs::demo_ui_server": 197,
-    "crates/lw-web/src/tests.rs::static_and_status_endpoints": 140
+    "crates/lw-router/src/cve.rs::lookup_cves": 91
   }
 }

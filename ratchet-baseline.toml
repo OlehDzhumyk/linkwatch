@@ -2,26 +2,18 @@
 version = 1
 
 [rules."file-lines"]
-"crates/lw-check/src/host.rs" = { count = 584, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-config/src/config.rs" = { count = 537, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-core/src/compare.rs" = { count = 527, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-model/src/model.rs" = { count = 660, reason = "lowered by task 0334 (HostAlertKind moved to model/host_alert.rs)", raised = "2026-12-07" }
 "crates/lw-router/src/audit.rs" = { count = 751, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-router/src/cve.rs" = { count = 700, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-router/src/lib.rs" = { count = 611, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-run/src/lib.rs" = { count = 590, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-sense/src/host.rs" = { count = 572, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-sense/src/wifi/mod.rs" = { count = 809, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-site/src/lib.rs" = { count = 1082, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-speed/src/lib.rs" = { count = 675, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-support-report/src/lib.rs" = { count = 694, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "src/web/ui/src/site.ts" = { count = 736, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "src/web/ui/src/timeline.ts" = { count = 852, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "src/web/ui/src/wifi.ts" = { count = 614, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 
 [rules."test-sleep"]
 "crates/lw-run/src/tests.rs" = { count = 2, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
-"crates/lw-sense/src/wifi/mod.rs" = { count = 1, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
+"crates/lw-sense/src/wifi/tests.rs" = { count = 1, reason = "moved with the wifi tests from wifi/mod.rs to wifi/tests.rs (task 0341); same total", raised = "2026-12-07" }
 "crates/lw-speed/src/lib.rs" = { count = 1, reason = "the .inline rules merged into their rules with ratchet.test_files (task 0258); same totals", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/report.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
 "crates/lw-web/src/api/tests/sessions.rs" = { count = 1, reason = "initial baseline (task 0257, from tools/pattern-baseline.json)", raised = "2026-12-04" }
