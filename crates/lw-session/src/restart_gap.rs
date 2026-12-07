@@ -258,7 +258,8 @@ mod tests {
         let day = |d: u32, s: i64| {
             chrono::NaiveDate::from_ymd_opt(2026, 6, d).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc() + Duration::seconds(s)
         };
-        let rows: [(&str, Option<Option<f64>>, usize, Option<f64>); 3] = [
+        type Row = (&'static str, Option<Option<f64>>, usize, Option<f64>);
+        let rows: [Row; 3] = [
             ("the only start has no gap_s: nothing is read", None, 0, None),
             ("a second start without gap_s: only day 3 is read", Some(None), 3, Some(15.0)),
             ("a second start with a stored gap: only day 3 is read", Some(Some(20.0)), 3, Some(15.0)),
