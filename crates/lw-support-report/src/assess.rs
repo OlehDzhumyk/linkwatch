@@ -53,14 +53,18 @@ pub(super) fn ruled_out_words(r: &RuledOut, lang: SupportLang) -> AlreadyRuledOu
             RuledOutItem::LoadExcluded(n) => i18n::ro_load_excluded(lang, n),
         }
     };
+    let has = |item: RuledOutItem| r.items.contains(&item);
+    // Every pack with a session leaves both kinds out of the network incidents. The load line is
+    // there only when there was something to leave out, so both flags read the observer line.
+    let excluded = r.items.iter().any(|item| matches!(item, RuledOutItem::ObserverExcluded(_)));
     AlreadyRuledOut {
-        wired_ethernet_tested: r.wired_ethernet_tested,
-        ntp_clock_synced: r.ntp_clock_synced,
-        wifi_power_save_off: r.wifi_power_save_off,
-        router_zero_reboots: r.router_zero_reboots,
-        observer_faults_excluded: r.observer_faults_excluded,
-        load_incidents_excluded: r.load_incidents_excluded,
-        host_continuous_uptime: r.host_continuous_uptime,
+        wired_ethernet_tested: has(RuledOutItem::WiredTested),
+        ntp_clock_synced: has(RuledOutItem::NtpSynced),
+        wifi_power_save_off: has(RuledOutItem::PowerSaveOff),
+        router_zero_reboots: has(RuledOutItem::RouterNoReboot),
+        observer_faults_excluded: excluded,
+        load_incidents_excluded: excluded,
+        host_continuous_uptime: has(RuledOutItem::HostContinuous),
         items: r.items.iter().map(words).collect(),
     }
 }

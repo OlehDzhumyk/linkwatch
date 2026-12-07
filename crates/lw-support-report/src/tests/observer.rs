@@ -18,7 +18,11 @@ fn a_session_with_only_host_incidents_asks_nobody_to_fix_the_network() {
     assert!(pack.asks.is_empty(), "{:?}", pack.asks);
     assert!(pack.incidents.is_empty(), "{:?}", pack.incidents);
     assert!(!pack.readiness.do_not_file_isp_line_ticket);
-    assert!(pack.ruled_out.observer_faults_excluded);
+    let r = &pack.ruled_out;
+    // No load incident, so no load line, but the flag still says that load is left out.
+    assert!(r.observer_faults_excluded && r.load_incidents_excluded, "{r:?}");
+    assert!(r.wired_ethernet_tested && r.ntp_clock_synced && r.host_continuous_uptime, "{r:?}");
+    assert!(!r.wifi_power_save_off && !r.router_zero_reboots, "{r:?}");
     let host_line = crate::i18n::ro_observer_excluded(SupportLang::En, 1);
     assert!(pack.ruled_out.items.contains(&host_line), "{:?}", pack.ruled_out.items);
 }
@@ -34,4 +38,20 @@ fn a_wifi_only_session_is_not_ready_for_the_provider_and_rules_out_no_cable() {
     // Without a cable nothing shows that the fault is only on Wi-Fi: no redirect to the landlord.
     assert!(!pack.readiness.do_not_file_isp_line_ticket);
     assert!(!pack.ruled_out.wired_ethernet_tested);
+}
+
+#[test]
+fn a_pack_with_no_session_rules_nothing_out() {
+    let input = SupportInput { sessions: &[], site: None, router_audit: None, cve: None, router_log: &[] };
+    let r = build_pack(&input, &SupportOpts::default()).ruled_out;
+    let flags = [
+        r.wired_ethernet_tested,
+        r.ntp_clock_synced,
+        r.wifi_power_save_off,
+        r.router_zero_reboots,
+        r.observer_faults_excluded,
+        r.load_incidents_excluded,
+        r.host_continuous_uptime,
+    ];
+    assert_eq!(flags, [false; 7]);
 }

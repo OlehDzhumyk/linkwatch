@@ -18,48 +18,25 @@ pub enum RuledOutItem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuledOut {
-    pub wired_ethernet_tested: bool,
-    pub ntp_clock_synced: bool,
-    pub wifi_power_save_off: bool,
-    pub router_zero_reboots: bool,
-    pub observer_faults_excluded: bool,
-    pub load_incidents_excluded: bool,
-    pub host_continuous_uptime: bool,
-    /// In the order the pack lists them.
+    /// In the order the pack lists them. [`RuledOutItem::ObserverExcluded`] is there for every
+    /// pack with a session, also with a count of 0.
     pub items: Vec<RuledOutItem>,
 }
 
 #[must_use]
 pub fn ruled_out(f: &RuleFacts) -> RuledOut {
     let audit_has_uptime = f.router_audit_uptime_s.is_some_and(|u| u >= limits::MIN_ROUTER_UPTIME_S);
-    let wired_ethernet_tested = f.has_wired;
-    let ntp_clock_synced = f.has_sessions && f.all_ntp_synced;
-    let wifi_power_save_off = f.has_wifi && !f.any_power_save;
-    let router_zero_reboots = f.router_resets == 0 && (f.has_router_telemetry || audit_has_uptime);
-    let observer_faults_excluded = f.has_sessions;
-    let load_incidents_excluded = f.has_sessions;
-    let host_continuous_uptime = f.has_sessions && !f.any_gaps;
-
     let items = [
-        (wired_ethernet_tested, RuledOutItem::WiredTested),
-        (ntp_clock_synced, RuledOutItem::NtpSynced),
-        (wifi_power_save_off, RuledOutItem::PowerSaveOff),
-        (router_zero_reboots, RuledOutItem::RouterNoReboot),
-        (host_continuous_uptime, RuledOutItem::HostContinuous),
-        (observer_faults_excluded, RuledOutItem::ObserverExcluded(f.observer_incidents)),
-        (load_incidents_excluded && f.load_incidents > 0, RuledOutItem::LoadExcluded(f.load_incidents)),
+        (f.has_wired, RuledOutItem::WiredTested),
+        (f.has_sessions && f.all_ntp_synced, RuledOutItem::NtpSynced),
+        (f.has_wifi && !f.any_power_save, RuledOutItem::PowerSaveOff),
+        (f.router_resets == 0 && (f.has_router_telemetry || audit_has_uptime), RuledOutItem::RouterNoReboot),
+        (f.has_sessions && !f.any_gaps, RuledOutItem::HostContinuous),
+        (f.has_sessions, RuledOutItem::ObserverExcluded(f.observer_incidents)),
+        (f.has_sessions && f.load_incidents > 0, RuledOutItem::LoadExcluded(f.load_incidents)),
     ]
     .into_iter()
     .filter_map(|(applies, item)| applies.then_some(item))
     .collect();
-    RuledOut {
-        wired_ethernet_tested,
-        ntp_clock_synced,
-        wifi_power_save_off,
-        router_zero_reboots,
-        observer_faults_excluded,
-        load_incidents_excluded,
-        host_continuous_uptime,
-        items,
-    }
+    RuledOut { items }
 }

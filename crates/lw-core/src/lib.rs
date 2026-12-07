@@ -1,7 +1,8 @@
 //! linkwatch pure core (ADR 0001, 0007): per-tick path states (`classify`), the session analysis
 //! (`analyze`), what a person reads first (`verdict`), the multi-session comparison
-//! (`compare`) and the rules of a support pack (`pack_rules`). No IO, no clock, no tokio: time and data come in as arguments. The crate depends
-//! only on lw-model, so an import of a service, adapter or extension does not compile.
+//! (`compare`) and the rules of a support pack (`pack_rules`). No IO, no clock, no tokio: time and
+//! data come in as arguments. The crate depends only on lw-model, so an import of a service,
+//! adapter or extension does not compile.
 #![deny(unreachable_pub)]
 
 pub mod analyze;
