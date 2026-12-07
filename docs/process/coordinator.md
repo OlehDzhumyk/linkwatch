@@ -67,6 +67,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    `question | options | default (what happens if the owner does not answer) | effect of each`.
    A reversible choice is not listed: pick the default, say which, and proceed.
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
+   At each wave end also read the canon `CHANGES.md` rows newer than [canon.md](canon.md); port or record each.
    Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
    Before a compaction the `PreCompact` hook (`ak hook precompact`) writes a git snapshot to
    `.git/agent-kit/state/handoff-snapshot-<time>.md`;
