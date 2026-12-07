@@ -98,6 +98,7 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     // A changed DHCP server outranks a line outage.
     let mut rogue = dual("r1", -55.0, vec![line_drop()]);
     rogue.report.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.9".into());
+    rogue.report.last_dhcp_server_change = Some(t0);
     // A real network-caused Wi-Fi incident next to a healthy cable keeps the Wi-Fi headline.
     let wifi_only = dual("w2", -80.0, vec![wifi_drop()]);
     // Drops only during our own speed test.
@@ -191,6 +192,8 @@ fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
     let with_event = |detail: &str| {
         let mut sv = dual("g1", -55.0, vec![line.clone()]);
         sv.report.security_events.push(format!("01-01 12:00:00 [high] rogue_gateway (eth0): {detail}"));
+        // The analyzer sets the change time for a DHCP server change only (stage `context`).
+        sv.report.last_dhcp_server_change = detail.starts_with("DHCP").then_some(t0);
         sv
     };
     let (web, pack) = pack_and_web(&[with_event("default gateway changed from 192.0.2.1 to 192.0.2.254")], SupportLang::En);

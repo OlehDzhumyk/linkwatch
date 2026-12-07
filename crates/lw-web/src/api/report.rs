@@ -169,7 +169,7 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
-    let monitor_verdict = st.live.read(|s| Monitor { verdict: s.verdict, since: s.verdict_since });
+    let monitor_verdict = st.live.read(|s| Monitor { verdict: s.verdict });
     let (id, dir) = resolve_report_target(&st, q.session)?;
     let Some(dir) = dir else {
         // The running session before its first file, or no session at all.

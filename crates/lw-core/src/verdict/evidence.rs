@@ -22,7 +22,7 @@ pub struct Evidence {
     /// The sessions come from different networks. Only a caller that compares sessions knows it
     /// (the support pack); one report never sets it.
     pub other_network: bool,
-    /// The DHCP server of the LAN changed ([`is_dhcp_server_change`]).
+    /// The DHCP server of the LAN changed (`Report::last_dhcp_server_change`).
     pub dhcp_server_changed: bool,
     /// WAN or uptime resets that the router telemetry saw.
     pub router_resets: u32,
@@ -32,16 +32,9 @@ pub struct Evidence {
 }
 
 /// A security event line of a changed default gateway or DHCP server (detector `rogue_gateway`,
-/// `lw_security::SecurityState::check_gateway_dhcp`).
+/// `lw_security::SecurityMonitor::check_gateway_dhcp`).
 pub fn is_gateway_or_dhcp_change(event: &str) -> bool {
     event.contains("rogue_gateway")
-}
-
-/// A security event line of a changed DHCP server. The detector `rogue_gateway` also reports a
-/// changed default gateway IP, which is no DHCP evidence; only the detail tells them apart. Old
-/// recorded sessions have the same detail text.
-pub fn is_dhcp_server_change(event: &str) -> bool {
-    is_gateway_or_dhcp_change(event) && event.contains("DHCP server changed")
 }
 
 impl Evidence {
@@ -49,7 +42,7 @@ impl Evidence {
     pub fn of_report(r: &Report) -> Self {
         Self {
             other_network: false,
-            dhcp_server_changed: r.security_events.iter().any(|ev| is_dhcp_server_change(ev)),
+            dhcp_server_changed: r.last_dhcp_server_change.is_some(),
             router_resets: r.router.as_ref().filter(|rr| rr.samples > 0).map_or(0, |rr| rr.uptime_resets),
             wifi_only: false,
         }
@@ -63,11 +56,11 @@ pub(super) fn layer(layer: Option<Verdict>, ev: &Evidence) -> Option<Verdict> {
 }
 
 /// The running monitor sees a failing layer now (`c.live`: the verdict is the live one), and
-/// the last DHCP server change came long before that outage began. `SinglePath` names no layer,
-/// and `AllOk` and `Unknown` are no outage.
+/// the last DHCP server change came long before the open outage of the report began. `SinglePath`
+/// names no layer, and `AllOk` and `Unknown` are no outage.
 fn old_change_before_live_outage(verdict: Option<Verdict>, c: &Counts) -> bool {
     let outage = verdict.is_some_and(|v| !matches!(v, Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown));
-    c.live && outage && dhcp_age::is_old(c.dhcp_changed_at, c.live_since)
+    c.live && outage && dhcp_age::is_old(c.dhcp_change_lead_s)
 }
 
 /// The headline that the evidence of `c` sets before any layer sentence, if any.

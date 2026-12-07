@@ -34,7 +34,9 @@
 //!
 //! Evidence outside the incidents comes first: other network, then a changed DHCP server on the
 //! LAN. A live verdict that names a failing layer keeps its own sentence over a DHCP change that
-//! came more than `limits::DHCP_CHANGE_OLD_S` before the live outage began (task 0291). A plain "clean" sentence yields to router resets (`evidence`).
+//! came more than `limits::DHCP_CHANGE_OLD_S` before the live outage began (tasks 0291, 0336).
+//! The outage began at `Report::outage_start` (the analyzer follows it across restarts).
+//! A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -48,7 +50,6 @@
 
 use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
-use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
 mod dhcp_age;
@@ -59,7 +60,7 @@ mod single;
 #[cfg(test)]
 mod tests;
 
-pub use evidence::{Evidence, is_dhcp_server_change, is_gateway_or_dhcp_change};
+pub use evidence::{Evidence, is_gateway_or_dhcp_change};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
@@ -115,27 +116,17 @@ pub fn basis(report: &Report) -> Basis {
         single: single::single(report),
         one_path: OnePath::of(report),
         evidence: Evidence::of_report(report),
-        dhcp_changed_at: dhcp_age::last_change(report),
-        live_since: None,
+        dhcp_change_lead_s: dhcp_age::change_lead_s(report),
     };
     Basis { layer, counts }
 }
 
 impl Basis {
-    /// The headline with the live verdict `live` (see [`headline`]). The start of the live
-    /// verdict is not known: an old DHCP server change keeps its headline ([`Basis::headline_since`]).
+    /// The headline with the live verdict `live` (see [`headline`]).
     pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
-        self.headline_since(live, None)
-    }
-
-    /// The headline with the live verdict `live`, which began at `since` (the monitor's
-    /// `verdict_since`). A live failing layer keeps its sentence over a DHCP server change that
-    /// came more than `limits::DHCP_CHANGE_OLD_S` before `since` (task 0291).
-    pub fn headline_since(&self, live: Option<LiveVerdict>, since: Option<DateTime<Utc>>) -> Headline {
         let live = live.filter(|l| l.verdict != Verdict::Unknown);
         let one_path = OnePath { live, ..self.counts.one_path.clone() };
-        let live_since = live.and(since);
-        let counts = Counts { live: live.is_some(), one_path, live_since, ..self.counts.clone() };
+        let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
         explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
     }
 }
@@ -201,10 +192,9 @@ pub struct Counts {
     pub one_path: OnePath,
     /// Facts outside the incidents that change the headline.
     pub evidence: Evidence,
-    /// The time of the last DHCP server change, when every change line gives its time.
-    pub dhcp_changed_at: Option<DateTime<Utc>>,
-    /// When the live verdict began. Set by [`Basis::headline_since`]; only with a live verdict.
-    pub live_since: Option<DateTime<Utc>>,
+    /// Seconds from the last DHCP server change to the start of the outage that is open at the
+    /// end of the report (`dhcp_age::change_lead_s`). Only a live verdict reads it.
+    pub dhcp_change_lead_s: Option<i64>,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).

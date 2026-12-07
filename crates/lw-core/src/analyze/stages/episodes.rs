@@ -62,6 +62,13 @@ pub(in crate::analyze) struct OpenEp {
     hour_ticks: [u32; 24],
     /// Bad ticks with our own activity or the host's own load (dose for the attribution).
     own: OwnTicks,
+    /// The start of the outage of the path: the first bad tick after a good tick with link.
+    /// A hole without ticks (a restart, a stop, a host freeze) closes an episode but does not
+    /// end the outage, so it stays over the episodes that follow (task 0336). It survives
+    /// [`OpenEp::close`].
+    outage_start: Option<DateTime<Utc>>,
+    /// A tick with link that was not bad came after the last bad tick.
+    good_after_bad: bool,
 }
 
 /// What the stage needs to know about one bad tick.
@@ -114,7 +121,11 @@ impl OpenEp {
     pub(in crate::analyze) fn add_bad_tick(&mut self, ts: DateTime<Utc>, t: BadTick) {
         if self.start.is_none() {
             self.evidence = OutageEvidence::new(t.debounce_ticks);
+            if self.good_after_bad || self.outage_start.is_none() {
+                self.outage_start = Some(ts);
+            }
         }
+        self.good_after_bad = false;
         self.start.get_or_insert(ts);
         self.ticks += 1;
         self.own.add(t.own, t.self_traffic, t.overrun);
@@ -135,10 +146,22 @@ impl OpenEp {
         }
     }
 
-    /// Close the episode (if any) and reset the accumulator.
+    /// A tick with link that is not bad: a later bad tick starts a new outage.
+    pub(in crate::analyze) fn add_good_tick(&mut self) {
+        self.good_after_bad = true;
+    }
+
+    /// The start of the outage of the path when its episode is still open at `at`: the episode
+    /// has a bad tick at most `gap_s` seconds before `at` ([`OpenEp::is_stale`]).
+    pub(in crate::analyze) fn open_outage_start(&self, at: DateTime<Utc>, gap_s: i64) -> Option<DateTime<Utc>> {
+        self.start.and(self.outage_start).filter(|_| !self.is_stale(at, gap_s))
+    }
+
+    /// Close the episode (if any) and reset the accumulator; the outage start stays.
     pub(in crate::analyze) fn close(&mut self, iface: &str, role: Option<IfaceRole>, tick: Duration, tick_s: f64) -> Option<ClosedEp> {
         let (Some(st), Some(lb)) = (self.start, self.evidence.last_bad()) else { return None };
         let open = std::mem::take(self);
+        (self.outage_start, self.good_after_bad) = (open.outage_start, open.good_after_bad);
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
         let onset_state = onset_state(&open.states);
@@ -191,6 +214,14 @@ fn open_context(o: &OpenEp) -> Vec<Msg> {
         v.push(crate::msg!("c_own_speed", "monitor's own speed test was running"));
     }
     v
+}
+
+/// The start of the outage that is open at `to`: the earliest outage start
+/// ([`OpenEp::open_outage_start`]) of the paths whose episode is still open. None when no
+/// episode is open or the data is empty.
+pub(in crate::analyze) fn open_outage_start(ifs: &BTreeMap<String, IfAcc>, to: Option<DateTime<Utc>>, gap_s: i64) -> Option<DateTime<Utc>> {
+    let to = to?;
+    ifs.values().filter_map(|a| a.open.open_outage_start(to, gap_s)).min()
 }
 
 /// Close the episodes that are still open at the end of the data, backfill the Wi-Fi band of

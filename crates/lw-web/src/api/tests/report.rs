@@ -15,9 +15,9 @@ use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A live verdict in which two or more paths take part; its start is not known.
+/// A live verdict in which two or more paths take part.
 fn monitor(verdict: Verdict) -> Monitor {
-    Monitor { verdict: Some(LiveVerdict { verdict, one_path: false }), since: None }
+    Monitor { verdict: Some(LiveVerdict { verdict, one_path: false }) }
 }
 
 #[tokio::test]
@@ -288,23 +288,35 @@ async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor()
 }
 
 #[tokio::test]
-async fn the_live_headline_reads_when_the_live_outage_began() {
-    // Task 0291: a DHCP server change at second 10 and a live line outage. The outage began 20
-    // minutes after the change: its layer sentence. Its start is not known: the DHCP headline.
-    let d = tempfile::tempdir().unwrap();
-    let dd = d.path().to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        let mut s = SynthSession::create(&dd, &synth::meta("S", base()), base()).unwrap();
-        write(&mut s, 0, 10);
-        let detail = "DHCP server changed from 192.0.2.1 to 192.0.2.9".into();
-        let ev = EventKind::Security { detector: "rogue_gateway".into(), severity: "high".into(), iface: Some("wlo1".into()), detail };
-        s.write(base() + TimeDelta::seconds(10), vec![Record::Event(ev)]);
-        write(&mut s, 11, 60);
-        s.finish().unwrap();
-    })
-    .await
-    .unwrap();
-    for (since, code) in [(Some(base() + TimeDelta::minutes(20)), "line"), (None, "dhcp_server_changed")] {
+async fn the_live_headline_reads_the_outage_start_from_the_session_not_from_verdict_since() {
+    // Tasks 0291, 0336: a DHCP server change at second 10 and a line outage that is open at the
+    // end of the session. The outage began 30 s after the change: the DHCP headline, also when
+    // the monitor's verdict began much later (a kind change resets it). It began 700 s after the
+    // change: the layer sentence, also when the monitor does not say when its verdict began.
+    let rows = [(40, Some(base() + TimeDelta::minutes(20)), "dhcp_server_changed"), (710, None, "line")];
+    for (outage_from, since, code) in rows {
+        let d = tempfile::tempdir().unwrap();
+        let dd = d.path().to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            let mut s = SynthSession::create(&dd, &synth::meta("S", base()), base()).unwrap();
+            for i in 0..outage_from + 60 {
+                let mut recs = vec![sample(if i >= outage_from { PathState::LanDown } else { PathState::Ok })];
+                if i == 10 {
+                    let detail = "DHCP server changed from 192.0.2.1 to 192.0.2.9".into();
+                    let ev = EventKind::Security {
+                        detector: "rogue_gateway".into(),
+                        severity: "high".into(),
+                        iface: Some("wlo1".into()),
+                        detail,
+                    };
+                    recs.push(Record::Event(ev));
+                }
+                s.write(base() + TimeDelta::seconds(i), recs);
+            }
+            s.finish().unwrap();
+        })
+        .await
+        .unwrap();
         let live = Live::new();
         live.update(|snap| {
             snap.session = Some(meta_at("S", None, base()));
@@ -314,7 +326,7 @@ async fn the_live_headline_reads_when_the_live_outage_began() {
         let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
         let (c, body) = get(addr, "/api/report").await;
         assert_eq!(c, 200, "{body}");
-        assert_eq!(json(&body)["verdict_code"], code, "outage since {since:?}: {body}");
+        assert_eq!(json(&body)["verdict_code"], code, "outage from {outage_from} s, verdict since {since:?}: {body}");
         let _ = stop.send(());
     }
 }

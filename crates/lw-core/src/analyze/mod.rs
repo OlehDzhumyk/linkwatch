@@ -374,6 +374,16 @@ pub struct Report {
     pub inconclusive_incidents: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security_events: Vec<String>,
+    /// The time of the last DHCP server change among the security events (stage `context`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_dhcp_server_change: Option<DateTime<Utc>>,
+    /// The start of the outage that is open at the end of the data: the earliest start of the
+    /// open outage of a path, where an outage ends only at a tick with link that is not bad
+    /// (`OpenEp::open_outage_start`), so it survives restarts, stops and host freezes. Not in
+    /// the JSON: it describes the end of the data, which only the live headline reads
+    /// (`verdict::dhcp_age`), and a finished report must not change.
+    #[serde(skip)]
+    pub outage_start: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observer_findings: Vec<String>,
     #[serde(default)]

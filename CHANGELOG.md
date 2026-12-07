@@ -661,6 +661,19 @@ All notable changes to `linkwatch` are documented in this file.
   the host-stall mark: the alert names the host, not urgent. The stall mark now clears after at
   least `2 * debounce_ticks - 1` ticks on time. The path cards of the web UI show the debounced
   states, so for those ticks they can disagree with the held verdict. The report is not affected.
+- **The live DHCP headline measures the change age from the outage start (task 0336):** the
+  age of the last DHCP server change is counted to the start of the outage that is open at the
+  end of the report, not to the monitor's `verdict_since`. The analyzer finds that start: a
+  path's outage ends only at a tick with link that is not bad, so a restart (of any gap), a
+  graceful stop or a host freeze in the outage does not move it, for every attribution. A change
+  of the verdict kind (for example line to mixed) or such a hole during the outage no longer
+  makes a recent change look old, so the DHCP headline stays (it was the layer sentence: false
+  network blame).
+  No open episode: the age is not known and the DHCP headline stays. The web report no longer
+  reads `verdict_since` for the headline; `/api/status` still shows it. The report JSON has a
+  new field `last_dhcp_server_change` (the time of the last DHCP server change; left out when
+  there is none). The analyzer sets it from the security event, so the headline and the support
+  pack no longer read the time back from the text of the event line.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that
