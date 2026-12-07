@@ -4,7 +4,7 @@ title: Q15: property test for the host-stall hold over late and on-time tick seq
 status: todo
 priority: p2
 size: s
-depends: 0169
+depends: 0169, 0365
 branch:
 ---
 
@@ -39,3 +39,5 @@ the plan-depth rule).
 
 `TARGET_VOLUME=lw-target-0178 scripts/ci.sh --docker` passes.
 Files you own: `crates/lw-run/src/tick/overrun.rs` tests only, `tasks/0178-*.md`.
+
+Note (coordinator 2026-12-07, arch review 8): the property test is part of task 0365; close this task with 0365.
