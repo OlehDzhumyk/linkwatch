@@ -13,6 +13,7 @@ use std::net::Ipv4Addr;
 mod headline;
 mod limits;
 mod no_data;
+mod observer;
 mod pack_text;
 
 fn base_fp() -> NetworkFingerprint {

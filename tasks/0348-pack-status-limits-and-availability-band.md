@@ -1,11 +1,11 @@
 ---
 id: 0348
 title: "Pack status limits named in pack_limits.rs; one availability band shared with the UI; bufferbloat boundary row"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0346
-branch:
+branch: t3/task-0348-on-base
 ---
 
 ## Why
@@ -20,12 +20,15 @@ surfaces disagree for 99.8 to 99.9 %. `pack_limits.rs::is_bufferbloat` has no bo
 - [x] Decision (owner, before code): one availability band for pack and UI, 99.8 or 99.9.
       Owner 2026-12-07: 99.9 (the UI value). This is
       a behaviour change on one surface; the task records the choice and the reason.
-- [ ] Every status literal of `points.rs` is a named constant in `pack_limits.rs` with a reason.
-- [ ] The pack and the UI read the one band (the UI through the 0347 binding, or a note in 0347).
-- [ ] A row at the band boundary on each side; a row at the `is_bufferbloat` boundary; each fails
+- [x] Every status literal of `points.rs` is a named constant in `pack_limits.rs` with a reason.
+- [x] The pack and the UI read the one band (the UI through the 0347 binding, or a note in 0347).
+      The pack reads `lw_model::limits::GOOD_AVAILABILITY_PCT`; `status.ts` keeps a copy that cites
+      it, and 0347 says its binding carries the band.
+- [x] A row at the band boundary on each side; a row at the `is_bufferbloat` boundary; each fails
       when the comparison changes (`<` to `<=`).
-- [ ] Golden diff: each entry explained, if any (golden-diff-explainer).
-- [ ] Arch review 7 f5: the bare literals of `crates/lw-support-report/src/lib.rs` (`max_hours < 2.0` twice, `>= 6.0`, `overlap_hours >= 2.0`, uptime `>= 3600`) are named constants in `pack_limits.rs` with a reason.
+- [x] Golden diff: each entry explained, if any (golden-diff-explainer). No entry: no file of
+      `testdata/` changed, and no golden snapshot holds a pack point status.
+- [x] Arch review 7 f5: the bare literals of `crates/lw-support-report/src/lib.rs` (`max_hours < 2.0` twice, `>= 6.0`, `overlap_hours >= 2.0`, uptime `>= 3600`) are named constants in `pack_limits.rs` with a reason. Task 0349 then moved these rules into the core, so the constants are in `crates/lw-core/src/pack_rules/limits.rs` (a rule and its limit stay together).
 
 ## How to check
 

@@ -1,5 +1,6 @@
 //! The pack reads the weak signal and the high retry rate at their limits the same way as the
-//! core (`lw_core::limits`, tasks 0293 and 0131). Synthetic data only.
+//! core (`lw_core::limits`, tasks 0293 and 0131), and its own limits as their constants say
+//! (task 0348). Synthetic data only.
 
 use super::*;
 
@@ -51,5 +52,59 @@ fn a_retry_rate_of_60_per_minute_is_high() {
         let p = pack(-50.0, retries);
         assert_eq!(wifi_ask(&p), high, "{retries}/min: {:?}", p.asks);
         assert_eq!(p.points[0].status, status, "{retries}/min");
+    }
+}
+
+/// One clean wired session of 8 h with these numbers: the status of its point.
+fn wired_status(availability: f64, outages: u32, micro: u32, loaded_rtt_ms: Option<f64>) -> String {
+    let mut eth = mk_iface("eth0", IfaceRole::Ethernet, availability, outages, None, None);
+    eth.micro_drops = micro;
+    eth.loaded_net_rtt_med = loaded_rtt_ms;
+    let sessions = [mk_session("e1", "kitchen", None, 8.0, vec![eth], vec![])];
+    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    build_pack(&input, &SupportOpts::default()).points.remove(0).status
+}
+
+/// Task 0348: each status limit of a point, on both sides. The availability band is 99.9 %, as
+/// the web UI says (owner 2026-12-07); with the old 99.8 % the 99.85 % row was "Good".
+#[test]
+fn each_point_status_limit_has_the_value_of_its_constant() {
+    // (availability, outages, micro-drops in 8 h, loaded RTT, status)
+    let rows = [
+        (99.9, 0, 0, None, "Good"),
+        (99.89, 0, 0, None, "Degraded"),
+        (99.85, 0, 0, None, "Degraded"),
+        (99.8, 0, 0, None, "Degraded"),
+        (99.0, 0, 0, None, "Degraded"),
+        (98.99, 0, 0, None, "Poor"),
+        (100.0, 1, 0, None, "Good"),
+        (100.0, 2, 0, None, "Degraded"),
+        (100.0, 7, 0, None, "Degraded"),
+        (100.0, 8, 0, None, "Poor"),
+        (100.0, 0, 7, None, "Good"),
+        (100.0, 0, 8, None, "Degraded"),
+        (100.0, 0, 0, Some(149.9), "Good"),
+        (100.0, 0, 0, Some(150.0), "Degraded"),
+    ];
+    for (availability, outages, micro, rtt, status) in rows {
+        assert_eq!(wired_status(availability, outages, micro, rtt), status, "{availability} % {outages} {micro} {rtt:?}");
+    }
+}
+
+/// Bufferbloat starts at 150 ms and at 3 times the idle RTT, both limits included.
+#[test]
+fn bufferbloat_starts_at_its_limits() {
+    // (loaded peak ms, idle ms, bufferbloat)
+    let rows = [
+        (150.0, None, true),
+        (149.9, None, false),
+        (150.0, Some(50.0), true),
+        (150.0, Some(50.1), false),
+        (300.0, Some(100.0), true),
+        (299.9, Some(100.0), false),
+        (149.9, Some(10.0), false),
+    ];
+    for (loaded, idle, want) in rows {
+        assert_eq!(crate::pack_limits::is_bufferbloat(loaded, idle), want, "{loaded} ms, idle {idle:?}");
     }
 }

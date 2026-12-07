@@ -7,7 +7,8 @@ type Good = Exclude<Tone, "neutral" | "info">;
 
 const valid = (v: number | null | undefined): v is number => v !== null && v !== undefined && isFinite(v);
 
-/** Availability: ≥ 99.9 % good, ≥ 99 % some problems, else bad. */
+/** Availability: ≥ 99.9 % good, ≥ 99 % some problems, else bad. The 99.9 is a copy of
+ * `lw_model::limits::GOOD_AVAILABILITY_PCT`, which the support pack reads (task 0348). */
 export function availTone(a: number | null | undefined): Good | null {
   if (!valid(a)) return null;
   return a >= 99.9 ? "ok" : a >= 99 ? "warn" : "bad";

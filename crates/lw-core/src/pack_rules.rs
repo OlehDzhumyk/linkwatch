@@ -1,0 +1,52 @@
+//! The rules of a support pack: which fault the evidence shows, how ready the pack is to send,
+//! and what is already ruled out (task 0349, ADR 0001). The pack counts the facts and writes the
+//! words; the decisions are here. The correlation between sessions comes from [`crate::compare`].
+
+mod faults;
+pub mod limits;
+mod readiness;
+mod ruled_out;
+
+#[cfg(test)]
+mod tests;
+
+pub use faults::{FaultRules, is_healthy_wired};
+pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, readiness};
+pub use ruled_out::{RuledOut, RuledOutItem, ruled_out};
+
+/// What a pack counted over all its sessions, as the rules read it. Incidents of the measuring
+/// host are only in `observer_incidents`: no other count has them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RuleFacts {
+    pub has_sessions: bool,
+    pub has_wired: bool,
+    pub has_wifi: bool,
+    /// Every wired path is healthy ([`is_healthy_wired`]). True when there is no wired path.
+    pub all_wired_healthy: bool,
+    /// One session measured a wired and a Wi-Fi path.
+    pub dual_path: bool,
+    pub all_ntp_synced: bool,
+    pub any_power_save: bool,
+    /// The host disturbed a session in another way than power save.
+    pub any_polluted: bool,
+    pub any_gaps: bool,
+    /// The measured hours of the longest session.
+    pub max_hours: f64,
+    pub network_incidents: u32,
+    pub load_incidents: u32,
+    pub observer_incidents: u32,
+    pub router_incidents: u32,
+    pub beyond_router_incidents: u32,
+    pub dns_incidents: u32,
+    pub wifi_incidents: u32,
+    /// Network-caused episodes of Wi-Fi paths.
+    pub wifi_path_incidents: u32,
+    pub mixed_incidents: u32,
+    pub worst_signal_dbm: Option<f64>,
+    pub max_retry_per_min: Option<f64>,
+    pub router_resets: u32,
+    pub has_router_telemetry: bool,
+    /// The router uptime (s) of the router audit, when one ran.
+    pub router_audit_uptime_s: Option<u64>,
+    pub rogue_dhcp: bool,
+}

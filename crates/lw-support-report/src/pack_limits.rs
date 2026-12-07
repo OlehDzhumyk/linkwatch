@@ -1,5 +1,23 @@
 //! Thresholds that only the support pack uses, each with its reason (task 0131). The limits that
-//! the core shares with the pack (weak signal, retry rate) stay in `lw_core::limits`.
+//! the core shares with the pack (weak signal, retry rate) stay in `lw_core::limits`; the limits
+//! of the pack rules (readiness, ruled-out) are in `lw_core::pack_rules::limits`.
+
+/// A point below this availability (percent) is poor: more than 36 s down each hour. The same
+/// floor as the "bad" colour of `availTone` in `status.ts`. Engineering estimate. The "good"
+/// band is `lw_model::limits::GOOD_AVAILABILITY_PCT`.
+pub(crate) const POOR_AVAILABILITY_PCT: f64 = 99.0;
+
+/// This many outages per hour or more make a point poor: a call drops at least once an hour.
+/// Engineering estimate.
+pub(crate) const POOR_OUTAGES_PER_H: f64 = 1.0;
+
+/// This many outages per hour or more (one in 4 hours) make a point degraded: a person notices
+/// them over an evening. Engineering estimate.
+pub(crate) const DEGRADED_OUTAGES_PER_H: f64 = 0.25;
+
+/// This many micro-drops per hour or more make a point degraded. A micro-drop is short, so only
+/// a frequent one matters. Engineering estimate.
+pub(crate) const DEGRADED_MICRO_PER_H: f64 = 1.0;
 
 /// A Wi-Fi signal below this (dBm) makes a measuring point "degraded", not "good". Common rule
 /// of thumb: -67 dBm is the floor for steady voice and video. Engineering estimate. The web UI

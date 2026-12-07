@@ -1,7 +1,8 @@
 //! `PackFacts`: the measurements of all sessions that `build_pack` reads, counted once.
 //!
 //! Only counts and flags of the analyzed reports live here. The rules that judge them
-//! (`wifi_only_fault`, `load_only_fault`, readiness, ruled-out facts, asks) stay in the crate root.
+//! (`wifi_only_fault`, `load_only_fault`, readiness, ruled-out facts) are in
+//! `lw_core::pack_rules`; the asks are in the crate root.
 
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
 use crate::incident_rows::{self, fmt_stamp};
@@ -9,7 +10,8 @@ use crate::model::{IfaceRole, IncidentOrigin, Verdict};
 use crate::points;
 use crate::redact::Redactor;
 use crate::session::SessionResult;
-use crate::verdict;
+use crate::{SupportInput, verdict};
+use lw_core::pack_rules::{self, RuleFacts};
 use std::collections::BTreeSet;
 
 /// The aggregate of all sessions of a pack.
@@ -121,6 +123,45 @@ impl<'a> PackFacts<'a> {
         }
     }
 
+    pub(crate) fn has_wired(&self) -> bool {
+        self.wired_count > 0
+    }
+
+    pub(crate) fn has_wifi(&self) -> bool {
+        self.wifi_count > 0
+    }
+
+    /// The facts of the sessions of `input`, as the pack rules read them.
+    pub(crate) fn rule_facts(&self, input: &SupportInput<'_>) -> RuleFacts {
+        RuleFacts {
+            has_sessions: !input.sessions.is_empty(),
+            has_wired: self.has_wired(),
+            has_wifi: self.has_wifi(),
+            all_wired_healthy: self.wired_healthy == self.wired_count,
+            dual_path: self.dual_path,
+            all_ntp_synced: self.all_ntp_synced,
+            any_power_save: self.any_power_save,
+            any_polluted: self.any_polluted,
+            any_gaps: self.any_gaps,
+            max_hours: self.max_hours,
+            network_incidents: self.total_net_incidents,
+            load_incidents: self.total_load_incidents,
+            observer_incidents: self.total_obs_incidents,
+            router_incidents: self.router_incidents,
+            beyond_router_incidents: self.beyond_router,
+            dns_incidents: self.dns_incidents,
+            wifi_incidents: self.wifi_incidents,
+            wifi_path_incidents: self.wifi_path_incidents,
+            mixed_incidents: self.mixed_incidents,
+            worst_signal_dbm: self.worst_signal,
+            max_retry_per_min: self.max_retry_rate,
+            router_resets: self.router_resets,
+            has_router_telemetry: self.has_router_telemetry,
+            router_audit_uptime_s: input.router_audit.and_then(|a| a.uptime_s),
+            rogue_dhcp: self.rogue_dhcp,
+        }
+    }
+
     /// Hours, tick and the incident counts of one session.
     fn add_counts(&mut self, s: &SessionResult) {
         self.max_hours = self.max_hours.max(points::measured_hours(&s.report));
@@ -187,7 +228,7 @@ impl<'a> PackFacts<'a> {
 
     fn add_wired(&mut self, iface: &IfaceReport) {
         self.wired_count += 1;
-        if iface.availability_pct >= 99.5 {
+        if pack_rules::is_healthy_wired(iface.availability_pct) {
             self.wired_healthy += 1;
         }
         if let Some(v) = iface.net_rtt_med {
