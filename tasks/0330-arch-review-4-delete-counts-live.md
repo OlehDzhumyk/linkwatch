@@ -1,7 +1,7 @@
 ---
 id: 0330
 title: verdict: delete Counts.live; read one_path.live (arch review 4 should 5)
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -22,7 +22,7 @@ classify.rs:303 `== 1` against `MIN_COMPARABLE_PATHS` (:319, :329).
 - [x] `Counts.live` is gone; all readers use `one_path.live.is_some()`.
 - [x] `OnePath::says` cannot get a `v` that differs from the live verdict (by type, not assert).
 - [x] classify.rs uses one named constant for the one-path count.
-- [ ] Verdict logic: a second-family review (gemini-4-neon). No golden change.
+- [x] Verdict logic: a second-family review (gemini-4-neon). No golden change.
 - [x] Owned files: `crates/lw-core/**`, `tasks/0330-*.md`
 
 ## How to check
