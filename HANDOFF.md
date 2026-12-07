@@ -7,7 +7,7 @@
 Updated: 2026-12-07 21:10 by coordinator thread 12
 
 ## 1. State
-- master HEAD: bbb6e5a — CI: green at bbb6e5a (sugarlap) — on origin since: 2026-12-07 — last release: none
+- master HEAD: 93c661e — CI: green at c5bc10c (sugarlap; 93c661e is docs only) — on origin since: 2026-12-07 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -15,6 +15,9 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | running, owner agreed | Opus + neon review, local golden check, merge first |
+| w7-evidence (0358, 0311) | t3/w7-evidence | Stack w7-evidence 0358+0311 (Opus) | running, owner agreed | Opus + neon review, coordinator local golden check, merge |
+| w7-pack (0369, 0176, 0298) | t3/w7-pack | Stack w7-pack 0369+0176+0298 (Opus) | running, owner agreed | Opus review, coordinator local golden check, merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -27,8 +30,8 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 6 merged: 0357, 0367, 0364 design (owner approved Q1-Q3). Wave 7 proposal: one Opus branch 0362+0363+0364 code (one commit each); 0354 in parallel if no file overlap.
-2. Then 0361, 0369 (pack and UI); v0.14.0 candidate on the lab plus 3-5 days of real recording (0133, 0244).
+1. Wave 7 (owner 2026-12-07: three Opus workers, each a stack of one theme; base 93c661e): w7-alerts, w7-evidence, w7-pack. One review per stack, checked per task commit range.
+2. Then UI/UX stack 0269 + 0279 + 0361 (after w7-alerts: shared UI files and dist); 0354 (tick); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
@@ -56,7 +59,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - Owner-only files (`.agent-kit.toml`, CI files): a patch in `.git/handover/`.
 
 ## 6. Pending
-- review pending: none
+- review pending: none yet (3 stacks running)
 - wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
 - Last architecture pass: review 9, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-9.md`); merges since: 2 (0367, 0357)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)
