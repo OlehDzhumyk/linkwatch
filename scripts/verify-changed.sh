@@ -6,7 +6,8 @@
 #   sh scripts/verify-changed.sh --base <ref>   # another base
 #   sh scripts/verify-changed.sh --plan         # what would be checked, and why; no Docker
 #   TARGET_VOLUME=... (default lw-target-ci), IMAGE=..., JOBS=... (default 2): as scripts/ci.sh
-# Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360).
+# Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360;
+# `tree_key`).
 # Cargo compares file times, not contents: in one shared folder a worktree ran the binaries of
 # another one and reported a false green. So the first run of a worktree (or of a moved one) builds
 # everything. A run removes the folders of the worktrees that `git worktree list` no longer shows.
@@ -41,7 +42,9 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 
-tree_key() { printf '%s' "$1" | git hash-object --stdin | cut -c1-16; }
+# The prefix keeps these folders apart from the folders of a script without `stamp_sources`: after
+# a branch switch its build would be newer than the recorded times (a false green).
+tree_key() { printf 'content-times %s' "$1" | git hash-object --stdin | cut -c1-16; }
 live_keys() {
   git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r dir; do
     if cd "$dir" 2>/dev/null; then tree_key "$(pwd -P)"; fi

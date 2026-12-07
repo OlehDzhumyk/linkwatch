@@ -252,6 +252,18 @@ touch -t 202001010000 "$w/crates/alone/src/lib.rs"
 run --base HEAD
 expect "a changed source with an old file time is built again" 1 "older_than_the_build"
 
+# The same worktree after a branch without task 0366: that script copies the host file times and
+# builds into the folder that the hash of the path alone names. Its binary must not be used here.
+printf '#[test]\nfn back_again() {\n    panic!()\n}\n' >>"$w/crates/alone/src/lib.rs"
+run --base HEAD
+expect "a failing test before the branch switch" 1 "back_again"
+rm -rf "$tmp/work" && cp -Rp "$w" "$tmp/work" && rm -rf "$tmp/work/.git"
+printf '#[test]\nfn other_branch() {}\n' >"$tmp/work/crates/alone/src/lib.rs"
+old_key=$(printf '%s' "$(cd "$w" && pwd -P)" | git hash-object --stdin | cut -c1-16)
+(cd "$tmp/work" && CARGO_TARGET_DIR="$tmp/target/wt/$old_key" RUSTFLAGS="-D warnings" "$real_cargo" test -q -p alone >/dev/null 2>&1)
+run --base HEAD
+expect "back from that branch, the own test runs again" 1 "back_again"
+
 # VERIFY_CHANGED_TREE (tasks 0360, 0366): one build folder for each worktree; a run removes the
 # folders of the worktrees that are gone. The second worktree has a space in its path.
 folders() { # name of the check, number of folders in wt/
