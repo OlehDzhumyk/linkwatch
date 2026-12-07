@@ -63,11 +63,11 @@ pub(super) fn layer(layer: Option<Verdict>, ev: &Evidence) -> Option<Verdict> {
 }
 
 /// The running monitor sees a failing layer now (`c.live`: the verdict is the live one), and
-/// the last DHCP server change came long before that outage began. `SinglePath` names no layer,
-/// and `AllOk` and `Unknown` are no outage.
+/// the last DHCP server change came long before the open outage of the report began. `SinglePath`
+/// names no layer, and `AllOk` and `Unknown` are no outage.
 fn old_change_before_live_outage(verdict: Option<Verdict>, c: &Counts) -> bool {
     let outage = verdict.is_some_and(|v| !matches!(v, Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown));
-    c.live && outage && dhcp_age::is_old(c.dhcp_changed_at, c.live_since)
+    c.live && outage && dhcp_age::is_old(c.dhcp_change_lead_s)
 }
 
 /// The headline that the evidence of `c` sets before any layer sentence, if any.

@@ -129,6 +129,12 @@ impl Episode {
         self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution.is_network_caused()
     }
 
+    /// The episode starts at the first tick after a monitor gap, so its real start is not known
+    /// (ADR 0011; the stage `context` marks it with a per-episode `MonitorGap` blind).
+    pub fn is_cut_at_start(&self) -> bool {
+        self.finding.blinded.iter().any(|b| b.by == attribution::BlindCause::MonitorGap)
+    }
+
     /// The one rule "a layer that one path named alone" (ADR 0010): no other path took part
     /// ([`Episode::one_path`]), the episode is network-caused, and its cause is a layer that one
     /// path can prove (`Verdict::provable_by_one_path`). The router itself is not excluded, so

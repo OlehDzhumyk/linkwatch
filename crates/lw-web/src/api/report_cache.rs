@@ -7,24 +7,23 @@ use crate::analyze::Report;
 use crate::session::{LiveSession, LoadOpts};
 use crate::verdict::{self, LiveVerdict};
 use axum::response::Response;
-use chrono::{DateTime, Utc};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// What the running monitor says now: its verdict and when that verdict began
-/// (`LiveSnapshot::verdict_since`). Default: no live verdict (a session that is over).
+/// What the running monitor says now: its verdict. Default: no live verdict (a session that is
+/// over). The start of the live outage comes from the report itself (`verdict::Basis`), not from
+/// `LiveSnapshot::verdict_since`, which resets on every change of the verdict kind (task 0336).
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Monitor {
     pub verdict: Option<LiveVerdict>,
-    pub since: Option<DateTime<Utc>>,
 }
 
 impl Monitor {
     /// The headline of `basis` for this moment of the monitor.
     pub(crate) fn headline(self, basis: &verdict::Basis) -> verdict::Headline {
-        basis.headline_since(self.verdict, self.since)
+        basis.headline(self.verdict)
     }
 }
 

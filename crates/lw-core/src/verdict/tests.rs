@@ -657,8 +657,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                     single,
                                     one_path,
                                     evidence,
-                                    dhcp_changed_at: None,
-                                    live_since: None,
+                                    dhcp_change_lead_s: None,
                                 };
                                 seen.insert(explain_with(verdict, &c).code);
                             }

@@ -1,14 +1,18 @@
-//! How old the last DHCP server change is when a live outage begins (task 0291). A change long
-//! before the outage does not explain it; a recent change may (a rogue router that answers as
-//! gateway and forwards nothing), so it keeps the DHCP headline.
+//! How old the last DHCP server change is when a live outage begins (tasks 0291, 0336). A change
+//! long before the outage does not explain it; a recent change may (a rogue router that answers
+//! as gateway and forwards nothing), so it keeps the DHCP headline.
+//!
+//! The outage start comes from the recorded episodes, not from the monitor's `verdict_since`:
+//! that time resets on every change of the verdict kind and on a monitor restart, and a reset
+//! makes a recent change look old.
 
 use super::evidence::is_dhcp_server_change;
 use super::limits::DHCP_CHANGE_OLD_S;
-use crate::analyze::Report;
+use crate::analyze::{Episode, Report, SECURITY_EVENT_TIME_FMT};
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeDelta, TimeZone, Utc};
 
 /// The time of the last DHCP server change of `r`. A security event line starts with its time
-/// as `MM-DD HH:MM:SS` in the time zone of the session (`analyze::stages::context::notices`);
+/// as [`SECURITY_EVENT_TIME_FMT`] (`MM-DD HH:MM:SS`) in the time zone of the session;
 /// the year comes from the session span. None when no change is listed, or when one change line
 /// does not give its time: then nothing proves that the last change is old.
 pub(super) fn last_change(r: &Report) -> Option<DateTime<Utc>> {
@@ -19,10 +23,33 @@ pub(super) fn last_change(r: &Report) -> Option<DateTime<Utc>> {
     last
 }
 
+/// The start of the outage that is open at the end of `r`: the earliest start of the episodes
+/// still open at `r.to` (their last bad tick is at most one tick before it). An episode cut at its
+/// start by a monitor gap (ADR 0011) continues the previous episode of its path, so the start
+/// survives a monitor restart. None when no episode is open: then the age is not known.
+pub(super) fn outage_start(r: &Report) -> Option<DateTime<Utc>> {
+    let to = r.to?;
+    let tick = TimeDelta::milliseconds((r.tick_s * 1000.0).round() as i64);
+    r.episodes.iter().filter(|e| e.end + tick >= to).map(|e| first_start(r, e)).min()
+}
+
+/// The start of the first episode in the chain of `ep` across monitor gaps. A wrong link can only
+/// make the start earlier, which keeps the DHCP headline.
+fn first_start<'a>(r: &'a Report, mut ep: &'a Episode) -> DateTime<Utc> {
+    while ep.is_cut_at_start() {
+        let before = r.episodes.iter().filter(|p| p.iface == ep.iface && p.end <= ep.start && p.start < ep.start).max_by_key(|p| p.end);
+        match before {
+            Some(p) => ep = p,
+            None => break,
+        }
+    }
+    ep.start
+}
+
 /// The time of one event line: of the years of the session span, the one that puts it nearest
 /// to the span (a session can cross a new year).
 fn event_time(line: &str, r: &Report) -> Option<DateTime<Utc>> {
-    let stamp = line.get(..14)?;
+    let stamp = line.get(.."MM-DD HH:MM:SS".len())?;
     let (from, to, tz) = (r.from?, r.to?, r.tz());
     let years = from.with_timezone(&tz).year()..=to.with_timezone(&tz).year();
     let outside = |t: DateTime<Utc>| {
@@ -35,16 +62,24 @@ fn event_time(line: &str, r: &Report) -> Option<DateTime<Utc>> {
         }
     };
     years
-        .filter_map(|y| NaiveDateTime::parse_from_str(&format!("{y}-{stamp}"), "%Y-%m-%d %H:%M:%S").ok())
+        .filter_map(|y| NaiveDateTime::parse_from_str(&format!("{y}-{stamp}"), &format!("%Y-{SECURITY_EVENT_TIME_FMT}")).ok())
         .filter_map(|n| tz.from_local_datetime(&n).single())
         .map(|t| t.with_timezone(&Utc))
         .min_by_key(|t| outside(*t))
 }
 
-/// The DHCP server change came more than [`DHCP_CHANGE_OLD_S`] before the live outage began.
-/// False when either time is not known: the DHCP headline stays when the age is not sure.
-pub(super) fn is_old(changed_at: Option<DateTime<Utc>>, outage_since: Option<DateTime<Utc>>) -> bool {
-    changed_at.zip(outage_since).is_some_and(|(at, since)| (since - at).num_seconds() > DHCP_CHANGE_OLD_S)
+/// Seconds from the last DHCP server change ([`last_change`]) to the start of the outage that
+/// is open at the end of `r` ([`outage_start`]). Negative when the change came after the outage
+/// began. None when either time is not known.
+pub(super) fn change_lead_s(r: &Report) -> Option<i64> {
+    last_change(r).zip(outage_start(r)).map(|(at, since)| (since - at).num_seconds())
+}
+
+/// The DHCP server change came more than [`DHCP_CHANGE_OLD_S`] before the live outage began
+/// (`lead_s` from [`change_lead_s`]). False when the lead is not known: the DHCP headline stays
+/// when the age is not sure.
+pub(super) fn is_old(lead_s: Option<i64>) -> bool {
+    lead_s.is_some_and(|s| s > DHCP_CHANGE_OLD_S)
 }
 
 #[cfg(test)]
@@ -75,13 +110,10 @@ mod tests {
     }
 
     #[test]
-    fn a_change_is_old_only_beyond_the_limit_and_with_both_times() {
-        let since = at("2026-12-01T12:00:00Z");
-        let before = |s: i64| Some(since - TimeDelta::seconds(s));
-        assert!(is_old(before(DHCP_CHANGE_OLD_S + 1), Some(since)));
-        assert!(!is_old(before(DHCP_CHANGE_OLD_S), Some(since)));
-        assert!(!is_old(before(-30), Some(since)), "a change after the outage began");
-        assert!(!is_old(None, Some(since)));
-        assert!(!is_old(before(3600), None));
+    fn a_change_is_old_only_beyond_the_limit_and_with_a_known_lead() {
+        assert!(is_old(Some(DHCP_CHANGE_OLD_S + 1)));
+        assert!(!is_old(Some(DHCP_CHANGE_OLD_S)));
+        assert!(!is_old(Some(-30)), "a change after the outage began");
+        assert!(!is_old(None));
     }
 }
