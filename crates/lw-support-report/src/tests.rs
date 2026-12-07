@@ -17,6 +17,7 @@ mod limits;
 mod no_data;
 mod observer;
 mod pack_text;
+mod uk_plural;
 mod wifi_only;
 
 const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
@@ -80,7 +81,16 @@ fn mk_ep(
     }
 }
 
-fn mk_session(id: &str, label: &str, point: Option<&str>, hours: f64, ifaces: Vec<IfaceReport>, episodes: Vec<Episode>) -> SessionResult {
+/// A session; its episodes are sorted by start, as a report keeps them.
+fn mk_session(
+    id: &str,
+    label: &str,
+    point: Option<&str>,
+    hours: f64,
+    ifaces: Vec<IfaceReport>,
+    mut episodes: Vec<Episode>,
+) -> SessionResult {
+    episodes.sort_by(|a, b| a.time_order(b));
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let t1 = t0 + Duration::milliseconds((hours * 3_600_000.0) as i64);
     let mut net_inc = 0u32;
@@ -242,7 +252,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     let sv = mk_session("s1", "kitchen", None, 8.0, ifaces(), eps);
     let line_stamp = fmt_stamp(t0 + Duration::hours(1), sv.report.tz());
     for (lang, line_word, only_note) in
-        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
         let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
@@ -278,7 +288,7 @@ fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows(
     let sv = mk_session("s1", "kitchen", None, 80.0, ifaces, eps);
     let line_stamp = fmt_stamp(t0 + Duration::days(1), sv.report.tz());
     for (lang, line_word, only_note) in
-        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
         let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };

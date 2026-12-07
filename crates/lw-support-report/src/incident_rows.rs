@@ -5,7 +5,7 @@ use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, find
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
-use lw_core::pack_rules::{AskTimes, RowOrder};
+use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder};
 
 /// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
 /// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; for
@@ -24,12 +24,14 @@ pub(super) struct IncidentRows {
     pub stamps: AskStamps,
 }
 
-/// The times that the asks may quote, formatted (`fmt_stamp`), newest first.
+/// The evidence that the asks may quote, formatted (`fmt_stamp`), newest first.
 pub(super) type AskStamps = AskTimes<String>;
 
-/// The times of all `eps`, not only of the rows of the table (`AskTimes::from_episodes`).
-fn ask_stamps(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> AskStamps {
-    AskTimes::from_episodes(eps.iter().map(|(idx, ep)| (*ep, fmt_stamp(ep.start, input.sessions[*idx].report.tz()))))
+/// The evidence of the asks from every episode of every session, not only of the rows of the
+/// table (`AskTimes::from_sessions`).
+fn ask_stamps(input: &SupportInput<'_>) -> AskStamps {
+    let sessions = input.sessions.iter().map(|s| s.report.episodes.as_slice());
+    AskTimes::from_sessions(sessions, |idx, ep| fmt_stamp(ep.start, input.sessions[idx].report.tz()))
 }
 
 /// The first `MAX_QUOTED` of `newest_first`: the times an ask shows.
@@ -37,8 +39,14 @@ pub(super) fn first_quoted(newest_first: &[String]) -> Vec<String> {
     newest_first.iter().take(MAX_QUOTED).cloned().collect()
 }
 
+/// The times an ask shows of its evidence: the first `MAX_QUOTED`; none without evidence.
+pub(super) fn quoted(evidence: Option<&AskEvidence<String>>) -> Vec<String> {
+    evidence.map(|e| e.shown(MAX_QUOTED).cloned().collect()).unwrap_or_default()
+}
+
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
-/// keeps `MAX_ROWS` in the order of `audience`; the time lists of the asks come from all of `eps`.
+/// keeps `MAX_ROWS` in the order of `audience`; the evidence of the asks comes from every episode
+/// of every session.
 pub(super) fn build(
     eps: &[(usize, &Episode)],
     input: &SupportInput<'_>,
@@ -50,7 +58,7 @@ pub(super) fn build(
         rows: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
         docsis_matched_notes: Vec::new(),
-        stamps: ask_stamps(eps, input),
+        stamps: ask_stamps(input),
     };
     for (_, ep) in eps {
         let utc_s = fmt_utc(ep.start);
@@ -87,17 +95,14 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
 }
 
 /// The summary, the rationale and the times of the ISP ask. It names the access line only when it
-/// has a line time to quote. `counts` are the incidents beyond the router and the line incidents
-/// among them: the incident count can be more than the episodes that saw the ISP hop down, or less
-/// (a mixed incident).
-pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, counts: [u32; 2], has_docsis: bool) -> (String, String, Vec<String>) {
-    let [isp_n, line_incidents] = counts;
-    let names_line = stamps.names_line();
-    let line_n = if names_line { line_incidents.max(1) } else { 0 };
+/// has line evidence, and then quotes only those times. The rationale counts every incident
+/// beyond the router (line and upstream) and says how many of them the line times are.
+pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, has_docsis: bool) -> (String, String, Vec<String>) {
+    let line_n = stamps.line().map_or(0, AskEvidence::incidents);
     (
-        i18n::ask_isp_line_sum(lang, names_line).into(),
-        i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.paths),
-        first_quoted(stamps.isp()),
+        i18n::ask_isp_line_sum(lang, stamps.line().is_some()).into(),
+        i18n::ask_isp_line_rat(lang, stamps.isp_incidents(), line_n, has_docsis, stamps.paths),
+        quoted(stamps.isp()),
     )
 }
 

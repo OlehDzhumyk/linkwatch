@@ -1,11 +1,11 @@
 ---
 id: 0373
 title: "Pack status prints the degraded-signal limit as degraded; Ukrainian plural in pack asks"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0361
-branch:
+branch: t3/w8-analyze
 ---
 
 ## Why
@@ -19,7 +19,10 @@ the analyzer stack of wave 8, the rest of 0361 in the UI stack.
       prints a value that reads as degraded (for example -67.4), through `verdict::printed_dbm` with the
       limit, not a second rounding rule. If `printed_dbm` needs a limit argument and 0361 (UI stack)
       has not changed it yet, add the argument here and say so in the report.
-- [ ] f5: pack ask texts with a count (`crates/lw-support-report/src/i18n/ask.rs`) use the Ukrainian plural
+      Open (stack w8-analyze, 2026-12-07): the new form needs one export line in
+      `crates/lw-core/src/verdict/mod.rs` (`pub use dbm::{printed_dbm, printed_dbm_for, SignalLimit}`),
+      a file of stack w8-tick. Not done.
+- [x] f5: pack ask texts with a count (`crates/lw-support-report/src/i18n/ask.rs`) use the Ukrainian plural
       forms for n = 1, 2..4 and 5+ (natural Ukrainian, never Russian). English stays as it is.
 - [ ] A row for each item fails on master. No golden change, or each entry explained.
 

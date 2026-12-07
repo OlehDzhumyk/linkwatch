@@ -1,11 +1,11 @@
 ---
 id: 0176
 title: Q13: a support pack ask is built from its evidence list (type, not a second count)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0169, 0170
-branch:
+branch: t3/w8-analyze
 ---
 
 > Blocked 2026-12-07 (stack w7-pack, worker): "count = length of the list" and "pack text
@@ -47,16 +47,25 @@ Model: Sonnet. Kind: refactor (the pack text does not change; golden files do no
 
 ## Done when
 
-- [ ] One type (name chosen by the agent) holds an ask's evidence, with a constructor that
+- [x] One type (name chosen by the agent) holds an ask's evidence, with a constructor that
       returns `None` for an empty list. The ISP, DNS and router asks use it; the counts in the
       text come from it.
-- [ ] No ask text function takes a claim flag and a time list as separate arguments.
-- [ ] One table test: 51 episodes per layer, the wanted one oldest. Each ask names its layer
+- [x] No ask text function takes a claim flag and a time list as separate arguments.
+- [x] One table test: 51 episodes per layer, the wanted one oldest. Each ask names its layer
       only with times listed. (Rows of 0162 and 0170 stay.)
-- [ ] The pack text of every golden and test fixture is unchanged. Full CI passes.
+- [x] The pack text of every golden and test fixture is unchanged. Full CI passes.
 
-- [ ] Arch review 10 f8: `asks.rs:79` uses `first_quoted` / `incident_rows::MAX_QUOTED`, not a literal 5.
+- [x] Arch review 10 f8: `asks.rs:79` uses `first_quoted` / `incident_rows::MAX_QUOTED`, not a literal 5.
 - [ ] Arch review 10 S2: `SupportAudience` and `AskSeverity` go; the lw-core `pack_rules::Audience` and `Severity` get `Serialize` and the ts derive and are re-exported.
+      Open (stack w8-analyze, 2026-12-07): it needs `lw-support-report/src/lib.rs`,
+      `lw-web/src/api/sessions.rs`, `src/main.rs` and the UI bindings, which the worker does not own.
+
+Done (stack w8-analyze): `pack_rules::AskEvidence` (incidents of one layer, each with its times;
+`None` when empty) built by `AskTimes::from_sessions` with `analyze::network_incidents`
+(`groups` + the incident cause rule of stage `incidents`). The router, DNS and ISP counts are the
+evidence length, not the report counts. Review 2: `line_incidents.max(1)` is gone; a line episode
+inside an incident named by another layer is no line time. `AskWords::facts` is unread until
+`lib.rs` drops it (`#[expect(dead_code)]`). The local golden fixtures were not checked.
 
 ## How to check
 

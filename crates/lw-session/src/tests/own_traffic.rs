@@ -100,7 +100,7 @@ fn wifi(r: &SessionResult) -> &crate::analyze::IfaceReport {
 fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
     // Name, the Wi-Fi tick, a Degraded finding, the least longest Degraded run (s).
     type Row = (&'static str, fn(i64) -> Tick, bool, f64);
-    let rows: [Row; 4] = [
+    let rows: [Row; 8] = [
         (
             "three heavy bursts with partial loss",
             |s| Tick { partial_loss: burst_at(s), heavy: burst_at(s), ..Default::default() },
@@ -121,6 +121,28 @@ fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
             250.0,
         ),
         ("real loss run, no burst", |s| Tick { partial_loss: (100..400).contains(&s) && s % 5 == 0, ..Default::default() }, true, 250.0),
+        // Task 0372 (review 0358 Opus r3 f1): the router answered on 0..9 only. The window holds no
+        // router answer later, so the lost router probe of a heavy tick is no loss there. The
+        // heavy ticks and the merge gap after them break the run every 25 s (least run 15 s).
+        (
+            "r3 f1: router answered on 0..9 only, lossless heavy tick every 25 s in idle loss",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, gw_silent: s >= 10, ..Default::default() },
+            true,
+            15.0,
+        ),
+        // r3 f3: the router answers, stops for the 2 heavy ticks of a burst, answers again: the
+        // window counts the 2 lost router probes (a Degraded window), and they are our own load.
+        ("r3 f3: router loss on heavy bursts", |s| Tick { heavy: burst_at(s), gw_silent: burst_at(s), ..Default::default() }, false, 0.0),
+        ("control: the same router loss on idle ticks", |s| Tick { gw_silent: burst_at(s), ..Default::default() }, true, 20.0),
+        // r3 f2: run r2 starts with a heavy tick that loses the router probe before the router
+        // answered in that run; the router answers from 301 s, one real router loss at 310 s. The
+        // window counts both lost probes once the answer is in it (Degraded 314..329 s).
+        (
+            "r3 f2: heavy router-loss tick first in a run, the router answers after it",
+            |s| Tick { heavy: s == 300, gw_silent: s == 300 || s == 310, run2: s >= 300, ..Default::default() },
+            false,
+            0.0,
+        ),
     ];
     for (name, tick, want, least_run) in rows {
         let d = own_traffic_session(tick);
@@ -180,9 +202,32 @@ fn idle_loss(s: i64) -> bool {
 /// without them, less those (f2).
 #[test]
 fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
-    // Name, the marked path, the tick with the heavy traffic, the tick without it.
-    type Row = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
-    let rows: [Row; 7] = [
+    // Every row is checked; the failures are listed together.
+    let mut fails = Vec::new();
+    for (name, iface, with, without) in hidden_loss_rows() {
+        let (dw, dn) = (session_on(iface, with), session_on(iface, without));
+        for reclassify in [false, true] {
+            let opts = LoadOpts { reclassify, ..Default::default() };
+            let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
+            let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
+            let (nw, nn) = (ticks(&rw), ticks(&rn));
+            let want = nn - near_heavy_degraded(dn.path(), iface, with, without);
+            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without, want {want}");
+            let finding = (degraded_finding(&rw), degraded_finding(&rn));
+            if nn == 0 || nw != want || finding.0 != finding.1 {
+                fails.push(format!("{what}; finding with, without: {finding:?}"));
+            }
+        }
+    }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// Name, the marked path, the tick with the heavy traffic, the tick without it.
+type HiddenLossRow = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
+
+/// The rows of [`a_heavy_tick_outside_the_classifier_window_hides_no_real_loss`].
+fn hidden_loss_rows() -> [HiddenLossRow; 9] {
+    [
         (
             "Opus f1: lossless heavy tick every 25 s in idle loss",
             "wlo1",
@@ -243,23 +288,25 @@ fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
             |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, wan_down: s % 25 == 12, ..Default::default() },
             |s| Tick { partial_loss: idle_loss(s), wan_down: s % 25 == 12, ..Default::default() },
         ),
-    ];
-    // Every row is checked; the failures are listed together.
-    let mut fails = Vec::new();
-    for (name, iface, with, without) in rows {
-        let (dw, dn) = (session_on(iface, with), session_on(iface, without));
-        for reclassify in [false, true] {
-            let opts = LoadOpts { reclassify, ..Default::default() };
-            let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
-            let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
-            let (nw, nn) = (ticks(&rw), ticks(&rn));
-            let want = nn - near_heavy_degraded(dn.path(), iface, with, without);
-            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without, want {want}");
-            let finding = (degraded_finding(&rw), degraded_finding(&rn));
-            if nn == 0 || nw != want || finding.0 != finding.1 {
-                fails.push(format!("{what}; finding with, without: {finding:?}"));
-            }
-        }
-    }
-    assert!(fails.is_empty(), "{}", fails.join("\n"));
+        // Task 0372 (review 0358 Opus r3 f1): the router answered in this run, but no window from
+        // 40 s on holds an answer, so the heavy ticks (from 62 s) lose no probe the window counts.
+        (
+            "r3 f1: router answered on 0..9, then silent; lossless heavy tick every 25 s from 50 s",
+            "wlo1",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12 && s >= 50, gw_silent: s >= 10, ..Default::default() },
+            |s| Tick { partial_loss: idle_loss(s), gw_silent: s >= 10, ..Default::default() },
+        ),
+        // The router answers, stops and answers again inside one window (0..9, 20..24), then never.
+        (
+            "0372: router answers, stops, answers again in one window; lossless heavy ticks after it",
+            "wlo1",
+            |s| Tick {
+                partial_loss: idle_loss(s),
+                heavy: s % 25 == 12 && s >= 50,
+                gw_silent: !(s < 10 || (20..25).contains(&s)),
+                ..Default::default()
+            },
+            |s| Tick { partial_loss: idle_loss(s), gw_silent: !(s < 10 || (20..25).contains(&s)), ..Default::default() },
+        ),
+    ]
 }

@@ -5,13 +5,13 @@ use crate::model::Classify as Cfg;
 #[cfg(test)]
 use crate::model::Verdict;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample};
-use std::collections::VecDeque;
 
 mod cross_path;
 mod dns;
 mod evidence;
 mod late;
 pub mod limits;
+mod loss_window;
 mod scan_tail;
 
 use cross_path::beyond_router;
@@ -19,6 +19,7 @@ pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_
 use dns::DnsMemory;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
+pub use loss_window::{LossWindow, WindowTick};
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
@@ -62,44 +63,11 @@ pub(crate) fn without_unseen_hop(state: PathState, isp_known: bool) -> PathState
     if state == PathState::IspDown && !isp_known { PathState::WanDown } else { state }
 }
 
-/// Per-tick observation kept in the sliding window for Degraded detection.
-#[derive(Debug, Clone, Copy)]
-struct Obs {
-    counted: bool,
-    gw_fail: bool,
-    net_fail: bool,
-    gw_rtt: Option<f64>,
-    net_rtt: Option<f64>,
-}
-
-impl Obs {
-    /// The probes of the tick `s`, not yet counted.
-    fn of(s: &Sample) -> Self {
-        Self {
-            counted: false,
-            gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
-            net_fail: s.net.ok < s.net.of,
-            gw_rtt: s.gw.as_ref().and_then(|g| g.rtt_ms),
-            net_rtt: s.net.rtt_ms,
-        }
-    }
-}
-
-/// Whether the tick `s` lost a probe that the loss window can count as loss
-/// ([`PathClassifier`]'s `degraded`): an internet target, or the router once it has answered ICMP
-/// in this run (`gw_seen`). A router that never answers ICMP, or is not probed, is no loss. The
-/// window is stricter for the router (it must have answered in the window, and two lost probes
-/// count), so a tick can be loss here and none in the window, never the other way.
-pub(crate) fn window_loss(s: &Sample, gw_seen: bool) -> bool {
-    let o = Obs::of(s);
-    o.net_fail || (gw_seen && o.gw_fail)
-}
-
 /// Debounced state machine for one interface.
 #[derive(Debug)]
 pub struct PathClassifier {
     cfg: Cfg,
-    window: VecDeque<Obs>,
+    window: LossWindow,
     current: PathState,
     since: chrono::DateTime<chrono::Utc>,
     candidate: Option<(PathState, u32)>,
@@ -132,9 +100,10 @@ pub struct Transition {
 impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
         let outage = OutageEvidence::new(cfg.debounce_ticks);
+        let window = LossWindow::new(cfg.window_ticks);
         Self {
             cfg,
-            window: VecDeque::new(),
+            window,
             current: PathState::Unknown,
             since: now,
             candidate: None,
@@ -184,8 +153,9 @@ impl PathClassifier {
         self.dns.record(s, discounted(own, late));
         self.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
         let base = instant_state(s, isp_known, self.dns.for_state(), self.gw_seen);
-        self.note_window(s, base, own, late);
-        let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
+        // Live, the host's own heavy traffic is not known: the analyzer marks it (task 0358).
+        self.window.push(s, WindowTick { state: base, own, late, heavy: false });
+        let inst = if base == PathState::Ok && self.window.degraded(&self.cfg) { PathState::Degraded } else { base };
         self.linked |= has_link(s.link.carrier, inst);
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
@@ -201,46 +171,6 @@ impl PathClassifier {
             return (inst, None);
         }
         (inst, self.debounce(inst, now))
-    }
-
-    /// Puts the tick into the loss window. Ticks of our speed test, scan and scan tail stay in it
-    /// but do not count for loss/latency: we load the link or the radio is off-channel or still
-    /// coming back. A late tick (`late`: overrun, or right after a long tick) does not enter it at
-    /// all: its probes can have timed out on the stalled host, and an entry that does not count
-    /// would push a counted tick out and shrink the evidence (tasks 0340, 0357; review r1 Gemini
-    /// f7).
-    fn note_window(&mut self, s: &Sample, base: PathState, own: bool, late: bool) {
-        if late {
-            return;
-        }
-        self.window.push_back(Obs { counted: base == PathState::Ok && !own, ..Obs::of(s) });
-        while self.window.len() > self.cfg.window_ticks as usize {
-            self.window.pop_front();
-        }
-    }
-
-    fn degraded(&self) -> bool {
-        let obs: Vec<&Obs> = self.window.iter().filter(|o| o.counted).collect();
-        // Need a minimum of evidence before calling a path degraded.
-        if obs.len() < (self.cfg.window_ticks as usize / limits::EVIDENCE_WINDOW_DIVISOR).max(limits::MIN_EVIDENCE_TICKS) {
-            return false;
-        }
-        let n = obs.len() as f64;
-        // A router that never answers ICMP in the whole window ignores pings: not a loss.
-        let gw_answers = obs.iter().any(|o| !o.gw_fail);
-        let gw_loss = if gw_answers { obs.iter().filter(|o| o.gw_fail).count() as f64 / n * 100.0 } else { 0.0 };
-        let net_loss = obs.iter().filter(|o| o.net_fail).count() as f64 / n * 100.0;
-        // net_fail counts partial loss (one of three targets). Use a reduced weight for it.
-        // One lost probe in a window is noise, whatever the percentage says.
-        let gw_lost = obs.iter().filter(|o| o.gw_fail).count();
-        if (gw_lost >= limits::MIN_LOST_GW_PROBES && gw_loss > self.cfg.degraded_loss_pct)
-            || net_loss * limits::PARTIAL_LOSS_WEIGHT > self.cfg.degraded_loss_pct
-        {
-            return true;
-        }
-        let gw_med = median(obs.iter().filter_map(|o| o.gw_rtt));
-        let net_med = median(obs.iter().filter_map(|o| o.net_rtt));
-        gw_med.is_some_and(|m| m > self.cfg.degraded_gw_rtt_ms) || net_med.is_some_and(|m| m > self.cfg.degraded_net_rtt_ms)
     }
 
     fn debounce(&mut self, inst: PathState, now: chrono::DateTime<chrono::Utc>) -> Option<Transition> {

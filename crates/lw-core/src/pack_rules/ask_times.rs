@@ -1,11 +1,12 @@
-//! The times that the ISP, router and DNS asks of a pack may quote, and which paths saw the
-//! outages beyond the router (task 0369). The pack formats the times and cuts the lists.
+//! The evidence that the ISP, router and DNS asks of a pack quote, and which paths saw the
+//! outages beyond the router (tasks 0369, 0176). The pack formats the times and cuts the lists.
 
-use crate::analyze::Episode;
+use crate::analyze::{Episode, network_incidents};
 use crate::model::Verdict;
+use std::collections::BTreeSet;
 
 /// Which paths saw the outages beyond the router that the ISP ask covers. No default: "every
-/// path" is the strong claim, so [`AskTimes::from_episodes`] decides it from the episodes.
+/// path" is the strong claim, so [`AskTimes::from_sessions`] decides it from the episodes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutagePaths {
     /// Every monitored path saw them together.
@@ -17,73 +18,129 @@ pub enum OutagePaths {
     Partly,
 }
 
-/// The times of the episodes that the asks can quote, newest first, by the layer they blame.
-/// `internet_problem` episodes are not here: the ISP hop answered, so the ISP ask has nothing to
-/// send to the access line.
+/// The evidence of one ask: the network incidents of its layer, each with the times of its
+/// episodes of that layer. It is never empty ([`AskEvidence::new`]), its count is the number of
+/// incidents in it, and the times it shows are a slice of it. So an ask cannot claim an outage
+/// without a time, or count one set and quote another (task 0176).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskEvidence<T> {
+    /// The incident of each time (a number unique in the pack) and the time, newest first.
+    times: Vec<(usize, T)>,
+}
+
+impl<T> AskEvidence<T> {
+    /// `None` for an empty list.
+    fn new(times: Vec<(usize, T)>) -> Option<Self> {
+        (!times.is_empty()).then_some(Self { times })
+    }
+
+    /// How many incidents the evidence holds: the count the ask text says.
+    #[must_use]
+    pub fn incidents(&self) -> u32 {
+        let ids: BTreeSet<usize> = self.times.iter().map(|(id, _)| *id).collect();
+        u32::try_from(ids.len()).unwrap_or(u32::MAX)
+    }
+
+    /// The first `max` times, newest first: the times the ask shows.
+    pub fn shown(&self, max: usize) -> impl Iterator<Item = &T> {
+        self.times.iter().take(max).map(|(_, t)| t)
+    }
+}
+
+/// The evidence of the asks, by the layer they blame. `internet_problem` incidents are not here:
+/// the ISP hop answered, so the ISP ask has nothing to send to the access line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskTimes<T> {
-    line: Vec<T>,
-    upstream: Vec<T>,
-    router: Vec<T>,
-    dns: Vec<T>,
-    /// Which paths saw the quoted outages beyond the router.
+    line: Option<AskEvidence<T>>,
+    upstream: Option<AskEvidence<T>>,
+    router: Option<AskEvidence<T>>,
+    dns: Option<AskEvidence<T>>,
+    /// Which paths saw the outages beyond the router.
     pub paths: OutagePaths,
 }
 
+/// One quoted episode of the pack: its session, its incident and the episode.
+type Quoted<'a> = (usize, usize, &'a Episode);
+
 impl<T> AskTimes<T> {
-    /// `eps`: every episode of the pack with its time, newest first, not only the rows of the
-    /// table: an episode that is not a row still has to be quoted. Inconclusive episodes are not
-    /// quoted (they never reach an ask).
-    pub fn from_episodes<'a>(eps: impl IntoIterator<Item = (&'a Episode, T)>) -> Self {
-        let mut out = Self { line: vec![], upstream: vec![], router: vec![], dns: vec![], paths: OutagePaths::Every };
-        let (mut one, mut more) = (false, false);
-        for (ep, time) in eps.into_iter().filter(|(ep, _)| !ep.is_inconclusive()) {
-            if ep.cause.is_beyond_router() {
-                if ep.is_one_path_beyond_router() { one = true } else { more = true }
+    /// `sessions`: the episodes of each session of the pack (sorted by start, as the report
+    /// keeps them), all of them: the incidents are grouped over every episode, as the report
+    /// counts them (`analyze::stages::incidents::groups`). An incident belongs to the ask of its
+    /// cause (its longest network-caused episode); it quotes its network-caused episodes of that
+    /// cause. Inconclusive episodes are never quoted. `time` gives the time of an episode of the
+    /// session with that index.
+    pub fn from_sessions<'a>(sessions: impl IntoIterator<Item = &'a [Episode]>, time: impl Fn(usize, &Episode) -> T) -> Self {
+        let mut lists: [Vec<Quoted<'a>>; 4] = Default::default();
+        let mut beyond: Vec<&Episode> = Vec::new();
+        let mut id = 0;
+        for (idx, eps) in sessions.into_iter().enumerate() {
+            beyond.extend(eps.iter().filter(|e| e.is_network_caused() && e.cause.is_beyond_router()));
+            for (cause, group) in network_incidents(eps) {
+                let Some(slot) = slot_of(cause) else { continue };
+                id += 1;
+                lists[slot].extend(group.iter().filter(|e| e.is_network_caused() && e.cause == cause).map(|e| (idx, id, e)));
             }
-            let list = match ep.cause {
-                Verdict::LineProblem => &mut out.line,
-                Verdict::UpstreamProblem => &mut out.upstream,
-                Verdict::RouterProblem => &mut out.router,
-                Verdict::Dns => &mut out.dns,
-                _ => continue,
-            };
-            list.push(time);
         }
-        // "On the one monitored path" only when each outage came from one path alone, "every
-        // path" only when none did.
-        out.paths = match (one, more) {
-            (false, _) => OutagePaths::Every,
-            (true, false) => OutagePaths::One,
-            (true, true) => OutagePaths::Partly,
-        };
-        out
+        let [line, upstream, router, dns] = lists.map(|mut l| {
+            l.sort_by(|a, b| b.2.time_order(a.2));
+            AskEvidence::new(l.into_iter().map(|(idx, id, e)| (id, time(idx, e))).collect())
+        });
+        Self { line, upstream, router, dns, paths: outage_paths(&beyond) }
     }
 
-    /// The times the router ask may quote.
+    /// The evidence of the router ask.
     #[must_use]
-    pub fn router(&self) -> &[T] {
-        &self.router
+    pub fn router(&self) -> Option<&AskEvidence<T>> {
+        self.router.as_ref()
     }
 
-    /// The times the DNS ask may quote.
+    /// The evidence of the DNS ask.
     #[must_use]
-    pub fn dns(&self) -> &[T] {
-        &self.dns
+    pub fn dns(&self) -> Option<&AskEvidence<T>> {
+        self.dns.as_ref()
     }
 
-    /// Whether some episode saw the ISP hop down: only then may the ISP ask name the access line,
-    /// because only then it has a time to quote.
+    /// The `line_problem` evidence: only with it may the ISP ask name the access line, because
+    /// only then it has a time where the ISP hop was seen down.
     #[must_use]
-    pub fn names_line(&self) -> bool {
-        !self.line.is_empty()
+    pub fn line(&self) -> Option<&AskEvidence<T>> {
+        self.line.as_ref()
     }
 
-    /// The times the ISP ask may quote. When it names the access line ([`Self::names_line`]),
-    /// only the `line_problem` times, where the hop was seen down; otherwise the
-    /// `upstream_problem` times, with the neutral "beyond the router" text (ADR 0009).
+    /// The evidence the ISP ask quotes. When it names the access line ([`Self::line`]), only
+    /// the `line_problem` incidents; otherwise the `upstream_problem` ones, with the neutral
+    /// "beyond the router" text (ADR 0009).
     #[must_use]
-    pub fn isp(&self) -> &[T] {
-        if self.names_line() { &self.line } else { &self.upstream }
+    pub fn isp(&self) -> Option<&AskEvidence<T>> {
+        self.line.as_ref().or(self.upstream.as_ref())
+    }
+
+    /// The incidents beyond the router that the ISP ask covers: line and upstream.
+    #[must_use]
+    pub fn isp_incidents(&self) -> u32 {
+        [&self.line, &self.upstream].into_iter().flatten().map(AskEvidence::incidents).sum()
+    }
+}
+
+/// The list of the asks for the cause of an incident: line, upstream, router, DNS.
+fn slot_of(cause: Verdict) -> Option<usize> {
+    match cause {
+        Verdict::LineProblem => Some(0),
+        Verdict::UpstreamProblem => Some(1),
+        Verdict::RouterProblem => Some(2),
+        Verdict::Dns => Some(3),
+        _ => None,
+    }
+}
+
+/// "On the one monitored path" only when each outage beyond the router came from one path alone,
+/// "every path" only when none did.
+fn outage_paths(beyond: &[&Episode]) -> OutagePaths {
+    let one = beyond.iter().any(|e| e.is_one_path_beyond_router());
+    let more = beyond.iter().any(|e| !e.is_one_path_beyond_router());
+    match (one, more) {
+        (false, _) => OutagePaths::Every,
+        (true, false) => OutagePaths::One,
+        (true, true) => OutagePaths::Partly,
     }
 }

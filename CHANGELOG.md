@@ -25,6 +25,21 @@ All notable changes to `linkwatch` are documented in this file.
   only when it ends), except in the stall view. A session without samples says that the monitor
   recorded none; only a session younger than one minute says that the report comes after the
   first minute. While data is stale, no bad path is listed as still open.
+- **Support pack asks count what they quote (task 0176):** the ISP, router and DNS asks are built
+  from one list of incidents with their times (`pack_rules::AskEvidence`): the count in the text is
+  the number of incidents in it, and the shown times are the first 5 of it. The text of the
+  committed golden packs does not change. A line episode inside an incident named by another layer
+  no longer makes the ISP ask name the access line with "1 outage" and no line incident.
+- **Ukrainian plural in the pack asks (task 0373):** a Ukrainian ask with a count uses the form of
+  that count ("1 збій", "3 збої", "5 збоїв"; also "раз/рази/разів", "стіни/стін" and the others).
+  English does not change.
+- **Own traffic and the router answer (task 0372):** the analyzer's copy of the classifier's loss
+  window is now the classifier's own window type, and a lost router probe of a heavy own-traffic
+  tick counts only while a tick in that window answered the router. Before, one router answer early
+  in a run was enough: a router that stopped answering ICMP later made every lossless heavy tick
+  hide up to 30 s of real Degraded time, so a real loss run could lose its `f_degraded` finding. A
+  heavy tick that loses the router probe just before the first router answer of a run now counts
+  too.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"

@@ -8,7 +8,7 @@ use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, local_hour};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
-use crate::classify::{has_link, is_bad, is_no_link_tick};
+use crate::classify::{discounted, has_link, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -178,22 +178,14 @@ impl Ingested {
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
-        a.link.role = Some(s.role);
-        if s.link.carrier {
-            a.link.had_link = true;
-            a.link.last_carrier = Some(ts);
-        }
-        if has_link(s.link.carrier, s.state) && a.link.linked_run.as_deref() != Some(run) {
-            a.link.linked_run = Some(run.to_string());
-        }
-        let own = own_activity(a, run, ts, s);
-        let linked_in_run = a.link.linked_run.as_deref() == Some(run);
+        let linked_in_run = record_link(&mut a.link, run, ts, s);
+        let own = own_activity(a, run, ts, s, opts.window_ticks);
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
         let prev_bad = step_prev_bad(a, bad && !no_link);
         // A tick without link enters the classifier's loss window too.
         let heavy = is_heavy(s, interval_s, opts);
-        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late), opts.window_ticks);
+        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late));
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
@@ -201,32 +193,9 @@ impl Ingested {
         a.link.ticks += 1;
         record_coverage(a, ts, tick, gap);
         a.own.overrun_ticks += u64::from(s.overrun);
-        if let Some(f) = s.freq_mhz {
-            a.radio.last_freq_mhz = Some(f);
-        }
-        let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
-        let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        let self_traffic = record_self_traffic(a, ts, heavy, opts);
-        record_stall(a, ts, s, own.any() || host_late, self_traffic, opts);
-        // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
-        if s.speedtest_active && !host_late {
-            record_loaded_rtt(a, s);
-        }
-        // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = own.any() || host_late || self_traffic || in_window;
-        a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
-        let h = local_hour(ts, opts.tz) as usize;
-        a.rtt.hour_ticks[h] += 1;
-        if bad {
-            a.link.bad_ticks += 1;
-            a.rtt.hour_loss[h] += 1;
-        }
-        if let Some(bname) = band.as_deref() {
-            record_band(a, bname, s, bad, host_late, freq);
-        }
-        if !s.speedtest_active && !host_late {
-            record_rtt(a, ts, h, s);
-        }
+        let band = band_of(a, s);
+        let load = TickLoad { own: own.any(), host_late, heavy, in_window };
+        let (self_traffic, h) = record_quality(a, (ts, tick), s, load, band.as_deref(), opts);
         let late_s = late_time(&a.open, (late, prev_bad), (ts, gap), gap_s, tick_s);
         let bad_tick = bad.then(|| BadTick {
             state: s.state,
@@ -255,6 +224,79 @@ impl Ingested {
             a.radio.busy.sort_by_key(|(t, _)| *t);
         }
     }
+}
+
+/// The load on one tick of a path: our own activity (`own`, [`crate::classify::OwnActivity::any`]),
+/// a late host (`host_late`), the host's own heavy traffic (`heavy`, [`is_heavy`]) and whether the
+/// copy of the classifier's loss window holds a heavy tick with loss (`in_window`).
+#[derive(Clone, Copy)]
+struct TickLoad {
+    own: bool,
+    host_late: bool,
+    heavy: bool,
+    in_window: bool,
+}
+
+/// The link part of one tick at `ts`: role, carrier, and the run in which the path had link.
+/// Returns whether the path had link in this run (`is_no_link_tick`).
+fn record_link(l: &mut super::accs::LinkAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> bool {
+    l.role = Some(s.role);
+    if s.link.carrier {
+        l.had_link = true;
+        l.last_carrier = Some(ts);
+    }
+    if has_link(s.link.carrier, s.state) && l.linked_run.as_deref() != Some(run) {
+        l.linked_run = Some(run.to_string());
+    }
+    l.linked_run.as_deref() == Some(run)
+}
+
+/// The Wi-Fi band of the tick `s` (the last known frequency when `s` has none); `None` for a
+/// wired path.
+fn band_of(a: &mut IfAcc, s: &Sample) -> Option<String> {
+    if let Some(f) = s.freq_mhz {
+        a.radio.last_freq_mhz = Some(f);
+    }
+    let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
+    (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten()
+}
+
+/// The quality part of one tick with link at `ts`: own traffic, stalls, Degraded time, the hour
+/// rows, the band and the RTT lists. Returns whether the tick is near own traffic and its local
+/// hour.
+fn record_quality(
+    a: &mut IfAcc,
+    (ts, tick): (DateTime<Utc>, Duration),
+    s: &Sample,
+    load: TickLoad,
+    band: Option<&str>,
+    opts: &Opts,
+) -> (bool, usize) {
+    let host_late = load.host_late;
+    let bad = is_bad(s.state);
+    let self_traffic = record_self_traffic(a, ts, load.heavy, opts);
+    let discounted = discounted(load.own, host_late);
+    record_stall(a, ts, s, discounted, self_traffic, opts);
+    // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
+    if s.speedtest_active && !host_late {
+        record_loaded_rtt(a, s);
+    }
+    // Poor quality is a finding only when the network caused it, not our own load.
+    let own_load = discounted || self_traffic || load.in_window;
+    a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, opts.merge_gap_s, tick);
+    let h = local_hour(ts, opts.tz) as usize;
+    a.rtt.hour_ticks[h] += 1;
+    if bad {
+        a.link.bad_ticks += 1;
+        a.rtt.hour_loss[h] += 1;
+    }
+    if let Some(bname) = band {
+        record_band(a, bname, s, bad, host_late, s.freq_mhz.or(a.radio.last_freq_mhz));
+    }
+    if !s.speedtest_active && !host_late {
+        record_rtt(a, ts, h, s);
+    }
+    (self_traffic, h)
 }
 
 /// Episode tracking of one tick with link at `ts` (`at`: with the merge gap): a long enough gap
