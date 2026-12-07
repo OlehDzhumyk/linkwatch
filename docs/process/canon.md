@@ -4,7 +4,7 @@ linkwatch follows the agent-workflows canon (`templates/` and WORKFLOW in the ag
 project). At the end of each wave the coordinator reads the canon `CHANGES.md` rows newer than the
 commit below. It ports each row or adds it to the table, then updates the commit.
 
-Canon commit: `808ddaf` (2026-12-07). Checked rows up to `e149727`.
+Canon commit: `808ddaf` (2026-12-07). Checked rows up to `e3848da` (`bbaa385`, `013e9bb`: budget tier profiles, nothing required; linkwatch keeps the Opus coordinator and reviewer until the owner names a tier).
 
 ## Deliberate differences
 
