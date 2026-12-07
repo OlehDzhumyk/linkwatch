@@ -16,7 +16,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | running, owner agreed | Opus + neon review, local golden check, merge first |
-| w7-evidence (0358, 0311) | t3/w7-evidence | Stack w7-evidence 0358+0311 (Opus) | running, owner agreed | Opus + neon review, coordinator local golden check, merge |
+| w7-evidence (0358, 0311) | t3/w7-evidence | Review w7-evidence (Opus), Review w7-evidence (neon) | reported; reviews and local golden check running, owner agreed | Opus + neon review, coordinator local golden check, merge |
 | w7-pack (0369, 0176, 0298) | t3/w7-pack | Stack w7-pack 0369+0176+0298 (Opus) | running, owner agreed | Opus review, coordinator local golden check, merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
@@ -31,7 +31,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 1. Wave 7 (owner 2026-12-07: three Opus workers, each a stack of one theme; base 93c661e): w7-alerts, w7-evidence, w7-pack. One review per stack, checked per task commit range.
-2. Then UI/UX stack 0269 + 0279 + 0361 (after w7-alerts: shared UI files and dist); 0354 (tick); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
+2. Then UI/UX stack 0269 + 0279 + 0361 + 0370 (after w7-alerts: shared UI files and dist); 0354 (tick); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
