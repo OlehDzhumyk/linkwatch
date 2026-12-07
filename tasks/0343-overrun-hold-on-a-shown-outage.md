@@ -120,7 +120,7 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R5 | Gemini r2 f2, hard 3a | `[LONG, AFTER, DEAD x4] x12` | AllOk 0-3; RP from 4; no mark | u @14 | RP and mark from 9, stays; hs @19 (fails) | 0.33 |
 | R6 | Gemini r1 f2, hard 3b (layer) | `DEAD x6, [STALL, UP_DEAD x4] x6` | RP 2-8; UP from 9; no mark | u `outage:upstream_problem` @19 | RP to 14; UP and mark from 15; hs @25 (fails) | 0.17 |
 | R6b | Gemini r1 f2, hard 3b (one_path), unit | R11 at hold level; `of_tick` on time flips between `{RP, one_path false}` and `{RP, one_path true}` | `of_tick` on each tick on time, `held` on late ticks; no mark | u @12 | mark from 14 | 0.18 |
-| R7 | Gemini r2 f3, hard 4a | `[STALL x3, SCAN] x10` | AllOk 0-8; RP and mark from 9, stays | hs @19; no u | the same (passes; guards the 0340 r2 code: u) | own and late only |
+| R7 | Gemini r2 f3, hard 4a | `[STALL x3, SCAN] x10` | AllOk 0-5; RP and mark from 6, stays (coordinator 2026-12-07: was 0-8 / 9; the scan tick does not end the late run) | hs @16 (was @19); no u | the same (passes; guards the 0340 r2 code: u) | own and late only |
 | R8 | Gemini r2 f4, hard 4b (blip in an open window) | `DEAD x3, STALL, OK, OK, STALL, OK, OK, STALL, OK, DEAD, OK x10` | RP 2-13; AllOk from 14; no mark | none | mark @12; hs @12, rec @14 (0340 r2: u) | 0.43 |
 | R9 | Gemini r2 f4, hard 4b (blip in a marked stall) | `[STALL x3, OK, OK] x6, STALL x3, DEAD, OK x10` | AllOk 0-8; RP and mark 9-35; AllOk from 36; mark clears @37 | hs @19, rec @36 | the same (passes) | 0.95 |
 | R10 | Why f2 (two sparse ticks) | `DEAD x5, STALL, DEAD x4, STALL, DEAD x20` | RP from 2; no mark; `outage_since` = tick 2 on every tick | u @12 | mark @14, clears @15, `outage_since` moves to 15 (fails; u @12 only by alignment) | 0.06 |
@@ -132,6 +132,11 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R16 | control: the tight pair (0333) | `STALL x3, DEAD x2, OK x6` | AllOk on every tick; no mark | none | the same | 0.6 |
 | R17 | changed row (D1) | `STALL x k, DEAD x12`, k = 1..5 | first RP at `k + d - 1`; no mark | none | first RP at `k + 2d - 2` | <= 0.29 |
 | R18 | changed row (D1) | `STALL, OK, STALL x5, DEAD x4` | RP @9; no mark | none | RP @10 with the mark | 0.6 |
+| R19 | 0343 r1 Opus f1 | `WIFI_DEAD x5, [STALL x3, WIFI_DEAD x6] x10` | WifiProblem from 2; no RP; no mark | u `outage:wifi_problem` @12 | RP on 8-9 (0343 r1 code) | |
+| R20 | 0343 r1 neon f2 (coordinator 2026-12-07, changed by R23) | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x10` | WifiProblem 2-11; WifiProblem and mark @12; RP and mark from 13 | hs `outage:wifi_problem:host_stalled` @12; no u | u `outage:router_problem` @16 | |
+| R21 | 0343 r1 neon f1 | R14 with `eth0` `no_ip` on every tick, `min_outage_s` 5 | | no u | u `outage:single_path` @18 (0343 r1 code) | |
+| R22 | 0343 r1 neon f3 (coordinator 2026-12-07) | `DEAD x3, STALL x5, SCAN, STALL x5, DEAD` | RP from 2; mark from 9 | hs @12; no u | u @14 (0343 r1 code); master: mark @12 | |
+| R23 | 0343 r1 neon f3 second part (coordinator 2026-12-07) | `DEAD x3, [STALL x5, DEAD] x10` | RP from 2; mark from 12 | hs @12; no u | u @14 (0343 r1 code); master: the same as the row | |
 
 ### Rules
 
@@ -139,7 +144,8 @@ On a late tick:
 
 1. `late_in_row += 1`; `evidence_run = 0`; `on_time_in_row = 0` unless `confirmed`.
 2. If `late_in_row > MAX_HELD_OVERRUN_TICKS`: show at the end (rule 16); `on_time_in_row = 0`.
-3. Else if `confirmed`: return `held`. No window opens; the tick does not count for the cap.
+3. Else if `confirmed`: return `held`. No window opens; the tick does not count for the cap of
+   the window. It counts for the weak cap (rule 23).
 4. Else if `held_in_row >= cap`: show at the end.
 5. Else: `settling = true`; `held_in_row += 1`; return `held`.
 
@@ -179,6 +185,16 @@ Rules for the code step:
     and class E for on-time failures (`an_outage_alerts_as_a_host_stall...`); `stall_tests` rows
     R16, flapping after a stall, `[STALL, DEAD]` in turn, late and good ticks in turn, the tick past
     the hold. Changed: R17, R18 (D1).
+
+Rules added by review r1 (coordinator 2026-12-07):
+
+23. Weak cap (R23): while `confirmed`, `weak_in_row` counts late ticks and ticks on time with
+    `evidence_run < d` since the last run of `d` evidence ticks. When it is `>= cap` on such a
+    tick: show `held` at the end (with the mark), `on_time_in_row = 0`.
+24. While `confirmed` and `evidence_run < d`, a tick on time shows `of_tick` only when its
+    verdict is the held verdict; else it returns `held` (r1 Opus f1).
+25. A path that is not comparable (`PathState::is_comparable`) is no evidence (r1 neon f1).
+26. An N tick does not reset `late_in_row` (r1 neon f3, D3).
 
 ### Decisions (this design; the coordinator confirms)
 

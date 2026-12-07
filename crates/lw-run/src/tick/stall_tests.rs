@@ -541,13 +541,16 @@ mod table {
     }
 
     /// Review 0343 r1 neon f2: the same with fewer ticks on time between the stalls: the
-    /// debounced `eth0` never recovers on time, and the router layer never shows.
+    /// debounced `eth0` never recovers on time, and the router layer never shows without the
+    /// mark. The ticks on time never give `d` evidence ticks in a row, so at the cap of R23
+    /// (tick 12) the held Wi-Fi layer shows with the mark; then the router layer of the stall,
+    /// marked. No urgent alert (r1 row: urgent Wi-Fi alert @12; changed by R23).
     #[test]
     fn r20_a_periodic_stall_in_a_wifi_outage_never_shows_the_router_layer() {
         let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
         let run = live(3, &seq(&[(&[WIFI_DEAD], 3), (&[STALL], 3), (&[WIFI_DEAD, WIFI_DEAD, STALL], 10)]));
-        shown("R20", &run, &[(0, OK_V, false), (2, wifi, false)]);
-        alerts("R20", &run, &[(12, WIFI, true)]);
+        shown("R20", &run, &[(0, OK_V, false), (2, wifi, false), (12, wifi, true), (13, RP, true)]);
+        alerts("R20", &run, &[(12, "outage:wifi_problem:host_stalled", false)]);
     }
 
     /// Review 0343 r1 neon f1: a wired path with carrier and no address takes part, but it is not
@@ -566,6 +569,16 @@ mod table {
         let run = live(3, &seq(&[(&[DEAD], 3), (&[STALL], 5), (&[SCAN], 1), (&[STALL], 5), (&[DEAD], 1)]));
         shown("R22", &run, &[(0, OK_V, false), (2, RP, false), (9, RP, true)]);
         alerts("R22", &run, &[(12, HS, false)]);
+    }
+
+    /// R23 (coordinator 2026-12-07, review 0343 r1 neon f3 second part): one tick on time between
+    /// stalls of 5 late ticks. Late ticks hold a confirmed outage only up to the cap after its last
+    /// run of `d` evidence ticks; then the mark comes, as on master.
+    #[test]
+    fn r23_a_confirmed_outage_held_by_stalls_reaches_the_cap_with_the_mark() {
+        let run = live(3, &seq(&[(&[DEAD], 3), (&[STALL, STALL, STALL, STALL, STALL, DEAD], 10)]));
+        shown("R23", &run, &[(0, OK_V, false), (2, RP, false), (12, RP, true)]);
+        alerts("R23", &run, &[(12, HS, false)]);
     }
 
     #[test]

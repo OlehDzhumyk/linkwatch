@@ -77,6 +77,9 @@ pub(super) struct OverrunHold {
     evidence_run: u32,
     /// The failing verdict that shows was confirmed on time: `debounce` evidence ticks in a row.
     confirmed: bool,
+    /// The ticks of the confirmed outage since its last run of `debounce` evidence ticks (late
+    /// ticks and ticks on time with fewer evidence ticks in a row), for the cap (R23).
+    weak_in_row: u32,
     /// The current verdict can come from a host stall, and not enough ticks on time came since.
     stalled: bool,
     /// When the mark last cleared.
@@ -116,6 +119,7 @@ impl OverrunHold {
             held_in_row: 0,
             evidence_run: 0,
             confirmed: false,
+            weak_in_row: 0,
             stalled: false,
             cleared_at: None,
             network_evidence: false,
@@ -159,7 +163,7 @@ impl OverrunHold {
             return self.show_stalled(of_tick);
         }
         if self.confirmed {
-            return held;
+            return self.at_weak_cap(held).unwrap_or(held);
         }
         if self.held_in_row >= self.cap {
             return self.show_stalled(of_tick);
@@ -211,10 +215,29 @@ impl OverrunHold {
     /// (a path the stall made bad): a verdict of another layer is held. The same layer is shown
     /// with the fact of this tick (its one-path fact can change).
     fn confirmed_tick(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
-        if self.evidence_run < self.debounce && of_tick.verdict != held.verdict {
-            return held;
+        if self.evidence_run >= self.debounce {
+            self.weak_in_row = 0;
+            return self.show(of_tick);
         }
-        self.show(of_tick)
+        if let Some(v) = self.at_weak_cap(held) {
+            return v;
+        }
+        if of_tick.verdict == held.verdict { self.show(of_tick) } else { held }
+    }
+
+    /// A tick of a confirmed outage without a run of `debounce` evidence ticks. Such ticks since
+    /// the last run reach `cap` (R23, coordinator 2026-12-07): the held verdict shows with the
+    /// stall mark (`Some`), so late ticks with a little evidence between them do not keep an
+    /// outage confirmed for ever. The held verdict, not the verdict of the tick: the layer that
+    /// the stall made bad was never confirmed (review 0343 r1 Opus f1).
+    fn at_weak_cap(&mut self, held: LiveVerdict) -> Option<LiveVerdict> {
+        if self.weak_in_row >= self.cap {
+            // The ticks that held it are no ticks on time for the mark (as rule 2).
+            (self.weak_in_row, self.on_time_in_row) = (0, 0);
+            return Some(self.show_stalled(held));
+        }
+        self.weak_in_row += 1;
+        None
     }
 
     /// The counts of a tick on time by its class (rules 6-9). An own tick is no tick on time
