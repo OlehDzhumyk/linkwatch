@@ -177,7 +177,9 @@ impl OverrunHold {
         class: TickClass,
         at: chrono::DateTime<chrono::Utc>,
     ) -> LiveVerdict {
-        self.late_in_row = 0;
+        if class != TickClass::Own {
+            self.late_in_row = 0;
+        }
         self.count_on_time(class);
         if self.stalled && self.on_time_in_row >= self.clear_after {
             self.stalled = false;
@@ -186,7 +188,10 @@ impl OverrunHold {
         if class == TickClass::Evidence && self.evidence_run >= self.debounce && failing(of_tick) {
             self.confirmed = true;
         }
-        if self.confirmed || !self.settling || self.on_time_in_row > self.settle {
+        if self.confirmed {
+            return self.confirmed_tick(held, of_tick);
+        }
+        if !self.settling || self.on_time_in_row > self.settle {
             return self.show(of_tick);
         }
         // A recovery is shown, but the window goes on: the paths can still turn bad from the
@@ -201,8 +206,20 @@ impl OverrunHold {
         held
     }
 
-    /// The counts of a tick on time by its class (rules 7-9). An own tick is no tick on time,
-    /// except that it does not break a confirmed outage (D3, D4).
+    /// A tick on time of a confirmed outage (review 0343 r1 Opus f1). Before `debounce` evidence
+    /// ticks in a row came after the last late tick, the debounced paths can still keep the stall
+    /// (a path the stall made bad): a verdict of another layer is held. The same layer is shown
+    /// with the fact of this tick (its one-path fact can change).
+    fn confirmed_tick(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
+        if self.evidence_run < self.debounce && of_tick.verdict != held.verdict {
+            return held;
+        }
+        self.show(of_tick)
+    }
+
+    /// The counts of a tick on time by its class (rules 6-9). An own tick is no tick on time
+    /// (D3): it does not end a run of late ticks (review 0343 r1 neon f3), and it does not break
+    /// a confirmed outage (D4).
     fn count_on_time(&mut self, class: TickClass) {
         match class {
             TickClass::Evidence => {

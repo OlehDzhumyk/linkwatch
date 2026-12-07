@@ -9,7 +9,8 @@ use chrono::{Duration as CD, TimeZone, Utc};
 
 /// One tick of a path: the gateway and the internet answer (`up`), or neither does (with
 /// `t.gw_only` the gateway still answers). With `t.partial` one of the three internet targets
-/// does not answer; with `t.scan` our Wi-Fi scan runs on `wlo1`.
+/// does not answer; with `t.scan` our Wi-Fi scan runs on `wlo1`; with `t.eth_no_ip` `eth0` has
+/// carrier but no address.
 fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
     let (partial, overrun) = (t.partial, t.late.overrun);
     let probe = if up || t.gw_only { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
@@ -20,7 +21,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
             present: true,
             up: true,
             carrier: true,
-            ipv4: Some(Ipv4Addr::new(192, 0, 2, 5)),
+            ipv4: (!(t.eth_no_ip && role == IfaceRole::Ethernet)).then_some(Ipv4Addr::new(192, 0, 2, 5)),
             prefix_len: Some(24),
             gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
             rx_bytes: 0,
@@ -54,6 +55,8 @@ struct T {
     gw_only: bool,
     /// Our Wi-Fi scan runs on `wlo1` in this tick.
     scan: bool,
+    /// `eth0` has carrier but no address (`no_ip`): it takes part, but it is not comparable.
+    eth_no_ip: bool,
     late: Late,
 }
 
@@ -62,7 +65,7 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, late: ON_TIME };
+const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, eth_no_ip: false, late: ON_TIME };
 const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
@@ -89,6 +92,11 @@ impl T {
 
     const fn late(self, late: Late) -> T {
         T { late, ..self }
+    }
+
+    /// The same tick with `eth0` without an address.
+    const fn eth_no_ip(self) -> T {
+        T { eth_no_ip: true, ..self }
     }
 }
 
@@ -122,16 +130,18 @@ fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
     let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
     let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
-    let mut since = t0;
+    let (mut since, mut had_link) = (t0, HashMap::new());
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
         let (mut states, mut class) = (vec![], TickClass::Good);
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
-            let (inst, _) = classify_sample(c, &mut hop, &sample(name, *role, up, t), at);
-            states.push(classify::VerdictPath::new(*role, c.state()));
-            class = class.with_path(inst, c.own_activity());
+            let s = sample(name, *role, up, t);
+            let (inst, _) = classify_sample(c, &mut hop, &s, at);
+            if note_link(&mut had_link, name, *role, s.link.carrier, at) {
+                class = super::paths::take_part(&mut states, class, c, *role, inst);
+            }
         }
         let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, class, at);
         if v.verdict != shown.verdict {
@@ -452,11 +462,14 @@ mod table {
         alerts("R6", &run, &[(19, "outage:upstream_problem", true)]);
     }
 
+    /// Since review 0343 r1 neon f3 the scan tick does not end the run of late ticks (D3): the
+    /// 6th late tick (tick 6) is past the hold and gets the mark. Approved table: mark from 9,
+    /// hs @19.
     #[test]
     fn r7_failures_of_our_own_scan_between_late_ticks_are_no_evidence() {
         let run = live(3, &seq(&[(&[STALL, STALL, STALL, SCAN], 10)]));
-        shown("R7", &run, &[(0, OK_V, false), (9, RP, true)]);
-        alerts("R7", &run, &[(19, HS, false)]);
+        shown("R7", &run, &[(0, OK_V, false), (6, RP, true)]);
+        alerts("R7", &run, &[(16, HS, false)]);
     }
 
     #[test]
@@ -509,6 +522,50 @@ mod table {
         let run = live_with(3, &seq(&[(&[DEAD], 3), (&[STALL], 5), (&[OK], 6)]), 5);
         shown("R14", &run, &[(0, OK_V, false), (2, RP, false), (10, OK_V, false)]);
         alerts("R14", &run, &[]);
+    }
+
+    const WIFI: &str = "outage:wifi_problem";
+
+    /// Review 0343 r1 Opus f1: a stall makes the debounced `eth0` bad. The confirmed Wi-Fi outage
+    /// must not show the router layer of the stall on the first ticks on time after it (fewer than
+    /// `d` evidence ticks); the urgent Wi-Fi alert comes at the master tick.
+    #[test]
+    fn r19_a_confirmed_outage_does_not_show_a_layer_that_a_stall_made() {
+        let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+        let run = live(
+            3,
+            &seq(&[(&[WIFI_DEAD], 5), (&[STALL, STALL, STALL, WIFI_DEAD, WIFI_DEAD, WIFI_DEAD, WIFI_DEAD, WIFI_DEAD, WIFI_DEAD], 10)]),
+        );
+        shown("R19", &run, &[(0, OK_V, false), (2, wifi, false)]);
+        alerts("R19", &run, &[(12, WIFI, true)]);
+    }
+
+    /// Review 0343 r1 neon f2: the same with fewer ticks on time between the stalls: the
+    /// debounced `eth0` never recovers on time, and the router layer never shows.
+    #[test]
+    fn r20_a_periodic_stall_in_a_wifi_outage_never_shows_the_router_layer() {
+        let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+        let run = live(3, &seq(&[(&[WIFI_DEAD], 3), (&[STALL], 3), (&[WIFI_DEAD, WIFI_DEAD, STALL], 10)]));
+        shown("R20", &run, &[(0, OK_V, false), (2, wifi, false)]);
+        alerts("R20", &run, &[(12, WIFI, true)]);
+    }
+
+    /// Review 0343 r1 neon f1: a wired path with carrier and no address takes part, but it is not
+    /// comparable (`PathState::is_comparable`): it is no evidence. R14 on `wlo1`.
+    #[test]
+    fn r21_a_wired_path_without_an_address_is_no_evidence() {
+        let input: Vec<T> = seq(&[(&[DEAD], 3), (&[STALL], 5), (&[OK], 6)]).into_iter().map(T::eth_no_ip).collect();
+        let run = live_with(3, &[vec![OK.eth_no_ip(); 10], input].concat(), 5);
+        assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R21: {:?}", run.alerts_at);
+    }
+
+    /// Review 0343 r1 neon f3: our own scan between two stalls is no tick on time (D3): the late
+    /// ticks around it count as one run, and the run past the hold gets the mark. No urgent alert.
+    #[test]
+    fn r22_our_own_scan_does_not_break_a_run_of_late_ticks() {
+        let run = live(3, &seq(&[(&[DEAD], 3), (&[STALL], 5), (&[SCAN], 1), (&[STALL], 5), (&[DEAD], 1)]));
+        shown("R22", &run, &[(0, OK_V, false), (2, RP, false), (9, RP, true)]);
+        alerts("R22", &run, &[(12, HS, false)]);
     }
 
     #[test]

@@ -54,8 +54,7 @@ impl Paths {
             let deb = c.state();
             sum.path_tick(&s, deb, tr.is_some(), f.period);
             if note_link(&mut self.had_link, &s.iface, s.role, s.link.carrier, f.at) {
-                states.push(classify::VerdictPath { role: s.role, state: deb, gateway: c.gateway_evidence() });
-                class = class.with_path(inst, c.own_activity());
+                class = take_part(&mut states, class, c, s.role, inst);
             }
             let acc = self.accs.entry(s.iface.clone()).or_default();
             let path = LivePath { inst, deb, since: c.since(), at: f.at, period: f.period };
@@ -68,4 +67,18 @@ impl Paths {
         }
         (states, class)
     }
+}
+
+/// Adds a path that takes part in the verdict (`note_link`): its debounced state and the evidence
+/// of its episode. Returns the class of the tick with it (task 0343). The live loop and the
+/// `stall_tests` harness both call it.
+pub(super) fn take_part(
+    states: &mut Vec<classify::VerdictPath>,
+    class: TickClass,
+    c: &PathClassifier,
+    role: IfaceRole,
+    inst: PathState,
+) -> TickClass {
+    states.push(classify::VerdictPath { role, state: c.state(), gateway: c.gateway_evidence() });
+    class.with_path(role, inst, c.own_activity())
 }

@@ -221,4 +221,14 @@ D1-D4 approved. Q1: as master (a long stall inside a confirmed outage gets the m
   bad tick already reset the candidate. f3 was done in task 0340
   (`a_recovery_counts_ok_and_degraded_ticks_together`).
 
+## Review r1 fixes (2026-12-07)
+
+- Opus f1 = neon f2: a confirmed outage holds a verdict of another layer until `d` evidence ticks
+  came after the last late tick (`OverrunHold::confirmed_tick`). Rows R19, R20.
+- neon f1: a path that is not comparable (`PathState::is_comparable`) is no evidence
+  (`TickClass::with_path`). Row R21.
+- neon f3 (first part): an own tick does not reset `late_in_row` (D3). Row R22. R7 changes:
+  mark from 9 -> 6, hs @19 -> @16 (the 6th late tick in a row is past the hold).
+- Opus f3: the harness and `Paths::record` share `paths::take_part` and `note_link`.
+
 ## Follow-ups
