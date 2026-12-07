@@ -15,8 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0357 | t3/task-0357-on-base | Review 0357 (Opus), Review 0357 (neon) | reported; reviews running, owner agreed | merge; fix ADR 0010:51 own_named_state -> discounted_named_state |
-| 0367 | t3/task-0367-on-base | Review 0367 (Opus) | reported; review and local golden check running, owner agreed | merge; fix docs/ANALYSIS-MAP.md pack_limits.rs line |
+| 0357 | t3/task-0357-on-base | Review 0357 (Opus), Review 0357 (neon) | Opus approve; neon running, owner agreed | merge, then `ak merge --finish` (0367 merged, waits in it); fix ADR 0010:51; late.rs doc line (Opus f1) |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -30,7 +29,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 1. Wave 6 (briefs `.git/briefs/`, base 0cc2996): 0357, 0367. 0364 design merged, owner approved Q1-Q3.
-2. After 0357: 0354, 0362, 0363, 0364 code, one at a time (all touch `lw-run/src/tick/`). After 0367: 0361.
+2. After 0357: 0354, 0362, 0363, 0364 code, one at a time (all touch `lw-run/src/tick/`). 0367 merged (no CI yet); next 0361, 0369.
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
