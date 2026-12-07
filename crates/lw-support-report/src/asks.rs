@@ -6,7 +6,7 @@ use super::incident_rows::{self, AskStamps};
 use super::points::SupportPointRow;
 use super::redact::Redactor;
 use super::{AskSeverity, SupportAsk, SupportAudience, SupportInput, SupportLang, SupportOpts, i18n};
-use lw_core::pack_rules::{self, Ask, AskKind, Audience, FaultRules, RuleFacts, Severity};
+use lw_core::pack_rules::{self, Ask, AskKind, Audience, RuleFacts, Severity};
 
 impl From<SupportAudience> for Audience {
     fn from(a: SupportAudience) -> Self {
@@ -24,7 +24,6 @@ pub(super) struct AskWords<'a, 's> {
     pub(super) input: &'a SupportInput<'a>,
     pub(super) facts: &'a RuleFacts,
     pub(super) f: &'a PackFacts<'s>,
-    pub(super) rules: &'a FaultRules,
     pub(super) points: &'a [SupportPointRow],
     pub(super) stamps: &'a AskStamps,
     pub(super) has_docsis: bool,

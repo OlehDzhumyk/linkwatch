@@ -76,7 +76,6 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         input,
         facts: &facts,
         f: &f,
-        rules: &rules,
         points: &points,
         stamps: &stamps,
         has_docsis: !docsis_matched_notes.is_empty(),
