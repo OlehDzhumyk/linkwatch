@@ -176,6 +176,30 @@ fn notices_list_gaps_restarts_drops_and_security_events() {
     assert_eq!(n.security_events.len(), 1);
     assert!(n.security_events[0].ends_with("[warn] arp (-): new gateway MAC"));
     assert!(n.router_log_matches.is_empty());
+    assert_eq!(n.named_gaps.iter().map(|g| (g.end, g.secs)).collect::<Vec<_>>(), vec![(at(10), 90.0), (at(20), 30.0)]);
+    assert_eq!(n.last_dhcp_server_change, None, "an ARP event is no DHCP change");
+}
+
+#[test]
+fn notices_keep_the_time_of_the_last_dhcp_server_change() {
+    let rogue = |detail: &str| EventKind::Security {
+        detector: "rogue_gateway".into(),
+        severity: "high".into(),
+        iface: Some("eth0".into()),
+        detail: detail.into(),
+    };
+    let dhcp = |s| (at(s), rogue("DHCP server changed from 192.0.2.1 to 192.0.2.9"));
+    let gateway = |s| (at(s), rogue("default gateway changed from 192.0.2.1 to 192.0.2.9"));
+    // (row, events, second of the last DHCP server change)
+    type Row = (&'static str, Vec<(DateTime<Utc>, EventKind)>, Option<i64>);
+    let rows: [Row; 3] = [
+        ("the later of two changes", vec![dhcp(10), dhcp(40)], Some(40)),
+        ("a changed gateway IP is no DHCP change", vec![dhcp(10), gateway(40)], Some(10)),
+        ("only a gateway change", vec![gateway(40)], None),
+    ];
+    for (row, events, want) in rows {
+        assert_eq!(notices(&[], &events, &[], utc()).last_dhcp_server_change, want.map(at), "{row}");
+    }
 }
 
 /// ADR 0011 (task 0332): an episode that starts at the first tick of its path after a named

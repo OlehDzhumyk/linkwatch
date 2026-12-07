@@ -47,14 +47,11 @@ pub use markdown::to_markdown;
 pub use opts::Opts;
 use serde::{Deserialize, Serialize};
 pub use session_result::SessionResult;
+pub use stages::context::MonitorGap;
 pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use tz::utc;
 pub use tz::{session_tz, zone_label};
-
-/// The time at the start of a security event line (`Report::security_events`), in the time zone
-/// of the session. The headline reads it back to know how old a DHCP server change is.
-pub(crate) const SECURITY_EVENT_TIME_FMT: &str = "%m-%d %H:%M:%S";
 
 /// Markdown table cells must not contain `|` or line breaks.
 fn cell(s: &str) -> String {
@@ -127,12 +124,6 @@ impl Episode {
     ///   the last one.
     pub fn is_network_caused(&self) -> bool {
         self.origin != IncidentOrigin::Observer && !is_load_provoked(self) && self.finding.attribution.is_network_caused()
-    }
-
-    /// The episode starts at the first tick after a monitor gap, so its real start is not known
-    /// (ADR 0011; the stage `context` marks it with a per-episode `MonitorGap` blind).
-    pub fn is_cut_at_start(&self) -> bool {
-        self.finding.blinded.iter().any(|b| b.by == attribution::BlindCause::MonitorGap)
     }
 
     /// The one rule "a layer that one path named alone" (ADR 0010): no other path took part
@@ -384,6 +375,13 @@ pub struct Report {
     pub inconclusive_incidents: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security_events: Vec<String>,
+    /// The time of the last DHCP server change among the security events (stage `context`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_dhcp_server_change: Option<DateTime<Utc>>,
+    /// The named monitor gaps of `monitor_gaps`, typed. Not in the JSON: the live headline reads
+    /// them to follow an outage across a monitor restart (`verdict::dhcp_age`).
+    #[serde(skip)]
+    pub named_gaps: Vec<MonitorGap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observer_findings: Vec<String>,
     #[serde(default)]

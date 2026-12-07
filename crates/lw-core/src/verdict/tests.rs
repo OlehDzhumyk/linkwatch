@@ -179,8 +179,9 @@ fn evidence_outside_the_incidents_sets_or_guards_the_headline() {
     // A changed DHCP server outranks a line outage; a changed gateway IP is no DHCP evidence.
     let line = || report(ifaces(), vec![net_ep(Verdict::LineProblem, 30)], 1, 0);
     let mut r = line();
-    r.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.9".into());
+    r.last_dhcp_server_change = DateTime::from_timestamp(1_800_000_000, 0);
     assert_eq!(headline(&r, None).code, "dhcp_server_changed");
+    // A gateway change line alone (no DHCP change time, stage `context`) is no DHCP evidence.
     let mut r = line();
     r.security_events.push("01-01 12:00:00 [high] rogue_gateway (eth0): default gateway changed from 192.0.2.1 to 192.0.2.9".into());
     assert_eq!(headline(&r, None).code, "line");

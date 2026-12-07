@@ -60,7 +60,7 @@ mod single;
 #[cfg(test)]
 mod tests;
 
-pub use evidence::{Evidence, is_dhcp_server_change, is_gateway_or_dhcp_change};
+pub use evidence::{Evidence, is_gateway_or_dhcp_change};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};

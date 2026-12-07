@@ -76,11 +76,13 @@ struct Plan {
     recover_at: Option<i64>,
     /// At this second the monitor stops; it starts again [`RESTART_GAP_S`] later.
     restart_at: Option<i64>,
+    /// Every tick after the restart is late (`overrun`): the host explains those episodes.
+    late_after_restart: bool,
 }
 
 impl Plan {
     fn change_at(dhcp_at: i64) -> Self {
-        Plan { dhcp_at, end: 50 * HOUR_S + 300, flip_at: None, recover_at: None, restart_at: None }
+        Plan { dhcp_at, end: 50 * HOUR_S + 300, flip_at: None, recover_at: None, restart_at: None, late_after_restart: false }
     }
 
     fn state(&self, sec: i64, role: IfaceRole) -> PathState {
@@ -111,7 +113,11 @@ impl Plan {
                 ));
             }
             for p in PATHS {
-                a.push(&tick(run, sec, p, self.state(sec, p.1)));
+                let mut t = tick(run, sec, p, self.state(sec, p.1));
+                if let Record::Sample(s) = &mut t.rec {
+                    s.overrun = self.late_after_restart && run == "r2";
+                }
+                a.push(&t);
             }
             if sec == self.dhcp_at {
                 let detail = "DHCP server changed from 192.0.2.1 to 192.0.2.9".into();
@@ -156,16 +162,25 @@ fn only_a_dhcp_change_long_before_a_live_outage_yields_to_the_layer_sentence() {
             "dhcp_server_changed",
         ),
         ("an old change, a restart in the outage", Plan { restart_at: Some(OUTAGE_S + 700), ..long(HOUR_S + 60) }, "line"),
+        (
+            "the host explains the outage after a restart 700 s into it",
+            Plan { restart_at: Some(OUTAGE_S + 700), late_after_restart: true, ..long(OUTAGE_S - 30) },
+            "dhcp_server_changed",
+        ),
     ];
     for (row, plan, code) in rows {
         let r = plan.report();
         let live = plan.live();
         assert!(!matches!(live.verdict, Verdict::AllOk | Verdict::SinglePath | Verdict::Unknown), "{row}: a live outage, {live:?}");
         assert!(r.episodes.iter().any(|e| e.cause == Verdict::LineProblem), "{row}: a line outage: {:?}", r.episodes);
+        if plan.late_after_restart {
+            let after: Vec<_> = r.episodes.iter().filter(|e| e.start > time(OUTAGE_S + 700)).collect();
+            assert!(!after.is_empty() && after.iter().all(|e| e.finding.attribution.is_observer()), "{row}: {after:?}");
+        }
         assert_eq!(basis(&r).headline(Some(live)).code, code, "{row}");
         // The change stays visible as a finding and as a security event.
         assert!(r.findings_msg.iter().any(|m| m.code == "f_security"), "{row}: {:?}", r.findings_msg);
-        assert!(r.security_events.iter().any(|e| is_dhcp_server_change(e)), "{row}: {:?}", r.security_events);
+        assert_eq!(r.last_dhcp_server_change, Some(time(plan.dhcp_at)), "{row}: {:?}", r.security_events);
         // The same data as a finished report: the DHCP headline overrides the line outage.
         assert_eq!(headline(&r, None).code, "dhcp_server_changed", "{row}: finished report");
     }

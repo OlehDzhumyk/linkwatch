@@ -31,6 +31,29 @@ const LAN_BASELINE_MIN_SAMPLES: usize = 4;
 /// Engineering estimate: a few ticks; a path that is first seen later saw its outage begin.
 const RUN_START_SLACK_S: i64 = 5;
 
+/// One gap in which the monitor did not measure, as [`notices`] lists it (`limits::named_gap`):
+/// the time of the event that ends it and its length.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MonitorGap {
+    pub end: DateTime<Utc>,
+    pub secs: f64,
+}
+
+impl MonitorGap {
+    /// The last line before the gap.
+    pub fn begin(&self) -> DateTime<Utc> {
+        self.end - Duration::milliseconds((self.secs * 1000.0).round() as i64)
+    }
+
+    /// `start` can be the first tick of a path after the gap: it is not before the gap begins,
+    /// and it is within [`RUN_START_SLACK_S`] of the gap end (ADR 0011, rule 2). The caller also
+    /// checks that no tick of the path came between.
+    pub fn may_end_at(&self, start: DateTime<Utc>) -> bool {
+        let slack = Duration::seconds(RUN_START_SLACK_S);
+        self.begin().max(self.end - slack) <= start && start <= self.end + slack
+    }
+}
+
 /// Everything outside the episodes that the notes need.
 pub(in crate::analyze) struct ContextInput<'a> {
     /// Time-sorted events.
@@ -53,6 +76,10 @@ pub(in crate::analyze) struct Notices {
     pub router_log_matches: Vec<String>,
     pub monitor_gaps: Vec<String>,
     pub security_events: Vec<String>,
+    /// The time of the last DHCP server change ([`is_dhcp_server_change`]).
+    pub last_dhcp_server_change: Option<DateTime<Utc>>,
+    /// The named gaps of `monitor_gaps`, typed.
+    pub named_gaps: Vec<MonitorGap>,
 }
 
 /// The usual Wi-Fi levels of one interface over the session: the signal and busy notes compare
@@ -121,24 +148,19 @@ pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput)
     }
 }
 
-/// The gaps that [`notices`] lists as the monitor not measuring: (end, seconds).
-fn named_gaps(events: &[(DateTime<Utc>, EventKind)]) -> Vec<(DateTime<Utc>, f64)> {
-    events.iter().filter_map(|(t, ev)| limits::named_gap(ev).map(|g| (*t, g))).collect()
+/// The gaps that [`notices`] lists as the monitor not measuring.
+fn named_gaps(events: &[(DateTime<Utc>, EventKind)]) -> Vec<MonitorGap> {
+    events.iter().filter_map(|(t, ev)| limits::named_gap(ev).map(|secs| MonitorGap { end: *t, secs })).collect()
 }
 
 /// The length of the latest named gap right before `ep`, when `ep` starts at the first tick of
-/// its path after it (ADR 0011, rule 2): the gap begins (`end - secs`) at or before the episode
-/// start, the episode starts within [`RUN_START_SLACK_S`] of the gap end, and no coverage span of
-/// the path starts between the gap begin and the episode (such a span is a tick after the gap).
+/// its path after it (ADR 0011, rule 2): [`MonitorGap::may_end_at`], and no coverage span of the
+/// path starts between the gap begin and the episode (such a span is a tick after the gap).
 /// A short gap does not split the coverage (`ingest::record_coverage` joins spans up to
 /// `merge_gap_s` apart); then only the slack shows the first tick.
-fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &[(DateTime<Utc>, f64)]) -> Option<f64> {
-    let slack = Duration::seconds(RUN_START_SLACK_S);
-    let fits = |end: DateTime<Utc>, secs: f64| {
-        let begin = end - Duration::milliseconds((secs * 1000.0).round() as i64);
-        begin.max(end - slack) <= ep.start && ep.start <= end + slack && !span_starts_in(coverage, begin, ep.start)
-    };
-    gaps.iter().rev().find(|(end, secs)| fits(*end, *secs)).map(|(_, secs)| *secs)
+fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &[MonitorGap]) -> Option<f64> {
+    let fits = |g: &MonitorGap| g.may_end_at(ep.start) && !span_starts_in(coverage, g.begin(), ep.start);
+    gaps.iter().rev().find(|g| fits(g)).map(|g| g.secs)
 }
 
 /// Whether a span of the sorted `coverage` starts in `[from, to)`.
@@ -323,7 +345,8 @@ pub(in crate::analyze) fn notices(
     router_log: &[RouterLine],
     tz: FixedOffset,
 ) -> Notices {
-    let mut out = Notices { router_log_matches: router_log_matches(episodes, router_log, tz), ..Default::default() };
+    let mut out =
+        Notices { router_log_matches: router_log_matches(episodes, router_log, tz), named_gaps: named_gaps(events), ..Default::default() };
     let day = |t: &DateTime<Utc>| t.with_timezone(&tz).format("%m-%d %H:%M");
     for (t, ev) in events {
         match ev {
@@ -336,16 +359,24 @@ pub(in crate::analyze) fn notices(
             EventKind::TaskRestart { task, error } => out.monitor_gaps.push(format!("{} task {task} restarted: {error}", day(t))),
             EventKind::DroppedRecords { count } => out.monitor_gaps.push(format!("{} {count} records dropped", day(t))),
             EventKind::Security { detector, severity, iface, detail } => {
+                if is_dhcp_server_change(detector, detail) {
+                    out.last_dhcp_server_change = out.last_dhcp_server_change.max(Some(*t));
+                }
                 let who = iface.as_deref().unwrap_or("-");
-                out.security_events.push(format!(
-                    "{} [{severity}] {detector} ({who}): {detail}",
-                    t.with_timezone(&tz).format(crate::analyze::SECURITY_EVENT_TIME_FMT)
-                ));
+                out.security_events
+                    .push(format!("{} [{severity}] {detector} ({who}): {detail}", t.with_timezone(&tz).format("%m-%d %H:%M:%S")));
             }
             _ => {}
         }
     }
     out
+}
+
+/// A security event of a changed DHCP server. The detector `rogue_gateway`
+/// (`lw_security::SecurityState::check_gateway_dhcp`) also reports a changed default gateway IP,
+/// which is no DHCP evidence; only its detail text tells them apart, in new and old sessions.
+fn is_dhcp_server_change(detector: &str, detail: &str) -> bool {
+    detector == "rogue_gateway" && detail.starts_with("DHCP server changed")
 }
 
 fn router_log_matches(episodes: &[Tracked], router_log: &[RouterLine], tz: FixedOffset) -> Vec<String> {
