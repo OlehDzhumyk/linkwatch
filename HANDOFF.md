@@ -15,7 +15,6 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | round 3 fix running (owner exception 2026-12-07: rule 31b evidence > late, rows R34-R36), owner agreed | coordinator checks the trace, merge first; Opus f2 is task 0371 |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -28,7 +27,7 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Wave 7 (owner 2026-12-07: three Opus workers, each a stack of one theme; base 93c661e): w7-alerts, w7-evidence, w7-pack. w7-pack merged --no-ci (0369, 0298 done; 0176 blocked); w7-evidence merged --no-ci (0358, 0311; r3 Opus approve is in .git/handover/wave16 only: ak has no round 3 record; its findings are task 0372); run `ak merge --finish` after w7-alerts. One review per stack, checked per task commit range.
+1. Wave 7 (owner 2026-12-07: three Opus stacks; base 93c661e) merged: w7-pack (0369, 0298; 0176 blocked), w7-evidence (0358, 0311; r3 in .git/handover/wave16 only; findings task 0372), w7-alerts (0362, 0363, 0364 code; owner round-3 exceptions for 0358 and 0363). Follow-ups: 0371 (p1, Opus), 0372.
 2. Then UI/UX stack 0269 + 0279 + 0361 + 0370 (after w7-alerts: shared UI files and dist); 0354 and 0371 (tick, Opus); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,

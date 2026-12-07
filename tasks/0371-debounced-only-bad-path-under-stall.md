@@ -17,6 +17,10 @@ urgent `outage:router_problem` goes out @13; the stall mark comes only @21. The 
 base in Confirmed mode: rule 24 shows `of_tick` of the held layer. The open case is written in the 0343
 State table under "Open".
 
+Second case (0363 worker round 3, neon r2 base note): Confirmed(Weak) --OK--> Idle drops the weak count.
+`DEAD x3, STALL x5, DEAD, STALL x3, OK, DEAD` sends urgent `outage:router_problem` @13 on base and on
+the merged code (6f74b1d).
+
 ## Done when
 
 - [ ] A tick fact (name chosen by the agent) says "this path is bad only in its debounced state". Settling
@@ -24,6 +28,7 @@ State table under "Open".
 - [ ] The input above sends no urgent `router_problem`; it sends the true layer or the stall mark. A row
       in the 0343 table; it fails on the base commit (field `RED:`).
 - [ ] A real outage on on-time ticks (I2, I2b, R10, R11, R31) keeps its alert time. All other rows unchanged.
+- [ ] The second case sends no urgent alert (the weak count survives one OK tick, or the agent's rule); a red row.
 - [ ] The 0343 "Open" list no longer names the case.
 
 ## How to check
