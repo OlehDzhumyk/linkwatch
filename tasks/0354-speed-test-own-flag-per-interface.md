@@ -5,7 +5,7 @@ status: done
 priority: p2
 size: s
 depends:
-branch: t3/w8-tick
+branch: t3/w8-0354
 ---
 
 ## Why
