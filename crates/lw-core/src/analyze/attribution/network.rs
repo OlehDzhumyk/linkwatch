@@ -105,7 +105,7 @@ fn channel_switch_msg() -> Msg {
 }
 
 fn wifi_quality_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
-    if wifi && f.signal_dbm.is_some_and(|s| s <= limits::WEAK_SIGNAL_DBM) {
+    if wifi && f.signal_dbm.is_some_and(crate::limits::is_weak_signal) {
         let dbm = format!("{:.0}", f.signal_dbm.unwrap_or_default());
         hint(causes, evidence, NetworkCause::WeakSignal, crate::msg!("a_weak_signal", "The Wi-Fi signal was weak ({dbm} dBm).", dbm = dbm));
     }

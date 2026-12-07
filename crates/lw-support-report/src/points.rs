@@ -34,7 +34,7 @@ pub struct SupportPointRow {
 }
 
 fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
-    if row.availability_pct < 99.0 || row.outages_per_h >= 1.0 || row.signal_med.is_some_and(|s| s < -75.0) {
+    if row.availability_pct < 99.0 || row.outages_per_h >= 1.0 || row.signal_med.is_some_and(lw_core::limits::is_weak_signal) {
         i18n::status_poor(lang).into()
     } else if row.availability_pct < 99.8
         || row.outages_per_h >= 0.25

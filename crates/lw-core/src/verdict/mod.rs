@@ -239,7 +239,7 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
         Some(Verdict::WifiProblem) => match c.wifi_signal_med {
-            Some(s) if s < limits::WEAK_SIGNAL_DBM => with(
+            Some(s) if crate::limits::is_weak_signal(s) => with(
                 verdict,
                 "wifi_weak",
                 "dbm",
