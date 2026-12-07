@@ -1,11 +1,11 @@
 ---
 id: 0339
 title: "Follow-ups of 0333: flapping after a stall, cap trade-off, proof and rows"
-status: todo
+status: in_progress
 priority: p2
 size: s
 depends: 0333
-branch:
+branch: t3/implement-task-0339
 ---
 
 ## Why
