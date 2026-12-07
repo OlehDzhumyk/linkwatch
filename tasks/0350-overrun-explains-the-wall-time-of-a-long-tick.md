@@ -1,7 +1,7 @@
 ---
 id: 0350
 title: "Overrun candidate explains the wall time of a long tick, not one tick per late tick"
-status: done
+status: doing
 priority: p1
 size: s
 depends:
@@ -18,12 +18,13 @@ blamed on the network. Observer rule.
 
 ## Done when
 
-- [ ] The candidate explains the measured wall time of the late ticks (from the tick timing the
+- [x] The candidate explains the measured wall time of the late ticks (from the tick timing the
       analyzer already has), capped by a named limit with a reason.
-- [ ] A row: 2-tick episode with one 2.8 s late tick at a 1 s tick gives observer, not
+- [x] A row: 2-tick episode with one 2.8 s late tick at a 1 s tick gives observer, not
       `HostAndNetwork`; it fails on master. A control row: a short late tick explains one tick.
-- [ ] Golden diff: each entry explained, if any (golden-diff-explainer).
-- [ ] Second-family review (observer rule).
+- [x] Golden diff: each entry explained, if any (golden-diff-explainer).
+- [ ] Second-family review (observer rule). Open: the coordinator runs it; status stays `doing`
+      until it is done.
 
 ## Cases
 
