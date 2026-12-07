@@ -157,8 +157,8 @@ mod tests {
     #[test]
     fn the_run_before_is_found_by_seq_not_by_time() {
         let s = |g: f64| Some(g);
-        type Lines = Vec<Envelope>;
-        let rows: [(&str, Lines, (u64, f64), Option<f64>, Option<f64>); 4] = [
+        type Row = (&'static str, Vec<Envelope>, (u64, f64), Option<f64>, Option<f64>);
+        let rows: [Row; 4] = [
             (
                 "a clock step back inside run 1: its last line is the one written last",
                 vec![line("r1", 1, 298.0, note()), line("r1", 2, 40.0, sample())],
