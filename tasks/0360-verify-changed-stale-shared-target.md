@@ -1,7 +1,7 @@
 ---
 id: 0360
 title: "verify-changed can pass on stale binaries when worktrees share lw-target-local"
-status: doing
+status: done
 priority: p1
 size: s
 depends:
@@ -27,11 +27,11 @@ failing test with an older file time, and `cargo test` in B printed `1 passed`.
 
 ## Done when
 
-- [ ] A run of `scripts/verify-changed.sh` in worktree B after worktree A rebuilds every crate whose
+- [x] A run of `scripts/verify-changed.sh` in worktree B after worktree A rebuilds every crate whose
       sources differ (for example a per-worktree source path in the container, or a target subdir
       per worktree); the cause is stated in this file.
-- [ ] A check that fails on master: two worktrees, one changed test in B, the run in B reports it.
-- [ ] AGENTS.md "Verifying" and the brief template say what to do while the fix is not in.
+- [x] A check that fails on master: two worktrees, one changed test in B, the run in B reports it.
+- [x] AGENTS.md "Verifying" and the brief template say what to do while the fix is not in.
 
 ## How to check
 

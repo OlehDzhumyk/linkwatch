@@ -113,6 +113,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
   check each extension feature alone.
   A worker runs it before the report, not in a Stop hook: the hook has a limit of 120 s, and a run
   can wait for an `ak heavy` slot. It does not replace full CI. Tests: `scripts/verify-changed.test.sh`.
+  Each worktree has its own build folder in the volume (task 0360): about 4 GB for 5 crates, and
+  its first run builds everything. A run removes the folders of removed worktrees.
 - `ak merge` (agent-kit): rules 4 and 10 (task 0327 replaced the merge-agent skill). Rule 11 is by hand.
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
@@ -138,7 +140,8 @@ Items (one commit each):
 Files you own: `<path or glob>`, `<path or glob>`
 Other agents work on: <list>; do not edit those.
 Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
-also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh.
+also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh. If the base has no task 0360, run
+`git ls-files | xargs touch -c` first and only one such run at a time (else a false green).
 WIP: the first WIP commit within about 10 minutes (rule 8). Resume: with commits, read
 `git log --oneline <commit>..HEAD` and `git status`, commit what is left, continue from the first open item.
 Set status: done in the task file (design: doing). Commit; do not push or merge.
