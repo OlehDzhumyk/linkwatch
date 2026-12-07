@@ -1,7 +1,7 @@
 ---
 id: 0357
 title: "The tick after a long probe run is host-late in the classifier too (loss window, DNS memory, evidence)"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0340
@@ -26,8 +26,8 @@ on-time ticks: live `Verdict::Dns` without the stall mark (urgent on Light), off
       `--reclassify` pass the same value.
 - [x] Rows: two freezes with failed DNS on the next tick give no `DnsDown` on healthy ticks; the
       same for partial loss and `degraded`. Each fails on the old code.
-- [ ] A4 agreement test green; no golden change, or each entry explained.
-- [ ] Second-family review (observer rule).
+- [x] A4 agreement test green; no golden change, or each entry explained.
+- [x] Second-family review (observer rule): neon r1 approve 2026-12-07.
 - [x] Arch review 7 f1-f3, S2: one predicate in `classify` (for example `discounted(own, overrun_or_late)`) replaces the 4 inline copies (classify.rs, episodes.rs x2, dns.rs); `EvidenceTick::own` and `own_named_state` get names that cover late ticks; `BadTick::sample_overrun` is deleted once the classifier has the one late rule.
 - [x] Arch review 7 f8: `Ingested::sample` (analyze/ingest.rs) is at the 80-line limit: extract the episode part first.
 

@@ -48,7 +48,7 @@ Rules that follow:
    The state of the outage is not one rule: live reads the debounced state of now, which our
    own activity never moves; offline names the episode from all its ticks (`dominant_state`),
    our own ones too. When our own ticks changed that state (the state of the other ticks
-   differs), the episode proves no layer (`GatewayEvidence::own_named_state`). Example: our 5 s
+   differs), the episode proves no layer (`GatewayEvidence::discounted_named_state`). Example: our 5 s
    scan and its 3 s tail stop at the ISP hop, then 22 answered `wan_down` ticks: live says
    `internet`, offline `single_path`, never `line`. So the state can only remove a layer
    offline. Live hides a flap shorter than the debounce, for every verdict; offline an

@@ -6,6 +6,10 @@ use crate::model::Sample;
 use chrono::{DateTime, Utc};
 
 /// The lateness of one tick.
+///
+/// Live, the hold (`run::tick::timing`) sees the long run on the monotonic clock and the
+/// classifier sees it in the wall-clock gap of `Sample::t`: a wall-clock step can make them differ
+/// for one tick, as in the analyzer (review 0357 Opus r1 f1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Late {
     /// The tick's own `overrun` flag (`Sample::overrun`).
