@@ -233,9 +233,11 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   `LOAD_EPISODE_MAX_S` = 45 s (`lw-core/src/analyze/limits.rs`). Task 0351 named the 45 and gave
   its reason: the two rules answer different questions, and no measurement links them. Both
   values stay. Open: a labelled session could show that one value is wrong.
-- **D8. Speed test flag is global.** `lw-run/src/tick.rs:99` marks every path with
-  `speedtest_active`. The test runs on one interface at a time (`lw-run/src/background.rs:153`).
-  The other path's failures are then also "own". Whether this is on purpose: not verified.
+- **D8. Speed test flag per interface (closed, task 0354).** The test runs on one interface at a
+  time (`speed_loop` in `lw-run/src/background.rs`). Since task 0354 only the samples of that
+  interface get `speedtest_active` (`TickFacts::stamp` in `lw-run/src/tick/paths.rs`; owner
+  2026-12-07): a real outage on the other path stays network evidence. Sessions recorded before
+  have the flag on every path of the test window.
 - **D9. Live verdict and analyzer use different inputs.** Live: debounced states of this tick
   (`lw-run/src/tick.rs:112`, `:126`). Recorded `Sample::state` is the instantaneous state
   (`lw-run/src/tick.rs:106`). Analyzer: dominant state of each episode and an overlap rule

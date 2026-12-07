@@ -16,7 +16,7 @@ impl TickFacts {
     /// Writes the facts of the tick into a sample of interface `s.iface`. Our speed test and our
     /// scan are own activity only on the interface they load (task 0354 for the speed test).
     pub(super) fn stamp(&self, s: &mut Sample) {
-        s.speedtest_active = self.speedtest_iface.is_some(); // base behaviour, for the red run
+        s.speedtest_active = self.speedtest_iface.as_deref() == Some(s.iface.as_str());
         s.scan_active = self.scanning.contains(&s.iface);
         s.overrun = self.overrun;
         s.t = Some(self.at);

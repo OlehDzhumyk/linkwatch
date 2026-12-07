@@ -40,6 +40,17 @@ All notable changes to `linkwatch` are documented in this file.
   hide up to 30 s of real Degraded time, so a real loss run could lose its `f_degraded` finding. A
   heavy tick that loses the router probe just before the first router answer of a run now counts
   too.
+- **Speed test marks only its own interface (task 0354):** a sample gets `speedtest_active` only
+  on the interface that our speed test loads. Before, every path got it, so a real outage on the
+  other path in the same window counted as our own activity (no network episode). Sessions
+  recorded before keep the flag on every path. The field and the format do not change.
+- **No urgent outage alert from a path that late ticks kept bad (task 0371):** after a stall of
+  the measuring host, a path can stay bad in its debounced state while it already answers again.
+  Such a tick is no longer evidence of the layer: it does not confirm the held layer in a settle
+  window and does not open the urgent alert in a confirmed outage. A good tick inside an outage
+  that late ticks held no longer starts the stall count again. In both cases the outage now ends
+  with the "host stalled" alert (not urgent) where it sent an urgent `router_problem` alert. A
+  real outage on ticks on time keeps its alert time.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"
