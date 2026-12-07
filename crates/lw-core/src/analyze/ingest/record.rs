@@ -2,10 +2,10 @@
 //! and Wi-Fi bands.
 
 use super::super::Opts;
-use super::super::accs::LinkAcc;
+use super::super::accs::{LinkAcc, OwnLoadAcc};
 use super::super::engine::{IfAcc, is_evening, minute};
 use crate::classify::{OwnActivity, ScanTail, is_bad};
-use crate::model::Sample;
+use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
@@ -51,30 +51,65 @@ pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, 
 }
 
 /// The monitor's own activity in this tick of the path. Fed on every tick, as in the live
-/// classifier, so both see the same scan tail; a new run starts a new tail, as there.
+/// classifier, so both see the same scan tail; a new run starts a new tail and an empty loss
+/// window ([`step_loss_window`]), as there.
 pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> OwnActivity {
     if a.own.scan_tail_run != run {
         a.own.scan_tail = ScanTail::default();
         a.own.scan_tail_run = run.to_string();
+        // A new run starts the classifier with an empty loss window (task 0358).
+        a.own.ticks_since_self_traffic = None;
+        a.own.gw_seen = false;
     }
     a.own.scan_tail.feed(s, ts)
 }
 
-/// The host's own load (outside our speed test) on this interface: counts a heavy tick and
+/// Whether the tick `s` carries the host's own heavy traffic (outside our speed test).
+/// `interval_s` is the time that the deltas of `s` cover.
+pub(super) fn is_heavy(s: &Sample, interval_s: f64, opts: &Opts) -> bool {
+    let secs = interval_s.max(0.2);
+    !s.speedtest_active
+        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
+            || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps))
+}
+
+/// The host's own load on this interface: counts a heavy tick (`heavy`, [`is_heavy`]) and
 /// returns true when this tick or one within the merge gap before it was heavy. The previous
 /// ticks count: a path that just failed carries no bytes, but the load caused it.
-/// `interval_s` is the time that the deltas of `s` cover.
-pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, interval_s: f64, opts: &Opts) -> bool {
-    let secs = interval_s.max(0.2);
-    let heavy = !s.speedtest_active
-        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
-            || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps));
+pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, heavy: bool, opts: &Opts) -> bool {
     if heavy {
         a.own.self_traffic_ticks += 1;
         a.own.evening_self_ticks += u64::from(is_evening(ts, opts.tz));
         a.own.last_self_traffic = Some(ts);
     }
     heavy || a.own.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= opts.merge_gap_s)
+}
+
+/// Steps the copy of the classifier's loss window by the tick `s` and returns true while a heavy
+/// own-traffic tick with loss is in it (task 0358, ANALYSIS-MAP D5). The classifier keeps such a
+/// tick in its window (`classify::PathClassifier::note_window`), so a short burst with partial
+/// loss keeps the path `degraded` for one window after it: those ticks are no network evidence.
+///
+/// The copy holds the same ticks as the window: every tick enters it except a late one
+/// (`host_late`), and it holds `window_ticks` ticks. Only a heavy tick that the window counts
+/// (state `ok` or `degraded`, not our own activity `own_tick`) and that lost a probe the window can
+/// count ([`crate::classify::window_loss`]) can make the path `degraded`, so only such a tick starts
+/// the count again. The router answer is tracked over the run, as in the classifier (`gw_seen`).
+pub(super) fn step_loss_window(
+    o: &mut OwnLoadAcc,
+    s: &Sample,
+    heavy: bool,
+    (own_tick, host_late): (bool, bool),
+    window_ticks: u32,
+) -> bool {
+    o.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
+    if !host_late {
+        let counted = matches!(s.state, PathState::Ok | PathState::Degraded) && !own_tick;
+        let lost = crate::classify::window_loss(s, o.gw_seen);
+        o.ticks_since_self_traffic =
+            if heavy && counted && lost { Some(0) } else { o.ticks_since_self_traffic.map(|n| n.saturating_add(1)) };
+    }
+    o.ticks_since_self_traffic.is_some_and(|n| n < window_ticks)
 }
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap

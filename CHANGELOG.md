@@ -36,6 +36,14 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Own traffic bursts no longer give a Degraded finding (task 0358):** the path classifier keeps
+  the host's own heavy-traffic ticks in its 30-tick loss window, so a 2-tick burst with partial
+  loss marks the path `degraded` for about 30 s after it. The analysis (report, Markdown, support
+  pack; full load, live session report and `--reclassify` alike) now counts no `degraded` tick
+  while such a heavy tick with loss is still in that window. Before, three such bursts 40 s apart
+  in a 10-minute session gave a network "degraded 12 % of the time" finding. Loss on idle ticks
+  still gives the finding. The live path state and its state changes do not change: they still
+  show `degraded` for about 30 s after a burst.
 - **The tick after a long probe run is late in the path classifier too (task 0357):** the live
   classifier and `--reclassify` treat the tick right after a long tick (overrun, and the next tick
   more than 1.5 ticks later) as late, as the live hold and the analysis already did. Its lost DNS

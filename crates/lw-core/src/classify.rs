@@ -67,6 +67,29 @@ struct Obs {
     net_rtt: Option<f64>,
 }
 
+impl Obs {
+    /// The probes of the tick `s`, not yet counted.
+    fn of(s: &Sample) -> Self {
+        Self {
+            counted: false,
+            gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
+            net_fail: s.net.ok < s.net.of,
+            gw_rtt: s.gw.as_ref().and_then(|g| g.rtt_ms),
+            net_rtt: s.net.rtt_ms,
+        }
+    }
+}
+
+/// Whether the tick `s` lost a probe that the loss window can count as loss
+/// ([`PathClassifier`]'s `degraded`): an internet target, or the router once it has answered ICMP
+/// in this run (`gw_seen`). A router that never answers ICMP, or is not probed, is no loss. The
+/// window is stricter for the router (it must have answered in the window, and two lost probes
+/// count), so a tick can be loss here and none in the window, never the other way.
+pub(crate) fn window_loss(s: &Sample, gw_seen: bool) -> bool {
+    let o = Obs::of(s);
+    o.net_fail || (gw_seen && o.gw_fail)
+}
+
 /// Debounced state machine for one interface.
 #[derive(Debug)]
 pub struct PathClassifier {
@@ -185,13 +208,7 @@ impl PathClassifier {
         if late {
             return;
         }
-        self.window.push_back(Obs {
-            counted: base == PathState::Ok && !own,
-            gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
-            net_fail: s.net.ok < s.net.of,
-            gw_rtt: s.gw.as_ref().and_then(|g| g.rtt_ms),
-            net_rtt: s.net.rtt_ms,
-        });
+        self.window.push_back(Obs { counted: base == PathState::Ok && !own, ..Obs::of(s) });
         while self.window.len() > self.cfg.window_ticks as usize {
             self.window.pop_front();
         }
