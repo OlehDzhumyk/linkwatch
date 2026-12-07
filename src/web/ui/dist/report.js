@@ -75,10 +75,22 @@ const NCAUSE_KEY = {
     busy_channel: "report.ncause.busy_channel",
 };
 const scrollTo = (id) => () => byId(id).scrollIntoView({ behavior: "smooth", block: "start" });
+/** Seconds the shown session has run (live) or lasted; the report span when the list lacks it. */
+function sessionSpanS(rep) {
+    if (state.selectedSession === LIVE)
+        return state.status?.started ? secsSince(state.status.started) : 0;
+    return state.sessions.find((s) => s.id === state.selectedSession)?.duration_s ?? rep.hours * 3600;
+}
+/** Seconds after which a session without samples has no records, not only a young report. */
+const FIRST_REPORT_S = 60;
 function renderKpis(rep) {
     const box = byId("report-kpis");
     if (!rep.ifaces.length) {
-        box.replaceChildren(emptyState(t("report.no_data"), t("report.no_data_hint")));
+        // The empty text follows the cause (task 0269): a young session, or a session without records.
+        const young = sessionSpanS(rep) < FIRST_REPORT_S;
+        box.replaceChildren(young
+            ? emptyState(t("report.no_data"), t("report.no_data_hint"))
+            : emptyState(t("report.no_records"), t("report.no_records_hint")));
         return;
     }
     const net = worstIface(rep.ifaces);

@@ -1,4 +1,6 @@
 // Shared UI state. One mutable object; modules read it and re-render their part.
+/** No status and no live record for this long: the shown data is stale, not live (task 0269). */
+export const STALE_AFTER_MS = 60_000;
 /** Value of the session selector for the running session. */
 export const LIVE = "__live__";
 export const THEMES = ["auto", "dark", "light"];
@@ -22,6 +24,14 @@ export const ADJ_FLOORS = ["off", "below", "above"];
  * "brush-change": timeline brush zoom range changed (filter incidents list).
  */
 export const bus = new EventTarget();
+/** The newest data is older than `STALE_AFTER_MS` (the server or the link to it stopped). */
+export function isStale(nowMs = Date.now()) {
+    return state.lastUpdateMs > 0 && nowMs - state.lastUpdateMs > STALE_AFTER_MS;
+}
+/** Time of the newest data (ISO), or null before the first. */
+export function lastDataAt() {
+    return state.lastUpdateMs > 0 ? new Date(state.lastUpdateMs).toISOString() : null;
+}
 export const state = {
     status: null,
     selectedSession: LIVE,

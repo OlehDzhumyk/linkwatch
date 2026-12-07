@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Stale data is not shown as live (task 0269):** when no status and no live record came for
+  60 s (the monitor or the link to it stopped), the header pill, the hero and the live session row
+  lose their colour, the hero says when the last data came and that it shows the state at that
+  time, and "Switch point" and "Start a measurement" are disabled until data comes again. A path
+  that is bad now is listed under "Recent incidents" while it lasts (the report lists an episode
+  only when it ends), except in the stall view. A session without samples says that the monitor
+  recorded none; only a session younger than one minute says that the report comes after the
+  first minute.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"

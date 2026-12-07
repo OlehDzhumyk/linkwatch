@@ -17,6 +17,9 @@ import type { SiteResponse } from "./api/SiteResponse.js";
 import type { SpeedRow } from "./api/SpeedRow.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 
+/** No status and no live record for this long: the shown data is stale, not live (task 0269). */
+export const STALE_AFTER_MS = 60_000;
+
 /** Value of the session selector for the running session. */
 export const LIVE = "__live__";
 
@@ -109,6 +112,16 @@ export type AdjFloor = (typeof ADJ_FLOORS)[number];
  * "brush-change": timeline brush zoom range changed (filter incidents list).
  */
 export const bus = new EventTarget();
+
+/** The newest data is older than `STALE_AFTER_MS` (the server or the link to it stopped). */
+export function isStale(nowMs: number = Date.now()): boolean {
+  return state.lastUpdateMs > 0 && nowMs - state.lastUpdateMs > STALE_AFTER_MS;
+}
+
+/** Time of the newest data (ISO), or null before the first. */
+export function lastDataAt(): string | null {
+  return state.lastUpdateMs > 0 ? new Date(state.lastUpdateMs).toISOString() : null;
+}
 
 export const state: State = {
   status: null,
