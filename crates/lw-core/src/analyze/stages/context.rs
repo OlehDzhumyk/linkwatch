@@ -164,9 +164,11 @@ fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &
     gaps.iter().rev().find(|g| fits(g)).map(|g| g.secs)
 }
 
-/// Whether a span of the sorted `coverage` starts in `[from, to)`.
+/// Whether a span of the sorted `coverage` starts in `(from, to)`. A span that starts at `from`
+/// (the gap begin: the last line before the gap) is a tick before the gap, not after it (task
+/// 0337); a span that starts at `to` is the episode itself.
 fn span_starts_in(coverage: &[(DateTime<Utc>, DateTime<Utc>)], from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
-    let i = coverage.partition_point(|s| s.0 < from);
+    let i = coverage.partition_point(|s| s.0 <= from);
     coverage.get(i).is_some_and(|s| s.0 < to)
 }
 

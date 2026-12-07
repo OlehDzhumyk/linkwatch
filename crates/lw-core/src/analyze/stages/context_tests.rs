@@ -222,6 +222,13 @@ fn an_episode_at_the_first_tick_after_a_monitor_gap_is_cut_at_its_start() {
             false,
         ),
         ("a short gap inside one coverage span", (at(1000), start(6.0)), vec![(at(900), at(1010))], false, true),
+        (
+            "a one-tick span at exactly the gap begin is the last tick before the gap",
+            (at(1000), start(11.0)),
+            vec![(at(900), at(987)), (at(989), at(989)), (at(1000), at(1010))],
+            false,
+            true,
+        ),
         ("a restart of 3 s is no named gap", (at(1000), start(3.0)), vec![run1, (at(1000), at(1010))], false, false),
         ("the gap ends before the span before", (at(950), start(11.0)), vec![run1, (at(1000), at(1010))], false, false),
         ("the path is first seen long after the gap", (at(900), start(20.0)), vec![(at(1000), at(1010))], false, false),
