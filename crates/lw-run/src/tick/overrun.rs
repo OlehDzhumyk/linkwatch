@@ -2,6 +2,10 @@
 
 use super::*;
 
+#[path = "overrun_mode.rs"]
+mod mode;
+use mode::{Mode, StallMark, Weak};
+
 /// The live verdict over late ticks.
 ///
 /// A late tick (`overrun`: it started late, its probes ran long, or a probe answer came later
@@ -77,26 +81,11 @@ pub(super) struct OverrunHold {
     settle: u32,
     /// The most held ticks in one window: `MAX_HELD_OVERRUN_TICKS + settle`.
     cap: u32,
-    /// A held late tick came, and the window did not end since.
-    settling: bool,
-    /// The ticks held since the window began.
-    held_in_row: u32,
     /// Evidence ticks in a row since the last late tick or good tick.
     evidence_run: u32,
-    /// The failing verdict that shows was confirmed on time: `debounce` evidence ticks in a row.
-    confirmed: bool,
-    /// The ticks of the confirmed outage since its last run of `debounce` evidence ticks (late
-    /// ticks and ticks on time with fewer evidence ticks in a row), for the cap (R23).
-    weak_in_row: u32,
-    /// A late tick came since the last run of `debounce` evidence ticks: only then the weak cap
-    /// counts (review 0343 r2 Opus f1; own ticks alone hold a confirmed outage, D4).
-    late_since_run: bool,
-    /// The shown verdict is a held layer with the mark (the weak cap or the window cap). It stays
-    /// until `debounce` evidence ticks confirm a layer, `AllOk` recovers or the mark clears
-    /// (R20, owner 2026-12-07): the layer that the stall made bad never shows.
-    pinned: bool,
-    /// The current verdict can come from a host stall, and not enough ticks on time came since.
-    stalled: bool,
+    mode: Mode,
+    /// The stall mark outside a pin ([`Mode::Pinned`] holds its own).
+    mark: Option<StallMark>,
     /// When the mark last cleared.
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
     /// The last tick was on time, of class evidence, and no window was open after it.
@@ -130,14 +119,9 @@ impl OverrunHold {
             debounce: debounce_ticks.max(1),
             settle,
             cap,
-            settling: false,
-            held_in_row: 0,
             evidence_run: 0,
-            confirmed: false,
-            weak_in_row: 0,
-            late_since_run: false,
-            pinned: false,
-            stalled: false,
+            mode: Mode::Idle,
+            mark: None,
             cleared_at: None,
             network_evidence: false,
         }
@@ -164,42 +148,41 @@ impl OverrunHold {
             return self.late_tick(held, of_tick);
         }
         let v = self.on_time_tick(held, of_tick, class, at);
-        self.network_evidence = class == TickClass::Evidence && !self.settling;
+        self.network_evidence = class == TickClass::Evidence && !matches!(self.mode, Mode::Settling { .. });
         v
     }
 
-    /// Rules 1-5 of the task 0343 table.
+    /// Rows L1-L7 of the task 0365 table (rules 1-5 of task 0343).
     fn late_tick(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
         self.late_in_row = self.late_in_row.saturating_add(1);
         self.evidence_run = 0;
-        self.late_since_run = true;
-        if !self.confirmed {
+        if let Mode::Confirmed(weak) = &mut self.mode {
+            weak.late_since_run = true;
+        } else {
             self.on_time_in_row = 0;
         }
-        if self.pinned {
+        if matches!(self.mode, Mode::Pinned(_)) {
             if of_tick.verdict != Verdict::AllOk {
                 return held;
             }
             // Rule 28: `AllOk` ends the pin; then the rules of a late tick without a pin apply
             // (review 0343 r3 neon f1, row R29).
-            self.pinned = false;
+            self.leave_mode();
         }
         if self.late_in_row > classify::limits::MAX_HELD_OVERRUN_TICKS {
             self.on_time_in_row = 0;
             return self.show_stalled(of_tick);
         }
-        if self.confirmed {
-            return self.at_weak_cap(held).unwrap_or(held);
-        }
-        if self.held_in_row >= self.cap {
-            return self.window_cap(held, of_tick);
-        }
-        self.settling = true;
-        self.held_in_row += 1;
-        held
+        let in_window = match self.mode {
+            Mode::Confirmed(_) => return self.at_weak_cap(held).unwrap_or(held),
+            Mode::Settling { held } => held,
+            // A pin ended above.
+            Mode::Idle | Mode::Pinned(_) => 0,
+        };
+        self.hold_in_window(in_window, held, of_tick)
     }
 
-    /// Rules 6-14 of the task 0343 table.
+    /// Rows T1-T12 of the task 0365 table (rules 6-14 of task 0343).
     fn on_time_tick(
         &mut self,
         held: LiveVerdict,
@@ -211,35 +194,62 @@ impl OverrunHold {
             self.late_in_row = 0;
         }
         self.count_on_time(class);
-        if self.stalled && self.on_time_in_row >= self.clear_after {
-            (self.stalled, self.pinned) = (false, false);
+        if self.host_stalled() && self.on_time_in_row >= self.clear_after {
+            self.mark = None;
+            if matches!(self.mode, Mode::Pinned(_)) {
+                self.mode = Mode::Idle;
+            }
             self.cleared_at = Some(at);
         }
         if class == TickClass::Evidence && self.evidence_run >= self.debounce && failing(of_tick) {
-            self.confirmed = true;
+            self.confirm();
         }
-        if self.pinned {
-            if !self.confirmed && of_tick.verdict != Verdict::AllOk {
+        if matches!(self.mode, Mode::Pinned(_)) {
+            if of_tick.verdict != Verdict::AllOk {
                 return held;
             }
-            self.pinned = false;
+            self.leave_mode();
         }
-        if self.confirmed {
-            return self.confirmed_tick(held, of_tick);
+        match self.mode {
+            Mode::Confirmed(_) => self.confirmed_tick(held, of_tick),
+            Mode::Settling { held: in_window } if self.on_time_in_row <= self.settle => {
+                // A recovery is shown, but the window goes on: the paths can still turn bad from
+                // the late ticks before it.
+                if of_tick.verdict == Verdict::AllOk {
+                    return of_tick;
+                }
+                self.hold_in_window(in_window, held, of_tick)
+            }
+            _ => self.show(of_tick),
         }
-        if !self.settling || self.on_time_in_row > self.settle {
-            return self.show(of_tick);
-        }
-        // A recovery is shown, but the window goes on: the paths can still turn bad from the
-        // late ticks before it.
-        if of_tick.verdict == Verdict::AllOk {
-            return of_tick;
-        }
-        if self.held_in_row >= self.cap {
+    }
+
+    /// A tick held in a window with `in_window` held ticks so far, or the cap of the window.
+    fn hold_in_window(&mut self, in_window: u32, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
+        if in_window >= self.cap {
             return self.window_cap(held, of_tick);
         }
-        self.held_in_row += 1;
+        self.mode = Mode::Settling { held: in_window + 1 };
         held
+    }
+
+    /// Rule 11: `debounce` evidence ticks with a failing verdict confirm the outage. A pin ends;
+    /// its mark stays.
+    fn confirm(&mut self) {
+        self.mode = match self.leave_mode() {
+            Mode::Confirmed(weak) => Mode::Confirmed(weak),
+            _ => Mode::Confirmed(Weak::default()),
+        };
+    }
+
+    /// Ends the mode: the hold is [`Mode::Idle`], the mark of a pin stays. Returns the old mode.
+    fn leave_mode(&mut self) -> Mode {
+        let old = std::mem::replace(&mut self.mode, Mode::Idle);
+        if let Mode::Pinned(mark) = old {
+            self.mark = Some(mark);
+            return Mode::Idle;
+        }
+        old
     }
 
     /// The cap of the window: a failing held verdict shows with the mark and stays (owner
@@ -249,10 +259,15 @@ impl OverrunHold {
         if failing(held) { self.pin(held) } else { self.show_stalled(of_tick) }
     }
 
-    /// Shows the failing `held` with the mark and keeps it ([`OverrunHold::pinned`]).
+    /// Shows the failing `held` with the mark and keeps it ([`Mode::Pinned`]).
     fn pin(&mut self, held: LiveVerdict) -> LiveVerdict {
-        self.pinned = failing(held);
-        self.show_stalled(held)
+        let v = self.show_stalled(held);
+        if failing(held)
+            && let Some(mark) = self.mark.take()
+        {
+            self.mode = Mode::Pinned(mark);
+        }
+        v
     }
 
     /// A tick on time of a confirmed outage (review 0343 r1 Opus f1). Before `debounce` evidence
@@ -265,7 +280,9 @@ impl OverrunHold {
             return self.show(of_tick);
         }
         if self.evidence_run >= self.debounce {
-            (self.weak_in_row, self.late_since_run) = (0, false);
+            if let Mode::Confirmed(weak) = &mut self.mode {
+                *weak = Weak::default();
+            }
             return self.show(of_tick);
         }
         if let Some(v) = self.at_weak_cap(held) {
@@ -281,15 +298,18 @@ impl OverrunHold {
     /// verdict, not the verdict of the tick: the layer that the stall made bad was never
     /// confirmed (review 0343 r1 Opus f1).
     fn at_weak_cap(&mut self, held: LiveVerdict) -> Option<LiveVerdict> {
-        if !self.late_since_run {
+        let Mode::Confirmed(weak) = &mut self.mode else {
+            return None;
+        };
+        if !weak.late_since_run {
             return None;
         }
-        if self.weak_in_row >= self.cap {
+        if weak.in_row >= self.cap {
             // The ticks that held it are no ticks on time for the mark (as rule 2).
-            (self.weak_in_row, self.on_time_in_row) = (0, 0);
+            self.on_time_in_row = 0;
             return Some(self.pin(held));
         }
-        self.weak_in_row += 1;
+        weak.in_row += 1;
         None
     }
 
@@ -297,6 +317,7 @@ impl OverrunHold {
     /// no evidence (D3): it does not end a run of late ticks (review 0343 r1 neon f3), it ends a
     /// run of evidence ticks, and it does not break a confirmed outage (D4).
     fn count_on_time(&mut self, class: TickClass) {
+        let confirmed = matches!(self.mode, Mode::Confirmed(_));
         match class {
             TickClass::Evidence => {
                 self.evidence_run = self.evidence_run.saturating_add(1);
@@ -304,42 +325,48 @@ impl OverrunHold {
             }
             TickClass::Good => {
                 self.evidence_run = 0;
-                self.confirmed = false;
+                if confirmed {
+                    self.mode = Mode::Idle;
+                }
                 self.on_time_in_row = self.on_time_in_row.saturating_add(1);
             }
             // Rule 9 (coordinator 2026-12-07, review 0343 r1 neon f4): our own tick ends a run
             // of evidence ticks, as it ends the candidate of `PathClassifier::feed`.
             TickClass::Own => {
                 self.evidence_run = 0;
-                if !self.confirmed {
+                if !confirmed {
                     self.on_time_in_row = 0;
                 }
             }
         }
     }
 
-    /// Shows `v`: the settle window and the count of held ticks end. A good verdict ends the
-    /// confirmation.
+    /// Shows `v`: the settle window ends. A good verdict ends the confirmation.
     fn show(&mut self, v: LiveVerdict) -> LiveVerdict {
-        self.settling = false;
-        self.held_in_row = 0;
-        if !failing(v) {
-            self.confirmed = false;
+        let ends = match self.mode {
+            Mode::Settling { .. } => true,
+            Mode::Confirmed(_) => !failing(v),
+            Mode::Idle | Mode::Pinned(_) => false,
+        };
+        if ends {
+            self.mode = Mode::Idle;
         }
         v
     }
 
     /// Shows `v` at the end of the hold: with the stall mark when it is failing.
     fn show_stalled(&mut self, v: LiveVerdict) -> LiveVerdict {
-        self.stalled |= failing(v);
-        self.confirmed = false;
-        self.show(v)
+        self.leave_mode();
+        if failing(v) {
+            self.mark.get_or_insert_with(StallMark::set);
+        }
+        v
     }
 
     /// True when the current verdict can come from a host stall: it was shown at the end of the
     /// hold (a late tick after the hold, or the cap), and not enough ticks on time came since.
     pub(super) fn host_stalled(&self) -> bool {
-        self.stalled
+        self.mark.is_some() || matches!(self.mode, Mode::Pinned(_))
     }
 
     /// The outage alert that the last tick may send (task 0343 D2): while the mark is set, the
