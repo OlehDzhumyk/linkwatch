@@ -41,6 +41,6 @@ share is too large.
   `restart_gap::tests`.
 - Golden: `upgrade-v0.13.0` snapshots only: 18 s -> 11 s in `monitor_gaps` and the
   `monitor_gap` blind (share 3.005 -> 1.8164 %). `expect.json` has no gap field, so it does not
-  change. The local fixture `local-k-b` changes the same way (78 s -> 77 s).
+  change. A local fixture (not committed) changes the same way.
 - Not changed: the doc comment of `EventKind::Start::gap_s` in `lw-model` (not owned by this
   task) still says "since last heartbeat".

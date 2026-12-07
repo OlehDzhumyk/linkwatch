@@ -49,7 +49,7 @@ Mark, do not join: ADR `docs/adr/0011-an-episode-cut-by-a-monitor-gap-is-marked-
   suspend rows fail on cd92bcd).
 - Golden `upgrade-v0.13.0`: the two 2 s episodes (eth0, wlo1, 10:05:18-10:05:20) get `blinded`
   `timing` and confidence `medium` (was `high`, `[]`). Counts, causes and the headline do not
-  change. The local fixture `local-k-b` gets the blind on one episode (confidence already low).
+  change. A local fixture (not committed) changes the same way.
 - New message code `b_monitor_gap_start` (args `secs`), with keys in `locale_en.ts` and
   `locale_uk.ts` (lead decision after task 0305 ended); `dist` rebuilt.
 - The doc comments of `Element::Timing` and `BlindCause::MonitorGap` name the per-episode use.
