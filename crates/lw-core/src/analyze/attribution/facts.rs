@@ -38,15 +38,14 @@ impl OwnTicks {
     }
 
     /// The wall time that one late tick blinded (task 0350): the monotonic gap from the line before
-    /// it in the same run (`gap_s`), at least one tick, at most the cap (`limits::OVERRUN_TICK_MAX_S`
-    /// or `limits::OVERRUN_TICK_MAX_TICKS` ticks, the larger). A tick sends its line when its probes
+    /// it in the same run (`gap_s`), at least one tick, at most
+    /// `limits::OVERRUN_TICK_MAX_TICKS` ticks. A tick sends its line when its probes
     /// end, so a long probe run counts at its own tick, and each second counts once. A step of the
     /// wall clock does not move the gap (review 0350 f1). No gap (the first line of a run, a line
     /// without a monotonic time): one tick.
     pub fn late_tick_s(gap_s: Option<f64>, tick_s: f64) -> f64 {
         let t = tick_s.max(limits::MIN_TICK_S);
-        let cap = limits::OVERRUN_TICK_MAX_S.max(limits::OVERRUN_TICK_MAX_TICKS * t);
-        gap_s.unwrap_or(t).clamp(t, cap)
+        gap_s.unwrap_or(t).clamp(t, limits::OVERRUN_TICK_MAX_TICKS * t)
     }
 }
 

@@ -76,19 +76,25 @@ fn late_rows() -> Vec<LateRow> {
         [(100.0, true, true), (101.0, true, true), (102.0, true, true)].into_iter().chain(bad_ticks(103.0, 3, 1.0)).collect();
     vec![
         late_row("2.8 s freeze, 2-tick outage (master: host_and_network)", freeze.clone(), 2.0, Some(Attribution::ObserverConfirmed)),
+        late_row(
+            "8 s freeze, then 1 late and 9 on-time bad ticks: 3.5 s (f2)",
+            late_then_bad(107.0, 9, 1.0),
+            3.5,
+            Some(Attribution::HostAndNetwork),
+        ),
         late_row("control: a 1.6 s late tick in a 20 s outage", late_then_bad(100.6, 19, 1.0), 1.6, Some(Attribution::NetworkDespiteHost)),
-        late_row("late tick after a 120 s gap: the cap", late_then_bad(219.0, 29, 1.0), 10.0, None),
+        late_row("late tick after a 120 s gap: the 3.5-tick cap", late_then_bad(219.0, 29, 1.0), 3.5, None),
         LateRow { run: "r2", ..late_row("first tick of a new run: no gap, one tick", freeze, 1.0, Some(Attribution::HostAndNetwork)) },
         LateRow { tick_s: 5.0, ..late_row("5 s tick, 7 s late tick", late_then_bad(102.0, 3, 5.0), 7.0, None) },
         LateRow { tick_s: 5.0, ..late_row("5 s tick, 15 s late tick: under the 3.5-tick cap", late_then_bad(110.0, 3, 5.0), 15.0, None) },
         LateRow {
-            long_run: Some((100.0, 2.75)),
-            ..late_row("long tick (line at the end of its run), then the after-long tick: the run counts once", long_then_after, 4.75, None)
+            long_run: Some((100.0, 2.25)),
+            ..late_row("long tick (line at the end of its run), then the after-long tick: the run counts once", long_then_after, 4.25, None)
         },
         LateRow {
             extra: vec![(130.0, Record::Event(EventKind::SuspendGap { secs: 25.0 }))],
             main: Some(Suspect::Suspend),
-            ..late_row("gap with a suspend: capped; the suspend owns the outage", late_then_bad(130.0, 29, 1.0), 10.0, None)
+            ..late_row("gap with a suspend: capped; the suspend owns the outage", late_then_bad(130.0, 29, 1.0), 3.5, None)
         },
         LateRow {
             step: Some((100.0, 30.0)),
@@ -116,8 +122,8 @@ fn late_rows() -> Vec<LateRow> {
 }
 
 /// Task 0350: the `overrun` suspect explains the wall time of the late ticks, each from the
-/// monotonic gap before its line, at least one tick, at most 10 s or 3.5 ticks
-/// (`limits::OVERRUN_TICK_MAX_*`). Before, each late tick explained one tick: a 2.8 s host
+/// monotonic gap before its line, at least one tick, at most 3.5 ticks
+/// (`limits::OVERRUN_TICK_MAX_TICKS`). Before, each late tick explained one tick: a 2.8 s host
 /// freeze in a 2-tick outage was `host_and_network`, half of a host fault blamed on the network.
 /// A step of the wall clock makes no stall time (review 0350 f1).
 #[test]

@@ -29,9 +29,10 @@ blamed on the network. Observer rule.
 ## Cases
 
 Rule: each late bad tick (`overrun`, or the tick after a long tick) explains the monotonic gap
-(`Envelope::mono_ns`) from the line before it in the same run, at least one tick, at most the cap
-(`OVERRUN_TICK_MAX_S` 10 s or `OVERRUN_TICK_MAX_TICKS` 3.5 ticks, the larger; aliases of
-`analyze::limits::MAX_SAMPLE_INTERVAL_*`). A tick sends its line when its probes end, so each
+(`Envelope::mono_ns`) from the line before it in the same run, at least one tick, at most
+`OVERRUN_TICK_MAX_TICKS` (3.5 ticks, an alias of `analyze::limits::MAX_SAMPLE_INTERVAL_TICKS`;
+owner decision 2026-12-07, review f2: a freeze blinds about 3 ticks, and the bad ticks on time
+after it are real network evidence). A tick sends its line when its probes end, so each
 second counts at one line only. A step of the wall clock does not move the gap (review f1).
 
 | Case | Gap | Overrun explains | Why |
@@ -39,11 +40,12 @@ second counts at one line only. A step of the wall clock does not move the gap (
 | Late tick is the first line of its run (start, restart) or its line has no monotonic time | none | 1 tick | no previous line in the run |
 | 1.6 s late tick at a 1 s tick | 1.6 s | 1.6 s (about one tick) | a real outage with short late ticks keeps the network blame |
 | 2-tick episode, one late tick after a 2.8 s freeze, 1 s tick | 2.8 s | 2.8 s, clamped to the 2 s outage | host freeze, observer; master gives `host_and_network` |
-| Late tick after a 120 s gap | 120 s | 10 s (cap) | a gap this long is lost records or more than one stall, not one tick |
+| Late tick after a 120 s gap | 120 s | 3.5 s (cap) | a gap this long is lost records or more than one stall, not one tick |
 | Gap with a suspend | monotonic part | capped as above | `Suspend` owns the outage; `CLOCK_MONOTONIC` does not count a suspend |
 | Forward or backward step of the wall clock | monotonic gap only | the real stall, if any | `ClockJump` owns the step; a +30 s step makes no stall time (review f1) |
 | 5 s tick, 7 s late tick; 15 s late tick | 7 s; 15 s | 7 s; 15 s (cap 17.5 s) | the cap scales with the tick |
-| Long tick N (probes run 2.75 s), then after-long tick N+1, both bad | 3.75 s, 0.05 s | 3.75 s + 1 tick | the run counts at the line of N only; N+1 keeps its one tick |
+| 1 s tick, 8 s freeze, then 1 late and 9 on-time bad ticks | 8 s | 3.5 s (cap) | `host_and_network`: the on-time bad ticks are network evidence (review f2) |
+| Long tick N (probes run 2.25 s), then after-long tick N+1, both bad | 3.25 s, 0.55 s | 3.25 s + 1 tick | the run counts at the line of N only; N+1 keeps its one tick |
 
 ## How to check
 
