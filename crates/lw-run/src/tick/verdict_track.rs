@@ -8,44 +8,66 @@ pub(super) struct VerdictTrack {
     since: chrono::DateTime<chrono::Utc>,
     hold: OverrunHold,
     alert: OutageAlert,
+    /// `alerts.min_outage_s`: how long a bad verdict lasts before the outage alert.
+    min_outage_s: u64,
+}
+
+/// What one tick makes of the live verdict ([`VerdictTrack::step`]).
+pub(super) struct Step {
+    /// The live verdict after the tick.
+    pub(super) live: LiveVerdict,
+    /// The layer changed: the old layer and how long it lasted.
+    pub(super) change: Option<(Verdict, chrono::TimeDelta)>,
+    /// The outage alert or its recovery that this tick sends.
+    pub(super) alert: Option<notify::AlertMsg>,
 }
 
 impl VerdictTrack {
-    pub(super) fn new(debounce_ticks: u32, now: chrono::DateTime<chrono::Utc>) -> Self {
+    pub(super) fn new(debounce_ticks: u32, min_outage_s: u64, now: chrono::DateTime<chrono::Utc>) -> Self {
         Self {
             live: LiveVerdict { verdict: Verdict::Unknown, one_path: false },
             since: now,
             hold: OverrunHold::new(debounce_ticks),
             alert: OutageAlert::default(),
+            min_outage_s,
         }
     }
 
-    /// The verdict after this tick. The verdict and its one-path fact are held together over
-    /// late ticks: the alert here, the headline, the advisor and the web read the same pair
-    /// (ADR 0010 rule 3, task 0317).
-    pub(super) fn held(&mut self, of_tick: LiveVerdict, late: Late, class: TickClass, at: chrono::DateTime<chrono::Utc>) -> LiveVerdict {
-        self.hold.verdict(self.live, of_tick, late, class, at)
-    }
-
-    /// Makes `v` the live verdict; a change of its layer is an event.
-    pub(super) fn take(&mut self, ctx: &Ctx, v: LiveVerdict, at: chrono::DateTime<chrono::Utc>) {
-        if v.verdict != self.live.verdict {
-            emit_verdict_change(ctx, self.live.verdict, v.verdict, at - self.since);
+    /// One tick: the hold, the live verdict and its start, then the alert. The only place of
+    /// this order; the tick loop and the test harnesses call it. The verdict and its one-path
+    /// fact are held together over late ticks: the alert here, the headline, the advisor and the
+    /// web read the same pair (ADR 0010 rule 3, task 0317).
+    pub(super) fn step(&mut self, of_tick: LiveVerdict, late: Late, class: TickClass, at: chrono::DateTime<chrono::Utc>) -> Step {
+        let v = self.hold.verdict(self.live, of_tick, late, class, at);
+        let change = (v.verdict != self.live.verdict).then(|| (self.live.verdict, at - self.since));
+        if change.is_some() {
             self.since = at;
         }
         self.live = v;
+        let alert = self.alert.decide(v, self.outage_since(), self.hold.alert_gate(), at, self.min_outage_s);
+        Step { live: v, change, alert }
     }
 
-    /// Sends the outage alert or its recovery, when alerts are on.
-    pub(super) fn alert(&mut self, ctx: &Ctx, at: chrono::DateTime<chrono::Utc>) {
-        if let Some(tx) = &ctx.notifier {
-            let since = self.hold.outage_since(self.since);
-            self.alert.on_verdict(tx, self.live, since, self.hold.alert_gate(), at, ctx.cfg.alerts.min_outage_s);
+    /// The start of the outage time for the alert ([`OverrunHold::outage_since`]).
+    pub(super) fn outage_since(&self) -> chrono::DateTime<chrono::Utc> {
+        self.hold.outage_since(self.since)
+    }
+
+    /// The live verdict can come from a host stall ([`OverrunHold::host_stalled`]).
+    #[cfg(test)]
+    pub(super) fn host_stalled(&self) -> bool {
+        self.hold.host_stalled()
+    }
+
+    /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert
+    /// (when alerts are on), and the verdict, its start and the ISP hop live.
+    pub(super) fn publish(&self, ctx: &Ctx, step: Step, isp_hop: Option<Ipv4Addr>) {
+        if let Some((from, lasted)) = step.change {
+            emit_verdict_change(ctx, from, step.live.verdict, lasted);
         }
-    }
-
-    /// Shows the verdict, its start and the ISP hop live.
-    pub(super) fn show(&self, ctx: &Ctx, isp_hop: Option<Ipv4Addr>) {
+        if let (Some(tx), Some(msg)) = (&ctx.notifier, step.alert) {
+            tx.send(msg);
+        }
         let (live, since) = (self.live, self.since);
         ctx.live.update(|snap| {
             snap.verdict = Some(live);

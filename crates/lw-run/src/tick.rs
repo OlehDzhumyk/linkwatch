@@ -55,7 +55,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let now = chrono::Utc::now();
     let mut paths = Paths::new(&ctx, now);
     let mut links = LinkTrack::default();
-    let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, now);
+    let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, cfg.alerts.min_outage_s, now);
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
@@ -90,12 +90,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let (states, class) = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let v = verdict.held(verdict_of_tick(&states, hop.known()), clock.late(overrun), class, at);
-        sum.verdict_tick(v.verdict, period);
+        let step = verdict.step(verdict_of_tick(&states, hop.known()), clock.late(overrun), class, at);
+        sum.verdict_tick(step.live.verdict, period);
         drop(sum);
-        verdict.take(&ctx, v, at);
-        verdict.alert(&ctx, at);
-        verdict.show(&ctx, hop.addr());
+        verdict.publish(&ctx, step, hop.addr());
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }

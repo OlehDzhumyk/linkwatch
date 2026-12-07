@@ -138,8 +138,8 @@ struct Run {
 }
 
 /// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
-/// `verdict_of_tick`, the class of the tick (`Paths::record`), the hold and the outage alert
-/// (`min_outage_s` 10).
+/// `verdict_of_tick`, the class of the tick (`Paths::record`) and the step of the tick loop
+/// ([`VerdictTrack::step`]: the hold and the outage alert; `min_outage_s` 10).
 fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     live_with(debounce_ticks, ticks, 10)
 }
@@ -154,9 +154,7 @@ fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
     let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
-    let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
-    let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
-    let (mut since, mut had_link) = (t0, HashMap::new());
+    let (mut hop, mut track, mut had_link) = (IspHop::new(None), VerdictTrack::new(debounce_ticks, min_outage_s, t0), HashMap::new());
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
@@ -169,12 +167,8 @@ fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_
                 super::paths::take_part(&mut states, &mut class, c, *role, inst);
             }
         }
-        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, class.class(), at);
-        if v.verdict != shown.verdict {
-            since = at;
-        }
-        shown = v;
-        let msg = alert.decide(shown, hold.outage_since(since), hold.alert_gate(), at, min_outage_s);
+        let step = track.step(verdict_of_tick(&states, hop.known()), t.late, class.class(), at);
+        let msg = step.alert;
         if let Some(m) = &msg
             && i >= 10
         {
@@ -182,8 +176,8 @@ fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_
         }
         run.alerts.extend(msg.map(|m| (m.key, m.urgent)));
         if i >= 10 {
-            run.outage_since.push((hold.outage_since(since) - t0).num_seconds() - 10);
-            run.shown.push((shown.verdict, hold.host_stalled()));
+            run.outage_since.push((track.outage_since() - t0).num_seconds() - 10);
+            run.shown.push((step.live.verdict, track.host_stalled()));
             run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
         }
     }
