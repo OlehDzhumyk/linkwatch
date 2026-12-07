@@ -6,8 +6,8 @@ argument-hint: <task id> [<task id> ...]
 
 Write the brief for task(s) `$ARGUMENTS`.
 
-1. Read each `tasks/<id>-*.md` and the template in docs/process/coordinator.md ("Brief template").
-2. Read `HANDOFF.md` ("Running now") to learn which files other agents own now.
+1. Read each `tasks/<id>-*.md` and the template in docs/process/coordinator.md ("Brief template", rule 14).
+2. Read `HANDOFF.md` ("In flight") to learn which files other agents own now.
 3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
    running agent, say so and stop: the tasks cannot run in parallel.
 4. Fill the template exactly. Add these lines every time:
@@ -15,13 +15,19 @@ Write the brief for task(s) `$ARGUMENTS`.
      golden output format needs a spec with the owner's yes first: do not write the brief, say so.
    - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
      checkout path from the first line of `git worktree list`.
-   - `Verify: TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker` (the first id if several).
    - `Base:` the commit of `master` now (`git rev-parse --short master`), with the template's check line.
-   - `Set status: done in each task file on your branch. Commit; do not push or merge.`
    - `Rejects:` one pass/fail check that fails on the most plausible wrong implementation (a
      test row, a command with its wrong output). Write one for every behaviour-change task. If
      you cannot name one, ask the owner; do not invent a weak one. For a refactor write
      "no golden file changes".
-5. Keep it short: the agent reads AGENTS.md itself. Do not copy the task text; name the file.
+   - `Invariants:` 2-4 yes/no questions, one question each, only product rules this change can
+     break. Take them from `.claude/agents/*.md` and the last `reviews/*` files of the touched files.
+   - `Hard cases:` the sequences reviewers broke before in this area. State logic: ask for a
+     state table, one row per case, before code.
+   - `Files you own:` backticked paths only, nothing else on that line (`ak merge --brief` reads it).
+5. Keep it at about 25 lines, not counting "Files you own". Goal and Rejects first, Stop when and
+   Report last. Each line needs a report field or the `ak merge` gate, or it goes. Link files; do
+   not copy the task text or AGENTS.md. A new line replaces one.
 6. Save the brief to `$(git rev-parse --git-common-dir)/briefs/<id>.md` (outside the tree;
-   `merge.sh --owns` reads it). Print the brief. Do not start the agent unless the user asked for it.
+   `ak merge --brief` reads it). Print the brief. Do not start the agent unless the user asked for it.
+7. Give the reviewer brief the same Invariants and Hard cases lines.
