@@ -58,4 +58,4 @@ owner on the device (task 0248); not on `ssh lab` without the owner.
 
 - MLO connect (Wi-Fi 7) has no `NL80211_ATTR_MAC`: `MlmeEvent::Associated { bssid: None }`.
   `wifi::station::mlme_change` must not change the known BSSID then, and must not emit
-  `Roam { from: aa, to: None }`. Not done in 0286 (review round 1, S3).
+  `Roam { from: aa, to: None }`. Not done in 0286 (review round 1, S3). (fixed dbd4f60: task 0305.)

@@ -1,0 +1,34 @@
+---
+id: 0347
+title: "UI tone thresholds and tip values from a ts-rs Limits binding"
+status: todo
+priority: p2
+size: s
+depends: 0346, 0345
+branch:
+---
+
+## Why
+
+Architecture review 6 (2026-12-07) f3; also the open Follow-up of task 0131. The web UI keeps
+its own copies of the Rust limits: `src/web/ui/src/status.ts` signal tone (`-67`, `-75`), busy
+tone (`50`, `70`), availability tone (`99.9`, `99`), and the same numbers in the tip texts of
+`locale_en.ts` and `locale_uk.ts`. The pack copy of -67 is `DEGRADED_SIGNAL_DBM`
+(`crates/lw-support-report/src/pack_limits.rs`). A change in Rust leaves the UI on the old
+boundary. Depends on 0346 (limits in `lw-model`) and 0345 (the UI file split) to avoid conflicts.
+
+## Done when
+
+- [ ] One exported `Limits` type (ts-rs binding in `src/web/ui/src/api/`) carries the values the UI
+      shows; the API sends it once (status or a small endpoint).
+- [ ] `status.ts` tones and the tip texts read the binding; no numeric threshold literal stays in
+      `status.ts` or in the locale texts.
+- [ ] A test fails when a Rust limit changes and the binding does not (the generated file is
+      committed).
+- [ ] Values unchanged: the UI shows the same tones as before for the same data.
+- [ ] `npm run check && npm run build` green; `dist` committed.
+
+## How to check
+
+`TARGET_VOLUME=lw-target-0347 sh scripts/verify-changed.sh`; from the repo root
+`npm ci --ignore-scripts && npm run check && npm run build`; then full CI.

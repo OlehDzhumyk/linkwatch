@@ -25,5 +25,5 @@ still running: a new T3 worktree is clean and its branch is an ancestor of HEAD.
 
 ## Follow-ups
 
-- Same SHA under two branch names: `--finish` removes the worktree of each name whose tip is a merged tip, also one that was never merged by name (for example a reviewer branch made at the tip of a merged branch).
-- A merge that was reverted (`git revert -m 1`) stays in `merged_tips`, so `--finish` still removes the worktree of that branch.
+- Same SHA under two branch names: `--finish` removes the worktree of each name whose tip is a merged tip, also one that was never merged by name (for example a reviewer branch made at the tip of a merged branch). -> 0302 (merge.sh goes; `ak merge --finish` replaces it).
+- A merge that was reverted (`git revert -m 1`) stays in `merged_tips`, so `--finish` still removes the worktree of that branch. -> 0302 (same).

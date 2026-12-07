@@ -72,9 +72,9 @@ changes event schema); `tools/install-hooks.sh` (blocked: owner confirmation of 
 
 ## Follow-ups
 
-- Gemini f2 (live debounce keeps a stall after the hold): pre-existing, task 0333.
+- Gemini f2 (live debounce keeps a stall after the hold): pre-existing, task 0333. (fixed d50b902: task 0333 merged.)
 - Gemini f4 dismissed: tokio `Skip` fires a missed tick at once, so after an RTT-only overrun
   (run below 1.5 periods) the next tick starts within 1.5 periods of the last start.
 - The Overrun candidate explains one tick per late tick, not the wall time of a long tick
   (Gemini, case 1C; pre-existing): a 2-tick episode with a 2.8 s freeze is `HostAndNetwork` on
-  master and here. Candidate for the next attribution task (0305 or later).
+  master and here. Candidate for the next attribution task (0305 or later). -> 0350.

@@ -69,18 +69,18 @@ Model: Opus. Kind: behaviour change. Second-family review (verdict logic, every 
 
 - R5 (should): the web caveat compares `advice.generated_at` with `verdict_since` (race) and
   misses a cable unplugged after the verdict started; the server half needs lw-web to pass the
-  live one-path fact from `LiveSnapshot` into `Basis::headline`.
+  live one-path fact from `LiveSnapshot` into `Basis::headline`. (fixed eef9270: task 0317, the monitor decides the caveat; the web no longer compares times.)
 - R7 (nit): `incident_rows.rs` sets `stamps.one_path` from any beyond-router episode, so two
-  two-path line episodes plus one one-path episode say "on the one monitored path".
-- R8 (nit): `verdict/mod.rs` doc says "SinglePath, then Mixed, loses every tie".
+  two-path line episodes plus one one-path episode say "on the one monitored path". -> 0352.
+- R8 (nit): `verdict/mod.rs` doc says "SinglePath, then Mixed, loses every tie". -> 0352 (the doc now says only `Mixed`; `SinglePath` loses first).
 - Live and offline differ for ticks without link: the analyzer leaves them out of the episode,
-  the live counter counts them as bad ticks without an answer. Closed by 0318: one counter
+  the live counter counts them as bad ticks without an answer. Closed by 0318 (a0f4fb9): one counter
   (`classify::OutageEvidence`) skips them on both sides.
 - Round 2 (Gemini Neon, safe to merge, confidence high), should: offline evidence can rest on very
   few non-own ticks. Example: a 45 s speed test (only 30 s are explained), then 1 tick `WanDown`
   with an answer, gives evidence {1, 1}, `InternetProblem`, and unblinds a weak signal. Live stays
   `AllOk`. Fix idea: trust the evidence only with at least `debounce_ticks` non-own bad ticks.
-  Closed by 0316 (`MIN_GATEWAY_EVIDENCE_TICKS`).
+  Closed by 0316 (a0f4fb9, `MIN_GATEWAY_EVIDENCE_TICKS`).
 - Round 2, nit: 5 s scan + 3 s tail as `LanDown`, then 22 `WanDown` with an answer: live gives
   `InternetProblem`, offline counts the own ticks in `dominant_state` and gives `SinglePath` (safe side).
   Decided in 0316: a written reason in ADR 0010 rule 1, and a test.

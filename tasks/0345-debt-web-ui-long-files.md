@@ -24,4 +24,8 @@ Owner 2026-12-07: debt wave after wave 3. Split from 0341 (Rust). The `file-line
 
 `npm run check && npm run build`, then full CI; no locale or golden file change.
 
+## How to check
+
+`npm run check && npm run build`, then full CI; no locale or golden file change.
+
 ## Follow-ups

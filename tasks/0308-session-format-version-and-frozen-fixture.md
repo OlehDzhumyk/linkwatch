@@ -88,9 +88,9 @@ mutation check.
 
 - Review r1 f2 (should): frozen v0.13.0 Wi-Fi and host lines (`wifi`, `host` streams written by the
   v0.13.0 writer), so a rename of a `WifiStation` or `HostSample` field fails too. With C4 part 2
-  (0309: session field list).
-- An outage across a restart is two incidents (8 s + 2 s micro-drop): task 0332.
-- The gap since the last heartbeat (18 s) is longer than the time without lines (11 s): task 0331.
+  (0309: session field list). -> 0309 (its Done when names the Wi-Fi and host lines).
+- An outage across a restart is two incidents (8 s + 2 s micro-drop): task 0332. (fixed 9051cbc.)
+- The gap since the last heartbeat (18 s) is longer than the time without lines (11 s): task 0331. (fixed 9051cbc.)
 - Review r2 f12 (nit): `meta.config.classify` of v0.13.0 equals the master defaults, and
   `reclassify` falls back to defaults when the key does not read; no fixture catches a renamed
-  `Classify` key. With 0309 (config keys are in `testdata/compat/`).
+  `Classify` key. With 0309 (config keys are in `testdata/compat/`). (fixed fe00b7b: `testdata/compat/config-keys.txt` lists every `classify.*` key; a rename fails `lw-config` `compat_tests`.)

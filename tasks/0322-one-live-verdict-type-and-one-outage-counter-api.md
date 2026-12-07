@@ -39,7 +39,7 @@ Architecture review 2 (`.git/handover/1-0-arch-review-2.md`), should 1-3 and 5 s
 
 Second-family review (gemini-4-neon, 2026-12-06): safe, confidence high. Nits, not done here:
 - No test covers the tick loop when the verdict stays and `one_path` changes (the caveat must
-  follow, with no verdict-change event); `overrun.rs` hold test still uses a tuple.
+  follow, with no verdict-change event); `overrun.rs` hold test still uses a tuple. -> 0353.
 - `Caveat { one_path }` and `outage_msg` rebuild a `LiveVerdict`: pass `LiveVerdict` to
-  `OutageAlert` instead.
-- The web test of the one-path caveat could also assert `/api/status` `verdict`.
+  `OutageAlert` instead. (fixed 2354b8d: task 0325, `outage_msg` and the alert take `LiveVerdict`; `Caveat` is gone.)
+- The web test of the one-path caveat could also assert `/api/status` `verdict`. -> 0353.
