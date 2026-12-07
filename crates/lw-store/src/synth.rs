@@ -49,7 +49,8 @@ pub struct SynthSession {
 
 impl SynthSession {
     /// Creates `<data_dir>/<meta.session>/` and opens it for writing at time `start`, as the run
-    /// `"synth"` of the boot `"synth"`.
+    /// `"synth"` of the boot `"synth"`. In an existing folder it compresses the day files of
+    /// earlier days, as the writer does at open.
     pub fn create(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>) -> anyhow::Result<Self> {
         Ok(Self::open(data_dir, meta, start, "synth", "synth")?.0)
     }

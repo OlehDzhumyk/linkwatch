@@ -6,7 +6,7 @@ import { fmtDur, fmtTime, fmtTimeShort, liveLabel, ms, verdictLabel } from "./fo
 import { t, tMsg } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { LIVE, bus, isStale, state } from "./state.js";
-import { availTone } from "./status.js";
+import { availTone, printedDbm } from "./status.js";
 import { openSupportDialog } from "./support.js";
 import { errorState } from "./ui.js";
 const MAX_COMPARE = 8;
@@ -111,11 +111,15 @@ function renderCompare(rep) {
     const has = rep.sessions.map((s) => s.measured);
     const val = (i, v) => (has[i] ? v : t("report.no_data_short"));
     const row = (label, cells, tones) => el("tr", null, el("td", { text: label }), ...cells.map((c, i) => el("td", { class: "num " + (tones?.[i] === "bad" ? "err" : tones?.[i] === "ok" ? "ok" : ""), text: c })));
-    const table = el("table", { class: "tbl cmp-table" }, el("thead", null, head), el("tbody", null, row(t("cmp.iface"), rep.sessions.map((s) => s.iface + (s.bands.length ? " (" + s.bands.join("/") + ")" : ""))), row(t("cmp.hours"), rep.sessions.map((s) => s.hours.toFixed(1) + " h")), row(t("report.avail"), rep.sessions.map((s, i) => val(i, s.availability_pct.toFixed(2) + "%")), rep.sessions.map((s, i) => (has[i] ? availTone(s.availability_pct) : null))), row(t("cmp.outages_h"), rep.sessions.map((s, i) => val(i, s.outages_per_h.toFixed(2)))), row(t("cmp.micro_h"), rep.sessions.map((s, i) => val(i, s.micro_per_h.toFixed(2)))), row(t("report.gw_med"), rep.sessions.map((s) => ms(s.gw_rtt_med))), row(t("report.net_med"), rep.sessions.map((s) => ms(s.net_rtt_med))), rep.sessions.some((s) => s.loaded_net_rtt_med !== null) ? row(t("cmp.loaded_net"), rep.sessions.map((s) => ms(s.loaded_net_rtt_med))) : null, row(t("report.wifi_med"), rep.sessions.map((s) => (s.signal_med !== null ? Math.round(s.signal_med) + " dBm" : "–"))), rep.sessions.some((s) => s.retry_rate_per_min !== null)
+    const table = el("table", { class: "tbl cmp-table" }, el("thead", null, head), el("tbody", null, row(t("cmp.iface"), rep.sessions.map((s) => s.iface + (s.bands.length ? " (" + s.bands.join("/") + ")" : ""))), 
+    // A session without a span (no ticks) has no hours to show, not "0.0 h" (task 0361).
+    row(t("cmp.hours"), rep.sessions.map((s) => (s.from !== null && s.to !== null ? s.hours.toFixed(1) + " h" : "–"))), row(t("report.avail"), rep.sessions.map((s, i) => val(i, s.availability_pct.toFixed(2) + "%")), rep.sessions.map((s, i) => (has[i] ? availTone(s.availability_pct) : null))), row(t("cmp.outages_h"), rep.sessions.map((s, i) => val(i, s.outages_per_h.toFixed(2)))), row(t("cmp.micro_h"), rep.sessions.map((s, i) => val(i, s.micro_per_h.toFixed(2)))), row(t("report.gw_med"), rep.sessions.map((s) => ms(s.gw_rtt_med))), row(t("report.net_med"), rep.sessions.map((s) => ms(s.net_rtt_med))), rep.sessions.some((s) => s.loaded_net_rtt_med !== null) ? row(t("cmp.loaded_net"), rep.sessions.map((s) => ms(s.loaded_net_rtt_med))) : null, row(t("report.wifi_med"), rep.sessions.map((s) => (s.signal_med !== null ? printedDbm(s.signal_med) + " dBm" : "–"))), rep.sessions.some((s) => s.retry_rate_per_min !== null)
         ? row(t("cmp.retries"), rep.sessions.map((s) => (s.retry_rate_per_min !== null ? t("cmp.retries_val", { v: s.retry_rate_per_min.toFixed(0) }) : "–")))
         : null, rep.sessions.some((s) => s.rf !== null)
         ? row(t("cmp.rf_path"), rep.sessions.map((s) => (s.rf ? t("cmp.rf_val", { m: s.rf.distance_m.toFixed(1), w: s.rf.walls_crossed, db: s.rf.obstacle_loss_db.toFixed(0) }) : "–")))
-        : null, row(t("cmp.speed"), rep.sessions.map((s) => (s.speed_med_mbps !== null ? s.speed_med_mbps.toFixed(0) + " Mbit/s" : "–"))), row(t("report.obs_inc"), rep.sessions.map((s, i) => val(i, String(s.observer_incidents))))));
+        : null, row(t("cmp.speed"), rep.sessions.map((s) => (s.speed_med_mbps !== null ? s.speed_med_mbps.toFixed(0) + " Mbit/s" : "–"))), 
+    // Observer incidents come from the host records, not from the ticks: always the real count.
+    row(t("report.obs_inc"), rep.sessions.map((s) => String(s.observer_incidents)))));
     const corr = rep.correlated.slice(0, 30).map((c) => {
         const [k, tone] = KIND_KEY[c.kind] ?? ["cmp.k_partial", "info"];
         return el("li", null, el("span", { class: "pill small " + tone, text: t(k) }), " ", el("span", { class: "mono small", text: fmtTime(c.start) }), " · ", el("span", { text: c.affected.join(", ") + (c.unaffected.length ? " — " + t("cmp.ok_at", { s: c.unaffected.join(", ") }) : "") }));

@@ -46,8 +46,9 @@ pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 pub(crate) const OVERRUN_TICK_MAX_TICKS: f64 = crate::analyze::limits::MAX_SAMPLE_INTERVAL_TICKS;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
 pub(crate) const OVERRUN_STRONG_SHARE: f64 = 0.5;
-/// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.
-pub(crate) const BUSY_CHANNEL_PCT: f64 = 70.0;
+/// A channel busy this much of the time or more leaves little air time: the congested limit of
+/// the UI and the pack (`lw_model::limits::BUSY_CONGESTED_PCT`), one definition (task 0361).
+pub(crate) const BUSY_CHANNEL_PCT: f64 = lw_model::limits::BUSY_CONGESTED_PCT;
 /// A host effect that covers 80 % or more of the outage counts as covering it. Engineering estimate.
 pub(crate) const OBSERVER_RATIO: f64 = 0.8;
 /// A host effect below 10 % of the outage is noise. Engineering estimate.

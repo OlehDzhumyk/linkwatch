@@ -681,7 +681,7 @@ export const EN = {
 
   "advice.wifi_weak.title": "{iface}: weak Wi-Fi signal ({dbm} dBm)",
   "advice.wifi_weak.evidence": "Average signal {dbm} dBm, at or below the weak limit of {sig_weak} dBm.",
-  "advice.wifi_weak.rec": "Move closer, or add a wired access point if drops happen only on Wi-Fi.",
+  "advice.wifi_weak.rec": "Move closer until the signal is above {sig_weak} dBm, or add a wired access point if drops happen only on Wi-Fi.",
   "advice.wifi_ps.title": "{iface}: Wi-Fi power save is on",
   "advice.wifi_ps.evidence": "The adapter reports power save enabled.",
   "advice.wifi_ps.rec": "Turn power save off on the monitor (iw dev {iface} set power_save off): it adds 10–100 ms spikes.",

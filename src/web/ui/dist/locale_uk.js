@@ -630,7 +630,7 @@ export const UK = {
     "cat.observer": "спостерігач",
     "advice.wifi_weak.title": "{iface}: слабкий сигнал Wi-Fi ({dbm} dBm)",
     "advice.wifi_weak.evidence": "Середній сигнал {dbm} dBm, на межі слабкого сигналу ({sig_weak} dBm) або нижче.",
-    "advice.wifi_weak.rec": "Перемістіть пристрій ближче або додайте точку доступу з кабелем, якщо обриви тільки на Wi-Fi.",
+    "advice.wifi_weak.rec": "Перемістіть пристрій ближче, щоб сигнал був вищим за {sig_weak} dBm, або додайте точку доступу з кабелем, якщо обриви тільки на Wi-Fi.",
     "advice.wifi_ps.title": "{iface}: енергозбереження Wi-Fi увімкнено",
     "advice.wifi_ps.evidence": "Адаптер повідомляє, що енергозбереження ввімкнено.",
     "advice.wifi_ps.rec": "Вимкніть енергозбереження на моніторі (iw dev {iface} set power_save off): воно додає стрибки 10–100 мс.",

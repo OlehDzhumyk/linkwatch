@@ -32,7 +32,7 @@ function renderAdviceItem(item) {
     const verdict = item.args["verdict"];
     const a = verdict === undefined ? item : { ...item, args: { ...item.args, verdict: verdictLabel(verdict)[0] } };
     const tone = sevTone(a.severity);
-    return el("li", { class: "advice-item " + tone }, el("div", { class: "advice-top" }, el("span", { class: "advice-title", text: tDyn("advice." + a.code + ".title", a.title, a.args) }), el("span", { class: "advice-pills" }, el("span", { class: "pill small " + tone, text: tDyn("sev." + a.severity, a.severity) }), el("span", { class: "pill small neutral", text: tDyn("cat." + a.category, a.category) }))), el("div", { class: "small muted", text: tDyn("advice." + a.code + ".evidence", a.evidence, { ...limitVars(), ...a.args }) }), el("div", { class: "advice-rec small", text: t("sys.advice_action", { text: tDyn("advice." + a.code + ".rec", a.recommendation, a.args) }) }));
+    return el("li", { class: "advice-item " + tone }, el("div", { class: "advice-top" }, el("span", { class: "advice-title", text: tDyn("advice." + a.code + ".title", a.title, a.args) }), el("span", { class: "advice-pills" }, el("span", { class: "pill small " + tone, text: tDyn("sev." + a.severity, a.severity) }), el("span", { class: "pill small neutral", text: tDyn("cat." + a.category, a.category) }))), el("div", { class: "small muted", text: tDyn("advice." + a.code + ".evidence", a.evidence, { ...limitVars(), ...a.args }) }), el("div", { class: "advice-rec small", text: t("sys.advice_action", { text: tDyn("advice." + a.code + ".rec", a.recommendation, { ...limitVars(), ...a.args }) }) }));
 }
 export function renderAdvice() {
     const list = byId("advice-list");

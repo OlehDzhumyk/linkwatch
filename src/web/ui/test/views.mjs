@@ -149,6 +149,61 @@ async function checkSupportDialog(ui, fail) {
   }
 }
 
+/** The limits as `/api/limits` sends them (the Rust constants). */
+const LIMITS = {
+  avail_good_pct: 99.9, avail_poor_pct: 99, signal_good_dbm: -65, signal_weak_dbm: -75, busy_crowded_pct: 50,
+  busy_congested_pct: 70, drops_noticeable_per_h: 1, drops_bad_per_h: 5, micro_drops_tolerated: 3,
+};
+
+function reportIface(over) {
+  return {
+    iface: "wlo1", role: "wifi", ticks: 3600, availability_pct: 99.95, episodes: 0, micro_drops: 0, down_s: 0, longest_s: 0,
+    gw_rtt_med: 2, net_rtt_med: 12, loaded_gw_rtt_med: null, loaded_net_rtt_med: null, peak_net_rtt_p95: null,
+    signal_med: -74.6, busy_med: null, retry_rate_per_min: null, stalls: 0, roams: 0, speed_med_mbps: null, hours: [], ...over,
+  };
+}
+
+function compareRow(over) {
+  return {
+    id: "a", label: "A", host: "h", point: null, from: new Date(Date.now() - 7200e3).toISOString(), to: new Date().toISOString(),
+    hours: 2, iface: "wlo1", bands: [], availability_pct: 99.9, outages: 0, micro_drops: 0, stalls: 0, outages_per_h: 0,
+    micro_per_h: 0, gw_rtt_med: null, net_rtt_med: null, loaded_net_rtt_med: null, signal_med: -74.6, speed_med_mbps: null,
+    retry_rate_per_min: null, observer_incidents: 0, measured: true, rf: null, ...over,
+  };
+}
+
+/** Task 0361: a signal near the weak limit prints as `verdict::printed_dbm`; the compare table
+ * shows no span as no hours and the real observer count; advice actions get the limit tokens. */
+async function checkPrintedDbm(ui, fail) {
+  const { dom, state } = ui;
+  (await ui.dist("status")).setLimits(LIMITS);
+  state.selectedSession = "__live__";
+  state.status = liveStatus({ started: new Date(Date.now() - 7200e3).toISOString() });
+  state.report = emptyReport({ hours: 2, ifaces: [reportIface({})] });
+  ui.report.renderReport();
+  const kpis = dom.byId("report-kpis").textContent;
+  if (!kpis.includes("-74.6dBm")) fail(`dBm: the report signal tile of -74.6 dBm does not print -74.6 ("${kpis}")`);
+
+  const empty = compareRow({ id: "b", label: "B", from: null, to: null, hours: 0, measured: false, signal_med: null, observer_incidents: 3 });
+  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({}), empty],
+    overlap_hours: 0, correlated: [], findings: [], findings_msg: [] };
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rep });
+  ui.sessions.initSessions();
+  state.compareSel = ["a", "b"];
+  for (const fn of dom.byId("cmp-btn").listeners.click ?? []) fn();
+  for (let k = 0; k < 5; k++) await tick();
+  const rows = dom.byId("compare-body").querySelectorAll("tr").map((r) => r.childNodes.map((c) => c.textContent));
+  const rowOf = (key) => rows.find((r) => r[0] === ui.i18n.t(key)) ?? [];
+  if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
+  if (rowOf("cmp.hours")[2] !== "–") fail(`compare: a session without a span shows "${rowOf("cmp.hours")[2]}" hours`);
+  if (rowOf("report.obs_inc")[2] !== "3") fail(`compare: a session without ticks shows "${rowOf("report.obs_inc")[2]}" observer incidents, not 3`);
+
+  state.advice = { items: [{ code: "wifi_weak", title: "T", severity: "warn", category: "wifi", evidence: "E", recommendation: "R", args: { iface: "wlo1", dbm: "-80" } }] };
+  (await ui.dist("audit")).renderAdvice();
+  const rec = dom.byId("advice-list").querySelector("div.advice-rec")?.textContent ?? "";
+  if (!rec.includes("−75")) fail(`advice: the action text does not fill the limit token ("${rec}")`);
+}
+
 /** Runs all view checks. */
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
@@ -156,5 +211,6 @@ export async function runViewTests(root, fail) {
   checkNoDataText(ui, fail);
   checkOpenEpisode(ui, fail);
   await checkSupportDialog(ui, fail);
+  await checkPrintedDbm(ui, fail);
   return ui;
 }

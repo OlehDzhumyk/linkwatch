@@ -6,7 +6,7 @@ import { fmtDur, fmtTime, fmtTimeShort, headlineLabel, ms, secsSince, stateLabel
 import { t, tDyn, tMsg } from "./i18n.js";
 import { availTone, dropsTone, pointLabel, progressText, statusChip } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
-import { incidentsTone, sigTone } from "./status.js";
+import { incidentsTone, printedDbm, sigTone } from "./status.js";
 import { tip } from "./tips.js";
 import { emptyState, errorState } from "./ui.js";
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -107,7 +107,7 @@ function renderKpis(rep) {
         kpi(t("report.net_med"), "net_rtt", net?.net_rtt_med !== null && net?.net_rtt_med !== undefined ? ms(net.net_rtt_med) : "–", "", netSub, ""),
     ];
     if (wifi && wifi.signal_med !== null) {
-        cards.push(kpi(t("report.wifi_med"), "signal", String(Math.round(wifi.signal_med)), "dBm", wifi.busy_med !== null ? t("report.busy_n", { n: Math.round(wifi.busy_med) }) : null, sigTone(wifi.signal_med) === "bad" ? "bad" : ""));
+        cards.push(kpi(t("report.wifi_med"), "signal", printedDbm(wifi.signal_med), "dBm", wifi.busy_med !== null ? t("report.busy_n", { n: Math.round(wifi.busy_med) }) : null, sigTone(wifi.signal_med) === "bad" ? "bad" : ""));
     }
     if (rep.load_incidents) {
         cards.push(kpi(t("report.load_inc"), null, String(rep.load_incidents), "", t("report.load_excluded"), ""));

@@ -121,8 +121,8 @@ function renderLegend(): void {
   const items = state.colorMode === "status"
     ? [sw("st-none", t("plan.not_planned")), sw("st-todo", statusText("todo")), sw("st-active", statusText("active")), sw("st-partial", statusText("partial")), sw("st-done", statusText("done"))]
     : state.colorMode === "availability"
-      ? [sw("res-ok", "≥ " + lim["avail_good"] + " %"), sw("res-warn", "≥ " + lim["avail_poor"] + " %"), sw("res-bad", "< " + lim["avail_poor"] + " %"), sw("res-none", t("plan.no_result"))]
-      : [sw("res-ok", t("map.lt_drops", { n: lim["drops_noticeable"] ?? "" })), sw("res-warn", t("map.lt_drops", { n: lim["drops_bad"] ?? "" })), sw("res-bad", t("map.ge_drops", { n: lim["drops_bad"] ?? "" })), sw("res-none", t("plan.no_result"))];
+      ? [sw("res-ok", "≥ " + lim.avail_good + " %"), sw("res-warn", "≥ " + lim.avail_poor + " %"), sw("res-bad", "< " + lim.avail_poor + " %"), sw("res-none", t("plan.no_result"))]
+      : [sw("res-ok", t("map.lt_drops", { n: lim.drops_noticeable })), sw("res-warn", t("map.lt_drops", { n: lim.drops_bad })), sw("res-bad", t("map.ge_drops", { n: lim.drops_bad })), sw("res-none", t("plan.no_result"))];
   byId("site-legend").replaceChildren(
     ...items,
     el("span", null, el("i", { class: "ico-diamond" }), t("pk.router")),

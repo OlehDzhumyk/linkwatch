@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **One printed dBm rule in the web UI and the findings (task 0361):** the report signal tile, the
+  session compare table and the `f_iface_sig` finding print a signal near the weak limit as
+  `verdict::printed_dbm` does (-74.6 dBm prints as -74.6, not as the weak -75). The compare table
+  shows "–" hours for a session without a span and the real observer incident count of a session
+  without ticks. The Wi-Fi weak advice action names the weak limit. The busy-channel finding and
+  the attribution busy limit read the shared limits (`BUSY_CROWDED_PCT`, `BUSY_CONGESTED_PCT`);
+  their values do not change.
 - **The support dialog warns first (task 0279):** when the pack says that the provider is the
   wrong recipient (it redirects a Wi-Fi-only or other local fault, or warns that the measuring host
   was not clean), the dialog opens with no recipient chosen, the warnings above the controls, no
