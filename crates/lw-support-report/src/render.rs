@@ -1,7 +1,8 @@
 //! Renderers for [`SupportPack`]: Layer 1 plain ticket text (`<= 2000` chars),
 //! Layer 2 structured Markdown, and self-contained offline printable HTML (`@media print`).
 
-use super::{SupportLang, SupportPack, i18n, incident_rows::RowOrder};
+use super::{SupportLang, SupportPack, i18n};
+use lw_core::pack_rules::RowOrder;
 use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
 
@@ -85,7 +86,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
 /// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false.
 fn short_incidents(pack: &SupportPack, before: &str) -> String {
     let h = i18n::sec_headings(pack.lang);
-    let order = RowOrder::of(pack.audience);
+    let order = RowOrder::of(pack.audience.into());
     let section = |n: usize| {
         let rows = order.keep(&pack.incidents, n, |r| (r.inconclusive, r.duration_s));
         let note = i18n::incidents_shown(pack.lang, order, rows.len(), pack.incidents_total);

@@ -44,11 +44,6 @@ pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> Str
     .into()
 }
 
-/// The span of the session, or 0 for a point with no measured time: that span is not observation time.
-pub(super) fn measured_hours(r: &Report) -> f64 {
-    if SessionRow::measures(r) { r.hours } else { 0.0 }
-}
-
 fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
     let measured = row.measured;
     let known = |v: f64| measured.then_some(v);

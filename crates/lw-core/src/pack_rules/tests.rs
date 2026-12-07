@@ -5,6 +5,8 @@ use crate::compare::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkM
 use crate::model::Msg;
 use chrono::DateTime;
 
+mod episodes;
+
 type Change = fn(&mut RuleFacts);
 /// A name, the change, the comparison and the expected answer of a fault rule.
 type FaultRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool);

@@ -5,48 +5,15 @@ use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, find
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
+use lw_core::pack_rules::{AskTimes, RowOrder};
 
 /// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
 /// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; for
-/// the provider, network-caused episodes are kept before inconclusive ones (`RowOrder`). The
+/// the provider, network-caused episodes are kept before inconclusive ones (`pack_rules::RowOrder`). The
 /// rows that stay are listed newest first. Every format says how many of how many it shows.
 const MAX_ROWS: usize = 50;
 /// An ask quotes at most this many times, newest first.
 const MAX_QUOTED: usize = 5;
-
-/// Which rows a list keeps when it cannot hold all of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RowOrder {
-    /// The longest (equal duration: the newest).
-    Longest,
-    /// The network-caused ones before the inconclusive ones, then the longest.
-    NetworkFirst,
-}
-
-impl RowOrder {
-    /// The first times a provider reads must be confirmed ones: inconclusive episodes are often
-    /// long and would fill the list.
-    pub fn of(audience: SupportAudience) -> Self {
-        if audience == SupportAudience::Isp { Self::NetworkFirst } else { Self::Longest }
-    }
-
-    /// The `n` of `newest_first` that this order keeps, still newest first. `key` gives
-    /// whether an item is inconclusive, and its duration in seconds.
-    pub fn keep<T>(self, newest_first: &[T], n: usize, key: impl Fn(&T) -> (bool, f64)) -> Vec<&T> {
-        let rank = |item: &T| {
-            let (inconclusive, duration_s) = key(item);
-            (inconclusive && self == Self::NetworkFirst, duration_s)
-        };
-        let mut picked: Vec<(usize, &T)> = newest_first.iter().enumerate().collect();
-        picked.sort_by(|a, b| {
-            let (a, b) = (rank(a.1), rank(b.1));
-            a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)) // stable: newer stays ahead
-        });
-        picked.truncate(n);
-        picked.sort_by_key(|(i, _)| *i);
-        picked.into_iter().map(|(_, item)| item).collect()
-    }
-}
 
 /// The table and the evidence lists built from the same episodes.
 pub(super) struct IncidentRows {
@@ -57,74 +24,16 @@ pub(super) struct IncidentRows {
     pub stamps: AskStamps,
 }
 
-/// Times of the episodes that the ISP, router and DNS asks can quote, newest first.
-/// `internet_problem` episodes are not here: the ISP hop answered, so the ISP ask has nothing to
-/// send to the access line.
-pub(super) struct AskStamps {
-    line: Vec<String>,
-    upstream: Vec<String>,
-    router: Vec<String>,
-    dns: Vec<String>,
-    /// Which paths saw the outages beyond the router.
-    paths: i18n::OutagePaths,
+/// The times that the asks may quote, formatted (`fmt_stamp`), newest first.
+pub(super) type AskStamps = AskTimes<String>;
+
+/// The times of all `eps`, not only of the rows of the table (`AskTimes::from_episodes`).
+fn ask_stamps(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> AskStamps {
+    AskTimes::from_episodes(eps.iter().map(|(idx, ep)| (*ep, fmt_stamp(ep.start, input.sessions[*idx].report.tz()))))
 }
 
-impl AskStamps {
-    /// The times of all `eps`, not only of the rows of the table: an episode that is not a row
-    /// still has to be quoted. Inconclusive episodes are not quoted (they never reach an ask).
-    fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
-        let quoted: Vec<&(usize, &Episode)> = eps.iter().filter(|(_, ep)| !ep.is_inconclusive()).collect();
-        let paths = outage_paths(quoted.iter().map(|(_, ep)| *ep));
-        let mut out = Self { line: vec![], upstream: vec![], router: vec![], dns: vec![], paths };
-        for (idx, ep) in quoted {
-            let list = match ep.cause {
-                Verdict::LineProblem => &mut out.line,
-                Verdict::UpstreamProblem => &mut out.upstream,
-                Verdict::RouterProblem => &mut out.router,
-                Verdict::Dns => &mut out.dns,
-                _ => continue,
-            };
-            list.push(fmt_stamp(ep.start, input.sessions[*idx].report.tz()));
-        }
-        out
-    }
-
-    /// The times the router ask quotes.
-    pub fn router(&self) -> Vec<String> {
-        first_quoted(&self.router)
-    }
-
-    /// The times the DNS ask quotes.
-    pub fn dns(&self) -> Vec<String> {
-        first_quoted(&self.dns)
-    }
-
-    /// Whether some episode saw the ISP hop down: only then may the ask name the access line,
-    /// because only then it has a time to quote.
-    pub fn names_line(&self) -> bool {
-        !self.line.is_empty()
-    }
-
-    /// The times the ISP ask quotes. When it names the access line (`names_line`), only the
-    /// `line_problem` times, where the hop was seen down; otherwise the `upstream_problem` times,
-    /// with the neutral "beyond the router" text (ADR 0009).
-    pub fn quoted(&self, names_line: bool) -> Vec<String> {
-        first_quoted(if names_line { &self.line } else { &self.upstream })
-    }
-}
-
-/// Which paths saw the quoted outages beyond the router. "On the one monitored path" is true only
-/// when each of them came from one path alone, "every path" only when none did.
-fn outage_paths<'a>(quoted: impl Iterator<Item = &'a Episode>) -> i18n::OutagePaths {
-    let (one, more): (Vec<_>, Vec<_>) = quoted.filter(|ep| ep.cause.is_beyond_router()).partition(|ep| ep.is_one_path_beyond_router());
-    match (one.is_empty(), more.is_empty()) {
-        (true, _) => i18n::OutagePaths::Every,
-        (false, true) => i18n::OutagePaths::One,
-        (false, false) => i18n::OutagePaths::Partly,
-    }
-}
-
-fn first_quoted(newest_first: &[String]) -> Vec<String> {
+/// The first `MAX_QUOTED` of `newest_first`: the times an ask shows.
+pub(super) fn first_quoted(newest_first: &[String]) -> Vec<String> {
     newest_first.iter().take(MAX_QUOTED).cloned().collect()
 }
 
@@ -141,13 +50,13 @@ pub(super) fn build(
         rows: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
         docsis_matched_notes: Vec::new(),
-        stamps: AskStamps::from_episodes(eps, input),
+        stamps: ask_stamps(eps, input),
     };
     for (_, ep) in eps {
         let utc_s = fmt_utc(ep.start);
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
-    let kept = RowOrder::of(audience).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
+    let kept = RowOrder::of(audience.into()).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
     out.rows = kept.into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor, lang)).collect();
     out
 }
@@ -188,7 +97,7 @@ pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, counts: [u32
     (
         i18n::ask_isp_line_sum(lang, names_line).into(),
         i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.paths),
-        stamps.quoted(names_line),
+        first_quoted(stamps.isp()),
     )
 }
 

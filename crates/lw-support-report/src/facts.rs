@@ -7,7 +7,6 @@
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
 use crate::incident_rows::{self, fmt_stamp};
 use crate::model::{IfaceRole, IncidentOrigin, Verdict};
-use crate::points;
 use crate::redact::Redactor;
 use crate::session::SessionResult;
 use crate::{SupportInput, verdict};
@@ -169,7 +168,7 @@ impl<'a> PackFacts<'a> {
 
     /// Hours, tick and the incident counts of one session.
     fn add_counts(&mut self, s: &SessionResult) {
-        self.max_hours = self.max_hours.max(points::measured_hours(&s.report));
+        self.max_hours = self.max_hours.max(pack_rules::measured_hours(&s.report));
         if s.report.tick_s > 0.0 {
             self.min_tick_s = s.report.tick_s;
         }
