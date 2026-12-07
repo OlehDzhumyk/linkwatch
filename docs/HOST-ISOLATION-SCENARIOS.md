@@ -46,6 +46,9 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - `/sys/class/net/<if>/device/../power/control == "auto"` (check at startup + `check --deep`).
   - `carrier_changes` delta + USB `power/runtime_status`.
 - **Mapping:** Preflight `Warn` + fix (`usbcore.autosuspend` / udev rule); attribute USB carrier bounce to `Observer`.
+  A removed adapter gives a `driver_reset` alert with `cause: gone` (task 0334); it blames the
+  observer only when it comes at most 1.5 ticks after the outage began. A dongle pulled during a
+  real outage that began earlier is a consequence: the outage stays a network incident.
 
 ### H4. Host's Own Background Traffic Saturating the Link (`self_traffic_active`)
 - **What happens:** OS updates, cloud backup, or large downloads run *on the monitor host itself* (outside `linkwatch`'s built-in speedtest), causing latency spikes or short drops that look like idle ISP bufferbloat or Wi-Fi failure.

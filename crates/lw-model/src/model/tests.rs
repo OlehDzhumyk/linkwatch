@@ -9,17 +9,32 @@ fn t0() -> chrono::DateTime<chrono::Utc> {
 fn old_host_alert_json_still_parses() {
     let line = r#"{"kind":"host_alert","alert":"driver_reset","detail":"wlo1: kernel ifindex changed 2 -> 5"}"#;
     let ev: EventKind = serde_json::from_str(line).unwrap();
-    let EventKind::HostAlert { alert, detail, iface } = ev else { panic!("wrong kind") };
+    let EventKind::HostAlert { alert, detail, iface, cause } = ev else { panic!("wrong kind") };
     assert_eq!(alert, HostAlertKind::DriverReset);
-    assert_eq!(iface, None);
+    assert_eq!((iface.as_deref(), cause), (None, None), "an old line has no iface and no cause");
     assert_eq!(host_alert_iface(iface.as_deref(), &detail), Some("wlo1"));
     let unknown: EventKind = serde_json::from_str(r#"{"kind":"host_alert","alert":"future_thing","detail":"x"}"#).unwrap();
     assert!(matches!(unknown, EventKind::HostAlert { alert: HostAlertKind::Other, .. }));
-    let new = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "d".into(), iface: Some("wlo1".into()) };
+    let new = EventKind::host_alert(HostAlertKind::DriverReset, "d", Some("wlo1"));
     let json = serde_json::to_string(&new).unwrap();
     assert!(json.contains(r#""alert":"driver_reset""#) && json.contains(r#""iface":"wlo1""#));
-    let no_iface = serde_json::to_string(&EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "d".into(), iface: None }).unwrap();
-    assert!(!no_iface.contains("iface"));
+    let no_iface = serde_json::to_string(&EventKind::host_alert(HostAlertKind::HighCpu, "d", None)).unwrap();
+    assert!(!no_iface.contains("iface") && !no_iface.contains("cause"), "{no_iface}");
+}
+
+/// Task 0334: the cause of a driver reset is an optional stored field, added only.
+#[test]
+fn host_alert_cause_round_trips_and_old_lines_read_as_before() {
+    for (cause, text) in [(HostAlertCause::Gone, "gone"), (HostAlertCause::IndexChange, "index_change")] {
+        let ev =
+            EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "d".into(), iface: Some("wlo1".into()), cause: Some(cause) };
+        let json = serde_json::to_string(&ev).unwrap();
+        assert!(json.contains(&format!(r#""cause":"{text}""#)), "{json}");
+        assert_eq!(serde_json::from_str::<EventKind>(&json).unwrap(), ev);
+    }
+    let future = r#"{"kind":"host_alert","alert":"driver_reset","detail":"d","cause":"future_thing"}"#;
+    let ev: EventKind = serde_json::from_str(future).unwrap();
+    assert!(matches!(ev, EventKind::HostAlert { cause: Some(HostAlertCause::Other), .. }), "{ev:?}");
 }
 
 #[test]
@@ -123,7 +138,7 @@ fn host_and_new_events_roundtrip() {
             by_ap: Some(true),
             timed_out: false,
         },
-        EventKind::HostAlert { alert: HostAlertKind::Undervoltage, detail: "0x1".into(), iface: None },
+        EventKind::host_alert(HostAlertKind::Undervoltage, "0x1", None),
         EventKind::Security {
             detector: "gateway_mac_change".into(),
             severity: "high".into(),

@@ -217,9 +217,7 @@ fn tick(i: i64, wifi_was_bad: &mut bool) -> Vec<Record> {
             to_bssid: Some("aa:00:00:00:00:02".into()),
             not_before: None,
         })),
-        211 | 2111 => {
-            out.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu 95%".into(), iface: None }))
-        }
+        211 | 2111 => out.push(Record::Event(EventKind::host_alert(HostAlertKind::HighCpu, "cpu 95%", None))),
         500 => out.push(Record::Event(EventKind::NetworkInfo {
             fingerprint: NetworkFingerprint {
                 gateway_mac: Some("aa:bb:cc:dd:ee:ff".into()),

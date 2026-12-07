@@ -108,20 +108,13 @@ fn throttling_driver_reset_and_corroborated_outage_attribution() {
         t0 + Duration::seconds(20),
         Record::Host(HostSample { throttled: true, temp_c: Some(96.0), rpi_throttled: Some(0x1), ..Default::default() }),
     ));
-    a.push(&env(
-        t0 + Duration::seconds(20),
-        Record::Event(EventKind::HostAlert { alert: HostAlertKind::Undervoltage, detail: "rpi_throttled=0x1".into(), iface: None }),
-    ));
+    a.push(&env(t0 + Duration::seconds(20), Record::Event(EventKind::host_alert(HostAlertKind::Undervoltage, "rpi_throttled=0x1", None))));
     // Corroborated dual-path WAN outage around i=60..66 while warm/throttled (not undervolt) -> stays Network!
     a.push(&env(t0 + Duration::seconds(62), Record::Host(HostSample { throttled: true, temp_c: Some(96.0), ..Default::default() })));
     // Unrelated eth0 driver_reset near i=100..105 must NOT mask wlo1 outage as Observer.
     a.push(&env(
         t0 + Duration::seconds(101),
-        Record::Event(EventKind::HostAlert {
-            alert: HostAlertKind::DriverReset,
-            detail: "eth0: kernel ifindex changed 2 -> 5".into(),
-            iface: None,
-        }),
+        Record::Event(EventKind::host_alert(HostAlertKind::DriverReset, "eth0: kernel ifindex changed 2 -> 5", None)),
     ));
     let r = a.finish(&[]);
     assert_eq!(r.observer_incidents, 1, "{r:#?}");
@@ -496,7 +489,7 @@ fn fs_a11_channel_change_before_the_outage_is_context_of_a_network_episode() {
 
 #[test]
 fn fs_b01_driver_reset_of_the_interface_makes_the_outage_an_observer_incident() {
-    let ev = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "ifindex 3 -> 7".into(), iface: Some("wlo1".into()) };
+    let ev = EventKind::host_alert(HostAlertKind::DriverReset, "ifindex 3 -> 7", Some("wlo1"));
     let r = wifi_outage_with_event(19, ev);
     assert_eq!(r.observer_incidents, 1, "{r:#?}");
     assert_eq!(r.network_incidents, 0, "{r:#?}");

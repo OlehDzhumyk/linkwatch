@@ -22,7 +22,7 @@ pub(super) fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
     let mut c = Vec::new();
     let mut notes = Vec::new();
     own_load(f, t, &mut c);
-    host_faults(f, d, &mut c, &mut notes);
+    host_faults(f, t, d, &mut c, &mut notes);
     for x in &mut c {
         x.explains_s = x.explains_s.clamp(0.0, d);
     }
@@ -71,12 +71,14 @@ fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
 }
 
 /// Faults of the host itself: suspend, driver reset, throttling, low memory, clock step, power save.
-fn host_faults(f: &IncidentFacts, d: f64, c: &mut Vec<Candidate>, notes: &mut Vec<Evidence>) {
+fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes: &mut Vec<Evidence>) {
     if f.suspend_near {
         c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
     }
+    // An index change only bounds the time of the reset; an "interface gone" alert has it exactly.
+    let max_off = if f.driver_reset_gone { limits::DRIVER_GONE_MAX_OFFSET_TICKS * t } else { limits::DRIVER_RESET_MAX_OFFSET_S };
     match f.driver_reset_offset_s {
-        Some(off) if off <= limits::DRIVER_RESET_MAX_OFFSET_S => {
+        Some(off) if off <= max_off => {
             c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })
         }
         Some(off) => notes.push(Evidence {

@@ -367,18 +367,18 @@ impl HostMonitor {
             let undervolt = sample.rpi_throttled.is_some_and(|v| v & 0x1 != 0);
             let alert = if undervolt { HostAlertKind::Undervoltage } else { HostAlertKind::ThermalThrottle };
             let detail = format!("rpi_throttled={:?}, temp_c={:?}", sample.rpi_throttled.map(|v| format!("0x{v:x}")), sample.temp_c);
-            events.push(EventKind::HostAlert { alert, detail, iface: None });
+            events.push(EventKind::host_alert(alert, detail, None));
         }
         self.was_throttled = throttled;
 
         if sample.cpu_pct.is_some_and(|c| c >= 92.0) {
             self.high_cpu_streak += 1;
             if self.high_cpu_streak == 3 {
-                events.push(EventKind::HostAlert {
-                    alert: HostAlertKind::HighCpu,
-                    iface: None,
-                    detail: format!("CPU usage {:.1}%", sample.cpu_pct.unwrap_or(0.0)),
-                });
+                events.push(EventKind::host_alert(
+                    HostAlertKind::HighCpu,
+                    format!("CPU usage {:.1}%", sample.cpu_pct.unwrap_or(0.0)),
+                    None,
+                ));
             }
         } else {
             self.high_cpu_streak = 0;
@@ -386,22 +386,22 @@ impl HostMonitor {
 
         let low_mem = sample.mem_used_pct.is_some_and(|m| m >= 95.0);
         if low_mem && !self.was_low_mem {
-            events.push(EventKind::HostAlert {
-                alert: HostAlertKind::LowMemory,
-                iface: None,
-                detail: format!("memory {:.1}% used ({:?} MB free)", sample.mem_used_pct.unwrap_or(0.0), sample.mem_avail_mb),
-            });
+            events.push(EventKind::host_alert(
+                HostAlertKind::LowMemory,
+                format!("memory {:.1}% used ({:?} MB free)", sample.mem_used_pct.unwrap_or(0.0), sample.mem_avail_mb),
+                None,
+            ));
         }
         self.was_low_mem = low_mem;
 
         if !self.accepted("wifi_power_save") {
             for (iface, &on) in &sample.wifi_power_save {
                 match self.ps_latch.entry(iface.clone()).or_default().update(on) {
-                    Some(Edge::Started) => events.push(EventKind::HostAlert {
-                        alert: HostAlertKind::WifiPowerSave,
-                        iface: Some(iface.clone()),
-                        detail: format!("{iface}: Wi-Fi power_save is ON (spoils: latency numbers; can double RTT and add jitter)"),
-                    }),
+                    Some(Edge::Started) => events.push(EventKind::host_alert(
+                        HostAlertKind::WifiPowerSave,
+                        format!("{iface}: Wi-Fi power_save is ON (spoils: latency numbers; can double RTT and add jitter)"),
+                        Some(iface.as_str()),
+                    )),
                     Some(Edge::Cleared) => events.push(EventKind::Note {
                         text: format!("{ADVISOR_CLEARED_PREFIX}wifi_power_save cleared on {iface}: power_save is off again"),
                     }),
@@ -412,11 +412,11 @@ impl HostMonitor {
         // `None` = state unknown: no change.
         if let (Some(synced), false) = (sample.clock_synced, self.accepted("clock_unsynced")) {
             match self.clock_latch.update(!synced) {
-                Some(Edge::Started) => events.push(EventKind::HostAlert {
-                    alert: HostAlertKind::ClockUnsynced,
-                    iface: None,
-                    detail: "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)".into(),
-                }),
+                Some(Edge::Started) => events.push(EventKind::host_alert(
+                    HostAlertKind::ClockUnsynced,
+                    "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)",
+                    None,
+                )),
                 Some(Edge::Cleared) => {
                     events.push(EventKind::Note { text: format!("{ADVISOR_CLEARED_PREFIX}clock_unsynced cleared: NTP synchronized again") })
                 }

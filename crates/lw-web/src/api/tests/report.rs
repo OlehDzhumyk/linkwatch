@@ -130,7 +130,7 @@ fn write(s: &mut SynthSession, from: i64, to: i64) {
         let bad = (100..110).contains(&(i % 300));
         let mut recs = vec![sample(if bad { PathState::LanDown } else { PathState::Ok })];
         if i % 300 == 150 {
-            recs.push(Record::Event(EventKind::HostAlert { alert: HostAlertKind::HighCpu, detail: "cpu".into(), iface: None }));
+            recs.push(Record::Event(EventKind::host_alert(HostAlertKind::HighCpu, "cpu", None)));
         }
         s.write(base() + TimeDelta::seconds(i), recs);
     }

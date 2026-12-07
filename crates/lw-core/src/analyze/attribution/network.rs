@@ -59,6 +59,10 @@ pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> Networ
     let other_clean = f.other_failed.iter().filter(|o| !o.self_traffic).count();
     other_path_evidence(f, evidence);
     router_log_and_ap(f, wifi, router_hit, &mut causes, evidence);
+    // A change that only a poll saw has no exact time: the last cause, never the first (review f10).
+    if f.channel_switch_hint && !f.channel_switch_near && wifi {
+        hint(&mut causes, evidence, NetworkCause::ChannelSwitch, channel_switch_msg());
+    }
     let router_side = router_hit || f.router_reboot_near || f.router_wan_down_near;
     let ap_side = wifi && (f.ap_disconnect || f.channel_switch_near);
     let cable_side = !wifi && f.carrier_loss_near;
@@ -85,9 +89,8 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
         let m = crate::msg!("a_carrier_loss", "The cable lost carrier: check the cable, the port and the network card.");
         hint(causes, evidence, NetworkCause::CarrierLoss, m);
     }
-    if (f.channel_switch_near || f.channel_switch_hint) && wifi {
-        let m = crate::msg!("a_channel_switch", "The Wi-Fi channel changed (radar detection or the router moved channel).");
-        hint(causes, evidence, NetworkCause::ChannelSwitch, m);
+    if f.channel_switch_near && wifi {
+        hint(causes, evidence, NetworkCause::ChannelSwitch, channel_switch_msg());
     }
     if f.roam_near && wifi {
         hint(causes, evidence, NetworkCause::Roam, crate::msg!("a_roam", "The device roamed to another access point."));
@@ -95,6 +98,10 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
     if f.no_ip {
         hint(causes, evidence, NetworkCause::Dhcp, crate::msg!("a_dhcp", "The path had a link but no address (DHCP)."));
     }
+}
+
+fn channel_switch_msg() -> Msg {
+    crate::msg!("a_channel_switch", "The Wi-Fi channel changed (radar detection or the router moved channel).")
 }
 
 fn wifi_quality_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
