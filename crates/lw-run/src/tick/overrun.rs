@@ -21,15 +21,15 @@ use mode::{Mode, StallMark, Weak};
 /// network for what can be a host stall. This is true also inside an outage that already shows
 /// (task 0343 Q1): the outage time of the alert starts again when the mark clears.
 ///
-/// The modes ([`Mode`]: idle, settling, confirmed, pinned), the stall mark and every transition
-/// are in the table of `tasks/0365-overrun-hold-explicit-modes.md`; the rules 1-30, the
-/// decisions D1-D4 and the rows R1-R29 are in `tasks/0343-overrun-hold-on-a-shown-outage.md`.
+/// The modes ([`Mode`]: idle, settling, confirmed, pinned), the stall mark and their transitions
+/// are in the table of `tasks/0365-overrun-hold-explicit-modes.md`. The rules 1-32 (with 31b),
+/// the decisions D1-D4 and the rows R1-R36 are in `tasks/0343-overrun-hold-on-a-shown-outage.md`;
+/// rules 31 and 31b (task 0363) add a transition that the table does not have.
 /// In short: `debounce_ticks` evidence ticks on time ([`TickClass`]) confirm an outage, which
 /// late and own ticks then hold; a late tick without one opens a settle window of
-/// `2 * (debounce_ticks - 1)` ticks on time (task 0333), in which `debounce_ticks` evidence ticks
-/// of a failing held layer, not in a row and at least as many as its late ticks, confirm it again
-/// (task 0363, without the mark, before the cap); the cap
-/// of a window, or of a confirmed
+/// `2 * (debounce_ticks - 1)` ticks on time (task 0333). In the window, `debounce_ticks` evidence
+/// ticks of a failing held layer, not in a row and more than its late ticks, confirm it again
+/// (rules 31, 31b: without the mark, before the cap). The cap of a window, or of a confirmed
 /// outage held by late ticks, shows a failing held layer with the mark and pins it. The mark
 /// clears after `clear_after` ticks on time in a row, and the outage time of the alert starts
 /// again ([`OverrunHold::outage_since`]). The alert ([`OverrunHold::alert_gate`], D2): while the

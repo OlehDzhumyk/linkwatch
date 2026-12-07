@@ -36,6 +36,11 @@ impl Verdict {
         }
     }
 
+    /// The verdict names a failure: not `AllOk`, not `Unknown`. The one place of this rule.
+    pub fn names_failure(self) -> bool {
+        !matches!(self, Verdict::AllOk | Verdict::Unknown)
+    }
+
     /// Every path reached the router and failed beyond it: the access line, the internet, or
     /// one of the two with the ISP hop unseen (`UpstreamProblem`).
     pub fn is_beyond_router(self) -> bool {
@@ -77,5 +82,7 @@ mod tests {
         assert_eq!(one_path, [LineProblem, InternetProblem, UpstreamProblem, Verdict::Dns]);
         let radio: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| v.proves_radio_carried_traffic()).collect();
         assert_eq!(radio, [Verdict::Dns]);
+        let no_failure: Vec<Verdict> = Verdict::ALL.into_iter().filter(|v| !v.names_failure()).collect();
+        assert_eq!(no_failure, [Verdict::AllOk, Verdict::Unknown]);
     }
 }

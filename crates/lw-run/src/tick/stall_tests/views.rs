@@ -12,7 +12,7 @@ fn views(id: &str, run: &Run, stalled: &[(usize, usize)]) {
     for (i, ((verdict, mark), view)) in run.shown.iter().zip(&run.stall_view).enumerate() {
         let want = stalled.iter().any(|(from, to)| (*from..*to).contains(&i));
         assert_eq!(*view, want, "{id}: tick {i}: {:?}", run.shown);
-        let failing = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
+        let failing = verdict.names_failure();
         assert_eq!(*view, *mark && failing, "{id}: tick {i}: the view is not the mark of a failing verdict");
     }
 }

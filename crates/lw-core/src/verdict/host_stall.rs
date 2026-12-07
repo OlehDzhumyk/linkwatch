@@ -4,8 +4,8 @@
 //! ([`LiveVerdict::host_stall_caveat`]). The sentence names the host first and the layer only as
 //! "not confirmed": a person must not read a network fault where the host is to blame. It takes
 //! the place of the layer sentence and of the one-path sentence ("not confirmed as a network
-//! fault" already says that the router is not excluded). The UI has the same text
-//! (`vc.live_host_stalled` in `locale_en.ts`).
+//! fault" already says that the router is not excluded). The UI has its own words with the same
+//! meaning and the same `layer` argument (`vc.live_host_stalled` in `locale_en.ts`).
 
 use super::{Headline, LiveVerdict};
 use std::collections::BTreeMap;
