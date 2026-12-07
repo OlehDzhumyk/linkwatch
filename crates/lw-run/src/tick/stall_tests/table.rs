@@ -324,3 +324,34 @@ fn r33_one_evidence_tick_per_two_late_ticks_does_not_confirm_the_window() {
     assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R33: {:?}", run.alerts_at);
     alerts("R33", &run, &[(13, HS, false)]);
 }
+
+/// Review 0364 r2 neon F1 (a): one evidence tick after each late tick (50 % late). Evidence ticks
+/// that are not more than the late ticks of the window do not confirm (rule 31b): the stall
+/// mark shows as before task 0363.
+#[test]
+fn r34_one_evidence_tick_per_late_tick_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL, DEAD], 5)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R34: {:?}", run.alerts_at);
+    alerts("R34", &run, &[(13, HS, false)]);
+}
+
+/// Review 0364 r2 neon F1 (b): a stall tail with a good tick after it (late, bad, good).
+#[test]
+fn r35_a_stall_tail_and_a_good_tick_do_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 4), (&[OK], 1), (&[STALL, DEAD, OK], 4)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R35: {:?}", run.alerts_at);
+    alerts("R35", &run, &[(14, HS, false)]);
+}
+
+/// Review 0364 r2 neon F1 (c): long stalls, each followed by stall tails in turn with late ticks.
+/// Before the fix the window confirmed at 14 and the mark never came.
+#[test]
+fn r36_stall_tails_after_long_stalls_mark_the_host_stall() {
+    let block: &[(&[T], usize)] = &[(&[STALL], 5), (&[OK, STALL, DEAD, STALL, DEAD, STALL, DEAD], 1)];
+    let mut ticks = seq(&[(&[DEAD], 3)]);
+    ticks.extend(seq(block).repeat(2));
+    let run = live(3, &ticks);
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R36: {:?}", run.alerts_at);
+    alerts("R36", &run, &[(18, HS, false)]);
+    assert!(run.stall_view[18], "R36: the host stall shows from 18");
+}
