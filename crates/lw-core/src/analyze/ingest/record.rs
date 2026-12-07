@@ -1,12 +1,14 @@
 //! Per-tick counters of stage `ingest`: coverage, ticks without link, own traffic, stalls, RTTs
 //! and Wi-Fi bands.
 
-use super::super::Opts;
 use super::super::accs::LinkAcc;
 use super::super::engine::{IfAcc, is_evening, minute};
+use super::super::{DnsServerCount, Opts};
 use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
 use crate::model::Sample;
 use chrono::{DateTime, Duration, Utc};
+use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
 /// within `gap_s` of the last span of the same run extends it. The live loop knows the carrier of
@@ -61,6 +63,17 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
         a.own.loss_window = LossWindow::new(window_ticks);
     }
     a.own.scan_tail.feed(s, ts)
+}
+
+/// Counts the DNS query of the tick `s` for the server that it asked (task 0370). A query from a
+/// path without link or address says nothing about the server. A lost query during our own load or
+/// on a late host (`discounted`) does not count either, as in the classifier's DNS memory.
+pub(super) fn record_dns(servers: &mut BTreeMap<Ipv4Addr, DnsServerCount>, s: &Sample, discounted: bool) {
+    let Some(d) = s.dns.as_ref().filter(|d| d.ok || !discounted) else { return };
+    let Some(server) = d.server.filter(|_| !s.state.lacks_link()) else { return };
+    let count = servers.entry(server).or_default();
+    count.queries += 1;
+    count.answers += u64::from(d.ok);
 }
 
 /// Whether the tick `s` carries the host's own heavy traffic (outside our speed test).

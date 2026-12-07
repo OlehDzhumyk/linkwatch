@@ -50,6 +50,7 @@ pub use session_result::SessionResult;
 pub(crate) use stages::incidents::network_incidents;
 pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 pub(crate) use tz::utc;
 pub use tz::{session_tz, zone_label};
 
@@ -337,6 +338,13 @@ pub struct ObserverTrust {
     pub reasons: Vec<Msg>,
 }
 
+/// The DNS queries that one server got and answered, over all paths (stage `ingest`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DnsServerCount {
+    pub queries: u64,
+    pub answers: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Report {
     pub from: Option<DateTime<Utc>>,
@@ -397,6 +405,10 @@ pub struct Report {
     pub router: Option<RouterReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan: Option<LanReport>,
+    /// Queries and answers per DNS server, for the finding that names a dead one (task 0370).
+    /// Not in the JSON: only `detect::findings` reads it.
+    #[serde(skip)]
+    pub dns_servers: BTreeMap<Ipv4Addr, DnsServerCount>,
     /// UTC offset of the session in seconds ([`Opts::tz`]); the Markdown report shows times in it.
     #[serde(skip)]
     pub tz_offset_s: i32,

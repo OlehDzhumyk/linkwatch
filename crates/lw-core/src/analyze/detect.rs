@@ -131,6 +131,7 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
     if let Some(lr) = &r.lan {
         lan_findings(lr, &mut f);
     }
+    dns_server_findings(r, &mut f);
     tail_findings(r, &mut f);
     f
 }
@@ -363,6 +364,24 @@ fn lan_findings(lr: &LanReport, f: &mut Vec<Msg>) {
     {
         f.push(msg!("f_lan_evening", "Evening client count increases (median {peak} active LAN devices vs {off} off-peak) — more local devices share the router/channel.",
             peak = format!("{peak:.0}"), off = format!("{off:.0}")));
+    }
+}
+
+/// A DNS server that answered no query while another server answered (task 0370). It names the
+/// server and changes nothing else: no verdict, episode or incident reads it. A server that
+/// answered once is not named.
+fn dns_server_findings(r: &Report, f: &mut Vec<Msg>) {
+    if r.dns_servers.values().all(|c| c.answers == 0) {
+        return;
+    }
+    let dead = r.dns_servers.iter().filter(|(_, c)| c.answers == 0 && c.queries >= crate::limits::MIN_DNS_SERVER_QUERIES);
+    for (server, c) in dead {
+        f.push(crate::msg!(
+            "f_dns_server_dead",
+            "DNS server {server} answered none of {n} queries, while another DNS server answered",
+            server = server,
+            n = c.queries
+        ));
     }
 }
 

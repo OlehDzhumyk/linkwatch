@@ -1,35 +1,45 @@
 //! Task 0311 (1.0 A10): two DNS servers in rotation, all paths ask the same one in the same tick
 //! (task 0303). A server that the paths did not need never blames the network: one dead server
 //! among working ones keeps the verdict `AllOk`, with no episode. Both servers dead is a real DNS
-//! outage. The report does not name the dead server yet: the case is on the "cannot see" list
-//! (task 0313).
+//! outage. Task 0370: the report names a server that failed every query while another answered.
 
 use super::hop::{sample, session};
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
-use crate::model::{PathState, ProbeResult, Record, Verdict};
+use crate::model::{PathState, ProbeResult, Record, Sample, Verdict};
 use std::net::Ipv4Addr;
 
 /// A DNS query every this many ticks; the servers take turns, one per query.
 const DNS_EVERY: i64 = 5;
 const SERVERS: [Ipv4Addr; 2] = [Ipv4Addr::new(192, 0, 2, 53), Ipv4Addr::new(198, 51, 100, 53)];
 
-/// A 10-minute session on two paths. `dead(server, sec)`: the server does not answer at `sec`.
-/// The states are those of the classifier, as recorded live.
-fn dns_session(dead: impl Fn(usize, i64) -> bool) -> tempfile::TempDir {
+/// The server whose turn it is at `sec`.
+fn turn(sec: i64) -> usize {
+    (sec / DNS_EVERY) as usize % SERVERS.len()
+}
+
+/// The query of a path at a query tick `sec`: the server and whether it answered; `None`: no query.
+type Query = fn(i64, &str) -> Option<(usize, bool)>;
+
+/// Changes one sample, after its query is set.
+type Tune = fn(&mut Sample, i64);
+
+/// A 10-minute session on two paths. The states are those of the classifier, as recorded live.
+fn dns_session(query: Query, tune: Tune) -> tempfile::TempDir {
     let mut samples = Vec::new();
     let mut mono = 0u64;
     let mut cls = Reclassifier::for_session(None);
     for sec in 0..600 {
         for iface in ["eth0", "wlo1"] {
             let mut env = sample(iface, sec, mono, true, true, PathState::Unknown);
-            if let Record::Sample(s) = &mut env.rec
-                && sec % DNS_EVERY == 0
-            {
-                let i = (sec / DNS_EVERY) as usize % SERVERS.len();
-                let mut d = if dead(i, sec) { ProbeResult::fail("timeout") } else { ProbeResult::ok(8.0) };
-                d.server = Some(SERVERS[i]);
-                s.dns = Some(d);
+            if let Record::Sample(s) = &mut env.rec {
+                if sec % DNS_EVERY == 0
+                    && let Some((i, ok)) = query(sec, iface)
+                {
+                    let d = if ok { ProbeResult::ok(8.0) } else { ProbeResult::fail("timeout") };
+                    s.dns = Some(d.from_server(SERVERS[i]));
+                }
+                tune(s, sec);
             }
             cls.apply(&mut env);
             samples.push(env);
@@ -39,27 +49,89 @@ fn dns_session(dead: impl Fn(usize, i64) -> bool) -> tempfile::TempDir {
     session(&samples, &[])
 }
 
+struct Case {
+    name: &'static str,
+    query: Query,
+    tune: Tune,
+    /// The server that the report names, and the number of its queries.
+    named: Option<(usize, &'static str)>,
+    verdict: Verdict,
+    episodes: &'static [PathState],
+}
+
+/// A healthy session in which the report names `named`.
+fn healthy(name: &'static str, query: Query, named: Option<(usize, &'static str)>) -> Case {
+    Case { name, query, tune: |_, _| {}, named, verdict: Verdict::AllOk, episodes: &[] }
+}
+
+/// A real DNS outage on both paths: no server is named.
+fn outage(name: &'static str, query: Query) -> Case {
+    Case { verdict: Verdict::Dns, episodes: &[PathState::DnsDown, PathState::DnsDown], ..healthy(name, query, None) }
+}
+
+/// Server 1 fails every query that it gets, and gets queries only before second 50: 5 per path.
+fn five_queries_per_path(sec: i64) -> Option<(usize, bool)> {
+    let i = turn(sec);
+    (i == 0 || sec < 50).then_some((i, i == 0))
+}
+
+fn cases() -> Vec<Case> {
+    vec![
+        healthy("one of two servers dead all session", |s, _| Some((turn(s), turn(s) != 1)), Some((1, "120"))),
+        healthy("answers for 400 s, then fails every query for 200 s", |s, _| Some((turn(s), turn(s) != 0 || s < 400)), None),
+        healthy("one of two servers dead for part of the session", |s, _| Some((turn(s), turn(s) != 0 || !(200..400).contains(&s))), None),
+        healthy("control: no server dead", |s, _| Some((turn(s), true)), None),
+        outage("control: both servers dead for 200 s", |s, _| Some((turn(s), !(200..400).contains(&s)))),
+        outage("the only configured server is dead", |_, _| Some((0, false))),
+        healthy("10 failed queries, 5 on each of two paths", |s, _| five_queries_per_path(s), Some((1, "10"))),
+        healthy("9 failed queries", |s, iface| five_queries_per_path(s).filter(|_| iface == "eth0" || s != 45), None),
+        // A lost query during our own speed test says nothing, as in the classifier.
+        Case {
+            tune: |s, sec| s.speedtest_active = sec % DNS_EVERY == 0 && turn(sec) == 1,
+            ..healthy("lost only during our own speed test", |s, _| Some((turn(s), turn(s) != 1)), None)
+        },
+        // A query from a path without link says nothing about the server: 60 queries, not 120.
+        Case {
+            tune: |s, _| {
+                if s.iface == "wlo1" {
+                    (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
+                    (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
+                }
+            },
+            ..healthy("dead server, one path never linked", |s, iface| Some((turn(s), iface == "eth0" && turn(s) != 1)), Some((1, "60")))
+        },
+    ]
+}
+
 #[test]
-fn a_dead_dns_server_among_working_ones_never_blames_the_network() {
-    // Name, the dead server at a second, the headline verdict, the episode states.
-    type Row = (&'static str, fn(usize, i64) -> bool, Verdict, &'static [PathState]);
-    let rows: [Row; 4] = [
-        ("one of two servers dead all session", |i, _| i == 1, Verdict::AllOk, &[]),
-        ("one of two servers dead for part of the session", |i, s| i == 0 && (200..400).contains(&s), Verdict::AllOk, &[]),
-        ("control: no server dead", |_, _| false, Verdict::AllOk, &[]),
-        // Both dead for 200 s: a real DNS outage on both paths.
-        ("control: both servers dead for 200 s", |_, s| (200..400).contains(&s), Verdict::Dns, &[PathState::DnsDown, PathState::DnsDown]),
-    ];
-    for (name, dead, want, want_eps) in rows {
-        let d = dns_session(dead);
+fn a_dead_dns_server_among_working_ones_is_named_and_never_blames_the_network() {
+    // Every row is checked; the failures are listed together.
+    let mut fails = Vec::new();
+    for c in cases() {
+        let d = dns_session(c.query, c.tune);
         for reclassify in [false, true] {
             let r = load(d.path(), &LoadOpts { reclassify, ..Default::default() }).unwrap();
-            let what = format!("{name} (reclassify {reclassify})");
+            let what = format!("{} (reclassify {reclassify})", c.name);
             let eps: Vec<PathState> = r.report.episodes.iter().map(|e| e.state).collect();
-            assert_eq!(eps, want_eps, "{what}: {:?}", r.report.episodes);
-            assert_eq!((r.report.network_incidents > 0), !want_eps.is_empty(), "{what}");
+            assert_eq!(eps, c.episodes, "{what}: {:?}", r.report.episodes);
+            assert_eq!((r.report.network_incidents > 0), !c.episodes.is_empty(), "{what}");
+            assert!(r.report.security_events.is_empty(), "{what}: {:?}", r.report.security_events);
             let h = crate::verdict::headline(&r.report, None);
-            assert_eq!(h.verdict, Some(want), "{what}: {}", h.text);
+            assert_eq!(h.verdict, Some(c.verdict), "{what}: {}", h.text);
+            let named: Vec<(String, String)> = r
+                .report
+                .findings_msg
+                .iter()
+                .filter(|m| m.code == "f_dns_server_dead")
+                .map(|m| (m.args["server"].clone(), m.args["n"].clone()))
+                .collect();
+            let want: Vec<(String, String)> = c.named.iter().map(|(i, n)| (SERVERS[*i].to_string(), n.to_string())).collect();
+            if named != want {
+                fails.push(format!("{what}: named {named:?}, want {want:?}"));
+            }
+            // The counts are no part of the report format.
+            assert!(serde_json::to_value(&r.report).unwrap().get("dns_servers").is_none(), "{what}");
         }
     }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
 }

@@ -158,6 +158,7 @@ impl Analyzer {
             blinds,
             router: router_report,
             lan: lan_report,
+            dns_servers: d.dns_servers.clone(),
         })
     }
 }
