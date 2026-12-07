@@ -660,30 +660,26 @@ fn codes_lists_every_code_that_explain_with_returns() {
     let mut seen = BTreeSet::new();
     for verdict in verdicts {
         for (net, observer, load, inconclusive) in [(0, 0, 0, 0), (2, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)] {
-            for live in [false, true] {
-                for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
-                    for wifi_signal_med in [None, Some(-80.0)] {
-                        for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
-                            for one_path in [
-                                OnePath::default(),
-                                OnePath { layers: vec![], live: verdict.map(|verdict| LiveVerdict { verdict, one_path: true }) },
-                            ] {
-                                let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
-                                let c = Counts {
-                                    net,
-                                    observer,
-                                    load,
-                                    inconclusive,
-                                    live,
-                                    degraded,
-                                    wifi_signal_med,
-                                    single,
-                                    one_path,
-                                    evidence,
-                                    dhcp_change_lead_s: None,
-                                };
-                                seen.insert(explain_with(verdict, &c).code);
-                            }
+            for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
+                for wifi_signal_med in [None, Some(-80.0)] {
+                    for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
+                        // A report alone, then a live verdict of two or more paths and of one.
+                        for now in [None, verdict.and_then(live), verdict.and_then(live_one)] {
+                            let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
+                            let one_path = OnePath { layers: vec![], live: now };
+                            let c = Counts {
+                                net,
+                                observer,
+                                load,
+                                inconclusive,
+                                degraded,
+                                wifi_signal_med,
+                                single,
+                                one_path,
+                                evidence,
+                                dhcp_change_lead_s: None,
+                            };
+                            seen.insert(explain_with(verdict, &c).code);
                         }
                     }
                 }

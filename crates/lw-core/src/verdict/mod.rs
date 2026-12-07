@@ -96,7 +96,7 @@ pub struct Basis {
     /// The layer verdict without a live verdict: the dominant cause, else the default for the
     /// number of interfaces.
     pub layer: Option<Verdict>,
-    /// The counts and facts for the sentence. `live` is set by [`Basis::headline`].
+    /// The counts and facts for the sentence. [`Basis::headline`] sets `one_path.live`.
     pub counts: Counts,
 }
 
@@ -113,7 +113,6 @@ pub fn basis(report: &Report) -> Basis {
         observer: report.observer_incidents,
         load: report.load_incidents,
         inconclusive: report.inconclusive_incidents,
-        live: false,
         degraded: worst_degraded(report),
         wifi_signal_med,
         single: single::single(report),
@@ -129,8 +128,8 @@ impl Basis {
     pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
         let live = live.filter(|l| l.verdict != Verdict::Unknown);
         let one_path = OnePath { live, ..self.counts.one_path.clone() };
-        let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
-        explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
+        let counts = Counts { one_path, ..self.counts.clone() };
+        explain_with(evidence::layer(self.layer, &counts.evidence), &counts)
     }
 }
 
@@ -182,8 +181,6 @@ pub struct Counts {
     pub load: u32,
     /// Incidents that the analyzer could not attribute.
     pub inconclusive: u32,
-    /// The verdict comes from the running monitor. Without it, no sentence says "right now".
-    pub live: bool,
     /// The interface with the longest `f_degraded` share, when the finding fired.
     pub degraded: Option<Degraded>,
     /// Median signal (dBm) of the first Wi-Fi interface.
@@ -191,7 +188,7 @@ pub struct Counts {
     /// The one measured path, when the report has exactly one (`SinglePath` sentence).
     pub single: Option<Single>,
     /// The layers that come from one path alone: their sentence says that the router itself is
-    /// not excluded (ADR 0010).
+    /// not excluded (ADR 0010). Also the live verdict ([`OnePath::live`]).
     pub one_path: OnePath,
     /// Facts outside the incidents that change the headline.
     pub evidence: Evidence,
@@ -222,23 +219,25 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
         .map(|(_, d)| d)
 }
 
-/// The sentence for one verdict and the counts of its report, without choosing the verdict.
-///
-/// `c.live` says that the verdict comes from the running monitor.
+/// The sentence for the counts of a report. `recorded` is the layer verdict of the report; the
+/// live verdict (`c.one_path.live`), when set, takes its place ([`OnePath::says`]).
 ///
 /// A report without network incidents may still have something to say next to a healthy or
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
-pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    evidence::before_layer(verdict, c).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
+pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
+    let said = c.one_path.says(recorded);
+    let verdict = said.map(|s| s.verdict);
+    evidence::before_layer(verdict, c).unwrap_or_else(|| {
+        let alone = said.filter(|s| s.router_not_excluded()).and_then(|s| one_path::headline(s.verdict));
+        evidence::after_layer(alone.unwrap_or_else(|| layer_sentence(verdict, c)), &c.evidence)
+    })
 }
 
-/// The sentence of the layer verdict alone.
+/// The sentence of a layer verdict that more than one path names, or that has none of its own
+/// for one path (`one_path::headline`).
 fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
-    if let Some(h) = verdict.filter(|v| c.one_path.says(*v)).and_then(one_path::headline) {
-        return h;
-    }
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
         Some(Verdict::WifiProblem) => match c.wifi_signal_med {
@@ -307,7 +306,7 @@ fn all_ok_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
             obs_inc.to_string(),
             format!("Network stayed healthy ({obs_inc} observer-host incident(s) excluded)."),
         )
-    } else if net_inc > 0 && c.live {
+    } else if net_inc > 0 && c.one_path.live.is_some() {
         with(
             verdict,
             "all_ok_earlier",

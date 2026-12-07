@@ -338,7 +338,7 @@ pub fn lost_link_on_every_path(paths: usize, all_lack_link: bool) -> bool {
 /// Exactly one path takes part in the verdict ([`PathState::is_comparable`]): a layer of the
 /// verdict comes from that path alone, and the router itself is not excluded (ADR 0010).
 pub fn one_path(paths: &[VerdictPath]) -> bool {
-    paths.iter().filter(|p| p.state.is_comparable(p.role)).count() == 1
+    paths.iter().filter(|p| p.state.is_comparable(p.role)).count() == limits::ONE_PATH_COUNT
 }
 
 /// Cross-path verdict from the debounced states of all monitored interfaces. The live loop and

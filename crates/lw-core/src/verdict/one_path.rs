@@ -20,7 +20,8 @@ pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
     /// The live verdict and whether exactly one path takes part in it, as the monitor wrote
-    /// them in the same tick (`classify::one_path`). `None` without a live verdict.
+    /// them in the same tick (`classify::one_path`). `None` without a live verdict: then no
+    /// sentence says "right now".
     pub live: Option<LiveVerdict>,
 }
 
@@ -33,12 +34,12 @@ impl OnePath {
         OnePath { layers, live: None }
     }
 
-    /// The layer `v` comes from one path. A live verdict (then `v` is its verdict): the monitor
-    /// says so ([`OnePath::live`]); the paths of now decide, not an earlier episode. Else a
-    /// one-path episode named `v`.
-    pub(super) fn says(&self, v: Verdict) -> bool {
-        debug_assert!(self.live.is_none_or(|l| l.verdict == v), "the headline of a live verdict names it");
-        self.live.unwrap_or_else(|| LiveVerdict { verdict: v, one_path: self.layers.contains(&v) }).router_not_excluded()
+    /// The layer that the sentence describes, and whether one path alone names it. A live
+    /// verdict wins over `recorded`, the layer of the report: the monitor says both
+    /// ([`OnePath::live`]); the paths of now decide, not an earlier episode. Without it, the
+    /// layer is `recorded`, from one path when a one-path episode named it.
+    pub(super) fn says(&self, recorded: Option<Verdict>) -> Option<LiveVerdict> {
+        self.live.or_else(|| recorded.map(|verdict| LiveVerdict { verdict, one_path: self.layers.contains(&verdict) }))
     }
 }
 
