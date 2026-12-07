@@ -273,4 +273,8 @@ fn the_event_timeline_shows_the_restart_gap_of_the_report() {
     let r = super::super::sessions::recent_events(d.path(), 10, 100);
     let gaps: Vec<_> = r.events.iter().filter_map(|e| serde_json::to_value(&e.rec).unwrap().get("gap_s").cloned()).collect();
     assert_eq!(gaps, [serde_json::json!(11.0)], "the timeline gap is the reader gap, not the stored 20 s");
+    // Review 0337 r1 f4: the same gap as the one that a full load of the folder reports.
+    let report = crate::session::load(d.path(), &crate::session::LoadOpts::default()).unwrap().report;
+    let named = format!("monitor was not running for {}s", gaps[0].as_f64().unwrap());
+    assert!(report.monitor_gaps.iter().any(|g| g.ends_with(&named)), "{named:?} in {:?}", report.monitor_gaps);
 }
