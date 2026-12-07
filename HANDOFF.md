@@ -16,9 +16,8 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 
 ## In flight
 
-- Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`):
+- Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`). 0350 merged 2026-12-07 @5850f29 (neon r1-r3, r3 owner exception; owner cap 3.5 ticks).
   - 0343 design (Opus): DONE on `t3/0343-design` @bd57aaa (19 rows, D1-D4, Q1, Q2). Owner 2026-12-07: D1-D4 approved; Q1 as master (stall mark, outage time restarts); Q2 is a follow-up task. Code step: next wave, from `t3/0343-design`.
-  - 0350 (Opus): DONE on `t3/implement-task-0350` @93fbfcf, CI green, verify-changed ok, no golden diff; r1: neon f1 MUST (forward clock step read as host stall, hides a real outage) = Opus f1 should; sent back to the worker 2026-12-07. f1 fixed @f870cfe (monotonic gap, CI green). Owner 2026-12-07 on Opus f2: one late tick explains at most 3.5 ticks (no 10 s floor); applied @15dc69d. neon r2: new must f1 (after_long one-tick floor double counts up to 1 tick). Owner 2026-12-07: round 3 as an exception; worker fixes, then a fresh neon r3 on f1 only.
 - Thread 12 wave 2 merged 2026-12-07: 0346, 0329+0355, 0352, 0356 (Opus r1: 0 must; follow-ups in 0361).
 - Debt plan, next waves (start each after the merges it needs):
   - Wave 3, after 0346 and 0352 merge: 0347 (UI limits binding), 0348+0349 (pack limits and rules), 0330 (verdict Counts.live; gemini-4-neon review).
