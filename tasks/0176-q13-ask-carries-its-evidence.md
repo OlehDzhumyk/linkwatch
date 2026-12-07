@@ -1,12 +1,26 @@
 ---
 id: 0176
 title: Q13: a support pack ask is built from its evidence list (type, not a second count)
-status: todo
+status: blocked
 priority: p2
 size: m
 depends: 0169, 0170
-branch:
+branch: t3/w7-pack
 ---
+
+> Blocked 2026-12-07 (stack w7-pack, worker): "count = length of the list" and "pack text
+> unchanged" cannot both hold with a list of episodes. Evidence (pack of the committed golden
+> sessions, CI host): `synthetic-dual-path` has 1 `upstream_problem` incident made of 2 episodes
+> (eth0 and wlo1, both 10:05:00); the ISP ask says "1 unprovoked outage(s)" and quotes the time
+> 2 times. `synthetic-three-paths`: 1 `line_problem` incident, 3 episodes, 3 quoted times. A count
+> of episodes would write "2 outage(s)" for one outage, for the router ask too (a router outage
+> hits every path). The list must be of incidents (outage groups, each with the times of its
+> episodes); then the count is the group count and the shown part is the first 5 times.
+> The one overlap rule is `analyze::stages::incidents::groups`, `pub(in crate::analyze)`, in
+> files of stack w7-evidence; a second copy in `pack_rules` would break "a rule lives in one
+> place". Decision needed: make `groups` visible to `pack_rules` (or give each `Episode` its
+> incident number), then do this task. Task 0369 moved the time lists to
+> `lw-core` `pack_rules::AskTimes`: build the evidence type there.
 
 ## Why
 
