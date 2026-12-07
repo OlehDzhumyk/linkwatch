@@ -252,7 +252,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     let sv = mk_session("s1", "kitchen", None, 8.0, ifaces(), eps);
     let line_stamp = fmt_stamp(t0 + Duration::hours(1), sv.report.tz());
     for (lang, line_word, only_note) in
-        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
         let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
@@ -288,7 +288,7 @@ fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows(
     let sv = mk_session("s1", "kitchen", None, 80.0, ifaces, eps);
     let line_stamp = fmt_stamp(t0 + Duration::days(1), sv.report.tz());
     for (lang, line_word, only_note) in
-        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збоїв")]
+        [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
         let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };

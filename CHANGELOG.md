@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Support pack asks count what they quote (task 0176):** the ISP, router and DNS asks are built
+  from one list of incidents with their times (`pack_rules::AskEvidence`): the count in the text is
+  the number of incidents in it, and the shown times are the first 5 of it. The text of the
+  committed golden packs does not change. A line episode inside an incident named by another layer
+  no longer makes the ISP ask name the access line with "1 outage" and no line incident.
+- **Ukrainian plural in the pack asks (task 0373):** a Ukrainian ask with a count uses the form of
+  that count ("1 збій", "3 збої", "5 збоїв"; also "раз/рази/разів", "стіни/стін" and the others).
+  English does not change.
 - **Own traffic and the router answer (task 0372):** the analyzer's copy of the classifier's loss
   window is now the classifier's own window type, and a lost router probe of a heavy own-traffic
   tick counts only while a tick in that window answered the router. Before, one router answer early

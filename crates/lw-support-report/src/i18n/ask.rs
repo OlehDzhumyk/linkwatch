@@ -4,6 +4,27 @@ use super::ROUTER_NOT_EXCLUDED_UK;
 use crate::SupportLang;
 use lw_core::verdict::printed_dbm;
 
+/// The Ukrainian form of a noun phrase after the number `n` (task 0373): `one` for 1, 21, 31...
+/// (not 11), `few` for 2..4, 22..24... (not 12..14), `many` for the rest.
+fn uk_plural<'a>(n: impl Into<u64>, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
+    let n = n.into();
+    match (n % 10, n % 100) {
+        (1, r) if r != 11 => one,
+        (2..=4, r) if !(12..=14).contains(&r) => few,
+        _ => many,
+    }
+}
+
+/// "{n} неспровокований збій / неспровоковані збої / неспровокованих збоїв".
+fn uk_unprovoked(n: u32) -> String {
+    format!("{n} {}", uk_plural(n, "неспровокований збій", "неспровоковані збої", "неспровокованих збоїв"))
+}
+
+/// "{n} раз / рази / разів".
+fn uk_times(n: u32) -> String {
+    format!("{n} {}", uk_plural(n, "раз", "рази", "разів"))
+}
+
 pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Locate and disconnect unauthorized DHCP server / second router LAN port on local network",
@@ -66,10 +87,12 @@ fn isp_line_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String 
             lw_core::verdict::ROUTER_NOT_EXCLUDED
         ),
         (SupportLang::Uk, true) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. {ROUTER_NOT_EXCLUDED_UK}"
+            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. {ROUTER_NOT_EXCLUDED_UK}",
+            uk_unprovoked(n)
         ),
         (SupportLang::Uk, false) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {ROUTER_NOT_EXCLUDED_UK}"
+            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {ROUTER_NOT_EXCLUDED_UK}",
+            uk_unprovoked(n)
         ),
     }
 }
@@ -87,7 +110,8 @@ fn isp_line_partly_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> 
         SupportLang::Uk => {
             let log = if has_docsis { "; це збігається з журналом модема" } else { "" };
             format!(
-                "Зафіксовано {n} неспровокованих збоїв за роутером, поки роутер відповідав{log}. Частина з них спостерігалася лише на одному підключенні. {ROUTER_NOT_EXCLUDED_UK}"
+                "Зафіксовано {} за роутером, поки роутер відповідав{log}. Частина з них спостерігалася лише на одному підключенні. {ROUTER_NOT_EXCLUDED_UK}",
+                uk_unprovoked(n)
             )
         }
     }
@@ -103,10 +127,12 @@ fn isp_line_every_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> Strin
             "{n} unprovoked outage(s) beyond the router hit every monitored path together while router LAN answered normally; issue is intermittent beyond the router."
         ),
         (SupportLang::Uk, true) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; це збігається з журналом модема."
+            "Зафіксовано {} за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; це збігається з журналом модема.",
+            uk_unprovoked(n)
         ),
         (SupportLang::Uk, false) => format!(
-            "Зафіксовано {n} неспровокованих збоїв за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; збої періодичні."
+            "Зафіксовано {} за роутером одночасно на всіх відстежуваних підключеннях, поки роутер відповідав у локальній мережі; збої періодичні.",
+            uk_unprovoked(n)
         ),
     }
 }
@@ -117,7 +143,9 @@ fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {
             " The listed times are only the {line_n} outage(s) in which the ISP hop did not answer; in the other outages the ISP hop could not be checked."
         ),
         SupportLang::Uk => format!(
-            " Наведено час лише {line_n} збоїв, під час яких вузол провайдера не відповідав; під час решти збоїв вузол провайдера не вдалося перевірити."
+            " Наведено час лише {line_n} {}, під час {} вузол провайдера не відповідав; під час решти збоїв вузол провайдера не вдалося перевірити.",
+            uk_plural(line_n, "збою", "збоїв", "збоїв"),
+            uk_plural(line_n, "якого", "яких", "яких")
         ),
     }
 }
@@ -136,9 +164,15 @@ pub fn ask_router_rat(lang: SupportLang, inc: u32, resets: u32, host_up: bool) -
         ),
         (SupportLang::En, false) => format!("Router failed to answer on LAN {inc} time(s) and recorded {resets} WAN uptime reset(s)."),
         (SupportLang::Uk, true) => format!(
-            "Роутер не відповідав у локальній мережі ({inc} разів) або перезавантажувався ({resets} разів), хоча хост на тій самій розетці працював безперервно."
+            "Роутер не відповідав у локальній мережі ({}) або перезавантажувався ({}), хоча хост на тій самій розетці працював безперервно.",
+            uk_times(inc),
+            uk_times(resets)
         ),
-        (SupportLang::Uk, false) => format!("Роутер не відповідав у LAN ({inc} разів) і зафіксував {resets} перезавантажень WAN."),
+        (SupportLang::Uk, false) => format!(
+            "Роутер не відповідав у LAN ({}) і зафіксував {resets} {} WAN.",
+            uk_times(inc),
+            uk_plural(resets, "перезавантаження", "перезавантаження", "перезавантажень")
+        ),
     }
 }
 
@@ -154,7 +188,9 @@ pub fn ask_dns_rat(lang: SupportLang, n: u32) -> String {
         SupportLang::En => {
             format!("{n} incident(s) failed DNS name resolution while direct IPv4/TCP probes to external targets kept answering.")
         }
-        SupportLang::Uk => format!("Зафіксовано {n} збоїв DNS при 100% доступності прямих IP/TCP цілей."),
+        SupportLang::Uk => {
+            format!("Зафіксовано {n} {} DNS при 100% доступності прямих IP/TCP цілей.", uk_plural(n, "збій", "збої", "збоїв"))
+        }
     }
 }
 
@@ -173,7 +209,8 @@ pub fn ask_bufferbloat_rat(lang: SupportLang, loaded: Option<f64>, idle: Option<
             "Latency jumped under saturation load (loaded median {l} vs idle {i}; {load_inc} brief speedtest-coincident drop(s)), causing interactive calls/games to freeze during downloads."
         ),
         SupportLang::Uk => format!(
-            "Під завантаженням каналу затримка різко зростала (медіана під навантаженням {l} проти {i} у спокої; {load_inc} коротких збоїв лише на піку тесту швидкості)."
+            "Під завантаженням каналу затримка різко зростала (медіана під навантаженням {l} проти {i} у спокої; {load_inc} {} лише на піку тесту швидкості).",
+            uk_plural(load_inc, "короткий збій", "короткі збої", "коротких збоїв")
         ),
     }
 }
@@ -213,7 +250,7 @@ pub fn ask_landlord_poe_rat(lang: SupportLang, max_walls: Option<u32>, max_loss:
             format!(" Current corner placement forces Wi-Fi through up to {w} interior wall(s) (~{db:.0} dB loss).")
         }
         (SupportLang::Uk, Some(w), Some(db)) if w > 0 => {
-            format!(" Через розташування в кутку сигнал долає до {w} стін (~{db:.0} дБ втрат).")
+            format!(" Через розташування в кутку сигнал долає до {w} {} (~{db:.0} дБ втрат).", uk_plural(w, "стіни", "стін", "стін"))
         }
         _ => String::new(),
     };
@@ -277,7 +314,8 @@ pub fn ask_sec_hardening_rat(lang: SupportLang, ports: &[String], cves: usize, k
             "Router audit detected exposed LAN service(s) [{p}] and {cves} matched CVE(s) ({kevs} CISA KEV). Disable Telnet/FTP/plain-HTTP admin and install security updates."
         ),
         SupportLang::Uk => format!(
-            "Аудит роутера виявив відкриті сервіси [{p}] та {cves} відомих CVE (із них KEV: {kevs}). Вимкніть Telnet/FTP/HTTP-адмінку та оновіть прошивку."
+            "Аудит роутера виявив відкриті сервіси [{p}] та {cves} {} CVE (із них KEV: {kevs}). Вимкніть Telnet/FTP/HTTP-адмінку та оновіть прошивку.",
+            uk_plural(u64::try_from(cves).unwrap_or(u64::MAX), "відому", "відомі", "відомих")
         ),
     }
 }
