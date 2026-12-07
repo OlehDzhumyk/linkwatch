@@ -201,6 +201,10 @@ Rules for the code step:
   every few seconds can stay under `min_outage_s` and send no alert. Not caused by the hold.
   Recommended: a follow-up task, not 0343.
 
+### Owner decision (2026-12-07)
+
+D1-D4 approved. Q1: as master (a long stall inside a confirmed outage gets the mark; the outage time starts again). Q2: a follow-up task, not 0343.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-0343 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects).
