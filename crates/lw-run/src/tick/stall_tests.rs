@@ -7,8 +7,9 @@ use super::*;
 use crate::config::Classify;
 use chrono::{Duration as CD, TimeZone, Utc};
 
-/// One tick of a path: the gateway and the internet answer (`up`), or neither does.
-fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
+/// One tick of a path: the gateway and the internet answer (`up`), or neither does. With
+/// `partial` one of the three internet targets does not answer.
+fn sample(iface: &str, role: IfaceRole, up: bool, partial: bool, overrun: bool) -> Sample {
     let probe = if up { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
         iface: iface.into(),
@@ -25,7 +26,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
         },
         gw: Some(probe),
         isp: None,
-        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
+        net: MultiResult { ok: if up { 3 - u8::from(partial) } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -45,6 +46,8 @@ fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
 struct T {
     wifi: bool,
     eth: bool,
+    /// One internet target of each path does not answer.
+    partial: bool,
     late: Late,
 }
 
@@ -53,13 +56,15 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, late: ON_TIME };
-const DEAD: T = T { wifi: true, eth: true, late: ON_TIME }.dead();
+const OK: T = T { wifi: true, eth: true, partial: false, late: ON_TIME };
+const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
 const LATE_OK: T = OK.late(LATE);
 /// The Wi-Fi path dead, the Ethernet path up, on time.
-const WIFI_DEAD: T = T { wifi: false, eth: true, late: ON_TIME };
+const WIFI_DEAD: T = T { wifi: false, eth: true, partial: false, late: ON_TIME };
+/// A late tick on which one internet target of each path did not answer.
+const LATE_PARTIAL: T = T { partial: true, ..OK }.late(LATE);
 
 impl T {
     const fn dead(self) -> T {
@@ -95,7 +100,7 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
         let mut states = vec![];
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
-            classify_sample(c, &mut hop, &sample(name, *role, up, t.late.overrun), at);
+            classify_sample(c, &mut hop, &sample(name, *role, up, t.partial, t.late.overrun), at);
             states.push(classify::VerdictPath::new(*role, c.state()));
         }
         let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, at);
@@ -278,5 +283,21 @@ fn the_longest_stall_on_time_ends_inside_the_settle_window() {
         let d = debounce as usize;
         let got = verdicts(debounce, &ticks(&[(STALL, d), (DEAD, d - 1), (OK, d)]));
         assert_eq!(first(&got, RP), None, "debounce {debounce}: {got:?}");
+    }
+}
+
+/// Review 0333 r2 f7: late ticks with partial loss feed the loss window of the path classifier.
+/// Two of them in the window of 30 ticks cross `degraded_loss_pct` (2 / 30 x the partial weight
+/// 0.5 = 3.3 % > 2 %), so the path state is `degraded` for the rest of the window, on time too
+/// (not asserted: a known limit, task 0333 Decisions). A `degraded` path is not bad: the live
+/// verdict stays `AllOk`, without the stall mark and without an alert.
+#[test]
+fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
+    for debounce in LIGHT_TO_DETAILED {
+        for late in [2, LIMIT] {
+            let run = live(debounce, &ticks(&[(OK, 20), (LATE_PARTIAL, late), (OK, 40)]));
+            assert!(run.shown.iter().all(|s| *s == (Verdict::AllOk, false)), "debounce {debounce}, {late} late: {:?}", run.shown);
+            assert!(run.alerts.is_empty(), "debounce {debounce}, {late} late: {:?}", run.alerts);
+        }
     }
 }

@@ -100,6 +100,17 @@ report (analysis) is not affected.
   `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. The pair needs
   `d <= MAX_HELD_OVERRUN_TICKS`: with more late ticks the hold ends first and shows the verdict
   with the stall mark. Row: `the_longest_stall_on_time_ends_inside_the_settle_window`.
+- Late ticks with partial loss (review 2 f7): they cross `degraded_loss_pct`. The loss window of
+  `PathClassifier` counts every tick whose instant state is `ok`, late or not. Two late ticks with
+  one internet target lost, in the default window of 30 ticks, give 2 / 30 x 0.5 = 3.3 % > 2 %:
+  the path state is `degraded` for the rest of the window (29 ticks on time in the check). Kept
+  in this task, a known limit: (1) a `degraded` path is not bad, so the live verdict stays
+  `all_ok`, without an alert (row `late_ticks_with_partial_loss_do_not_change_the_live_verdict`).
+  (2) The analyzer skips the late tick itself (`own_load` in `analyze::ingest`), but it counts the
+  ticks on time recorded `degraded` after it. A finding needs a run of `DEGRADED_MIN_S` (60 s), so
+  one stall does not make one; stalls less than one window apart can. The fix (late ticks not
+  `counted` in the loss window) changes recorded states and `--reclassify`, so it is a behaviour
+  change for its own task.
 
 ## How to check
 
