@@ -90,6 +90,25 @@ fn first_driver_reset(events: &[(DateTime<Utc>, EventKind)], ep: &ClosedEp) -> O
     resets.min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
+/// The AP disconnected `on` (or the association timed out).
+fn ap_disconnect_of(ev: &EventKind, on: &str) -> bool {
+    matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if iface == on && (*by_ap == Some(true) || *timed_out))
+}
+
+/// A channel change of `on`; with `exact`, only one with an exact time (not one a poll saw).
+fn channel_change_of(ev: &EventKind, on: &str, exact: bool) -> bool {
+    matches!(ev, EventKind::ChannelChange { iface, not_before, .. } if iface == on && (!exact || not_before.is_none()))
+}
+
+/// The cable of `on` lost carrier.
+fn carrier_loss_of(ev: &EventKind, on: &str) -> bool {
+    matches!(ev, EventKind::LinkChange { iface, from, to } if iface == on && from.carrier && !to.carrier)
+}
+
+fn is_low_memory(ev: &EventKind) -> bool {
+    matches!(ev, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })
+}
+
 /// The facts for one episode (docs/INCIDENT-ATTRIBUTION.md).
 pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput) -> attribution::IncidentFacts {
     let flags = &ep.flags;
@@ -120,39 +139,21 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
             let (lo, hi) = (host.throttled_at.partition_point(|t| *t < near_lo), host.throttled_at.partition_point(|t| *t <= near_hi));
             lo < hi
         },
-        low_memory_near: in_window(events, near_lo, near_hi)
-            .iter()
-            .any(|(_, ev)| matches!(ev, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })),
+        low_memory_near: in_window(events, near_lo, near_hi).iter().any(|(_, ev)| is_low_memory(ev)),
         power_save_on: host.power_save_ifaces.contains(&ep.iface),
         other_failed: path.others.clone(),
         comparable_paths: path.comparable,
         router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),
-        ap_disconnect: ev_near(
-            AP_DISCONNECT_WINDOW_S,
-            AP_DISCONNECT_WINDOW_S,
-            &|ev| matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if *iface == ep.iface && (*by_ap == Some(true) || *timed_out)),
-        ),
+        ap_disconnect: ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| ap_disconnect_of(ev, &ep.iface)),
         clock_jump_near: ev_near(CLOCK_JUMP_WINDOW_S, CLOCK_JUMP_WINDOW_S, &|ev| matches!(ev, EventKind::ClockJump { .. })),
         router_reboot_near: router_near(&inp.router_events.reboots, ROUTER_REBOOT_WINDOW_S),
         router_wan_down_near: router_near(&inp.router_events.wan_down, ROUTER_WAN_DOWN_WINDOW_S),
         // Strong evidence of the AP side: only a change with an exact time (not one a poll saw).
-        channel_switch_near: ev_near(
-            CHANNEL_CHANGE_BEFORE_S,
-            CHANNEL_CHANGE_AFTER_S,
-            &|ev| matches!(ev, EventKind::ChannelChange { iface, not_before: None, .. } if *iface == ep.iface),
-        ),
+        channel_switch_near: ev_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| channel_change_of(ev, &ep.iface, true)),
         // Any change, also one a poll saw (by its window): the hint line only, no AP evidence.
-        channel_switch_hint: span_near(
-            CHANNEL_CHANGE_BEFORE_S,
-            CHANNEL_CHANGE_AFTER_S,
-            &|ev| matches!(ev, EventKind::ChannelChange { iface, .. } if *iface == ep.iface),
-        ),
+        channel_switch_hint: span_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| channel_change_of(ev, &ep.iface, false)),
         roam_near: span_near(ROAM_BEFORE_S, ROAM_AFTER_S, &|ev| matches!(ev, EventKind::Roam { iface, .. } if *iface == ep.iface)),
-        carrier_loss_near: ev_near(
-            CARRIER_LOSS_WINDOW_S,
-            CARRIER_LOSS_WINDOW_S,
-            &|ev| matches!(ev, EventKind::LinkChange { iface, from, to } if *iface == ep.iface && from.carrier && !to.carrier),
-        ),
+        carrier_loss_near: ev_near(CARRIER_LOSS_WINDOW_S, CARRIER_LOSS_WINDOW_S, &|ev| carrier_loss_of(ev, &ep.iface)),
         no_ip: ep.state == PathState::NoIp,
         signal_dbm: None,
         busy_pct: None,

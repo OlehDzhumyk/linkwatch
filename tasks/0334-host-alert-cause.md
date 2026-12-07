@@ -26,7 +26,7 @@ Model: Opus (observer blame, stored event format). Kind: behaviour change, addit
 - [x] `HostAlertCause` (`gone`, `index_change`) as optional `cause` on `EventKind::HostAlert`
       (`serde(default, skip_serializing_if)`); ts-rs bindings committed. An old line reads as `None`.
 - [x] `IfindexWatch` sets the cause.
-- [x] A `gone` alert is a cause only when its offset from the episode start is at most one tick.
+- [x] A `gone` alert is a cause only when its offset from the episode start is at most 1.5 ticks (review f1).
       An index change and an old alert without a cause keep the 5 s window.
 - [x] Table rows: AP outage from 100 s with gone at 103 s is not an observer attribution; gone at
       the episode start is observer as before; an old alert without a cause at 103 s as before.
@@ -37,6 +37,16 @@ Model: Opus (observer blame, stored event format). Kind: behaviour change, addit
 
 `TARGET_VOLUME=lw-target-0334 sh scripts/verify-changed.sh`, then
 `TARGET_VOLUME=lw-target-0334 scripts/ci.sh --docker`.
+
+## Decisions
+
+- Review round 1 (f1, lead): the limit of a `gone` alert is 1.5 ticks
+  (`DRIVER_GONE_MAX_OFFSET_TICKS`), not 1: the next tick stamps the alert after the timer wake and
+  some work (offset about 1.001-1.01 tick). Same margin as `classify::limits::OVERRUN_PERIODS`;
+  two ticks stays rejected.
+- Risk accepted (owner option a): a USB hang can stop traffic seconds before the netdev is
+  removed; such a gone alert more than 1.5 ticks after the outage start now gives Network, not
+  observer.
 
 ## Result
 

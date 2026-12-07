@@ -132,9 +132,9 @@ mod tests {
         assert_eq!(on_return, (vec![Attribution::Network], vec![18]), "control: the gap ignored");
     }
 
-    /// Task 0334: a real AP outage from 100 s; the user pulls the USB Wi-Fi dongle at 103 s. The
+    /// Task 0334: a real AP outage from 40 s; the user pulls the USB Wi-Fi dongle at 43 s. The
     /// "interface gone" alert has the exact time: 3 s after the outage began, it is a consequence.
-    /// Control: the dongle gone at 100 s (the outage start) still explains the outage.
+    /// Control: the dongle gone at 40 s (the outage start) still explains the outage.
     #[test]
     fn a_dongle_pulled_during_a_real_outage_does_not_take_the_blame() {
         let gone_at = |at: i64| move |w: &mut IfindexWatch, i: i64| w.observe("wlo1", (i < at).then_some(3));

@@ -47,7 +47,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - `carrier_changes` delta + USB `power/runtime_status`.
 - **Mapping:** Preflight `Warn` + fix (`usbcore.autosuspend` / udev rule); attribute USB carrier bounce to `Observer`.
   A removed adapter gives a `driver_reset` alert with `cause: gone` (task 0334); it blames the
-  observer only when it comes at most one tick after the outage began. A dongle pulled during a
+  observer only when it comes at most 1.5 ticks after the outage began. A dongle pulled during a
   real outage that began earlier is a consequence: the outage stays a network incident.
 
 ### H4. Host's Own Background Traffic Saturating the Link (`self_traffic_active`)

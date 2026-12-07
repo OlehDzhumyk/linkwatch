@@ -152,6 +152,31 @@ fn a11_driver_reset_first_confirms_observer() {
     }
 }
 
+/// Task 0334, review f1: an "interface gone" alert is stamped by the next tick, after the timer
+/// wake: about one tick and a few ms after the start. It is a cause up to 1.5 ticks; two ticks is
+/// a consequence. The limit scales with the tick. Without a cause (old file, `other`): 5 s.
+#[test]
+fn a11b_gone_alert_window_is_one_and_a_half_ticks() {
+    let rows = [
+        (1.0, 1.003, true, true, "tick 1 s, seen by the next tick"),
+        (1.0, 2.0, true, false, "tick 1 s, two ticks later"),
+        (5.0, 5.003, true, true, "tick 5 s (Light), seen by the next tick"),
+        (5.0, 10.0, true, false, "tick 5 s, two ticks later"),
+        (0.5, 0.503, true, true, "tick 0.5 s, seen by the next tick"),
+        (0.5, 1.0, true, false, "tick 0.5 s, two ticks later"),
+        (1.0, -2.0, true, true, "gone before the start"),
+        (1.0, 3.0, false, true, "no exact time: 5 s window"),
+    ];
+    for (tick, off, gone, observer, why) in rows {
+        let mut f = eth_ok(wifi(40));
+        (f.tick_s, f.duration_s) = (tick, 40.0 * tick);
+        (f.driver_reset_offset_s, f.driver_reset_gone) = (Some(off), gone);
+        let r = attribute(&f);
+        let want = if observer { Attribution::ObserverConfirmed } else { Attribution::Network };
+        assert_eq!(r.attribution, want, "{why}: {r:#?}");
+    }
+}
+
 #[test]
 fn a12_power_save_cannot_cause_15s_loss() {
     let mut f = eth_ok(wifi(15));
@@ -503,7 +528,7 @@ fn ep<'a>(r: &'a Report, iface: &str) -> &'a Episode {
 
 /// Task 0334 (review 9 S-B): a real AP outage on Wi-Fi from 100 s, Ethernet fine, and a driver
 /// reset of `wlo1` at `at` s. An "interface gone" alert has an exact time: it is a cause only up
-/// to one tick after the start (a dongle pulled at 103 s is a consequence, and the outage stays
+/// to 1.5 ticks after the start (a dongle pulled at 103 s is a consequence, and the outage stays
 /// in the network totals). An index change and an old alert without a cause keep the 5 s window.
 #[test]
 fn a_gone_alert_is_a_cause_only_within_one_tick_of_the_start() {
@@ -513,6 +538,7 @@ fn a_gone_alert_is_a_cause_only_within_one_tick_of_the_start() {
         (101, Some(HostAlertCause::Gone), Attribution::ObserverConfirmed, "gone one tick after the start"),
         (103, Some(HostAlertCause::IndexChange), Attribution::ObserverConfirmed, "index change: 5 s window"),
         (103, None, Attribution::ObserverConfirmed, "old alert without a cause: as before"),
+        (103, Some(HostAlertCause::Other), Attribution::ObserverConfirmed, "unknown cause: 5 s window"),
     ];
     for (at, cause, want, why) in rows {
         let alert =

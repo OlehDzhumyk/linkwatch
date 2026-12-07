@@ -5,7 +5,7 @@ version = 1
 "crates/lw-check/src/host.rs" = { count = 584, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-config/src/config.rs" = { count = 537, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-core/src/compare.rs" = { count = 527, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
-"crates/lw-model/src/model.rs" = 660
+"crates/lw-model/src/model.rs" = { count = 660, reason = "lowered by task 0334 (HostAlertKind moved to model/host_alert.rs)", raised = "2026-12-07" }
 "crates/lw-router/src/audit.rs" = { count = 751, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-router/src/cve.rs" = { count = 700, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-router/src/lib.rs" = { count = 611, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
