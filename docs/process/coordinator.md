@@ -84,7 +84,25 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 13. Workers run in auto mode (owner, 2026-12-02; agent-workflows WORKFLOW section 7, rule 6):
     `delegate_task` with provider `claudeAgent`, `runtimeMode: "auto"`, `isolation: "worktree"`.
     Count false stops (the mode blocked a safe action) in `HANDOFF.md` "Counts". More than 1
-    false stop per 10 tasks: report it to the owner.
+    false stop per 10 tasks: report it to the owner. Model: Opus if any one of: risk path (keys,
+    data, migrations, CI, hooks, release), unknown cause, open design choice; else Sonnet. Size
+    alone is not a reason. UI task: Opus makes the mockup, the owner approves it (docs/design/).
+14. Fewer round-1 findings (owner via agent-workflows, 2026-12-07). Most round-1 musts checked
+    product rules that the brief did not name.
+    - Take `Invariants:` and `Hard cases:` from the reviewer prompts and the last reviews of the
+      area. Paste the same two lines into the reviewer brief; its Lead note starts "Invariants given."
+    - A brief has about 25 lines, not counting "Files you own". Each line has a report field or
+      the `ak merge` gate, or it goes; the Read, Other agents, WIP, Resume and Setup lines stay (rule 8, Tools).
+      Link files; do not copy them. A new line replaces a line, or moves one into a test or gate.
+    - A SELF-REVIEW "no" or "not checked" goes into `NOT DONE:`, so the report gate blocks the merge.
+    - A must of the same kind that comes back becomes a deterministic test or gate (example: the
+      LAYER_CODES test of 0323); then its brief text goes.
+    - Before a series of tasks in one area, an Opus reviewer with the architecture-reviewer brief
+      reads the design or state table (input: the task file), before the first worker starts.
+    - Measure from the review files, no typed count: a branch "has a round-1 must" if any of its
+      `-r1.md` files has a `fN: must` line; a second round is any `-r2.md` file. Baseline (19
+      branches, 2026-12-06/07): 13 had a round-1 must, 8 had a second round. After about 10 new
+      branches, report before and after to the owner.
 
 ## Tools
 
@@ -101,28 +119,32 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 ## Brief template
 
+Rule 14 limits this brief. Goal and `Rejects:` come first; `Stop when` and `Report` come last.
+`ak merge --brief` reads the `Files you own:` line: backticked paths only, nothing else on it.
+
 ```
-Repository: linkwatch. Read AGENTS.md first, then <docs the task needs>.
-Task <id>: <one sentence goal>. Kind: refactor (no golden change) | behaviour change.
-Model: <opus|sonnet> because <reason>. Opus if any one of: risk path (keys, data, migrations, CI,
-hooks, release), unknown cause, open design choice; else Sonnet. Size alone is not a reason.
-UI task: Opus makes the mockup, the owner approves it (docs/design/), the worker compares screenshots.
-Base: <commit the worktree must start from>. Check it first: `git merge-base --is-ancestor <Base> HEAD`;
-if it fails and you have no commits yet, `git switch -c <branch>-on-base <Base>` and work there;
-with commits, stop and report (no rebase, no merge).
+Task <id>: <one sentence goal>. Kind: refactor (no golden change) | behaviour change | design (no code).
+Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required
+for a behaviour change (for a refactor: "no golden file changes").
+Invariants (the reviewer gets the same questions):
+- <2-4 yes/no questions, one question each: only product rules this change can break>
+Hard cases (state logic: a state table, one row per case, before code):
+- <sequences that reviewers broke before in this area>
+Read: AGENTS.md, tasks/<id>-*.md, <docs the task needs>. Setup: <cp line of the brief skill>.
+Base: <commit>. Check: `git merge-base --is-ancestor <commit> HEAD`; if it fails and you have no
+commits, `git switch -c <branch>-on-base <commit>`; with commits, stop and report.
 Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
-Files you own: `<path or glob>`, `<path or glob>` (each in backticks: `ak merge --brief` reads them).
+Files you own: `<path or glob>`, `<path or glob>`
 Other agents work on: <list>; do not edit those.
 Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
 also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh.
-Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required
-for a behaviour change (for a refactor: "no golden file changes").
-Stop when: all items are committed and CI is green. Also stop and report when the same check
-fails 3 times, an item needs a file you do not own, or an item needs a decision the brief lacks.
-WIP: make the first WIP commit within about 10 minutes, then one commit per item (rule 8 says why).
-Resume: if you start in a worktree that has commits, run `git log --oneline <Base>..HEAD` and
-`git status`, commit or stash what is left, and continue from the first item without a commit.
-Report: commits, test counts, CI result, the output of the Rejects check, golden diff
-explanation, surfaces hit, what is left.
+WIP: the first WIP commit within about 10 minutes (rule 8). Resume: with commits, read
+`git log --oneline <commit>..HEAD` and `git status`, commit what is left, continue from the first open item.
+Set status: done in the task file (design: doing). Commit; do not push or merge.
+Stop when: all items are committed and CI is green; or the same check fails 3 times, or an
+item needs a file you do not own or a decision the brief lacks.
+Report (`STATUS:` and `NOT DONE:` each on its own line): `STATUS: done (...)` or blocked, commits, Base check, CI result, Rejects output, golden diff,
+surfaces hit, `SELF-REVIEW:` one line per Invariant and Hard case: yes/no plus a test name or
+file:line ("yes" without evidence = "not checked"), then `NOT DONE:` (none, or each "no" and "not checked").
 ```
