@@ -2,15 +2,20 @@
 //! Pure logic: no IO, no clocks except the timestamps passed in. Fully unit-tested.
 
 use crate::model::Classify as Cfg;
-use crate::model::{IfaceRole, PathState, ProbeResult, Sample, Verdict};
+#[cfg(test)]
+use crate::model::Verdict;
+use crate::model::{IfaceRole, PathState, ProbeResult, Sample};
 use std::collections::VecDeque;
 
+mod cross_path;
 mod dns;
 mod evidence;
 mod late;
 pub mod limits;
 mod scan_tail;
 
+use cross_path::beyond_router;
+pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
 use dns::DnsMemory;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
@@ -316,136 +321,6 @@ pub fn has_link(carrier: bool, s: PathState) -> bool {
 /// ([`takes_part_in_verdict`]); after it had link, losing it is a Wi-Fi failure.
 pub fn is_no_link_tick(role: IfaceRole, s: PathState, linked_in_run: bool) -> bool {
     is_no_link(role, s) || (role == IfaceRole::Wifi && s.lacks_link() && !linked_in_run)
-}
-
-/// Whether a path takes part in the cross-path verdict at `at`. `last_carrier` is the last time
-/// the path had carrier (`None`: never in this run, so it takes no part). A path with carrier
-/// takes part, and so does Wi-Fi without it. A wired path without carrier takes part only for
-/// [`limits::WIRED_LINK_LOSS_WINDOW_S`] after it lost carrier. The live loop and the offline
-/// analyzer both use this rule.
-pub fn takes_part_in_verdict(
-    role: IfaceRole,
-    carrier: bool,
-    last_carrier: Option<chrono::DateTime<chrono::Utc>>,
-    at: chrono::DateTime<chrono::Utc>,
-) -> bool {
-    carrier || last_carrier.is_some_and(|last| role == IfaceRole::Wifi || (at - last).num_seconds() <= limits::WIRED_LINK_LOSS_WINDOW_S)
-}
-
-/// One path in the cross-path verdict: its role, its debounced state and the evidence of its
-/// current episode ([`GatewayEvidence`]; only a path alone reads it).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct VerdictPath {
-    pub role: IfaceRole,
-    pub state: PathState,
-    pub gateway: GatewayEvidence,
-}
-
-impl VerdictPath {
-    /// A path without evidence: alone, it names no layer.
-    pub fn new(role: IfaceRole, state: PathState) -> Self {
-        Self { role, state, gateway: GatewayEvidence::NONE }
-    }
-}
-
-/// [`verdict_of`] for paths without evidence: one failing path alone is `SinglePath`.
-pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
-    let paths: Vec<VerdictPath> = states.iter().map(|(r, s)| VerdictPath::new(*r, *s)).collect();
-    verdict_of(&paths, isp_known)
-}
-
-/// More than one path takes part (`paths`), and every one of them lacks link or address
-/// (`all_lack_link`): the router itself. The one rule for the cross-path verdict
-/// ([`verdict_of`]) and for the class of a live tick (task 0343).
-pub fn lost_link_on_every_path(paths: usize, all_lack_link: bool) -> bool {
-    paths >= limits::MIN_COMPARABLE_PATHS && all_lack_link
-}
-
-/// Exactly one path takes part in the verdict ([`PathState::is_comparable`]): a layer of the
-/// verdict comes from that path alone, and the router itself is not excluded (ADR 0010).
-pub fn one_path(paths: &[VerdictPath]) -> bool {
-    paths.iter().filter(|p| p.state.is_comparable(p.role)).count() == limits::ONE_PATH_COUNT
-}
-
-/// Cross-path verdict from the debounced states of all monitored interfaces. The live loop and
-/// the offline analyzer (stage `cross_path`) both call it, so one rule decides both.
-/// A wired path without link or address (cable not plugged) cannot be compared, so it is left
-/// out of the cross-path verdict. A Wi-Fi path without link or address (disassociated, no DHCP)
-/// is a Wi-Fi failure and counts as bad.
-///
-/// `Mixed` means that the paths fail at the same time but at different layers, so no single layer
-/// explains them: some paths are bad and some are fine on *both* roles, or every path is bad but
-/// the deepest failures differ (for example `LanDown` on one path and `WanDown` on another).
-///
-/// One failing path left alone names a layer only with the evidence of its episode (`alone`).
-pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
-    // Every path lost link at the same time (more than one path): the router itself.
-    if lost_link_on_every_path(paths.len(), paths.iter().all(|p| p.state.lacks_link())) {
-        return Verdict::RouterProblem;
-    }
-    let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();
-    if known.is_empty() {
-        return Verdict::Unknown;
-    }
-    if !known.iter().any(|p| is_bad(p.state)) {
-        return Verdict::AllOk;
-    }
-    if known.len() < limits::MIN_COMPARABLE_PATHS {
-        return alone(known[0], paths, isp_known);
-    }
-    let states: Vec<(IfaceRole, PathState)> = known.iter().map(|p| (p.role, p.state)).collect();
-    compared(&states, isp_known)
-}
-
-/// The verdict of one failing path `p` with no other path to compare ([`one_path_verdict`]). A
-/// wired path without link among `paths` took part all the same: the caller passes it only
-/// within [`limits::WIRED_LINK_LOSS_WINDOW_S`] of its carrier loss ([`takes_part_in_verdict`]).
-/// A cable that lost link with the outage witnesses against the router, so the one path is no
-/// proof of a layer beyond it: `SinglePath`.
-fn alone(p: &VerdictPath, paths: &[VerdictPath], isp_known: bool) -> Verdict {
-    if paths.iter().any(|o| is_no_link(o.role, o.state)) { Verdict::SinglePath } else { one_path_verdict(p.state, p.gateway, isp_known) }
-}
-
-/// The verdict of two or more known paths, at least one of them bad.
-fn compared(known: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
-    let bad: Vec<_> = known.iter().filter(|(_, s)| is_bad(*s)).collect();
-    if bad.len() < known.len() {
-        let wifi_bad = bad.iter().any(|(r, _)| *r == IfaceRole::Wifi);
-        let wired_bad = bad.iter().any(|(r, _)| *r != IfaceRole::Wifi);
-        return match (wifi_bad, wired_bad) {
-            (true, false) => Verdict::WifiProblem,
-            (false, true) => Verdict::WiredProblem,
-            // Both kinds of path fail while a third one is fine: no role is the culprit.
-            _ => Verdict::Mixed,
-        };
-    }
-    // Every path is bad: find where it breaks, using the deepest common failure.
-    let all = |f: &dyn Fn(PathState) -> bool| bad.iter().all(|(_, s)| f(*s));
-    if all(&|s| s == PathState::DnsDown) {
-        return Verdict::Dns;
-    }
-    if all(&|s| matches!(s, PathState::LanDown | PathState::LinkDown | PathState::NoIp)) {
-        // If even the cable cannot reach the router, the router (or its LAN side) is the problem.
-        return Verdict::RouterProblem;
-    }
-    if all(&|s| matches!(s, PathState::IspDown | PathState::WanDown)) {
-        return beyond_router(bad.iter().any(|(_, s)| *s == PathState::IspDown), isp_known);
-    }
-    // The failures sit at different layers (router side, ISP side, DNS, ...).
-    Verdict::Mixed
-}
-
-/// Every failing path reaches the router and fails beyond it. Only the ISP hop tells the line
-/// from the internet: seen down on one path (`isp_down`), the line; seen and answering, the
-/// internet; never seen, neither can be named (ADR 0009).
-fn beyond_router(isp_down: bool, isp_known: bool) -> Verdict {
-    if isp_down {
-        Verdict::LineProblem
-    } else if isp_known {
-        Verdict::InternetProblem
-    } else {
-        Verdict::UpstreamProblem
-    }
 }
 
 #[cfg(test)]
