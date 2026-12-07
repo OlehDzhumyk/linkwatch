@@ -53,7 +53,6 @@ runs on the CI host, not in local Docker (AGENTS.md "Verifying").
 | # | Question | Options | Default |
 |---|----------|---------|---------|
 | A5 | Send `.git/handover/ak-feedback-2026-12-07.md` to the agent-kit coordinator (its thread refuses agent messages) | send / skip | send |
-| A6 | Copy `.git/handover/brief-SKILL.md` over `.claude/skills/brief/SKILL.md` (rule 14 and CI host; owner-only file) | apply / no | apply |
 | A7 | CI hosts skipped by `CI_HOST=auto`: lab needs `ci-devices.sh check-net`, fox-lab has no image (`ci-devices.sh on`) | fix / leave | leave (one host is enough) |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
