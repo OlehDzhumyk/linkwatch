@@ -336,7 +336,8 @@ fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
         }
     }
     // Review 0340 r1 Gemini f7: late ticks without loss do not shrink the loss window. One
-    // partial tick in 30 is 1.7 % weighed; with 6 late ticks in the window it was 1 in 24, 2.1 %.
+    // partial tick in 30 is 1.7 % weighed; with 6 late ticks in the window it would be 1 in 24,
+    // 2.1 %. It guards the round-1 variant (late ticks pushed as uncounted); it passes on base.
     let run = live(3, &ticks(&[(OK, 29), (PARTIAL, 1), (LATE_OK, 6), (OK, 23)]));
     assert!(!run.degraded.iter().any(|d| *d), "late ticks shrank the window");
 }

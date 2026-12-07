@@ -49,11 +49,12 @@ Not in scope: skipping overrun in `debounce()` (it would hide an outage when eve
   gap (5 s) after it (`record_self_traffic`, `own_load` in `analyze::ingest`). A burst stays in
   the live loss window for `window_ticks` (30 s), so the `degraded` ticks recorded after the
   merge gap count as network Degraded time; bursts about 40 s apart give a network Degraded
-  finding. Known defect, not in scope of this task: the lead makes a task.
+  finding. Known defect, not in scope of this task: task 0358.
 - Split after round 2: this branch has the classifier and analyzer part only (lw-core). The
   `OverrunHold` part (task 0343 f2) did not pass review and goes back to task 0343.
 - Late ticks (round 2): they do not enter the loss window at all (an entry that does not count
-  would push a counted tick out and shrink the evidence, review r1 Gemini f7); they do not count
+  would push a counted tick out and shrink the evidence, review r1 Gemini f7; the window-shrink
+  row in `stall_tests` guards that round-1 variant and passes on base); they do not count
   as a DNS failure; they are no gateway evidence; offline they do not name the state of an
   episode (`states_not_own`, review r1 Opus f2, Gemini f3). Live and offline read the same flag,
   `Sample::overrun` (`BadTick::sample_overrun`), so they agree.
@@ -64,13 +65,16 @@ Not in scope: skipping overrun in `debounce()` (it would hide an outage when eve
   turns seconds into ticks and does not keep `probe_ms`. Holding it needs a new field of
   `Classify` (`lw-model`, a file outside this task) and the replay (`--reclassify`) must pass the
   same value. The sample does not flag the tick either, and a new stored field is out of this task.
-  The lead makes a task. Until then one tick per long run still feeds the loss window, the DNS
+  Task 0357. Until then one tick per long run still feeds the loss window, the DNS
   memory and the evidence; the analyzer's Degraded finding and the live hold skip it.
 
 ## How to check
 
 Second-family review (observer rule): the lead starts it after this branch.
 
-`TARGET_VOLUME=lw-target-0340 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects).
+`TARGET_VOLUME=lw-target-0340 sh scripts/verify-changed.sh`, then full CI; the new rows fail on the old code (Rejects), except the window-shrink row: it fails only on the round-1 variant (late ticks pushed as uncounted) and passes on base.
 
 ## Follow-ups
+
+- Tick after a long run in the classifier -> 0357.
+- Own traffic bursts leave a path degraded -> 0358.

@@ -120,7 +120,7 @@ report (analysis) is not affected.
   `DEGRADED_MIN_S` (60 s) is not a run (review 0339 r1 Gemini f4): the share rule adds up all
   `degraded` time (`total_s`, with a share of at least 5 %). So one stall does not make a finding,
   but three such stalls minutes apart can. The fix (late ticks not `counted` in the loss window)
-  changes recorded states and `--reclassify`: task 0340 (done; this limit is fixed).
+  changes recorded states and `--reclassify`: task 0340 (done; fixed for `Sample::overrun` ticks; the tick after a long run: task 0357).
 - Known defects on master, found in review 0339 r1 (Gemini), not fixed in this task (no
   behaviour change):
   - f1: `DnsMemory::record` takes `own` without `s.overrun`, so late DNS ticks make healthy ticks

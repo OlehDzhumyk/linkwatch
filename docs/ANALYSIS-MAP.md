@@ -229,8 +229,9 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
 - **D10. Live alert ignores attribution and masking.** `lw-run/src/tick/overrun.rs:133` raises an urgent
   alert for any verdict but `AllOk` and `Unknown`. A Wi-Fi drop that the analyzer later calls
   `Inconclusive` still alerts. Only the host-stall mark softens it. Whether this is on purpose: not verified.
-- **D11. Late ticks in live counters.** The classifier takes late ticks as normal
-  (`lw-core/src/classify.rs:119` reads no `overrun`), and live `down_s` adds all bad debounced ticks
+- **D11. Late ticks in live counters.** The classifier reads `Sample::overrun` for the loss
+  window, the DNS memory and the evidence; only the debounce takes late ticks as normal (task
+  0343). Live `down_s` adds all bad debounced ticks
   (`lw-run/src/tick.rs:205`). The analyzer calls such outages observer incidents. How the web shows
   live `down_s`: not verified.
 - **D12. Literals outside a `limits` module** (AGENTS.md asks for named constants there):

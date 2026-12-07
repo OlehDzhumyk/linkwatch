@@ -41,9 +41,7 @@ Gemini r1 of 0339 (f2 must, f3 should). Both exist on master; 0339 had no behavi
   (`mixed_failures_do_not_reset_wrongly`), and a switch between `ok` and `degraded` while the
   path is good still needs `debounce_ticks` equal ticks. Row:
   `a_recovery_counts_ok_and_degraded_ticks_together`. Done in branch `t3/task-0340-core` (task
-  0340). Still open: the `OverrunHold` doc (crates/lw-run/src/tick/overrun.rs, "a switch between
-  `Ok` and `Degraded` starts the recovery count again ... known defect") is now false; that
-  branch had no lw-run change outside tests.
+  0340).
 
 ## Open (0340 r2)
 

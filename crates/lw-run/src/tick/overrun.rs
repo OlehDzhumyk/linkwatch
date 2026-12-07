@@ -21,10 +21,9 @@ use super::*;
 /// last late tick (`settle`). A bad run that holds late ticks ends after at most
 /// `debounce_ticks - 1` bad ticks on time (more of them are an outage without the late ticks), and
 /// the recovery needs `debounce_ticks` good ticks: a stall that the ticks on time do not continue
-/// shows on no tick after the window, when those good ticks keep one state. A switch between `Ok`
-/// and `Degraded` starts the recovery count again, so the stall can show after the window (known
-/// defect, task 0343). The verdict of the ticks alone cannot tell such a stall from an outage on
-/// time in a shorter window (task 0333 Decisions).
+/// shows on no tick after the window. Ok and Degraded count as one recovery (task 0340). The
+/// verdict of the ticks alone cannot tell such a stall from an outage on time in a shorter window
+/// (task 0333 Decisions).
 ///
 /// After the window the hold shows what the debounced states say. When a path fails on time
 /// again before it got `debounce_ticks` good ticks in a row (on-time flapping, for example
