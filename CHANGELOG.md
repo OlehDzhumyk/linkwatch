@@ -21,6 +21,10 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Host freeze blamed on the network (task 0350):** the late-tick suspect (`overrun`) now
+  explains the wall time of each late tick (the gap from the tick before it, at least one tick,
+  at most 10 s or 3.5 ticks), not one tick each. A 2.8 s host freeze in a 2-tick outage at a
+  1 s tick was `host_and_network`; it is now an observer incident.
 - **Pulled adapter during a real outage (task 0334):** an "interface gone" alert has the exact
   time of the reset, so it explains an outage only when it comes at most 1.5 ticks after the
   outage began. Before, it had the 5 s window of an index change: a USB adapter pulled 3 s into

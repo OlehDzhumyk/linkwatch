@@ -32,7 +32,8 @@ Built by the engine from data that every session already records. No new measure
 | Field | Source |
 |---|---|
 | `iface`, `role`, `duration_s`, `ticks` (bad ticks), `tick_s` | episode |
-| `scan_ticks`, `speedtest_ticks`, `self_traffic_ticks`, `overrun_ticks` | bad ticks of the episode with that `Sample` flag (own traffic includes the merge gap before) |
+| `scan_ticks`, `speedtest_ticks`, `self_traffic_ticks`, `overrun_ticks` | bad ticks of the episode with that `Sample` flag (own traffic includes the merge gap before; a late tick includes the tick after a long tick) |
+| `overrun_s` (`OwnTicks::overrun_ms`) | wall time of the late bad ticks: each the gap from the tick before it in the same run, at least one tick, at most `OVERRUN_TICK_MAX_*` (task 0350) |
 | `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]` |
 | `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
 | `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]` |
@@ -53,7 +54,7 @@ Built by the engine from data that every session already records. No new measure
 | `scan` (own off-channel scan) | this Wi-Fi iface only | `scan_ticks·tick + 2 s`, max 12 s | strong | cannot touch Ethernet |
 | `speed_test` (own) | all paths (shares the WAN) | `speedtest_ticks·tick + 5 s`, max 30 s | strong | a provocation, not a fault: with other paths failing too it is a **load incident** (network weakness under load) |
 | `self_traffic` (host's own load) | this iface only | `self_traffic_ticks·tick + 5 s`, max 30 s | strong | other path without own traffic failing = counter-evidence |
-| `overrun` (late ticks) | all paths | `overrun_ticks·tick` | strong if ≥ 50 % of ticks, else weak | each late tick explains one tick, no more |
+| `overrun` (late ticks) | all paths | `overrun_s` | strong if ≥ 50 % of ticks, else weak | each late tick explains its wall time (a 2.8 s freeze at a 1 s tick: 2.8 s), at most 10 s or 3.5 ticks; no gap known: one tick (task 0350) |
 | `suspend` | all paths | whole outage | confirmed | the host was not running |
 | `driver_reset` | this iface only | whole outage, **only if** offset ≤ max(+5 s, +1.5 ticks) (cause `gone`: ≤ +1.5 ticks, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted) |
 | `throttling` | all paths | max 15 s | weak | throttling causes late ticks; alone it is a hint |
@@ -174,6 +175,7 @@ there is no measured source: the value is a judgement and can be tuned.
 | `DRIVER_RESET_MAX_OFFSET_S` | 5 s | A reset later than this is a consequence of the outage. Engineering estimate. For causes other than `gone` the window is never less than `DRIVER_GONE_MAX_OFFSET_TICKS` ticks: the next tick stamps the alert, so at a 5 s tick a reset at the start shows at +5 s plus the wake jitter (task 0335). |
 | `DRIVER_GONE_MAX_OFFSET_TICKS` | 1.5 ticks | An "interface gone" alert is stamped by the next tick after the timer wake: about one tick and a few ms after the start. Two ticks or later is a consequence (an adapter pulled during the outage). The value is `classify::limits::OVERRUN_PERIODS`, the same late-tick margin; a const assert keeps it between 1 and 2 ticks (tasks 0334, 0335). |
 | `POWER_SAVE_MAX_TICKS` | 2 ticks | Power-save loses a few beacons (beacon interval about 102 ms, IEEE 802.11), not a long full loss; the 2-tick limit is an engineering estimate. |
+| `OVERRUN_TICK_MAX_S`, `OVERRUN_TICK_MAX_TICKS` | 10 s, 3.5 ticks (the larger) | One late tick explains at most this wall time. A longer gap is a suspend, a clock step or lost records, which `suspend` and `clock_jump` own. Aliases of `analyze::limits::MAX_SAMPLE_INTERVAL_S` / `_TICKS`, the bound at which `ingest` stops reading a gap as one interval, so the two cannot drift apart (task 0350). |
 | `OVERRUN_STRONG_SHARE` | 0.5 | Late ticks are strong when they are at least half of the bad ticks. Engineering estimate. |
 | `WEAK_SIGNAL_DBM` | −75 dBm | Common rule of thumb for unreliable Wi-Fi. Engineering estimate. |
 | `BUSY_CHANNEL_PCT` | 70 % | Little air time is left above this. Engineering estimate. |
