@@ -157,7 +157,7 @@ impl Plan {
     fn live(&self) -> LiveVerdict {
         let sec = if self.recover_at.is_some() { OUTAGE_S } else { self.end - 1 };
         let states = PATHS.map(|(_, role)| (role, self.state(sec, role)));
-        LiveVerdict { verdict: crate::classify::verdict(&states, true), one_path: false }
+        LiveVerdict::new(crate::classify::verdict(&states, true), false)
     }
 }
 
@@ -243,6 +243,6 @@ fn only_a_live_failing_layer_keeps_its_sentence_over_an_old_dhcp_change() {
     ];
     assert_eq!(rows.map(|r| r.0), Verdict::ALL, "a row for each verdict");
     for (verdict, code) in rows {
-        assert_eq!(basis(&r).headline(Some(LiveVerdict { verdict, one_path: false })).code, code, "{verdict:?}");
+        assert_eq!(basis(&r).headline(Some(LiveVerdict::new(verdict, false))).code, code, "{verdict:?}");
     }
 }

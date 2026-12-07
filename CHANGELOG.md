@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The live view says when the measuring host stalled (task 0364):** while the live verdict can
+  come from a stall of the measuring host (its ticks started late or ran long), the header pill,
+  the hero, the session list, the report tab and the live headline say "Measuring host stalled"
+  (warn tone) and name the layer only as "not confirmed as a network fault". The advisor shows
+  `verdict_host_stalled` in place of the layer item, and the router in the topology is not red
+  from that verdict. `/api/status` adds `host_stalled`; the `verdict_change` event adds the
+  optional `host_stalled` (absent is false; older readers ignore it). A good verdict shows no
+  caveat. The alerts do not change.
 - **UI limits from the server (task 0347):** the web UI reads its colour limits and the numbers in
   its tips from `GET /api/limits`, which sends the Rust constants; it keeps no copy of them. The
   colours and the texts do not change. Until that answer arrives, a number has no colour and a tip
@@ -44,6 +52,16 @@ All notable changes to `linkwatch` are documented in this file.
   in a 10-minute session gave a network "degraded 12 % of the time" finding. Loss on idle ticks
   still gives the finding. The live path state and its state changes do not change: they still
   show `degraded` for about 30 s after a burst.
+- **A flapping outage with sparse late ticks sends its urgent alert (task 0363):** when the paths
+  fail and recover in turn on time and the host is late now and then, each late tick opened a
+  settle window that reached its cap: the outage got the host-stall mark for ever and no urgent
+  alert went. Now evidence ticks of the shown layer inside the window (on time, a path without
+  our own activity is bad), also with good and late ticks between them, confirm the outage again.
+  This needs no stall mark set; with the mark, the old rule (evidence ticks in a row) stays.
+- **An outage whose layer changes still sends its alert (task 0362):** the outage alert counts
+  `alerts.min_outage_s` from the start of the bad run, not from the last layer change. Before, an
+  outage whose layer changed every few seconds (for example router, then upstream) sent no alert.
+  The alert key still names the layer of the tick that sends it.
 - **The tick after a long probe run is late in the path classifier too (task 0357):** the live
   classifier and `--reclassify` treat the tick right after a long tick (overrun, and the next tick
   more than 1.5 ticks later) as late, as the live hold and the analysis already did. Its lost DNS

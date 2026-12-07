@@ -165,8 +165,14 @@ const HEADLINE = {
     other_network: ["headline.other_network", "warn"],
     dhcp_server_changed: ["headline.dhcp_server_changed", "warn"],
     router_resets: ["headline.router_resets", "warn"],
+    // Task 0364: the stall view of a live verdict; the layer is only named in the sentence.
+    live_host_stalled: ["headline.live_host_stalled", "warn"],
 };
 export const headlineLabel = (verdict, code) => Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
+/** Label of the live verdict of `/api/status`: the stall view while the server says that the
+ * measuring host stalled (task 0364; the server decides, `LiveSnapshot::host_stall_caveat`), else
+ * the label of the verdict. Every reader of `status.verdict` that shows a title uses it. */
+export const liveLabel = (s) => s?.host_stalled ? lookup(HEADLINE, "live_host_stalled") : verdictLabel(s?.verdict);
 /** Label of a verdict; also takes free-form strings (session summaries). */
 export const verdictLabel = (v) => lookup(VERDICT, v);
 export const stateLabel = (s) => lookup(PSTATE, s);
@@ -210,7 +216,8 @@ export function describe(env) {
             return [t("ev.state", { iface: ev.iface, from: stateLabel(ev.from)[0], to, d: fmtDur(ev.prev_duration_s) }), sev === "neutral" ? "info" : sev, "outages"];
         }
         case "verdict_change": {
-            const [to, sev] = verdictLabel(ev.to);
+            // Task 0364 Q1: a new verdict in the stall view says so, in the warn tone.
+            const [to, sev] = ev.host_stalled ? [verdictLabel(ev.to)[0] + t("ev.verdict_host_stalled"), "warn"] : verdictLabel(ev.to);
             return [t("ev.verdict", { from: verdictLabel(ev.from)[0], to, d: fmtDur(ev.prev_duration_s) }), sev === "neutral" ? "info" : sev, "outages"];
         }
         case "link_change": {

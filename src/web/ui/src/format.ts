@@ -5,6 +5,7 @@ import type { LinkState } from "./api/LinkState.js";
 import type { PathState } from "./api/PathState.js";
 import type { ScanBss } from "./api/ScanBss.js";
 import type { ScanEntry } from "./api/ScanEntry.js";
+import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
 import { type MsgKey, getLang, t } from "./i18n.js";
 
@@ -204,10 +205,18 @@ const HEADLINE: { readonly [code: string]: readonly [MsgKey, Tone] } = {
   other_network: ["headline.other_network", "warn"],
   dhcp_server_changed: ["headline.dhcp_server_changed", "warn"],
   router_resets: ["headline.router_resets", "warn"],
+  // Task 0364: the stall view of a live verdict; the layer is only named in the sentence.
+  live_host_stalled: ["headline.live_host_stalled", "warn"],
 };
 
 export const headlineLabel = (verdict: Verdict | string | null | undefined, code: string): Label =>
   Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
+
+/** Label of the live verdict of `/api/status`: the stall view while the server says that the
+ * measuring host stalled (task 0364; the server decides, `LiveSnapshot::host_stall_caveat`), else
+ * the label of the verdict. Every reader of `status.verdict` that shows a title uses it. */
+export const liveLabel = (s: Pick<StatusResponse, "verdict" | "host_stalled"> | null | undefined): Label =>
+  s?.host_stalled ? lookup(HEADLINE, "live_host_stalled") : verdictLabel(s?.verdict);
 
 /** Label of a verdict; also takes free-form strings (session summaries). */
 export const verdictLabel = (v: Verdict | string | null | undefined): Label => lookup(VERDICT, v);
@@ -252,7 +261,8 @@ export function describe(env: Envelope): EventText {
       return [t("ev.state", { iface: ev.iface, from: stateLabel(ev.from)[0], to, d: fmtDur(ev.prev_duration_s) }), sev === "neutral" ? "info" : sev, "outages"];
     }
     case "verdict_change": {
-      const [to, sev] = verdictLabel(ev.to);
+      // Task 0364 Q1: a new verdict in the stall view says so, in the warn tone.
+      const [to, sev] = ev.host_stalled ? [verdictLabel(ev.to)[0] + t("ev.verdict_host_stalled"), "warn" as const] : verdictLabel(ev.to);
       return [t("ev.verdict", { from: verdictLabel(ev.from)[0], to, d: fmtDur(ev.prev_duration_s) }), sev === "neutral" ? "info" : sev, "outages"];
     }
     case "link_change": {

@@ -109,14 +109,17 @@ async fn probe_all(ctx: &Ctx, links: &mut LinkTrack, plan: TickPlan) -> Vec<Prob
     futures::future::join_all(futs).await
 }
 
-/// The verdict of the paths of one tick, and whether exactly one path takes part in it.
+/// The verdict of the paths of one tick, and whether exactly one path takes part in it. No stall
+/// mark: only the hold sets it ([`VerdictTrack::step`]).
 fn verdict_of_tick(states: &[classify::VerdictPath], isp_known: bool) -> LiveVerdict {
-    LiveVerdict { verdict: classify::verdict_of(states, isp_known), one_path: classify::one_path(states) }
+    LiveVerdict::new(classify::verdict_of(states, isp_known), classify::one_path(states))
 }
 
-/// The event of a verdict change from `from` to `to`; `from` lasted `held`.
-fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: Verdict, held: chrono::TimeDelta) {
-    ctx.emit(EventKind::VerdictChange { from, to, prev_duration_s: held.num_milliseconds() as f64 / 1000.0 });
+/// The event of a verdict change from `from` to `to`; `from` lasted `held`. It says when `to`
+/// shows the stall view (task 0364 Q1).
+fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: LiveVerdict, held: chrono::TimeDelta) {
+    let prev_duration_s = held.num_milliseconds() as f64 / 1000.0;
+    ctx.emit(EventKind::VerdictChange { from, to: to.verdict, prev_duration_s, host_stalled: to.host_stall_caveat() });
 }
 
 /// The rotation list of DNS servers of all paths of `ctx`.

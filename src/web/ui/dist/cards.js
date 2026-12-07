@@ -1,6 +1,6 @@
 // App bar (context chip, verdict, menu facts) and the per-interface path rows of the Now view.
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
-import { band, fmtDur, fmtTimeShort, ms, secsSince, sigPct, stateLabel, verdictLabel } from "./format.js";
+import { band, fmtDur, fmtTimeShort, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { state } from "./state.js";
@@ -14,7 +14,7 @@ export function renderHeader() {
     const s = state.status;
     if (!s)
         return;
-    const [label, cls] = verdictLabel(s.verdict);
+    const [label, cls] = liveLabel(s);
     const v = byId("verdict");
     v.textContent = label;
     v.className = "pill " + cls;

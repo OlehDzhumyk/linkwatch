@@ -152,6 +152,7 @@ export const EN = {
   "headline.other_network": "Different networks",
   "headline.dhcp_server_changed": "DHCP server changed",
   "headline.router_resets": "Router resets",
+  "headline.live_host_stalled": "Measuring host stalled",
 
   "pstate.ok": "OK",
   "pstate.degraded": "Degraded",
@@ -269,6 +270,7 @@ export const EN = {
   "hero.since": "since {t}",
   "hero.waiting": "Waiting for enough samples to judge the paths.",
   "hero.one_path": "With one path, the router itself is not excluded.",
+  "hero.host_stalled": "The measuring host ran late, so its probes can have timed out on the host. The paths show: {layer}. This is not confirmed as a network fault.",
   "hero.live.all_ok": "All monitored paths answer normally.",
   "hero.live.wifi_problem": "The cable path works, Wi-Fi fails: the fault is on the wireless hop.",
   "hero.live.wired_problem": "Wi-Fi works, the cable path fails: check the cable or the router port.",
@@ -312,6 +314,7 @@ export const EN = {
   "vc.single_upstream": "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart. With one path, the router itself is not excluded.",
   "vc.single_dns": "On the one path IP probes worked, but name resolution (DNS) failed. With one path, the router itself is not excluded.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
+  "vc.live_host_stalled": "The measuring host ran late, so its probes can have timed out on the host. The paths show: {layer}. This is not confirmed as a network fault.",
 
   "now.path": "Network path",
   "now.paths": "Paths",
@@ -473,6 +476,7 @@ export const EN = {
   "ev.stop": "Monitor stopped: {reason}",
   "ev.state": "{iface}: {from} → {to} (the previous state lasted {d})",
   "ev.verdict": "Verdict: {from} → {to} (after {d})",
+  "ev.verdict_host_stalled": " (measuring host stalled, not confirmed)",
   "ev.if_appeared": "interface appeared",
   "ev.if_missing": "interface missing",
   "ev.up": "up",
@@ -746,6 +750,9 @@ export const EN = {
   "advice.verdict_one_path.title": "One path: the router itself is not excluded",
   "advice.verdict_one_path.evidence": "Only one path takes part in the live verdict: it comes from that path alone.",
   "advice.verdict_one_path.rec": "Connect a second path (for example Ethernet) to confirm that the router works.",
+  "advice.verdict_host_stalled.title": "Measuring host stalled: the live verdict is not confirmed",
+  "advice.verdict_host_stalled.evidence": "The ticks of the measuring host started late or ran long; the live verdict {verdict} can come from the host.",
+  "advice.verdict_host_stalled.rec": "Reduce the load on the measuring host (CPU, disk, power saving). The verdict is confirmed after a few ticks on time.",
 
   "k.host": "Host",
   "k.version": "Version",

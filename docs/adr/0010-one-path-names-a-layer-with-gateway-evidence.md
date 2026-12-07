@@ -93,3 +93,15 @@ Rules that follow:
   outage would hide a proven layer.
 * A new verdict value for "one path, layer X": every surface would need to read it, and the
   existing layer values already have the right meaning plus a caveat.
+
+## Addendum: the host-stall caveat travels in the same value (task 0364, 2026-12-07)
+
+The stall mark of the live hold (`OverrunHold::host_stalled`) is a field of `LiveVerdict`
+(`host_stalled`), set in the same tick as the verdict and its one-path fact
+(`VerdictTrack::step`). One rule reads it, `LiveVerdict::host_stall_caveat` (the mark and a
+failing verdict; `AllOk` with the mark has no caveat). The live headline (`live_host_stalled`,
+only from `verdict::headline`), the advice (`verdict_host_stalled`), `/api/status`
+(`host_stalled`), the `verdict_change` event (optional `host_stalled`) and the page show the stall
+view from it: the title names the measuring host, and the layer is "not confirmed". It wins over
+the one-path sentence. The shown verdict, its start and the alert do not change, so the alert, the
+headline and the web cannot disagree.

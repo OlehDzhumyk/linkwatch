@@ -57,9 +57,9 @@ pub(super) struct OutageAlert {
 }
 
 impl OutageAlert {
-    /// The outage alert once a bad verdict lasted `min_outage_s` since `since`
-    /// ([`OverrunHold::outage_since`]) and the gate lets it go, and the recovery message when the
-    /// paths are healthy again.
+    /// The outage alert once a bad run lasted `min_outage_s` since `since`
+    /// ([`VerdictTrack::outage_since`]: across layer changes, task 0362) and the gate lets it go,
+    /// and the recovery message when the paths are healthy again.
     pub(super) fn decide(
         &mut self,
         live: LiveVerdict,
@@ -70,9 +70,8 @@ impl OutageAlert {
     ) -> Option<notify::AlertMsg> {
         let verdict = live.verdict;
         let host_stalled = gate == AlertGate::HostStalled;
-        // Every verdict but these names a failure. SinglePath is only returned when the single
-        // comparable path is failing.
-        let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
+        // SinglePath is only returned when the single comparable path is failing.
+        let is_bad = live.failing();
         let open = self.sent_for.is_some() && !(self.as_stall && !host_stalled);
         let long = (at - since).num_seconds() >= min_outage_s as i64;
         if is_bad && !open && long && gate != AlertGate::Closed {
@@ -111,7 +110,7 @@ mod tests {
             (Verdict::WifiProblem, true, false),
         ];
         for (verdict, one_path, says) in rows {
-            let live = LiveVerdict { verdict, one_path };
+            let live = LiveVerdict::new(verdict, one_path);
             let msg = OutageAlert::default().decide(live, t0, AlertGate::Network, t0 + Duration::seconds(60), 30).expect("an outage alert");
             assert_eq!(msg.body.ends_with(caveat), says, "{live:?}: {}", msg.body);
         }
@@ -121,8 +120,8 @@ mod tests {
     #[test]
     fn a_closed_gate_sends_no_outage_alert_and_keeps_the_recovery() {
         let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default();
-        let rp = LiveVerdict { verdict: Verdict::RouterProblem, one_path: false };
-        let ok = LiveVerdict { verdict: Verdict::AllOk, one_path: false };
+        let rp = LiveVerdict::new(Verdict::RouterProblem, false);
+        let ok = LiveVerdict::new(Verdict::AllOk, false);
         let mut alert = OutageAlert::default();
         assert!(alert.decide(rp, t0, AlertGate::Closed, t0 + Duration::seconds(60), 10).is_none());
         let sent = alert.decide(rp, t0, AlertGate::Network, t0 + Duration::seconds(61), 10).expect("the urgent alert");

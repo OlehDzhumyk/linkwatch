@@ -17,7 +17,7 @@ use std::time::Duration;
 
 /// A live verdict in which two or more paths take part.
 fn monitor(verdict: Verdict) -> Monitor {
-    Monitor { verdict: Some(LiveVerdict { verdict, one_path: false }) }
+    Monitor { verdict: Some(LiveVerdict::new(verdict, false)) }
 }
 
 #[tokio::test]
@@ -268,13 +268,14 @@ async fn a_busy_running_session_does_not_block_a_cached_report() {
 #[tokio::test]
 async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor() {
     // Task 0317 (ADR 0010): the monitor decides whether one path takes part in its verdict; the
-    // report headline and `/api/status` show what it decided, not a count of their own.
-    for (one_path, code) in [(true, "single_line"), (false, "line")] {
+    // report headline and `/api/status` show what it decided, not a count of their own. Task
+    // 0364: the same for the stall mark (`host_stalled` and the stall headline).
+    for (one_path, stalled, code) in [(true, false, "single_line"), (false, false, "line"), (false, true, "live_host_stalled")] {
         let d = tempfile::tempdir().unwrap();
         let live = Live::new();
         live.update(|snap| {
             snap.session = Some(meta_at("S", None, base()));
-            snap.verdict = Some(LiveVerdict { verdict: Verdict::LineProblem, one_path });
+            snap.verdict = Some(LiveVerdict { host_stalled: stalled, ..LiveVerdict::new(Verdict::LineProblem, one_path) });
         });
         let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
         let (c, body) = get(addr, "/api/report").await;
@@ -283,6 +284,7 @@ async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor()
         let (c, body) = get(addr, "/api/status").await;
         assert_eq!(c, 200, "{body}");
         assert_eq!(json(&body)["router_not_excluded"], one_path, "{body}");
+        assert_eq!(json(&body)["host_stalled"], stalled, "{body}");
         let _ = stop.send(());
     }
 }
@@ -320,7 +322,7 @@ async fn the_live_headline_reads_the_outage_start_from_the_session_not_from_verd
         let live = Live::new();
         live.update(|snap| {
             snap.session = Some(meta_at("S", None, base()));
-            snap.verdict = Some(LiveVerdict { verdict: Verdict::LineProblem, one_path: false });
+            snap.verdict = Some(LiveVerdict::new(Verdict::LineProblem, false));
             snap.verdict_since = since;
         });
         let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
@@ -337,7 +339,7 @@ async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict()
     let d = tempfile::tempdir().unwrap();
     let dir = recorded_session(d.path()).await;
     let live = Live::new();
-    live.update(|snap| snap.verdict = Some(LiveVerdict { verdict: Verdict::AllOk, one_path: false }));
+    live.update(|snap| snap.verdict = Some(LiveVerdict::new(Verdict::AllOk, false)));
     let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
     let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
     let cli = build_report(loaded.clone(), "S".into(), Monitor::default()).response;

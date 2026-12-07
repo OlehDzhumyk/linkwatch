@@ -3,7 +3,7 @@
 import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { Sample } from "./api/Sample.js";
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
-import { band, fmtDur, fmtTimeShort, ms, secsSince, sigPct, stateLabel, verdictLabel } from "./format.js";
+import { band, fmtDur, fmtTimeShort, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { type LivePoint, state } from "./state.js";
@@ -18,7 +18,7 @@ const RING_SECS = 60;
 export function renderHeader(): void {
   const s = state.status;
   if (!s) return;
-  const [label, cls] = verdictLabel(s.verdict);
+  const [label, cls] = liveLabel(s);
   const v = byId("verdict");
   v.textContent = label;
   v.className = "pill " + cls;

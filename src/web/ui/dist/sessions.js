@@ -2,7 +2,7 @@
 // 2..=8 sessions through /api/compare.
 import { compareUrl, fetchCompare } from "./client.js";
 import { byId, el } from "./dom.js";
-import { fmtDur, fmtTime, fmtTimeShort, ms, verdictLabel } from "./format.js";
+import { fmtDur, fmtTime, fmtTimeShort, liveLabel, ms, verdictLabel } from "./format.js";
 import { t, tMsg } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
@@ -55,7 +55,7 @@ export function renderSessionList() {
     const cur = state.sessions.find((s) => s.current);
     const st = state.status;
     const liveTitle = t("sess.live") + (st?.session?.point ? " · " + pointLabel(st.session.point) : "");
-    const [vLbl, vTone] = verdictLabel(st?.verdict);
+    const [vLbl, vTone] = liveLabel(st);
     const rows = [
         item(LIVE, liveTitle, st?.started ? t("hero.since", { t: fmtTimeShort(st.started) }) : "", [el("span", { class: "pill small " + vTone, text: vLbl })], cur?.id ?? null),
     ];

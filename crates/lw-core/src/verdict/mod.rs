@@ -38,6 +38,9 @@
 //! came more than `limits::DHCP_CHANGE_OLD_S` before the live outage began (tasks 0291, 0336).
 //! The outage began at `Report::outage_start` (the analyzer follows it across restarts).
 //! A plain "clean" sentence yields to router resets (`evidence`).
+//! A live verdict with the stall caveat (`LiveVerdict::host_stall_caveat`, task 0364) gets the
+//! stall sentence `live_host_stalled` in place of its layer sentence and its one-path sentence;
+//! `Headline::verdict` stays the layer.
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -56,6 +59,7 @@ use std::collections::BTreeMap;
 mod dbm;
 mod dhcp_age;
 mod evidence;
+mod host_stall;
 pub mod limits;
 mod one_path;
 mod single;
@@ -167,6 +171,7 @@ pub const CODES: &[&str] = &[
     "single_internet",
     "single_upstream",
     "single_dns",
+    "live_host_stalled",
     "waiting",
 ];
 
@@ -229,8 +234,9 @@ pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
     let said = c.one_path.says(recorded);
     let verdict = said.map(|s| s.verdict);
     evidence::before_layer(verdict, c).unwrap_or_else(|| {
-        let alone = said.filter(|s| s.router_not_excluded()).and_then(|s| one_path::headline(s.verdict));
-        evidence::after_layer(alone.unwrap_or_else(|| layer_sentence(verdict, c)), &c.evidence)
+        let stalled = said.and_then(host_stall::headline);
+        let alone = || said.filter(|s| s.router_not_excluded()).and_then(|s| one_path::headline(s.verdict));
+        evidence::after_layer(stalled.or_else(alone).unwrap_or_else(|| layer_sentence(verdict, c)), &c.evidence)
     })
 }
 

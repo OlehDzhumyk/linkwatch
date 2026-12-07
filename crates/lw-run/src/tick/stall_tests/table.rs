@@ -10,7 +10,7 @@ const U: &str = "outage:router_problem";
 const REC: &str = "outage:recovery";
 
 /// `parts` in order, each part `n` times over.
-fn seq(parts: &[(&[T], usize)]) -> Vec<T> {
+pub(super) fn seq(parts: &[(&[T], usize)]) -> Vec<T> {
     parts.iter().flat_map(|(p, n)| p.repeat(*n)).collect()
 }
 
@@ -25,7 +25,7 @@ fn shown(id: &str, run: &Run, spans: &[(usize, Verdict, bool)]) {
     }
 }
 
-fn alerts(id: &str, run: &Run, want: &[(usize, &str, bool)]) {
+pub(super) fn alerts(id: &str, run: &Run, want: &[(usize, &str, bool)]) {
     let got: Vec<(usize, &str, bool)> = run.alerts_at.iter().map(|(i, k, u)| (*i, k.as_str(), *u)).collect();
     assert_eq!(got, want, "{id}");
 }
@@ -67,11 +67,13 @@ fn r5_a_long_tick_and_the_tick_after_it_do_not_hide_an_outage() {
     alerts("R5", &run, &[(14, U, true)]);
 }
 
+/// Task 0362 changed the alert tick: the outage time counts from the start of the bad run (2),
+/// not from the layer change (9). Approved table: u @19.
 #[test]
 fn r6_a_layer_change_inside_a_periodic_outage_keeps_the_urgent_alert() {
     let run = live(3, &seq(&[(&[DEAD], 6), (&[STALL, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 6)]));
     shown("R6", &run, &[(0, OK_V, false), (2, RP, false), (9, UP, false)]);
-    alerts("R6", &run, &[(19, "outage:upstream_problem", true)]);
+    alerts("R6", &run, &[(12, "outage:upstream_problem", true)]);
 }
 
 /// Since review 0343 r1 neon f3 the scan tick does not end the run of late ticks (D3): the
@@ -207,7 +209,7 @@ fn r24_our_own_tick_ends_a_run_of_evidence_ticks() {
 #[test]
 fn r25_every_wired_path_without_an_address_is_evidence() {
     let wired = [("eth0", IfaceRole::Ethernet), ("eth1", IfaceRole::Ethernet)];
-    let run = live_on(wired, 3, &[OK.eth_no_ip(); 20], 10);
+    let run = live_on(&wired, 3, &[OK.eth_no_ip(); 20], 10);
     shown("R25", &run, &[(0, OK_V, false), (2, RP, false)]);
     alerts("R25", &run, &[(12, U, true)]);
 }
@@ -275,4 +277,81 @@ fn r16_the_tight_pair_after_a_stall_does_not_show() {
     let run = live(3, &seq(&[(&[STALL], 3), (&[DEAD], 2), (&[OK], 6)]));
     shown("R16", &run, &[(0, OK_V, false)]);
     alerts("R16", &run, &[]);
+}
+
+/// Task 0362: the layer changes every 4 ticks (`DEAD` makes the router layer, `UP_DEAD` the
+/// upstream layer), so no verdict lasts `min_outage_s`. The outage time counts from the start of
+/// the bad run across the layer changes: one urgent alert, 10 s after the run began, with the
+/// layer of its tick. Before: no alert at all.
+#[test]
+fn r30_an_outage_whose_layer_changes_still_sends_its_alert() {
+    let run = live(3, &seq(&[(&[DEAD, DEAD, DEAD, DEAD, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 5)]));
+    // The router layer from 2, then each layer for 4 ticks (`d - 1` ticks after its input).
+    let spans: Vec<_> =
+        [(0, OK_V, false)].into_iter().chain((0..10).map(|k| (2 + 4 * k, if k % 2 == 0 { RP } else { UP }, false))).collect();
+    shown("R30", &run, &spans);
+    alerts("R30", &run, &[(12, U, true)]);
+}
+
+/// Task 0363: a flapping outage on time (`DEAD`, `OK` in turn) with one late tick in 5. A good
+/// tick ends the confirmation, so each late tick opens a settle window. In the window, `d`
+/// evidence ticks of the held layer (not in a row) confirm it again, so the window never reaches
+/// its cap: no stall mark, and the urgent alert at the first such confirmation after 10 s.
+/// Before: the cap at tick 19 set the mark for ever, and no urgent alert went.
+#[test]
+fn r31_a_flapping_outage_with_sparse_late_ticks_sends_its_urgent_alert() {
+    let run = live(3, &seq(&[(&[DEAD], 5), (&[STALL, DEAD, OK, DEAD, OK], 10)]));
+    shown("R31", &run, &[(0, OK_V, false), (2, RP, false)]);
+    alerts("R31", &run, &[(16, U, true)]);
+}
+
+/// Review 0364 r1 neon f1 (a): most ticks of the window are late, with one evidence tick after
+/// each stall. Evidence ticks that are fewer than the late ticks of the window do not confirm
+/// the outage (rule 31b): the window reaches its cap and pins the held layer with the mark.
+#[test]
+fn r32_sparse_evidence_between_long_stalls_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL], 5), (&[DEAD, STALL], 2), (&[DEAD], 1)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R32: {:?}", run.alerts_at);
+    alerts("R32", &run, &[(13, HS, false)]);
+}
+
+/// Review 0364 r1 neon f1 (b): two late ticks for each evidence tick (67 % late).
+/// The window holds ticks 4-12 (9, the cap); the late tick 13 pins the held layer with the mark,
+/// as before task 0363 (traced; the review said @12).
+#[test]
+fn r33_one_evidence_tick_per_two_late_ticks_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL, STALL, DEAD], 5)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R33: {:?}", run.alerts_at);
+    alerts("R33", &run, &[(13, HS, false)]);
+}
+
+/// Review 0364 r2 neon F1 (a): one evidence tick after each late tick (50 % late). Evidence ticks
+/// that are not more than the late ticks of the window do not confirm (rule 31b): the stall
+/// mark shows as before task 0363.
+#[test]
+fn r34_one_evidence_tick_per_late_tick_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL, DEAD], 5)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R34: {:?}", run.alerts_at);
+    alerts("R34", &run, &[(13, HS, false)]);
+}
+
+/// Review 0364 r2 neon F1 (b): a stall tail with a good tick after it (late, bad, good).
+#[test]
+fn r35_a_stall_tail_and_a_good_tick_do_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 4), (&[OK], 1), (&[STALL, DEAD, OK], 4)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R35: {:?}", run.alerts_at);
+    alerts("R35", &run, &[(14, HS, false)]);
+}
+
+/// Review 0364 r2 neon F1 (c): long stalls, each followed by stall tails in turn with late ticks.
+/// Before the fix the window confirmed at 14 and the mark never came.
+#[test]
+fn r36_stall_tails_after_long_stalls_mark_the_host_stall() {
+    let block: &[(&[T], usize)] = &[(&[STALL], 5), (&[OK, STALL, DEAD, STALL, DEAD, STALL, DEAD], 1)];
+    let mut ticks = seq(&[(&[DEAD], 3)]);
+    ticks.extend(seq(block).repeat(2));
+    let run = live(3, &ticks);
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R36: {:?}", run.alerts_at);
+    alerts("R36", &run, &[(18, HS, false)]);
+    assert!(run.stall_view[18], "R36: the host stall shows from 18");
 }

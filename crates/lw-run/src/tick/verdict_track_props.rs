@@ -44,7 +44,7 @@ fn verdict() -> impl Strategy<Value = Verdict> {
 
 fn tick() -> impl Strategy<Value = Tick> {
     (verdict(), any::<bool>(), late(), class()).prop_map(|(verdict, one_path, late, class)| Tick {
-        of_tick: LiveVerdict { verdict, one_path },
+        of_tick: LiveVerdict::new(verdict, one_path),
         late,
         class,
     })
@@ -66,7 +66,9 @@ proptest! {
     /// 2. the hold is pinned only with the stall mark;
     /// 3. a tick whose verdict is `AllOk` always ends a pin that was there before it (rule 28,
     ///    late or on time);
-    /// 4. after any sequence, `clear_after` good ticks on time in a row clear the mark, whatever
+    /// 4. the live verdict carries the stall mark exactly when the alert names the host
+    ///    (task 0364 rule 2);
+    /// 5. after any sequence, `clear_after` good ticks on time in a row clear the mark, whatever
     ///    their verdict (task 0178 invariant 3; the rule of task 0169 item 2).
     #[test]
     fn the_live_step_keeps_the_stall_invariants(
@@ -85,6 +87,8 @@ proptest! {
             let on_time_evidence = !t.late.overrun && !t.late.after_long_run && t.class == TickClass::Evidence;
             prop_assert!(!urgent || on_time_evidence, "tick {i}: an urgent alert from {t:?}");
             prop_assert!(!track.pinned() || track.host_stalled(), "tick {i}: pinned without the mark");
+            // Task 0364 rule 2: the mark on the live verdict is the fact of the alert gate.
+            prop_assert_eq!(step.live.host_stalled, track.alert_gate() == AlertGate::HostStalled, "tick {}", i);
             if was_pinned && t.of_tick.verdict == Verdict::AllOk {
                 prop_assert!(!track.pinned(), "tick {i}: {t:?} did not end the pin");
             }
@@ -92,7 +96,7 @@ proptest! {
         let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(2 * (debounce - 1) + 1);
         let on_time = Late { overrun: false, after_long_run: false };
         for (i, verdict) in (ticks.len() as i64..).zip(tail.into_iter().take(clear_after as usize)) {
-            let of_tick = LiveVerdict { verdict, one_path: false };
+            let of_tick = LiveVerdict::new(verdict, false);
             track.step(of_tick, on_time, TickClass::Good, t0 + chrono::Duration::seconds(i));
         }
         prop_assert!(!track.host_stalled(), "{clear_after} good ticks on time did not clear the mark");

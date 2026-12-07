@@ -332,22 +332,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     }
 
     // The live verdict leads: the advisor must never say "no issues" while paths are failing.
-    if let Some(v) = snap.verdict.map(|l| l.verdict) {
-        let (severity, title, rec) = verdict_advice(v);
-        if !severity.is_empty() {
-            let since = snap.verdict_since.map(|t| t.to_rfc3339()).unwrap_or_default();
-            items.push(AdviceItem {
-                id: format!("verdict_{}", v.as_str()),
-                code: format!("verdict_{}", v.as_str()),
-                args: args(&[("since", since)]),
-                severity: severity.into(),
-                category: "network".into(),
-                title: title.into(),
-                evidence: format!("Live verdict: {}", v.as_str()),
-                recommendation: rec.into(),
-            });
-        }
-    }
+    items.extend(verdict_item(snap));
     items.extend(one_path_item(snap));
 
     items.sort_by_key(|i| ["critical", "warn", "info"].iter().position(|s| *s == i.severity).unwrap_or(3));
@@ -366,6 +351,47 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
     }
 
     AdviceResponse { generated_at: Utc::now(), items }
+}
+
+/// The item of the live verdict: the stall item while the verdict has the stall caveat (task
+/// 0364), else the item of its layer; none for a healthy verdict.
+fn verdict_item(snap: &LiveSnapshot) -> Option<AdviceItem> {
+    let v = snap.verdict?.verdict;
+    if snap.host_stall_caveat() {
+        return Some(host_stall_item(v));
+    }
+    let (severity, title, rec) = verdict_advice(v);
+    if severity.is_empty() {
+        return None;
+    }
+    let since = snap.verdict_since.map(|t| t.to_rfc3339()).unwrap_or_default();
+    Some(AdviceItem {
+        id: format!("verdict_{}", v.as_str()),
+        code: format!("verdict_{}", v.as_str()),
+        args: args(&[("since", since)]),
+        severity: severity.into(),
+        category: "network".into(),
+        title: title.into(),
+        evidence: format!("Live verdict: {}", v.as_str()),
+        recommendation: rec.into(),
+    })
+}
+
+/// The live verdict `v` can come from a stall of the measuring host (task 0364): the item names
+/// the host, in place of the item of the layer.
+fn host_stall_item(v: Verdict) -> AdviceItem {
+    let verdict = v.as_str();
+    AdviceItem {
+        id: "verdict_host_stalled".into(),
+        code: "verdict_host_stalled".into(),
+        args: args(&[("verdict", verdict.to_string())]),
+        severity: "warn".into(),
+        category: "observer".into(),
+        title: "Measuring host stalled: the live verdict is not confirmed".into(),
+        evidence: format!("The ticks of the measuring host started late or ran long; the live verdict {verdict} can come from the host."),
+        recommendation:
+            "Reduce the load on the measuring host (CPU, disk, power saving). The verdict is confirmed after a few ticks on time.".into(),
+    }
 }
 
 /// A live layer in which one path alone takes part does not exclude the router itself (ADR 0010).

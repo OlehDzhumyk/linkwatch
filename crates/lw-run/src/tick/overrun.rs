@@ -26,7 +26,10 @@ use mode::{Mode, StallMark, Weak};
 /// decisions D1-D4 and the rows R1-R29 are in `tasks/0343-overrun-hold-on-a-shown-outage.md`.
 /// In short: `debounce_ticks` evidence ticks on time ([`TickClass`]) confirm an outage, which
 /// late and own ticks then hold; a late tick without one opens a settle window of
-/// `2 * (debounce_ticks - 1)` ticks on time (task 0333); the cap of a window, or of a confirmed
+/// `2 * (debounce_ticks - 1)` ticks on time (task 0333), in which `debounce_ticks` evidence ticks
+/// of a failing held layer, not in a row and at least as many as its late ticks, confirm it again
+/// (task 0363, without the mark, before the cap); the cap
+/// of a window, or of a confirmed
 /// outage held by late ticks, shows a failing held layer with the mark and pins it. The mark
 /// clears after `clear_after` ticks on time in a row, and the outage time of the alert starts
 /// again ([`OverrunHold::outage_since`]). The alert ([`OverrunHold::alert_gate`], D2): while the
@@ -57,11 +60,6 @@ pub(super) struct OverrunHold {
 /// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)): the
 /// one late rule of the classifier crate ([`classify::Late::host_late`]).
 pub(super) use classify::Late;
-
-/// A verdict that names a failure.
-fn failing(v: LiveVerdict) -> bool {
-    !matches!(v.verdict, Verdict::AllOk | Verdict::Unknown)
-}
 
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
@@ -133,11 +131,11 @@ impl OverrunHold {
         }
         let in_window = match self.mode {
             Mode::Confirmed(_) => return self.at_weak_cap(held).unwrap_or(held),
-            Mode::Settling { held } => held,
+            Mode::Settling { held, .. } => held,
             // A pin ended above.
             Mode::Idle | Mode::Pinned(_) => 0,
         };
-        self.hold_in_window(in_window, held, of_tick)
+        self.hold_in_window(in_window, held, of_tick, true)
     }
 
     /// Rows T1-T12 of the task 0365 table (rules 6-14 of task 0343).
@@ -159,7 +157,8 @@ impl OverrunHold {
             }
             self.cleared_at = Some(at);
         }
-        if class == TickClass::Evidence && self.evidence_run >= self.debounce && failing(of_tick) {
+        if class == TickClass::Evidence && of_tick.failing() && (self.evidence_run >= self.debounce || self.window_evidence(held, of_tick))
+        {
             self.confirm();
         }
         if matches!(self.mode, Mode::Pinned(_)) {
@@ -170,25 +169,54 @@ impl OverrunHold {
         }
         match self.mode {
             Mode::Confirmed(_) => self.confirmed_tick(held, of_tick),
-            Mode::Settling { held: in_window } if self.on_time_in_row <= self.settle => {
+            Mode::Settling { held: in_window, .. } if self.on_time_in_row <= self.settle => {
                 // A recovery is shown, but the window goes on: the paths can still turn bad from
                 // the late ticks before it.
                 if of_tick.verdict == Verdict::AllOk {
                     return of_tick;
                 }
-                self.hold_in_window(in_window, held, of_tick)
+                self.hold_in_window(in_window, held, of_tick, false)
             }
             _ => self.show(of_tick),
         }
     }
 
     /// A tick held in a window with `in_window` held ticks so far, or the cap of the window.
-    fn hold_in_window(&mut self, in_window: u32, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
+    /// `late`: this tick is late (it counts for the window evidence rule, task 0363).
+    fn hold_in_window(&mut self, in_window: u32, held: LiveVerdict, of_tick: LiveVerdict, late: bool) -> LiveVerdict {
         if in_window >= self.cap {
             return self.window_cap(held, of_tick);
         }
-        self.mode = Mode::Settling { held: in_window + 1 };
+        let (evidence, late_ticks) = match self.mode {
+            Mode::Settling { evidence, late, .. } => (evidence, late),
+            _ => (0, 0),
+        };
+        self.mode = Mode::Settling { held: in_window + 1, evidence, late: late_ticks + u32::from(late) };
         held
+    }
+
+    /// Task 0363: an evidence tick in a settle window whose verdict is the failing held layer.
+    /// True when `debounce` such ticks came in the window, also with good and late ticks between
+    /// them: a flapping outage on time then confirms again before the cap of the window, and
+    /// sparse late ticks do not mark it. A window over a good held verdict (a stall that made the
+    /// paths bad) counts none. Nor does a window while the stall mark is set: there a host stall
+    /// already shows, and only `debounce` evidence ticks in a row confirm (rule 11); else late
+    /// and bad ticks in turn would clear and set the mark again and again.
+    ///
+    /// Bounds (review 0364 r1 neon f1, rule 31b): a window at its cap confirms nothing (the cap
+    /// comes first, as for a held tick), and the evidence ticks must be more than the late ticks
+    /// of the window (r2 F1: also at 50 % late). Where late ticks are half or more, one bad tick
+    /// after each stall is the tail of the stall (the tick after it), not a flapping outage.
+    fn window_evidence(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> bool {
+        let (stalled, cap, debounce) = (self.mark.is_some(), self.cap, self.debounce);
+        let Mode::Settling { held: in_window, evidence, late } = &mut self.mode else {
+            return false;
+        };
+        if stalled || *in_window >= cap || !held.failing() || of_tick.verdict != held.verdict {
+            return false;
+        }
+        *evidence += 1;
+        *evidence >= debounce && *evidence > *late
     }
 
     /// Rule 11: `debounce` evidence ticks with a failing verdict confirm the outage. A pin ends;
@@ -214,13 +242,13 @@ impl OverrunHold {
     /// 2026-12-07); a good held verdict gives the verdict of the tick with the mark, so late and
     /// bad ticks in turn never hide an outage.
     fn window_cap(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
-        if failing(held) { self.pin(held) } else { self.show_stalled(of_tick) }
+        if held.failing() { self.pin(held) } else { self.show_stalled(of_tick) }
     }
 
     /// Shows the failing `held` with the mark and keeps it ([`Mode::Pinned`]).
     fn pin(&mut self, held: LiveVerdict) -> LiveVerdict {
         let v = self.show_stalled(held);
-        if failing(held)
+        if held.failing()
             && let Some(mark) = self.mark.take()
         {
             self.mode = Mode::Pinned(mark);
@@ -303,7 +331,7 @@ impl OverrunHold {
     fn show(&mut self, v: LiveVerdict) -> LiveVerdict {
         let ends = match self.mode {
             Mode::Settling { .. } => true,
-            Mode::Confirmed(_) => !failing(v),
+            Mode::Confirmed(_) => !v.failing(),
             Mode::Idle | Mode::Pinned(_) => false,
         };
         if ends {
@@ -315,7 +343,7 @@ impl OverrunHold {
     /// Shows `v` at the end of the hold: with the stall mark when it is failing.
     fn show_stalled(&mut self, v: LiveVerdict) -> LiveVerdict {
         self.leave_mode();
-        if failing(v) {
+        if v.failing() {
             self.mark.get_or_insert_with(StallMark::set);
         }
         v
@@ -343,8 +371,8 @@ impl OverrunHold {
         }
     }
 
-    /// The start of the outage time for the alert: the start of the verdict (`verdict_since`), or
-    /// the time the stall mark cleared, whichever is later.
+    /// The start of the outage time for the alert: the start of the bad run (`verdict_since`,
+    /// task 0362), or the time the stall mark cleared, whichever is later.
     pub(super) fn outage_since(&self, verdict_since: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc> {
         self.cleared_at.map_or(verdict_since, |c| c.max(verdict_since))
     }

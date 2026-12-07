@@ -68,8 +68,7 @@ fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
     let en = parse(include_str!("../../../../src/web/ui/src/locale_en.ts"));
     for v in [Verdict::LineProblem, Verdict::InternetProblem, Verdict::UpstreamProblem, Verdict::Dns] {
         // A live verdict in which one path takes part.
-        let h =
-            crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict { verdict: v, one_path: true }));
+        let h = crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict::new(v, true)));
         let key = format!("vc.{}", h.code);
         assert!(h.code.starts_with("single_"), "{v:?}: {}", h.code);
         assert!(h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", h.text);
@@ -92,7 +91,7 @@ fn the_page_compares_the_router_caveat_by_every_layer_code_of_one_path() {
     let list = now.split_once("const LAYER_CODES = [").and_then(|(_, r)| r.split_once(']')).expect("LAYER_CODES in now.ts").0;
     let page: std::collections::BTreeSet<&str> = list.split(',').map(|c| c.trim().trim_matches('"')).filter(|c| !c.is_empty()).collect();
     let live = |verdict, one_path| {
-        crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict { verdict, one_path }))
+        crate::verdict::headline(&crate::analyze::Report::default(), Some(crate::verdict::LiveVerdict::new(verdict, one_path)))
     };
     let mut rust = std::collections::BTreeSet::new();
     for v in Verdict::ALL {

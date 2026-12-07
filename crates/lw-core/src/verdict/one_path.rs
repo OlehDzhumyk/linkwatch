@@ -39,7 +39,7 @@ impl OnePath {
     /// ([`OnePath::live`]); the paths of now decide, not an earlier episode. Without it, the
     /// layer is `recorded`, from one path when a one-path episode named it.
     pub(super) fn says(&self, recorded: Option<Verdict>) -> Option<LiveVerdict> {
-        self.live.or_else(|| recorded.map(|verdict| LiveVerdict { verdict, one_path: self.layers.contains(&verdict) }))
+        self.live.or_else(|| recorded.map(|verdict| LiveVerdict::new(verdict, self.layers.contains(&verdict))))
     }
 }
 

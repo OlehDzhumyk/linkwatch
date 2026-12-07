@@ -13,7 +13,7 @@ import {
   postRouterProbe,
 } from "./client.js";
 import { byId, el } from "./dom.js";
-import { fmtDur, fmtTime } from "./format.js";
+import { fmtDur, fmtTime, verdictLabel } from "./format.js";
 import { t, tDyn } from "./i18n.js";
 import { maskedMac } from "./mac.js";
 import { kv } from "./ui.js";
@@ -40,7 +40,10 @@ function showMsg(id: string, text: string, tone: "ok" | "bad" | "info"): void {
 }
 
 
-function renderAdviceItem(a: AdviceItem): HTMLLIElement {
+function renderAdviceItem(item: AdviceItem): HTMLLIElement {
+  // A verdict in the text is its label, not the server value (task 0364, `verdict_host_stalled`).
+  const verdict = item.args["verdict"];
+  const a = verdict === undefined ? item : { ...item, args: { ...item.args, verdict: verdictLabel(verdict)[0] } };
   const tone = sevTone(a.severity);
   return el("li", { class: "advice-item " + tone },
     el("div", { class: "advice-top" },

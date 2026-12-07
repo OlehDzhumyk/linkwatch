@@ -8,6 +8,7 @@ use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 
 mod live_dhcp;
+mod live_host_stall;
 mod printed_dbm;
 
 fn t0() -> DateTime<Utc> {
@@ -49,12 +50,12 @@ fn report(ifaces: Vec<IfaceReport>, episodes: Vec<Episode>, net: u32, obs: u32) 
 
 /// A live verdict in which two or more paths take part.
 fn live(verdict: Verdict) -> Option<LiveVerdict> {
-    Some(LiveVerdict { verdict, one_path: false })
+    Some(LiveVerdict::new(verdict, false))
 }
 
 /// A live verdict in which exactly one path takes part (`LiveVerdict::one_path`).
 fn live_one(verdict: Verdict) -> Option<LiveVerdict> {
-    Some(LiveVerdict { verdict, one_path: true })
+    Some(LiveVerdict::new(verdict, true))
 }
 
 fn check(h: &Headline, code: &str, args: &[(&str, &str)], text: &str) {
@@ -664,7 +665,9 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 for wifi_signal_med in [None, Some(-80.0)] {
                     for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
                         // A report alone, then a live verdict of two or more paths and of one.
-                        for now in [None, verdict.and_then(live), verdict.and_then(live_one)] {
+                        // With the stall mark too (task 0364).
+                        let stalled = verdict.map(|v| LiveVerdict { host_stalled: true, ..LiveVerdict::new(v, false) });
+                        for now in [None, verdict.and_then(live), verdict.and_then(live_one), stalled] {
                             let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
                             let one_path = OnePath { layers: vec![], live: now };
                             let c = Counts {
