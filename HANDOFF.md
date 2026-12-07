@@ -15,6 +15,9 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| 0278 | t3/w10-0278 (brief .git/briefs/0278.md) | [w10-0278 verify-linkwatch skill](t3-thread://v2/b4853d80-31ae-4789-85b0-9e48a4734236/thread:delegated-task:command%3Amcp%3A3afd3538-0c3d-4c2c-ad69-b996d0bc0d8a%3Adelegate-task%3A234a15d3-52ca-4991-ab91-0067dd6d3822) | running (Opus) | read report, level-1 review, merge |
+| 0371 design | t3/w10-0371-design (brief .git/briefs/0371-design.md) | [w10-0371 stall hold design](t3-thread://v2/b4853d80-31ae-4789-85b0-9e48a4734236/thread:delegated-task:command%3Amcp%3A3afd3538-0c3d-4c2c-ad69-b996d0bc0d8a%3Adelegate-task%3A6114f96f-fb76-43a5-8e9d-32c19f153aef) | running (Opus) | read report, spec to owner |
+| arch review 11, quality review | read-only subagents of this chat | none | running | route findings to task files |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
