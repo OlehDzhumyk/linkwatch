@@ -6,7 +6,7 @@
 //! (router/line/ISP) from local Wi-Fi or band-specific problems. Also provides
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
-use crate::analyze::SessionResult;
+use crate::analyze::{Report, SessionResult};
 use crate::model::{Msg, NetworkFingerprint};
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
@@ -120,6 +120,13 @@ pub struct SessionRow {
     pub measured: bool,
     /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
     pub rf: Option<RfPathEstimate>,
+}
+
+impl SessionRow {
+    /// The one rule for [`SessionRow::measured`]: some interface has a tick with probes.
+    pub fn measures(report: &Report) -> bool {
+        report.ifaces.iter().any(|i| i.ticks > 0)
+    }
 }
 
 /// RF obstacle attenuation estimate from the nearest router/AP in the same building.
@@ -282,11 +289,11 @@ pub fn to_markdown(r: &CompareReport) -> String {
         let known = |v: String| if x.measured { v } else { best_worst::NO_DATA.to_string() };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             cell(&x.label),
             x.iface,
             if x.bands.is_empty() { "-".into() } else { x.bands.join(",") },
-            x.hours,
+            known(format!("{:.1}", x.hours)),
             known(format!("{:.2}%", x.availability_pct)),
             known(format!("{} ({:.2})", x.outages, x.outages_per_h)),
             known(format!("{} ({:.2})", x.micro_drops, x.micro_per_h)),
@@ -294,7 +301,8 @@ pub fn to_markdown(r: &CompareReport) -> String {
             x.net_rtt_med.map_or("-".into(), |v| format!("{v:.1} ms")),
             x.signal_med.map_or("-".into(), |v| format!("{v:.0} dBm")),
             x.speed_med_mbps.map_or("-".into(), |v| format!("{v:.1} Mb/s")),
-            known(x.observer_incidents.to_string()),
+            // Counted from the host's own events, so it is real also without a tick.
+            x.observer_incidents,
         );
     }
     if !r.network_matches.is_empty() {

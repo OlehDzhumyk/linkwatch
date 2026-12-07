@@ -170,7 +170,8 @@ fn wifi_only_outage_not_labeled_shared_and_gapped_observer_excluded() {
     assert!(md.contains("obs\\|A lab"), "table cell should escape pipe and newline:\n{md}");
 }
 
-/// Sessions A (98 %), B (no measured time), C (90 %): Markdown says "no data" for B; best/worst skips B.
+/// Sessions A (98 %), B (no measured time), C (90 %): Markdown says "no data" for B, also for its
+/// hours, but prints its observer incidents; best/worst skips B.
 #[test]
 fn unmeasured_session_shows_no_data_and_is_never_best_or_worst() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
@@ -178,12 +179,15 @@ fn unmeasured_session_shows_no_data_and_is_never_best_or_worst() {
     let a = mk_session("A", t0, t0 + Duration::hours(8), "5 GHz", 98.0, vec![], fp.clone());
     let mut b = mk_session("B", t0, t0 + Duration::hours(8), "5 GHz", 0.0, vec![], fp.clone());
     b.report.ifaces[0].ticks = 0;
+    b.report.observer_incidents = 3;
     let rep = compare(vec![a.clone(), b.clone()], &CompareOpts::default());
     assert!(rep.sessions[0].measured && !rep.sessions[1].measured);
     assert!(!rep.findings.iter().any(|f| f.contains("Best vs worst")), "one measured point: nothing to compare: {:?}", rep.findings);
     let md = to_markdown(&rep);
     let row_b = md.lines().find(|l| l.starts_with("| B |")).unwrap();
     assert!(!row_b.contains("0.00%"), "{row_b}");
+    let cells: Vec<&str> = row_b.split('|').map(str::trim).collect();
+    assert_eq!((cells[4], cells[12]), ("no data", "3"), "hours, observer: {row_b}");
     assert_eq!(row_b.matches("no data").count(), 4, "{row_b}");
     assert!(md.lines().find(|l| l.starts_with("| A |")).unwrap().contains("98.00%"));
 
