@@ -1,12 +1,12 @@
 //! Report tab: the structured session report, its cache and the report export.
 
-use super::report_cache::{CachedReport, Export, RunningSession, all_stream_files_stamp};
+use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::AppState;
 use crate::analyze::Report;
 use crate::session;
-use crate::verdict::{self, LiveVerdict};
+use crate::verdict;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -105,8 +105,8 @@ pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
         .collect()
 }
 
-/// The report as the UI gets it. `live_verdict` is the verdict of the running monitor, if any.
-pub(super) fn build_report(rep: Report, id: String, live_verdict: Option<LiveVerdict>) -> CachedReport {
+/// The report as the UI gets it. `live_verdict` is what the running monitor says now, if anything.
+pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> CachedReport {
     let basis = verdict::basis(&rep);
     let mut response = ReportResponse {
         session: id,
@@ -143,7 +143,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Option<LiveVer
             unique_seen_max: l.unique_seen_max,
         }),
     };
-    response.set_headline(basis.headline(live_verdict));
+    response.set_headline(live_verdict.headline(&basis));
     CachedReport { response, basis }
 }
 
@@ -169,7 +169,7 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
-    let monitor_verdict = st.live.read(|s| s.verdict);
+    let monitor_verdict = st.live.read(|s| Monitor { verdict: s.verdict, since: s.verdict_since });
     let (id, dir) = resolve_report_target(&st, q.session)?;
     let Some(dir) = dir else {
         // The running session before its first file, or no session at all.
@@ -180,7 +180,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
     let is_running = running.as_ref() == Some(&dir);
     // The verdict of the monitor says how the running session is now. It does not describe a session
     // that is over, so an old session gets the headline of its own data, as in the CLI.
-    let live_verdict = is_running.then_some(monitor_verdict).flatten();
+    let live_verdict = if is_running { monitor_verdict } else { Monitor::default() };
     // No verdict in this key: a flapping live verdict must not defeat the rate limit.
     let fresh_key = dir.display().to_string();
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);

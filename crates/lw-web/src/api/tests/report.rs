@@ -3,7 +3,7 @@
 
 use crate::analyze::Report;
 use crate::api::report::{analyze_session_raw, build_report, report_episodes};
-use crate::api::report_cache::{REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
+use crate::api::report_cache::{Monitor, REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
 use crate::api::{ReportCache, RunningSession};
 use crate::demo::write_session;
 use crate::live::Live;
@@ -15,9 +15,9 @@ use chrono::{DateTime, Duration as TimeDelta, TimeZone, Utc};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A live verdict in which two or more paths take part.
-fn monitor(verdict: Verdict) -> Option<crate::verdict::LiveVerdict> {
-    Some(crate::verdict::LiveVerdict { verdict, one_path: false })
+/// A live verdict in which two or more paths take part; its start is not known.
+fn monitor(verdict: Verdict) -> Monitor {
+    Monitor { verdict: Some(LiveVerdict { verdict, one_path: false }), since: None }
 }
 
 #[tokio::test]
@@ -54,7 +54,7 @@ async fn report_export_and_compare_endpoints() {
 
 #[test]
 fn live_report_is_reused_for_one_minute() {
-    let rep = Arc::new(build_report(Report::default(), "s".into(), None));
+    let rep = Arc::new(build_report(Report::default(), "s".into(), Monitor::default()));
     assert_eq!(REPORT_FRESH, Duration::from_secs(60));
     let mut c = ReportCache::default();
     assert!(c.get_fresh("k").is_none());
@@ -82,7 +82,7 @@ fn a_cached_report_gets_the_headline_of_a_fresh_build_when_the_live_verdict_chan
     assert_eq!(cached.response.inconclusive_incidents, 2);
     let fresh = build_report(inconclusive_report(), "s".into(), monitor(Verdict::AllOk)).response;
     assert_eq!(fresh.verdict_code, "inconclusive", "the fresh build names the incidents it could not attribute");
-    for live in [monitor(Verdict::AllOk), monitor(Verdict::Unknown), None] {
+    for live in [monitor(Verdict::AllOk), monitor(Verdict::Unknown), Monitor::default()] {
         let now = cached.with_live(live);
         let fresh = build_report(inconclusive_report(), "s".into(), live).response;
         assert_eq!(serde_json::to_value(&*now).unwrap(), serde_json::to_value(&fresh).unwrap(), "live {live:?}");
@@ -288,6 +288,38 @@ async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor()
 }
 
 #[tokio::test]
+async fn the_live_headline_reads_when_the_live_outage_began() {
+    // Task 0291: a DHCP server change at second 10 and a live line outage. The outage began 20
+    // minutes after the change: its layer sentence. Its start is not known: the DHCP headline.
+    let d = tempfile::tempdir().unwrap();
+    let dd = d.path().to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut s = SynthSession::create(&dd, &synth::meta("S", base()), base()).unwrap();
+        write(&mut s, 0, 10);
+        let detail = "DHCP server changed from 192.0.2.1 to 192.0.2.9".into();
+        let ev = EventKind::Security { detector: "rogue_gateway".into(), severity: "high".into(), iface: Some("wlo1".into()), detail };
+        s.write(base() + TimeDelta::seconds(10), vec![Record::Event(ev)]);
+        write(&mut s, 11, 60);
+        s.finish().unwrap();
+    })
+    .await
+    .unwrap();
+    for (since, code) in [(Some(base() + TimeDelta::minutes(20)), "line"), (None, "dhcp_server_changed")] {
+        let live = Live::new();
+        live.update(|snap| {
+            snap.session = Some(meta_at("S", None, base()));
+            snap.verdict = Some(LiveVerdict { verdict: Verdict::LineProblem, one_path: false });
+            snap.verdict_since = since;
+        });
+        let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
+        let (c, body) = get(addr, "/api/report").await;
+        assert_eq!(c, 200, "{body}");
+        assert_eq!(json(&body)["verdict_code"], code, "outage since {since:?}: {body}");
+        let _ = stop.send(());
+    }
+}
+
+#[tokio::test]
 async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict() {
     // `S` has an outage; the monitor now runs another session (no files here) and says all is well.
     let d = tempfile::tempdir().unwrap();
@@ -296,7 +328,7 @@ async fn an_old_session_gets_the_headline_of_its_own_data_not_the_live_verdict()
     live.update(|snap| snap.verdict = Some(LiveVerdict { verdict: Verdict::AllOk, one_path: false }));
     let (addr, _st, stop) = start_with_state(live, d.path().to_path_buf()).await;
     let loaded = crate::session::load(&dir, &crate::session::LoadOpts::default()).unwrap().report;
-    let cli = build_report(loaded.clone(), "S".into(), None).response;
+    let cli = build_report(loaded.clone(), "S".into(), Monitor::default()).response;
     let with_live = build_report(loaded, "S".into(), monitor(Verdict::AllOk)).response;
     assert_ne!(cli.verdict_code, with_live.verdict_code, "the test needs a session whose headline the live verdict would change");
     let (code, body) = get(addr, "/api/report?session=S").await;
@@ -371,7 +403,7 @@ fn report_episodes_are_the_reverse_of_the_time_order_of_the_analysis() {
 #[test]
 fn analyze_gives_the_headline_of_the_web_report() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden/synthetic-dual-path");
-    let web = build_report(analyze_session_raw(&dir).unwrap(), "s".into(), None).response;
+    let web = build_report(analyze_session_raw(&dir).unwrap(), "s".into(), Monitor::default()).response;
     let rep = crate::session::load(&dir, &Default::default()).unwrap().report;
     assert!(!web.verdict_summary.is_empty());
 

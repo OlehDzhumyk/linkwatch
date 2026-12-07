@@ -33,7 +33,8 @@
 //! # Sentence
 //!
 //! Evidence outside the incidents comes first: other network, then a changed DHCP server on the
-//! LAN. A plain "clean" sentence yields to router resets (`evidence`).
+//! LAN. A live verdict that names a failing layer keeps its own sentence over a DHCP change that
+//! came more than `limits::DHCP_CHANGE_OLD_S` before the live outage began (task 0291). A plain "clean" sentence yields to router resets (`evidence`).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -47,8 +48,10 @@
 
 use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
+use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
+mod dhcp_age;
 mod evidence;
 pub mod limits;
 mod one_path;
@@ -112,16 +115,27 @@ pub fn basis(report: &Report) -> Basis {
         single: single::single(report),
         one_path: OnePath::of(report),
         evidence: Evidence::of_report(report),
+        dhcp_changed_at: dhcp_age::last_change(report),
+        live_since: None,
     };
     Basis { layer, counts }
 }
 
 impl Basis {
-    /// The headline with the live verdict `live` (see [`headline`]).
+    /// The headline with the live verdict `live` (see [`headline`]). The start of the live
+    /// verdict is not known: an old DHCP server change keeps its headline ([`Basis::headline_since`]).
     pub fn headline(&self, live: Option<LiveVerdict>) -> Headline {
+        self.headline_since(live, None)
+    }
+
+    /// The headline with the live verdict `live`, which began at `since` (the monitor's
+    /// `verdict_since`). A live failing layer keeps its sentence over a DHCP server change that
+    /// came more than `limits::DHCP_CHANGE_OLD_S` before `since` (task 0291).
+    pub fn headline_since(&self, live: Option<LiveVerdict>, since: Option<DateTime<Utc>>) -> Headline {
         let live = live.filter(|l| l.verdict != Verdict::Unknown);
         let one_path = OnePath { live, ..self.counts.one_path.clone() };
-        let counts = Counts { live: live.is_some(), one_path, ..self.counts.clone() };
+        let live_since = live.and(since);
+        let counts = Counts { live: live.is_some(), one_path, live_since, ..self.counts.clone() };
         explain_with(live.map(|l| l.verdict).or(evidence::layer(self.layer, &self.counts.evidence)), &counts)
     }
 }
@@ -187,6 +201,10 @@ pub struct Counts {
     pub one_path: OnePath,
     /// Facts outside the incidents that change the headline.
     pub evidence: Evidence,
+    /// The time of the last DHCP server change, when every change line gives its time.
+    pub dhcp_changed_at: Option<DateTime<Utc>>,
+    /// When the live verdict began. Set by [`Basis::headline_since`]; only with a live verdict.
+    pub live_since: Option<DateTime<Utc>>,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -219,7 +237,7 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 /// single-path verdict: incidents that could not be attributed (`inconclusive`), or a path that
 /// was degraded for a long time (`degraded`). Both come before the "healthy" sentences.
 pub(crate) fn explain_with(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    evidence::before_layer(verdict, &c.evidence).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
+    evidence::before_layer(verdict, c).unwrap_or_else(|| evidence::after_layer(layer_sentence(verdict, c), &c.evidence))
 }
 
 /// The sentence of the layer verdict alone.

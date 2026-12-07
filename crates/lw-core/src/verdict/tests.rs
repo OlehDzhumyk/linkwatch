@@ -7,6 +7,8 @@ use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 
+mod live_dhcp;
+
 fn t0() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap()
 }
@@ -655,6 +657,8 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                     single,
                                     one_path,
                                     evidence,
+                                    dhcp_changed_at: None,
+                                    live_since: None,
                                 };
                                 seen.insert(explain_with(verdict, &c).code);
                             }

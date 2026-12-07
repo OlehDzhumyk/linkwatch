@@ -1,7 +1,7 @@
 ---
 id: 0291
 title: "An old DHCP server change replaces the headline of a live outage"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
@@ -16,10 +16,10 @@ Owner decision stays: the DHCP headline overrides a line outage only when the DH
 
 ## Done when
 
-- [ ] A test: an old DHCP event plus a live `IspDown` gives the layer sentence in the live view (fails on Base).
-- [ ] The DHCP evidence is still visible as a finding.
-- [ ] Each golden diff entry is explained; CHANGELOG.
-- [ ] Owned files: crates/lw-core/src/verdict/**, crates/lw-web/src/**, testdata/golden/**, CHANGELOG.md, tasks/0291-*.md
+- [x] A test: an old DHCP event plus a live `IspDown` gives the layer sentence in the live view (fails on Base).
+- [x] The DHCP evidence is still visible as a finding.
+- [x] Each golden diff entry is explained; CHANGELOG.
+- [x] Owned files: crates/lw-core/src/verdict/**, crates/lw-web/src/**, testdata/golden/**, CHANGELOG.md, tasks/0291-*.md
 
 ## How to check
 
