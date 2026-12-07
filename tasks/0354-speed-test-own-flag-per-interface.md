@@ -1,11 +1,11 @@
 ---
 id: 0354
 title: "Speed test marks only its own interface as own activity"
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/w8-tick
 ---
 
 ## Why

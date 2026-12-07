@@ -197,7 +197,7 @@ mod tests {
             live,
             ifaces: Arc::new(vec![(iface.to_string(), IfaceRole::Ethernet)]),
             isp_hop: Arc::new(RwLock::new(hop)),
-            speedtest_active: Default::default(),
+            speedtest: Default::default(),
             scanning_ifaces: Default::default(),
             last_tick_mono: Default::default(),
             shutdown,

@@ -115,7 +115,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 /// A speed test or an active Wi-Fi scan runs: a LAN sweep now would disturb it.
 fn lan_busy(ctx: &Ctx) -> bool {
-    ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    ctx.speedtest.any() || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
 }
 
 /// A subnet in CIDR form. Its own type, so it cannot take the place of an interface name.

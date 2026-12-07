@@ -45,7 +45,7 @@ pub(crate) async fn run_session(
         live: p.live.clone(),
         ifaces: p.ifaces.clone(),
         isp_hop: Arc::new(RwLock::new(tick::IspHop::new(cfg.targets.isp_hop))),
-        speedtest_active: Arc::new(AtomicBool::new(false)),
+        speedtest: Default::default(),
         scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
         last_tick_mono: Arc::new(AtomicU64::new(clock::mono_ns())),
         shutdown: stop_rx_tasks,

@@ -75,7 +75,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let do_tcp = tick.is_multiple_of(tcp_every);
         // This tick's copy of the hop: the probes use its address, the answers go back below.
         let mut hop = ctx.isp();
-        let speedtest_active = ctx.speedtest_active.load(Ordering::Relaxed);
+        let speedtest_iface = ctx.speedtest.iface();
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
         let plan = TickPlan { isp: hop.addr(), dns, do_tcp, timeout };
@@ -86,7 +86,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
         sum.ticks += 1;
-        let facts = TickFacts { at, period, overrun, speedtest_active, scanning };
+        let facts = TickFacts { at, period, overrun, speedtest_iface, scanning };
         let (states, class) = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
@@ -308,6 +308,8 @@ pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
     }
 }
 
+#[cfg(test)]
+mod speedtest_tests;
 #[cfg(test)]
 mod stall_tests;
 #[cfg(test)]

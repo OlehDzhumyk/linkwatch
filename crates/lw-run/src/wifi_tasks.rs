@@ -128,7 +128,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.stopping() {
                 return Ok(());
             }
-            if ctx.speedtest_active.load(Ordering::Relaxed) {
+            if ctx.speedtest.any() {
                 continue;
             }
             let fresh = match nl.trigger_scan(w) {

@@ -9,6 +9,7 @@ mod frontend;
 mod observer;
 mod session_choice;
 mod session_run;
+mod speedtest_flag;
 mod summary;
 mod tick;
 mod wifi_tasks;
@@ -35,7 +36,7 @@ use session_run::run_session;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use summary::Summary;
@@ -59,7 +60,8 @@ struct Ctx {
     live: Live,
     ifaces: Arc<Vec<(String, IfaceRole)>>,
     isp_hop: Arc<RwLock<tick::IspHop>>, // here, not in the tick loop: a restarted loop keeps it
-    speedtest_active: Arc<AtomicBool>,
+    /// The interface that our speed test loads now (task 0354).
+    speedtest: speedtest_flag::SpeedTestFlag,
     /// Interfaces currently running an active (off-channel) Wi-Fi scan.
     scanning_ifaces: Arc<Mutex<HashSet<String>>>,
     last_tick_mono: Arc<AtomicU64>,
