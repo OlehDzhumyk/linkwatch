@@ -1,0 +1,114 @@
+//! Network checks of `check`: ICMP permission, interfaces with a real probe, ARP in one subnet.
+
+use crate::{Item, Level, item, read_trim};
+use lw_config::Config;
+use lw_model::IfaceRole;
+use lw_sense::{link, probe};
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
+/// Unprivileged ICMP.
+pub(crate) fn icmp_permission(out: &mut Vec<Item>) {
+    let gid = nix::unistd::getgid().as_raw();
+    match read_trim("/proc/sys/net/ipv4/ping_group_range") {
+        Some(r) => {
+            let mut it = r.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
+            let (lo, hi) = (it.next().unwrap_or(1), it.next().unwrap_or(0));
+            let ok = (lo..=hi).contains(&(gid as u64)) || nix::unistd::geteuid().is_root();
+            out.push(
+                item(
+                    if ok { Level::Ok } else { Level::Fail },
+                    "icmp permission",
+                    format!("ping_group_range {r}, gid {gid}"),
+                    (!ok).then_some("sysctl -w net.ipv4.ping_group_range='0 2147483647' (see deploy/90-linkwatch.conf)"),
+                )
+                .code("icmp_permission"),
+            );
+        }
+        None => out.push(item(Level::Warn, "icmp permission", "cannot read ping_group_range", None)),
+    }
+}
+
+/// What the interface checks found for the later checks.
+pub(crate) struct IfaceScan {
+    /// The interface and its masked IPv4 network.
+    pub subnets: Vec<(String, u32)>,
+    /// The gateway of the first interface that has one.
+    pub first_gw: Option<Ipv4Addr>,
+}
+
+/// Interfaces, links, a real probe on each.
+pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -> IfaceScan {
+    let mut scan = IfaceScan { subnets: Vec::new(), first_gw: None };
+    for (name, role) in ifaces {
+        let l = link::read(name);
+        let label = format!("iface {name} ({role:?})");
+        if !l.present {
+            out.push(item(Level::Fail, label, "not present", Some("check the name with `ip link`")));
+            continue;
+        }
+        if !l.carrier {
+            let fix =
+                if *role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
+            out.push(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
+            continue;
+        }
+        let Some(ip) = l.ipv4 else {
+            out.push(item(Level::Fail, label, "no IPv4 address", Some("enable DHCP on this interface")));
+            continue;
+        };
+        if let (Some(p), true) = (l.prefix_len, true) {
+            scan.subnets.push((name.clone(), u32::from(ip) & (u32::MAX.checked_shl(32 - p as u32).unwrap_or(0))));
+        }
+        match l.gateway.or(cfg.targets.gateway) {
+            Some(gw) => {
+                if scan.first_gw.is_none() {
+                    scan.first_gw = Some(gw);
+                }
+                out.push(gateway_probe(name, label, ip, gw).await);
+            }
+            None => out.push(item(
+                Level::Warn,
+                label,
+                format!("{ip}, no default route on this interface"),
+                Some("the monitor needs a gateway per interface (a route with a higher metric is enough)"),
+            )),
+        }
+    }
+    scan
+}
+
+async fn gateway_probe(name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr) -> Item {
+    let r = probe::icmp::ping(name, gw, Duration::from_millis(900)).await;
+    item(
+        if r.ok { Level::Ok } else { Level::Fail },
+        label,
+        format!("{ip}, gateway {gw}: {}", if r.ok { format!("{:.1} ms", r.rtt_ms.unwrap_or(0.0)) } else { r.err.unwrap_or_default() }),
+        (!r.ok).then_some("if error is 'permission', see icmp permission; otherwise the router does not answer on this path"),
+    )
+}
+
+/// Two interfaces in one subnet: ARP flux would mix up the paths. Returns whether they share one.
+pub(crate) fn arp_same_subnet(subnets: &[(String, u32)], out: &mut Vec<Item>) -> bool {
+    let mut same = false;
+    for i in 0..subnets.len() {
+        for j in i + 1..subnets.len() {
+            same |= subnets[i].1 == subnets[j].1;
+        }
+    }
+    if same {
+        let ai = read_trim("/proc/sys/net/ipv4/conf/all/arp_ignore").unwrap_or_default();
+        let aa = read_trim("/proc/sys/net/ipv4/conf/all/arp_announce").unwrap_or_default();
+        let ok = ai == "1" && aa == "2";
+        out.push(
+            item(
+                if ok { Level::Ok } else { Level::Fail },
+                "arp (same subnet)",
+                format!("arp_ignore={ai} arp_announce={aa}"),
+                (!ok).then_some("install deploy/90-linkwatch.conf to /etc/sysctl.d and run `sysctl --system` (done by install.sh)"),
+            )
+            .code("path_isolation"),
+        );
+    }
+    same
+}
