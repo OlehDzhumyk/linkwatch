@@ -1,7 +1,7 @@
 ---
 id: 0365
 title: "OverrunHold: explicit modes and one shared tick step (refactor, no row change)"
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0343
@@ -28,7 +28,7 @@ a change of order in production passes every row.
       (no urgent alert while the mark is set; pinned only with the mark; AllOk always ends a pin).
 - [x] Every row R1-R29, R6b, R15 unchanged; no golden diff; the module doc points to the task
       table instead of repeating it.
-- [ ] Second-family review (observer rule).
+- [x] Second-family review (observer rule): gemini-4-neon r1 approve, 0 findings.
 
 ## Transition table (design, 2026-12-07)
 
