@@ -1,11 +1,11 @@
 ---
 id: 0358
 title: "Own traffic bursts do not leave a path degraded for the rest of the loss window"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0340
-branch:
+branch: t3/w7-evidence
 ---
 
 ## Why
@@ -26,6 +26,21 @@ not own, so a 10-minute session gets a network `Degraded` finding for own traffi
 ## How to check
 
 `TARGET_VOLUME=lw-target-0358 sh scripts/verify-changed.sh`, then full CI.
+
+## Result
+
+Decision: the analyzer side (option 2). Option 1 makes the own-traffic limits `Classify` keys: a
+config key change, which the brief does not allow. The analyzer counts the ticks that enter the
+loss window since the last heavy own-traffic tick (a late tick does not enter it, as in the
+classifier) and drops every `degraded` tick while that count is below `Classify::window_ticks`
+(`SelfTraffic::in_window`, `crates/lw-core/src/analyze/ingest/record.rs`; `Opts::window_ticks`
+from the session's classifier settings). Cost: a real loss run loses up to one window of Degraded
+time after each burst; the run before the burst still counts. A new run restarts the classifier
+window, but the analyzer count goes on: at most one window after a restart is dropped too.
+
+Test: `lw-session` `tests::own_traffic` (the burst input gives no finding, fails on 93c661e with
+`f_degraded` 12 %; idle loss and a real run with a burst at its end still give it). The agreement
+table (`tests::agreement`) has the burst session and compares Degraded ticks per path.
 
 ## Follow-ups
 
