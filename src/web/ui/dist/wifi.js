@@ -11,9 +11,6 @@ import { t } from "./i18n.js";
 import { tip } from "./tips.js";
 import { busyTone, sigTone } from "./status.js";
 import { kv } from "./ui.js";
-// Other modules import these from here.
-export { maskedMac } from "./mac.js";
-export { renderTopology } from "./topology.js";
 const groupOrder = (m) => (m.group === "ours" ? 0 : m.group === "interfering" ? 1 : 2);
 export function renderScan() {
     const box = byId("scan");

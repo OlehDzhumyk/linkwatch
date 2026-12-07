@@ -14,10 +14,6 @@ import { tip } from "./tips.js";
 import { busyTone, sigTone } from "./status.js";
 import { kv } from "./ui.js";
 
-// Other modules import these from here.
-export { maskedMac } from "./mac.js";
-export { renderTopology } from "./topology.js";
-
 const groupOrder = (m: BssMeta): number => (m.group === "ours" ? 0 : m.group === "interfering" ? 1 : 2);
 
 export function renderScan(): void {
