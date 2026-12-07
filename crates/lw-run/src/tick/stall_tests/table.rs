@@ -304,3 +304,21 @@ fn r31_a_flapping_outage_with_sparse_late_ticks_sends_its_urgent_alert() {
     shown("R31", &run, &[(0, OK_V, false), (2, RP, false)]);
     alerts("R31", &run, &[(16, U, true)]);
 }
+
+/// Review 0364 r1 neon f1 (a): most ticks of the window are late, with one evidence tick after
+/// each stall. Evidence ticks that are fewer than the late ticks of the window do not confirm
+/// the outage (rule 31b): the window reaches its cap and pins the held layer with the mark.
+#[test]
+fn r32_sparse_evidence_between_long_stalls_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL], 5), (&[DEAD, STALL], 2), (&[DEAD], 1)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R32: {:?}", run.alerts_at);
+    alerts("R32", &run, &[(13, HS, false)]);
+}
+
+/// Review 0364 r1 neon f1 (b): two late ticks for each evidence tick (67 % late).
+#[test]
+fn r33_one_evidence_tick_per_two_late_ticks_does_not_confirm_the_window() {
+    let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL, STALL, DEAD], 5)]));
+    assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R33: {:?}", run.alerts_at);
+    alerts("R33", &run, &[(12, HS, false)]);
+}
