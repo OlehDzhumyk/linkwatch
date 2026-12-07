@@ -29,6 +29,7 @@ pub(in crate::analyze) struct Parts {
     pub blinds: Vec<SessionBlind>,
     pub router: Option<RouterReport>,
     pub lan: Option<LanReport>,
+    pub dns_servers: BTreeMap<std::net::Ipv4Addr, DnsServerCount>,
 }
 
 /// Length of the session in hours (0 without data).
@@ -64,6 +65,7 @@ pub(in crate::analyze) fn assemble(p: Parts) -> Report {
         session_blinds: p.blinds,
         router: p.router,
         lan: p.lan,
+        dns_servers: p.dns_servers,
         ..Default::default()
     };
     rep.observer_findings = texts(&p.observer.findings);
@@ -98,6 +100,7 @@ mod tests {
             blinds: vec![],
             router: None,
             lan: None,
+            dns_servers: BTreeMap::new(),
         }
     }
 

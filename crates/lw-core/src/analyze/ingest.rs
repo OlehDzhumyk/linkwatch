@@ -7,11 +7,12 @@ use super::Opts;
 use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, local_hour};
 use super::stages::episodes::{BadTick, ClosedEp};
-use super::wifi_band;
-use crate::classify::{discounted, has_link, is_bad, is_no_link_tick};
+use super::{DnsServerCount, wifi_band};
+use crate::classify::{WindowTick, discounted, has_link, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
 
 mod record;
 mod timing;
@@ -32,6 +33,8 @@ pub(super) struct Ingested {
     pub(super) to: Option<DateTime<Utc>>,
     /// When the ISP hop was known, run by run (any interface).
     pub(super) hop: super::hop::HopKnown,
+    /// DNS queries and answers per server, over all paths ([`record_dns`]).
+    pub(super) dns_servers: BTreeMap<Ipv4Addr, DnsServerCount>,
     pub(super) host: HostAcc,
     pub(super) router_samples: Vec<(DateTime<Utc>, RouterSample)>,
     pub(super) lan_samples: Vec<(DateTime<Utc>, LanSample)>,
@@ -180,12 +183,16 @@ impl Ingested {
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
         let own = own_activity(a, run, ts, s, opts.window_ticks);
+        record_dns(&mut self.dns_servers, s, discounted(own.any(), host_late));
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
         let prev_bad = step_prev_bad(a, bad && !no_link);
-        // A tick without link enters the classifier's loss window too.
+        // The analyzer's copy of the classifier's loss window, with the heavy ticks marked (tasks
+        // 0358, 0372; ANALYSIS-MAP D5). Every tick enters it, also one without link. While it
+        // holds a heavy tick with loss, a `degraded` state is no network evidence.
         let heavy = is_heavy(s, interval_s, opts);
-        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late));
+        a.own.loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
+        let in_window = a.own.loss_window.holds_own_loss();
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;

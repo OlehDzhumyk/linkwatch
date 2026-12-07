@@ -16,8 +16,9 @@ owner rule.
 
 ## Done when
 
-- [ ] One list in `docs/LIMITS.md`: IPv6, the radio or router on one path (ADR 0010), a dead DNS
-      server among working ones (unless 0311 reports it), paths on different networks, sessions
+- [ ] One list in `docs/LIMITS.md`: IPv6, the radio or router on one path (ADR 0010), a DNS server that
+      fails only part of the time while another answers (the report names a server that answered no
+      query, task 0370), paths on different networks, sessions
       above about 30 days.
 - [ ] The report (Markdown and support pack, EN and UK) shows the item that applies to the session:
       one path, a session above 30 days, an IPv6 address on a path.

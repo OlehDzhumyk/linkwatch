@@ -755,6 +755,7 @@ export const EN = {
     "m.pt_evening": "{iface}: {n} of {total} drops happen in the evening (18–24), when everyone is online",
     "m.f_no_addr": "{iface}: had link but never an address with a gateway (no DHCP or no default route)",
     "m.f_never_link": "{iface}: never had link during this session (not connected)",
+    "m.f_dns_server_dead": "DNS server {server} answered none of {n} queries, while another DNS server answered",
     "m.f_resolution": "Time resolution: one probe every {s} s; drops shorter than that can be missed.",
     "m.f_no_link": "{iface}: no link or address for {n} ticks (unplugged, disconnected or no DHCP)",
     "m.f_iface_sig": "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms, signal {sig} dBm",

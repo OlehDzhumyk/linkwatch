@@ -14,7 +14,8 @@ const BURST_BYTES: u64 = 5_000_000;
 
 /// How one tick of the probed path looks: partial loss (one of three internet targets lost),
 /// heavy own traffic, a late tick (`overrun`), no link (cable out), a new run (`r2`, a restart
-/// of the monitor; it applies to both paths), a router that does not answer ICMP (`gw_silent`) or
+/// of the monitor; it applies to both paths), a run without an id (`no_id`: `"run":""`, also on
+/// both paths), a router that does not answer ICMP (`gw_silent`) or
 /// is not probed (`gw_none`), and no internet target answers (`wan_down`: a bad state).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Tick {
@@ -23,6 +24,7 @@ pub(super) struct Tick {
     pub(super) overrun: bool,
     pub(super) no_link: bool,
     pub(super) run2: bool,
+    pub(super) no_id: bool,
     pub(super) gw_silent: bool,
     pub(super) gw_none: bool,
     pub(super) wan_down: bool,
@@ -69,6 +71,9 @@ fn session_on(iface_marked: &str, tick: impl Fn(i64) -> Tick) -> tempfile::TempD
             let mut env = sample(iface, sec, mono, true, true, PathState::Unknown);
             if t.run2 {
                 env.run = "r2".into();
+            }
+            if t.no_id {
+                env.run = String::new();
             }
             if let Record::Sample(s) = &mut env.rec
                 && iface == iface_marked
@@ -167,6 +172,48 @@ fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
     let after = format!("\"ts\":{}", serde_json::to_string(&at(110)).unwrap());
     let line = text.lines().find(|l| l.contains(&after) && l.contains("wlo1")).unwrap();
     assert!(line.contains("\"degraded\""), "{line}");
+}
+
+/// Task 0378 (review w8-analyze r1 f1): a run without an id (`"run":""`) has the loss window of a
+/// named run, `classify.window_ticks` long. Each row is compared with the same session with
+/// named runs only. Writers always set a run id, so the case is latent.
+#[test]
+fn a_run_without_an_id_has_the_loss_window_of_a_named_run() {
+    // Name, the tick, the Degraded ticks are zero (else: some, so the window size shows).
+    type Row = (&'static str, fn(i64) -> Tick, bool);
+    let rows: [Row; 5] = [
+        ("three heavy bursts, no run id", |s| Tick { no_id: true, ..bursts(s) }, true),
+        ("no run id first, then a named run", |s| Tick { run2: s >= 300, no_id: s < 300, ..bursts(s) }, true),
+        ("a named run first, then no run id", |s| Tick { run2: s >= 300, no_id: s >= 300, ..bursts(s) }, true),
+        // A burst just before a real loss run: the window hides the ticks of the run that follow
+        // the burst within one window, no more and no fewer.
+        ("window size, no run id", |s| Tick { no_id: true, ..burst_then_loss(s) }, false),
+        ("window size, no run id after a named run", |s| Tick { run2: s >= 90, no_id: s >= 90, ..burst_then_loss(s) }, false),
+    ];
+    for (name, tick, none) in rows {
+        let d = own_traffic_session(tick);
+        let named = own_traffic_session(|s| Tick { no_id: false, ..tick(s) });
+        for reclassify in [false, true] {
+            let opts = LoadOpts { reclassify, ..Default::default() };
+            let ticks = |dir: &Path| wifi(&load(dir, &opts).unwrap()).degraded_ticks;
+            let (got, want) = (ticks(d.path()), ticks(named.path()));
+            let what = format!("{name} (reclassify {reclassify}): {got} Degraded ticks, named run {want}");
+            assert_eq!(got, want, "{what}");
+            assert_eq!(want == 0, none, "{what}");
+        }
+    }
+}
+
+/// Three heavy bursts with partial loss at 100..181 s and again 300 s later.
+fn bursts(s: i64) -> Tick {
+    let b = burst_at(s) || burst_at(s - 300);
+    Tick { partial_loss: b, heavy: b, ..Default::default() }
+}
+
+/// A heavy lossy burst at 98 and 99 s, then a real loss run.
+fn burst_then_loss(s: i64) -> Tick {
+    let b = (98..100).contains(&s);
+    Tick { partial_loss: b || idle_loss(s), heavy: b, ..Default::default() }
 }
 
 /// The Degraded ticks of the session without the heavy ticks (`dir`, path `iface`) that the older

@@ -75,6 +75,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | State must hold | debounce before a transition | `lw-core/src/classify.rs:PathClassifier::debounce` | `DEFAULT_DEBOUNCE_TICKS` = 3 |
 | DNS failure count | `DnsDown` only from the Nth failure in a row; cleared by carrier loss | `lw-core/src/classify/dns.rs:DnsMemory::record`, `for_state` | `DNS_FAILS_TO_COUNT` = 2 |
 | DNS server of the tick | one server for all paths in one tick | `lw-run/src/tick.rs:dns_server_of_tick` | none |
+| DNS answers per server (session, all paths) | finding `f_dns_server_dead` for a server with no answer while another answered; a lost query counts only in state `ok`, `degraded` or `dns_down`, not under own load or on a late host; no verdict, episode, incident or alert reads it | `lw-core/src/analyze/ingest/record.rs:record_dns`; `lw-core/src/analyze/detect.rs:dns_server_findings` | `MIN_DNS_SERVER_QUERIES` = 10 |
 | Own scan, scan tail, speed test | classifier: no new outage, DNS loss ignored, tick not counted for Degraded | `lw-core/src/classify/scan_tail.rs:ScanTail::feed`, `lw-core/src/classify.rs:PathClassifier::feed` | `SCAN_TAIL_HOLD_S` = 3 s |
 | Own scan, speed test | attr suspect `Scan`, `SpeedTest` (strong) | `lw-core/src/analyze/attribution/candidates.rs:own_load` | `SCAN_BASE_S` 2, `SCAN_MAX_S` 12, `SPEEDTEST_BASE_S` 5, `SPEEDTEST_MAX_S` 30 (s) |
 | Own heavy traffic | attr suspect `SelfTraffic`; stalls counted apart; Degraded run excluded | `lw-core/src/analyze/ingest.rs:record_self_traffic`; `lw-core/src/analyze/attribution/candidates.rs:own_load` | `Opts::self_traffic_bps` 10e6, `self_traffic_pps` 2000 (`lw-core/src/analyze/opts.rs`); `SELF_TRAFFIC_BASE_S` 5, `SELF_TRAFFIC_MAX_S` 30 |
@@ -208,8 +209,7 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   options (the tick length, the own-traffic limits) that are not `Classify` keys. So a burst of own
   traffic with partial loss keeps the live window, the live path state and its state changes
   `degraded` for one window (30 ticks). The analyzer drives its own copy of that window
-  (`classify::LossWindow`, the type of the classifier itself; `step_loss_window` in
-  `lw-core/src/analyze/ingest/record.rs`, tasks 0358, 0372): the same ticks enter it (also a tick
+  (`classify::LossWindow`, the type of the classifier itself; tasks 0358, 0372): the same ticks enter it (also a tick
   without link; a late tick does not), a new run empties it, and the same rules count a tick
   (state `ok` or `degraded`, not our scan or speed test) and a lost router probe (only while a
   counted tick in the window answered the router). The analyzer only marks the heavy ticks. While

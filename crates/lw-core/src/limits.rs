@@ -17,3 +17,8 @@ pub const HIGH_RETRY_PER_MIN: f64 = 60.0;
 pub fn is_high_retry_rate(per_min: f64) -> bool {
     per_min >= HIGH_RETRY_PER_MIN
 }
+
+/// A DNS server is named dead only after this many queries with no answer. The servers take turns,
+/// one query in 5 ticks: with two servers 10 queries are about 100 s of asking on one path, 50 s on
+/// two, so one lost reply cannot name a server. Engineering estimate.
+pub const MIN_DNS_SERVER_QUERIES: u64 = 10;
