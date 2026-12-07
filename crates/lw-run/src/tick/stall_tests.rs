@@ -35,7 +35,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
         rx_delta: 0,
         tx_delta: 0,
         state: PathState::Unknown,
-        speedtest_active: false,
+        speedtest_active: t.speedtest,
         overrun,
         scan_active: t.scan && role == IfaceRole::Wifi,
         t: None,
@@ -57,6 +57,8 @@ struct T {
     scan: bool,
     /// `eth0` has carrier but no address (`no_ip`): it takes part, but it is not comparable.
     eth_no_ip: bool,
+    /// Our speed test runs (both paths).
+    speedtest: bool,
     late: Late,
 }
 
@@ -65,7 +67,7 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, eth_no_ip: false, late: ON_TIME };
+const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, eth_no_ip: false, speedtest: false, late: ON_TIME };
 const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
@@ -82,6 +84,8 @@ const LONG: T = STALL;
 const AFTER: T = DEAD.late(AFTER_LONG);
 /// On time: the gateways answer, the internet is dead on both paths (`UpstreamProblem`).
 const UP_DEAD: T = T { gw_only: true, ..DEAD };
+/// On time: our speed test runs, both paths dead (class own).
+const SPEEDTEST_DEAD: T = T { speedtest: true, ..DEAD };
 /// On time: `wlo1` scans and is dead, `eth0` is up.
 const SCAN: T = T { scan: true, ..WIFI_DEAD };
 
@@ -579,6 +583,16 @@ mod table {
         let run = live(3, &seq(&[(&[DEAD], 3), (&[STALL, STALL, STALL, STALL, STALL, DEAD], 10)]));
         shown("R23", &run, &[(0, OK_V, false), (2, RP, false), (12, RP, true)]);
         alerts("R23", &run, &[(12, HS, false)]);
+    }
+
+    /// R24 (rule 9, coordinator 2026-12-07, review 0343 r1 neon f4): a tick of our own speed test
+    /// ends a run of evidence ticks, as it ends the candidate of `PathClassifier::feed`. Two bad
+    /// ticks on time, our tick, one bad tick: no `d` evidence ticks in a row, the stall is held.
+    #[test]
+    fn r24_our_own_tick_ends_a_run_of_evidence_ticks() {
+        let run = live(3, &seq(&[(&[STALL], 3), (&[DEAD], 2), (&[SPEEDTEST_DEAD], 1), (&[DEAD], 1), (&[OK], 4)]));
+        shown("R24", &run, &[(0, OK_V, false)]);
+        alerts("R24", &run, &[]);
     }
 
     #[test]

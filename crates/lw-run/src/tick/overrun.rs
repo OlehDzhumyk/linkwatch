@@ -240,9 +240,9 @@ impl OverrunHold {
         None
     }
 
-    /// The counts of a tick on time by its class (rules 6-9). An own tick is no tick on time
-    /// (D3): it does not end a run of late ticks (review 0343 r1 neon f3), and it does not break
-    /// a confirmed outage (D4).
+    /// The counts of a tick on time by its class (rules 6-9). An own tick is no tick on time and
+    /// no evidence (D3): it does not end a run of late ticks (review 0343 r1 neon f3), it ends a
+    /// run of evidence ticks, and it does not break a confirmed outage (D4).
     fn count_on_time(&mut self, class: TickClass) {
         match class {
             TickClass::Evidence => {
@@ -254,8 +254,14 @@ impl OverrunHold {
                 self.confirmed = false;
                 self.on_time_in_row = self.on_time_in_row.saturating_add(1);
             }
-            TickClass::Own if !self.confirmed => self.on_time_in_row = 0,
-            TickClass::Own => {}
+            // Rule 9 (coordinator 2026-12-07, review 0343 r1 neon f4): our own tick ends a run
+            // of evidence ticks, as it ends the candidate of `PathClassifier::feed`.
+            TickClass::Own => {
+                self.evidence_run = 0;
+                if !self.confirmed {
+                    self.on_time_in_row = 0;
+                }
+            }
         }
     }
 

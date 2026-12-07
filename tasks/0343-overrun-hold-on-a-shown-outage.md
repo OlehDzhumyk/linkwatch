@@ -136,6 +136,7 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R20 | 0343 r1 neon f2 (coordinator 2026-12-07, changed by R23) | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x10` | WifiProblem 2-11; WifiProblem and mark @12; RP and mark from 13 | hs `outage:wifi_problem:host_stalled` @12; no u | u `outage:router_problem` @16 | |
 | R21 | 0343 r1 neon f1 | R14 with `eth0` `no_ip` on every tick, `min_outage_s` 5 | | no u | u `outage:single_path` @18 (0343 r1 code) | |
 | R22 | 0343 r1 neon f3 (coordinator 2026-12-07) | `DEAD x3, STALL x5, SCAN, STALL x5, DEAD` | RP from 2; mark from 9 | hs @12; no u | u @14 (0343 r1 code); master: mark @12 | |
+| R24 | 0343 r1 neon f4, rule 9 (coordinator 2026-12-07) | `STALL x3, DEAD x2, SPEEDTEST_DEAD, DEAD, OK x4` | AllOk on every tick | none | RP 6-8 (0343 r1 code) | |
 | R23 | 0343 r1 neon f3 second part (coordinator 2026-12-07) | `DEAD x3, [STALL x5, DEAD] x10` | RP from 2; mark from 12 | hs @12; no u | u @14 (0343 r1 code); master: the same as the row | |
 
 ### Rules
@@ -154,7 +155,8 @@ On a tick on time:
 6. `late_in_row = 0`.
 7. E: `evidence_run += 1`; `on_time_in_row += 1`.
 8. G: `evidence_run = 0`; `confirmed = false`; `on_time_in_row += 1`.
-9. N: `on_time_in_row = 0` unless `confirmed`; nothing else changes.
+9. N: `evidence_run = 0` (coordinator 2026-12-07: as `PathClassifier::feed` clears the
+   candidate; row R24); `on_time_in_row = 0` unless `confirmed`; `confirmed` stays (D4).
 10. If `stalled` and `on_time_in_row >= clear_after`: the mark clears (`cleared_at = at`).
 11. If E, `evidence_run >= d` and `of_tick` is failing: `confirmed = true`.
 12. If `confirmed`, or not `settling`, or `on_time_in_row > settle`: show `of_tick` (rule 15).
