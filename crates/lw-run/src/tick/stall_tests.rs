@@ -132,6 +132,9 @@ struct Run {
     degraded: Vec<bool>,
     /// The outage alerts with the index of their tick: key and urgency.
     alerts_at: Vec<(usize, String, bool)>,
+    /// After each tick: the headline of the live verdict is the stall view (code
+    /// `live_host_stalled`, task 0364), from `verdict::headline` over an empty report.
+    stall_view: Vec<bool>,
     /// After each tick: the index of the tick where the outage time of the alert starts
     /// ([`OverrunHold::outage_since`]; negative: in the ten good ticks before).
     outage_since: Vec<i64>,
@@ -146,16 +149,16 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
 
 /// [`live`] with the alert after `min_outage_s`.
 fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
-    live_on([("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)], debounce_ticks, ticks, min_outage_s)
+    live_on(&[("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)], debounce_ticks, ticks, min_outage_s)
 }
 
 /// [`live_with`] on other paths. A wired path takes the `eth` fields of a tick.
-fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
+fn live_on(paths: &[(&str, IfaceRole)], debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
     let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
     let (mut hop, mut track, mut had_link) = (IspHop::new(None), VerdictTrack::new(debounce_ticks, min_outage_s, t0), HashMap::new());
-    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
+    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], stall_view: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
         let (mut states, mut class) = (vec![], ClassOf::default());
@@ -178,6 +181,8 @@ fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_
         if i >= 10 {
             run.outage_since.push((track.outage_since() - t0).num_seconds() - 10);
             run.shown.push((step.live.verdict, track.host_stalled()));
+            let headline = lw_core::verdict::headline(&lw_core::analyze::Report::default(), Some(step.live));
+            run.stall_view.push(headline.code == "live_host_stalled");
             run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
         }
     }
@@ -408,3 +413,6 @@ fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
 
 /// Task 0343: the rows of the state table.
 mod table;
+
+/// Task 0364: the view of the live verdict per tick (the stall caveat).
+mod views;

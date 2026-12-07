@@ -171,7 +171,7 @@ pub const CODES: &[&str] = &[
     "single_internet",
     "single_upstream",
     "single_dns",
-    host_stall::CODE,
+    "live_host_stalled",
     "waiting",
 ];
 

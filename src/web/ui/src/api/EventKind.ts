@@ -6,7 +6,13 @@ import type { NetworkFingerprint } from "./NetworkFingerprint.js";
 import type { PathState } from "./PathState.js";
 import type { Verdict } from "./Verdict.js";
 
-export type EventKind = { "kind": "start", version: string, gap_s?: number, boot_id: string, prev_boot_id?: string, } | { "kind": "stop", reason: string, } | { "kind": "state_change", iface: string, from: PathState, to: PathState, prev_duration_s: number, } | { "kind": "verdict_change", from: Verdict, to: Verdict, prev_duration_s: number, } | { "kind": "link_change", iface: string, from: LinkState, to: LinkState, } | { "kind": "roam", iface: string, from_bssid?: string, to_bssid?: string, 
+export type EventKind = { "kind": "start", version: string, gap_s?: number, boot_id: string, prev_boot_id?: string, } | { "kind": "stop", reason: string, } | { "kind": "state_change", iface: string, from: PathState, to: PathState, prev_duration_s: number, } | { "kind": "verdict_change", from: Verdict, to: Verdict, prev_duration_s: number, 
+/**
+ * The new verdict shows the stall view (`LiveVerdict::host_stall_caveat`, task 0364):
+ * the measuring host stalled, the layer is not confirmed. Optional: absent is false
+ * (CONTRACTS "Session format": a new field with a default). The analyzer does not read it.
+ */
+host_stalled?: boolean, } | { "kind": "link_change", iface: string, from: LinkState, to: LinkState, } | { "kind": "roam", iface: string, from_bssid?: string, to_bssid?: string, 
 /**
  * Seen by a poll: the change came after this time (the last poll). None: at the event time.
  */

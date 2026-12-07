@@ -14,7 +14,12 @@ export type StatusResponse = { now: string, session: StatusSession | null, start
  * `verdict` is a layer that one path alone proves: the router itself is not excluded
  * (ADR 0010; `LiveSnapshot::router_not_excluded`).
  */
-router_not_excluded: boolean, ifaces: { [key in string]: IfaceStatus }, dropped_records: number, isp_hop: string | null, events_count: number, speed_count: number, 
+router_not_excluded: boolean, 
+/**
+ * `verdict` shows the stall view: the measuring host stalled, and the layer is not confirmed
+ * as a network fault (task 0364; `LiveSnapshot::host_stall_caveat`).
+ */
+host_stalled: boolean, ifaces: { [key in string]: IfaceStatus }, dropped_records: number, isp_hop: string | null, events_count: number, speed_count: number, 
 /**
  * A site file is configured (`/api/site` answers).
  */

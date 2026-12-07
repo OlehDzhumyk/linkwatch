@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The live view says when the measuring host stalled (task 0364):** while the live verdict can
+  come from a stall of the measuring host (its ticks started late or ran long), the header pill,
+  the hero, the session list, the report tab and the live headline say "Measuring host stalled"
+  (warn tone) and name the layer only as "not confirmed as a network fault". The advisor shows
+  `verdict_host_stalled` in place of the layer item, and the router in the topology is not red
+  from that verdict. `/api/status` adds `host_stalled`; the `verdict_change` event adds the
+  optional `host_stalled` (absent is false; older readers ignore it). A good verdict shows no
+  caveat. The alerts do not change.
 - **UI limits from the server (task 0347):** the web UI reads its colour limits and the numbers in
   its tips from `GET /api/limits`, which sends the Rust constants; it keeps no copy of them. The
   colours and the texts do not change. Until that answer arrives, a number has no colour and a tip

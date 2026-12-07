@@ -10,7 +10,7 @@ const U: &str = "outage:router_problem";
 const REC: &str = "outage:recovery";
 
 /// `parts` in order, each part `n` times over.
-fn seq(parts: &[(&[T], usize)]) -> Vec<T> {
+pub(super) fn seq(parts: &[(&[T], usize)]) -> Vec<T> {
     parts.iter().flat_map(|(p, n)| p.repeat(*n)).collect()
 }
 
@@ -25,7 +25,7 @@ fn shown(id: &str, run: &Run, spans: &[(usize, Verdict, bool)]) {
     }
 }
 
-fn alerts(id: &str, run: &Run, want: &[(usize, &str, bool)]) {
+pub(super) fn alerts(id: &str, run: &Run, want: &[(usize, &str, bool)]) {
     let got: Vec<(usize, &str, bool)> = run.alerts_at.iter().map(|(i, k, u)| (*i, k.as_str(), *u)).collect();
     assert_eq!(got, want, "{id}");
 }
@@ -209,7 +209,7 @@ fn r24_our_own_tick_ends_a_run_of_evidence_ticks() {
 #[test]
 fn r25_every_wired_path_without_an_address_is_evidence() {
     let wired = [("eth0", IfaceRole::Ethernet), ("eth1", IfaceRole::Ethernet)];
-    let run = live_on(wired, 3, &[OK.eth_no_ip(); 20], 10);
+    let run = live_on(&wired, 3, &[OK.eth_no_ip(); 20], 10);
     shown("R25", &run, &[(0, OK_V, false), (2, RP, false)]);
     alerts("R25", &run, &[(12, U, true)]);
 }

@@ -1,17 +1,21 @@
 // Now view: the verdict hero (one sentence + path strip), the current measurement and the
 // latest network incidents of the running session.
 import { byId, el, patch } from "./dom.js";
-import { fmtDur, fmtTimeShort, headlineLabel, secsSince, verdictLabel } from "./format.js";
+import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
 import { state } from "./state.js";
 /** Short live explanation while no report exists yet (first minute of a session). A layer that
- * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317). */
+ * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317).
+ * The stall view wins over it: one sentence names the host and the layer as not confirmed
+ * (task 0364 rule 5). */
 function liveSentence() {
     const s = state.status;
     if (!s?.verdict)
         return t("hero.waiting");
+    if (s.host_stalled)
+        return t("hero.host_stalled", { layer: verdictLabel(s.verdict)[0] });
     return tDyn("hero.live." + s.verdict, t("hero.waiting")) + (s.router_not_excluded ? " " + t("hero.one_path") : "");
 }
 /** Headline codes of the layers that one path can prove; `single_<code>` adds the router caveat. */
@@ -33,8 +37,11 @@ export function renderHero() {
     // live verdict, so the hero never shows two different stories. Title and tone follow the
     // sentence that is shown. The report may be up to a minute older than the status, so it must
     // also agree on the router caveat (task 0317).
-    const agrees = rep !== null && rep.verdict === s.verdict && !caveatDiffers(rep.verdict_code, s.router_not_excluded === true);
-    const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : verdictLabel(s.verdict);
+    // The report must also agree on the stall view: its code is `live_host_stalled` exactly when
+    // the status says that the host stalled (task 0364).
+    const agrees = rep !== null && rep.verdict === s.verdict && !caveatDiffers(rep.verdict_code, s.router_not_excluded === true)
+        && (rep.verdict_code === "live_host_stalled") === s.host_stalled;
+    const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : liveLabel(s);
     hero.className = "hero " + tone;
     byId("hero-title").textContent = label;
     byId("hero-since").textContent = s.verdict_since ? t("hero.since", { t: fmtTimeShort(s.verdict_since) }) : "";

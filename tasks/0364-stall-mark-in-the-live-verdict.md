@@ -1,11 +1,11 @@
 ---
 id: 0364
 title: "The live view shows when the host stall mark is set"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0343, 0365
-branch:
+branch: t3/w7-alerts
 ---
 
 ## Why
@@ -21,9 +21,12 @@ stalled. A person reads a network fault where the measuring host is to blame.
 - [x] Decide (Opus): the mark as a field on the live verdict, or the shown verdict becomes
       inconclusive while the mark is set. Record it here.
       Owner approved option (a) and Q1-Q3 as recommended (2026-12-07).
-- [ ] The live snapshot, web live view (`locale_en.ts`, `locale_uk.ts`) and headline say that the
+- [x] The live snapshot, web live view (`locale_en.ts`, `locale_uk.ts`) and headline say that the
       host stalled. A test fails when the mark is set and the live view shows no caveat.
-- [ ] ts-rs bindings and UI `dist` committed if the API type changes.
+      (`verdict/tests/live_host_stall.rs`, `stall_tests/views.rs` H1-H5b, I2,
+      `the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor`,
+      `a_failing_live_verdict_with_the_stall_mark_names_the_host`.)
+- [x] ts-rs bindings and UI `dist` committed if the API type changes.
 - [ ] The review is recorded.
 
 ## Design (Opus, 2026-12-07)
@@ -167,6 +170,24 @@ changes with it. 0364 does not fix it.
   answer" is true whatever the host does. (2) A short note "the host stalled a moment ago".
   **Recommended: (1)**: the caveat is for a fault that the host can fake; a good verdict cannot
   be faked by a late tick.
+
+## Code step (2026-12-07)
+
+As the design, with these notes:
+
+- H3 changed with task 0363 (as the design says): no mark, so L(RP) on every tick from 2 and
+  u @16 (`views::h3_...`).
+- The event field is `host_stalled = LiveVerdict::host_stall_caveat()` (not the raw mark), so a
+  change to `AllOk` while the mark is set does not say "host stalled" (Q3). ts-rs: optional
+  (`host_stalled?: boolean`, `ts(as = "Option<bool>")`).
+- `LiveVerdict::new(verdict, one_path)` (no mark) replaces the struct literals. Three test files
+  outside the stack file list got only this change and one table row each:
+  `lw-router/src/advice/tests.rs`, `lw-web/src/api/tests/report.rs`,
+  `lw-support-report/src/i18n/catalog_tests.rs` (constructor only).
+- `LiveVerdict::failing` is the one "failing verdict" rule; `OverrunHold` and `OutageAlert` use it.
+- Topology (`topology.ts`): the router is not red from a `router_problem` in the stall view.
+- The UI maps the `layer` arg of `vc.live_host_stalled` and the `verdict` arg of the advice to the
+  verdict label.
 
 ## How to check
 

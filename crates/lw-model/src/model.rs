@@ -256,6 +256,7 @@ pub enum EventKind {
         /// the measuring host stalled, the layer is not confirmed. Optional: absent is false
         /// (CONTRACTS "Session format": a new field with a default). The analyzer does not read it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         host_stalled: bool,
     },
     LinkChange {
