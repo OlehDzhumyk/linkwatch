@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 mod agreement;
+mod dns_servers;
 mod hop;
 mod own_traffic;
 mod proptests;
