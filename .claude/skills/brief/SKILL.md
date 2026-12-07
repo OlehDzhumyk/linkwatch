@@ -24,10 +24,20 @@ Write the brief for task(s) `$ARGUMENTS`.
      break. Take them from `.claude/agents/*.md` and the last `reviews/*` files of the touched files.
    - `Hard cases:` the sequences reviewers broke before in this area. State logic: ask for a
      state table, one row per case, before code.
+   - `Red-first:` (bug or behaviour change) first a test that fails on the base; run it and keep
+     the red output for the report (field `RED:`). Then fix.
+   - `Lever:` (bulk edit, migration, analysis: more than a few obvious edits) do the first unit by
+     hand, then a script for all units; diff its result on that unit against the hand version.
+     Commit the script under `scripts/` or name its path in the report (field `SCRIPT:`).
    - `Files you own:` backticked paths only, nothing else on that line (`ak merge --brief` reads it).
 5. Keep it at about 25 lines, not counting "Files you own". Goal and Rejects first, Stop when and
    Report last. Each line needs a report field or the `ak merge` gate, or it goes. Link files; do
    not copy the task text or AGENTS.md. A new line replaces one.
 6. Save the brief to `$(git rev-parse --git-common-dir)/briefs/<id>.md` (outside the tree;
    `ak merge --brief` reads it). Print the brief. Do not start the agent unless the user asked for it.
-7. Give the reviewer brief the same Invariants and Hard cases lines.
+7. Give the reviewer brief the same Invariants and Hard cases lines, and these two questions:
+   - Q9: does the code meet each `Invariants:` question and `Hard cases:` row? Check each
+     `SELF-REVIEW:` answer against the code; an answer without evidence counts as no.
+   - Q10: bulk change (the same edit in many places, a migration, generated files): is there a
+     script in the diff or report that a reviewer can rerun, and does a rerun give the same diff?
+     No script = no.
