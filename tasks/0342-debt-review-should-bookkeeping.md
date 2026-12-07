@@ -35,12 +35,4 @@ rounds without a `-> NNNN` task id; 11 done task files keep open `## Follow-ups`
 
 `ak status` lists no merged-round should without a task id; `ak privacy` ok.
 
-## How to check
-
-`ak status` lists no merged-round should without a task id; `ak privacy` ok.
-
-## How to check
-
-`ak status` lists no merged-round should without a task id; `ak privacy` ok.
-
 ## Follow-ups

@@ -24,6 +24,8 @@ one item is a test-only type cleanup.
 - [ ] 0322: the `OverrunHold` tests in `crates/lw-run/src/tick/overrun.rs` use `LiveVerdict`, not
       `(Verdict, bool)` tuples, if the hold API takes `LiveVerdict`; else record why the pair stays.
 - [ ] No golden change; no assert removed.
+- [ ] Arch review 7 f9: a `classify/tests.rs` row: a late tick does not enter the loss window (now only in `lw-run` stall_tests).
+- [ ] Arch review 7 f4: `docs/ANALYSIS-MAP.md` D1-D13 cite functions, not line numbers (many are stale after 0341); D1 says one function.
 
 ## How to check
 

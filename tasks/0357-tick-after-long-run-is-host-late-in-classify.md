@@ -26,6 +26,8 @@ on-time ticks: live `Verdict::Dns` without the stall mark (urgent on Light), off
       same for partial loss and `degraded`. Each fails on the old code.
 - [ ] A4 agreement test green; no golden change, or each entry explained.
 - [ ] Second-family review (observer rule).
+- [ ] Arch review 7 f1-f3, S2: one predicate in `classify` (for example `discounted(own, overrun_or_late)`) replaces the 4 inline copies (classify.rs, episodes.rs x2, dns.rs); `EvidenceTick::own` and `own_named_state` get names that cover late ticks; `BadTick::sample_overrun` is deleted once the classifier has the one late rule.
+- [ ] Arch review 7 f8: `Ingested::sample` (analyze/ingest.rs) is at the 80-line limit: extract the episode part first.
 
 ## How to check
 

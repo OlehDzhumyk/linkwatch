@@ -21,6 +21,8 @@ in `crates/lw-run/src/lib.rs`.
       `TickFacts` (lw-run tick/paths.rs) use `pub(crate)`, `pub(super)` or no qualifier.
 - [ ] `crates/lw-run/src/lib.rs` has no `#[cfg(test)] use`; tests import from `crate::session_choice`.
 - [ ] No behaviour change; no test removed; no golden change.
+- [ ] Arch review 7 f7: no `#[cfg(test)]` import in `crates/lw-run/src/lib.rs` (also `use lw_session as session`) or `crates/lw-support-report/src/lib.rs` (`use lw_model::msg`).
+- [ ] Arch review 7 S1: UI callers import from `mac.ts` and `topology.ts`; the `wifi.ts` re-exports are deleted (dist rebuilt).
 
 ## How to check
 

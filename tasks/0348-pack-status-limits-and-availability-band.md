@@ -25,6 +25,7 @@ surfaces disagree for 99.8 to 99.9 %. `pack_limits.rs::is_bufferbloat` has no bo
 - [ ] A row at the band boundary on each side; a row at the `is_bufferbloat` boundary; each fails
       when the comparison changes (`<` to `<=`).
 - [ ] Golden diff: each entry explained, if any (golden-diff-explainer).
+- [ ] Arch review 7 f5: the bare literals of `crates/lw-support-report/src/lib.rs` (`max_hours < 2.0` twice, `>= 6.0`, `overlap_hours >= 2.0`, uptime `>= 3600`) are named constants in `pack_limits.rs` with a reason.
 
 ## How to check
 
