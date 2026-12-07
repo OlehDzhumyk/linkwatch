@@ -649,6 +649,18 @@ All notable changes to `linkwatch` are documented in this file.
   for an `index_change`, `other` or old alert without a cause, the window after the start is now
   max(5 s, 1.5 ticks). At a 5 s tick (Light profile) the next tick stamps a reset at the start at
   +5 s plus the wake jitter; the fixed 5 s window gave false network blame there.
+- **The live verdict does not show a host stall after the late ticks end (task 0333):** the
+  debounced path states keep the bad states of late ticks, so after a held stall of
+  `debounce_ticks` or more late ticks the live status and a verdict-change event showed a network
+  fault for up to `debounce_ticks - 1` ticks on time. Now a held late tick starts a settle window:
+  the live verdict stays held until `2 * (debounce_ticks - 1)` ticks on time came in a row since
+  the last late tick. A recovery (`all_ok`) shows at once. A real outage on time shows on the
+  `2 * debounce_ticks - 1`-th tick on time in a row (3 → 5 ticks for the default profile; no
+  change for the light profile). When the window and the late ticks together hold
+  `5 + 2 * (debounce_ticks - 1)` ticks (late and on-time ticks in turn), the verdict shows with
+  the host-stall mark: the alert names the host, not urgent. The stall mark now clears after at
+  least `2 * debounce_ticks - 1` ticks on time. The path cards of the web UI show the debounced
+  states, so for those ticks they can disagree with the held verdict. The report is not affected.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

@@ -1,0 +1,243 @@
+//! Task 0333: the live verdict after a held run of late ticks, with the real path classifiers.
+//! The debounced path states take the bad states of late ticks; the hold must not show them on
+//! the on-time ticks that follow, and must not hide a real outage for ever.
+
+use super::*;
+
+use crate::config::Classify;
+use chrono::{Duration as CD, TimeZone, Utc};
+
+/// One tick of a path: the gateway and the internet answer (`up`), or neither does.
+fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
+    let probe = if up { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
+    Sample {
+        iface: iface.into(),
+        role,
+        link: LinkState {
+            present: true,
+            up: true,
+            carrier: true,
+            ipv4: Some(Ipv4Addr::new(192, 0, 2, 5)),
+            prefix_len: Some(24),
+            gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
+            rx_bytes: 0,
+            tx_bytes: 0,
+        },
+        gw: Some(probe),
+        isp: None,
+        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state: PathState::Unknown,
+        speedtest_active: false,
+        overrun,
+        scan_active: false,
+        t: None,
+        freq_mhz: None,
+        pkt_delta: None,
+    }
+}
+
+/// A tick: the Wi-Fi and the Ethernet path up or dead, and the lateness of the tick.
+#[derive(Clone, Copy)]
+struct T {
+    wifi: bool,
+    eth: bool,
+    late: Late,
+}
+
+const ON_TIME: Late = Late { overrun: false, after_long_run: false };
+const LATE: Late = Late { overrun: true, after_long_run: false };
+/// The tick on time right after a long tick: it counts as late.
+const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
+
+const OK: T = T { wifi: true, eth: true, late: ON_TIME };
+const DEAD: T = T { wifi: true, eth: true, late: ON_TIME }.dead();
+/// A late tick of a stalled host: every probe timed out.
+const STALL: T = DEAD.late(LATE);
+const LATE_OK: T = OK.late(LATE);
+/// The Wi-Fi path dead, the Ethernet path up, on time.
+const WIFI_DEAD: T = T { wifi: false, eth: true, late: ON_TIME };
+
+impl T {
+    const fn dead(self) -> T {
+        T { wifi: false, eth: false, ..self }
+    }
+
+    const fn late(self, late: Late) -> T {
+        T { late, ..self }
+    }
+}
+
+/// The live loop of two paths over `ticks`, after ten good ticks.
+struct Run {
+    /// The shown verdict and the stall mark after each tick.
+    shown: Vec<(Verdict, bool)>,
+    /// The outage alerts: key and urgency.
+    alerts: Vec<(String, bool)>,
+}
+
+/// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
+/// `verdict_of_tick`, the hold and the outage alert (`min_outage_s` 10).
+fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
+    let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let cfg = Classify { debounce_ticks, ..Classify::default() };
+    let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
+    let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
+    let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
+    let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
+    let mut since = t0;
+    let mut run = Run { shown: vec![], alerts: vec![] };
+    for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
+        let at = t0 + CD::seconds(i);
+        let mut states = vec![];
+        for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
+            let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
+            classify_sample(c, &mut hop, &sample(name, *role, up, t.late.overrun), at);
+            states.push(classify::VerdictPath::new(*role, c.state()));
+        }
+        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, at);
+        if v.verdict != shown.verdict {
+            since = at;
+        }
+        shown = v;
+        let msg = alert.decide(shown, hold.outage_since(since), hold.host_stalled(), at, 10);
+        run.alerts.extend(msg.map(|m| (m.key, m.urgent)));
+        if i >= 10 {
+            run.shown.push((shown.verdict, hold.host_stalled()));
+        }
+    }
+    run
+}
+
+/// The shown verdicts of `ticks`.
+fn verdicts(debounce_ticks: u32, ticks: &[T]) -> Vec<Verdict> {
+    live(debounce_ticks, ticks).shown.into_iter().map(|(v, _)| v).collect()
+}
+
+/// The index of the first tick that shows `v`.
+fn first(got: &[Verdict], v: Verdict) -> Option<usize> {
+    got.iter().position(|g| *g == v)
+}
+
+/// The parts in order: `n` copies of `t` each.
+fn ticks(parts: &[(T, usize)]) -> Vec<T> {
+    parts.iter().flat_map(|(t, n)| std::iter::repeat_n(*t, *n)).collect()
+}
+
+const RP: Verdict = Verdict::RouterProblem;
+const LIGHT_TO_DETAILED: [u32; 5] = [1, 2, 3, 5, 6];
+const LIMIT: usize = classify::limits::MAX_HELD_OVERRUN_TICKS as usize;
+
+#[test]
+fn a_held_stall_does_not_show_on_the_on_time_ticks_after_it() {
+    for debounce in LIGHT_TO_DETAILED {
+        for late in 1..=LIMIT {
+            let got = verdicts(debounce, &ticks(&[(STALL, late), (OK, 12)]));
+            assert_eq!(first(&got, RP), None, "debounce {debounce}, {late} late ticks: {got:?}");
+        }
+    }
+}
+
+/// Control: the router fails on time after the stall. It shows on the `2 * debounce - 1`-th tick
+/// on time (the bound of the settle window), without the stall mark.
+#[test]
+fn an_outage_on_time_after_a_stall_shows_after_the_settle_window() {
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        let alone = verdicts(debounce, &[DEAD; 12]);
+        assert_eq!(first(&alone, RP), Some(d - 1), "an outage without a stall: {alone:?}");
+        for late in 1..=LIMIT {
+            let run = live(debounce, &ticks(&[(STALL, late), (DEAD, 12)]));
+            let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+            let at = late + 2 * d - 2;
+            assert_eq!(first(&got, RP), Some(at), "debounce {debounce}, {late} late ticks: {got:?}");
+            assert!(!run.shown[at].1, "no stall mark: {:?}", run.shown);
+        }
+    }
+}
+
+/// Review 1 row A: one late tick inside the window starts the recovery count of the paths again.
+#[test]
+fn a_late_tick_in_the_window_starts_it_again() {
+    let got = verdicts(3, &[STALL, STALL, STALL, OK, STALL, OK, OK, OK, OK]);
+    assert_eq!(first(&got, RP), None, "{got:?}");
+}
+
+/// Review 1 row C: two ticks on time, a late tick, then ticks on time.
+#[test]
+fn a_late_tick_after_two_ticks_on_time_starts_the_window_again() {
+    let got = verdicts(3, &[STALL, STALL, STALL, OK, OK, STALL, OK, OK, OK, OK]);
+    assert_eq!(first(&got, RP), None, "{got:?}");
+}
+
+/// Review 1 row D: two late ticks and one bad tick on time make a debounced outage; the ticks on
+/// time after it are good.
+#[test]
+fn a_bad_tick_on_time_that_ends_a_late_run_does_not_show() {
+    for debounce in LIGHT_TO_DETAILED.into_iter().filter(|d| *d > 1) {
+        let d = debounce as usize;
+        for bad in 1..d {
+            let got = verdicts(debounce, &ticks(&[(STALL, d - bad), (DEAD, bad), (OK, 2 * d)]));
+            assert_eq!(first(&got, RP), None, "debounce {debounce}, {bad} bad ticks on time: {got:?}");
+        }
+    }
+}
+
+/// Review 1 row B: a stall, then good ticks on time and late ticks in turn. The debounced paths
+/// never recover; the hold ends at its cap with the stall mark: no urgent alert.
+#[test]
+fn late_and_good_ticks_in_turn_end_the_hold_with_the_stall_mark() {
+    let mut t = vec![STALL; 3];
+    t.extend([OK, STALL].iter().copied().cycle().take(40));
+    let run = live(3, &t);
+    assert!(run.alerts.iter().all(|(_, urgent)| !urgent), "{:?}", run.alerts);
+    assert_eq!(run.alerts, [("outage:router_problem:host_stalled".to_string(), false)]);
+    assert!(run.shown.last().is_some_and(|(v, stalled)| *v == RP && *stalled), "{:?}", run.shown);
+}
+
+/// The router dead, late and on-time ticks in turn: the outage shows at the cap of the hold with
+/// the stall mark, and stays.
+#[test]
+fn an_outage_shows_when_late_and_bad_ticks_come_in_turn() {
+    let t: Vec<T> = [STALL, DEAD].into_iter().cycle().take(30).collect();
+    let run = live(3, &t);
+    let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+    let from = first(&got, RP).expect("the outage shows");
+    // The first tick on time shows `AllOk` (the paths are not bad yet), then nine held ticks: the
+    // cap of debounce 3 (5 + 4).
+    assert_eq!(from, LIMIT + 5, "the cap: {got:?}");
+    assert!(run.shown[from..].iter().all(|(v, stalled)| *v == RP && *stalled), "{:?}", run.shown);
+}
+
+/// Gemini f1: a recovery across a late tick shows on the first tick on time whose verdict is
+/// `AllOk`; a held bad verdict on good ticks would lengthen the outage of the alert.
+#[test]
+fn a_recovery_across_a_late_tick_is_not_held() {
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        // The paths recover on the late tick (the `debounce`-th good tick); the next tick shows it.
+        let got = verdicts(debounce, &ticks(&[(DEAD, 12), (OK, d - 1), (LATE_OK, 1), (OK, 1)]));
+        assert_eq!(first(&got[12..], Verdict::AllOk), Some(d), "debounce {debounce}: {got:?}");
+        // A long tick, the tick after it (late), then good ticks on time.
+        let got = verdicts(debounce, &ticks(&[(DEAD, 12), (DEAD.late(LATE), 1), (OK.late(AFTER_LONG), 1), (OK, d)]));
+        assert_eq!(first(&got[12..], Verdict::AllOk), Some(d.max(2)), "debounce {debounce}: {got:?}");
+    }
+}
+
+/// Gemini f3: one late tick past the hold shows the verdict with the stall mark and ends the
+/// settle window. A change on time after it (the Ethernet path recovers) is not held.
+#[test]
+fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
+    let wifi_layer = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        let run = live(debounce, &ticks(&[(STALL, LIMIT + 1), (WIFI_DEAD, 2 * d + 2)]));
+        let at = run.shown.get(LIMIT).copied();
+        assert_eq!(at, Some((RP, true)), "debounce {debounce}: the tick past the hold: {:?}", run.shown);
+        let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+        assert_eq!(first(&got, wifi_layer), Some(LIMIT + d), "debounce {debounce}: {got:?}");
+    }
+}
