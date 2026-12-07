@@ -1,11 +1,11 @@
 ---
 id: 0381
 title: "Verdict::names_failure in lw-model; true overrun and host_stall comments (moved out of 0371)"
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
-branch:
+branch: t3/w10-0381
 ---
 
 ## Why
@@ -16,10 +16,10 @@ version is on branch `t3/w8-tick` (27fe17b): reuse it.
 
 ## Done when
 
-- [ ] f5: `Verdict::names_failure()` in lw-model; `LiveVerdict::failing`, `verdict/mod.rs:391` and the
+- [x] f5: `Verdict::names_failure()` in lw-model; `LiveVerdict::failing`, `verdict/mod.rs:391` and the
       tests (`live_verdict.rs`, `verdict/tests/live_host_stall.rs`, `stall_tests/views.rs`) call it.
-- [ ] f9: the `overrun.rs` module doc names the current rules and rows (and the broken wrap at :31-33).
-- [ ] f10: `verdict/host_stall.rs:7-8` comment is true (or the Rust and UI texts are the same).
+- [x] f9: the `overrun.rs` module doc names the current rules and rows (and the broken wrap at :31-33).
+- [x] f10: `verdict/host_stall.rs:7-8` comment is true (or the Rust and UI texts are the same).
 
 ## How to check
 
