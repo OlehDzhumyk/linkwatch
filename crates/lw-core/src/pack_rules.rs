@@ -1,9 +1,10 @@
-//! The rules of a support pack: which fault the evidence shows, which asks it gives, how good each
-//! point is, how ready the pack is to send and what is already ruled out (tasks 0349, 0367, ADR
+//! The rules of a support pack: which fault the evidence shows, which asks it gives, whether the household
+//! makes the evening surge, how good each point is, how ready the pack is to send and what is already ruled out (tasks 0349, 0367, ADR
 //! 0001). The pack counts the facts and writes the
 //! words; the decisions are here. The correlation between sessions comes from [`crate::compare`].
 
 mod asks;
+mod evening;
 mod faults;
 pub mod limits;
 mod point;
@@ -14,6 +15,7 @@ mod ruled_out;
 mod tests;
 
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port};
+pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, readiness};
@@ -62,12 +64,7 @@ pub struct RuleFacts {
     pub loaded_rtt_peak_ms: Option<f64>,
     /// The idle internet RTT (ms) that the loaded peak is compared with.
     pub idle_rtt_ms: Option<f64>,
-    /// A session found slower speed in the evening.
-    pub evening_speed_collapse: bool,
-    /// A session found a higher RTT in the evening.
-    pub evening_rtt_spike: bool,
-    /// A session found more LAN clients in the evening.
-    pub evening_lan_surge: bool,
+    pub evening: EveningSigns,
     /// The router audit found a risky open port ([`is_risky_port`]).
     pub risky_ports: bool,
     /// One of those ports has the risk `high`.

@@ -238,7 +238,7 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
         ("DNS, to the admin", |f| f.dns_incidents = 1, Admin, &[(K::Dns, Medium, Admin)]),
         ("only under load", |f| f.load_incidents = 1, Isp, &[(K::Bufferbloat, Medium, Isp)]),
         ("slow under load", |f| f.loaded_rtt_peak_ms = Some(200.0), Admin, &[(K::Bufferbloat, Info, Admin)]),
-        ("evening on the cable", |f| f.evening_rtt_spike = true, Admin, &[(K::EveningCongestion, Medium, Isp)]),
+        ("evening on the cable", |f| f.evening.note("f_evening_rtt"), Admin, &[(K::EveningCongestion, Medium, Isp)]),
         ("weak signal, to the ISP", |f| f.worst_signal_dbm = Some(-80.0), Isp, &[]),
         ("weak signal, to the admin", |f| f.worst_signal_dbm = Some(-80.0), Admin, &[(K::AdminWifi, Medium, Admin)]),
         ("weak signal, to the landlord", |f| f.worst_signal_dbm = Some(-80.0), Landlord, &ap),
@@ -256,5 +256,23 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
 fn only_an_open_high_or_warn_port_is_risky() {
     for (open, risk, want) in [(true, "high", true), (true, "warn", true), (true, "info", false), (false, "high", false)] {
         assert_eq!(is_risky_port(open, risk), want, "{open} {risk}");
+    }
+}
+
+#[test]
+fn a_slow_evening_is_of_the_household_only_with_more_devices() {
+    // (finding codes, has a cable, household surge, upstream congestion)
+    let rows: [(&[&str], bool, bool, bool); 6] = [
+        (&["f_evening_speed"], true, false, true),
+        (&["f_evening_rtt"], false, false, false),
+        (&["f_evening_rtt", "f_lan_evening"], true, true, false),
+        (&["f_evening_speed", "f_lan_evening"], false, true, false),
+        (&["f_lan_evening"], true, false, false),
+        (&["f_lan"], true, false, false),
+    ];
+    for (codes, wired, household, upstream) in rows {
+        let mut signs = EveningSigns::default();
+        codes.iter().for_each(|code| signs.note(code));
+        assert_eq!((signs.household_surge(), signs.upstream_congestion(wired)), (household, upstream), "{codes:?} {wired}");
     }
 }

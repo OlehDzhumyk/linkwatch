@@ -110,8 +110,7 @@ fn bufferbloat(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Option<Ask>
 }
 
 fn evening_congestion(f: &RuleFacts) -> Option<Ask> {
-    let applies = (f.evening_speed_collapse || f.evening_rtt_spike) && !f.evening_lan_surge && f.has_wired;
-    applies.then_some(Ask::new(AskKind::EveningCongestion, Severity::Medium, Audience::Isp))
+    f.evening.upstream_congestion(f.has_wired).then_some(Ask::new(AskKind::EveningCongestion, Severity::Medium, Audience::Isp))
 }
 
 /// A wired AP for the landlord, or channel and placement for the admin. The provider gets Wi-Fi

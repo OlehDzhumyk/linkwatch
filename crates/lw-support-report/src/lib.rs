@@ -87,7 +87,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let security_notes = asks::security_notes(input, opts, &redactor, hardening);
 
     let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
-    if (f.evening_speed_collapse || f.evening_rtt_spike) && facts.evening_lan_surge {
+    if facts.evening.household_surge() {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }
     findings.extend(before_after_deltas(&session_rows, lang));
