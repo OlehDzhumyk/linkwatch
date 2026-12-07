@@ -14,7 +14,7 @@ import { type Tone, fmtDur, fmtTime, fmtTimeShort, headlineLabel, ms, secsSince,
 import { type MsgKey, t, tDyn, tMsg } from "./i18n.js";
 import { availTone, dropsTone, pointLabel, progressText, statusChip } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
-import { incidentsTone, sigTone } from "./status.js";
+import { incidentsTone, printedDbm, sigTone } from "./status.js";
 import { type TipKey, tip } from "./tips.js";
 import { emptyState, errorState } from "./ui.js";
 
@@ -93,10 +93,23 @@ const NCAUSE_KEY = {
 
 const scrollTo = (id: string) => (): void => byId(id).scrollIntoView({ behavior: "smooth", block: "start" });
 
+/** Seconds the shown session has run (live) or lasted; the report span when the list lacks it. */
+function sessionSpanS(rep: ReportResponse): number {
+  if (state.selectedSession === LIVE) return state.status?.started ? secsSince(state.status.started) : 0;
+  return state.sessions.find((s) => s.id === state.selectedSession)?.duration_s ?? rep.hours * 3600;
+}
+
+/** Seconds after which a session without samples has no records, not only a young report. */
+const FIRST_REPORT_S = 60;
+
 function renderKpis(rep: ReportResponse): void {
   const box = byId("report-kpis");
   if (!rep.ifaces.length) {
-    box.replaceChildren(emptyState(t("report.no_data"), t("report.no_data_hint")));
+    // The empty text follows the cause (task 0269): a young session, or a session without records.
+    const young = sessionSpanS(rep) < FIRST_REPORT_S;
+    box.replaceChildren(young
+      ? emptyState(t("report.no_data"), t("report.no_data_hint"))
+      : emptyState(t("report.no_records"), t("report.no_records_hint")));
     return;
   }
   const net = worstIface(rep.ifaces);
@@ -116,7 +129,7 @@ function renderKpis(rep: ReportResponse): void {
       netSub, ""),
   ];
   if (wifi && wifi.signal_med !== null) {
-    cards.push(kpi(t("report.wifi_med"), "signal", String(Math.round(wifi.signal_med)), "dBm",
+    cards.push(kpi(t("report.wifi_med"), "signal", printedDbm(wifi.signal_med), "dBm",
       wifi.busy_med !== null ? t("report.busy_n", { n: Math.round(wifi.busy_med) }) : null, sigTone(wifi.signal_med) === "bad" ? "bad" : ""));
   }
   if (rep.load_incidents) {

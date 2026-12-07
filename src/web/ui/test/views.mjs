@@ -1,0 +1,294 @@
+// Behaviour checks of the built UI (src/web/ui/dist) on a fake DOM: what a person reads on the
+// live surfaces for a given status. Run by `scripts/check-ui.mjs`; `fail(msg)` counts a failure.
+// Each case renders through the real module functions, so a check fails when a surface shows
+// the wrong text or tone, not when the code is only written another way.
+
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { installFakeDom } from "./fake_dom.mjs";
+
+/** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
+export function liveStatus(over = {}) {
+  const now = new Date().toISOString();
+  return {
+    now, session: null, started: now, verdict: "all_ok", verdict_since: now, router_not_excluded: false,
+    host_stalled: false, ifaces: {}, dropped_records: 0, isp_hop: null, events_count: 0, speed_count: 0,
+    site: false, host: null, router: null, lan: null, ...over,
+  };
+}
+
+/** Loads the built modules once, on a fresh fake DOM. */
+export async function loadUi(root) {
+  const dom = installFakeDom(path.join(root, "src/web/ui/index.html"));
+  const dist = (m) => import(pathToFileURL(path.join(root, "src/web/ui/dist", m + ".js")).href);
+  const [state, cards, sessions, now, live, i18n, report, format] = await Promise.all(
+    ["state", "cards", "sessions", "now", "live", "i18n", "report", "format"].map(dist));
+  return { dom, dist, state: state.state, cards, sessions, now, live, i18n, report, format };
+}
+
+/** A report without samples; `over` replaces fields. */
+export function emptyReport(over = {}) {
+  return {
+    session: "s1", from: null, to: null, hours: 0, verdict: null, verdict_summary: "", verdict_code: "unknown",
+    verdict_args: {}, network_incidents: 0, load_incidents: 0, observer_incidents: 0, inconclusive_incidents: 0,
+    ifaces: [], episodes: [], findings: [], patterns: [], observer_findings: [],
+    observer_trust: { level: "clean", reasons: [] }, session_blinds: [], router: null, lan: null, ...over,
+  };
+}
+
+/** One interface of the status in `state` since `sinceS` seconds. */
+function iface(name, pathState, sinceS) {
+  return {
+    name, role: "wifi", state: pathState, state_since: new Date(Date.now() - sinceS * 1000).toISOString(), last: null,
+    wifi: null, channel_load: null, minutes_count: 0, ticks: 0, gw_fail: 0, net_fail: 0, down_s: 0,
+  };
+}
+
+/** Task 0269: data older than the stale limit is never shown as live. */
+function checkStale(ui, fail) {
+  const { dom, state } = ui;
+  state.status = liveStatus({ verdict: "router_problem" });
+  state.liveReport = null;
+  state.control = { enabled: true };
+  for (const id of ["switch-pt-btn", "meas-open"]) dom.byId(id).disabled = false;
+  const lastMs = Date.now() - 300_000;
+  state.lastUpdateMs = lastMs;
+  ui.live.updateStaleState();
+  ui.cards.renderHeader();
+  ui.now.renderHero();
+  const tones = /\b(ok|warn|bad|info)\b/;
+  const heroCls = dom.byId("hero").className;
+  if (tones.test(heroCls)) fail(`stale: the hero keeps its live tone ("${heroCls}") 5 min after the last data`);
+  const pillCls = dom.byId("verdict").className;
+  if (tones.test(pillCls)) fail(`stale: the header pill keeps its live tone ("${pillCls}")`);
+  const since = dom.byId("hero-since").textContent;
+  const at = ui.format.fmtTimeShort(new Date(lastMs).toISOString());
+  if (!since.includes(at) || since === ui.i18n.t("hero.since", { t: ui.format.fmtTimeShort(state.status.verdict_since) })) {
+    fail(`stale: the hero does not say when the last data came (${at}); it says "${since}"`);
+  }
+  for (const id of ["switch-pt-btn", "meas-open"]) {
+    if (!dom.byId(id).disabled) fail(`stale: the control button #${id} stays enabled without fresh data`);
+  }
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  ui.now.renderHero();
+  if (!/\bbad\b/.test(dom.byId("hero").className)) fail("stale: fresh data does not give the hero its live tone back");
+  for (const id of ["switch-pt-btn", "meas-open"]) {
+    if (dom.byId(id).disabled) fail(`stale: #${id} stays disabled after fresh data came`);
+  }
+}
+
+/** Task 0269: the empty report text follows the cause (young session or no records). */
+function checkNoDataText(ui, fail) {
+  const { dom, state } = ui;
+  const hint = ui.i18n.t("report.no_data_hint");
+  const cases = [[3 * 3600, false, "a 3 h session without records"], [20, true, "a session of 20 s"]];
+  for (const [ageS, wantHint, what] of cases) {
+    state.selectedSession = "__live__";
+    state.status = liveStatus({ started: new Date(Date.now() - ageS * 1000).toISOString() });
+    state.report = emptyReport({ hours: ageS / 3600 });
+    ui.report.renderReport();
+    const text = dom.byId("report-kpis").textContent;
+    if (text.includes(hint) !== wantHint) fail(`no data: ${what} ${wantHint ? "lacks" : "says"} "${hint}" (text: "${text}")`);
+  }
+}
+
+/** Task 0269: a bad path that lasts is listed under recent incidents while it lasts. */
+function checkOpenEpisode(ui, fail) {
+  const { dom, state } = ui;
+  const cases = [[false, "1"], [true, "0"]];
+  for (const [stalled, want] of cases) {
+    state.status = liveStatus({ verdict: "wifi_problem", host_stalled: stalled, ifaces: { wlo1: iface("wlo1", "link_down", 40), eth0: iface("eth0", "ok", 600) } });
+    state.liveReport = emptyReport();
+    ui.now.renderNowIncidents();
+    const n = dom.byId("now-inc-count").textContent;
+    const list = dom.byId("now-incidents").textContent;
+    if (n !== want) fail(`open episode: recent incidents count ${n} for a Wi-Fi path down for 40 s${stalled ? " under a host stall" : ""}; want ${want}`);
+    if (!stalled && !list.includes("wlo1")) fail(`open episode: the list does not name wlo1 ("${list}")`);
+  }
+}
+
+/** A support pack for the provider audience with the given readiness; `over` replaces fields. */
+function supportPack(readiness) {
+  return {
+    generated_at: new Date().toISOString(), audience: "isp", lang: "en", redaction: "standard", title: "T",
+    verdict_headline: "H", methodology: [], ruled_out: { items: [] }, asks: [], findings: [], session_limits: [],
+    points: [], incidents: [], incidents_total: 0, security_notes: [], free_text_notes: [], short_text: "ticket text",
+    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null, ...readiness },
+  };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** Task 0279: a Wi-Fi or observer verdict warns first and does not preselect the provider. */
+async function checkSupportDialog(ui, fail) {
+  const { dom, state } = ui;
+  const support = await ui.dist("support");
+  support.initSupportDialog();
+  const cases = [
+    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"] }, true],
+    ["an observer verdict", { warning_codes: ["warn_observer_polluted"] }, true],
+    ["a line fault", {}, false],
+  ];
+  for (const [what, readiness, warnFirst] of cases) {
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => supportPack(readiness) });
+    state.selectedSession = "s1";
+    dom.byId("support-dialog").close();
+    support.openSupportDialog(["s1"]);
+    for (let k = 0; k < 5; k++) await tick();
+    const aud = dom.byId("sup-audience").value;
+    const warnShown = !dom.byId("sup-warnings").hidden;
+    const text = dom.byId("sup-text").value;
+    if (warnFirst) {
+      if (aud === "isp") fail(`support: ${what} preselects the provider (ISP) as the audience`);
+      if (!warnShown) fail(`support: ${what} shows no warning first`);
+      if (text) fail(`support: ${what} shows the provider ticket text before an audience is chosen`);
+    } else if (aud !== "isp" || text !== "ticket text") {
+      fail(`support: ${what} does not open for the provider with its ticket text (audience "${aud}")`);
+    }
+  }
+}
+
+/** The limits as `/api/limits` sends them (the Rust constants). */
+const LIMITS = {
+  avail_good_pct: 99.9, avail_poor_pct: 99, signal_good_dbm: -65, signal_weak_dbm: -75, busy_crowded_pct: 50,
+  busy_congested_pct: 70, drops_noticeable_per_h: 1, drops_bad_per_h: 5, micro_drops_tolerated: 3,
+};
+
+function reportIface(over) {
+  return {
+    iface: "wlo1", role: "wifi", ticks: 3600, availability_pct: 99.95, episodes: 0, micro_drops: 0, down_s: 0, longest_s: 0,
+    gw_rtt_med: 2, net_rtt_med: 12, loaded_gw_rtt_med: null, loaded_net_rtt_med: null, peak_net_rtt_p95: null,
+    signal_med: -74.6, busy_med: null, retry_rate_per_min: null, stalls: 0, roams: 0, speed_med_mbps: null, hours: [], ...over,
+  };
+}
+
+function compareRow(over) {
+  return {
+    id: "a", label: "A", host: "h", point: null, from: new Date(Date.now() - 7200e3).toISOString(), to: new Date().toISOString(),
+    hours: 2, iface: "wlo1", bands: [], availability_pct: 99.9, outages: 0, micro_drops: 0, stalls: 0, outages_per_h: 0,
+    micro_per_h: 0, gw_rtt_med: null, net_rtt_med: null, loaded_net_rtt_med: null, signal_med: -74.6, speed_med_mbps: null,
+    retry_rate_per_min: null, observer_incidents: 0, measured: true, rf: null, ...over,
+  };
+}
+
+/** Task 0361: a signal near the weak limit prints as `verdict::printed_dbm`; the compare table
+ * shows no span as no hours and the real observer count; advice actions get the limit tokens. */
+async function checkPrintedDbm(ui, fail) {
+  const { dom, state } = ui;
+  (await ui.dist("status")).setLimits(LIMITS);
+  state.selectedSession = "__live__";
+  state.status = liveStatus({ started: new Date(Date.now() - 7200e3).toISOString() });
+  state.report = emptyReport({ hours: 2, ifaces: [reportIface({})] });
+  ui.report.renderReport();
+  const kpis = dom.byId("report-kpis").textContent;
+  if (!kpis.includes("-74.6dBm")) fail(`dBm: the report signal tile of -74.6 dBm does not print -74.6 ("${kpis}")`);
+
+  const empty = compareRow({ id: "b", label: "B", from: null, to: null, hours: 0, measured: false, signal_med: null, observer_incidents: 3 });
+  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({}), empty],
+    overlap_hours: 0, correlated: [], findings: [], findings_msg: [] };
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rep });
+  ui.sessions.initSessions();
+  state.compareSel = ["a", "b"];
+  for (const fn of dom.byId("cmp-btn").listeners.click ?? []) fn();
+  for (let k = 0; k < 5; k++) await tick();
+  const rows = dom.byId("compare-body").querySelectorAll("tr").map((r) => r.childNodes.map((c) => c.textContent));
+  const rowOf = (key) => rows.find((r) => r[0] === ui.i18n.t(key)) ?? [];
+  if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
+  if (rowOf("cmp.hours")[2] !== "–") fail(`compare: a session without a span shows "${rowOf("cmp.hours")[2]}" hours`);
+  if (rowOf("report.obs_inc")[2] !== "3") fail(`compare: a session without ticks shows "${rowOf("report.obs_inc")[2]}" observer incidents, not 3`);
+
+  state.advice = { items: [{ code: "wifi_weak", title: "T", severity: "warn", category: "wifi", evidence: "E", recommendation: "R", args: { iface: "wlo1", dbm: "-80" } }] };
+  (await ui.dist("audit")).renderAdvice();
+  const rec = dom.byId("advice-list").querySelector("div.advice-rec")?.textContent ?? "";
+  if (!rec.includes("−75")) fail(`advice: the action text does not fill the limit token ("${rec}")`);
+}
+
+/** The stall view on every live surface (task 0364; review 0364 Opus r1 f1): a surface that
+ * uses `verdictLabel` in place of `liveLabel` shows a red layer name and fails here. */
+function checkStallView(ui, fail) {
+  const { dom, state } = ui;
+  const want = ui.i18n.t("headline.live_host_stalled");
+  for (const verdict of ["router_problem", "wifi_problem", "line_problem"]) {
+    state.status = liveStatus({ verdict, host_stalled: true });
+    state.liveReport = null;
+    state.lastUpdateMs = Date.now();
+    ui.cards.renderHeader();
+    ui.sessions.renderSessionList();
+    ui.now.renderHero();
+    const pill = dom.byId("verdict");
+    const row = dom.byId("session-list").querySelector("span.pill");
+    const hero = dom.byId("hero-title");
+    const views = [["header pill (cards.ts)", pill.textContent, pill.className],
+      ["live session row (sessions.ts)", row?.textContent, row?.className ?? ""],
+      ["hero (now.ts)", hero.textContent, dom.byId("hero").className]];
+    for (const [where, text, cls] of views) {
+      if (text !== want) fail(`stall view: ${where} shows "${text}" for ${verdict} with the stall mark; want "${want}"`);
+      if (/\bbad\b/.test(cls)) fail(`stall view: ${where} has the tone "bad" for ${verdict} with the stall mark (a network fault)`);
+    }
+  }
+}
+
+/** Task 0361 r1 F1: the UI copy of `printed_dbm` gives the strings of the Rust rule. Expected
+ * strings: printed by `detect_tests::the_interface_line_prints_the_signal_as_the_one_dbm_rule`
+ * (same values), where Rust `{:.0}` rounds a tie to even. UI copy until task 0377. */
+async function checkPrintedDbmParity(ui, fail) {
+  const status = await ui.dist("status");
+  status.setLimits(LIMITS);
+  const rows = [[-74.5, "-74"], [-72.5, "-72"], [-74.6, "-74.6"], [-75.0, "-75"], [-75.5, "-76"], [-74.75, "-74.8"], [-74.96, "-74.9"]];
+  for (const [dbm, want] of rows) {
+    const got = status.printedDbm(dbm);
+    if (got !== want) fail(`dBm parity: the UI prints ${dbm} as "${got}"; the Rust rule prints "${want}"`);
+  }
+}
+
+/** Task 0269 r1 F2: a change of the stale state colours the live session row again at once. */
+function checkStaleSessionRow(ui, fail) {
+  const { dom, state } = ui;
+  state.status = liveStatus({ verdict: "router_problem" });
+  state.liveReport = null;
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  ui.sessions.renderSessionList();
+  const tone = () => dom.byId("session-list").querySelector("span.pill")?.className ?? "";
+  state.lastUpdateMs = Date.now() - 300_000;
+  ui.live.updateStaleState();
+  if (/\bbad\b/.test(tone())) fail(`stale: the live session row keeps its live tone ("${tone()}") when data goes stale`);
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  if (!/\bbad\b/.test(tone())) fail(`stale: the live session row does not get its colour back with fresh data ("${tone()}")`);
+}
+
+/** Task 0269 r1 F3: while data is stale, no open run is shown as live. Link down since 30 min,
+ * the last data came 29 min ago: no "still open (30 min)". Choice: the run is hidden. */
+function checkStaleOpenRun(ui, fail) {
+  const { dom, state } = ui;
+  state.status = liveStatus({ verdict: "wifi_problem", ifaces: { wlo1: iface("wlo1", "link_down", 1800), eth0: iface("eth0", "ok", 3600) } });
+  state.liveReport = emptyReport();
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+  ui.now.renderNowIncidents();
+  state.lastUpdateMs = Date.now() - 1740_000;
+  ui.live.updateStaleState();
+  const list = dom.byId("now-incidents").textContent;
+  const open = ui.i18n.t("now.open_run", { state: "", t: "", d: "" }).replace(/[^a-z]+/gi, " ").trim().split(" ").pop();
+  if (list.includes("wlo1") || (open && list.includes(open))) fail(`stale: an open run is shown as live while data is stale ("${list}")`);
+  if (dom.byId("now-inc-count").textContent !== "0") fail(`stale: the incident count still counts the open run (${dom.byId("now-inc-count").textContent})`);
+  state.lastUpdateMs = Date.now();
+  ui.live.updateStaleState();
+}
+
+/** Runs all view checks. */
+export async function runViewTests(root, fail) {
+  const ui = await loadUi(root);
+  checkStallView(ui, fail);
+  checkStale(ui, fail);
+  checkNoDataText(ui, fail);
+  checkOpenEpisode(ui, fail);
+  await checkSupportDialog(ui, fail);
+  await checkPrintedDbm(ui, fail);
+  await checkPrintedDbmParity(ui, fail);
+  checkStaleSessionRow(ui, fail);
+  checkStaleOpenRun(ui, fail);
+  return ui;
+}

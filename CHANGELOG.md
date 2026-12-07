@@ -5,6 +5,26 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **One printed dBm rule in the web UI and the findings (task 0361):** the report signal tile, the
+  session compare table and the `f_iface_sig` finding print a signal near the weak limit as
+  `verdict::printed_dbm` does (-74.6 dBm prints as -74.6, not as the weak -75). The compare table
+  shows "–" hours for a session without a span and the real observer incident count of a session
+  without ticks. The Wi-Fi weak advice action names the weak limit. The busy-channel finding and
+  the attribution busy limit read the shared limits (`BUSY_CROWDED_PCT`, `BUSY_CONGESTED_PCT`);
+  their values do not change.
+- **The support dialog warns first (task 0279):** when the pack says that the provider is the
+  wrong recipient (it redirects a Wi-Fi-only or other local fault, or warns that the measuring host
+  was not clean), the dialog opens with no recipient chosen, the warnings above the controls, no
+  ticket text, and copy and download off until the person chooses a recipient. Other packs open
+  for the provider as before. Mockup and screenshots: `docs/design/support-warn-first*`.
+- **Stale data is not shown as live (task 0269):** when no status and no live record came for
+  60 s (the monitor or the link to it stopped), the header pill, the hero and the live session row
+  lose their colour, the hero says when the last data came and that it shows the state at that
+  time, and "Switch point" and "Start a measurement" are disabled until data comes again. A path
+  that is bad now is listed under "Recent incidents" while it lasts (the report lists an episode
+  only when it ends), except in the stall view. A session without samples says that the monitor
+  recorded none; only a session younger than one minute says that the report comes after the
+  first minute. While data is stale, no bad path is listed as still open.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"

@@ -3,7 +3,7 @@ import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
 import { band, fmtDur, fmtTimeShort, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
-import { state } from "./state.js";
+import { isStale, state } from "./state.js";
 import { busyTone, sigTone } from "./status.js";
 import { tip } from "./tips.js";
 import { emptyState, kv } from "./ui.js";
@@ -14,7 +14,9 @@ export function renderHeader() {
     const s = state.status;
     if (!s)
         return;
-    const [label, cls] = liveLabel(s);
+    const [label, liveTone] = liveLabel(s);
+    // Stale data keeps its words but loses its colour: it is not the state now (task 0269).
+    const cls = isStale() ? "neutral" : liveTone;
     const v = byId("verdict");
     v.textContent = label;
     v.className = "pill " + cls;
@@ -127,12 +129,8 @@ function metric(label, tkey, value, cls) {
 function roleText(role) {
     return role === "wifi" ? "Wi-Fi" : role === "ethernet" ? t("role.ethernet") : role ?? "";
 }
-function pathRow(name, i, sparks) {
-    const last = i.last ?? {};
-    if (!state.liveRing.has(name) && i.last)
-        recordSamplePoint(i.last);
-    const [label, cls] = stateLabel(i.state ?? last.state);
-    const stateBad = cls === "bad";
+/** The two RTT numbers and the signal; muted while the debounced state says the path is down. */
+function pathMetrics(i, last, stateBad) {
     // Numbers come from the last sample; while the debounced state says the path is down they
     // are shown muted, so a green number never sits next to a red state.
     const gwTxt = last.gw ? (last.gw.ok ? ms(last.gw.rtt_ms) : t("now.fail")) : "–";
@@ -147,8 +145,10 @@ function pathRow(name, i, sparks) {
         if (sig !== undefined)
             metrics.append(metric(t("now.signal"), "signal", sig + " dBm", sigTone(sig) === "bad" ? "err" : ""));
     }
-    const canvas = el("canvas", { class: "spark", role: "img", "data-iface": name, "aria-label": t("now.spark_aria", { iface: name }) });
-    sparks.push([canvas, name]);
+    return metrics;
+}
+/** Short notes under the numbers: since when, a probe that disagrees, DNS, association. */
+function pathNotes(i, last, stateBad) {
     const notes = [];
     if (i.state_since)
         notes.push(t("now.state_since", { t: fmtTimeShort(i.state_since), d: fmtDur(secsSince(i.state_since)) }));
@@ -156,9 +156,37 @@ function pathRow(name, i, sparks) {
         notes.push(t("now.last_probe_ok"));
     if (last.dns && !last.dns.ok)
         notes.push(t("now.dns_fail", { err: last.dns.err || "?" }));
-    if (w && !w.connected)
+    if (i.wifi && !i.wifi.connected)
         notes.push(t("now.not_assoc"));
+    return notes;
+}
+/** Wi-Fi rows of the details list. */
+function wifiDetails(dl, w) {
+    const sig = w.signal_avg_dbm ?? w.signal_dbm;
+    if (sig !== undefined) {
+        dl.append(el("dt", { class: "tip-dt" }, t("now.signal"), tip("signal")), el("dd", null, el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: sig + " dBm" }))));
+    }
+    const chParts = [w.channel ?? "?"];
+    if (w.width_mhz)
+        chParts.push(w.width_mhz + " MHz");
+    if (w.freq_mhz)
+        chParts.push(band(w.freq_mhz));
+    kv(dl, t("now.channel"), chParts.join(" · "));
+    if (w.ssid)
+        kv(dl, "SSID", w.ssid);
+    if (w.tx_bitrate_mbps)
+        kv(dl, t("now.bitrate"), Math.round(w.tx_bitrate_mbps) + " / " + Math.round(w.rx_bitrate_mbps || 0) + " Mbit/s");
+    if (w.tx_retries || w.tx_failed)
+        kv(dl, t("now.retries"), String(w.tx_retries || 0) + (w.tx_failed ? " (" + t("now.failed_n", { n: w.tx_failed }) + ")" : ""), undefined, "tx_retries");
+    if (w.power_save === true)
+        kv(dl, t("now.power_save"), t("now.ps_on"), "err", "power_save");
+    else if (w.power_save === false)
+        kv(dl, t("now.power_save"), t("now.off"), "ok", "power_save");
+}
+/** The folded details of a path; it stays open across updates. */
+function pathDetails(name, i, last) {
     const moreDl = el("dl", { class: "kv" });
+    const net = last.net;
     if (last.link)
         kv(moreDl, t("now.address"), last.link.ipv4 ? last.link.ipv4 + "/" + (last.link.prefix_len ?? "") : t("now.none"));
     if (last.isp)
@@ -167,28 +195,8 @@ function pathRow(name, i, sparks) {
         kv(moreDl, "DNS", ms(last.dns.rtt_ms));
     if (net && net.of)
         kv(moreDl, t("now.internet_ok"), net.ok + " / " + net.of);
-    if (w?.connected) {
-        const sig = w.signal_avg_dbm ?? w.signal_dbm;
-        if (sig !== undefined) {
-            moreDl.append(el("dt", { class: "tip-dt" }, t("now.signal"), tip("signal")), el("dd", null, el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: sig + " dBm" }))));
-        }
-        const chParts = [w.channel ?? "?"];
-        if (w.width_mhz)
-            chParts.push(w.width_mhz + " MHz");
-        if (w.freq_mhz)
-            chParts.push(band(w.freq_mhz));
-        kv(moreDl, t("now.channel"), chParts.join(" · "));
-        if (w.ssid)
-            kv(moreDl, "SSID", w.ssid);
-        if (w.tx_bitrate_mbps)
-            kv(moreDl, t("now.bitrate"), Math.round(w.tx_bitrate_mbps) + " / " + Math.round(w.rx_bitrate_mbps || 0) + " Mbit/s");
-        if (w.tx_retries || w.tx_failed)
-            kv(moreDl, t("now.retries"), String(w.tx_retries || 0) + (w.tx_failed ? " (" + t("now.failed_n", { n: w.tx_failed }) + ")" : ""), undefined, "tx_retries");
-        if (w.power_save === true)
-            kv(moreDl, t("now.power_save"), t("now.ps_on"), "err", "power_save");
-        else if (w.power_save === false)
-            kv(moreDl, t("now.power_save"), t("now.off"), "ok", "power_save");
-    }
+    if (i.wifi?.connected)
+        wifiDetails(moreDl, i.wifi);
     if (i.channel_load) {
         const b = i.channel_load.busy_pct;
         kv(moreDl, t("now.busy"), b.toFixed(1) + " %", busyTone(b) === "bad" ? "err" : "", "channel_busy");
@@ -197,7 +205,7 @@ function pathRow(name, i, sparks) {
         kv(moreDl, t("now.failures"), t("now.failures_val", { gw: i.gw_fail, net: i.net_fail, n: i.ticks }), undefined, "failures");
         kv(moreDl, t("now.down_total"), fmtDur(i.down_s));
     }
-    const more = el("details", {
+    return el("details", {
         class: "card-more",
         open: state.openCardDetails.has(name),
         ontoggle: (ev) => {
@@ -210,7 +218,17 @@ function pathRow(name, i, sparks) {
             }
         },
     }, el("summary", { text: t("now.details") }), moreDl);
-    return el("article", { class: "path " + cls, "data-key": "path:" + name }, el("div", { class: "path-head" }, el("span", { class: "path-name" }, el("span", { class: "name", text: name }), el("span", { class: "muted small", text: roleText(i.role) })), el("span", { class: "pill small " + cls, text: label })), metrics, canvas, notes.length ? el("div", { class: "path-note", text: notes.join(" · ") }) : null, more);
+}
+function pathRow(name, i, sparks) {
+    const last = i.last ?? {};
+    if (!state.liveRing.has(name) && i.last)
+        recordSamplePoint(i.last);
+    const [label, cls] = stateLabel(i.state ?? last.state);
+    const stateBad = cls === "bad";
+    const canvas = el("canvas", { class: "spark", role: "img", "data-iface": name, "aria-label": t("now.spark_aria", { iface: name }) });
+    sparks.push([canvas, name]);
+    const notes = pathNotes(i, last, stateBad);
+    return el("article", { class: "path " + cls, "data-key": "path:" + name }, el("div", { class: "path-head" }, el("span", { class: "path-name" }, el("span", { class: "name", text: name }), el("span", { class: "muted small", text: roleText(i.role) })), el("span", { class: "pill small " + cls, text: label })), pathMetrics(i, last, stateBad), canvas, notes.length ? el("div", { class: "path-note", text: notes.join(" · ") }) : null, pathDetails(name, i, last));
 }
 export function renderCards() {
     const s = state.status;

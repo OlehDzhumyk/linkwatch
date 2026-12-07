@@ -2,11 +2,12 @@
 // latest network incidents of the running session.
 
 import { byId, el, patch } from "./dom.js";
-import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, verdictLabel } from "./format.js";
+import type { ReportEpisode } from "./api/ReportEpisode.js";
+import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, stateLabel, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
-import { state } from "./state.js";
+import { isStale, lastDataAt, state } from "./state.js";
 
 /** Short live explanation while no report exists yet (first minute of a session). A layer that
  * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317).
@@ -15,7 +16,7 @@ import { state } from "./state.js";
 function liveSentence(): string {
   const s = state.status;
   if (!s?.verdict) return t("hero.waiting");
-  if (s.host_stalled) return t("hero.host_stalled", { layer: verdictLabel(s.verdict)[0] });
+  if (s.host_stalled) return t("vc.live_host_stalled", { layer: verdictLabel(s.verdict)[0] });
   return tDyn("hero.live." + s.verdict, t("hero.waiting")) + (s.router_not_excluded ? " " + t("hero.one_path") : "");
 }
 
@@ -43,10 +44,19 @@ export function renderHero(): void {
   const agrees = rep !== null && rep.verdict === s.verdict && !caveatDiffers(rep.verdict_code, s.router_not_excluded === true)
     && (rep.verdict_code === "live_host_stalled") === s.host_stalled;
   const [label, tone] = agrees ? headlineLabel(rep.verdict, rep.verdict_code) : liveLabel(s);
-  hero.className = "hero " + tone;
+  const sentence = agrees ? verdictSentence(rep) : liveSentence();
   byId("hero-title").textContent = label;
+  const last = isStale() ? lastDataAt() : null;
+  if (last) {
+    // Stale data is never shown as live (task 0269): grey, the time of the last data first.
+    hero.className = "hero neutral stale";
+    byId("hero-since").textContent = t("hero.last_data", { t: fmtTimeShort(last), d: fmtDur(secsSince(last)) });
+    byId("verdict-explain").textContent = t("hero.stale") + " " + sentence;
+    return;
+  }
+  hero.className = "hero " + tone;
   byId("hero-since").textContent = s.verdict_since ? t("hero.since", { t: fmtTimeShort(s.verdict_since) }) : "";
-  byId("verdict-explain").textContent = agrees ? verdictSentence(rep) : liveSentence();
+  byId("verdict-explain").textContent = sentence;
 }
 
 export function renderNowMeasure(): void {
@@ -75,6 +85,27 @@ export function renderNowMeasure(): void {
   patch(box, el("div", { class: "meas-sum" }, ...rows));
 }
 
+/**
+ * Paths that are bad now and that no report episode covers yet: the report closes an episode
+ * only when it ends, so an open one is listed from the live state while it lasts (task 0269).
+ * Under the stall view a bad path is not a network incident (task 0364), so none is listed.
+ * Without fresh data the path state is not the state now, so no run is listed as open.
+ */
+function openRuns(episodes: readonly ReportEpisode[]): HTMLElement[] {
+  const s = state.status;
+  if (!s || s.host_stalled || isStale()) return [];
+  return Object.values(s.ifaces).flatMap((i) => {
+    const [label, tone] = stateLabel(i.state);
+    const since = i.state_since;
+    if (tone !== "bad" || !since) return [];
+    const covered = episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= new Date(since).getTime());
+    if (covered) return [];
+    return [el("li", null, el("div", { class: "inc-item bad", "data-key": "open:" + i.name },
+      el("span", { class: "mono small inc-iface", text: i.name }), " ",
+      el("span", { text: t("now.open_run", { state: label, t: fmtTimeShort(since), d: fmtDur(secsSince(since)) }) })))];
+  });
+}
+
 export function renderNowIncidents(): void {
   const list = byId("now-incidents");
   const rep = state.liveReport;
@@ -86,10 +117,10 @@ export function renderNowIncidents(): void {
     return;
   }
   const net = rep.episodes.filter((e) => e.origin !== "observer" && !isLoadProvoked(e));
-  byId("now-inc-count").textContent = String(net.length);
-  list.replaceChildren(...(net.length
-    ? net.slice(0, 5).map((e) => episodeRow(e, false, true))
-    : [el("li", { class: "empty small", text: t("now.no_incidents") })]));
+  const open = openRuns(net);
+  byId("now-inc-count").textContent = String(net.length + open.length);
+  const rows = [...open, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
+  list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty small", text: t("now.no_incidents") })]));
   obs.hidden = rep.observer_incidents === 0;
   obs.textContent = tPlural("now.obs_one", "now.obs_other", rep.observer_incidents);
 }

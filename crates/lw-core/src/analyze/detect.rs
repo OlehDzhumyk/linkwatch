@@ -4,6 +4,11 @@ use super::engine::*;
 use super::limits;
 use super::*;
 
+/// A median busy share above this is a busy-channel finding (and, with RX busy, airtime
+/// saturation): the crowded limit of the UI colours (`lw_model::limits::BUSY_CROWDED_PCT`), so a
+/// finding never names a channel that the UI shows as good (task 0361).
+const BUSY_FINDING_PCT: f64 = lw_model::limits::BUSY_CROWDED_PCT;
+
 /// Minutes whose value deviates more than `z` robust sigmas, merged into intervals.
 pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Utc>, f64)], z: f64, sign: f64) -> Vec<Anomaly> {
     if series.len() < 30 {
@@ -172,7 +177,7 @@ fn iface_summary_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
         f.push(msg!("f_iface_sig",
             "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms, signal {sig} dBm",
             iface = iface, role = role, avail = format!("{:.3}", i.availability_pct), ep = i.episodes, micro = i.micro_drops,
-            longest = format!("{:.0}", i.longest_s), gw = opt1(i.gw_rtt_med), net = opt1(i.net_rtt_med), sig = format!("{s:.0}")));
+            longest = format!("{:.0}", i.longest_s), gw = opt1(i.gw_rtt_med), net = opt1(i.net_rtt_med), sig = crate::verdict::printed_dbm(s)));
     } else {
         f.push(msg!("f_iface",
             "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms",
@@ -191,7 +196,7 @@ fn iface_summary_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
         ));
     }
     if let Some(b) = i.busy_med
-        && b > 50.0
+        && b > BUSY_FINDING_PCT
     {
         f.push(msg!(
             "f_busy",
@@ -290,7 +295,9 @@ fn iface_wifi_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
         ));
     }
     if i.wifi_airtime_congestion_stalls >= 3
-        || (i.role == Some(IfaceRole::Wifi) && i.busy_med.is_some_and(|b| b > 50.0) && i.rx_busy_med.is_some_and(|rx| rx > 30.0))
+        || (i.role == Some(IfaceRole::Wifi)
+            && i.busy_med.is_some_and(|b| b > BUSY_FINDING_PCT)
+            && i.rx_busy_med.is_some_and(|rx| rx > 30.0))
     {
         f.push(msg!("f_airtime",
             "{iface}: Wi-Fi airtime saturation (median busy {busy}%, RX {rx}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",

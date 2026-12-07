@@ -411,9 +411,14 @@ checkContrastAndFallbacks();
 checkI18n();
 checkUiModulesTable();
 
+// 5. Views: the built modules (src/web/ui/dist) render on a small fake DOM (no test runner, no
+// npm dependency; CI rebuilds dist after this and fails when it differs from the sources).
+const { runViewTests } = await import(new URL("../src/web/ui/test/views.mjs", import.meta.url).href);
+await runViewTests(ROOT, fail);
+
 if (failures > 0) {
   console.error(`\nUI checks failed with ${failures} error(s).`);
   process.exit(1);
 } else {
-  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, no Russian letters, UI_MODULES.");
+  console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, no Russian letters, UI_MODULES, views.");
 }

@@ -465,9 +465,11 @@
       <h2 id="sup-dlg-title" data-i18n="sup.title">Support &amp; Escalation Report</h2>
       <span id="sup-readiness-pill" class="pill small"></span>
     </div>
+    <div id="sup-warnings" class="sup-warn-box" hidden></div>
     <div class="sup-controls">
       <label class="fld"><span data-i18n="sup.lbl_aud">Audience</span>
         <select id="sup-audience" class="ctrl">
+          <option value="" disabled data-i18n="sup.aud_choose">Choose a recipient</option>
           <option value="isp" data-i18n="sup.aud_isp">ISP Support</option>
           <option value="landlord" data-i18n="sup.aud_landlord">Landlord</option>
           <option value="admin" data-i18n="sup.aud_admin">Network Admin</option>
@@ -487,7 +489,6 @@
         </select>
       </label>
     </div>
-    <div id="sup-warnings" class="sup-warn-box" hidden></div>
     <p id="sup-verdict" class="verdict-explain" hidden></p>
     <div id="sup-msg" class="msg small" role="status" aria-live="polite" hidden></div>
     <div class="sup-lists">

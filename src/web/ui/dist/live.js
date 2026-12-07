@@ -3,9 +3,10 @@ import { renderCards, renderHeader, recordSamplePoint } from "./cards.js";
 import { fetchLimits, fetchStatus, parseEnvelope } from "./client.js";
 import { byId } from "./dom.js";
 import { loadEvents, loadSpeed, renderEvents } from "./events.js";
-import { LIVE, bus, state } from "./state.js";
+import { LIVE, bus, isStale, state } from "./state.js";
 import { t } from "./i18n.js";
-import { renderHero } from "./now.js";
+import { renderHero, renderNowIncidents } from "./now.js";
+import { renderSessionList } from "./sessions.js";
 import { loadLiveReport, renderReport } from "./report.js";
 import { hasLimits, setLimits } from "./status.js";
 import { renderSystem, renderSystemEvents } from "./system.js";
@@ -69,10 +70,25 @@ function scheduleCards() {
         return;
     cardTimer = setTimeout(() => { cardTimer = null; renderHeader(); renderCards(); renderHero(); renderWifiLink(); }, 1000);
 }
-const STALE_AFTER_MS = 60_000;
+/** Buttons that ask the running monitor to act; without fresh data nothing answers them. */
+const CONTROL_BUTTONS = ["switch-pt-btn", "meas-open"];
+let shownStale = false;
 export function updateStaleState() {
-    const stale = state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > STALE_AFTER_MS;
+    const stale = isStale();
     byId("now-stale").hidden = !stale;
+    for (const id of CONTROL_BUTTONS)
+        byId(id, HTMLButtonElement).disabled = stale;
+    if (stale !== shownStale) {
+        shownStale = stale;
+        // The headline, the live session row and the open runs follow at once, not at the next
+        // poll (task 0269).
+        if (state.status) {
+            renderHeader();
+            renderHero();
+            renderSessionList();
+            renderNowIncidents();
+        }
+    }
     const conn = byId("conn");
     const wrap = byId("conn-wrap");
     const txt = byId("conn-txt");
