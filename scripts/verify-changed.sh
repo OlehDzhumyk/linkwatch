@@ -6,6 +6,10 @@
 #   sh scripts/verify-changed.sh --base <ref>   # another base
 #   sh scripts/verify-changed.sh --plan         # what would be checked, and why; no Docker
 #   TARGET_VOLUME=... (default lw-target-ci), IMAGE=..., JOBS=... (default 2): as scripts/ci.sh
+# Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360).
+# Cargo compares file times, not contents: in one shared folder a worktree ran the binaries of
+# another one and reported a false green. So the first run of a worktree (or of a moved one) builds
+# everything. A run removes the folders of the worktrees that `git worktree list` no longer shows.
 # Exit: 0 passed or no Rust input changed; 1 a check failed; 2 the check could not run.
 # The base: the older of the merge-bases with origin/master and with master, so commits that are
 # only local (also on master itself) are checked. On master, or detached, without origin/master:
@@ -32,6 +36,17 @@ root=$(pwd -P)
 # In the container: check a copy of the tree. The arguments are the cargo package selection.
 if [ "${1:-}" = "--in-container" ]; then
   shift
+  if [ -n "${VERIFY_CHANGED_TREE:-}" ]; then
+    trees=$CARGO_TARGET_DIR/wt
+    export CARGO_TARGET_DIR="$trees/$VERIFY_CHANGED_TREE"
+    mkdir -p "$CARGO_TARGET_DIR"
+    exec 9<"$CARGO_TARGET_DIR"
+    flock -s 9 # held until the run ends, so no other run removes this folder
+    for dir in "$trees"/*; do
+      case " $VERIFY_CHANGED_LIVE " in *" ${dir##*/} "*) continue ;; esac
+      flock -n -x "$dir" rm -rf "$dir" || true # in use: the next run removes it
+    done
+  fi
   # The same fixed path as scripts/ci.sh: test binaries hold the path of the source tree.
   # The two variables are for the tests only; docker does not pass them into the container.
   repo=${VERIFY_CHANGED_REPO:-/repo} work=${VERIFY_CHANGED_WORK:-/tmp/linkwatch-ci}
@@ -191,6 +206,11 @@ if [ -z "$select" ]; then
   exit 0
 fi
 
+tree_key() { printf '%s' "$1" | git hash-object --stdin | cut -c1-16; }
+live=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r dir; do
+  if cd "$dir" 2>/dev/null; then tree_key "$(pwd -P)"; fi
+done | tr '\n' ' ')
+
 command -v ak >/dev/null 2>&1 || die "ak not found (it limits the heavy jobs: ak heavy)"
 log=$(mktemp "${TMPDIR:-/tmp}/verify-changed-log.XXXXXX") || die "mktemp"
 echo "running in Docker after a free 'ak heavy' slot; full log: $log"
@@ -200,6 +220,7 @@ rc=0
 # shellcheck disable=SC2086
 ak heavy run -- docker run --rm -v "$root:/repo:ro" -v "${TARGET_VOLUME:-lw-target-ci}:/target" \
   -v lw-cargo:/root/.cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" \
+  -e VERIFY_CHANGED_TREE="$(tree_key "$root")" -e VERIFY_CHANGED_LIVE="$live" \
   "${IMAGE:-deskd-dev-check:latest}" sh /repo/scripts/verify-changed.sh --in-container $select >"$log" 2>&1 || rc=$?
 took=$(($(date +%s) - start))
 
