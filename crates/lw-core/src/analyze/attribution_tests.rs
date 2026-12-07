@@ -128,7 +128,7 @@ fn a09_clean_path_failing_too_makes_it_mixed() {
 #[test]
 fn a10_driver_reset_after_start_is_a_consequence() {
     let mut f = eth_ok(wifi(40));
-    f.driver_reset_offset_s = Some(20.0);
+    f.driver_reset = Some(DriverReset { offset_s: 20.0, cause: None });
     let r = attribute(&f);
     assert_eq!(r.attribution, Attribution::Network, "{r:#?}");
     assert!(r.evidence.iter().any(|e| e.msg.code == "a_driver_reset_after"), "{r:#?}");
@@ -140,7 +140,7 @@ fn a10_driver_reset_after_start_is_a_consequence() {
 fn a11_driver_reset_first_confirms_observer() {
     for f in [wifi(40), eth(40)] {
         let mut f = eth_ok(f);
-        f.driver_reset_offset_s = Some(-2.0);
+        f.driver_reset = Some(DriverReset { offset_s: -2.0, cause: None });
         let r = attribute(&f);
         assert_eq!(r.attribution, Attribution::ObserverConfirmed, "{r:#?}");
         let line = r.evidence.iter().find(|e| e.msg.code == "a_driver_reset").expect("the reset line");
@@ -154,23 +154,32 @@ fn a11_driver_reset_first_confirms_observer() {
 
 /// Task 0334, review f1: an "interface gone" alert is stamped by the next tick, after the timer
 /// wake: about one tick and a few ms after the start. It is a cause up to 1.5 ticks; two ticks is
-/// a consequence. The limit scales with the tick. Without a cause (old file, `other`): 5 s.
+/// a consequence. The limit scales with the tick. Without a cause (old file, `other`, index
+/// change): 5 s, but never less than 1.5 ticks (task 0335: tick jitter at a 5 s tick).
 #[test]
 fn a11b_gone_alert_window_is_one_and_a_half_ticks() {
+    use HostAlertCause::{Gone, IndexChange, Other};
     let rows = [
-        (1.0, 1.003, true, true, "tick 1 s, seen by the next tick"),
-        (1.0, 2.0, true, false, "tick 1 s, two ticks later"),
-        (5.0, 5.003, true, true, "tick 5 s (Light), seen by the next tick"),
-        (5.0, 10.0, true, false, "tick 5 s, two ticks later"),
-        (0.5, 0.503, true, true, "tick 0.5 s, seen by the next tick"),
-        (0.5, 1.0, true, false, "tick 0.5 s, two ticks later"),
-        (1.0, -2.0, true, true, "gone before the start"),
-        (1.0, 3.0, false, true, "no exact time: 5 s window"),
+        (1.0, 1.003, Some(Gone), true, "tick 1 s, seen by the next tick"),
+        (1.0, 2.0, Some(Gone), false, "tick 1 s, two ticks later"),
+        (5.0, 5.003, Some(Gone), true, "tick 5 s (Light), seen by the next tick"),
+        (5.0, 10.0, Some(Gone), false, "tick 5 s, two ticks later"),
+        (0.5, 0.503, Some(Gone), true, "tick 0.5 s, seen by the next tick"),
+        (0.5, 1.0, Some(Gone), false, "tick 0.5 s, two ticks later"),
+        (1.0, -2.0, Some(Gone), true, "gone before the start"),
+        (1.0, 3.0, None, true, "no cause: 5 s window"),
+        (5.0, 5.003, None, true, "no cause, tick 5 s, seen by the next tick"),
+        (5.0, 7.4, None, true, "no cause, tick 5 s: 1.5 ticks"),
+        (5.0, 7.6, None, false, "no cause, tick 5 s: past 1.5 ticks"),
+        (1.0, 6.0, None, false, "no cause, tick 1 s: past the 5 s window"),
+        (5.0, 5.003, Some(IndexChange), true, "index change, tick 5 s, seen by the next tick"),
+        (5.0, 5.003, Some(Other), true, "unknown cause, tick 5 s, seen by the next tick"),
+        (1.0, 6.0, Some(IndexChange), false, "index change, tick 1 s: past the 5 s window"),
     ];
-    for (tick, off, gone, observer, why) in rows {
+    for (tick, off, cause, observer, why) in rows {
         let mut f = eth_ok(wifi(40));
         (f.tick_s, f.duration_s) = (tick, 40.0 * tick);
-        (f.driver_reset_offset_s, f.driver_reset_gone) = (Some(off), gone);
+        f.driver_reset = Some(DriverReset { offset_s: off, cause });
         let r = attribute(&f);
         let want = if observer { Attribution::ObserverConfirmed } else { Attribution::Network };
         assert_eq!(r.attribution, want, "{why}: {r:#?}");
@@ -529,9 +538,10 @@ fn ep<'a>(r: &'a Report, iface: &str) -> &'a Episode {
 /// Task 0334 (review 9 S-B): a real AP outage on Wi-Fi from 100 s, Ethernet fine, and a driver
 /// reset of `wlo1` at `at` s. An "interface gone" alert has an exact time: it is a cause only up
 /// to 1.5 ticks after the start (a dongle pulled at 103 s is a consequence, and the outage stays
-/// in the network totals). An index change and an old alert without a cause keep the 5 s window.
+/// in the network totals). An index change, an unknown cause and an old alert without a cause
+/// keep max(5 s, 1.5 ticks); this test uses a 1 s tick, so that is 5 s.
 #[test]
-fn a_gone_alert_is_a_cause_only_within_one_tick_of_the_start() {
+fn a_gone_alert_is_a_cause_only_within_one_and_a_half_ticks_of_the_start() {
     let rows = [
         (103, Some(HostAlertCause::Gone), Attribution::Network, "dongle pulled 3 s into a real outage"),
         (100, Some(HostAlertCause::Gone), Attribution::ObserverConfirmed, "gone at the episode start"),

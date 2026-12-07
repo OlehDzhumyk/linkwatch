@@ -16,7 +16,7 @@ mod grade;
 mod limits;
 mod network;
 
-pub use facts::{IncidentFacts, OtherFailure, OwnTicks};
+pub use facts::{DriverReset, IncidentFacts, OtherFailure, OwnTicks};
 
 /// Graded result of one incident.
 ///

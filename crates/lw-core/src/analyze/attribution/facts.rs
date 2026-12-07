@@ -1,7 +1,7 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
 use crate::classify::OwnActivity;
-use crate::model::IfaceRole;
+use crate::model::{HostAlertCause, IfaceRole};
 
 /// Bad ticks of one episode in which the monitor or the host itself was busy: the dose of each
 /// own effect. Stage `episodes` counts them tick by tick ([`OwnTicks::add`]) and the attribution
@@ -40,6 +40,16 @@ pub struct OtherFailure {
     pub self_traffic: bool,
 }
 
+/// The first driver reset of the incident's interface near the incident: when, and what the
+/// sensor saw (task 0334). The cause decides how late the reset may still be the cause.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DriverReset {
+    /// Seconds from the incident start (negative = before).
+    pub offset_s: f64,
+    /// What the sensor saw: `Gone` has the exact time; old session files have no cause.
+    pub cause: Option<HostAlertCause>,
+}
+
 /// Everything the detective needs about one incident (section 3 of the design).
 #[derive(Debug, Clone)]
 pub struct IncidentFacts {
@@ -51,10 +61,8 @@ pub struct IncidentFacts {
     /// Bad ticks with our own activity or the host's own load.
     pub own: OwnTicks,
     pub suspend_near: bool,
-    /// First driver reset of this iface near the incident, seconds from its start.
-    pub driver_reset_offset_s: Option<f64>,
-    /// That reset is an "interface gone" alert: its time is exact (task 0334).
-    pub driver_reset_gone: bool,
+    /// First driver reset of this iface near the incident.
+    pub driver_reset: Option<DriverReset>,
     pub throttled_near: bool,
     pub low_memory_near: bool,
     pub power_save_on: bool,
@@ -96,8 +104,7 @@ impl IncidentFacts {
             tick_s: 1.0,
             own: OwnTicks::default(),
             suspend_near: false,
-            driver_reset_offset_s: None,
-            driver_reset_gone: false,
+            driver_reset: None,
             throttled_near: false,
             low_memory_near: false,
             power_save_on: false,

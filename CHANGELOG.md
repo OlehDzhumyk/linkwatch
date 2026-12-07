@@ -645,6 +645,10 @@ All notable changes to `linkwatch` are documented in this file.
   the blind `timing` by `monitor_gap` ("The monitor did not run for N s before this outage: its
   real start and its first state are not known.") and at most `medium` confidence. It is not
   joined with the episode before the gap, so it still counts as an incident.
+- **A driver reset without an exact time keeps its observer blame at a slow tick (task 0335):**
+  for an `index_change`, `other` or old alert without a cause, the window after the start is now
+  max(5 s, 1.5 ticks). At a 5 s tick (Light profile) the next tick stamps a reset at the start at
+  +5 s plus the wake jitter; the fixed 5 s window gave false network blame there.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

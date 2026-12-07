@@ -24,12 +24,18 @@ pub(crate) const LOW_MEMORY_MAX_S: f64 = 15.0;
 /// A clock step distorts the timing of about one short window. Engineering estimate.
 pub(crate) const CLOCK_JUMP_MAX_S: f64 = 5.0;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
+/// For causes other than `gone` the window is at least `DRIVER_GONE_MAX_OFFSET_TICKS` ticks (task
+/// 0335): the alert is stamped by the next tick, so at a 5 s tick a reset at the start shows at
+/// +5 s plus the wake jitter, and a fixed 5 s window would blame the network.
 pub(crate) const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
 /// An "interface gone" alert has the time of the first tick without the interface (task 0334). A
 /// cause is seen at most one tick after the start, plus the wake jitter of the timer and the work
-/// before the alert is sent: 1.5 ticks, the same margin as `classify::limits::OVERRUN_PERIODS`.
-/// Two ticks or later is a consequence (an adapter pulled during the outage).
-pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = 1.5;
+/// before the alert is sent: the same margin as a late tick (`classify::limits::OVERRUN_PERIODS`,
+/// 1.5 ticks), so the two cannot drift apart. Two ticks or later is a consequence (an adapter
+/// pulled during the outage).
+pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = crate::classify::limits::OVERRUN_PERIODS;
+// The next tick must fit in the window, and two ticks or later must stay a consequence.
+const _: () = assert!(1.0 < DRIVER_GONE_MAX_OFFSET_TICKS && DRIVER_GONE_MAX_OFFSET_TICKS < 2.0);
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
