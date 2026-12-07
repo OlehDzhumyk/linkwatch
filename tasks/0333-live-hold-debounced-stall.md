@@ -73,6 +73,23 @@ report (analysis) is not affected.
   apart. (3) A flap rule in `PathClassifier` changes the recorded transitions and `--reclassify`
   (golden files) for every flapping path, not only after a stall. Row:
   `on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time`.
+- The cap and a real outage on time (review 2 f3), kept. When late ticks and bad ticks on time
+  come in turn (`STALL, DEAD` again and again), the outage shows at the cap with the stall mark
+  (row `an_outage_shows_when_late_and_bad_ticks_come_in_turn`). So the alert names the host and is
+  not urgent; the urgent alert comes only after `clear_after` ticks on time in a row, then
+  `min_outage_s`. Reasons: when every second tick is late the host is stalled, and a tick on time
+  right after a late tick can still fail from the stall (the rule of task 0304). The other option,
+  "count only held ticks whose layer differs", was not taken: a stalled host shows the same layer
+  as a dead router, so an equal layer is no proof of an outage on time. The report is not
+  affected: the analyzer reads the ticks, not the live verdict.
+- A broken stall reaches the cap (review 2 f4), kept. A tick on time that shows `AllOk` does not
+  start the count of held ticks again. So with debounce 3, `STALL, OK, STALL x5` holds 6 ticks
+  before the ticks on time, not 5, and the cap (9) comes one tick earlier than after a clean
+  stall: `STALL, OK, STALL x5, DEAD x4` shows the outage on the 4th tick on time with the stall
+  mark (not on the 5th without it), and `STALL, OK, STALL x5, DEAD x2, OK x3` shows the stall
+  verdict for one tick (the 4th on time) with the stall mark. The mark names the host: no urgent
+  alert and no network blame. The count stays simple: it limits the held ticks of one window,
+  whatever ticks come between.
 
 ## How to check
 
