@@ -1,7 +1,7 @@
 ---
 id: 0358
 title: "Own traffic bursts do not leave a path degraded for the rest of the loss window"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0340
@@ -21,7 +21,7 @@ not own, so a 10-minute session gets a network `Degraded` finding for own traffi
 - [x] Decide: own-traffic limits become `Classify` keys and the classifier skips those ticks, or the
       analyzer drops degraded ticks within one window after own traffic. Record the decision here.
 - [x] A row with the burst input above gives no `Degraded` finding; it fails on the old code.
-- [ ] Live, full load and `--reclassify` agree; no golden change, or each entry explained.
+- [x] Live, full load and `--reclassify` agree; no golden change, or each entry explained.
 
 ## How to check
 
