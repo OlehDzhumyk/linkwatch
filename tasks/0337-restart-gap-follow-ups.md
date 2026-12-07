@@ -15,18 +15,34 @@ block the merge.
 
 ## Done when
 
-- [ ] Web event timeline (`crates/lw-web/src/api/sessions.rs`): an old session shows the stored
+- [x] Web event timeline (`crates/lw-web/src/api/sessions.rs`): an old session shows the stored
       `Start.gap_s` (from the last write of any stream), the report the gap from the last line
       (shorter). Show the reader gap, or label the stored value; a test fails on master.
-- [ ] `RUN_START_SLACK_S` (`analyze/stages/context.rs`): measure it on the committed golden
+- [x] `RUN_START_SLACK_S` (`analyze/stages/context.rs`): measure it on the committed golden
       sessions, or state the reason for its value in `limits`.
-- [ ] docs/INCIDENT-ATTRIBUTION.md: a per-episode row for ADR 0011 (cut mark at a monitor gap).
+- [x] docs/INCIDENT-ATTRIBUTION.md: a per-episode row for ADR 0011 (cut mark at a monitor gap).
       `Start.gap_s` doc in `crates/lw-model/src/model.rs` says what the store writes and what the
       reader derives.
-- [ ] `restart_gap.rs`: measure the HashMap lookup per line on a long session; change it only if it
+- [x] `restart_gap.rs`: measure the HashMap lookup per line on a long session; change it only if it
       costs more than 5 % of load time.
-- [ ] `span_starts_in` (`analyze/stages/context.rs`): decide `[from, to)` vs `(from, to)` for a
+- [x] `span_starts_in` (`analyze/stages/context.rs`): decide `[from, to)` vs `(from, to)` for a
       one-tick span at exactly the gap begin; add a boundary row (nit).
+
+## Results
+
+- Item 1: `recent_events` calls `session::cut_start_gaps`, which runs the `RunEnds` rule of
+  `lw-session` over the sample and event lines (from the day before the earliest stored gap
+  begin, with the same line limit). No new API field.
+- Item 2: `upgrade-v0.13.0` is the only committed golden session with a named restart; the first
+  tick of each path comes 0.12 s after its `start`. No golden session has a suspend. The value
+  (5 ticks) stays; the reason is at the constant.
+- Item 4: measured in Docker (release), synthetic session of 3 days, 2 paths, 1 s tick, 20 runs,
+  522 740 sample and event lines. `load`: 0.686 s (best of 3). `RunEnds::take` over the same
+  lines (the whole step, so an upper bound of the lookup): 0.0162 s (best of 5), 31 ns per line,
+  2.4 % of load time. Below 5 %: no change.
+- Item 5: `(from, to)`. The gap begin is the last line before the gap, so a coverage span that
+  starts there is a tick before the gap, not a fine tick after it. A span that starts at `to` is
+  the episode itself. Boundary row: one-tick span at exactly the gap begin; the episode is cut.
 
 ## How to check
 
