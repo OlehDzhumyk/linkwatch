@@ -13,8 +13,9 @@ use crate::model::{PathState, Record};
 const BURST_BYTES: u64 = 5_000_000;
 
 /// How one tick of the probed path looks: partial loss (one of three internet targets lost),
-/// heavy own traffic, a late tick (`overrun`), no link (cable out), and a new run (`r2`, a restart
-/// of the monitor; it applies to both paths).
+/// heavy own traffic, a late tick (`overrun`), no link (cable out), a new run (`r2`, a restart
+/// of the monitor; it applies to both paths), a router that does not answer ICMP (`gw_silent`) or
+/// is not probed (`gw_none`), and no internet target answers (`wan_down`: a bad state).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Tick {
     pub(super) partial_loss: bool,
@@ -22,6 +23,9 @@ pub(super) struct Tick {
     pub(super) overrun: bool,
     pub(super) no_link: bool,
     pub(super) run2: bool,
+    pub(super) gw_silent: bool,
+    pub(super) gw_none: bool,
+    pub(super) wan_down: bool,
 }
 
 /// A 10-minute session: `wlo1` ticks are `tick(sec)`, `eth0` stays healthy.
@@ -38,6 +42,15 @@ fn mark(s: &mut crate::model::Sample, t: Tick) {
         s.rx_delta = BURST_BYTES;
     }
     s.overrun = t.overrun;
+    if t.gw_silent {
+        s.gw = Some(crate::model::ProbeResult::fail("timeout"));
+    }
+    if t.gw_none {
+        s.gw = None;
+    }
+    if t.wan_down {
+        (s.net.ok, s.net.rtt_ms) = (0, None);
+    }
     if t.no_link {
         (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
         (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
@@ -134,9 +147,22 @@ fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
     assert!(line.contains("\"degraded\""), "{line}");
 }
 
-/// The heavy tick and the ticks within the merge gap (5 s) after it: no Degraded time by the older
-/// own-traffic rule (`own_load` in the analyzer's ingest).
-const NEAR_HEAVY_TICKS: u64 = 6;
+/// The Degraded ticks of the session without the heavy ticks (`dir`, path `iface`) that the older
+/// own-traffic rule drops in the session with them: a heavy tick and the ticks within the merge
+/// gap after it (`own_load` in the analyzer's ingest). A late tick counts in neither session.
+fn near_heavy_degraded(dir: &Path, iface: &str, with: fn(i64) -> Tick, without: fn(i64) -> Tick) -> u64 {
+    let text = std::fs::read_to_string(dir.join("samples-20270115.jsonl")).unwrap();
+    let states: Vec<PathState> = text
+        .lines()
+        .filter_map(|l| match serde_json::from_str::<crate::model::Envelope>(l).unwrap().rec {
+            Record::Sample(s) if s.iface == iface => Some(s.state),
+            _ => None,
+        })
+        .collect();
+    let gap = lw_model::classify_cfg::MERGE_GAP_S;
+    let near = |t: i64| (t - gap..=t).any(|h| h >= 0 && with(h).heavy);
+    (0..600).filter(|&t| near(t) && states[t as usize] == PathState::Degraded && !without(t).overrun).count() as u64
+}
 
 /// Every 5th tick from 100 s to 400 s loses one of three internet targets: a real loss run.
 fn idle_loss(s: i64) -> bool {
@@ -146,14 +172,17 @@ fn idle_loss(s: i64) -> bool {
 /// Review r1 of task 0358 (Opus f1, f2; gemini-4-neon f1, f2, f3): a heavy tick that the
 /// classifier's loss window does not hold, or no longer holds, hides no real loss. A lossless heavy
 /// tick, a late heavy tick, ticks without link that push the heavy tick out of the window and a
-/// new run (an empty window) leave every path state as it was without the heavy tick. Only the
-/// older rule may drop Degraded ticks: the heavy tick and the ticks within the merge gap (5 s)
-/// after it (`own_load`), so at most 6 ticks per heavy tick; the old count dropped a window (30).
+/// new run (an empty window) leave every path state as it was without the heavy tick. Review r2
+/// (Opus and gemini-4-neon f1, f3): a router that never answers ICMP, or is not probed, is no
+/// loss of the heavy tick; a heavy tick in a bad state is not in the window's count. Only the
+/// older rule may drop Degraded ticks: the heavy tick and the ticks within the merge gap after it
+/// (`own_load`). So the session with the heavy ticks has exactly the Degraded ticks of the session
+/// without them, less those (f2).
 #[test]
 fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
     // Name, the marked path, the tick with the heavy traffic, the tick without it.
     type Row = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
-    let rows: [Row; 4] = [
+    let rows: [Row; 7] = [
         (
             "Opus f1: lossless heavy tick every 25 s in idle loss",
             "wlo1",
@@ -195,6 +224,25 @@ fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
             },
             |s| Tick { partial_loss: s == 299 || (300..600).contains(&s) && s % 5 == 0, run2: s >= 300, ..Default::default() },
         ),
+        (
+            "r2 f1: router silent all session, lossless heavy tick every 25 s in idle loss",
+            "wlo1",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, gw_silent: true, ..Default::default() },
+            |s| Tick { partial_loss: idle_loss(s), gw_silent: true, ..Default::default() },
+        ),
+        (
+            "r2 f1: router not probed, lossless heavy tick every 25 s in idle loss",
+            "wlo1",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, gw_none: true, ..Default::default() },
+            |s| Tick { partial_loss: idle_loss(s), gw_none: true, ..Default::default() },
+        ),
+        // The heavy tick loses every internet target: a bad state, so the window does not count it.
+        (
+            "r2 f3: heavy tick in a bad state every 25 s in idle loss",
+            "wlo1",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, wan_down: s % 25 == 12, ..Default::default() },
+            |s| Tick { partial_loss: idle_loss(s), wan_down: s % 25 == 12, ..Default::default() },
+        ),
     ];
     // Every row is checked; the failures are listed together.
     let mut fails = Vec::new();
@@ -205,10 +253,10 @@ fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
             let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
             let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
             let (nw, nn) = (ticks(&rw), ticks(&rn));
-            let heavy = (0..600).filter(|&t| with(t).heavy).count() as u64;
-            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without");
+            let want = nn - near_heavy_degraded(dn.path(), iface, with, without);
+            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without, want {want}");
             let finding = (degraded_finding(&rw), degraded_finding(&rn));
-            if nn == 0 || nw > nn || nw + NEAR_HEAVY_TICKS * heavy < nn || finding.0 != finding.1 {
+            if nn == 0 || nw != want || finding.0 != finding.1 {
                 fails.push(format!("{what}; finding with, without: {finding:?}"));
             }
         }
