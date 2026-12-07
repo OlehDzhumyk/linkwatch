@@ -262,7 +262,7 @@ fn iface_wifi_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
         ));
     }
     if let Some(rr) = i.retry_rate_per_min
-        && rr > 60.0
+        && crate::limits::is_high_retry_rate(rr)
     {
         f.push(msg!(
             "f_retries",
