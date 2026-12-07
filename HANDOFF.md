@@ -1,7 +1,7 @@
 # HANDOFF
 
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run
-     .claude/skills/coordinate/handoff-check.sh (task 0368). Sections 1-6: max 80 lines.
+     .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
 Updated: 2026-12-07 18:25 by coordinator thread 12
