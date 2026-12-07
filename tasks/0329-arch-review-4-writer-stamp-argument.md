@@ -1,11 +1,11 @@
 ---
 id: 0329
 title: lw-store: pass the own-event stamp as an argument; delete Writer::own_at and Writer::now (arch review 4 should 4)
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0329-on-base
 ---
 
 ## Why
@@ -19,11 +19,11 @@ caller (`rotate_idle`), which needs only the date. writer.rs is at 492/500 lines
 
 ## Done when
 
-- [ ] The stamp is an argument of `check_disk`, `emit_pending_drops` and `write_own`; the field
+- [x] The stamp is an argument of `check_disk`, `emit_pending_drops` and `write_own`; the field
       `own_at` and `Writer::now` are gone; a caller without a stamp does not compile.
-- [ ] The 0287 tests (`late_writer.rs`) pass unchanged; writer.rs is smaller than 492 lines.
-- [ ] The HANDOFF trap line about `write_own` is deleted.
-- [ ] Owned files: `crates/lw-store/**`, `HANDOFF.md`, `tasks/0329-*.md`
+- [x] The 0287 tests (`late_writer.rs`) pass unchanged; writer.rs is smaller than 492 lines.
+- Not in this branch (brief 2026-12-07): the coordinator deletes the HANDOFF trap line about `write_own` at merge.
+- [x] Owned files: `crates/lw-store/**`, `HANDOFF.md`, `tasks/0329-*.md`
 
 ## How to check
 

@@ -21,6 +21,11 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Compare, support pack and signal text (task 0352):** a Wi-Fi signal just above the weak limit
+  (for example -74.6 dBm) is no longer printed as "-75 dBm" in the reports; it keeps one decimal.
+  The compare Markdown shows the observer incidents of a session with no measured time, and "no
+  data" for its hours. The provider ask no longer says "on the one monitored path" when only some
+  of its outages came from one path.
 - **Pulled adapter during a real outage (task 0334):** an "interface gone" alert has the exact
   time of the reset, so it explains an outage only when it comes at most 1.5 ticks after the
   outage began. Before, it had the 5 s window of an index change: a USB adapter pulled 3 s into

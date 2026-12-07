@@ -280,7 +280,7 @@ pub fn before_after_summary(
     r2: Option<f64>,
 ) -> String {
     let sig_part = match (s1, s2) {
-        (Some(x), Some(y)) => format!(", Wi-Fi {x:.0} → {y:.0} dBm"),
+        (Some(x), Some(y)) => format!(", Wi-Fi {} → {} dBm", lw_core::verdict::printed_dbm(x), lw_core::verdict::printed_dbm(y)),
         _ => String::new(),
     };
     let ret_part = match (lang, r1, r2) {

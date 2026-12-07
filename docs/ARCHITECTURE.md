@@ -89,7 +89,7 @@ What enforces this, and what does not:
 | extension | `lw-security` | passive security detectors | model |
 | extension | `lw-site` | the site model | core (compare types) |
 | extension | `lw-speed` | the speed test | model, sense |
-| extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, core (`limits::is_weak_signal`; task 0346 removes it), config, live, tls |
+| extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, config, live, tls (not core: `clippy.toml`) |
 | service | `lw-session` | `session::load`, `LiveSession` | model, core, store |
 | service | `lw-run` | live measurement, `control`, the `Frontend` seam | model, config, core, sense, store, live, notify, security, site, speed, router |
 | service | `lw-check` | preflight | model, config, sense, store, router, run |
@@ -113,8 +113,8 @@ What the dependency lists of today give (by the compiler, while a list stays as 
   (`lw-model`, `lw-core`, `lw-security`) ban the clock, files, the environment, threads, sockets
   and subprocesses; `lw-live` and `lw-support-report` ban all of these except the clock, and
   `lw-live` also bans tokio tasks, timers, files and sockets by name (it takes only the tokio
-  feature `sync`, but a workspace build gives every crate all tokio features); every other crate
-  takes the root file (no subprocess).
+  feature `sync`, but a workspace build gives every crate all tokio features); `lw-router` bans
+  entry points of `lw-core` (task 0346); every other crate takes the root file (no subprocess).
 
 **Where the files are.** Every library crate is `crates/<name>/` with its sources in `src/`.
 The root `src/` holds the binary (`main.rs`, `cli/`) and the UI project `src/web/ui/` (TypeScript,

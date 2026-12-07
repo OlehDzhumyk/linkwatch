@@ -63,7 +63,7 @@ pub(super) fn session_row(s: &SessionResult) -> (SessionRow, BTreeSet<String>) {
         speed_med_mbps: spd,
         retry_rate_per_min: retry,
         observer_incidents: s.report.observer_incidents,
-        measured: s.report.ifaces.iter().any(|i| i.ticks > 0),
+        measured: SessionRow::measures(&s.report),
         rf: None,
     };
     (row, band_set)

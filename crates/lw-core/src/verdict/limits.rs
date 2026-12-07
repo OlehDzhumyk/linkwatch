@@ -17,3 +17,7 @@ pub(crate) const LOCATED_SHARE_MIN: f64 = 1.0 / 3.0;
 /// of the old gateway, and DNS caches with common TTLs of up to 300 s. Engineering estimate: 600 s
 /// covers these with margin; a change older than that does not explain an outage that begins now.
 pub(crate) const DHCP_CHANGE_OLD_S: i64 = 600;
+
+/// The step above the weak-signal limit that `dbm::printed_dbm` prints for a signal that is not
+/// weak but would round onto the limit: one printed decimal.
+pub(crate) const ABOVE_WEAK_PRINT_STEP_DB: f64 = 0.1;
