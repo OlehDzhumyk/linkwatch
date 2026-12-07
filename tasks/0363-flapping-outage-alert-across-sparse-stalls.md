@@ -52,6 +52,16 @@ than one that stays, and there half of the ticks are late.
 Not changed: every other `stall_tests::table` row and every unit row keeps its result (`cargo test
 -p lw-run`: 89 passed). Task 0364 row H3 changes with it: L(RP) on every tick from 2, u @16.
 
+## Review r1 (2026-12-07)
+
+- neon f1 (must): window evidence counted across stall ticks with no bound, and confirmed before
+  the window cap. Majority-late inputs confirmed with no mark and sent the urgent alert. Fixed:
+  rule 31b in the 0343 table (cap first; evidence at least the late ticks of the window). Rows
+  R32, R33 (red at 847cae0). R33 is hs @13 (traced: the window holds 4-12, the cap at the late
+  tick 13; the review said @12). R30, R31 and every other row keep their result.
+- Opus f2 (should): open, see the 0343 table ("Open"). Not closed by the f1 fix (probe: u RP @13).
+  No row: a row would assert a known defect.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`, then full CI.

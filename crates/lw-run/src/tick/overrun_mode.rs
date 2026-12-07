@@ -19,8 +19,8 @@ pub(super) enum Mode {
     Idle,
     /// A held late tick came, and the window did not end since (task 0333). `held`: the ticks
     /// held since the window began, at least 1. `evidence`: the evidence ticks of a failing held
-    /// layer in the window, not in a row (task 0363).
-    Settling { held: u32, evidence: u32 },
+    /// layer in the window, not in a row; `late`: the late ticks of the window (task 0363).
+    Settling { held: u32, evidence: u32, late: u32 },
     /// The failing verdict that shows was confirmed on time: `debounce` evidence ticks in a row.
     Confirmed(Weak),
     /// A failing held layer shows with the stall mark and stays (task 0343 rule 28, R20), until

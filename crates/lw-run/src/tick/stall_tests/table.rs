@@ -316,9 +316,11 @@ fn r32_sparse_evidence_between_long_stalls_does_not_confirm_the_window() {
 }
 
 /// Review 0364 r1 neon f1 (b): two late ticks for each evidence tick (67 % late).
+/// The window holds ticks 4-12 (9, the cap); the late tick 13 pins the held layer with the mark,
+/// as before task 0363 (traced; the review said @12).
 #[test]
 fn r33_one_evidence_tick_per_two_late_ticks_does_not_confirm_the_window() {
     let run = live(3, &seq(&[(&[DEAD], 3), (&[OK], 1), (&[STALL, STALL, DEAD], 5)]));
     assert!(run.alerts_at.iter().all(|(.., urgent)| !urgent), "R33: {:?}", run.alerts_at);
-    alerts("R33", &run, &[(12, HS, false)]);
+    alerts("R33", &run, &[(13, HS, false)]);
 }
