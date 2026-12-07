@@ -674,6 +674,11 @@ All notable changes to `linkwatch` are documented in this file.
   new field `last_dhcp_server_change` (the time of the last DHCP server change; left out when
   there is none). The analyzer sets it from the security event, so the headline and the support
   pack no longer read the time back from the text of the event line.
+- Web event timeline: the restart gap of a `start` is the gap that the report uses (from the
+  last sample or event line of the run before), not the stored `gap_s`. Old sessions stored the
+  time since the last heartbeat, so the timeline showed a longer gap than the report (task 0337).
+- An episode is cut at its start by a monitor gap also when its path has a one-tick coverage
+  span at exactly the gap begin: that tick is the last one before the gap (task 0337).
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

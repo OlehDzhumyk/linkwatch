@@ -1,7 +1,7 @@
 ---
 id: 0337
 title: "Restart gap follow-ups: web timeline gap, run start slack, docs, per-line lookup"
-status: in_progress
+status: done
 priority: p2
 size: s
 depends: 0331, 0332
