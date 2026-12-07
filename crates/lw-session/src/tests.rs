@@ -8,6 +8,7 @@ use std::path::Path;
 
 mod agreement;
 mod hop;
+mod own_traffic;
 mod proptests;
 
 const META: &str = r#"{"v":1,"session":"S1","started":"2026-01-15T10:00:00.000Z","host":"h1","version":"0","point":"R1","config":{}}"#;

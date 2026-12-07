@@ -28,6 +28,9 @@ pub struct Opts {
     pub self_traffic_bps: f64,
     /// Packets per second (rx+tx) above this are the host's own load too (H16).
     pub self_traffic_pps: f64,
+    /// The classifier's loss window in ticks (`Classify::window_ticks`): a `degraded` tick with
+    /// own traffic in this window is not network evidence (task 0358).
+    pub window_ticks: u32,
     /// UTC offset of the session (`SessionMeta::tz_offset_s`). Hour rows, evening hours, hour
     /// patterns and the times in notes use it. The core never reads the time zone of the host
     /// that runs the analysis, so every host gives the same report.
@@ -47,6 +50,7 @@ impl Default for Opts {
             stall_net_ms: 500.0,
             self_traffic_bps: 10e6,
             self_traffic_pps: 2000.0,
+            window_ticks: lw_model::classify_cfg::DEFAULT_WINDOW_TICKS,
             tz: utc(),
         }
     }
@@ -66,6 +70,7 @@ impl Opts {
             micro_max_s: d.micro_max_s.max(2.0 * tick_s + 0.5),
             merge_gap_s: c.merge_gap_s,
             debounce_ticks: c.debounce_ticks,
+            window_ticks: c.window_ticks,
             tz: session_tz(meta),
             ..d
         }

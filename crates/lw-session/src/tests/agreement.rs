@@ -50,6 +50,7 @@ fn digest(r: &SessionResult) -> Vec<(&'static str, Value)> {
         .collect();
     let blinds: Vec<Value> = rep.episodes.iter().map(|e| json!(e.finding.blinded.iter().map(|b| &b.element).collect::<Vec<_>>())).collect();
     let session_blinds: Vec<Value> = rep.session_blinds.iter().map(|b| json!([b.element, b.by])).collect();
+    let degraded: Vec<Value> = rep.ifaces.iter().map(|i| json!([i.iface, i.degraded_ticks, i.degraded_longest_s])).collect();
     let h = crate::verdict::headline(rep, None);
     vec![
         ("headline", json!([h.verdict, h.code])),
@@ -58,6 +59,7 @@ fn digest(r: &SessionResult) -> Vec<(&'static str, Value)> {
         ("episodes", json!(episodes)),
         ("episode blinds", json!(blinds)),
         ("session blinds", json!(session_blinds)),
+        ("degraded ticks", json!(degraded)),
         ("clock jumps and gaps", json!([r.clock_jumps, r.gaps.len()])),
     ]
 }
@@ -125,6 +127,12 @@ fn fixtures() -> Vec<Fixture> {
         .map(|dir| Fixture { name: dir.file_name().unwrap().to_string_lossy().into_owned(), dir, _hold: None })
         .collect();
     v.push(hop_clock_scan_session());
+    // Task 0358: own-traffic bursts with partial loss leave recorded `degraded` ticks.
+    let d = super::own_traffic::own_traffic_session(|s| {
+        let b = super::own_traffic::burst_at(s);
+        super::own_traffic::Tick { partial_loss: b, heavy: b }
+    });
+    v.push(Fixture { name: "own-traffic bursts".into(), dir: d.path().to_path_buf(), _hold: Some(d) });
     v
 }
 

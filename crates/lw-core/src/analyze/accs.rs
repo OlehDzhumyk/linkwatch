@@ -135,6 +135,8 @@ pub(super) struct OwnLoadAcc {
     /// Own heavy-traffic ticks in the evening hours (18-24 local).
     pub(super) evening_self_ticks: u64,
     pub(super) last_self_traffic: Option<DateTime<Utc>>,
+    /// Ticks that entered the loss window since the last heavy tick (`ingest::SelfTraffic`).
+    pub(super) ticks_since_self_traffic: Option<u32>,
     /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
     /// belongs to: a new run starts a new tail, as the live classifier does.
     pub(super) scan_tail: crate::classify::ScanTail,
