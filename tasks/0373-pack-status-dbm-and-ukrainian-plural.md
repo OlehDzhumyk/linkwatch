@@ -1,0 +1,28 @@
+---
+id: 0373
+title: "Pack status prints the degraded-signal limit as degraded; Ukrainian plural in pack asks"
+status: todo
+priority: p2
+size: s
+depends: 0361
+branch:
+---
+
+## Why
+
+Moved from task 0361 (f4, f5; wave 12 review, Opus r1 of 0352) on 2026-12-07: the pack files are in
+the analyzer stack of wave 8, the rest of 0361 in the UI stack.
+
+## Done when
+
+- [ ] f4: the pack status at -67 dBm (`DEGRADED_SIGNAL_DBM`, `crates/lw-support-report/src/points.rs`)
+      prints a value that reads as degraded (for example -67.4), through `verdict::printed_dbm` with the
+      limit, not a second rounding rule. If `printed_dbm` needs a limit argument and 0361 (UI stack)
+      has not changed it yet, add the argument here and say so in the report.
+- [ ] f5: pack ask texts with a count (`crates/lw-support-report/src/i18n/ask.rs`) use the Ukrainian plural
+      forms for n = 1, 2..4 and 5+ (natural Ukrainian, never Russian). English stays as it is.
+- [ ] A row for each item fails on master. No golden change, or each entry explained.
+
+## How to check
+
+`ak check fast`; full CI.

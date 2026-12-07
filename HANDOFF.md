@@ -28,7 +28,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 1. Wave 7 (owner 2026-12-07: three Opus stacks; base 93c661e) merged: w7-pack (0369, 0298; 0176 blocked), w7-evidence (0358, 0311; r3 in .git/handover/wave16 only; findings task 0372), w7-alerts (0362, 0363, 0364 code; owner round-3 exceptions for 0358 and 0363). Follow-ups: 0371 (p1, Opus), 0372.
-2. Then UI/UX stack 0269 + 0279 + 0361 + 0370 (after w7-alerts: shared UI files and dist); 0354 and 0371 (tick, Opus); v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
+2. Wave 8 (owner 2026-12-07: after arch review 10): briefs in .git/briefs/ w8-ui (0269, 0279, 0361, 0370, liveLabel test), w8-tick (0371, 0354; local-Docker worker), w8-analyze (0372, 0176 with an incident number on Episode, 0373). Then v0.14.0 candidate plus 3-5 days of real recording (0133, 0244).
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
@@ -58,5 +58,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - review pending: none yet (3 stacks running)
 - wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
-- Last architecture pass: review 9, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-9.md`); merges since: 2 (0367, 0357)
+- Last architecture pass: review 9, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-9.md`); review 10 running (range 0cc2996..f2d4921, 9 tasks)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)

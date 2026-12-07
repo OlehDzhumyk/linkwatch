@@ -19,10 +19,7 @@ for Rust text near -75 dBm. Other surfaces still round on their own.
       it (from the binding of 0347 or the API value); the web compare table shows the real observer
       count of a session without ticks and no span as hours. `analyze/detect.rs` `f_iface_sig` uses
       `printed_dbm`.
-- [ ] f4: `printed_dbm` takes the limit; the pack status at -67 dBm (`DEGRADED_SIGNAL_DBM`,
-      `points.rs:42`) prints -67.4 so that it reads as degraded.
-- [ ] f5: pack ask texts with a count (`i18n/ask.rs` :80, :83, :101, :117, :120) use the Ukrainian
-      plural forms for n = 2..4 and 5+.
+- f4 and f5 (pack status dBm, Ukrainian plural in pack asks) moved to task 0373 (wave 8: pack files are in the analyzer stack).
 - [ ] f6: one doc line on `SynthSession::create` (`crates/lw-store/src/synth.rs:88`): it compresses
       old day files of an existing folder.
 - [ ] `crates/lw-core/src/analyze/detect.rs:293` `busy_med > 50.0` reads `lw_model::limits::BUSY_CROWDED_PCT`
