@@ -142,6 +142,7 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R26 | 0343 r2 Opus f1 = neon f1 | `WIFI_DEAD x3, SCAN x6, WIFI_DEAD x10`; `DEAD x3, SPEEDTEST_DEAD x9, DEAD x6` | the layer from 2; no mark | u @12 (both) | mark and hs @12, u @27 (0343 r2 code) | |
 | R27 | 0343 r2 neon f2 | `ETH_DEAD x3, SPEEDTEST_WIFI_DEAD x10` | WiredProblem 2-4; AllOk from 5 | none | WiredProblem to 12, hs @12 (0343 r2 code) | |
 | R28 | 0343 r2 neon f4 | `STALL x3` then `SCAN_LINK_DOWN x20` (`wlo1` loses carrier under our scan), `eth0` `no_ip` | SinglePath and mark from 9 | hs @19; no u | u `outage:single_path` @15 (0343 r2 code) | |
+| R29 | 0343 r3 neon f1 | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x2, WIFI_DEAD, LATE_OK x100` | WifiProblem from 2; mark from 12; AllOk (marked) from 18 | hs wifi @12, `outage:recovery` @18 | WifiProblem to the end, no recovery (0343 r3 code) | |
 | R23 | 0343 r1 neon f3 second part (coordinator 2026-12-07) | `DEAD x3, [STALL x5, DEAD] x10` | RP from 2; mark from 12 | hs @12; no u | u @14 (0343 r1 code); master: the same as the row | |
 
 ### Rules
@@ -209,7 +210,8 @@ Rules added by review r1 (coordinator 2026-12-07):
 28. Pin (owner 2026-12-07, R20): the weak cap, and the window cap when `held` is failing, show
     `held` with the mark and keep it (late ticks too) until `d` evidence ticks confirm a layer,
     `of_tick` is `AllOk` or the mark clears. The window cap with a good `held` shows `of_tick`
-    with the mark (as before).
+    with the mark (as before). A late tick with an `AllOk` `of_tick` ends the pin, and then the
+    rules of a late tick without a pin apply (r3 neon f1, coordinator 2026-12-07; row R29).
 29. A confirmed outage shows an `AllOk` verdict of a tick on time at once, of any class (r2
     neon f2; row R27).
 30. When every path lacks link (`classify::lost_link_on_every_path`, the one rule with

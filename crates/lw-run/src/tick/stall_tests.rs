@@ -673,6 +673,20 @@ mod table {
         alerts("R28", &run, &[(19, "outage:single_path:host_stalled", false)]);
     }
 
+    /// R29 (review 0343 r3 neon f1): the host stays late after the weak cap pinned the Wi-Fi layer,
+    /// and every path recovers. `AllOk` ends the pin (rule 28): the late recovery takes the path of
+    /// a late tick without a pin, and the recovery message goes.
+    #[test]
+    fn r29_a_late_recovery_ends_the_pin() {
+        let run =
+            live(3, &seq(&[(&[WIFI_DEAD], 3), (&[STALL], 3), (&[WIFI_DEAD, WIFI_DEAD, STALL], 2), (&[WIFI_DEAD], 1), (&[LATE_OK], 100)]));
+        let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+        // The late ticks start at 13; the sixth one in a row (18) passes `MAX_HELD_OVERRUN_TICKS`
+        // and shows the verdict of the tick. The mark stays: no tick on time clears it.
+        shown("R29", &run, &[(0, OK_V, false), (2, wifi, false), (12, wifi, true), (18, OK_V, true)]);
+        alerts("R29", &run, &[(12, "outage:wifi_problem:host_stalled", false), (18, REC, false)]);
+    }
+
     #[test]
     fn r16_the_tight_pair_after_a_stall_does_not_show() {
         let run = live(3, &seq(&[(&[STALL], 3), (&[DEAD], 2), (&[OK], 6)]));

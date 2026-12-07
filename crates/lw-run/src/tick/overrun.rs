@@ -41,7 +41,8 @@ use super::*;
 /// - The bound: a bad verdict without `debounce_ticks` evidence ticks in a row shows on the
 ///   `2 * debounce_ticks - 1`-th tick on time in a row after the last late tick.
 /// - When the held ticks of the window (late ticks and ticks on time, since the window began) reach
-///   `cap` (`MAX_HELD_OVERRUN_TICKS + settle`), the verdict of the tick is shown, with the stall
+///   `cap` (`MAX_HELD_OVERRUN_TICKS + settle`), a failing held verdict shows with the stall mark
+///   and is pinned (rule 28); after a good held verdict, the verdict of the tick shows, with the
 ///   mark when it is failing. Late and on-time ticks in turn then do not hide an outage, and the
 ///   alert does not blame the network for them. A good verdict at the cap gets no mark.
 ///
@@ -56,8 +57,11 @@ use super::*;
 /// ([`OverrunHold::outage_since`]): the time of the stall is no evidence of a network outage.
 ///
 /// The weak cap (R23): late ticks with too little evidence between them end a confirmed outage
-/// at `cap` with the mark. The cap of a window or the weak cap pins a failing held verdict with
-/// the mark (R20, owner 2026-12-07): a layer that the stall made bad never shows.
+/// at `cap` with the mark. At the cap of a window or at the weak cap, a failing held verdict
+/// shows with the mark and is pinned (rule 28, R20, owner 2026-12-07): a layer that the stall
+/// made bad never shows. The pin ends on `debounce_ticks` evidence ticks in a row, on `AllOk`
+/// (late or on time, R29) or when the mark clears. A good held verdict at a window cap is not
+/// pinned: the verdict of the tick shows, with the mark when it is failing.
 ///
 /// The alert ([`OverrunHold::alert_gate`], D2): while the mark is set, the alert names the host.
 /// Else the urgent alert can go only on a tick on time of class evidence with no window open.
@@ -173,7 +177,12 @@ impl OverrunHold {
             self.on_time_in_row = 0;
         }
         if self.pinned {
-            return held;
+            if of_tick.verdict != Verdict::AllOk {
+                return held;
+            }
+            // Rule 28: `AllOk` ends the pin; then the rules of a late tick without a pin apply
+            // (review 0343 r3 neon f1, row R29).
+            self.pinned = false;
         }
         if self.late_in_row > classify::limits::MAX_HELD_OVERRUN_TICKS {
             self.on_time_in_row = 0;
@@ -268,8 +277,9 @@ impl OverrunHold {
     /// A tick of a confirmed outage without a run of `debounce` evidence ticks. Once a late tick
     /// came since the last run, such ticks reach `cap` (R23, coordinator 2026-12-07): the held
     /// verdict shows with the stall mark and stays (`Some`, [`OverrunHold::pin`]), so late ticks
-    /// with a little evidence between them do not keep an outage confirmed for ever. The held verdict, not the verdict of the tick: the layer that
-    /// the stall made bad was never confirmed (review 0343 r1 Opus f1).
+    /// with a little evidence between them do not keep an outage confirmed for ever. The held
+    /// verdict, not the verdict of the tick: the layer that the stall made bad was never
+    /// confirmed (review 0343 r1 Opus f1).
     fn at_weak_cap(&mut self, held: LiveVerdict) -> Option<LiveVerdict> {
         if !self.late_since_run {
             return None;
