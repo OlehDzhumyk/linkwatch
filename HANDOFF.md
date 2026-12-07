@@ -16,7 +16,6 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | round 3 running (owner 2026-12-07: allowed, exhaustive check required); r2 musts: L7 drops Weak, T6/C3, K scope; ak refuses an r3 record: findings into a task | r3 report; one narrow review; merge |
-| w9-ingest (0370, 0378) | t3/w9-ingest | Stack w9-ingest 0370+0378 (Sonnet) | round 2 running: Opus r1 approve, f1 should (new DNS server named during a WAN outage), f2 nit (alert box); CI green 3a07981 | merge after round 2 CI; then fix RELEASE-1.0 R4 |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -30,7 +29,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 1. Wave 7 (owner 2026-12-07: three Opus stacks; base 93c661e) merged: w7-pack (0369, 0298; 0176 blocked), w7-evidence (0358, 0311; r3 in .git/handover/wave16 only; findings task 0372), w7-alerts (0362, 0363, 0364 code; owner round-3 exceptions for 0358 and 0363). Follow-ups: 0371 (p1, Opus), 0372.
-2. Wave 8 (owner 2026-12-07: after arch review 10): briefs in .git/briefs/ w8-ui (0269, 0279, 0361, 0370, liveLabel test), w8-tick (0371, 0354; local-Docker worker), w8-analyze (0372, 0176 with an incident number on Episode, 0373). w8-ui and w8-analyze CI green on 70e8cd2, pushed (0269, 0279, 0361, liveLabel test; 0370 now unblocked; follow-ups 0376, 0377). w8-analyze merged (0372, 0176, 0373 f5; follow-ups 0176 S2, 0373 f4, 0378). Then v0.14.0 candidate plus 3-5 days of real recording (0133, 0244). Stash entry `w8ui-0361-red` (d835e35) is applied and committed; dropping it was denied to agents: owner may drop it.
+2. Wave 8 (owner 2026-12-07: after arch review 10): briefs in .git/briefs/ w8-ui (0269, 0279, 0361, 0370, liveLabel test), w8-tick (0371, 0354; local-Docker worker), w8-analyze (0372, 0176 with an incident number on Episode, 0373). w8-ui and w8-analyze CI green on 70e8cd2, pushed (0269, 0279, 0361, liveLabel test; 0370 now unblocked; follow-ups 0376, 0377). w8-analyze merged (0372, 0176, 0373 f5; follow-ups 0176 S2, 0373 f4). w9-ingest merged (0370, 0378), CI green on 0325521, pushed. Then v0.14.0 candidate plus 3-5 days of real recording (0133, 0244). Stash entry `w8ui-0361-red` (d835e35) is applied and committed; dropping it was denied to agents: owner may drop it.
 3. Then 0358, 0353, 0212; 0297 needs an owner yes (summary availability null = report format); 0326 design (Opus; ADR first).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A10 0311, A8 0198, A9 0176, A5 0261, A7 0222,
    A6 0152, A1 0310; C4 0309; S1-S4 (0269, 0279, 0270, 0278); R3-R7; Q2-Q4; release prep (O6).
@@ -60,5 +59,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - review pending: none yet (3 stacks running)
 - wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
-- Last architecture pass: review 10, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-10.md`); merges since: 3 (0374, w8-ui, w8-analyze)
+- Last architecture pass: review 10, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-10.md`); merges since: 4 (0374, w8-ui, w8-analyze, w9-ingest)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)
