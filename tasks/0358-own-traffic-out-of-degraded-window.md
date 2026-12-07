@@ -30,19 +30,20 @@ not own, so a 10-minute session gets a network `Degraded` finding for own traffi
 ## Result
 
 Decision: the analyzer side (option 2). Option 1 makes the own-traffic limits `Classify` keys: a
-config key change, which the brief does not allow. The analyzer counts the ticks that enter the
-loss window since the last heavy own-traffic tick (a late tick does not enter it, as in the
-classifier) and drops every `degraded` tick while that count is below `Classify::window_ticks`
-(`SelfTraffic::in_window`, `crates/lw-core/src/analyze/ingest/record.rs`; `Opts::window_ticks`
-from the session's classifier settings). Cost: a real loss run loses up to one window of Degraded
-time after each burst; the run before the burst still counts. A new run restarts the classifier
-window, but the analyzer count goes on: at most one window after a restart is dropped too.
+config key change, which the brief does not allow. The analyzer keeps a copy of the classifier's
+loss window (`step_loss_window`, `crates/lw-core/src/analyze/ingest/record.rs`; `Opts::window_ticks`
+from the session's classifier settings): every tick that the classifier pushes moves it (also a
+tick without link; a late tick does not), a new run empties it, and only a heavy own-traffic tick
+that the window counts and that lost a probe starts it again (review r1: Opus f1, f2; gemini-4-neon
+f1, f2, f3). While that tick is in the window, no `degraded` tick counts. Cost: a real loss run
+loses up to one window of Degraded time after each such tick; the run before it still counts. The
+live path state still shows `degraded` for about 30 s after a burst (ANALYSIS-MAP D5).
 
-Test: `lw-session` `tests::own_traffic` (the burst input gives no finding, fails on 93c661e with
-`f_degraded` 12 %; idle loss and a real run with a burst at its end still give it). The agreement
-table (`tests::agreement`) has the burst session and compares Degraded ticks per path.
-Committed golden fixtures: no change (CI green at 15a5763). The third box stays open until the
-local golden check (`testdata/golden/local-*`, coordinator) shows no change or explains each.
+Tests: `lw-session` `tests::own_traffic`: `own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does`
+(fails on 93c661e with `f_degraded` 12 %) and `a_heavy_tick_outside_the_classifier_window_hides_no_real_loss`
+(the review rows; each fails on 88a483e). The agreement table (`tests::agreement`) has the burst
+session and compares Degraded ticks per path. Local golden check on 88a483e (coordinator): no
+change. The third box stays open until that check runs on the r1 head.
 
 ## Follow-ups
 

@@ -206,11 +206,16 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   skips the tick after a long tick and own traffic (`own_load` in
   `lw-core/src/analyze/ingest.rs:Ingested::sample`). The classifier does not: both rules need analyzer
   options (the tick length, the own-traffic limits) that are not `Classify` keys. So a burst of own
-  traffic with partial loss keeps the live window `degraded` for one window (30 ticks). The
-  analyzer drops every `degraded` tick while a heavy own-traffic tick is still in that window
-  (`SelfTraffic::in_window` in `lw-core/src/analyze/ingest/record.rs`, task 0358): bursts 40 s apart
-  give no finding. The cost: a real loss run loses up to one window of Degraded time after each
-  burst; its start before the burst still counts.
+  traffic with partial loss keeps the live window, the live path state and its state changes
+  `degraded` for one window (30 ticks). The analyzer keeps a copy of that window
+  (`step_loss_window` in `lw-core/src/analyze/ingest/record.rs`, task 0358): every tick that the
+  classifier pushes moves it (also a tick without link; a late tick does not), a new run empties
+  it, and only a heavy own-traffic tick that the window counts (state `ok` or `degraded`, not our
+  scan or speed test) and that lost a probe (an internet target or the router) starts it again.
+  While that tick is in the window, no `degraded` tick counts. The cost: a real loss run loses up
+  to one window of Degraded time after each such tick; its start before the burst still counts.
+  A heavy tick that is `degraded` only by RTT (no loss) does not start the window: its tail still
+  counts.
 - **D6. Power-save flag is session-wide for an incident.** `power_save_on` is true if the interface had
   power-save on at any time (`lw-core/src/analyze/stages/facts.rs:111`, set at
   `lw-core/src/analyze/ingest.rs:119`, `:132`). The blind M4 needs 5 % of readings
