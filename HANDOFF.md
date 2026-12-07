@@ -16,7 +16,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | w8-ui (0269, 0279, 0361, 0370, liveLabel test) | t3/w8-ui | Stack w8-ui 0269+0279+0361+0370 (Opus) | running, owner agreed | Opus review, local golden check, merge |
-| 0374 (classify split, pure move; arch review 10 f3) | t3/task-0374 | Task 0374 classify split (Sonnet) | running, owner agreed | check diff stat, merge; then start w8-tick and w8-analyze on the new base |
+| w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | running, owner agreed (base 3a10e79; local-Docker worker) | Opus + neon review, merge |
+| w8-analyze (0372, 0176, 0373) | t3/w8-analyze | Stack w8-analyze 0372+0176+0373 (Opus) | running, owner agreed (base 3a10e79) | Opus + neon review, local golden check, merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
@@ -60,5 +61,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - review pending: none yet (3 stacks running)
 - wave end: read canon CHANGES.md rows newer than `docs/process/canon.md`; port or record each
-- Last architecture pass: review 10, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-10.md`); merges since: 0
+- Last architecture pass: review 10, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-10.md`); merges since: 1 (0374)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)
