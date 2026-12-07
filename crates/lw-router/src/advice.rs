@@ -3,8 +3,8 @@
 
 use super::RouterAudit;
 use chrono::{DateTime, Utc};
-use lw_core::limits::is_weak_signal;
 use lw_live::LiveSnapshot;
+use lw_model::limits::is_weak_signal;
 use lw_model::{Verdict, freq_to_channel};
 use serde::Serialize;
 use std::collections::BTreeMap;

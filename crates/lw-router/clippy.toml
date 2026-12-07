@@ -1,0 +1,24 @@
+# lw-router does not depend on lw-core (task 0346): a limit that it shares with the core lives in
+# `lw_model::limits`. Its Cargo.toml has no lw-core, so an import does not compile. The lw_core
+# lines below also stop the use of these items if a change adds that dependency again. Clippy has
+# no ban for a whole crate: the lines name the entry points of the core, not each item. The core
+# must not move to lw-model only to avoid them. `allow-invalid`: without the dependency the paths
+# do not exist. Clippy reads only the nearest clippy.toml, so the settings of the root file are
+# repeated here.
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "linkwatch starts no subprocesses (AGENTS.md); do it in Rust" },
+  { path = "lw_core::classify::verdict", reason = "lw-router does not use the core; the live verdict comes in the snapshot (task 0346)", allow-invalid = true },
+  { path = "lw_core::classify::verdict_of", reason = "lw-router does not use the core; the live verdict comes in the snapshot (task 0346)", allow-invalid = true },
+  { path = "lw_core::classify::is_bad", reason = "lw-router does not use the core (task 0346)", allow-invalid = true },
+  { path = "lw_core::verdict::headline", reason = "lw-router does not use the core (task 0346)", allow-invalid = true },
+  { path = "lw_core::limits::is_high_retry_rate", reason = "lw-router does not use the core; move a shared limit to lw_model::limits (task 0346)", allow-invalid = true },
+  { path = "lw_core::compare::compare", reason = "lw-router does not use the core (task 0346)", allow-invalid = true },
+]
+
+disallowed-types = [
+  { path = "lw_core::analyze::Analyzer", reason = "lw-router does not use the core (task 0346)", allow-invalid = true },
+]
