@@ -138,6 +138,9 @@ pub(super) struct OwnLoadAcc {
     /// Ticks that entered the classifier's loss window since the last heavy tick with loss that
     /// it counts (`ingest::record::step_loss_window`); `None`: no such tick in this run.
     pub(super) ticks_since_self_traffic: Option<u32>,
+    /// The router answered ICMP in this run, as the classifier's `gw_seen`
+    /// (`ingest::record::step_loss_window`).
+    pub(super) gw_seen: bool,
     /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
     /// belongs to: a new run starts a new tail, as the live classifier does.
     pub(super) scan_tail: crate::classify::ScanTail,

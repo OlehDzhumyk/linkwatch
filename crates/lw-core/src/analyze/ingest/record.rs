@@ -59,6 +59,7 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
         a.own.scan_tail_run = run.to_string();
         // A new run starts the classifier with an empty loss window (task 0358).
         a.own.ticks_since_self_traffic = None;
+        a.own.gw_seen = false;
     }
     a.own.scan_tail.feed(s, ts)
 }
@@ -89,10 +90,11 @@ pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, heavy: bool,
 /// tick in its window (`classify::PathClassifier::note_window`), so a short burst with partial
 /// loss keeps the path `degraded` for one window after it: those ticks are no network evidence.
 ///
-/// The copy follows the window exactly: every tick enters it except a late one (`host_late`), and
-/// it holds `window_ticks` ticks. Only a heavy tick that the window counts (state `ok` or
-/// `degraded`, not our own activity `own_tick`) and that lost a probe (an internet target or the
-/// router) can make the path `degraded`, so only such a tick starts the count again.
+/// The copy holds the same ticks as the window: every tick enters it except a late one
+/// (`host_late`), and it holds `window_ticks` ticks. Only a heavy tick that the window counts
+/// (state `ok` or `degraded`, not our own activity `own_tick`) and that lost a probe the window can
+/// count ([`crate::classify::window_loss`]) can make the path `degraded`, so only such a tick starts
+/// the count again. The router answer is tracked over the run, as in the classifier (`gw_seen`).
 pub(super) fn step_loss_window(
     o: &mut OwnLoadAcc,
     s: &Sample,
@@ -100,9 +102,10 @@ pub(super) fn step_loss_window(
     (own_tick, host_late): (bool, bool),
     window_ticks: u32,
 ) -> bool {
+    o.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
     if !host_late {
         let counted = matches!(s.state, PathState::Ok | PathState::Degraded) && !own_tick;
-        let lost = s.net.ok < s.net.of || !s.gw.as_ref().is_some_and(|g| g.ok);
+        let lost = crate::classify::window_loss(s, o.gw_seen);
         o.ticks_since_self_traffic =
             if heavy && counted && lost { Some(0) } else { o.ticks_since_self_traffic.map(|n| n.saturating_add(1)) };
     }
