@@ -15,8 +15,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0357 | worktree from 0cc2996 | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
-| 0367 | worktree from 0cc2996 | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
+| 0357 | t3/task-0357-on-base | Task 0357 after-long-run tick (Opus) | running, owner agreed | Opus + neon review, local golden check, merge |
+| 0367 | t3/task-0367-on-base | Task 0367 pack rules to core (Sonnet) | running, owner agreed | Opus review, local golden check, merge |
 | 0364 design | worktree from 0cc2996 | Task 0364 design (Opus) | running, owner agreed | owner approves the decision, then code brief |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
