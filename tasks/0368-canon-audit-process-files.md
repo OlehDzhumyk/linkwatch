@@ -29,9 +29,7 @@ budget, neon only on risky paths, Docker volume rules.
 - [ ] `.claude/skills/reflect/` and `.claude/skills/decision-log/` from the canon, adapted to
       linkwatch paths; `scripts/log-decision.sh` with its test; `.audit/` in `.gitignore`.
 - [ ] Optional: deny rows for `*.pem` and `*.key` (Read, Edit) in `.claude/settings.json`.
-- [ ] Owned files: `.claude/skills/**`, `.claude/agents/quality-reviewer.md`, `.claude/settings.json`,
-      `docs/process/coordinator.md`, `scripts/log-decision.sh`, `scripts/test-decision-log.sh`,
-      `scripts/test-handoff-check.sh`, `.gitignore`, `tasks/0368-*.md`
+- [ ] Owned files: `.claude/skills/**`, `.claude/agents/quality-reviewer.md`, `.claude/settings.json`, `docs/process/coordinator.md`, `scripts/log-decision.sh`, `scripts/test-decision-log.sh`, `scripts/test-handoff-check.sh`, `.gitignore`, `tasks/0368-*.md`
 
 ## How to check
 
