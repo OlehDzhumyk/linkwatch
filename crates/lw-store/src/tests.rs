@@ -1,5 +1,6 @@
 //! Store tests: seq continuity, crash recovery, rotation, compression, locking, drops.
 
+use super::synth::SynthSession;
 use super::*;
 use crate::model::{EventKind, IfaceRole, LinkState, MultiResult, PathState, Sample};
 use chrono::TimeZone;
@@ -361,36 +362,46 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
 /// A heartbeat comes only every `heartbeat_s`: the gap of a restart counts from the later of the
 /// last heartbeat and the last line of the session (task 0331). The last line is the one with the
 /// highest `seq`: after a clock step back, an idle stream keeps a later time (review 0331 G f1).
-#[tokio::test]
-async fn restart_gap_counts_from_the_later_of_heartbeat_and_last_line() {
+#[test]
+fn restart_gap_counts_from_the_later_of_heartbeat_and_last_line() {
     let at = |s| t(2026, 3, 1, 12, 0, s);
-    let (ev, sa) = (Stream::Events, Stream::Samples);
-    // (row, heartbeat, last lines (stream, seq, time), gap at 12:01:00)
+    let hb = || Record::Heartbeat { uptime_s: 1.0 };
+    // (row, lines of run 1 in write order, gap at 12:01:00)
     let rows = [
-        ("last line after the heartbeat", Some(at(0)), vec![(ev, 4, at(7))], Some(53.0)),
-        ("heartbeat after the last line", Some(at(10)), vec![(ev, 4, at(7))], Some(50.0)),
-        ("lines, no heartbeat file", None, vec![(ev, 4, at(7))], Some(53.0)),
-        ("new session", None, vec![], None),
-        ("clock step back: the highest seq counts", None, vec![(ev, 10, at(30)), (sa, 20, at(5))], Some(55.0)),
+        ("last line after the heartbeat", vec![(0, hb()), (7, note("last"))], Some(53.0)),
+        ("heartbeat after the last line (clock step back)", vec![(10, hb()), (7, note("last"))], Some(50.0)),
+        ("lines, no heartbeat file", vec![(7, note("last"))], Some(53.0)),
+        ("new session", vec![], None),
+        ("clock step back: the highest seq counts", vec![(30, note("last")), (5, sample())], Some(55.0)),
     ];
-    for (row, hb, lines, want) in rows {
+    for (row, lines, want) in rows {
         let d = tempfile::tempdir().unwrap();
-        let dir = d.path().join("s1");
-        fs::create_dir_all(&dir).unwrap();
-        for (stream, seq, ts) in lines {
-            let rec = if stream == Stream::Events { note("last") } else { sample() };
-            let env = Envelope { v: 1, run: "r0".into(), seq, ts, mono_ns: 1, rec };
-            let name = stream_file_name(stream, ts.date_naive());
-            fs::write(dir.join(name), format!("{}\n", serde_json::to_string(&env).unwrap())).unwrap();
+        let mut s = SynthSession::create(d.path(), &meta("s1"), at(0)).unwrap();
+        for (sec, rec) in lines {
+            s.write(at(sec), vec![rec]);
         }
-        if let Some(ts) = hb {
-            let hb = recover::Heartbeat { ts, boot_id: "b0".into(), mono_ns: 1 };
-            fs::write(dir.join(HEARTBEAT_FILE), serde_json::to_vec(&hb).unwrap()).unwrap();
-        }
-        let clock = TestClock::at(t(2026, 3, 1, 12, 1, 0));
-        let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
+        let (_, info) = s.restart("r2", "b2", t(2026, 3, 1, 12, 1, 0)).unwrap();
         assert_eq!(info.gap_s, want, "{row}");
-        h.close(serde_json::json!({})).await.unwrap();
+    }
+}
+
+#[test]
+fn a_second_synth_run_has_its_own_name_and_boot_id() {
+    let start = t(2026, 3, 1, 12, 0, 0);
+    let hb = || vec![Record::Heartbeat { uptime_s: 1.0 }];
+    // Directly after the first run, and after a long gap.
+    for after in [0, 60] {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = SynthSession::create(d.path(), &meta("s1"), start).unwrap();
+        s.write(start, hb());
+        let again = start + chrono::Duration::seconds(after);
+        let (mut s, info) = s.restart("r2", "b2", again).unwrap();
+        assert_eq!((info.gap_s, info.prev_boot_id.as_deref(), info.next_seq), (Some(after as f64), Some("synth"), 1));
+        s.write(again, hb());
+        let (s, info) = s.restart("r3", "b3", again).unwrap();
+        assert_eq!(info.prev_boot_id.as_deref(), Some("b2"), "after {after} s");
+        let runs: Vec<(String, u64)> = read::iter(s.dir(), Stream::Events).map(|e| (e.run, e.seq)).collect();
+        assert_eq!(runs, [("synth".to_string(), 0), ("r2".to_string(), 1)], "after {after} s");
     }
 }
 

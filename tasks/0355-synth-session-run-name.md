@@ -1,11 +1,11 @@
 ---
 id: 0355
 title: "SynthSession takes a run name; the restart_gap test uses it instead of hand-written day files"
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0341
-branch:
+branch: t3/task-0329-on-base
 ---
 
 ## Why
@@ -17,12 +17,12 @@ with a restart gap through it.
 
 ## Done when
 
-- [ ] `SynthSession` can start a second run with its own name and boot id (an option or a method);
+- [x] `SynthSession` can start a second run with its own name and boot id (an option or a method);
       the default stays `"synth"`.
-- [ ] The restart_gap test(s) build the session through `SynthSession`; no hand-written day lines
+- [x] The restart_gap test(s) build the session through `SynthSession`; no hand-written day lines
       stay in them.
-- [ ] Each changed test still fails when the gap is not reported (break the rule once and say so).
-- [ ] No golden change.
+- [x] Each changed test still fails when the gap is not reported (break the rule once and say so).
+- [x] No golden change.
 
 ## How to check
 

@@ -41,13 +41,29 @@ pub struct SynthSession {
     rt: tokio::runtime::Runtime,
     clock: Arc<StepClock>,
     w: Writer,
+    data_dir: PathBuf,
+    meta: SessionMeta,
     dir: PathBuf,
     day: Option<NaiveDate>,
 }
 
 impl SynthSession {
-    /// Creates `<data_dir>/<meta.session>/` and opens it for writing at time `start`.
+    /// Creates `<data_dir>/<meta.session>/` and opens it for writing at time `start`, as the run
+    /// `"synth"` of the boot `"synth"`.
     pub fn create(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>) -> anyhow::Result<Self> {
+        Ok(Self::open(data_dir, meta, start, "synth", "synth")?.0)
+    }
+
+    /// Ends this run and opens the session again at `start` as the run `run` of the boot `boot_id`,
+    /// as a restart of the monitor does. The [`OpenInfo`] is the one a real open returns: the gap,
+    /// the boot id of the last heartbeat, the next `seq`. The caller writes the `start` event.
+    pub fn restart(self, run: &str, boot_id: &str, start: DateTime<Utc>) -> anyhow::Result<(Self, OpenInfo)> {
+        let (data_dir, meta) = (self.data_dir.clone(), self.meta.clone());
+        self.finish()?;
+        Self::open(&data_dir, &meta, start, run, boot_id)
+    }
+
+    fn open(data_dir: &Path, meta: &SessionMeta, start: DateTime<Utc>, run: &str, boot_id: &str) -> anyhow::Result<(Self, OpenInfo)> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         let clock = Arc::new(StepClock(AtomicI64::new(start.timestamp_millis())));
         let prep = prepare(data_dir, meta, clock.as_ref())?;
@@ -55,10 +71,10 @@ impl SynthSession {
         let hooks =
             Hooks { clock: clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), disk_check_every: Duration::ZERO, ..Hooks::default() };
         let dir = prep.session_dir.clone();
-        let w = Writer::new(WriterInit {
+        let mut w = Writer::new(WriterInit {
             dir: prep.session_dir,
             data_dir: prep.data_dir,
-            run: "synth".into(),
+            run: run.into(),
             next_seq: prep.info.next_seq,
             last_day: prep.last_day,
             cfg,
@@ -66,10 +82,12 @@ impl SynthSession {
             hooks,
             rt: rt.handle().clone(),
             queue_dropped: Arc::new(AtomicU64::new(0)),
-            boot_id: "synth".into(),
+            boot_id: boot_id.into(),
             lock: prep.lock,
         });
-        Ok(Self { rt, clock, w, dir, day: None })
+        w.compress_old(prep.old_files);
+        let s = Self { rt, clock, w, data_dir: data_dir.to_path_buf(), meta: meta.clone(), dir, day: None };
+        Ok((s, prep.info))
     }
 
     /// The session folder.
@@ -78,7 +96,7 @@ impl SynthSession {
     }
 
     /// Writes `recs` with the time `ts` and flushes them, like one batch of the writer task.
-    /// Times must not go backwards.
+    /// A time before the last one is a clock step back: the writer stays in its newest day file.
     pub fn write(&mut self, ts: DateTime<Utc>, recs: Vec<Record>) {
         self.clock.0.store(ts.timestamp_millis(), Ordering::Relaxed);
         if self.day != Some(ts.date_naive()) {
