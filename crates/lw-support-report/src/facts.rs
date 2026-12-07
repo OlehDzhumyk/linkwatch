@@ -1,8 +1,8 @@
 //! `PackFacts`: the measurements of all sessions that `build_pack` reads, counted once.
 //!
 //! Only counts and flags of the analyzed reports live here. The rules that judge them
-//! (`wifi_only_fault`, `load_only_fault`, readiness, ruled-out facts) are in
-//! `lw_core::pack_rules`; the asks are in the crate root.
+//! (`wifi_only_fault`, `load_only_fault`, asks, readiness, ruled-out facts) are in
+//! `lw_core::pack_rules`.
 
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
 use crate::incident_rows::{self, fmt_stamp};
@@ -11,7 +11,7 @@ use crate::points;
 use crate::redact::Redactor;
 use crate::session::SessionResult;
 use crate::{SupportInput, verdict};
-use lw_core::pack_rules::{self, RuleFacts};
+use lw_core::pack_rules::{self, EveningSigns, RuleFacts};
 use std::collections::BTreeSet;
 
 /// The aggregate of all sessions of a pack.
@@ -45,8 +45,7 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) idle_rtt_med: Option<f64>,
     pub(crate) worst_signal: Option<f64>,
     pub(crate) max_retry_rate: Option<f64>,
-    pub(crate) evening_speed_collapse: bool,
-    pub(crate) evening_rtt_spike: bool,
+    pub(crate) evening: EveningSigns,
     /// Network-caused or inconclusive episodes that load did not provoke, with the session index.
     pub(crate) unprovoked_eps: Vec<(usize, &'a Episode)>,
     /// Start stamps of the load-provoked episodes.
@@ -66,13 +65,7 @@ impl<'a> PackFacts<'a> {
             if s_has_wired && s_has_wifi {
                 f.dual_path = true;
             }
-            for m in &s.report.findings_msg {
-                if m.code == "f_evening_speed" {
-                    f.evening_speed_collapse = true;
-                } else if m.code == "f_evening_rtt" {
-                    f.evening_rtt_spike = true;
-                }
-            }
+            s.report.findings_msg.iter().for_each(|m| f.evening.note(&m.code));
             f.add_episodes(idx, s);
             if let Some(note) = s.meta.as_ref().and_then(|m| m.note.as_deref()) {
                 let trimmed = redactor.text(note.trim());
@@ -115,8 +108,7 @@ impl<'a> PackFacts<'a> {
             idle_rtt_med: None,
             worst_signal: None,
             max_retry_rate: None,
-            evening_speed_collapse: false,
-            evening_rtt_spike: false,
+            evening: EveningSigns::default(),
             unprovoked_eps: Vec::new(),
             load_eps_ts: Vec::new(),
             free_text_notes: BTreeSet::new(),
@@ -133,6 +125,10 @@ impl<'a> PackFacts<'a> {
 
     /// The facts of the sessions of `input`, as the pack rules read them.
     pub(crate) fn rule_facts(&self, input: &SupportInput<'_>) -> RuleFacts {
+        let risks = || {
+            let ports = input.router_audit.into_iter().flat_map(|a| &a.ports);
+            ports.filter(|p| pack_rules::is_risky_port(p.open, &p.risk))
+        };
         RuleFacts {
             has_sessions: !input.sessions.is_empty(),
             has_wired: self.has_wired(),
@@ -159,6 +155,15 @@ impl<'a> PackFacts<'a> {
             has_router_telemetry: self.has_router_telemetry,
             router_audit_uptime_s: input.router_audit.and_then(|a| a.uptime_s),
             rogue_dhcp: self.rogue_dhcp,
+            line_incidents: self.line_incidents,
+            upstream_incidents: self.upstream_incidents,
+            loaded_rtt_peak_ms: self.loaded_rtt_peak,
+            idle_rtt_ms: self.idle_rtt_med,
+            evening: self.evening,
+            risky_ports: risks().next().is_some(),
+            high_risk_ports: risks().any(|p| p.risk == "high"),
+            known_cves: input.cve.is_some_and(|c| c.total > 0),
+            exploited_cves: input.cve.is_some_and(|c| c.kev_count > 0),
         }
     }
 

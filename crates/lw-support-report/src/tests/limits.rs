@@ -90,21 +90,3 @@ fn each_point_status_limit_has_the_value_of_its_constant() {
         assert_eq!(wired_status(availability, outages, micro, rtt), status, "{availability} % {outages} {micro} {rtt:?}");
     }
 }
-
-/// Bufferbloat starts at 150 ms and at 3 times the idle RTT, both limits included.
-#[test]
-fn bufferbloat_starts_at_its_limits() {
-    // (loaded peak ms, idle ms, bufferbloat)
-    let rows = [
-        (150.0, None, true),
-        (149.9, None, false),
-        (150.0, Some(50.0), true),
-        (150.0, Some(50.1), false),
-        (300.0, Some(100.0), true),
-        (299.9, Some(100.0), false),
-        (149.9, Some(10.0), false),
-    ];
-    for (loaded, idle, want) in rows {
-        assert_eq!(crate::pack_limits::is_bufferbloat(loaded, idle), want, "{loaded} ms, idle {idle:?}");
-    }
-}

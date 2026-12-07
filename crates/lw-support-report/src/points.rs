@@ -1,12 +1,12 @@
-//! The point rows of the pack: one per session, with its status, and the before/after check of
-//! the sessions that share a point.
+//! The point rows of the pack: one per session, with its status word, and the before/after check
+//! of the sessions that share a point. The status rule is in `lw_core::pack_rules`.
 
-use super::{SupportInput, SupportLang, i18n, pack_limits, redact::Redactor};
+use super::{SupportInput, SupportLang, i18n, redact::Redactor};
 use crate::analyze::{IfaceReport, Report};
 use crate::compare::{CompareReport, SessionRow};
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
-use lw_model::limits::{DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT};
+use lw_core::pack_rules::{PointStatus, point_status};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,23 +34,14 @@ pub struct SupportPointRow {
     pub status: String,
 }
 
-fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
-    if row.availability_pct < POOR_AVAILABILITY_PCT
-        || row.outages_per_h >= pack_limits::POOR_OUTAGES_PER_H
-        || row.signal_med.is_some_and(lw_core::limits::is_weak_signal)
-    {
-        i18n::status_poor(lang).into()
-    } else if row.availability_pct < GOOD_AVAILABILITY_PCT
-        || row.outages_per_h >= pack_limits::DEGRADED_OUTAGES_PER_H
-        || row.micro_per_h >= pack_limits::DEGRADED_MICRO_PER_H
-        || row.signal_med.is_some_and(|s| s < DEGRADED_SIGNAL_DBM)
-        || row.retry_rate_per_min.is_some_and(lw_core::limits::is_high_retry_rate)
-        || row.loaded_net_rtt_med.is_some_and(|r| r >= pack_limits::SLOW_LOADED_RTT_MS)
-    {
-        i18n::status_degraded(lang).into()
-    } else {
-        i18n::status_good(lang).into()
+fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
+    match status {
+        Some(PointStatus::Good) => i18n::status_good(lang),
+        Some(PointStatus::Degraded) => i18n::status_degraded(lang),
+        Some(PointStatus::Poor) => i18n::status_poor(lang),
+        None => i18n::no_data(lang),
     }
+    .into()
 }
 
 /// The span of the session, or 0 for a point with no measured time: that span is not observation time.
@@ -78,7 +69,7 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
         distance_m: row.rf.as_ref().map(|r| r.distance_m),
         walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
         obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
-        status: if measured { best_point_status(row, lang) } else { i18n::no_data(lang).into() },
+        status: status_word(point_status(row), lang),
     }
 }
 

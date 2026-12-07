@@ -1,10 +1,7 @@
 //! The incident table of the support pack: one row per episode, with its time in UTC and in the
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
-use super::{
-    AskSeverity, SupportAsk, SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n,
-    redact::Redactor,
-};
+use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, Report, router_log_near};
 use crate::model::Verdict;
 use chrono::{DateTime, FixedOffset, Utc};
@@ -180,21 +177,19 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
     }
 }
 
-/// The ISP ask. It names the access line only when it has a line time to quote. `counts` are the
-/// incidents beyond the router and the line incidents among them: the incident count can be more
-/// than the episodes that saw the ISP hop down, or less (a mixed incident).
-pub(super) fn isp_line_ask(lang: SupportLang, stamps: &AskStamps, counts: [u32; 2], has_docsis: bool) -> SupportAsk {
+/// The summary, the rationale and the times of the ISP ask. It names the access line only when it
+/// has a line time to quote. `counts` are the incidents beyond the router and the line incidents
+/// among them: the incident count can be more than the episodes that saw the ISP hop down, or less
+/// (a mixed incident).
+pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, counts: [u32; 2], has_docsis: bool) -> (String, String, Vec<String>) {
     let [isp_n, line_incidents] = counts;
     let names_line = stamps.names_line();
     let line_n = if names_line { line_incidents.max(1) } else { 0 };
-    SupportAsk {
-        code: "isp_check_access_line".into(),
-        severity: AskSeverity::High,
-        target: SupportAudience::Isp,
-        summary: i18n::ask_isp_line_sum(lang, names_line).into(),
-        rationale: i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.paths),
-        evidence_timestamps: stamps.quoted(names_line),
-    }
+    (
+        i18n::ask_isp_line_sum(lang, names_line).into(),
+        i18n::ask_isp_line_rat(lang, isp_n, line_n, has_docsis, stamps.paths),
+        stamps.quoted(names_line),
+    )
 }
 
 pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {

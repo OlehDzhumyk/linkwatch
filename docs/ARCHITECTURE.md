@@ -79,7 +79,7 @@ What enforces this, and what does not:
 | Layer | Crate | Holds | Depends on (linkwatch crates) |
 |---|---|---|---|
 | core | `lw-model` | shared types (`model`), `Msg`, `freq_to_channel`, `subnet_cidr`, the settings types `Classify` and `Storage` | none |
-| core | `lw-core` | `classify`, `analyze`, `verdict`, `compare` | model |
+| core | `lw-core` | `classify`, `analyze`, `verdict`, `compare`, `pack_rules` | model |
 | config | `lw-config` | the config file, defaults, validation, `HttpUrl`, readiness risk codes | model |
 | adapter | `lw-sense` | `probe`, `link`, `wifi`, `host`, `lan`, `clock` | model |
 | adapter | `lw-store` | the session files: writer, reader, recovery | model, sense (the clock) |
@@ -216,7 +216,9 @@ Surfaces format and transport. They hold no rules.
   sessions, plan and control share), `report_cache.rs` and `report_types.rs`. Handlers call
   `lw-session` and `verdict::headline` (R7).
 - `lw-support-report` (`crates/lw-support-report/src/`): consumes `SessionResult` and `Headline`.
-  Keeps redaction and rendering.
+  Keeps redaction and rendering. Its rules are in `crates/lw-core/src/pack_rules.rs` and
+  `crates/lw-core/src/pack_rules/`: the faults, the asks, the evening surge, the point status, the
+  readiness and the ruled-out facts, with their thresholds in `pack_rules/limits.rs`.
 
 ### 3.4 Adapters
 

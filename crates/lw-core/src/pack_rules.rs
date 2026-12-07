@@ -1,16 +1,23 @@
-//! The rules of a support pack: which fault the evidence shows, how ready the pack is to send,
-//! and what is already ruled out (task 0349, ADR 0001). The pack counts the facts and writes the
+//! The rules of a support pack: which fault the evidence shows, which asks it gives, whether the household
+//! makes the evening surge, how good each point is, how ready the pack is to send and what is already ruled out (tasks 0349, 0367, ADR
+//! 0001). The pack counts the facts and writes the
 //! words; the decisions are here. The correlation between sessions comes from [`crate::compare`].
 
+mod asks;
+mod evening;
 mod faults;
 pub mod limits;
+mod point;
 mod readiness;
 mod ruled_out;
 
 #[cfg(test)]
 mod tests;
 
+pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port};
+pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
+pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, readiness};
 pub use ruled_out::{RuledOut, RuledOutItem, ruled_out};
 
@@ -49,4 +56,30 @@ pub struct RuleFacts {
     /// The router uptime (s) of the router audit, when one ran.
     pub router_audit_uptime_s: Option<u64>,
     pub rogue_dhcp: bool,
+    /// Incidents with the layer verdict `line_problem`.
+    pub line_incidents: u32,
+    /// Incidents with the layer verdict `upstream_problem`.
+    pub upstream_incidents: u32,
+    /// The highest loaded RTT median (ms) of a path.
+    pub loaded_rtt_peak_ms: Option<f64>,
+    /// The idle internet RTT (ms) that the loaded peak is compared with.
+    pub idle_rtt_ms: Option<f64>,
+    pub evening: EveningSigns,
+    /// The router audit found a risky open port ([`is_risky_port`]).
+    pub risky_ports: bool,
+    /// One of those ports has the risk `high`.
+    pub high_risk_ports: bool,
+    /// The CVE lookup found something.
+    pub known_cves: bool,
+    /// The CVE lookup found a known exploited vulnerability.
+    pub exploited_cves: bool,
+}
+
+impl RuleFacts {
+    /// The incidents beyond the router that the provider's ask counts. Not `internet_problem`:
+    /// the ISP hop answered.
+    #[must_use]
+    pub fn isp_incidents(&self) -> u32 {
+        self.line_incidents + self.upstream_incidents
+    }
 }
