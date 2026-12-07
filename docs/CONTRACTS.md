@@ -52,7 +52,9 @@ is never counted as a kept line.
   Wi-Fi, host, survey, scan or LAN lines.
 - `start.gap_s`: writers before task 0331 counted it from the last heartbeat only. The readers
   (`session::restart_gap`, full load and live tail) cut it to the time since the last sample or
-  event line of an earlier run, so old and new sessions give the same gap. No version step.
+  event line of the run written before (by `seq`), so old and new sessions give the same gap.
+  No version step. Known limit: the web event timeline reads the raw events and shows the stored
+  `gap_s`.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

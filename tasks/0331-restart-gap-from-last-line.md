@@ -32,15 +32,19 @@ share is too large.
 ## Result
 
 - Store (`lw-store` `prepare`): `gap_s` counts from the later of the heartbeat file and the
-  latest `ts` of the last lines of the stream files (`recover::Recovered::last_ts`). A session
-  with lines and no heartbeat file now gets a gap too. Rows:
+  `ts` of the line with the highest `seq` among the last lines of the stream files
+  (`recover::Recovered::last_ts`; a clock step back does not cut it). A session with lines and
+  no heartbeat file now gets a gap too. Rows:
   `restart_gap_counts_from_the_later_of_heartbeat_and_last_line`.
 - Reader (`lw-session` `restart_gap`): the stored `gap_s` of older sessions is cut to the time
-  since the last sample or event line of an earlier run before the `start`. `LiveSession` holds a
-  `start` as it holds the hop notes, so it sees the same lines before it as a full load. Rows:
-  `restart_gap::tests`.
+  since the last sample or event line of the run written before the `start` (by `seq`, not by
+  time); a `start` without `gap_s` gets that time. `LiveSession` holds a `start` as it holds the
+  hop notes. Rows: `restart_gap::tests`, and the live == load row
+  `a_restart_gap_counts_from_the_last_line_before_it_as_in_a_full_load`.
 - Golden: `upgrade-v0.13.0` snapshots only: 18 s -> 11 s in `monitor_gaps` and the
   `monitor_gap` blind (share 3.005 -> 1.8164 %). `expect.json` has no gap field, so it does not
   change. A local fixture (not committed) changes the same way.
+- Known limit: the web event timeline reads the raw events and shows the stored `gap_s`
+  (18 s in `upgrade-v0.13.0`).
 - Not changed: the doc comment of `EventKind::Start::gap_s` in `lw-model` (not owned by this
   task) still says "since last heartbeat".

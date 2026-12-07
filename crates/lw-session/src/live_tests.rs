@@ -613,3 +613,37 @@ fn the_first_refresh_holds_only_the_hop_notes_and_not_the_heartbeats() {
     assert_eq!(live.held_peak, 1, "the one hop note");
     assert_same(&mut live, s.dir(), &LoadOpts::default(), "with heartbeats");
 }
+
+/// Task 0331, review round 1 (Q f3, G f2a): the gap of a restart counts from the last line of the
+/// run before, in the live tail as in a full load. Run 1 ends with samples after its last event;
+/// run 3, after a clock step back, writes lines with an earlier time than the start of run 2.
+#[test]
+fn a_restart_gap_counts_from_the_last_line_before_it_as_in_a_full_load() {
+    let d = tempfile::tempdir().unwrap();
+    let mut meta = synth::meta("R", base());
+    meta.config = json!({"intervals": {"probe_ms": 1000}});
+    fs::write(d.path().join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
+    let line = |run: &str, seq: u64, sec: i64, rec: Record| {
+        let env = Envelope { v: 1, run: run.into(), seq, ts: base() + Duration::seconds(sec), mono_ns: 0, rec };
+        serde_json::to_string(&env).unwrap() + "\n"
+    };
+    let start =
+        |gap: Option<f64>| Record::Event(EventKind::Start { version: "0".into(), gap_s: gap, boot_id: "b".into(), prev_boot_id: None });
+    let note = || Record::Event(EventKind::Note { text: "n".into() });
+    let ok = || sample("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0);
+    let mut events = line("r1", 0, 0, start(None)) + &line("r1", 1, 1, note());
+    let mut samples: String = (2..12).map(|i| line("r1", i, i as i64, ok())).collect();
+    // Run 2 starts at +110; its stored gap counts from a heartbeat at +5.
+    events += &line("r2", 12, 110, start(Some(105.0)));
+    samples += &(13..16).map(|i| line("r2", i, 98 + i as i64, ok())).collect::<String>();
+    // Run 3, after a clock step back: its lines have earlier times than the start of run 2.
+    events += &(line("r3", 16, 60, start(Some(10.0))) + &line("r3", 17, 61, note()));
+    fs::write(d.path().join("events-20260301.jsonl"), events).unwrap();
+    fs::write(d.path().join("samples-20260301.jsonl"), samples).unwrap();
+    let opts = LoadOpts::default();
+    let full = load(d.path(), &opts).unwrap();
+    assert!(full.report.monitor_gaps.iter().any(|g| g.ends_with("monitor was not running for 99s")), "{:?}", full.report.monitor_gaps);
+    let mut live = LiveSession::open(d.path(), opts.clone()).unwrap();
+    assert!(live.refresh() > 0);
+    assert_same(&mut live, d.path(), &opts, "one refresh");
+}

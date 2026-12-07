@@ -2,45 +2,61 @@
 //!
 //! A `start` event carries `gap_s`. Writers before task 0331 counted it from the last heartbeat
 //! of the run before, and a heartbeat comes only every `heartbeat_s`: the gap was up to that much
-//! too long. The store now counts from the later of the heartbeat and the last line
-//! (`store::OpenInfo::gap_s`). For the sessions on disk, the reader cuts `gap_s` to the time
-//! since the last sample or event of another run that came before the `start`. So the gap counts
-//! from the later of the two, for old and new sessions alike.
+//! too long. The store now counts from the later of the heartbeat and the line with the highest
+//! `seq` of all its stream files (`store::OpenInfo::gap_s`). For the sessions on disk, the reader
+//! cuts `gap_s` to the time since the last sample or event line (heartbeats too) of the run
+//! written before the `start`; a `start` without `gap_s` gets that time. The reader counts only
+//! these two streams: the other streams come after them in a full load. So old and new sessions
+//! give nearly the same gap; a store gap can be shorter by a line of another stream.
 //!
-//! Both readers push the `start` at the same place among the samples and events: `load` merges
-//! them by `analyze::hop::event_first`, and `LiveSession` holds a `start` as it holds the hop
-//! notes. Only these two streams count: the other streams come after them in a full load.
+//! "The run written before" is the other run with the highest `seq` below the `seq` of the
+//! `start`, and its last line is its line with the highest `seq`: the clock can step back, `seq`
+//! does not. So the result does not depend on the order in which a reader pushes the lines of
+//! other runs. Both readers push a `start` at the same place among the lines of its own run:
+//! `load` merges them by `analyze::hop::event_first`, and `LiveSession` holds a `start` as it holds
+//! the hop notes. Lines with `seq` 0 (tests) are ordered by time.
 
 use crate::model::{Envelope, EventKind, Record, Stream};
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 
-/// The time of the last line of the sample or event stream (heartbeats too) of each run pushed so far.
+/// `(seq, ts)` of a line: the tuple order takes the higher `seq`, then the later `ts`.
+type LineKey = (u64, DateTime<Utc>);
+
+/// The last line of the sample and event streams (heartbeats too) of each run pushed so far.
 #[derive(Default)]
 pub(super) struct RunEnds {
-    last: HashMap<String, DateTime<Utc>>,
+    last: HashMap<String, LineKey>,
 }
 
 impl RunEnds {
-    /// Cuts the `gap_s` of a `start` in `env` to the time since the last line of another run
+    /// Cuts the `gap_s` of a `start` in `env` to the time since the last line of the run written
     /// before it, then notes `env`. Call it for every envelope, before the analyzer takes it.
     pub(super) fn take(&mut self, env: &mut Envelope) {
-        let Envelope { run, ts, rec, .. } = env;
+        let Envelope { run, seq, ts, rec, .. } = env;
         if !matches!(rec.stream(), Stream::Samples | Stream::Events) {
             return;
         }
-        if let Record::Event(EventKind::Start { gap_s: Some(g), .. }) = rec {
-            let before = self.last.iter().filter(|(r, t)| *r != run && *t <= ts).map(|(_, t)| *t).max();
-            if let Some(end) = before {
-                *g = g.min((*ts - end).num_milliseconds() as f64 / 1000.0);
-            }
+        let line: LineKey = (*seq, *ts);
+        if let Record::Event(EventKind::Start { gap_s, .. }) = rec
+            && let Some(end) = self.end_before(run, line)
+            && end <= *ts
+        {
+            let since = (*ts - end).num_milliseconds() as f64 / 1000.0;
+            *gap_s = Some(gap_s.map_or(since, |g| g.min(since)));
         }
         match self.last.get_mut(run.as_str()) {
-            Some(last) => *last = (*last).max(*ts),
+            Some(last) => *last = (*last).max(line),
             None => {
-                self.last.insert(run.clone(), *ts);
+                self.last.insert(run.clone(), line);
             }
         }
+    }
+
+    /// The time of the last line of the other run written last before `start`.
+    fn end_before(&self, run: &str, start: LineKey) -> Option<DateTime<Utc>> {
+        let before = |l: &LineKey| if start.0 > 0 { l.0 < start.0 } else { l.1 <= start.1 };
+        self.last.iter().filter(|(r, l)| r.as_str() != run && before(l)).map(|(_, l)| *l).max().map(|l| l.1)
     }
 }
 
@@ -55,6 +71,10 @@ mod tests {
 
     fn env(run: &str, s: f64, rec: Record) -> Envelope {
         Envelope { v: 1, run: run.into(), seq: 0, ts: at(s), mono_ns: 0, rec }
+    }
+
+    fn line(run: &str, seq: u64, s: f64, rec: Record) -> Envelope {
+        Envelope { seq, ..env(run, s, rec) }
     }
 
     fn start(gap: f64) -> Record {
@@ -129,5 +149,42 @@ mod tests {
         let mut e = env("r2", 100.0, start(20.0));
         ends.take(&mut e);
         assert_eq!(gap_of(&e), Some(20.0));
+    }
+
+    /// Review 0331 G f2, G f5: the last line of a run is its line with the highest `seq`, and only
+    /// runs written before the `start` (lower `seq`) count. Rows: (row, lines before the start,
+    /// start seq and time, stored gap_s, gap_s the report uses).
+    #[test]
+    fn the_run_before_is_found_by_seq_not_by_time() {
+        let s = |g: f64| Some(g);
+        type Lines = Vec<Envelope>;
+        let rows: [(&str, Lines, (u64, f64), Option<f64>, Option<f64>); 4] = [
+            (
+                "a clock step back inside run 1: its last line is the one written last",
+                vec![line("r1", 1, 298.0, note()), line("r1", 2, 40.0, sample())],
+                (3, 300.0),
+                s(260.0),
+                s(260.0),
+            ),
+            (
+                "a later run after a clock step back, pushed first by the live tail, does not count",
+                vec![line("r1", 4, 50.0, sample()), line("r3", 10, 95.0, note())],
+                (5, 100.0),
+                s(50.0),
+                s(50.0),
+            ),
+            ("a start without gap_s gets the gap from the last line", vec![line("r1", 4, 50.0, sample())], (5, 300.0), None, s(250.0)),
+            ("a first start stays without a gap", vec![], (0, 300.0), None, None),
+        ];
+        for (row, lines, (seq, ts), stored, want) in rows {
+            let mut ends = RunEnds::default();
+            for mut e in lines {
+                ends.take(&mut e);
+            }
+            let rec = Record::Event(EventKind::Start { version: "x".into(), gap_s: stored, boot_id: "b".into(), prev_boot_id: None });
+            let mut e = line("r2", seq, ts, rec);
+            ends.take(&mut e);
+            assert_eq!(gap_of(&e), want, "{row}");
+        }
     }
 }
