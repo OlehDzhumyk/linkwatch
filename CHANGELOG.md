@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Own traffic and the router answer (task 0372):** the analyzer's copy of the classifier's loss
+  window is now the classifier's own window type, and a lost router probe of a heavy own-traffic
+  tick counts only while a tick in that window answered the router. Before, one router answer early
+  in a run was enough: a router that stopped answering ICMP later made every lossless heavy tick
+  hide up to 30 s of real Degraded time, so a real loss run could lose its `f_degraded` finding. A
+  heavy tick that loses the router probe just before the first router answer of a run now counts
+  too.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"
