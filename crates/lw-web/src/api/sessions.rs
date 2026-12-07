@@ -122,7 +122,8 @@ pub(super) async fn session_summary(State(st): State<AppState>, UrlPath(id): Url
 
 /// The last `limit` events of a session, newest first (heartbeats excluded), from the newest
 /// `max_lines` lines of its event stream. Also the number of lines that could not be parsed, of
-/// lines of a newer format, and of older lines that were left out.
+/// lines of a newer format, and of older lines that were left out. The gap of a restart is the
+/// one the report uses (`session::cut_start_gaps`), not the stored one.
 pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usize) -> SessionEventsResponse {
     let mut ring: VecDeque<Envelope> = VecDeque::with_capacity(limit);
     let mut lines = session::Capped::open(dir, Stream::Events, Some(max_lines), None);
@@ -134,12 +135,9 @@ pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usiz
             ring.push_back(env);
         }
     }
-    SessionEventsResponse {
-        events: ring.into_iter().rev().collect(),
-        skipped_lines: lines.skipped(),
-        newer_lines: lines.newer(),
-        cut_lines: lines.dropped() as u64,
-    }
+    let mut events: Vec<Envelope> = ring.into_iter().rev().collect();
+    session::cut_start_gaps(dir, &mut events, Some(max_lines));
+    SessionEventsResponse { events, skipped_lines: lines.skipped(), newer_lines: lines.newer(), cut_lines: lines.dropped() as u64 }
 }
 
 /// Last `limit` events of a session, newest first (heartbeats excluded).

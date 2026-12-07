@@ -223,3 +223,54 @@ async fn the_disk_permit_stays_with_the_read_when_the_client_disconnects() {
     assert!(freed.is_ok(), "the permit is free when the read ends");
     let _ = stop.send(());
 }
+
+/// Task 0337: the event timeline shows the gap of a restart that the report uses. A writer
+/// before task 0331 counted `gap_s` from the last heartbeat (80 s); the last line of the run
+/// before is a sample at 89 s, and a host line at 95 s (a stream that does not count) is the last
+/// write. The `start` of run 2 at 100 s stored 20 s; the report and the timeline say 11 s.
+#[test]
+fn the_event_timeline_shows_the_restart_gap_of_the_report() {
+    use crate::model::{Envelope, IfaceRole, PathState, Sample, Stream};
+    let d = tempfile::tempdir().unwrap();
+    let t0 = chrono::DateTime::parse_from_rfc3339("2026-06-01T12:00:00Z").unwrap().to_utc();
+    let line = |run: &str, seq: u64, s: i64, rec: Record| Envelope {
+        v: 1,
+        run: run.into(),
+        seq,
+        ts: t0 + chrono::TimeDelta::seconds(s),
+        mono_ns: 0,
+        rec,
+    };
+    let sample = Record::Sample(Sample {
+        iface: "eth0".into(),
+        role: IfaceRole::Ethernet,
+        link: Default::default(),
+        gw: None,
+        isp: None,
+        net: Default::default(),
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state: PathState::Ok,
+        speedtest_active: false,
+        scan_active: false,
+        overrun: false,
+        t: None,
+        freq_mhz: None,
+        pkt_delta: None,
+    });
+    let start = Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(20.0), boot_id: "b".into(), prev_boot_id: None });
+    let files: [(Stream, Vec<Envelope>); 3] = [
+        (Stream::Samples, vec![line("r1", 1, 0, sample.clone()), line("r1", 3, 89, sample)]),
+        (Stream::Events, vec![line("r1", 2, 80, Record::Heartbeat { uptime_s: 80.0 }), line("r2", 5, 100, start)]),
+        (Stream::Host, vec![line("r1", 4, 95, Record::Host(Default::default()))]),
+    ];
+    for (stream, envs) in files {
+        let body: String = envs.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
+        std::fs::write(d.path().join(format!("{}-20260601.jsonl", stream.name())), body).unwrap();
+    }
+    let r = super::super::sessions::recent_events(d.path(), 10, 100);
+    let gaps: Vec<_> = r.events.iter().filter_map(|e| serde_json::to_value(&e.rec).unwrap().get("gap_s").cloned()).collect();
+    assert_eq!(gaps, [serde_json::json!(11.0)], "the timeline gap is the reader gap, not the stored 20 s");
+}

@@ -16,9 +16,12 @@
 //! `load` merges them by `analyze::hop::event_first`, and `LiveSession` holds a `start` as it holds
 //! the hop notes. Lines with `seq` 0 (tests) are ordered by time.
 
+use crate::by_time::ByTime;
+use crate::cap::Capped;
 use crate::model::{Envelope, EventKind, Record, Stream};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Days, Duration, Utc};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// `(seq, ts)` of a line: the tuple order takes the higher `seq`, then the later `ts`.
 type LineKey = (u64, DateTime<Utc>);
@@ -58,6 +61,44 @@ impl RunEnds {
         let before = |l: &LineKey| if start.0 > 0 { l.0 < start.0 } else { l.1 <= start.1 };
         self.last.iter().filter(|(r, l)| r.as_str() != run && before(l)).map(|(_, l)| *l).max().map(|l| l.1)
     }
+}
+
+/// Sets the `gap_s` of each `start` in `events` (lines of the event stream of `dir`) to the gap
+/// that the report uses (task 0337: the web event timeline). It reads the sample and event lines
+/// of `dir`, at most `max` of each as [`super::load`] does, from the day before the earliest
+/// stored gap begin; a `start` without `gap_s` makes it read all days. The store writes a gap that
+/// is at most a few lines of another stream shorter than the time since the last sample or event
+/// line, so the day before holds the last line of the run before.
+pub fn cut_start_gaps(dir: &Path, events: &mut [Envelope], max: Option<usize>) {
+    let is_start = |e: &Envelope| matches!(e.rec, Record::Event(EventKind::Start { .. }));
+    if !events.iter().any(is_start) {
+        return;
+    }
+    let since = events.iter().filter(|e| is_start(e)).map(gap_begin_day).min().flatten();
+    let samples = Capped::open(dir, Stream::Samples, max, since);
+    let lines = Capped::open(dir, Stream::Events, max, since);
+    let mut ends = RunEnds::default();
+    let mut cut: HashMap<(String, u64, DateTime<Utc>), Option<f64>> = HashMap::new();
+    for mut env in ByTime::new(samples, lines) {
+        ends.take(&mut env);
+        if let Record::Event(EventKind::Start { gap_s, .. }) = env.rec {
+            cut.insert((env.run, env.seq, env.ts), gap_s);
+        }
+    }
+    for e in events.iter_mut() {
+        if let Record::Event(EventKind::Start { gap_s, .. }) = &mut e.rec
+            && let Some(g) = cut.get(&(e.run.clone(), e.seq, e.ts))
+        {
+            *gap_s = *g;
+        }
+    }
+}
+
+/// The day before the stored gap of a `start` began; `None` (read all days) without a gap.
+fn gap_begin_day(start: &Envelope) -> Option<chrono::NaiveDate> {
+    let Record::Event(EventKind::Start { gap_s: Some(g), .. }) = start.rec else { return None };
+    let begin = start.ts - Duration::milliseconds((g.max(0.0) * 1000.0) as i64);
+    begin.date_naive().checked_sub_days(Days::new(1))
 }
 
 #[cfg(test)]
