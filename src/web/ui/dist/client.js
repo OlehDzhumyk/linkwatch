@@ -28,6 +28,7 @@ async function getJSON(url, key) {
 }
 const enc = encodeURIComponent;
 export const fetchStatus = () => getJSON("/api/status", "ifaces");
+export const fetchLimits = () => getJSON("/api/limits", "avail_good_pct");
 export function fetchMinutes(session, hours) {
     const span = hours < 1 ? "minutes=" + Math.round(hours * 60) : "hours=" + hours;
     const q = session === LIVE

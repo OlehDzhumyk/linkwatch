@@ -1,6 +1,7 @@
 // Metric info popovers (hover on desktop, tap on phone, Esc/outside-click closes).
 import { el } from "./dom.js";
 import { t } from "./i18n.js";
+import { limitVars } from "./status.js";
 const TIP_KEYS = {
     verdict: ["tip.verdict.title", "tip.verdict.what", "tip.verdict.norm", "tip.verdict.bad"],
     router_rtt: ["tip.router_rtt.title", "tip.router_rtt.what", "tip.router_rtt.norm", "tip.router_rtt.bad"],
@@ -23,12 +24,13 @@ const TIP_KEYS = {
 export function tip(key) {
     const [tk, wk, nk, bk] = TIP_KEYS[key];
     const title = t(tk);
+    const vars = limitVars();
     return el("span", { class: "tip-wrap" }, el("button", {
         type: "button",
         class: "tip-btn",
         "aria-label": t("tip.aria", { t: title }),
         text: "i",
-    }), el("span", { class: "tip-box", role: "tooltip" }, el("strong", { class: "tip-title", text: title }), el("span", { class: "tip-line", text: t(wk) }), el("span", { class: "tip-line tip-norm", text: t("tip.norm", { text: t(nk) }) }), el("span", { class: "tip-line tip-bad", text: t("tip.bad", { text: t(bk) }) })));
+    }), el("span", { class: "tip-box", role: "tooltip" }, el("strong", { class: "tip-title", text: title }), el("span", { class: "tip-line", text: t(wk) }), el("span", { class: "tip-line tip-norm", text: t("tip.norm", { text: t(nk, vars) }) }), el("span", { class: "tip-line tip-bad", text: t("tip.bad", { text: t(bk, vars) }) })));
 }
 function positionTip(wrap) {
     wrap.classList.remove("tip-align-right", "tip-below");

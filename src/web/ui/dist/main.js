@@ -300,6 +300,7 @@ function initControls() {
     const evAll = byId("ev-all", HTMLInputElement);
     evAll.addEventListener("change", () => { state.showAll = evAll.checked; renderEvents(); });
     bus.addEventListener("events-change", () => renderSystem());
+    bus.addEventListener("limits-loaded", () => { refreshCompare(); redrawActiveTab(); });
     bus.addEventListener("live-report", () => { renderNowIncidents(); renderNow(); });
     bus.addEventListener("brush-change", () => renderIncidentsForCurrentReport());
     bus.addEventListener("session-selected", () => {

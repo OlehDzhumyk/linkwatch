@@ -1,12 +1,13 @@
 // Status polling and live updates (server-sent events).
 import { renderCards, renderHeader, recordSamplePoint } from "./cards.js";
-import { fetchStatus, parseEnvelope } from "./client.js";
+import { fetchLimits, fetchStatus, parseEnvelope } from "./client.js";
 import { byId } from "./dom.js";
 import { loadEvents, loadSpeed, renderEvents } from "./events.js";
 import { LIVE, bus, state } from "./state.js";
 import { t } from "./i18n.js";
 import { renderHero } from "./now.js";
 import { loadLiveReport, renderReport } from "./report.js";
+import { hasLimits, setLimits } from "./status.js";
 import { renderSystem, renderSystemEvents } from "./system.js";
 import { loadMinutes, renderTimelines } from "./timeline.js";
 import { renderTopology } from "./topology.js";
@@ -20,10 +21,20 @@ export function syncRangeButtons() {
         x.classList.toggle("on", Number(x.dataset["h"]) === state.hours);
     }
 }
+/** The limits are fixed while the server runs: each status poll asks until they are here. */
+async function loadLimits() {
+    if (hasLimits())
+        return;
+    const l = await fetchLimits();
+    if (!l)
+        return;
+    setLimits(l);
+    bus.dispatchEvent(new Event("limits-loaded"));
+}
 export async function loadStatus() {
     const first = !state.status;
     const before = state.status?.session?.session;
-    const r = await fetchStatus();
+    const [r] = await Promise.all([fetchStatus(), loadLimits()]);
     if (!r) {
         updateStaleState();
         return;

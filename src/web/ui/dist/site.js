@@ -13,6 +13,7 @@ import { tip } from "./tips.js";
 import { appendAdjOverlay, appendDoor, appendRfRay, floorName, pointShape } from "./site_draw.js";
 import { pointInPoly, polyPoints } from "./site_geom.js";
 import { liveBssidMap, pointMatches } from "./site_live.js";
+import { limitVars } from "./status.js";
 import { boxStr, wireMapPanZoom, zoomFor } from "./site_zoom.js";
 const WALL_LOSS = {
     concrete: "wall.concrete",
@@ -99,11 +100,12 @@ function renderBuildingView(b) {
     })))));
 }
 function renderLegend() {
+    const lim = limitVars();
     const sw = (cls, text) => el("span", null, el("i", { class: "sw-room " + cls }), text);
     const items = state.colorMode === "status"
         ? [sw("st-none", t("plan.not_planned")), sw("st-todo", statusText("todo")), sw("st-active", statusText("active")), sw("st-partial", statusText("partial")), sw("st-done", statusText("done"))]
         : state.colorMode === "availability"
-            ? [sw("res-ok", "≥ 99.9 %"), sw("res-warn", "≥ 99 %"), sw("res-bad", "< 99 %"), sw("res-none", t("plan.no_result"))]
+            ? [sw("res-ok", "≥ " + lim["avail_good"] + " %"), sw("res-warn", "≥ " + lim["avail_poor"] + " %"), sw("res-bad", "< " + lim["avail_poor"] + " %"), sw("res-none", t("plan.no_result"))]
             : [sw("res-ok", t("map.lt_drops", { n: "0.5" })), sw("res-warn", t("map.lt_drops", { n: "2" })), sw("res-bad", t("map.ge_drops", { n: "2" })), sw("res-none", t("plan.no_result"))];
     byId("site-legend").replaceChildren(...items, el("span", null, el("i", { class: "ico-diamond" }), t("pk.router")), el("span", null, el("i", { class: "ico-sq" }), t("pk.ap")), el("span", null, el("i", { class: "ico-tri" }), t("pk.booster")), el("span", null, el("i", { class: "ico-dot" }), t("pk.probe")), el("span", { class: "tip-lbl" }, el("i", { class: "sw-wall concrete" }), t("wm.concrete"), el("i", { class: "sw-wall brick" }), t("wm.brick"), el("i", { class: "sw-wall drywall" }), t("wm.drywall"), tip("walls")));
     for (const b of byId("site-color").querySelectorAll("button")) {
