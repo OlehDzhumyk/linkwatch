@@ -28,7 +28,11 @@ const LAN_JUMP_RATIO: f64 = 1.5;
 const LAN_BASELINE_MIN_SAMPLES: usize = 4;
 /// A named monitor gap ends at most this far (s) from the first tick of a path after it: the
 /// `start` event comes just before the first tick, a suspend event in the tick that sees the jump.
-/// Engineering estimate: a few ticks; a path that is first seen later saw its outage begin.
+/// Engineering estimate: 5 ticks of 1 s, room for a slow first probe round and for a suspend
+/// event that comes one tick late, and still short, so a path that is first seen later saw its
+/// outage begin. Task 0337 found no real data for it: the one committed restart
+/// (`upgrade-v0.13.0`) puts the first tick 0.12 s after the `start`, but its synthetic generator
+/// sets that delay, and no golden session has a suspend.
 const RUN_START_SLACK_S: i64 = 5;
 
 /// One gap in which the monitor did not measure, as [`notices`] lists it (`limits::named_gap`):
@@ -161,9 +165,11 @@ fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &
     gaps.iter().rev().find(|g| fits(g)).map(|g| g.secs)
 }
 
-/// Whether a span of the sorted `coverage` starts in `[from, to)`.
+/// Whether a span of the sorted `coverage` starts in `(from, to)`. A span that starts at `from`
+/// (the gap begin: the last line before the gap) is a tick before the gap, not after it (task
+/// 0337); a span that starts at `to` is the episode itself.
 fn span_starts_in(coverage: &[(DateTime<Utc>, DateTime<Utc>)], from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
-    let i = coverage.partition_point(|s| s.0 < from);
+    let i = coverage.partition_point(|s| s.0 <= from);
     coverage.get(i).is_some_and(|s| s.0 < to)
 }
 

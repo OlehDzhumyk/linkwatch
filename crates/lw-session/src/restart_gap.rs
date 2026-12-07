@@ -16,9 +16,12 @@
 //! `load` merges them by `analyze::hop::event_first`, and `LiveSession` holds a `start` as it holds
 //! the hop notes. Lines with `seq` 0 (tests) are ordered by time.
 
+use crate::by_time::ByTime;
+use crate::cap::Capped;
 use crate::model::{Envelope, EventKind, Record, Stream};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// `(seq, ts)` of a line: the tuple order takes the higher `seq`, then the later `ts`.
 type LineKey = (u64, DateTime<Utc>);
@@ -58,6 +61,62 @@ impl RunEnds {
         let before = |l: &LineKey| if start.0 > 0 { l.0 < start.0 } else { l.1 <= start.1 };
         self.last.iter().filter(|(r, l)| r.as_str() != run && before(l)).map(|(_, l)| *l).max().map(|l| l.1)
     }
+}
+
+/// Sets the `gap_s` of each `start` in `events` (lines of the event stream of `dir`) to the gap
+/// that the report uses (task 0337: the web event timeline). It reads the sample and event lines
+/// of `dir`, at most `max` of each as [`super::load`] does, and returns how many it read.
+///
+/// It reads only for a `start` that can have a run before it, from the day before that run can
+/// have ended ([`read_from`]); with no such `start` it reads nothing. The first start of a session
+/// has no run before it (the store writes no `gap_s` then), so the common case reads nothing.
+pub fn cut_start_gaps(dir: &Path, events: &mut [Envelope], max: Option<usize>) -> usize {
+    let Some(since) = read_from(events) else { return 0 };
+    let samples = Capped::open(dir, Stream::Samples, max, Some(since));
+    let lines = Capped::open(dir, Stream::Events, max, Some(since));
+    let mut ends = RunEnds::default();
+    let mut cut: HashMap<(String, u64, DateTime<Utc>), Option<f64>> = HashMap::new();
+    let mut read = 0;
+    for mut env in ByTime::new(samples, lines) {
+        read += 1;
+        ends.take(&mut env);
+        if let Record::Event(EventKind::Start { gap_s, .. }) = env.rec {
+            cut.insert((env.run, env.seq, env.ts), gap_s);
+        }
+    }
+    for e in events.iter_mut() {
+        if let Record::Event(EventKind::Start { gap_s, .. }) = &mut e.rec
+            && let Some(g) = cut.get(&(e.run.clone(), e.seq, e.ts))
+        {
+            *gap_s = *g;
+        }
+    }
+    read
+}
+
+/// The earliest day that [`cut_start_gaps`] must read; `None` when no `start` in `events` can have
+/// a run before it. For a `start` with `gap_s` it is the day before the stored gap began: the
+/// store writes a gap that is at most a few lines of another stream shorter than the time since
+/// the last sample or event line. For a `start` without `gap_s` (a writer before task 0331 that
+/// saw no heartbeat) it is the day before the last line of another run in `events` that comes
+/// before it, since the run before ends at or after that line. A `start` without `gap_s` and
+/// without such a line has no run before it, or one that `events` left out; it keeps its value.
+fn read_from(events: &[Envelope]) -> Option<NaiveDate> {
+    let day_before = |t: DateTime<Utc>| t.date_naive().checked_sub_days(Days::new(1)).unwrap_or(NaiveDate::MIN);
+    let begin = |s: &Envelope| match s.rec {
+        Record::Event(EventKind::Start { gap_s: Some(g), .. }) => Some(s.ts - Duration::milliseconds((g.max(0.0) * 1000.0) as i64)),
+        Record::Event(EventKind::Start { gap_s: None, .. }) => other_run_line_before(events, s),
+        _ => None,
+    };
+    events.iter().filter_map(begin).min().map(day_before)
+}
+
+/// The time of the last line in `events` of another run than `start`, written before it (the
+/// order of [`RunEnds`]: `seq`, or time for lines with `seq` 0).
+fn other_run_line_before(events: &[Envelope], start: &Envelope) -> Option<DateTime<Utc>> {
+    let key = |e: &Envelope| -> LineKey { (e.seq, e.ts) };
+    let before = |e: &&Envelope| if start.seq > 0 { e.seq < start.seq } else { e.ts <= start.ts };
+    events.iter().filter(|e| e.run != start.run).filter(before).map(key).max().map(|l| l.1)
 }
 
 #[cfg(test)]
@@ -185,6 +244,42 @@ mod tests {
             let mut e = line("r2", seq, ts, rec);
             ends.take(&mut e);
             assert_eq!(gap_of(&e), want, "{row}");
+        }
+    }
+
+    /// Review 0337 r1 f1: the event timeline reads sample lines only for a `start` that can have a
+    /// run before it, and only from the day before that run can have ended. Rows: (row, start of
+    /// run 2 or none, lines read, gap_s of the last start). Run 1: a start and a sample on day 1, a
+    /// note and a sample on day 3 (+ 10 s, + 15 s). Run 2 starts at day 3 + 30 s.
+    #[test]
+    fn the_timeline_reads_only_the_days_where_the_run_before_can_end() {
+        let start_rec =
+            |gap_s: Option<f64>| Record::Event(EventKind::Start { version: "x".into(), gap_s, boot_id: "b".into(), prev_boot_id: None });
+        let day = |d: u32, s: i64| {
+            chrono::NaiveDate::from_ymd_opt(2026, 6, d).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc() + Duration::seconds(s)
+        };
+        type Row = (&'static str, Option<Option<f64>>, usize, Option<f64>);
+        let rows: [Row; 3] = [
+            ("the only start has no gap_s: nothing is read", None, 0, None),
+            ("a second start without gap_s: only day 3 is read", Some(None), 3, Some(15.0)),
+            ("a second start with a stored gap: only day 3 is read", Some(Some(20.0)), 3, Some(15.0)),
+        ];
+        for (row, run2, want_read, want_gap) in rows {
+            let d = tempfile::tempdir().unwrap();
+            let at = |run: &str, seq: u64, ts: DateTime<Utc>, rec: Record| Envelope { v: 1, run: run.into(), seq, ts, mono_ns: 0, rec };
+            let mut events = vec![at("r1", 1, day(1, 0), start_rec(None)), at("r1", 3, day(3, 10), note())];
+            let samples = [at("r1", 2, day(1, 1), sample()), at("r1", 4, day(3, 15), sample())];
+            if let Some(gap) = run2 {
+                events.push(at("r2", 5, day(3, 30), start_rec(gap)));
+            }
+            for e in events.iter().chain(&samples) {
+                let path = d.path().join(format!("{}-{}.jsonl", e.rec.stream().name(), e.ts.format("%Y%m%d")));
+                let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+                std::io::Write::write_all(&mut f, (serde_json::to_string(e).unwrap() + "\n").as_bytes()).unwrap();
+            }
+            let read = cut_start_gaps(d.path(), &mut events, None);
+            assert_eq!(read, want_read, "{row}: lines read");
+            assert_eq!(events.last().and_then(gap_of), want_gap, "{row}: gap");
         }
     }
 }

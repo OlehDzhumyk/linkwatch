@@ -115,8 +115,7 @@ impl RouterSample {
     /// UPnP IGD values (compared case-insensitively):
     /// - `ConnectionStatus` (WANIPConnection): Unconfigured, Connecting, Connected,
     ///   PendingDisconnect, Disconnecting, Disconnected. Only `Connected` is up.
-    /// - `PhysicalLinkStatus` (WANCommonInterfaceConfig): Up, Down, Initializing, Unavailable.
-    ///   Only `Up` is up.
+    /// - `PhysicalLinkStatus` (WANCommonInterfaceConfig): Up, Down, Initializing, Unavailable. Only `Up` is up.
     ///
     /// A missing value is not "down": routers that do not report it stay silent.
     pub fn wan_down(&self) -> bool {
@@ -435,7 +434,8 @@ pub struct SpeedResult {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EventKind {
-    /// Monitor started. `gap_s` = time since last heartbeat of a previous run in the same data dir.
+    /// Monitor started. `gap_s` (s): the store writes the time since the last heartbeat or line of any stream of the run before
+    /// (before task 0331: the heartbeat). The reader (`session::restart_gap`) cuts it to the last sample or event line, as the report.
     Start {
         version: String,
         #[serde(skip_serializing_if = "Option::is_none")]

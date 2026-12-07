@@ -680,6 +680,11 @@ All notable changes to `linkwatch` are documented in this file.
   minute the analysis now gives the "high Wi-Fi retries" finding, as the support pack already
   did. The limits and their predicates are in `lw_core::limits`. The advisor (`wifi_weak`) and
   the web UI (signal card tone, tips) use the same boundary: -75 dBm is weak.
+- Web event timeline: the restart gap of a `start` is the gap that the report uses (from the
+  last sample or event line of the run before), not the stored `gap_s`. Old sessions stored the
+  time since the last heartbeat, so the timeline showed a longer gap than the report (task 0337).
+- An episode is cut at its start by a monitor gap also when its path has a one-tick coverage
+  span at exactly the gap begin: that tick is the last one before the gap (task 0337).
 
 ### Internal
 - **serde_json 1.0.154 -> 1.0.157 (Cargo.lock only):** clears RUSTSEC-2026-0649 (`RawValue` from
