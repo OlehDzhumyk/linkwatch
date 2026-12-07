@@ -1,7 +1,7 @@
 ---
 id: 0343
 title: "OverrunHold: sparse late ticks never hide an on-time outage that already shows"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0339
@@ -28,7 +28,7 @@ Gemini r1 of 0339 (f2 must, f3 should). Both exist on master; 0339 had no behavi
 - [x] f3: decide (Opus) whether debounce treats Ok and Degraded as one good class for the candidate;
       a row either way; the overrun.rs doc says what is true.
 - [x] Live loop, full load and `--reclassify` agree (A4 test stays green); golden diff none or explained.
-- [ ] Second-family review (observer rule).
+- [x] Second-family review (observer rule): Opus + gemini-4-neon r1-r3; r3 Opus approve, neon f1 fixed in 5948232 (checked by the coordinator).
 
 ## Decisions (Opus, 2026-12-07)
 
