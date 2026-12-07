@@ -22,6 +22,8 @@ docs/RELEASE-1.0.md C4. Part 1 (branch t3/road-to-1-0) adds snapshot tests for t
 - [ ] `testdata/compat/api-fields.txt`: every field of the exported API types; same rule.
 - [ ] A new field needs one added line; the failure text says so.
 - [ ] Mutation: rename one field in each; the test fails (written in the Result).
+- [ ] The session field list covers the `wifi` and `host` streams (`WifiStation`, `HostSample`):
+      a rename of one of their fields fails too (review 0308 r1 f2).
 
 ## How to check
 

@@ -1,0 +1,43 @@
+// What the monitor sees live of the plan's access points: BSSIDs from the scans and the
+// connected interfaces, matched against the points of the plan.
+import { band, freqToChannel } from "./format.js";
+import { state } from "./state.js";
+export function liveBssidMap() {
+    const map = new Map();
+    for (const s of Object.values(state.scan)) {
+        const our = (s.our_bssid ?? "").toLowerCase();
+        for (const b of s.report.bss) {
+            const k = b.bssid.toLowerCase();
+            if (!k)
+                continue;
+            const connected = Boolean(b.associated || (our && our === k));
+            const ch = b.channel ?? freqToChannel(b.freq_mhz);
+            map.set(k, { b, connected, ch, band: band(b.freq_mhz), sig: undefined });
+        }
+    }
+    for (const i of Object.values(state.status?.ifaces ?? {})) {
+        const w = i.wifi;
+        if (w && w.connected && w.bssid) {
+            const k = w.bssid.toLowerCase();
+            const prev = map.get(k);
+            map.set(k, {
+                b: prev?.b,
+                connected: true,
+                ch: w.channel ?? prev?.ch,
+                band: band(w.freq_mhz) || prev?.band,
+                sig: w.signal_avg_dbm ?? w.signal_dbm,
+            });
+        }
+    }
+    return map;
+}
+export function pointMatches(p, liveMap) {
+    const macs = [...(p.bssids ?? []), p.mac ?? ""].filter(Boolean).map((m) => m.toLowerCase());
+    const hits = [];
+    for (const m of macs) {
+        const h = liveMap.get(m);
+        if (h)
+            hits.push({ mac: m, ...h });
+    }
+    return hits;
+}

@@ -58,4 +58,4 @@ Before any version 2 line exists, every reader must use the same rule (C3).
 ## Follow-ups
 
 - No test of the hop seed with a newer line; the seed goes through `cap::for_each_line`, which
-  the cap tests cover (review round 1).
+  the cap tests cover (review round 1). (dropped, task 0342: the seed goes through `cap::for_each_line`, which the cap tests cover.)

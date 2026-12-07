@@ -48,7 +48,7 @@ t+3.0 s and is fine. Today: tick N `overrun: false`, one network stall in `stall
 
 ## Follow-ups
 
-- Finding 1 (should): freeze below 1.5 periods: task 0301.
-- Nit: no test covers the order of `clock.overrun(...)` and `join_all` in `tick_loop` (tick.rs:98).
-- Nit: the ingest table is new (no stall table existed); `analyze/tests/host_and_router.rs` has a similar one.
-- `tools/size-ratchet.py update` was not run: three baseline entries shrank; record them when a task touches those files.
+- Finding 1 (should): freeze below 1.5 periods: task 0301. (fixed e1853e2: task 0301 merged.)
+- Nit: no test covers the order of `clock.overrun(...)` and `join_all` in `tick_loop` (tick.rs:98). (dropped, task 0342: `overrun` takes `slowest` from the joined samples, so the order is a data dependency the compiler keeps.)
+- Nit: the ingest table is new (no stall table existed); `analyze/tests/host_and_router.rs` has a similar one. (dropped, task 0342: an observation, no work.)
+- `tools/size-ratchet.py update` was not run: three baseline entries shrank; record them when a task touches those files. (-> 0341: it rewrites the size baselines; AGENTS.md Size rules keep the rule.)
