@@ -204,9 +204,9 @@ impl OverrunHold {
     /// and bad ticks in turn would clear and set the mark again and again.
     ///
     /// Bounds (review 0364 r1 neon f1, rule 31b): a window at its cap confirms nothing (the cap
-    /// comes first, as for a held tick), and the evidence ticks must be at least as many as the
-    /// late ticks of the window. Where most ticks are late, one bad tick after each stall is the
-    /// tail of the stall (the tick after it), not a flapping outage on time.
+    /// comes first, as for a held tick), and the evidence ticks must be more than the late ticks
+    /// of the window (r2 F1: also at 50 % late). Where late ticks are half or more, one bad tick
+    /// after each stall is the tail of the stall (the tick after it), not a flapping outage.
     fn window_evidence(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> bool {
         let (stalled, cap, debounce) = (self.mark.is_some(), self.cap, self.debounce);
         let Mode::Settling { held: in_window, evidence, late } = &mut self.mode else {
@@ -216,7 +216,7 @@ impl OverrunHold {
             return false;
         }
         *evidence += 1;
-        *evidence >= debounce && *evidence >= *late
+        *evidence >= debounce && *evidence > *late
     }
 
     /// Rule 11: `debounce` evidence ticks with a failing verdict confirm the outage. A pin ends;

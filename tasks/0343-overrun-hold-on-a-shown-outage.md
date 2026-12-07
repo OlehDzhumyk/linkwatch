@@ -223,17 +223,20 @@ Rules added by follow-ups (task 0362 and 0363; rows in `stall_tests::table`):
 31. (Task 0363, row R31.) In a settle window whose held verdict is failing, while no stall mark
     is set, an E tick whose verdict is the held layer counts as window evidence (G and late ticks
     between do not reset it). Enough window evidence confirms the outage again (as rule 11).
-31b. (Review 0364 r1 neon f1, rows R32, R33.) Window evidence counts only before the window cap
-    (the cap of rule 14 comes first), and confirms only when it is at least `d` and at least the
-    number of late ticks of the window. Where most ticks of the window are late, the bad tick
-    after each stall is the tail of the stall, not a flapping outage on time.
+31b. (Review 0364 r1 neon f1, rows R32, R33; r2 F1, rows R34-R36.) Window evidence counts only
+    before the window cap (the cap of rule 14 comes first), and confirms only when it is at least
+    `d` and more than the late ticks of the window. Where half or more of the ticks of the window
+    are late, the bad tick after each stall is the tail of the stall, not a flapping outage.
 32. (Task 0362, rows R30, R6.) The outage time of the alert starts at the first tick of the run of
     failing verdicts, across layer changes (then the later of that start and `cleared_at`).
 
 Rows of the follow-ups: R30 `[DEAD x4, UP_DEAD x4] x5`: u RP @12. R31 `DEAD x5, [STALL, DEAD, OK,
 DEAD, OK] x10`: RP from 2, no mark, u @16. R32 `DEAD x3, OK, STALL x5, [DEAD, STALL] x2, DEAD`:
-hs @13, no u. R33 `DEAD x3, OK, [STALL x2, DEAD] x5`: hs @13, no u. R6 changed: u @19 -> @12.
-Open (review 0364 r1 Opus f2): `DEAD x5, OK, [STALL, WIFI_DEAD x2] xN`: late ticks keep `eth0`
+hs @13, no u. R33 `DEAD x3, OK, [STALL x2, DEAD] x5`: hs @13, no u. R34 `DEAD x3, OK,
+[STALL, DEAD] x5`: hs @13. R35 `DEAD x4, OK, [STALL, DEAD, OK] x4`: hs @14. R36 `DEAD x3,
+[STALL x5, OK, STALL, DEAD, STALL, DEAD, STALL, DEAD] x2`: hs @18, mark from 18. R34-R36: no u.
+R6 changed: u @19 -> @12.
+Open (review 0364 r1 Opus f2, now task 0371): `DEAD x5, OK, [STALL, WIFI_DEAD x2] xN`: late ticks keep `eth0`
 debounced bad, and window evidence confirms a stall-made RP (u RP @13; the truth is Wi-Fi). The
 same class exists in Confirmed mode (rule 24 shows `of_tick` of the held layer). A fix needs a new
 tick fact (a path bad only in its debounced state); not in task 0363.

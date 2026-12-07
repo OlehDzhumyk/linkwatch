@@ -62,6 +62,14 @@ Not changed: every other `stall_tests::table` row and every unit row keeps its r
 - Opus f2 (should): open, see the 0343 table ("Open"). Not closed by the f1 fix (probe: u RP @13).
   No row: a row would assert a known defect.
 
+## Review r2 (2026-12-07)
+
+- neon F1 (should): `evidence >= late` still confirmed 50 %-late stall tails with no mark.
+  Fixed: strict `evidence > late` (rule 31b). Rows R34-R36 (red at the commit before the fix)
+  give the results of the base again: hs @13, @14, @18. R31 keeps u @16 (3 evidence, 2 late).
+- Open, not this task (to 0371): base resets Confirmed(Weak) to Idle on a good tick
+  (`DEAD x3, STALL x5, DEAD, STALL x3, OK, DEAD`: u @13 on base and here).
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`, then full CI.
