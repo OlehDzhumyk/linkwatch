@@ -9,12 +9,16 @@ mod hop;
 mod limits;
 mod links;
 mod overrun;
+mod paths;
 mod timing;
+mod verdict_track;
 pub(super) use hop::IspHop;
 use hop::*;
 use links::LinkTrack;
 use overrun::*;
+use paths::{Paths, TickFacts};
 use timing::TickClock;
+use verdict_track::VerdictTrack;
 
 /// Comparable part of a link state (bytes counters excluded).
 pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) {
@@ -45,19 +49,9 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut rx = ctx.shutdown.clone();
 
     let now = chrono::Utc::now();
-    // Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path).
-    // Made once here, so a tick allocates no key.
-    let mut classifiers: HashMap<String, PathClassifier> =
-        ctx.ifaces.iter().map(|(n, _)| (n.clone(), PathClassifier::new(cfg.classify.clone(), now))).collect();
-    let mut accs: HashMap<String, BucketAcc> = HashMap::new();
+    let mut paths = Paths::new(&ctx, now);
     let mut links = LinkTrack::default();
-    // Interfaces that had carrier at least once in this run. A path that never had link
-    // (unused Ethernet port) takes no part in the verdict.
-    let mut had_link: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
-    // The live verdict with its one-path fact, and its start.
-    let (mut live, mut verdict_since) = (LiveVerdict { verdict: Verdict::Unknown, one_path: false }, now);
-    let mut hold = OverrunHold::new(cfg.classify.debounce_ticks);
-    let mut alert = OutageAlert::default();
+    let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, now);
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
@@ -77,73 +71,40 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let do_tcp = tick.is_multiple_of(tcp_every);
         // This tick's copy of the hop: the probes use its address, the answers go back below.
         let mut hop = ctx.isp();
-        let st_active = ctx.speedtest_active.load(Ordering::Relaxed);
+        let speedtest_active = ctx.speedtest_active.load(Ordering::Relaxed);
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
         let plan = TickPlan { isp: hop.addr(), dns, do_tcp, timeout };
-        // Probe all interfaces concurrently.
-        let mut futs = Vec::new();
-        for (name, role) in ctx.ifaces.iter() {
-            let (link, traffic) = links.read(&ctx, name);
-            futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic }));
-        }
-        let samples = futures::future::join_all(futs).await;
+        let samples = probe_all(&ctx, &mut links, plan).await;
         let end_mono = mono_ns();
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
         let overrun = clock.overrun(started_late, tick_start_mono, end_mono, slowest);
 
-        let mut states = Vec::new();
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
         sum.ticks += 1;
-        for Probed { mut s, dns_ans, .. } in samples {
-            s.speedtest_active = st_active;
-            s.scan_active = scanning.contains(&s.iface);
-            s.overrun = overrun;
-            s.t = Some(at);
-            check_dns_answers(&ctx, &s.iface, dns_ans);
-            let Some(c) = classifiers.get_mut(&s.iface) else { continue };
-            let (inst, tr) = classify_sample(c, &mut hop, &s, at);
-            s.state = inst;
-            if let Some(t) = &tr {
-                ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
-            }
-            let deb = c.state();
-            sum.path_tick(&s, deb, tr.is_some(), period);
-            if note_link(&mut had_link, &s.iface, s.role, s.link.carrier, at) {
-                states.push(classify::VerdictPath { role: s.role, state: deb, gateway: c.gateway_evidence() });
-            }
-            let acc = accs.entry(s.iface.clone()).or_default();
-            let path = LivePath { inst, deb, since: c.since(), at, period };
-            ctx.live.update(|snap| {
-                if let Some(il) = snap.ifaces.get_mut(&s.iface) {
-                    update_live_path(il, acc, &mut s, path);
-                }
-            });
-            ctx.store.send(Record::Sample(s));
-        }
+        let facts = TickFacts { at, period, overrun, speedtest_active, scanning };
+        let states = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        // The verdict and its one-path fact are held together over late ticks: the alert here, the
-        // headline, the advisor and the web read the same pair (ADR 0010 rule 3, task 0317).
-        let v = hold.verdict(live, verdict_of_tick(&states, hop.known()), clock.late(overrun), at);
+        let v = verdict.held(verdict_of_tick(&states, hop.known()), clock.late(overrun), at);
         sum.verdict_tick(v.verdict, period);
         drop(sum);
-        if v.verdict != live.verdict {
-            emit_verdict_change(&ctx, live.verdict, v.verdict, at - verdict_since);
-            verdict_since = at;
-        }
-        live = v;
-        if let Some(tx) = &ctx.notifier {
-            alert.on_verdict(tx, live, hold.outage_since(verdict_since), hold.host_stalled(), at, cfg.alerts.min_outage_s);
-        }
-        ctx.live.update(|snap| {
-            snap.verdict = Some(live);
-            snap.verdict_since = Some(verdict_since);
-            snap.isp_hop = hop.addr();
-        });
+        verdict.take(&ctx, v, at);
+        verdict.alert(&ctx, at);
+        verdict.show(&ctx, hop.addr());
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }
+}
+
+/// Probes all interfaces concurrently.
+async fn probe_all(ctx: &Ctx, links: &mut LinkTrack, plan: TickPlan) -> Vec<Probed> {
+    let mut futs = Vec::new();
+    for (name, role) in ctx.ifaces.iter() {
+        let (link, traffic) = links.read(ctx, name);
+        futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic }));
+    }
+    futures::future::join_all(futs).await
 }
 
 /// The verdict of the paths of one tick, and whether exactly one path takes part in it.
