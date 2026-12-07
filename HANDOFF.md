@@ -59,6 +59,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - Owner-only files (`.agent-kit.toml`, CI files): a patch in `.git/handover/`.
 
 ## 6. Pending
-- review pending: none
+- review pending: 0347, 0366 (one Opus pass when 0366 reports); 0365 Opus + neon
+- wave end: create `docs/process/canon.md` (canon commit 963f794 + deliberate differences; agent-workflows coordinator, owner approved); then each wave end read its CHANGES.md rows newer than that commit
 - Last architecture pass: review 8, 2026-12-07, 7/10 (`.git/handover/1-0-arch-review-8.md`); merges since: 5 (0360, 0351, 0348, 0330, 0368)
 - round-1 must report: sent 2026-12-07 (3 of 12 branches after rule 14; before: 13 of 19)
