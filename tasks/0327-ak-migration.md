@@ -37,9 +37,9 @@ part is the patch `.git/handover/ak-migration-owner.patch` (not in the repositor
 - [x] File-size rule (`max_lines`, limits 500 and 800) gives the same 16 files and sizes as
       `tools/size-baseline.json`; a grown baseline file, a new 501-line file and an 801-line test
       file each fail `ak ratchet check` (checked in a scratch clone with the patch config).
-- [ ] The owner applied the patch; device CI and GitHub CI green.
-- [ ] Part 2 merged; no replaced script is left; `ak check fast` and `ak check host` green.
-- [ ] Owned files: `docs/**`, `tools/**`, `scripts/verify-fast.sh`, `tasks/README.md`, `AGENTS.md`, `HANDOFF.md`, `clippy.toml`, `tasks/0327-ak-migration.md`
+- [x] The owner applied the patch; device CI and GitHub CI green.
+- [x] Part 2 merged; no replaced script is left; `ak check fast` and `ak check host` green.
+- [x] Owned files: `docs/**`, `tools/**`, `scripts/verify-fast.sh`, `tasks/README.md`, `AGENTS.md`, `HANDOFF.md`, `clippy.toml`, `tasks/0327-ak-migration.md`
 
 ## Not replaced (and why)
 
@@ -83,5 +83,5 @@ push (tasks, privacy and the pattern ratchet already did not since the switch to
 ## Result (lead, 2026-12-06, thread 9)
 
 The owner applied the patch. Checked: `ak check fast` ok (8 ok, 2 skip on the Mac), `ak check host` ok
-(6 gates), one device CI green (merge of 0304, after `ci-devices.sh on` built the new image). The
+(6 gates), one device CI green (merge of 0304, after `ci-devices.sh on` built the new image), GitHub CI green. The
 Owner action above (`merge.ci_remote_command`) stays open as HANDOFF A2 and task 0302.
