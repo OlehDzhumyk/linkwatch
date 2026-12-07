@@ -1,11 +1,11 @@
 ---
 id: 0342
 title: "Debt wave: every open review should and Follow-up has a task id, a fix or a reason"
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0342-on-base
 ---
 
 ## Why
