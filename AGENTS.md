@@ -75,7 +75,7 @@ A fix on one path only is the common defect. Say which applied:
 ## Verifying
 
 - The Mac cannot compile (netlink). Full CI runs on the CI host (committed files only): commit, then
-  `set -a; . "$(git rev-parse --git-common-dir)/handover/ci-host.txt"; sh "$AK_CI_REMOTE" --repo . HEAD`.
+  `ak ci remote` in your worktree (main checkout clean, on master).
 - `testdata/golden/local-*` never reach the host. A change to a verdict, analysis or session rule
   also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker).
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
