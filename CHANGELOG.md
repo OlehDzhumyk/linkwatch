@@ -31,6 +31,10 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **An outage whose layer changes still sends its alert (task 0362):** the outage alert counts
+  `alerts.min_outage_s` from the start of the bad run, not from the last layer change. Before, an
+  outage whose layer changed every few seconds (for example router, then upstream) sent no alert.
+  The alert key still names the layer of the tick that sends it.
 - **The tick after a long probe run is late in the path classifier too (task 0357):** the live
   classifier and `--reclassify` treat the tick right after a long tick (overrun, and the next tick
   more than 1.5 ticks later) as late, as the live hold and the analysis already did. Its lost DNS

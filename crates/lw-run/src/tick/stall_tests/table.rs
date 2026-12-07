@@ -67,11 +67,13 @@ fn r5_a_long_tick_and_the_tick_after_it_do_not_hide_an_outage() {
     alerts("R5", &run, &[(14, U, true)]);
 }
 
+/// Task 0362 changed the alert tick: the outage time counts from the start of the bad run (2),
+/// not from the layer change (9). Approved table: u @19.
 #[test]
 fn r6_a_layer_change_inside_a_periodic_outage_keeps_the_urgent_alert() {
     let run = live(3, &seq(&[(&[DEAD], 6), (&[STALL, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 6)]));
     shown("R6", &run, &[(0, OK_V, false), (2, RP, false), (9, UP, false)]);
-    alerts("R6", &run, &[(19, "outage:upstream_problem", true)]);
+    alerts("R6", &run, &[(12, "outage:upstream_problem", true)]);
 }
 
 /// Since review 0343 r1 neon f3 the scan tick does not end the run of late ticks (D3): the

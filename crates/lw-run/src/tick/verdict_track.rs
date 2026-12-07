@@ -6,6 +6,9 @@ use super::*;
 pub(super) struct VerdictTrack {
     live: LiveVerdict,
     since: chrono::DateTime<chrono::Utc>,
+    /// The start of the run of failing verdicts that shows now, across layer changes (task
+    /// 0362); `None` while the verdict is not failing.
+    bad_since: Option<chrono::DateTime<chrono::Utc>>,
     hold: OverrunHold,
     alert: OutageAlert,
     /// `alerts.min_outage_s`: how long a bad verdict lasts before the outage alert.
@@ -27,6 +30,7 @@ impl VerdictTrack {
         Self {
             live: LiveVerdict { verdict: Verdict::Unknown, one_path: false },
             since: now,
+            bad_since: None,
             hold: OverrunHold::new(debounce_ticks),
             alert: OutageAlert::default(),
             min_outage_s,
@@ -44,13 +48,16 @@ impl VerdictTrack {
             self.since = at;
         }
         self.live = v;
+        self.bad_since = if failing(v) { Some(self.bad_since.unwrap_or(at)) } else { None };
         let alert = self.alert.decide(v, self.outage_since(), self.hold.alert_gate(), at, self.min_outage_s);
         Step { live: v, change, alert }
     }
 
-    /// The start of the outage time for the alert ([`OverrunHold::outage_since`]).
+    /// The start of the outage time for the alert ([`OverrunHold::outage_since`]): the start of
+    /// the bad run, not of its current layer. An outage whose layer changes every few seconds
+    /// still lasts `min_outage_s` (task 0362).
     pub(super) fn outage_since(&self) -> chrono::DateTime<chrono::Utc> {
-        self.hold.outage_since(self.since)
+        self.hold.outage_since(self.bad_since.unwrap_or(self.since))
     }
 
     /// The live verdict can come from a host stall ([`OverrunHold::host_stalled`]).

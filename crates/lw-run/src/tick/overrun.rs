@@ -59,7 +59,7 @@ pub(super) struct OverrunHold {
 pub(super) use classify::Late;
 
 /// A verdict that names a failure.
-fn failing(v: LiveVerdict) -> bool {
+pub(super) fn failing(v: LiveVerdict) -> bool {
     !matches!(v.verdict, Verdict::AllOk | Verdict::Unknown)
 }
 
@@ -343,8 +343,8 @@ impl OverrunHold {
         }
     }
 
-    /// The start of the outage time for the alert: the start of the verdict (`verdict_since`), or
-    /// the time the stall mark cleared, whichever is later.
+    /// The start of the outage time for the alert: the start of the bad run (`verdict_since`,
+    /// task 0362), or the time the stall mark cleared, whichever is later.
     pub(super) fn outage_since(&self, verdict_since: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc> {
         self.cleared_at.map_or(verdict_since, |c| c.max(verdict_since))
     }

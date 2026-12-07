@@ -57,9 +57,9 @@ pub(super) struct OutageAlert {
 }
 
 impl OutageAlert {
-    /// The outage alert once a bad verdict lasted `min_outage_s` since `since`
-    /// ([`OverrunHold::outage_since`]) and the gate lets it go, and the recovery message when the
-    /// paths are healthy again.
+    /// The outage alert once a bad run lasted `min_outage_s` since `since`
+    /// ([`VerdictTrack::outage_since`]: across layer changes, task 0362) and the gate lets it go,
+    /// and the recovery message when the paths are healthy again.
     pub(super) fn decide(
         &mut self,
         live: LiveVerdict,
@@ -70,9 +70,8 @@ impl OutageAlert {
     ) -> Option<notify::AlertMsg> {
         let verdict = live.verdict;
         let host_stalled = gate == AlertGate::HostStalled;
-        // Every verdict but these names a failure. SinglePath is only returned when the single
-        // comparable path is failing.
-        let is_bad = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
+        // SinglePath is only returned when the single comparable path is failing.
+        let is_bad = failing(live);
         let open = self.sent_for.is_some() && !(self.as_stall && !host_stalled);
         let long = (at - since).num_seconds() >= min_outage_s as i64;
         if is_bad && !open && long && gate != AlertGate::Closed {
