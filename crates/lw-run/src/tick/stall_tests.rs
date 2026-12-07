@@ -260,3 +260,16 @@ fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
         assert!(run.shown[window_end..].iter().all(|s| *s == (RP, false)), "debounce {debounce}: {:?}", run.shown);
     }
 }
+
+/// Review 0333 r2 f5, f6: the stall that needs the whole settle window. `STALL x d`, then
+/// `d - 1` bad ticks on time and `d` good ticks: the tick verdicts on time are bad up to the
+/// `2d - 2`-th, the same as for an outage on time (task 0333 Decisions, the tight pair). A window
+/// of `2d - 3` ticks shows the stall.
+#[test]
+fn the_longest_stall_on_time_ends_inside_the_settle_window() {
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        let got = verdicts(debounce, &ticks(&[(STALL, d), (DEAD, d - 1), (OK, d)]));
+        assert_eq!(first(&got, RP), None, "debounce {debounce}: {got:?}");
+    }
+}

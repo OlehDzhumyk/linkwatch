@@ -90,6 +90,15 @@ report (analysis) is not affected.
   verdict for one tick (the 4th on time) with the stall mark. The mark names the host: no urgent
   alert and no network blame. The count stays simple: it limits the held ticks of one window,
   whatever ticks come between.
+- The tight proof pair (review 2 f5, f6; it replaces the example of round 2 as the proof that
+  `2 * (debounce_ticks - 1)` is minimal). Let `d` be `debounce_ticks`. The stall
+  `STALL x d, DEAD x (d - 1), OK x d` and the outage `STALL x d, DEAD x (2d - 1)` give the same
+  verdicts of the ticks on time up to the `(2d - 2)`-th: the paths are bad after the late ticks,
+  `d - 1` bad ticks keep them bad, and the recovery needs `d` good ticks. The `(2d - 1)`-th tick
+  on time is `all_ok` for the stall and bad for the outage. So a window of `2d - 3` ticks must
+  show the bad verdict of the `(2d - 2)`-th tick for both and leaks the stall; a window of
+  `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. Row:
+  `the_longest_stall_on_time_ends_inside_the_settle_window`.
 
 ## How to check
 
