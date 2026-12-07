@@ -191,6 +191,9 @@ impl Ingested {
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
         let prev_bad = step_prev_bad(a, bad && !no_link);
+        // A tick without link enters the classifier's loss window too.
+        let heavy = is_heavy(s, interval_s, opts);
+        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late), opts.window_ticks);
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
@@ -203,9 +206,7 @@ impl Ingested {
         }
         let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        let heavy = is_heavy(s, interval_s, opts);
         let self_traffic = record_self_traffic(a, ts, heavy, opts);
-        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late), opts.window_ticks);
         record_stall(a, ts, s, own.any() || host_late, self_traffic, opts);
         // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
         if s.speedtest_active && !host_late {
