@@ -24,15 +24,16 @@ pub struct OwnTicks {
 }
 
 impl OwnTicks {
-    /// Counts one bad tick. `late_s` is the wall time of a late tick ([`OwnTicks::late_tick_s`]).
-    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, overrun: bool, late_s: f64) {
+    /// Counts one bad tick. `late_s`: the host was late, with the tick's wall time
+    /// ([`OwnTicks::late_tick_s`]).
+    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, late_s: Option<f64>) {
         self.scan += u32::from(own.scan);
         self.scan_tail += u32::from(own.scan_tail);
         self.speedtest += u32::from(own.speedtest);
         self.self_traffic += u32::from(self_traffic);
-        self.overrun += u32::from(overrun);
-        if overrun {
-            self.overrun_ms += (late_s.max(0.0) * 1000.0).round() as u64;
+        if let Some(s) = late_s {
+            self.overrun += 1;
+            self.overrun_ms += (s.max(0.0) * 1000.0).round() as u64;
         }
     }
 

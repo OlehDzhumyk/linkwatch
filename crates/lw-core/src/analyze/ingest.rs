@@ -178,7 +178,7 @@ impl Ingested {
         // The host was late in this tick, or it is the tick right after a long tick: before task
         // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
         let host_late = s.overrun || after_long;
-        let late_s = if host_late { OwnTicks::late_tick_s(gap_s, tick_s) } else { 0.0 };
+        let late_s = host_late.then(|| OwnTicks::late_tick_s(gap_s, tick_s));
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -238,7 +238,6 @@ impl Ingested {
                     hour: h,
                     router_answered: crate::classify::router_answered(s),
                     band,
-                    overrun: host_late,
                     late_s,
                     sample_overrun: s.overrun,
                     own,
