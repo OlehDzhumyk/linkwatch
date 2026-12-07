@@ -6,6 +6,11 @@ use crate::model::Msg;
 use chrono::DateTime;
 
 type Change = fn(&mut RuleFacts);
+/// A name, the change, the comparison and the expected answer of a fault rule.
+type FaultRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool);
+/// A name, the change, the comparison, whether the pack goes to the provider, level and warnings.
+type LevelRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool, Level, &'a [Warning]);
+type RedirectRow<'a> = (&'a str, Change, bool, Option<(Redirect, Recipient)>);
 
 fn healthy(change: Change) -> RuleFacts {
     let mut f = RuleFacts {
@@ -51,7 +56,7 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let local = correlated(CorrelatedKind::LocalOnly);
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
     let mismatch = other_network();
-    let rows: [(&str, Change, Option<&CompareReport>, bool); 13] = [
+    let rows: [FaultRow; 13] = [
         ("a Wi-Fi incident", |f| f.wifi_incidents = 1, None, true),
         ("no incident", same, None, false),
         ("no wired path", |f| (f.wifi_incidents, f.has_wired) = (1, false), None, false),
@@ -74,7 +79,7 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
 #[test]
 fn outages_only_under_load_are_a_load_only_fault() {
     let shared = correlated(CorrelatedKind::SharedOutage);
-    let rows: [(&str, Change, Option<&CompareReport>, bool); 5] = [
+    let rows: [FaultRow; 5] = [
         ("load incidents only", |f| f.load_incidents = 2, None, true),
         ("a network incident too", |f| (f.load_incidents, f.network_incidents) = (2, 1), None, false),
         ("no incident", same, None, false),
@@ -112,7 +117,7 @@ fn the_other_fault_rules_hold_at_their_limits() {
 fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
     let mismatch = other_network();
     let together = overlap(2.0);
-    let rows: [(&str, Change, Option<&CompareReport>, bool, Level, &[Warning]); 15] = [
+    let rows: [LevelRow; 15] = [
         ("healthy", same, None, true, Level::High, &[]),
         ("6 h", |f| f.max_hours = 6.0, None, true, Level::High, &[]),
         ("under 6 h", |f| f.max_hours = 5.99, None, true, Level::Medium, &[]),
@@ -141,7 +146,7 @@ fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
 
 #[test]
 fn a_local_fault_redirects_the_ticket_of_the_provider() {
-    let rows: [(&str, Change, bool, Option<(Redirect, Recipient)>); 6] = [
+    let rows: [RedirectRow; 6] = [
         ("healthy", same, true, None),
         (
             "Wi-Fi only, first",
