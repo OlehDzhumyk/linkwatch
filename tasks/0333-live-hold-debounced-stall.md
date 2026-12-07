@@ -97,8 +97,9 @@ report (analysis) is not affected.
   `d - 1` bad ticks keep them bad, and the recovery needs `d` good ticks. The `(2d - 1)`-th tick
   on time is `all_ok` for the stall and bad for the outage. So a window of `2d - 3` ticks must
   show the bad verdict of the `(2d - 2)`-th tick for both and leaks the stall; a window of
-  `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. Row:
-  `the_longest_stall_on_time_ends_inside_the_settle_window`.
+  `2d - 2` ticks tells them apart. The outage bound (`2d - 1`) is tight too. The pair needs
+  `d <= MAX_HELD_OVERRUN_TICKS`: with more late ticks the hold ends first and shows the verdict
+  with the stall mark. Row: `the_longest_stall_on_time_ends_inside_the_settle_window`.
 
 ## How to check
 

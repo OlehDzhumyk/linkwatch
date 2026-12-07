@@ -131,6 +131,13 @@ const RP: Verdict = Verdict::RouterProblem;
 const LIGHT_TO_DETAILED: [u32; 5] = [1, 2, 3, 5, 6];
 const LIMIT: usize = classify::limits::MAX_HELD_OVERRUN_TICKS as usize;
 
+/// The debounces of [`LIGHT_TO_DETAILED`] whose `debounce` late ticks stay inside the hold. With
+/// more, the last late tick is past the hold and shows its verdict with the stall mark
+/// (`a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window`).
+fn held_debounces() -> impl Iterator<Item = u32> {
+    LIGHT_TO_DETAILED.into_iter().filter(|d| *d as usize <= LIMIT)
+}
+
 #[test]
 fn a_held_stall_does_not_show_on_the_on_time_ticks_after_it() {
     for debounce in LIGHT_TO_DETAILED {
@@ -248,7 +255,7 @@ fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
 /// verdicts as the same flapping after an outage on time (task 0333 Decisions: no flap rule).
 #[test]
 fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
-    for debounce in LIGHT_TO_DETAILED {
+    for debounce in held_debounces() {
         let d = debounce as usize;
         let flap: Vec<T> = ticks(&[(OK, d - 1), (DEAD, 1)]).repeat(6);
         let run = live(debounce, &[ticks(&[(STALL, d)]), flap.clone()].concat());
@@ -264,10 +271,10 @@ fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
 /// Review 0333 r2 f5, f6: the stall that needs the whole settle window. `STALL x d`, then
 /// `d - 1` bad ticks on time and `d` good ticks: the tick verdicts on time are bad up to the
 /// `2d - 2`-th, the same as for an outage on time (task 0333 Decisions, the tight pair). A window
-/// of `2d - 3` ticks shows the stall.
+/// of `2d - 3` ticks shows the stall. Only debounces whose `d` late ticks stay inside the hold.
 #[test]
 fn the_longest_stall_on_time_ends_inside_the_settle_window() {
-    for debounce in LIGHT_TO_DETAILED {
+    for debounce in held_debounces() {
         let d = debounce as usize;
         let got = verdicts(debounce, &ticks(&[(STALL, d), (DEAD, d - 1), (OK, d)]));
         assert_eq!(first(&got, RP), None, "debounce {debounce}: {got:?}");
