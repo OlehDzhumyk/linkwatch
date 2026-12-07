@@ -295,7 +295,7 @@ the driver reset (they have no start time yet).
 
 ## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M9a per episode; M4, M6, M9, M10, M13, M16 per session; M7 not possible)
 
-Status: rows marked **implemented** are in `attribution.rs` and tested (`m01_…` to `m11_…` in
+Status: rows marked **implemented** are in `attribution.rs` (M9a: stage `context`) and tested (`m01_…` to `m11_…` in
 `attribution_tests.rs`). The other rows are design only. Phase 1 is per incident; session-wide
 rows (M4, M6, M7, M9, M10, M13, M15) need the session report. Phase 2 (below) does M4, M6, M9, M10, M13.
 
