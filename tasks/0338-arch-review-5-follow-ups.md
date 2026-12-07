@@ -37,6 +37,14 @@ and f6 went into tasks 0335 and 0336. These are the rest.
 - The ak count is per file. In one file, a new long function can replace a longer one that gets
   short, and two long functions can trade lines. The old script keyed by function.
 
+## Open after merge (owner allowed, 2026-12-07)
+
+- The gate patch is held. The owner chooses: accept its weaker per-file count, or wait until ak
+  counts per function (`.git/ak-feedback.md` wish A).
+- f10: no run proves that a reader that holds every event changes no report (lw-session tests do
+  not compile on the Mac). The reason comes from `by_time.rs`.
+- The local golden fixtures did not run: a refactor with no verdict, analysis or session rule.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-0338 sh scripts/verify-changed.sh`, then full CI.
