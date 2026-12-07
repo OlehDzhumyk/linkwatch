@@ -4,7 +4,8 @@ A session written by the v0.13.0 writer (task 0308, docs/RELEASE-1.0.md C3). The
 synthetic ones of `../synthetic-dual-path` (no real data). The lines are frozen: never write them
 again. A change of a reader that breaks them is a break of the session format
 (docs/CONTRACTS.md "Session format"). Only `expect*.json` and `snapshot*.json` may change, for an
-intended change of the analyzer.
+intended change of the analyzer, and `pack-hashes.txt`, for an intended change of the support pack
+(task 0369).
 
 ## How it was made
 

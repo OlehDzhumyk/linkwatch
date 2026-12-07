@@ -1,0 +1,6 @@
+Isp En asks=isp_check_access_line text=c92ff6817260bc46 md=63d2a819838e0fbf html=e9399ba33051857f json=efd965ffbdd1e77c
+Isp Uk asks=isp_check_access_line text=df9c9145d24e17dc md=325f4c00b7f3d5f4 html=34efcddf53fbd4eb json=a75211b09355c4eb
+Landlord En asks=isp_check_access_line,landlord_wired_hallway_ap,landlord_avoid_wireless_repeaters text=49c411960ff161a0 md=27dc124605e3d9a4 html=36a4ece3f6cb7a9f json=29d0353c9322c863
+Landlord Uk asks=isp_check_access_line,landlord_wired_hallway_ap,landlord_avoid_wireless_repeaters text=4f8d414318b846b0 md=2a28e857768477d0 html=01e2966a57fc71a4 json=8dc711c19c43dcc9
+Admin En asks=isp_check_access_line,admin_wifi_channel_placement text=05daae0f41279f59 md=3417d83084fbaed1 html=b5cb2670c2396823 json=0ed9230bc1980335
+Admin Uk asks=isp_check_access_line,admin_wifi_channel_placement text=87ed442d31281cc9 md=ec2e9f1aca47805d html=dbfc1de67fa5d7f4 json=329cf4e0b2924134
