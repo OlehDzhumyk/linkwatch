@@ -178,7 +178,7 @@ impl Ingested {
         // The host was late in this tick, or it is the tick right after a long tick: before task
         // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
         let host_late = s.overrun || after_long;
-        let late_s = host_late.then(|| OwnTicks::late_tick_s(gap_s, tick_s));
+        let late_s = late_time(a, s, (ts, gap), (after_long, gap_s), tick_s);
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -213,6 +213,7 @@ impl Ingested {
         let h = local_hour(ts, opts.tz) as usize;
         a.rtt.hour_ticks[h] += 1;
         let bad = is_bad(s.state);
+        a.own.prev_bad = bad;
         if bad {
             a.link.bad_ticks += 1;
             a.rtt.hour_loss[h] += 1;
@@ -282,6 +283,28 @@ fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64, mono_ns: u64) 
     let after_long = prev_overrun && gap.is_some_and(|g| g > OVERRUN_PERIODS * tick_s);
     let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
     (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long, send_gap)
+}
+
+/// The wall time of this tick when the host was late in it (`attribution::OwnTicks::late_tick_s`),
+/// else `None`. `at`: the sample time and the merge gap; `timing`: after a long tick, and the
+/// monotonic gap. The tick right after a long tick that was a bad tick of the open episode
+/// takes its gap without the one-tick floor: the gap of the long tick and its own gap already
+/// cover the wall span, and the floor would add up to one tick (review 0350 r2 f1). After a good
+/// long tick, or when the episode closed between, the floor stays: one bad tick right after a
+/// freeze is the host's (`run::tick::timing`). It reads and clears `prev_bad` (the caller sets it).
+fn late_time(
+    a: &mut IfAcc,
+    s: &Sample,
+    (ts, gap): (DateTime<Utc>, i64),
+    (after_long, gap_s): (bool, Option<f64>),
+    tick_s: f64,
+) -> Option<f64> {
+    let prev_bad = std::mem::replace(&mut a.own.prev_bad, false);
+    if !(s.overrun || after_long) {
+        return None;
+    }
+    let chained = after_long && !s.overrun && prev_bad && !a.open.is_stale(ts, gap);
+    Some(OwnTicks::late_tick_s(gap_s, tick_s, !chained))
 }
 
 /// Seconds on `CLOCK_MONOTONIC` between the line of this sample of the path and the line before

@@ -9,7 +9,8 @@ type LateTick = (f64, bool, bool);
 
 /// One row of the late-tick table. Times are on the monotonic clock; `step` moves the wall clock
 /// by `.1` s from the tick at `.0` s on (a clock step); `long_run` stamps the line of the tick at
-/// `.0` s `.1` s late (its probes ran long). Events are at wall times.
+/// `.0` s `.1` s late (its probes ran long); `no_mono` gives every line `mono_ns` 0. Events are
+/// at wall times.
 struct LateRow {
     name: &'static str,
     tick_s: f64,
@@ -18,6 +19,7 @@ struct LateRow {
     extra: Vec<(f64, Record)>,
     step: Option<(f64, f64)>,
     long_run: Option<(f64, f64)>,
+    no_mono: bool,
     /// What `overrun` explains (s), the attribution and the main suspect when the row checks them.
     want_s: f64,
     want: Option<Attribution>,
@@ -25,7 +27,7 @@ struct LateRow {
 }
 
 fn late_row(name: &'static str, ticks: Vec<LateTick>, want_s: f64, want: Option<Attribution>) -> LateRow {
-    LateRow { name, tick_s: 1.0, run: "r", ticks, extra: Vec::new(), step: None, long_run: None, want_s, want, main: None }
+    LateRow { name, tick_s: 1.0, run: "r", ticks, extra: Vec::new(), step: None, long_run: None, no_mono: false, want_s, want, main: None }
 }
 
 /// Good ticks of both paths every `tick_s` up to 99 s, then the row's ticks (in its run;
@@ -34,7 +36,8 @@ fn late_run(row: &LateRow) -> Report {
     let mut a = Analyzer::new(Opts { tick_s: row.tick_s, ..Opts::default() });
     let wall = |x: f64| x + row.step.filter(|s| x >= s.0).map_or(0.0, |s| s.1);
     let at = |x: f64| t0() + Duration::milliseconds((x * 1000.0).round() as i64);
-    let mono = |x: f64| ((1000.0 + x + row.long_run.filter(|l| near(l.0, x)).map_or(0.0, |l| l.1)) * 1e9).round() as u64;
+    let mono =
+        |x: f64| u64::from(!row.no_mono) * ((1000.0 + x + row.long_run.filter(|l| near(l.0, x)).map_or(0.0, |l| l.1)) * 1e9).round() as u64;
     let pre = (0..).map(|k| (f64::from(k) * row.tick_s, false, false)).take_while(|t| t.0 < 100.0);
     let last = row.ticks.last().map_or(0.0, |t| t.0);
     let post = (1..=30).map(|k| (last + f64::from(k) * row.tick_s, false, false));
@@ -68,10 +71,11 @@ fn clock_jump(at: f64, wall_delta_s: f64) -> (f64, Record) {
     (at, Record::Event(EventKind::ClockJump { wall_delta_s, mono_delta_s: 1.0 }))
 }
 
-/// The rows of the table (task 0350 "Cases", review 0350 f1 and f2).
+/// The rows of the table (task 0350 "Cases", review 0350 rounds 1 and 2).
 fn late_rows() -> Vec<LateRow> {
     let freeze = vec![(101.8, true, true), (102.8, true, false)];
     let long_then_after: Vec<LateTick> = [(100.0, true, true), (102.8, true, false)].into_iter().chain(bad_ticks(103.8, 8, 1.0)).collect();
+    let probe_run_19: Vec<LateTick> = vec![(100.0, true, true), (101.9, true, false), (102.9, true, false)];
     let three_late: Vec<LateTick> =
         [(100.0, true, true), (101.0, true, true), (102.0, true, true)].into_iter().chain(bad_ticks(103.0, 3, 1.0)).collect();
     vec![
@@ -84,13 +88,36 @@ fn late_rows() -> Vec<LateRow> {
         ),
         late_row("control: a 1.6 s late tick in a 20 s outage", late_then_bad(100.6, 19, 1.0), 1.6, Some(Attribution::NetworkDespiteHost)),
         late_row("late tick after a 120 s gap: the 3.5-tick cap", late_then_bad(219.0, 29, 1.0), 3.5, None),
-        LateRow { run: "r2", ..late_row("first tick of a new run: no gap, one tick", freeze, 1.0, Some(Attribution::HostAndNetwork)) },
+        LateRow {
+            run: "r2",
+            ..late_row("first tick of a new run: no gap, one tick", freeze.clone(), 1.0, Some(Attribution::HostAndNetwork))
+        },
         LateRow { tick_s: 5.0, ..late_row("5 s tick, 7 s late tick", late_then_bad(102.0, 3, 5.0), 7.0, None) },
         LateRow { tick_s: 5.0, ..late_row("5 s tick, 15 s late tick: under the 3.5-tick cap", late_then_bad(110.0, 3, 5.0), 15.0, None) },
         LateRow {
             long_run: Some((100.0, 2.25)),
-            ..late_row("long tick (line at the end of its run), then the after-long tick: the run counts once", long_then_after, 4.25, None)
+            ..late_row("long tick (line at the end of its run), then the after-long tick: the wall span, 3.8 s", long_then_after, 3.8, None)
         },
+        LateRow {
+            long_run: Some((100.0, 1.88)),
+            ..late_row(
+                "1.9 s probe run, after-long and on-time bad ticks: no floor (r2 f1)",
+                probe_run_19,
+                2.9,
+                Some(Attribution::HostAndNetwork),
+            )
+        },
+        LateRow {
+            long_run: Some((100.0, 1.88)),
+            ..late_row(
+                "good long tick, then a 1-tick failure: the floor stays (r2 f1)",
+                vec![(100.0, false, true), (101.9, true, false)],
+                1.0,
+                Some(Attribution::ObserverConfirmed),
+            )
+        },
+        LateRow { tick_s: 5.0, ..late_row("5 s tick, 25 s gap: the 17.5 s cap (r2 f2)", late_then_bad(120.0, 3, 5.0), 17.5, None) },
+        LateRow { no_mono: true, ..late_row("no monotonic time: one tick (r2 f3)", freeze, 1.0, Some(Attribution::HostAndNetwork)) },
         LateRow {
             extra: vec![(130.0, Record::Event(EventKind::SuspendGap { secs: 25.0 }))],
             main: Some(Suspect::Suspend),

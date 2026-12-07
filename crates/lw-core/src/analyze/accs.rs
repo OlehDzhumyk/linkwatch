@@ -131,6 +131,8 @@ pub(super) struct OwnLoadAcc {
     pub(super) overrun_ticks: u64,
     /// The last sample of the path was overrun (stage `ingest`, `tick_timing`).
     pub(super) prev_overrun: bool,
+    /// The last sample of the path was a bad tick with link (stage `ingest`, `late_time`).
+    pub(super) prev_bad: bool,
     pub(super) self_traffic_ticks: u64,
     /// Own heavy-traffic ticks in the evening hours (18-24 local).
     pub(super) evening_self_ticks: u64,
