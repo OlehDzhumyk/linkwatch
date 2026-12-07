@@ -229,8 +229,8 @@ fn a_single_path_with_only_speed_test_drops_names_them() {
 fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat() {
     // Task 0299/0300 (ADR 0010): one Wi-Fi path named the line from its own evidence.
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let pack_of = |one_path, lang| {
-        let line = |m: i64| Episode {
+    let pack_of = |flags: &[bool], lang| {
+        let line = |(one_path, m): (bool, i64)| Episode {
             one_path,
             ..mk_ep(
                 "wlo1",
@@ -244,21 +244,32 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
             )
         };
         let wifi_iface = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 2, Some(-60.0), None)];
-        let s = mk_session("w1", "P2", None, 8.0, wifi_iface, vec![line(60), line(180)]);
+        let eps = flags.iter().copied().zip([60, 180, 300]).map(line).collect();
+        let s = mk_session("w1", "P2", None, 8.0, wifi_iface, eps);
         build_pack(
             &SupportInput { sessions: &[s], site: None, router_audit: None, cve: None, router_log: &[] },
             &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },
         )
     };
     let ask = |p: &SupportPack| p.asks.iter().find(|a| a.code == "isp_check_access_line").map(|a| a.rationale.clone());
-    let en = pack_of(true, SupportLang::En);
+    let en = pack_of(&[true, true], SupportLang::En);
     let rat = ask(&en).expect("the line ask");
     assert!(!rat.contains("every monitored path"), "{rat}");
     assert!(rat.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{rat}");
     assert!(en.verdict_headline.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", en.verdict_headline);
-    let uk = ask(&pack_of(true, SupportLang::Uk)).expect("the line ask");
+    let uk = ask(&pack_of(&[true, true], SupportLang::Uk)).expect("the line ask");
     assert!(uk.ends_with(crate::i18n::ROUTER_NOT_EXCLUDED_UK), "{uk}");
     // The same outages proved by two paths of the session keep the "every path" text.
-    let rat = ask(&pack_of(false, SupportLang::En)).expect("the line ask");
+    let rat = ask(&pack_of(&[false, false], SupportLang::En)).expect("the line ask");
     assert!(rat.contains("every monitored path"), "{rat}");
+    // Task 0352 (0300 R7): two outages that two paths saw and one that one path saw alone. Neither
+    // "the one monitored path" nor "every path" is true for all three.
+    for (lang, never, caveat) in [
+        (SupportLang::En, ["on the one monitored path", "every monitored path"], crate::verdict::ROUTER_NOT_EXCLUDED),
+        (SupportLang::Uk, ["на єдиному відстежуваному", "на всіх відстежуваних"], crate::i18n::ROUTER_NOT_EXCLUDED_UK),
+    ] {
+        let rat = ask(&pack_of(&[false, false, true], lang)).expect("the line ask");
+        assert!(never.iter().all(|claim| !rat.contains(claim)), "{rat}");
+        assert!(rat.contains('3') && rat.ends_with(caveat), "{rat}");
+    }
 }

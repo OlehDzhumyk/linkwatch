@@ -49,18 +49,13 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
     }
 }
 
-/// Whether some interface of the session has a tick with probes. Without one the numbers of its
-/// [`SessionRow`] are zeros that nobody measured.
-pub(super) fn has_measured_time(r: &Report) -> bool {
-    r.ifaces.iter().any(|i| i.ticks > 0)
-}
-
 /// The span of the session, or 0 for a point with no measured time: that span is not observation time.
 pub(super) fn measured_hours(r: &Report) -> f64 {
-    if has_measured_time(r) { r.hours } else { 0.0 }
+    if SessionRow::measures(r) { r.hours } else { 0.0 }
 }
 
-fn point_row(label: String, row: &SessionRow, measured: bool, lang: SupportLang) -> SupportPointRow {
+fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
+    let measured = row.measured;
     let known = |v: f64| measured.then_some(v);
     SupportPointRow {
         label,
@@ -119,7 +114,7 @@ fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
         speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
         retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
         observer_incidents: s.report.observer_incidents,
-        measured: has_measured_time(&s.report),
+        measured: SessionRow::measures(&s.report),
         rf,
     }
 }
@@ -141,16 +136,15 @@ pub(super) fn build_rows(
     if let Some(cmp) = cmp {
         for (idx, row) in cmp.sessions.iter().enumerate() {
             let lbl = label(idx, row);
-            let measured = has_measured_time(&input.sessions[idx].report);
-            points.push(point_row(lbl.clone(), row, measured, lang));
-            if measured {
+            points.push(point_row(lbl.clone(), row, lang));
+            if row.measured {
                 measured_rows.push((idx, lbl, row.clone()));
             }
         }
     } else if let Some(s) = input.sessions.first() {
         // One session has nothing to compare before and after.
         let row = single_session_row(s, input.site);
-        points.push(point_row(label(0, &row), &row, has_measured_time(&s.report), lang));
+        points.push(point_row(label(0, &row), &row, lang));
     }
     (points, measured_rows)
 }

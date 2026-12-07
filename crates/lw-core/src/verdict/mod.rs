@@ -14,8 +14,9 @@
 //!
 //! 1. The layer verdict is the live verdict, if the caller has one. `Unknown` is not a verdict:
 //!    the monitor has not classified anything yet, so it counts as no live verdict.
-//! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
-//!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
+//! 2. Otherwise it is the most frequent `Episode::cause` among the episodes that count (ties:
+//!    more outage seconds, then the later verdict in `key_of` order, so `SinglePath` loses every
+//!    tie and `Mixed` loses every tie except the one with `SinglePath`).
 //!    When the winner is `UpstreamProblem` (ISP hop unseen) and located episodes (`LineProblem`,
 //!    `InternetProblem`) are at least `limits::LOCATED_SHARE_MIN` of all episodes beyond the
 //!    router, the headline names the located layer with the most votes (ADR 0009 addendum).
@@ -52,6 +53,7 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
+mod dbm;
 mod dhcp_age;
 mod evidence;
 pub mod limits;
@@ -60,6 +62,7 @@ mod single;
 #[cfg(test)]
 mod tests;
 
+pub use dbm::printed_dbm;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
@@ -239,13 +242,11 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
     match verdict {
         Some(Verdict::AllOk) => all_ok_headline(verdict, c),
         Some(Verdict::WifiProblem) => match c.wifi_signal_med {
-            Some(s) if crate::limits::is_weak_signal(s) => with(
-                verdict,
-                "wifi_weak",
-                "dbm",
-                format!("{s:.0}"),
-                format!("Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median {s:.0} dBm)."),
-            ),
+            Some(s) if crate::limits::is_weak_signal(s) => {
+                let dbm = printed_dbm(s);
+                let text = format!("Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median {dbm} dBm).");
+                with(verdict, "wifi_weak", "dbm", dbm, text)
+            }
             _ => one("wifi", "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop."),
         },
         Some(Verdict::WiredProblem) => one("wired", "Wi-Fi stayed up while the wired path failed — check Ethernet cable or port."),

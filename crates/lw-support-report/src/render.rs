@@ -2,6 +2,7 @@
 //! Layer 2 structured Markdown, and self-contained offline printable HTML (`@media print`).
 
 use super::{SupportLang, SupportPack, i18n, incident_rows::RowOrder};
+use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
 
 mod tables;
@@ -65,7 +66,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     } else if !pack.points.is_empty() {
         let _ = writeln!(s, "\n{}:", h.points);
         for p in pack.points.iter().take(6) {
-            let sig = p.signal_med.map_or_else(String::new, |v| format!(", {v:.0} dBm"));
+            let sig = p.signal_med.map_or_else(String::new, |v| format!(", {} dBm", printed_dbm(v)));
             let _ = match p.availability_pct {
                 Some(pct) => writeln!(s, "- {}: {pct:.2}% ({}{sig})", p.label, p.status),
                 None => writeln!(s, "- {}: {}", p.label, p.status),

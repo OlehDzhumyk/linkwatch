@@ -2,6 +2,7 @@
 
 use super::ROUTER_NOT_EXCLUDED_UK;
 use crate::SupportLang;
+use lw_core::verdict::printed_dbm;
 
 pub fn ask_rogue_dhcp_sum(lang: SupportLang) -> &'static str {
     match lang {
@@ -46,6 +47,8 @@ pub enum OutagePaths {
     /// An outage came from one path alone (`Episode::is_one_path_beyond_router`): it did not hit
     /// "every path", and the router itself is not excluded (ADR 0010).
     One,
+    /// Some came from one path alone and some did not: neither claim above holds for all of them.
+    Partly,
 }
 
 /// `n` outages beyond the router that the ask covers; `line_n` of them saw the ISP hop down. When
@@ -54,6 +57,7 @@ pub fn ask_isp_line_rat(lang: SupportLang, n: u32, line_n: u32, has_docsis: bool
     let mut text = match paths {
         OutagePaths::One => isp_line_one_path_rat(lang, n, has_docsis),
         OutagePaths::Every => isp_line_every_path_rat(lang, n, has_docsis),
+        OutagePaths::Partly => isp_line_partly_one_path_rat(lang, n, has_docsis),
     };
     if line_n > 0 && line_n < n {
         text.push_str(&isp_line_only_line_times(lang, line_n));
@@ -78,6 +82,25 @@ fn isp_line_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String 
         (SupportLang::Uk, false) => format!(
             "Зафіксовано {n} неспровокованих збоїв за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {ROUTER_NOT_EXCLUDED_UK}"
         ),
+    }
+}
+
+/// The rationale of outages of which only some came from one path alone.
+fn isp_line_partly_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String {
+    match lang {
+        SupportLang::En => {
+            let log = if has_docsis { ", matching DOCSIS event log entries" } else { "" };
+            format!(
+                "{n} unprovoked outage(s) beyond the router while the router answered{log}. Some of them were seen on one path only. {}",
+                lw_core::verdict::ROUTER_NOT_EXCLUDED
+            )
+        }
+        SupportLang::Uk => {
+            let log = if has_docsis { "; це збігається з журналом модема" } else { "" };
+            format!(
+                "Зафіксовано {n} неспровокованих збоїв за роутером, поки роутер відповідав{log}. Частина з них спостерігалася лише на одному підключенні. {ROUTER_NOT_EXCLUDED_UK}"
+            )
+        }
     }
 }
 
@@ -241,7 +264,7 @@ pub fn ask_admin_wifi_sum(lang: SupportLang) -> &'static str {
 }
 
 pub fn ask_admin_wifi_rat(lang: SupportLang, worst_sig: Option<f64>, retries: Option<f64>) -> String {
-    let s = worst_sig.map_or("-".into(), |v| format!("{v:.0} dBm"));
+    let s = worst_sig.map_or("-".into(), |v| format!("{} dBm", printed_dbm(v)));
     let r = retries.map_or("-".into(), |v| format!("{v:.0}/min"));
     match lang {
         SupportLang::En => {

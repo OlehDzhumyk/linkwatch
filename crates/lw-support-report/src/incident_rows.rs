@@ -77,8 +77,7 @@ impl AskStamps {
     /// still has to be quoted. Inconclusive episodes are not quoted (they never reach an ask).
     fn from_episodes(eps: &[(usize, &Episode)], input: &SupportInput<'_>) -> Self {
         let quoted: Vec<&(usize, &Episode)> = eps.iter().filter(|(_, ep)| !ep.is_inconclusive()).collect();
-        let one = quoted.iter().any(|(_, ep)| ep.is_one_path_beyond_router());
-        let paths = if one { i18n::OutagePaths::One } else { i18n::OutagePaths::Every };
+        let paths = outage_paths(quoted.iter().map(|(_, ep)| *ep));
         let mut out = Self { line: vec![], upstream: vec![], router: vec![], dns: vec![], paths };
         for (idx, ep) in quoted {
             let list = match ep.cause {
@@ -114,6 +113,17 @@ impl AskStamps {
     /// with the neutral "beyond the router" text (ADR 0009).
     pub fn quoted(&self, names_line: bool) -> Vec<String> {
         first_quoted(if names_line { &self.line } else { &self.upstream })
+    }
+}
+
+/// Which paths saw the quoted outages beyond the router. "On the one monitored path" is true only
+/// when each of them came from one path alone, "every path" only when none did.
+fn outage_paths<'a>(quoted: impl Iterator<Item = &'a Episode>) -> i18n::OutagePaths {
+    let (one, more): (Vec<_>, Vec<_>) = quoted.filter(|ep| ep.cause.is_beyond_router()).partition(|ep| ep.is_one_path_beyond_router());
+    match (one.is_empty(), more.is_empty()) {
+        (true, _) => i18n::OutagePaths::Every,
+        (false, true) => i18n::OutagePaths::One,
+        (false, false) => i18n::OutagePaths::Partly,
     }
 }
 
