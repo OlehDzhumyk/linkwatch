@@ -38,6 +38,12 @@ pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = crate::classify::limits::OV
 const _: () = assert!(1.0 < DRIVER_GONE_MAX_OFFSET_TICKS && DRIVER_GONE_MAX_OFFSET_TICKS < 2.0);
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
+/// One late tick explains at most this many ticks of wall time (task 0350; owner decision
+/// 2026-12-07, review 0350 f2). A freeze blinds about 3 ticks; the bad ticks on time after it
+/// are real network evidence, so a longer freeze does not explain them. An alias of
+/// `analyze::limits::MAX_SAMPLE_INTERVAL_TICKS`, the bound at which stage `ingest` stops reading
+/// a gap as one interval, so the two cannot drift apart. No floor in seconds.
+pub(crate) const OVERRUN_TICK_MAX_TICKS: f64 = crate::analyze::limits::MAX_SAMPLE_INTERVAL_TICKS;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
 pub(crate) const OVERRUN_STRONG_SHARE: f64 = 0.5;
 /// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.

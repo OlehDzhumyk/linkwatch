@@ -81,15 +81,15 @@ pub(in crate::analyze) struct BadTick {
     pub router_answered: bool,
     /// Wi-Fi band of the tick, when known.
     pub band: Option<String>,
-    pub overrun: bool,
+    /// The host was late (own `overrun`, or the tick after a long tick): the tick's wall time.
+    pub late_s: Option<f64>,
     /// The tick's own `overrun` flag (`Sample::overrun`), without the tick after a long tick: the
     /// live classifier reads only this one, so the gateway evidence agrees (task 0340).
     pub sample_overrun: bool,
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
-    /// The configured debounce in ticks: the gateway evidence needs at least this many
-    /// (`classify::GatewayEvidence::min_ticks`).
+    /// The configured debounce: the gateway evidence needs this many ticks (`GatewayEvidence::min_ticks`).
     pub debounce_ticks: u32,
 }
 
@@ -131,7 +131,7 @@ impl OpenEp {
         self.good_after_bad = false;
         self.start.get_or_insert(ts);
         self.ticks += 1;
-        self.own.add(t.own, t.self_traffic, t.overrun);
+        self.own.add(t.own, t.self_traffic, t.late_s);
         // The tick has link (ingest skips the others); our own activity and a late tick are no
         // evidence. The caller closed a stale episode already, so no gap ends the outage here.
         self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, own: t.own.any() || t.sample_overrun });
@@ -330,7 +330,7 @@ mod tests {
             hour: 3,
             router_answered: true,
             band: None,
-            overrun: false,
+            late_s: None,
             sample_overrun: false,
             own: Default::default(),
             self_traffic: false,

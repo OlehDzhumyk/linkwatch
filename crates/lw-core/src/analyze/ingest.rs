@@ -4,7 +4,8 @@
 //! and keeps no `Sample`.
 
 use super::Opts;
-use super::accs::{LastTick, LinkAcc, PrevWifiCounters};
+use super::accs::{LastSend, LastTick, LinkAcc, PrevWifiCounters};
+use super::attribution::OwnTicks;
 use super::engine::{HostAcc, IfAcc, is_evening, local_hour, minute};
 use super::limits::{MAX_SAMPLE_INTERVAL_S, MAX_SAMPLE_INTERVAL_TICKS};
 use super::stages::episodes::{BadTick, ClosedEp};
@@ -63,7 +64,7 @@ impl Ingested {
         self.to = Some(self.to.map_or(e.ts, |t| t.max(e.ts)));
         self.hop.push(e);
         match &e.rec {
-            Record::Sample(s) => self.sample(opts, &e.run, e.sample_time(), s),
+            Record::Sample(s) => self.sample(opts, &e.run, (e.sample_time(), e.mono_ns), s),
             Record::Event(ev) => {
                 match ev {
                     EventKind::Roam { iface, .. } => self.ifs.entry(iface.clone()).or_default().radio.roams += 1,
@@ -163,8 +164,8 @@ impl Ingested {
         }
     }
 
-    /// One sample: the tick of one path.
-    fn sample(&mut self, opts: &Opts, run: &str, ts: DateTime<Utc>, s: &Sample) {
+    /// One sample: the tick of one path, with its sample time and the monotonic time of its line.
+    fn sample(&mut self, opts: &Opts, run: &str, (ts, mono_ns): (DateTime<Utc>, u64), s: &Sample) {
         let gap = opts.merge_gap_s;
         let tick = Duration::milliseconds((opts.tick_s * 1000.0) as i64);
         let tick_s = opts.tick_s;
@@ -173,10 +174,11 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
-        let (interval_s, after_long) = tick_timing(a, run, s, tick_s);
+        let (interval_s, after_long, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         // The host was late in this tick, or it is the tick right after a long tick: before task
         // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
         let host_late = s.overrun || after_long;
+        let late_s = late_time(a, s, (ts, gap), (after_long, gap_s), tick_s);
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -211,6 +213,7 @@ impl Ingested {
         let h = local_hour(ts, opts.tz) as usize;
         a.rtt.hour_ticks[h] += 1;
         let bad = is_bad(s.state);
+        a.own.prev_bad = bad;
         if bad {
             a.link.bad_ticks += 1;
             a.rtt.hour_loss[h] += 1;
@@ -236,7 +239,7 @@ impl Ingested {
                     hour: h,
                     router_answered: crate::classify::router_answered(s),
                     band,
-                    overrun: host_late,
+                    late_s,
                     sample_overrun: s.overrun,
                     own,
                     self_traffic,
@@ -262,7 +265,7 @@ impl Ingested {
     }
 }
 
-/// The time that the deltas of `s` cover (the nominal tick when it is not known), and whether the
+/// The time that the deltas of `s` cover (the nominal tick when it is not known), whether the
 /// tick before it on the path, in the same run, was a long tick: overrun, and this tick started
 /// more than `OVERRUN_PERIODS` ticks after it, as after a long probe run (review 0304 f1, f6, f7).
 /// A gap of any length counts: a long freeze also gives one. A recording without tick times
@@ -270,12 +273,59 @@ impl Ingested {
 /// (`TickClock`) differs (review round 3 f12): a clock step back over a long tick (no rule here;
 /// a `ClockJump` event is in the log), and a clock step forward, a suspend or a tick task restart
 /// after a tick late for another cause (the rule here; those events already name the host).
-fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64) -> (f64, bool) {
+/// The third value is the wall time of a late tick (`attribution::OwnTicks::late_tick_s`, task
+/// 0350): the monotonic gap since the line before it ([`since_last_send`]), not the gap of the
+/// tick times, which a step of the wall clock moves (review 0350 f1).
+fn tick_timing(a: &mut IfAcc, run: &str, s: &Sample, tick_s: f64, mono_ns: u64) -> (f64, bool, Option<f64>) {
+    let send_gap = since_last_send(&mut a.last_send, run, mono_ns);
     let gap = since_last_sample(&mut a.last_tick, run, s.t);
     let prev_overrun = std::mem::replace(&mut a.own.prev_overrun, s.overrun);
     let after_long = prev_overrun && gap.is_some_and(|g| g > OVERRUN_PERIODS * tick_s);
     let max_s = MAX_SAMPLE_INTERVAL_S.max(MAX_SAMPLE_INTERVAL_TICKS * tick_s);
-    (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long)
+    (gap.filter(|g| *g <= max_s).unwrap_or(tick_s), after_long, send_gap)
+}
+
+/// The wall time of this tick when the host was late in it (`attribution::OwnTicks::late_tick_s`),
+/// else `None`. `at`: the sample time and the merge gap; `timing`: after a long tick, and the
+/// monotonic gap. The tick right after a long tick that was a bad tick of the open episode
+/// takes its gap without the one-tick floor: the gap of the long tick and its own gap already
+/// cover the wall span, and the floor would add up to one tick (review 0350 r2 f1). After a good
+/// long tick, or when the episode closed between, the floor stays: one bad tick right after a
+/// freeze is the host's (`run::tick::timing`). It reads and clears `prev_bad` (the caller sets it).
+fn late_time(
+    a: &mut IfAcc,
+    s: &Sample,
+    (ts, gap): (DateTime<Utc>, i64),
+    (after_long, gap_s): (bool, Option<f64>),
+    tick_s: f64,
+) -> Option<f64> {
+    let prev_bad = std::mem::replace(&mut a.own.prev_bad, false);
+    if !(s.overrun || after_long) {
+        return None;
+    }
+    let chained = after_long && !s.overrun && prev_bad && !a.open.is_stale(ts, gap);
+    Some(OwnTicks::late_tick_s(gap_s, tick_s, !chained))
+}
+
+/// Seconds on `CLOCK_MONOTONIC` between the line of this sample of the path and the line before
+/// it in the same run (`last`, which it updates). The writer stamps a line when the tick sends
+/// it (`Envelope::mono_ns`), so a step of the wall clock does not move the gap, and a suspend
+/// does not count (`Suspend` owns it). `None` for the first line of a run and for a line
+/// without a monotonic time (`mono_ns` 0: lines made by a test or a tool, not by the writer).
+fn since_last_send(last: &mut Option<LastSend>, run: &str, mono_ns: u64) -> Option<f64> {
+    if mono_ns == 0 {
+        *last = None;
+        return None;
+    }
+    let prev = match last {
+        Some(l) if l.run == run => std::mem::replace(&mut l.mono_ns, mono_ns),
+        _ => {
+            *last = Some(LastSend { run: run.to_string(), mono_ns });
+            return None;
+        }
+    };
+    let secs = mono_ns.checked_sub(prev)? as f64 / 1e9;
+    (secs > 0.0).then_some(secs)
 }
 
 /// Seconds between the tick time of this sample of the path and the one before it (`last`, which

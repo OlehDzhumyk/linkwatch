@@ -131,6 +131,8 @@ pub(super) struct OwnLoadAcc {
     pub(super) overrun_ticks: u64,
     /// The last sample of the path was overrun (stage `ingest`, `tick_timing`).
     pub(super) prev_overrun: bool,
+    /// The last sample of the path was a bad tick with link (stage `ingest`, `late_time`).
+    pub(super) prev_bad: bool,
     pub(super) self_traffic_ticks: u64,
     /// Own heavy-traffic ticks in the evening hours (18-24 local).
     pub(super) evening_self_ticks: u64,
@@ -169,12 +171,20 @@ pub(super) struct IfAcc {
     pub(super) speed: Vec<(DateTime<Utc>, f64)>,
     /// The last sample of the path with a tick time (stage `ingest`).
     pub(super) last_tick: Option<LastTick>,
+    /// The last line of the path with a monotonic time (stage `ingest`, task 0350).
+    pub(super) last_send: Option<LastSend>,
 }
 
 /// The run and the tick time of a sample.
 pub(super) struct LastTick {
     pub(super) run: String,
     pub(super) t: DateTime<Utc>,
+}
+
+/// The run and the monotonic time (`Envelope::mono_ns`) of the line of a sample.
+pub(super) struct LastSend {
+    pub(super) run: String,
+    pub(super) mono_ns: u64,
 }
 
 /// What the host (the measuring device) reported during the session.

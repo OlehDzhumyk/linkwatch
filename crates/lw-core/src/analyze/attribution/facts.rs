@@ -1,5 +1,6 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
+use super::limits;
 use crate::classify::OwnActivity;
 use crate::model::{HostAlertCause, IfaceRole};
 
@@ -18,16 +19,35 @@ pub struct OwnTicks {
     pub self_traffic: u32,
     /// Ticks that the monitor loop took late.
     pub overrun: u32,
+    /// The wall time that those late ticks blinded, in ms ([`OwnTicks::late_tick_s`], task 0350).
+    pub overrun_ms: u64,
 }
 
 impl OwnTicks {
-    /// Counts one bad tick.
-    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, overrun: bool) {
+    /// Counts one bad tick. `late_s`: the host was late, with the tick's wall time
+    /// ([`OwnTicks::late_tick_s`]).
+    pub fn add(&mut self, own: OwnActivity, self_traffic: bool, late_s: Option<f64>) {
         self.scan += u32::from(own.scan);
         self.scan_tail += u32::from(own.scan_tail);
         self.speedtest += u32::from(own.speedtest);
         self.self_traffic += u32::from(self_traffic);
-        self.overrun += u32::from(overrun);
+        if let Some(s) = late_s {
+            self.overrun += 1;
+            self.overrun_ms += (s.max(0.0) * 1000.0).round() as u64;
+        }
+    }
+
+    /// The wall time that one late tick blinded (task 0350): the monotonic gap from the line before
+    /// it in the same run (`gap_s`), at least one tick, at most
+    /// `limits::OVERRUN_TICK_MAX_TICKS` ticks. A tick sends its line when its probes
+    /// end, so a long probe run counts at its own tick, and each second counts once. A step of the
+    /// wall clock does not move the gap (review 0350 f1). No gap (the first line of a run, a line
+    /// without a monotonic time): one tick. `floor`: a known gap is at least one tick; without it
+    /// (the tick right after a long bad tick, review 0350 r2 f1) the gap counts as it is.
+    pub fn late_tick_s(gap_s: Option<f64>, tick_s: f64, floor: bool) -> f64 {
+        let t = tick_s.max(limits::MIN_TICK_S);
+        let cap = limits::OVERRUN_TICK_MAX_TICKS * t;
+        gap_s.map_or(t, |g| g.clamp(if floor { t } else { 0.0 }, cap))
     }
 }
 
