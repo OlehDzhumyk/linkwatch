@@ -20,7 +20,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
         link: LinkState {
             present: true,
             up: true,
-            carrier: true,
+            carrier: !(t.wifi_down && role == IfaceRole::Wifi),
             ipv4: (!(t.eth_no_ip && role == IfaceRole::Ethernet)).then_some(Ipv4Addr::new(192, 0, 2, 5)),
             prefix_len: Some(24),
             gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
@@ -59,6 +59,8 @@ struct T {
     eth_no_ip: bool,
     /// Our speed test runs (both paths).
     speedtest: bool,
+    /// `wlo1` lost its carrier (`link_down`).
+    wifi_down: bool,
     late: Late,
 }
 
@@ -67,7 +69,17 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, partial: false, gw_only: false, scan: false, eth_no_ip: false, speedtest: false, late: ON_TIME };
+const OK: T = T {
+    wifi: true,
+    eth: true,
+    partial: false,
+    gw_only: false,
+    scan: false,
+    eth_no_ip: false,
+    speedtest: false,
+    wifi_down: false,
+    late: ON_TIME,
+};
 const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
@@ -86,6 +98,12 @@ const AFTER: T = DEAD.late(AFTER_LONG);
 const UP_DEAD: T = T { gw_only: true, ..DEAD };
 /// On time: our speed test runs, both paths dead (class own).
 const SPEEDTEST_DEAD: T = T { speedtest: true, ..DEAD };
+/// On time: `eth0` dead, `wlo1` up.
+const ETH_DEAD: T = T { eth: false, ..OK };
+/// On time: our speed test runs, `wlo1` dead, `eth0` up (class own).
+const SPEEDTEST_WIFI_DEAD: T = T { speedtest: true, ..WIFI_DEAD };
+/// On time: our scan runs on `wlo1`, and `wlo1` lost its carrier; `eth0` has no address.
+const SCAN_LINK_DOWN: T = T { scan: true, wifi_down: true, ..OK }.eth_no_ip();
 /// On time: `wlo1` scans and is dead, `eth0` is up.
 const SCAN: T = T { scan: true, ..WIFI_DEAD };
 
@@ -551,13 +569,13 @@ mod table {
     /// Review 0343 r1 neon f2: the same with fewer ticks on time between the stalls: the
     /// debounced `eth0` never recovers on time, and the router layer never shows without the
     /// mark. The ticks on time never give `d` evidence ticks in a row, so at the cap of R23
-    /// (tick 12) the held Wi-Fi layer shows with the mark; then the router layer of the stall,
-    /// marked. No urgent alert (r1 row: urgent Wi-Fi alert @12; changed by R23).
+    /// (tick 12) the held Wi-Fi layer shows with the mark and stays (owner 2026-12-07): no
+    /// router layer, no verdict change, one alert that names the host.
     #[test]
     fn r20_a_periodic_stall_in_a_wifi_outage_never_shows_the_router_layer() {
         let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
         let run = live(3, &seq(&[(&[WIFI_DEAD], 3), (&[STALL], 3), (&[WIFI_DEAD, WIFI_DEAD, STALL], 10)]));
-        shown("R20", &run, &[(0, OK_V, false), (2, wifi, false), (12, wifi, true), (13, RP, true)]);
+        shown("R20", &run, &[(0, OK_V, false), (2, wifi, false), (12, wifi, true)]);
         alerts("R20", &run, &[(12, "outage:wifi_problem:host_stalled", false)]);
     }
 
@@ -608,6 +626,51 @@ mod table {
         let run = live_on(wired, 3, &[OK.eth_no_ip(); 20], 10);
         shown("R25", &run, &[(0, OK_V, false), (2, RP, false)]);
         alerts("R25", &run, &[(12, U, true)]);
+    }
+
+    /// R26 (review 0343 r2 Opus f1 = neon f1): our own ticks hold a confirmed outage with no
+    /// cap while no late tick came (D4, master): no mark, the urgent alert at the master tick.
+    #[test]
+    fn r26_own_ticks_without_a_late_tick_do_not_reach_the_weak_cap() {
+        let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+        let run = live(3, &seq(&[(&[WIFI_DEAD], 3), (&[SCAN], 6), (&[WIFI_DEAD], 10)]));
+        shown("R26 scan", &run, &[(0, OK_V, false), (2, wifi, false)]);
+        alerts("R26 scan", &run, &[(12, WIFI, true)]);
+        let run = live(3, &seq(&[(&[DEAD], 3), (&[SPEEDTEST_DEAD], 9), (&[DEAD], 6)]));
+        shown("R26 speed test", &run, &[(0, OK_V, false), (2, RP, false)]);
+        alerts("R26 speed test", &run, &[(12, U, true)]);
+    }
+
+    /// R20b (review 0343 r2 neon f3, owner 2026-12-07): a blip of evidence after the weak cap. The
+    /// held Wi-Fi layer stays with the mark until `d` evidence ticks in a row confirm a layer; the
+    /// router layer of the stall never shows.
+    #[test]
+    fn r20b_the_marked_wifi_layer_stays_until_evidence_confirms_a_layer() {
+        let run = live(3, &seq(&[(&[WIFI_DEAD], 3), (&[STALL], 3), (&[WIFI_DEAD, WIFI_DEAD, STALL], 2), (&[WIFI_DEAD], 20)]));
+        let wifi = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::Ok)], false);
+        // The marked layer at the weak cap (12); `d` evidence ticks confirm it at 14; the mark
+        // clears after 5 ticks on time (17); the urgent alert 10 s later.
+        shown("R20b", &run, &[(0, OK_V, false), (2, wifi, false), (12, wifi, true), (17, wifi, false)]);
+        alerts("R20b", &run, &[(12, "outage:wifi_problem:host_stalled", false), (27, WIFI, true)]);
+    }
+
+    /// R27 (review 0343 r2 neon f2): `eth0` recovers while our speed test makes `wlo1` fail. The
+    /// recovery of a confirmed outage on our own tick shows at once, as in the window.
+    #[test]
+    fn r27_a_recovery_on_our_own_tick_shows_at_once() {
+        let run = live(3, &seq(&[(&[ETH_DEAD], 3), (&[SPEEDTEST_WIFI_DEAD], 10)]));
+        let wired = classify::verdict(&[(IfaceRole::Wifi, PathState::Ok), (IfaceRole::Ethernet, PathState::LanDown)], false);
+        shown("R27", &run, &[(0, OK_V, false), (2, wired, false), (5, OK_V, false)]);
+        alerts("R27", &run, &[]);
+    }
+
+    /// R28 (review 0343 r2 neon f4): every path lacks link, but `wlo1` lost it under our scan. An
+    /// own path never makes the tick evidence: no urgent alert after the stall.
+    #[test]
+    fn r28_every_path_without_link_under_our_scan_is_no_evidence() {
+        let run = live(3, &seq(&[(&[STALL.eth_no_ip()], 3), (&[SCAN_LINK_DOWN], 20)]));
+        shown("R28", &run, &[(0, OK_V, false), (9, Verdict::SinglePath, true)]);
+        alerts("R28", &run, &[(19, "outage:single_path:host_stalled", false)]);
     }
 
     #[test]

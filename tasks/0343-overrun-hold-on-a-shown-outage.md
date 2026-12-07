@@ -133,11 +133,15 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R17 | changed row (D1) | `STALL x k, DEAD x12`, k = 1..5 | first RP at `k + d - 1`; no mark | none | first RP at `k + 2d - 2` | <= 0.29 |
 | R18 | changed row (D1) | `STALL, OK, STALL x5, DEAD x4` | RP @9; no mark | none | RP @10 with the mark | 0.6 |
 | R19 | 0343 r1 Opus f1 | `WIFI_DEAD x5, [STALL x3, WIFI_DEAD x6] x10` | WifiProblem from 2; no RP; no mark | u `outage:wifi_problem` @12 | RP on 8-9 (0343 r1 code) | |
-| R20 | 0343 r1 neon f2 (coordinator 2026-12-07, changed by R23) | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x10` | WifiProblem 2-11; WifiProblem and mark @12; RP and mark from 13 | hs `outage:wifi_problem:host_stalled` @12; no u | u `outage:router_problem` @16 | |
+| R20 | 0343 r1 neon f2 (owner 2026-12-07: reopened in r2) | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x10` | WifiProblem 2-11; WifiProblem and mark from 12, stays; no RP, no change to RP | hs `outage:wifi_problem:host_stalled` @12; no u | u `outage:router_problem` @16 | |
 | R21 | 0343 r1 neon f1 | R14 with `eth0` `no_ip` on every tick, `min_outage_s` 5 | | no u | u `outage:single_path` @18 (0343 r1 code) | |
 | R22 | 0343 r1 neon f3 (coordinator 2026-12-07) | `DEAD x3, STALL x5, SCAN, STALL x5, DEAD` | RP from 2; mark from 9 | hs @12; no u | u @14 (0343 r1 code); master: mark @12 | |
 | R24 | 0343 r1 neon f4, rule 9 (coordinator 2026-12-07) | `STALL x3, DEAD x2, SPEEDTEST_DEAD, DEAD, OK x4` | AllOk on every tick | none | RP 6-8 (0343 r1 code) | |
 | R25 | 0343 r1 neon f1 edge (coordinator 2026-12-07) | two wired paths, both `no_ip` on every tick | RP from 2; no mark | u @12 | none (0343 r1 code); master: u @12 (traced) | |
+| R20b | 0343 r2 neon f3 (owner 2026-12-07) | `WIFI_DEAD x3, STALL x3, [WIFI_DEAD x2, STALL] x2, WIFI_DEAD x20` | WifiProblem from 2; mark 12-16 | hs wifi @12, u `outage:wifi_problem` @27 | RP from 13 (0343 r2 code) | |
+| R26 | 0343 r2 Opus f1 = neon f1 | `WIFI_DEAD x3, SCAN x6, WIFI_DEAD x10`; `DEAD x3, SPEEDTEST_DEAD x9, DEAD x6` | the layer from 2; no mark | u @12 (both) | mark and hs @12, u @27 (0343 r2 code) | |
+| R27 | 0343 r2 neon f2 | `ETH_DEAD x3, SPEEDTEST_WIFI_DEAD x10` | WiredProblem 2-4; AllOk from 5 | none | WiredProblem to 12, hs @12 (0343 r2 code) | |
+| R28 | 0343 r2 neon f4 | `STALL x3` then `SCAN_LINK_DOWN x20` (`wlo1` loses carrier under our scan), `eth0` `no_ip` | SinglePath and mark from 9 | hs @19; no u | u `outage:single_path` @15 (0343 r2 code) | |
 | R23 | 0343 r1 neon f3 second part (coordinator 2026-12-07) | `DEAD x3, [STALL x5, DEAD] x10` | RP from 2; mark from 12 | hs @12; no u | u @14 (0343 r1 code); master: the same as the row | |
 
 ### Rules
@@ -200,6 +204,17 @@ Rules added by review r1 (coordinator 2026-12-07):
     except when every path lacks link (more than one path): the verdict names the router, and
     every path counts (coordinator 2026-12-07, row R25; master sent the urgent alert there).
 26. An N tick does not reset `late_in_row` (r1 neon f3, D3).
+27. The weak cap counts only after a late tick came since the last run of `d` evidence ticks;
+    without one, N ticks hold a confirmed outage with no cap (r2 Opus f1, D4; row R26).
+28. Pin (owner 2026-12-07, R20): the weak cap, and the window cap when `held` is failing, show
+    `held` with the mark and keep it (late ticks too) until `d` evidence ticks confirm a layer,
+    `of_tick` is `AllOk` or the mark clears. The window cap with a good `held` shows `of_tick`
+    with the mark (as before).
+29. A confirmed outage shows an `AllOk` verdict of a tick on time at once, of any class (r2
+    neon f2; row R27).
+30. When every path lacks link (`classify::lost_link_on_every_path`, the one rule with
+    `verdict_of`), a bad path under our own activity makes the tick N, never E (r2 neon f4;
+    row R28).
 
 ### Decisions (this design; the coordinator confirms)
 

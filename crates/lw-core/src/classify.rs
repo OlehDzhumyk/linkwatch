@@ -328,6 +328,13 @@ pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     verdict_of(&paths, isp_known)
 }
 
+/// More than one path takes part (`paths`), and every one of them lacks link or address
+/// (`all_lack_link`): the router itself. The one rule for the cross-path verdict
+/// ([`verdict_of`]) and for the class of a live tick (task 0343).
+pub fn lost_link_on_every_path(paths: usize, all_lack_link: bool) -> bool {
+    paths >= limits::MIN_COMPARABLE_PATHS && all_lack_link
+}
+
 /// Exactly one path takes part in the verdict ([`PathState::is_comparable`]): a layer of the
 /// verdict comes from that path alone, and the router itself is not excluded (ADR 0010).
 pub fn one_path(paths: &[VerdictPath]) -> bool {
@@ -347,7 +354,7 @@ pub fn one_path(paths: &[VerdictPath]) -> bool {
 /// One failing path left alone names a layer only with the evidence of its episode (`alone`).
 pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
     // Every path lost link at the same time (more than one path): the router itself.
-    if paths.len() >= limits::MIN_COMPARABLE_PATHS && paths.iter().all(|p| p.state.lacks_link()) {
+    if lost_link_on_every_path(paths.len(), paths.iter().all(|p| p.state.lacks_link())) {
         return Verdict::RouterProblem;
     }
     let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();

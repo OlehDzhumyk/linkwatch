@@ -23,10 +23,7 @@ impl TickClass {
     /// The class with one more path: its role, its instant state `inst` and its own activity
     /// `own` ([`PathClassifier::own_activity`]). Start from [`TickClass::Good`]; evidence wins.
     pub(super) fn with_path(self, role: IfaceRole, inst: PathState, own: bool) -> Self {
-        self.with_bad(classify::is_bad(inst) && inst.is_comparable(role), own)
-    }
-
-    fn with_bad(self, bad: bool, own: bool) -> Self {
+        let bad = classify::is_bad(inst) && inst.is_comparable(role);
         match (self, bad, own) {
             (TickClass::Evidence, ..) | (_, true, false) => TickClass::Evidence,
             (_, true, true) => TickClass::Own,
@@ -37,33 +34,37 @@ impl TickClass {
 
 /// The class of a tick, path by path ([`ClassOf::add`] for each path that takes part in the
 /// verdict). The comparable paths decide it, except when every path lacks link: then the verdict
-/// names the router (`classify::verdict_of`, more than one path), and every path counts
-/// (coordinator 2026-12-07, row R25).
+/// names the router (`classify::lost_link_on_every_path`), and every path counts (coordinator
+/// 2026-12-07, row R25). That verdict needs every path, so one path under our own activity makes
+/// the tick own, never evidence (review 0343 r2 neon f4, row R28).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ClassOf {
     comparable: TickClass,
-    every: TickClass,
+    /// A path under our own activity has a bad instant state.
+    own_bad: bool,
     paths: usize,
     all_lack_link: bool,
 }
 
 impl Default for ClassOf {
     fn default() -> Self {
-        Self { comparable: TickClass::Good, every: TickClass::Good, paths: 0, all_lack_link: true }
+        Self { comparable: TickClass::Good, own_bad: false, paths: 0, all_lack_link: true }
     }
 }
 
 impl ClassOf {
     pub(super) fn add(&mut self, role: IfaceRole, inst: PathState, own: bool) {
         self.comparable = self.comparable.with_path(role, inst, own);
-        self.every = self.every.with_bad(classify::is_bad(inst), own);
+        self.own_bad |= own && classify::is_bad(inst);
         self.paths += 1;
         self.all_lack_link &= inst.lacks_link();
     }
 
     pub(super) fn class(&self) -> TickClass {
-        let router = self.paths >= classify::limits::MIN_COMPARABLE_PATHS && self.all_lack_link;
-        if router { self.every } else { self.comparable }
+        if !classify::lost_link_on_every_path(self.paths, self.all_lack_link) {
+            return self.comparable;
+        }
+        if self.own_bad { TickClass::Own } else { TickClass::Evidence }
     }
 }
 
@@ -94,14 +95,16 @@ mod tests {
         }
         // Every path lacks link (more than one path): the router, evidence. One wired path alone
         // without link, or with an Ok path beside it: no evidence.
-        let of = |paths: &[(IfaceRole, PathState)]| {
+        let of = |paths: &[(IfaceRole, PathState, bool)]| {
             let mut c = ClassOf::default();
-            paths.iter().for_each(|(r, s)| c.add(*r, *s, false));
+            paths.iter().for_each(|(r, s, own)| c.add(*r, *s, *own));
             c.class()
         };
-        let eth = IfaceRole::Ethernet;
-        assert_eq!(of(&[(eth, PathState::NoIp), (eth, PathState::LinkDown)]), TickClass::Evidence);
-        assert_eq!(of(&[(eth, PathState::NoIp)]), TickClass::Good);
-        assert_eq!(of(&[(eth, PathState::NoIp), (IfaceRole::Wifi, ok)]), TickClass::Good);
+        let (eth, wifi) = (IfaceRole::Ethernet, IfaceRole::Wifi);
+        assert_eq!(of(&[(eth, PathState::NoIp, false), (eth, PathState::LinkDown, false)]), TickClass::Evidence);
+        assert_eq!(of(&[(eth, PathState::NoIp, false)]), TickClass::Good);
+        assert_eq!(of(&[(eth, PathState::NoIp, false), (wifi, ok, false)]), TickClass::Good);
+        // Review 0343 r2 neon f4: one path lost link under our own scan: own, not evidence.
+        assert_eq!(of(&[(eth, PathState::NoIp, false), (wifi, PathState::LinkDown, true)]), TickClass::Own);
     }
 }
