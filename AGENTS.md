@@ -78,7 +78,7 @@ A fix on one path only is the common defect. Say which applied:
   `ak ci remote` in your worktree (main checkout clean, on master).
 - `testdata/golden/local-*` never reach the host. A change to a verdict, analysis or session rule
   also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker).
-  Branch without task 0360: run `git ls-files | xargs touch -c` first, one run at a time.
+  Branch without task 0366: run `git ls-files | xargs touch -c` first, one run at a time.
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
   Never test for a known defect; fix it, or leave it untested and say so.
 - Test at the lowest layer that fails without your fix. Extend an existing table before adding a test.
