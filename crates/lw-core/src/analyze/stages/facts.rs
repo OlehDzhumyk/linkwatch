@@ -118,7 +118,9 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
     let around =
         |before_s: i64, after_s: i64| in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s));
     let ev_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| around(before_s, after_s).iter().any(|(_, ev)| pred(ev));
-    // A roam that only a poll saw matches by its window (`windows::span_in_window`): a hint only.
+    // A roam or a channel change that only a poll saw matches by its window
+    // (`windows::span_in_window`): a hint only (`channel_switch_hint`, `roam_near`), never AP
+    // evidence, so it never contradicts a host suspect.
     let span_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| {
         span_in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s)).any(|(_, ev)| pred(ev))
     };
@@ -249,6 +251,24 @@ mod tests {
         }
         let roam = (at(125), EventKind::Roam { iface: "wlo1".into(), from_bssid: None, to_bssid: None, not_before: Some(at(95)) });
         assert!(facts_of(vec![roam], HostAcc::default(), RouterEvents::default(), vec![]).roam_near, "a poll window 95..125 s");
+    }
+
+    /// Task 0335 (review 0305 f1): an own scan in all 8 ticks explains the outage. A channel
+    /// change that a poll saw is a hint only: the observer keeps the outage. The same change with
+    /// an exact time is AP evidence and contradicts the scan (the control row).
+    #[test]
+    fn a_poll_channel_change_hint_does_not_contradict_a_host_suspect() {
+        let ch = |nb: Option<i64>| {
+            (at(110), EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5500), to_mhz: Some(5180), not_before: nb.map(at) })
+        };
+        for (case, nb, observer) in [("a poll saw it, window 95..110 s", Some(95), true), ("exact time", None, false)] {
+            let mut f = facts_of(vec![ch(nb)], HostAcc::default(), RouterEvents::default(), vec![]);
+            assert!(f.channel_switch_hint, "{case}: the hint shows");
+            f.own.scan = 8;
+            let r = attribution::attribute(&f);
+            assert_eq!(r.main_suspect, Some(attribution::Suspect::Scan), "{case}: {r:#?}");
+            assert_eq!(r.attribution.is_observer(), observer, "{case}: {r:#?}");
+        }
     }
 
     #[test]
