@@ -16,7 +16,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | round 3 running (owner 2026-12-07: allowed, exhaustive check required); r2 musts: L7 drops Weak, T6/C3, K scope; ak refuses an r3 record: findings into a task | r3 report; one narrow review; merge |
-| w9-ingest (0370, 0378) | t3/w9-ingest | Stack w9-ingest 0370+0378 (Sonnet) | running, base 56c6aae, owner agreed | review (Opus); merge |
+| w9-ingest (0370, 0378) | t3/w9-ingest | Stack w9-ingest 0370+0378 (Sonnet) | round 2 running: Opus r1 approve, f1 should (new DNS server named during a WAN outage), f2 nit (alert box); CI green 3a07981 | merge after round 2 CI; then fix RELEASE-1.0 R4 |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
