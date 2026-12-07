@@ -138,24 +138,13 @@ impl PathClassifier {
         self.dns.record(s, own);
         self.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
         let base = instant_state(s, isp_known, self.dns.for_state(), self.gw_seen);
-        // Ticks of our speed test, scan and scan tail do not count for loss/latency: we load the
-        // link or the radio is off-channel or still coming back.
-        let counted = base == PathState::Ok && !own;
-        self.window.push_back(Obs {
-            counted,
-            gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
-            net_fail: s.net.ok < s.net.of,
-            gw_rtt: s.gw.as_ref().and_then(|g| g.rtt_ms),
-            net_rtt: s.net.rtt_ms,
-        });
-        while self.window.len() > self.cfg.window_ticks as usize {
-            self.window.pop_front();
-        }
+        self.note_window(s, base, own);
         let inst = if base == PathState::Ok && self.degraded() { PathState::Degraded } else { base };
         self.linked |= has_link(s.link.carrier, inst);
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
-            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), own });
+            // A late tick is no evidence, as our own activity (task 0340).
+            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), own: own || s.overrun });
         }
         // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
         // instantaneous state in the sample, but do not move the debounced state to a failure or
@@ -166,6 +155,27 @@ impl PathClassifier {
             return (inst, None);
         }
         (inst, self.debounce(inst, now))
+    }
+
+    /// Puts the tick into the loss window. Ticks of our speed test, scan and scan tail stay in it
+    /// but do not count for loss/latency: we load the link or the radio is off-channel or still
+    /// coming back. A late tick (`overrun`) does not enter it at all: its probes can have timed
+    /// out on the stalled host, and an entry that does not count would push a counted tick out and
+    /// shrink the evidence (task 0340, review r1 Gemini f7).
+    fn note_window(&mut self, s: &Sample, base: PathState, own: bool) {
+        if s.overrun {
+            return;
+        }
+        self.window.push_back(Obs {
+            counted: base == PathState::Ok && !own,
+            gw_fail: !s.gw.as_ref().is_some_and(|g| g.ok),
+            net_fail: s.net.ok < s.net.of,
+            gw_rtt: s.gw.as_ref().and_then(|g| g.rtt_ms),
+            net_rtt: s.net.rtt_ms,
+        });
+        while self.window.len() > self.cfg.window_ticks as usize {
+            self.window.pop_front();
+        }
     }
 
     fn degraded(&self) -> bool {
@@ -198,7 +208,7 @@ impl PathClassifier {
             return None;
         }
         let count = match self.candidate {
-            Some((s, c)) if s == inst => c + 1,
+            Some((s, c)) if s == inst || self.is_recovery(s, inst) => c + 1,
             _ => 1,
         };
         // Leaving Unknown at startup needs no debounce.
@@ -217,6 +227,17 @@ impl PathClassifier {
             self.candidate = Some((inst, count));
             None
         }
+    }
+
+    /// The candidate `cand` and the tick `inst` are both good (`ok` or `degraded`) while the
+    /// debounced state is bad: one recovery, so they count together (task 0343 f3). A switch
+    /// between `ok` and `degraded` is no evidence of the outage; it must not start the count of
+    /// good ticks again (after a host stall it kept the stall in the paths past the settle window
+    /// of the live hold). The transition goes to the state of the last tick. Bad states still
+    /// need `debounce_ticks` equal ticks.
+    fn is_recovery(&self, cand: PathState, inst: PathState) -> bool {
+        let good = |s| matches!(s, PathState::Ok | PathState::Degraded);
+        is_bad(self.current) && good(cand) && good(inst)
     }
 }
 

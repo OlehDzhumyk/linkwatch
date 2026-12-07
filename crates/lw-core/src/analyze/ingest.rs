@@ -237,6 +237,7 @@ impl Ingested {
                     router_answered: crate::classify::router_answered(s),
                     band,
                     overrun: host_late,
+                    sample_overrun: s.overrun,
                     own,
                     self_traffic,
                     debounce_ticks: opts.debounce_ticks,

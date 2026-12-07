@@ -52,7 +52,8 @@ pub struct EvidenceTick {
     pub state: PathState,
     /// [`router_answered`] of the tick.
     pub answered: bool,
-    /// Our own speed test, scan or scan tail ran in the tick ([`super::OwnActivity::any`]).
+    /// The tick is no evidence: our own speed test, scan or scan tail ran in it
+    /// ([`super::OwnActivity::any`]), or the host was late (`Sample::overrun`, task 0340).
     pub own: bool,
 }
 
@@ -64,7 +65,7 @@ pub struct EvidenceTick {
 /// ([`OutageEvidence::end_if_stale`]). A tick without link ([`super::is_no_link_tick`]) is no
 /// part of an outage: the caller feeds it to neither method, so it neither extends nor ends one.
 /// A tick of our own activity extends the outage but is no evidence: our load can make the radio
-/// fail.
+/// fail. A late tick (`Sample::overrun`) is the same: its probes can have timed out on the host.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutageEvidence {
     last_bad: Option<DateTime<Utc>>,
