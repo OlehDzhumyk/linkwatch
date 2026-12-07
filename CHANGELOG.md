@@ -31,6 +31,14 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **The tick after a long probe run is late in the path classifier too (task 0357):** the live
+  classifier and `--reclassify` treat the tick right after a long tick (overrun, and the next tick
+  more than 1.5 ticks later) as late, as the live hold and the analysis already did. Its lost DNS
+  query, its loss and its failure no longer count in the DNS memory, the loss window or the
+  outage evidence. Before, two freezes whose next ticks lost a DNS query made the next healthy
+  ticks `dns_down` (live `Dns` verdict without the stall mark), and partial loss after freezes
+  made them `degraded`. The episodes of the analysis no longer count such a tick as gateway
+  evidence or as a tick that names the episode state. The tick length is no config key.
 - **Live outage hidden or blamed on the host (task 0343):** a real outage that shows on time no
   longer turns `host_stalled` (no urgent alert) because of sparse late ticks. `debounce_ticks`
   failures on time in a row confirm it: late ticks and ticks of our own scan or speed test then

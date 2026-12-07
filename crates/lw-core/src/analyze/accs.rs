@@ -129,9 +129,7 @@ pub(super) struct WifiCounterAcc {
 #[derive(Default)]
 pub(super) struct OwnLoadAcc {
     pub(super) overrun_ticks: u64,
-    /// The last sample of the path was overrun (stage `ingest`, `tick_timing`).
-    pub(super) prev_overrun: bool,
-    /// The last sample of the path was a bad tick with link (stage `ingest`, `late_time`).
+    /// The last sample of the path was a bad tick with link (stage `ingest`, `step_prev_bad`).
     pub(super) prev_bad: bool,
     pub(super) self_traffic_ticks: u64,
     /// Own heavy-traffic ticks in the evening hours (18-24 local).
@@ -169,16 +167,17 @@ pub(super) struct IfAcc {
     pub(super) stall: StallAcc,
     /// Speed test results (Mbit/s).
     pub(super) speed: Vec<(DateTime<Utc>, f64)>,
-    /// The last sample of the path with a tick time (stage `ingest`).
-    pub(super) last_tick: Option<LastTick>,
+    /// The tick times of the path in its last run (stage `ingest`, `classify::LateTrack`).
+    pub(super) late: RunLate,
     /// The last line of the path with a monotonic time (stage `ingest`, task 0350).
     pub(super) last_send: Option<LastSend>,
 }
 
-/// The run and the tick time of a sample.
-pub(super) struct LastTick {
+/// The run and the [`crate::classify::LateTrack`] of the path in it.
+#[derive(Default)]
+pub(super) struct RunLate {
     pub(super) run: String,
-    pub(super) t: DateTime<Utc>,
+    pub(super) track: crate::classify::LateTrack,
 }
 
 /// The run and the monotonic time (`Envelope::mono_ns`) of the line of a sample.

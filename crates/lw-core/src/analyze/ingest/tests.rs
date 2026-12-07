@@ -194,21 +194,22 @@ fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
 /// Review 0304 f6, f7, f8: the tick right after a long tick (overrun, and the next tick time is
 /// more than 1.5 ticks later, as after a long probe run or a freeze) counts as late in its
 /// episode, is no network stall or degraded time, and gives no RTT to the percentiles (review round 3 f10). After a tick late for another cause (late start, an RTT above
-/// the timeout) the next tick on the grid is not late: the late share is not doubled.
+/// the timeout) the next tick on the grid is not late: the late share is not doubled. Task 0357:
+/// a late tick is no gateway evidence of its episode (`classify::discounted`), as live.
 #[test]
 fn the_tick_right_after_a_long_tick_counts_as_late() {
     // Name, tick 10 overrun, time of the next tick (s), next tick bad (else slow and degraded),
-    // late ticks in the episodes, network stalls.
+    // late ticks in the episodes, network stalls, gateway evidence ticks in the episodes.
     let rows = [
-        ("long probe run, failure on time", true, 13, true, 1, 0),
-        ("freeze of 12 s, failure on time", true, 22, true, 1, 0),
-        ("late for another cause, failure on the grid", true, 11, true, 0, 0),
-        ("control: no late tick, failure after a gap", false, 13, true, 0, 0),
-        ("long probe run, slow answer on time", true, 13, false, 0, 0),
-        ("late for another cause, slow answer on the grid", true, 11, false, 0, 1),
-        ("control: no late tick, slow answer after a gap", false, 13, false, 0, 1),
+        ("long probe run, failure on time", true, 13, true, 1, 0, 0),
+        ("freeze of 12 s, failure on time", true, 22, true, 1, 0, 0),
+        ("late for another cause, failure on the grid", true, 11, true, 0, 0, 1),
+        ("control: no late tick, failure after a gap", false, 13, true, 0, 0, 1),
+        ("long probe run, slow answer on time", true, 13, false, 0, 0, 0),
+        ("late for another cause, slow answer on the grid", true, 11, false, 0, 1, 0),
+        ("control: no late tick, slow answer after a gap", false, 13, false, 0, 1, 0),
     ];
-    for (name, late_tick, next, bad, late, stalls) in rows {
+    for (name, late_tick, next, bad, late, stalls, evidence) in rows {
         let mut d = Ingested::default();
         let secs = (0..=10).chain(next..next + 10);
         for sec in secs {
@@ -228,6 +229,8 @@ fn the_tick_right_after_a_long_tick_counts_as_late() {
         let got_late: u32 = d.closed.iter().map(|e| e.flags.own.overrun).sum();
         assert_eq!(got_late, late, "{name}: late ticks in the episodes");
         assert_eq!(d.closed.len(), usize::from(bad), "{name}: episodes");
+        let got_evidence: u32 = d.closed.iter().map(|e| e.flags.gateway.bad_ticks).sum();
+        assert_eq!(got_evidence, evidence, "{name}: gateway evidence ticks");
         assert_eq!(d.ifs["wlo1"].stall.stalls, stalls, "{name}: network stalls");
         let slow_kept = d.ifs["wlo1"].rtt.hour_gw.iter().flatten().any(|r| *r == 2500.0);
         assert_eq!(slow_kept, !bad && stalls == 1, "{name}: the slow RTT in the percentiles");

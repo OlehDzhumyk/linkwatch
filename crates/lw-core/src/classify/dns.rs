@@ -16,16 +16,18 @@ pub(super) struct DnsMemory {
 }
 
 impl DnsMemory {
-    /// Records the DNS result of the tick `s` (`s.dns` is `None` when no query ran). `own` says
-    /// that the monitor itself was active in the tick (`OwnActivity::any`: speed test, Wi-Fi scan
-    /// or the scan tail). Call it on every tick of the interface, in time order.
+    /// Records the DNS result of the tick `s` (`s.dns` is `None` when no query ran).
+    /// `discounted` says that the tick is no network evidence ([`super::discounted`]): the monitor
+    /// itself was active in it (speed test, Wi-Fi scan or the scan tail), or the host was late
+    /// (overrun, or the tick right after a long tick). Call it on every tick of the interface, in
+    /// time order.
     ///
     /// - A query lost during our own activity is our own doing: it does not count. A query lost
-    ///   in a late tick (`s.overrun`) can have timed out on the stalled host: it does not count
-    ///   either (task 0340). A good answer always counts.
+    ///   in a late tick can have timed out on the stalled host: it does not count either (tasks
+    ///   0340, 0357). A good answer always counts.
     /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
-    pub(super) fn record(&mut self, s: &Sample, own: bool) {
-        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || (!own && !s.overrun)) {
+    pub(super) fn record(&mut self, s: &Sample, discounted: bool) {
+        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !discounted) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
             self.last = Some(d.clone());
         }
@@ -85,7 +87,7 @@ mod tests {
                 freq_mhz: None,
                 pkt_delta: None,
             };
-            self.m.record(&s, own_activity);
+            self.m.record(&s, super::super::discounted(own_activity, self.late));
             &self.m
         }
     }

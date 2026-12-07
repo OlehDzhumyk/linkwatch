@@ -469,3 +469,48 @@ fn a_cable_that_just_lost_link_keeps_one_wifi_path_from_naming_a_layer() {
         assert_eq!(verdict_of(&[wifi], true), alone, "{state:?}");
     }
 }
+
+/// Task 0357 (review 0340 neon r1 f4): the tick right after a long tick (overrun, and the next
+/// tick time more than 1.5 ticks later, as after a long probe run or a freeze) is late for the
+/// classifier too, as for the live hold and the analyzer. Its lost DNS query, its partial loss
+/// and its failure are no network evidence. Two long ticks (at 5 s and 10 s), each followed by
+/// such a tick (at 8 s and 13 s), then healthy ticks on time. Control: the same ticks after the
+/// same gaps, without the long ticks, still count.
+#[test]
+fn the_tick_right_after_a_long_tick_is_no_network_evidence() {
+    type Mark = fn(&mut Sample);
+    let dns_lost: Mark = |s| s.dns = Some(ProbeResult::fail("timeout"));
+    let partial_loss: Mark = |s| s.net.ok = 2;
+    let wan_down: Mark = |s| s.net = MultiResult { ok: 0, of: 3, rtt_ms: None };
+    // Name, ticks at 5 s and 10 s overrun, mark of the ticks at 8 s and 13 s, the debounced
+    // failure, the most gateway evidence ticks.
+    let rows: [(&str, bool, Mark, Option<PathState>, u32); 6] = [
+        ("two freezes, DNS lost after each", true, dns_lost, None, 0),
+        ("control: DNS lost after two gaps on time", false, dns_lost, Some(PathState::DnsDown), 28),
+        ("two freezes, partial loss after each", true, partial_loss, None, 0),
+        ("control: partial loss after two gaps on time", false, partial_loss, Some(PathState::Degraded), 0),
+        ("two freezes, internet lost after each", true, wan_down, None, 0),
+        ("control: internet lost after two gaps on time", false, wan_down, None, 2),
+    ];
+    let sec = |n| t0() + chrono::Duration::seconds(n);
+    for (name, long, mark, want, want_evidence) in rows {
+        let mut c = PathClassifier::new(cfg(), t0());
+        let (mut failures, mut evidence) = (Vec::new(), 0);
+        for n in (0..=5).chain(8..=10).chain(13..=40) {
+            let mut s = sample(true, true, 3);
+            (s.t, s.overrun) = (Some(sec(n)), long && (n == 5 || n == 10));
+            if n == 0 {
+                s.dns = Some(ProbeResult::ok(5.0));
+            }
+            if n == 8 || n == 13 {
+                mark(&mut s);
+            }
+            if let (_, Some(t)) = c.feed(&s, true, sec(n)) {
+                failures.extend((t.to != PathState::Ok).then_some(t.to));
+            }
+            evidence = evidence.max(c.gateway_evidence().bad_ticks);
+        }
+        assert_eq!(failures.first().copied(), want, "{name}: {failures:?}");
+        assert_eq!(evidence, want_evidence, "{name}: gateway evidence ticks");
+    }
+}
