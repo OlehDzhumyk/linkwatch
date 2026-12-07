@@ -128,7 +128,8 @@ pub enum Element {
     Latency,
     /// The internet provider as a whole, for example its evening congestion (session level).
     Isp,
-    /// Anything that depends on the time inside a stretch nobody measured (session level).
+    /// Anything that depends on the time inside a stretch nobody measured (session level; per
+    /// episode: the start of an episode cut by a monitor gap, ADR 0011).
     Timing,
     /// Every network result of the session (session level).
     Network,
@@ -149,7 +150,8 @@ pub enum BlindCause {
     PowerSave,
     /// A VPN was active (session level; reserved, the monitor has no VPN signal).
     Vpn,
-    /// The monitor did not run for a time (session level).
+    /// The monitor did not run for a time (session level; per episode: the gap right before an
+    /// episode cut at its start, ADR 0011).
     MonitorGap,
     /// Observer Trust is `polluted` (session level).
     ObserverPolluted,

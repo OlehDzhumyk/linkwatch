@@ -50,12 +50,8 @@ Mark, do not join: ADR `docs/adr/0011-an-episode-cut-by-a-monitor-gap-is-marked-
 - Golden `upgrade-v0.13.0`: the two 2 s episodes (eth0, wlo1, 10:05:18-10:05:20) get `blinded`
   `timing` and confidence `medium` (was `high`, `[]`). Counts, causes and the headline do not
   change. The local fixture `local-k-b` gets the blind on one episode (confidence already low).
-- New message code `b_monitor_gap_start` (args `secs`). It needs the keys
-  `m.b_monitor_gap_start` in `src/web/ui/src/locale_en.ts` and `locale_uk.ts`
-  (`scripts/check-ui.mjs`); those files belong to task 0305 in this wave, so this branch does not
-  add them. Text: en "The monitor did not run for {secs} s before this outage: its real start and
-  its first state are not known."; uk "Монітор не працював {secs} с перед цим збоєм: справжній
-  початок і перший стан збою невідомі."
-- Not changed (files outside this task): `docs/INCIDENT-ATTRIBUTION.md` section 10 (a per-episode
-  row for ADR 0011), and the doc comments "(session level)" of `Element::Timing` and
-  `BlindCause::MonitorGap` in `attribution.rs`.
+- New message code `b_monitor_gap_start` (args `secs`), with keys in `locale_en.ts` and
+  `locale_uk.ts` (lead decision after task 0305 ended); `dist` rebuilt.
+- The doc comments of `Element::Timing` and `BlindCause::MonitorGap` name the per-episode use.
+- Not changed (file outside this task): `docs/INCIDENT-ATTRIBUTION.md` section 10 (a per-episode
+  row for ADR 0011).
