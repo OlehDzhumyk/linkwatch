@@ -74,21 +74,15 @@ struct Fed {
     alerts: Vec<(i64, notify::AlertMsg)>,
 }
 
-/// Feeds ticks (`(verdict of the tick, late, class)`, one per second) to a hold and an outage
-/// alert, from a shown `Unknown`.
+/// Feeds ticks (`(verdict of the tick, late, class)`, one per second) to the step of the tick
+/// loop ([`VerdictTrack::step`]), from a shown `Unknown`.
 fn feed(ticks: impl IntoIterator<Item = (LiveVerdict, Late, TickClass)>, min_outage_s: u64) -> Fed {
-    let (mut hold, mut alert) = (hold(), OutageAlert::default());
-    let (mut live, mut since) = (lv(Verdict::Unknown), t0());
+    let mut track = VerdictTrack::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS, min_outage_s, t0());
     let mut fed = Fed { shown: vec![], alerts: vec![] };
     for (i, (of_tick, late, class)) in (0i64..).zip(ticks) {
-        let at = t0() + Duration::seconds(i);
-        let v = hold.verdict(live, of_tick, late, class, at);
-        if v.verdict != live.verdict {
-            since = at;
-        }
-        live = v;
-        fed.alerts.extend(alert.decide(live, hold.outage_since(since), hold.alert_gate(), at, min_outage_s).map(|m| (i, m)));
-        fed.shown.push((live, hold.host_stalled()));
+        let step = track.step(of_tick, late, class, t0() + Duration::seconds(i));
+        fed.alerts.extend(step.alert.map(|m| (i, m)));
+        fed.shown.push((step.live, track.host_stalled()));
     }
     fed
 }

@@ -1307,6 +1307,7 @@ dependencies = [
  "lw-site",
  "lw-speed",
  "lw-store",
+ "proptest",
  "sd-notify",
  "serde",
  "serde_json",

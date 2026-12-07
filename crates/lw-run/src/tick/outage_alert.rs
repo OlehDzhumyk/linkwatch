@@ -57,23 +57,9 @@ pub(super) struct OutageAlert {
 }
 
 impl OutageAlert {
-    /// Sends the outage alert once a bad verdict lasted `min_outage_s` since `since`
+    /// The outage alert once a bad verdict lasted `min_outage_s` since `since`
     /// ([`OverrunHold::outage_since`]) and the gate lets it go, and the recovery message when the
     /// paths are healthy again.
-    pub(super) fn on_verdict(
-        &mut self,
-        tx: &notify::Notifier,
-        live: LiveVerdict,
-        since: chrono::DateTime<chrono::Utc>,
-        gate: AlertGate,
-        at: chrono::DateTime<chrono::Utc>,
-        min_outage_s: u64,
-    ) {
-        if let Some(msg) = self.decide(live, since, gate, at, min_outage_s) {
-            tx.send(msg);
-        }
-    }
-
     pub(super) fn decide(
         &mut self,
         live: LiveVerdict,

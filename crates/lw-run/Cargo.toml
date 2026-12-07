@@ -34,6 +34,7 @@ alerts = ["lw-notify/alerts"]
 
 [dev-dependencies]
 lw-session = { workspace = true }
+proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

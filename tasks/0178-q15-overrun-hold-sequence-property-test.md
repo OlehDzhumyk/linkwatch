@@ -1,7 +1,7 @@
 ---
 id: 0178
 title: Q15: property test for the host-stall hold over late and on-time tick sequences
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0169, 0365
@@ -41,3 +41,11 @@ the plan-depth rule).
 Files you own: `crates/lw-run/src/tick/overrun.rs` tests only, `tasks/0178-*.md`.
 
 Note (coordinator 2026-12-07, arch review 8): the property test is part of task 0365; close this task with 0365.
+
+Done in 0365 (2026-12-07): `crates/lw-run/src/tick/verdict_track_props.rs` drives
+`VerdictTrack::step` (the hold and the alert timer). Checked: invariant 2 (all late -> no
+urgent alert; stronger: no urgent alert from any late or own tick), invariant 3 (`clear_after`
+good ticks on time clear the mark after any sequence), and the 0365 invariants. Not done:
+invariant 1 as written (`min_outage_s` seconds of on-time ticks before an urgent alert), and
+the check against the code before 0153 and 0147 (the hold API changed; old files do not fit
+the step). The coordinator decides whether to close this task.
