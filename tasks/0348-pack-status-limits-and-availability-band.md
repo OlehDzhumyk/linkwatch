@@ -17,7 +17,8 @@ surfaces disagree for 99.8 to 99.9 %. `pack_limits.rs::is_bufferbloat` has no bo
 
 ## Done when
 
-- [ ] Decision (owner, before code): one availability band for pack and UI, 99.8 or 99.9. This is
+- [x] Decision (owner, before code): one availability band for pack and UI, 99.8 or 99.9.
+      Owner 2026-12-07: 99.9 (the UI value). This is
       a behaviour change on one surface; the task records the choice and the reason.
 - [ ] Every status literal of `points.rs` is a named constant in `pack_limits.rs` with a reason.
 - [ ] The pack and the UI read the one band (the UI through the 0347 binding, or a note in 0347).
