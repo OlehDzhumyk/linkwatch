@@ -146,7 +146,9 @@ pub(crate) struct Recovered {
     /// Uncompressed files of days before `today` (to gzip in the background).
     pub old_files: Vec<PathBuf>,
     pub truncated_bytes: u64,
-    /// The latest `ts` of the last lines of the files read (the end of the previous run).
+    /// The `ts` of the line with the highest `seq` (ties: the latest `ts`) among the last lines
+    /// of the files read: the end of the previous run. Not the latest `ts`: after a clock step
+    /// back, an older file can hold a later `ts` than the line written last.
     pub last_ts: Option<DateTime<Utc>>,
 }
 
@@ -156,6 +158,8 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
     let files = list_stream_files(dir)?;
     let mut out = Recovered::default();
     let mut max_seq: Option<u64> = None;
+    // (seq, ts) of the line written last: the tuple order takes the highest seq, then the latest ts.
+    let mut last_line: Option<(u64, Option<DateTime<Utc>>)> = None;
     // Last seq of a .gz is needed only when its .jsonl sibling still exists (crash during
     // compression) or when it is the newest .gz of its stream (where seq continues).
     // Scanning every old day on each start would make startup time grow with session length.
@@ -173,7 +177,7 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
         }
         let head = last_head_scan(&f.path, true);
         let s = head.as_ref().map(|h| h.seq);
-        out.last_ts = out.last_ts.max(head.and_then(|h| h.ts));
+        last_line = last_line.max(head.map(|h| (h.seq, h.ts)));
         max_seq = max_seq.max(s);
         gz_last.insert(sib, s);
     }
@@ -205,9 +209,10 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
             }
         }
         max_seq = max_seq.max(rep.last_seq);
-        out.last_ts = out.last_ts.max(rep.last_ts);
+        last_line = last_line.max(rep.last_seq.map(|s| (s, rep.last_ts)));
         plain.push(f);
     }
+    out.last_ts = last_line.and_then(|(_, ts)| ts);
     out.next_seq = max_seq.map_or(0, |s| s.saturating_add(1));
     out.last_day = files.iter().map(|f| f.day).max();
     let current = out.last_day.map_or(today, |d| d.max(today));

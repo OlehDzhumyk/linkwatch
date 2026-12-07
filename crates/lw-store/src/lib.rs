@@ -116,8 +116,8 @@ impl Default for Hooks {
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenInfo {
     /// Seconds since a previous run of this session stopped: since the later of its last heartbeat
-    /// and the last line of its stream files (a heartbeat comes only every `heartbeat_s`, task 0331).
-    /// `None` for a new session.
+    /// and the line with the highest `seq` of its stream files (a heartbeat comes only every
+    /// `heartbeat_s`, task 0331). `None` for a new session.
     pub gap_s: Option<f64>,
     /// Boot id stored in that heartbeat.
     pub prev_boot_id: Option<String>,

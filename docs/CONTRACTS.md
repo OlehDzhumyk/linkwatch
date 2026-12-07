@@ -109,8 +109,8 @@ pub struct StoreHandle { /* private queue; each record stamped at `send` */ }
 /// Creates/opens <data_dir>/<session>/, takes an exclusive lock (<data_dir>/.lock, fail if held),
 /// writes meta.json, continues `seq` after the last valid line of existing files,
 /// truncates a partial last line (crash recovery), returns the gap since the previous run of
-/// this session stopped: since the later of its heartbeat file and the last line of its stream
-/// files (a heartbeat comes only every heartbeat_s; task 0331). `None` for a new session.
+/// this session stopped: since the later of its heartbeat file and the line with the highest seq
+/// of its stream files (a heartbeat comes only every heartbeat_s; task 0331). `None` for a new session.
 pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink)
     -> anyhow::Result<(StoreHandle, OpenInfo)>;
 /// What the writer tells the live view. `Live` (crate lw-live) implements it; `()` ignores all.
