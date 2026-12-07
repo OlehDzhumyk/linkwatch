@@ -17,14 +17,14 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 ## In flight
 
 - Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`):
-  - 0343 design (Opus): DONE on `t3/0343-design` @bd57aaa (19 rows, D1-D4, Q1, Q2). NEEDS OWNER: approve D1-D4 and Q1 before the code step.
+  - 0343 design (Opus): DONE on `t3/0343-design` @bd57aaa (19 rows, D1-D4, Q1, Q2). Owner 2026-12-07: D1-D4 approved; Q1 as master (stall mark, outage time restarts); Q2 is a follow-up task. Code step: next wave, from `t3/0343-design`.
   - 0350 (Opus): DONE on `t3/implement-task-0350` @93fbfcf, CI green, verify-changed ok, no golden diff; status `doing` until the second-family review (Opus + gemini-4-neon). Reviewers: check the clock-step case (no own row).
   - 0346 (Sonnet): DONE on `t3/task-0346-implementation` @046154e, CI green; waits for the wave review (Sonnet). At merge: size-baseline update (`evaluate` shorter). UI -75 literals: task 0347.
 - Thread 12 wave 2 (debt, Sonnet, base 5b8c9e0): 0329+0355 (lw-store), 0352 (compare/pack text), 0356 (split nits). Review: one batch after all report.
   - 0356: items 1-2 on `t3/task-0356-on-base` @d7dc693, CI green; `blocked` on 2 crate-root imports (`lw-run/src/lib.rs:20`, `lw-support-report/src/lib.rs:12`): 4 one-line edits listed in its task report, one in `tests/pack_text.rs` (0352). Do them after 0352 merges, on the merged base.
 - Debt plan, next waves (start each after the merges it needs):
   - Wave 3, after 0346 and 0352 merge: 0347 (UI limits binding), 0348+0349 (pack limits and rules), 0330 (verdict Counts.live; gemini-4-neon review).
-  - Wave 4, after 0350 and 0343 code merge: 0351, 0357, 0358, 0353, 0297, 0212. 0354 needs the owner's decision (per-interface speed-test flag).
+  - Wave 4, after 0350 and 0343 code merge: 0351, 0357, 0358, 0353, 0297, 0212. 0354: owner chose the per-interface flag (task file).
 - Held branches (do not merge, do not delete):
   - `t3/task-0340-on-base`: the OverrunHold code of 0343 after two review rounds; open musts in
     `reviews/2026-12-07-0340-*-r2.md` (one a regression). Reference only for 0343.

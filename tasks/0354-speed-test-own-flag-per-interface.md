@@ -29,5 +29,9 @@ is not verified.
 
 `TARGET_VOLUME=lw-target-0354 sh scripts/verify-changed.sh`, then full CI.
 
+## Decision (owner, 2026-12-07)
+
+Per-interface flag. A real outage on the other path during a speed test stays network evidence.
+
 ## Follow-ups
 
