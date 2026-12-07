@@ -18,7 +18,7 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 
 - Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`):
   - 0343 design (Opus): state table in `tasks/0343-*.md`; owner approves before code.
-  - 0350 (Opus): overrun wall time; then reviews Opus + gemini-4-neon (observer rule).
+  - 0350 (Opus): DONE on `t3/implement-task-0350` @93fbfcf, CI green, verify-changed ok, no golden diff; status `doing` until the second-family review (Opus + gemini-4-neon). Reviewers: check the clock-step case (no own row).
   - 0346 (Sonnet): DONE on `t3/task-0346-implementation` @046154e, CI green; waits for the wave review (Sonnet). At merge: size-baseline update (`evaluate` shorter). UI -75 literals: task 0347.
 - Thread 12 wave 2 (debt, Sonnet, base 5b8c9e0): 0329+0355 (lw-store), 0352 (compare/pack text), 0356 (split nits). Review: one batch after all report.
 - Debt plan, next waves (start each after the merges it needs):
