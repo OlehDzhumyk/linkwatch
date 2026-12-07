@@ -15,7 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-ui (0269, 0279, 0361, liveLabel test; 0370 blocked) | t3/w8-ui | Review w8-ui (Opus) | reported dab3ac7 (CI green); Opus review and local golden check running, owner agreed | merge; 0370 after w8-analyze (needs per-server DNS counts in analyze ingest; rule written in the task) |
+| w8-ui (0269, 0279, 0361, liveLabel test; 0370 blocked) | t3/w8-ui | Stack w8-ui 0269+0279+0361+0370 (Opus) | r1 Opus changes (f1 dBm tie rounding, f2/f3 stale rows); round 2 fixes running, owner agreed; local golden 809 ok at dab3ac7 | short r2 check, merge; 0370 after w8-analyze; 0376, 0377 (owner: format) |
 | w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick (Opus), Review w8-tick (neon) | reported cff3c72 (CI green, local golden 954 ok); reviews running, owner agreed | merge; follow-ups: 0365 table lacks Mode::Lapsed; Sample::speedtest_active doc + binding after w8-ui |
 | w8-analyze (0372, 0176, 0373) | t3/w8-analyze | Stack w8-analyze 0372+0176+0373 (Opus) | running, owner agreed (base 3a10e79) | Opus + neon review, local golden check, merge |
 
