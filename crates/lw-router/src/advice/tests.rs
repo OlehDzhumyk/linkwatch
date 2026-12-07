@@ -104,3 +104,16 @@ fn clean_snapshot_reports_ok_summary() {
     assert_eq!(res.items.len(), 1);
     assert_eq!(res.items[0].severity, "ok");
 }
+
+/// Task 0293: the advisor uses the weak-signal limit of the core (`<=`), so at exactly -75 dBm
+/// it gives the weak-signal item, as the headline and the support pack say "weak".
+#[test]
+fn weak_signal_item_starts_at_the_core_limit() {
+    for (dbm, want) in [(-76, true), (-75, true), (-74, false)] {
+        let mut snap = LiveSnapshot::default();
+        let wifi = WifiStation { iface: "wlo1".into(), connected: true, signal_avg_dbm: Some(dbm), ..Default::default() };
+        snap.ifaces.insert("wlo1".into(), IfaceLive { name: "wlo1".into(), wifi: Some(wifi), ..Default::default() });
+        let res = evaluate(&snap, None);
+        assert_eq!(res.items.iter().any(|i| i.code == "wifi_weak"), want, "{dbm} dBm");
+    }
+}

@@ -11,6 +11,7 @@ publish.workspace = true
 anyhow = { workspace = true }
 chrono = { workspace = true }
 lw-config = { workspace = true }
+lw-core = { workspace = true }
 lw-live = { workspace = true }
 lw-model = { workspace = true }
 serde = { workspace = true }
