@@ -99,7 +99,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Other path fails at the same time | episode layer; contradicts host suspects; confidence | `lw-core/src/analyze/stages/cross_path.rs:analyze`, `overlap_needed_s` | overlap = min(half, 3 ticks) |
 | Bad ticks in an episode | dominant state (nearest layer with a share) | `lw-core/src/analyze/stages/episodes.rs:dominant_state` | `NEAR_STATE_SHARE` = 0.25; `Opts::merge_gap_s` 5 |
 | Host share of the outage | attr grade | `lw-core/src/analyze/attribution/grade.rs:initial_attribution` | `OBSERVER_RATIO` 0.8; `MIXED_RATIO` 0.1 |
-| Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | literal 45 s (see D7) |
+| Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | `LOAD_EPISODE_MAX_S` 45 s, `analyze/limits.rs` (see D7) |
 | Degraded share or run | finding `f_degraded`; headline "degraded" only without network incidents | `lw-core/src/analyze/detect.rs:degraded_is_finding`; `lw-core/src/verdict/mod.rs:caveat` | `DEGRADED_SHARE_PCT` 5, `DEGRADED_RUN_S` 300, `DEGRADED_MIN_S` 60 |
 | Beyond-router episodes with hop seen | `UpstreamProblem` headline becomes line or internet | `lw-core/src/verdict/mod.rs:dominant_cause` | `LOCATED_SHARE_MIN` = 1/3 |
 
@@ -216,8 +216,10 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   less on that interface. Also two streams add to the same counters
   (`lw-core/src/analyze/ingest.rs:116`, `:129`); whether both exist in one session: not verified.
 - **D7. Speed test: two limits.** Attribution lets a test explain at most 30 s
-  (`lw-core/src/analyze/attribution/limits.rs:15`). The load-incident rule uses a literal 45 s
-  (`lw-core/src/analyze/mod.rs:136`). The 45 is not in a `limits` module.
+  (`lw-core/src/analyze/attribution/limits.rs:15`). The load-incident rule uses
+  `LOAD_EPISODE_MAX_S` = 45 s (`lw-core/src/analyze/limits.rs`). Task 0351 named the 45 and gave
+  its reason: the two rules answer different questions, and no measurement links them. Both
+  values stay. Open: a labelled session could show that one value is wrong.
 - **D8. Speed test flag is global.** `lw-run/src/tick.rs:99` marks every path with
   `speedtest_active`. The test runs on one interface at a time (`lw-run/src/background.rs:153`).
   The other path's failures are then also "own". Whether this is on purpose: not verified.
