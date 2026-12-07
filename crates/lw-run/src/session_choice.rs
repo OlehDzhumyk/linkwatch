@@ -1,0 +1,107 @@
+//! Which session a start continues or opens, and the network fingerprint it starts with.
+
+use crate::config::Config;
+use crate::control::SessionRequest;
+use crate::model::*;
+use crate::{link, store, wifi};
+use std::path::Path;
+
+/// A stopped session is continued when the monitor restarts within this time
+/// (reboot, package upgrade, crash) with the same point, label, note and configuration.
+const CONTINUE_WITHIN_S: i64 = 12 * 3600;
+
+/// Configuration parts that change what a sample means: which paths are probed, against what,
+/// how often, and how a tick becomes a state. Everything else (speed tests, web, alerts,
+/// advisor, router telemetry, new sections with defaults after an upgrade) may change without
+/// splitting a night into two sessions.
+const MEASUREMENT_KEYS: [&str; 7] =
+    ["/interfaces", "/targets", "/intervals/probe_ms", "/intervals/probe_timeout_ms", "/intervals/dns_s", "/intervals/tcp_s", "/classify"];
+
+/// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]).
+pub(crate) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    MEASUREMENT_KEYS.iter().all(|k| a.pointer(k) == b.pointer(k))
+}
+
+/// Top-level configuration sections that differ (for the note in a continued session).
+pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
+    let (Some(o), Some(n)) = (old.as_object(), new.as_object()) else { return Vec::new() };
+    let mut keys: Vec<String> = o.keys().chain(n.keys()).filter(|k| o.get(*k) != n.get(*k)).cloned().collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Reuse the newest session with the same point/label/note and the same measurement settings
+/// when its last heartbeat is recent (restart after crash, reboot or upgrade), otherwise create
+/// a new one. The third value lists the configuration sections that changed in a reused session.
+pub(crate) fn choose_session(
+    data_dir: &Path,
+    params: &SessionRequest,
+    new_session: bool,
+    config: &serde_json::Value,
+) -> (String, Option<chrono::DateTime<chrono::Utc>>, Vec<String>) {
+    let now = chrono::Utc::now();
+    let mut sessions = store::read::sessions(data_dir);
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
+    if !new_session && let Some((dir, meta)) = sessions.first() {
+        let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
+        let unfinished = !dir.join("summary.json").exists();
+        if (unfinished || recent)
+            && meta.point == params.point
+            && meta.label == params.label
+            && meta.note == params.note
+            && same_measurement(&meta.config, config)
+        {
+            return (meta.session.clone(), Some(meta.started), changed_sections(&meta.config, config));
+        }
+    }
+    let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
+    if let Some(p) = &params.point {
+        let slug: String = p.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+        id.push('_');
+        id.push_str(&slug);
+    }
+    // Never reuse the directory of an existing session by accident (two starts in one second).
+    let base = id.clone();
+    let mut n = 1;
+    while data_dir.join(&id).exists() {
+        n += 1;
+        id = format!("{base}-{n}");
+    }
+    (id, None, Vec::new())
+}
+
+/// The network seen at session start: gateway, subnet and the BSSIDs of associated Wi-Fi paths.
+pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Option<NetworkFingerprint> {
+    let mut fp = NetworkFingerprint { isp_hop: cfg.targets.isp_hop, ..Default::default() };
+    let mut ordered: Vec<&(String, IfaceRole)> = ifaces.iter().collect();
+    ordered.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
+    for (name, _) in ordered {
+        let l = link::read(name);
+        if l.carrier && l.ipv4.is_some() {
+            let gw = cfg.targets.gateway.or(l.gateway);
+            if fp.gateway_ip.is_none() {
+                fp.gateway_ip = gw;
+            }
+            if fp.gateway_mac.is_none() {
+                fp.gateway_mac = gw.and_then(|g| link::arp_mac(g, Some(name)).or_else(|| link::arp_mac(g, None)));
+            }
+            if fp.subnet.is_none() {
+                fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
+            }
+        }
+    }
+    if let Ok(mut nl) = wifi::Nl80211::open() {
+        for (name, role) in ifaces {
+            if *role == IfaceRole::Wifi
+                && let Ok(st) = nl.station(name)
+                && st.connected
+                && let Some(b) = st.bssid
+                && !fp.bssids.contains(&b)
+            {
+                fp.bssids.push(b);
+            }
+        }
+    }
+    (fp != NetworkFingerprint::default()).then_some(fp)
+}

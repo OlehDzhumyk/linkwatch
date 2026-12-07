@@ -6,15 +6,18 @@
 //! (router/line/ISP) from local Wi-Fi or band-specific problems. Also provides
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
-use crate::analyze::{Episode, SessionResult};
-use crate::model::{IfaceRole, Msg, NetworkFingerprint};
-use chrono::{DateTime, Duration, FixedOffset, Utc};
+use crate::analyze::SessionResult;
+use crate::model::{Msg, NetworkFingerprint};
+use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
 mod best_worst;
+mod cluster;
+mod findings;
 mod kind;
 pub mod one_path;
+mod rows;
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,
@@ -228,229 +231,26 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     // 3. Per-session rows & band metadata.
     let mut session_bands: Vec<BTreeSet<String>> = Vec::with_capacity(sessions.len());
     for s in &sessions {
-        let primary = s
-            .report
-            .ifaces
-            .iter()
-            .filter(|i| i.ticks > 0)
-            .max_by_key(|i| (i.role == Some(IfaceRole::Wifi), i.ticks))
-            .or_else(|| s.report.ifaces.first());
-        let mut bands = BTreeSet::new();
-        for i in &s.report.ifaces {
-            for b in &i.bands {
-                bands.insert(b.band.clone());
-            }
-        }
-        session_bands.push(bands.clone());
-
-        let hours = s.report.hours;
-        let div_h = if hours > 1e-4 { hours } else { 1.0 };
-        let (iface, avail, outs, micros, stalls, gw, net, loaded_net, sig, spd, retry) = match primary {
-            Some(p) => (
-                p.iface.clone(),
-                p.availability_pct,
-                p.episodes,
-                p.micro_drops,
-                p.stalls,
-                p.gw_rtt_med,
-                p.net_rtt_med,
-                p.loaded_net_rtt_med,
-                p.signal_med,
-                p.speed_med_mbps,
-                p.retry_rate_per_min,
-            ),
-            None => ("-".into(), 0.0, 0, 0, 0, None, None, None, None, None, None),
-        };
-        rep.sessions.push(SessionRow {
-            id: s.id.clone(),
-            label: s.label.clone(),
-            host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
-            point: s.meta.as_ref().and_then(|m| m.point.clone()),
-            from: s.report.from,
-            to: s.report.to,
-            hours,
-            iface,
-            bands: bands.into_iter().collect(),
-            availability_pct: avail,
-            outages: outs,
-            micro_drops: micros,
-            stalls,
-            outages_per_h: if hours > 1e-4 { f64::from(outs) / div_h } else { 0.0 },
-            micro_per_h: if hours > 1e-4 { f64::from(micros) / div_h } else { 0.0 },
-            gw_rtt_med: gw,
-            net_rtt_med: net,
-            loaded_net_rtt_med: loaded_net,
-            signal_med: sig,
-            speed_med_mbps: spd,
-            retry_rate_per_min: retry,
-            observer_incidents: s.report.observer_incidents,
-            measured: s.report.ifaces.iter().any(|i| i.ticks > 0),
-            rf: None,
-        });
+        let (row, bands) = rows::session_row(s);
+        rep.sessions.push(row);
+        session_bands.push(bands);
     }
 
     // 4. Overlap duration where >= 2 sessions were active simultaneously.
-    rep.overlap_hours = total_multi_observer_hours(&sessions);
+    rep.overlap_hours = cluster::total_multi_observer_hours(&sessions);
 
     // 5. Cluster network-caused episodes (`Episode::is_network_caused`) across sessions within ±tolerance_s.
-    let tol = Duration::milliseconds((opts.tolerance_s * 1000.0).round() as i64);
-    let mut all_eps: Vec<(usize, &Episode)> = Vec::new();
-    for (idx, s) in sessions.iter().enumerate() {
-        for ep in &s.report.episodes {
-            if ep.is_network_caused() {
-                all_eps.push((idx, ep));
-            }
-        }
-    }
-    all_eps.sort_by(|(ia, a), (ib, b)| a.time_order(b).then(ia.cmp(ib)));
-
-    struct Cluster<'a> {
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        items: Vec<(usize, &'a Episode)>,
-    }
-    let mut clusters: Vec<Cluster<'_>> = Vec::new();
-    for (idx, ep) in all_eps {
-        match clusters.last_mut() {
-            Some(c) if ep.start <= c.end + tol => {
-                c.end = c.end.max(ep.end);
-                c.items.push((idx, ep));
-            }
-            _ => clusters.push(Cluster { start: ep.start, end: ep.end, items: vec![(idx, ep)] }),
-        }
-    }
-
-    let mut tally = kind::Tallies::default();
-    for c in clusters {
-        let aff_idx: BTreeSet<usize> = c.items.iter().map(|(i, _)| *i).collect();
-        let active: Vec<usize> = sessions
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                if aff_idx.contains(&i) {
-                    return Some(i);
-                }
-                let (Some(f), Some(t)) = (s.report.from, s.report.to) else { return None };
-                let has_active_iface = s.report.ifaces.iter().any(|inf| inf.ticks > 0);
-                let covered = f <= c.end + tol && t >= c.start - tol;
-                let gapped = s.gaps.iter().any(|(gs, ge)| *gs < c.end + tol && *ge > c.start - tol);
-                (has_active_iface && covered && !gapped).then_some(i)
-            })
-            .collect();
-        if active.len() < 2 {
-            continue;
-        }
-        let unaff_idx: Vec<usize> = active.iter().copied().filter(|i| !aff_idx.contains(i)).collect();
-        let affected: Vec<String> = aff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
-        let unaffected: Vec<String> = unaff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
-
-        let view = kind::ClusterView {
-            items: &c.items,
-            affected: &aff_idx,
-            unaffected: &unaff_idx,
-            active: active.len(),
-            session_bands: &session_bands,
-        };
-        let (kind, detail) = kind::of(&view, |i| sessions[i].label.clone(), &mut tally);
-        rep.correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
-    }
+    let (correlated, tally) = cluster::correlate(&sessions, &session_bands, opts);
+    rep.correlated = correlated;
 
     // 6. Plain-language findings.
-    if !rep.network_matches.is_empty() {
-        let all_same = rep.network_matches.iter().all(|m| matches!(m.match_kind, NetworkMatch::Same | NetworkMatch::Likely));
-        let any_diff = rep.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different);
-        if any_diff {
-            let diffs: Vec<String> = rep
-                .network_matches
-                .iter()
-                .filter(|m| m.match_kind == NetworkMatch::Different)
-                .map(|m| format!("{} vs {}: {}", m.a, m.b, m.reason))
-                .collect();
-            rep.say(crate::msg!("cf_diff_net", "Warning: sessions may be from DIFFERENT networks ({list}).", list = diffs.join("; ")));
-        } else if all_same {
-            let reason = rep.network_matches[0].reason.clone();
-            rep.say(crate::msg!(
-                "cf_same_net",
-                "Network match confirmed across all {n} sessions ({reason}).",
-                n = sessions.len(),
-                reason = reason
-            ));
-        }
-    }
-
-    if rep.overlap_hours > 0.0 {
-        let (h, tol) = (format!("{:.2}", rep.overlap_hours), format!("{:.1}", opts.tolerance_s));
-        rep.say(crate::msg!(
-            "cf_window",
-            "Concurrent observation window (2+ points active at once): {h} h (clock tolerance ±{tol} s).",
-            h = h,
-            tol = tol
-        ));
-        if tally.shared > 0 {
-            rep.say(crate::msg!(
-                "cf_shared",
-                "{n} shared outage(s) hit every active observer at the same time — router, cable line, or ISP problem.",
-                n = tally.shared
-            ));
-        }
-        if tally.wifi_only > 0 {
-            rep.say(crate::msg!("cf_wifi_only", "{n} Wi-Fi-only outage(s) hit every Wi-Fi observer while a co-located wired connection stayed online — router Wi-Fi / AP problem, not the upstream line.", n = tally.wifi_only));
-        }
-        for (idx, count) in tally.local {
-            rep.say(crate::msg!(
-                "cf_local",
-                "{label}: {n} local outage(s) happened while other active observer(s) stayed online — Wi-Fi issue at this point.",
-                label = sessions[idx].label,
-                n = count
-            ));
-        }
-        for (band, count) in tally.band {
-            rep.say(crate::msg!(
-                "cf_band",
-                "{band}: {n} band-specific outage(s) occurred while other frequency band(s) stayed online.",
-                band = band,
-                n = count
-            ));
-        }
-    } else if sessions.len() >= 2 {
-        rep.say(crate::msg!(
-            "cf_no_overlap",
-            "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed."
-        ));
-    }
+    findings::say_findings(&mut rep, &sessions, tally, opts);
 
     if let Some(m) = best_worst::finding(&rep.sessions) {
         rep.say(m);
     }
 
     rep
-}
-
-fn total_multi_observer_hours(sessions: &[SessionResult]) -> f64 {
-    let mut pts: Vec<(DateTime<Utc>, i32)> = Vec::new();
-    for s in sessions {
-        if let (Some(f), Some(t)) = (s.report.from, s.report.to)
-            && t > f
-        {
-            pts.push((f, 1));
-            pts.push((t, -1));
-        }
-    }
-    pts.sort_by_key(|(t, d)| (*t, *d));
-    let mut active = 0i32;
-    let mut prev: Option<DateTime<Utc>> = None;
-    let mut total_ms = 0i64;
-    for (t, d) in pts {
-        if active >= 2
-            && let Some(p) = prev
-            && t > p
-        {
-            total_ms += (t - p).num_milliseconds();
-        }
-        active += d;
-        prev = Some(t);
-    }
-    total_ms as f64 / 3_600_000.0
 }
 
 fn cell(s: &str) -> String {

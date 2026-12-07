@@ -6,7 +6,6 @@ use super::*;
 pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;
     let mut s = String::new();
-    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     title(&mut s, r);
     let _ = writeln!(s, "## Findings\n");
     for x in &r.findings {
@@ -18,6 +17,26 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- {x}");
         }
     }
+    bands_section(&mut s, r);
+    outages_section(&mut s, r);
+    observer_section(&mut s, r);
+    limits_and_security_section(&mut s, r);
+    hourly_section(&mut s, r);
+    anomalies_section(&mut s, r);
+    router_section(&mut s, r);
+    lan_section(&mut s, r);
+    if !r.monitor_gaps.is_empty() {
+        let _ = writeln!(s, "\n## Monitor gaps (data missing)\n");
+        for x in &r.monitor_gaps {
+            let _ = writeln!(s, "- {x}");
+        }
+    }
+    s
+}
+
+/// The per-band Wi-Fi table, when a path has bands.
+fn bands_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     if r.ifaces.iter().any(|i| !i.bands.is_empty()) {
         let _ = writeln!(s, "\n## Per-band Wi-Fi breakdown\n");
         let _ = writeln!(
@@ -44,6 +63,12 @@ pub fn to_markdown(r: &Report) -> String {
             }
         }
     }
+}
+
+/// The outages longer than a micro-drop (at most 200).
+fn outages_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
+    let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "\n## Outages (longer than micro-drops)\n");
     let _ = writeln!(s, "| start | iface | duration | state | cause | origin | attribution | context |\n|---|---|---|---|---|---|---|---|");
     for e in r.episodes.iter().filter(|e| e.duration_s > r.micro_max_s).take(200) {
@@ -60,6 +85,11 @@ pub fn to_markdown(r: &Report) -> String {
             cell(&e.context.join("; "))
         );
     }
+}
+
+/// Observer trust and observer findings.
+fn observer_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     let trust = &r.observer_trust;
     if !r.observer_findings.is_empty() || trust.level != TrustLevel::Clean {
         let _ = writeln!(s, "\n## Observer health\n");
@@ -79,6 +109,11 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- {x}");
         }
     }
+}
+
+/// Session-wide limits and security events (at most 200).
+fn limits_and_security_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     if !r.session_blinds.is_empty() {
         let _ = writeln!(s, "\n## Session-wide limits\n");
         for b in &r.session_blinds {
@@ -94,6 +129,11 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- … ({} additional security events omitted)", r.security_events.len() - 200);
         }
     }
+}
+
+/// The hourly profile of each path.
+fn hourly_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     for i in &r.ifaces {
         let _ = writeln!(s, "\n## Hourly profile: {}\n", i.iface);
         let _ = writeln!(s, "| hour | loss % | router RTT med/p95 | internet RTT med/p95 | outages | micro |\n|---|---|---|---|---|---|");
@@ -113,7 +153,11 @@ pub fn to_markdown(r: &Report) -> String {
             );
         }
     }
-    anomalies_section(&mut s, r);
+}
+
+/// Router log matches and router telemetry.
+fn router_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     if !r.router_log_matches.is_empty() {
         let _ = writeln!(s, "\n## Router log\n");
         for x in &r.router_log_matches {
@@ -136,6 +180,11 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- WAN packet rate: p95 {rxp:.0} pkt/s down, {txp:.0} pkt/s up");
         }
     }
+}
+
+/// The LAN device sweep summary.
+fn lan_section(s: &mut String, r: &Report) {
+    use std::fmt::Write;
     if let Some(lr) = &r.lan {
         let _ = writeln!(s, "\n## LAN devices\n");
         let _ = writeln!(
@@ -151,13 +200,6 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- Evening (18–24) median {peak:.0} vs off-peak {off:.0}");
         }
     }
-    if !r.monitor_gaps.is_empty() {
-        let _ = writeln!(s, "\n## Monitor gaps (data missing)\n");
-        for x in &r.monitor_gaps {
-            let _ = writeln!(s, "- {x}");
-        }
-    }
-    s
 }
 
 /// The anomaly list. A cut says how many periods it leaves out, so no reader takes the list for

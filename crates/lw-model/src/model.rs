@@ -45,98 +45,6 @@ pub enum IncidentOrigin {
     Unknown,
 }
 
-/// Health metrics of the measuring host itself (recorded on the `host` stream).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct HostSample {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cpu_pct: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load1: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mem_used_pct: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mem_avail_mb: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub disk_free_bytes: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub temp_c: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rpi_throttled: Option<u32>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub throttled: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clock_synced: Option<bool>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub wifi_power_save: BTreeMap<String, bool>,
-}
-
-/// Read-only router telemetry collected via UPnP IGD (optional, disabled by default).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct RouterSample {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_access: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phy_status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub uptime_s: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link_down_mbps: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link_up_mbps: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_rx_mbps: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_tx_mbps: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_rx_pps: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wan_tx_pps: Option<f64>,
-    /// True when the router's cumulative byte counter is clamped at i32/u32 MAX.
-    #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub bytes_saturated: bool,
-}
-
-impl RouterSample {
-    /// True when the router reports that the WAN is not up.
-    ///
-    /// UPnP IGD values (compared case-insensitively):
-    /// - `ConnectionStatus` (WANIPConnection): Unconfigured, Connecting, Connected,
-    ///   PendingDisconnect, Disconnecting, Disconnected. Only `Connected` is up.
-    /// - `PhysicalLinkStatus` (WANCommonInterfaceConfig): Up, Down, Initializing, Unavailable. Only `Up` is up.
-    ///
-    /// A missing value is not "down": routers that do not report it stay silent.
-    pub fn wan_down(&self) -> bool {
-        self.wan_status.as_deref().is_some_and(|s| !s.eq_ignore_ascii_case("Connected"))
-            || self.phy_status.as_deref().is_some_and(|s| !s.eq_ignore_ascii_case("Up"))
-    }
-}
-
-/// Active device count on the local subnet (counts only; no addresses or MACs).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct LanSample {
-    pub iface: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prefix_len: Option<u8>,
-    pub probed: u32,
-    pub ping_alive: u32,
-    pub arp_alive: u32,
-    pub unique_seen: u32,
-}
-
 /// Role of a monitored interface. Free-form name lives in `IfaceId`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -295,119 +203,6 @@ pub struct Sample {
 
 fn is_false(b: &bool) -> bool {
     !*b
-}
-
-/// Wi-Fi station statistics (nl80211 GET_STATION + GET_INTERFACE).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct WifiStation {
-    pub iface: String,
-    pub connected: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bssid: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssid: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub freq_mhz: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channel: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub width_mhz: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub signal_dbm: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub signal_avg_dbm: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tx_bitrate_mbps: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rx_bitrate_mbps: Option<f64>,
-    /// Counters are cumulative as reported by the driver.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tx_retries: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tx_failed: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub beacon_loss: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub connected_s: Option<u32>,
-    /// Whether Wi-Fi client power-save is currently enabled on the interface.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub power_save: Option<bool>,
-}
-
-/// Channel survey for one frequency (nl80211 GET_SURVEY). Times are cumulative ms.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct SurveyEntry {
-    pub freq_mhz: u32,
-    /// True for the channel the interface currently uses.
-    pub in_use: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub noise_dbm: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub active_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub busy_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rx_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tx_ms: Option<u64>,
-}
-
-/// Derived utilisation over the interval between two surveys of the in-use channel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct ChannelLoad {
-    pub iface: String,
-    pub freq_mhz: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub noise_dbm: Option<i32>,
-    /// Percent of time the medium was busy (any source).
-    pub busy_pct: f64,
-    /// Percent of time receiving frames (all, not only ours).
-    pub rx_pct: f64,
-    /// Percent of time we transmitted.
-    pub tx_pct: f64,
-    pub interval_ms: u64,
-}
-
-/// One neighbouring network from a scan.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct ScanBss {
-    pub bssid: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssid: Option<String>,
-    pub freq_mhz: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channel: Option<u32>,
-    /// Advertised channel width in MHz parsed from beacon/probe-response IEs (20/40/80/160).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width_mhz: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub signal_dbm: Option<f64>,
-    /// Milliseconds since the BSS was last seen, as reported by the kernel.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub seen_ms_ago: Option<u32>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub associated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub security: Option<String>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub wps: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pmf: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct ScanReport {
-    pub iface: String,
-    pub bss: Vec<ScanBss>,
-    /// True when results come from a scan we triggered, false when only cached.
-    pub fresh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -652,9 +447,13 @@ mod event;
 mod probe;
 pub use probe::ProbeResult;
 mod host_alert;
+mod observer_samples;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
+pub use observer_samples::{HostSample, LanSample, RouterSample};
 mod path_state;
 mod record;
 #[cfg(test)]
 mod tests;
 mod verdict;
+mod wifi;
+pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};

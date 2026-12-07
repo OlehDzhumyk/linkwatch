@@ -58,8 +58,7 @@ impl RunEnds {
 
     /// The time of the last line of the other run written last before `start`.
     fn end_before(&self, run: &str, start: LineKey) -> Option<DateTime<Utc>> {
-        let before = |l: &LineKey| if start.0 > 0 { l.0 < start.0 } else { l.1 <= start.1 };
-        self.last.iter().filter(|(r, l)| r.as_str() != run && before(l)).map(|(_, l)| *l).max().map(|l| l.1)
+        self.last.iter().filter(|(r, l)| r.as_str() != run && written_before(start, **l)).map(|(_, l)| *l).max().map(|l| l.1)
     }
 }
 
@@ -115,8 +114,12 @@ fn read_from(events: &[Envelope]) -> Option<NaiveDate> {
 /// order of [`RunEnds`]: `seq`, or time for lines with `seq` 0).
 fn other_run_line_before(events: &[Envelope], start: &Envelope) -> Option<DateTime<Utc>> {
     let key = |e: &Envelope| -> LineKey { (e.seq, e.ts) };
-    let before = |e: &&Envelope| if start.seq > 0 { e.seq < start.seq } else { e.ts <= start.ts };
-    events.iter().filter(|e| e.run != start.run).filter(before).map(key).max().map(|l| l.1)
+    events.iter().filter(|e| e.run != start.run).map(key).filter(|l| written_before(key(start), *l)).max().map(|l| l.1)
+}
+
+/// True when `line` was written before `start`: by `seq`, or by time when `start` has `seq` 0.
+fn written_before(start: LineKey, line: LineKey) -> bool {
+    if start.0 > 0 { line.0 < start.0 } else { line.1 <= start.1 }
 }
 
 #[cfg(test)]

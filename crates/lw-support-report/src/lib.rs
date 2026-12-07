@@ -13,10 +13,12 @@ use lw_core::{analyze, compare, limits, verdict};
 use lw_model::msg;
 use {lw_model as model, lw_router as router, lw_session as session, lw_site as site};
 
+mod facts;
 mod findings;
 pub mod i18n;
 mod incident_rows;
 mod pack_limits;
+mod pack_types;
 mod points;
 mod redact;
 pub mod render;
@@ -24,177 +26,80 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::analyze::{Episode, Report, RouterLine, is_load_provoked};
+use crate::analyze::Report;
 use crate::compare::{CompareOpts, CompareReport, CorrelatedKind, NetworkMatch, compare};
-use crate::model::{IfaceRole, IncidentOrigin, Verdict};
-use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
-use crate::site::Site;
-use chrono::{DateTime, Utc};
-use incident_rows::{IncidentRows, fmt_stamp};
+use chrono::Utc;
+use facts::PackFacts;
+use incident_rows::{AskStamps, IncidentRows};
 use points::{before_after_deltas, build_rows};
 use redact::Redactor;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
+pub use pack_types::{
+    AlreadyRuledOut, AskSeverity, ReadinessAssessment, ReadinessLevel, RedactionLevel, SupportAsk, SupportAudience, SupportFormat,
+    SupportIncidentRow, SupportInput, SupportLang, SupportOpts, SupportPack,
+};
 pub use points::SupportPointRow;
 pub use render::{render_html, render_markdown};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum SupportAudience {
-    #[default]
-    Isp,
-    Landlord,
-    Admin,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum SupportLang {
-    #[default]
-    En,
-    Uk,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum RedactionLevel {
-    None,
-    #[default]
-    Standard,
-    Strict,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
-pub enum SupportFormat {
-    #[default]
-    Text,
-    Md,
-    Html,
-    Json,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum ReadinessLevel {
-    High,
-    Medium,
-    Low,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum AskSeverity {
-    Critical,
-    High,
-    Medium,
-    Info,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct SupportAsk {
-    pub code: String,
-    pub severity: AskSeverity,
-    pub target: SupportAudience,
-    pub summary: String,
-    pub rationale: String,
-    pub evidence_timestamps: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct ReadinessAssessment {
-    pub level: ReadinessLevel,
-    pub warnings: Vec<String>,
-    pub warning_codes: Vec<String>,
-    pub do_not_file_isp_line_ticket: bool,
-    pub suggested_audience: Option<SupportAudience>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct AlreadyRuledOut {
-    pub wired_ethernet_tested: bool,
-    pub ntp_clock_synced: bool,
-    pub wifi_power_save_off: bool,
-    pub router_zero_reboots: bool,
-    pub observer_faults_excluded: bool,
-    pub load_incidents_excluded: bool,
-    pub host_continuous_uptime: bool,
-    pub items: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct SupportIncidentRow {
-    pub start_utc: String,
-    pub start_local: String,
-    pub duration_s: f64,
-    pub iface: String,
-    pub state: String,
-    pub cause: String,
-    pub detail: String,
-    /// The analyzer could not attribute this outage (attribution `inconclusive`). It is not a
-    /// network fault: the cause column holds the layer it would blame, if it could judge it.
-    pub inconclusive: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-pub struct SupportPack {
-    pub generated_at: DateTime<Utc>,
-    pub audience: SupportAudience,
-    pub lang: SupportLang,
-    pub redaction: RedactionLevel,
-    pub title: String,
-    pub verdict_headline: String,
-    pub methodology: Vec<String>,
-    pub readiness: ReadinessAssessment,
-    pub ruled_out: AlreadyRuledOut,
-    pub asks: Vec<SupportAsk>,
-    pub findings: Vec<String>,
-    /// What the sessions cannot prove, e.g. an ISP hop that was never found.
-    pub session_limits: Vec<String>,
-    pub points: Vec<SupportPointRow>,
-    pub incidents: Vec<SupportIncidentRow>,
-    /// Incidents in the log before the cut: `incidents` can hold fewer.
-    pub incidents_total: u32,
-    pub security_notes: Vec<String>,
-    pub free_text_notes: Vec<String>,
-    pub short_text: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct SupportOpts {
-    pub audience: SupportAudience,
-    pub lang: SupportLang,
-    pub redaction: RedactionLevel,
-    pub tolerance_s: f64,
-}
-
-impl Default for SupportOpts {
-    fn default() -> Self {
-        Self { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 }
-    }
-}
-
-pub struct SupportInput<'a> {
-    pub sessions: &'a [SessionResult],
-    pub site: Option<&'a Site>,
-    pub router_audit: Option<&'a RouterAudit>,
-    pub cve: Option<&'a CveLookupResponse>,
-    pub router_log: &'a [RouterLine],
-}
-
 fn has_evening_lan_surge(sessions: &[SessionResult]) -> bool {
     sessions.iter().any(|s| s.report.findings_msg.iter().any(|m| m.code == "f_lan_evening"))
+}
+
+/// The fault rules of the pack, judged from its facts and the comparison of its sessions.
+/// ADR 0001 debt (tasks/0341 Follow-ups): these rules belong in `lw-core`.
+struct FaultRules {
+    network_mismatch: bool,
+    has_wired: bool,
+    has_wifi: bool,
+    shared_or_line_corr: bool,
+    no_upstream_outages: bool,
+    wifi_symptoms: bool,
+    wifi_only_fault: bool,
+    load_only_fault: bool,
+    has_concurrent_dual_observers: bool,
+}
+
+impl FaultRules {
+    fn judge(f: &PackFacts<'_>, cmp_opt: Option<&CompareReport>) -> Self {
+        let network_mismatch = cmp_opt.is_some_and(|c| c.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different));
+
+        let has_wired = f.wired_count > 0;
+        let has_wifi = f.wifi_count > 0;
+        let shared_or_line_corr = cmp_opt.is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::SharedOutage)));
+        let wifi_only_corr = cmp_opt
+            .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
+
+        let no_upstream_outages = f.router_incidents == 0 && f.beyond_router == 0 && f.dns_incidents == 0 && !shared_or_line_corr;
+        // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
+        let weak_signal = f.worst_signal.is_some_and(limits::is_weak_signal);
+        let wifi_symptoms =
+            f.wifi_incidents > 0 || wifi_only_corr || weak_signal || f.max_retry_rate.is_some_and(limits::is_high_retry_rate);
+        // A Wi-Fi incident, or a network-caused incident of a Wi-Fi path while another session's
+        // path stayed up (a one-path session names its incidents `SinglePath`).
+        let wifi_failed = f.wifi_incidents > 0 || (wifi_only_corr && f.wifi_path_incidents > 0);
+        // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
+        let wifi_only_fault = !network_mismatch
+            && has_wired
+            && f.wired_healthy == f.wired_count
+            && no_upstream_outages
+            && f.mixed_incidents == 0
+            && wifi_failed;
+        let load_only_fault = f.total_net_incidents == 0 && f.total_load_incidents > 0 && !shared_or_line_corr;
+
+        let has_concurrent_dual_observers = cmp_opt.is_some_and(|c| c.overlap_hours >= 2.0 && f.all_ntp_synced);
+        Self {
+            network_mismatch,
+            has_wired,
+            has_wifi,
+            shared_or_line_corr,
+            no_upstream_outages,
+            wifi_symptoms,
+            wifi_only_fault,
+            load_only_fault,
+            has_concurrent_dual_observers,
+        }
+    }
 }
 
 /// Synthesizes a complete support & escalation pack from analyzed session data.
@@ -213,292 +118,195 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let input = &SupportInput { sessions: fixed.as_deref().unwrap_or(input.sessions), ..*input };
 
     let (points, session_rows) = build_rows(input, cmp_opt.as_ref(), &redactor, lang);
+    let mut f = PackFacts::collect(input.sessions, &redactor);
+    let rules = FaultRules::judge(&f, cmp_opt.as_ref());
+    let readiness = readiness(input, opts, &f, &rules);
+    let ruled_out = ruled_out(input, lang, &f, &rules);
 
-    // Aggregate measurements across sessions.
-    let mut wired_count = 0usize;
-    let mut wired_healthy = 0usize;
-    let mut wifi_count = 0usize;
-    let mut dual_path = false;
-    let mut all_ntp_synced = !input.sessions.is_empty();
-    let mut any_power_save = false;
-    let mut any_polluted = false;
-    let mut any_gaps = false;
-    let mut max_hours = 0.0f64;
-    let mut min_tick_s = 1.0f64;
-    let mut total_net_incidents = 0u32;
-    let mut total_obs_incidents = 0u32;
-    let mut total_load_incidents = 0u32;
-    let mut line_incidents = 0u32;
-    let mut router_incidents = 0u32;
-    let (mut beyond_router, mut upstream_incidents) = (0u32, 0u32);
-    let mut dns_incidents = 0u32;
-    let mut wifi_incidents = 0u32;
-    let mut mixed_incidents = 0u32;
-    let mut router_resets = 0u32;
-    let mut rogue_dhcp = false;
-    let mut dhcp_server_changed = false;
-    let mut wifi_path_incidents = 0u32;
-    let mut has_router_telemetry = false;
-    let mut loaded_rtt_peak: Option<f64> = None;
-    let mut idle_rtt_med: Option<f64> = None;
-    let mut worst_signal: Option<f64> = None;
-    let mut max_retry_rate: Option<f64> = None;
-    let mut evening_speed_collapse = false;
-    let mut evening_rtt_spike = false;
+    // Build UTC + local incident table rows (unprovoked non-observer only).
+    f.unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
+    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
+        incident_rows::build(&f.unprovoked_eps, input, &redactor, lang, opts.audience);
 
-    let mut unprovoked_eps: Vec<(usize, &Episode)> = Vec::new();
-    let mut load_eps_ts: Vec<String> = Vec::new();
-    let mut free_text_notes: BTreeSet<String> = BTreeSet::new();
+    let lan_surge = has_evening_lan_surge(input.sessions);
+    let ev = AskEvidence {
+        stamps: &stamps,
+        has_docsis: !docsis_matched_notes.is_empty(),
+        host_continuous_uptime: ruled_out.host_continuous_uptime,
+    };
+    let mut asks = evidence_asks(opts, &f, &rules, &ev);
+    asks.extend(congestion_and_wifi_asks(opts, &f, &rules, &points, lan_surge));
+    let security_notes = security(input, opts, &redactor, &mut asks);
 
-    for (idx, s) in input.sessions.iter().enumerate() {
-        max_hours = max_hours.max(points::measured_hours(&s.report));
-        if s.report.tick_s > 0.0 {
-            min_tick_s = s.report.tick_s;
-        }
-        total_net_incidents += s.report.network_incidents;
-        total_obs_incidents += s.report.observer_incidents;
-        total_load_incidents += s.report.load_incidents;
-        line_incidents += incident_rows::incidents_of(&s.report, Verdict::LineProblem);
-        router_incidents += incident_rows::incidents_of(&s.report, Verdict::RouterProblem);
-        beyond_router += incident_rows::beyond_router_incidents(&s.report);
-        upstream_incidents += incident_rows::incidents_of(&s.report, Verdict::UpstreamProblem);
-        dns_incidents += incident_rows::incidents_of(&s.report, Verdict::Dns);
-        wifi_incidents += incident_rows::incidents_of(&s.report, Verdict::WifiProblem);
-        mixed_incidents += incident_rows::incidents_of(&s.report, Verdict::Mixed);
-
-        if s.clock_synced != Some(true) || s.report.observer_findings_msg.iter().any(|m| m.code == "o_ntp") {
-            all_ntp_synced = false;
-        }
-        if s.report.observer_findings_msg.iter().any(|m| m.code == "o_power_save") {
-            any_power_save = true;
-        }
-        // Power-save has its own warning; other host pollution (late ticks, throttling) too.
-        if s.report.observer_trust.level == crate::analyze::TrustLevel::Polluted
-            && s.report.observer_trust.reasons.iter().any(|m| m.code != "t_power_save")
-        {
-            any_polluted = true;
-        }
-        if !s.gaps.is_empty() || !s.report.monitor_gaps.is_empty() {
-            any_gaps = true;
-        }
-        has_router_telemetry |= s.report.router.as_ref().is_some_and(|rr| rr.samples > 0);
-        let evidence = verdict::Evidence::of_report(&s.report);
-        router_resets += evidence.router_resets;
-        dhcp_server_changed |= evidence.dhcp_server_changed;
-        rogue_dhcp |= s.report.security_events.iter().any(|ev| verdict::is_gateway_or_dhcp_change(ev));
-
-        let mut s_has_wired = false;
-        let mut s_has_wifi = false;
-        for iface in &s.report.ifaces {
-            if iface.ticks == 0 && !iface.had_link {
-                continue;
-            }
-            match iface.role {
-                Some(IfaceRole::Ethernet) => {
-                    s_has_wired = true;
-                    wired_count += 1;
-                    if iface.availability_pct >= 99.5 {
-                        wired_healthy += 1;
-                    }
-                    if let Some(v) = iface.net_rtt_med {
-                        idle_rtt_med = Some(idle_rtt_med.map_or(v, |c| c.min(v)));
-                    }
-                    if let Some(v) = iface.loaded_net_rtt_med {
-                        loaded_rtt_peak = Some(loaded_rtt_peak.map_or(v, |c| c.max(v)));
-                    }
-                }
-                Some(IfaceRole::Wifi) => {
-                    s_has_wifi = true;
-                    wifi_count += 1;
-                    if let Some(sig) = iface.signal_med {
-                        worst_signal = Some(worst_signal.map_or(sig, |c| c.min(sig)));
-                    }
-                    if let Some(r) = iface.retry_rate_per_min {
-                        max_retry_rate = Some(max_retry_rate.map_or(r, |c| c.max(r)));
-                    }
-                    if let Some(v) = iface.loaded_net_rtt_med {
-                        loaded_rtt_peak = Some(loaded_rtt_peak.map_or(v, |c| c.max(v)));
-                    }
-                    if idle_rtt_med.is_none()
-                        && let Some(v) = iface.net_rtt_med
-                    {
-                        idle_rtt_med = Some(v);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if s_has_wired && s_has_wifi {
-            dual_path = true;
-        }
-        for f in &s.report.findings_msg {
-            if f.code == "f_evening_speed" {
-                evening_speed_collapse = true;
-            } else if f.code == "f_evening_rtt" {
-                evening_rtt_spike = true;
-            }
-        }
-        for ep in &s.report.episodes {
-            if ep.origin == IncidentOrigin::Observer {
-                continue;
-            }
-            if ep.role == IfaceRole::Wifi && ep.is_network_caused() {
-                wifi_path_incidents += 1;
-            }
-            if is_load_provoked(ep) {
-                load_eps_ts.push(fmt_stamp(ep.start, s.report.tz()));
-            } else if ep.is_network_caused() || ep.is_inconclusive() {
-                // Inconclusive episodes stay in the log, marked as such. They never reach the
-                // ISP, router or DNS timestamps below.
-                unprovoked_eps.push((idx, ep));
-            }
-        }
-        if let Some(note) = s.meta.as_ref().and_then(|m| m.note.as_deref()) {
-            let trimmed = redactor.text(note.trim());
-            if !trimmed.is_empty() {
-                free_text_notes.insert(trimmed);
-            }
-        }
+    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
+    if (f.evening_speed_collapse || f.evening_rtt_spike) && lan_surge {
+        findings.push(i18n::finding_household_evening_surge(lang).into());
     }
+    findings.extend(before_after_deltas(&session_rows, lang));
 
-    let network_mismatch = cmp_opt.as_ref().is_some_and(|c| c.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different));
+    let evidence = verdict::Evidence {
+        other_network: rules.network_mismatch,
+        dhcp_server_changed: f.dhcp_server_changed,
+        router_resets: f.router_resets,
+        wifi_only: rules.wifi_only_fault,
+    };
+    let mut pack = SupportPack {
+        generated_at: Utc::now(),
+        audience: opts.audience,
+        lang,
+        redaction: opts.redaction,
+        title: i18n::report_title(lang, opts.audience).into(),
+        verdict_headline: pack_headline(input.sessions, evidence, lang),
+        methodology: i18n::methodology_lines(lang, f.min_tick_s, rules.has_wired, rules.has_wifi, f.all_ntp_synced),
+        readiness,
+        ruled_out,
+        asks,
+        findings,
+        session_limits: findings::session_limits(input.sessions, &redactor, lang),
+        points,
+        incidents,
+        incidents_total,
+        security_notes,
+        free_text_notes: std::mem::take(&mut f.free_text_notes).into_iter().collect(),
+        short_text: String::new(),
+    };
+    pack.short_text = render::render_short_text(&pack);
+    pack
+}
 
-    let has_wired = wired_count > 0;
-    let has_wifi = wifi_count > 0;
-    let shared_or_line_corr =
-        cmp_opt.as_ref().is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::SharedOutage)));
-    let wifi_only_corr = cmp_opt
-        .as_ref()
-        .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
-
-    let no_upstream_outages = router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
-    // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
-    let weak_signal = worst_signal.is_some_and(limits::is_weak_signal);
-    let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(limits::is_high_retry_rate);
-    // A Wi-Fi incident, or a network-caused incident of a Wi-Fi path while another session's
-    // path stayed up (a one-path session names its incidents `SinglePath`).
-    let wifi_failed = wifi_incidents > 0 || (wifi_only_corr && wifi_path_incidents > 0);
-    // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
-    let wifi_only_fault =
-        !network_mismatch && has_wired && wired_healthy == wired_count && no_upstream_outages && mixed_incidents == 0 && wifi_failed;
-    let load_only_fault = total_net_incidents == 0 && total_load_incidents > 0 && !shared_or_line_corr;
-
-    let has_concurrent_dual_observers = cmp_opt.as_ref().is_some_and(|c| c.overlap_hours >= 2.0 && all_ntp_synced);
-
-    let mut warning_codes = Vec::new();
-    let mut warnings = Vec::new();
+/// The readiness of the pack: its warnings, the level and whether an ISP line ticket is wrong.
+fn readiness(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'_>, r: &FaultRules) -> ReadinessAssessment {
+    let lang = opts.lang;
+    let mut warning_codes: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut warn = |code: &str, text: String| {
+        warning_codes.push(code.into());
+        warnings.push(text);
+    };
     if input.sessions.is_empty() {
-        warning_codes.push("warn_no_sessions".into());
-        warnings.push(i18n::warn_no_sessions(lang).into());
+        warn("warn_no_sessions", i18n::warn_no_sessions(lang).into());
     }
-    if network_mismatch {
-        warning_codes.push("warn_network_mismatch".into());
-        warnings.push(i18n::warn_network_mismatch(lang).into());
+    if r.network_mismatch {
+        warn("warn_network_mismatch", i18n::warn_network_mismatch(lang).into());
     }
-    if max_hours > 0.0 && max_hours < 2.0 {
-        warning_codes.push("warn_short_run".into());
-        warnings.push(i18n::warn_short_run(lang, max_hours));
+    if f.max_hours > 0.0 && f.max_hours < 2.0 {
+        warn("warn_short_run", i18n::warn_short_run(lang, f.max_hours));
     }
-    if opts.audience == SupportAudience::Isp && !has_wired && has_wifi && !wifi_only_fault {
-        warning_codes.push("warn_wifi_only_for_isp".into());
-        warnings.push(i18n::warn_wifi_only_for_isp(lang).into());
+    if opts.audience == SupportAudience::Isp && !r.has_wired && r.has_wifi && !r.wifi_only_fault {
+        warn("warn_wifi_only_for_isp", i18n::warn_wifi_only_for_isp(lang).into());
     }
-    if any_power_save {
-        warning_codes.push("warn_power_save".into());
-        warnings.push(i18n::warn_power_save(lang).into());
+    if f.any_power_save {
+        warn("warn_power_save", i18n::warn_power_save(lang).into());
     }
-    if any_polluted {
-        warning_codes.push("warn_observer_polluted".into());
-        warnings.push(i18n::warn_observer_polluted(lang).into());
+    if f.any_polluted {
+        warn("warn_observer_polluted", i18n::warn_observer_polluted(lang).into());
     }
-    if !all_ntp_synced && !input.sessions.is_empty() {
-        warning_codes.push("warn_ntp_unsynced".into());
-        warnings.push(i18n::warn_ntp_unsynced(lang).into());
+    if !f.all_ntp_synced && !input.sessions.is_empty() {
+        warn("warn_ntp_unsynced", i18n::warn_ntp_unsynced(lang).into());
     }
-    if any_gaps {
-        warning_codes.push("warn_monitor_gaps".into());
-        warnings.push(i18n::warn_monitor_gaps(lang).into());
+    if f.any_gaps {
+        warn("warn_monitor_gaps", i18n::warn_monitor_gaps(lang).into());
     }
 
     let mut do_not_file_isp_line_ticket = false;
     let mut suggested_audience = None;
     if opts.audience == SupportAudience::Isp {
-        if wifi_only_fault {
+        let redirect = if r.wifi_only_fault {
+            Some((SupportAudience::Landlord, "warn_isp_line_healthy_wifi_only", i18n::warn_isp_line_healthy_wifi_only(lang)))
+        } else if r.load_only_fault {
+            Some((SupportAudience::Admin, "warn_load_provoked_only", i18n::warn_load_provoked_only(lang)))
+        } else if f.rogue_dhcp {
+            Some((SupportAudience::Admin, "warn_rogue_dhcp_local", i18n::warn_rogue_dhcp_local(lang)))
+        } else {
+            None
+        };
+        if let Some((audience, code, text)) = redirect {
             do_not_file_isp_line_ticket = true;
-            suggested_audience = Some(SupportAudience::Landlord);
-            warning_codes.push("warn_isp_line_healthy_wifi_only".into());
-            warnings.push(i18n::warn_isp_line_healthy_wifi_only(lang).into());
-        } else if load_only_fault {
-            do_not_file_isp_line_ticket = true;
-            suggested_audience = Some(SupportAudience::Admin);
-            warning_codes.push("warn_load_provoked_only".into());
-            warnings.push(i18n::warn_load_provoked_only(lang).into());
-        } else if rogue_dhcp {
-            do_not_file_isp_line_ticket = true;
-            suggested_audience = Some(SupportAudience::Admin);
-            warning_codes.push("warn_rogue_dhcp_local".into());
-            warnings.push(i18n::warn_rogue_dhcp_local(lang).into());
+            suggested_audience = Some(audience);
+            warn(code, text.into());
         }
     }
+    let level = readiness_level(input, opts, f, r);
+    ReadinessAssessment { level, warnings, warning_codes, do_not_file_isp_line_ticket, suggested_audience }
+}
 
+fn readiness_level(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'_>, r: &FaultRules) -> ReadinessLevel {
     let is_low = input.sessions.is_empty()
-        || network_mismatch
-        || max_hours < 2.0
-        || (opts.audience == SupportAudience::Isp && !has_wired)
-        || any_power_save
-        || any_polluted
-        || !all_ntp_synced
-        || any_gaps;
-    let is_high = !is_low && max_hours >= 6.0 && (dual_path || has_concurrent_dual_observers);
-    let readiness_level = if is_low {
+        || r.network_mismatch
+        || f.max_hours < 2.0
+        || (opts.audience == SupportAudience::Isp && !r.has_wired)
+        || f.any_power_save
+        || f.any_polluted
+        || !f.all_ntp_synced
+        || f.any_gaps;
+    let is_high = !is_low && f.max_hours >= 6.0 && (f.dual_path || r.has_concurrent_dual_observers);
+    if is_low {
         ReadinessLevel::Low
     } else if is_high {
         ReadinessLevel::High
     } else {
         ReadinessLevel::Medium
-    };
+    }
+}
 
-    // Already Ruled Out (strictly observed facts).
+/// Already Ruled Out (strictly observed facts).
+fn ruled_out(input: &SupportInput<'_>, lang: SupportLang, f: &PackFacts<'_>, r: &FaultRules) -> AlreadyRuledOut {
     let audit_has_uptime = input.router_audit.and_then(|a| a.uptime_s).is_some_and(|u| u >= 3600);
-    let wired_ethernet_tested = has_wired;
-    let ntp_clock_synced = all_ntp_synced && !input.sessions.is_empty();
-    let wifi_power_save_off = has_wifi && !any_power_save;
-    let router_zero_reboots = router_resets == 0 && (has_router_telemetry || audit_has_uptime);
+    let wired_ethernet_tested = r.has_wired;
+    let ntp_clock_synced = f.all_ntp_synced && !input.sessions.is_empty();
+    let wifi_power_save_off = r.has_wifi && !f.any_power_save;
+    let router_zero_reboots = f.router_resets == 0 && (f.has_router_telemetry || audit_has_uptime);
     let observer_faults_excluded = !input.sessions.is_empty();
     let load_incidents_excluded = !input.sessions.is_empty();
-    let host_continuous_uptime = !input.sessions.is_empty() && !any_gaps;
+    let host_continuous_uptime = !input.sessions.is_empty() && !f.any_gaps;
 
-    let mut ruled_items = Vec::new();
+    let mut items = Vec::new();
     if wired_ethernet_tested {
-        ruled_items.push(i18n::ro_wired(lang).into());
+        items.push(i18n::ro_wired(lang).into());
     }
     if ntp_clock_synced {
-        ruled_items.push(i18n::ro_ntp(lang).into());
+        items.push(i18n::ro_ntp(lang).into());
     }
     if wifi_power_save_off {
-        ruled_items.push(i18n::ro_power_save_off(lang).into());
+        items.push(i18n::ro_power_save_off(lang).into());
     }
     if router_zero_reboots {
-        ruled_items.push(i18n::ro_router_uptime(lang).into());
+        items.push(i18n::ro_router_uptime(lang).into());
     }
     if host_continuous_uptime {
-        ruled_items.push(i18n::ro_host_uptime(lang).into());
+        items.push(i18n::ro_host_uptime(lang).into());
     }
     if observer_faults_excluded {
-        ruled_items.push(i18n::ro_observer_excluded(lang, total_obs_incidents));
+        items.push(i18n::ro_observer_excluded(lang, f.total_obs_incidents));
     }
-    if load_incidents_excluded && total_load_incidents > 0 {
-        ruled_items.push(i18n::ro_load_excluded(lang, total_load_incidents));
+    if load_incidents_excluded && f.total_load_incidents > 0 {
+        items.push(i18n::ro_load_excluded(lang, f.total_load_incidents));
     }
+    AlreadyRuledOut {
+        wired_ethernet_tested,
+        ntp_clock_synced,
+        wifi_power_save_off,
+        router_zero_reboots,
+        observer_faults_excluded,
+        load_incidents_excluded,
+        host_continuous_uptime,
+        items,
+    }
+}
 
-    // Build UTC + local incident table rows (unprovoked non-observer only).
-    unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
-    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
-        incident_rows::build(&unprovoked_eps, input, &redactor, lang, opts.audience);
+/// The stamps and notes of the incident table that the evidence asks quote.
+struct AskEvidence<'a> {
+    stamps: &'a AskStamps,
+    has_docsis: bool,
+    host_continuous_uptime: bool,
+}
 
-    // Evidence-gated asks (S1-S7).
+/// Evidence-gated asks S1-S4: rogue DHCP, ISP line, router, DNS.
+fn evidence_asks(opts: &SupportOpts, f: &PackFacts<'_>, r: &FaultRules, ev: &AskEvidence<'_>) -> Vec<SupportAsk> {
+    let (stamps, has_docsis, host_continuous_uptime) = (ev.stamps, ev.has_docsis, ev.host_continuous_uptime);
+    let lang = opts.lang;
     let mut asks = Vec::new();
-    if rogue_dhcp {
+    if f.rogue_dhcp {
         asks.push(SupportAsk {
             code: "local_rogue_dhcp".into(),
             severity: AskSeverity::Critical,
@@ -509,50 +317,65 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let isp_n = line_incidents + upstream_incidents; // not `internet_problem`: the ISP hop answered
-    if (isp_n > 0 || (shared_or_line_corr && total_net_incidents > 0)) && !wifi_only_fault && !load_only_fault && !network_mismatch {
-        asks.push(incident_rows::isp_line_ask(lang, &stamps, [isp_n, line_incidents], !docsis_matched_notes.is_empty()));
+    let isp_n = f.line_incidents + f.upstream_incidents; // not `internet_problem`: the ISP hop answered
+    if (isp_n > 0 || (r.shared_or_line_corr && f.total_net_incidents > 0))
+        && !r.wifi_only_fault
+        && !r.load_only_fault
+        && !r.network_mismatch
+    {
+        asks.push(incident_rows::isp_line_ask(lang, stamps, [isp_n, f.line_incidents], has_docsis));
     }
 
-    if (router_incidents > 0 || router_resets > 0) && !network_mismatch {
+    if (f.router_incidents > 0 || f.router_resets > 0) && !r.network_mismatch {
         let target = if opts.audience == SupportAudience::Isp { SupportAudience::Isp } else { SupportAudience::Admin };
         asks.push(SupportAsk {
             code: "replace_or_inspect_router".into(),
             severity: AskSeverity::High,
             target,
             summary: i18n::ask_router_sum(lang).into(),
-            rationale: i18n::ask_router_rat(lang, router_incidents, router_resets, host_continuous_uptime),
+            rationale: i18n::ask_router_rat(lang, f.router_incidents, f.router_resets, host_continuous_uptime),
             evidence_timestamps: stamps.router(),
         });
     }
 
-    if dns_incidents > 0 && !network_mismatch {
+    if f.dns_incidents > 0 && !r.network_mismatch {
         asks.push(SupportAsk {
             code: "dns_resolver_check".into(),
             severity: AskSeverity::Medium,
             target: if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp },
             summary: i18n::ask_dns_sum(lang).into(),
-            rationale: i18n::ask_dns_rat(lang, dns_incidents),
+            rationale: i18n::ask_dns_rat(lang, f.dns_incidents),
             evidence_timestamps: stamps.dns(),
         });
     }
+    asks
+}
 
-    let bufferbloat = loaded_rtt_peak.is_some_and(|l| pack_limits::is_bufferbloat(l, idle_rtt_med)) || total_load_incidents > 0;
+/// Asks S5-S6: bufferbloat, evening congestion, Wi-Fi placement.
+fn congestion_and_wifi_asks(
+    opts: &SupportOpts,
+    f: &PackFacts<'_>,
+    r: &FaultRules,
+    points: &[SupportPointRow],
+    lan_surge: bool,
+) -> Vec<SupportAsk> {
+    let lang = opts.lang;
+    let mut asks = Vec::new();
+    let bufferbloat = f.loaded_rtt_peak.is_some_and(|l| pack_limits::is_bufferbloat(l, f.idle_rtt_med)) || f.total_load_incidents > 0;
     if bufferbloat {
-        let sev = if load_only_fault { AskSeverity::Medium } else { AskSeverity::Info };
+        let sev = if r.load_only_fault { AskSeverity::Medium } else { AskSeverity::Info };
         let target = if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp };
         asks.push(SupportAsk {
             code: "sqm_or_bridge_mode".into(),
             severity: sev,
             target,
             summary: i18n::ask_bufferbloat_sum(lang).into(),
-            rationale: i18n::ask_bufferbloat_rat(lang, loaded_rtt_peak, idle_rtt_med, total_load_incidents),
-            evidence_timestamps: load_eps_ts.iter().take(5).cloned().collect(),
+            rationale: i18n::ask_bufferbloat_rat(lang, f.loaded_rtt_peak, f.idle_rtt_med, f.total_load_incidents),
+            evidence_timestamps: f.load_eps_ts.iter().take(5).cloned().collect(),
         });
     }
 
-    let lan_surge = has_evening_lan_surge(input.sessions);
-    if (evening_speed_collapse || evening_rtt_spike) && !lan_surge && has_wired {
+    if (f.evening_speed_collapse || f.evening_rtt_spike) && !lan_surge && r.has_wired {
         asks.push(SupportAsk {
             code: "isp_evening_congestion".into(),
             severity: AskSeverity::Medium,
@@ -563,39 +386,53 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    if wifi_symptoms && (!no_upstream_outages || wifi_only_fault || opts.audience != SupportAudience::Isp) {
-        if opts.audience == SupportAudience::Landlord || wifi_only_fault {
-            let max_walls = points.iter().filter_map(|p| p.walls_crossed).max();
-            let max_loss = points.iter().filter_map(|p| p.obstacle_loss_db).reduce(f64::max);
-            asks.push(SupportAsk {
+    if r.wifi_symptoms && (!r.no_upstream_outages || r.wifi_only_fault || opts.audience != SupportAudience::Isp) {
+        asks.extend(wifi_asks(opts, f, r, points));
+    }
+    asks
+}
+
+/// The Wi-Fi asks: a wired AP for the landlord, or channel and placement for the admin.
+fn wifi_asks(opts: &SupportOpts, f: &PackFacts<'_>, r: &FaultRules, points: &[SupportPointRow]) -> Vec<SupportAsk> {
+    let lang = opts.lang;
+    if opts.audience == SupportAudience::Landlord || r.wifi_only_fault {
+        let max_walls = points.iter().filter_map(|p| p.walls_crossed).max();
+        let max_loss = points.iter().filter_map(|p| p.obstacle_loss_db).reduce(f64::max);
+        vec![
+            SupportAsk {
                 code: "landlord_wired_hallway_ap".into(),
                 severity: AskSeverity::High,
                 target: SupportAudience::Landlord,
                 summary: i18n::ask_landlord_poe_sum(lang).into(),
                 rationale: i18n::ask_landlord_poe_rat(lang, max_walls, max_loss),
                 evidence_timestamps: Vec::new(),
-            });
-            asks.push(SupportAsk {
+            },
+            SupportAsk {
                 code: "landlord_avoid_wireless_repeaters".into(),
                 severity: AskSeverity::Medium,
                 target: SupportAudience::Landlord,
                 summary: i18n::ask_landlord_no_repeater_sum(lang).into(),
                 rationale: i18n::ask_landlord_no_repeater_rat(lang).into(),
                 evidence_timestamps: Vec::new(),
-            });
-        } else if opts.audience == SupportAudience::Admin {
-            asks.push(SupportAsk {
-                code: "admin_wifi_channel_placement".into(),
-                severity: AskSeverity::Medium,
-                target: SupportAudience::Admin,
-                summary: i18n::ask_admin_wifi_sum(lang).into(),
-                rationale: i18n::ask_admin_wifi_rat(lang, worst_signal, max_retry_rate),
-                evidence_timestamps: Vec::new(),
-            });
-        }
+            },
+        ]
+    } else if opts.audience == SupportAudience::Admin {
+        vec![SupportAsk {
+            code: "admin_wifi_channel_placement".into(),
+            severity: AskSeverity::Medium,
+            target: SupportAudience::Admin,
+            summary: i18n::ask_admin_wifi_sum(lang).into(),
+            rationale: i18n::ask_admin_wifi_rat(lang, f.worst_signal, f.max_retry_rate),
+            evidence_timestamps: Vec::new(),
+        }]
+    } else {
+        Vec::new()
     }
+}
 
-    // Security & hardware audit findings (S7).
+/// Security & hardware audit findings (S7): the hardening ask and the security notes.
+fn security(input: &SupportInput<'_>, opts: &SupportOpts, redactor: &Redactor, asks: &mut Vec<SupportAsk>) -> Vec<String> {
+    let lang = opts.lang;
     let mut security_notes = Vec::new();
     let risky_ports: Vec<&crate::router::PortCheck> = input
         .router_audit
@@ -622,50 +459,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
             security_notes.push(redactor.text(ev));
         }
     }
-
-    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
-    if (evening_speed_collapse || evening_rtt_spike) && lan_surge {
-        findings.push(i18n::finding_household_evening_surge(lang).into());
-    }
-    findings.extend(before_after_deltas(&session_rows, lang));
-
-    let evidence = verdict::Evidence { other_network: network_mismatch, dhcp_server_changed, router_resets, wifi_only: wifi_only_fault };
-    let verdict_headline = pack_headline(input.sessions, evidence, lang);
-
-    let methodology = i18n::methodology_lines(lang, min_tick_s, has_wired, has_wifi, all_ntp_synced);
-    let title = i18n::report_title(lang, opts.audience).into();
-
-    let mut pack = SupportPack {
-        generated_at: Utc::now(),
-        audience: opts.audience,
-        lang,
-        redaction: opts.redaction,
-        title,
-        verdict_headline,
-        methodology,
-        readiness: ReadinessAssessment { level: readiness_level, warnings, warning_codes, do_not_file_isp_line_ticket, suggested_audience },
-        ruled_out: AlreadyRuledOut {
-            wired_ethernet_tested,
-            ntp_clock_synced,
-            wifi_power_save_off,
-            router_zero_reboots,
-            observer_faults_excluded,
-            load_incidents_excluded,
-            host_continuous_uptime,
-            items: ruled_items,
-        },
-        asks,
-        findings,
-        session_limits: findings::session_limits(input.sessions, &redactor, lang),
-        points,
-        incidents,
-        incidents_total,
-        security_notes,
-        free_text_notes: free_text_notes.into_iter().collect(),
-        short_text: String::new(),
-    };
-    pack.short_text = render::render_short_text(&pack);
-    pack
+    security_notes
 }
 
 /// The headline of the web report over all sessions, with the evidence of the pack (ADR 0002,

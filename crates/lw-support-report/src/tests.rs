@@ -1,10 +1,12 @@
 use super::*;
-use crate::analyze::{BandStats, IfaceReport, LanReport, Report, RouterReport, parse_router_log};
+use crate::analyze::{BandStats, Episode, IfaceReport, LanReport, Report, RouterReport, is_load_provoked, parse_router_log};
+use crate::incident_rows::fmt_stamp;
 use crate::model::{IfaceRole, IncidentOrigin, Msg, NetworkFingerprint, PathState, SessionMeta, Verdict};
 use crate::router::PortCheck;
 use crate::router::types::CveItem;
+use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
@@ -496,9 +498,9 @@ fn s7_security_rogue_dhcp_cve_and_passive_scope() {
     assert!(with_audit.asks.iter().any(|a| a.code == "admin_firmware_hardening"));
 }
 
-#[test]
-fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
-    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+/// The two sessions of the S8-S12 test: an early short run with private text, markup and a
+/// line outage every 40 s, and a later healthy run of 7 h. `t0` is the start of the early run.
+fn redaction_sessions(t0: DateTime<Utc>) -> (SessionResult, SessionResult) {
     let mut eps = Vec::new();
     for i in 0..100 {
         eps.push(mk_ep(
@@ -551,6 +553,13 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     );
     s_late.report.from = Some(t0 + Duration::hours(24));
     s_late.report.to = Some(t0 + Duration::hours(31));
+    (s_early, s_late)
+}
+
+#[test]
+fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let (s_early, s_late) = redaction_sessions(t0);
 
     // Standard: masks MAC/paths, omits LAN occupancy, keeps point name; Low readiness (S8/S11).
     let std_uk = build_pack(

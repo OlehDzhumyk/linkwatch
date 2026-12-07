@@ -1,0 +1,206 @@
+//! One session: open the store, run all tasks, stop on a signal or a control command, close.
+
+use super::*;
+use crate::store::StoreHandle;
+use tokio::task::JoinSet;
+
+/// Feeds the systemd watchdog while `f` runs (a session switch stops the heartbeat task).
+async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
+    tokio::pin!(f);
+    let mut every = tokio::time::interval(Duration::from_secs(5));
+    loop {
+        tokio::select! {
+            r = &mut f => return r,
+            _ = every.tick() => {
+                let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
+            }
+        }
+    }
+}
+
+/// One session: open the store, run all tasks, stop on a signal or a control command, close.
+/// `reply` (set when this session comes from a switch) is answered once the store is open;
+/// on an open error it is left for the caller.
+pub(crate) async fn run_session(
+    p: &Process,
+    params: &SessionRequest,
+    new_session: bool,
+    reply: &mut Option<control::Reply>,
+    stop_rx: &mut mpsc::Receiver<&'static str>,
+    ctl_rx: &mut mpsc::Receiver<control::Command>,
+) -> anyhow::Result<SessionEnd> {
+    let cfg = &p.cfg;
+    let (session, store, init_fp) = open_store(p, params, new_session, reply).await?;
+
+    let (stop_tx, stop_rx_tasks) = watch::channel(false);
+    let (notifier, notify_rx) = if cfg.alerts.enabled {
+        let (tx, rx) = notify::channel();
+        (Some(tx), Some(rx))
+    } else {
+        (None, None)
+    };
+    let ctx = Ctx {
+        cfg: cfg.clone(),
+        store: store.clone(),
+        live: p.live.clone(),
+        ifaces: p.ifaces.clone(),
+        isp_hop: Arc::new(RwLock::new(tick::IspHop::new(cfg.targets.isp_hop))),
+        speedtest_active: Arc::new(AtomicBool::new(false)),
+        scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
+        last_tick_mono: Arc::new(AtomicU64::new(clock::mono_ns())),
+        shutdown: stop_rx_tasks,
+        started_mono: clock::mono_ns(),
+        security: Arc::new(Mutex::new(security::SecurityMonitor::new())),
+        fingerprint: Arc::new(Mutex::new(init_fp.unwrap_or_default())),
+        notifier,
+    };
+    let summary = Arc::new(Mutex::new(Summary::default()));
+    let mut tasks = JoinSet::new();
+    if let Some(rx) = notify_rx {
+        tasks.spawn(notify::run_loop(cfg.alerts.clone(), rx, ctx.shutdown.clone()));
+    }
+    spawn_tasks(&ctx, &summary, &mut tasks);
+
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+    info!(session, "monitor running");
+
+    let end = tokio::select! {
+        r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
+        Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
+    };
+    let reason = match &end {
+        SessionEnd::Stop(r) => *r,
+        SessionEnd::Switch(..) => "switch",
+    };
+    info!(reason, session, "stopping session");
+    if matches!(end, SessionEnd::Stop(_)) {
+        let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
+    }
+    let _ = stop_tx.send(true);
+    let closed = with_watchdog(close(tasks, store, summary, ctx, reason)).await;
+    match (&end, closed) {
+        (_, Ok(())) => {}
+        (SessionEnd::Stop(_), Err(e)) => return Err(e),
+        (SessionEnd::Switch(..), Err(e)) => error!("closing the session failed: {e:#}"),
+    }
+    Ok(end)
+}
+
+/// Chooses the session, resets `live`, opens the store and writes the start records.
+/// Returns the session id, the store and the network fingerprint at start.
+async fn open_store(
+    p: &Process,
+    params: &SessionRequest,
+    new_session: bool,
+    reply: &mut Option<control::Reply>,
+) -> anyhow::Result<(String, Arc<StoreHandle>, Option<NetworkFingerprint>)> {
+    let cfg = &p.cfg;
+    let live = &p.live;
+    let (session, started, config_changes) = choose_session(&cfg.data_dir, params, new_session, &p.config_json);
+    let init_fp = initial_fingerprint(&p.ifaces, cfg);
+    let meta = SessionMeta {
+        v: SCHEMA_VERSION,
+        session: session.clone(),
+        started: started.unwrap_or_else(chrono::Utc::now),
+        host: hostname(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        point: params.point.clone(),
+        label: params.label.clone(),
+        note: params.note.clone(),
+        config: p.config_json.clone(),
+        host_id: host::stable_host_id(),
+        tz_offset_s: Some(chrono::Local::now().offset().local_minus_utc()),
+        clock_synced: Some(host::clock_sync_source().is_some()),
+        network: init_fp.clone(),
+    };
+    // Same `Live` object (the web keeps its clone and the feed), fresh contents.
+    live.update(|s| {
+        *s = LiveSnapshot::default();
+        s.session = Some(meta.clone());
+        s.started = Some(meta.started);
+        for (n, r) in p.ifaces.iter() {
+            s.ifaces.insert(n.clone(), IfaceLive { name: n.clone(), role: Some(*r), ..Default::default() });
+        }
+    });
+    let (store, info) = store::open(&cfg.data_dir, meta, &cfg.storage, live.clone()).await?;
+    if let Some(r) = reply.take() {
+        if let Err(e) = control::save(&cfg.data_dir, params) {
+            warn!("cannot save {}: {e}; a restart goes back to the earlier point", control::CONTROL_FILE);
+        }
+        let _ = r.send(Ok(session.clone()));
+    }
+    let store = Arc::new(store);
+    store.send(Record::Event(EventKind::Start {
+        version: env!("CARGO_PKG_VERSION").into(),
+        gap_s: info.gap_s,
+        boot_id: boot_id(),
+        prev_boot_id: info.prev_boot_id.clone(),
+    }));
+    if let Some(g) = info.gap_s {
+        warn!(gap_s = g, "previous run of this session stopped; gap recorded");
+    }
+    if !config_changes.is_empty() {
+        info!(sections = ?config_changes, "session continued with changed settings that do not affect the measurement");
+        store.send(Record::Event(EventKind::Note { text: format!("config changed: {}", config_changes.join(", ")) }));
+    }
+    Ok((session, store, init_fp))
+}
+
+/// Starts the supervised tasks of a session that its configuration enables.
+fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>) {
+    let cfg = &ctx.cfg;
+    {
+        let s = summary.clone();
+        tasks.spawn(supervise("probe", ctx.clone(), move |c| tick_loop(c, s.clone())));
+    }
+    let has_wifi = ctx.ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
+    if has_wifi {
+        tasks.spawn(supervise("wifi", ctx.clone(), wifi_loop));
+        if cfg.intervals.scan_s > 0 {
+            tasks.spawn(supervise("wifi_scan", ctx.clone(), wifi_scan_loop));
+        }
+        tasks.spawn(supervise("wifi_events", ctx.clone(), wifi_events_loop));
+    }
+    if cfg.intervals.host_s > 0 {
+        tasks.spawn(supervise("host", ctx.clone(), host_loop));
+    }
+    if cfg.targets.isp_hop.is_none() && cfg.targets.isp_hop_auto {
+        tasks.spawn(supervise("isp_discovery", ctx.clone(), isp_loop));
+    }
+    if cfg.speed.enabled {
+        tasks.spawn(supervise("speed", ctx.clone(), speed_loop));
+    }
+    if cfg.router.enabled && cfg.router.upnp {
+        tasks.spawn(supervise("router", ctx.clone(), router_loop));
+    }
+    if cfg.intervals.lan_s > 0 {
+        tasks.spawn(supervise("lan", ctx.clone(), lan_loop));
+    }
+    tasks.spawn(supervise("heartbeat", ctx.clone(), heartbeat_loop));
+    tasks.spawn(supervise("security", ctx.clone(), security_loop));
+}
+
+/// Stops the tasks within a bounded time, writes the stop record and closes the store.
+async fn close(
+    mut tasks: JoinSet<()>,
+    store: Arc<StoreHandle>,
+    summary: Arc<Mutex<Summary>>,
+    ctx: Ctx,
+    reason: &'static str,
+) -> anyhow::Result<()> {
+    // Give tasks a bounded time to finish (speed test or scan may be in flight).
+    let _ = tokio::time::timeout(Duration::from_secs(10), async { while tasks.join_next().await.is_some() {} }).await;
+    tasks.abort_all();
+    while tasks.join_next().await.is_some() {}
+
+    store.send(Record::Event(EventKind::Stop { reason: reason.into() }));
+    let summary_json = summary.lock().unwrap_or_else(|e| e.into_inner()).to_json(&ctx);
+    drop(ctx);
+    // A blocking thread (scan, speed test) may still hold a handle. Closing a clone stops
+    // the writer and releases the data-dir lock anyway; that thread's records are dropped.
+    let handle = Arc::try_unwrap(store).unwrap_or_else(|arc| {
+        warn!("store still referenced at session end; closing anyway");
+        (*arc).clone()
+    });
+    handle.close(summary_json).await
+}

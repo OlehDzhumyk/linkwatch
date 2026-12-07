@@ -65,29 +65,6 @@ pub(super) struct OverrunHold {
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-/// The layer of a held verdict: the hold shows a recovery (`AllOk`) at once.
-pub(super) trait LayerOf {
-    fn layer(&self) -> Verdict;
-}
-
-impl LayerOf for Verdict {
-    fn layer(&self) -> Verdict {
-        *self
-    }
-}
-
-impl LayerOf for LiveVerdict {
-    fn layer(&self) -> Verdict {
-        self.verdict
-    }
-}
-
-impl LayerOf for (Verdict, bool) {
-    fn layer(&self) -> Verdict {
-        self.0
-    }
-}
-
 /// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Late {
@@ -95,12 +72,6 @@ pub(super) struct Late {
     pub(super) overrun: bool,
     /// The probes of the last tick ran longer than the limit (that tick was overrun).
     pub(super) after_long_run: bool,
-}
-
-impl From<bool> for Late {
-    fn from(overrun: bool) -> Self {
-        Self { overrun, after_long_run: false }
-    }
 }
 
 impl OverrunHold {
@@ -123,19 +94,24 @@ impl OverrunHold {
     }
 
     /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold and
-    /// on a tick on time in the settle window. The verdict comes with its facts (`T`), which are
+    /// on a tick on time in the settle window. The verdict comes with its one-path fact, which is
     /// held with it (task 0317).
     ///
     /// A tick on time right after a long tick (its probes ran longer than the limit) counts as
     /// late: it can still fail from the host's stall (driver or USB recovery, lost beacons).
     /// Before task 0304 it was overrun itself. One tick only; the analysis has the same rule
     /// (`analyze::ingest`, review 0304 f1, f6 and round 3 f1).
-    pub(super) fn verdict<T: LayerOf>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
-        let late = late.into();
+    pub(super) fn verdict(
+        &mut self,
+        held: LiveVerdict,
+        of_tick: LiveVerdict,
+        late: Late,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> LiveVerdict {
         if late.overrun || late.after_long_run { self.late_tick(held, of_tick) } else { self.on_time_tick(held, of_tick, at) }
     }
 
-    fn late_tick<T>(&mut self, held: T, of_tick: T) -> T {
+    fn late_tick(&mut self, held: LiveVerdict, of_tick: LiveVerdict) -> LiveVerdict {
         self.on_time_in_row = 0;
         if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS && self.held_in_row < self.cap {
             self.late_in_row += 1;
@@ -146,7 +122,7 @@ impl OverrunHold {
         self.show_stalled(of_tick)
     }
 
-    fn on_time_tick<T: LayerOf>(&mut self, held: T, of_tick: T, at: chrono::DateTime<chrono::Utc>) -> T {
+    fn on_time_tick(&mut self, held: LiveVerdict, of_tick: LiveVerdict, at: chrono::DateTime<chrono::Utc>) -> LiveVerdict {
         self.late_in_row = 0;
         self.on_time_in_row = self.on_time_in_row.saturating_add(1);
         if self.stalled && self.on_time_in_row >= self.clear_after {
@@ -158,7 +134,7 @@ impl OverrunHold {
         }
         // A recovery is shown, but the window goes on: the paths can still turn bad from the
         // late ticks before it.
-        if of_tick.layer() == Verdict::AllOk {
+        if of_tick.verdict == Verdict::AllOk {
             return of_tick;
         }
         if self.held_in_row >= self.cap {
@@ -169,14 +145,14 @@ impl OverrunHold {
     }
 
     /// Shows `v`: the settle window and the count of held ticks end.
-    fn show<T>(&mut self, v: T) -> T {
+    fn show(&mut self, v: LiveVerdict) -> LiveVerdict {
         self.settling = false;
         self.held_in_row = 0;
         v
     }
 
     /// Shows `v` at the end of the hold, with the stall mark.
-    fn show_stalled<T>(&mut self, v: T) -> T {
+    fn show_stalled(&mut self, v: LiveVerdict) -> LiveVerdict {
         self.stalled = true;
         self.show(v)
     }
@@ -296,25 +272,38 @@ mod tests {
         OverrunHold::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS)
     }
 
+    /// The live verdict `verdict` of more than one path.
+    const fn lv(verdict: Verdict) -> LiveVerdict {
+        LiveVerdict { verdict, one_path: false }
+    }
+
+    const ON_TIME: Late = Late { overrun: false, after_long_run: false };
+    const LATE: Late = Late { overrun: true, after_long_run: false };
+
     #[test]
     fn a_late_tick_does_not_change_the_live_verdict() {
         // The host stalled: every probe of this tick timed out and the paths look dead.
         let stalled = classify::verdict(&[(IfaceRole::Wifi, PathState::LanDown), (IfaceRole::Ethernet, PathState::LanDown)], true);
         assert_eq!(stalled, Verdict::RouterProblem);
-        assert_eq!(hold().verdict(Verdict::AllOk, stalled, true, t0()), Verdict::AllOk, "late tick: the held verdict stays");
-        assert_eq!(hold().verdict(Verdict::Unknown, stalled, true, t0()), Verdict::Unknown, "also before the first verdict");
-        assert_eq!(hold().verdict(Verdict::AllOk, stalled, false, t0()), Verdict::RouterProblem, "on time: the verdict of the tick");
+        let stalled = lv(stalled);
+        assert_eq!(hold().verdict(lv(Verdict::AllOk), stalled, LATE, t0()), lv(Verdict::AllOk), "late tick: the held verdict stays");
+        assert_eq!(hold().verdict(lv(Verdict::Unknown), stalled, LATE, t0()), lv(Verdict::Unknown), "also before the first verdict");
+        assert_eq!(
+            hold().verdict(lv(Verdict::AllOk), stalled, ON_TIME, t0()),
+            lv(Verdict::RouterProblem),
+            "on time: the verdict of the tick"
+        );
     }
 
     /// Task 0317: the one-path fact of a verdict is held with it, so a late tick cannot give the
     /// held verdict the router caveat of another set of paths, or take it away.
     #[test]
     fn a_late_tick_holds_the_one_path_fact_with_the_verdict() {
-        let line_of_one = (Verdict::LineProblem, true);
-        let line_of_two = (Verdict::LineProblem, false);
-        assert_eq!(hold().verdict(line_of_one, (Verdict::WifiProblem, false), true, t0()), line_of_one, "late tick: held");
-        assert_eq!(hold().verdict(line_of_two, line_of_one, true, t0()), line_of_two, "late tick: held");
-        assert_eq!(hold().verdict(line_of_two, line_of_one, false, t0()), line_of_one, "on time: the pair of the tick");
+        let line_of_one = LiveVerdict { verdict: Verdict::LineProblem, one_path: true };
+        let line_of_two = lv(Verdict::LineProblem);
+        assert_eq!(hold().verdict(line_of_one, lv(Verdict::WifiProblem), LATE, t0()), line_of_one, "late tick: held");
+        assert_eq!(hold().verdict(line_of_two, line_of_one, LATE, t0()), line_of_two, "late tick: held");
+        assert_eq!(hold().verdict(line_of_two, line_of_one, ON_TIME, t0()), line_of_one, "on time: the pair of the tick");
     }
 
     #[test]
@@ -322,27 +311,31 @@ mod tests {
         let limit = classify::limits::MAX_HELD_OVERRUN_TICKS;
         let mut hold = hold();
         for i in 0..limit {
-            assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "late tick {i}: held");
+            assert_eq!(hold.verdict(lv(Verdict::AllOk), lv(Verdict::RouterProblem), LATE, t0()), lv(Verdict::AllOk), "late tick {i}: held");
         }
         assert_eq!(
-            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()),
-            Verdict::RouterProblem,
+            hold.verdict(lv(Verdict::AllOk), lv(Verdict::RouterProblem), LATE, t0()),
+            lv(Verdict::RouterProblem),
             "too many late ticks: the tick's verdict"
         );
         // A tick on time starts the count again.
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::AllOk, false, t0()), Verdict::AllOk);
-        assert_eq!(hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0()), Verdict::AllOk, "held again after a tick on time");
+        assert_eq!(hold.verdict(lv(Verdict::AllOk), lv(Verdict::AllOk), ON_TIME, t0()), lv(Verdict::AllOk));
+        assert_eq!(
+            hold.verdict(lv(Verdict::AllOk), lv(Verdict::RouterProblem), LATE, t0()),
+            lv(Verdict::AllOk),
+            "held again after a tick on time"
+        );
     }
 
     /// Feeds ticks (`(verdict of the tick, late)`, one per second) to a hold and an outage alert
     /// as `tick_loop` does. Returns the alerts with the index of their tick.
-    fn alerts<L: Into<Late>>(ticks: impl IntoIterator<Item = (Verdict, L)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
+    fn alerts(ticks: impl IntoIterator<Item = (Verdict, Late)>, min_outage_s: u64) -> Vec<(i64, notify::AlertMsg)> {
         let (mut hold, mut alert) = (hold(), OutageAlert::default());
         let (mut verdict, mut since) = (Verdict::Unknown, t0());
         let mut out = vec![];
         for (i, (of_tick, late)) in (0i64..).zip(ticks) {
             let at = t0() + Duration::seconds(i);
-            let v = hold.verdict(verdict, of_tick, late, at);
+            let v = hold.verdict(lv(verdict), lv(of_tick), late, at).verdict;
             if v != verdict {
                 (verdict, since) = (v, at);
             }
@@ -358,10 +351,10 @@ mod tests {
         // verdict goes on. One tick on time used to clear the mark: the urgent "outage" alert
         // came at 60 s, of which 59 s were a stalled host.
         let late = classify::limits::MAX_HELD_OVERRUN_TICKS + 58;
-        let ok = std::iter::once((Verdict::AllOk, false));
-        let stall = std::iter::repeat_n((Verdict::RouterProblem, true), late as usize);
-        let on_time = std::iter::repeat_n((Verdict::RouterProblem, false), 200);
-        let recovery = std::iter::once((Verdict::AllOk, false));
+        let ok = std::iter::once((Verdict::AllOk, ON_TIME));
+        let stall = std::iter::repeat_n((Verdict::RouterProblem, LATE), late as usize);
+        let on_time = std::iter::repeat_n((Verdict::RouterProblem, ON_TIME), 200);
+        let recovery = std::iter::once((Verdict::AllOk, ON_TIME));
         let got = alerts(ok.chain(stall).chain(on_time).chain(recovery), 60);
         let sum: Vec<(i64, &str, bool)> = got.iter().map(|(i, m)| (*i, m.key.as_str(), m.urgent)).collect();
         // The verdict starts on the first late tick after the hold (tick 6); 60 s later the host
@@ -390,27 +383,27 @@ mod tests {
         let need = classify::limits::STALL_CLEAR_ON_TIME_TICKS;
         let mut hold = hold();
         for _ in 0..limit {
-            hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0());
+            hold.verdict(lv(Verdict::AllOk), lv(Verdict::RouterProblem), LATE, t0());
             assert!(!hold.host_stalled(), "held ticks keep the old verdict: nothing to mark");
         }
-        let v = hold.verdict(Verdict::AllOk, Verdict::RouterProblem, true, t0());
+        let v = hold.verdict(lv(Verdict::AllOk), lv(Verdict::RouterProblem), LATE, t0());
         assert!(hold.host_stalled(), "the verdict came from a late tick after the hold");
         // Ticks on time, broken by one late tick: the count starts again.
         for _ in 1..need {
-            hold.verdict(v, v, false, t0());
+            hold.verdict(v, v, ON_TIME, t0());
         }
-        hold.verdict(v, v, true, t0());
+        hold.verdict(v, v, LATE, t0());
         for _ in 1..need {
-            hold.verdict(v, v, false, t0());
+            hold.verdict(v, v, ON_TIME, t0());
             assert!(hold.host_stalled(), "fewer than {need} ticks on time in a row");
         }
         let at = t0() + Duration::seconds(100);
-        hold.verdict(v, v, false, at);
+        hold.verdict(v, v, ON_TIME, at);
         assert!(!hold.host_stalled(), "{need} ticks on time in a row clear the mark");
         assert_eq!(hold.outage_since(t0()), at, "the outage time of the alert starts again");
         assert_eq!(hold.outage_since(at + Duration::seconds(1)), at + Duration::seconds(1), "a later verdict keeps its start");
         // A late tick after that is held again: the mark does not come back.
-        assert_eq!(hold.verdict(v, Verdict::RouterProblem, true, t0()), Verdict::RouterProblem);
+        assert_eq!(hold.verdict(v, lv(Verdict::RouterProblem), LATE, t0()), lv(Verdict::RouterProblem));
         assert!(!hold.host_stalled());
         // A slower debounce needs more ticks on time: one more than the settle window.
         assert_eq!(OverrunHold::new(need + 4).clear_after, 2 * (need + 3) + 1);
@@ -424,27 +417,28 @@ mod tests {
     fn the_tick_after_a_long_tick_counts_as_late() {
         let (long, after) = (Late { overrun: true, after_long_run: false }, Late { overrun: false, after_long_run: true });
         let (ok, rp) = (Verdict::AllOk, Verdict::RouterProblem);
+        let (lv_ok, lv_rp) = (lv(ok), lv(rp));
         let settle = 2 * (crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS as usize - 1);
         // The index of the first tick that shows the verdict of the ticks (`rp`).
         let shown = |first_ticks: &[Late]| {
             let mut h = hold();
-            let on_time = std::iter::repeat(Late::from(false));
-            first_ticks.iter().copied().chain(on_time).take(20).position(|l| h.verdict(ok, rp, l, t0()) == rp)
+            let on_time = std::iter::repeat(ON_TIME);
+            first_ticks.iter().copied().chain(on_time).take(20).position(|l| h.verdict(lv_ok, lv_rp, l, t0()) == lv_rp)
         };
         assert_eq!(shown(&[long, after]), Some(2 + settle), "the tick after the long tick is held, then the window");
-        assert_eq!(shown(&[Late::from(true)]), Some(1 + settle), "late for another cause: the window starts on the next tick");
+        assert_eq!(shown(&[LATE]), Some(1 + settle), "late for another cause: the window starts on the next tick");
         // Long ticks and failures on time in turn: the outage alert names the host, never the
         // network. Since task 0333 the same for ticks late for another cause: the settle window
         // never ends, and the cap of the hold shows the verdict with the stall mark.
         let keys = |turns: [(Verdict, Late); 2]| {
-            let got = alerts(std::iter::once((ok, Late::from(false))).chain(turns.into_iter().cycle().take(80)), 60);
+            let got = alerts(std::iter::once((ok, ON_TIME)).chain(turns.into_iter().cycle().take(80)), 60);
             got.iter().map(|(_, m)| (m.key.clone(), m.urgent)).collect::<Vec<_>>()
         };
         assert_eq!(keys([(rp, long), (rp, after)]), [("outage:router_problem:host_stalled".to_string(), false)]);
-        assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem:host_stalled".to_string(), false)]);
+        assert_eq!(keys([(rp, LATE), (rp, ON_TIME)]), [("outage:router_problem:host_stalled".to_string(), false)]);
         // Review round 3 f1: the same freezes after the verdict was already bad on time. The tick
         // after a long tick keeps the same verdict, but it is late: the stall mark comes.
-        let bad_first = std::iter::once((ok, Late::from(false))).chain([(rp, Late::from(false)); 3]);
+        let bad_first = std::iter::once((ok, ON_TIME)).chain([(rp, ON_TIME); 3]);
         let got = alerts(bad_first.chain([(rp, long), (rp, after)].into_iter().cycle().take(80)), 60);
         let got: Vec<_> = got.iter().map(|(_, m)| (m.key.as_str(), m.urgent)).collect();
         assert_eq!(got, [("outage:router_problem:host_stalled", false)]);
