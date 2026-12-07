@@ -4,8 +4,8 @@
 use super::super::Opts;
 use super::super::accs::{LinkAcc, OwnLoadAcc};
 use super::super::engine::{IfAcc, is_evening, minute};
-use crate::classify::{OwnActivity, ScanTail, is_bad};
-use crate::model::{PathState, Sample};
+use crate::classify::{LossWindow, OwnActivity, ScanTail, WindowTick, is_bad};
+use crate::model::Sample;
 use chrono::{DateTime, Duration, Utc};
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
@@ -52,14 +52,13 @@ pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, 
 
 /// The monitor's own activity in this tick of the path. Fed on every tick, as in the live
 /// classifier, so both see the same scan tail; a new run starts a new tail and an empty loss
-/// window ([`step_loss_window`]), as there.
-pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> OwnActivity {
+/// window of `window_ticks` ticks ([`LossWindow`]), as there.
+pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample, window_ticks: u32) -> OwnActivity {
     if a.own.scan_tail_run != run {
         a.own.scan_tail = ScanTail::default();
         a.own.scan_tail_run = run.to_string();
         // A new run starts the classifier with an empty loss window (task 0358).
-        a.own.ticks_since_self_traffic = None;
-        a.own.gw_seen = false;
+        a.own.loss_window = LossWindow::new(window_ticks);
     }
     a.own.scan_tail.feed(s, ts)
 }
@@ -85,31 +84,16 @@ pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, heavy: bool,
     heavy || a.own.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= opts.merge_gap_s)
 }
 
-/// Steps the copy of the classifier's loss window by the tick `s` and returns true while a heavy
-/// own-traffic tick with loss is in it (task 0358, ANALYSIS-MAP D5). The classifier keeps such a
-/// tick in its window (`classify::PathClassifier::note_window`), so a short burst with partial
-/// loss keeps the path `degraded` for one window after it: those ticks are no network evidence.
-///
-/// The copy holds the same ticks as the window: every tick enters it except a late one
-/// (`host_late`), and it holds `window_ticks` ticks. Only a heavy tick that the window counts
-/// (state `ok` or `degraded`, not our own activity `own_tick`) and that lost a probe the window can
-/// count ([`crate::classify::window_loss`]) can make the path `degraded`, so only such a tick starts
-/// the count again. The router answer is tracked over the run, as in the classifier (`gw_seen`).
-pub(super) fn step_loss_window(
-    o: &mut OwnLoadAcc,
-    s: &Sample,
-    heavy: bool,
-    (own_tick, host_late): (bool, bool),
-    window_ticks: u32,
-) -> bool {
-    o.gw_seen |= s.gw.as_ref().is_some_and(|g| g.ok);
-    if !host_late {
-        let counted = matches!(s.state, PathState::Ok | PathState::Degraded) && !own_tick;
-        let lost = crate::classify::window_loss(s, o.gw_seen);
-        o.ticks_since_self_traffic =
-            if heavy && counted && lost { Some(0) } else { o.ticks_since_self_traffic.map(|n| n.saturating_add(1)) };
-    }
-    o.ticks_since_self_traffic.is_some_and(|n| n < window_ticks)
+/// Puts the tick `s` into the copy of the classifier's loss window and returns true while a heavy
+/// own-traffic tick with loss that the window counts is in it (tasks 0358, 0372; ANALYSIS-MAP
+/// D5). The classifier keeps such a tick in its window, so a short burst with partial loss keeps
+/// the path `degraded` for one window after it: those ticks are no network evidence. The rules of
+/// the window (late, size, counted, router answers per window) are the classifier's own
+/// ([`LossWindow`]); only the heavy mark is the analyzer's. Every tick enters, also one without
+/// link, as in the classifier.
+pub(super) fn step_loss_window(o: &mut OwnLoadAcc, s: &Sample, heavy: bool, (own, late): (bool, bool)) -> bool {
+    o.loss_window.push(s, WindowTick { state: s.state, own, late, heavy });
+    o.loss_window.holds_own_loss()
 }
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap

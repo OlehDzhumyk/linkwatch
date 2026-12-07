@@ -8,7 +8,7 @@ use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, local_hour};
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::wifi_band;
-use crate::classify::{has_link, is_bad, is_no_link_tick};
+use crate::classify::{discounted, has_link, is_bad, is_no_link_tick};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -179,13 +179,13 @@ impl Ingested {
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
-        let own = own_activity(a, run, ts, s);
+        let own = own_activity(a, run, ts, s, opts.window_ticks);
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
         let prev_bad = step_prev_bad(a, bad && !no_link);
         // A tick without link enters the classifier's loss window too.
         let heavy = is_heavy(s, interval_s, opts);
-        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late), opts.window_ticks);
+        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late));
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
@@ -275,13 +275,14 @@ fn record_quality(
     let host_late = load.host_late;
     let bad = is_bad(s.state);
     let self_traffic = record_self_traffic(a, ts, load.heavy, opts);
-    record_stall(a, ts, s, load.own || host_late, self_traffic, opts);
+    let discounted = discounted(load.own, host_late);
+    record_stall(a, ts, s, discounted, self_traffic, opts);
     // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
     if s.speedtest_active && !host_late {
         record_loaded_rtt(a, s);
     }
     // Poor quality is a finding only when the network caused it, not our own load.
-    let own_load = load.own || host_late || self_traffic || load.in_window;
+    let own_load = discounted || self_traffic || load.in_window;
     a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, opts.merge_gap_s, tick);
     let h = local_hour(ts, opts.tz) as usize;
     a.rtt.hour_ticks[h] += 1;
