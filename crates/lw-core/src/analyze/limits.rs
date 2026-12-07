@@ -19,6 +19,14 @@ pub const DEGRADED_RUN_S: f64 = 300.0;
 /// one minute is two classifier windows.
 pub const DEGRADED_MIN_S: f64 = 60.0;
 
+/// An outage that began during our own speed test counts as load-provoked only up to this length
+/// (s); a longer one stays a network candidate. Engineering estimate. It is 15 s longer than the
+/// 30 s that attribution gives a speed test (`SPEEDTEST_MAX_S` in `analyze::attribution::limits`).
+/// The two rules answer different questions: attribution bounds how long a test can disturb the
+/// path, this bound decides when an outage is too long to blame on our own load. No measurement
+/// links the two values, so they stay different; making them equal is a behaviour change.
+pub const LOAD_EPISODE_MAX_S: f64 = 45.0;
+
 /// Two samples of a run further apart than this are not one interval of their byte deltas but a
 /// forward clock step or a suspend: then the nominal tick is used. A late tick takes seconds, not
 /// more. The limit is the larger of this and [`MAX_SAMPLE_INTERVAL_TICKS`] ticks.
