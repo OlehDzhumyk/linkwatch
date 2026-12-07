@@ -45,6 +45,15 @@ pub fn named_gap(ev: &crate::model::EventKind) -> Option<f64> {
     }
 }
 
+/// A named monitor gap ends at most this far (s) from the first tick of a path after it: the
+/// `start` event comes just before the first tick, a suspend event in the tick that sees the jump.
+/// Engineering estimate: 5 ticks of 1 s, room for a slow first probe round and for a suspend
+/// event that comes one tick late, and still short, so a path that is first seen later saw its
+/// outage begin. Task 0337 found no real data for it: the one committed restart
+/// (`upgrade-v0.13.0`) puts the first tick 0.12 s after the `start`, but its synthetic generator
+/// sets that delay, and no golden session has a suspend.
+pub(crate) const RUN_START_SLACK_S: i64 = 5;
+
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 
