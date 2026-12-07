@@ -51,11 +51,14 @@ pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, 
 }
 
 /// The monitor's own activity in this tick of the path. Fed on every tick, as in the live
-/// classifier, so both see the same scan tail; a new run starts a new tail, as there.
+/// classifier, so both see the same scan tail; a new run starts a new tail and an empty loss
+/// window ([`step_loss_window`]), as there.
 pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> OwnActivity {
     if a.own.scan_tail_run != run {
         a.own.scan_tail = ScanTail::default();
         a.own.scan_tail_run = run.to_string();
+        // A new run starts the classifier with an empty loss window (task 0358).
+        a.own.ticks_since_self_traffic = None;
     }
     a.own.scan_tail.feed(s, ts)
 }
