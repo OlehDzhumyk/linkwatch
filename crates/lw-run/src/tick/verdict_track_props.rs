@@ -65,9 +65,16 @@ proptest! {
     ///    (task 0343 D2);
     /// 2. the hold is pinned only with the stall mark;
     /// 3. a tick whose verdict is `AllOk` always ends a pin that was there before it (rule 28,
-    ///    late or on time).
+    ///    late or on time);
+    /// 4. after any sequence, `clear_after` good ticks on time in a row clear the mark, whatever
+    ///    their verdict (task 0178 invariant 3; the rule of task 0169 item 2).
     #[test]
-    fn the_live_step_keeps_the_stall_invariants(debounce in 1u32..=6, min_outage_s in 0u64..20, ticks in ticks()) {
+    fn the_live_step_keeps_the_stall_invariants(
+        debounce in 1u32..=6,
+        min_outage_s in 0u64..20,
+        ticks in ticks(),
+        tail in prop::collection::vec(verdict(), 11),
+    ) {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default();
         let mut track = VerdictTrack::new(debounce, min_outage_s, t0);
         for (i, t) in (0i64..).zip(&ticks) {
@@ -82,5 +89,12 @@ proptest! {
                 prop_assert!(!track.pinned(), "tick {i}: {t:?} did not end the pin");
             }
         }
+        let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(2 * (debounce - 1) + 1);
+        let on_time = Late { overrun: false, after_long_run: false };
+        for (i, verdict) in (ticks.len() as i64..).zip(tail.into_iter().take(clear_after as usize)) {
+            let of_tick = LiveVerdict { verdict, one_path: false };
+            track.step(of_tick, on_time, TickClass::Good, t0 + chrono::Duration::seconds(i));
+        }
+        prop_assert!(!track.host_stalled(), "{clear_after} good ticks on time did not clear the mark");
     }
 }
