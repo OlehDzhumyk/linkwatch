@@ -1,11 +1,11 @@
 ---
 id: 0365
 title: "OverrunHold: explicit modes and one shared tick step (refactor, no row change)"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0343
-branch:
+branch: t3/task-0365-on-base
 ---
 
 ## Why
@@ -29,6 +29,66 @@ a change of order in production passes every row.
 - [ ] Every row R1-R29, R6b, R15 unchanged; no golden diff; the module doc points to the task
       table instead of repeating it.
 - [ ] Second-family review (observer rule).
+
+## Transition table (design, 2026-12-07)
+
+The modes of `OverrunHold` and the stall mark. The rules 1-30 and the rows R1-R29 of task 0343
+stay; this table only names their states. Values: d = `debounce_ticks`, settle =
+`2 * (d - 1)`, cap = `MAX_HELD_OVERRUN_TICKS + settle`, MAX = `MAX_HELD_OVERRUN_TICKS`.
+
+### State
+
+- **Mode** (exactly one): `Idle`; `Settling(h)` (a window is open, `h` held ticks, `h >= 1`);
+  `Confirmed(w, l)` (a failing verdict confirmed on time; `w`: weak ticks since the last run of d
+  evidence ticks, `l`: a late tick came since that run); `Pinned(mark)` (a failing held layer
+  shows with the mark, rule 28).
+- **Stall mark**: clear or set. `Pinned` holds the mark itself, so a pin without the mark, and
+  `Confirmed` with an open window, cannot be built.
+- Counters (not modes): `late_in_row` L, `on_time_in_row` O, `evidence_run` e, `cleared_at`, and
+  the alert input `network_evidence`.
+
+### Counters first
+
+- Late tick (rule 1): L += 1; e = 0; in `Confirmed`, l = true; in every other mode, O = 0.
+- Tick on time (rules 6-9, 26): L = 0 unless N. E: e += 1, O += 1. G: e = 0, O += 1,
+  `Confirmed` -> `Idle`. N: e = 0; O = 0 unless `Confirmed`.
+- Tick on time, then (rule 10): mark set and O >= `clear_after` -> mark clear, `cleared_at`, and
+  `Pinned` -> `Idle`. Then (rule 11): E, e >= d and `of_tick` failing -> `Confirmed` (from
+  `Pinned` the mark stays; a new `Confirmed` starts with w = 0, l = false).
+
+### Late tick
+
+| # | from | condition | to | shown | mark |
+|---|---|---|---|---|---|
+| L1 | `Pinned` | `of_tick` not `AllOk` | `Pinned` | held | stays |
+| L2 | `Pinned` | `of_tick` `AllOk` | `Idle`, then L3-L7 | (L3-L7) | stays |
+| L3 | any | L > MAX | `Idle`; O = 0 | `of_tick` | set if `of_tick` failing |
+| L4 | `Confirmed(w, l)` | w >= cap | `Pinned`; O = 0 | held | set |
+| L5 | `Confirmed(w, l)` | w < cap | `Confirmed(w + 1, true)` | held | stays |
+| L6 | `Idle` / `Settling(h)` | h >= cap (`Idle`: h = 0) | held failing: `Pinned`; else `Idle` | held failing: held; else `of_tick` | set if the shown verdict is failing |
+| L7 | `Idle` / `Settling(h)` | h < cap | `Settling(h + 1)` | held | stays |
+
+### Tick on time (after the counters, rule 10 and rule 11)
+
+| # | from | condition | to | shown | mark |
+|---|---|---|---|---|---|
+| T1 | `Pinned` | `of_tick` not `AllOk` | `Pinned` | held | stays |
+| T2 | `Pinned` | `of_tick` `AllOk` | `Idle` | `of_tick` | stays |
+| T3 | `Confirmed` | `of_tick` `AllOk` (any class, rule 29) | `Idle` | `of_tick` | stays |
+| T4 | `Confirmed` | e >= d | `Confirmed(0, false)` (`Idle` if `of_tick` is `Unknown`) | `of_tick` | stays |
+| T5 | `Confirmed(w, true)` | e < d, w >= cap | `Pinned`; O = 0 | held | set |
+| T6 | `Confirmed(w, l)` | e < d, no T5; layer of `of_tick` = held layer | `Confirmed(w + l, l)` | `of_tick` | stays |
+| T7 | `Confirmed(w, l)` | e < d, no T5; another layer | `Confirmed(w + l, l)` | held | stays |
+| T8 | `Idle` | - | `Idle` | `of_tick` | stays |
+| T9 | `Settling(h)` | O > settle | `Idle` | `of_tick` | stays |
+| T10 | `Settling(h)` | O <= settle, `of_tick` `AllOk` | `Settling(h)` | `of_tick` | stays |
+| T11 | `Settling(h)` | O <= settle, h >= cap | as L6 | as L6 | as L6 |
+| T12 | `Settling(h)` | O <= settle, h < cap | `Settling(h + 1)` | held | stays |
+
+### Alert gate (rules 17, 18)
+
+Mark set: `HostStalled`. Else `Network` only after a tick on time of class E whose mode after the
+tick is not `Settling`. Else `Closed`.
 
 ## How to check
 
