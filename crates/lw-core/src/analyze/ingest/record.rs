@@ -2,10 +2,10 @@
 //! and Wi-Fi bands.
 
 use super::super::Opts;
-use super::super::accs::LinkAcc;
+use super::super::accs::{LinkAcc, OwnLoadAcc};
 use super::super::engine::{IfAcc, is_evening, minute};
 use crate::classify::{OwnActivity, ScanTail, is_bad};
-use crate::model::Sample;
+use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
 
 /// Counts a tick without link at `ts` and adds it to the spans without link of the path. A tick
@@ -60,46 +60,50 @@ pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Samp
     a.own.scan_tail.feed(s, ts)
 }
 
-/// The host's own load on one tick of a path (`record_self_traffic`).
-#[derive(Clone, Copy)]
-pub(super) struct SelfTraffic {
-    /// This tick or one within the merge gap before it was heavy.
-    pub(super) near: bool,
-    /// A heavy tick is still in the classifier's loss window (`Classify::window_ticks` ticks that
-    /// enter it; a late tick does not). The classifier keeps own-traffic ticks in that window, so
-    /// a short burst with partial loss keeps the path `degraded` for one window after it: those
-    /// ticks are no network evidence (task 0358, ANALYSIS-MAP D5).
-    pub(super) in_window: bool,
+/// Whether the tick `s` carries the host's own heavy traffic (outside our speed test).
+/// `interval_s` is the time that the deltas of `s` cover.
+pub(super) fn is_heavy(s: &Sample, interval_s: f64, opts: &Opts) -> bool {
+    let secs = interval_s.max(0.2);
+    !s.speedtest_active
+        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
+            || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps))
 }
 
-/// The host's own load (outside our speed test) on this interface: counts a heavy tick and
-/// returns whether this tick or one within the merge gap before it was heavy, and whether a heavy
-/// tick is still in the loss window. The previous ticks count: a path that just failed carries no
-/// bytes, but the load caused it. `interval_s` is the time that the deltas of `s` cover;
-/// `host_late`: the tick does not enter the loss window.
-pub(super) fn record_self_traffic(
-    a: &mut IfAcc,
-    ts: DateTime<Utc>,
-    s: &Sample,
-    (interval_s, host_late): (f64, bool),
-    opts: &Opts,
-) -> SelfTraffic {
-    let secs = interval_s.max(0.2);
-    let heavy = !s.speedtest_active
-        && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
-            || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps));
+/// The host's own load on this interface: counts a heavy tick (`heavy`, [`is_heavy`]) and
+/// returns true when this tick or one within the merge gap before it was heavy. The previous
+/// ticks count: a path that just failed carries no bytes, but the load caused it.
+pub(super) fn record_self_traffic(a: &mut IfAcc, ts: DateTime<Utc>, heavy: bool, opts: &Opts) -> bool {
     if heavy {
         a.own.self_traffic_ticks += 1;
         a.own.evening_self_ticks += u64::from(is_evening(ts, opts.tz));
         a.own.last_self_traffic = Some(ts);
-        a.own.ticks_since_self_traffic = Some(0);
-    } else if !host_late {
-        a.own.ticks_since_self_traffic = a.own.ticks_since_self_traffic.map(|n| n.saturating_add(1));
     }
-    SelfTraffic {
-        near: heavy || a.own.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= opts.merge_gap_s),
-        in_window: a.own.ticks_since_self_traffic.is_some_and(|n| n < opts.window_ticks),
+    heavy || a.own.last_self_traffic.is_some_and(|l| (ts - l).num_seconds() <= opts.merge_gap_s)
+}
+
+/// Steps the copy of the classifier's loss window by the tick `s` and returns true while a heavy
+/// own-traffic tick with loss is in it (task 0358, ANALYSIS-MAP D5). The classifier keeps such a
+/// tick in its window (`classify::PathClassifier::note_window`), so a short burst with partial
+/// loss keeps the path `degraded` for one window after it: those ticks are no network evidence.
+///
+/// The copy follows the window exactly: every tick enters it except a late one (`host_late`), and
+/// it holds `window_ticks` ticks. Only a heavy tick that the window counts (state `ok` or
+/// `degraded`, not our own activity `own_tick`) and that lost a probe (an internet target or the
+/// router) can make the path `degraded`, so only such a tick starts the count again.
+pub(super) fn step_loss_window(
+    o: &mut OwnLoadAcc,
+    s: &Sample,
+    heavy: bool,
+    (own_tick, host_late): (bool, bool),
+    window_ticks: u32,
+) -> bool {
+    if !host_late {
+        let counted = matches!(s.state, PathState::Ok | PathState::Degraded) && !own_tick;
+        let lost = s.net.ok < s.net.of || !s.gw.as_ref().is_some_and(|g| g.ok);
+        o.ticks_since_self_traffic =
+            if heavy && counted && lost { Some(0) } else { o.ticks_since_self_traffic.map(|n| n.saturating_add(1)) };
     }
+    o.ticks_since_self_traffic.is_some_and(|n| n < window_ticks)
 }
 
 /// Stalls: the path answers, but so late that users notice a freeze. Ticks within the merge gap

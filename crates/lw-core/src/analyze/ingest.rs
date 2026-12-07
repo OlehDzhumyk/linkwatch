@@ -203,14 +203,16 @@ impl Ingested {
         }
         let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
         let band = (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten();
-        let self_traffic = record_self_traffic(a, ts, s, (interval_s, host_late), opts);
-        record_stall(a, ts, s, own.any() || host_late, self_traffic.near, opts);
+        let heavy = is_heavy(s, interval_s, opts);
+        let self_traffic = record_self_traffic(a, ts, heavy, opts);
+        let in_window = step_loss_window(&mut a.own, s, heavy, (own.any(), host_late), opts.window_ticks);
+        record_stall(a, ts, s, own.any() || host_late, self_traffic, opts);
         // No RTT list takes a tick on which the host was late: its RTTs hold the freeze.
         if s.speedtest_active && !host_late {
             record_loaded_rtt(a, s);
         }
         // Poor quality is a finding only when the network caused it, not our own load.
-        let own_load = own.any() || host_late || self_traffic.near || self_traffic.in_window;
+        let own_load = own.any() || host_late || self_traffic || in_window;
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
         let h = local_hour(ts, opts.tz) as usize;
         a.rtt.hour_ticks[h] += 1;
@@ -233,7 +235,7 @@ impl Ingested {
             band,
             late_s,
             own,
-            self_traffic: self_traffic.near,
+            self_traffic,
             debounce_ticks: opts.debounce_ticks,
         });
         let closed = track_episode(a, &s.iface, (ts, gap), (tick, tick_s), bad_tick);
