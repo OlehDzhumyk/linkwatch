@@ -172,6 +172,7 @@ there is no measured source: the value is a judgement and can be tuned.
 | `LOW_MEMORY_MAX_S` | 15 s | Low memory is only a hint. Engineering estimate. |
 | `CLOCK_JUMP_MAX_S` | 5 s | A clock step distorts about one short window. Engineering estimate. |
 | `DRIVER_RESET_MAX_OFFSET_S` | 5 s | A reset later than this is a consequence of the outage. Engineering estimate. For causes other than `gone` the window is never less than `DRIVER_GONE_MAX_OFFSET_TICKS` ticks: the next tick stamps the alert, so at a 5 s tick a reset at the start shows at +5 s plus the wake jitter (task 0335). |
+| `DRIVER_GONE_MAX_OFFSET_TICKS` | 1.5 ticks | An "interface gone" alert is stamped by the next tick after the timer wake: about one tick and a few ms after the start. Two ticks or later is a consequence (an adapter pulled during the outage). The value is `classify::limits::OVERRUN_PERIODS`, the same late-tick margin; a const assert keeps it between 1 and 2 ticks (tasks 0334, 0335). |
 | `POWER_SAVE_MAX_TICKS` | 2 ticks | Power-save loses a few beacons (beacon interval about 102 ms, IEEE 802.11), not a long full loss; the 2-tick limit is an engineering estimate. |
 | `OVERRUN_STRONG_SHARE` | 0.5 | Late ticks are strong when they are at least half of the bad ticks. Engineering estimate. |
 | `WEAK_SIGNAL_DBM` | −75 dBm | Common rule of thumb for unreliable Wi-Fi. Engineering estimate. |

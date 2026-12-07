@@ -34,6 +34,8 @@ pub(crate) const DRIVER_RESET_MAX_OFFSET_S: f64 = 5.0;
 /// 1.5 ticks), so the two cannot drift apart. Two ticks or later is a consequence (an adapter
 /// pulled during the outage).
 pub(crate) const DRIVER_GONE_MAX_OFFSET_TICKS: f64 = crate::classify::limits::OVERRUN_PERIODS;
+// The next tick must fit in the window, and two ticks or later must stay a consequence.
+const _: () = assert!(1.0 < DRIVER_GONE_MAX_OFFSET_TICKS && DRIVER_GONE_MAX_OFFSET_TICKS < 2.0);
 /// Power-save delays frames and loses a few beacons (interval about 102 ms, IEEE 802.11); a long full loss is not power-save. The 2-tick limit is an engineering estimate.
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.

@@ -40,8 +40,8 @@ pub struct OtherFailure {
     pub self_traffic: bool,
 }
 
-/// Everything the detective needs about one incident (section 3 of the design).
-/// The first driver reset of the incident's interface near the incident (task 0334).
+/// The first driver reset of the incident's interface near the incident: when, and what the
+/// sensor saw (task 0334). The cause decides how late the reset may still be the cause.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DriverReset {
     /// Seconds from the incident start (negative = before).
@@ -50,6 +50,7 @@ pub struct DriverReset {
     pub cause: Option<HostAlertCause>,
 }
 
+/// Everything the detective needs about one incident (section 3 of the design).
 #[derive(Debug, Clone)]
 pub struct IncidentFacts {
     pub role: IfaceRole,
