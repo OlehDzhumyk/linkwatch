@@ -10,8 +10,8 @@ Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.m
 Goal: linkwatch 1.0 as defined in `docs/RELEASE-1.0.md` (checklist, quality baseline, classes).
 Mode (owner): coordinator plus waves of `delegate_task` workers (claudeAgent, Opus), reviews by
 Opus and the second family (gemini-4-neon); the lead does not code.
-Thread 11 merged: 0344, 0293+0131, 0337, 0339 (wave 3); 0345, 0342, 0341 (debt wave); 0340 lw-core part.
-Architecture review 7: `.git/handover/1-0-arch-review-7.md` (8/10, no must). Merges since it: 0 of 4.
+Thread 11 merged: 0344, 0293+0131, 0337, 0339 (wave 3); 0345, 0342, 0341 (debt); 0340 lw-core; 0359.
+Architecture review 7: `.git/handover/1-0-arch-review-7.md` (8/10, no must). Merges since it: 1 of 4.
 Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 
 ## In flight
@@ -53,7 +53,7 @@ runs on the CI host, not in local Docker (AGENTS.md "Verifying").
 | # | Question | Options | Default |
 |---|----------|---------|---------|
 | A5 | Send `.git/handover/ak-feedback-2026-12-07.md` to the agent-kit coordinator (its thread refuses agent messages) | send / skip | send |
-| A6 | Apply `.git/handover/brief-remote-ci.md` to `.claude/skills/brief/SKILL.md` (owner-only file) | apply / no | apply |
+| A6 | Copy `.git/handover/brief-SKILL.md` over `.claude/skills/brief/SKILL.md` (rule 14 and CI host; owner-only file) | apply / no | apply |
 | A7 | CI hosts skipped by `CI_HOST=auto`: lab needs `ci-devices.sh check-net`, fox-lab has no image (`ci-devices.sh on`) | fix / leave | leave (one host is enough) |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
@@ -72,6 +72,8 @@ Owner actions: drop stash entry "lead-0323-wip-tag" (an agent drop was denied).
 - After two rounds with an open must: merge the reviewed part alone or reopen the task; never patch again.
 - `ak merge` flags renamed tests; a real rewrite takes `--test-change "<reason, max 200 chars>"`.
 - Task files need a `## How to check` section; insert patch text at a line-start header only.
+- Briefs: coordinator.md rule 14 (Invariants, Hard cases, SELF-REVIEW; about 25 lines); the reviewer
+  gets the same lines. Example: `.git/briefs/0343-design.md`. After 10 branches report round-1 musts.
 - `delegate_task` worktrees start from the parent's commit: give `Base:` and the switch line.
 - Worker full CI: AGENTS.md "Verifying" (CI host); local Docker only in volume `lw-target-local`.
 - Owner-only files (`.agent-kit.toml`, `.claude/`, ci.sh, ci.yml): a patch in `.git/handover/`.
