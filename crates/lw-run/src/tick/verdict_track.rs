@@ -59,6 +59,12 @@ impl VerdictTrack {
         self.hold.host_stalled()
     }
 
+    /// The hold keeps a held layer with the mark ([`OverrunHold::pinned`]).
+    #[cfg(test)]
+    pub(super) fn pinned(&self) -> bool {
+        self.hold.pinned()
+    }
+
     /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert
     /// (when alerts are on), and the verdict, its start and the ISP hop live.
     pub(super) fn publish(&self, ctx: &Ctx, step: Step, isp_hop: Option<Ipv4Addr>) {
@@ -76,3 +82,7 @@ impl VerdictTrack {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "verdict_track_props.rs"]
+mod props;

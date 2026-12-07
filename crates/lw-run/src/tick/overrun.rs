@@ -369,6 +369,12 @@ impl OverrunHold {
         self.mark.is_some() || matches!(self.mode, Mode::Pinned(_))
     }
 
+    /// The hold keeps a failing held layer with the mark (task 0343 rule 28).
+    #[cfg(test)]
+    pub(super) fn pinned(&self) -> bool {
+        matches!(self.mode, Mode::Pinned(_))
+    }
+
     /// The outage alert that the last tick may send (task 0343 D2): while the mark is set, the
     /// alert that names the host; else the urgent alert only after evidence on time.
     pub(super) fn alert_gate(&self) -> AlertGate {
