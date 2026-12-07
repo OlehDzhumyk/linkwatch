@@ -16,7 +16,11 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3, A2. In part: C4, A1.
 
 ## In flight
 
-- Nothing runs. Held branches (do not merge, do not delete):
+- Thread 12 wave 1 (T3 delegates, worktrees from master; briefs in `.git/briefs/`):
+  - 0343 design (Opus): state table in `tasks/0343-*.md`; owner approves before code.
+  - 0350 (Opus): overrun wall time; then reviews Opus + gemini-4-neon (observer rule).
+  - 0346 (Sonnet): shared limits in lw-model; then review Sonnet.
+- Held branches (do not merge, do not delete):
   - `t3/task-0340-on-base`: the OverrunHold code of 0343 after two review rounds; open musts in
     `reviews/2026-12-07-0340-*-r2.md` (one a regression). Reference only for 0343.
   - `t3/task-0316-f3` (keep one episode; do not merge); `t3/task-0320` gate part (`core-tree` gate).
