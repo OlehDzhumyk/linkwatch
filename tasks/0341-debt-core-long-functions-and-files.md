@@ -28,4 +28,8 @@ Scope: Rust only. The web UI files (`src/web/ui/src/*.ts`) are task 0345.
 - [ ] If the work is larger than one branch (size M), stop after a green CI with the list of what
       is left; the lead gives the rest to a second branch.
 
+## How to check
+
+`TARGET_VOLUME=lw-target-0341 sh scripts/verify-changed.sh`, then full CI; `git diff --name-only <base>..HEAD -- testdata` is empty.
+
 ## Follow-ups

@@ -11,7 +11,11 @@ branch: t3/task-0342-on-base
 ## Why
 
 Owner 2026-12-07: a debt wave after wave 3. `ak status` lists about 20 shoulds of merged review
-rounds without a `-> NNNN` task id; 11 done task files keep open `## Follow-ups` lines.
+rounds without a `-> NNNN` task id; 11 done task files keep open `## How to check
+
+`ak status` lists no merged-round should without a task id; `ak privacy` ok.
+
+## Follow-ups` lines.
 
 ## Done when
 
