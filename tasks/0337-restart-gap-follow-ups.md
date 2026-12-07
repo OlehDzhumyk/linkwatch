@@ -1,11 +1,11 @@
 ---
 id: 0337
 title: "Restart gap follow-ups: web timeline gap, run start slack, docs, per-line lookup"
-status: todo
+status: in_progress
 priority: p2
 size: s
 depends: 0331, 0332
-branch:
+branch: t3/implement-task-0337
 ---
 
 ## Why
