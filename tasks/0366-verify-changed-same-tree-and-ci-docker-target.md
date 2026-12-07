@@ -1,11 +1,11 @@
 ---
 id: 0366
 title: "Local checks: no stale binaries in one worktree; ci.sh --docker target per worktree"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0360
-branch:
+branch: t3/task-0366-on-base
 ---
 
 ## Why
@@ -22,11 +22,34 @@ Owner rule (ak first): if `ak` has a command for this check, use it and delete t
 
 ## Done when
 
-- [ ] A changed source in the same worktree always rebuilds (a test fails when a stale binary runs).
+- [x] A changed source in the same worktree always rebuilds (a test fails when a stale binary runs).
 - [ ] `ci.sh --docker` uses a per-worktree target, or the script is replaced by an `ak` command.
-- [ ] `verify-changed.test.sh` covers `VERIFY_CHANGED_TREE`.
+- [x] `verify-changed.test.sh` covers `VERIFY_CHANGED_TREE`.
 - [ ] AGENTS.md and HANDOFF trap lines match the result.
 
 ## How to check
 
 `sh scripts/verify-changed.test.sh`; `ak ci remote`.
+
+## Results (2026-12-07)
+
+- Fix: `stamp_sources` in `scripts/verify-changed.sh` gives each file in the container copy the time
+  of the run that first saw its content. Not chosen: a touch of every file (it builds the whole
+  workspace on each run) and Cargo `-Zchecksum-freshness` (nightly only).
+- Red on the base: `a changed source with an old file time is built again` printed `tests: ok`.
+- Local Docker, `lw-speed` and 4 dependents: first run 124 s; no change 9 s, 0 `Compiling` or
+  `Checking` lines; a failing test with a file time of 2020 failed the run (33 s).
+- `ak` first: no `ak` command does this check. `ak ci remote` takes only committed files and no
+  `testdata/golden/local-*`, so the script stays.
+- `ci.sh --docker`: the change is in `.git/handover/0366-ci.patch` (owner-only file). With the patch
+  applied, the full run passed with `OFFLINE=1` (4 hygiene gates skipped).
+
+## Open
+
+- Box 2: the owner applies the patch.
+- Box 4: AGENTS.md is done. The coordinator changes the HANDOFF trap line and the 0360 sentence of
+  the brief template in `docs/process/coordinator.md`.
+
+## Not covered
+
+- If the clock of the container host goes back between two runs, a changed file can look old.

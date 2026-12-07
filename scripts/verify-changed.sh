@@ -6,10 +6,19 @@
 #   sh scripts/verify-changed.sh --base <ref>   # another base
 #   sh scripts/verify-changed.sh --plan         # what would be checked, and why; no Docker
 #   TARGET_VOLUME=... (default lw-target-ci), IMAGE=..., JOBS=... (default 2): as scripts/ci.sh
-# Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360).
+# Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360;
+# `tree_key`).
 # Cargo compares file times, not contents: in one shared folder a worktree ran the binaries of
 # another one and reported a false green. So the first run of a worktree (or of a moved one) builds
 # everything. A run removes the folders of the worktrees that `git worktree list` no longer shows.
+# Inside one folder the file times of the host are not used either (task 0366): each source in the
+# copy gets the time of the run that first saw its content (`stamp_sources`), so a changed file is
+# newer than every earlier build and an unchanged file keeps its time. Runs of one worktree wait
+# for each other: a build of older content must not finish after newer content got its time.
+# For scripts/ci.sh, with the same folders and times:
+#   --tree-key, --live-keys     on the host: the values of VERIFY_CHANGED_TREE and _LIVE
+#   --in-tree-target <cmd>...   in the container: run cmd with the build folder of the worktree
+#   --stamp-sources             in a copy of the tree: set its file times, before cargo runs
 # Exit: 0 passed or no Rust input changed; 1 a check failed; 2 the check could not run.
 # The base: the older of the merge-bases with origin/master and with master, so commits that are
 # only local (also on master itself) are checked. On master, or detached, without origin/master:
@@ -33,20 +42,71 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 
+# The prefix keeps these folders apart from the folders of a script without `stamp_sources`: after
+# a branch switch its build would be newer than the recorded times (a false green).
+tree_key() { printf 'content-times %s' "$1" | git hash-object --stdin | cut -c1-16; }
+live_keys() {
+  git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r dir; do
+    if cd "$dir" 2>/dev/null; then tree_key "$(pwd -P)"; fi
+  done | tr '\n' ' '
+}
+
+use_tree_target() {
+  [ -n "${VERIFY_CHANGED_TREE:-}" ] || return 0
+  trees=$CARGO_TARGET_DIR/wt
+  export CARGO_TARGET_DIR="$trees/$VERIFY_CHANGED_TREE"
+  mkdir -p "$CARGO_TARGET_DIR"
+  exec 9<"$CARGO_TARGET_DIR"
+  flock 9 # held until the run ends: no other run builds here or removes this folder
+  for dir in "$trees"/*; do
+    case " $VERIFY_CHANGED_LIVE " in *" ${dir##*/} "*) continue ;; esac
+    flock -n -x "$dir" rm -rf "$dir" || true # in use: the next run removes it
+  done
+}
+
+# Cargo rebuilds a crate when a source is newer than its last build. Give the files of the current
+# directory times that follow their content; the record stays in the build folder.
+stamp_sources() {
+  mkdir -p "${CARGO_TARGET_DIR:=target}"
+  python3 -I - "$CARGO_TARGET_DIR/source-times.json" <<'EOF'
+import hashlib, json, os, sys, time
+
+store = sys.argv[1]
+try:
+    with open(store) as f:
+        old = json.load(f)
+except (OSError, ValueError):
+    old = {}  # no record: every file counts as changed
+now, new = time.time_ns(), {}
+for top, dirs, files in os.walk("."):
+    if top == ".":
+        dirs[:] = [d for d in dirs if d not in (".git", "target", "node_modules")]
+    for path in (os.path.join(top, name) for name in files):
+        if os.path.islink(path):
+            continue  # cargo reads the time of the target, which the walk stamps itself
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        seen = old.get(path)
+        when = seen[1] if seen and seen[0] == digest else now
+        new[path] = [digest, when]
+        os.utime(path, ns=(when, when))
+with open(store + ".new", "w") as f:
+    json.dump(new, f)
+os.replace(store + ".new", store)
+EOF
+}
+
+case "${1:-}" in
+  --tree-key) tree_key "$root"; exit 0 ;;
+  --live-keys) live_keys; exit 0 ;;
+  --in-tree-target) shift; use_tree_target; exec "$@" ;;
+  --stamp-sources) stamp_sources; exit 0 ;;
+esac
+
 # In the container: check a copy of the tree. The arguments are the cargo package selection.
 if [ "${1:-}" = "--in-container" ]; then
   shift
-  if [ -n "${VERIFY_CHANGED_TREE:-}" ]; then
-    trees=$CARGO_TARGET_DIR/wt
-    export CARGO_TARGET_DIR="$trees/$VERIFY_CHANGED_TREE"
-    mkdir -p "$CARGO_TARGET_DIR"
-    exec 9<"$CARGO_TARGET_DIR"
-    flock -s 9 # held until the run ends, so no other run removes this folder
-    for dir in "$trees"/*; do
-      case " $VERIFY_CHANGED_LIVE " in *" ${dir##*/} "*) continue ;; esac
-      flock -n -x "$dir" rm -rf "$dir" || true # in use: the next run removes it
-    done
-  fi
+  use_tree_target
   # The same fixed path as scripts/ci.sh: test binaries hold the path of the source tree.
   # The two variables are for the tests only; docker does not pass them into the container.
   repo=${VERIFY_CHANGED_REPO:-/repo} work=${VERIFY_CHANGED_WORK:-/tmp/linkwatch-ci}
@@ -54,6 +114,7 @@ if [ "${1:-}" = "--in-container" ]; then
   tar -C "$repo" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
   cd "$work"
   if [ -f .git ]; then rm -f .git; fi
+  stamp_sources
   export RUSTFLAGS="-D warnings" CARGO_TERM_COLOR=never PROPTEST_RNG_SEED="${PROPTEST_RNG_SEED:-20261130}"
   failed=0
   phase() { # name command...: every phase runs, so one report names every failure
@@ -206,11 +267,7 @@ if [ -z "$select" ]; then
   exit 0
 fi
 
-tree_key() { printf '%s' "$1" | git hash-object --stdin | cut -c1-16; }
-live=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r dir; do
-  if cd "$dir" 2>/dev/null; then tree_key "$(pwd -P)"; fi
-done | tr '\n' ' ')
-
+live=$(live_keys)
 command -v ak >/dev/null 2>&1 || die "ak not found (it limits the heavy jobs: ak heavy)"
 log=$(mktemp "${TMPDIR:-/tmp}/verify-changed-log.XXXXXX") || die "mktemp"
 echo "running in Docker after a free 'ak heavy' slot; full log: $log"

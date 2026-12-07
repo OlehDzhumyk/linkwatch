@@ -3,13 +3,16 @@
 # A small workspace in a temporary git repository stands for the project: the mapping from changed
 # files to crates runs for real (cargo metadata, no build); stubs of `ak` and `docker` give the
 # output of the container, so the summary and the exit code are tested without Docker. The last part
-# runs the container path itself with a stub `cargo`, so the cargo command lines are tested.
+# runs the container path itself with a stub `cargo`, so the cargo command lines are tested; its
+# end runs the real `cargo test` into a build folder that stays between runs.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/verify-changed-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 # A git hook sets GIT_DIR and friends; the repository below must not touch the real one.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+# CI sets these for its own build; the test must not write into that build folder.
+unset CARGO_TARGET_DIR VERIFY_CHANGED_TREE VERIFY_CHANGED_LIVE
 export TMPDIR="$tmp"
 w=$tmp/ws
 failed=0
@@ -211,6 +214,85 @@ run
 expect "a broken local commit on master" 1 "changed: alone " "verify-changed: FAIL"
 off_master
 unset STUB_BREAKS
+
+# A real `cargo test`, a build folder that stays, and the mounts and variables that docker gets.
+cat >"$tmp/bin/cargo" <<STUB
+#!/bin/sh
+case "\$1" in metadata | test) exec "$real_cargo" "\$@" ;; esac
+STUB
+cat >"$tmp/bin/docker" <<STUB
+#!/bin/sh
+while [ "\$1" != --in-container ]; do
+  case "\$1" in
+    *:/repo:ro) export VERIFY_CHANGED_REPO="\${1%:/repo:ro}" ;;
+    CARGO_TARGET_DIR=/target) export CARGO_TARGET_DIR="$tmp/target" ;;
+    VERIFY_CHANGED_*=*) export "\$1" ;;
+  esac
+  shift
+done
+VERIFY_CHANGED_WORK="$tmp/work" exec sh "\$VERIFY_CHANGED_REPO/scripts/verify-changed.sh" "\$@"
+STUB
+chmod +x "$tmp/bin/docker"
+if ! command -v flock >/dev/null 2>&1; then # macOS: no locks here, but the removal still runs
+  # shellcheck disable=SC2016 # $1 and $@ are text of the stub
+  printf '#!/bin/sh\n[ "$1" != -n ] || { shift 3; exec "$@"; }\n' >"$tmp/bin/flock"
+  chmod +x "$tmp/bin/flock"
+fi
+
+# Task 0366: a source with a file time older than the last build is still built again.
+reset
+printf '#[test]\nfn first() {}\n' >"$w/crates/alone/src/lib.rs"
+(cd "$w" && "$real_cargo" generate-lockfile --offline -q)
+g commit -q -a -m real
+printf '// changed\n' >>"$w/crates/alone/src/lib.rs"
+run --base HEAD
+expect "real cargo: the first build" 0 "tests passed: 1" "verify-changed: ok"
+printf '#[test]\nfn older_than_the_build() {\n    panic!()\n}\n' >>"$w/crates/alone/src/lib.rs"
+touch -t 202001010000 "$w/crates/alone/src/lib.rs"
+run --base HEAD
+expect "a changed source with an old file time is built again" 1 "older_than_the_build"
+
+# The same worktree after a branch without task 0366: that script copies the host file times and
+# builds into the folder that the hash of the path alone names. Its binary must not be used here.
+printf '#[test]\nfn back_again() {\n    panic!()\n}\n' >>"$w/crates/alone/src/lib.rs"
+run --base HEAD
+expect "a failing test before the branch switch" 1 "back_again"
+rm -rf "$tmp/work" && cp -Rp "$w" "$tmp/work" && rm -rf "$tmp/work/.git"
+printf '#[test]\nfn other_branch() {}\n' >"$tmp/work/crates/alone/src/lib.rs"
+old_key=$(printf '%s' "$(cd "$w" && pwd -P)" | git hash-object --stdin | cut -c1-16)
+(cd "$tmp/work" && CARGO_TARGET_DIR="$tmp/target/wt/$old_key" RUSTFLAGS="-D warnings" "$real_cargo" test -q -p alone >/dev/null 2>&1)
+run --base HEAD
+expect "back from that branch, the own test runs again" 1 "back_again"
+
+# VERIFY_CHANGED_TREE (tasks 0360, 0366): one build folder for each worktree; a run removes the
+# folders of the worktrees that are gone. The second worktree has a space in its path.
+folders() { # name of the check, number of folders in wt/
+  rc=0 where="all builds in wt/"
+  [ ! -e "$tmp/target/debug" ] || where="a build outside wt/"
+  out="folders: $(find "$tmp/target/wt" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' '), $where"
+  expect "$1" 0 "folders: $2, all builds in wt/"
+}
+rm -rf "$tmp/target"
+b="$tmp/tree b"
+g worktree add -q --detach "$b" HEAD
+printf '#[test]\nfn only_in_b() {\n    panic!()\n}\n' >>"$b/crates/alone/src/lib.rs"
+touch -t 202001010000 "$b/crates/alone/src/lib.rs"
+git -C "$w" checkout -q -- crates/alone/src/lib.rs
+printf '// worktree a\n' >>"$w/crates/alone/src/lib.rs"
+mkdir -p "$tmp/target/wt/removed-worktree"
+run --base HEAD
+expect "worktree a, green" 0 "tests passed: 1"
+folders "a has one folder, the folder of a removed worktree is gone" 1
+rc=0
+out=$(sh "$b/scripts/verify-changed.sh" --base HEAD 2>&1) || rc=$?
+expect "worktree b after a runs its own test" 1 "only_in_b"
+folders "each worktree has its own folder" 2
+run --base HEAD
+expect "worktree a after b, green" 0 "tests passed: 1"
+folders "the folder of a live worktree stays" 2
+g worktree remove --force "$b"
+run --base HEAD
+folders "the folder of b goes after its worktree" 1
 
 [ "$failed" = 0 ] && echo "verify-changed tests: all passed"
 exit "$failed"
