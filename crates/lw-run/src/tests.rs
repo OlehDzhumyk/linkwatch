@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::IfaceConfig;
 use crate::model::Stream;
+use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
 fn test_config(data_dir: &Path) -> Config {
