@@ -27,6 +27,8 @@ for Rust text near -75 dBm. Other surfaces still round on their own.
       old day files of an existing folder.
 - [ ] `crates/lw-core/src/analyze/detect.rs:293` `busy_med > 50.0` reads `lw_model::limits::BUSY_CROWDED_PCT`
       or a named detector constant with a reason (0347 report, 2026-12-07).
+- [ ] `lw_core` attribution `BUSY_CHANNEL_PCT` (70) reads `lw_model::limits::BUSY_CONGESTED_PCT`: one rule, one
+      definition (0347 Opus r1 f1, 2026-12-07).
 - [ ] A row for each item fails on master. No golden change, or each entry explained.
 
 ## How to check
