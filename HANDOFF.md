@@ -15,8 +15,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick (neon) | r1 Opus changes (f1: Lapsed delays a real flapping outage); neon running, owner agreed | round 2 after neon; give 0365 file; merge |
-| w8-analyze (0372, 0176, 0373) | t3/w8-analyze | Review w8-analyze (Opus), Review w8-analyze (neon) | reported ff720fe (CI green; pack-hashes UK plural, intended); reviews and local golden check running, owner agreed | merge; follow-ups after merges: 0176 S2 (lib.rs, sessions API, main.rs), 0373 f4 (verdict/mod.rs export) |
+| w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | round 2 running: Opus r1 + neon r1 changes (neon f1, f2 must: Lapsed loses weak count, no on-time expiry; f3 KeptEvidence opens gate; table in 0365); 0354 approved | r2 review Opus + neon; merge |
+| w8-analyze (0372, 0176, 0373) | t3/w8-analyze | Review w8-analyze (neon) | ff720fe: Opus r1 approve (f1 nit: empty run id); local golden 951 passed; neon running | merge after neon; follow-ups: 0176 S2 (lib.rs, sessions API, main.rs), 0373 f4 (verdict/mod.rs export), 0372 f1 nit |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
