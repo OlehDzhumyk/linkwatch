@@ -15,7 +15,7 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | running, owner agreed | Opus + neon review, local golden check, merge first |
+| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Review w7-alerts (Opus), Review w7-alerts (neon) | reported (worker local golden ok, CI green 54cf023); reviews running, owner agreed | Opus + neon review, local golden check, merge first |
 | w7-evidence (0358, 0311) | t3/w7-evidence | Stack w7-evidence 0358+0311 (Opus) | round 2 fixes running (r1 changes: counter desync), owner agreed | r2 review Opus + neon, local golden check, merge |
 | w7-pack (0369, 0176, 0298) | t3/w7-pack | Review w7-pack (Opus) | reported (0176 blocked: needs incidents::groups visible); review and local pack-hash check running, owner agreed | merge 0369 + 0298; 0176 after w7-evidence (default: groups pub(crate)) |
 
