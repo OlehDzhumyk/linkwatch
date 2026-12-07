@@ -13,12 +13,12 @@ fn one_path_session() -> SessionResult {
         mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::minutes(m), secs, state, cause, IncidentOrigin::Network, false)
     };
     let mut outage = ep(30, 90, PathState::WanDown, Verdict::UpstreamProblem);
-    outage.context_msg = vec![crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = -80, base = -55)];
+    outage.context_msg = vec![lw_model::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = -80, base = -55)];
     let eps = vec![outage, ep(60, 1, PathState::LanDown, Verdict::SinglePath)];
     let mut sv = mk_session("u1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.9, 1, None, None)], eps);
     sv.report.findings_msg = vec![
-        crate::msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = "wlo1"),
-        crate::msg!(
+        lw_model::msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = "wlo1"),
+        lw_model::msg!(
             "f_iface",
             "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms",
             iface = "eth0",
@@ -30,17 +30,17 @@ fn one_path_session() -> SessionResult {
             gw = "1.2",
             net = "12.4"
         ),
-        crate::msg!("f_stalls", "{iface}: {n} stalls (path answered, but very late)", iface = "eth0", n = 3),
-        crate::msg!("f_wan_pps", "Router WAN packet rate (clamped): p95 {rx} pkt/s down, {tx} pkt/s up.", rx = 10, tx = 5),
+        lw_model::msg!("f_stalls", "{iface}: {n} stalls (path answered, but very late)", iface = "eth0", n = 3),
+        lw_model::msg!("f_wan_pps", "Router WAN packet rate (clamped): p95 {rx} pkt/s down, {tx} pkt/s up.", rx = 10, tx = 5),
     ];
-    let mut observer = crate::msg!("o_cpu", "Observer CPU peaked at {v}%.", v = 97);
+    let mut observer = lw_model::msg!("o_cpu", "Observer CPU peaked at {v}%.", v = 97);
     observer.text = format!("Observer: {}", observer.text);
     sv.report.findings_msg.push(observer);
     sv.report.session_blinds = vec![SessionBlind {
         element: Element::Line,
         by: BlindCause::IspHopUnknown,
         share_pct: 100.0,
-        msg: crate::msg!("sb_isp_hop_unknown", "The ISP hop was not known during {n} outage(s) beyond the router.", n = 2),
+        msg: lw_model::msg!("sb_isp_hop_unknown", "The ISP hop was not known during {n} outage(s) beyond the router.", n = 2),
     }];
     sv
 }

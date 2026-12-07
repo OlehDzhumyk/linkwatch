@@ -1,7 +1,7 @@
 ---
 id: 0356
 title: "0341 split nits: a LanTarget struct, narrower pub, no test import in the lw-run root"
-status: blocked
+status: done
 priority: p3
 size: s
 depends: 0341
@@ -19,9 +19,9 @@ in `crates/lw-run/src/lib.rs`.
 - [x] `LanTarget` (crates/lw-run/src/observer.rs) is a struct with named typed fields.
 - [x] Fields of `PackFacts` (lw-support-report facts.rs), `IfaceScan` (lw-check preflight_net.rs) and
       `TickFacts` (lw-run tick/paths.rs) use `pub(crate)`, `pub(super)` or no qualifier.
-- [ ] `crates/lw-run/src/lib.rs` has no `#[cfg(test)] use`; tests import from `crate::session_choice`.
+- [x] `crates/lw-run/src/lib.rs` has no `#[cfg(test)] use`; tests import from `crate::session_choice`.
 - [x] No behaviour change; no test removed; no golden change.
-- [ ] Arch review 7 f7: no `#[cfg(test)]` import in `crates/lw-run/src/lib.rs` (also `use lw_session as session`) or `crates/lw-support-report/src/lib.rs` (`use lw_model::msg`).
+- [x] Arch review 7 f7: no `#[cfg(test)]` import in `crates/lw-run/src/lib.rs` (also `use lw_session as session`) or `crates/lw-support-report/src/lib.rs` (`use lw_model::msg`).
 - [x] Arch review 7 S1: UI callers import from `mac.ts` and `topology.ts`; the `wifi.ts` re-exports are deleted (dist rebuilt).
 
 ## How to check

@@ -17,8 +17,6 @@ pub use frontend::{Frontend, StartFrontend};
 use lw_core::{analyze, classify};
 use lw_live::{self as live, agg};
 use lw_sense::{clock, host, lan, link, probe, wifi};
-#[cfg(test)]
-use lw_session as session;
 use {lw_config as config, lw_model as model, lw_notify as notify, lw_router as router, lw_security as security};
 use {lw_site as site, lw_speed as speed, lw_store as store};
 

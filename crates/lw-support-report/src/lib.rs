@@ -9,8 +9,6 @@
 // The root of the crate `lw-support-report` (ADR 0007): a surface. The crates below it keep
 // the paths they had in the root crate.
 use lw_core::{analyze, compare, limits, verdict};
-#[cfg(test)]
-use lw_model::msg;
 use {lw_model as model, lw_router as router, lw_session as session, lw_site as site};
 
 mod facts;
