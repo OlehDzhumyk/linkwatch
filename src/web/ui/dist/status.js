@@ -13,11 +13,12 @@ export function dropsTone(d) {
         return null;
     return d < 0.5 ? "ok" : d < 2 ? "warn" : "bad";
 }
-/** Wi-Fi signal: ≥ −67 dBm good, ≥ −75 dBm usable, else weak. */
+/** Wi-Fi signal: ≥ −67 dBm good, above −75 dBm usable, else weak (−75 itself is weak, as in
+ * `lw_core::limits::is_weak_signal`). */
 export function sigTone(dbm) {
     if (!valid(dbm))
         return null;
-    return dbm >= -67 ? "ok" : dbm >= -75 ? "warn" : "bad";
+    return dbm >= -67 ? "ok" : dbm > -75 ? "warn" : "bad";
 }
 /** Channel airtime busy: < 50 % good, < 70 % crowded, else congested. */
 export function busyTone(p) {

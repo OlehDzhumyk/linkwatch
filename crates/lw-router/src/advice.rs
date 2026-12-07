@@ -3,6 +3,7 @@
 
 use super::RouterAudit;
 use chrono::{DateTime, Utc};
+use lw_core::limits::is_weak_signal;
 use lw_live::LiveSnapshot;
 use lw_model::{Verdict, freq_to_channel};
 use serde::Serialize;
@@ -80,7 +81,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
             let is_5 = w.freq_mhz.is_some_and(|f| (4900..=5924).contains(&f));
 
             if let Some(s) = sig
-                && s < -75
+                && is_weak_signal(f64::from(s))
             {
                 items.push(AdviceItem {
                     id: format!("wifi_weak_{name}"),
@@ -89,7 +90,7 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
                     severity: "warn".into(),
                     category: "wifi".into(),
                     title: format!("{name}: weak Wi-Fi signal ({s} dBm)"),
-                    evidence: format!("Average RSSI is {s} dBm (below −75 dBm usable threshold)"),
+                    evidence: format!("Average RSSI is {s} dBm (at or below the −75 dBm weak limit)"),
                     recommendation: "Move closer, use a wired AP/mesh node if drops isolate to Wi-Fi, or move the router clear of concrete walls and bathrooms.".into(),
                 });
             }

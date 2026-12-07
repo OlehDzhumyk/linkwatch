@@ -41,7 +41,7 @@ pub(super) fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
             ),
         ))
     } else {
-        f.signal_dbm.filter(|s| *s <= limits::WEAK_SIGNAL_DBM).map(|s| {
+        f.signal_dbm.filter(|s| crate::limits::is_weak_signal(*s)).map(|s| {
             (
                 BlindCause::WeakSignal,
                 crate::msg!(

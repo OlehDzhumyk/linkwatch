@@ -40,8 +40,6 @@ const _: () = assert!(1.0 < DRIVER_GONE_MAX_OFFSET_TICKS && DRIVER_GONE_MAX_OFFS
 pub(crate) const POWER_SAVE_MAX_TICKS: u32 = 2;
 /// Late ticks are a strong suspect when they make up at least half of the bad ticks. Engineering estimate.
 pub(crate) const OVERRUN_STRONG_SHARE: f64 = 0.5;
-/// Common rule of thumb: Wi-Fi gets unreliable at -75 dBm or weaker. Engineering estimate.
-pub(crate) const WEAK_SIGNAL_DBM: f64 = -75.0;
 /// A channel busy 70 % or more of the time leaves little air time. Engineering estimate.
 pub(crate) const BUSY_CHANNEL_PCT: f64 = 70.0;
 /// A host effect that covers 80 % or more of the outage counts as covering it. Engineering estimate.

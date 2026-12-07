@@ -1,11 +1,11 @@
 ---
 id: 0293
 title: "One weak-signal limit and one comparison"
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/implement-task-0293
 ---
 
 ## Why
@@ -14,10 +14,10 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), architecture must-fix 1, CON
 
 ## Done when
 
-- [ ] One constant and one predicate; attribution, verdict and the support pack use it.
-- [ ] A test at exactly -75 dBm: attribution and headline agree (fails on Base).
-- [ ] CHANGELOG.
-- [ ] Owned files: crates/lw-core/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0293-*.md
+- [x] One constant and one predicate; attribution, verdict, the support pack and the advisor use it. The web UI tone uses the same boundary (-75 dBm is weak).
+- [x] A test at exactly -75 dBm: attribution and headline agree (fails on Base); the advisor and one-path blinding have rows at -75 dBm too.
+- [x] CHANGELOG.
+- [x] Owned files: crates/lw-core/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0293-*.md
 
 ## How to check
 

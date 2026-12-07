@@ -8,7 +8,7 @@
 
 // The root of the crate `lw-support-report` (ADR 0007): a surface. The crates below it keep
 // the paths they had in the root crate.
-use lw_core::{analyze, compare, verdict};
+use lw_core::{analyze, compare, limits, verdict};
 #[cfg(test)]
 use lw_model::msg;
 use {lw_model as model, lw_router as router, lw_session as session, lw_site as site};
@@ -16,6 +16,7 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod findings;
 pub mod i18n;
 mod incident_rows;
+mod pack_limits;
 mod points;
 mod redact;
 pub mod render;
@@ -372,8 +373,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     let no_upstream_outages = router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
     // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
-    let weak_signal = worst_signal.is_some_and(|s| s < verdict::limits::WEAK_SIGNAL_DBM);
-    let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(|r| r >= 60.0);
+    let weak_signal = worst_signal.is_some_and(limits::is_weak_signal);
+    let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(limits::is_high_retry_rate);
     // A Wi-Fi incident, or a network-caused incident of a Wi-Fi path while another session's
     // path stayed up (a one-path session names its incidents `SinglePath`).
     let wifi_failed = wifi_incidents > 0 || (wifi_only_corr && wifi_path_incidents > 0);
@@ -536,8 +537,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let bufferbloat =
-        loaded_rtt_peak.is_some_and(|l| l >= 150.0 && idle_rtt_med.is_none_or(|id| l >= id * 3.0)) || total_load_incidents > 0;
+    let bufferbloat = loaded_rtt_peak.is_some_and(|l| pack_limits::is_bufferbloat(l, idle_rtt_med)) || total_load_incidents > 0;
     if bufferbloat {
         let sev = if load_only_fault { AskSeverity::Medium } else { AskSeverity::Info };
         let target = if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp };

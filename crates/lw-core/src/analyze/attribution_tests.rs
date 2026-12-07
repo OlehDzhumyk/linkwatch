@@ -706,12 +706,16 @@ fn m02_healthy_ethernet_unblinds() {
 
 #[test]
 fn m03_weak_signal_blinds_router_and_line() {
-    let mut f = wifi(20);
-    f.signal_dbm = Some(-86.0);
-    let r = attribute(&f);
-    assert_eq!(r.attribution, Attribution::Inconclusive, "{r:#?}");
-    assert_eq!(blinded_elements(&r), vec![Element::Router, Element::Line], "{r:#?}");
-    assert!(r.blinded.iter().all(|b| b.by == BlindCause::WeakSignal), "{r:#?}");
+    // One path (no comparable path), so nothing independent unblinds. Exactly -75 dBm is weak
+    // (task 0293, `limits::is_weak_signal`); -74 dBm is in m11.
+    for dbm in [-86.0, -75.0] {
+        let mut f = wifi(20);
+        f.signal_dbm = Some(dbm);
+        let r = attribute(&f);
+        assert_eq!(r.attribution, Attribution::Inconclusive, "{dbm} dBm: {r:#?}");
+        assert_eq!(blinded_elements(&r), vec![Element::Router, Element::Line], "{dbm} dBm: {r:#?}");
+        assert!(r.blinded.iter().all(|b| b.by == BlindCause::WeakSignal), "{dbm} dBm: {r:#?}");
+    }
 }
 
 #[test]

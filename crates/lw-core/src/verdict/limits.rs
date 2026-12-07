@@ -9,12 +9,6 @@
 /// when one beyond-router episode in three saw the hop, the session has evidence for the layer.
 pub(crate) const LOCATED_SHARE_MIN: f64 = 1.0 / 3.0;
 
-/// Wi-Fi with a median signal below this is weak: the headline names it, and the support pack
-/// counts it as a Wi-Fi symptom (a finding, never a headline on its own, task 0217). Common rule
-/// of thumb: Wi-Fi gets unreliable at -75 dBm or weaker. The attribution has the same value in
-/// `analyze::attribution::limits::WEAK_SIGNAL_DBM`, which is private to that module.
-pub const WEAK_SIGNAL_DBM: f64 = -75.0;
-
 /// In the live view a DHCP server change yields its headline to the layer sentence of a live
 /// outage only when it came more than this before the outage began (task 0291). The detector
 /// reads the measuring host's own lease every 5 s, so the event comes within seconds of the new
