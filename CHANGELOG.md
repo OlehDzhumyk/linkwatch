@@ -31,6 +31,12 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **A flapping outage with sparse late ticks sends its urgent alert (task 0363):** when the paths
+  fail and recover in turn on time and the host is late now and then, each late tick opened a
+  settle window that reached its cap: the outage got the host-stall mark for ever and no urgent
+  alert went. Now evidence ticks of the shown layer inside the window (on time, a path without
+  our own activity is bad), also with good and late ticks between them, confirm the outage again.
+  This needs no stall mark set; with the mark, the old rule (evidence ticks in a row) stays.
 - **An outage whose layer changes still sends its alert (task 0362):** the outage alert counts
   `alerts.min_outage_s` from the start of the bad run, not from the last layer change. Before, an
   outage whose layer changed every few seconds (for example router, then upstream) sent no alert.
