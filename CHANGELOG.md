@@ -687,6 +687,11 @@ All notable changes to `linkwatch` are documented in this file.
   span at exactly the gap begin: that tick is the last one before the gap (task 0337).
 
 ### Internal
+- **No function over 80 lines and no file over 500 lines in core, services and surfaces (task 0341):**
+  `check`, `to_markdown`, `compare`, `build_pack`, `run_session`, `lan_loop`, `tick_loop` and four
+  long tests are split; eight files lose their inline tests or move types to submodules. The live
+  hold takes `LiveVerdict` directly, the restart gap has one `written_before` predicate, and
+  `RUN_START_SLACK_S` is in `analyze::limits`. No output, format or API change.
 - **serde_json 1.0.154 -> 1.0.157 (Cargo.lock only):** clears RUSTSEC-2026-0649 (`RawValue` from
   a `Map`) and RUSTSEC-2026-0650 (stack overflow when a `Value` is parsed), so `cargo deny` passes.
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that
