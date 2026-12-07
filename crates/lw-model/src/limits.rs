@@ -25,6 +25,18 @@ pub const BUSY_CROWDED_PCT: f64 = 50.0;
 /// the time is left to send. Engineering estimate.
 pub const BUSY_CONGESTED_PCT: f64 = 70.0;
 
+/// The web UI colours a drop rate (outages per hour) below this as good: less than one drop in two
+/// hours. Engineering estimate. The support pack grades a point with its own, stricter rates.
+pub const UI_DROPS_NOTICEABLE_PER_H: f64 = 0.5;
+
+/// The web UI colours a drop rate (outages per hour) of this or more as bad: calls and remote
+/// shells break again and again. Engineering estimate.
+pub const UI_DROPS_BAD_PER_H: f64 = 2.0;
+
+/// The web UI still colours a session with this many micro-drops, and no network incident, as
+/// good: a few short freezes happen on a healthy network. Engineering estimate.
+pub const UI_MICRO_DROPS_TOLERATED: u32 = 2;
+
 /// Wi-Fi at this signal or weaker is weak. Common rule of thumb: Wi-Fi gets unreliable at
 /// -75 dBm or weaker. Engineering estimate.
 pub const WEAK_SIGNAL_DBM: f64 = -75.0;

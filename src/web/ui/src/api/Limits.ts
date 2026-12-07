@@ -2,6 +2,7 @@
 
 /**
  * `GET /api/limits`: the thresholds that the web UI shows, so that it keeps no copy of them.
- * Availability and airtime in percent, signal in dBm (`lw_model::limits` gives each reason).
+ * Availability and airtime in percent, signal in dBm, drops per hour, micro-drops per session
+ * (`lw_model::limits` gives each reason).
  */
-export type Limits = { avail_good_pct: number, avail_poor_pct: number, signal_good_dbm: number, signal_weak_dbm: number, busy_crowded_pct: number, busy_congested_pct: number, };
+export type Limits = { avail_good_pct: number, avail_poor_pct: number, signal_good_dbm: number, signal_weak_dbm: number, busy_crowded_pct: number, busy_congested_pct: number, drops_noticeable_per_h: number, drops_bad_per_h: number, micro_drops_tolerated: number, };

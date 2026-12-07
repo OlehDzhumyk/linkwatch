@@ -3,12 +3,14 @@
 use super::json_body;
 use axum::response::Response;
 use lw_model::limits::{
-    BUSY_CONGESTED_PCT, BUSY_CROWDED_PCT, DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT, WEAK_SIGNAL_DBM,
+    BUSY_CONGESTED_PCT, BUSY_CROWDED_PCT, DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT, UI_DROPS_BAD_PER_H,
+    UI_DROPS_NOTICEABLE_PER_H, UI_MICRO_DROPS_TOLERATED, WEAK_SIGNAL_DBM,
 };
 use serde::Serialize;
 
 /// `GET /api/limits`: the thresholds that the web UI shows, so that it keeps no copy of them.
-/// Availability and airtime in percent, signal in dBm (`lw_model::limits` gives each reason).
+/// Availability and airtime in percent, signal in dBm, drops per hour, micro-drops per session
+/// (`lw_model::limits` gives each reason).
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct Limits {
@@ -18,6 +20,9 @@ pub(crate) struct Limits {
     pub signal_weak_dbm: f64,
     pub busy_crowded_pct: f64,
     pub busy_congested_pct: f64,
+    pub drops_noticeable_per_h: f64,
+    pub drops_bad_per_h: f64,
+    pub micro_drops_tolerated: u32,
 }
 
 const LIMITS: Limits = Limits {
@@ -27,6 +32,9 @@ const LIMITS: Limits = Limits {
     signal_weak_dbm: WEAK_SIGNAL_DBM,
     busy_crowded_pct: BUSY_CROWDED_PCT,
     busy_congested_pct: BUSY_CONGESTED_PCT,
+    drops_noticeable_per_h: UI_DROPS_NOTICEABLE_PER_H,
+    drops_bad_per_h: UI_DROPS_BAD_PER_H,
+    micro_drops_tolerated: UI_MICRO_DROPS_TOLERATED,
 };
 
 /// The values do not change while the process runs: the UI asks once.

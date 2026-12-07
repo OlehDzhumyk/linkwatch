@@ -3,7 +3,8 @@
 use crate::live::Live;
 use crate::test_util::*;
 use lw_model::limits::{
-    BUSY_CONGESTED_PCT, BUSY_CROWDED_PCT, DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT, WEAK_SIGNAL_DBM,
+    BUSY_CONGESTED_PCT, BUSY_CROWDED_PCT, DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT, UI_DROPS_BAD_PER_H,
+    UI_DROPS_NOTICEABLE_PER_H, UI_MICRO_DROPS_TOLERATED, WEAK_SIGNAL_DBM,
 };
 
 /// The binding carries types, not values: a UI colour is right only if the API sends the value
@@ -23,6 +24,9 @@ async fn limits_are_the_rust_constants() {
             "signal_weak_dbm": WEAK_SIGNAL_DBM,
             "busy_crowded_pct": BUSY_CROWDED_PCT,
             "busy_congested_pct": BUSY_CONGESTED_PCT,
+            "drops_noticeable_per_h": UI_DROPS_NOTICEABLE_PER_H,
+            "drops_bad_per_h": UI_DROPS_BAD_PER_H,
+            "micro_drops_tolerated": UI_MICRO_DROPS_TOLERATED,
         })
     );
 }

@@ -1,6 +1,6 @@
 // One table of thresholds for every colour the UI gives a number. The ⓘ tips describe the
-// same limits, so the colour and the explanation always agree. The limits that the other
-// surfaces also use come from the server (`GET /api/limits`, the Rust constants): until they
+// same limits, so the colour and the explanation always agree. The limits that the colours
+// and tips use come from the server (`GET /api/limits`, the Rust constants): until they
 // arrive, a number gets no tone and a text shows "…" in place of the limit.
 const valid = (v) => v !== null && v !== undefined && isFinite(v);
 let limits = null;
@@ -19,6 +19,8 @@ export function limitVars() {
         sig_weak: num(limits?.signal_weak_dbm),
         busy_crowded: num(limits?.busy_crowded_pct),
         busy_congested: num(limits?.busy_congested_pct),
+        drops_noticeable: num(limits?.drops_noticeable_per_h),
+        drops_bad: num(limits?.drops_bad_per_h),
     };
 }
 /** Availability: from the good limit good, from the poor limit some problems, else bad. */
@@ -27,11 +29,11 @@ export function availTone(a) {
         return null;
     return a >= limits.avail_good_pct ? "ok" : a >= limits.avail_poor_pct ? "warn" : "bad";
 }
-/** Drops per hour: < 0.5 good, < 2 some problems, else bad. */
+/** Drops per hour: below the noticeable limit good, below the bad limit some problems, else bad. */
 export function dropsTone(d) {
-    if (!valid(d))
+    if (!limits || !valid(d))
         return null;
-    return d < 0.5 ? "ok" : d < 2 ? "warn" : "bad";
+    return d < limits.drops_noticeable_per_h ? "ok" : d < limits.drops_bad_per_h ? "warn" : "bad";
 }
 /** Wi-Fi signal: from the good limit good, above the weak limit usable, else weak (the weak
  * limit itself is weak, as in `lw_model::limits::is_weak_signal`). */
@@ -49,5 +51,9 @@ export function busyTone(p) {
 }
 /** Incident count of a session: none good, only micro-drops some problems, else bad. */
 export function incidentsTone(network, micro) {
-    return network > 0 ? "bad" : micro > 2 ? "warn" : "ok";
+    if (network > 0)
+        return "bad";
+    if (!limits)
+        return null;
+    return micro > limits.micro_drops_tolerated ? "warn" : "ok";
 }
