@@ -6,6 +6,7 @@ import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
 import type { Envelope } from "./api/Envelope.js";
 import type { EventsResponse } from "./api/EventsResponse.js";
+import type { Limits } from "./api/Limits.js";
 import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
 import type { RedactionLevel } from "./api/RedactionLevel.js";
@@ -51,6 +52,7 @@ async function getJSON<T extends object>(url: string, key: keyof T & string): Pr
 const enc = encodeURIComponent;
 
 export const fetchStatus = (): Promise<StatusResponse | null> => getJSON<StatusResponse>("/api/status", "ifaces");
+export const fetchLimits = (): Promise<Limits | null> => getJSON<Limits>("/api/limits", "avail_good_pct");
 
 export function fetchMinutes(session: string, hours: number): Promise<MinutesResponse | null> {
   const span = hours < 1 ? "minutes=" + Math.round(hours * 60) : "hours=" + hours;
