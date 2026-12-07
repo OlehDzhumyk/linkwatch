@@ -1,12 +1,12 @@
 # Handoff
 
-Updated: 2026-12-07. The coordinator updates this file at the end of each session.
+Updated: 2026-12-07 (thread 10). The coordinator updates this file at the end of each session.
 Keep at most 80 lines; no personal data (public repo). History: `docs/process/history/handoff-2026-12.md`.
 Work items are task files: `ak tasks next`, `ak tasks list` (see `tasks/README.md`).
 
 ## State
 
-1.0 lead, thread 9 of the road to 1.0 ended. Local master equals origin/master; device CI green.
+1.0 lead, thread 10 ended early (disk full). Local master equals origin/master; device CI green.
 Goal: linkwatch 1.0 as defined in `docs/RELEASE-1.0.md` (checklist, quality baseline, classes).
 Thread 9: see history file. Mode (owner): coordinator plus waves of `delegate_task` workers
 (claudeAgent, Opus), reviews by Opus and the second family; the lead does not code.
@@ -15,18 +15,23 @@ Done CODE criteria: R1, R2, R6, A11, C1, C2, C3, A3. In part: C4, A1.
 
 ## In flight
 
-- None. No worker, no background command.
+- Wave 3 stopped 2026-12-07: the Mac disk filled (Docker volumes, about 205 GB reclaimable).
+  Workers cancelled, their containers stopped. Briefs `.git/briefs/<id>.md`, Base 9217f9c.
+  Resume each: a new `delegate_task` (Opus, worktree) on its branch; the brief's `Resume:` applies.
+  - `t3/implement-task-0339`: items 1-2 committed; next item 3.
+  - `t3/implement-task-0337`: items 1-2 committed (no test run yet); next item 3.
+  - `t3/implement-task-0293` (with 0131): all items committed; CI not run. Next: verify, then reviews.
 - Held, not merged, by decision: `t3/task-0316-f3` (keep one episode; do not merge);
   `t3/task-0320` gate part (now the `core-tree` gate).
 - Unmerged, read only: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`,
   `t3/implement-task-0292-on-base`, `t3/review-0316-f3-restart-episode`,
   `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
-- Restart: a once scheduled task starts thread 10 (`/coordinate`, this file).
+- Restart: a once scheduled task starts thread 11; it checks free disk first (`/coordinate`, this file).
 
 ## Next (ordered; RELEASE-1.0 ids)
 
-1. Wave 3: 0339 (0333 and 0336 follow-ups; Opus; observer rule: second family), 0337 (restart gap
-   follow-ups), 0293 (A2; 0291 is merged). Then the architecture review is due (after 1 more merge).
+1. Resume wave 3 (In flight): 0339 (observer rule: second family), 0337, 0293+0131 (A2;
+   second family). Then the architecture review is due (after 1 more merge).
 2. 0338 (architecture review 5 rest; f8, f9 are owner-only files: give a patch).
 3. Check the local fixture expectations against the current code before any golden rewrite (owner).
 4. 0326 continuous mode with retention (O3; ADR first; Opus). IPv6: 0228 with 0224, 0226, 0235
@@ -49,6 +54,7 @@ check. 0129 and 0238 keep both. O1 a; O2 b (IPv6 in 1.0); O3 continuous mode (03
 
 | # | Question | Options | Default |
 |---|----------|---------|---------|
+| A4 | Free disk: remove old `lw-target-*` volumes of merged tasks (agent removal denied) | remove / keep | remove all but master, 1-0, clip, 0293, 0337, 0339 |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` as in tasks/0327 "Owner action" / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 
