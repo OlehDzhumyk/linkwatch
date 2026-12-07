@@ -44,7 +44,7 @@ Per-interface flag. A real outage on the other path during a speed test stays ne
 
 ## Follow-ups
 
-- The doc of `Sample::speedtest_active` in `lw-model/src/model.rs` still says "ANY interface". Its
-  text is copied into the ts-rs binding `src/web/ui/src/api/Sample.ts` (stack w8-ui owns it), so
-  the doc and the binding must change together.
+- Done (review 0371 r1 Opus f4, merged alone on 2026-12-07): the doc of `Sample::speedtest_active`
+  and the ts-rs binding `src/web/ui/src/api/Sample.ts` name the per-interface rule. ANALYSIS-MAP D8
+  names the shared-uplink result (Opus f3).
 

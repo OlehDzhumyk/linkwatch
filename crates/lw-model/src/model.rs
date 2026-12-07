@@ -178,7 +178,8 @@ pub struct Sample {
     pub rx_delta: u64,
     pub tx_delta: u64,
     pub state: PathState,
-    /// A speed test was running on ANY interface during this tick.
+    /// A speed test loaded this interface during this tick (task 0354). Sessions recorded
+    /// before task 0354 set it on every interface while a test ran on any of them.
     pub speedtest_active: bool,
     /// Host late: started or probed over 1.5 periods, or an RTT over the probe timeout (older: late start only). See CONTRACTS `lw-run`.
     #[serde(default, skip_serializing_if = "is_false")]

@@ -237,7 +237,9 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   time (`speed_loop` in `lw-run/src/background.rs`). Since task 0354 only the samples of that
   interface get `speedtest_active` (`TickFacts::stamp` in `lw-run/src/tick/paths.rs`; owner
   2026-12-07): a real outage on the other path stays network evidence. Sessions recorded before
-  have the flag on every path of the test window.
+  have the flag on every path of the test window. A known result (review 0371 r1 Opus f3): with
+  one shared uplink, a test on `wlo1` that fills the WAN can make `eth0` internet probes time out;
+  those ticks are now network evidence on `eth0`, not own activity (accepted by the owner).
 - **D9. Live verdict and analyzer use different inputs.** Live: debounced states of this tick
   (`lw-run/src/tick.rs:112`, `:126`). Recorded `Sample::state` is the instantaneous state
   (`lw-run/src/tick.rs:106`). Analyzer: dominant state of each episode and an overlap rule
