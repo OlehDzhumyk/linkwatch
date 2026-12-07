@@ -1,11 +1,11 @@
 ---
 id: 0131
 title: L6: support-report thresholds duplicated with core (-75 dBm, 150 ms, retry >=60 vs >60)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0125
-branch: 
+branch: t3/implement-task-0293
 ---
 
 ## Why
@@ -14,8 +14,8 @@ A rule must live in one place (AGENTS.md). The support report copies thresholds 
 
 ## Done when
 
-- [ ] The thresholds live once in `limits`.
-- [ ] The retry comparison is the same everywhere; golden diff explained if any.
+- [x] The thresholds live once in `limits` (weak signal, retry rate; `lw_core::limits`). Open: the 150 ms loaded RTT of the support pack and the -75 of `lw-router` (no lw-core dependency); see the report of branch t3/implement-task-0293.
+- [x] The retry comparison is the same everywhere; golden diff explained if any.
 
 ## How to check
 

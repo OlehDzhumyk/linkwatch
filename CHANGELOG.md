@@ -674,6 +674,11 @@ All notable changes to `linkwatch` are documented in this file.
   new field `last_dhcp_server_change` (the time of the last DHCP server change; left out when
   there is none). The analyzer sets it from the security event, so the headline and the support
   pack no longer read the time back from the text of the event line.
+- Weak Wi-Fi signal and high retry rate: one limit and one comparison each (tasks 0293, 0131).
+  At exactly -75 dBm the headline now says "weak Wi-Fi signal" and the support pack counts a
+  Wi-Fi symptom (the point is "poor"), as the attribution already did. At exactly 60 retries per
+  minute the analysis now gives the "high Wi-Fi retries" finding, as the support pack already
+  did. The limits and their predicates are in `lw_core::limits`.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that
