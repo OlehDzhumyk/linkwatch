@@ -12,30 +12,55 @@ use crate::model::{PathState, Record};
 /// Bytes in one tick of a burst: 40 Mbit/s at one tick per second, above the 10 Mbit/s limit.
 const BURST_BYTES: u64 = 5_000_000;
 
-/// How one Wi-Fi tick looks: partial loss (one of three internet targets lost), heavy own traffic.
+/// How one tick of the probed path looks: partial loss (one of three internet targets lost),
+/// heavy own traffic, a late tick (`overrun`), no link (cable out), and a new run (`r2`, a restart
+/// of the monitor; it applies to both paths).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Tick {
     pub(super) partial_loss: bool,
     pub(super) heavy: bool,
+    pub(super) overrun: bool,
+    pub(super) no_link: bool,
+    pub(super) run2: bool,
 }
 
-/// A 10-minute session: `eth0` stays healthy, `wlo1` ticks are `tick(sec)`. The states are those
-/// of the classifier, as recorded live.
+/// A 10-minute session: `wlo1` ticks are `tick(sec)`, `eth0` stays healthy.
 pub(super) fn own_traffic_session(tick: impl Fn(i64) -> Tick) -> tempfile::TempDir {
+    session_on("wlo1", tick)
+}
+
+/// Marks one sample as `t` says.
+fn mark(s: &mut crate::model::Sample, t: Tick) {
+    if t.partial_loss {
+        s.net.ok = 2;
+    }
+    if t.heavy {
+        s.rx_delta = BURST_BYTES;
+    }
+    s.overrun = t.overrun;
+    if t.no_link {
+        (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
+        (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
+    }
+}
+
+/// A 10-minute session: the ticks of `iface` are `tick(sec)`, the other path stays healthy. The
+/// states are those of the classifier, as recorded live.
+fn session_on(iface_marked: &str, tick: impl Fn(i64) -> Tick) -> tempfile::TempDir {
     let mut samples = Vec::new();
     let mut mono = 0u64;
     let mut cls = Reclassifier::for_session(None);
     for sec in 0..600 {
+        let t = tick(sec);
         for iface in ["eth0", "wlo1"] {
             let mut env = sample(iface, sec, mono, true, true, PathState::Unknown);
-            if let Record::Sample(s) = &mut env.rec {
-                let t = if iface == "wlo1" { tick(sec) } else { Tick::default() };
-                if t.partial_loss {
-                    s.net.ok = 2;
-                }
-                if t.heavy {
-                    s.rx_delta = BURST_BYTES;
-                }
+            if t.run2 {
+                env.run = "r2".into();
+            }
+            if let Record::Sample(s) = &mut env.rec
+                && iface == iface_marked
+            {
+                mark(s, t);
             }
             cls.apply(&mut env);
             samples.push(env);
@@ -63,17 +88,26 @@ fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
     // Name, the Wi-Fi tick, a Degraded finding, the least longest Degraded run (s).
     type Row = (&'static str, fn(i64) -> Tick, bool, f64);
     let rows: [Row; 4] = [
-        ("three heavy bursts with partial loss", |s| Tick { partial_loss: burst_at(s), heavy: burst_at(s) }, false, 0.0),
-        ("control: the same loss on idle ticks", |s| Tick { partial_loss: burst_at(s), heavy: false }, true, 20.0),
+        (
+            "three heavy bursts with partial loss",
+            |s| Tick { partial_loss: burst_at(s), heavy: burst_at(s), ..Default::default() },
+            false,
+            0.0,
+        ),
+        ("control: the same loss on idle ticks", |s| Tick { partial_loss: burst_at(s), ..Default::default() }, true, 20.0),
         // A real run (every 5th tick lost from 100 s to 400 s) with a burst at its end: the
         // burst must not hide the run before it.
         (
             "real loss run, heavy burst at its end",
-            |s| Tick { partial_loss: (100..400).contains(&s) && s % 5 == 0 || (398..400).contains(&s), heavy: (398..400).contains(&s) },
+            |s| Tick {
+                partial_loss: (100..400).contains(&s) && s % 5 == 0 || (398..400).contains(&s),
+                heavy: (398..400).contains(&s),
+                ..Default::default()
+            },
             true,
             250.0,
         ),
-        ("real loss run, no burst", |s| Tick { partial_loss: (100..400).contains(&s) && s % 5 == 0, heavy: false }, true, 250.0),
+        ("real loss run, no burst", |s| Tick { partial_loss: (100..400).contains(&s) && s % 5 == 0, ..Default::default() }, true, 250.0),
     ];
     for (name, tick, want, least_run) in rows {
         let d = own_traffic_session(tick);
@@ -93,9 +127,91 @@ fn own_traffic_bursts_give_no_degraded_finding_but_idle_loss_does() {
     }
     // The recorded states hold the defect the analyzer must not count: the classifier still
     // marks the idle ticks after a burst `degraded`.
-    let d = own_traffic_session(|s| Tick { partial_loss: burst_at(s), heavy: burst_at(s) });
+    let d = own_traffic_session(|s| Tick { partial_loss: burst_at(s), heavy: burst_at(s), ..Default::default() });
     let text = std::fs::read_to_string(d.path().join("samples-20270115.jsonl")).unwrap();
     let after = format!("\"ts\":{}", serde_json::to_string(&at(110)).unwrap());
     let line = text.lines().find(|l| l.contains(&after) && l.contains("wlo1")).unwrap();
     assert!(line.contains("\"degraded\""), "{line}");
+}
+
+/// The heavy tick and the ticks within the merge gap (5 s) after it: no Degraded time by the older
+/// own-traffic rule (`own_load` in the analyzer's ingest).
+const NEAR_HEAVY_TICKS: u64 = 6;
+
+/// Every 5th tick from 100 s to 400 s loses one of three internet targets: a real loss run.
+fn idle_loss(s: i64) -> bool {
+    (100..400).contains(&s) && s % 5 == 0
+}
+
+/// Review r1 of task 0358 (Opus f1, f2; gemini-4-neon f1, f2, f3): a heavy tick that the
+/// classifier's loss window does not hold, or no longer holds, hides no real loss. A lossless heavy
+/// tick, a late heavy tick, ticks without link that push the heavy tick out of the window and a
+/// new run (an empty window) leave every path state as it was without the heavy tick. Only the
+/// older rule may drop Degraded ticks: the heavy tick and the ticks within the merge gap (5 s)
+/// after it (`own_load`), so at most 6 ticks per heavy tick; the old count dropped a window (30).
+#[test]
+fn a_heavy_tick_outside_the_classifier_window_hides_no_real_loss() {
+    // Name, the marked path, the tick with the heavy traffic, the tick without it.
+    type Row = (&'static str, &'static str, fn(i64) -> Tick, fn(i64) -> Tick);
+    let rows: [Row; 4] = [
+        (
+            "Opus f1: lossless heavy tick every 25 s in idle loss",
+            "wlo1",
+            |s| Tick { partial_loss: idle_loss(s), heavy: s % 25 == 12, ..Default::default() },
+            |s| Tick { partial_loss: idle_loss(s), ..Default::default() },
+        ),
+        (
+            "neon f1: late heavy tick every 30 s in steady loss",
+            "wlo1",
+            |s| Tick { partial_loss: true, heavy: s % 30 == 7, overrun: s % 30 == 7, ..Default::default() },
+            |s| Tick { partial_loss: true, overrun: s % 30 == 7, ..Default::default() },
+        ),
+        // One lossy heavy tick at 99 s (one lost tick is no Degraded), cable out for 30 ticks:
+        // they push it out of the window before the loss run starts.
+        (
+            "neon f2: cable out after a heavy tick on eth0",
+            "eth0",
+            |s| Tick {
+                partial_loss: s == 99 || (130..430).contains(&s) && s % 5 == 0,
+                heavy: s == 99,
+                no_link: (100..130).contains(&s),
+                ..Default::default()
+            },
+            |s| Tick {
+                partial_loss: s == 99 || (130..430).contains(&s) && s % 5 == 0,
+                no_link: (100..130).contains(&s),
+                ..Default::default()
+            },
+        ),
+        // The last tick of run r1 is heavy and lossy; run r2 starts with an empty window.
+        (
+            "neon f3: a new run after a heavy tick",
+            "wlo1",
+            |s| Tick {
+                partial_loss: s == 299 || (300..600).contains(&s) && s % 5 == 0,
+                heavy: s == 299,
+                run2: s >= 300,
+                ..Default::default()
+            },
+            |s| Tick { partial_loss: s == 299 || (300..600).contains(&s) && s % 5 == 0, run2: s >= 300, ..Default::default() },
+        ),
+    ];
+    // Every row is checked; the failures are listed together.
+    let mut fails = Vec::new();
+    for (name, iface, with, without) in rows {
+        let (dw, dn) = (session_on(iface, with), session_on(iface, without));
+        for reclassify in [false, true] {
+            let opts = LoadOpts { reclassify, ..Default::default() };
+            let (rw, rn) = (load(dw.path(), &opts).unwrap(), load(dn.path(), &opts).unwrap());
+            let ticks = |r: &SessionResult| r.report.ifaces.iter().find(|i| i.iface == iface).map_or(0, |i| i.degraded_ticks);
+            let (nw, nn) = (ticks(&rw), ticks(&rn));
+            let heavy = (0..600).filter(|&t| with(t).heavy).count() as u64;
+            let what = format!("{name} (reclassify {reclassify}): {nw} Degraded ticks with the heavy ticks, {nn} without");
+            let finding = (degraded_finding(&rw), degraded_finding(&rn));
+            if nn == 0 || nw > nn || nw + NEAR_HEAVY_TICKS * heavy < nn || finding.0 != finding.1 {
+                fails.push(format!("{what}; finding with, without: {finding:?}"));
+            }
+        }
+    }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
 }

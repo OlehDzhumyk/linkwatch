@@ -130,7 +130,7 @@ fn fixtures() -> Vec<Fixture> {
     // Task 0358: own-traffic bursts with partial loss leave recorded `degraded` ticks.
     let d = super::own_traffic::own_traffic_session(|s| {
         let b = super::own_traffic::burst_at(s);
-        super::own_traffic::Tick { partial_loss: b, heavy: b }
+        super::own_traffic::Tick { partial_loss: b, heavy: b, ..Default::default() }
     });
     v.push(Fixture { name: "own-traffic bursts".into(), dir: d.path().to_path_buf(), _hold: Some(d) });
     v
