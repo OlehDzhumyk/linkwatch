@@ -22,7 +22,7 @@ caller (`rotate_idle`), which needs only the date. writer.rs is at 492/500 lines
 - [x] The stamp is an argument of `check_disk`, `emit_pending_drops` and `write_own`; the field
       `own_at` and `Writer::now` are gone; a caller without a stamp does not compile.
 - [x] The 0287 tests (`late_writer.rs`) pass unchanged; writer.rs is smaller than 492 lines.
-- [ ] The HANDOFF trap line about `write_own` is deleted. (The coordinator deletes it at merge.)
+- Not in this branch (brief 2026-12-07): the coordinator deletes the HANDOFF trap line about `write_own` at merge.
 - [x] Owned files: `crates/lw-store/**`, `HANDOFF.md`, `tasks/0329-*.md`
 
 ## How to check
