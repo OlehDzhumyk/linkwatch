@@ -20,7 +20,7 @@ use links::LinkTrack;
 use outage_alert::*;
 use overrun::*;
 use paths::{Paths, TickFacts};
-use tick_class::TickClass;
+use tick_class::{ClassOf, TickClass};
 use timing::TickClock;
 use verdict_track::VerdictTrack;
 

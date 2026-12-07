@@ -128,9 +128,13 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
 
 /// [`live`] with the alert after `min_outage_s`.
 fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
+    live_on([("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)], debounce_ticks, ticks, min_outage_s)
+}
+
+/// [`live_with`] on other paths. A wired path takes the `eth` fields of a tick.
+fn live_on(paths: [(&str, IfaceRole); 2], debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
-    let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
     let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
     let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
     let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
@@ -138,16 +142,16 @@ fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
-        let (mut states, mut class) = (vec![], TickClass::Good);
+        let (mut states, mut class) = (vec![], ClassOf::default());
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
             let s = sample(name, *role, up, t);
             let (inst, _) = classify_sample(c, &mut hop, &s, at);
             if note_link(&mut had_link, name, *role, s.link.carrier, at) {
-                class = super::paths::take_part(&mut states, class, c, *role, inst);
+                super::paths::take_part(&mut states, &mut class, c, *role, inst);
             }
         }
-        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, class, at);
+        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, class.class(), at);
         if v.verdict != shown.verdict {
             since = at;
         }
@@ -593,6 +597,17 @@ mod table {
         let run = live(3, &seq(&[(&[STALL], 3), (&[DEAD], 2), (&[SPEEDTEST_DEAD], 1), (&[DEAD], 1), (&[OK], 4)]));
         shown("R24", &run, &[(0, OK_V, false)]);
         alerts("R24", &run, &[]);
+    }
+
+    /// R25 (coordinator 2026-12-07, review 0343 r1 neon f1 edge): two wired paths both without an
+    /// address. No path is comparable, and the verdict names the router (`verdict_of`, every path
+    /// lacks link): the failure on time is evidence, as on master (urgent alert @12).
+    #[test]
+    fn r25_every_wired_path_without_an_address_is_evidence() {
+        let wired = [("eth0", IfaceRole::Ethernet), ("eth1", IfaceRole::Ethernet)];
+        let run = live_on(wired, 3, &[OK.eth_no_ip(); 20], 10);
+        shown("R25", &run, &[(0, OK_V, false), (2, RP, false)]);
+        alerts("R25", &run, &[(12, U, true)]);
     }
 
     #[test]

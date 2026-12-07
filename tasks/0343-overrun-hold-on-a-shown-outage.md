@@ -137,6 +137,7 @@ among the bad ticks: the offline analysis reads it (`OVERRUN_STRONG_SHARE` 0.5, 
 | R21 | 0343 r1 neon f1 | R14 with `eth0` `no_ip` on every tick, `min_outage_s` 5 | | no u | u `outage:single_path` @18 (0343 r1 code) | |
 | R22 | 0343 r1 neon f3 (coordinator 2026-12-07) | `DEAD x3, STALL x5, SCAN, STALL x5, DEAD` | RP from 2; mark from 9 | hs @12; no u | u @14 (0343 r1 code); master: mark @12 | |
 | R24 | 0343 r1 neon f4, rule 9 (coordinator 2026-12-07) | `STALL x3, DEAD x2, SPEEDTEST_DEAD, DEAD, OK x4` | AllOk on every tick | none | RP 6-8 (0343 r1 code) | |
+| R25 | 0343 r1 neon f1 edge (coordinator 2026-12-07) | two wired paths, both `no_ip` on every tick | RP from 2; no mark | u @12 | none (0343 r1 code); master: u @12 (traced) | |
 | R23 | 0343 r1 neon f3 second part (coordinator 2026-12-07) | `DEAD x3, [STALL x5, DEAD] x10` | RP from 2; mark from 12 | hs @12; no u | u @14 (0343 r1 code); master: the same as the row | |
 
 ### Rules
@@ -195,7 +196,9 @@ Rules added by review r1 (coordinator 2026-12-07):
     tick: show `held` at the end (with the mark), `on_time_in_row = 0`.
 24. While `confirmed` and `evidence_run < d`, a tick on time shows `of_tick` only when its
     verdict is the held verdict; else it returns `held` (r1 Opus f1).
-25. A path that is not comparable (`PathState::is_comparable`) is no evidence (r1 neon f1).
+25. A path that is not comparable (`PathState::is_comparable`) is no evidence (r1 neon f1),
+    except when every path lacks link (more than one path): the verdict names the router, and
+    every path counts (coordinator 2026-12-07, row R25; master sent the urgent alert there).
 26. An N tick does not reset `late_in_row` (r1 neon f3, D3).
 
 ### Decisions (this design; the coordinator confirms)
