@@ -108,11 +108,53 @@ function checkOpenEpisode(ui, fail) {
   }
 }
 
+/** A support pack for the provider audience with the given readiness; `over` replaces fields. */
+function supportPack(readiness) {
+  return {
+    generated_at: new Date().toISOString(), audience: "isp", lang: "en", redaction: "standard", title: "T",
+    verdict_headline: "H", methodology: [], ruled_out: { items: [] }, asks: [], findings: [], session_limits: [],
+    points: [], incidents: [], incidents_total: 0, security_notes: [], free_text_notes: [], short_text: "ticket text",
+    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null, ...readiness },
+  };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** Task 0279: a Wi-Fi or observer verdict warns first and does not preselect the provider. */
+async function checkSupportDialog(ui, fail) {
+  const { dom, state } = ui;
+  const support = await ui.dist("support");
+  support.initSupportDialog();
+  const cases = [
+    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"] }, true],
+    ["an observer verdict", { warning_codes: ["warn_observer_polluted"] }, true],
+    ["a line fault", {}, false],
+  ];
+  for (const [what, readiness, warnFirst] of cases) {
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => supportPack(readiness) });
+    state.selectedSession = "s1";
+    dom.byId("support-dialog").close();
+    support.openSupportDialog(["s1"]);
+    for (let k = 0; k < 5; k++) await tick();
+    const aud = dom.byId("sup-audience").value;
+    const warnShown = !dom.byId("sup-warnings").hidden;
+    const text = dom.byId("sup-text").value;
+    if (warnFirst) {
+      if (aud === "isp") fail(`support: ${what} preselects the provider (ISP) as the audience`);
+      if (!warnShown) fail(`support: ${what} shows no warning first`);
+      if (text) fail(`support: ${what} shows the provider ticket text before an audience is chosen`);
+    } else if (aud !== "isp" || text !== "ticket text") {
+      fail(`support: ${what} does not open for the provider with its ticket text (audience "${aud}")`);
+    }
+  }
+}
+
 /** Runs all view checks. */
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
   checkStale(ui, fail);
   checkNoDataText(ui, fail);
   checkOpenEpisode(ui, fail);
+  await checkSupportDialog(ui, fail);
   return ui;
 }

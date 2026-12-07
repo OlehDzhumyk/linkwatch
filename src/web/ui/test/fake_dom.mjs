@@ -181,6 +181,21 @@ const TAGS = {
 const classes = { HTMLElement: class HTMLElement extends FakeElement {} };
 for (const name of new Set(Object.values(TAGS))) classes[name] = class extends classes.HTMLElement {};
 
+/** A select shows its chosen option; with none chosen, the first option that is not disabled. A
+ * value that no option has selects nothing (value ""), as in a browser. */
+classes.HTMLSelectElement = class HTMLSelectElement extends classes.HTMLElement {
+  get optionValues() {
+    return this.childNodes.filter((c) => c.tagName === "OPTION").map((o) => [o.getAttribute("value") ?? "", o.hasAttribute("disabled")]);
+  }
+  get value() {
+    if (this.chosen !== undefined) return this.chosen;
+    return this.optionValues.find(([, off]) => !off)?.[0] ?? "";
+  }
+  set value(v) {
+    this.chosen = this.optionValues.some(([o]) => o === String(v)) ? String(v) : "";
+  }
+};
+
 function make(tag) {
   const C = classes[TAGS[tag.toLowerCase()] ?? "HTMLElement"];
   return new C(tag);
@@ -197,6 +212,14 @@ export function installFakeDom(indexHtml) {
     if (!id) continue;
     const e = make(m[1]);
     for (const a of m[2].matchAll(/([a-z-]+)(?:="([^"]*)")?/gi)) e.setAttribute(a[1], a[2] ?? "");
+    if (e instanceof classes.HTMLSelectElement) {
+      const body = html.slice(re.lastIndex, html.indexOf("</select>", re.lastIndex));
+      for (const o of body.matchAll(/<option\b([^>]*)>/gi)) {
+        const opt = make("option");
+        for (const a of o[1].matchAll(/([a-z-]+)(?:="([^"]*)")?/gi)) opt.setAttribute(a[1], a[2] ?? "");
+        e.appendChild(opt);
+      }
+    }
     ids.set(id[1], e);
   }
   const root = make("html");

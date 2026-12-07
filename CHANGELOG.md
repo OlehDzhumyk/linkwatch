@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The support dialog warns first (task 0279):** when the pack says that the provider is the
+  wrong recipient (it redirects a Wi-Fi-only or other local fault, or warns that the measuring host
+  was not clean), the dialog opens with no recipient chosen, the warnings above the controls, no
+  ticket text, and copy and download off until the person chooses a recipient. Other packs open
+  for the provider as before. Mockup and screenshots: `docs/design/support-warn-first*`.
 - **Stale data is not shown as live (task 0269):** when no status and no live record came for
   60 s (the monitor or the link to it stopped), the header pill, the hero and the live session row
   lose their colour, the hero says when the last data came and that it shows the state at that

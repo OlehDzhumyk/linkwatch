@@ -8,6 +8,8 @@ import { wireDialog } from "./ui.js";
 let dlg = null;
 let targetSessions = [];
 let seq = 0;
+/** Audience of the request. With none chosen yet the pack is asked for the provider: only that
+ * pack carries the redirect of a local fault (`pack_rules::readiness`). */
 function readAudience() {
     const v = byId("sup-audience", HTMLSelectElement).value;
     return v === "landlord" || v === "admin" ? v : "isp";
@@ -54,7 +56,32 @@ function updateDownloadLinks() {
     byId("sup-dl-md", HTMLAnchorElement).href = supportReportUrl(targetSessions, opts, "md");
     byId("sup-dl-html", HTMLAnchorElement).href = supportReportUrl(targetSessions, opts, "html");
 }
+/**
+ * The pack says that the provider is the wrong recipient: it redirects a local fault (Wi-Fi only,
+ * load only, rogue DHCP) or warns that the measuring host was not clean. Then the dialog warns
+ * first and lets the person choose (task 0279); the rules are in `pack_rules`, not here.
+ */
+function warnFirst(pack) {
+    return pack.readiness.do_not_file_isp_line_ticket || pack.readiness.warning_codes.includes("warn_observer_polluted");
+}
+/** Copy and download need a chosen recipient; without one they are off. */
+function setExportsEnabled(on) {
+    byId("sup-copy", HTMLButtonElement).disabled = !on;
+    for (const id of ["sup-dl-md", "sup-dl-html"]) {
+        const a = byId(id, HTMLAnchorElement);
+        if (on)
+            a.removeAttribute("aria-disabled");
+        else {
+            a.setAttribute("aria-disabled", "true");
+            a.href = "#";
+        }
+    }
+}
 function renderPack(pack) {
+    const sel = byId("sup-audience", HTMLSelectElement);
+    const choose = sel.value === "" && warnFirst(pack);
+    if (sel.value === "" && !choose)
+        sel.value = pack.audience;
     const [rTxt, rTone] = readinessPill(pack.readiness.level);
     const pill = byId("sup-readiness-pill");
     pill.textContent = rTxt;
@@ -65,6 +92,8 @@ function renderPack(pack) {
     vEl.hidden = false;
     const wBox = byId("sup-warnings");
     const wItems = pack.readiness.warnings.map((w) => el("p", { class: "small", text: w }));
+    if (choose)
+        wItems.unshift(el("p", { class: "small sup-warn-first", text: t("sup.warn_first") }));
     const sug = pack.readiness.suggested_audience;
     if (sug && sug !== pack.audience) {
         wItems.push(el("div", { class: "sup-warn-row" }, el("span", { class: "small muted", text: t("sup.switch_hint", { aud: audLabel(sug) }) }), el("button", {
@@ -95,8 +124,16 @@ function renderPack(pack) {
         notesBox.textContent = "";
     }
     const ta = byId("sup-text", HTMLTextAreaElement);
+    if (choose) {
+        ta.value = "";
+        byId("sup-char-count").textContent = t("sup.choose_first");
+        setExportsEnabled(false);
+        showMsg("", "");
+        return;
+    }
     ta.value = pack.short_text;
     byId("sup-char-count").textContent = t("sup.chars", { n: pack.short_text.length });
+    setExportsEnabled(true);
     updateDownloadLinks();
     showMsg("", "");
 }
@@ -143,6 +180,8 @@ export function openSupportDialog(sessions) {
         targetSessions = [];
     const langSel = byId("sup-lang", HTMLSelectElement);
     langSel.value = getLang() === "uk" ? "uk" : "en";
+    // No recipient is chosen at open; the pack decides whether the provider is a safe default.
+    byId("sup-audience", HTMLSelectElement).value = "";
     dlg.open(byId("sup-audience"));
     void loadPack();
 }

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Support Dialog Mockup</title>
+<!-- Design mockup for task 0279: the support dialog warns first and does not preselect the
+     provider when the pack says that the provider is the wrong recipient (a Wi-Fi-only or other
+     local fault, or a measuring host that was not clean). Synthetic text only. It uses the real
+     UI stylesheet, so open it from the repository. Screenshots of the real UI (dist on a mock API, synthetic data): support-warn-first-a-wifi.png, support-warn-first-b-line.png. -->
+<link rel="stylesheet" href="../../src/web/ui/style.css">
+<style>
+  body { padding: 16px; }
+  .mock { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .mock .dialog { position: static; display: block; opacity: 1; transform: none; width: auto; max-height: none; }
+  .mock h1 { font-size: 15px; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<div class="mock">
+  <section>
+    <h1>A. Wi-Fi-only fault (or an observer warning): warn first, no audience</h1>
+    <div class="dialog dialog-wide">
+      <div class="sup-head"><h2>Support &amp; Escalation Report</h2><span class="pill small bad">Low confidence</span></div>
+      <div class="sup-warn-box">
+        <p class="small sup-warn-first">Check this before you send: the measurements do not point to the provider's line. Choose the recipient yourself.</p>
+        <p class="small">The provider's line looks healthy: only Wi-Fi failed. Do NOT file an ISP line outage ticket.</p>
+        <div class="sup-warn-row"><span class="small muted">Recommended target based on measured evidence: Landlord</span>
+          <button type="button" class="ctrl primary">Switch to Landlord</button></div>
+      </div>
+      <div class="sup-controls">
+        <label class="fld"><span>Audience</span><select class="ctrl"><option selected>Choose a recipient</option><option>ISP Support</option><option>Landlord</option><option>Network Admin</option></select></label>
+        <label class="fld"><span>Language</span><select class="ctrl"><option>English</option></select></label>
+        <label class="fld"><span>Redaction</span><select class="ctrl"><option>Standard (safe share)</option></select></label>
+      </div>
+      <p class="verdict-explain warn">Wi-Fi problem: the cable path worked while Wi-Fi failed.</p>
+      <div class="sup-text-head"><span class="sub">Ticket summary (&lt;= 2000 chars)</span><span class="mono small muted">Choose a recipient to get the ticket text.</span></div>
+      <textarea class="sup-text mono" readonly rows="4"></textarea>
+      <div class="dialog-actions">
+        <a class="ctrl" aria-disabled="true">Download Markdown</a><a class="ctrl" aria-disabled="true">Printable HTML</a>
+        <button type="button" class="ctrl primary" disabled>Copy text</button><button type="button" class="ctrl">Close</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h1>B. Line fault: the provider is preselected (as before)</h1>
+    <div class="dialog dialog-wide">
+      <div class="sup-head"><h2>Support &amp; Escalation Report</h2><span class="pill small warn">Medium confidence</span></div>
+      <div class="sup-controls">
+        <label class="fld"><span>Audience</span><select class="ctrl"><option selected>ISP Support</option></select></label>
+        <label class="fld"><span>Language</span><select class="ctrl"><option>English</option></select></label>
+        <label class="fld"><span>Redaction</span><select class="ctrl"><option>Standard (safe share)</option></select></label>
+      </div>
+      <p class="verdict-explain info">Line problem: the router answered, the provider's first hop did not.</p>
+      <div class="sup-text-head"><span class="sub">Ticket summary (&lt;= 2000 chars)</span><span class="mono small muted">412 characters</span></div>
+      <textarea class="sup-text mono" readonly rows="4">Line outages measured on two paths at the same time…</textarea>
+      <div class="dialog-actions">
+        <a class="ctrl">Download Markdown</a><a class="ctrl">Printable HTML</a>
+        <button type="button" class="ctrl primary">Copy text</button><button type="button" class="ctrl">Close</button>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
