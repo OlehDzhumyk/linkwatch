@@ -176,11 +176,8 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
-        let (interval_s, after_long, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
-        // The host was late in this tick, or it is the tick right after a long tick: before task
-        // 0304 that tick was overrun too, and it can still fail or be slow from the stall.
-        let host_late = s.overrun || after_long;
-        let late_s = late_time(a, s, (ts, gap), (after_long, gap_s), tick_s);
+        let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
+        let host_late = late.host_late();
         a.link.role = Some(s.role);
         if s.link.carrier {
             a.link.had_link = true;
@@ -191,7 +188,10 @@ impl Ingested {
         }
         let own = own_activity(a, run, ts, s);
         let linked_in_run = a.link.linked_run.as_deref() == Some(run);
-        if is_no_link_tick(s.role, s.state, linked_in_run) {
+        let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
+        let bad = is_bad(s.state);
+        let prev_bad = step_prev_bad(a, bad && !no_link);
+        if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }
@@ -214,8 +214,6 @@ impl Ingested {
         a.degraded.feed(ts, s.state == PathState::Degraded && !own_load, gap, tick);
         let h = local_hour(ts, opts.tz) as usize;
         a.rtt.hour_ticks[h] += 1;
-        let bad = is_bad(s.state);
-        a.own.prev_bad = bad;
         if bad {
             a.link.bad_ticks += 1;
             a.rtt.hour_loss[h] += 1;
@@ -226,6 +224,7 @@ impl Ingested {
         if !s.speedtest_active && !host_late {
             record_rtt(a, ts, h, s);
         }
+        let late_s = late_time(&a.open, (late, prev_bad), (ts, gap), gap_s, tick_s);
         let bad_tick = bad.then(|| BadTick {
             state: s.state,
             isp_known: self.hop.at(run),

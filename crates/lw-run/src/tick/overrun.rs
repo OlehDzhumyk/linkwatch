@@ -54,14 +54,9 @@ pub(super) struct OverrunHold {
     network_evidence: bool,
 }
 
-/// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Late {
-    /// The tick's own `overrun` flag (`Sample.overrun`).
-    pub(super) overrun: bool,
-    /// The probes of the last tick ran longer than the limit (that tick was overrun).
-    pub(super) after_long_run: bool,
-}
+/// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)): the
+/// one late rule of the classifier crate ([`classify::Late::host_late`]).
+pub(super) use classify::Late;
 
 /// A verdict that names a failure.
 fn failing(v: LiveVerdict) -> bool {
@@ -105,7 +100,7 @@ impl OverrunHold {
         class: TickClass,
         at: chrono::DateTime<chrono::Utc>,
     ) -> LiveVerdict {
-        if late.overrun || late.after_long_run {
+        if late.host_late() {
             self.network_evidence = false;
             return self.late_tick(held, of_tick);
         }

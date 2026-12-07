@@ -7,11 +7,13 @@ use std::collections::VecDeque;
 
 mod dns;
 mod evidence;
+mod late;
 pub mod limits;
 mod scan_tail;
 
 use dns::DnsMemory;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
+pub use late::{Late, LateTrack, after_long_run};
 pub use scan_tail::{OwnActivity, ScanTail};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
