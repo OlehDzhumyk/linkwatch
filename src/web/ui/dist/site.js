@@ -8,7 +8,7 @@ import { availTone, dropsTone, planItem, pointClass, pointLabel, progressText, r
 import { renderSessionList } from "./sessions.js";
 import { ADJ_FLOORS, COLOR_MODES, bus, oneOf, state } from "./state.js";
 import { t, tDyn } from "./i18n.js";
-import { maskedMac } from "./wifi.js";
+import { maskedMac } from "./mac.js";
 import { tip } from "./tips.js";
 import { appendAdjOverlay, appendDoor, appendRfRay, floorName, pointShape } from "./site_draw.js";
 import { pointInPoly, polyPoints } from "./site_geom.js";

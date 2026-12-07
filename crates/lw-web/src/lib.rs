@@ -50,6 +50,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("live.js", include_str!("../../../src/web/ui/dist/live.js")),
     ("locale_en.js", include_str!("../../../src/web/ui/dist/locale_en.js")),
     ("locale_uk.js", include_str!("../../../src/web/ui/dist/locale_uk.js")),
+    ("mac.js", include_str!("../../../src/web/ui/dist/mac.js")),
     ("main.js", include_str!("../../../src/web/ui/dist/main.js")),
     ("measure.js", include_str!("../../../src/web/ui/dist/measure.js")),
     ("now.js", include_str!("../../../src/web/ui/dist/now.js")),
@@ -61,6 +62,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("site_geom.js", include_str!("../../../src/web/ui/dist/site_geom.js")),
     ("site_live.js", include_str!("../../../src/web/ui/dist/site_live.js")),
     ("site_zoom.js", include_str!("../../../src/web/ui/dist/site_zoom.js")),
+    ("spectrum.js", include_str!("../../../src/web/ui/dist/spectrum.js")),
     ("state.js", include_str!("../../../src/web/ui/dist/state.js")),
     ("status.js", include_str!("../../../src/web/ui/dist/status.js")),
     ("support.js", include_str!("../../../src/web/ui/dist/support.js")),
@@ -70,6 +72,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("timeline_lan.js", include_str!("../../../src/web/ui/dist/timeline_lan.js")),
     ("timeline_overlay.js", include_str!("../../../src/web/ui/dist/timeline_overlay.js")),
     ("tips.js", include_str!("../../../src/web/ui/dist/tips.js")),
+    ("topology.js", include_str!("../../../src/web/ui/dist/topology.js")),
     ("ui.js", include_str!("../../../src/web/ui/dist/ui.js")),
     ("wifi.js", include_str!("../../../src/web/ui/dist/wifi.js")),
 ];
