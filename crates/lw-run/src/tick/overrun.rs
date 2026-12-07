@@ -15,32 +15,69 @@ use super::*;
 /// from a late tick after the hold is marked (`host_stalled`): the alert must not blame the
 /// network for what can be a host stall.
 ///
-/// The mark clears only after `clear_after` ticks on time in a row (at least
-/// [`classify::limits::STALL_CLEAR_ON_TIME_TICKS`] and the debounce of the path states): the
-/// verdict comes from debounced states, which keep the stall for `debounce_ticks` after the host
-/// is on time again. When the mark clears, the outage time of the alert starts again
-/// ([`OverrunHold::outage_since`]): the time of the stall is no evidence of a network outage.
+/// The settle window (task 0333). The debounced path states take the bad states of late ticks,
+/// and each late bad tick starts their recovery count again. So after a held late tick the hold
+/// goes on over ticks on time until `2 * (debounce_ticks - 1)` of them came in a row since the
+/// last late tick (`settle`). A bad run that holds late ticks ends after at most
+/// `debounce_ticks - 1` bad ticks on time (more of them are an outage without the late ticks), and
+/// the recovery needs `debounce_ticks` good ticks: the stall can show on no tick after the window.
+/// The verdict of the ticks alone cannot tell such a stall from an outage on time in a shorter
+/// window (task 0333 Decisions). Rules in the window:
+/// - Every late tick starts the window again; a late good tick too, as the late ticks before it
+///   can have started a bad run.
+/// - A tick on time whose verdict is `AllOk` is shown at once: a recovery is not held. The
+///   window goes on after it.
+/// - The bound: a real outage on time shows on the `2 * debounce_ticks - 1`-th tick on time in a
+///   row after the last late tick (one tick for the light profile, `debounce_ticks` 1).
+/// - When the held ticks of the window (late ticks and ticks on time, since the window began) reach
+///   `cap` (`MAX_HELD_OVERRUN_TICKS + settle`), the verdict of the tick is shown with the stall
+///   mark, as at the end of the hold. Late and on-time ticks in turn then do not hide an outage,
+///   and the alert does not blame the network for them.
 ///
-/// After a held late tick the hold goes on for `debounce_ticks - 1` ticks on time (the settle
-/// window, task 0333). The debounced path states take the bad states of late ticks: without the
-/// window, a stall of `debounce_ticks` held ticks shows as an outage on the ticks on time after
-/// it. The window counts ticks on time only, also over late ticks in it, as a debounce that skips
-/// late ticks would. So a real outage on time shows on the `debounce_ticks`-th tick on time, as
-/// an outage without a stall does, and the first tick on time after the window is always shown.
+/// The mark clears only after `clear_after` ticks on time in a row (at least
+/// [`classify::limits::STALL_CLEAR_ON_TIME_TICKS`] and one more than the settle window): the
+/// verdict comes from debounced states, which can keep the stall that long after the host is on
+/// time again. When the mark clears, the outage time of the alert starts again
+/// ([`OverrunHold::outage_since`]): the time of the stall is no evidence of a network outage.
 pub(super) struct OverrunHold {
     late_in_row: u32,
     on_time_in_row: u32,
     clear_after: u32,
-    /// The length of the settle window: `debounce_ticks - 1`.
+    /// The length of the settle window in ticks on time in a row: `2 * (debounce_ticks - 1)`.
     settle: u32,
-    /// The ticks on time that the settle window still holds; `None` when no held late tick came
-    /// since the last tick on time that was shown.
-    settle_left: Option<u32>,
-    /// The current verdict was taken on a late tick after the hold ended, and not enough ticks
-    /// on time came since.
+    /// The most held ticks in one window: `MAX_HELD_OVERRUN_TICKS + settle`.
+    cap: u32,
+    /// A held late tick came, and the window did not end since.
+    settling: bool,
+    /// The ticks held since the window began.
+    held_in_row: u32,
+    /// The current verdict can come from a host stall, and not enough ticks on time came since.
     stalled: bool,
     /// When the mark last cleared.
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// The layer of a held verdict: the hold shows a recovery (`AllOk`) at once.
+pub(super) trait LayerOf {
+    fn layer(&self) -> Verdict;
+}
+
+impl LayerOf for Verdict {
+    fn layer(&self) -> Verdict {
+        *self
+    }
+}
+
+impl LayerOf for LiveVerdict {
+    fn layer(&self) -> Verdict {
+        self.verdict
+    }
+}
+
+impl LayerOf for (Verdict, bool) {
+    fn layer(&self) -> Verdict {
+        self.0
+    }
 }
 
 /// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
@@ -61,55 +98,83 @@ impl From<bool> for Late {
 impl OverrunHold {
     /// `debounce_ticks`: the debounce of the path classifier (`Classify::debounce_ticks`).
     pub(super) fn new(debounce_ticks: u32) -> Self {
-        let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(debounce_ticks);
-        let settle = debounce_ticks.saturating_sub(1);
-        Self { late_in_row: 0, on_time_in_row: 0, clear_after, settle, settle_left: None, stalled: false, cleared_at: None }
+        let settle = debounce_ticks.saturating_sub(1).saturating_mul(2);
+        let clear_after = classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(settle + 1);
+        let cap = classify::limits::MAX_HELD_OVERRUN_TICKS + settle;
+        Self {
+            late_in_row: 0,
+            on_time_in_row: 0,
+            clear_after,
+            settle,
+            cap,
+            settling: false,
+            held_in_row: 0,
+            stalled: false,
+            cleared_at: None,
+        }
     }
 
-    /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold. The
-    /// verdict comes with its facts (`T`), which are held with it (task 0317).
+    /// The live verdict after this tick: `of_tick`, or `held` on a late tick within the hold and
+    /// on a tick on time in the settle window. The verdict comes with its facts (`T`), which are
+    /// held with it (task 0317).
     ///
     /// A tick on time right after a long tick (its probes ran longer than the limit) counts as
     /// late: it can still fail from the host's stall (driver or USB recovery, lost beacons).
     /// Before task 0304 it was overrun itself. One tick only; the analysis has the same rule
     /// (`analyze::ingest`, review 0304 f1, f6 and round 3 f1).
-    ///
-    /// A tick on time in the settle window keeps `held` too (task 0333, [`OverrunHold`]).
-    pub(super) fn verdict<T>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
+    pub(super) fn verdict<T: LayerOf>(&mut self, held: T, of_tick: T, late: impl Into<Late>, at: chrono::DateTime<chrono::Utc>) -> T {
         let late = late.into();
-        let overrun = late.overrun || late.after_long_run;
-        if !overrun {
-            self.late_in_row = 0;
-            self.on_time_in_row = self.on_time_in_row.saturating_add(1);
-            if self.stalled && self.on_time_in_row >= self.clear_after {
-                self.stalled = false;
-                self.cleared_at = Some(at);
-            }
-            return match self.settle_left {
-                Some(n) if n > 0 => {
-                    self.settle_left = Some(n - 1);
-                    held
-                }
-                _ => {
-                    self.settle_left = None;
-                    of_tick
-                }
-            };
-        }
-        self.on_time_in_row = 0;
-        if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS {
-            self.late_in_row += 1;
-            self.settle_left.get_or_insert(self.settle);
-            return held;
-        }
-        // The hold ended: the verdict of the tick is shown, so no settle window follows.
-        self.settle_left = None;
-        self.stalled = true;
-        of_tick
+        if late.overrun || late.after_long_run { self.late_tick(held, of_tick) } else { self.on_time_tick(held, of_tick, at) }
     }
 
-    /// True when the current verdict can come from a host stall: it was seen on a late tick after
-    /// the hold ended, and not enough ticks on time came since.
+    fn late_tick<T>(&mut self, held: T, of_tick: T) -> T {
+        self.on_time_in_row = 0;
+        if self.late_in_row < classify::limits::MAX_HELD_OVERRUN_TICKS && self.held_in_row < self.cap {
+            self.late_in_row += 1;
+            self.held_in_row += 1;
+            self.settling = true;
+            return held;
+        }
+        self.show_stalled(of_tick)
+    }
+
+    fn on_time_tick<T: LayerOf>(&mut self, held: T, of_tick: T, at: chrono::DateTime<chrono::Utc>) -> T {
+        self.late_in_row = 0;
+        self.on_time_in_row = self.on_time_in_row.saturating_add(1);
+        if self.stalled && self.on_time_in_row >= self.clear_after {
+            self.stalled = false;
+            self.cleared_at = Some(at);
+        }
+        if !self.settling || self.on_time_in_row > self.settle {
+            return self.show(of_tick);
+        }
+        // A recovery is shown, but the window goes on: the paths can still turn bad from the
+        // late ticks before it.
+        if of_tick.layer() == Verdict::AllOk {
+            return of_tick;
+        }
+        if self.held_in_row >= self.cap {
+            return self.show_stalled(of_tick);
+        }
+        self.held_in_row += 1;
+        held
+    }
+
+    /// Shows `v`: the settle window and the count of held ticks end.
+    fn show<T>(&mut self, v: T) -> T {
+        self.settling = false;
+        self.held_in_row = 0;
+        v
+    }
+
+    /// Shows `v` at the end of the hold, with the stall mark.
+    fn show_stalled<T>(&mut self, v: T) -> T {
+        self.stalled = true;
+        self.show(v)
+    }
+
+    /// True when the current verdict can come from a host stall: it was shown at the end of the
+    /// hold (a late tick after the hold, or the cap), and not enough ticks on time came since.
     pub(super) fn host_stalled(&self) -> bool {
         self.stalled
     }
@@ -178,7 +243,7 @@ impl OutageAlert {
         }
     }
 
-    fn decide(
+    pub(super) fn decide(
         &mut self,
         live: LiveVerdict,
         since: chrono::DateTime<chrono::Utc>,
@@ -339,8 +404,8 @@ mod tests {
         // A late tick after that is held again: the mark does not come back.
         assert_eq!(hold.verdict(v, Verdict::RouterProblem, true, t0()), Verdict::RouterProblem);
         assert!(!hold.host_stalled());
-        // A slower debounce needs more ticks on time.
-        assert_eq!(OverrunHold::new(need + 4).clear_after, need + 4);
+        // A slower debounce needs more ticks on time: one more than the settle window.
+        assert_eq!(OverrunHold::new(need + 4).clear_after, 2 * (need + 3) + 1);
     }
 
     /// Review 0304 f1 and f6: a tick on time right after a long tick (its probes ran longer than
@@ -351,7 +416,7 @@ mod tests {
     fn the_tick_after_a_long_tick_counts_as_late() {
         let (long, after) = (Late { overrun: true, after_long_run: false }, Late { overrun: false, after_long_run: true });
         let (ok, rp) = (Verdict::AllOk, Verdict::RouterProblem);
-        let settle = crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS as usize - 1;
+        let settle = 2 * (crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS as usize - 1);
         // The index of the first tick that shows the verdict of the ticks (`rp`).
         let shown = |first_ticks: &[Late]| {
             let mut h = hold();
@@ -361,14 +426,14 @@ mod tests {
         assert_eq!(shown(&[long, after]), Some(2 + settle), "the tick after the long tick is held, then the window");
         assert_eq!(shown(&[Late::from(true)]), Some(1 + settle), "late for another cause: the window starts on the next tick");
         // Long ticks and failures on time in turn: the outage alert names the host, never the
-        // network. Without the rule each tick on time ended the hold: an urgent outage alert, as
-        // still for ticks late for another cause.
+        // network. Since task 0333 the same for ticks late for another cause: the settle window
+        // never ends, and the cap of the hold shows the verdict with the stall mark.
         let keys = |turns: [(Verdict, Late); 2]| {
             let got = alerts(std::iter::once((ok, Late::from(false))).chain(turns.into_iter().cycle().take(80)), 60);
             got.iter().map(|(_, m)| (m.key.clone(), m.urgent)).collect::<Vec<_>>()
         };
         assert_eq!(keys([(rp, long), (rp, after)]), [("outage:router_problem:host_stalled".to_string(), false)]);
-        assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem".to_string(), true)]);
+        assert_eq!(keys([(rp, Late::from(true)), (rp, Late::from(false))]), [("outage:router_problem:host_stalled".to_string(), false)]);
         // Review round 3 f1: the same freezes after the verdict was already bad on time. The tick
         // after a long tick keeps the same verdict, but it is late: the stall mark comes.
         let bad_first = std::iter::once((ok, Late::from(false))).chain([(rp, Late::from(false)); 3]);

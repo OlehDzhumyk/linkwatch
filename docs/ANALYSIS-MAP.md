@@ -135,7 +135,11 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
    Degraded evidence (`lw-core/src/classify.rs:PathClassifier::feed`).
 2. Live loop: late ticks do not change the live verdict for up to `MAX_HELD_OVERRUN_TICKS` ticks.
    After that the verdict carries a host-stall mark and the alert names the host, not the network
-   (`lw-run/src/tick/overrun.rs:OverrunHold`, `outage_msg`).
+   (`lw-run/src/tick/overrun.rs:OverrunHold`, `outage_msg`). After a held late tick the settle
+   window (task 0333) holds the verdict until `2 * (debounce_ticks - 1)` ticks on time came in a
+   row, because the debounced states keep the stall that long; a recovery (`AllOk`) shows at once.
+   At `MAX_HELD_OVERRUN_TICKS + 2 * (debounce_ticks - 1)` held ticks the verdict shows with the
+   host-stall mark.
 3. Analyzer, per episode: host suspects in `lw-core/src/analyze/attribution/candidates.rs`: `Scan`, `SpeedTest`, `SelfTraffic`,
    `Overrun`, `Suspend`, `DriverReset`, `Throttling`, `LowMemory`, `PowerSave`, `ClockJump`.
    The grade is in `lw-core/src/analyze/attribution/grade.rs:initial_attribution`:

@@ -645,12 +645,18 @@ All notable changes to `linkwatch` are documented in this file.
   the blind `timing` by `monitor_gap` ("The monitor did not run for N s before this outage: its
   real start and its first state are not known.") and at most `medium` confidence. It is not
   joined with the episode before the gap, so it still counts as an incident.
-- **The live verdict does not show a host stall after the late ticks end (task 0333):** after a
-  held late tick, the live verdict stays held for `debounce_ticks - 1` ticks on time. Before, the
-  debounced path states kept the bad states of the late ticks, and the live status and a
-  verdict-change event showed a network fault for up to `debounce_ticks - 1` s after a stall of
-  3 or more late ticks. A real outage on time still shows on the `debounce_ticks`-th tick on time,
-  as an outage without a stall does. The report is not affected.
+- **The live verdict does not show a host stall after the late ticks end (task 0333):** the
+  debounced path states keep the bad states of late ticks, so after a held stall of
+  `debounce_ticks` or more late ticks the live status and a verdict-change event showed a network
+  fault for up to `debounce_ticks - 1` ticks on time. Now a held late tick starts a settle window:
+  the live verdict stays held until `2 * (debounce_ticks - 1)` ticks on time came in a row since
+  the last late tick. A recovery (`all_ok`) shows at once. A real outage on time shows on the
+  `2 * debounce_ticks - 1`-th tick on time in a row (3 → 5 ticks for the default profile; no
+  change for the light profile). When the window and the late ticks together hold
+  `5 + 2 * (debounce_ticks - 1)` ticks (late and on-time ticks in turn), the verdict shows with
+  the host-stall mark: the alert names the host, not urgent. The stall mark now clears after at
+  least `2 * debounce_ticks - 1` ticks on time. The path cards of the web UI show the debounced
+  states, so for those ticks they can disagree with the held verdict. The report is not affected.
 
 ### Internal
 - **`merge.sh` stops three more kinds of branch before the merge (task 0277):** a branch that

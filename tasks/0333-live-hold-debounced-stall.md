@@ -27,7 +27,7 @@ report (analysis) is not affected.
 - [x] A table row fails on master: 3 late bad ticks, then on-time good ticks: no live verdict
       change. Second-family review (observer rule).
 
-## Decisions (Opus, 2026-12-07)
+## Decisions (Opus, 2026-12-07; round 2 after review 1)
 
 - Hold the live verdict after a held late run (`OverrunHold`), not skip late ticks in the
   classifier. Reasons: (1) `PathClassifier::feed` is shared with `--reclassify`; a skip there
@@ -35,15 +35,32 @@ report (analysis) is not affected.
   after `MAX_HELD_OVERRUN_TICKS` and shows the debounced states; with late ticks skipped they
   never turn bad, so a real outage stays hidden for the whole stall. (3) The rule stays in one
   place, the hold.
-- The rule: a held late tick arms a settle window of `debounce_ticks - 1` on-time ticks. In the
-  window the held verdict stays. A late tick in the window does not arm it again; the count goes
-  on over on-time ticks only, as a debounce that skips late ticks would count them. The first
-  on-time tick after the window shows the verdict of the tick and disarms the window.
-- Bound: the debounced states drop a stall of late ticks after `debounce_ticks` good on-time
-  ticks, so the window covers it. A real outage on on-time ticks shows on the
-  `debounce_ticks`-th on-time tick, as a new outage needs anyway. Between two windows one on-time
-  tick is shown, so the hold cannot hide an outage longer than that.
-- Late ticks past the hold (stall mark) are shown as before and disarm the window.
+- Round 1 rule (debounce - 1 on-time ticks, counted across late ticks) leaked: each late bad tick
+  starts the recovery count of the paths again (review 1 rows A, B, C, D).
+- The rule (lead decision, round 2): every held late tick (good or bad) starts the settle window
+  again. The window ends after `settle` on-time ticks in a row; then the verdict of the tick shows.
+  An on-time tick whose verdict is `AllOk` shows at once and the window goes on.
+- Adapted: `settle` is `2 * (debounce_ticks - 1)`, not `debounce_ticks - 1`. Proof: with debounce
+  3, `LATE, LATE, DEAD, OK, OK, OK` (a stall; the bad tick on time ends the debounced run) and
+  `LATE, LATE, DEAD, DEAD, DEAD` (a real outage) give the same verdicts of the ticks
+  (`all_ok, all_ok, router_problem, router_problem, router_problem`) up to the fifth tick. A window
+  of `debounce_ticks - 1` must show one of them on the fifth tick, so it leaks the stall (row D) or
+  hides the outage the same way. A bad run that holds late ticks ends after at most
+  `debounce_ticks - 1` bad on-time ticks, and the recovery needs `debounce_ticks` good ticks: so
+  `2 * (debounce_ticks - 1)` on-time ticks cover every stall, and no shorter window does.
+- Bound: a real outage on time shows on the `2 * debounce_ticks - 1`-th on-time tick in a row after
+  the last late tick (5 for debounce 3; 1 for the light profile). An outage on time without a late
+  tick still shows on the `debounce_ticks`-th tick.
+- Cap: adapted to `MAX_HELD_OVERRUN_TICKS + 2 * (debounce_ticks - 1)` held ticks in one window (not
+  `+ debounce_ticks`): a clean stall of `MAX_HELD_OVERRUN_TICKS` late ticks and a full window must
+  not reach it, or a real outage after the stall gets the stall mark. At the cap the verdict
+  shows with the stall mark (`host_stalled`, not urgent), as at the end of the hold. Late and
+  on-time ticks in turn (row B) end there.
+- The stall mark clears after `max(STALL_CLEAR_ON_TIME_TICKS, 2 * debounce_ticks - 1)` on-time ticks
+  in a row: the debounced states can keep the stall that long. No change for debounce up to 3.
+- A late good tick starts the window too (Opus f3): the late ticks before it can have started a
+  bad run that a bad on-time tick completes (row D). A recovery is not held, so this costs no
+  delay of a recovery.
 
 ## How to check
 
