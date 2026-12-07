@@ -1,11 +1,11 @@
 ---
 id: 0350
 title: "Overrun candidate explains the wall time of a long tick, not one tick per late tick"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/implement-task-0350
 ---
 
 ## Why
