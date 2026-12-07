@@ -39,3 +39,40 @@ the merged code (6f74b1d).
 
 `ak check fast`; full CI; local golden check (no golden change, or each entry explained).
 Opus worker and Opus + neon review (observer rule, urgent alerts).
+
+## Rounds 1-3 (branch `t3/w8-tick`, kept, not merged; owner 2026-12-07)
+
+Three rounds on `t3/w8-tick` (heads cff3c72, bb771bc, 27fe17b) each ended with observer-rule musts
+from Opus and neon (records: `reviews/2026-12-07-0371-*-r1.md`, `-r2.md`; round 3 in
+`.git/handover/wave16/w8-tick-{opus,neon}-r3.md`). Each round added modes or classes (Lapsed,
+KeptEvidence, EvidenceUnderOwn, C3), and each review found new inputs. Owner decision: merge 0354
+alone; 0371 goes back to design, the oracle first.
+
+Round 3 open findings on 27fe17b (d=3, settle=4, cap=9, min_outage_s=10 unless named):
+- T5 pins on an on-time tick after the last late tick, so P4 is false:
+  `DEAD x9, STALL x5, DEAD, STALL, DEAD, STALL, DEAD x20` gives u @33 (base u @14, bound 25).
+- A 67 %-stall run sends an unmarked urgent alert (T14 removed, `evidence_run >= d` passes the rule):
+  `DEAD x3, [STALL x5, OK, STALL x3, DEAD x3] x5` gives u @14.
+- EvidenceUnderOwn completes a K-assisted layer change (regression from bb771bc):
+  `ETH_DEAD x7, STALL x3, ETH_DEAD, ETH_DEAD, SCAN_DEAD` gives unmarked u router_problem @12.
+- P4 fails for d=4..6 (W = d*d) and W is clamped to 64, which breaks P2 for d >= 9.
+- The exhaustive check hard-codes d=3, min_outage 2, one path, no EvidenceUnderOwn or LATE_OK, and
+  cannot reach a weak-cap pin or a mark clear.
+
+Kept from the branch: the oracle text (0365 "Oracle"), `stall_tests/base_hold.rs` (both reviews:
+a faithful copy of the base step), the rows R41-R55 with their inputs, and arch review 10 f5, f9, f10
+(names_failure, module doc, host_stall comment), which are not part of the automaton.
+
+Owner decision on alert delays (2026-12-07): with no late tick in the window, the urgent alert comes
+as on base (no R26 delay after our own scan or speed test). A delay of up to d-1 ticks is allowed only
+right after a host stall (R54).
+
+## Design step (next)
+
+1. Spec first, no code: the oracle (P1-P4 plus the delay rule above) for every d in 1..=6 and every
+   min_outage_s the config allows; the smallest automaton (or a pure window rule) that meets it; one
+   transition table. Opus, design kind; the owner approves the spec.
+2. The exhaustive check is part of the spec: parameters d, min_outage, two paths with two layers,
+   EvidenceUnderOwn, LATE_OK; lengths that reach the weak cap, a pin and its clear. It runs on the
+   base and on `t3/w8-tick` 27fe17b and must find the findings above.
+3. Then one worker implements it on a new branch from master, reusing the kept parts.
