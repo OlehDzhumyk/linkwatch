@@ -15,7 +15,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w8-tick (0371, 0354) | t3/w8-tick | Review w8-tick r2 (Opus), Review w8-tick r2 (neon) | round 2 done bb771bc (R41-R45 red then green; 0365 table; CI green; local golden 959) | r2 reviews; merge if no must (round 3 needs owner) |
+| w8-tick (0371, 0354) | t3/w8-tick | Stack w8-tick 0371+0354 (Opus) | round 3 running (owner 2026-12-07: allowed, exhaustive check required); r2 musts: L7 drops Weak, T6/C3, K scope; ak refuses an r3 record: findings into a task | r3 report; one narrow review; merge |
+| w9-ingest (0370, 0378) | t3/w9-ingest | Stack w9-ingest 0370+0378 (Sonnet) | running, base 56c6aae, owner agreed | review (Opus); merge |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
