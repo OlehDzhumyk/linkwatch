@@ -234,6 +234,7 @@ VERIFY_CHANGED_WORK="$tmp/work" exec sh "\$VERIFY_CHANGED_REPO/scripts/verify-ch
 STUB
 chmod +x "$tmp/bin/docker"
 if ! command -v flock >/dev/null 2>&1; then # macOS: no locks here, but the removal still runs
+  # shellcheck disable=SC2016 # $1 and $@ are text of the stub
   printf '#!/bin/sh\n[ "$1" != -n ] || { shift 3; exec "$@"; }\n' >"$tmp/bin/flock"
   chmod +x "$tmp/bin/flock"
 fi
@@ -250,6 +251,36 @@ printf '#[test]\nfn older_than_the_build() {\n    panic!()\n}\n' >>"$w/crates/al
 touch -t 202001010000 "$w/crates/alone/src/lib.rs"
 run --base HEAD
 expect "a changed source with an old file time is built again" 1 "older_than_the_build"
+
+# VERIFY_CHANGED_TREE (tasks 0360, 0366): one build folder for each worktree; a run removes the
+# folders of the worktrees that are gone. The second worktree has a space in its path.
+folders() { # name of the check, number of folders in wt/
+  rc=0 where="all builds in wt/"
+  [ ! -e "$tmp/target/debug" ] || where="a build outside wt/"
+  out="folders: $(find "$tmp/target/wt" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' '), $where"
+  expect "$1" 0 "folders: $2, all builds in wt/"
+}
+rm -rf "$tmp/target"
+b="$tmp/tree b"
+g worktree add -q --detach "$b" HEAD
+printf '#[test]\nfn only_in_b() {\n    panic!()\n}\n' >>"$b/crates/alone/src/lib.rs"
+touch -t 202001010000 "$b/crates/alone/src/lib.rs"
+git -C "$w" checkout -q -- crates/alone/src/lib.rs
+printf '// worktree a\n' >>"$w/crates/alone/src/lib.rs"
+mkdir -p "$tmp/target/wt/removed-worktree"
+run --base HEAD
+expect "worktree a, green" 0 "tests passed: 1"
+folders "a has one folder, the folder of a removed worktree is gone" 1
+rc=0
+out=$(sh "$b/scripts/verify-changed.sh" --base HEAD 2>&1) || rc=$?
+expect "worktree b after a runs its own test" 1 "only_in_b"
+folders "each worktree has its own folder" 2
+run --base HEAD
+expect "worktree a after b, green" 0 "tests passed: 1"
+folders "the folder of a live worktree stays" 2
+g worktree remove --force "$b"
+run --base HEAD
+folders "the folder of b goes after its worktree" 1
 
 [ "$failed" = 0 ] && echo "verify-changed tests: all passed"
 exit "$failed"
