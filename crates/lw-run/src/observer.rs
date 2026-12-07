@@ -118,8 +118,17 @@ fn lan_busy(ctx: &Ctx) -> bool {
     ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
 }
 
-/// One sweep target: the interface, its address and prefix, and the subnet in CIDR form.
-type LanTarget = (String, Ipv4Addr, u8, String);
+/// A subnet in CIDR form. Its own type, so it cannot take the place of an interface name.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Cidr(String);
+
+/// One sweep target.
+struct LanTarget {
+    iface: String,
+    ip: Ipv4Addr,
+    prefix: u8,
+    subnet: Cidr,
+}
 
 /// The own addresses of all paths, and one target per subnet (wired paths first).
 fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
@@ -143,9 +152,9 @@ fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
             && let (Some(ip), Some(prefix)) = (l.ipv4, l.prefix_len)
             && (lan::MIN_PREFIX..=30).contains(&prefix)
         {
-            let cidr = subnet_cidr(ip, prefix);
-            if seen_subnets.insert(cidr.clone()) {
-                targets.push((iface, ip, prefix, cidr));
+            let subnet = Cidr(subnet_cidr(ip, prefix));
+            if seen_subnets.insert(subnet.clone()) {
+                targets.push(LanTarget { iface, ip, prefix, subnet });
             }
         }
     }
@@ -190,7 +199,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
     if sleep_or_stop(&mut rx, Duration::from_secs(20)).await {
         return Ok(());
     }
-    let mut counters: HashMap<String, lan::DeviceCounter> = HashMap::new();
+    let mut counters: HashMap<Cidr, lan::DeviceCounter> = HashMap::new();
 
     loop {
         if lan_busy(&ctx) {
@@ -202,7 +211,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
         let (own_ips, targets) = lan_targets(&ctx);
 
         let mut deferred = false;
-        for (iface, ip, prefix, cidr) in targets {
+        for LanTarget { iface, ip, prefix, subnet } in targets {
             if ctx.stopping() {
                 return Ok(());
             }
@@ -210,7 +219,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
                 deferred = true;
                 break;
             }
-            let counter = counters.entry(cidr).or_default();
+            let counter = counters.entry(subnet).or_default();
             let res = tokio::select! {
                 r = lan::count(&iface, ip, prefix, &own_ips, counter) => Some(r),
                 _ = rx.wait_for(|v| *v) => None,

@@ -4,8 +4,8 @@
 use super::*;
 use crate::classify::{self, PathClassifier};
 use crate::config::Classify;
-use crate::session;
 use chrono::{DateTime, TimeZone, Utc};
+use lw_session as session;
 use std::net::Ipv4Addr;
 use std::path::Path;
 

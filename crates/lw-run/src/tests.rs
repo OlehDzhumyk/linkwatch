@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::IfaceConfig;
 use crate::model::Stream;
+use crate::session_choice::{changed_sections, same_measurement};
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
@@ -215,13 +216,13 @@ fn upgrade_defaults_do_not_split_a_session() {
     let old = json!({"interfaces": [{"name": "wlo1"}], "targets": {"internet": ["1.1.1.1"]}, "intervals": {"probe_ms": 1000, "host_s": 10}, "classify": {"debounce": 3}, "speed": {"interval_min": 60}});
     // New package: lighter speed tests, a new [advisor] section, another host interval.
     let new = json!({"interfaces": [{"name": "wlo1"}], "targets": {"internet": ["1.1.1.1"]}, "intervals": {"probe_ms": 1000, "host_s": 30}, "classify": {"debounce": 3}, "speed": {"interval_min": 360}, "advisor": {"accept": []}});
-    assert!(super::same_measurement(&old, &new));
-    assert_eq!(super::changed_sections(&old, &new), ["advisor", "intervals", "speed"]);
+    assert!(same_measurement(&old, &new));
+    assert_eq!(changed_sections(&old, &new), ["advisor", "intervals", "speed"]);
     // A different probe interval or target changes what a sample means.
     let mut faster = new.clone();
     faster["intervals"]["probe_ms"] = json!(500);
-    assert!(!super::same_measurement(&old, &faster));
+    assert!(!same_measurement(&old, &faster));
     let mut other = new.clone();
     other["targets"]["internet"] = json!(["9.9.9.9"]);
-    assert!(!super::same_measurement(&old, &other));
+    assert!(!same_measurement(&old, &other));
 }

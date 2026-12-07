@@ -357,7 +357,7 @@ mod tests {
             let d = tempfile::tempdir().unwrap();
             record_live(c, d.path());
             for reclassify in [false, true] {
-                let r = crate::session::load(d.path(), &crate::session::LoadOpts { reclassify, ..Default::default() }).unwrap().report;
+                let r = lw_session::load(d.path(), &lw_session::LoadOpts { reclassify, ..Default::default() }).unwrap().report;
                 let case = format!("case {n}, reclassify {reclassify}");
                 assert_eq!(r.episodes.len(), 2, "{case}: {:#?}", r.episodes);
                 for e in &r.episodes {

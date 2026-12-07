@@ -9,7 +9,8 @@ import { renderHero } from "./now.js";
 import { loadLiveReport, renderReport } from "./report.js";
 import { renderSystem, renderSystemEvents } from "./system.js";
 import { loadMinutes, renderTimelines } from "./timeline.js";
-import { loadScan, renderTopology, renderWifiLink } from "./wifi.js";
+import { renderTopology } from "./topology.js";
+import { loadScan, renderWifiLink } from "./wifi.js";
 /** Events kept in memory for the live list (as the server keeps). */
 const EVENTS_KEPT = 2000;
 const RETRY_MIN_MS = 1000;

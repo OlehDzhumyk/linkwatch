@@ -15,7 +15,7 @@ import {
 import { byId, el } from "./dom.js";
 import { fmtDur, fmtTime } from "./format.js";
 import { t, tDyn } from "./i18n.js";
-import { maskedMac } from "./wifi.js";
+import { maskedMac } from "./mac.js";
 import { kv } from "./ui.js";
 import { oneOf, state } from "./state.js";
 import { renderAlertBar } from "./system.js";

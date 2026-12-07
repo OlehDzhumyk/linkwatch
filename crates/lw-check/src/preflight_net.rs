@@ -32,9 +32,9 @@ pub(crate) fn icmp_permission(out: &mut Vec<Item>) {
 /// What the interface checks found for the later checks.
 pub(crate) struct IfaceScan {
     /// The interface and its masked IPv4 network.
-    pub subnets: Vec<(String, u32)>,
+    pub(crate) subnets: Vec<(String, u32)>,
     /// The gateway of the first interface that has one.
-    pub first_gw: Option<Ipv4Addr>,
+    pub(crate) first_gw: Option<Ipv4Addr>,
 }
 
 /// Interfaces, links, a real probe on each.

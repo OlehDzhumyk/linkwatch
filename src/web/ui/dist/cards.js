@@ -7,7 +7,7 @@ import { state } from "./state.js";
 import { busyTone, sigTone } from "./status.js";
 import { tip } from "./tips.js";
 import { emptyState, kv } from "./ui.js";
-import { renderTopology } from "./wifi.js";
+import { renderTopology } from "./topology.js";
 /** Seconds kept in the per-interface sparkline. */
 const RING_SECS = 60;
 export function renderHeader() {

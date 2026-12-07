@@ -24,9 +24,9 @@ fn no_pack_message_code_falls_back_to_english() {
 
 #[test]
 fn an_unknown_code_or_a_missing_argument_keeps_the_english_text() {
-    let unknown = crate::msg!("f_not_there", "English {n}", n = 1);
+    let unknown = lw_model::msg!("f_not_there", "English {n}", n = 1);
     assert_eq!(message(SupportLang::Uk, &unknown), "English 1");
-    let mut short = crate::msg!("f_stalls", "{n} stalls", n = 2);
+    let mut short = lw_model::msg!("f_stalls", "{n} stalls", n = 2);
     short.args.clear();
     assert_eq!(message(SupportLang::Uk, &short), "2 stalls");
 }

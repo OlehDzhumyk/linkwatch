@@ -5,7 +5,7 @@ import { fmtDur, fmtTime, secsSince } from "./format.js";
 import { t } from "./i18n.js";
 import { bus, state } from "./state.js";
 import { kv } from "./ui.js";
-import { maskedMac } from "./wifi.js";
+import { maskedMac } from "./mac.js";
 function collectAlerts() {
     const s = state.status;
     if (!s)
