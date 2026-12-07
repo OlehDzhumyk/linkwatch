@@ -2,6 +2,7 @@
 //! fake run loop) are in `web/test_util.rs`.
 
 mod control;
+mod limits;
 mod live;
 mod report;
 mod router;

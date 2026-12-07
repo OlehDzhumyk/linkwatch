@@ -87,7 +87,7 @@ function renderKpis(rep) {
     ].filter(Boolean).join(" · ") || null;
     const cards = [
         kpi(t("report.avail"), "availability", net ? net.availability_pct.toFixed(2) : "–", net ? "%" : "", net && rep.ifaces.length > 1 ? t("report.worst_path", { iface: net.iface }) : null, availTone(net?.availability_pct) ?? "", scrollTo("h-timeline")),
-        kpi(t("report.net_inc"), "micro_drops", String(rep.network_incidents), "", micro ? t("report.micro_n", { n: micro }) : null, incidentsTone(rep.network_incidents, micro), scrollTo("h-incidents")),
+        kpi(t("report.net_inc"), "micro_drops", String(rep.network_incidents), "", micro ? t("report.micro_n", { n: micro }) : null, incidentsTone(rep.network_incidents, micro) ?? "", scrollTo("h-incidents")),
         kpi(t("report.gw_med"), "router_rtt", net?.gw_rtt_med !== null && net?.gw_rtt_med !== undefined ? ms(net.gw_rtt_med) : "–", "", null, ""),
         kpi(t("report.net_med"), "net_rtt", net?.net_rtt_med !== null && net?.net_rtt_med !== undefined ? ms(net.net_rtt_med) : "–", "", netSub, ""),
     ];

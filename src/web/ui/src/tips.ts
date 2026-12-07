@@ -2,6 +2,7 @@
 
 import { el } from "./dom.js";
 import { type MsgKey, t } from "./i18n.js";
+import { limitVars } from "./status.js";
 
 export type TipKey =
   | "verdict"
@@ -45,6 +46,7 @@ const TIP_KEYS: { readonly [K in TipKey]: readonly [MsgKey, MsgKey, MsgKey, MsgK
 export function tip(key: TipKey): HTMLElement {
   const [tk, wk, nk, bk] = TIP_KEYS[key];
   const title = t(tk);
+  const vars = limitVars();
   return el("span", { class: "tip-wrap" },
     el("button", {
       type: "button",
@@ -55,8 +57,8 @@ export function tip(key: TipKey): HTMLElement {
     el("span", { class: "tip-box", role: "tooltip" },
       el("strong", { class: "tip-title", text: title }),
       el("span", { class: "tip-line", text: t(wk) }),
-      el("span", { class: "tip-line tip-norm", text: t("tip.norm", { text: t(nk) }) }),
-      el("span", { class: "tip-line tip-bad", text: t("tip.bad", { text: t(bk) }) })));
+      el("span", { class: "tip-line tip-norm", text: t("tip.norm", { text: t(nk, vars) }) }),
+      el("span", { class: "tip-line tip-bad", text: t("tip.bad", { text: t(bk, vars) }) })));
 }
 
 function positionTip(wrap: HTMLElement): void {

@@ -2,6 +2,7 @@
 
 use crate::api::ErrorResponse;
 use crate::api::control::{ControlResponse, ControlSessionResponse};
+use crate::api::limits::Limits;
 use crate::api::live::{EventsResponse, MinutesResponse, ScanResponse, SpeedResponse, StatusResponse};
 use crate::api::report_types::ReportResponse;
 use crate::api::sessions::{SessionEventsResponse, SessionsResponse};
@@ -37,6 +38,7 @@ fn ts_bindings_match_api_types() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = ts_rs::Config::from_env().with_out_dir(tmp.path());
     ErrorResponse::export_all(&cfg).unwrap();
+    Limits::export_all(&cfg).unwrap();
     StatusResponse::<'static>::export_all(&cfg).unwrap();
     MinutesResponse::<'static>::export_all(&cfg).unwrap();
     EventsResponse::<'static>::export_all(&cfg).unwrap();

@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **UI limits from the server (task 0347):** the web UI reads its colour limits and the numbers in
+  its tips from `GET /api/limits`, which sends the Rust constants; it keeps no copy of them. The
+  colours and the texts do not change. Until that answer arrives, a number has no colour and a tip
+  shows "…" in place of a limit.
 - **Support pack availability band (task 0348):** a measuring point is "Good" from 99.9 %
   availability, as in the web UI (owner, 2026-12-07). Before, the pack said "Good" from 99.8 %,
   so a point at 99.85 % was "Good" in the pack and not good in the UI; it is now "Degraded".

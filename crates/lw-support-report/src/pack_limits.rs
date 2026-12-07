@@ -1,11 +1,8 @@
 //! Thresholds that only the support pack uses, each with its reason (task 0131). The limits that
 //! the core shares with the pack (weak signal, retry rate) stay in `lw_core::limits`; the limits
-//! of the pack rules (readiness, ruled-out) are in `lw_core::pack_rules::limits`.
-
-/// A point below this availability (percent) is poor: more than 36 s down each hour. The same
-/// floor as the "bad" colour of `availTone` in `status.ts`. Engineering estimate. The "good"
-/// band is `lw_model::limits::GOOD_AVAILABILITY_PCT`.
-pub(crate) const POOR_AVAILABILITY_PCT: f64 = 99.0;
+//! that the pack shares with the web UI (availability bands, degraded signal) are in
+//! `lw_model::limits`; the limits of the pack rules (readiness, ruled-out) are in
+//! `lw_core::pack_rules::limits`.
 
 /// This many outages per hour or more make a point poor: a call drops at least once an hour.
 /// Engineering estimate.
@@ -18,11 +15,6 @@ pub(crate) const DEGRADED_OUTAGES_PER_H: f64 = 0.25;
 /// This many micro-drops per hour or more make a point degraded. A micro-drop is short, so only
 /// a frequent one matters. Engineering estimate.
 pub(crate) const DEGRADED_MICRO_PER_H: f64 = 1.0;
-
-/// A Wi-Fi signal below this (dBm) makes a measuring point "degraded", not "good". Common rule
-/// of thumb: -67 dBm is the floor for steady voice and video. Engineering estimate. The web UI
-/// keeps its own copy in `status.ts` (`sigTone`).
-pub(crate) const DEGRADED_SIGNAL_DBM: f64 = -67.0;
 
 /// A loaded RTT (ms) at or above this is slow: calls and games stutter from about 150 ms one
 /// way (ITU-T G.114). Engineering estimate. It marks a point "degraded" and is the floor of the

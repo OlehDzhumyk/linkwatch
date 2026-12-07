@@ -6,7 +6,7 @@ use crate::analyze::{IfaceReport, Report};
 use crate::compare::{CompareReport, SessionRow};
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
-use lw_model::limits::GOOD_AVAILABILITY_PCT;
+use lw_model::limits::{DEGRADED_SIGNAL_DBM, GOOD_AVAILABILITY_PCT, POOR_AVAILABILITY_PCT};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,7 +35,7 @@ pub struct SupportPointRow {
 }
 
 fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
-    if row.availability_pct < pack_limits::POOR_AVAILABILITY_PCT
+    if row.availability_pct < POOR_AVAILABILITY_PCT
         || row.outages_per_h >= pack_limits::POOR_OUTAGES_PER_H
         || row.signal_med.is_some_and(lw_core::limits::is_weak_signal)
     {
@@ -43,7 +43,7 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
     } else if row.availability_pct < GOOD_AVAILABILITY_PCT
         || row.outages_per_h >= pack_limits::DEGRADED_OUTAGES_PER_H
         || row.micro_per_h >= pack_limits::DEGRADED_MICRO_PER_H
-        || row.signal_med.is_some_and(|s| s < pack_limits::DEGRADED_SIGNAL_DBM)
+        || row.signal_med.is_some_and(|s| s < DEGRADED_SIGNAL_DBM)
         || row.retry_rate_per_min.is_some_and(lw_core::limits::is_high_retry_rate)
         || row.loaded_net_rtt_med.is_some_and(|r| r >= pack_limits::SLOW_LOADED_RTT_MS)
     {

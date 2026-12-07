@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Demo harness for the web UI: no daemon, no probing, no Rust build (docs/ui-demo.md).
 // Serves src/web/ui/dist as static files and answers /api/* from synthetic JSON in
-// scripts/ui-demo/data/<scenario>/<view>.json. Zero dependencies.
+// scripts/ui-demo/data/<scenario>/<view>.json; /api/limits comes from the Rust sources.
+// Zero dependencies.
 
 import { createServer } from "node:http";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -47,6 +48,18 @@ function shift(v) {
   return v;
 }
 const view = (name) => shift(load(name));
+
+// The body of `GET /api/limits`, read from the Rust sources so that the demo keeps no copy of a
+// limit: the field names from `LIMITS` in lw-web, the numbers from lw-model.
+function rustLimits() {
+  const read = (p) => readFileSync(join(ROOT, p), "utf8");
+  const consts = new Map([...read("crates/lw-model/src/limits.rs").matchAll(/^pub const (\w+): \w+ = (-?[0-9.]+);/gm)].map((m) => [m[1], Number(m[2])]));
+  const block = /const LIMITS: Limits = Limits \{([^}]*)\};/.exec(read("crates/lw-web/src/api/limits.rs"));
+  const fields = [...(block?.[1] ?? "").matchAll(/(\w+): ([^,\n]+),/g)];
+  if (fields.length === 0 || fields.some((f) => !consts.has(f[2]))) throw new Error("ui-demo: cannot read LIMITS from the Rust sources");
+  return Object.fromEntries(fields.map((f) => [f[1], consts.get(f[2])]));
+}
+const LIMITS = rustLimits();
 
 const unknown = new Set();
 const json = (res, code, body) => {
@@ -113,6 +126,7 @@ async function api(req, res, path, q) {
   const get = req.method === "GET";
   const events = () => view("events");
   if (get && path === "/api/status") return json(res, 200, view("status"));
+  if (get && path === "/api/limits") return json(res, 200, LIMITS);
   if (get && path === "/api/minutes") return json(res, 200, minutes(q));
   if (get && path === "/api/report") return json(res, 200, report(q));
   if (get && path === "/api/report/export") {
