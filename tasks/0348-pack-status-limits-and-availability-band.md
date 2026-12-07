@@ -1,11 +1,11 @@
 ---
 id: 0348
 title: "Pack status limits named in pack_limits.rs; one availability band shared with the UI; bufferbloat boundary row"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0346
-branch:
+branch: t3/task-0348-on-base
 ---
 
 ## Why

@@ -1,5 +1,12 @@
-//! Thresholds that the core and a crate which may not depend on the core (an extension) both use.
-//! A threshold that only the core and the support pack use stays in `lw_core::limits`.
+//! Thresholds that the core and a crate which may not depend on the core (an extension) both use,
+//! and thresholds that a surface shares with the web UI. A threshold that only the core and the
+//! support pack use stays in `lw_core::limits`.
+
+/// A path with this availability (percent) or more is good; below it, it is not. Owner decision
+/// 2026-12-07 (task 0348): one band for the support pack and the web UI. 99.9 % is at most
+/// 3.6 s down each hour. `src/web/ui/src/status.ts` (`availTone`) keeps a copy until task 0347
+/// gives the UI the value in a binding.
+pub const GOOD_AVAILABILITY_PCT: f64 = 99.9;
 
 /// Wi-Fi at this signal or weaker is weak. Common rule of thumb: Wi-Fi gets unreliable at
 /// -75 dBm or weaker. Engineering estimate.

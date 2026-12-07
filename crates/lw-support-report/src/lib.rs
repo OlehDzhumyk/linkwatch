@@ -85,7 +85,7 @@ impl FaultRules {
             && wifi_failed;
         let load_only_fault = f.total_net_incidents == 0 && f.total_load_incidents > 0 && !shared_or_line_corr;
 
-        let has_concurrent_dual_observers = cmp_opt.is_some_and(|c| c.overlap_hours >= 2.0 && f.all_ntp_synced);
+        let has_concurrent_dual_observers = cmp_opt.is_some_and(|c| c.overlap_hours >= pack_limits::MIN_OVERLAP_HOURS && f.all_ntp_synced);
         Self {
             network_mismatch,
             has_wired,
@@ -187,7 +187,7 @@ fn readiness(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'_>, r:
     if r.network_mismatch {
         warn("warn_network_mismatch", i18n::warn_network_mismatch(lang).into());
     }
-    if f.max_hours > 0.0 && f.max_hours < 2.0 {
+    if f.max_hours > 0.0 && f.max_hours < pack_limits::SHORT_RUN_HOURS {
         warn("warn_short_run", i18n::warn_short_run(lang, f.max_hours));
     }
     if opts.audience == SupportAudience::Isp && !r.has_wired && r.has_wifi && !r.wifi_only_fault {
@@ -231,13 +231,13 @@ fn readiness(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'_>, r:
 fn readiness_level(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'_>, r: &FaultRules) -> ReadinessLevel {
     let is_low = input.sessions.is_empty()
         || r.network_mismatch
-        || f.max_hours < 2.0
+        || f.max_hours < pack_limits::SHORT_RUN_HOURS
         || (opts.audience == SupportAudience::Isp && !r.has_wired)
         || f.any_power_save
         || f.any_polluted
         || !f.all_ntp_synced
         || f.any_gaps;
-    let is_high = !is_low && f.max_hours >= 6.0 && (f.dual_path || r.has_concurrent_dual_observers);
+    let is_high = !is_low && f.max_hours >= pack_limits::HIGH_READINESS_HOURS && (f.dual_path || r.has_concurrent_dual_observers);
     if is_low {
         ReadinessLevel::Low
     } else if is_high {
@@ -249,7 +249,7 @@ fn readiness_level(input: &SupportInput<'_>, opts: &SupportOpts, f: &PackFacts<'
 
 /// Already Ruled Out (strictly observed facts).
 fn ruled_out(input: &SupportInput<'_>, lang: SupportLang, f: &PackFacts<'_>, r: &FaultRules) -> AlreadyRuledOut {
-    let audit_has_uptime = input.router_audit.and_then(|a| a.uptime_s).is_some_and(|u| u >= 3600);
+    let audit_has_uptime = input.router_audit.and_then(|a| a.uptime_s).is_some_and(|u| u >= pack_limits::MIN_ROUTER_UPTIME_S);
     let wired_ethernet_tested = r.has_wired;
     let ntp_clock_synced = f.all_ntp_synced && !input.sessions.is_empty();
     let wifi_power_save_off = r.has_wifi && !f.any_power_save;

@@ -1,7 +1,8 @@
 // One table of thresholds for every colour the UI gives a number. The ⓘ tips describe the
 // same limits, so the colour and the explanation always agree.
 const valid = (v) => v !== null && v !== undefined && isFinite(v);
-/** Availability: ≥ 99.9 % good, ≥ 99 % some problems, else bad. */
+/** Availability: ≥ 99.9 % good, ≥ 99 % some problems, else bad. The 99.9 is a copy of
+ * `lw_model::limits::GOOD_AVAILABILITY_PCT`, which the support pack reads (task 0348). */
 export function availTone(a) {
     if (!valid(a))
         return null;
