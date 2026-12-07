@@ -20,13 +20,13 @@ a change of order in production passes every row.
 
 ## Done when
 
-- [ ] An explicit `Mode` enum (for example Idle, Settling, Confirmed, Pinned) and a separate stall
+- [x] An explicit `Mode` enum (for example Idle, Settling, Confirmed, Pinned) and a separate stall
       mark type; the invalid combinations cannot be built.
-- [ ] One `VerdictTrack::step` (no ctx) that production and both test harnesses call.
-- [ ] `mod table` of `stall_tests.rs` in its own file (696 of 800 lines now).
-- [ ] The 0178 property test over random late/on-time/own tick sequences checks the invariants
+- [x] One `VerdictTrack::step` (no ctx) that production and both test harnesses call.
+- [x] `mod table` of `stall_tests.rs` in its own file (696 of 800 lines now).
+- [x] The 0178 property test over random late/on-time/own tick sequences checks the invariants
       (no urgent alert while the mark is set; pinned only with the mark; AllOk always ends a pin).
-- [ ] Every row R1-R29, R6b, R15 unchanged; no golden diff; the module doc points to the task
+- [x] Every row R1-R29, R6b, R15 unchanged; no golden diff; the module doc points to the task
       table instead of repeating it.
 - [ ] Second-family review (observer rule).
 
@@ -89,6 +89,23 @@ stay; this table only names their states. Values: d = `debounce_ticks`, settle =
 
 Mark set: `HostStalled`. Else `Network` only after a tick on time of class E whose mode after the
 tick is not `Settling`. Else `Closed`.
+
+## Done (code step, 2026-12-07)
+
+- `Mode` and `StallMark`: `crates/lw-run/src/tick/overrun_mode.rs`; `OverrunHold` keeps 11
+  fields (the bools `settling`, `confirmed`, `pinned`, `stalled` and the counters `held_in_row`,
+  `weak_in_row`, `late_since_run` are gone into the modes).
+- `VerdictTrack::step` (no ctx) returns the live verdict, the layer change and the alert;
+  `VerdictTrack::publish` emits them. `tick_loop`, `stall_tests::live_on` and
+  `overrun_tests::feed` call `step`. `crates/lw-run/src/tick.rs` changed for the call site.
+- `stall_tests/table.rs`: the rows, moved (body unchanged). `stall_tests.rs` 696 -> 410 lines.
+- `verdict_track_props.rs`: proptest over random runs of ticks for debounce 1-6 (512 cases):
+  no urgent alert with the mark or from a late or own tick; pinned only with the mark; an
+  `AllOk` tick ends a pin that was there before it; `clear_after` good ticks on time clear the
+  mark. Two breaks on a temporary commit made it fail (the gate ignores the mark; a late
+  `AllOk` keeps the pin).
+- Not covered: the known defect of task 0363 (`DEAD x5, [STALL, DEAD, OK, DEAD, OK] x10`) has
+  no row; this refactor does not change it.
 
 ## How to check
 
