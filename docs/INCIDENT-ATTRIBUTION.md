@@ -56,7 +56,7 @@ Built by the engine from data that every session already records. No new measure
 | `self_traffic` (host's own load) | this iface only | `self_traffic_ticks·tick + 5 s`, max 30 s | strong | other path without own traffic failing = counter-evidence |
 | `overrun` (late ticks) | all paths | `overrun_ticks·tick` | strong if ≥ 50 % of ticks, else weak | each late tick explains one tick, no more |
 | `suspend` | all paths | whole outage | confirmed | the host was not running |
-| `driver_reset` | this iface only | whole outage, **only if** offset ≤ +5 s (cause `gone`: ≤ +1.5 ticks, `DRIVER_GONE_MAX_OFFSET_TICKS`) | strong | later = a consequence, not the cause (noted) |
+| `driver_reset` | this iface only | whole outage, **only if** offset ≤ max(+5 s, +1.5 ticks) (cause `gone`: ≤ +1.5 ticks, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted) |
 | `throttling` | all paths | max 15 s | weak | throttling causes late ticks; alone it is a hint |
 | `low_memory` | all paths | max 15 s | weak | |
 | `power_save` | this Wi-Fi iface only | whole outage **only if** ≤ 2 ticks | weak | power-save adds latency and 1–2 missed beacons, not long full loss |
@@ -172,7 +172,7 @@ there is no measured source: the value is a judgement and can be tuned.
 | `THROTTLE_MAX_S` | 15 s | Throttling is only a hint. Engineering estimate. |
 | `LOW_MEMORY_MAX_S` | 15 s | Low memory is only a hint. Engineering estimate. |
 | `CLOCK_JUMP_MAX_S` | 5 s | A clock step distorts about one short window. Engineering estimate. |
-| `DRIVER_RESET_MAX_OFFSET_S` | 5 s | A reset later than this is a consequence of the outage. Engineering estimate. |
+| `DRIVER_RESET_MAX_OFFSET_S` | 5 s | A reset later than this is a consequence of the outage. Engineering estimate. For causes other than `gone` the window is never less than `DRIVER_GONE_MAX_OFFSET_TICKS` ticks: the next tick stamps the alert, so at a 5 s tick a reset at the start shows at +5 s plus the wake jitter (task 0335). |
 | `POWER_SAVE_MAX_TICKS` | 2 ticks | Power-save loses a few beacons (beacon interval about 102 ms, IEEE 802.11), not a long full loss; the 2-tick limit is an engineering estimate. |
 | `OVERRUN_STRONG_SHARE` | 0.5 | Late ticks are strong when they are at least half of the bad ticks. Engineering estimate. |
 | `WEAK_SIGNAL_DBM` | −75 dBm | Common rule of thumb for unreliable Wi-Fi. Engineering estimate. |
