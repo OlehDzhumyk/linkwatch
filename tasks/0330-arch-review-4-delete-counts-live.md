@@ -19,11 +19,11 @@ classify.rs:303 `== 1` against `MIN_COMPARABLE_PATHS` (:319, :329).
 
 ## Done when
 
-- [ ] `Counts.live` is gone; all readers use `one_path.live.is_some()`.
-- [ ] `OnePath::says` cannot get a `v` that differs from the live verdict (by type, not assert).
-- [ ] classify.rs uses one named constant for the one-path count.
+- [x] `Counts.live` is gone; all readers use `one_path.live.is_some()`.
+- [x] `OnePath::says` cannot get a `v` that differs from the live verdict (by type, not assert).
+- [x] classify.rs uses one named constant for the one-path count.
 - [ ] Verdict logic: a second-family review (gemini-4-neon). No golden change.
-- [ ] Owned files: `crates/lw-core/**`, `tasks/0330-*.md`
+- [x] Owned files: `crates/lw-core/**`, `tasks/0330-*.md`
 
 ## How to check
 
