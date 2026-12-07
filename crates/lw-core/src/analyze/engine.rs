@@ -99,19 +99,7 @@ impl Analyzer {
         );
 
         // 4. context: notes, router log matches, monitor gaps, security events
-        context::annotate(
-            &mut episodes,
-            &context::ContextInput {
-                events: &d.events,
-                links: parts(&d.ifs, |a| &a.link),
-                radios: parts(&d.ifs, |a| &a.radio),
-                speedtests: &d.speedtests,
-                router_log: router,
-                lan_samples: &d.lan_samples,
-                context_s: self.opts.context_s,
-                tz: self.opts.tz,
-            },
-        );
+        context::annotate(&mut episodes, &context_input(d, &self.opts, router));
         let notices = context::notices(&episodes, &d.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded)
@@ -171,5 +159,19 @@ impl Analyzer {
             router: router_report,
             lan: lan_report,
         })
+    }
+}
+
+/// What the stage `context` reads of the ingested data.
+fn context_input<'a>(d: &'a Ingested, opts: &Opts, router: &'a [RouterLine]) -> context::ContextInput<'a> {
+    context::ContextInput {
+        events: &d.events,
+        links: parts(&d.ifs, |a| &a.link),
+        radios: parts(&d.ifs, |a| &a.radio),
+        speedtests: &d.speedtests,
+        router_log: router,
+        lan_samples: &d.lan_samples,
+        context_s: opts.context_s,
+        tz: opts.tz,
     }
 }
