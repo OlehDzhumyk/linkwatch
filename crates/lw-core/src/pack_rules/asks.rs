@@ -52,6 +52,13 @@ pub fn is_risky_port(open: bool, risk: &str) -> bool {
     open && matches!(risk, "high" | "warn")
 }
 
+/// Whether the security notes of a pack say that only passive checks ran: the admin reads the
+/// pack and no router audit ran. The pack has no such note when it has the hardening ask.
+#[must_use]
+pub fn passive_scope_only(audience: Audience, router_audited: bool) -> bool {
+    audience == Audience::Admin && !router_audited
+}
+
 /// Whether the loaded RTT peak (ms) shows bufferbloat: slow, and (when the idle RTT is known)
 /// several times the idle RTT.
 fn is_bufferbloat(loaded_peak_ms: f64, idle_ms: Option<f64>) -> bool {

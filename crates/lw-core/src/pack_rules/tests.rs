@@ -5,6 +5,8 @@ use crate::compare::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkM
 use crate::model::Msg;
 use chrono::DateTime;
 
+mod episodes;
+
 type Change = fn(&mut RuleFacts);
 /// A name, the change, the comparison and the expected answer of a fault rule.
 type FaultRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool);
@@ -67,8 +69,8 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
         ("a mixed incident", |f| (f.wifi_incidents, f.mixed_incidents) = (1, 1), None, false),
         ("another network", |f| f.wifi_incidents = 1, Some(&mismatch), false),
         ("a shared outage", |f| f.wifi_incidents = 1, Some(&shared), false),
-        ("Wi-Fi path failed alone", |f| f.wifi_path_incidents = 1, Some(&local), true),
-        ("Wi-Fi outage, other session up", |f| f.wifi_path_incidents = 1, Some(&wifi_corr), true),
+        ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
+        ("Wi-Fi outage, other session up", |f| f.wifi_only_episodes = 1, Some(&wifi_corr), true),
         ("only the host failed", |f| f.observer_incidents = 3, Some(&local), false),
     ];
     for (name, change, cmp, want) in rows {

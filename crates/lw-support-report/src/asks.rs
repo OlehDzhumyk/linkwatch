@@ -64,9 +64,14 @@ impl AskWords<'_, '_> {
                 "replace_or_inspect_router",
                 i18n::ask_router_sum(lang),
                 i18n::ask_router_rat(lang, f.router_incidents, f.router_resets, self.host_continuous_uptime),
-                self.stamps.router(),
+                incident_rows::first_quoted(self.stamps.router()),
             ),
-            AskKind::Dns => ("dns_resolver_check", i18n::ask_dns_sum(lang), i18n::ask_dns_rat(lang, f.dns_incidents), self.stamps.dns()),
+            AskKind::Dns => (
+                "dns_resolver_check",
+                i18n::ask_dns_sum(lang),
+                i18n::ask_dns_rat(lang, f.dns_incidents),
+                incident_rows::first_quoted(self.stamps.dns()),
+            ),
             AskKind::Bufferbloat => (
                 "sqm_or_bridge_mode",
                 i18n::ask_bufferbloat_sum(lang),
@@ -130,7 +135,7 @@ pub(super) fn security_notes(input: &SupportInput<'_>, opts: &SupportOpts, redac
     let mut notes = Vec::new();
     if hardening {
         notes.push(redactor.text(&hardening_rationale(input, lang)));
-    } else if opts.audience == SupportAudience::Admin && input.router_audit.is_none() {
+    } else if pack_rules::passive_scope_only(opts.audience.into(), input.router_audit.is_some()) {
         notes.push(i18n::sec_passive_scope_only(lang).into());
     }
     for s in input.sessions {

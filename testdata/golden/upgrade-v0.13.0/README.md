@@ -3,7 +3,8 @@
 One session, two writers (task 0308, docs/RELEASE-1.0.md C3), with the records of
 `../synthetic-dual-path` (no real data). The lines are frozen: never write them again
 (docs/CONTRACTS.md "Session format"). Only `expect*.json` and `snapshot*.json` may change, for an
-intended change of the analyzer.
+intended change of the analyzer, and `pack-hashes.txt`, for an intended change of the support pack
+(task 0369).
 
 - Run 1, the v0.13.0 writer: the records before 10:05:08, a heartbeat every 10 s, one
   `channel_change` in the v0.13.0 form, then `stop` (`sigterm`) at 10:05:07.

@@ -1,6 +1,7 @@
 //! Localized English and Ukrainian copy for [`crate::support_report`].
 
-use super::{ReadinessLevel, SupportAudience, SupportLang, incident_rows::RowOrder};
+use super::{ReadinessLevel, SupportAudience, SupportLang};
+use lw_core::pack_rules::RowOrder;
 
 mod ask;
 pub use ask::*;

@@ -1,25 +1,31 @@
 //! The rules of a support pack: which fault the evidence shows, which asks it gives, whether the household
 //! makes the evening surge, how good each point is, how ready the pack is to send and what is already ruled out (tasks 0349, 0367, ADR
-//! 0001). The pack counts the facts and writes the
+//! 0001), which incident rows it keeps and which times its asks may quote (task 0369). The pack counts the facts and writes the
 //! words; the decisions are here. The correlation between sessions comes from [`crate::compare`].
 
+mod ask_times;
 mod asks;
 mod evening;
 mod faults;
 pub mod limits;
 mod point;
 mod readiness;
+mod row_order;
 mod ruled_out;
+mod wifi_only;
 
 #[cfg(test)]
 mod tests;
 
-pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port};
+pub use ask_times::{AskTimes, OutagePaths};
+pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
 pub use point::{PointStatus, point_status};
-pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, readiness};
+pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
+pub use row_order::RowOrder;
 pub use ruled_out::{RuledOut, RuledOutItem, ruled_out};
+pub use wifi_only::wifi_only_episodes;
 
 /// What a pack counted over all its sessions, as the rules read it. Incidents of the measuring
 /// host are only in `observer_incidents`: no other count has them.
@@ -46,8 +52,9 @@ pub struct RuleFacts {
     pub beyond_router_incidents: u32,
     pub dns_incidents: u32,
     pub wifi_incidents: u32,
-    /// Network-caused episodes of Wi-Fi paths.
-    pub wifi_path_incidents: u32,
+    /// Network-caused Wi-Fi outages at a time a cable was measured, not beyond the radio
+    /// ([`wifi_only_episodes`], task 0298).
+    pub wifi_only_episodes: u32,
     pub mixed_incidents: u32,
     pub worst_signal_dbm: Option<f64>,
     pub max_retry_per_min: Option<f64>,

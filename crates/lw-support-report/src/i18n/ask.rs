@@ -38,18 +38,7 @@ pub fn ask_isp_line_sum(lang: SupportLang, line_proven: bool) -> &'static str {
     }
 }
 
-/// Which paths saw the outages beyond the router that the ISP ask covers. No default: "every
-/// path" is the strong claim, so the caller decides it from the episodes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutagePaths {
-    /// Every monitored path saw them together.
-    Every,
-    /// An outage came from one path alone (`Episode::is_one_path_beyond_router`): it did not hit
-    /// "every path", and the router itself is not excluded (ADR 0010).
-    One,
-    /// Some came from one path alone and some did not: neither claim above holds for all of them.
-    Partly,
-}
+pub use lw_core::pack_rules::OutagePaths;
 
 /// `n` outages beyond the router that the ask covers; `line_n` of them saw the ISP hop down. When
 /// the ask names the line it quotes only those times, so the rationale says so when `n` is more.

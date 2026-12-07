@@ -10,11 +10,16 @@ use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
+mod ask_words;
+mod golden_packs;
 mod headline;
 mod limits;
 mod no_data;
 mod observer;
 mod pack_text;
+mod wifi_only;
+
+const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
 
 fn base_fp() -> NetworkFingerprint {
     NetworkFingerprint {

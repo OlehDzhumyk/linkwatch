@@ -34,7 +34,7 @@ pub struct SupportPointRow {
     pub status: String,
 }
 
-fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
+pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
     match status {
         Some(PointStatus::Good) => i18n::status_good(lang),
         Some(PointStatus::Degraded) => i18n::status_degraded(lang),
@@ -42,11 +42,6 @@ fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
         None => i18n::no_data(lang),
     }
     .into()
-}
-
-/// The span of the session, or 0 for a point with no measured time: that span is not observation time.
-pub(super) fn measured_hours(r: &Report) -> f64 {
-    if SessionRow::measures(r) { r.hours } else { 0.0 }
 }
 
 fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {

@@ -13,6 +13,11 @@ All notable changes to `linkwatch` are documented in this file.
   availability, as in the web UI (owner, 2026-12-07). Before, the pack said "Good" from 99.8 %,
   so a point at 99.85 % was "Good" in the pack and not good in the UI; it is now "Degraded".
   No other pack text changes (the pack rules moved into the core, task 0349).
+- **Support pack Wi-Fi-only fault (task 0298):** a Wi-Fi outage shows a Wi-Fi-only fault only when
+  a cable was measured at that time and the gateway did not answer over the radio. Before, a
+  Wi-Fi outage after the cable session ended, or one with the ISP hop, the internet or DNS down
+  (the gateway answered), made the pack say "do NOT file an ISP line outage ticket" and send the
+  ticket to the landlord. A pack of one session, or of Wi-Fi only, does not change.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

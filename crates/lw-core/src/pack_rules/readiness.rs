@@ -1,6 +1,8 @@
 //! How ready a pack is to send, and when a line ticket to the provider is wrong.
 
 use super::{FaultRules, RuleFacts, limits};
+use crate::analyze::Report;
+use crate::compare::SessionRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -54,6 +56,13 @@ pub struct Readiness {
     pub warnings: Vec<Warning>,
     /// Set only for a pack to the provider.
     pub redirect: Option<Redirect>,
+}
+
+/// The hours of `r` that count as observation time: its span, or 0 for a session with no
+/// measured time (task 0369).
+#[must_use]
+pub fn measured_hours(r: &Report) -> f64 {
+    if SessionRow::measures(r) { r.hours } else { 0.0 }
 }
 
 /// The readiness of a pack. `for_isp`: the pack goes to the internet provider.
