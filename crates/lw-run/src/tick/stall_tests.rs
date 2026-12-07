@@ -108,7 +108,8 @@ struct Run {
 }
 
 /// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
-/// `verdict_of_tick`, the hold and the outage alert (`min_outage_s` 10).
+/// `verdict_of_tick`, the class of the tick (`Paths::record`), the hold and the outage alert
+/// (`min_outage_s` 10).
 fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     live_with(debounce_ticks, ticks, 10)
 }
@@ -125,18 +126,19 @@ fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
-        let mut states = vec![];
+        let (mut states, mut class) = (vec![], TickClass::Good);
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
-            classify_sample(c, &mut hop, &sample(name, *role, up, t), at);
+            let (inst, _) = classify_sample(c, &mut hop, &sample(name, *role, up, t), at);
             states.push(classify::VerdictPath::new(*role, c.state()));
+            class = class.with_path(inst, c.own_activity());
         }
-        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, at);
+        let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, class, at);
         if v.verdict != shown.verdict {
             since = at;
         }
         shown = v;
-        let msg = alert.decide(shown, hold.outage_since(since), hold.host_stalled(), at, min_outage_s);
+        let msg = alert.decide(shown, hold.outage_since(since), hold.alert_gate(), at, min_outage_s);
         if let Some(m) = &msg
             && i >= 10
         {

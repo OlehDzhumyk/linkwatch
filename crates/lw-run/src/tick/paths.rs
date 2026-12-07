@@ -29,7 +29,7 @@ impl Paths {
     }
 
     /// Classifies, shows and stores the samples of one tick. Returns the paths that take part
-    /// in the verdict.
+    /// in the verdict, and the class of the tick from their instant states (task 0343).
     pub(super) fn record(
         &mut self,
         ctx: &Ctx,
@@ -37,8 +37,8 @@ impl Paths {
         sum: &mut Summary,
         samples: Vec<Probed>,
         f: &TickFacts,
-    ) -> Vec<classify::VerdictPath> {
-        let mut states = Vec::new();
+    ) -> (Vec<classify::VerdictPath>, TickClass) {
+        let (mut states, mut class) = (Vec::new(), TickClass::Good);
         for Probed { mut s, dns_ans, .. } in samples {
             s.speedtest_active = f.speedtest_active;
             s.scan_active = f.scanning.contains(&s.iface);
@@ -55,6 +55,7 @@ impl Paths {
             sum.path_tick(&s, deb, tr.is_some(), f.period);
             if note_link(&mut self.had_link, &s.iface, s.role, s.link.carrier, f.at) {
                 states.push(classify::VerdictPath { role: s.role, state: deb, gateway: c.gateway_evidence() });
+                class = class.with_path(inst, c.own_activity());
             }
             let acc = self.accs.entry(s.iface.clone()).or_default();
             let path = LivePath { inst, deb, since: c.since(), at: f.at, period: f.period };
@@ -65,6 +66,6 @@ impl Paths {
             });
             ctx.store.send(Record::Sample(s));
         }
-        states
+        (states, class)
     }
 }
