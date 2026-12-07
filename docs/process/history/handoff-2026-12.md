@@ -147,3 +147,10 @@ should items in 0322, 0323; review F3 pre-existing defect in 0324.
 - Moved from HANDOFF (threads 6-7): thread 6 merged 0327 part 1; thread 7 merged 0328 (one line
   view `{v, seq}` and one `readable(v)` rule for every reader; `newer_lines` in two web endpoints;
   review round 1 Opus in `reviews/`; device CI green, pushed).
+- Moved from HANDOFF (thread 9, 2026-12-07): coordinator plus waves of Opus workers (owner choice).
+  Merged 0304, 0305, 0334 (HostAlert cause; gone window 1.5 ticks), 0291 (live DHCP headline),
+  0331 + 0332 (restart gap from the last line; ADR 0011 cut mark), 0335 (driver reset window per
+  cause), 0333 (live settle window 2(d-1) after a stall), 0336 (DHCP age from the outage start;
+  typed `Report.last_dhcp_server_change`). Returns: 0291, 0331, 0334, 0333, 0336 (one each).
+  0327 closed. Architecture review 5: `.git/handover/1-0-arch-review-5.md` (8/10, no must).
+  Owner choice 0305 S-B: option a (cause on HostAlert; task 0334).
