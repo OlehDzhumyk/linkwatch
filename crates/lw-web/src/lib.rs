@@ -41,6 +41,7 @@ const STYLE_CSS: &str = include_str!("../../../src/web/ui/style.css");
 const UI_MODULES: &[(&str, &str)] = &[
     ("audit.js", include_str!("../../../src/web/ui/dist/audit.js")),
     ("cards.js", include_str!("../../../src/web/ui/dist/cards.js")),
+    ("chart_draw.js", include_str!("../../../src/web/ui/dist/chart_draw.js")),
     ("client.js", include_str!("../../../src/web/ui/dist/client.js")),
     ("dom.js", include_str!("../../../src/web/ui/dist/dom.js")),
     ("events.js", include_str!("../../../src/web/ui/dist/events.js")),
@@ -61,6 +62,9 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("support.js", include_str!("../../../src/web/ui/dist/support.js")),
     ("system.js", include_str!("../../../src/web/ui/dist/system.js")),
     ("timeline.js", include_str!("../../../src/web/ui/dist/timeline.js")),
+    ("timeline_draw.js", include_str!("../../../src/web/ui/dist/timeline_draw.js")),
+    ("timeline_lan.js", include_str!("../../../src/web/ui/dist/timeline_lan.js")),
+    ("timeline_overlay.js", include_str!("../../../src/web/ui/dist/timeline_overlay.js")),
     ("tips.js", include_str!("../../../src/web/ui/dist/tips.js")),
     ("ui.js", include_str!("../../../src/web/ui/dist/ui.js")),
     ("wifi.js", include_str!("../../../src/web/ui/dist/wifi.js")),
