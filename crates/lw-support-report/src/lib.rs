@@ -8,7 +8,7 @@
 
 // The root of the crate `lw-support-report` (ADR 0007): a surface. The crates below it keep
 // the paths they had in the root crate.
-use lw_core::{analyze, compare, verdict};
+use lw_core::{analyze, compare, limits, verdict};
 #[cfg(test)]
 use lw_model::msg;
 use {lw_model as model, lw_router as router, lw_session as session, lw_site as site};
@@ -372,9 +372,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     let no_upstream_outages = router_incidents == 0 && beyond_router == 0 && dns_incidents == 0 && !shared_or_line_corr;
     // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
-    let weak_signal = worst_signal.is_some_and(lw_core::limits::is_weak_signal);
-    let wifi_symptoms =
-        wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(lw_core::limits::is_high_retry_rate);
+    let weak_signal = worst_signal.is_some_and(limits::is_weak_signal);
+    let wifi_symptoms = wifi_incidents > 0 || wifi_only_corr || weak_signal || max_retry_rate.is_some_and(limits::is_high_retry_rate);
     // A Wi-Fi incident, or a network-caused incident of a Wi-Fi path while another session's
     // path stayed up (a one-path session names its incidents `SinglePath`).
     let wifi_failed = wifi_incidents > 0 || (wifi_only_corr && wifi_path_incidents > 0);
