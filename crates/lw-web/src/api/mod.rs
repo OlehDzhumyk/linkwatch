@@ -2,13 +2,14 @@
 //! session files on a blocking thread with hard limits on lines and results.
 //!
 //! One file per UI tab: `live`, `report`, `sessions`, `site` (map and plan), `router`,
-//! `control`. `auth` has the checks for requests that change state and `index` the session
-//! index that several tabs share. This file has the route table, the error type and the
+//! `control`. `limits` sends the thresholds that the UI shows. `auth` has the checks for requests
+//! that change state and `index` the session index that several tabs share. This file has the route table, the error type and the
 //! helpers that more than one tab uses.
 
 mod auth;
 mod control;
 mod index;
+mod limits;
 mod live;
 mod report;
 mod report_cache;
@@ -28,6 +29,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use control::{CONTROL_BODY_LIMIT, control_get, control_session};
+use limits::limits;
 use live::{events, live_sse, minutes, scan, speed, status};
 use report::{report, report_export};
 use router::{advice_get, cve_routes, router_audit_routes};
@@ -54,6 +56,7 @@ fn web_load_opts() -> LoadOpts {
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/status", get(status))
+        .route("/api/limits", get(limits))
         .route("/api/minutes", get(minutes))
         .route("/api/events", get(events))
         .route("/api/speed", get(speed))
