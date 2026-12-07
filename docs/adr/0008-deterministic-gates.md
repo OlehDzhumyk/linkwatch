@@ -25,10 +25,11 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    rules, the check and their CI steps are removed; ast-grep is not used any more.
 2. **Commit trailers are the gate for golden and baseline changes.** A commit that changes a
    golden fixture (expectations or recorded inputs) or the comparator `golden_tests.rs` needs
-   `Golden-change: <reason>`; one that grows `tools/size-baseline.json` needs
-   `Baseline-change: <reason>` (a re-key after a move is not growth). The pattern baseline
-   (`ratchet-baseline.toml`, task 0257) keeps the reason of each raise in the file. CI checks every commit of a
-   pull request and of a push to master; an unknown or empty push range fails.
+   `Golden-change: <reason>`. A commit that changes `tools/size-baseline.json` (also a smaller
+   number or a new key) needs `Baseline-change: <reason>`. `ratchet-baseline.toml` keeps the
+   reason of each raise in the file. `ak trailers` checks the commits of a branch (rules
+   `[check.trailers.*]` in `.agent-kit.toml`, task 0327); it skips merge commits. It runs in
+   `scripts/ci.sh`, in the device CI and in the Stop hook, not on GitHub.
 3. **Hooks are a seatbelt, not a gate.** `.claude/hooks` stop common accidents in an agent
    session. They can be bypassed and are not trusted; CI is.
 4. **Reproducible and honest.** Proptests run with a fixed seed in CI. Master runs are never
@@ -38,11 +39,13 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    only after the push), and installs the hygiene tools into the target volume
    (`scripts/install-ci-tools.sh`, cached). `OFFLINE=1` keeps the skip: each skipped gate prints
    `skipped: <what>` and the last line is `ci: passed with N skipped gates`, never `all checks
-   passed`. `ci.sh` and `ci.yml` run the same steps; only GitHub runs the static builds, gitleaks
-   and the online zizmor audits.
-5. **Two ratchets with baselines: size and pattern.** `tools/size-ratchet.py` stops a new long
-   function or file. `ak ratchet` (rules in `.agent-kit.toml`; it replaced the script of task 0157 in task
-   0257) stops more `test-sleep`, `test-wall-clock` and `#[allow]` hits. In each, a number may only shrink.
+   passed`. `ci.sh` and `ci.yml` run the same build and test steps. Only GitHub runs the static
+   builds, gitleaks and the online zizmor audits. Only `ci.sh` runs the `ak` gates (GitHub has no
+   `ak`, task 0327).
+5. **Ratchets with baselines: a number may only shrink.** `ak ratchet` (rules in
+   `.agent-kit.toml`) holds the file sizes (`file-lines`, `test-file-lines`, task 0327) and the
+   `test-sleep`, `test-wall-clock` and `#[allow]` hits (task 0257). `tools/size-ratchet.py` holds
+   the function sizes.
 6. **`unwrap` and `expect` are deny lints; casts are not checked.** A per-file clippy ratchet
    (task G9: `tools/clippy-ratchet.py`, a baseline, a source parser for test code) guarded 4
    `unwrap` calls and about 55 lossy casts that never caused a defect. It is gone. `Cargo.toml`
@@ -61,8 +64,8 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
   message that says what to do.
 * Bad / cost: a clippy list knows names, not effects: a new way to do a banned thing needs a new
   line. The ratchets and their self-tests must be kept.
-* Bad / cost: a forced push to master fails the trailer check unless the merge-base range is
-  non-empty; check that range by hand.
+* Bad / cost: a push that does not go through `scripts/ci.sh` or the device CI gets no `ak`
+  gate: no trailer, ratchet, privacy, doc path or context budget check.
 * Bad / cost: the first `--docker` run on a new volume needs network access and downloads the
   tools (about a minute); later runs use the cache. Lossy casts are not checked any more.
 

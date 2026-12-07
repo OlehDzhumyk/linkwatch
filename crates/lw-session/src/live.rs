@@ -43,7 +43,9 @@ pub struct LiveSession {
     acc: Acc,
     /// One per stream, in the order of [`READ_ORDER`].
     cursors: [Cursor; READ_ORDER.len()],
-    /// The most events that a refresh held at once ([`Merge`]).
+    /// The most events that a refresh held at once ([`Merge`]). A test counter, because no report
+    /// shows it: a reader that holds every event gives the order of `by_time`, so the same result,
+    /// and only its memory grows with the session.
     #[cfg(test)]
     pub(super) held_peak: usize,
 }

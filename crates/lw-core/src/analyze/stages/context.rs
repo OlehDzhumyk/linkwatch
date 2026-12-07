@@ -3,12 +3,14 @@
 //! [`annotate`] adds context notes to every episode: events of its interface, other Wi-Fi paths
 //! that stayed up, a speed test nearby, a signal drop, a busy channel, router log lines and busy
 //! LAN devices. [`notices`] builds the router log matches, the monitor gaps and the security
-//! events of the report. [`annotate`] also marks an episode cut at its start by a monitor gap
-//! (ADR 0011, `mark_cut_at_start`): this stage reads the events and the coverage.
+//! events of the report. [`annotate`] also finds each episode cut at its start by a monitor gap
+//! (ADR 0011): this stage reads the events and the coverage, and
+//! [`masking::mark_cut_at_start`] marks the finding.
 
 use super::super::accs::{LinkAcc, Parts, RadioAcc};
 use super::super::*;
 use super::episodes::Tracked;
+use super::masking;
 use super::windows::*;
 
 /// A signal this far below the interface median (dB) is a drop worth a note.
@@ -136,7 +138,7 @@ pub(in crate::analyze) fn annotate(episodes: &mut [Tracked], inp: &ContextInput)
     let gaps = named_gaps(inp.events);
     for (ep, _) in episodes.iter_mut() {
         if let Some(secs) = inp.links.get(ep.iface.as_str()).and_then(|l| gap_before(ep, &l.coverage, &gaps)) {
-            mark_cut_at_start(ep, secs);
+            masking::mark_cut_at_start(ep, secs);
         }
     }
 }
@@ -162,27 +164,6 @@ fn gap_before(ep: &Episode, coverage: &[(DateTime<Utc>, DateTime<Utc>)], gaps: &
 fn span_starts_in(coverage: &[(DateTime<Utc>, DateTime<Utc>)], from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
     let i = coverage.partition_point(|s| s.0 <= from);
     coverage.get(i).is_some_and(|s| s.0 < to)
-}
-
-/// ADR 0011: the real start and the first state of an episode cut by a monitor gap are not
-/// known, and its layer verdict reads that first state. The finding keeps its attribution and
-/// gets the blind and at most medium confidence. An observer finding stays as it is (as in
-/// `attribution::apply_masking`).
-fn mark_cut_at_start(ep: &mut Episode, gap_s: f64) {
-    let f = &mut ep.finding;
-    if f.attribution.is_observer() {
-        return;
-    }
-    f.blinded.push(attribution::Blind {
-        element: attribution::Element::Timing,
-        by: attribution::BlindCause::MonitorGap,
-        msg: crate::msg!(
-            "b_monitor_gap_start",
-            "The monitor did not run for {secs} s before this outage: its real start and its first state are not known.",
-            secs = format!("{gap_s:.0}")
-        ),
-    });
-    f.confidence = f.confidence.min(attribution::Confidence::Medium);
 }
 
 /// Median number of active LAN devices over the session, when there are enough samples.
