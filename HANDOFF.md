@@ -15,8 +15,8 @@ Updated: 2026-12-07 21:10 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Review w7-alerts r2 (neon) | r2 fix c4965b7 (rule 31b; CI green, local golden 928); neon r2 running, owner agreed | merge first; Opus f2 is task 0371 |
-| w7-evidence (0358, 0311) | t3/w7-evidence | Stack w7-evidence 0358+0311 (Opus) | round 3 fixes running (owner exception 2026-12-07: gw loss on ICMP-ignoring routers, exact test), owner agreed | one r3 check, local golden check, merge |
+| w7-alerts (0362, 0363, 0364 code) | t3/w7-alerts | Stack w7-alerts 0362+0363+0364 (Opus) | round 3 fix running (owner exception 2026-12-07: rule 31b evidence > late, rows R34-R36), owner agreed | coordinator checks the trace, merge first; Opus f2 is task 0371 |
+| w7-evidence (0358, 0311) | t3/w7-evidence | Review w7-evidence r3 (Opus) | r3 e8425be: CI green, local golden 707 ok; Opus r3 check running, owner agreed | merge after r3 approve |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
 
