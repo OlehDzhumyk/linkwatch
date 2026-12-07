@@ -99,7 +99,8 @@ mod tests {
         // (row, lines of run 1 before the start at 100 s, stored gap_s, gap_s the report uses)
         let hb = || Record::Heartbeat { uptime_s: 1.0 };
         let host = || Record::Host(Default::default());
-        let rows: [(&str, Vec<(f64, Record)>, f64, f64); 6] = [
+        type Lines = Vec<(f64, Record)>;
+        let rows: [(&str, Lines, f64, f64); 6] = [
             ("last sample after the heartbeat", vec![(80.0, hb()), (89.0, sample())], 20.0, 11.0),
             ("last event after the heartbeat", vec![(80.0, hb()), (89.5, note())], 20.0, 10.5),
             ("heartbeat after the last line", vec![(70.0, sample())], 20.0, 20.0),
