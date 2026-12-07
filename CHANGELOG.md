@@ -40,6 +40,10 @@ All notable changes to `linkwatch` are documented in this file.
   hide up to 30 s of real Degraded time, so a real loss run could lose its `f_degraded` finding. A
   heavy tick that loses the router probe just before the first router answer of a run now counts
   too.
+- **Speed test marks only its own interface (task 0354):** a sample gets `speedtest_active` only
+  on the interface that our speed test loads. Before, every path got it, so a real outage on the
+  other path in the same window counted as our own activity (no network episode). Sessions
+  recorded before keep the flag on every path. The field and the format do not change.
 - **The live view says when the measuring host stalled (task 0364):** while the live verdict can
   come from a stall of the measuring host (its ticks started late or ran long), the header pill,
   the hero, the session list, the report tab and the live headline say "Measuring host stalled"

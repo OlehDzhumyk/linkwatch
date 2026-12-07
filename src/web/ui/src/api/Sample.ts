@@ -14,7 +14,8 @@ export type Sample = { iface: string, role: IfaceRole, link: LinkState, gw?: Pro
  */
 rx_delta: number, tx_delta: number, state: PathState, 
 /**
- * A speed test was running on ANY interface during this tick.
+ * A speed test loaded this interface during this tick (task 0354). Sessions recorded
+ * before task 0354 set it on every interface while a test ran on any of them.
  */
 speedtest_active: boolean, 
 /**

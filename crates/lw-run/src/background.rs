@@ -158,7 +158,7 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
             if !(l.carrier && l.ipv4.is_some()) {
                 continue;
             }
-            ctx.speedtest_active.store(true, Ordering::Relaxed);
+            let on_this = ctx.speedtest.enter(name);
             let sp = &ctx.cfg.speed;
             let opts = speed::Opts {
                 max_bytes: sp.max_bytes,
@@ -170,7 +170,7 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
                 r = speed::download(name, &sp.urls, &opts) => Some(r),
                 _ = rx.wait_for(|v| *v) => None,
             };
-            ctx.speedtest_active.store(false, Ordering::Relaxed);
+            drop(on_this);
             let Some(r) = r else { return Ok(()) };
             info!(iface = %name, mbps = ?r.mbps, err = ?r.err, "speed test");
             ctx.live.update(|s| {

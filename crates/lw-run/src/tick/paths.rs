@@ -7,8 +7,20 @@ pub(super) struct TickFacts {
     pub(super) at: chrono::DateTime<chrono::Utc>,
     pub(super) period: Duration,
     pub(super) overrun: bool,
-    pub(super) speedtest_active: bool,
+    /// The interface that our speed test loads in this tick (task 0354).
+    pub(super) speedtest_iface: Option<String>,
     pub(super) scanning: HashSet<String>,
+}
+
+impl TickFacts {
+    /// Writes the facts of the tick into a sample of interface `s.iface`. Our speed test and our
+    /// scan are own activity only on the interface they load (task 0354 for the speed test).
+    pub(super) fn stamp(&self, s: &mut Sample) {
+        s.speedtest_active = self.speedtest_iface.as_deref() == Some(s.iface.as_str());
+        s.scan_active = self.scanning.contains(&s.iface);
+        s.overrun = self.overrun;
+        s.t = Some(self.at);
+    }
 }
 
 /// What the tick loop keeps per path between ticks.
@@ -40,10 +52,7 @@ impl Paths {
     ) -> (Vec<classify::VerdictPath>, TickClass) {
         let (mut states, mut class) = (Vec::new(), ClassOf::default());
         for Probed { mut s, dns_ans, .. } in samples {
-            s.speedtest_active = f.speedtest_active;
-            s.scan_active = f.scanning.contains(&s.iface);
-            s.overrun = f.overrun;
-            s.t = Some(f.at);
+            f.stamp(&mut s);
             check_dns_answers(ctx, &s.iface, dns_ans);
             let Some(c) = self.classifiers.get_mut(&s.iface) else { continue };
             let (inst, tr) = classify_sample(c, hop, &s, f.at);
