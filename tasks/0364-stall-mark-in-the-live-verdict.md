@@ -4,7 +4,7 @@ title: "The live view shows when the host stall mark is set"
 status: todo
 priority: p2
 size: s
-depends: 0343
+depends: 0343, 0365
 branch:
 ---
 

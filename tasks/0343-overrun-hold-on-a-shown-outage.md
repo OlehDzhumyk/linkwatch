@@ -270,3 +270,8 @@ D1-D4 approved. Q1: as master (a long stall inside a confirmed outage gets the m
 - Opus f3: the harness and `Paths::record` share `paths::take_part` and `note_link`.
 
 ## Follow-ups
+
+- 0362: alert time across layer changes.
+- 0363: flapping outage across sparse stalls (also r3 Opus f1 = neon f2).
+- 0364: the stall mark in the live verdict.
+- 0365: explicit modes and one shared tick step (arch review 8), before 0362-0364.

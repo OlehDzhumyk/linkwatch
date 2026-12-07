@@ -4,7 +4,7 @@ title: "A flapping outage with sparse late ticks still sends its urgent alert"
 status: todo
 priority: p2
 size: s
-depends: 0343
+depends: 0343, 0365
 branch:
 ---
 

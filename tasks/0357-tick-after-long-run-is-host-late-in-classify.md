@@ -19,6 +19,8 @@ on-time ticks: live `Verdict::Dns` without the stall mark (urgent on Light), off
 
 ## Done when
 
+- [ ] Arch review 8 f4-f6: split `crates/lw-core/src/analyze/ingest.rs` (487 of 500 lines) before adding code; `late_time` and `sample` share `prev_bad` through one function, not call order; one "own or late" predicate for `overrun.rs:162` and `ingest.rs:180`.
+
 - [ ] `Classify` keeps the tick length; `PathClassifier` treats the tick after a long run like an
       overrun tick in the loss window, `DnsMemory` and `OutageEvidence`; live, full load and
       `--reclassify` pass the same value.
