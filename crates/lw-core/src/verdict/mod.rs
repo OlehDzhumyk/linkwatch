@@ -14,8 +14,9 @@
 //!
 //! 1. The layer verdict is the live verdict, if the caller has one. `Unknown` is not a verdict:
 //!    the monitor has not classified anything yet, so it counts as no live verdict.
-//! 2. Otherwise it is the most frequent `Episode::cause` (ties: more outage seconds, then the
-//!    later verdict in `key_of` order, so `Mixed` loses every tie) among the episodes that count.
+//! 2. Otherwise it is the most frequent `Episode::cause` among the episodes that count (ties:
+//!    more outage seconds, then the later verdict in `key_of` order, so `SinglePath` loses every
+//!    tie and `Mixed` loses every tie except the one with `SinglePath`).
 //!    When the winner is `UpstreamProblem` (ISP hop unseen) and located episodes (`LineProblem`,
 //!    `InternetProblem`) are at least `limits::LOCATED_SHARE_MIN` of all episodes beyond the
 //!    router, the headline names the located layer with the most votes (ADR 0009 addendum).
