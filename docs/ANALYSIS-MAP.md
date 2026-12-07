@@ -184,7 +184,7 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
 - **D1. Weak signal: four copies and two comparisons.** `<=` in
   `lw-core/src/analyze/attribution/blinding.rs:42` and `lw-core/src/analyze/attribution/network.rs:101`; `<` in
   `lw-core/src/verdict/mod.rs:219`, `lw-support-report/src/lib.rs:375`. Literals: `−75.0` in
-  `lw-support-report/src/points.rs:37`, `−75` in `lw-router/src/advice.rs:83`. Constants:
+  `lw-support-report/src/points.rs` (now `lw_core::limits::is_weak_signal`), `−75` in `lw-router/src/advice.rs:83`. Constants:
   `lw-core/src/verdict/limits.rs:16` and `lw-core/src/analyze/attribution/limits.rs:33`. Inputs differ:
   median at the episode (`lw-core/src/analyze/stages/facts.rs:incident_facts`), session median of the first Wi-Fi interface
   (`lw-core/src/verdict/mod.rs:101`), lowest value over sessions (`lw-support-report/src/lib.rs:313`,
@@ -239,12 +239,13 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
 - **D12. Literals outside a `limits` module** (AGENTS.md asks for named constants there):
   `lw-run/src/tick/timing.rs:34`, `:36` (2.0 s, suspend and clock jump);
   `lw-sense/src/host.rs:361`, `:362`, `:374`, `:387` (0x0f, 95 °C, 92 %, 95 %);
-  `lw-support-report/src/points.rs:37`, `:39`, `:42`, `:43`, `:44` (99.0, 99.8, −67, 60.0, 150.0);
+  `lw-support-report/src/points.rs`: resolved by task 0348 (named constants in `pack_limits.rs`; one
+  availability band `GOOD_AVAILABILITY_PCT` = 99.9 in `lw-model/src/limits.rs`, owner 2026-12-07);
   `lw-core/src/analyze/stages/masking.rs:17`–`:24`, `lw-core/src/analyze/stages/observer.rs:13`–`:26`, `lw-core/src/analyze/stages/episodes.rs:220`,
   `lw-core/src/analyze/stages/context.rs:30`, `lw-core/src/analyze/stages/windows.rs:7`–`:36` (module-local constants, not `analyze::limits`).
 - **D13. Retry rate 60.** Two literals: `lw-support-report/src/lib.rs:376` and
-  `lw-support-report/src/points.rs:43`. Loaded RTT 150 ms at `lw-support-report/src/points.rs:44` equals
-  `DEGRADED_NET_RTT_MS` but is a separate literal, and it is a loaded value, not a median.
+  `lw-support-report/src/points.rs` (now `lw_core::limits::is_high_retry_rate`). Loaded RTT 150 ms is
+  `pack_limits::SLOW_LOADED_RTT_MS` (task 0348); it equals `DEGRADED_NET_RTT_MS` but is a loaded value, not a median.
 - **D14. Router event windows.** 120 s for a log line (`lw-core/src/analyze/stages/windows.rs:13`), 60 s for a reboot
   (`lw-core/src/analyze/stages/windows.rs:32`), 30 s for WAN down (`lw-core/src/analyze/stages/windows.rs:34`). The comment gives a reason for the reboot
   window only; the other two: not verified.
