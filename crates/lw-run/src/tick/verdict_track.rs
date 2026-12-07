@@ -23,8 +23,8 @@ impl VerdictTrack {
     /// The verdict after this tick. The verdict and its one-path fact are held together over
     /// late ticks: the alert here, the headline, the advisor and the web read the same pair
     /// (ADR 0010 rule 3, task 0317).
-    pub(super) fn held(&mut self, of_tick: LiveVerdict, late: Late, at: chrono::DateTime<chrono::Utc>) -> LiveVerdict {
-        self.hold.verdict(self.live, of_tick, late, at)
+    pub(super) fn held(&mut self, of_tick: LiveVerdict, late: Late, class: TickClass, at: chrono::DateTime<chrono::Utc>) -> LiveVerdict {
+        self.hold.verdict(self.live, of_tick, late, class, at)
     }
 
     /// Makes `v` the live verdict; a change of its layer is an event.
@@ -40,7 +40,7 @@ impl VerdictTrack {
     pub(super) fn alert(&mut self, ctx: &Ctx, at: chrono::DateTime<chrono::Utc>) {
         if let Some(tx) = &ctx.notifier {
             let since = self.hold.outage_since(self.since);
-            self.alert.on_verdict(tx, self.live, since, self.hold.host_stalled(), at, ctx.cfg.alerts.min_outage_s);
+            self.alert.on_verdict(tx, self.live, since, self.hold.alert_gate(), at, ctx.cfg.alerts.min_outage_s);
         }
     }
 

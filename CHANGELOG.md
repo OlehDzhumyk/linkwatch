@@ -21,6 +21,15 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Live outage hidden or blamed on the host (task 0343):** a real outage that shows on time no
+  longer turns `host_stalled` (no urgent alert) because of sparse late ticks. `debounce_ticks`
+  failures on time in a row confirm it: late ticks and ticks of our own scan or speed test then
+  hold it, and the outage time does not start again. Two late ticks 5 s apart, or one late tick
+  every 5 s, inside an outage kept the stall mark for ever. The outage shows on its
+  `debounce_ticks`-th failure on time also after a stall (before: `2 * debounce_ticks - 1`). The
+  urgent alert goes only on a failure on time without our own activity; a late tick, a failure of
+  our own scan or a good tick after a stall never sends it. A long stall (more than 5 late ticks
+  in a row) still gets the mark. Live monitor only: no stored field and no report changes.
 - **Compare, support pack and signal text (task 0352):** a Wi-Fi signal just above the weak limit
   (for example -74.6 dBm) is no longer printed as "-75 dBm" in the reports; it keeps one decimal.
   The compare Markdown shows the observer incidents of a session with no measured time, and "no

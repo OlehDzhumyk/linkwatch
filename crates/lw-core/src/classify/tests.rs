@@ -232,15 +232,18 @@ fn fs_b09_own_speed_test_or_scan_does_not_open_an_outage() {
         s.speedtest_active = i < 5;
         s.scan_active = i >= 5;
         assert!(c.feed(&s, true, sec(i)).1.is_none(), "tick {i}");
+        assert!(c.own_activity(), "tick {i}: the live hold reads our own activity (task 0343)");
     }
     assert_eq!(c.state(), PathState::Ok);
     // Ticks 10..13 are the scan tail (`classify::limits::SCAN_TAIL_HOLD_S`): still no outage.
     for i in 10..13 {
         assert!(c.feed(&sample(false, false, 0), true, sec(i)).1.is_none(), "tail tick {i}");
+        assert!(c.own_activity(), "tail tick {i}");
     }
     // The same failure without our own activity is an outage after the debounce.
     for i in 13..16 {
         c.feed(&sample(false, false, 0), true, sec(i));
+        assert!(!c.own_activity(), "tick {i}");
     }
     assert_eq!(c.state(), PathState::LanDown);
     // An outage that is already open is not hidden by a later speed test.

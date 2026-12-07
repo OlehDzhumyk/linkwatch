@@ -8,15 +8,19 @@ use lw_sense::resolvers;
 mod hop;
 mod limits;
 mod links;
+mod outage_alert;
 mod overrun;
 mod paths;
+mod tick_class;
 mod timing;
 mod verdict_track;
 pub(super) use hop::IspHop;
 use hop::*;
 use links::LinkTrack;
+use outage_alert::*;
 use overrun::*;
 use paths::{Paths, TickFacts};
+use tick_class::{ClassOf, TickClass};
 use timing::TickClock;
 use verdict_track::VerdictTrack;
 
@@ -83,10 +87,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
         sum.ticks += 1;
         let facts = TickFacts { at, period, overrun, speedtest_active, scanning };
-        let states = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
+        let (states, class) = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let v = verdict.held(verdict_of_tick(&states, hop.known()), clock.late(overrun), at);
+        let v = verdict.held(verdict_of_tick(&states, hop.known()), clock.late(overrun), class, at);
         sum.verdict_tick(v.verdict, period);
         drop(sum);
         verdict.take(&ctx, v, at);
