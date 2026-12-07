@@ -7,8 +7,9 @@ use super::*;
 use crate::config::Classify;
 use chrono::{Duration as CD, TimeZone, Utc};
 
-/// One tick of a path: the gateway and the internet answer (`up`), or neither does.
-fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
+/// One tick of a path: the gateway and the internet answer (`up`), or neither does. With
+/// `partial` one of the three internet targets does not answer.
+fn sample(iface: &str, role: IfaceRole, up: bool, partial: bool, overrun: bool) -> Sample {
     let probe = if up { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
         iface: iface.into(),
@@ -25,7 +26,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
         },
         gw: Some(probe),
         isp: None,
-        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
+        net: MultiResult { ok: if up { 3 - u8::from(partial) } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -45,6 +46,8 @@ fn sample(iface: &str, role: IfaceRole, up: bool, overrun: bool) -> Sample {
 struct T {
     wifi: bool,
     eth: bool,
+    /// One internet target of each path does not answer.
+    partial: bool,
     late: Late,
 }
 
@@ -53,13 +56,17 @@ const LATE: Late = Late { overrun: true, after_long_run: false };
 /// The tick on time right after a long tick: it counts as late.
 const AFTER_LONG: Late = Late { overrun: false, after_long_run: true };
 
-const OK: T = T { wifi: true, eth: true, late: ON_TIME };
-const DEAD: T = T { wifi: true, eth: true, late: ON_TIME }.dead();
+const OK: T = T { wifi: true, eth: true, partial: false, late: ON_TIME };
+const DEAD: T = OK.dead();
 /// A late tick of a stalled host: every probe timed out.
 const STALL: T = DEAD.late(LATE);
 const LATE_OK: T = OK.late(LATE);
 /// The Wi-Fi path dead, the Ethernet path up, on time.
-const WIFI_DEAD: T = T { wifi: false, eth: true, late: ON_TIME };
+const WIFI_DEAD: T = T { wifi: false, eth: true, partial: false, late: ON_TIME };
+/// A tick on time on which one internet target of each path did not answer.
+const PARTIAL: T = T { partial: true, ..OK };
+/// The same, late.
+const LATE_PARTIAL: T = PARTIAL.late(LATE);
 
 impl T {
     const fn dead(self) -> T {
@@ -77,6 +84,8 @@ struct Run {
     shown: Vec<(Verdict, bool)>,
     /// The outage alerts: key and urgency.
     alerts: Vec<(String, bool)>,
+    /// After each tick: the debounced state of a path is `Degraded`.
+    degraded: Vec<bool>,
 }
 
 /// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
@@ -89,13 +98,13 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     let (mut hop, mut hold, mut alert) = (IspHop::new(None), OverrunHold::new(debounce_ticks), OutageAlert::default());
     let mut shown = LiveVerdict { verdict: Verdict::Unknown, one_path: false };
     let mut since = t0;
-    let mut run = Run { shown: vec![], alerts: vec![] };
+    let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
         let mut states = vec![];
         for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
-            classify_sample(c, &mut hop, &sample(name, *role, up, t.late.overrun), at);
+            classify_sample(c, &mut hop, &sample(name, *role, up, t.partial, t.late.overrun), at);
             states.push(classify::VerdictPath::new(*role, c.state()));
         }
         let v = hold.verdict(shown, verdict_of_tick(&states, hop.known()), t.late, at);
@@ -107,6 +116,7 @@ fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
         run.alerts.extend(msg.map(|m| (m.key, m.urgent)));
         if i >= 10 {
             run.shown.push((shown.verdict, hold.host_stalled()));
+            run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
         }
     }
     run
@@ -130,6 +140,15 @@ fn ticks(parts: &[(T, usize)]) -> Vec<T> {
 const RP: Verdict = Verdict::RouterProblem;
 const LIGHT_TO_DETAILED: [u32; 5] = [1, 2, 3, 5, 6];
 const LIMIT: usize = classify::limits::MAX_HELD_OVERRUN_TICKS as usize;
+
+/// The debounces of [`LIGHT_TO_DETAILED`] whose `debounce` late ticks stay inside the hold: only
+/// there can late ticks alone make the debounced paths bad. With more, the `debounce`-th late
+/// tick is past the hold and shows its verdict with the stall mark
+/// (`a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window`); fewer late ticks leave
+/// the paths good. For a row that needs bad paths after the stall alone.
+fn held_debounces() -> impl Iterator<Item = u32> {
+    LIGHT_TO_DETAILED.into_iter().filter(|d| *d as usize <= LIMIT)
+}
 
 #[test]
 fn a_held_stall_does_not_show_on_the_on_time_ticks_after_it() {
@@ -212,6 +231,24 @@ fn an_outage_shows_when_late_and_bad_ticks_come_in_turn() {
     assert!(run.shown[from..].iter().all(|(v, stalled)| *v == RP && *stalled), "{:?}", run.shown);
 }
 
+/// Review 0333 r2 f4 (task 0333 Decisions, a broken stall reaches the cap): with debounce 3,
+/// `STALL, OK, STALL x5` holds 6 ticks, so the cap (9) comes one tick earlier than after a clean
+/// stall. The mark names the host: no urgent alert.
+#[test]
+fn a_broken_stall_reaches_the_cap_one_tick_earlier() {
+    let broken = [STALL, OK, STALL, STALL, STALL, STALL, STALL];
+    // An outage on time shows on the 4th tick on time with the stall mark, not on the 5th.
+    let run = live(3, &[&broken[..], &[DEAD; 4]].concat());
+    let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+    assert_eq!(first(&got, RP), Some(10), "{got:?}");
+    assert_eq!(run.shown[10], (RP, true), "{:?}", run.shown);
+    // A stall that ends on time shows for one tick (the 4th on time), with the stall mark.
+    let run = live(3, &[&broken[..], &[DEAD, DEAD, OK, OK, OK]].concat());
+    let rp: Vec<_> = run.shown.iter().enumerate().filter(|(_, s)| s.0 == RP).collect();
+    assert_eq!(rp, [(10, &(RP, true))], "{:?}", run.shown);
+    assert!(run.alerts.iter().all(|(_, urgent)| !urgent), "{:?}", run.alerts);
+}
+
 /// Gemini f1: a recovery across a late tick shows on the first tick on time whose verdict is
 /// `AllOk`; a held bad verdict on good ticks would lengthen the outage of the alert.
 #[test]
@@ -239,5 +276,64 @@ fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
         assert_eq!(at, Some((RP, true)), "debounce {debounce}: the tick past the hold: {:?}", run.shown);
         let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
         assert_eq!(first(&got, wifi_layer), Some(LIMIT + d), "debounce {debounce}: {got:?}");
+    }
+}
+
+/// Review 0333 r2 f2: on-time flapping after a stall (`OK x (debounce - 1), DEAD` again and
+/// again). The paths never get `debounce` good ticks in a row, so their debounced state stays
+/// bad, as on master. After the settle window the hold shows it without the stall mark, with the
+/// same verdicts and alerts (urgent) as the same flapping after an outage on time; the same
+/// flapping alone stays `AllOk` (task 0333 Decisions: no flap rule). From debounce 2: with
+/// debounce 1 the input is `DEAD` on every tick, not flapping.
+#[test]
+fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
+    for debounce in held_debounces().filter(|d| *d >= 2) {
+        let d = debounce as usize;
+        let flap: Vec<T> = ticks(&[(OK, d - 1), (DEAD, 1)]).repeat(12);
+        assert_eq!(first(&verdicts(debounce, &flap), RP), None, "debounce {debounce}: flapping alone");
+        let run = live(debounce, &[ticks(&[(STALL, d)]), flap.clone()].concat());
+        let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+        let after_outage = live(debounce, &[ticks(&[(DEAD, d)]), flap].concat());
+        let window_end = d + 2 * d - 2;
+        assert_eq!(first(&got, RP), Some(window_end), "debounce {debounce}: {got:?}");
+        assert_eq!(run.shown[window_end..], after_outage.shown[window_end..], "debounce {debounce}");
+        assert!(run.shown[window_end..].iter().all(|s| *s == (RP, false)), "debounce {debounce}: {:?}", run.shown);
+        assert_eq!(run.alerts, after_outage.alerts, "debounce {debounce}");
+        assert_eq!(run.alerts, [("outage:router_problem".to_string(), true)], "debounce {debounce}");
+    }
+}
+
+/// Review 0333 r2 f5, f6: the stall that needs the whole settle window. `STALL x d`, then
+/// `d - 1` bad ticks on time and `d` good ticks: the tick verdicts on time are bad up to the
+/// `2d - 2`-th, the same as for an outage on time (task 0333 Decisions, the tight pair). A window
+/// of `2d - 3` ticks shows the stall. The pair needs at least one late tick, not `d`: with
+/// `k = min(d, MAX_HELD_OVERRUN_TICKS)` late ticks the paths are bad from the `max(d - k, 1)`-th
+/// tick on time (an `AllOk` tick before it shows at once), and the last bad verdict on time is
+/// still the `2d - 2`-th. So every profile, `Detailed` (d = 6) too.
+#[test]
+fn the_longest_stall_on_time_ends_inside_the_settle_window() {
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        let got = verdicts(debounce, &ticks(&[(STALL, d.min(LIMIT)), (DEAD, d - 1), (OK, d)]));
+        assert_eq!(first(&got, RP), None, "debounce {debounce}: {got:?}");
+    }
+}
+
+/// Review 0333 r2 f7: late ticks with partial loss feed the loss window of the path classifier.
+/// Two of them in the window of 30 ticks cross `degraded_loss_pct` (2 / 30 x the partial weight
+/// 0.5 = 3.3 % > 2 %). Precondition: the same partial ticks on time make the paths `degraded`.
+/// Late, they do so too (not asserted: a known limit, task 0333 Decisions, task 0340). A
+/// `degraded` path is not bad: the live verdict stays `AllOk`, without the stall mark and
+/// without an alert.
+#[test]
+fn late_ticks_with_partial_loss_do_not_change_the_live_verdict() {
+    for debounce in LIGHT_TO_DETAILED {
+        for late in [2, LIMIT] {
+            let on_time = live(debounce, &ticks(&[(OK, 20), (PARTIAL, late), (OK, 40)]));
+            assert!(on_time.degraded.iter().any(|d| *d), "debounce {debounce}, {late} on time: no degraded path");
+            let run = live(debounce, &ticks(&[(OK, 20), (LATE_PARTIAL, late), (OK, 40)]));
+            assert!(run.shown.iter().all(|s| *s == (Verdict::AllOk, false)), "debounce {debounce}, {late} late: {:?}", run.shown);
+            assert!(run.alerts.is_empty(), "debounce {debounce}, {late} late: {:?}", run.alerts);
+        }
     }
 }
