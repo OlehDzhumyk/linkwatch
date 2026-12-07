@@ -215,20 +215,41 @@ fn a_single_path_names_speed_test_drops_and_a_held_cable_makes_its_failures_wifi
 }
 
 #[test]
-fn wifi_weak_below_minus_75_dbm() {
-    let r =
-        report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(-80.4))], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
-    let h = headline(&r, None);
-    assert_eq!(h.verdict, Some(Verdict::WifiProblem));
-    check(&h, "wifi_weak", &[("dbm", "-80")], "Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median -80 dBm).");
+fn wifi_weak_at_or_below_minus_75_dbm() {
+    for (sig, dbm) in [(-80.4, "-80"), (-75.0, "-75")] {
+        let r =
+            report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(sig))], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
+        let h = headline(&r, None);
+        assert_eq!(h.verdict, Some(Verdict::WifiProblem));
+        let text = format!("Ethernet stayed stable while Wi-Fi failed — weak Wi-Fi signal (median {dbm} dBm).");
+        check(&h, "wifi_weak", &[("dbm", dbm)], &text);
+    }
 }
 
 #[test]
-fn wifi_with_good_unknown_or_boundary_signal() {
+fn wifi_with_good_or_unknown_signal() {
     let text = "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop.";
-    for sig in [Some(-60.0), None, Some(-75.0)] {
+    for sig in [Some(-60.0), None, Some(-74.0)] {
         let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, sig)], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
         check(&headline(&r, None), "wifi", &[], text);
+    }
+}
+
+/// The attribution (Wi-Fi cause or network blame) and the headline read the same signal the
+/// same way, also at exactly the limit (task 0293: at -75 dBm the attribution said weak and the
+/// headline did not).
+#[test]
+fn attribution_and_headline_agree_on_a_weak_signal_at_the_limit() {
+    use crate::analyze::attribution::{IncidentFacts, NetworkCause, attribute};
+    for (sig, weak) in [(-75.0, true), (-74.0, false), (-76.0, true)] {
+        let mut f = IncidentFacts::new(IfaceRole::Wifi, 20);
+        f.comparable_paths = 1;
+        f.signal_dbm = Some(sig);
+        let attributed_weak = attribute(&f).network_causes.contains(&NetworkCause::WeakSignal);
+        let r =
+            report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, Some(sig))], vec![net_ep(Verdict::WifiProblem, 20)], 1, 0);
+        let headline_weak = headline(&r, None).code == "wifi_weak";
+        assert_eq!((attributed_weak, headline_weak), (weak, weak), "signal {sig} dBm");
     }
 }
 

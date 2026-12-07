@@ -393,3 +393,7 @@ fn tail_findings(r: &Report, f: &mut Vec<Msg>) {
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "detect_tests.rs"]
+mod tests;
