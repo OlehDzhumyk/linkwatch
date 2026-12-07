@@ -293,7 +293,7 @@ contradicted — and every named network cause needs one case. That is about 40 
 plus the existing end-to-end tests cover the matrix except "too late" for suspects other than
 the driver reset (they have no start time yet).
 
-## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M4, M6, M9, M10, M13, M16 per session; M7 not possible)
+## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M9a per episode; M4, M6, M9, M10, M13, M16 per session; M7 not possible)
 
 Status: rows marked **implemented** are in `attribution.rs` and tested (`m01_…` to `m11_…` in
 `attribution_tests.rs`). The other rows are design only. Phase 1 is per incident; session-wide
@@ -364,6 +364,7 @@ Rules:
 | M7 | VPN active during the session | `blinded: isp`, `line` for internet-path incidents | probes travel the tunnel **Not implemented:** no VPN signal in the data. |
 | M8 | Router ignores ICMP (rate limit), internet fine | gateway loss does not blame the router | the router is busy answering, not down. Today only the Degraded check in `classify` allows for it; the other gateway-loss paths do not. Being fixed in the classifier (not done yet). |
 | M9 | Monitor gap (service restart, disk full) | no conclusion inside the gap; gap listed | nothing was measured **Implemented** (session level, element `timing`). |
+| M9a | An episode starts at the first tick of its path after a named monitor gap (a restart with `gap_s` above `START_GAP_MIN_S`, or a host suspend) | attribution and cause stay; `blinded: timing` by `monitor_gap`; confidence at most `medium`; not joined with the episode before the gap; an observer finding stays | its real start and its first state (`onset_state`, read by the layer verdict) are not known **Implemented** (per episode, ADR 0011; stage `context`, `mark_cut_at_start`). |
 | M10 | Observer Trust `polluted` all night (late ticks) | every network result at most `medium`; no `observer_confirmed` needed per incident | session-wide; reported once **Implemented** (cap applied in the engine; one session blind). |
 | M11 | 2 % of ticks late (Trust `caution`) | nothing blinded; one note | tolerated (rule 2) **Implemented** (conditions below their threshold, such as 2 of 30 late ticks, blind nothing). |
 | M12 | Mesh / repeater between the observer and the main router | `router` means "the nearest Wi-Fi node"; note | the observer cannot see past the node |

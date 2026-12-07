@@ -435,7 +435,11 @@ pub struct SpeedResult {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EventKind {
-    /// Monitor started. `gap_s` = time since last heartbeat of a previous run in the same data dir.
+    /// Monitor started. `gap_s` (s): the store writes the time since the later of the last heartbeat
+    /// and the last line (highest `seq`) of any stream file of the run before, in the same data dir;
+    /// writers before task 0331 counted from the last heartbeat only. The reader
+    /// (`session::restart_gap`) cuts it to the time since the last sample or event line of the run
+    /// written before; the report and the web event timeline show that value.
     Start {
         version: String,
         #[serde(skip_serializing_if = "Option::is_none")]
