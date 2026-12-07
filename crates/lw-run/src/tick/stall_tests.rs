@@ -241,3 +241,22 @@ fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
         assert_eq!(first(&got, wifi_layer), Some(LIMIT + d), "debounce {debounce}: {got:?}");
     }
 }
+
+/// Review 0333 r2 f2: on-time flapping after a stall (`OK x (debounce - 1), DEAD` again and
+/// again). The paths never get `debounce` good ticks in a row, so their debounced state stays
+/// bad, as on master. After the settle window the hold shows it without the stall mark, the same
+/// verdicts as the same flapping after an outage on time (task 0333 Decisions: no flap rule).
+#[test]
+fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
+    for debounce in LIGHT_TO_DETAILED {
+        let d = debounce as usize;
+        let flap: Vec<T> = ticks(&[(OK, d - 1), (DEAD, 1)]).repeat(6);
+        let run = live(debounce, &[ticks(&[(STALL, d)]), flap.clone()].concat());
+        let got: Vec<_> = run.shown.iter().map(|(v, _)| *v).collect();
+        let after_outage = verdicts(debounce, &[ticks(&[(DEAD, d)]), flap].concat());
+        let window_end = d + 2 * d - 2;
+        assert_eq!(first(&got, RP), Some(window_end), "debounce {debounce}: {got:?}");
+        assert_eq!(got[window_end..], after_outage[window_end..], "debounce {debounce}");
+        assert!(run.shown[window_end..].iter().all(|s| *s == (RP, false)), "debounce {debounce}: {:?}", run.shown);
+    }
+}

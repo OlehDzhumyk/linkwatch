@@ -20,9 +20,15 @@ use super::*;
 /// goes on over ticks on time until `2 * (debounce_ticks - 1)` of them came in a row since the
 /// last late tick (`settle`). A bad run that holds late ticks ends after at most
 /// `debounce_ticks - 1` bad ticks on time (more of them are an outage without the late ticks), and
-/// the recovery needs `debounce_ticks` good ticks: the stall can show on no tick after the window.
-/// The verdict of the ticks alone cannot tell such a stall from an outage on time in a shorter
-/// window (task 0333 Decisions). Rules in the window:
+/// the recovery needs `debounce_ticks` good ticks: a stall that the ticks on time do not continue
+/// shows on no tick after the window. The verdict of the ticks alone cannot tell such a stall from
+/// an outage on time in a shorter window (task 0333 Decisions).
+///
+/// After the window the hold shows what the debounced states say. When a path fails on time
+/// again before it got `debounce_ticks` good ticks in a row (on-time flapping, for example
+/// `OK, OK, DEAD` again and again), its debounced state stays bad, as without the hold. These
+/// failures on time are network evidence, and the same flapping after an outage on time shows the
+/// same verdict (task 0333 Decisions, task 0339). Rules in the window:
 /// - Every late tick starts the window again; a late good tick too, as the late ticks before it
 ///   can have started a bad run.
 /// - A tick on time whose verdict is `AllOk` is shown at once: a recovery is not held. The

@@ -62,6 +62,18 @@ report (analysis) is not affected.
   bad run that a bad on-time tick completes (row D). A recovery is not held, so this costs no
   delay of a recovery.
 
+## Decisions of the follow-up (task 0339, Opus, 2026-12-07)
+
+- No flap rule in `PathClassifier` (review 2 f2). After a stall, on-time flapping (`STALL x3`,
+  then `OK, OK, DEAD` again and again) keeps the debounced state bad, as on master, and the hold
+  shows it after the settle window, without the stall mark. Reasons: (1) every third tick on time
+  loses all probes: that is network evidence, not the stall. (2) The stall only decides on which
+  side of the debounce hysteresis the flapping starts; an outage on time before the same flapping
+  (`DEAD x3`, then `OK, OK, DEAD`) gives the same verdicts, and the hold cannot tell the two
+  apart. (3) A flap rule in `PathClassifier` changes the recorded transitions and `--reclassify`
+  (golden files) for every flapping path, not only after a stall. Row:
+  `on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time`.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-1-0 sh scripts/verify-changed.sh`, then full CI.
