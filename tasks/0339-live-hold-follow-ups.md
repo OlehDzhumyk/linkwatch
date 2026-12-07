@@ -22,6 +22,8 @@ Review of 0333 (Opus round 2, f2-f7). None blocked the merge.
 - [ ] 0333 f5, f6: tight proof pair in the Decisions; a row STALL x d, DEAD x (d-1), OK x d that
       fails with settle = 2d-3.
 - [ ] 0333 f7: check whether late ticks with partial loss can cross degraded_loss_pct.
+- [ ] 0336 Gemini r2 f6: a row for a stale unclosed episode (a failing path goes no-link while the
+      report end advances) that fails if the is_stale filter in `open_outage_start` is dropped.
 
 ## How to check
 
