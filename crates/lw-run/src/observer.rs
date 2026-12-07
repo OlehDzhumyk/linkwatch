@@ -113,6 +113,77 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
     }
 }
 
+/// A speed test or an active Wi-Fi scan runs: a LAN sweep now would disturb it.
+fn lan_busy(ctx: &Ctx) -> bool {
+    ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
+/// One sweep target: the interface, its address and prefix, and the subnet in CIDR form.
+type LanTarget = (String, Ipv4Addr, u8, String);
+
+/// The own addresses of all paths, and one target per subnet (wired paths first).
+fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
+    let mut order: Vec<_> = ctx.ifaces.iter().collect();
+    order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
+
+    let mut own_ips = Vec::new();
+    let mut links = Vec::with_capacity(order.len());
+    for (name, _) in order {
+        let l = link::read(name);
+        if let Some(ip) = l.ipv4 {
+            own_ips.push(ip);
+        }
+        links.push((name.clone(), l));
+    }
+
+    let mut seen_subnets = HashSet::new();
+    let mut targets = Vec::new();
+    for (iface, l) in links {
+        if l.carrier
+            && let (Some(ip), Some(prefix)) = (l.ipv4, l.prefix_len)
+            && (lan::MIN_PREFIX..=30).contains(&prefix)
+        {
+            let cidr = subnet_cidr(ip, prefix);
+            if seen_subnets.insert(cidr.clone()) {
+                targets.push((iface, ip, prefix, cidr));
+            }
+        }
+    }
+    (own_ips, targets)
+}
+
+/// Logs one sweep result, shows it live and stores it.
+fn record_lan(ctx: &Ctx, iface: &str, prefix: u8, c: lan::LanCount) {
+    let sample = LanSample {
+        iface: iface.to_string(),
+        prefix_len: Some(prefix),
+        probed: c.probed,
+        ping_alive: c.ping_alive,
+        arp_alive: c.arp_alive,
+        unique_seen: c.unique_seen,
+    };
+    info!(
+        iface = %sample.iface,
+        arp_alive = sample.arp_alive,
+        ping_alive = sample.ping_alive,
+        unique_seen = sample.unique_seen,
+        "LAN device sweep"
+    );
+    ctx.live.update(|s| {
+        s.lan = Some(sample.clone());
+        s.lan_history.push_back(crate::live::LanPoint {
+            t: chrono::Utc::now(),
+            arp_alive: sample.arp_alive,
+            ping_alive: sample.ping_alive,
+            unique_seen: sample.unique_seen,
+        });
+        while s.lan_history.len() > crate::live::LAN_HISTORY_KEPT {
+            s.lan_history.pop_front();
+        }
+    });
+    ctx.store.send(Record::Lan(sample));
+}
+
 pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let every = Duration::from_secs(ctx.cfg.intervals.lan_s.max(60));
@@ -122,46 +193,20 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut counters: HashMap<String, lan::DeviceCounter> = HashMap::new();
 
     loop {
-        if ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        if lan_busy(&ctx) {
             if sleep_or_stop(&mut rx, Duration::from_secs(15)).await {
                 return Ok(());
             }
             continue;
         }
-
-        let mut order: Vec<_> = ctx.ifaces.iter().collect();
-        order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
-
-        let mut own_ips = Vec::new();
-        let mut links = Vec::with_capacity(order.len());
-        for (name, _) in order {
-            let l = link::read(name);
-            if let Some(ip) = l.ipv4 {
-                own_ips.push(ip);
-            }
-            links.push((name.clone(), l));
-        }
-
-        let mut seen_subnets = HashSet::new();
-        let mut targets = Vec::new();
-        for (iface, l) in links {
-            if l.carrier
-                && let (Some(ip), Some(prefix)) = (l.ipv4, l.prefix_len)
-                && (lan::MIN_PREFIX..=30).contains(&prefix)
-            {
-                let cidr = subnet_cidr(ip, prefix);
-                if seen_subnets.insert(cidr.clone()) {
-                    targets.push((iface, ip, prefix, cidr));
-                }
-            }
-        }
+        let (own_ips, targets) = lan_targets(&ctx);
 
         let mut deferred = false;
         for (iface, ip, prefix, cidr) in targets {
             if ctx.stopping() {
                 return Ok(());
             }
-            if ctx.speedtest_active.load(Ordering::Relaxed) || !ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            if lan_busy(&ctx) {
                 deferred = true;
                 break;
             }
@@ -174,34 +219,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
                 return Ok(());
             };
             if let Some(c) = count {
-                let sample = LanSample {
-                    iface: iface.clone(),
-                    prefix_len: Some(prefix),
-                    probed: c.probed,
-                    ping_alive: c.ping_alive,
-                    arp_alive: c.arp_alive,
-                    unique_seen: c.unique_seen,
-                };
-                info!(
-                    iface = %sample.iface,
-                    arp_alive = sample.arp_alive,
-                    ping_alive = sample.ping_alive,
-                    unique_seen = sample.unique_seen,
-                    "LAN device sweep"
-                );
-                ctx.live.update(|s| {
-                    s.lan = Some(sample.clone());
-                    s.lan_history.push_back(crate::live::LanPoint {
-                        t: chrono::Utc::now(),
-                        arp_alive: sample.arp_alive,
-                        ping_alive: sample.ping_alive,
-                        unique_seen: sample.unique_seen,
-                    });
-                    while s.lan_history.len() > crate::live::LAN_HISTORY_KEPT {
-                        s.lan_history.pop_front();
-                    }
-                });
-                ctx.store.send(Record::Lan(sample));
+                record_lan(&ctx, &iface, prefix, c);
             }
         }
 
