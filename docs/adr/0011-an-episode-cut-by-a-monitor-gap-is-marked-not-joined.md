@@ -17,18 +17,22 @@ a source of a state that is no proof.
 
 An episode that starts at the first tick of its path after a named monitor gap is marked as cut
 at its start. A named gap is one that the report lists in `monitor_gaps`: a restart with `gap_s`
-above `START_GAP_MIN_S`, or a host suspend. The finding of such an episode gets one `blinded`
-entry (element `timing`, by `monitor_gap`) and at most `medium` confidence. Its attribution and
-cause stay: the monitor measured the path down. An observer finding is not changed, as in the
-other masking rules.
+above `START_GAP_MIN_S`, or a host suspend (`analyze::limits::named_gap`). The finding of such an
+episode gets one `blinded` entry (element `timing`, by `monitor_gap`) and at most `medium`
+confidence. Its attribution and cause stay: the monitor measured the path down. An observer
+finding is not changed, as in the other masking rules.
 
 Rules that follow:
 
 1. The episode is not joined with the episode before the gap. The count of incidents stays one
    per measured part.
-2. "First tick of its path": the coverage span of the path (ticks with link) starts at the start
-   of the episode, and the gap ends within `RUN_START_SLACK_S` of it. A path that had a fine tick
-   after the gap saw the outage begin; its episode is not cut.
+2. "First tick of its path": the gap begins (its end minus its length) at or before the start of
+   the episode, the episode starts within `RUN_START_SLACK_S` of the gap end, and no coverage span
+   of the path (ticks with link) starts between the gap begin and the episode. A path that had a
+   fine tick after the gap saw the outage begin; its episode is not cut. A short gap does not
+   split the coverage (spans up to `merge_gap_s` apart are joined); then only the slack bounds
+   it, and a path with fine ticks in the first `RUN_START_SLACK_S` after the gap can be marked
+   too (it is a mark, not a join).
 3. Only the start is marked. An episode that ends at the gap has a known start and a known first
    state; its duration is a lower bound, as for an episode at the end of a session.
 

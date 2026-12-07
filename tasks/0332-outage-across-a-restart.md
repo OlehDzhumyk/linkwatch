@@ -46,7 +46,13 @@ Mark, do not join: ADR `docs/adr/0011-an-episode-cut-by-a-monitor-gap-is-marked-
 
 - `stages/context.rs` (`annotate`, `gap_before`, `mark_cut_at_start`); rows:
   `an_episode_at_the_first_tick_after_a_monitor_gap_is_cut_at_its_start` (the restart and the
-  suspend rows fail on cd92bcd).
+  suspend rows fail on cd92bcd). Review round 1: the first tick is found without the coverage
+  span start (ingest joins spans across a short gap), and the gap must begin at or before the
+  episode (ADR 0011 rule 2). End-to-end rows (`analyze::tests::monitor_gap_cut`): a 6 s restart
+  at a 1 s tick, an 8 s restart at a 5 s tick, two restarts.
+- One rule for a named gap: `analyze::limits::named_gap` (with `START_GAP_MIN_S`), used by the
+  notices, the `monitor_gap` blind, the cut episodes and the session gaps of `lw-session`. A
+  suspend of 0 s is no longer listed.
 - Golden `upgrade-v0.13.0`: the two 2 s episodes (eth0, wlo1, 10:05:18-10:05:20) get `blinded`
   `timing` and confidence `medium` (was `high`, `[]`). Counts, causes and the headline do not
   change. A local fixture (not committed) changes the same way.

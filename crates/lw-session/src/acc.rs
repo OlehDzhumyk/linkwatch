@@ -125,13 +125,11 @@ impl Acc {
         match &env.rec {
             Record::Event(EventKind::NetworkInfo { fingerprint }) => merge_fingerprint(&mut self.events.network, fingerprint),
             Record::Event(EventKind::ClockJump { .. }) => self.events.clock_jumps += 1,
-            Record::Event(EventKind::Start { gap_s: Some(g), .. }) if *g > 5.0 => {
-                let start = env.ts - Duration::milliseconds((*g * 1000.0).round() as i64);
-                self.events.gaps.push((start, env.ts));
-            }
-            Record::Event(EventKind::SuspendGap { secs }) if *secs > 0.0 => {
-                let start = env.ts - Duration::milliseconds((*secs * 1000.0).round() as i64);
-                self.events.gaps.push((start, env.ts));
+            Record::Event(ev @ (EventKind::Start { .. } | EventKind::SuspendGap { .. })) => {
+                if let Some(g) = analyze::limits::named_gap(ev) {
+                    let start = env.ts - Duration::milliseconds((g * 1000.0).round() as i64);
+                    self.events.gaps.push((start, env.ts));
+                }
             }
             Record::Sample(s) => {
                 let sa = &mut self.samples;

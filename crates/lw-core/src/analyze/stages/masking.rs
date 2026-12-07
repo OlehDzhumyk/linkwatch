@@ -7,7 +7,6 @@
 use super::super::accs::{OwnLoadAcc, Parts, RttAcc};
 use super::super::engine::{HostAcc, is_evening};
 use super::super::*;
-use super::context::START_GAP_MIN_S;
 use super::episodes::Tracked;
 use super::incidents;
 use super::windows::EVENING_HOURS;
@@ -103,14 +102,7 @@ fn power_save_blind(host: &HostAcc) -> Option<SessionBlind> {
 
 /// M9: nothing was measured inside the gaps.
 fn monitor_gap_blind(events: &[(DateTime<Utc>, EventKind)], session_s: f64) -> Option<SessionBlind> {
-    let gap_s: f64 = events
-        .iter()
-        .map(|(_, ev)| match ev {
-            EventKind::Start { gap_s: Some(g), .. } if *g > START_GAP_MIN_S => *g,
-            EventKind::SuspendGap { secs } => *secs,
-            _ => 0.0,
-        })
-        .sum();
+    let gap_s: f64 = events.iter().filter_map(|(_, ev)| limits::named_gap(ev)).sum();
     (gap_s > 0.0).then(|| SessionBlind {
         element: E::Timing,
         by: C::MonitorGap,
