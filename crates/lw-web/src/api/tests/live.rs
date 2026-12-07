@@ -41,10 +41,10 @@ async fn sse_streams_envelopes_and_ends_on_shutdown() {
     assert!(r.is_ok(), "SSE connection still open after shutdown");
 }
 
-#[tokio::test]
-async fn old_session_minutes_still_readable() {
-    let d = tempfile::tempdir().unwrap();
-    let sdir = d.path().join("old_sess");
+/// Writes the session `old_sess` of 2023 under `data_dir`: its meta, one Wi-Fi sample line and
+/// one LAN line, all at the same old time.
+fn write_old_session(data_dir: &std::path::Path) {
+    let sdir = data_dir.join("old_sess");
     std::fs::create_dir_all(&sdir).unwrap();
     let old_t = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     let meta = SessionMeta {
@@ -108,6 +108,12 @@ async fn old_session_minutes_still_readable() {
     };
     let host_name = format!("host-{}.jsonl", old_t.format("%Y%m%d"));
     std::fs::write(sdir.join(host_name), format!("{}\n", serde_json::to_string(&lan_env).unwrap())).unwrap();
+}
+
+#[tokio::test]
+async fn old_session_minutes_still_readable() {
+    let d = tempfile::tempdir().unwrap();
+    write_old_session(d.path());
 
     let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
     let (c, body) = get(addr, "/api/minutes?session=old_sess&hours=6").await;

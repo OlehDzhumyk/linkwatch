@@ -6,105 +6,88 @@ use super::*;
 use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::{Envelope, EventKind, Record};
 
-#[tokio::test]
-async fn static_and_status_endpoints() {
-    let d = tempfile::tempdir().unwrap();
-    let live = Live::new();
-    live.update(|s| {
-        s.host = Some(crate::model::HostSample {
-            cpu_pct: Some(15.0),
-            mem_used_pct: Some(42.0),
-            temp_c: Some(41.5),
-            clock_synced: Some(true),
-            ..Default::default()
-        });
-        s.router = Some(crate::model::RouterSample {
-            source: Some("upnp_igd".into()),
-            model: Some("Example GW".into()),
-            wan_status: Some("Connected".into()),
-            phy_status: Some("Up".into()),
-            uptime_s: Some(3600),
-            wan_rx_pps: Some(420.0),
-            wan_tx_pps: Some(90.0),
-            bytes_saturated: true,
-            ..Default::default()
-        });
-        s.lan = Some(crate::model::LanSample {
-            iface: "eth0".into(),
-            prefix_len: Some(24),
-            probed: 253,
-            ping_alive: 6,
-            arp_alive: 14,
-            unique_seen: 19,
-        });
-        s.lan_history.push_back(crate::live::LanPoint {
-            t: chrono::Utc::now() - chrono::TimeDelta::minutes(90),
-            arp_alive: 8,
-            ping_alive: 3,
-            unique_seen: 12,
-        });
-        s.lan_history.push_back(crate::live::LanPoint {
-            t: chrono::Utc::now() - chrono::TimeDelta::minutes(10),
-            arp_alive: 14,
-            ping_alive: 6,
-            unique_seen: 19,
-        });
-        let mut i = IfaceLive { name: "wlan0".into(), ..Default::default() };
-        for m in 0..120 {
-            i.minutes.push_back(MinuteBucket {
-                t: chrono::Utc::now() - chrono::TimeDelta::minutes(120 - m),
-                ticks: 60,
-                ..Default::default()
-            });
-        }
-        s.ifaces.insert("wlan0".into(), i);
-        s.last_scan.insert(
-            "wlan0".into(),
-            crate::model::ScanReport {
-                iface: "wlan0".into(),
-                fresh: true,
-                bss: vec![crate::model::ScanBss {
-                    bssid: "02:00:00:00:00:10".into(),
-                    ssid: Some("HomeNet".into()),
-                    freq_mhz: 5180,
-                    channel: Some(36),
-                    width_mhz: Some(80),
-                    signal_dbm: Some(-42.0),
-                    associated: true,
-                    seen_ms_ago: Some(100),
-                    ..Default::default()
-                }],
-            },
-        );
-        if let Some(iface) = s.ifaces.get_mut("wlan0") {
-            iface.wifi = Some(crate::model::WifiStation {
-                iface: "wlan0".into(),
-                connected: true,
-                bssid: Some("02:00:00:00:00:10".into()),
-                ssid: Some("HomeNet".into()),
-                freq_mhz: Some(5180),
-                channel: Some(36),
-                ..Default::default()
-            });
-        }
-        s.events.push_back(note_env(1, "a"));
-        s.events.push_back(note_env(2, "b"));
-        s.events.push_back(Envelope {
-            v: 1,
-            run: "r".into(),
-            seq: 3,
-            ts: chrono::Utc::now(),
-            mono_ns: 0,
-            rec: Record::Event(EventKind::Security {
-                detector: "gateway_mac_change".into(),
-                severity: "high".into(),
-                iface: Some("wlan0".into()),
-                detail: "test".into(),
-            }),
-        });
+/// Host, router and LAN values of the live snapshot of `static_and_status_endpoints`.
+fn fill_observer(s: &mut crate::live::LiveSnapshot) {
+    s.host = Some(crate::model::HostSample {
+        cpu_pct: Some(15.0),
+        mem_used_pct: Some(42.0),
+        temp_c: Some(41.5),
+        clock_synced: Some(true),
+        ..Default::default()
     });
-    let (addr, stop) = start(live, d.path().to_path_buf(), None).await;
+    s.router = Some(crate::model::RouterSample {
+        source: Some("upnp_igd".into()),
+        model: Some("Example GW".into()),
+        wan_status: Some("Connected".into()),
+        phy_status: Some("Up".into()),
+        uptime_s: Some(3600),
+        wan_rx_pps: Some(420.0),
+        wan_tx_pps: Some(90.0),
+        bytes_saturated: true,
+        ..Default::default()
+    });
+    s.lan = Some(crate::model::LanSample {
+        iface: "eth0".into(),
+        prefix_len: Some(24),
+        probed: 253,
+        ping_alive: 6,
+        arp_alive: 14,
+        unique_seen: 19,
+    });
+    s.lan_history.push_back(crate::live::LanPoint {
+        t: chrono::Utc::now() - chrono::TimeDelta::minutes(90),
+        arp_alive: 8,
+        ping_alive: 3,
+        unique_seen: 12,
+    });
+    s.lan_history.push_back(crate::live::LanPoint {
+        t: chrono::Utc::now() - chrono::TimeDelta::minutes(10),
+        arp_alive: 14,
+        ping_alive: 6,
+        unique_seen: 19,
+    });
+}
 
+/// A Wi-Fi path with 120 minutes, a scan and an associated station.
+fn fill_wifi(s: &mut crate::live::LiveSnapshot) {
+    let mut i = IfaceLive { name: "wlan0".into(), ..Default::default() };
+    for m in 0..120 {
+        i.minutes.push_back(MinuteBucket { t: chrono::Utc::now() - chrono::TimeDelta::minutes(120 - m), ticks: 60, ..Default::default() });
+    }
+    s.ifaces.insert("wlan0".into(), i);
+    s.last_scan.insert(
+        "wlan0".into(),
+        crate::model::ScanReport {
+            iface: "wlan0".into(),
+            fresh: true,
+            bss: vec![crate::model::ScanBss {
+                bssid: "02:00:00:00:00:10".into(),
+                ssid: Some("HomeNet".into()),
+                freq_mhz: 5180,
+                channel: Some(36),
+                width_mhz: Some(80),
+                signal_dbm: Some(-42.0),
+                associated: true,
+                seen_ms_ago: Some(100),
+                ..Default::default()
+            }],
+        },
+    );
+    if let Some(iface) = s.ifaces.get_mut("wlan0") {
+        iface.wifi = Some(crate::model::WifiStation {
+            iface: "wlan0".into(),
+            connected: true,
+            bssid: Some("02:00:00:00:00:10".into()),
+            ssid: Some("HomeNet".into()),
+            freq_mhz: Some(5180),
+            channel: Some(36),
+            ..Default::default()
+        });
+    }
+}
+
+/// The page, the UI modules (no HTML sinks), their headers and the 404s of the static files.
+async fn check_static_files(addr: std::net::SocketAddr) {
     let (c, body) = get(addr, "/").await;
     assert_eq!(c, 200);
     assert!(body.contains("<html"));
@@ -124,6 +107,34 @@ async fn static_and_status_endpoints() {
     }
     assert_eq!(get(addr, "/style.css").await.0, 200);
     assert_eq!(get(addr, "/nope").await.0, 404);
+}
+
+#[tokio::test]
+async fn static_and_status_endpoints() {
+    let d = tempfile::tempdir().unwrap();
+    let live = Live::new();
+    live.update(|s| {
+        fill_observer(s);
+        fill_wifi(s);
+        s.events.push_back(note_env(1, "a"));
+        s.events.push_back(note_env(2, "b"));
+        s.events.push_back(Envelope {
+            v: 1,
+            run: "r".into(),
+            seq: 3,
+            ts: chrono::Utc::now(),
+            mono_ns: 0,
+            rec: Record::Event(EventKind::Security {
+                detector: "gateway_mac_change".into(),
+                severity: "high".into(),
+                iface: Some("wlan0".into()),
+                detail: "test".into(),
+            }),
+        });
+    });
+    let (addr, stop) = start(live, d.path().to_path_buf(), None).await;
+
+    check_static_files(addr).await;
 
     let (c, body) = get(addr, "/api/status").await;
     assert_eq!(c, 200);

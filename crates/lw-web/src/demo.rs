@@ -99,6 +99,178 @@ pub(super) fn demo_summary(avail: f64, verdict: &str, transitions: u64) -> serde
     serde_json::json!({"verdict": verdict, "availability_pct": avail, "transitions": {"wlan0": transitions}})
 }
 
+/// Earlier sessions: a done point, a partial one, an unplanned one, a tiny (hidden) one.
+fn write_past_sessions(dir: &std::path::Path, meta: &SessionMeta, now: chrono::DateTime<Utc>, pt: impl Fn(&str, &str) -> Option<String>) {
+    let past = [
+        ("s1", pt("B1/F2/K", "Living room"), 52, 9.0, Some(demo_summary(99.95, "all_ok", 2)), "Night 1", None),
+        ("s2", pt("B1/F2/R1", "Office desk"), 40, 3.0, Some(demo_summary(98.4, "wifi_problem", 36)), "Night 2", Some("window open")),
+        ("s3", pt("B2/F1/R2", "Hall"), 30, 5.0, Some(demo_summary(99.5, "line_problem", 8)), "Neighbour test", None),
+        ("s4", pt("B1/F2/R2", "Kitchen"), 20, 0.01, None, "Wrong room", None),
+    ];
+    for (id, point, ago_h, dur_h, summary, label, note) in past {
+        let started = now - TimeDelta::hours(ago_h);
+        let m = SessionMeta { session: id.into(), started, point, label: Some(label.into()), note: note.map(Into::into), ..meta.clone() };
+        let last = started + TimeDelta::seconds((dur_h * 3600.0) as i64);
+        write_session(dir, &m, last, summary);
+    }
+}
+
+/// The LAN sample and history, and a Wi-Fi and a wired path with 72 hours of minutes.
+fn fill_lan_and_paths(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<Utc>) {
+    s.lan = Some(LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 });
+    for m in (0..(72 * 60)).step_by(5) {
+        let arp = 7 + ((m / 60 + m / 15) % 8) as u32;
+        s.lan_history.push_back(crate::live::LanPoint {
+            t: (now - TimeDelta::minutes((72 * 60) - m)).duration_trunc(TimeDelta::minutes(1)).unwrap(),
+            arp_alive: arp,
+            ping_alive: arp.saturating_sub(3),
+            unique_seen: 14,
+        });
+    }
+    for (name, role) in [("wlan0", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
+        let wifi = role == IfaceRole::Wifi;
+        let mut i = IfaceLive {
+            name: name.into(),
+            role: Some(role),
+            state: Some(if wifi { PathState::LanDown } else { PathState::Ok }),
+            state_since: Some(now - TimeDelta::minutes(12)),
+            ticks: 100_000,
+            gw_fail: 420,
+            net_fail: 450,
+            down_s: 640.0,
+            minutes: wifi_minutes(now, wifi),
+            last: Some(sample(name, role)),
+            ..Default::default()
+        };
+        if wifi {
+            i.wifi = Some(WifiStation {
+                iface: name.into(),
+                connected: true,
+                channel: Some(36),
+                freq_mhz: Some(5180),
+                width_mhz: Some(80),
+                signal_dbm: Some(-67),
+                tx_bitrate_mbps: Some(390.0),
+                rx_bitrate_mbps: Some(433.0),
+                bssid: Some("02:00:00:00:00:01".into()),
+                ..Default::default()
+            });
+            i.channel_load = Some(ChannelLoad { iface: name.into(), freq_mhz: 5180, busy_pct: 43.0, ..Default::default() });
+        }
+        s.ifaces.insert(name.into(), i);
+    }
+}
+
+/// A scan of 8 BSSs, two speed tests and the demo events.
+fn fill_scan_speed_events(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<Utc>) {
+    let bss = (0..8u32)
+        .map(|n| ScanBss {
+            bssid: format!("02:00:00:00:00:{:02x}", n + 1),
+            ssid: (n != 3).then(|| format!("network-{n}")),
+            freq_mhz: if n % 2 == 0 { 5180 } else { 2437 },
+            channel: Some(if n % 2 == 0 { 36 } else { 6 }),
+            width_mhz: Some(if n % 2 == 0 { 80 } else { 20 }),
+            signal_dbm: Some(-40.0 - 6.0 * n as f64),
+            associated: n == 0,
+            ..Default::default()
+        })
+        .collect();
+    s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true });
+    s.speed.push_back((
+        now - TimeDelta::minutes(50),
+        SpeedResult {
+            iface: "wlan0".into(),
+            url: "http://speed.example.net/file.bin".into(),
+            bytes: 52_428_800,
+            secs: 9.3,
+            mbps: Some(45.1),
+            err: None,
+            ..Default::default()
+        },
+    ));
+    s.speed.push_back((
+        now - TimeDelta::minutes(20),
+        SpeedResult {
+            iface: "eth0".into(),
+            url: "http://speed.example.net/file.bin".into(),
+            bytes: 1000,
+            secs: 40.0,
+            mbps: None,
+            err: Some("timeout".into()),
+            ..Default::default()
+        },
+    ));
+    let evs = demo_events();
+    for (n, e) in evs.into_iter().enumerate() {
+        s.events.push_back(Envelope {
+            v: 1,
+            run: "r".into(),
+            seq: n as u64,
+            ts: now - TimeDelta::minutes(30 - n as i64),
+            mono_ns: 0,
+            rec: Record::Event(e),
+        });
+    }
+}
+
+/// A fake run loop for measurement control: a switch writes a new session directory and
+/// replaces the session in the live state, as `run::run` does.
+fn spawn_fake_run_loop(live: &Live, dir: &std::path::Path) -> crate::control::ControlHandle {
+    let (ctl, mut ctl_rx) = crate::control::channel();
+    let (l3, dd) = (live.clone(), dir.to_path_buf());
+    tokio::spawn(async move {
+        let mut n = 0;
+        while let Some(crate::control::Command::StartSession { req, reply }) = ctl_rx.recv().await {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            n += 1;
+            let started = Utc::now();
+            let id = format!("{}-demo{n}", started.format("%Y%m%dT%H%M%SZ"));
+            let m = l3.read(|s| s.session.clone()).unwrap();
+            let m = SessionMeta { session: id.clone(), started, point: req.point, label: req.label, note: req.note, ..m };
+            write_session(&dd, &m, started, None);
+            l3.update(|s| {
+                s.session = Some(m.clone());
+                s.started = Some(started);
+            });
+            let _ = l3.feed.send(Arc::new(Envelope {
+                v: 1,
+                run: "r".into(),
+                seq: 0,
+                ts: started,
+                mono_ns: 0,
+                rec: Record::Event(EventKind::Start { version: "0.1.0".into(), gap_s: None, boot_id: "demo".into(), prev_boot_id: None }),
+            }));
+            let _ = reply.send(Ok(id));
+        }
+    });
+    ctl
+}
+
+/// Sends a Wi-Fi state change to the live feed every 5 seconds.
+fn spawn_state_feed(live: &Live) {
+    let l2 = live.clone();
+    tokio::spawn(async move {
+        let mut seq = 100;
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            seq += 1;
+            let _ = l2.feed.send(Arc::new(Envelope {
+                v: 1,
+                run: "r".into(),
+                seq,
+                ts: Utc::now(),
+                mono_ns: 0,
+                rec: Record::Event(EventKind::StateChange {
+                    iface: "wlan0".into(),
+                    from: PathState::LanDown,
+                    to: PathState::Ok,
+                    prev_duration_s: 5.0,
+                }),
+            }));
+        }
+    });
+}
+
 #[tokio::test]
 #[ignore]
 async fn demo_ui_server() {
@@ -127,19 +299,7 @@ async fn demo_ui_server() {
         clock_synced: Some(true),
         network: None,
     };
-    // Earlier sessions: a done point, a partial one, an unplanned one, a tiny (hidden) one.
-    let past = [
-        ("s1", pt("B1/F2/K", "Living room"), 52, 9.0, Some(demo_summary(99.95, "all_ok", 2)), "Night 1", None),
-        ("s2", pt("B1/F2/R1", "Office desk"), 40, 3.0, Some(demo_summary(98.4, "wifi_problem", 36)), "Night 2", Some("window open")),
-        ("s3", pt("B2/F1/R2", "Hall"), 30, 5.0, Some(demo_summary(99.5, "line_problem", 8)), "Neighbour test", None),
-        ("s4", pt("B1/F2/R2", "Kitchen"), 20, 0.01, None, "Wrong room", None),
-    ];
-    for (id, point, ago_h, dur_h, summary, label, note) in past {
-        let started = now - TimeDelta::hours(ago_h);
-        let m = SessionMeta { session: id.into(), started, point, label: Some(label.into()), note: note.map(Into::into), ..meta.clone() };
-        let last = started + TimeDelta::seconds((dur_h * 3600.0) as i64);
-        write_session(d.path(), &m, last, summary);
-    }
+    write_past_sessions(d.path(), &meta, now, pt);
     write_session(d.path(), &meta, now, None);
 
     let live = Live::new();
@@ -148,150 +308,13 @@ async fn demo_ui_server() {
         s.started = Some(meta.started);
         s.verdict = Some(LiveVerdict { verdict: Verdict::WifiProblem, one_path: false });
         s.verdict_since = Some(now - TimeDelta::minutes(12));
-        s.lan = Some(LanSample { iface: "eth0".into(), prefix_len: Some(24), probed: 253, ping_alive: 5, arp_alive: 11, unique_seen: 14 });
-        for m in (0..(72 * 60)).step_by(5) {
-            let arp = 7 + ((m / 60 + m / 15) % 8) as u32;
-            s.lan_history.push_back(crate::live::LanPoint {
-                t: (now - TimeDelta::minutes((72 * 60) - m)).duration_trunc(TimeDelta::minutes(1)).unwrap(),
-                arp_alive: arp,
-                ping_alive: arp.saturating_sub(3),
-                unique_seen: 14,
-            });
-        }
-        for (name, role) in [("wlan0", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
-            let wifi = role == IfaceRole::Wifi;
-            let mut i = IfaceLive {
-                name: name.into(),
-                role: Some(role),
-                state: Some(if wifi { PathState::LanDown } else { PathState::Ok }),
-                state_since: Some(now - TimeDelta::minutes(12)),
-                ticks: 100_000,
-                gw_fail: 420,
-                net_fail: 450,
-                down_s: 640.0,
-                minutes: wifi_minutes(now, wifi),
-                last: Some(sample(name, role)),
-                ..Default::default()
-            };
-            if wifi {
-                i.wifi = Some(WifiStation {
-                    iface: name.into(),
-                    connected: true,
-                    channel: Some(36),
-                    freq_mhz: Some(5180),
-                    width_mhz: Some(80),
-                    signal_dbm: Some(-67),
-                    tx_bitrate_mbps: Some(390.0),
-                    rx_bitrate_mbps: Some(433.0),
-                    bssid: Some("02:00:00:00:00:01".into()),
-                    ..Default::default()
-                });
-                i.channel_load = Some(ChannelLoad { iface: name.into(), freq_mhz: 5180, busy_pct: 43.0, ..Default::default() });
-            }
-            s.ifaces.insert(name.into(), i);
-        }
-        let bss = (0..8u32)
-            .map(|n| ScanBss {
-                bssid: format!("02:00:00:00:00:{:02x}", n + 1),
-                ssid: (n != 3).then(|| format!("network-{n}")),
-                freq_mhz: if n % 2 == 0 { 5180 } else { 2437 },
-                channel: Some(if n % 2 == 0 { 36 } else { 6 }),
-                width_mhz: Some(if n % 2 == 0 { 80 } else { 20 }),
-                signal_dbm: Some(-40.0 - 6.0 * n as f64),
-                associated: n == 0,
-                ..Default::default()
-            })
-            .collect();
-        s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true });
-        s.speed.push_back((
-            now - TimeDelta::minutes(50),
-            SpeedResult {
-                iface: "wlan0".into(),
-                url: "http://speed.example.net/file.bin".into(),
-                bytes: 52_428_800,
-                secs: 9.3,
-                mbps: Some(45.1),
-                err: None,
-                ..Default::default()
-            },
-        ));
-        s.speed.push_back((
-            now - TimeDelta::minutes(20),
-            SpeedResult {
-                iface: "eth0".into(),
-                url: "http://speed.example.net/file.bin".into(),
-                bytes: 1000,
-                secs: 40.0,
-                mbps: None,
-                err: Some("timeout".into()),
-                ..Default::default()
-            },
-        ));
-        let evs = demo_events();
-        for (n, e) in evs.into_iter().enumerate() {
-            s.events.push_back(Envelope {
-                v: 1,
-                run: "r".into(),
-                seq: n as u64,
-                ts: now - TimeDelta::minutes(30 - n as i64),
-                mono_ns: 0,
-                rec: Record::Event(e),
-            });
-        }
+        fill_lan_and_paths(s, now);
+        fill_scan_speed_events(s, now);
     });
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
     let site = with_site.then(|| Arc::new(Site::load(&path).unwrap()));
-
-    // A fake run loop for measurement control: a switch writes a new session directory and
-    // replaces the session in the live state, as `run::run` does.
-    let (ctl, mut ctl_rx) = crate::control::channel();
-    let (l3, dd) = (live.clone(), d.path().to_path_buf());
-    tokio::spawn(async move {
-        let mut n = 0;
-        while let Some(crate::control::Command::StartSession { req, reply }) = ctl_rx.recv().await {
-            tokio::time::sleep(Duration::from_millis(800)).await;
-            n += 1;
-            let started = Utc::now();
-            let id = format!("{}-demo{n}", started.format("%Y%m%dT%H%M%SZ"));
-            let m = l3.read(|s| s.session.clone()).unwrap();
-            let m = SessionMeta { session: id.clone(), started, point: req.point, label: req.label, note: req.note, ..m };
-            write_session(&dd, &m, started, None);
-            l3.update(|s| {
-                s.session = Some(m.clone());
-                s.started = Some(started);
-            });
-            let _ = l3.feed.send(Arc::new(Envelope {
-                v: 1,
-                run: "r".into(),
-                seq: 0,
-                ts: started,
-                mono_ns: 0,
-                rec: Record::Event(EventKind::Start { version: "0.1.0".into(), gap_s: None, boot_id: "demo".into(), prev_boot_id: None }),
-            }));
-            let _ = reply.send(Ok(id));
-        }
-    });
-    let l2 = live.clone();
-    tokio::spawn(async move {
-        let mut seq = 100;
-        loop {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            seq += 1;
-            let _ = l2.feed.send(Arc::new(Envelope {
-                v: 1,
-                run: "r".into(),
-                seq,
-                ts: Utc::now(),
-                mono_ns: 0,
-                rec: Record::Event(EventKind::StateChange {
-                    iface: "wlan0".into(),
-                    from: PathState::LanDown,
-                    to: PathState::Ok,
-                    prev_duration_s: 5.0,
-                }),
-            }));
-        }
-    });
+    let ctl = spawn_fake_run_loop(&live, d.path());
+    spawn_state_feed(&live);
     let port: u16 = std::env::var("LINKWATCH_DEMO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8099);
     let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
     eprintln!("demo: http://127.0.0.1:{port}/?token={DEMO_TOKEN} (site file: {with_site})");
