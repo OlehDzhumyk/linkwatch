@@ -130,7 +130,7 @@ impl Writer {
     pub(crate) fn maintain(&mut self) {
         let at = stamp(self.hooks.clock.as_ref());
         self.check_disk(at);
-        self.rotate_idle(at.0.date_naive());
+        self.rotate_idle();
         self.emit_pending_drops(at);
         self.flush_all();
         self.maybe_fsync(false);
@@ -330,7 +330,9 @@ impl Writer {
     }
 
     /// Closes files of past days even when their stream is idle.
-    fn rotate_idle(&mut self, today: NaiveDate) {
+    fn rotate_idle(&mut self) {
+        // The date of now, not of the stamp of `maintain`: a slow disk check can cross midnight.
+        let today = self.hooks.clock.now().date_naive();
         let old: Vec<Stream> = self.files.iter().filter(|(_, f)| f.day < today).map(|(s, _)| *s).collect();
         if !old.is_empty() {
             // A late record of a closed day goes to today: its file may be in compression.
