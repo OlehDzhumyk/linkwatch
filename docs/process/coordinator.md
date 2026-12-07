@@ -10,9 +10,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
-2. At most two agents compile at the same time (Docker on the Mac has about 8 GB):
-   `scripts/ci.sh --docker` waits for a free slot of `ak heavy` (`heavy.slots`, default 2). So three or
-   four agents may work at once; the limit is how many branches the owner can read, not memory.
+2. Full CI of a worker runs on the CI host (AGENTS.md "Verifying"), not in local Docker: the host
+   empties its target volume over 8000 MB, the Mac does not. Local Docker only for the local golden
+   fixtures, in the one volume `lw-target-local`; `ak heavy` (`heavy.slots`, default 2) serializes it.
+   So three or four agents may work at once; the limit is how many branches the owner can read.
 3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
 4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
@@ -113,8 +114,8 @@ Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: `<path or glob>`, `<path or glob>` (each in backticks: `ak merge --brief` reads them).
 Other agents work on: <list>; do not edit those.
-Verify: TARGET_VOLUME=lw-target-<id> sh scripts/verify-changed.sh (fast), then
-TARGET_VOLUME=lw-target-<id> scripts/ci.sh --docker.
+Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
+also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh.
 Rejects: <one pass/fail check that fails on the most plausible wrong implementation>; required
 for a behaviour change (for a refactor: "no golden file changes").
 Stop when: all items are committed and CI is green. Also stop and report when the same check

@@ -54,7 +54,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
    entry.
-4. **Touching other Docker containers or volumes.** Use your own target volume only.
+4. **Touching other Docker containers or volumes.** Locally use only volume `lw-target-local`.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
 6. **Secrets.** Never read `.env` files (deny rows and the classifier block it). Never echo a password or token, or put one in a task text or commit.
 
@@ -74,11 +74,10 @@ A fix on one path only is the common defect. Say which applied:
 
 ## Verifying
 
-- The Mac cannot compile (netlink). Use Docker: commit, then
-  `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` (full CI; it checks trailers on the
-  host and installs hygiene tools; `OFFLINE=1` skips them).
-- Before you report: `TARGET_VOLUME=lw-target-<task> sh scripts/verify-changed.sh` (clippy and tests of
-  changed crates and their dependents, in Docker; not full CI).
+- The Mac cannot compile (netlink). Full CI runs on the CI host (committed files only): commit, then
+  `set -a; . "$(git rev-parse --git-common-dir)/handover/ci-host.txt"; sh "$AK_CI_REMOTE" --repo . HEAD`.
+- `testdata/golden/local-*` never reach the host. A change to a verdict, analysis or session rule
+  also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker).
 - Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
   Never test for a known defect; fix it, or leave it untested and say so.
 - Test at the lowest layer that fails without your fix. Extend an existing table before adding a test.
