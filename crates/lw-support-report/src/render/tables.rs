@@ -2,6 +2,7 @@
 
 use super::{cause_label, html_esc, md_cell};
 use crate::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n, incident_rows::RowOrder};
+use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
 
 fn dash() -> String {
