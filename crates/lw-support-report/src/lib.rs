@@ -16,6 +16,7 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod findings;
 pub mod i18n;
 mod incident_rows;
+mod pack_limits;
 mod points;
 mod redact;
 pub mod render;
@@ -536,8 +537,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         });
     }
 
-    let bufferbloat =
-        loaded_rtt_peak.is_some_and(|l| l >= 150.0 && idle_rtt_med.is_none_or(|id| l >= id * 3.0)) || total_load_incidents > 0;
+    let bufferbloat = loaded_rtt_peak.is_some_and(|l| pack_limits::is_bufferbloat(l, idle_rtt_med)) || total_load_incidents > 0;
     if bufferbloat {
         let sev = if load_only_fault { AskSeverity::Medium } else { AskSeverity::Info };
         let target = if opts.audience == SupportAudience::Admin { SupportAudience::Admin } else { SupportAudience::Isp };

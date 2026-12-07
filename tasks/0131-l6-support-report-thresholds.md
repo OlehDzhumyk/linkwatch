@@ -20,3 +20,7 @@ A rule must live in one place (AGENTS.md). The support report copies thresholds 
 ## How to check
 
 `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` passes. Explain any golden diff entry by entry (ADR 0003).
+
+## Follow-ups
+
+- The web UI keeps its own copy of the -67 dBm "good" signal band (`src/web/ui/src/status.ts`, `sigTone`, and the `tip.signal.norm` text); the pack's copy is `DEGRADED_SIGNAL_DBM` in `crates/lw-support-report/src/pack_limits.rs`. No task yet.

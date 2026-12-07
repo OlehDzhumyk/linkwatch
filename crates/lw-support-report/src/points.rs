@@ -39,9 +39,9 @@ fn best_point_status(row: &SessionRow, lang: SupportLang) -> String {
     } else if row.availability_pct < 99.8
         || row.outages_per_h >= 0.25
         || row.micro_per_h >= 1.0
-        || row.signal_med.is_some_and(|s| s < -67.0)
+        || row.signal_med.is_some_and(|s| s < crate::pack_limits::DEGRADED_SIGNAL_DBM)
         || row.retry_rate_per_min.is_some_and(lw_core::limits::is_high_retry_rate)
-        || row.loaded_net_rtt_med.is_some_and(|r| r >= 150.0)
+        || row.loaded_net_rtt_med.is_some_and(|r| r >= crate::pack_limits::SLOW_LOADED_RTT_MS)
     {
         i18n::status_degraded(lang).into()
     } else {
