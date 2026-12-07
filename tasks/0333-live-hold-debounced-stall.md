@@ -121,6 +121,14 @@ report (analysis) is not affected.
   `degraded` time (`total_s`, with a share of at least 5 %). So one stall does not make a finding,
   but three such stalls minutes apart can. The fix (late ticks not `counted` in the loss window)
   changes recorded states and `--reclassify`: task 0340.
+- Known defects on master, found in review 0339 r1 (Gemini), not fixed in this task (no
+  behaviour change):
+  - f1: `DnsMemory::record` takes `own` without `s.overrun`, so late DNS ticks make healthy ticks
+    on time `dns_down`: a live `dns` verdict without the stall mark and a network episode. Task 0340.
+  - f2: `OverrunHold` counts held ticks also on an outage on time that already shows: sparse late
+    ticks reach the cap and give it the stall mark (no urgent alert). Task 0343.
+  - f3: `PathClassifier::debounce` starts the count again on a switch between `ok` and `degraded`,
+    so after a stall good ticks on time with such switches stay bad past the settle window. Task 0343.
 
 ## How to check
 
