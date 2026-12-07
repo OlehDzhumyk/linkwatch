@@ -1,11 +1,11 @@
 ---
 id: 0279
 title: V7: the support dialog warns first and does not preselect the provider on a Wi-Fi or observer verdict
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0268
-branch:
+branch: t3/w8-ui
 ---
 
 ## Why

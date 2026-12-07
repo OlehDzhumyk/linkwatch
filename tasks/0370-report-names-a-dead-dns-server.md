@@ -1,11 +1,11 @@
 ---
 id: 0370
 title: "The report names a dead DNS server among working ones"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0311
-branch:
+branch: t3/w8-ui
 ---
 
 ## Why

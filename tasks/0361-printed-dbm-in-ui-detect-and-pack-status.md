@@ -1,11 +1,11 @@
 ---
 id: 0361
 title: "One printed dBm rule in the web UI, detect.rs and the pack status; Ukrainian plural in pack asks"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0352, 0350
-branch:
+branch: t3/w8-ui
 ---
 
 ## Why
