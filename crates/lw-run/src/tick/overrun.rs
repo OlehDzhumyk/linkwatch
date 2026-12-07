@@ -81,8 +81,8 @@ pub(super) struct OverrunHold {
     stalled: bool,
     /// When the mark last cleared.
     cleared_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// The outage alert that the last tick may send.
-    gate: AlertGate,
+    /// The last tick was on time, of class evidence, and no window was open after it.
+    network_evidence: bool,
 }
 
 /// The lateness of one tick ([`timing::TickClock::late`](super::timing::TickClock::late)).
@@ -118,7 +118,7 @@ impl OverrunHold {
             confirmed: false,
             stalled: false,
             cleared_at: None,
-            gate: AlertGate::Closed,
+            network_evidence: false,
         }
     }
 
@@ -139,16 +139,11 @@ impl OverrunHold {
         at: chrono::DateTime<chrono::Utc>,
     ) -> LiveVerdict {
         if late.overrun || late.after_long_run {
-            let v = self.late_tick(held, of_tick);
-            self.gate = if self.stalled { AlertGate::HostStalled } else { AlertGate::Closed };
-            return v;
+            self.network_evidence = false;
+            return self.late_tick(held, of_tick);
         }
         let v = self.on_time_tick(held, of_tick, class, at);
-        self.gate = match (self.stalled, class, self.settling) {
-            (true, ..) => AlertGate::HostStalled,
-            (false, TickClass::Evidence, false) => AlertGate::Network,
-            _ => AlertGate::Closed,
-        };
+        self.network_evidence = class == TickClass::Evidence && !self.settling;
         v
     }
 
@@ -248,9 +243,14 @@ impl OverrunHold {
         self.stalled
     }
 
-    /// The outage alert that the last tick may send (task 0343 D2).
+    /// The outage alert that the last tick may send (task 0343 D2): while the mark is set, the
+    /// alert that names the host; else the urgent alert only after evidence on time.
     pub(super) fn alert_gate(&self) -> AlertGate {
-        self.gate
+        match (self.host_stalled(), self.network_evidence) {
+            (true, _) => AlertGate::HostStalled,
+            (false, true) => AlertGate::Network,
+            (false, false) => AlertGate::Closed,
+        }
     }
 
     /// The start of the outage time for the alert: the start of the verdict (`verdict_since`), or
