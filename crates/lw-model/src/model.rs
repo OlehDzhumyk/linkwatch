@@ -371,6 +371,8 @@ pub enum EventKind {
     Rtnl(RtnlEvent),
     /// The DHCP lease of one interface changed, or was first read (task 0425).
     DhcpLease(DhcpLeaseEvent),
+    /// A USB or network device event of the kernel (task 0424).
+    Uevent(UeventEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -489,3 +491,5 @@ mod run_counters;
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};
 mod lease;
 pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
+mod sentinels;
+pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};

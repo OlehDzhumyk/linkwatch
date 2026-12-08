@@ -112,6 +112,8 @@ fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<S
         io_stall_us: counter("io_stall_us", |h| h.io_stall_us),
         memory_stall_us: counter("memory_stall_us", |h| h.memory_stall_us),
         softnet_dropped: None,
+        // The sentinels of task 0424 add their fields after this read.
+        ..Default::default()
     };
     if now.softnet.is_none() {
         not_seen.push("softnet_dropped".to_string());
