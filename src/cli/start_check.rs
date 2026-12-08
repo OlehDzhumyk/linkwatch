@@ -430,8 +430,9 @@ mod tests {
         let at = |items: Vec<Item>| {
             let got = web_check(&items, &readiness::assess(&items, &cfg));
             let named = got.items.iter().any(|i| i.code == "iface_missing" && i.fix.contains("lwabsent0"));
-            let blocked = got.items.iter().any(|i| i.code == "no_live_path" && i.blocking);
-            assert!(named && blocked, "{:?}", got.items);
+            // One blocker: a host without the ICMP permission gets that one alone.
+            let blocks = |code| got.items.iter().any(|i| i.code == code && i.blocking);
+            assert!(named && blocks("icmp_permission") != blocks("no_live_path"), "{:?}", got.items);
             got.level
         };
         assert_eq!(at(check::check(&cfg).await), CheckLevel::NoGo);

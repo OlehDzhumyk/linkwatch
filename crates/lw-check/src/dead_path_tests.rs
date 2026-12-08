@@ -1,5 +1,7 @@
-//! Task 0449 with the real checks: `lo` is a path with an address, `lwabsent0` is a dead one.
+//! Task 0449 with the real checks: `lo` is a path with an address, `lwabsent0` is a dead one. A test
+//! host can lack the ICMP permission, so no result here may depend on a ping that works.
 
+use crate::preflight_net::interfaces;
 use crate::readiness::{Readiness, ReadyLevel, assess};
 use crate::{Item, check, check_at_start, deep};
 use lw_config::{Config, IfaceConfig};
@@ -10,8 +12,8 @@ use std::path::PathBuf;
 /// A documentation address: nothing answers there.
 const SILENT: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
-/// (case, interfaces, `[targets] gateway`, code of the path, no path is live)
-type Row = (&'static str, &'static [&'static str], Option<Ipv4Addr>, &'static str, bool);
+/// (case, interface, `[targets] gateway`, code of the path)
+type Row = (&'static str, &'static str, Option<Ipv4Addr>, &'static str);
 
 /// A config whose data folder is removed at the end of the test.
 struct Host(Config);
@@ -37,43 +39,44 @@ fn codes(r: &Readiness) -> Vec<(&'static str, bool)> {
     r.top.iter().chain(&r.items).map(|i| (i.code, i.blocking)).collect()
 }
 
+/// The interface checks alone, without the ICMP permission line: a dead path is the only fault.
 #[tokio::test]
-async fn a_host_with_no_live_path_is_no_go_in_check_and_at_start() {
-    let rows: [Row; 4] = [
-        ("absent", &["lwabsent0"], None, "iface_missing", true),
-        ("silent", &["lo"], Some(SILENT), "gateway_silent", true),
-        ("noroute", &["lo"], None, "no_default_route", true),
-        ("onefine", &["lo", "lwabsent0"], Some(Ipv4Addr::LOCALHOST), "iface_missing", false),
+async fn interface_checks_with_no_live_path_block() {
+    let rows: [Row; 3] = [
+        ("absent", "lwabsent0", None, "iface_missing"),
+        ("silent", "lo", Some(SILENT), "gateway_silent"),
+        ("noroute", "lo", None, "no_default_route"),
     ];
-    for (case, ifaces, gateway, path_code, none_live) in rows {
-        let h = host(case, ifaces, gateway);
-        for (from, items) in [("check", check(&h.0).await), ("start check", check_at_start(&h.0).await)] {
-            let ready = assess(&items, &h.0);
-            let got = codes(&ready);
-            assert!(got.contains(&(path_code, false)), "{case}, {from}: {got:?}");
-            assert_eq!(got.contains(&("no_live_path", true)), none_live, "{case}, {from}: {got:?}");
-            if none_live {
-                assert_eq!(ready.level, ReadyLevel::NoGo, "{case}, {from}");
-            }
-        }
+    for (case, iface, gateway, path_code) in rows {
+        let h = host(case, &[iface], gateway);
+        let mut out = Vec::new();
+        interfaces(&h.0, &[(iface.into(), IfaceRole::Wifi)], &mut out).await;
+        let ready = assess(&out, &h.0);
+        let want = vec![("no_live_path", true), (path_code, false)];
+        assert_eq!((ready.level, codes(&ready)), (ReadyLevel::NoGo, want), "{case}");
     }
 }
 
-/// One fault, one level and one item, with and without `--deep`.
+/// One silent path: `check`, the start check and `check --deep` give one level and one list.
 #[tokio::test]
-async fn a_silent_gateway_has_one_level_in_check_and_check_deep() {
+async fn check_the_start_check_and_deep_agree_on_a_silent_gateway() {
     let h = host("deep", &["lo"], Some(SILENT));
     let mut items = check(&h.0).await;
+    let before = assess(&items, &h.0);
+    // Without the ICMP permission that is the blocker, alone. With it, the dead path is.
+    let denied = codes(&before).contains(&("icmp_permission", true));
+    assert_eq!(codes(&before).contains(&("no_live_path", true)), !denied, "{:?}", codes(&before));
+    assert_eq!(before.level, ReadyLevel::NoGo);
+    assert_eq!(codes(&assess(&check_at_start(&h.0).await, &h.0)), codes(&before));
+
     let proof: Vec<Item> = deep(&[("lo".into(), IfaceRole::Wifi)], h.0.targets.gateway)
         .await
         .into_iter()
         .filter(|i| i.name.starts_with("path proof"))
         .collect();
     assert_eq!(proof.len(), 1, "the path proof ran");
-    let alone = assess(&proof, &h.0);
-    assert_eq!((alone.level, codes(&alone)), (ReadyLevel::GoWithCaveats, vec![("gateway_silent", false)]));
-
-    let before = assess(&items, &h.0);
+    let want: &[(&str, bool)] = if denied { &[] } else { &[("gateway_silent", false)] };
+    assert_eq!(codes(&assess(&proof, &h.0)), want);
     items.extend(proof);
     let after = assess(&items, &h.0);
     assert_eq!((after.level, codes(&after)), (before.level, codes(&before)));
