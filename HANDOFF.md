@@ -18,7 +18,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
-| 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | round 2 reported (c13d718): CI green, verify-changed ok (760) | fresh Opus r2 re-check running; must left -> Needs owner |
+| 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | held: r2 must (8 guard rows cannot fail; rule approved) | Needs owner N5 |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
@@ -48,6 +48,8 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 | N2 | Apply `.git/handover/wave10/ci-verify-linkwatch-test.patch` (one line in owner-only `scripts/ci.sh`: run `verify-linkwatch.test.sh` in CI) | apply / no | not applied; the test runs only by hand |
 | N3 | 0379: add a per-path open-run field (with origin) to the live API (ts-rs, format addition) | field / UI rule from existing fields | was: UI rule; after N4 recommended: field |
 | N4 | 0379 failed round 2 (a stale report cover hides an outage after our speed test; task file "Rounds 1-2") | redo 0379 with the N3 field (new branch from master) / one more UI round on the held branch | redo with the field |
+| N5 | 0388 failed round 2 only on tests: 8 guard rows in `pack_rules/tests.rs:79-93` cannot fail after the r2 rule change (review r2 f1); the rule itself is approved (r1 f1 fixed) | one test-only round 3 (8 one-line edits), then merge / redo | allow the test-only round 3 |
+| N6 | 0383 share-of-time limit: one measured minute makes a session "measured" (arch 12 f4) | set a limit / leave | set a limit in `verdict::limits` |
 | A7 | CI hosts skipped by `CI_HOST=auto` (lab, fox-lab) | fix / leave | leave (one host is enough) |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
