@@ -250,11 +250,30 @@ async fn with_retention_off_the_writer_deletes_nothing_also_with_no_free_space()
     let d = tempfile::tempdir().unwrap();
     put(d.path(), "old", ago(400), true, 10);
     let host = Host::new(now(), true);
-    let hooks = crate::Hooks { clock: host.clock.clone(), free_space: Arc::new(|_| Some(0)), ..crate::Hooks::default() };
+    // Each disk check of `maintain` says "no free space" and counts itself; a pass would read the
+    // time daemon first.
+    let (checks, mut checked) = tokio::sync::mpsc::unbounded_channel();
+    let free_space: crate::FreeSpaceFn = Arc::new(move |_| {
+        let _ = checks.send(());
+        Some(0)
+    });
+    let asked = Arc::new(AtomicBool::new(false));
+    let mut hooks = crate::Hooks { clock: host.clock.clone(), free_space, disk_check_every: Duration::ZERO, ..crate::Hooks::default() };
+    hooks.retention = host.hooks();
+    let a = asked.clone();
+    hooks.retention.synced = Arc::new(move || {
+        a.store(true, Ordering::Relaxed);
+        true
+    });
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let (store, _) = crate::open_with(d.path(), crate::synth::meta("live", now()), &Storage::default(), Events(tx), hooks).await.unwrap();
     store.send(crate::model::Record::Event(EventKind::Note { text: "x".into() }));
+    // Three runs of `maintain`: a pass that the first one started has ended by the third.
+    for _ in 0..3 {
+        tokio::time::timeout(Duration::from_secs(30), checked.recv()).await.unwrap().unwrap();
+    }
     store.close(serde_json::json!({})).await.unwrap();
+    assert!(!asked.load(Ordering::Relaxed), "no retention pass ran");
     assert_eq!(has_day(d.path(), "old", ago(400)), 4);
     assert!(state_file::read(d.path()).is_none(), "no state file: retention never ran");
 }

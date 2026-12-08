@@ -171,27 +171,35 @@ fn rows() -> Vec<Row> {
 
 #[test]
 fn the_plan_table() {
+    let mut failed = Vec::new();
     for row in rows() {
-        let days = with_last(row.days.clone());
-        let live_newest = days.iter().filter(|x| x.session == "live").map(|x| x.day).max();
-        let input = Input {
-            cfg: &row.cfg,
-            min_free_bytes: 200 * MIB,
-            days: &days,
-            other_bytes: 0,
-            protect: Protect { today: d(row.today), live: "live", live_newest, incident: row.incident },
-            newest: row.newest.map(d),
-            age: row.age,
-            free: row.free,
-        };
-        let p = plan(&input);
-        let got: Vec<(String, NaiveDate, RetentionRule)> =
-            p.delete.iter().map(|&(k, r)| (days[k].session.clone(), days[k].day, r)).collect();
-        let want: Vec<(String, NaiveDate, RetentionRule)> = row.want.iter().map(|&(s, n, r)| (s.to_string(), d(n), r)).collect();
-        assert_eq!(got, want, "{}", row.name);
-        assert_eq!(p.age_backlog_days, row.backlog, "backlog: {}", row.name);
-        assert_eq!(p.over_budget_bytes, row.over, "over budget: {}", row.name);
+        if let Err(e) = std::panic::catch_unwind(|| check(&row)) {
+            failed.push(format!("{}: {}", row.name, e.downcast_ref::<String>().cloned().unwrap_or_default()));
+        }
     }
+    assert!(failed.is_empty(), "{} rows failed:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// One row: panics with the row name when the plan differs.
+fn check(row: &Row) {
+    let days = with_last(row.days.clone());
+    let live_newest = days.iter().filter(|x| x.session == "live").map(|x| x.day).max();
+    let input = Input {
+        cfg: &row.cfg,
+        min_free_bytes: 200 * MIB,
+        days: &days,
+        other_bytes: 0,
+        protect: Protect { today: d(row.today), live: "live", live_newest, incident: row.incident },
+        newest: row.newest.map(d),
+        age: row.age,
+        free: row.free,
+    };
+    let p = plan(&input);
+    let got: Vec<(String, NaiveDate, RetentionRule)> = p.delete.iter().map(|&(k, r)| (days[k].session.clone(), days[k].day, r)).collect();
+    let want: Vec<(String, NaiveDate, RetentionRule)> = row.want.iter().map(|&(s, n, r)| (s.to_string(), d(n), r)).collect();
+    assert_eq!(got, want, "{}", row.name);
+    assert_eq!(p.age_backlog_days, row.backlog, "backlog: {}", row.name);
+    assert_eq!(p.over_budget_bytes, row.over, "over budget: {}", row.name);
 }
 
 #[test]
