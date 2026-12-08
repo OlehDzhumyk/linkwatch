@@ -74,9 +74,9 @@ impl Kept {
         report.kept_from = Some(cut.kept_from);
         let rule = match (cut.by, self.deleted_by) {
             (CutBy::Window, _) => "window",
-            (CutBy::Deleted, Some(RetentionRule::Age)) => "max_age_days",
-            (CutBy::Deleted, Some(RetentionRule::Budget)) => "max_bytes",
-            (CutBy::Deleted, Some(RetentionRule::FreeSpace)) => "min_free_bytes",
+            (CutBy::Deleted, Some(RetentionRule::Age)) => "age",
+            (CutBy::Deleted, Some(RetentionRule::Budget)) => "budget",
+            (CutBy::Deleted, Some(RetentionRule::FreeSpace)) => "free_space",
             (CutBy::Deleted, _) => "retention",
         };
         let from = local_time(cut.kept_from, tz);

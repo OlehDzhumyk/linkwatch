@@ -142,7 +142,7 @@ fn deleted_days_are_named_with_the_rule_of_the_retention_event_only_where_retent
     let r = load(&dir, &LoadOpts::default()).unwrap();
     assert_eq!(r.report.kept_from, Some(midnight()));
     let f = r.report.findings_msg.iter().find(|m| m.code == "f_data_kept_from").expect("the finding");
-    assert_eq!(f.args.get("rule").map(String::as_str), Some("max_age_days"));
+    assert_eq!(f.args.get("rule").map(String::as_str), Some("age"));
     assert!(wifi_episode(&r).finding.blinded.iter().any(|b| b.by == BlindCause::MonitorGap));
     assert!(
         r.report.findings_msg.iter().any(|m| m.code == "f_retention_over_budget" && m.args.get("mib").map(String::as_str) == Some("400"))
@@ -179,4 +179,29 @@ fn the_last_retention_event_says_why_age_deletion_waits() {
         let got: Vec<&str> = r.report.findings_msg.iter().map(|m| m.code.as_str()).filter(|c| c.starts_with("f_retention")).collect();
         assert_eq!(got, want.into_iter().collect::<Vec<_>>(), "{row}");
     }
+}
+
+#[test]
+fn a_long_continuous_session_shows_the_kept_start_not_the_30_day_limit() {
+    use crate::analyze::{coverage_limits, to_markdown};
+    let data = tempfile::tempdir().unwrap();
+    // 40 days, one tick per 10 minutes (the length matters, not the tick rate).
+    let mut s = SynthSession::create(data.path(), &synth::meta("long", at(0)), at(0)).unwrap();
+    for i in 0..40 * 144 {
+        s.write(at(i * 600), vec![sample("eth0", IfaceRole::Ethernet, false)]);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let long = |r: &SessionResult| coverage_limits(&r.report).iter().any(|m| m.code == "sb_long_session");
+    // Control: the whole session read at once has the 30-day line (R4, docs/LIMITS.md).
+    assert!(long(&load(&dir, &LoadOpts::default()).unwrap()), "the control has the R4 line");
+    // Continuous mode reads the window of 7 days: the kept start instead of the R4 line.
+    let from = crate::window::first_day((at(0) + Duration::days(40)).date_naive(), 7);
+    let r = windowed(&dir, from);
+    assert!(!long(&r));
+    assert_eq!(r.report.kept_from, Some(from.and_hms_opt(0, 0, 0).unwrap().and_utc()));
+    let md = to_markdown(&r.report);
+    assert!(md.contains("kept data starts (window)"), "{md}");
+    assert!(md.contains("Incidents from"), "{md}");
+    assert!(!md.contains("longer than 30 days"), "{md}");
 }
