@@ -268,7 +268,7 @@ pub(super) async fn live_sse(State(st): State<AppState>) -> Result<Sse<impl FStr
     let permit =
         st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
     let rx = st.live.feed.subscribe();
-    let mut stop = st.stop.clone();
+    let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
     let stream = BroadcastStream::new(rx)
         .filter_map(|r| async move {
             match r {
@@ -276,8 +276,9 @@ pub(super) async fn live_sse(State(st): State<AppState>) -> Result<Sse<impl FStr
                 Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
             }
         })
+        // Ends at shutdown, and when the token changes: an old token stops reading (spec §6).
         .take_until(async move {
-            let _ = stop.wait_for(|v| *v).await;
+            tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {} }
         })
         // The permit lives as long as the stream.
         .map(move |e| {

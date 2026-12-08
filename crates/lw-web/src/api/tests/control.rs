@@ -9,6 +9,7 @@ async fn control_is_off_without_token() {
     let v = json(&get(addr, "/api/control").await.1);
     assert_eq!(v["enabled"], false);
     assert_eq!(v["reason"], "set [web] token to enable control");
+    assert_eq!(v["off"], "no_token", "the UI words the case from this code");
     assert_eq!(v["point"], "B1/F2/R3");
     assert_eq!(v["site"], false);
     let (c, body) = post(addr, "/api/control/session", &[JSON], r#"{"point":"Hall"}"#).await;
@@ -23,6 +24,7 @@ async fn control_post_rules() {
     let v = json(&get_auth(addr, "/api/control").await.1);
     assert_eq!(v["enabled"], true);
     assert!(v.get("reason").is_none());
+    assert!(v.get("off").is_none());
     assert_eq!(v["site"], true);
     assert_eq!(v["min_interval_s"], 10);
 

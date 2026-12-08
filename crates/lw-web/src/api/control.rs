@@ -1,6 +1,6 @@
 //! System tab: measurement control (`GET /api/control`, `POST /api/control/session`).
 
-use super::auth::{NO_TOKEN, control_off, rate_limited, require_post_auth};
+use super::auth::{ControlOff, NO_TOKEN, control_off, rate_limited, require_post_auth};
 use super::index::index_sessions;
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::control::{SendError, SessionRequest};
@@ -29,6 +29,10 @@ pub(crate) struct ControlResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<String>,
+    /// Why control is off, as a code for the UI text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub off: Option<ControlOff>,
     pub point: Option<String>,
     pub label: Option<String>,
     pub note: Option<String>,
@@ -80,7 +84,8 @@ pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(aut
     };
     Ok(json_body(&ControlResponse {
         enabled: off.is_none(),
-        reason: off.map(str::to_string),
+        reason: off.map(|o| o.reason().to_string()),
+        off,
         point,
         label,
         note,
@@ -96,7 +101,7 @@ pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(aut
 /// authenticated request), JSON, the same origin, and at most one switch per 10 s.
 pub(super) async fn control_session(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
     if let Some(r) = control_off(&st, true) {
-        return Err(ApiError(StatusCode::FORBIDDEN, r.into()));
+        return Err(ApiError(StatusCode::FORBIDDEN, r.reason().into()));
     }
     let Some(ctl) = st.control.clone() else {
         return Err(ApiError(StatusCode::FORBIDDEN, NO_TOKEN.into()));

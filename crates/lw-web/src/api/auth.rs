@@ -8,28 +8,50 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 pub(super) const NO_TOKEN: &str = "set [web] token to enable control";
-/// Control is off because the token file is not valid (task 0440).
-pub(super) const BAD_TOKEN_FILE: &str = "the web token file is not valid: run `linkwatch check` on the device";
 
-/// Reason why control is off, or None when on. The token middleware has already
+/// Why measurement control is off. The UI words each case (task 0440, review f4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) enum ControlOff {
+    /// No web token at all.
+    NoToken,
+    /// The token file is not valid.
+    BadTokenFile,
+    /// This browser has not signed in (`view = "open"`).
+    ReadOnly,
+    /// This process has no measurement to control.
+    Unavailable,
+}
+
+impl ControlOff {
+    /// The English reason of the API (`reason`).
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Self::NoToken => NO_TOKEN,
+            Self::BadTokenFile => "the web token file is not valid: run `linkwatch check` on the device",
+            Self::ReadOnly => "read-only view: sign in at /signin to control measurements",
+            Self::Unavailable => "measurement control is not available in this process",
+        }
+    }
+}
+
+/// Why control is off, or None when on. The token middleware has already
 /// authenticated every request that reaches a handler when a token is configured.
-pub(super) fn control_off(st: &AppState, authed: bool) -> Option<&'static str> {
+pub(super) fn control_off(st: &AppState, authed: bool) -> Option<ControlOff> {
     match st.tokens.access() {
-        Access::Open => return Some(NO_TOKEN),
-        Access::Locked => return Some(BAD_TOKEN_FILE),
+        Access::Open => return Some(ControlOff::NoToken),
+        Access::Locked => return Some(ControlOff::BadTokenFile),
         Access::Token(_) => {}
     }
     if !authed {
-        Some(READ_ONLY)
+        Some(ControlOff::ReadOnly)
     } else if st.control.is_none() {
-        Some("measurement control is not available in this process")
+        Some(ControlOff::Unavailable)
     } else {
         None
     }
 }
-
-/// Reason shown to viewers of an open (`view = "open"`) UI without the token.
-pub(super) const READ_ONLY: &str = "read-only view: sign in at /signin to control measurements";
 
 /// Host part of an `Origin` value (`scheme://host[:port]`), or None when it is not one.
 fn origin_host(origin: &str) -> Option<&str> {

@@ -142,7 +142,8 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         return secured(next.run(req).await, None);
     }
     if read_only && !app_resource(path) {
-        let problem = signin::Problem::from_given(c.query, c.cookie);
+        // Locked: the file on the device is bad; the token of the person is not to blame.
+        let problem = if tok.is_none() { signin::Problem::BadFile } else { signin::Problem::from_given(c.query, c.cookie) };
         let next = signin::local_target(path, req.uri().query());
         let page = signin::page(req.headers(), req.uri().query(), &next, problem, StatusCode::UNAUTHORIZED);
         return secured(page, None);
