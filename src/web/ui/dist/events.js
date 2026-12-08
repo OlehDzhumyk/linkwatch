@@ -2,8 +2,8 @@
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import { describe, fmtTime } from "./format.js";
-import { t } from "./i18n.js";
-import { bus, state } from "./state.js";
+import { getLang, t } from "./i18n.js";
+import { LIVE, bus, state } from "./state.js";
 /** Most event lines shown. */
 const MAX_SHOWN = 300;
 // ---------- events ----------
@@ -22,6 +22,19 @@ export function makeEventItem(env) {
     const item = el("li", { class: sev === "detail" ? "" : sev }, el("time", { datetime: env.ts, text: fmtTime(env.ts) }), el("span", { class: "txt", text }));
     return { item, sev, cat };
 }
+/** The words of an outage alert in the UI language: the server sends the words of ntfy in each
+ * language (task 0420), so the UI never makes its own alert text. */
+export function alertWords(a) {
+    return getLang() === "uk" ? a.uk : a.en;
+}
+const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" };
+/** An outage alert as a line of the event list: its title, the body on hover. */
+function makeAlertItem(a) {
+    const w = alertWords(a);
+    const sev = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+    const item = el("li", { class: sev, title: w.body }, el("time", { datetime: a.at, text: fmtTime(a.at) }), el("span", { class: "txt", text: w.title }));
+    return { item, sev, cat: "outages" };
+}
 export function fillEventList(box, countEl, items, emptyMsg) {
     countEl.textContent = String(items.length);
     if (!items.length)
@@ -30,8 +43,12 @@ export function fillEventList(box, countEl, items, emptyMsg) {
 }
 export function renderEvents() {
     const items = [];
-    for (const env of state.events) {
-        const { item, sev, cat } = makeEventItem(env);
+    const rows = [
+        ...state.events.map((env) => ({ ms: Date.parse(env.ts), make: () => makeEventItem(env) })),
+        ...state.alerts.map((a) => ({ ms: Date.parse(a.at), make: () => makeAlertItem(a) })),
+    ].sort((a, b) => b.ms - a.ms);
+    for (const row of rows) {
+        const { item, sev, cat } = row.make();
         if (!eventMatchesFilter(sev, cat))
             continue;
         items.push(item);
@@ -44,6 +61,8 @@ export async function loadEvents() {
     const r = await fetchEvents(state.selectedSession);
     if (r) {
         state.events = r.events;
+        // Only the running session has alerts; an older monitor sends none.
+        state.alerts = state.selectedSession === LIVE && "alerts" in r ? (r.alerts ?? []) : [];
         renderEvents();
         bus.dispatchEvent(new Event("events-change"));
     }

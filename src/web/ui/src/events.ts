@@ -1,11 +1,13 @@
 // Event list and speed test table.
 
+import type { AlertEntry } from "./api/AlertEntry.js";
+import type { AlertWords } from "./api/AlertWords.js";
 import type { Envelope } from "./api/Envelope.js";
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import { type EventCategory, type EventSeverity, describe, fmtTime } from "./format.js";
-import { t } from "./i18n.js";
-import { bus, state } from "./state.js";
+import { getLang, t } from "./i18n.js";
+import { LIVE, bus, state } from "./state.js";
 
 /** Most event lines shown. */
 const MAX_SHOWN = 300;
@@ -28,6 +30,24 @@ export function makeEventItem(env: Envelope): { item: HTMLLIElement; sev: EventS
   return { item, sev, cat };
 }
 
+/** The words of an outage alert in the UI language: the server sends the words of ntfy in each
+ * language (task 0420), so the UI never makes its own alert text. */
+export function alertWords(a: AlertEntry): AlertWords {
+  return getLang() === "uk" ? a.uk : a.en;
+}
+
+const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" } as const;
+
+/** An outage alert as a line of the event list: its title, the body on hover. */
+function makeAlertItem(a: AlertEntry): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {
+  const w = alertWords(a);
+  const sev: EventSeverity = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+  const item = el("li", { class: sev, title: w.body },
+    el("time", { datetime: a.at, text: fmtTime(a.at) }),
+    el("span", { class: "txt", text: w.title }));
+  return { item, sev, cat: "outages" };
+}
+
 export function fillEventList(box: HTMLElement, countEl: HTMLElement, items: HTMLLIElement[], emptyMsg: string): void {
   countEl.textContent = String(items.length);
   if (!items.length) items.push(el("li", { class: "empty" }, el("span", { text: emptyMsg })));
@@ -36,8 +56,12 @@ export function fillEventList(box: HTMLElement, countEl: HTMLElement, items: HTM
 
 export function renderEvents(): void {
   const items: HTMLLIElement[] = [];
-  for (const env of state.events) {
-    const { item, sev, cat } = makeEventItem(env);
+  const rows = [
+    ...state.events.map((env) => ({ ms: Date.parse(env.ts), make: () => makeEventItem(env) })),
+    ...state.alerts.map((a) => ({ ms: Date.parse(a.at), make: () => makeAlertItem(a) })),
+  ].sort((a, b) => b.ms - a.ms);
+  for (const row of rows) {
+    const { item, sev, cat } = row.make();
     if (!eventMatchesFilter(sev, cat)) continue;
     items.push(item);
     if (items.length >= MAX_SHOWN) break;
@@ -49,6 +73,8 @@ export async function loadEvents(): Promise<void> {
   const r = await fetchEvents(state.selectedSession);
   if (r) {
     state.events = r.events;
+    // Only the running session has alerts; an older monitor sends none.
+    state.alerts = state.selectedSession === LIVE && "alerts" in r ? (r.alerts ?? []) : [];
     renderEvents();
     bus.dispatchEvent(new Event("events-change"));
   }

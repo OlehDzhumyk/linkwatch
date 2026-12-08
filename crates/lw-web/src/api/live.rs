@@ -4,7 +4,7 @@
 use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::AppState;
 use crate::agg::severity;
-use crate::live::{EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
+use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
@@ -48,6 +48,8 @@ pub(crate) struct StatusResponse<'a> {
     pub host: Option<&'a HostSample>,
     pub router: Option<&'a RouterSample>,
     pub lan: Option<&'a LanSample>,
+    /// The outage alert that is open, in every language of the alert text (task 0420).
+    pub outage_alert: Option<&'a AlertEntry>,
 }
 
 /// Session metadata of the running session, without its config.
@@ -88,6 +90,8 @@ pub(crate) struct MinutesResponse<'a> {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct EventsResponse<'a> {
     pub events: Vec<&'a Envelope>,
+    /// The recent outage alerts and recoveries, newest first (task 0420; empty after a restart).
+    pub alerts: Vec<&'a AlertEntry>,
 }
 
 /// `GET /api/speed`: newest first.
@@ -157,6 +161,7 @@ pub(super) async fn status(State(st): State<AppState>) -> Response {
             host: snap.host.as_ref(),
             router: snap.router.as_ref(),
             lan: snap.lan.as_ref(),
+            outage_alert: snap.outage_alert.as_ref(),
         })
     })
 }
@@ -224,7 +229,9 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
 /// Newest events first, from memory.
 pub(super) async fn events(State(st): State<AppState>, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
-    st.live.read(|snap| json_body(&EventsResponse { events: snap.events.iter().rev().take(limit).collect() }))
+    st.live.read(|snap| {
+        json_body(&EventsResponse { events: snap.events.iter().rev().take(limit).collect(), alerts: snap.alerts.iter().rev().collect() })
+    })
 }
 
 /// Speed test results, newest first.

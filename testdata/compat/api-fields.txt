@@ -962,3 +962,18 @@ WifiStation.tx_bitrate_mbps
 WifiStation.tx_failed
 WifiStation.tx_retries
 WifiStation.width_mhz
+AlertEntry
+AlertEntry.at
+AlertEntry.en
+AlertEntry.kind
+AlertEntry.uk
+AlertEntry.verdict
+AlertKind
+AlertKind = "host_stalled"
+AlertKind = "network"
+AlertKind = "recovery"
+AlertWords
+AlertWords.body
+AlertWords.title
+EventsResponse.alerts
+StatusResponse.outage_alert

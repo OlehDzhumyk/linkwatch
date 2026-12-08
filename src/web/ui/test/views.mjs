@@ -13,7 +13,7 @@ export function liveStatus(over = {}) {
   return {
     now, session: null, started: now, verdict: "all_ok", verdict_since: now, router_not_excluded: false,
     host_stalled: false, ifaces: {}, dropped_records: 0, isp_hop: null, events_count: 0, speed_count: 0,
-    site: false, host: null, router: null, lan: null, ...over,
+    site: false, host: null, router: null, lan: null, outage_alert: null, ...over,
   };
 }
 
@@ -373,6 +373,37 @@ function checkLittleMeasured(ui, fail) {
 }
 
 /** Runs all view checks. */
+/** Task 0420: the open outage alert is a banner with the words of ntfy in the UI language, it
+ * closes with the recovery, and the event list has a line for each alert. */
+async function checkOutageAlert(ui, fail) {
+  const { dom, state } = ui;
+  const events = await ui.dist("events");
+  const words = (title) => ({ title, body: title + " body" });
+  const alert = { at: new Date().toISOString(), kind: "network", verdict: "wifi_problem", en: words("EN alert"), uk: words("UK alert") };
+  state.selectedSession = "s1"; // no event reload from the server in this check
+  for (const [lang, want] of [["en", "EN alert"], ["uk", "UK alert"]]) {
+    ui.i18n.setLang(lang);
+    state.status = liveStatus({ verdict: "wifi_problem", outage_alert: alert });
+    state.lastUpdateMs = Date.now();
+    ui.now.renderHero();
+    const box = dom.byId("outage-alert");
+    if (box.hidden) fail(`outage alert (${lang}): the banner is hidden while an alert is open`);
+    if (dom.byId("outage-alert-title").textContent !== want) fail(`outage alert (${lang}): banner title "${dom.byId("outage-alert-title").textContent}", want "${want}"`);
+    if (!/\bbad\b/.test(box.className)) fail(`outage alert (${lang}): a network alert has no bad tone ("${box.className}")`);
+    state.events = [];
+    state.alerts = [alert];
+    state.evFilter = "important";
+    events.renderEvents();
+    if (!dom.byId("events").textContent.includes(want)) fail(`outage alert (${lang}): the event list has no line "${want}"`);
+  }
+  ui.i18n.setLang("en");
+  state.status = liveStatus({ verdict: "all_ok", outage_alert: null });
+  ui.now.renderHero();
+  if (!dom.byId("outage-alert").hidden) fail("outage alert: the banner stays after the recovery");
+  state.alerts = [];
+  state.selectedSession = "__live__";
+}
+
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
   checkStallView(ui, fail);
@@ -387,5 +418,6 @@ export async function runViewTests(root, fail) {
   checkStaleSessionRow(ui, fail);
   checkStaleOpenRun(ui, fail);
   checkLittleMeasured(ui, fail);
+  await checkOutageAlert(ui, fail);
   return ui;
 }

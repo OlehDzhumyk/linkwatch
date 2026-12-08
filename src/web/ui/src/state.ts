@@ -1,6 +1,7 @@
 // Shared UI state. One mutable object; modules read it and re-render their part.
 
 import type { AdviceResponse } from "./api/AdviceResponse.js";
+import type { AlertEntry } from "./api/AlertEntry.js";
 import type { CompareReport } from "./api/CompareReport.js";
 import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
@@ -59,6 +60,8 @@ export interface State {
   liveRing: Map<string, LivePoint[]>;
   lastUpdateMs: number;
   events: Envelope[];
+  /** Recent outage alerts of the running session, newest first (task 0420). */
+  alerts: AlertEntry[];
   evFilter: EventFilter;
   showAll: boolean;
   speed: SpeedRow[];
@@ -134,6 +137,7 @@ export const state: State = {
   liveRing: new Map(),
   lastUpdateMs: 0,
   events: [],
+  alerts: [],
   evFilter: "important",
   showAll: false,
   speed: [],
