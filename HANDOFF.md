@@ -24,6 +24,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 | 0379 | t3/w15-0379, base a89e41d (redo: per-path open run with origin; old t3/w11-live-on-base held, close at merge) | w15-0379 (Opus) | started | Opus review, merge |
 | 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | round 3 (tests only, owner N5) sent; wait for report, then Opus check and `ak review verify --round 2` | merge |
 | 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
+| 0389 | t3/w15-0389 (CI: ci.sh + ci.yml script tests, N2) | w15-0389 (Haiku) | started | Sonnet/Opus review, merge |
 | 0371 | t3/w15-0371, base a89e41d (merges t3/w10-0371-design first; proof gate, spec approved N1) | w15-0371 (Opus) | started; holds the local-Docker slot | Opus review, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
