@@ -29,7 +29,8 @@ Synthetic data only (demo or a test). Full CI passes.
 
 Spec: [docs/design/first-screen.md](../docs/design/first-screen.md); mockup:
 [docs/design/first-screen.html](../docs/design/first-screen.html) and `first-screen-*.png`.
-Waits for the owner's yes.
+Owner approved the mockup (2026-12-08). Decisions: 1a short live sentence first; 2a one alert line in the
+hero (the web banner shows also without ntfy); 3a next-step words in UI locale keys `next.*`.
 
 ## Step 2 plan (after the yes)
 
@@ -50,7 +51,7 @@ Tests (`src/web/ui/test`, fake status and report, synthetic):
    red hop beyond "This device".
 5. DNS fails on the Wi-Fi path under a Wi-Fi headline: the Internet hop has no warn tone.
 
-## Owner questions
+## Owner questions (all answered: a)
 
 1. **First sentence.** a) Recommended: the short live sentence (`hero.live.*`) first; the report
    sentence (may hold dBm or an interface name) in Details. b) Keep the report sentence first and
