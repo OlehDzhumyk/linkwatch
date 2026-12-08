@@ -11,6 +11,7 @@ branch:
 ## Why
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "ISP and internet".
+Data shape and judging rules: [ADR 0012](../docs/adr/0012-ipv6-is-additive.md) (fields, `state6`, observer rule, `f_ipv6_broken` / `f_ipv6_path`, open questions Q1-Q5); it replaces the ADR choice in step 2.
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 There is no IPv6 probing (ROADMAP "Before 1.0", ARCHITECTURE P9 and R10). Broken IPv6 makes apps
 wait before they fall back to IPv4 (Happy Eyeballs), and users see "slow internet" while every

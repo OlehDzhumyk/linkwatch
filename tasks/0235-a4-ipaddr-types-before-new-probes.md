@@ -18,6 +18,8 @@ the same strings).
 
 Model: Sonnet. Kind: refactor; no behaviour or golden change.
 
+ADR 0012 rule 2: stored IPv4 fields (`link.ipv4`, `link.gateway`, `ProbeResult.server`, `NetworkFingerprint.gateway_ip`, `isp_hop`) keep `Ipv4Addr`; change only types that are not stored.
+
 ## Done when
 
 - [ ] No `Ipv4Addr` in public types of `lw-model`, `lw-config` and the probe API (`grep` shown; internal IPv4-only code may keep it with a reason).
