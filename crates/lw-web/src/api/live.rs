@@ -2,12 +2,12 @@
 //! minute history that is read from session files.
 
 use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
-use crate::AppState;
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
+use crate::{AppState, Authed, FirstRun};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -50,6 +50,7 @@ pub(crate) struct StatusResponse<'a> {
     pub lan: Option<&'a LanSample>,
     /// The outage alert that is open, in every language of the alert text (task 0420).
     pub outage_alert: Option<&'a AlertEntry>,
+    pub first_run: Option<FirstRun>,
 }
 
 /// Session metadata of the running session, without its config.
@@ -128,7 +129,7 @@ pub(crate) struct ScanEntry<'a> {
 
 /// Live state without the large arrays (minute buckets, events, speed, scans).
 /// Serialised under the read lock from borrowed views: nothing large is copied.
-pub(super) async fn status(State(st): State<AppState>) -> Response {
+pub(super) async fn status(State(st): State<AppState>, axum::Extension(authed): axum::Extension<Authed>) -> Response {
     let has_site = st.site.is_some();
     st.live.read(|snap| {
         json_body(&StatusResponse {
@@ -162,6 +163,7 @@ pub(super) async fn status(State(st): State<AppState>) -> Response {
             router: snap.router.as_ref(),
             lan: snap.lan.as_ref(),
             outage_alert: snap.outage_alert.as_ref(),
+            first_run: st.first_run(authed.0),
         })
     })
 }

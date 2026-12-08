@@ -18,7 +18,11 @@ pub(crate) fn checks(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec
 /// The lines for the paths as read `now`. `vpn` is the tunnel that has the default route.
 fn items(cfg: &Config, now: &[PathTarget], vpn: Option<&str>) -> Vec<Item> {
     let mut out: Vec<Item> = now.iter().map(path_item).collect();
-    out.push(start_item(cfg, next_start(cfg, now)));
+    // A service that measures has its session already: a line about "the next start" would be
+    // read as being about this one, and the newest session is the one that is being written.
+    if !crate::start::in_service() {
+        out.push(start_item(cfg, next_start(cfg, now)));
+    }
     out.extend(split_items(now));
     out.extend(vpn.map(vpn_item));
     out

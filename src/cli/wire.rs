@@ -8,9 +8,15 @@ use lw_web as web;
 use std::path::Path;
 use std::time::Duration;
 
+/// The web UI without a start check.
+#[cfg(test)]
+pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
+    web_frontend_with(cfg, None)
+}
+
 /// The web UI as the frontend of `run`. A port conflict must not stop monitoring: the error is
 /// logged and the monitor goes on.
-pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
+pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartCheckFeed>) -> StartFrontend {
     let path = Path::new(credentials::CREDENTIALS_PATH);
     let plan = cfg.web.resolve(&credentials::read(path));
     let (listen, token) = (plan.listen, cfg.web.token.clone());
@@ -26,6 +32,7 @@ pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
         nvd_api_key: cfg.router.nvd_api_key.clone(),
         open_view: cfg.web.view == ViewAccess::Open,
         token_file,
+        start_check,
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {

@@ -21,8 +21,12 @@ mod pairing;
 mod pairing_pages;
 mod pairing_routes;
 mod signin;
+mod start_check;
 mod token;
 
+pub use start_check::{
+    CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,
+};
 pub use token::{TokenFile, TokenRead, TokenReader};
 
 use crate::control::ControlHandle;
@@ -142,6 +146,10 @@ pub(crate) struct AppState {
     pub open_view: bool,
     /// The browsers that wait for the owner's approval (task 0443): memory only.
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
+    /// The start check of the service (task 0419).
+    pub start_check: Option<StartCheckFeed>,
+    /// Time of the last accepted "Check again" (rate limit).
+    pub last_check: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
 impl AppState {
@@ -177,6 +185,8 @@ impl AppState {
             nvd_api_key: opts.nvd_api_key.map(Arc::from),
             open_view: opts.open_view,
             pairing: Arc::default(),
+            start_check: opts.start_check,
+            last_check: Arc::default(),
         }
     }
 }
@@ -199,6 +209,8 @@ pub struct WebRouterOpts {
     pub open_view: bool,
     /// The token file, used when no config token is given (task 0440).
     pub token_file: Option<TokenFile>,
+    /// The start check of the service (task 0419). None: the status has no `first_run` card.
+    pub start_check: Option<StartCheckFeed>,
 }
 
 /// Concurrent history reads.
@@ -346,6 +358,8 @@ mod pairing_route_tests;
 mod pairing_tests;
 #[cfg(test)]
 mod signin_tests;
+#[cfg(test)]
+mod start_check_tests;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

@@ -1160,3 +1160,36 @@ TargetStep
 TargetStep = "gateway_ip_subnet"
 TargetStep = "gateway_mac"
 TargetStep = "ssid"
+CheckLevel
+CheckLevel = "go"
+CheckLevel = "go_with_caveats"
+CheckLevel = "no_go"
+FirstRun
+FirstRun.baseline_at
+FirstRun.baseline_ready
+FirstRun.can_recheck
+FirstRun.check
+FirstRun.phase
+StartCheck
+StartCheck.at
+StartCheck.items
+StartCheck.level
+StartCheck.lines
+StartCheckItem
+StartCheckItem.blocking
+StartCheckItem.code
+StartCheckItem.evidence
+StartCheckItem.fix
+StartCheckItem.spoils
+StartCheckLine
+StartCheckLine.detail
+StartCheckLine.fix
+StartCheckLine.level
+StartCheckLine.level = "fail"
+StartCheckLine.level = "warn"
+StartCheckLine.name
+StartCheckPhase
+StartCheckPhase = "done"
+StartCheckPhase = "running"
+StartCheckPhase = "timed_out"
+StatusResponse.first_run

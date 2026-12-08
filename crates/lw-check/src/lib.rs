@@ -13,11 +13,13 @@ mod preflight_target;
 mod preflight_wifi;
 pub mod readiness;
 mod retention;
+mod start;
 pub mod web_access;
 mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
 pub use deep::deep;
+pub use start::check_at_start;
 
 use lw_config::Config;
 use lw_run as run;

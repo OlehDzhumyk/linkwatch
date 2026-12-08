@@ -28,7 +28,7 @@ use crate::session::LoadOpts;
 use axum::Json;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 pub(crate) use control::CONTROL_BODY_LIMIT;
@@ -83,8 +83,24 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/advice", get(advice_get))
         .route("/api/pair", get(pair_list))
         .route("/api/pair/approve", post(pair_approve).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
+        .route("/api/start-check", post(crate::start_check::post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .merge(router_audit_routes())
         .merge(cve_routes())
+}
+
+/// [`auth::require_post_auth`] for a route that lives outside this module (`start_check`): the
+/// refusal, or None when the owner asks.
+pub(crate) fn owner_post(st: &AppState, headers: &HeaderMap) -> Option<Response> {
+    auth::require_post_auth(st, headers, auth::NO_TOKEN).err().map(IntoResponse::into_response)
+}
+
+/// [`auth::rate_limited`] for a route that lives outside this module.
+pub(crate) fn rate_limit(
+    slot: &std::sync::Mutex<Option<std::time::Instant>>,
+    min_interval: std::time::Duration,
+    action: &str,
+) -> Option<Response> {
+    auth::rate_limited(slot, min_interval, action)
 }
 
 // ---------- response bodies ----------
