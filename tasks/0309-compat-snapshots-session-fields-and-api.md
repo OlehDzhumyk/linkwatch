@@ -50,3 +50,5 @@ Mutations (macOS, scratch copy; the product code of the branch did not change):
 
 - ts-rs does not delete the binding of a removed type. So the API test does not see the removal of a
   whole type that no other type refers to.
+- Review 0309 r1 Opus f1 (should CONFIRMED): `summary.json` (written at `crates/lw-run/src/summary.rs:93`, read raw at `crates/lw-web/src/api/index.rs:52,63`) has no compat line; renaming `"verdict"` fails no test and `/api/sessions` then gives verdict null. Add its keys to a compat list (size S).
+- Review 0309 r1 Opus f2 (nit PLAUSIBLE): `crates/lw-web/src/api/compat_tests.rs:236` treats a read as whole when it ends with `;`, but import lines end with `;` too; ts-rs truncates then writes with no lock across nextest processes. Check for the `export type` line instead.
