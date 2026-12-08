@@ -66,10 +66,12 @@ pub(crate) fn advance(prev: Option<&Saved>, r: &Reading, open_newest: Option<Nai
         }
     }
     s.capped_at.retain(|&t| r.boot_s.saturating_sub(t) < CAP_WINDOW.as_secs());
-    if step {
+    if step && s.ahead.is_none() {
+        // A running `ahead` keeps its D0 and its stable time (guard 6): the newest day now may
+        // be one written at the wrong date (review 0448 f3).
         s.pre_step_newest_day = s.last_newest_day;
         s.ahead = ahead_of(s.pre_step_newest_day, r);
-    } else if let Some(d) = open_newest.filter(|_| s.ahead.is_none()) {
+    } else if !step && let Some(d) = open_newest.filter(|_| s.ahead.is_none()) {
         s.pre_step_newest_day = Some(d);
         s.ahead = ahead_of(Some(d), r);
     }

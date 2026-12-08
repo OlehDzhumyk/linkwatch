@@ -193,6 +193,21 @@ fn a_clock_far_ahead_of_the_newest_data_keeps_the_cap_in_stable() {
     assert!(near.ahead.is_none(), "2 days is no step");
 }
 
+/// Review 0448 f3: a second step while `ahead` runs keeps its D0 and its stable time, also when
+/// the newest day file is one written at the wrong date.
+#[test]
+fn a_second_step_while_ahead_keeps_the_flag() {
+    let old = t0().date_naive() - chrono::Days::new(40);
+    let s = advance(None, &rd(true, 0, 0, "a"), Some(old));
+    let mut s = run(s, true, 0, 30, "a");
+    let before = s.ahead.clone().unwrap();
+    s.last_newest_day = Some(t0().date_naive() + chrono::Days::new(1)); // a day file of the wrong clock
+    let s = advance(Some(&s), &rd(true, (30 * H + 3 * H) as i64, 31 * H, "a"), None);
+    assert_eq!(s.clock, RetentionClock::Hold);
+    assert_eq!(s.ahead, Some(before), "the flag and its stable time stay");
+    assert_eq!(s.pre_step_newest_day, Some(old), "D0 stays");
+}
+
 #[test]
 fn a_back_step_holds_nothing() {
     let s = stable();
