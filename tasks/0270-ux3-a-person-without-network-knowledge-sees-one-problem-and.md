@@ -24,3 +24,41 @@ UI/UX critic, task 0267 (2026-12-06, synthetic demo only).
 ## How to check
 
 Synthetic data only (demo or a test). Full CI passes.
+
+## Step 1 (design, 2026-12-08)
+
+Spec: [docs/design/first-screen.md](../docs/design/first-screen.md); mockup:
+[docs/design/first-screen.html](../docs/design/first-screen.html) and `first-screen-*.png`.
+Waits for the owner's yes.
+
+## Step 2 plan (after the yes)
+
+Files: `src/web/ui/index.html` (hero parts 1-9, no separate outage banner), `src/web/ui/src/now.ts`
+(`renderHero` splits into title, sentence, when, next step, extra lines), new
+`src/web/ui/src/next_step.ts` (title key to `next.*` key: one text per title, no rule),
+`src/web/ui/src/topology.ts` (simple strip: role words, no numbers; DNS follows the headline
+tone; today's strip goes into Details), `locale_en.ts`, `locale_uk.ts` (keys of spec section 4,
+without `canary.*`, which 0435 adds), `style.css`, `dist`, `CHANGELOG.md`. No Rust.
+
+Tests (`src/web/ui/test`, fake status and report, synthetic):
+
+1. Wi-Fi state: the first sentence has no interface name and no "dBm" or "ms"; the next step is
+   `next.wifi_problem`; the report sentence with dBm is in Details only.
+2. Open alert: one alert line in the hero, and no second element with the alert body above it.
+3. Outage ended 2 min ago: title "All OK" and the last outage line with "ended 2 min ago".
+4. Stall view (`host_stalled`): the next step is `next.canary_bad`; no `next.<layer>` text and no
+   red hop beyond "This device".
+5. DNS fails on the Wi-Fi path under a Wi-Fi headline: the Internet hop has no warn tone.
+
+## Owner questions
+
+1. **First sentence.** a) Recommended: the short live sentence (`hero.live.*`) first; the report
+   sentence (may hold dBm or an interface name) in Details. b) Keep the report sentence first and
+   drop its numbers. Reason for a: the words exist, and no headline text changes.
+2. **Open alert (0420).** a) Recommended: one line in the hero ("Alert sent at 14:12."); the
+   full text stays in the event list. b) Keep the separate banner above the hero. Reason for a:
+   one problem on the first screen; the banner repeats the hero.
+3. **Next-step words.** a) Recommended: UI locale keys `next.*`, one per title. b) A Rust
+   catalogue in `verdict/text.rs`, so alerts and statistics can say the step too. Reason for a:
+   no new rule and no Rust in step 2; b can come later with 0429 if the owner wants the step in
+   alerts.
