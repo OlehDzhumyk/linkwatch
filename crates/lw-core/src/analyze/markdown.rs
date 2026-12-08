@@ -131,10 +131,11 @@ fn limits_and_security_section(s: &mut String, r: &Report) {
     }
 }
 
-/// The hourly profile of each path.
+/// The hourly profile of each path that has hour rows. A path that never had link has none; the
+/// findings say so (task 0199).
 fn hourly_section(s: &mut String, r: &Report) {
     use std::fmt::Write;
-    for i in &r.ifaces {
+    for i in r.ifaces.iter().filter(|i| !i.hours.is_empty()) {
         let _ = writeln!(s, "\n## Hourly profile: {}\n", i.iface);
         let _ = writeln!(s, "| hour | loss % | router RTT med/p95 | internet RTT med/p95 | outages | micro |\n|---|---|---|---|---|---|");
         for h in &i.hours {
