@@ -200,6 +200,13 @@ fn run_events() -> Vec<EventKind> {
         HostAlert { alert: HostAlertKind::HighCpu, detail: text(), iface: Some(text()), cause: Some(HostAlertCause::Gone) },
         Security { detector: text(), severity: text(), iface: Some(text()), detail: text() },
         NetworkInfo { fingerprint: fingerprint() },
+        Rtnl(RtnlEvent {
+            change: RtnlChange::Gap,
+            iface: Some(text()),
+            family: Some(IpFamily::V4),
+            gateway_mac_hash: Some(text()),
+            lost: Some(1),
+        }),
         Unknown,
     ]
 }
@@ -352,6 +359,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::TaskRestart { .. } => "task_restart", E::DiskPressure { .. } => "disk_pressure", E::Note { .. } => "note",
         E::Reconnect { .. } => "reconnect", E::WifiDisconnect { .. } => "wifi_disconnect",
         E::HostAlert { .. } => "host_alert", E::Security { .. } => "security", E::NetworkInfo { .. } => "network_info",
+        E::Rtnl(_) => "rtnl",
         E::Unknown => "unknown",
     );
 }

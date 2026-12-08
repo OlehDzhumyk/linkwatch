@@ -962,3 +962,28 @@ WifiStation.tx_bitrate_mbps
 WifiStation.tx_failed
 WifiStation.tx_retries
 WifiStation.width_mhz
+EventKind(kind="rtnl") & RtnlEvent
+EventKind(kind="rtnl").kind
+IpFamily
+IpFamily = "ipv4"
+IpFamily = "ipv6"
+RtnlChange
+RtnlChange = "default_route_removed"
+RtnlChange = "default_route_set"
+RtnlChange = "gap"
+RtnlChange = "gateway_failed"
+RtnlChange = "gateway_reachable"
+RtnlChange = "link_added"
+RtnlChange = "link_down"
+RtnlChange = "link_removed"
+RtnlChange = "link_up"
+RtnlChange = "not_seen"
+RtnlChange = "other"
+RtnlChange = "self_addr_added"
+RtnlChange = "self_addr_removed"
+RtnlEvent
+RtnlEvent.change
+RtnlEvent.family
+RtnlEvent.gateway_mac_hash
+RtnlEvent.iface
+RtnlEvent.lost

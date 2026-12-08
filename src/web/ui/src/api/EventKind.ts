@@ -4,6 +4,7 @@ import type { HostAlertKind } from "./HostAlertKind.js";
 import type { LinkState } from "./LinkState.js";
 import type { NetworkFingerprint } from "./NetworkFingerprint.js";
 import type { PathState } from "./PathState.js";
+import type { RtnlEvent } from "./RtnlEvent.js";
 import type { Verdict } from "./Verdict.js";
 
 export type EventKind = { "kind": "start", version: string, gap_s?: number, boot_id: string, prev_boot_id?: string, } | { "kind": "stop", reason: string, } | { "kind": "state_change", iface: string, from: PathState, to: PathState, prev_duration_s: number, } | { "kind": "verdict_change", from: Verdict, to: Verdict, prev_duration_s: number, 
@@ -36,4 +37,4 @@ iface?: string,
 /**
  * What the sensor saw (task 0334). Old session files have none.
  */
-cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "unknown" };
+cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "unknown" };
