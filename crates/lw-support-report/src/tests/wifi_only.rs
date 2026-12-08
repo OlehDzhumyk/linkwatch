@@ -156,6 +156,44 @@ fn compare_and_pack_agree_about_a_polluted_point() {
     }
 }
 
+/// `point` with its own cable below the healthy limit, with no cable outage.
+fn bad_cable(label: &str, level: TrustLevel, fails: bool) -> SessionResult {
+    let mut s = point(label, level, true, fails);
+    s.report.ifaces[1].availability_pct = 50.0;
+    s
+}
+
+/// Task 0416 (review 0415 r1 f1, f2, rule M15): with 2+ sessions the cable of a polluted point
+/// neither cancels a "Wi-Fi only" fault nor counts as the cable of a pack to the provider. The pack
+/// still says that a cable was measured. State table: tasks/0416-pack-wired-healthy-polluted.md.
+#[test]
+fn the_cable_of_a_polluted_point_decides_nothing() {
+    use TrustLevel::{Clean, Polluted};
+    let a = || point("a", Clean, true, true);
+    let c = || point("c", Clean, true, false);
+    let wifi = |label, fails| point(label, Clean, false, fails);
+    // Name, sessions, want the "Wi-Fi only" redirect, want the "only Wi-Fi for the ISP" warning.
+    let rows = [
+        ("polluted B cable unhealthy, clean cables up", vec![a(), bad_cable("b", Polluted, false), c()], true, false),
+        ("clean C cable unhealthy", vec![a(), bad_cable("c", Clean, false), point("b", Polluted, true, false)], false, false),
+        // One session alone is compared with nothing: its cable speaks.
+        ("polluted B alone, cable unhealthy", vec![bad_cable("b", Polluted, true)], false, false),
+        ("every point polluted", vec![bad_cable("b", Polluted, true), bad_cable("d", Polluted, false)], false, true),
+        ("only polluted B has a cable", vec![wifi("a", true), point("b", Polluted, true, false), wifi("c", false)], false, true),
+        ("only clean B has a cable", vec![wifi("a", false), point("b", Clean, true, false), wifi("c", false)], false, false),
+    ];
+    // Name, redirect, warning, "wired tested" (as measured, also on a polluted host).
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, redirect, warns)| {
+            let pack = isp_pack(&sessions);
+            let warned = pack.readiness.warning_codes.iter().any(|c| c == "warn_wifi_only_for_isp");
+            ((name, blames_wifi_only(&pack), warned, pack.ruled_out.wired_ethernet_tested), (name, redirect, warns, true))
+        })
+        .unzip();
+    assert_eq!(got, want);
+}
+
 /// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).
 pub(super) fn line_point(label: &str, level: TrustLevel) -> SessionResult {
     let at = t0() + Duration::hours(1);
