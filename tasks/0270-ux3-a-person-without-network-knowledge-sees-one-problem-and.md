@@ -1,11 +1,11 @@
 ---
 id: 0270
 title: UX3: a person without network knowledge sees one problem and the next step
-status: doing
+status: done
 priority: p2
 size: m
 depends:
-branch: t3/w28-0270
+branch: t3/w29-0270
 ---
 
 ## Why
@@ -17,9 +17,9 @@ UI/UX critic, task 0267 (2026-12-06, synthetic demo only).
 
 ## Done when
 
-- [ ] Write a short spec of the first screen and get the owner's yes before code.
-- [ ] (design 0417 section 3.0) The spec shows the canary question (where, when, how long) and the canary health mark of 0435 next to the answer; "canary not healthy" blames no network.
-- [ ] Owned files: src/web/ui/**, crates/lw-core/src/**, CHANGELOG.md
+- [x] Write a short spec of the first screen and get the owner's yes before code.
+- [x] (design 0417 section 3.0) The spec shows the canary question (where, when, how long) and the canary health mark of 0435 next to the answer; "canary not healthy" blames no network.
+- [x] Owned files: src/web/ui/**, crates/lw-core/src/**, CHANGELOG.md
 
 ## How to check
 
@@ -63,3 +63,18 @@ Tests (`src/web/ui/test`, fake status and report, synthetic):
    catalogue in `verdict/text.rs`, so alerts and statistics can say the step too. Reason for a:
    no new rule and no Rust in step 2; b can come later with 0429 if the owner wants the step in
    alerts.
+
+## Step 2 state table (hard cases)
+
+| Case | Title | Next step | Extra line | Simple strip |
+|---|---|---|---|---|
+| All OK, outage ended 2 min ago | All OK | `next.all_ok` | last outage, "ended 2 min ago" | live tones |
+| Open alert and a live problem | live verdict | `next.<v>` | one alert line; alert body in Details only | headline hop |
+| `host_stalled`, a path is red | stall title | `next.canary_bad` | none (alert: host wording) | This device red, the rest grey |
+| DNS fails on Wi-Fi under a Wi-Fi headline | Wi-Fi problem | `next.wifi_problem` | none | Internet not warned; "DNS fails" in Details |
+| No data yet (first seconds) | Unknown | `next.unknown` | none | all grey |
+| One path only | live verdict | `next.<v>` (+ `next.one_path`) | none | one path chip |
+| No ntfy configured | live verdict | `next.<v>` | alert line shows (field of the run, not of ntfy) | headline hop |
+
+The mapping of title to `next.*` key is in `format.ts`, not in a new `next_step.ts`: a new module
+needs a line in `crates/lw-web/src/lib.rs` (`UI_MODULES`), and this step edits no Rust.

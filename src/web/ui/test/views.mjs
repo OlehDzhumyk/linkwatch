@@ -372,24 +372,14 @@ function checkLittleMeasured(ui, fail) {
   }
 }
 
-/** Runs all view checks. */
-/** Task 0420: the open outage alert is a banner with the words the run decided, in the UI language, it
- * closes with the recovery, and the event list has a line for each alert. */
+/** Task 0420: the event list has a line for each alert, in the UI language. */
 async function checkOutageAlert(ui, fail) {
   const { dom, state } = ui;
   const events = await ui.dist("events");
   const words = (title) => ({ title, body: title + " body" });
   const alert = { at: new Date().toISOString(), kind: "network", verdict: "wifi_problem", en: words("EN alert"), uk: words("UK alert") };
-  state.selectedSession = "s1"; // no event reload from the server in this check
   for (const [lang, want] of [["en", "EN alert"], ["uk", "UK alert"]]) {
     ui.i18n.setLang(lang);
-    state.status = liveStatus({ verdict: "wifi_problem", outage_alert: alert });
-    state.lastUpdateMs = Date.now();
-    ui.now.renderHero();
-    const box = dom.byId("outage-alert");
-    if (box.hidden) fail(`outage alert (${lang}): the banner is hidden while an alert is open`);
-    if (dom.byId("outage-alert-title").textContent !== want) fail(`outage alert (${lang}): banner title "${dom.byId("outage-alert-title").textContent}", want "${want}"`);
-    if (!/\bbad\b/.test(box.className)) fail(`outage alert (${lang}): a network alert has no bad tone ("${box.className}")`);
     state.events = [];
     state.alerts = [alert];
     state.evFilter = "important";
@@ -397,13 +387,124 @@ async function checkOutageAlert(ui, fail) {
     if (!dom.byId("events").textContent.includes(want)) fail(`outage alert (${lang}): the event list has no line "${want}"`);
   }
   ui.i18n.setLang("en");
-  state.status = liveStatus({ verdict: "all_ok", outage_alert: null });
-  ui.now.renderHero();
-  if (!dom.byId("outage-alert").hidden) fail("outage alert: the banner stays after the recovery");
   state.alerts = [];
-  state.selectedSession = "__live__";
 }
 
+/** One interface with a sample, for the first screen (task 0270). */
+function sampled(name, role, pathState, over = {}) {
+  const sample = {
+    iface: name, role, state: pathState, link: { carrier: true, gateway: "192.0.2.1" }, gw: { ok: true, rtt_ms: 3 },
+    isp: { ok: true, rtt_ms: 12 }, net: { ok: 3, of: 3, rtt_ms: 18 }, dns: { ok: true, rtt_ms: 20 }, ...over,
+  };
+  return { ...iface(name, pathState, 60), role, last: sample };
+}
+
+const DEAD = { gw: { ok: false }, isp: { ok: false }, net: { ok: 0, of: 3 }, dns: { ok: false } };
+
+/** Renders the first screen for a status and a live report. */
+function firstScreen(ui, status, report = null) {
+  ui.state.status = liveStatus(status);
+  ui.state.liveReport = report;
+  ui.state.lastUpdateMs = Date.now();
+  ui.state.selectedSession = "s1"; // no event reload from the server in these checks
+  ui.now.renderHero();
+  const text = (id) => ui.dom.byId(id)?.textContent ?? "";
+  const hops = (ui.dom.byId("strip")?.querySelectorAll("span.chip-hop") ?? []).map((h) => [h.textContent, h.className]);
+  return { text, hops };
+}
+
+/** Task 0270 test 1 (and hard case "one path only"): plain words first, numbers in Details. */
+function checkFirstScreenWifi(ui, fail) {
+  const { t } = ui.i18n;
+  const ifaces = { wlo1: sampled("wlo1", "wifi", "lan_down", DEAD), eth0: sampled("eth0", "ethernet", "ok") };
+  const report = emptyReport({ verdict: "wifi_problem", verdict_code: "x", verdict_summary: "wlo1 weak: -79 dBm" });
+  const view = firstScreen(ui, { verdict: "wifi_problem", ifaces }, report);
+  const first = view.text("verdict-explain");
+  if (/wlo1|eth0|dBm|\bms\b/.test(first) || first !== t("hero.live.wifi_problem")) fail(`first screen: the Wi-Fi sentence is "${first}"`);
+  if (view.text("hero-next-text") !== t("next.wifi_problem")) fail(`first screen: Wi-Fi next step is "${view.text("hero-next-text")}"`);
+  if (!view.text("hero-report").includes("-79 dBm")) fail(`first screen: Details lacks the report sentence ("${view.text("hero-report")}")`);
+  const strip = view.hops.map((h) => h[0]).join("|");
+  if (/wlo1|eth0|dBm|\bms\b|192\.0/.test(strip)) fail(`first screen: the strip shows names or numbers ("${strip}")`);
+  if (!ui.dom.byId("topo").textContent.includes("wlo1")) fail("first screen: Details lacks the interface names");
+  const one = firstScreen(ui, { verdict: "line_problem", router_not_excluded: true, ifaces: { wlo1: ifaces.wlo1 } });
+  if (one.text("hero-next-text") !== t("next.line_problem") + " " + t("next.one_path")) fail(`first screen: one path next step is "${one.text("hero-next-text")}"`);
+  if (one.hops.some((h) => h[0] === t("strip.cable"))) fail("first screen: one path shows a Cable hop");
+}
+
+/** Task 0270 test 2: one alert line in the hero (also without ntfy), no second banner. */
+function checkFirstScreenAlert(ui, fail) {
+  const { t } = ui.i18n;
+  const words = { title: "Alert title", body: "Alert body 60 s" };
+  const uk = { title: "Назва сповіщення", body: "Текст сповіщення 60 с" };
+  const at = new Date().toISOString();
+  for (const [kind, key] of [["network", "hero.alert_open"], ["host_stalled", "hero.alert_open_host"]]) {
+    const view = firstScreen(ui, { verdict: "internet_problem", outage_alert: { at, kind, verdict: "internet_problem", en: words, uk } });
+    const line = view.text("hero-alert");
+    if (line !== t(key, { t: ui.format.fmtTimeShort(at) }) || ui.dom.byId("hero-alert")?.hidden) fail(`first screen: ${kind} alert line is "${line}"`);
+    if (ui.dom.byId("outage-alert")) fail("first screen: the separate alert banner is still on the page");
+    if (!view.text("hero-alert-text").includes(words.body)) fail("first screen: Details lacks the alert text");
+  }
+  ui.i18n.setLang("uk");
+  const ukView = firstScreen(ui, { verdict: "internet_problem", outage_alert: { at, kind: "network", verdict: "internet_problem", en: words, uk } });
+  const full = ukView.text("hero-alert-text");
+  if (!full.includes(uk.body) || full.includes(words.body)) fail(`first screen: UK Details alert text is "${full}"`);
+  ui.i18n.setLang("en");
+  firstScreen(ui, { verdict: "all_ok" });
+  if (!ui.dom.byId("hero-alert")?.hidden) fail("first screen: the alert line stays after the recovery");
+}
+
+/** Task 0270 test 3 and the first seconds: the past outage under "All OK", none while unknown. */
+function checkFirstScreenOutage(ui, fail) {
+  const { t } = ui.i18n;
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const episode = { iface: "wlo1", start: ago(840), end: ago(120), duration_s: 720, cause: "internet_problem", network_caused: true };
+  const view = firstScreen(ui, { verdict: "all_ok" }, emptyReport({ verdict: "all_ok", episodes: [episode] }));
+  const line = view.text("hero-last");
+  if (view.text("hero-title") !== t("verdict.all_ok")) fail(`first screen: title after an outage is "${view.text("hero-title")}"`);
+  const want = t("hero.last_outage_recent", { layer: t("verdict.internet_problem"), t: ui.format.fmtTimeShort(episode.start), d: ui.format.fmtDur(720), ago: ui.format.fmtDur(120) });
+  if (line !== want) fail(`first screen: last outage line is "${line}"`);
+  const start = firstScreen(ui, { verdict: "unknown", verdict_since: null, ifaces: { wlo1: sampled("wlo1", "wifi", "unknown", DEAD) } });
+  if (start.text("hero-next-text") !== t("next.unknown")) fail(`first screen: first seconds next step is "${start.text("hero-next-text")}"`);
+  if (!ui.dom.byId("hero-last")?.hidden) fail("first screen: an outage line shows before the first answer");
+  if (start.hops.some((h) => /\b(bad|warn)\b/.test(h[1]))) fail(`first screen: the first seconds blame a hop (${start.hops.map((h) => h[1])})`);
+}
+
+/** Task 0270 test 4: a host stall blames no network. */
+function checkFirstScreenStall(ui, fail) {
+  const { t } = ui.i18n;
+  const ifaces = { wlo1: sampled("wlo1", "wifi", "lan_down", DEAD), eth0: sampled("eth0", "ethernet", "wan_down", DEAD) };
+  const view = firstScreen(ui, { verdict: "internet_problem", host_stalled: true, ifaces });
+  if (view.text("hero-next-text") !== t("next.canary_bad")) fail(`first screen: stall next step is "${view.text("hero-next-text")}"`);
+  const [device, ...rest] = view.hops;
+  if (!/\bbad\b/.test(device?.[1] ?? "")) fail("first screen: the stalled device is not red");
+  const red = rest.filter((h) => !/\bneutral\b/.test(h[1]));
+  if (!rest.length || red.length) fail(`first screen: stall view colours the network (${red.map((h) => h.join(" "))})`);
+  if (ui.dom.byId("topo").querySelectorAll("span.link-tag.bad").length) fail("first screen: stall view has a red path in Details");
+}
+
+/** Task 0270 (review r1 f1): a partial failure on the hop that the headline names stays warned. */
+function checkFirstScreenNamedHop(ui, fail) {
+  const { t } = ui.i18n;
+  const rows = [["internet_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["line_problem", "now.provider", { isp: { ok: false } }],
+    ["upstream_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["upstream_problem", "now.provider", { isp: { ok: false } }]];
+  for (const [verdict, hop, broken] of rows) {
+    const ifaces = { wlo1: sampled("wlo1", "wifi", "wan_down", broken), eth0: sampled("eth0", "ethernet", "ok") };
+    const got = firstScreen(ui, { verdict, ifaces }).hops.find((h) => h[0] === t(hop))?.[1];
+    if (!/\bwarn\b/.test(got ?? "")) fail(`first screen: ${verdict} shows the ${hop} hop as "${got}"`);
+  }
+}
+
+/** Task 0270 test 5: a DNS failure under a Wi-Fi headline is not a second warning. */
+function checkFirstScreenDns(ui, fail) {
+  const { t } = ui.i18n;
+  const ifaces = { wlo1: sampled("wlo1", "wifi", "dns_down", { dns: { ok: false } }), eth0: sampled("eth0", "ethernet", "ok", { dns: { ok: false } }) };
+  const view = firstScreen(ui, { verdict: "wifi_problem", ifaces });
+  const net = view.hops.find((h) => h[0] === t("now.internet"));
+  if (!net || /\b(warn|bad)\b/.test(net[1])) fail(`first screen: the Internet hop under a Wi-Fi headline is "${net?.[1]}"`);
+  if (!ui.dom.byId("topo").textContent.includes(t("now.dns_fail_short"))) fail("first screen: Details lacks the DNS failure");
+}
+
+/** Runs all view checks. */
 export async function runViewTests(root, fail) {
   const ui = await loadUi(root);
   checkStallView(ui, fail);
@@ -419,5 +520,14 @@ export async function runViewTests(root, fail) {
   checkStaleOpenRun(ui, fail);
   checkLittleMeasured(ui, fail);
   await checkOutageAlert(ui, fail);
+  // Each case alone: a missing key or element fails its case and does not hide the others.
+  for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
+    try {
+      check(ui, fail);
+    } catch (e) {
+      fail(`first screen: ${check.name} threw: ${e.message}`);
+    }
+  }
+  ui.state.selectedSession = "__live__";
   return ui;
 }

@@ -58,18 +58,26 @@
 
   <!-- ============ Now ============ -->
   <section id="tab-now" class="view" role="tabpanel" aria-labelledby="tab-btn-now">
-    <section id="outage-alert" class="alert-banner" role="alert" data-i18n-aria="now.outage_alert" aria-label="Outage alert" hidden>
-      <strong id="outage-alert-title"></strong>
-      <p id="outage-alert-body" class="alert-body"></p>
-    </section>
     <section id="hero" class="hero neutral" aria-labelledby="hero-title">
       <div class="hero-head">
         <h1 id="hero-title" class="hero-title" data-i18n="verdict.loading">Loading</h1>
-        <span id="hero-since" class="small muted"></span>
       </div>
       <p id="verdict-explain" class="hero-text"></p>
-      <div id="topo" class="path-strip" role="list" data-i18n-aria="now.path" aria-label="Network path"></div>
-      <p id="topo-router-meta" class="small muted"></p>
+      <p id="hero-since" class="small muted"></p>
+      <div class="hero-next">
+        <strong class="small muted" data-i18n="hero.next_label">What to do</strong>
+        <span id="hero-next-text"></span>
+      </div>
+      <p id="hero-alert" class="small" role="alert" hidden></p>
+      <p id="hero-last" class="small" hidden></p>
+      <div id="strip" class="strip" role="list" data-i18n-aria="now.path" aria-label="Network path"></div>
+      <details id="hero-details" class="hero-details">
+        <summary data-i18n="hero.details">Details</summary>
+        <p id="hero-report" class="small"></p>
+        <p id="hero-alert-text" class="small"></p>
+        <div id="topo" class="path-strip" role="list" data-i18n-aria="now.path" aria-label="Network path"></div>
+        <p id="topo-router-meta" class="small muted"></p>
+      </details>
     </section>
 
     <div class="now-grid">

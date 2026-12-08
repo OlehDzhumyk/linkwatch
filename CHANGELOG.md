@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **First screen (task 0270):** the Now view starts with one title, one plain sentence, since when
+  and for how long, one next step and a path strip without numbers. Interface names, RTT, dBm and
+  the report sentence are in **Details**. The open outage alert is one line in this block, not a
+  separate banner. Under "All OK" the last network outage shows. A host stall marks only this device.
 - **A pack with every point polluted says so (task 0414, rule M15):** with two or more sessions and
   every one polluted, the support pack headline is the new `all_points_polluted` ("Every measuring
   point was busy or faulty, so no point can confirm a network fault.") in place of "Waiting for
