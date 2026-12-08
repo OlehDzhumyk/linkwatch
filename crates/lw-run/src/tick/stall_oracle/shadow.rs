@@ -154,4 +154,28 @@ mod tests {
         }
         assert!(bad.is_empty(), "{} ticks differ, e.g. {:?}", bad.len(), bad.first());
     }
+
+    /// CI (task 0394): the same on every word of up to 6 ticks of `ok`, `degraded` and two bad
+    /// states, own or not, for each debounce of the sweep. The letters of the sweep give no
+    /// `degraded` tick, so only these words reach the recovery rule (`ok` and `degraded` count
+    /// together).
+    #[test]
+    fn the_oracle_debounce_is_the_classifier_debounce_on_every_short_word() {
+        let states = [PathState::Ok, PathState::Degraded, PathState::LanDown, PathState::WanDown];
+        let ticks: Vec<(PathState, bool)> = states.iter().flat_map(|s| [(*s, false), (*s, true)]).collect();
+        let n = ticks.len();
+        for d in small().ds {
+            for mut code in 0..n.pow(6) {
+                let mut copy = Debounce { current: PathState::Unknown, candidate: None };
+                let mut real = classify::Debounce::new(d);
+                for i in 0..6 {
+                    let (inst, own) = ticks[code % n];
+                    code /= n;
+                    copy.feed(inst, own, d);
+                    real.feed(inst, own);
+                    assert_eq!(copy.current, real.state(), "d={d} tick {i}: {inst:?} own {own}");
+                }
+            }
+        }
+    }
 }
