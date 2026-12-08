@@ -1,11 +1,11 @@
 ---
 id: 0420
 title: Alert text with headline and blame (EN, UK) and the same outage alert in the web UI
-status: todo
+status: blocked
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/w27-0420
 ---
 
 ## Why
@@ -34,3 +34,33 @@ tick. Model: Sonnet. Kind: feature. First task of the UI chain.
 ## How to check
 
 Full CI on the CI host; UI check and build.
+
+## Decision (layer of the text, 2026-12-08)
+
+lw-run cannot import lw-support-report (a surface), so the Ukrainian headline words move to
+`crates/lw-core/src/verdict/text.rs` (`text::Lang`, `text::localized`, `ROUTER_NOT_EXCLUDED_UK`).
+lw-support-report keeps `i18n::headline_text` as a thin call (`SupportLang` to `text::Lang`) and
+re-exports the constant; no sentence is copied. The English words stay where the rule that picks
+the code makes them (`Headline::text`): `localized(En, h)` is `h.text`, so English has one place
+too and no wording changes. The live-only rule goes to `verdict/live_only.rs`: the sentence a
+`LiveVerdict` gives with no report facts. `explain_with` calls the same function for its live
+part (stall sentence, one-path sentence), so `Basis::headline` and the alert say the same words.
+
+## State table (hard cases)
+
+| Case | Alert (ntfy) | Key | Urgent | Web UI |
+|---|---|---|---|---|
+| Host stalled, verdict failing >= `min_outage_s` | stall headline (`live_host_stalled`): host first, layer "not confirmed"; blame: measuring host | `outage:<v>:host_stalled` | no | banner: host stalled, not the network |
+| Then a real outage after the proof gate (task 0371) | layer headline; blame: network | `outage:<v>` (own key: the stall cooldown does not hold it) | yes | banner changes to the network alert |
+| Verdict changes during the cooldown (300 s) | no second alert: the alert stays open (`sent_for`) until recovery; the notifier cooldown is per key | unchanged | - | banner keeps the first alert; the event list has one entry |
+| One-path layer (ADR 0010) | one-path sentence (`single_*`), ends with "router itself is not excluded" (EN, UK) | `outage:<v>` | yes | same sentence |
+| Live verdict `Unknown` | no alert (`failing()` is false; the live-only rule gives `None`) | - | - | no banner |
+| Recovery (`AllOk` after an open alert) | recovery text in the alert language, names the layer that was open | `outage:recovery` | no | banner closes; event entry "recovered" |
+| ntfy title length | title = short prefix + layer name; the full sentence goes in the body. `sanitize_hdr` keeps 180 chars (UK Cyrillic: up to 360 bytes); ntfy allows 1024 bytes and UTF-8 headers | - | - | - |
+| No `[alerts] lang` | English, the same words as today's headline | - | - | UI follows its own locale |
+
+## Blocked (needs files outside the brief)
+
+- `[alerts] lang` must reach `OutageAlert`: it is built in `crates/lw-run/src/tick/verdict_track.rs:38` (`OutageAlert::default()`), and `VerdictTrack::new` is called in `crates/lw-run/src/tick.rs:68`.
+- The web banner and event entry need the open alert outside the tick: a field in `crates/lw-live/src/lib.rs` (`LiveSnapshot`, set in `verdict_track.rs` `publish`), or a new `EventKind` variant in `crates/lw-model/src/model.rs` (session format).
+- Live `SinglePath` (one path failing, no layer) has no live-only sentence: with no report facts `layer_sentence` gives `single_clean` ("Monitoring a single path cleanly"), wrong for an alert. It needs a new code (EN, UK, UI `vc.*`, `CODES`).
