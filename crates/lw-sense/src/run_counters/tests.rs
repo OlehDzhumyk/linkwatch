@@ -101,6 +101,7 @@ fn host_change(d: Option<u64>, softnet: Option<u64>) -> HostCounters {
         cpu_stall_us: d,
         io_stall_us: d,
         memory_stall_us: d,
+        ..Default::default()
     }
 }
 

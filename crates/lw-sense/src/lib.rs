@@ -21,3 +21,6 @@ use lw_model as model;
 
 // Task 0421.
 pub mod rtnl_events;
+
+// Task 0424.
+pub mod sentinels;

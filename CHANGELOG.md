@@ -226,6 +226,16 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **The measuring host's own faults are recorded during the run (task 0424):** the kernel's device
+  events (`uevent`: USB and network add, remove, bind, unbind) come as the new `uevent` event, with
+  the driver and interface name only. When the kernel removes the interface of a monitored path,
+  the session gets the `driver_reset` host alert (cause `gone`) at that time. The alert of the 1 s
+  tick stays, so one re-plug now shows two alerts; the report counts the first one, and takes it as
+  the cause of an outage that began up to 1.5 ticks before it. The 10 s `counters` record gets the radio switches (rfkill), power supplies,
+  CPU clock and thermal throttle events, whether a VPN or tunnel is up and carries the internet
+  traffic, and each 60 s the PCIe bus errors of the network cards. A source that cannot be read is
+  listed in `not_seen`. No verdict changes. `check` now also lists a tunnel that it finds by its
+  interface type, whatever its name, and no longer one with a device behind it.
 - **Link and host counters are recorded during the run (task 0422):** every 10 s the session gets a
   `counters` line on the `host` stream. Per path: carrier changes, receive and transmit errors and
   drops, CRC errors, link speed and duplex. For the measuring host: ICMP input errors, TCP

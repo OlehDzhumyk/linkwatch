@@ -187,6 +187,15 @@ fn counters() -> RunCounters {
         cpu_stall_us: Some(1),
         io_stall_us: Some(1),
         memory_stall_us: Some(1),
+        rfkill: Some(vec![RfkillRadio { kind: text(), soft: Some(true), hard: Some(true) }]),
+        power_supplies: Some(vec![PowerSupply { kind: text(), online: Some(true), status: Some(text()) }]),
+        cpu_khz: Some(1),
+        cpu_max_khz: Some(1),
+        core_throttles: Some(1),
+        package_throttles: Some(1),
+        tunnel_up: Some(true),
+        vpn_active: Some(true),
+        pcie_errors: Some(vec![PcieErrors { iface: text(), correctable: Some(1), nonfatal: Some(1), fatal: Some(1) }]),
     };
     RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: vec![text()] }
 }
@@ -248,6 +257,13 @@ fn run_events() -> Vec<EventKind> {
             changed: vec![LeaseField::Server],
             prev_server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
             not_seen: Some(LeaseNotSeen::NoFile),
+        }),
+        Uevent(UeventEvent {
+            action: UeventAction::Gap,
+            subsystem: Some(UeventSubsystem::Net),
+            iface: Some(text()),
+            driver: Some(text()),
+            lost: Some(1),
         }),
         Unknown,
     ]
@@ -405,6 +421,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::HostAlert { .. } => "host_alert", E::Security { .. } => "security", E::NetworkInfo { .. } => "network_info",
         E::Rtnl(_) => "rtnl",
         E::DhcpLease { .. } => "dhcp_lease",
+        E::Uevent(_) => "uevent",
         E::Unknown => "unknown",
     );
 }

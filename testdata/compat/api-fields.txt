@@ -275,6 +275,8 @@ EventKind(kind="suspend_gap").secs
 EventKind(kind="task_restart").error
 EventKind(kind="task_restart").kind
 EventKind(kind="task_restart").task
+EventKind(kind="uevent") & UeventEvent
+EventKind(kind="uevent").kind
 EventKind(kind="unknown").kind
 EventKind(kind="verdict_change").from
 EventKind(kind="verdict_change").host_stalled
@@ -325,16 +327,25 @@ HostAlertKind = "thermal_throttle"
 HostAlertKind = "undervoltage"
 HostAlertKind = "wifi_power_save"
 HostCounters
+HostCounters.core_throttles
+HostCounters.cpu_khz
+HostCounters.cpu_max_khz
 HostCounters.cpu_stall_us
 HostCounters.icmp_in_errors
 HostCounters.io_stall_us
 HostCounters.memory_stall_us
 HostCounters.oom_kills
+HostCounters.package_throttles
+HostCounters.pcie_errors
+HostCounters.power_supplies
+HostCounters.rfkill
 HostCounters.softnet_dropped
 HostCounters.swap_in
 HostCounters.swap_out
 HostCounters.tcp_retrans
+HostCounters.tunnel_up
 HostCounters.udp_rcvbuf_errors
+HostCounters.vpn_active
 HostRole
 HostRole = "gateway"
 HostRole = "lan"
@@ -524,6 +535,11 @@ PathState = "no_ip"
 PathState = "ok"
 PathState = "unknown"
 PathState = "wan_down"
+PcieErrors
+PcieErrors.correctable
+PcieErrors.fatal
+PcieErrors.iface
+PcieErrors.nonfatal
 PlanItem
 PlanItem.availability_pct
 PlanItem.building
@@ -572,6 +588,10 @@ PortCheck.open
 PortCheck.port
 PortCheck.risk
 PortCheck.service
+PowerSupply
+PowerSupply.kind
+PowerSupply.online
+PowerSupply.status
 ProbeResult
 ProbeResult.err
 ProbeResult.ok
@@ -705,6 +725,10 @@ RfPathEstimate.floors_crossed
 RfPathEstimate.obstacle_loss_db
 RfPathEstimate.router_point
 RfPathEstimate.walls_crossed
+RfkillRadio
+RfkillRadio.hard
+RfkillRadio.kind
+RfkillRadio.soft
 RouterAudit
 RouterAudit.adapter_used
 RouterAudit.admin_url
@@ -973,6 +997,24 @@ TrustLevel
 TrustLevel = "caution"
 TrustLevel = "clean"
 TrustLevel = "polluted"
+UeventAction
+UeventAction = "add"
+UeventAction = "bind"
+UeventAction = "gap"
+UeventAction = "not_seen"
+UeventAction = "other"
+UeventAction = "remove"
+UeventAction = "unbind"
+UeventEvent
+UeventEvent.action
+UeventEvent.driver
+UeventEvent.iface
+UeventEvent.lost
+UeventEvent.subsystem
+UeventSubsystem
+UeventSubsystem = "net"
+UeventSubsystem = "other"
+UeventSubsystem = "usb"
 UnitView
 UnitView.depth_m
 UnitView.doors

@@ -82,4 +82,33 @@ pub struct HostCounters {
     /// Microseconds in which some task waited for memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_stall_us: Option<u64>,
+    // Task 0424. The next fields are states at the read, except where they say "since the read
+    // before". None: not read (the source is in `not_seen`), or it does not apply to this host.
+    /// None also on a host without a radio switch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rfkill: Option<Vec<RfkillRadio>>,
+    /// None also on a host without a power supply entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_supplies: Option<Vec<PowerSupply>>,
+    /// The highest current clock of one CPU.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_khz: Option<u64>,
+    /// The highest clock that the power profile and the cooling allow now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_max_khz: Option<u64>,
+    /// Core thermal throttle events since the read before, of the CPU that had the most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_throttles: Option<u64>,
+    /// The same for the whole processor package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package_throttles: Option<u64>,
+    /// A VPN or tunnel interface that is not monitored is up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tunnel_up: Option<bool>,
+    /// The kernel sends traffic to the internet through such a tunnel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_active: Option<bool>,
+    /// In the read of each 60 s only. None also without a PCIe network card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pcie_errors: Option<Vec<PcieErrors>>,
 }
