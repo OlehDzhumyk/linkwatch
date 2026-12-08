@@ -36,7 +36,7 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0443 step 2 | t3/w38-0443-s2 | w38-0443-s2 (Opus) | pairing by code and QR, full access | Opus review, merge; then step 3 (guest) |
+| 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
 | 0326 round 2a | t3/w39-0326-2a | w39-0326-2a (Opus) | retention config keys and the day-file pass | Opus review, local golden, merge; then 2b after 0419 |
 | 0419 | (spec merged 60bf437, owner yes) | - | code round 1 (docs/design/first-run.md) | start after 0443 s2 merges; 0447 after 0326 2a |
 
