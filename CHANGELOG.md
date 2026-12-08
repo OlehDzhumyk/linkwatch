@@ -218,6 +218,13 @@ All notable changes to `linkwatch` are documented in this file.
   newer line that renamed a field is named as newer, not as malformed; the line limit of long
   sessions does not count newer lines, so after a downgrade the readable lines are kept; and
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
+- **Kernel link events with millisecond times (task 0421):** each session records the rtnetlink
+  changes of the monitored interfaces as `rtnl` events: link up, down, added and removed; own
+  address added and removed; default route set and removed; gateway neighbour reachable and
+  failed. A carrier loss shorter than the 1 s tick is now seen. No address is stored; the gateway
+  MAC is stored only as a hash with a random key. A rate bound (60 at once, then one each 10 s)
+  and a socket overflow leave a `gap` mark. When the listener cannot start, one `not_seen` event
+  says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
 - **Almost nothing measured is not "healthy" (task 0390):** when the report has no episode and its
