@@ -21,12 +21,13 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
 - Owner answers 2026-12-08 (questionnaire 2): 0390 share = best single path (task 0398); 0222 f3 polluted observer can neither confirm nor deny (task 0399); 0379 power save stays network; deep sweep not in ci/remote.conf, run in local Docker before a release and after stall-hold changes.
-- Queue: 0398, 0399, 0397 (0393 nits), 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
+- Queue: 0398 (after 0394: local Docker), 0397 (0393 nits), 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0394 | t3/w18-0394 | w18-0394 (Opus) | starting; holds the local-Docker slot | Opus review, then merge |
+| 0399 | t3/w18-0399 | w18-0399 (Sonnet) | running; no local Docker (CI host only) | Opus review, then merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
