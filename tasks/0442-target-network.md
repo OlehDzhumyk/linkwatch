@@ -1,11 +1,11 @@
 ---
 id: 0442
 title: target network: record the network at start, a different network starts a new session, check names the measured network
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w30-0442
 ---
 
 ## Why
@@ -24,3 +24,10 @@ A session continues within 12 h when point, label, note and measurement keys mat
 ## How to check
 
 Set by the spec.
+
+## Owner decisions (2026-12-08)
+
+- Spec docs/design/target-network.md: approved.
+- Q1 (T9): Ethernet stays and Wi-Fi joins another network: split the whole session.
+- Q2 (T5): a new router with the same SSID and subnet (new gateway MAC) is a new network: new session. So an equal SSID does not end the check: a different gateway MAC still gives `Different`.
+- Q3 (T16): a return to network A opens a new session.
