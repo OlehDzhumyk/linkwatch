@@ -1,11 +1,11 @@
 ---
 id: 0235
 title: A4: `IpAddr` instead of `Ipv4Addr` in the model and the probes (types only, no IPv6 probes) before new probe work
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0217
-branch:
+branch: t3/w20-0235
 ---
 
 ## Why

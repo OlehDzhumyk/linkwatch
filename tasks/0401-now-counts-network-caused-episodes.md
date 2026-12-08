@@ -1,11 +1,11 @@
 ---
 id: 0401
 title: Now view counts only network-caused episodes, from a server flag
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/w20-0401
 ---
 
 ## Why

@@ -1,11 +1,11 @@
 ---
 id: 0400
 title: Compare and pack agree when a polluted point fails with its own cable up
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 0399
-branch:
+branch: t3/w20-0400
 ---
 
 ## Why
