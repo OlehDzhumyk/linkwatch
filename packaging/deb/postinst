@@ -1,17 +1,31 @@
 #!/bin/sh
 set -e
+# LINKWATCH_TEST_ROOT: only packaging/deb/maintainer.test.sh sets it (a temporary root); dpkg never does.
+root=${LINKWATCH_TEST_ROOT:-}
+etc=$root/etc/linkwatch
 if [ "$1" = "configure" ]; then
   if ! getent passwd linkwatch >/dev/null; then
     adduser --system --group --no-create-home --home /var/lib/linkwatch --quiet linkwatch 2>/dev/null \
       || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin linkwatch
   fi
   # The config may hold the web token: readable by root and the service group only.
-  if [ -f /etc/linkwatch/linkwatch.toml ]; then
-    chgrp linkwatch /etc/linkwatch/linkwatch.toml && chmod 0640 /etc/linkwatch/linkwatch.toml
+  if [ -f "$etc/linkwatch.toml" ]; then
+    chgrp linkwatch "$etc/linkwatch.toml" && chmod 0640 "$etc/linkwatch.toml"
+  fi
+  if [ -z "$2" ]; then
+    # First install only: the web token file (0640 root:linkwatch, task 0440). The binary is the one
+    # writer of its format. Its output goes nowhere: apt and unattended upgrades log this script's
+    # output, and the token must never be in a log. An upgrade ($2 set) never makes, changes or prints
+    # the file, so it never moves the UI to the home network.
+    if [ ! -e "$etc/web-credentials.toml" ]; then
+      "$root/usr/bin/linkwatch" --config "$etc/linkwatch.toml" web token --new --yes --quiet >/dev/null 2>&1 \
+        || echo "linkwatch: no web token file was made; make one: sudo linkwatch web token --new"
+    fi
+    echo "linkwatch: web UI token and addresses: sudo linkwatch web token"
   fi
   # Apply only our own sysctl file (not every file in /etc/sysctl.d).
   sysctl -p /etc/sysctl.d/90-linkwatch.conf >/dev/null 2>&1 || true
-  if [ -d /run/systemd/system ]; then
+  if [ -d /run/systemd/system ] && [ -z "$root" ]; then
     systemctl daemon-reload
     systemctl enable linkwatch.service >/dev/null 2>&1 || true
     if [ -z "$2" ]; then
