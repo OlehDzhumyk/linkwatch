@@ -7,22 +7,22 @@
 Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 ## 1. State
-- master HEAD: dde5323 — CI: green at dde5323 (sugarlap) — on origin since: 2026-12-08 — last release: none
+- master HEAD: c8ca6f2 — CI: green at 92e2009 (sugarlap) — on origin since: 2026-12-08 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
-- Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
+- Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
   review: `.git/handover/1-0-arch-review-11.md` (findings routed to 0376, 0377, 0379, 0380, 0382, 0383).
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0383+0379 | t3/w11-live (Opus; only local-Docker worker) | w11-live 0383+0379 | working | review Opus + neon (verdict path), merge |
-| 0310+0309 | t3/w11-compat (Sonnet) | w11-compat 0310+0309 | working | review Opus, merge |
-| 0382 | t3/w11-0382 (Sonnet) | w11-0382 LossWindow | working | review Sonnet/Opus, merge |
+| 0383+0379 | t3/w11-live-on-base (b94a90f) | w11-live 0383+0379 | reported; Opus r1: 1 must (0379 f1 power save hides a real Wi-Fi run) | neon r1 pending; round 2 to the worker with the musts |
+| 0380+0375 | t3/w12-pack (Sonnet; only local-Docker worker) | w12-pack 0380+0375 | working | review Opus, merge |
+| 0353+0212 | t3/w12-tests (Sonnet) | w12-tests 0353+0212 | working | review Opus, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
-Restart in the new session: none (no PR watches, no scheduled tasks).
+Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
 Held branches (do not merge, do not delete):
 - `t3/w10-0371-design` (7d0eac7): 0371 spec and exhaustive check; merge only after the owner approves the spec.
