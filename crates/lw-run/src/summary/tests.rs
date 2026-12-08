@@ -189,3 +189,22 @@ fn the_session_list_follows_the_rule_of_the_report() {
         assert_eq!((list.as_str(), report.as_str()), (want, want), "{name}: (summary.json, report)");
     }
 }
+
+/// Task 0383 r1 f2: a session whose verdict was only `unknown` (no path had link) is not listed
+/// as "All OK"; one with healthy ticks still is.
+#[test]
+fn the_session_list_verdict_is_not_all_ok_without_a_healthy_tick() {
+    use IfaceRole::{Ethernet, Wifi};
+    fn no_link(_: u64) -> Probe {
+        Probe::NoLink
+    }
+    let cases: [(&str, &[Path_], &str); 3] = [
+        ("no path had link", &[("eth0", Ethernet, no_link)], "unknown"),
+        ("no bad tick", &[("eth0", Ethernet, up), ("wlan0", Wifi, up)], "all_ok"),
+        ("a Wi-Fi without link fails", &[("wlan0", Wifi, no_link)], "single_path"),
+    ];
+    for (name, paths, want) in cases {
+        let (sum, _) = record(paths, 60);
+        assert_eq!(sum.json(&LiveSnapshot::default(), 60.0)["verdict"], want, "{name}");
+    }
+}
