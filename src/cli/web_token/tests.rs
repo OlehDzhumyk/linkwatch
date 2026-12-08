@@ -305,3 +305,40 @@ fn before_the_restart_a_later_command_shows_no_lan_address_as_open_now() {
     assert!(ok, "{err}");
     assert!(!out.contains("http://") && out.contains("Unknown if the UI is open"), "{out}");
 }
+
+// Review 0445 r1 f1: a wrong owner or mode needs `chown` or `chmod`, not a new token.
+#[cfg(unix)]
+#[test]
+fn a_wrong_owner_or_mode_gets_the_readers_fix_and_no_advice_for_a_new_token() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    // (case, mode, root or the test owns it, cause, fix)
+    let rows = [
+        ("owner", 0o640, false, "is owned by user id", "sudo chown root:linkwatch"),
+        ("mode", 0o644, true, "has mode 0644", "sudo chmod 0640"),
+    ];
+    for (name, mode, trusted, cause, fix) in rows {
+        let mut c = case();
+        // A directory that the owner rule does not trust: its files have a wrong owner.
+        let other = tempfile::tempdir().unwrap();
+        if !trusted {
+            c.host.path = other.path().join("web-credentials.toml");
+        }
+        write_old(&c);
+        std::fs::set_permissions(&c.host.path, std::fs::Permissions::from_mode(mode)).unwrap();
+        // CI may run as root: then give the file to another user.
+        if !trusted && std::fs::metadata(&c.host.path).unwrap().uid() == 0 {
+            std::os::unix::fs::chown(&c.host.path, Some(65534), None).unwrap();
+        }
+        let fix = format!("{fix} {}", c.host.path.display());
+        let (ok, out, err) = go(&c, &opts(false, false), "");
+        assert!(!ok, "{name}");
+        assert!(err.contains(cause) && err.contains(&fix), "{name}: {err}");
+        assert!(!out.contains("--new") && !err.contains("--new"), "{name}: show advises no new token: {out}{err}");
+        assert!(!out.contains(OLD) && !err.contains(OLD), "{name}");
+        let (ok, out, err) = go(&c, &opts(true, false), "no\n");
+        assert!(!ok, "{name}");
+        assert!(out.contains(cause) && out.contains(&fix), "{name}: the question names the cause: {out}");
+        assert!(!out.contains("cannot read"), "{name}: {out}");
+        assert!(!out.contains(OLD) && !err.contains(OLD), "{name}");
+    }
+}

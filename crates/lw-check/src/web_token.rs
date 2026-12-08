@@ -95,4 +95,17 @@ mod tests {
         assert!(fix.contains(&format!("sudo chown root:linkwatch {}", path.display())), "{fix}");
         assert!(!fix.contains("--new") && !fix.contains(SECRET) && !it.detail.contains(SECRET), "{fix}: {}", it.detail);
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_other_users_can_read_gets_the_chmod_fix() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = std::env::temp_dir().join(format!("lw-mode-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&path, "version = 1\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let it = token_file(&Config::default(), &lw_config::credentials::read(&path), &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(it.level, Level::Fail);
+        assert_eq!(it.fix.as_deref(), Some(format!("sudo chmod 0640 {}", path.display()).as_str()), "{}", it.detail);
+    }
 }
