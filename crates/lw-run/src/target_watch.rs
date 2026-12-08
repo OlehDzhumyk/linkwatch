@@ -20,6 +20,7 @@ pub(crate) enum Observation {
 }
 
 /// The targets of all paths of one session and the count of `Different` reads of each.
+#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 #[derive(Debug)]
 pub(crate) struct TargetWatch {}
 
