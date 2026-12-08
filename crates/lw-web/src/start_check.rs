@@ -3,7 +3,14 @@
 //! `POST /api/start-check`. The check and its rules are in lw-check, which this crate does not
 //! import: the binary runs the check and converts the result into these types.
 
-use chrono::{DateTime, Utc};
+use crate::api::ErrorResponse;
+use crate::token::Access;
+use crate::{AppState, limits};
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -109,6 +116,61 @@ impl StartCheckFeed {
 }
 
 /// The card `up` after the service start, or None when it is over (spec §2.4).
-pub(crate) fn first_run(_run: &CheckRun, _up: Duration, _now: DateTime<Utc>, _can_recheck: bool) -> Option<FirstRun> {
-    None
+pub(crate) fn first_run(run: &CheckRun, up: Duration, now: DateTime<Utc>, can_recheck: bool) -> Option<FirstRun> {
+    let blocked = run.check.as_ref().is_some_and(|c| c.level == CheckLevel::NoGo);
+    if !blocked && up >= Duration::from_secs(limits::FIRST_RUN_CARD_S) {
+        return None;
+    }
+    let baseline = Duration::from_secs(limits::FIRST_RUN_BASELINE_S);
+    let started = now - TimeDelta::from_std(up).unwrap_or_default();
+    Some(FirstRun {
+        phase: run.phase,
+        check: run.check.clone(),
+        baseline_at: started + TimeDelta::from_std(baseline).unwrap_or_default(),
+        baseline_ready: up >= baseline,
+        can_recheck,
+    })
+}
+
+impl AppState {
+    /// The card of one status answer. `can_recheck` is true for the owner only.
+    pub(crate) fn first_run(&self, authed: bool) -> Option<FirstRun> {
+        let feed = self.start_check.as_ref()?;
+        let owner = authed && matches!(self.tokens.access(), Access::Token(_));
+        let run = feed.state.borrow().clone();
+        first_run(&run, feed.since.elapsed(), Utc::now(), owner)
+    }
+}
+
+/// Body of the 202 answer of [`post`].
+#[derive(Serialize)]
+struct Started {
+    phase: StartCheckPhase,
+}
+
+fn refused(code: StatusCode, why: &str) -> Response {
+    (code, Json(ErrorResponse { error: why.into() })).into_response()
+}
+
+/// `POST /api/start-check`: a new run of the start check. Owner only, one run at a time, one start
+/// per [`limits::START_CHECK_MIN_GAP_S`].
+pub(crate) async fn post(State(st): State<AppState>, headers: HeaderMap) -> Response {
+    const RUNNING: &str = "a check is running";
+    if let Err(r) = crate::api::owner_post(&st, &headers) {
+        return r;
+    }
+    let Some(feed) = &st.start_check else {
+        return refused(StatusCode::SERVICE_UNAVAILABLE, "the start check is not available in this process");
+    };
+    if feed.state.borrow().phase == StartCheckPhase::Running {
+        return refused(StatusCode::CONFLICT, RUNNING);
+    }
+    let gap = Duration::from_secs(limits::START_CHECK_MIN_GAP_S);
+    if let Some(r) = crate::api::rate_limit(&st.last_check, gap, "check") {
+        return r;
+    }
+    if !(feed.recheck)() {
+        return refused(StatusCode::CONFLICT, RUNNING);
+    }
+    (StatusCode::ACCEPTED, Json(Started { phase: StartCheckPhase::Running })).into_response()
 }

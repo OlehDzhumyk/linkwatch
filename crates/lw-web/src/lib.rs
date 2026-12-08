@@ -146,6 +146,10 @@ pub(crate) struct AppState {
     pub open_view: bool,
     /// The browsers that wait for the owner's approval (task 0443): memory only.
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
+    /// The start check of the service (task 0419).
+    pub start_check: Option<StartCheckFeed>,
+    /// Time of the last accepted "Check again" (rate limit).
+    pub last_check: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
 impl AppState {
@@ -181,6 +185,8 @@ impl AppState {
             nvd_api_key: opts.nvd_api_key.map(Arc::from),
             open_view: opts.open_view,
             pairing: Arc::default(),
+            start_check: opts.start_check,
+            last_check: Arc::default(),
         }
     }
 }

@@ -1,18 +1,36 @@
 //! The check that the running service makes at its start (task 0419, docs/design/first-run.md
 //! §2.1): the items of `check` without the web port item.
 
-use crate::{Item, check};
-use lw_config::Config;
+use crate::{Item, check, web_token};
+use lw_config::{Config, credentials};
+use std::path::Path;
 
 /// The items of [`check`] without "web port". That item binds the web port for a moment: at
 /// service start it races with the bind of the web server and can leave the UI down for the run.
 pub async fn check_at_start(cfg: &Config) -> Vec<Item> {
-    check(cfg).await
+    // With the web off, `check` has no web line and never touches the port. The token line, which
+    // that also drops, is added back for the real config.
+    let mut web_off = cfg.clone();
+    web_off.web.enabled = false;
+    let mut items = check(&web_off).await;
+    let path = Path::new(credentials::CREDENTIALS_PATH);
+    put_token_line(&mut items, web_token::token_file(cfg, &credentials::read(path), path));
+    items
+}
+
+/// Puts the token line where `check` has it: after "clock" and "wired path". Without a "clock"
+/// line `check` stopped early, and it has no token line then.
+fn put_token_line(items: &mut Vec<Item>, line: Option<Item>) {
+    let Some(line) = line else { return };
+    let Some(clock) = items.iter().position(|i| i.name == "clock") else { return };
+    let wired = items.get(clock + 1).is_some_and(|i| i.name == "wired path");
+    items.insert(clock + 1 + usize::from(wired), line);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Level;
     use lw_config::IfaceConfig;
     use lw_model::IfaceRole;
     use std::net::TcpListener;
@@ -40,6 +58,35 @@ mod tests {
 
     fn names(items: &[Item]) -> Vec<&str> {
         items.iter().map(|i| i.name.as_str()).filter(|n| *n != "web port").collect()
+    }
+
+    /// The token line of a bad file is in the list, at the place `check` has it, without the secret.
+    #[test]
+    fn a_bad_token_file_keeps_its_line_and_fix_and_shows_no_secret() {
+        const SECRET: &str = "abcdefghijklmnopqrstuvwxyz";
+        let (cfg, dir) = loopback("start-token");
+        std::fs::create_dir_all(&dir.0).unwrap();
+        credentials::trust_test_dir(&dir.0);
+        let path = dir.0.join("web-credentials.toml");
+        let bad = format!("version = 1\n[[credential]]\nname = \"owner\"\nkind = \"{SECRET}\"\nsecret = \"{SECRET}\"\ncreated = \"x\"\n");
+        credentials::write_atomic(&path, &bad, None).unwrap();
+        let line = || web_token::token_file(&cfg, &credentials::read(&path), &path);
+        let named = |n: &str| crate::item(Level::Ok, n, "", None);
+        // (the lines of `check` with the web off) -> the lines of the start check
+        let rows: [(&[&str], &[&str]); 3] = [
+            (&["clock", "gateway ports"], &["clock", "web token", "gateway ports"]),
+            (&["clock", "wired path"], &["clock", "wired path", "web token"]),
+            (&["interfaces"], &["interfaces"]),
+        ];
+        for (before, after) in rows {
+            let mut items: Vec<Item> = before.iter().map(|n| named(n)).collect();
+            put_token_line(&mut items, line());
+            assert_eq!(names(&items), after);
+        }
+        let got = line().unwrap();
+        assert_eq!(got.level, Level::Fail);
+        let text = format!("{} {} {:?}", got.name, got.detail, got.fix);
+        assert!(got.fix.is_some() && !text.contains(SECRET), "{text}");
     }
 
     /// Spec §6 row 10.

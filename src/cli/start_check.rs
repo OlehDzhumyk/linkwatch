@@ -3,16 +3,17 @@
 //! the web UI. The measurement never waits for it and never stops for it. The rules are those of
 //! `check` and its readiness advisor; this file holds none.
 
-use lw_check::readiness::Readiness;
-use lw_check::{self as check, Item};
+use lw_check::readiness::{self, Readiness, ReadyLevel};
+use lw_check::{self as check, Item, Level};
 use lw_config::Config;
 use lw_web as web;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
+use tracing::{info, warn};
 
 /// One run of the check. The service gives `check_at_start`; tests give a fake. The future runs on
 /// the thread that makes it.
@@ -37,7 +38,38 @@ impl Runner {
 
     /// Starts one run in the background. False while a run goes on.
     pub(crate) fn start(&self) -> bool {
-        false
+        if self.busy.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        self.state.send_modify(|r| r.phase = web::StartCheckPhase::Running);
+        let (tx, rx) = oneshot::channel();
+        let (check, limit, free) = (self.check.clone(), self.limit, Free(self.busy.clone()));
+        // A thread with its own runtime: `check` reads files and asks sockets in blocking calls,
+        // which must not hold a worker of the monitor. A check that hangs stays on this thread.
+        let thread = std::thread::Builder::new().name("start-check".into()).spawn(move || {
+            let items = run_here(&check, limit);
+            drop(free);
+            let _ = tx.send(items);
+        });
+        if let Err(e) = thread {
+            warn!("start check: cannot start a thread: {e}");
+        }
+        tokio::spawn(self.clone().publish(rx));
+        true
+    }
+
+    /// Waits for the thread, at most the time limit, then logs and publishes what it found.
+    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) {
+        let items = tokio::time::timeout(self.limit, found).await.ok().and_then(Result::ok).flatten();
+        let Some(items) = items else {
+            warn!("start check: did not finish in {} s; run `linkwatch check` on the device", self.limit.as_secs());
+            self.state.send_modify(|r| r.phase = web::StartCheckPhase::TimedOut);
+            return;
+        };
+        let ready = readiness::assess(&items, &self.cfg);
+        journal(&items, &ready);
+        let check = Some(web_check(&items, &ready));
+        self.state.send_replace(web::CheckRun { phase: web::StartCheckPhase::Done, check });
     }
 
     /// What the web server gets: the results, and the way to start a new run.
@@ -45,6 +77,21 @@ impl Runner {
         let runner = self.clone();
         web::StartCheckFeed::new(self.state.subscribe(), Arc::new(move || runner.start()))
     }
+}
+
+/// Marks the thread of a run as ended, also when the check panics.
+struct Free(Arc<AtomicBool>);
+
+impl Drop for Free {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Runs the check on this thread. None: no runtime, or the check did not end within `limit`.
+fn run_here(check: &CheckFn, limit: Duration) -> Option<Vec<Item>> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
+    runtime.block_on(async { tokio::time::timeout(limit, check()).await.ok() })
 }
 
 /// Starts the check of the service. `linkwatch run` calls it before the monitor.
@@ -59,22 +106,60 @@ pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
     runner.feed()
 }
 
+/// The record of a result, also for a host without the web UI: the summary line, then every `FAIL`
+/// line of the check. Those hold every blocking item and the lines without a readiness code, such
+/// as a bad token file.
+fn journal(items: &[Item], ready: &Readiness) {
+    info!("{}", summary_line(ready));
+    for i in items.iter().filter(|i| i.level == Level::Fail) {
+        let fix = i.fix.as_ref().map(|f| format!("; fix: {f}")).unwrap_or_default();
+        warn!("start check: FAIL {}: {}{fix}", i.name, i.detail);
+    }
+}
+
 /// The first journal line of a result.
-fn summary_line(_ready: &Readiness) -> String {
-    String::new()
+fn summary_line(ready: &Readiness) -> String {
+    let word = match ready.level {
+        ReadyLevel::Go => "GO",
+        ReadyLevel::GoWithCaveats => "GO WITH CAVEATS",
+        ReadyLevel::NoGo => "NO-GO",
+    };
+    let top = ready.top.as_ref().map(|t| format!("; top action: {}", t.fix)).unwrap_or_default();
+    format!("start check: {word}{top}")
 }
 
 /// The result of `check` and the advisor in the types of the web API.
-fn web_check(_items: &[Item], _ready: &Readiness) -> web::StartCheck {
-    web::StartCheck { level: web::CheckLevel::Go, at: chrono::Utc::now(), items: Vec::new(), lines: Vec::new() }
+fn web_check(items: &[Item], ready: &Readiness) -> web::StartCheck {
+    let level = match ready.level {
+        ReadyLevel::Go => web::CheckLevel::Go,
+        ReadyLevel::GoWithCaveats => web::CheckLevel::GoWithCaveats,
+        ReadyLevel::NoGo => web::CheckLevel::NoGo,
+    };
+    let advice = ready.top.iter().chain(&ready.items).map(|i| web::StartCheckItem {
+        code: i.code.into(),
+        spoils: i.spoils.into(),
+        evidence: i.evidence.clone(),
+        fix: i.fix.clone(),
+        blocking: i.blocking,
+    });
+    web::StartCheck { level, at: chrono::Utc::now(), items: advice.collect(), lines: items.iter().filter_map(web_line).collect() }
+}
+
+/// A check line with something to repair; None for `ok` and `info`.
+fn web_line(i: &Item) -> Option<web::StartCheckLine> {
+    let level = match i.level {
+        Level::Warn => web::LineLevel::Warn,
+        Level::Fail => web::LineLevel::Fail,
+        Level::Ok | Level::Info => return None,
+    };
+    Some(web::StartCheckLine { level, name: i.name.clone(), detail: i.detail.clone(), fix: i.fix.clone() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cli::wire::web_frontend_with;
-    use lw_check::Level;
-    use lw_check::readiness::{ReadyItem, ReadyLevel};
+    use lw_check::readiness::ReadyItem;
     use lw_config::IfaceConfig;
     use lw_model::{IfaceRole, Record};
     use lw_run::{Frontend, RunOpts, StartFrontend};
