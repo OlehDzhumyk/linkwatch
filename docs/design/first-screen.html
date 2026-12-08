@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>First Screen Mockup</title>
+<!-- Design mockup for task 0270 step 1: the top of the Now view answers the canary question
+     (where, since when and how long, can I trust it, what next) in 4 synthetic states.
+     Spec: first-screen.md. Self-contained: no external file, no script. Synthetic data only
+     (demo host canary-demo, documentation range 192.0.2.0/24). Open with #s1 .. #s4 to see one
+     state; the language switch is at the top. Screenshots: first-screen-1-ok.png,
+     first-screen-2-wifi.png, first-screen-3-internet.png, first-screen-4-host.png. -->
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --fg: #1d2129; --muted: #5d6573; --line: #d9dde3;
+    --ok: #1f8a4c; --ok-bg: #e6f4ec; --bad: #c62828; --bad-bg: #fdecec;
+    --warn: #a15c00; --warn-bg: #fff4e0; --neutral: #6b7280; --neutral-bg: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e2229; --fg: #e8eaee; --muted: #9aa3b1; --line: #343a44;
+      --ok: #4cc27f; --ok-bg: #173325; --bad: #ff6b6b; --bad-bg: #3a1c1f;
+      --warn: #f0a640; --warn-bg: #3a2b15; --neutral: #9aa3b1; --neutral-bg: #2a2f37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .lang { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .lang label { margin-right: 12px; cursor: pointer; }
+  .mock { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); max-width: 1500px; }
+  .state-name { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+  .tabs { display: flex; gap: 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding: 0 4px 6px; margin-bottom: 10px; }
+  .tabs b { color: var(--fg); }
+  .hero { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--neutral); border-radius: 10px; padding: 14px 16px; }
+  .hero.ok { border-left-color: var(--ok); } .hero.bad { border-left-color: var(--bad); }
+  .hero.warn { border-left-color: var(--warn); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  h1 { margin: 0; font-size: 22px; }
+  .pill { font-size: 12px; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.neutral { background: var(--neutral-bg); color: var(--neutral); }
+  .sentence { margin: 8px 0 2px; font-size: 16px; }
+  .when { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .next { background: var(--neutral-bg); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; }
+  .next b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .extra { margin: 0 0 8px; font-size: 13px; }
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 10px 0 6px; font-size: 13px; }
+  .hop { padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); }
+  .hop.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .hop.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+  .hop.neutral { background: var(--neutral-bg); color: var(--neutral); border-color: transparent; }
+  .paths { display: flex; flex-direction: column; gap: 3px; }
+  .arrow { color: var(--muted); }
+  details { font-size: 13px; color: var(--muted); }
+  details p { margin: 6px 0 0; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .below { margin-top: 10px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .uk { display: none; }
+  body:has(#lang-uk:checked) .uk { display: revert; }
+  body:has(#lang-uk:checked) .en { display: none; }
+  body:has(section:target) .mock > section:not(:target) { display: none; }
+  body:has(section:target) .mock { grid-template-columns: minmax(360px, 560px); }
+</style>
+</head>
+<body>
+<p class="lang">
+  <label><input type="radio" name="lang" id="lang-en" checked> English</label>
+  <label><input type="radio" name="lang" id="lang-uk"> Українська</label>
+  <span>Synthetic data. "Now" is 14:25.</span>
+</p>
+<div class="mock">
+
+  <!-- 1. All good -->
+  <section id="s1">
+    <p class="state-name">1. All good</p>
+    <div class="tabs"><b>Now</b><span>Sessions</span><span>Map</span><span>Diagnostics</span></div>
+    <div class="hero ok">
+      <div class="head">
+        <h1><span class="en">All OK</span><span class="uk">Усе гаразд</span></h1>
+        <span class="pill ok"><span class="en">Canary healthy</span><span class="uk">Канарка справна</span></span>
+      </div>
+      <p class="sentence"><span class="en">All monitored paths answer normally.</span><span class="uk">Усі шляхи відповідають нормально.</span></p>
+      <p class="when"><span class="en">since 08:12 · for 6 h 13 min</span><span class="uk">з 08:12 · уже 6 год 13 хв</span></p>
+      <div class="next"><b><span class="en">What to do</span><span class="uk">Що робити</span></b>
+        <span class="en">Nothing to do. linkwatch keeps watching.</span><span class="uk">Нічого робити не треба. linkwatch і далі стежить.</span></div>
+      <p class="extra"><span class="en">Last outage: Wi-Fi problem, 11:40, lasted 3 min.</span><span class="uk">Останній збій: Проблема Wi-Fi, 11:40, тривав 3 хв.</span></p>
+      <div class="strip">
+        <span class="hop ok"><span class="en">This device</span><span class="uk">Цей пристрій</span></span><span class="arrow">→</span>
+        <span class="paths"><span class="hop ok">Wi-Fi</span><span class="hop ok"><span class="en">Cable</span><span class="uk">Кабель</span></span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Router</span><span class="uk">Роутер</span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Provider</span><span class="uk">Провайдер</span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Internet</span><span class="uk">Інтернет</span></span>
+      </div>
+      <details><summary><span class="en">Details</span><span class="uk">Подробиці</span></summary>
+        <p><span class="en">The paths are healthy now; 2 earlier incidents were recorded in this session.</span><span class="uk">Зараз шляхи в нормі; раніше в цьому сеансі було інцидентів: 2.</span></p>
+        <p class="mono">canary-demo → wlan-demo · 3 ms · 5 GHz -58 dBm · eth-demo · 1 ms → 192.0.2.1 → provider hop 12 ms → internet 18 ms</p>
+      </details>
+    </div>
+    <div class="below"><span class="en">Below (unchanged): Paths · Measuring · Last hour · Recent incidents</span><span class="uk">Нижче (без змін): Шляхи · Вимірювання · Остання година · Нещодавні інциденти</span></div>
+  </section>
+
+  <!-- 2. Wi-Fi of this device bad, cable good -->
+  <section id="s2">
+    <p class="state-name">2. Wi-Fi of this device bad, cable good</p>
+    <div class="tabs"><b>Now</b><span>Sessions</span><span>Map</span><span>Diagnostics</span></div>
+    <div class="hero bad">
+      <div class="head">
+        <h1><span class="en">Wi-Fi problem</span><span class="uk">Проблема Wi-Fi</span></h1>
+        <span class="pill ok"><span class="en">Canary healthy</span><span class="uk">Канарка справна</span></span>
+      </div>
+      <p class="sentence"><span class="en">The cable path works, Wi-Fi fails: the fault is on the wireless hop.</span><span class="uk">Кабель працює, Wi-Fi ні: збій на бездротовій ділянці.</span></p>
+      <p class="when"><span class="en">since 14:18 · for 7 min</span><span class="uk">з 14:18 · уже 7 хв</span></p>
+      <div class="next"><b><span class="en">What to do</span><span class="uk">Що робити</span></b>
+        <span class="en">Restart the Wi-Fi on the router, or move this device closer. Do not call the provider: the cable works.</span><span class="uk">Перезапустіть Wi-Fi на роутері або перенесіть пристрій ближче. Не телефонуйте провайдеру: кабель працює.</span></div>
+      <div class="strip">
+        <span class="hop ok"><span class="en">This device</span><span class="uk">Цей пристрій</span></span><span class="arrow">→</span>
+        <span class="paths"><span class="hop bad">Wi-Fi</span><span class="hop ok"><span class="en">Cable</span><span class="uk">Кабель</span></span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Router</span><span class="uk">Роутер</span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Provider</span><span class="uk">Провайдер</span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Internet</span><span class="uk">Інтернет</span></span>
+      </div>
+      <details><summary><span class="en">Details</span><span class="uk">Подробиці</span></summary>
+        <p><span class="en">The cable stayed stable while Wi-Fi failed: weak signal (median -79 dBm).</span><span class="uk">Кабель працював стабільно, а Wi-Fi обривався: слабкий сигнал (медіана -79 dBm).</span></p>
+        <p><span class="en">DNS fails on the Wi-Fi path: part of the Wi-Fi problem.</span><span class="uk">DNS не працює на шляху Wi-Fi: це частина проблеми Wi-Fi.</span></p>
+        <p class="mono">canary-demo → wlan-demo · router timeout · 2.4 GHz -79 dBm · eth-demo · 1 ms → 192.0.2.1 → provider hop 12 ms → internet 18 ms</p>
+      </details>
+    </div>
+    <div class="below"><span class="en">Below (unchanged): Paths · Measuring · Last hour · Recent incidents</span><span class="uk">Нижче (без змін): Шляхи · Вимірювання · Остання година · Нещодавні інциденти</span></div>
+  </section>
+
+  <!-- 3. Internet down on all paths -->
+  <section id="s3">
+    <p class="state-name">3. Internet down on all paths</p>
+    <div class="tabs"><b>Now</b><span>Sessions</span><span>Map</span><span>Diagnostics</span></div>
+    <div class="hero bad">
+      <div class="head">
+        <h1><span class="en">Internet problem</span><span class="uk">Проблема інтернету</span></h1>
+        <span class="pill ok"><span class="en">Canary healthy</span><span class="uk">Канарка справна</span></span>
+      </div>
+      <p class="sentence"><span class="en">The provider answers, internet targets do not.</span><span class="uk">Провайдер відповідає, а цілі в інтернеті ні.</span></p>
+      <p class="when"><span class="en">since 14:11 · for 14 min</span><span class="uk">з 14:11 · уже 14 хв</span></p>
+      <div class="next"><b><span class="en">What to do</span><span class="uk">Що робити</span></b>
+        <span class="en">Wait 15 minutes. If it lasts, call the provider: your router and the line answer.</span><span class="uk">Зачекайте 15 хвилин. Якщо не минеться, телефонуйте провайдеру: ваш роутер і лінія відповідають.</span></div>
+      <p class="extra"><span class="en">Alert sent at 14:12.</span><span class="uk">Сповіщення надіслано о 14:12.</span></p>
+      <div class="strip">
+        <span class="hop ok"><span class="en">This device</span><span class="uk">Цей пристрій</span></span><span class="arrow">→</span>
+        <span class="paths"><span class="hop ok">Wi-Fi</span><span class="hop ok"><span class="en">Cable</span><span class="uk">Кабель</span></span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Router</span><span class="uk">Роутер</span></span><span class="arrow">→</span>
+        <span class="hop ok"><span class="en">Provider</span><span class="uk">Провайдер</span></span><span class="arrow">→</span>
+        <span class="hop bad"><span class="en">Internet</span><span class="uk">Інтернет</span></span>
+      </div>
+      <details><summary><span class="en">Details</span><span class="uk">Подробиці</span></summary>
+        <p><span class="en">The local network and the provider answered, but internet targets timed out.</span><span class="uk">Локальна мережа і провайдер відповідали, а цілі в інтернеті ні.</span></p>
+        <p class="mono">canary-demo → wlan-demo · 4 ms · 5 GHz -57 dBm · eth-demo · 1 ms → 192.0.2.1 → provider hop 11 ms → internet no reply</p>
+      </details>
+    </div>
+    <div class="below"><span class="en">Below (unchanged): Paths · Measuring · Last hour · Recent incidents</span><span class="uk">Нижче (без змін): Шляхи · Вимірювання · Остання година · Нещодавні інциденти</span></div>
+  </section>
+
+  <!-- 4. Canary not healthy (host stalled) -->
+  <section id="s4">
+    <p class="state-name">4. Canary not healthy (measuring host stalled)</p>
+    <div class="tabs"><b>Now</b><span>Sessions</span><span>Map</span><span>Diagnostics</span></div>
+    <div class="hero warn">
+      <div class="head">
+        <h1><span class="en">Canary not healthy</span><span class="uk">Канарка несправна</span></h1>
+        <span class="pill bad"><span class="en">The measuring host runs late</span><span class="uk">Вимірювальний пристрій запізнюється</span></span>
+      </div>
+      <p class="sentence"><span class="en">The measuring host ran late, so its probes can have timed out on the host. The paths show: Internet problem. This is not confirmed as a network fault.</span><span class="uk">Вимірювальний пристрій запізнювався, тому його проби могли не дочекатися відповіді через сам пристрій. Шляхи показують: Проблема інтернету. Збій мережі не підтверджено.</span></p>
+      <p class="when"><span class="en">since 14:23 · for 2 min</span><span class="uk">з 14:23 · уже 2 хв</span></p>
+      <div class="next"><b><span class="en">What to do</span><span class="uk">Що робити</span></b>
+        <span class="en">Do not restart the router or call the provider. Open Diagnostics → Observer &amp; session.</span><span class="uk">Не перезапускайте роутер і не телефонуйте провайдеру. Відкрийте «Діагностика» → «Спостерігач та сесія».</span></div>
+      <div class="strip">
+        <span class="hop bad"><span class="en">This device</span><span class="uk">Цей пристрій</span></span><span class="arrow">→</span>
+        <span class="paths"><span class="hop neutral">Wi-Fi</span><span class="hop neutral"><span class="en">Cable</span><span class="uk">Кабель</span></span></span><span class="arrow">→</span>
+        <span class="hop neutral"><span class="en">Router</span><span class="uk">Роутер</span></span><span class="arrow">→</span>
+        <span class="hop neutral"><span class="en">Provider</span><span class="uk">Провайдер</span></span><span class="arrow">→</span>
+        <span class="hop neutral"><span class="en">Internet</span><span class="uk">Інтернет</span></span>
+      </div>
+      <details><summary><span class="en">Details</span><span class="uk">Подробиці</span></summary>
+        <p><span class="en">The canary is this measuring device. Its answer counts only while it runs well.</span><span class="uk">Канарка — це цей вимірювальний пристрій. Його відповідь чогось варта, лише поки він працює справно.</span></p>
+        <p class="mono">canary-demo · CPU 98% · ticks late → wlan-demo · eth-demo → 192.0.2.1 → provider hop → internet (not confirmed)</p>
+      </details>
+    </div>
+    <div class="below"><span class="en">Below (unchanged): Paths · Measuring · Last hour · Recent incidents</span><span class="uk">Нижче (без змін): Шляхи · Вимірювання · Остання година · Нещодавні інциденти</span></div>
+  </section>
+
+</div>
+</body>
+</html>
