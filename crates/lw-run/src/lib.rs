@@ -5,6 +5,7 @@
 
 mod background;
 pub mod control;
+mod counters_task;
 mod frontend;
 mod observer;
 mod session_choice;

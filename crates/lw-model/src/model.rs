@@ -393,6 +393,8 @@ pub enum Record {
     Host(HostSample),
     Router(RouterSample),
     Lan(LanSample),
+    /// Link and host counters of the run (task 0422), on the `host` stream.
+    Counters(RunCounters),
     /// A record type written by a newer version (forward compatibility; never written).
     #[serde(other)]
     Unknown,

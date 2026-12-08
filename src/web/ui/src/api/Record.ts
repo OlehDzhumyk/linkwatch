@@ -4,6 +4,7 @@ import type { EventKind } from "./EventKind.js";
 import type { HostSample } from "./HostSample.js";
 import type { LanSample } from "./LanSample.js";
 import type { RouterSample } from "./RouterSample.js";
+import type { RunCounters } from "./RunCounters.js";
 import type { Sample } from "./Sample.js";
 import type { ScanReport } from "./ScanReport.js";
 import type { SpeedResult } from "./SpeedResult.js";
@@ -13,4 +14,4 @@ import type { WifiStation } from "./WifiStation.js";
 /**
  * Everything written to disk is a Record inside an Envelope.
  */
-export type Record = { "type": "sample" } & Sample | { "type": "event" } & EventKind | { "type": "wifi" } & WifiStation | { "type": "survey", iface: string, entries: Array<SurveyEntry>, } | { "type": "channel_load" } & ChannelLoad | { "type": "scan" } & ScanReport | { "type": "speed" } & SpeedResult | { "type": "heartbeat", uptime_s: number, } | { "type": "host" } & HostSample | { "type": "router" } & RouterSample | { "type": "lan" } & LanSample | { "type": "unknown" };
+export type Record = { "type": "sample" } & Sample | { "type": "event" } & EventKind | { "type": "wifi" } & WifiStation | { "type": "survey", iface: string, entries: Array<SurveyEntry>, } | { "type": "channel_load" } & ChannelLoad | { "type": "scan" } & ScanReport | { "type": "speed" } & SpeedResult | { "type": "heartbeat", uptime_s: number, } | { "type": "host" } & HostSample | { "type": "router" } & RouterSample | { "type": "lan" } & LanSample | { "type": "counters" } & RunCounters | { "type": "unknown" };

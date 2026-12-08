@@ -152,3 +152,66 @@ fn merge_fingerprint(dst: &mut NetworkFingerprint, src: &NetworkFingerprint) {
         }
     }
 }
+
+/// Task 0422: the counter records add evidence and change no result, for this reader and for one
+/// that does not know them.
+#[cfg(test)]
+mod counters_tests {
+    use super::analysis_tests::golden_tests::snapshot;
+    use super::*;
+    use crate::model::*;
+    use crate::store::synth::{self, SynthSession};
+    use chrono::{DateTime, Duration, TimeZone, Utc};
+
+    fn at(second: i64) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 3, 1, 21, 0, 0).unwrap() + Duration::seconds(second)
+    }
+
+    fn sample(iface: &str, role: IfaceRole, bad: bool) -> Record {
+        let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+        let s = serde_json::json!({
+            "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
+            "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
+            "state": if bad { PathState::LanDown } else { PathState::Ok },
+        });
+        Record::Sample(serde_json::from_value(s).unwrap())
+    }
+
+    /// Ten minutes of two paths with one Wi-Fi outage; `counters` adds a record each 10 s.
+    fn session(data: &Path, name: &str, counters: bool) -> std::path::PathBuf {
+        let mut s = SynthSession::create(data, &synth::meta(name, at(0)), at(0)).unwrap();
+        for second in 0..600 {
+            let mut records =
+                vec![sample("wlo1", IfaceRole::Wifi, (200..260).contains(&second)), sample("eth0", IfaceRole::Ethernet, false)];
+            if counters && second % 10 == 0 {
+                let link = LinkCounters { iface: "wlo1".into(), carrier_changes: Some(2), ..Default::default() };
+                let host = HostCounters { softnet_dropped: Some(9), oom_kills: Some(1), ..Default::default() };
+                records.push(Record::Counters(RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: Vec::new() }));
+            }
+            s.write(at(second), records);
+        }
+        let dir = s.dir().to_path_buf();
+        s.finish().unwrap();
+        dir
+    }
+
+    fn report(dir: &Path) -> serde_json::Value {
+        snapshot(&load(dir, &LoadOpts::default()).unwrap().report)
+    }
+
+    #[test]
+    fn counter_records_change_no_result_also_for_a_reader_that_does_not_know_them() {
+        let data = tempfile::tempdir().unwrap();
+        let without = report(&session(data.path(), "without", false));
+        let dir = session(data.path(), "with", true);
+        assert_eq!(report(&dir), without, "this reader");
+        // What an older version sees: a record type that it does not know.
+        let file = dir.join(store::stream_file_name(Stream::Host, at(0).date_naive()));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text.matches(r#""type":"counters""#).count(), 60);
+        std::fs::write(&file, text.replace(r#""type":"counters""#, r#""type":"counters_unknown_here""#)).unwrap();
+        let read: Vec<Record> = store::read::iter(&dir, Stream::Host).map(|e| e.rec).collect();
+        assert_eq!(read, vec![Record::Unknown; 60]);
+        assert_eq!(report(&dir), without, "an older reader");
+    }
+}
