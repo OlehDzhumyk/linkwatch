@@ -2,9 +2,9 @@
 //! hard cases of the design brief, the rows whose alert time must stay, the must inputs of the
 //! reviews, and one input per simpler rule. The default is d=3, `min_outage_s` 10.
 
-use super::base_step::GateRule;
 use super::input::word;
 use super::oracle::Prop;
+use super::reference::GateRule;
 use super::sweep::Case;
 
 /// A named input.
@@ -96,7 +96,7 @@ fn reviews() -> Vec<Named> {
 }
 
 /// Each simpler rule of the spec, the named input that breaks it, and the property it breaks.
-pub(super) const SIMPLER_BREAKS: [(GateRule, &str, Prop); 8] = [
+pub(super) const SIMPLER_BREAKS: [(GateRule, &str, Prop); 7] = [
     (GateRule::Base, "C1-why1-layer", Prop::P3),
     (GateRule::Base, "C2-why2-weak-ok-idle", Prop::P3),
     (GateRule::OfTickLayer, "C1-why1-layer", Prop::P3),
@@ -104,5 +104,4 @@ pub(super) const SIMPLER_BREAKS: [(GateRule, &str, Prop); 8] = [
     (GateRule::NoMajority, "C2-why2-weak-ok-idle", Prop::P3),
     (GateRule::RunOnly, "C13-long-stall-heavy-start", Prop::P4),
     (GateRule::RecentOnly, "C14-stall-before-min", Prop::P4),
-    (GateRule::KeepWeak, "C1-why1-layer", Prop::P3),
 ];

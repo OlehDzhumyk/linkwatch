@@ -1,27 +1,27 @@
 //! Task 0371 (design step): the exhaustive check of the host-stall hold of urgent outage alerts
 //! against the oracle of `docs/design/0371-stall-hold.md` (P1-P4 and the delay rule).
 //!
-//! It drives the real tick step over two paths and, over the same inputs, a frozen copy of the
-//! base step (the reference) and the gate rules of the spec: the candidate rule and the simpler
-//! rules that fail. Since task 0371 the real step is the candidate rule: the copy check compares
-//! it with the frozen base step under the candidate gate. The deep sweeps are ignored (about
+//! It drives the real tick step over two paths and, over the same inputs, the reference step (the
+//! step without the proof gate, `reference`) and the gate rules of the spec: the candidate rule and
+//! the simpler rules that fail. Since task 0371 the real step is the candidate rule: the gate check
+//! compares it with the reference step under the candidate gate. The deep sweeps are ignored (about
 //! 1 min). Run them all (about 65 s in debug on the CI host):
 //! `cargo test --locked -p lw-run --lib stall_oracle -- --include-ignored --nocapture`.
 
 use super::*;
 
-mod base_step;
 mod head;
 mod input;
 mod named;
 mod oracle;
+mod reference;
 mod shadow;
 mod sweep;
 
-use base_step::{GateRule, HITS, Hit};
 use head::{Sent, TickOut, WARM};
 use input::{Letter, show};
 use oracle::{PROPS, Prop};
+use reference::{GateRule, HITS};
 use std::sync::OnceLock;
 use sweep::{CaseRun, Space, System, Tally, run_case, sweep};
 
@@ -46,13 +46,12 @@ fn deep_tally() -> &'static Tally {
     })
 }
 
-/// The events of the hold that some debounce does not reach. With d=1 the settle window is empty,
-/// so no settle window reaches its cap.
+/// The events of the hold that some debounce does not reach.
 fn unreached(t: &Tally) -> Vec<String> {
     let mut out = Vec::new();
     for (d, counts) in &t.hits {
         for (h, n) in HITS.iter().zip(counts) {
-            if *n == 0 && !(*d == 1 && *h == Hit::SettlePin) {
+            if *n == 0 {
                 out.push(format!("d={d} {h:?}"));
             }
         }
@@ -65,8 +64,8 @@ fn broken(t: &Tally, sys: System, props: &[Prop]) -> Vec<String> {
     props.iter().filter(|p| t.count(sys, **p) > 0).map(|p| format!("{sys:?} {p:?} {}", t.count(sys, *p))).collect()
 }
 
-/// CI: on the small sweep, the real step is the frozen copy with the candidate gate, the real
-/// step and the candidate keep P1-P4, and every debounce reaches the weak cap, a pin and its clear.
+/// CI: on the small sweep, the real step is the reference with the candidate gate, the real step
+/// and the candidate keep P1-P4, and every debounce reaches each event of the hold.
 #[test]
 fn the_small_sweep_meets_the_oracle() {
     let t = sweep(&small(), &[GateRule::Candidate]);
@@ -74,7 +73,7 @@ fn the_small_sweep_meets_the_oracle() {
     println!("{report}");
     let mut bad = broken(&t, System::Real, &PROPS);
     bad.extend(broken(&t, CANDIDATE, &PROPS));
-    bad.extend(t.copy.keys().map(|d| format!("copy differs for d={d}")));
+    bad.extend(t.gate.keys().map(|d| format!("gate differs for d={d}")));
     bad.extend(unreached(&t));
     assert!(bad.is_empty(), "{bad:?}\n{report}");
 }
@@ -98,7 +97,7 @@ fn the_candidate_meets_the_oracle_on_the_named_inputs() {
     }
 }
 
-/// CI: a real outage keeps its alert time: the frozen base and the candidate send the urgent alert
+/// CI: a real outage keeps its alert time: the base and the candidate send the urgent alert
 /// of each row at the tick of the row.
 #[test]
 fn the_candidate_keeps_the_alert_time_of_the_rows() {
@@ -108,6 +107,13 @@ fn the_candidate_keeps_the_alert_time_of_the_rows() {
         assert_eq!(first_urgent(&r.base), Some(want), "{}: base", n.name);
         assert_eq!(first_urgent(&r.outs[&CANDIDATE]), Some(want), "{}: candidate", n.name);
     }
+}
+
+/// CI (review 0394 r1 f1): the base sends no urgent alert on C22; the gate keeps that.
+#[test]
+fn the_base_sends_no_urgent_alert_on_c22() {
+    let n = named::all().into_iter().find(|n| n.name == "C22-gemini-r2-f2a").expect("a named input");
+    assert_eq!(first_urgent(&run_case(&n.case, &[]).base), None);
 }
 
 /// CI (task 0371): the real step gives the "Wanted" column of spec section 2 on each case
@@ -182,7 +188,7 @@ fn the_real_step_meets_the_oracle_on_the_deep_sweep() {
 }
 
 /// The deep sweep: the candidate keeps P1-P4, each simpler rule breaks one, the real step is the
-/// frozen copy with the candidate gate, and every debounce reaches the weak cap, a pin and its clear.
+/// reference with the candidate gate, and every debounce reaches each event of the hold.
 #[test]
 #[ignore = "0371 oracle: deep sweep, about 1 min"]
 fn the_deep_sweep_meets_the_oracle() {
@@ -192,7 +198,7 @@ fn the_deep_sweep_meets_the_oracle() {
     println!("{report}");
     let mut bad = broken(t, CANDIDATE, &PROPS);
     bad.extend(GateRule::SIMPLER.iter().filter(|r| broken(t, System::Rule(**r), &PROPS).is_empty()).map(|r| format!("{r:?} never fails")));
-    bad.extend(t.copy.keys().map(|d| format!("copy differs for d={d}")));
+    bad.extend(t.gate.keys().map(|d| format!("gate differs for d={d}")));
     bad.extend(unreached(t));
     assert!(bad.is_empty(), "{bad:?}\n{report}");
 }

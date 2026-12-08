@@ -1,10 +1,10 @@
-//! The sweep: every input of a bounded space, run through the real step, the frozen base step and
+//! The sweep: every input of a bounded space, run through the real step, the reference step and
 //! the gate rules; the oracle judges each run. One thread per debounce.
 
-use super::base_step::{BaseTick, BaseTrack, GateRule, HITS};
 use super::head::{Seen, TickOut, WARM, drive};
 use super::input::{Letter, show};
 use super::oracle::{PROPS, Prop, Reference, Violation, check};
+use super::reference::{BaseTick, BaseTrack, GateRule, HITS};
 use super::shadow::{OnTime, ShadowTrack};
 use super::*;
 use std::collections::btree_map::Entry;
@@ -25,17 +25,18 @@ pub(super) struct Case {
     pub(super) ticks: Vec<Letter>,
 }
 
-/// One case: its violations by system, the first tick where the real step and the frozen base step
-/// with the candidate gate differ (task 0371: the real step is that rule), the events of the hold it reached, and the outputs (for the reports).
+/// One case: its violations by system, the first tick where the real step and the reference step
+/// with the candidate gate differ (task 0371: the real step is that rule), the events of the hold
+/// it reached, and the outputs (for the reports).
 pub(super) struct CaseRun {
     pub(super) found: Vec<(System, Violation)>,
-    pub(super) copy_diff: Option<usize>,
-    pub(super) hits: [bool; 5],
+    pub(super) gate_diff: Option<usize>,
+    pub(super) hits: [bool; 4],
     pub(super) outs: BTreeMap<System, Vec<TickOut>>,
     pub(super) base: Vec<TickOut>,
 }
 
-fn replay(seen: &[Seen], facts: &[OnTime], c: &Case, rule: GateRule) -> (Vec<BaseTick>, [bool; 5]) {
+fn replay(seen: &[Seen], facts: &[OnTime], c: &Case, rule: GateRule) -> (Vec<BaseTick>, [bool; 4]) {
     let mut track = BaseTrack::new(c.d, c.min, rule);
     let ticks = seen.iter().zip(facts).enumerate().map(|(i, (s, f))| track.step(s, i, f)).collect();
     (ticks, track.hits())
@@ -50,7 +51,7 @@ pub(super) fn run_case(c: &Case, rules: &[GateRule]) -> CaseRun {
     let r = Reference { base, facts, late: seen.iter().map(|s| s.late).collect(), d: c.d };
     let base: Vec<TickOut> = r.base.iter().map(|b| b.out).collect();
     let candidate: Vec<TickOut> = replay(&seen, &r.facts, c, GateRule::Candidate).0.iter().map(|b| b.out).collect();
-    let copy_diff = real.iter().zip(&candidate).position(|(a, b)| a != b).map(|i| i.saturating_sub(WARM));
+    let gate_diff = real.iter().zip(&candidate).position(|(a, b)| a != b).map(|i| i.saturating_sub(WARM));
     let mut found: Vec<(System, Violation)> = check(&r, &real).into_iter().map(|v| (System::Real, v)).collect();
     let mut outs = BTreeMap::new();
     for rule in rules {
@@ -59,13 +60,13 @@ pub(super) fn run_case(c: &Case, rules: &[GateRule]) -> CaseRun {
         outs.insert(System::Rule(*rule), out);
     }
     outs.insert(System::Real, real);
-    CaseRun { found, copy_diff, hits, outs, base }
+    CaseRun { found, gate_diff, hits, outs, base }
 }
 
 /// A bounded space: per debounce and `min_outage_s`, a prefix (none, or `D`, `W`, `H` for `d` or
 /// `cap` ticks), a body (each word of the sweep letters up to `word_len`, repeated to `cap + 2`
 /// ticks, and with `once` also alone) and a tail (one of `tails`, long enough for the mark to
-/// clear and the alert to come). `cap` is the weak cap of the base hold.
+/// clear and the alert to come). `cap` is the weak cap of the hold.
 pub(super) struct Space {
     pub(super) ds: Vec<u32>,
     pub(super) mins: Vec<u64>,
@@ -125,7 +126,7 @@ impl Space {
     }
 }
 
-/// A violation (or a copy difference) with its input, for the report.
+/// A violation (or a gate difference) with its input, for the report.
 #[derive(Clone, Debug)]
 pub(super) struct Example {
     pub(super) case: Case,
@@ -150,12 +151,12 @@ pub(super) struct Tally {
     pub(super) cases: usize,
     pub(super) ticks: usize,
     /// Per debounce: the cases that reach each event of the hold ([`HITS`] order).
-    pub(super) hits: BTreeMap<u32, [usize; 5]>,
+    pub(super) hits: BTreeMap<u32, [usize; 4]>,
     /// Per system and property: the cases with a violation and the best example.
     pub(super) found: BTreeMap<(System, Prop), (usize, Example)>,
-    /// Per debounce: the cases where the real step differs from the frozen base step with the
+    /// Per debounce: the cases where the real step differs from the reference step with the
     /// candidate gate.
-    pub(super) copy: BTreeMap<u32, (usize, Example)>,
+    pub(super) gate: BTreeMap<u32, (usize, Example)>,
 }
 
 /// Adds `n` cases with the example `ex` to a count, and keeps the better example.
@@ -186,12 +187,9 @@ impl Tally {
                 keep(self.found.entry((sys, v.prop)), Example { case: c.clone(), at: v.at, what: v.what }, 1);
             }
         }
-        if let Some(at) = r.copy_diff {
-            keep(
-                self.copy.entry(c.d),
-                Example { case: c.clone(), at, what: "real step differs from the frozen base step with the candidate gate".into() },
-                1,
-            );
+        if let Some(at) = r.gate_diff {
+            let what = "real step differs from the reference step with the candidate gate".into();
+            keep(self.gate.entry(c.d), Example { case: c.clone(), at, what }, 1);
         }
     }
 
@@ -202,8 +200,8 @@ impl Tally {
         for (key, (n, ex)) in o.found {
             keep(self.found.entry(key), ex, n);
         }
-        for (key, (n, ex)) in o.copy {
-            keep(self.copy.entry(key), ex, n);
+        for (key, (n, ex)) in o.gate {
+            keep(self.gate.entry(key), ex, n);
         }
     }
 
@@ -219,11 +217,11 @@ impl Tally {
             let line: Vec<String> = HITS.iter().zip(hits).map(|(h, n)| format!("{h:?} {n}")).collect();
             s += &format!("  reach d={d}: {}\n", line.join(", "));
         }
-        if self.copy.is_empty() {
-            s += "  copy: the real step equals the frozen base step with the candidate gate on every tick\n";
+        if self.gate.is_empty() {
+            s += "  gate: the real step equals the reference step with the candidate gate on every tick\n";
         }
-        for (d, (n, ex)) in &self.copy {
-            s += &format!("  copy d={d}: {n} cases differ, e.g. {}\n", ex.line());
+        for (d, (n, ex)) in &self.gate {
+            s += &format!("  gate d={d}: {n} cases differ, e.g. {}\n", ex.line());
         }
         for sys in systems {
             let counts: Vec<String> = PROPS.iter().map(|p| format!("{p:?} {}", self.count(*sys, *p))).collect();
