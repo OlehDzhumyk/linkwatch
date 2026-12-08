@@ -59,7 +59,7 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
                     scan.first_gw = Some(gw);
                 }
                 let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
-                let line = gateway_line(out, label, ip, gw, r);
+                let line = gateway_line(out, name, label, ip, gw, r);
                 out.push(line);
             }
             None => out.push(item(
@@ -74,25 +74,32 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
 }
 
 /// The address of the path, or the line that says why the path has none.
-fn address(_name: &str, label: String, role: IfaceRole, l: &LinkState) -> Result<Ipv4Addr, Item> {
+fn address(name: &str, label: String, role: IfaceRole, l: &LinkState) -> Result<Ipv4Addr, Item> {
     if !l.present {
-        return Err(item(Level::Fail, label, "not present", Some("check the name with `ip link`")));
+        let fix = format!("check the name `{name}` with `ip link`");
+        return Err(item(Level::Fail, label, "not present", Some(&fix)).code("iface_missing"));
     }
     if !l.carrier {
         let fix = if role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
         return Err(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
     }
-    l.ipv4.ok_or_else(|| item(Level::Fail, label, "no IPv4 address", Some("enable DHCP on this interface")))
+    l.ipv4.ok_or_else(|| {
+        let fix = format!("enable DHCP on {name}");
+        item(Level::Fail, label, "no IPv4 address", Some(&fix)).code("iface_no_ipv4")
+    })
 }
 
-/// The line of the one ping to the gateway.
-fn gateway_line(_earlier: &[Item], label: String, ip: Ipv4Addr, gw: Ipv4Addr, r: ProbeResult) -> Item {
-    item(
-        if r.ok { Level::Ok } else { Level::Fail },
-        label,
-        format!("{ip}, gateway {gw}: {}", if r.ok { format!("{:.1} ms", r.rtt_ms.unwrap_or(0.0)) } else { r.err.unwrap_or_default() }),
-        (!r.ok).then_some("if error is 'permission', see icmp permission; otherwise the router does not answer on this path"),
-    )
+/// The line of the one ping to the gateway. `earlier` holds the ICMP permission line: when that
+/// failed, no ping can work, and its code alone says so.
+fn gateway_line(earlier: &[Item], name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr, r: ProbeResult) -> Item {
+    if r.ok {
+        return item(Level::Ok, label, format!("{ip}, gateway {gw}: {:.1} ms", r.rtt_ms.unwrap_or(0.0)), None);
+    }
+    let err = r.err.unwrap_or_default();
+    let denied = err == "permission" && earlier.iter().any(|i| i.code == "icmp_permission" && i.level == Level::Fail);
+    let fix = format!("if error is 'permission', see icmp permission; otherwise the router does not answer on {name}");
+    let line = item(Level::Fail, label, format!("{ip}, gateway {gw}: {err}"), Some(&fix));
+    if denied { line } else { line.code("gateway_silent") }
 }
 
 /// Two interfaces in one subnet: ARP flux would mix up the paths. Returns whether they share one.
@@ -135,7 +142,7 @@ mod tests {
     }
 
     fn ping(earlier: &[Item], r: ProbeResult) -> Item {
-        gateway_line(earlier, "iface wlan9 (Wifi)".into(), IP, GW, r)
+        gateway_line(earlier, "wlan9", "iface wlan9 (Wifi)".into(), IP, GW, r)
     }
 
     /// The lines after a failed ICMP permission check, as `check` has them.

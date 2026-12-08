@@ -26,6 +26,11 @@ All notable changes to `linkwatch` are documented in this file.
   `POST /api/pair/approve` (owner only). ADR 0016.
 
 ### Changed
+- **A dead path no longer says GO (task 0447):** three `FAIL` lines of `check` have a readiness
+  code now: `iface_missing` (interface not present), `iface_no_ipv4` and `gateway_silent`. Each is a
+  caveat (`GO WITH CAVEATS`), and `[advisor] accept` can silence it. The start check of the service
+  uses the same codes. An Ethernet line keeps `no_wired_path`. The fix text of these lines names the
+  interface.
 - **Retention of old day files (task 0326 round 2a, ADR 0013):** new `[storage.retention]` keys
   `max_age_days` and `max_bytes` (and `bundle_share_pct`, `bundle_max_age_days`,
   `daily_max_age_days` for later rounds). With no key set nothing is deleted, as before; new
