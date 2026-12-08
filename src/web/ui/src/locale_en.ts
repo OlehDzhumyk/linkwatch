@@ -315,6 +315,7 @@ export const EN = {
   "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",
   "vc.single_health_no_wifi": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.",
   "report.single_inconclusive": ", including {n} incident(s) that could not be attributed to a cause",
+  "vc.single_failing": "The one measured path is failing now; with one path the failing layer cannot be named. Add a second path to tell Wi-Fi from the line.",
   "vc.single_incidents": "The single monitored path had {n} incidents. Add a second path to separate Wi-Fi from the line.",
   "vc.single_line": "The one path reached the router but failed at the provider's first hop: likely the line. With one path, the router itself is not excluded.",
   "vc.single_internet": "On the one path the router and the provider answered, but internet targets timed out. With one path, the router itself is not excluded.",
@@ -378,6 +379,7 @@ export const EN = {
   "now.open_run_observer": "{state} since {t} ({d}): the observer device may cause it, not counted as a network incident",
   "now.obs_one": "{n} incident of the observer device is excluded.",
   "now.obs_other": "{n} incidents of the observer device are excluded.",
+  "now.outage_alert": "Outage alert",
 
   "role.ethernet": "Ethernet",
 

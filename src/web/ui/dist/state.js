@@ -43,6 +43,7 @@ export const state = {
     liveRing: new Map(),
     lastUpdateMs: 0,
     events: [],
+    alerts: [],
     evFilter: "important",
     showAll: false,
     speed: [],

@@ -5,7 +5,8 @@ import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, stateLabel, 
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, verdictSentence } from "./report.js";
-import { isStale, lastDataAt, state } from "./state.js";
+import { alertWords, loadEvents } from "./events.js";
+import { LIVE, isStale, lastDataAt, state } from "./state.js";
 /** Short live explanation while no report exists yet (first minute of a session). A layer that
  * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317).
  * The stall view wins over it: one sentence names the host and the layer as not confirmed
@@ -27,11 +28,32 @@ function caveatDiffers(code, caveat) {
         return caveat;
     return LAYER_CODES.some((c) => code === "single_" + c) && !caveat;
 }
+/** The time of the open alert that the banner showed last; a change reloads the event list. */
+let shownAlertAt = null;
+/** The open outage alert as a banner above the hero (task 0420): the words the run decided, in the UI
+ * language. It closes with the recovery; the event list keeps both. */
+function renderOutageAlert() {
+    const a = state.status?.outage_alert ?? null; // an older monitor sends none
+    const box = byId("outage-alert");
+    box.hidden = a === null;
+    if (a) {
+        const w = alertWords(a);
+        box.className = "alert-banner " + (a.kind === "network" ? "bad" : "warn");
+        byId("outage-alert-title").textContent = w.title;
+        byId("outage-alert-body").textContent = w.body;
+    }
+    if ((a?.at ?? null) !== shownAlertAt) {
+        shownAlertAt = a?.at ?? null;
+        if (state.selectedSession === LIVE)
+            void loadEvents();
+    }
+}
 export function renderHero() {
     const s = state.status;
     const hero = byId("hero");
     if (!s)
         return;
+    renderOutageAlert();
     const rep = state.liveReport;
     // The report sentence describes the whole session; it is only used when it agrees with the
     // live verdict, so the hero never shows two different stories. Title and tone follow the

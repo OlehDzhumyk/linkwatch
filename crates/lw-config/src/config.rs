@@ -201,6 +201,8 @@ pub struct Alerts {
     pub security_events: bool,
     /// Minimum seconds between repeated alerts with the same key.
     pub cooldown_s: u64,
+    /// Language of the outage alert text (task 0420). Default English.
+    pub lang: AlertLang,
 }
 
 /// Readiness advisor (docs/ADVISOR.md).
@@ -214,7 +216,15 @@ pub struct Advisor {
 
 impl Default for Alerts {
     fn default() -> Self {
-        Self { enabled: false, webhook_url: None, bearer_token: None, min_outage_s: 60, security_events: true, cooldown_s: 300 }
+        Self {
+            enabled: false,
+            webhook_url: None,
+            bearer_token: None,
+            min_outage_s: 60,
+            security_events: true,
+            cooldown_s: 300,
+            lang: AlertLang::En,
+        }
     }
 }
 
@@ -411,3 +421,12 @@ pub fn parse_hhmm(s: &str) -> anyhow::Result<(u32, u32)> {
 
 #[cfg(test)]
 mod tests;
+
+/// Language of the outage alert text (`[alerts] lang`, task 0420).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertLang {
+    #[default]
+    En,
+    Uk,
+}

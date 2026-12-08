@@ -65,7 +65,10 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut paths = Paths::new(&ctx, now);
     let mut links = LinkTrack::default();
     let mut runs = open_run::Runs::default();
-    let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, cfg.alerts.min_outage_s, now);
+    let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, cfg.alerts.min_outage_s, now).with_lang(lang_of(cfg.alerts.lang));
+    // A new loop has no open alert (task 0420): a restarted loop never sends the recovery of the
+    // alert of the loop before, so its banner closes here.
+    ctx.live.update(|s| s.outage_alert = None);
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
     let mut router_dns = lw_sense::probe::dns_set::RouterDns::default();

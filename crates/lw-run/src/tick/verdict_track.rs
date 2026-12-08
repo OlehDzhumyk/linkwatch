@@ -25,6 +25,8 @@ pub(super) struct Step {
     pub(super) change: Option<(Verdict, chrono::TimeDelta)>,
     /// The outage alert or its recovery that this tick sends.
     pub(super) alert: Option<notify::AlertMsg>,
+    /// The same alert in every language, for the web UI (task 0420).
+    pub(super) entry: Option<lw_live::AlertEntry>,
 }
 
 impl VerdictTrack {
@@ -38,6 +40,12 @@ impl VerdictTrack {
             alert: OutageAlert::default(),
             min_outage_s,
         }
+    }
+
+    /// The outage alert text in `lang` (`[alerts] lang`, task 0420).
+    pub(super) fn with_lang(mut self, lang: lw_core::verdict::text::Lang) -> Self {
+        self.alert = OutageAlert::new(lang);
+        self
     }
 
     /// One tick: the hold, the live verdict and its start, then the alert. The only place of
@@ -66,8 +74,9 @@ impl VerdictTrack {
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
         let gate = self.proof.gate(self.hold.alert_gate(), v.verdict);
-        let alert = self.alert.decide(v, self.outage_since(), gate, at, self.min_outage_s);
-        Step { live: v, change, alert }
+        let fired = self.alert.fire(v, self.outage_since(), gate, at, self.min_outage_s);
+        let (alert, entry) = fired.map(|f| (f.msg, f.entry)).unzip();
+        Step { live: v, change, alert, entry }
     }
 
     /// The start of the outage time for the alert ([`OverrunHold::outage_since`]): the start of
@@ -95,8 +104,10 @@ impl VerdictTrack {
         self.hold.pinned()
     }
 
-    /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert
-    /// (when alerts are on), and the verdict, its start and the ISP hop live.
+    /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert to
+    /// ntfy (when alerts are on; its cooldown can drop it), the alert that the run decided to the
+    /// live state for the web (always: its own channel, task 0420), and the verdict, its start
+    /// and the ISP hop live.
     pub(super) fn publish(&self, ctx: &Ctx, step: Step, isp_hop: Option<Ipv4Addr>) {
         if let Some((from, lasted)) = step.change {
             emit_verdict_change(ctx, from, step.live, lasted);
@@ -106,6 +117,9 @@ impl VerdictTrack {
         }
         let (live, since) = (self.live, self.since);
         ctx.live.update(|snap| {
+            if let Some(entry) = step.entry {
+                snap.push_alert(entry);
+            }
             snap.verdict = Some(live);
             snap.verdict_since = Some(since);
             snap.isp_hop = isp_hop;

@@ -1017,3 +1017,18 @@ RtnlEvent.family
 RtnlEvent.gateway_mac_hash
 RtnlEvent.iface
 RtnlEvent.lost
+AlertEntry
+AlertEntry.at
+AlertEntry.en
+AlertEntry.kind
+AlertEntry.uk
+AlertEntry.verdict
+AlertKind
+AlertKind = "host_stalled"
+AlertKind = "network"
+AlertKind = "recovery"
+AlertWords
+AlertWords.body
+AlertWords.title
+EventsResponse.alerts
+StatusResponse.outage_alert

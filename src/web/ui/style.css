@@ -284,6 +284,9 @@ details.disc > summary:hover { color: var(--fg); }
 .hero.warn { border-left-color: var(--warn); }
 .hero.bad { border-left-color: var(--bad); }
 .hero.info { border-left-color: var(--info); }
+.alert-banner { border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--r, 6px); padding: var(--s3); margin-bottom: var(--s3); }
+.alert-banner.bad { border-color: var(--bad); }
+.alert-banner .alert-body { white-space: pre-line; margin: var(--s2, 4px) 0 0; }
 .hero-head { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; }
 .hero-title { font-size: 28px; font-weight: 700; line-height: 1.15; }
 .hero.ok .hero-title { color: var(--ok); }

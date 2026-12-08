@@ -41,6 +41,9 @@
 //! A live verdict with the stall caveat (`LiveVerdict::host_stall_caveat`, task 0364) gets the
 //! stall sentence `live_host_stalled` in place of its layer sentence and its one-path sentence;
 //! `Headline::verdict` stays the layer.
+//! A live `SinglePath` with no network incident gets `single_failing`, never a clean sentence
+//! (task 0420). These live sentences are one rule (`live_only::own`); the outage alert uses the
+//! same rule with no report facts (`live_only::headline`).
 //! A session in which no path was ever measured (every interface seen only without link and an
 //! address) gets `nothing_measured`, never a healthy sentence, unless the live verdict names a
 //! failure (task 0383). When even the best path measured under `limits::MIN_MEASURED_SHARE` of
@@ -62,6 +65,7 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
+pub mod alert_text;
 mod all_polluted;
 mod dbm;
 mod dhcp_age;
@@ -69,11 +73,13 @@ mod dns_cause;
 mod evidence;
 mod host_stall;
 pub mod limits;
+pub mod live_only;
 mod nothing_measured;
 mod one_path;
 mod single;
 #[cfg(test)]
 mod tests;
+pub mod text;
 
 pub use dbm::printed_dbm;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
@@ -151,7 +157,7 @@ impl Basis {
 }
 
 /// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
-/// support pack has a Ukrainian text for each (`support_report::i18n::headline_text`). A test
+/// support pack has a Ukrainian text for each (`text::localized`). A test
 /// keeps this list equal to what `explain_with` returns.
 #[cfg(any(test, feature = "test-util"))]
 pub const CODES: &[&str] = &[
@@ -187,6 +193,7 @@ pub const CODES: &[&str] = &[
     "single_internet",
     "single_upstream",
     "single_dns",
+    "single_failing",
     "live_host_stalled",
     "nothing_measured",
     "little_measured",
@@ -264,9 +271,8 @@ pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
         if let Some(h) = nothing_measured::headline(c.unmeasured, c.one_path.live) {
             return h;
         }
-        let stalled = said.and_then(host_stall::headline);
-        let alone = || said.filter(|s| s.router_not_excluded()).and_then(|s| one_path::headline(s.verdict));
-        evidence::after_layer(stalled.or_else(alone).unwrap_or_else(|| layer_sentence(verdict, c)), &c.evidence)
+        let own = said.and_then(|s| live_only::own(s, c));
+        evidence::after_layer(own.unwrap_or_else(|| layer_sentence(verdict, c)), &c.evidence)
     })
 }
 
