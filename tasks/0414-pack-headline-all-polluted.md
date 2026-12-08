@@ -19,6 +19,7 @@ branch:
 - [ ] Every surface: headline, Markdown, support pack EN and UK, web UI locales, ts-rs bindings if a type changes; CHANGELOG.
 - [ ] Owned files: 
 - [ ] (0416 worker) When only polluted points measured a cable, the pack says "Wi-Fi-only test ... Add a wired Ethernet run" and "Tested directly via wired Ethernet at the router": the words (crates/lw-support-report/src/i18n.rs) say that the cable was on a busy or faulty point. The `RuleFacts` doc comment (pack_rules.rs) says which sessions its cable fields count.
+- [ ] (0416 r1 f2, f1) Add a `counted_wired` field to `RuleFacts` and remove `PackFacts::counted_cable` (one view of the facts); the evening ask (pack_rules/asks.rs:121) reads it and the `polluted_cable_only` flag goes. Do this after 0224 merges (it holds asks.rs).
 
 ## How to check
 
