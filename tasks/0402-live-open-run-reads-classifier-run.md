@@ -1,11 +1,11 @@
 ---
 id: 0402
 title: Live open run reads the classifier's outage run; delete track_run
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0397
-branch:
+branch: t3/w22-0402
 ---
 
 ## Why
@@ -14,9 +14,10 @@ Arch review 14 S1 with f2, f3, f7 (.git/handover/1-0-arch-review-14.md). `crates
 
 ## Done when
 
-- [ ] The classifier exposes its outage run start and last bad tick; the live open run reads them. is_over, track_run, BadRun and IfaceLive::bad_run are deleted.
-- [ ] Rows: OpenRun.since equals the report episode start (f2); a Wi-Fi with an address but no carrier flag then assoc_lost opens a live run as the report does (f3). Red on base.
-- [ ] The 0393 live-vs-report table still passes.
+- [x] The classifier exposes its outage run start and last bad tick; the live open run reads them. is_over, track_run, BadRun and IfaceLive::bad_run are deleted.
+- [x] Rows: OpenRun.since equals the report episode start (f2); a Wi-Fi with an address but no carrier flag then assoc_lost opens a live run as the report does (f3). Red on base.
+- [x] The 0393 live-vs-report table still passes.
+- [x] Owned files: CHANGELOG.md, crates/lw-core/src/classify.rs, crates/lw-core/src/classify/evidence.rs, crates/lw-live/src/lib.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/open_run.rs, crates/lw-run/src/tick/paths.rs, tasks/0402-live-open-run-reads-classifier-run.md
 
 ## State table (before code)
 
@@ -39,3 +40,19 @@ f3: live, `has_link(carrier, inst)` equals `carrier`, because `inst` lacks link 
 ## How to check
 
 `ak check fast`; full CI.
+
+## Result
+
+- `PathClassifier::outage_run` (`OutageEvidence::run`): the first and last bad tick of the outage,
+  by the analyzer's episode rule (`has_link`, `is_no_link_tick`, merge gap). The open run starts
+  there; a path without an outage run (wired, no link: no report episode) starts at its debounced
+  bad state, as before.
+- Deleted: `is_over`, `track_run`, `BadRun`, `IfaceLive::bad_run`, `IfaceLive::carrier_seen`. The
+  reset and carrier memory are `open_run::RunMemory` in the tick loop, not in the live snapshot.
+- `paths.rs`: read-only accessors `PathSet::classifier`, `Paths::classifiers` (coordinator grant).
+- f3 (accepted by the coordinator): not reproducible live. Carrier false gives `link_down`
+  (`instant_state`), so `has_link(carrier, inst)` equals `carrier`; no red row. The classifier's
+  run now gives the one rule anyway.
+- Restart in the middle of a run: the live run starts at the first bad tick after the restart; a
+  report episode can merge across the restart. No test: the live loop does not see older ticks.
+- Golden diff: none. API fields: none changed (`bad_run`, `carrier_seen` were `serde(skip)`).

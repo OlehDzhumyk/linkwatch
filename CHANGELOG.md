@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The Now view gives the start time of the report (task 0402):** an open run of bad ticks now
+  starts at its first bad tick, where the report episode of the same ticks starts, not when the
+  debounced state turned bad (at 1 s ticks: 2 s earlier). A short return inside the merge gap does
+  not start a new run time. The monitor reads the classifier's outage run; its own second run
+  tracker is gone. Verdicts, the report and the API fields do not change.
 - **The support pack agrees with the comparison about a polluted point (task 0400):** with two or
   more sessions, a Wi-Fi outage of a session with Observer Trust `polluted` no longer makes the pack
   say "Wi-Fi only", also when its own cable stayed up. The comparison detail for a clean and a
