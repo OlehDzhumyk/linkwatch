@@ -199,6 +199,22 @@ All notable changes to `linkwatch` are documented in this file.
   Wi-Fi outage after the cable session ended, or one with the ISP hop, the internet or DNS down
   (the gateway answered), made the pack say "do NOT file an ISP line outage ticket" and send the
   ticket to the landlord. A pack of one session, or of Wi-Fi only, does not change.
+- **The outage alert says the headline and the blame, in English or Ukrainian (task 0420):** the
+  ntfy alert no longer sends a code ("linkwatch outage: wifi_problem"). Its title names who is to
+  blame ("linkwatch: network outage", or the measuring host for a host stall), and its body has the
+  headline sentence of the live verdict, the blame and how sure, and how long the outage lasted.
+  The recovery names the sentence of the alert. The new optional key `[alerts] lang = "en" | "uk"`
+  (default `en`) sets the language. The words come from one live-only rule (`verdict::live_only`)
+  that the report headline also uses; the tick builds no report. The Ukrainian headline words moved
+  from the support pack to `verdict::text`, without a change. The web UI shows the open alert as a
+  banner on the Now view and each alert and recovery in the event list, with the same words in the
+  UI language (`/api/status` `outage_alert`, `/api/events` `alerts`; the last 20, empty after a
+  restart). A host-stall alert keeps its own key and still names the host, not the network.
+- **A live single path that fails is no longer "clean" (task 0420):** with one measured path that
+  fails now and no network incident in the session, the headline said "Monitoring a single path
+  cleanly". It now says `single_failing` ("The one measured path is failing now; with one path the
+  failing layer cannot be named."), in the web report, the Now view and the alert.
+  A report without a live verdict is unchanged.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

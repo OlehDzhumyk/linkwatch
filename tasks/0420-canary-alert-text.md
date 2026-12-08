@@ -1,7 +1,7 @@
 ---
 id: 0420
 title: Alert text with headline and blame (EN, UK) and the same outage alert in the web UI
-status: blocked
+status: done
 priority: p1
 size: m
 depends: 
@@ -22,14 +22,14 @@ tick. Model: Sonnet. Kind: feature. First task of the UI chain.
 
 ## Done when
 
-- [ ] The outage alert title and body carry the headline sentence and the attribution (network to blame, how sure) in the language of a new optional `[alerts] lang = "en" | "uk"` (additive key, C4).
-- [ ] The host-stall alert keeps its rule (names the host, not the network).
-- [ ] The web UI shows the same outage alert (banner while open, an entry in the event list), EN and UK.
-- [ ] Test that fails on master: a Wi-Fi outage alert with `lang = "uk"` has the Ukrainian text of the live-only headline for that live verdict, not the code `wifi_problem`; `Basis::headline` with the same live verdict gives the same sentence.
-- [ ] No analysis in the tick loop: the alert path calls only the live-only rule.
-- [ ] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
-- [ ] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
-- [ ] Owned files: crates/lw-run/src/tick/outage_alert.rs, crates/lw-core/src/verdict/live_only.rs, crates/lw-notify/src/**, crates/lw-web/src/**, src/web/ui/**, tasks/0420-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
+- [x] The outage alert title and body carry the headline sentence and the attribution (network to blame, how sure) in the language of a new optional `[alerts] lang = "en" | "uk"` (additive key, C4).
+- [x] The host-stall alert keeps its rule (names the host, not the network).
+- [x] The web UI shows the same outage alert (banner while open, an entry in the event list), EN and UK.
+- [x] Test that fails on master: a Wi-Fi outage alert with `lang = "uk"` has the Ukrainian text of the live-only headline for that live verdict, not the code `wifi_problem`; `Basis::headline` with the same live verdict gives the same sentence.
+- [x] No analysis in the tick loop: the alert path calls only the live-only rule.
+- [x] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
+- [x] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
+- [x] Owned files: crates/lw-run/src/tick/outage_alert.rs, crates/lw-core/src/verdict/live_only.rs, crates/lw-notify/src/**, crates/lw-web/src/**, src/web/ui/**, tasks/0420-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
 
 ## How to check
 
@@ -59,8 +59,15 @@ part (stall sentence, one-path sentence), so `Basis::headline` and the alert say
 | ntfy title length | title = short prefix + layer name; the full sentence goes in the body. `sanitize_hdr` keeps 180 chars (UK Cyrillic: up to 360 bytes); ntfy allows 1024 bytes and UTF-8 headers | - | - | - |
 | No `[alerts] lang` | English, the same words as today's headline | - | - | UI follows its own locale |
 
-## Blocked (needs files outside the brief)
+## Resolved (coordinator, 2026-12-08)
 
-- `[alerts] lang` must reach `OutageAlert`: it is built in `crates/lw-run/src/tick/verdict_track.rs:38` (`OutageAlert::default()`), and `VerdictTrack::new` is called in `crates/lw-run/src/tick.rs:68`.
-- The web banner and event entry need the open alert outside the tick: a field in `crates/lw-live/src/lib.rs` (`LiveSnapshot`, set in `verdict_track.rs` `publish`), or a new `EventKind` variant in `crates/lw-model/src/model.rs` (session format).
-- Live `SinglePath` (one path failing, no layer) has no live-only sentence: with no report facts `layer_sentence` gives `single_clean` ("Monitoring a single path cleanly"), wrong for an alert. It needs a new code (EN, UK, UI `vc.*`, `CODES`).
+The brief now also owns `crates/lw-run/src/tick/verdict_track.rs`, `crates/lw-run/src/tick.rs` and
+`crates/lw-live/src/lib.rs`: the open alert and the last 20 alerts live in `LiveSnapshot` (empty
+after a restart; the incident list is the record). A live `SinglePath` with no network incident
+gets the new headline code `single_failing`. Outside the list, one line of
+`crates/lw-run/src/tick/overrun_tests.rs` changed: it asserted the old network title.
+
+## Follow-up
+
+- ntfy shows the JSON payload as the message: `build_http_request` posts JSON to the topic URL, and
+  ntfy uses a raw body as the message (out of scope for 0420).
