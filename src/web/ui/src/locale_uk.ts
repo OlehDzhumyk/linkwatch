@@ -252,7 +252,7 @@ export const UK: Record<MsgKey, string> = {
   "menu.read_only": "Тільки перегляд. Щоб керувати замірами, увійдіть на сторінці /signin. Токен показує команда sudo linkwatch web token на пристрої.",
   "menu.no_token": "Веб-токена немає, тому керування замірами вимкнено. Щоб створити токен, виконайте на пристрої sudo linkwatch web token --new.",
   "menu.bad_token_file": "Файл веб-токена на пристрої недійсний, тому керування замірами вимкнено. Виконайте на пристрої sudo linkwatch check.",
-  "menu.unavailable": "Цей процес не веде замірів, тому керувати нічим.",
+  "menu.unavailable": "Цей процес не веде замірів, тому немає чим керувати.",
 
   "theme.label": "Тема",
 

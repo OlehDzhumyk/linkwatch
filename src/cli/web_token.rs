@@ -5,7 +5,7 @@
 
 mod qr;
 
-use lw_check::web_access::{self, UiAnswer};
+use lw_check::web_access::{self, Reach, UiAnswer};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{LAN_LISTEN, Web};
 use std::io::{BufRead, Write};
@@ -116,7 +116,10 @@ fn show(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
         FileToken::Missing => say(io.err, "no web token yet. Make one: sudo linkwatch web token --new"),
         FileToken::Bad(why) => {
             say(io.err, &format!("error: the token file is not valid: {why}"));
-            say(io.err, "replace it: sudo linkwatch web token --new (every device signs in again)");
+            // A wrong owner or mode: the reason ends with its repair command, so advise no new token.
+            if credentials::split_fix(why).1.is_none() {
+                say(io.err, "replace it: sudo linkwatch web token --new (every device signs in again)");
+            }
         }
         FileToken::NoAccess(_) => say(io.err, &format!("error: {SUDO_LINE}")),
     }
@@ -124,8 +127,8 @@ fn show(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
 }
 
 /// `--new`: asks when the new file opens the UI to the network or drops credentials, then writes.
-/// The running service keeps its listen address until a restart (review r3 f1): when the new file
-/// moves it, the addresses are for "after the restart".
+/// `moves` is only for that question; whether an address answers now is asked of the running
+/// service ([`print_access`]).
 fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
     let old = (host.read)(&host.path);
     if let FileToken::NoAccess(_) = old {
@@ -139,7 +142,7 @@ fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
         format!("The UI will listen on the home network ({new_listen}) after a restart: every device there can open the sign-in page.");
     let question = match &old {
         FileToken::Bad(why) => {
-            let q = format!("{} holds credentials this version cannot read ({why}). A new file replaces them.", host.path.display());
+            let q = bad_file_question(&host.path, why);
             Some(if moves { format!("{q} {lan}") } else { q })
         }
         _ if moves => Some(lan),
@@ -155,19 +158,22 @@ fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
     if o.quiet {
         return true;
     }
-    if moves {
-        say(io.out, &format!("Token: {}", secret.expose()));
-        say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
-        let urls = urls(new_listen, host, io);
-        list_addresses(secret.expose(), new_listen, &urls, "After the restart, open one of these addresses", o, host, io);
-        say(io.out, CHAT_LINE);
-    } else {
-        print_access(secret.expose(), new_listen, None, web, o, host, io);
-    }
+    print_access(secret.expose(), new_listen, None, web, o, host, io);
     if !matches!(old, FileToken::Missing) {
         say(io.out, "Every device that signed in with the old token must sign in again.");
     }
     true
+}
+
+/// What `--new` over a bad file asks. It names the real cause: a wrong owner or mode has a repair
+/// command, and only other refusals are about the content.
+fn bad_file_question(path: &Path, reason: &str) -> String {
+    match credentials::split_fix(reason) {
+        (cause, Some(fix)) => {
+            format!("{cause}. The repair for this is: {fix}. A new file replaces the token: every device signs in again.")
+        }
+        (_, None) => format!("{} holds credentials this version cannot read ({reason}). A new file replaces them.", path.display()),
+    }
 }
 
 /// A new secret in a new file; None after an error (said on stderr, without the secret).
@@ -214,42 +220,55 @@ fn confirm(question: &str, o: &Opts, io: &mut Io) -> bool {
     line.trim() == "yes"
 }
 
-/// The token, the addresses to open (only when the UI answers there), the QR and the warning.
+/// The token, the addresses to open, the QR and the warning. The addresses show only when the
+/// running service answers there, or as "after the restart" when it still listens on loopback.
 fn print_access(token: &str, listen: SocketAddr, note: Option<&str>, web: &Web, o: &Opts, host: &Host, io: &mut Io) {
     say(io.out, &format!("Token: {token}"));
     if let Some(n) = note {
         say(io.out, n);
     }
-    if !web.enabled {
-        say(io.out, "The web UI is off in the config ([web] enabled = false).");
+    if web.enabled {
+        reach_and_addresses(token, listen, o, host, io);
     } else {
-        match (host.answer)(listen) {
-            UiAnswer::Linkwatch => addresses(token, listen, o, host, io),
-            UiAnswer::Other => say(io.out, &format!("Another program answers on {listen}: {PORT_BUSY}, then restart the service.")),
-            UiAnswer::Nothing => say(
-                io.out,
-                &format!(
-                    "The UI does not answer on {listen}. Start the service: sudo systemctl start linkwatch. \
-                     If it runs, the port was busy at its start: {PORT_BUSY}."
-                ),
-            ),
-        }
+        say(io.out, "The web UI is off in the config ([web] enabled = false).");
     }
     say(io.out, CHAT_LINE);
+}
+
+fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
+    let lan = if listen.ip().is_unspecified() { (host.addresses)() } else { Vec::new() };
+    let (reach, asked) = web_access::reach(listen, lan.first().map(|(_, ip)| *ip), host.answer);
+    let header = match reach {
+        Reach::Open => "Open one of these addresses",
+        Reach::AfterRestart => {
+            say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
+            "After the restart, open one of these addresses"
+        }
+        Reach::Other => return say(io.out, &format!("Another program answers on {asked}: {PORT_BUSY}, then restart the service.")),
+        Reach::Nothing => {
+            return say(
+                io.out,
+                &format!(
+                    "The UI does not answer on {asked}. Start the service: sudo systemctl start linkwatch. \
+                     If it runs, the port was busy at its start: {PORT_BUSY}."
+                ),
+            );
+        }
+        Reach::Unknown => {
+            return say(io.out, &format!("Unknown if the UI is open: {asked} did not answer in time. Run this command again."));
+        }
+    };
+    let urls = urls(listen, lan, io);
+    list_addresses(token, listen, &urls, header, o, host, io);
 }
 
 fn url(ip: std::net::IpAddr, port: u16) -> String {
     format!("http://{}/", SocketAddr::new(ip, port))
 }
 
-fn addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
-    let urls = urls(listen, host, io);
-    list_addresses(token, listen, &urls, "Open one of these addresses", o, host, io);
-}
-
-/// The addresses of `listen`: each up IPv4 interface for `0.0.0.0`. A loopback listen also says
+/// The addresses of `listen`: each address of `lan` for `0.0.0.0`. A loopback listen also says
 /// how to open the UI to other devices.
-fn urls(listen: SocketAddr, host: &Host, io: &mut Io) -> Vec<(String, String)> {
+fn urls(listen: SocketAddr, lan: Vec<(String, Ipv4Addr)>, io: &mut Io) -> Vec<(String, String)> {
     let port = listen.port();
     if listen.ip().is_loopback() {
         say(
@@ -261,7 +280,7 @@ fn urls(listen: SocketAddr, host: &Host, io: &mut Io) -> Vec<(String, String)> {
         );
         vec![(url(listen.ip(), port), "this computer".into())]
     } else if listen.ip().is_unspecified() {
-        (host.addresses)().into_iter().map(|(name, ip)| (url(ip.into(), port), name)).collect()
+        lan.into_iter().map(|(name, ip)| (url(ip.into(), port), name)).collect()
     } else {
         vec![(url(listen.ip(), port), String::new())]
     }

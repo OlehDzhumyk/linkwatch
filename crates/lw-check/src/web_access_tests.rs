@@ -59,6 +59,38 @@ fn the_answer_tells_linkwatch_from_another_program() {
 }
 
 #[test]
+fn a_port_that_accepts_and_says_nothing_is_unknown() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    // Reads until the probe gives up and closes; never answers.
+    let t = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let _ = std::io::Read::read_to_end(&mut s, &mut Vec::new());
+    });
+    assert_eq!(ui_answers(addr), UiAnswer::Unknown);
+    t.join().unwrap();
+}
+
+#[test]
+fn a_listen_address_is_open_only_when_it_answers_itself() {
+    fn loopback_only(a: SocketAddr) -> UiAnswer {
+        if probe_addr(a).ip().is_loopback() { UiAnswer::Linkwatch } else { UiAnswer::Nothing }
+    }
+    fn lan_slow(a: SocketAddr) -> UiAnswer {
+        if probe_addr(a).ip().is_loopback() { UiAnswer::Linkwatch } else { UiAnswer::Unknown }
+    }
+    let any: SocketAddr = "0.0.0.0:8080".parse().unwrap();
+    let lan = Some(Ipv4Addr::new(192, 0, 2, 10));
+    let asked: SocketAddr = "192.0.2.10:8080".parse().unwrap();
+    // The service still listens on loopback.
+    assert_eq!(reach(any, lan, loopback_only), (Reach::AfterRestart, asked));
+    // No answer in time on the home network: loopback does not make it open.
+    assert_eq!(reach(any, lan, lan_slow), (Reach::Unknown, asked));
+    // No interface address: loopback is all that can be asked.
+    assert_eq!(reach(any, None, loopback_only), (Reach::Open, any));
+}
+
+#[test]
 fn check_warns_about_a_busy_web_port_only_when_another_program_holds_it() {
     let cfg = Config::default();
     // The running linkwatch holds the port: no warning.
