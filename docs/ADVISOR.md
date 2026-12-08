@@ -47,7 +47,8 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 
 A path is live when its interface has an IPv4 address and a ping gets a reply through it: from its
 gateway, or from one of `[targets] internet`. The gateway is `[targets] gateway`, else the default
-route of the interface, as in the run.
+route of the interface, as in the run. When the setting differs from the default route, `check`
+pings both: a default route that does not answer is a second `gateway_silent` line.
 
 `no_live_path` says that no monitored path is live. It blocks: the run gets no reply to measure.
 This also covers a host whose only path is Wi-Fi with no carrier. A failed ICMP permission check

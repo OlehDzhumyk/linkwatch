@@ -62,6 +62,8 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
                 let answered = r.ok;
                 let line = gateway_line(out, name, label, ip, gw, r);
                 out.push(line);
+                let route = route_line(out, name, l.gateway, gw).await;
+                out.extend(route);
                 answered
             }
             None => {
@@ -84,6 +86,22 @@ fn probed_gateway(cfg: &Config, l: &LinkState) -> Option<Ipv4Addr> {
 fn no_route_line(name: &str, label: String, ip: Ipv4Addr) -> Item {
     let fix = format!("give {name} a gateway (a default route with a higher metric is enough)");
     item(Level::Warn, label, format!("{ip}, no default route on this interface"), Some(&fix)).code("no_default_route")
+}
+
+/// The default route of the interface, when `[targets] gateway` replaces it in the probes: a dead
+/// one still breaks the path to the internet, so it still shows.
+async fn route_line(earlier: &[Item], name: &str, route: Option<Ipv4Addr>, probed: Ipv4Addr) -> Option<Item> {
+    let route = route.filter(|r| *r != probed)?;
+    let r = net::ping(name, route.into()).await;
+    if r.ok {
+        return None;
+    }
+    let err = r.err.unwrap_or_default();
+    let mut line = silent_gateway(earlier, name, format!("iface {name} route"), format!("default route via {route}: {err}"), &err);
+    line.fix = Some(format!(
+        "the default route of {name} goes via {route}, which does not answer; [targets] gateway is {probed}: correct the route or the setting"
+    ));
+    Some(line)
 }
 
 /// One reply from an internet target through this path: a router can ignore ping and still carry

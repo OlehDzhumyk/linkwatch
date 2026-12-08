@@ -121,3 +121,24 @@ async fn a_silent_router_with_internet_answers_is_a_caveat() {
         assert_eq!((ready.level, codes(&ready)), (level, want), "{case}");
     }
 }
+
+/// The run probes `[targets] gateway`. A dead default route of the interface still shows.
+#[tokio::test]
+async fn a_dead_default_route_gateway_shows_beside_the_configured_one() {
+    let configured = Ipv4Addr::new(192, 0, 2, 254);
+    let mut h = host("two-gateways", &["wlan9"]);
+    h.0.targets.gateway = Some(configured.into());
+    let only_configured = || routed().answers("wlan9", configured);
+    // (case, network, level, codes); the default route of `routed` is GW.
+    let rows = [
+        ("both answer", only_configured().answers("wlan9", GW), ReadyLevel::Go, vec![]),
+        ("route gateway dead", only_configured(), ReadyLevel::GoWithCaveats, vec![("gateway_silent", false)]),
+        ("both dead", routed(), ReadyLevel::NoGo, vec![("no_live_path", true), ("gateway_silent", false), ("gateway_silent", false)]),
+    ];
+    for (case, net, level, want) in rows {
+        let ready = assess(&paths(net, &h).await, &h.0);
+        assert_eq!((ready.level, codes(&ready)), (level, want), "{case}");
+    }
+    let top = assess(&paths(only_configured(), &h).await, &h.0).top.expect("the route item");
+    assert!(top.fix.contains("wlan9") && top.fix.contains(&GW.to_string()), "{}", top.fix);
+}
