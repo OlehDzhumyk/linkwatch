@@ -10,6 +10,8 @@ pub(super) struct VerdictTrack {
     /// 0362); `None` while the verdict is not failing.
     bad_since: Option<chrono::DateTime<chrono::Utc>>,
     hold: OverrunHold,
+    /// The proof of the on-time ticks after a host stall (task 0371).
+    proof: ProofGate,
     alert: OutageAlert,
     /// `alerts.min_outage_s`: how long a bad verdict lasts before the outage alert.
     min_outage_s: u64,
@@ -32,6 +34,7 @@ impl VerdictTrack {
             since: now,
             bad_since: None,
             hold: OverrunHold::new(debounce_ticks),
+            proof: ProofGate::new(debounce_ticks, min_outage_s),
             alert: OutageAlert::default(),
             min_outage_s,
         }
@@ -41,8 +44,17 @@ impl VerdictTrack {
     /// this order; the tick loop and the test harnesses call it. The verdict and its one-path
     /// fact are held together over late ticks, and the stall mark of the tick goes with them: the
     /// alert here, the headline, the advisor and the web read the same value (ADR 0010 rule 3,
-    /// tasks 0317, 0364).
-    pub(super) fn step(&mut self, of_tick: LiveVerdict, late: Late, class: TickClass, at: chrono::DateTime<chrono::Utc>) -> Step {
+    /// tasks 0317, 0364). `on_time` is the verdict of the on-time states ([`TickPaths::on_time`]):
+    /// after a host stall the urgent alert needs its proof ([`ProofGate::gate`], task 0371).
+    pub(super) fn step(
+        &mut self,
+        of_tick: LiveVerdict,
+        on_time: Verdict,
+        late: Late,
+        class: TickClass,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> Step {
+        self.proof.step(late.host_late(), class, on_time, at);
         let mut v = self.hold.verdict(self.live, of_tick, late, class, at);
         // Task 0364 rule 1: the mark of this tick travels with the verdict. The hold never reads
         // it; a mark change is no verdict change (only `.verdict` is compared below).
@@ -53,7 +65,8 @@ impl VerdictTrack {
         }
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
-        let alert = self.alert.decide(v, self.outage_since(), self.hold.alert_gate(), at, self.min_outage_s);
+        let gate = self.proof.gate(self.hold.alert_gate(), v.verdict);
+        let alert = self.alert.decide(v, self.outage_since(), gate, at, self.min_outage_s);
         Step { live: v, change, alert }
     }
 

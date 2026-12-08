@@ -109,7 +109,8 @@ fn a_one_path_change_under_the_same_verdict_moves_the_caveat_without_a_verdict_c
     let (on_time, late) = (Late::default(), Late { overrun: true, after_long_run: false });
     let mut track = VerdictTrack::new(3, 600, t0());
     let mut step = |paths: &[classify::VerdictPath], late: Late, s: i64| {
-        let got = track.step(verdict_of_tick(paths, true), late, TickClass::Evidence, t0() + CD::seconds(s));
+        let of_tick = verdict_of_tick(paths, true);
+        let got = track.step(of_tick, of_tick.verdict, late, TickClass::Evidence, t0() + CD::seconds(s));
         (got.live.verdict, got.live.router_not_excluded(), got.change.is_some())
     };
     // Three ticks of evidence confirm the outage of the line, seen by both paths.

@@ -26,7 +26,7 @@ pub(super) struct Case {
 }
 
 /// One case: its violations by system, the first tick where the real step and the frozen base step
-/// differ, the events of the hold it reached, and the outputs (for the reports).
+/// with the candidate gate differ (task 0371: the real step is that rule), the events of the hold it reached, and the outputs (for the reports).
 pub(super) struct CaseRun {
     pub(super) found: Vec<(System, Violation)>,
     pub(super) copy_diff: Option<usize>,
@@ -49,7 +49,8 @@ pub(super) fn run_case(c: &Case, rules: &[GateRule]) -> CaseRun {
     let (base, hits) = replay(&seen, &facts, c, GateRule::Base);
     let r = Reference { base, facts, late: seen.iter().map(|s| s.late).collect(), d: c.d };
     let base: Vec<TickOut> = r.base.iter().map(|b| b.out).collect();
-    let copy_diff = real.iter().zip(&base).position(|(a, b)| a != b).map(|i| i.saturating_sub(WARM));
+    let candidate: Vec<TickOut> = replay(&seen, &r.facts, c, GateRule::Candidate).0.iter().map(|b| b.out).collect();
+    let copy_diff = real.iter().zip(&candidate).position(|(a, b)| a != b).map(|i| i.saturating_sub(WARM));
     let mut found: Vec<(System, Violation)> = check(&r, &real).into_iter().map(|v| (System::Real, v)).collect();
     let mut outs = BTreeMap::new();
     for rule in rules {
@@ -152,7 +153,8 @@ pub(super) struct Tally {
     pub(super) hits: BTreeMap<u32, [usize; 5]>,
     /// Per system and property: the cases with a violation and the best example.
     pub(super) found: BTreeMap<(System, Prop), (usize, Example)>,
-    /// Per debounce: the cases where the real step differs from the frozen base step.
+    /// Per debounce: the cases where the real step differs from the frozen base step with the
+    /// candidate gate.
     pub(super) copy: BTreeMap<u32, (usize, Example)>,
 }
 
@@ -185,7 +187,11 @@ impl Tally {
             }
         }
         if let Some(at) = r.copy_diff {
-            keep(self.copy.entry(c.d), Example { case: c.clone(), at, what: "real step differs from the frozen base step".into() }, 1);
+            keep(
+                self.copy.entry(c.d),
+                Example { case: c.clone(), at, what: "real step differs from the frozen base step with the candidate gate".into() },
+                1,
+            );
         }
     }
 
@@ -214,7 +220,7 @@ impl Tally {
             s += &format!("  reach d={d}: {}\n", line.join(", "));
         }
         if self.copy.is_empty() {
-            s += "  copy: the real step equals the frozen base step on every tick\n";
+            s += "  copy: the real step equals the frozen base step with the candidate gate on every tick\n";
         }
         for (d, (n, ex)) in &self.copy {
             s += &format!("  copy d={d}: {n} cases differ, e.g. {}\n", ex.line());

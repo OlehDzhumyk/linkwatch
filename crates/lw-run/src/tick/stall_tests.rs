@@ -140,8 +140,8 @@ struct Run {
     outage_since: Vec<i64>,
 }
 
-/// The live verdict after each tick, as `tick_loop` makes it: the real classifiers of two paths,
-/// `verdict_of_tick`, the class of the tick (`Paths::record`) and the step of the tick loop
+/// The live verdict after each tick, as `tick_loop` makes it: the real classifiers and on-time
+/// states of two paths, the verdicts and the class of the tick (`Paths::record`) and the step of the tick loop
 /// ([`VerdictTrack::step`]: the hold and the outage alert; `min_outage_s` 10).
 fn live(debounce_ticks: u32, ticks: &[T]) -> Run {
     live_with(debounce_ticks, ticks, 10)
@@ -156,21 +156,22 @@ fn live_with(debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
 fn live_on(paths: &[(&str, IfaceRole)], debounce_ticks: u32, ticks: &[T], min_outage_s: u64) -> Run {
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
-    let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
+    let mut cs: Vec<_> = paths.iter().map(|_| (PathClassifier::new(cfg.clone(), t0), OnTimePath::new(debounce_ticks))).collect();
     let (mut hop, mut track, mut had_link) = (IspHop::new(None), VerdictTrack::new(debounce_ticks, min_outage_s, t0), HashMap::new());
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], stall_view: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
-        let (mut states, mut class) = (vec![], ClassOf::default());
-        for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
+        let mut tp = TickPaths::default();
+        for ((name, role), (c, on_time)) in paths.iter().zip(cs.iter_mut()) {
             let up = if *role == IfaceRole::Wifi { t.wifi } else { t.eth };
             let s = sample(name, *role, up, t);
             let (inst, _) = classify_sample(c, &mut hop, &s, at);
+            on_time.feed(inst, c.own_activity(), t.late.host_late());
             if note_link(&mut had_link, name, *role, s.link.carrier, at) {
-                super::paths::take_part(&mut states, &mut class, c, *role, inst);
+                tp.take_part(c, on_time, *role, inst);
             }
         }
-        let step = track.step(verdict_of_tick(&states, hop.known()), t.late, class.class(), at);
+        let step = track.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), t.late, tp.class(), at);
         let msg = step.alert;
         if let Some(m) = &msg
             && i >= 10
@@ -183,7 +184,7 @@ fn live_on(paths: &[(&str, IfaceRole)], debounce_ticks: u32, ticks: &[T], min_ou
             run.shown.push((step.live.verdict, track.host_stalled()));
             let headline = lw_core::verdict::headline(&lw_core::analyze::Report::default(), Some(step.live));
             run.stall_view.push(headline.code == "live_host_stalled");
-            run.degraded.push(states.iter().any(|p| p.state == PathState::Degraded));
+            run.degraded.push(tp.states().iter().any(|p| p.state == PathState::Degraded));
         }
     }
     run
