@@ -19,6 +19,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
 | 0384+0386+0387 | t3/w13-tests-on-base (base 65747ea) | w13-tests (Sonnet) | started 2026-12-08 | Opus review, merge |
+| 0388 | t3/w13-0388 (base 112e01a) | w13-0388 (Opus) | started 2026-12-08; local Docker | Opus review, merge |
 | 0198+0199 | t3/w13-analyze-on-base (base d52be8a) | w13-analyze 0198+0199 (Sonnet) | started 2026-12-08 | Opus review, merge; coordinator runs the local golden check on master |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
@@ -37,7 +38,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 3. Next (ordered)
 1. Before the v0.14.0 tag: 0379 (held, N3/N4; release blocker); 0384 (in flight); 0297 item 1 (null availability, owner yes);
    `verify-linkwatch`; then 0244 (release candidate on the copied lab session), then 0133 (v0.14.0; deploy with the owner).
-2. Next free tasks: 0385 (after w13-analyze: stages/iface_report.rs), 0388 (Opus, local Docker).
+2. Next free task: 0385 (after w13-analyze: stages/iface_report.rs).
 3. 0371 implementation after N1. Then 0376, 0377 (owner yes); 0297 (owner yes); 0326 design; 0222 (touches frozen lw-router: owner).
 4. RELEASE-1.0 rest: IPv6 0228 (+0224, 0226, 0235); A8 0198, A5 0261, A7 0222, A6 0152, A1 0310;
    C4 0309; S3-S4 (0270, 0278 done); R3-R7; Q2-Q4; release prep (O6).
