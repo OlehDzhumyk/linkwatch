@@ -63,10 +63,9 @@ pub fn named_gap(ev: &crate::model::EventKind) -> Option<f64> {
 pub(crate) const RUN_START_SLACK_S: i64 = 5;
 
 /// A minute of channel busy time below this share (%) is never an anomaly, however quiet the channel
-/// usually is (task 0198): such a rise cannot hurt a connection. The strictest published guideline,
-/// the one for voice, is to stay below 20 %
-/// (<https://support.plasma-cloud.com/hc/en-us/articles/12710618586141>). It is the guideline of one
-/// vendor, not a measurement of ours.
+/// usually is (task 0198). Source: one vendor's voice guideline, "keep below 20 % for clear audio"
+/// (Plasma Cloud, <https://support.plasma-cloud.com/hc/en-us/articles/12710618586141>); other
+/// vendors' values not checked. It is not a measurement of ours.
 pub const BUSY_ANOMALY_FLOOR_PCT: f64 = 20.0;
 
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.

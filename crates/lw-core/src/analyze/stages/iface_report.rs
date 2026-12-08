@@ -384,7 +384,8 @@ mod tests {
         for (t, ms) in day(2.0, &[(600, 3, 12.0)]) {
             a.rtt.minutes.push(t, Some(ms), Some(ms));
         }
-        a.radio.signal = day(50.0, &[(900, 3, 62.0)]).into_iter().map(|(t, v)| (t, -v as _)).collect();
+        // -10 dBm to -17 dBm: the detector sees -(dBm), so both values are under the busy floor.
+        a.radio.signal = day(10.0, &[(900, 3, 17.0)]).into_iter().map(|(t, v)| (t, -v as _)).collect();
         let got: Vec<String> = build(&mut ifs, &[], &params()).anomalies.into_iter().map(|a| a.metric).collect();
         assert_eq!(got, ["router RTT ms", "internet RTT ms", "signal dBm (weaker)"], "values under 20 stay anomalies");
     }

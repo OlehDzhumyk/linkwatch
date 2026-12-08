@@ -37,14 +37,13 @@ A channel busy minute below 20 % is no anomaly (`BUSY_ANOMALY_FLOOR_PCT` in `ana
 The floor applies to the value, not to the rise, so the usual value does not move it: where 30 % is
 usual, a rise to 40 % stays an anomaly, as before.
 
-Source of 20 %: the voice guideline of one vendor,
-<https://support.plasma-cloud.com/hc/en-us/articles/12710618586141> ("keep below 20 % for clear
-audio"). Cisco, Zebra and Webex guides give higher limits (40 to 50 %). Those would hide the 25 %
-and 40 % peaks.
+Source of 20 %: one vendor's voice guideline (Plasma Cloud,
+<https://support.plasma-cloud.com/hc/en-us/articles/12710618586141>, "keep below 20 % for clear
+audio"); other vendors' values not checked.
 
 Decision per metric:
 
-- `channel busy %`: floor 20 %. Below it the rise cannot hurt the connection.
+- `channel busy %`: floor 20 %. Below it the channel meets the voice guideline above.
 - `signal dBm (weaker)`: no change. No labelled session shows which 1-minute steps are noise. The
   deviation floor of 5 dB stays. One committed fixture has a real 23 dB drop.
 - `router RTT ms`, `internet RTT ms`: no change. The deviation floor of 5 ms stays.
