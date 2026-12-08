@@ -14,12 +14,7 @@ pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<
     match file {
         FileToken::Missing => None,
         FileToken::Good(_) => Some(item(Level::Ok, "web token", format!("from {}", path.display()), None)),
-        FileToken::Bad(why) => Some(item(
-            Level::Fail,
-            "web token",
-            format!("{why}; the UI shows only the sign-in page, the measurement runs"),
-            Some("write a new file: sudo linkwatch web token --new (every device signs in again)"),
-        )),
+        FileToken::Bad(why) => Some(bad_file(why)),
         // The service user (group linkwatch) may read it; this user may not. Never advise --new:
         // it would sign out every device for a file that is good.
         FileToken::NoAccess(why) => Some(item(
@@ -29,6 +24,15 @@ pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<
             Some("run the check with sudo, or as the service user: sudo -u linkwatch linkwatch check"),
         )),
     }
+}
+
+/// The reader ends a reason with `; fix: <command>` when the file content is not the problem
+/// (mode, owner): that command is the fix. `--new` signs out every device, so it is only the fix
+/// when the reader names none.
+fn bad_file(why: &str) -> Item {
+    let (why, fix) =
+        why.rsplit_once("; fix: ").unwrap_or((why, "write a new file: sudo linkwatch web token --new (every device signs in again)"));
+    item(Level::Fail, "web token", format!("{why}; the UI shows only the sign-in page, the measurement runs"), Some(fix))
 }
 
 #[cfg(test)]
