@@ -21,8 +21,12 @@ mod pairing;
 mod pairing_pages;
 mod pairing_routes;
 mod signin;
+mod start_check;
 mod token;
 
+pub use start_check::{
+    CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,
+};
 pub use token::{TokenFile, TokenRead, TokenReader};
 
 use crate::control::ControlHandle;
@@ -199,6 +203,8 @@ pub struct WebRouterOpts {
     pub open_view: bool,
     /// The token file, used when no config token is given (task 0440).
     pub token_file: Option<TokenFile>,
+    /// The start check of the service (task 0419). None: the status has no `first_run` card.
+    pub start_check: Option<StartCheckFeed>,
 }
 
 /// Concurrent history reads.
@@ -346,6 +352,8 @@ mod pairing_route_tests;
 mod pairing_tests;
 #[cfg(test)]
 mod signin_tests;
+#[cfg(test)]
+mod start_check_tests;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

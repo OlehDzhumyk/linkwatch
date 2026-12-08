@@ -27,3 +27,19 @@ pub(crate) const PAIR_MAX_PER_IP: usize = 2;
 /// Seconds between two polls of the waiting page: a person waits at most 2 s after "Allow", and
 /// one GET per 2 s per visible tab costs nothing.
 pub(crate) const PAIR_POLL_S: u64 = 2;
+
+/// Longest run of the start check (docs/design/first-run.md §2.1). `check` has its own timeout per
+/// probe and ends in about 10 s on the lab host; 60 s covers a slow router port probe.
+pub const START_CHECK_TIMEOUT_S: u64 = 60;
+
+/// Least seconds between two starts of "Check again": a check sends pings and port probes from the
+/// measuring host, and a person needs one run per fix.
+pub(crate) const START_CHECK_MIN_GAP_S: u64 = 30;
+
+/// Seconds after the service start when the card shows a summary per path: 15 minutes (task 0419),
+/// so that the summary does not rest on a few ticks.
+pub(crate) const FIRST_RUN_BASELINE_S: u64 = 900;
+
+/// Seconds after the service start that the card stays (docs/design/first-run.md §2.4): the summary
+/// is visible for 45 minutes after it comes. A NO-GO card stays longer.
+pub(crate) const FIRST_RUN_CARD_S: u64 = 3600;

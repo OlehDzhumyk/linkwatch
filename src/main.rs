@@ -193,7 +193,9 @@ fn main() -> ExitCode {
 async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
     match cmd {
         Cmd::Run { point, label, new_session, no_web } => {
-            let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend(&cfg));
+            // Beside the measurement, never before it: the run does not wait for the start check.
+            let start_check = cli::start_check::spawn(&cfg);
+            let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check)));
             run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
         }
         Cmd::Check { deep } => {
