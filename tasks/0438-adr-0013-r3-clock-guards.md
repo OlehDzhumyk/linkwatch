@@ -1,11 +1,11 @@
 ---
 id: 0438
 title: ADR 0013 r3: wrong-forward NTP clock, a step while the service is down, crash order of the cap count
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w27-0326
 ---
 
 ## Why
@@ -20,7 +20,7 @@ Third Opus report on branch t3/w27-0326 (2026-12-08, head 4f20805; ak keeps no r
 
 ## Done when
 
-- [ ] Items 1-5 in the ADR and the 2a test table, on branch t3/w27-0326.
+- [x] Items 1-5 in the ADR and the 2a test table, on branch t3/w27-0326.
 
 ## How to check
 
