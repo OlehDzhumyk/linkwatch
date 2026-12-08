@@ -96,3 +96,29 @@ fn reconnected_cable_counts_again() {
     let v = tick(&mut had, t0() + CD::seconds(702), PathState::LinkDown, PathState::LinkDown, false, false);
     assert_eq!(v, Verdict::RouterProblem);
 }
+
+/// Task 0353 (follow-up of 0322): the verdict stays and the number of paths that take part
+/// changes. The router caveat follows the tick without a verdict change (`publish` emits the
+/// verdict-change event only for `Step::change`), and the track keeps the new fact.
+#[test]
+fn a_one_path_change_under_the_same_verdict_moves_the_caveat_without_a_verdict_change() {
+    let proven = classify::GatewayEvidence { bad_ticks: 60, answered: 60, ..classify::GatewayEvidence::NONE };
+    let wifi = classify::VerdictPath { role: IfaceRole::Wifi, state: PathState::IspDown, gateway: proven };
+    let both = [wifi, classify::VerdictPath { role: IfaceRole::Ethernet, ..wifi }];
+    let alone = [wifi];
+    let (on_time, late) = (Late::default(), Late { overrun: true, after_long_run: false });
+    let mut track = VerdictTrack::new(3, 600, t0());
+    let mut step = |paths: &[classify::VerdictPath], late: Late, s: i64| {
+        let got = track.step(verdict_of_tick(paths, true), late, TickClass::Evidence, t0() + CD::seconds(s));
+        (got.live.verdict, got.live.router_not_excluded(), got.change.is_some())
+    };
+    // Three ticks of evidence confirm the outage of the line, seen by both paths.
+    assert_eq!(step(&both, on_time, 0), (Verdict::LineProblem, false, true));
+    step(&both, on_time, 1);
+    step(&both, on_time, 2);
+    for (paths, caveat, at) in [(&alone[..], true, 3), (&both[..], false, 5)] {
+        assert_eq!(step(paths, on_time, at), (Verdict::LineProblem, caveat, false), "tick {at}");
+        // A late tick shows what the track keeps, which `publish` puts in the snapshot.
+        assert_eq!(step(&[], late, at + 1), (Verdict::LineProblem, caveat, false), "late tick after {at}");
+    }
+}

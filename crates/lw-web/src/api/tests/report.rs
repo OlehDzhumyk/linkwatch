@@ -283,6 +283,7 @@ async fn the_live_headline_and_status_carry_the_one_path_caveat_of_the_monitor()
         assert_eq!(json(&body)["verdict_code"], code, "one path {one_path}: {body}");
         let (c, body) = get(addr, "/api/status").await;
         assert_eq!(c, 200, "{body}");
+        assert_eq!(json(&body)["verdict"], "line_problem", "{body}");
         assert_eq!(json(&body)["router_not_excluded"], one_path, "{body}");
         assert_eq!(json(&body)["host_stalled"], stalled, "{body}");
         let _ = stop.send(());
