@@ -291,7 +291,7 @@ Step 2 starts after 0440 round 2b is merged (same files). One worker (Sonnet), f
 - `Cargo.toml` (workspace deps `qrcodegen`, `getrandom` for `lw-web`), `Cargo.lock`.
 - `src/main.rs` (`web approve`), `src/cli/mod.rs`, `src/cli/web_approve.rs` (new).
 - `docs/INSTALL.md` (section "Sign in another browser"), `CHANGELOG.md` (Unreleased),
-  `docs/adr/0015-pairing-by-code-the-new-browser-shows-the-owner-approves.md`,
+  `docs/adr/0016-pairing-by-code-the-new-browser-shows-the-owner-approves.md`,
   `docs/design/web-pairing.md` (status line), `tasks/0443-web-pairing.md`.
 
 Step 3 (own branch, after step 2 merges). One worker (Sonnet), full CI and UI build.
@@ -305,7 +305,7 @@ Step 3 (own branch, after step 2 merges). One worker (Sonnet), full CI and UI bu
 - `crates/lw-check` (guests file line), `crates/lw-support-report` (test G10 only).
 - `src/web/ui/src/measure.ts`, `locale_en.ts`, `locale_uk.ts`, `api/ControlResponse.ts`, `dist/`.
 - `docs/design/access-model.md` (§3 points to §9 here), `docs/INSTALL.md`, `CHANGELOG.md`,
-  `docs/adr/0016-guest-credentials-in-a-service-written-file.md`, `tasks/0443-web-pairing.md`.
+  `docs/adr/0017-guest-credentials-in-a-service-written-file.md`, `tasks/0443-web-pairing.md`.
 
 Hit every surface: CLI yes (`web approve`, step 3 `web revoke`, `web guests`); web API yes;
 live monitor no; verdicts no (no new value); strings yes (sign-in and Allow pages EN/UK in Rust,
@@ -315,6 +315,8 @@ CHANGELOG, ADR per step. How to check: full CI on the CI host; manual on a LAN w
 phones: scan path, command path, expiry, restart, (step 3) guest cannot switch the session.
 
 ## 14. Owner questions
+
+Owner 2026-12-08: yes to 1, 2 and 3 (90 days). Step 2 ADR number: 0016; step 3 ADR: 0017.
 
 1. Full approval gives the browser the main owner token, so one full browser cannot be revoked
    alone before 1.0 (only `web token --new`, which ends all). Recommended: yes. Reason: no

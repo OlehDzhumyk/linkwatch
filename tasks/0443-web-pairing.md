@@ -14,7 +14,7 @@ Owner 2026-12-08: a person never types a token by hand; no permanent project inf
 
 ## Done when
 
-- [ ] Step 1: spec (Opus) in `docs/design/web-pairing.md`, owner yes: the sign-in page shows a short code and a QR; the owner approves from a signed-in browser (scan, "Allow") or with `sudo linkwatch web approve <code>`; the waiting page signs in by itself; the code lives 5 min and works once; approve as full or view-only.
+- [x] Step 1: spec (Opus) in `docs/design/web-pairing.md`, owner yes: the sign-in page shows a short code and a QR; the owner approves from a signed-in browser (scan, "Allow") or with `sudo linkwatch web approve <code>`; the waiting page signs in by itself; the code lives 5 min and works once; approve as full or view-only.
 - [ ] Step 2 (before 1.0): approve as full access (owner only).
 - [ ] Step 3 (before 1.0, own branch after step 2): guest view-only access (named credentials, 0441 v2).
 - [ ] The token field stays as a fallback only.
@@ -29,3 +29,4 @@ Step 1 spec written 2026-12-08 (t3/w33-0443-spec), waits for the owner's yes (§
 ## Owner decisions (2026-12-08)
 
 - Pairing before 1.0; guest mode right after it in its own branch (coordinator recommendation accepted).
+- Spec §14: yes to all three (full approval gives the owner token; guests in a service-written file; guest cookie 90 days, revoke by name).
