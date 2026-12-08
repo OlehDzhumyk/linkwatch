@@ -1,8 +1,9 @@
 //! The oracle of the spec over one run: P1-P4 and the delay rule. It judges the output of a system
-//! against the reference (the frozen base step) and the on-time view of each tick.
+//! against the reference (the step without the proof gate, [`super::reference`]) and the on-time view
+//! of each tick.
 
-use super::base_step::BaseTick;
 use super::head::{Sent, TickOut, WARM};
+use super::reference::BaseTick;
 use super::shadow::OnTime;
 use super::*;
 
@@ -98,4 +99,61 @@ fn liveness(r: &Reference, h: &[TickOut]) -> Option<Violation> {
     }
     let first = (bound..h.len()).find(|u| h[*u].alert == Sent::Urgent).map_or("none".to_string(), |u| (u - WARM).to_string());
     Some(Violation { prop: Prop::P4, at: o - WARM, what: format!("bound {}, first urgent {first}", bound - WARM) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tick that a row changes.
+    const AT: usize = WARM + 1;
+
+    /// Four clean ticks on time after the warm-up: a failing verdict, no alert, the base not ready.
+    /// The system under test gives the base output.
+    fn quiet() -> (Reference, Vec<TickOut>) {
+        let shown = Verdict::RouterProblem;
+        let out = TickOut { shown, mark: false, alert: Sent::Nothing };
+        let base = vec![BaseTick { out, ready: false, run_start: WARM }; WARM + 4];
+        let on_time = OnTime { clean: true, shadow: shown, long: false, run: false, recent: false, of_tick: shown, instant: shown };
+        let r = Reference { facts: vec![on_time; base.len()], late: vec![false; base.len()], d: 3, base };
+        let outs = r.base.iter().map(|b| b.out).collect();
+        (r, outs)
+    }
+
+    /// The properties that the check finds after `edit` of [`quiet`].
+    fn broken_by(edit: fn(&mut Reference, &mut [TickOut])) -> Vec<Prop> {
+        let (mut r, mut h) = quiet();
+        edit(&mut r, &mut h);
+        check(&r, &h).iter().map(|v| v.prop).collect()
+    }
+
+    /// The system and the base both send the urgent alert at [`AT`].
+    fn both_urgent(r: &mut Reference, h: &mut [TickOut]) {
+        h[AT].alert = Sent::Urgent;
+        r.base[AT].out = h[AT];
+        r.base[AT].ready = true;
+    }
+
+    /// Each property of the oracle can fail: one output per property breaks it, and only it.
+    #[test]
+    fn each_property_fails_on_an_output_that_breaks_it() {
+        assert_eq!(broken_by(|_, _| {}), Vec::<Prop>::new(), "the base output breaks nothing");
+        let p1 = broken_by(|r, h| {
+            h[AT].mark = true;
+            both_urgent(r, h);
+        });
+        assert_eq!(p1, [Prop::P1], "urgent with the mark");
+        assert_eq!(broken_by(|_, h| h[AT].shown = Verdict::AllOk), [Prop::P2a], "no late tick, not the base output");
+        let p2b = broken_by(|r, h| {
+            both_urgent(r, h);
+            r.base[AT].ready = false;
+        });
+        assert_eq!(p2b, [Prop::P2b], "urgent where the base is not ready");
+        let p3 = broken_by(|r, h| {
+            both_urgent(r, h);
+            r.facts[AT].clean = false;
+        });
+        assert_eq!(p3, [Prop::P3], "after a stall, urgent without proof");
+        assert_eq!(broken_by(|r, _| r.base[AT].ready = true), [Prop::P4], "the urgent alert never comes");
+    }
 }

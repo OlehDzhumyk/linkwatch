@@ -20,12 +20,14 @@ pub(super) struct PathSeen {
     pub(super) own: bool,
 }
 
-/// The inputs of one tick: the lateness, the paths and the verdict of the real debounced states.
+/// The inputs of one tick: the lateness, the paths, the verdict of the real debounced states and
+/// the class of the tick.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Seen {
     pub(super) late: bool,
     pub(super) paths: [PathSeen; 2],
     pub(super) of_tick: LiveVerdict,
+    pub(super) class: TickClass,
 }
 
 impl Seen {
@@ -62,7 +64,7 @@ pub(super) fn at(i: usize) -> chrono::DateTime<Utc> {
     t0() + CD::seconds(i as i64)
 }
 
-fn sent_of(m: Option<&notify::AlertMsg>) -> Sent {
+pub(super) fn sent_of(m: Option<&notify::AlertMsg>) -> Sent {
     match m {
         None => Sent::Nothing,
         Some(m) if m.urgent => Sent::Urgent,
@@ -88,8 +90,8 @@ pub(super) fn drive(ticks: &[Letter], d: u32, min_outage_s: u64) -> (Vec<Seen>, 
             *slot = PathSeen { role, inst: fed.inst, own: fed.own };
         }
         let tp = set.tick();
-        let tick = Seen { late: t.late(), paths, of_tick: tp.of_tick(hop.known()) };
-        let step = track.step(tick.of_tick, tp.on_time(hop.known()), tick.late_flag(), tp.class(), now);
+        let tick = Seen { late: t.late(), paths, of_tick: tp.of_tick(hop.known()), class: tp.class() };
+        let step = track.step(tick.of_tick, tp.on_time(hop.known()), tick.late_flag(), tick.class, now);
         seen.push(tick);
         outs.push(TickOut { shown: step.live.verdict, mark: step.live.host_stalled, alert: sent_of(step.alert.as_ref()) });
     }

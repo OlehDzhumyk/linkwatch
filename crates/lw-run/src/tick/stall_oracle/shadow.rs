@@ -2,8 +2,7 @@
 //! `PathClassifier`, fed with the ticks on time only), the stall flag (`clean`), and the counts of
 //! evidence ticks and late ticks. The oracle (P3, P4) and the candidate rule read the same facts.
 
-use super::base_step::{Class, class_of};
-use super::head::Seen;
+use super::head::{PathSeen, Seen};
 use super::*;
 
 /// The on-time view of one tick.
@@ -64,6 +63,26 @@ impl Debounce {
     }
 }
 
+/// The class of a tick from its paths, every one taking part: an independent copy of `ClassOf` on
+/// purpose, as [`Debounce`]. The test below fails when the two differ on the small sweep.
+fn class_of(paths: &[PathSeen]) -> TickClass {
+    let (mut comparable, mut own_bad, mut all_lack_link) = (TickClass::Good, false, true);
+    for p in paths {
+        let bad = classify::is_bad(p.inst) && p.inst.is_comparable(p.role);
+        comparable = match (comparable, bad, p.own) {
+            (TickClass::Evidence, ..) | (_, true, false) => TickClass::Evidence,
+            (_, true, true) => TickClass::Own,
+            (class, false, _) => class,
+        };
+        own_bad |= p.own && classify::is_bad(p.inst);
+        all_lack_link &= p.inst.lacks_link();
+    }
+    if !classify::lost_link_on_every_path(paths.len(), all_lack_link) {
+        return comparable;
+    }
+    if own_bad { TickClass::Own } else { TickClass::Evidence }
+}
+
 /// The on-time view over a run, tick by tick.
 pub(super) struct ShadowTrack {
     paths: [Debounce; 2],
@@ -104,15 +123,15 @@ impl ShadowTrack {
         OnTime { clean: !self.stalled, shadow, long, run, recent, of_tick: seen.of_tick.verdict, instant }
     }
 
-    fn count(&mut self, late: bool, class: Class) {
-        let evidence = !late && class == Class::Evidence;
+    fn count(&mut self, late: bool, class: TickClass) {
+        let evidence = !late && class == TickClass::Evidence;
         let (e, l) = (self.evidence.last().copied().unwrap_or(0), self.late.last().copied().unwrap_or(0));
         self.evidence.push(e + u32::from(evidence));
         self.late.push(l + u32::from(late));
         if late {
             self.stalled = true;
             self.good_in_row = 0;
-        } else if class == Class::Good {
+        } else if class == TickClass::Good {
             self.good_in_row += 1;
             self.stalled &= self.good_in_row < self.d;
         } else {
@@ -131,8 +150,9 @@ mod tests {
     use super::super::{head::drive, small};
     use super::*;
 
-    /// CI (task 0394): the oracle copy and `classify::Debounce` give the same state on every tick
-    /// on time of every path on every input of the small sweep, so an edit of one copy alone fails.
+    /// CI (tasks 0394, 0392): on every input of the small sweep, the oracle copies give the class
+    /// of `ClassOf` on every tick, and the state of `classify::Debounce` on every tick on time of
+    /// every path. So an edit of one copy alone fails.
     #[test]
     fn the_oracle_debounce_is_the_classifier_debounce() {
         let space = small();
@@ -141,7 +161,13 @@ mod tests {
             for c in space.mins.iter().flat_map(|min| space.cases(*d, *min)) {
                 let mut copy = [Debounce { current: PathState::Unknown, candidate: None }; 2];
                 let mut real = [classify::Debounce::new(c.d); 2];
-                for (i, s) in drive(&c.ticks, c.d, c.min).0.iter().enumerate().filter(|(_, s)| !s.late) {
+                let seen = drive(&c.ticks, c.d, c.min).0;
+                for (i, s) in seen.iter().enumerate() {
+                    if class_of(&s.paths) != s.class {
+                        bad.push(format!("d={} `{}` @{i}: class {:?} {:?}", c.d, show(&c.ticks), class_of(&s.paths), s.class));
+                    }
+                }
+                for (i, s) in seen.iter().enumerate().filter(|(_, s)| !s.late) {
                     for ((copy, real), p) in copy.iter_mut().zip(real.iter_mut()).zip(&s.paths) {
                         copy.feed(p.inst, p.own, c.d);
                         real.feed(p.inst, p.own);
