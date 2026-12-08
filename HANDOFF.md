@@ -25,7 +25,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0379 | t3/w15-0379 (094307f) | w15-0379 (Opus) | done; redo review Opus approve (`.git/handover/wave15/0379-opus.md`, f1 -> 0393); old musts closed by verify | blocked: ak has no round 3 and the gate wants a review on the new branch; asked thread Agent-kit (ak-feedback 2026-12-08) |
+| 0379 | t3/w15-0379 (094307f; old held t3/w11-live-on-base: delete when the redo merges) | w15-0379 (Opus) | done; redo review Opus approve (`.git/handover/wave15/0379-opus.md`, f1 -> 0393); old musts closed by verify | blocked: ak has no round 3 and the gate wants a review on the new branch; asked thread Agent-kit (ak-feedback 2026-12-08) |
 | 0371 | t3/w15-0371 (6d56abdaef89e55dd7ea026f8c532c3c6c651ea9) | w15-0371 (Opus) | done; CI green, local golden ok, real step P1-P4 0 (small CI, deep local); review Opus approve (`.git/handover/wave15/0371-opus.md`, f1 -> 0394) | blocked: same ak round-3 gap as 0379 |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
