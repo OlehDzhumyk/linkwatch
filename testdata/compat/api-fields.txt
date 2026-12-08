@@ -137,6 +137,12 @@ CveLookupResponse.queried_at
 CveLookupResponse.query
 CveLookupResponse.source
 CveLookupResponse.total
+DhcpLeaseEvent
+DhcpLeaseEvent.changed
+DhcpLeaseEvent.iface
+DhcpLeaseEvent.lease
+DhcpLeaseEvent.not_seen
+DhcpLeaseEvent.prev_server
 DnsAnswer
 DnsAnswer = "bad_reply"
 DnsAnswer = "nxdomain"
@@ -218,12 +224,8 @@ EventKind(kind="channel_change").to_mhz
 EventKind(kind="clock_jump").kind
 EventKind(kind="clock_jump").mono_delta_s
 EventKind(kind="clock_jump").wall_delta_s
-EventKind(kind="dhcp_lease").changed
-EventKind(kind="dhcp_lease").iface
+EventKind(kind="dhcp_lease") & DhcpLeaseEvent
 EventKind(kind="dhcp_lease").kind
-EventKind(kind="dhcp_lease").lease
-EventKind(kind="dhcp_lease").not_seen
-EventKind(kind="dhcp_lease").prev_server
 EventKind(kind="disk_pressure").free_bytes
 EventKind(kind="disk_pressure").kind
 EventKind(kind="disk_pressure").mode

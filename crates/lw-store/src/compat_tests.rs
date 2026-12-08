@@ -234,7 +234,7 @@ fn run_events() -> Vec<EventKind> {
             gateway_mac_hash: Some(text()),
             lost: Some(1),
         }),
-        DhcpLease {
+        DhcpLease(DhcpLeaseEvent {
             iface: text(),
             lease: Some(LeaseInfo {
                 source: LeaseSource::Networkd,
@@ -248,7 +248,7 @@ fn run_events() -> Vec<EventKind> {
             changed: vec![LeaseField::Server],
             prev_server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
             not_seen: Some(LeaseNotSeen::NoFile),
-        },
+        }),
         Unknown,
     ]
 }

@@ -1,7 +1,7 @@
 //! The state table of `lease.rs`, one row per case, on files in a temporary directory.
 
 use super::*;
-use crate::model::{EventKind, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
+use crate::model::{DhcpLeaseEvent, EventKind, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
 use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
@@ -63,12 +63,12 @@ impl Drop for Host {
 }
 
 fn changed(ev: Option<EventKind>) -> Vec<LeaseField> {
-    let Some(EventKind::DhcpLease { lease: Some(_), changed, not_seen: None, .. }) = ev else { panic!("a lease: {ev:?}") };
+    let Some(EventKind::DhcpLease(DhcpLeaseEvent { lease: Some(_), changed, not_seen: None, .. })) = ev else { panic!("a lease: {ev:?}") };
     changed
 }
 
 fn not_seen(ev: Option<EventKind>) -> LeaseNotSeen {
-    let Some(EventKind::DhcpLease { lease: None, not_seen: Some(why), .. }) = ev else { panic!("not seen: {ev:?}") };
+    let Some(EventKind::DhcpLease(DhcpLeaseEvent { lease: None, not_seen: Some(why), .. })) = ev else { panic!("not seen: {ev:?}") };
     why
 }
 
@@ -100,24 +100,24 @@ fn a_rewritten_network_manager_lease_with_a_new_server_is_one_change_event() {
     let mut host = Host::new();
     host.write(&nm(), &lease("10.0.0.1"), 0);
     let first = host.check();
-    let want = EventKind::DhcpLease {
+    let want = EventKind::DhcpLease(DhcpLeaseEvent {
         iface: "wlan0".into(),
         lease: Some(stored(LeaseSource::NetworkManager, HostRole::Gateway).started(Some(time(0)))),
         changed: vec![],
         prev_server: None,
         not_seen: None,
-    };
+    });
     assert_eq!(first, Some(want));
     assert_eq!(host.check(), None, "no change");
     host.write(&nm(), &lease("10.0.0.2"), 10);
     let second = host.check();
-    let want = EventKind::DhcpLease {
+    let want = EventKind::DhcpLease(DhcpLeaseEvent {
         iface: "wlan0".into(),
         lease: Some(stored(LeaseSource::NetworkManager, HostRole::Lan).started(Some(time(10)))),
         changed: vec![LeaseField::Server],
         prev_server: Some(role(HostRole::Gateway)),
         not_seen: None,
-    };
+    });
     assert_eq!(second, Some(want));
     // Every value that the stored line gets is in the event (its field names: the compat list).
     let all = format!("{second:?}");
@@ -185,7 +185,7 @@ fn the_newest_file_of_the_monitored_interface_counts() {
     host.write(NETWORKD, &lease("10.0.0.1"), 20);
     host.write(&nm(), "# This is private data. Do not parse.\nADDRESS=10.0.0.50\n", 10);
     let ev = host.check();
-    let Some(EventKind::DhcpLease { lease: Some(l), .. }) = &ev else { panic!("a lease: {ev:?}") };
+    let Some(EventKind::DhcpLease(DhcpLeaseEvent { lease: Some(l), .. })) = &ev else { panic!("a lease: {ev:?}") };
     assert_eq!(l.source, LeaseSource::Networkd);
     // The other client writes later: it holds the lease now. It states the address only, so the
     // server is unknown, not changed.

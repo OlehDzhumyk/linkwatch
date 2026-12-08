@@ -3,7 +3,7 @@
 
 use super::find::{Finder, Found, LeaseDirs};
 use super::{Facts, host, info};
-use crate::model::{EventKind, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen};
+use crate::model::{DhcpLeaseEvent, EventKind, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen};
 use std::collections::{BTreeSet, HashMap};
 use std::net::Ipv4Addr;
 use std::time::{Duration, SystemTime};
@@ -140,7 +140,7 @@ fn event(
     prev_server: Option<LeaseHost>,
     not_seen: Option<LeaseNotSeen>,
 ) -> EventKind {
-    EventKind::DhcpLease { iface: iface.name.to_string(), lease, changed, prev_server, not_seen }
+    EventKind::DhcpLease(DhcpLeaseEvent { iface: iface.name.to_string(), lease, changed, prev_server, not_seen })
 }
 
 /// What differs. A value that one side does not state is unknown, so it is no difference.

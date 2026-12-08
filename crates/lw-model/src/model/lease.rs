@@ -112,3 +112,64 @@ pub enum LeaseNotSeen {
     #[serde(other)]
     Other,
 }
+
+/// The event `dhcp_lease`: the DHCP lease of one interface (task 0425), from the file of its
+/// client. Written for the first read of a run, then only on a change (server, own address, DNS
+/// list, a lease start that the file states) and when the lease is no longer seen or seen again.
+/// Never periodic.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct DhcpLeaseEvent {
+    pub iface: String,
+    /// None: not seen (`not_seen` says why).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<LeaseInfo>,
+    /// Against the last lease that was seen. Empty: the first read, or seen again as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<LeaseField>>", optional))]
+    pub changed: Vec<LeaseField>,
+    /// The server before, when `changed` has `server`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev_server: Option<LeaseHost>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_seen: Option<LeaseNotSeen>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{DhcpLeaseEvent, EventKind, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource, Record};
+
+    /// The stored lines of `dhcp_lease`, byte for byte: with every field, and with none that may be absent.
+    #[test]
+    fn the_stored_lines() {
+        let host = LeaseHost { role: HostRole::Public, addr: Some([203, 0, 113, 53].into()) };
+        let lease = LeaseInfo {
+            source: LeaseSource::Networkd,
+            server: Some(host),
+            dns: vec![host],
+            start: chrono::DateTime::from_timestamp(1_800_000_000, 0),
+            lease_s: Some(3),
+            renew_s: Some(1),
+            rebind_s: Some(2),
+        };
+        let full = EventKind::DhcpLease(DhcpLeaseEvent {
+            iface: "wlan0".into(),
+            lease: Some(lease),
+            changed: vec![LeaseField::Server],
+            prev_server: Some(LeaseHost { role: HostRole::Own, addr: None }),
+            not_seen: Some(LeaseNotSeen::NoFile),
+        });
+        let bare =
+            EventKind::DhcpLease(DhcpLeaseEvent { iface: "wlan0".into(), lease: None, changed: vec![], prev_server: None, not_seen: None });
+        const FULL: &str = concat!(
+            r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0","lease":{"source":"networkd","server":{"role":"public","addr":"203.0.113.53"},"#,
+            r#""dns":[{"role":"public","addr":"203.0.113.53"}],"start":"2027-01-15T08:00:00Z","lease_s":3,"renew_s":1,"rebind_s":2},"#,
+            r#""changed":["server"],"prev_server":{"role":"self"},"not_seen":"no_file"}"#
+        );
+        for (event, line) in [(full, FULL), (bare, r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0"}"#)] {
+            let record = Record::Event(event);
+            assert_eq!(serde_json::to_string(&record).unwrap(), line);
+            assert_eq!(serde_json::from_str::<Record>(line).unwrap(), record);
+        }
+    }
+}
