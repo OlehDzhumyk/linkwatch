@@ -47,6 +47,11 @@ pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> Str
 fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
     let measured = row.measured;
     let known = |v: f64| measured.then_some(v);
+    let mut status = status_word(point_status(row), lang);
+    if row.not_ranked {
+        let mark = i18n::message(lang, &lw_model::msg!("cp_not_ranked", "not ranked"));
+        status = format!("{status} ({mark})");
+    }
     SupportPointRow {
         label,
         iface: row.iface.clone(),
@@ -64,7 +69,7 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
         distance_m: row.rf.as_ref().map(|r| r.distance_m),
         walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
         obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
-        status: status_word(point_status(row), lang),
+        status,
     }
 }
 
@@ -105,6 +110,7 @@ fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
         retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
         observer_incidents: s.report.observer_incidents,
         measured: SessionRow::measures(&s.report),
+        not_ranked: false,
         rf,
     }
 }
@@ -173,4 +179,38 @@ pub(super) fn before_after_deltas(rows: &[(usize, String, SessionRow)], lang: Su
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analyze::TrustLevel;
+    use crate::compare::{CompareOpts, compare};
+
+    fn session(label: &str, level: TrustLevel) -> SessionResult {
+        let iface = IfaceReport { iface: "wlo1".into(), ticks: 3600, availability_pct: 99.99, ..Default::default() };
+        let mut report = Report { hours: 1.0, ifaces: vec![iface], ..Default::default() };
+        report.observer_trust.level = level;
+        SessionResult {
+            id: label.into(),
+            label: label.into(),
+            meta: None,
+            network: Default::default(),
+            clock_synced: Some(true),
+            clock_jumps: 0,
+            gaps: vec![],
+            report,
+        }
+    }
+
+    /// Task 0222 (M15): the points table says which point is not ranked, in both languages.
+    #[test]
+    fn the_point_of_a_polluted_observer_is_marked_not_ranked() {
+        let sessions = vec![session("a", TrustLevel::Polluted), session("b", TrustLevel::Clean)];
+        let cmp = compare(sessions, &CompareOpts::default());
+        for (lang, mark) in [(SupportLang::En, "not ranked"), (SupportLang::Uk, "не порівнюється")] {
+            let status = |i: usize| point_row("p".into(), &cmp.sessions[i], lang).status;
+            assert_eq!(status(0), format!("{} ({mark})", status(1)), "{lang:?}");
+        }
+    }
 }

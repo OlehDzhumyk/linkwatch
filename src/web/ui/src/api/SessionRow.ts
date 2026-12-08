@@ -7,6 +7,10 @@ export type SessionRow = { id: string, label: string, host: string, point: strin
  */
 measured: boolean, 
 /**
+ * The observer is polluted, so the comparison does not rank this point (rule M15).
+ */
+not_ranked?: boolean, 
+/**
  * Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
  */
 rf: RfPathEstimate | null, };

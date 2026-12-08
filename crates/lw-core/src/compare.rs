@@ -6,7 +6,7 @@
 //! (router/line/ISP) from local Wi-Fi or band-specific problems. Also provides
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
-use crate::analyze::{Report, SessionResult};
+use crate::analyze::{Report, SessionBlind, SessionResult};
 use crate::model::{Msg, NetworkFingerprint};
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
@@ -18,6 +18,8 @@ mod findings;
 mod kind;
 pub mod one_path;
 mod rows;
+mod trust;
+
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,
@@ -118,6 +120,9 @@ pub struct SessionRow {
     pub observer_incidents: u32,
     /// False when no interface has a tick with probes: the numbers above are zeros nobody measured.
     pub measured: bool,
+    /// The observer is polluted, so the comparison does not rank this point (rule M15).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_ranked: bool,
     /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
     pub rf: Option<RfPathEstimate>,
 }
@@ -149,6 +154,8 @@ pub enum CorrelatedKind {
     LocalOnly,
     BandSpecific,
     PartialOverlap,
+    /// Only polluted observers saw it (rule M15).
+    NotConfirmed,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,6 +181,9 @@ pub struct CompareReport {
     pub correlated: Vec<CorrelatedIncident>,
     pub findings: Vec<String>,
     pub findings_msg: Vec<Msg>,
+    /// What the comparison as a whole cannot judge: no clean observer (rule M15).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blinds: Vec<SessionBlind>,
     /// UTC offset (s) of the first session; the Markdown report shows times in it.
     #[serde(skip)]
     pub tz_offset_s: i32,
@@ -201,39 +211,9 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
         return rep;
     }
 
-    // 1. Pairwise network fingerprint matches.
-    for i in 0..sessions.len() {
-        for j in (i + 1)..sessions.len() {
-            let (mk, reason) = match_networks(&sessions[i].network, &sessions[j].network);
-            rep.network_matches.push(PairMatch {
-                a: sessions[i].label.clone(),
-                b: sessions[j].label.clone(),
-                match_kind: mk,
-                reason: reason.text.clone(),
-                reason_msg: reason,
-            });
-        }
-    }
-
-    // 2. Clock warnings.
-    for s in &sessions {
-        if s.clock_synced == Some(false) {
-            rep.warn_clock(crate::msg!(
-                "cw_ntp",
-                "{label}: clock was NOT NTP-synchronized; concurrent overlap alignment may drift beyond ±{tol}s",
-                label = s.label,
-                tol = format!("{:.0}", opts.tolerance_s)
-            ));
-        }
-        if s.clock_jumps > 0 {
-            rep.warn_clock(crate::msg!(
-                "cw_jumps",
-                "{label}: recorded {n} clock jump(s) during the session",
-                label = s.label,
-                n = s.clock_jumps
-            ));
-        }
-    }
+    // 1. Pairwise network fingerprint matches. 2. Clock warnings.
+    rep.network_matches = pair_matches(&sessions);
+    warn_clocks(&mut rep, &sessions);
 
     // 3. Per-session rows & band metadata.
     let mut session_bands: Vec<BTreeSet<String>> = Vec::with_capacity(sessions.len());
@@ -247,17 +227,51 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     rep.overlap_hours = cluster::total_multi_observer_hours(&sessions);
 
     // 5. Cluster network-caused episodes (`Episode::is_network_caused`) across sessions within ±tolerance_s.
-    let (correlated, tally) = cluster::correlate(&sessions, &session_bands, opts);
+    let trust = trust::Trust::of(&sessions);
+    let (correlated, tally) = cluster::correlate(&sessions, &session_bands, opts, &trust);
     rep.correlated = correlated;
 
-    // 6. Plain-language findings.
+    // 6. Plain-language findings. 7. What a polluted observer cannot confirm (rule M15).
     findings::say_findings(&mut rep, &sessions, tally, opts);
+    trust.apply(&mut rep);
 
     if let Some(m) = best_worst::finding(&rep.sessions) {
         rep.say(m);
     }
 
     rep
+}
+
+fn pair_matches(sessions: &[SessionResult]) -> Vec<PairMatch> {
+    let mut out = Vec::new();
+    for (i, a) in sessions.iter().enumerate() {
+        for b in &sessions[i + 1..] {
+            let (match_kind, reason) = match_networks(&a.network, &b.network);
+            out.push(PairMatch { a: a.label.clone(), b: b.label.clone(), match_kind, reason: reason.text.clone(), reason_msg: reason });
+        }
+    }
+    out
+}
+
+fn warn_clocks(rep: &mut CompareReport, sessions: &[SessionResult]) {
+    for s in sessions {
+        if s.clock_synced == Some(false) {
+            rep.warn_clock(crate::msg!(
+                "cw_ntp",
+                "{label}: clock was NOT NTP-synchronized; concurrent overlap alignment may drift beyond ±{tol}s",
+                label = s.label,
+                tol = format!("{:.0}", rep.tolerance_s)
+            ));
+        }
+        if s.clock_jumps > 0 {
+            rep.warn_clock(crate::msg!(
+                "cw_jumps",
+                "{label}: recorded {n} clock jump(s) during the session",
+                label = s.label,
+                n = s.clock_jumps
+            ));
+        }
+    }
 }
 
 fn cell(s: &str) -> String {
@@ -287,9 +301,10 @@ pub fn to_markdown(r: &CompareReport) -> String {
     );
     for x in &r.sessions {
         let known = |v: String| if x.measured { v } else { best_worst::NO_DATA.to_string() };
+        let mark = if x.not_ranked { " (not ranked)" } else { "" };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {}{mark} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             cell(&x.label),
             x.iface,
             if x.bands.is_empty() { "-".into() } else { x.bands.join(",") },

@@ -1,5 +1,6 @@
 //! The "Best vs worst point" finding. It reads measured points only: a point with no measured
-//! time has availability 0.0 that nobody measured, so it is never best and never worst.
+//! time has availability 0.0 that nobody measured, so it is never best and never worst. A point
+//! with a polluted observer is never ranked (rule M15, `super::trust`).
 
 use super::SessionRow;
 use crate::model::Msg;
@@ -14,7 +15,7 @@ const MIN_OUTAGE_RATE_GAP: f64 = 0.1;
 
 /// The finding for the best and the worst measured point, or `None` when they do not differ.
 pub(super) fn finding(rows: &[SessionRow]) -> Option<Msg> {
-    let measured: Vec<&SessionRow> = rows.iter().filter(|r| r.measured).collect();
+    let measured: Vec<&SessionRow> = rows.iter().filter(|r| r.measured && !r.not_ranked).collect();
     if measured.len() < 2 {
         return None;
     }

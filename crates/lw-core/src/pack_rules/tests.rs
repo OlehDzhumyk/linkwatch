@@ -70,9 +70,10 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let shared = correlated(CorrelatedKind::SharedOutage);
     let local = correlated(CorrelatedKind::LocalOnly);
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
+    let unconfirmed = correlated(CorrelatedKind::NotConfirmed);
     let mismatch = other_network();
     // Each guard row has a Wi-Fi-only episode (task 0388 r2 f1): it fails only on its own guard.
-    let rows: [FaultRow; 15] = [
+    let rows: [FaultRow; 16] = [
         ("a Wi-Fi incident", wifi_incident, None, true),
         // Task 0388 r1 f1: the cable failed at the time of the Wi-Fi incident (no Wi-Fi-only episode).
         ("a Wi-Fi incident while a cable failed", |f| f.incidents = causes(&[WifiProblem]), None, false),
@@ -100,6 +101,8 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
         ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
         ("Wi-Fi outage, other session up", |f| f.wifi_only_episodes = 1, Some(&wifi_corr), true),
         ("only the host failed", |f| f.observer_incidents = 3, Some(&local), false),
+        // Task 0222 (M15): only a polluted observer saw the outage.
+        ("Wi-Fi path failed alone, not confirmed", |f| f.wifi_only_episodes = 1, Some(&unconfirmed), false),
     ];
     for (name, change, cmp, want) in rows {
         assert_eq!(FaultRules::judge(&healthy(change), cmp).wifi_only_fault, want, "{name}");

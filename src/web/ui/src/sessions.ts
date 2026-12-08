@@ -115,11 +115,15 @@ const KIND_KEY: { readonly [k: string]: readonly [MsgKey, Tone] } = {
   local_only: ["cmp.k_local", "warn"],
   band_specific: ["cmp.k_band", "warn"],
   partial_overlap: ["cmp.k_partial", "info"],
+  not_confirmed: ["cmp.k_not_confirmed", "info"],
 };
 
 function renderCompare(rep: CompareReport): void {
   const body = byId("compare-body");
-  const head = el("tr", null, el("th", { text: t("cmp.metric") }), ...rep.sessions.map((s) => el("th", { class: "num", text: s.label || s.id })));
+  // A point with a polluted observer is not ranked: its column says so.
+  const column = (s: CompareReport["sessions"][number]): HTMLElement =>
+    el("th", { class: "num" }, s.label || s.id, s.not_ranked ? " " : null, s.not_ranked ? el("span", { class: "pill small warn", text: t("cmp.not_ranked") }) : null);
+  const head = el("tr", null, el("th", { text: t("cmp.metric") }), ...rep.sessions.map(column));
   // A session without samples in the compared window has no rates: say "no data", not 0.00 %.
   const has = rep.sessions.map((s) => s.measured);
   const val = (i: number, v: string): string => (has[i] ? v : t("report.no_data_short"));

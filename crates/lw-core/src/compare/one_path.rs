@@ -7,7 +7,7 @@
 //! in one session (`classify::verdict`): a Wi-Fi path that failed beside a fine path is a Wi-Fi
 //! fault, a wired one a wired fault.
 
-use super::{CompareReport, CorrelatedIncident, NetworkMatch};
+use super::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkMatch};
 use crate::analyze::{Episode, SessionResult};
 use crate::classify;
 use crate::model::{IfaceRole, PathState};
@@ -40,12 +40,13 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
 const ISP_HOP_DOES_NOT_DECIDE: bool = true;
 
 /// The sessions with the episode causes that a concurrent session on the same network corrects;
-/// `None` when nothing changes. Only the episodes change: `report.incidents` and the findings keep
+/// `None` when nothing changes. An incident that no clean observer confirmed corrects nothing (rule
+/// M15). Only the episodes change: `report.incidents` and the findings keep
 /// the analyzer's values, so count the incidents of the result from its episodes.
 pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<SessionResult>> {
     let mut out = sessions.to_vec();
     let mut changed = false;
-    for ci in &c.correlated {
+    for ci in c.correlated.iter().filter(|ci| ci.kind != CorrelatedKind::NotConfirmed) {
         for s in out.iter_mut().filter(|s| ci.affected.contains(&s.label)) {
             let fine = fine_paths(sessions, c, ci, &s.label);
             if fine.is_empty() {

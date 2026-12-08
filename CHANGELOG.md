@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Compare does not trust a polluted observer (task 0222, M15):** an incident that only observers
+  with a `polluted` Observer Trust saw is "not confirmed" (`not_confirmed` in the JSON and Markdown),
+  no comparison finding counts it and it corrects no cause. A polluted point is not ranked best or
+  worst; its row says "not ranked" (new field `not_ranked`) in the compare view, the Markdown report
+  and the support pack, and keeps its measured numbers. With no clean observer the comparison has the
+  new field `blinds` ("no clean observer") and names no worse point and no network fault.
+  `caution` changes nothing.
 - **A quiet channel makes no busy anomalies (task 0198):** a "channel busy %" minute below 20 % is
   not listed, however quiet the channel usually is. Peaks of 20 % and more are listed as before.
   RTT and signal anomalies do not change.

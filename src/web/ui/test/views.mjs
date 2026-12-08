@@ -185,8 +185,10 @@ async function checkPrintedDbm(ui, fail) {
   if (!kpis.includes("-74.6dBm")) fail(`dBm: the report signal tile of -74.6 dBm does not print -74.6 ("${kpis}")`);
 
   const empty = compareRow({ id: "b", label: "B", from: null, to: null, hours: 0, measured: false, signal_med: null, observer_incidents: 3 });
-  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({}), empty],
-    overlap_hours: 0, correlated: [], findings: [], findings_msg: [] };
+  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({ not_ranked: true }), empty],
+    overlap_hours: 0, findings: [], findings_msg: [],
+    // Task 0222: a drop that only a polluted observer saw has its own label, not "Partly".
+    correlated: [{ start: new Date().toISOString(), end: new Date().toISOString(), kind: "not_confirmed", detail: "", affected: ["A"], unaffected: ["B"] }] };
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rep });
   ui.sessions.initSessions();
   state.compareSel = ["a", "b"];
@@ -195,6 +197,12 @@ async function checkPrintedDbm(ui, fail) {
   const rows = dom.byId("compare-body").querySelectorAll("tr").map((r) => r.childNodes.map((c) => c.textContent));
   const rowOf = (key) => rows.find((r) => r[0] === ui.i18n.t(key)) ?? [];
   if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
+  const pills = dom.byId("compare-body").querySelectorAll("span.pill").map((p) => p.textContent).join(", ");
+  const wantPills = [ui.i18n.t("cmp.not_ranked"), ui.i18n.t("cmp.k_not_confirmed")].join(", ");
+  if (pills !== wantPills) fail(`compare: the column mark and the incident label are "${pills}", not "${wantPills}"`);
+  const [, headA, headB] = rows[0] ?? [];
+  const mark = ui.i18n.t("cmp.not_ranked");
+  if (!headA?.includes(mark) || headB?.includes(mark)) fail(`compare: the column heads are "${headA}" and "${headB}"; only the first is not ranked`);
   if (rowOf("cmp.hours")[2] !== "–") fail(`compare: a session without a span shows "${rowOf("cmp.hours")[2]}" hours`);
   if (rowOf("report.obs_inc")[2] !== "3") fail(`compare: a session without ticks shows "${rowOf("report.obs_inc")[2]}" observer incidents, not 3`);
 
