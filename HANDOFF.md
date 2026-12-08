@@ -25,7 +25,6 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-
 | 0393 | t3/w17-0393 | w17-0393 (Sonnet) | round 1 blocked (owned files, tick length): option A given, base 8232d75; holds the local-Docker slot | Opus review, then merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
