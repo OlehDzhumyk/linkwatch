@@ -43,3 +43,4 @@ Set by the spec.
 - Round 1: token file, token holder, listen resolution, check line (t3/w31-0440).
 - Round 2a, parallel: UI 401 to sign-in, texts, packaging/linkwatch.toml comments, INSTALL, LIMITS, ADR 0014 (t3/w31-0440b).
 - Round 2b, after round 1: `linkwatch web token` (`--new`, `--yes`, `--qr`, port answer check); postinst makes the file through `linkwatch web token --new --yes --quiet` (one writer of the format); postrm purge; check-deb; deploy/install.sh; `check` web port held by the service.
+- From round 2a (2026-12-08), for round 2b: `GET /signin` uses `next` through `safe_next` and the language link keeps it; an open `/api/live` stream ends within 2 s of a token change (spec §6); old `?token=` texts in README.md, docs/FEATURES.md, docs/DEPLOYMENT-SCENARIOS.md, docs/UI-DESIGN.md; a menu text for the no-token case; `deploy/install.sh` copies a missing `deploy/linkwatch.toml` (check).
