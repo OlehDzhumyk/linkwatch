@@ -369,6 +369,24 @@ pub enum EventKind {
     },
     /// A link, address, default-route or gateway-neighbour change at the time the kernel reports it (task 0421).
     Rtnl(RtnlEvent),
+    /// The DHCP lease of one interface (task 0425), from the file of its client. Written for the
+    /// first read of a run, then only on a change (server, own address, DNS list, a lease start
+    /// that the file states) and when the lease is no longer seen or seen again. Never periodic.
+    DhcpLease {
+        iface: String,
+        /// None: not seen (`not_seen` says why).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lease: Option<LeaseInfo>,
+        /// Against the last lease that was seen. Empty: the first read, or seen again as before.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<Vec<LeaseField>>", optional))]
+        changed: Vec<LeaseField>,
+        /// The server before, when `changed` has `server`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prev_server: Option<LeaseHost>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        not_seen: Option<LeaseNotSeen>,
+    },
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -485,3 +503,5 @@ mod rtnl_event;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
 mod run_counters;
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};
+mod lease;
+pub use lease::{HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};

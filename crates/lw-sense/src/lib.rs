@@ -9,6 +9,7 @@ pub mod clock;
 pub mod counters;
 pub mod host;
 pub mod lan;
+pub mod lease;
 pub mod link;
 pub mod probe;
 pub mod resolvers;

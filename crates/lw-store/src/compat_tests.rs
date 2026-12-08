@@ -234,6 +234,21 @@ fn run_events() -> Vec<EventKind> {
             gateway_mac_hash: Some(text()),
             lost: Some(1),
         }),
+        DhcpLease {
+            iface: text(),
+            lease: Some(LeaseInfo {
+                source: LeaseSource::Networkd,
+                server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
+                dns: vec![LeaseHost { role: HostRole::Public, addr: Some(IP) }],
+                start: Some(at()),
+                lease_s: Some(1),
+                renew_s: Some(1),
+                rebind_s: Some(1),
+            }),
+            changed: vec![LeaseField::Server],
+            prev_server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
+            not_seen: Some(LeaseNotSeen::NoFile),
+        },
         Unknown,
     ]
 }
@@ -389,6 +404,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Reconnect { .. } => "reconnect", E::WifiDisconnect { .. } => "wifi_disconnect",
         E::HostAlert { .. } => "host_alert", E::Security { .. } => "security", E::NetworkInfo { .. } => "network_info",
         E::Rtnl(_) => "rtnl",
+        E::DhcpLease { .. } => "dhcp_lease",
         E::Unknown => "unknown",
     );
 }
