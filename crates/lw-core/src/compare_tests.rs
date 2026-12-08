@@ -218,8 +218,9 @@ fn compare_of_two_sessions_without_ticks_has_no_numbers_and_no_best_worst() {
 }
 
 /// Task 0300 rows: a layer that one Wi-Fi path named alone, beside a concurrent session that
-/// stayed up (ADR 0010). (state, cause, one path, same network, trust of the failed session, cause
-/// after). Task 0222 r1 f2: a `not_confirmed` incident (polluted) changes no cause.
+/// stayed up (ADR 0010). (state, cause, one path, same network, trust of the failed session, trust
+/// of the session that stayed up, cause after). M15 (tasks 0222 r1 f2, 0399): a polluted session is
+/// no witness in either direction, so it changes no cause.
 #[test]
 fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
     use PathState::{DnsDown, IspDown, WanDown};
@@ -227,19 +228,24 @@ fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     use TrustLevel::{Caution, Clean, Polluted};
     let rows = [
-        (IspDown, LineProblem, true, true, Clean, WifiProblem),
-        (WanDown, InternetProblem, true, true, Clean, WifiProblem),
-        (WanDown, UpstreamProblem, true, true, Caution, WifiProblem),
+        (IspDown, LineProblem, true, true, Clean, Clean, WifiProblem),
+        (WanDown, InternetProblem, true, true, Clean, Clean, WifiProblem),
+        (WanDown, UpstreamProblem, true, true, Caution, Clean, WifiProblem),
+        (IspDown, LineProblem, true, true, Clean, Caution, WifiProblem),
         // `dns_down` proves that the radio carried traffic: no Wi-Fi fault.
-        (DnsDown, Dns, true, true, Clean, Dns),
+        (DnsDown, Dns, true, true, Clean, Clean, Dns),
         // A layer that two paths of the session proved together stays.
-        (IspDown, LineProblem, false, true, Clean, LineProblem),
+        (IspDown, LineProblem, false, true, Clean, Clean, LineProblem),
         // `Unknown` network match: the other session proves nothing.
-        (IspDown, LineProblem, true, false, Clean, LineProblem),
+        (IspDown, LineProblem, true, false, Clean, Clean, LineProblem),
         // Only a polluted observer saw it.
-        (IspDown, LineProblem, true, true, Polluted, LineProblem),
+        (IspDown, LineProblem, true, true, Polluted, Clean, LineProblem),
+        // The point that stayed up is polluted: it cannot deny the failure.
+        (IspDown, LineProblem, true, true, Clean, Polluted, LineProblem),
+        (IspDown, LineProblem, true, true, Caution, Polluted, LineProblem),
+        (IspDown, LineProblem, true, true, Polluted, Polluted, LineProblem),
     ];
-    for (state, cause, one_path, same, level, want) in rows {
+    for (state, cause, one_path, same, level, up_level, want) in rows {
         let fp = if same { mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24")) } else { NetworkFingerprint::default() };
         let ep = Episode {
             state,
@@ -248,7 +254,8 @@ fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
             one_path,
             ..mk_ep(t0 + Duration::seconds(600), 120, IncidentOrigin::Network, None)
         };
-        let up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
+        let mut up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
+        up.report.observer_trust.level = up_level;
         let mut hit = mk_session("hit", t0, t0 + Duration::hours(2), "5 GHz", 99.0, vec![ep], fp);
         hit.report.observer_trust.level = level;
         let sessions = [up, hit];
@@ -256,7 +263,7 @@ fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
         assert_eq!(c.network_matches[0].match_kind == NetworkMatch::Same, same, "{cause:?}");
         let fixed = one_path::reconcile(&sessions, &c);
         let report = &fixed.as_deref().unwrap_or(&sessions)[1].report;
-        assert_eq!(report.episodes[0].cause, want, "{state:?} {cause:?} one path {one_path} same network {same}");
+        assert_eq!(report.episodes[0].cause, want, "{state:?} {cause:?} one path {one_path} same network {same}, up {up_level:?}");
         assert_eq!(fixed.is_some(), want != cause, "{cause:?}: changed only when the cause changes");
     }
 }
@@ -424,4 +431,43 @@ fn m15_polluted_observers_beside_clean_ones() {
     let rep = compare(pair, &CompareOpts::default());
     assert_eq!(kinds(&rep), ["not_confirmed"]);
     assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
+}
+
+/// Task 0399 (M15): the only other point stayed up, but its observer is polluted. There is nothing
+/// to compare: no "local" incident and no finding that the point stayed online.
+#[test]
+fn m15_a_polluted_point_that_stayed_up_is_no_witness() {
+    use TrustLevel::{Clean, Polluted};
+    let sessions = vec![mk_point("hit", Clean, 99.0, &[600]), mk_point("dirty", Polluted, 100.0, &[])];
+    let rep = compare(sessions, &CompareOpts::default());
+    assert!(rep.correlated.is_empty(), "{:?}", kinds(&rep));
+    assert!(!codes(&rep).contains(&"cf_local") && !to_markdown(&rep).contains("stayed online"), "{:?}", rep.findings);
+
+    // Beside a clean point that stayed up, the clean witness counts alone.
+    let three = vec![mk_point("dirty", Polluted, 100.0, &[]), mk_point("ok", Clean, 100.0, &[]), mk_point("hit", Clean, 99.0, &[600])];
+    let rep = compare(three, &CompareOpts::default());
+    assert_eq!(kinds(&rep), ["local_only"]);
+    assert_eq!(rep.correlated[0].unaffected, ["ok"]);
+    assert!(rep.correlated[0].detail.contains("1 other observer(s)"), "{}", rep.correlated[0].detail);
+
+    // A polluted point that failed too stays in the incident that a clean point confirms (0222), and
+    // a polluted point that stayed up beside them does not change the kind.
+    let both = vec![mk_point("a", Clean, 99.0, &[600]), mk_point("b", Polluted, 99.0, &[600]), mk_point("c", Polluted, 100.0, &[])];
+    let rep = compare(both, &CompareOpts::default());
+    assert_eq!(kinds(&rep), ["shared_outage"]);
+    assert!(rep.correlated[0].unaffected.is_empty(), "{:?}", rep.correlated[0].unaffected);
+}
+
+/// Task 0399 (M15): the cable of a polluted point that stayed up proves nothing. Without it the
+/// incident is not "Wi-Fi only"; with that point's Wi-Fi in it, it is no line fault either.
+#[test]
+fn m15_the_cable_of_a_polluted_observer_names_no_wifi_only_outage() {
+    use TrustLevel::{Clean, Polluted};
+    for (level, want) in [(Clean, "wifi_only_outage"), (Polluted, "partial_overlap")] {
+        let plain = mk_point("a", Clean, 99.0, &[600]);
+        let mut dual = mk_point("b", level, 99.0, &[600]);
+        dual.report.episodes[0].cause = Verdict::WifiProblem;
+        let rep = compare(vec![plain, dual], &CompareOpts::default());
+        assert_eq!(kinds(&rep), [want], "{level:?}");
+    }
 }

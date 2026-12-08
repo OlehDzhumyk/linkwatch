@@ -407,3 +407,28 @@ fn a_wifi_outage_is_wifi_only_only_when_the_cable_stayed_up_at_that_time() {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
     }
 }
+
+/// Task 0399 (M15): the cable of another session with a polluted observer is no witness. The own
+/// cable of one session stays: the report of that session judged it.
+#[test]
+fn the_cable_of_a_polluted_observer_disproves_nothing() {
+    use crate::analyze::TrustLevel::{self, Caution, Polluted};
+    use IfaceRole::{Ethernet, Wifi};
+    let cable = |level: TrustLevel| {
+        let mut s = session(0, 8, &[Ethernet], vec![]);
+        s.report.observer_trust.level = level;
+        s
+    };
+    let hit = || session(0, 8, &[Wifi], vec![wifi_ep(PathState::LanDown, 1)]);
+    let mut dual = session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(PathState::LanDown, 1)]);
+    dual.report.observer_trust.level = Polluted;
+    let rows = [
+        ("a cautious cable", vec![cable(Caution), hit()], 1),
+        ("a polluted cable", vec![cable(Polluted), hit()], 0),
+        ("a polluted and a clean cable", vec![cable(Polluted), cable(Caution), hit()], 1),
+        ("the own cable of a polluted session", vec![dual], 1),
+    ];
+    for (name, sessions, want) in rows {
+        assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
+    }
+}
