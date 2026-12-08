@@ -76,6 +76,7 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
     preflight_local::wired_path(&ifaces, &mut out);
+    out.extend(preflight_target::items(cfg, &[], None));
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);
     out.extend(web_token::token_file(cfg, &file, path));
