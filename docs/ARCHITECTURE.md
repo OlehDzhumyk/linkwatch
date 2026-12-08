@@ -227,6 +227,12 @@ Surfaces format and transport. They hold no rules.
 in the store: it lives in `crates/lw-session/src/by_time.rs`. One change is open: addresses become
 `IpAddr` in the IPv6 phase (R10).
 
+Portability (owner 2026-12-08): macOS and Windows observers come after 1.0 (tasks 0404-0411). Until
+then, when the portable way costs nothing extra, new code takes it: Linux-only calls (netlink,
+nl80211, `/proc`, `/sys`, socket options) stay inside `lw-sense` and `lw-check`; model, core and
+surfaces use no Linux-only types; a signal that a host may not give is optional, and its absence
+means unknown, never good.
+
 ### 3.5 Extensions (frozen until the verdict is validated)
 
 ROADMAP "Before 1.0" freezes the RF wall model, CVE/KEV, SNMP/MikroTik and rogue DHCP. The

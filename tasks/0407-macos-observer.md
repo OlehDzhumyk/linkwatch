@@ -1,0 +1,24 @@
+---
+id: 0407
+title: After 1.0: macOS minimal observer (link, ICMP, DNS, TCP, CoreWLAN Wi-Fi, launchd)
+status: todo
+priority: p3
+size: l
+depends: 0404, 0405
+branch:
+---
+
+## Why
+
+Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. Sources: getifaddrs and the routing socket (PF_ROUTE) for link state; unprivileged ICMP (SOCK_DGRAM) with IP_BOUND_IF; DNS and TCP bound to the interface; CoreWLAN for RSSI, channel, SSID (SSID and BSSID need the location permission, so a signed app). Runs under launchd. No subprocesses.
+
+## Done when
+
+- [ ] A session recorded on a Mac loads in `analyze` and `compare` on Linux.
+- [ ] The capability set (0405) marks the missing signals.
+- [ ] Owned files: 
+
+## How to check
+
+Full CI; for 0407-0411 also a run on the real platform.
+

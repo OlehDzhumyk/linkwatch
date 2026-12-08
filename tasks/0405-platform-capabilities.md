@@ -1,0 +1,25 @@
+---
+id: 0405
+title: After 1.0: session records which signals the platform gives; missing signal is unknown, never good
+status: todo
+priority: p3
+size: m
+depends:
+branch:
+---
+
+## Why
+
+Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. A Mac or Windows host gives fewer signals (no nl80211 retries, beacon loss, MLME events, USB resets). The session must say which signals the platform gives, and the analyzer must treat a missing signal as unknown (masking), never as good. Else an observer fault can be blamed on the network. Kind: behaviour change (session format: additive meta field; spec with the owner yes first).
+
+## Done when
+
+- [ ] Spec with the owner yes (session meta field, analyzer masking rule).
+- [ ] A row: a session without Wi-Fi retry data cannot clear the observer; the finding is inconclusive, not network.
+- [ ] Old sessions load and give the same result (Linux capability set by default).
+- [ ] Owned files: 
+
+## How to check
+
+Full CI; for 0407-0411 also a run on the real platform.
+

@@ -23,6 +23,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Owner answers 2026-12-08 (questionnaire 2): 0390 share = best single path (task 0398); 0222 f3 polluted observer can neither confirm nor deny (task 0399); 0379 power save stays network; deep sweep not in ci/remote.conf, run in local Docker before a release and after stall-hold changes.
 - Wave 19 merged 0312, 0314 (0712509730aa1ab1b2e1515067b117fedb39fd84, CI green) 0398 (r2 approve; nit -> 0403) and 0313 (approve; f1-f3 -> 0403; R4 row reworded). Lab trial run (owner 2026-12-08: allowed with CI on the same host; noise is wanted): dev .deb of 0712509 (static musl, built in local Docker, version string 0.13.0), session 20261208T112858Z started 11:28 UTC; Ethernet has no carrier, so Wi-Fi only. Observer incidents from CI load are expected in it.
 - Owner answers 2026-12-08 (IPv6, ADR 0012): Q1, Q2, Q4 as recommended; Q3, Q5 recommended defaults. 0228 may start. Wave 19 finish: 6370b1db498ca91e24d6ed0cb92a34acc6f46aa6, CI green.
+- Owner 2026-12-08: macOS and Windows observers and an .rpm (no Flatpak) after 1.0: tasks 0404-0411 (estimate 12-16 tasks; 0405 capability masking is the accuracy risk). Rule now: when the portable way costs nothing extra, take it (ARCHITECTURE 3.4).
 - Queue: 0397 (after 0401: now.ts), 0402 (after 0397), 0403 (after 0400, 0401), 0392, 0261+0297, 0376, 0377, 0152, 0326, IPv6 0228/0224/0226/0235 (after owner Q1-Q5, ADR 0012), 0244, 0133.
 
 ## 2. In flight

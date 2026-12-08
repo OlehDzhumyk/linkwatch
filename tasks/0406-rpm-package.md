@@ -1,0 +1,24 @@
+---
+id: 0406
+title: .rpm package next to .deb and .tar.gz (instead of Flatpak)
+status: todo
+priority: p3
+size: s
+depends:
+branch:
+---
+
+## Why
+
+Owner 2026-12-08: no Flatpak (a sandboxed user app cannot run a system service with CAP_NET_RAW, netlink and SO_BINDTODEVICE). Add an .rpm built from the same static binary, with the same systemd unit and sysctl file.
+
+## Done when
+
+- [ ] CI builds and checks linkwatch_<ver>.x86_64.rpm and aarch64 rpm; release publishes them with SHA256SUMS.
+- [ ] INSTALL.md has the rpm steps.
+- [ ] Owned files: 
+
+## How to check
+
+Full CI; for 0407-0411 also a run on the real platform.
+
