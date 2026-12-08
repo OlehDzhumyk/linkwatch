@@ -6,7 +6,7 @@ use crate::asks::AskWords;
 use crate::facts::PackFacts;
 use crate::points::status_word;
 use crate::redact::Redactor;
-use lw_core::pack_rules::{Ask, Audience, PointStatus, RuleFacts, Severity};
+use lw_core::pack_rules::{Ask, Audience, OutagePaths, PointStatus, Severity};
 
 /// One ask kind: its code, its summary and its rationale for the facts of [`words_of`].
 struct Row {
@@ -87,18 +87,8 @@ fn words_of(due: &Ask, lang: SupportLang) -> SupportAsk {
     let mut f = PackFacts::collect(&[], &redactor);
     (f.router_resets, f.total_load_incidents) = (4, 6);
     (f.loaded_rtt_peak, f.idle_rtt_med, f.worst_signal, f.max_retry_rate) = (Some(300.0), Some(20.0), Some(-77.0), Some(123.0));
-    let facts = RuleFacts::default();
     let stamps = crate::incident_rows::build(&[], &input, &redactor, lang, SupportAudience::Isp).stamps;
-    let words = AskWords {
-        lang,
-        input: &input,
-        facts: &facts,
-        f: &f,
-        points: &[],
-        stamps: &stamps,
-        has_docsis: false,
-        host_continuous_uptime: true,
-    };
+    let words = AskWords { lang, input: &input, f: &f, points: &[], stamps: &stamps, has_docsis: false, host_continuous_uptime: true };
     words.ask(due)
 }
 
@@ -178,4 +168,44 @@ fn the_household_evening_surge_finding_comes_only_with_more_devices_in_the_eveni
         assert!(!upstream.findings.iter().any(|f| f == surge), "{lang:?}: {:?}", upstream.findings);
         assert!(upstream.asks.iter().any(|a| a.code == "isp_evening_congestion"), "{lang:?}");
     }
+}
+
+/// A session with the paths `ifaces` and a healthy cable beside it, both on one network.
+fn beside_a_healthy_cable(ifaces: Vec<IfaceReport>, eps: Vec<Episode>, same_network: bool) -> SupportPack {
+    let up = mk_session("up", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 0, None, None)], vec![]);
+    let mut hit = mk_session("hit", "bedroom", None, 8.0, ifaces, eps);
+    if !same_network {
+        hit.network = NetworkFingerprint::default();
+    }
+    // The report counts one incident per group of overlapping episodes (stage `incidents`).
+    let cause = hit.report.episodes.iter().max_by(|a, b| a.duration_s.total_cmp(&b.duration_s)).unwrap().cause;
+    hit.report.network_incidents = 1;
+    hit.report.incidents = BTreeMap::from([(cause.as_str().to_string(), 1)]);
+    let sessions = [up, hit];
+    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    build_pack(&input, &SupportOpts::default())
+}
+
+/// An episode `from_s..to_s` of `iface` that blames the line.
+fn line_ep(iface: &str, role: IfaceRole, from_s: i64, to_s: i64) -> Episode {
+    let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap() + Duration::seconds(from_s);
+    mk_ep(iface, role, start, to_s - from_s, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false)
+}
+
+/// Task 0380: a one-path episode that overlaps two line outages is corrected by the cable beside
+/// it. The report moves one count per episode; the ask counts the groups of the final episodes.
+/// The ask applies and counts from that one list.
+#[test]
+fn an_ask_applies_and_counts_from_the_incidents_it_quotes_after_a_reconcile() {
+    let radio = Episode { one_path: true, ..line_ep("wlo1", IfaceRole::Wifi, 640, 670) };
+    let eps = vec![line_ep("eth0", IfaceRole::Ethernet, 600, 650), radio, line_ep("eth0", IfaceRole::Ethernet, 660, 800)];
+    let ifaces =
+        vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 2, None, None), mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
+    let pack = beside_a_healthy_cable(ifaces, eps, true);
+    let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
+    let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line");
+    let ask = ask.unwrap_or_else(|| panic!("the line outage has times but no ask: {codes:?} {:?}", pack.readiness));
+    assert_eq!(ask.rationale, i18n::ask_isp_line_rat(SupportLang::En, 1, 1, false, OutagePaths::Every));
+    assert_eq!(ask.evidence_timestamps.len(), 2, "{ask:?}");
+    assert!(!pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
 }

@@ -1,0 +1,54 @@
+//! The network incidents of a pack by the layer they blame (task 0380).
+
+use crate::analyze::{Episode, network_incidents};
+use crate::model::Verdict;
+
+/// How many network incidents of all sessions blame each layer. The source is the one list
+/// `analyze::network_incidents` of the final episodes, which the ask evidence
+/// ([`super::AskTimes`]) reads too. So a rule and the text of an ask cannot count two sets. The
+/// counts of the report are not read: they come from before the last stages, and the one-path
+/// correction (`compare::one_path`) moves them per episode, not per incident. An incident of the
+/// measuring host, of our own load or with no network-caused episode is not here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LayerIncidents([u32; Verdict::ALL.len()]);
+
+/// The causes of network incidents, one value per incident.
+impl FromIterator<Verdict> for LayerIncidents {
+    fn from_iter<I: IntoIterator<Item = Verdict>>(causes: I) -> Self {
+        let mut out = Self::default();
+        causes.into_iter().for_each(|v| out.0[v as usize] += 1);
+        out
+    }
+}
+
+impl LayerIncidents {
+    /// `sessions`: all episodes of each session, sorted by start, as the report keeps them.
+    pub fn from_sessions<'a>(sessions: impl IntoIterator<Item = &'a [Episode]>) -> Self {
+        sessions.into_iter().flat_map(network_incidents).map(|(cause, _)| cause).collect()
+    }
+
+    /// The incidents that blame `v`.
+    #[must_use]
+    pub fn of(&self, v: Verdict) -> u32 {
+        self.0[v as usize]
+    }
+
+    /// All network incidents.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.0.iter().sum()
+    }
+
+    /// The incidents beyond the router that the provider's ask covers. Not `internet_problem`:
+    /// the ISP hop answered.
+    #[must_use]
+    pub fn isp(&self) -> u32 {
+        self.of(Verdict::LineProblem) + self.of(Verdict::UpstreamProblem)
+    }
+
+    /// The incidents of every layer beyond the router (`Verdict::is_beyond_router`).
+    #[must_use]
+    pub fn beyond_router(&self) -> u32 {
+        Verdict::ALL.into_iter().filter(|v| v.is_beyond_router()).map(|v| self.of(v)).sum()
+    }
+}

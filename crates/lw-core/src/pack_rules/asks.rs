@@ -2,6 +2,7 @@
 //! The pack writes the words and quotes the times.
 
 use super::{FaultRules, RuleFacts, limits};
+use crate::model::Verdict;
 
 /// Who a pack, or one of its asks, is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,13 +90,13 @@ fn rogue_dhcp(f: &RuleFacts) -> Option<Ask> {
 }
 
 fn isp_access_line(f: &RuleFacts, r: &FaultRules) -> Option<Ask> {
-    let evidence = f.isp_incidents() > 0 || (r.shared_or_line_corr && f.network_incidents > 0);
+    let evidence = f.incidents.isp() > 0 || (r.shared_or_line_corr && f.incidents.total() > 0);
     let applies = evidence && !r.wifi_only_fault && !r.load_only_fault && !r.network_mismatch;
     applies.then_some(Ask::new(AskKind::IspAccessLine, Severity::High, Audience::Isp))
 }
 
 fn router(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Option<Ask> {
-    let applies = (f.router_incidents > 0 || f.router_resets > 0) && !r.network_mismatch;
+    let applies = (f.incidents.of(Verdict::RouterProblem) > 0 || f.router_resets > 0) && !r.network_mismatch;
     let target = if audience == Audience::Isp { Audience::Isp } else { Audience::Admin };
     applies.then_some(Ask::new(AskKind::Router, Severity::High, target))
 }
@@ -106,7 +107,7 @@ fn admin_or_isp(audience: Audience) -> Audience {
 }
 
 fn dns(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Option<Ask> {
-    let applies = f.dns_incidents > 0 && !r.network_mismatch;
+    let applies = f.incidents.of(Verdict::Dns) > 0 && !r.network_mismatch;
     applies.then_some(Ask::new(AskKind::Dns, Severity::Medium, admin_or_isp(audience)))
 }
 

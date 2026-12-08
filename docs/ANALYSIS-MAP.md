@@ -102,6 +102,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Host share of the outage | attr grade | `lw-core/src/analyze/attribution/grade.rs:initial_attribution` | `OBSERVER_RATIO` 0.8; `MIXED_RATIO` 0.1 |
 | Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | `LOAD_EPISODE_MAX_S` 45 s, `analyze/limits.rs` (see D7) |
 | Degraded share or run | finding `f_degraded`; headline "degraded" only without network incidents | `lw-core/src/analyze/detect.rs:degraded_is_finding`; `lw-core/src/verdict/mod.rs:caveat` | `DEGRADED_SHARE_PCT` 5, `DEGRADED_RUN_S` 300, `DEGRADED_MIN_S` 60 |
+| Network incidents of the final episodes, by cause | support pack: which asks apply, Wi-Fi-only and load-only fault, the count and times of the ISP, router and DNS asks (not the counts of the report) | `lw-core/src/pack_rules/layers.rs:LayerIncidents`; `lw-core/src/pack_rules/ask_times.rs:AskTimes`; both read `lw-core/src/analyze/stages/incidents.rs:network_incidents` | `lw-support-report/src/incident_rows.rs`: `MAX_QUOTED` = 5 |
 | Beyond-router episodes with hop seen | `UpstreamProblem` headline becomes line or internet | `lw-core/src/verdict/mod.rs:dominant_cause` | `LOCATED_SHARE_MIN` = 1/3 |
 
 ## 3. Masking and observer

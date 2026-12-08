@@ -6,7 +6,7 @@ use super::incident_rows::{self, AskStamps};
 use super::points::SupportPointRow;
 use super::redact::Redactor;
 use super::{AskSeverity, SupportAsk, SupportAudience, SupportInput, SupportLang, SupportOpts, i18n};
-use lw_core::pack_rules::{self, Ask, AskEvidence, AskKind, Audience, RuleFacts, Severity};
+use lw_core::pack_rules::{self, Ask, AskEvidence, AskKind, Audience, Severity};
 
 impl From<SupportAudience> for Audience {
     fn from(a: SupportAudience) -> Self {
@@ -22,10 +22,6 @@ impl From<SupportAudience> for Audience {
 pub(super) struct AskWords<'a, 's> {
     pub(super) lang: SupportLang,
     pub(super) input: &'a SupportInput<'a>,
-    // The counts of the asks come from their evidence (task 0176). `lib.rs` (stack w8-ui) still
-    // sets this field; remove it there.
-    #[expect(dead_code, reason = "lib.rs, owned by another stack, still sets it (task 0176)")]
-    pub(super) facts: &'a RuleFacts,
     pub(super) f: &'a PackFacts<'s>,
     pub(super) points: &'a [SupportPointRow],
     pub(super) stamps: &'a AskStamps,

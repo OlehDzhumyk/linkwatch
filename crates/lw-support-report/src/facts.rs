@@ -5,12 +5,12 @@
 //! `lw_core::pack_rules`.
 
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
-use crate::incident_rows::{self, fmt_stamp};
-use crate::model::{IfaceRole, IncidentOrigin, Verdict};
+use crate::incident_rows::fmt_stamp;
+use crate::model::{IfaceRole, IncidentOrigin};
 use crate::redact::Redactor;
 use crate::session::SessionResult;
 use crate::{SupportInput, verdict};
-use lw_core::pack_rules::{self, EveningSigns, RuleFacts};
+use lw_core::pack_rules::{self, EveningSigns, LayerIncidents, RuleFacts};
 use std::collections::BTreeSet;
 
 /// The aggregate of all sessions of a pack.
@@ -25,16 +25,8 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) any_gaps: bool,
     pub(crate) max_hours: f64,
     pub(crate) min_tick_s: f64,
-    pub(crate) total_net_incidents: u32,
     pub(crate) total_obs_incidents: u32,
     pub(crate) total_load_incidents: u32,
-    pub(crate) line_incidents: u32,
-    pub(crate) router_incidents: u32,
-    pub(crate) beyond_router: u32,
-    pub(crate) upstream_incidents: u32,
-    pub(crate) dns_incidents: u32,
-    pub(crate) wifi_incidents: u32,
-    pub(crate) mixed_incidents: u32,
     pub(crate) router_resets: u32,
     pub(crate) rogue_dhcp: bool,
     pub(crate) dhcp_server_changed: bool,
@@ -87,16 +79,8 @@ impl<'a> PackFacts<'a> {
             any_gaps: false,
             max_hours: 0.0,
             min_tick_s: 1.0,
-            total_net_incidents: 0,
             total_obs_incidents: 0,
             total_load_incidents: 0,
-            line_incidents: 0,
-            router_incidents: 0,
-            beyond_router: 0,
-            upstream_incidents: 0,
-            dns_incidents: 0,
-            wifi_incidents: 0,
-            mixed_incidents: 0,
             router_resets: 0,
             rogue_dhcp: false,
             dhcp_server_changed: false,
@@ -137,23 +121,16 @@ impl<'a> PackFacts<'a> {
             any_polluted: self.any_polluted,
             any_gaps: self.any_gaps,
             max_hours: self.max_hours,
-            network_incidents: self.total_net_incidents,
+            incidents: LayerIncidents::from_sessions(input.sessions.iter().map(|s| s.report.episodes.as_slice())),
             load_incidents: self.total_load_incidents,
             observer_incidents: self.total_obs_incidents,
-            router_incidents: self.router_incidents,
-            beyond_router_incidents: self.beyond_router,
-            dns_incidents: self.dns_incidents,
-            wifi_incidents: self.wifi_incidents,
             wifi_only_episodes: pack_rules::wifi_only_episodes(input.sessions),
-            mixed_incidents: self.mixed_incidents,
             worst_signal_dbm: self.worst_signal,
             max_retry_per_min: self.max_retry_rate,
             router_resets: self.router_resets,
             has_router_telemetry: self.has_router_telemetry,
             router_audit_uptime_s: input.router_audit.and_then(|a| a.uptime_s),
             rogue_dhcp: self.rogue_dhcp,
-            line_incidents: self.line_incidents,
-            upstream_incidents: self.upstream_incidents,
             loaded_rtt_peak_ms: self.loaded_rtt_peak,
             idle_rtt_ms: self.idle_rtt_med,
             evening: self.evening,
@@ -170,16 +147,8 @@ impl<'a> PackFacts<'a> {
         if s.report.tick_s > 0.0 {
             self.min_tick_s = s.report.tick_s;
         }
-        self.total_net_incidents += s.report.network_incidents;
         self.total_obs_incidents += s.report.observer_incidents;
         self.total_load_incidents += s.report.load_incidents;
-        self.line_incidents += incident_rows::incidents_of(&s.report, Verdict::LineProblem);
-        self.router_incidents += incident_rows::incidents_of(&s.report, Verdict::RouterProblem);
-        self.beyond_router += incident_rows::beyond_router_incidents(&s.report);
-        self.upstream_incidents += incident_rows::incidents_of(&s.report, Verdict::UpstreamProblem);
-        self.dns_incidents += incident_rows::incidents_of(&s.report, Verdict::Dns);
-        self.wifi_incidents += incident_rows::incidents_of(&s.report, Verdict::WifiProblem);
-        self.mixed_incidents += incident_rows::incidents_of(&s.report, Verdict::Mixed);
     }
 
     /// Clock, power save, host pollution, gaps, router telemetry and DHCP of one session.

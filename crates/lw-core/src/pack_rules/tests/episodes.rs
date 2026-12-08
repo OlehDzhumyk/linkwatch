@@ -85,6 +85,39 @@ fn on_wifi(mut e: Episode) -> Episode {
     e
 }
 
+/// `e` moved `secs` later.
+fn later(mut e: Episode, secs: i64) -> Episode {
+    (e.start, e.end) = (e.start + Duration::seconds(secs), e.end + Duration::seconds(secs));
+    e
+}
+
+/// `e` as an episode of `origin`, with our own speed test in it or not.
+fn of_host(mut e: Episode, origin: IncidentOrigin, speedtest: bool) -> Episode {
+    (e.origin, e.speedtest_active) = (origin, speedtest);
+    e
+}
+
+/// The episodes (newest first) after the one-path correction: a one-path Wi-Fi episode overlaps
+/// two line outages of the cable, and a session on the same network stayed up (task 0380).
+fn reconciled() -> Vec<Episode> {
+    use Verdict::LineProblem;
+    let radio = on_wifi(one_path(later(ep(LineProblem, 10, 30), 40)));
+    let mut hit = session(0, 8, &[IfaceRole::Ethernet, IfaceRole::Wifi], vec![ep(LineProblem, 10, 50), radio, ep(LineProblem, 11, 140)]);
+    let mut up = session(0, 8, &[IfaceRole::Ethernet], vec![]);
+    for (s, label) in [(&mut hit, "hit"), (&mut up, "up")] {
+        s.label = label.into();
+        s.network.gateway_mac = Some("00:00:5e:00:53:04".into());
+        s.network.subnet = Some("192.0.2.0/24".into());
+    }
+    let sessions = [hit, up];
+    let cmp = crate::compare::compare(sessions.to_vec(), &crate::compare::CompareOpts::default());
+    let fixed = crate::compare::one_path::reconcile(&sessions, &cmp).expect("the one-path episode is corrected");
+    let mut eps = fixed[0].report.episodes.clone();
+    assert_eq!(eps[1].cause, Verdict::WifiProblem);
+    eps.reverse();
+    eps
+}
+
 /// Task 0176: an ask counts incidents and quotes the times of their episodes of its layer, from
 /// one list. One outage on two paths is one incident with two times (`synthetic-dual-path`); a
 /// line episode inside an incident named by another layer is no line incident and no line time
@@ -94,7 +127,8 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
     use Verdict::*;
     // Name, the episodes (newest first), the ISP evidence (times, incidents), line evidence.
     type Row = (&'static str, Vec<Episode>, (Vec<usize>, u32), bool);
-    let rows: [Row; 4] = [
+    let host = |e, origin, speedtest| of_host(e, origin, speedtest);
+    let rows: [Row; 6] = [
         ("one outage on two paths", vec![on_wifi(ep(UpstreamProblem, 5, 10)), ep(UpstreamProblem, 5, 10)], (vec![0, 1], 1), false),
         (
             "two outages on two paths",
@@ -105,9 +139,24 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
         // The upstream episode is the longest: it names the incident; the line episode is not quoted.
         ("a line episode in an upstream incident", vec![ep(LineProblem, 5, 10), on_wifi(ep(UpstreamProblem, 5, 60))], (vec![1], 1), false),
         ("two outages apart", vec![ep(UpstreamProblem, 9, 10), ep(UpstreamProblem, 1, 10)], (vec![0, 1], 2), false),
+        (
+            "an outage of the host and one under our load",
+            vec![
+                host(ep(LineProblem, 9, 10), IncidentOrigin::Observer, false),
+                host(ep(LineProblem, 1, 10), IncidentOrigin::Network, true),
+            ],
+            (vec![], 0),
+            false,
+        ),
+        // Task 0380: one incident with two line times, though the correction took one episode out.
+        ("a one-path episode over two outages, reconciled", reconciled(), (vec![0, 2], 1), true),
     ];
     for (name, eps, want, line) in rows {
         let t = times(&eps);
+        // The count that decides whether the ask applies is the count the ask text says (task 0380).
+        let mut by_start = eps.clone();
+        by_start.sort_by(|a, b| a.time_order(b));
+        assert_eq!(LayerIncidents::from_sessions([by_start.as_slice()]).isp(), t.isp_incidents(), "{name}");
         assert_eq!(shown(t.isp()), want, "{name}");
         assert_eq!(t.line().is_some(), line, "{name}");
     }

@@ -7,6 +7,7 @@ mod ask_times;
 mod asks;
 mod evening;
 mod faults;
+mod layers;
 pub mod limits;
 mod point;
 mod readiness;
@@ -21,6 +22,7 @@ pub use ask_times::{AskEvidence, AskTimes, OutagePaths};
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
+pub use layers::LayerIncidents;
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
 pub use row_order::RowOrder;
@@ -45,17 +47,13 @@ pub struct RuleFacts {
     pub any_gaps: bool,
     /// The measured hours of the longest session.
     pub max_hours: f64,
-    pub network_incidents: u32,
+    /// The network incidents by the layer they blame.
+    pub incidents: LayerIncidents,
     pub load_incidents: u32,
     pub observer_incidents: u32,
-    pub router_incidents: u32,
-    pub beyond_router_incidents: u32,
-    pub dns_incidents: u32,
-    pub wifi_incidents: u32,
     /// Network-caused Wi-Fi outages at a time a cable was measured, not beyond the radio
     /// ([`wifi_only_episodes`], task 0298).
     pub wifi_only_episodes: u32,
-    pub mixed_incidents: u32,
     pub worst_signal_dbm: Option<f64>,
     pub max_retry_per_min: Option<f64>,
     pub router_resets: u32,
@@ -63,10 +61,6 @@ pub struct RuleFacts {
     /// The router uptime (s) of the router audit, when one ran.
     pub router_audit_uptime_s: Option<u64>,
     pub rogue_dhcp: bool,
-    /// Incidents with the layer verdict `line_problem`.
-    pub line_incidents: u32,
-    /// Incidents with the layer verdict `upstream_problem`.
-    pub upstream_incidents: u32,
     /// The highest loaded RTT median (ms) of a path.
     pub loaded_rtt_peak_ms: Option<f64>,
     /// The idle internet RTT (ms) that the loaded peak is compared with.
@@ -80,13 +74,4 @@ pub struct RuleFacts {
     pub known_cves: bool,
     /// The CVE lookup found a known exploited vulnerability.
     pub exploited_cves: bool,
-}
-
-impl RuleFacts {
-    /// The incidents beyond the router that the provider's ask counts. Not `internet_problem`:
-    /// the ISP hop answered.
-    #[must_use]
-    pub fn isp_incidents(&self) -> u32 {
-        self.line_incidents + self.upstream_incidents
-    }
 }

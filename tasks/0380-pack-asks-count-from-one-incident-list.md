@@ -1,11 +1,11 @@
 ---
 id: 0380
 title: "Pack ask rules read the same network incident list that the ask counts"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0176
-branch:
+branch: t3/w12-pack-on-base
 ---
 
 ## Why
@@ -26,9 +26,14 @@ read `AskTimes` / `AskEvidence::incidents`.
 
 ## Done when
 
-- [ ] `RuleFacts` incident counts come from the same `network_incidents` list.
-- [ ] A reconciled-session row in the 0176 table (`an_ask_counts_the_incidents_of_the_times_it_quotes`).
-- [ ] The dead `facts` field and its setter in `lib.rs` are deleted.
+- [x] `RuleFacts` incident counts come from the same `network_incidents` list.
+- [x] A reconciled-session row in the 0176 table (`an_ask_counts_the_incidents_of_the_times_it_quotes`).
+- [x] The dead `facts` field and its setter in `lib.rs` are deleted.
+
+Done (stack w12-pack, 2026-12-08): `pack_rules::LayerIncidents` replaces the per-layer counts in
+`RuleFacts` and `PackFacts`. Not a pure refactor: on the base, a one-path episode over two line
+outages, corrected by a cable session, gave no provider ask and a Wi-Fi-only redirect (red test
+`an_ask_applies_and_counts_from_the_incidents_it_quotes_after_a_reconcile`). No golden change.
 
 ## How to check
 
@@ -39,3 +44,6 @@ read `AskTimes` / `AskEvidence::incidents`.
   per tick per path; iterate `counted()` instead.
 - Quality review nit f7: `src/web/ui/src/support.ts` disabled export links keep `href="#"`;
   remove the attribute while disabled.
+- `compare::one_path::reconcile` still moves `report.incidents` one count per episode. No pack rule
+  reads that map now. Delete the move and its asserts in `crates/lw-core/src/compare_tests.rs`
+  (not owned by this task).
