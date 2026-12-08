@@ -84,6 +84,9 @@ support-report --tolerance-s default=2
 support-report <1>
 support-report <1> args=1..
 web
+web approve
+web approve <1>
+web approve <1> args=1
 web token
 web token --new
 web token --new args=0

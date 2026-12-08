@@ -147,6 +147,12 @@ enum WebCmd {
         #[arg(long)]
         quiet: bool,
     },
+    /// Approve a browser whose sign-in page shows <code> (full access; run with sudo). Without a
+    /// code: list the browsers that wait for approval.
+    Approve {
+        /// The code on the sign-in page of the new browser, for example k7mq-2xfp.
+        code: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -213,6 +219,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
         Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
             cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
         }
+        Cmd::Web { cmd: WebCmd::Approve { code } } => cli::web_approve::main(&cfg.web, code.as_deref()),
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };
