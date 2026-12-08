@@ -312,7 +312,7 @@ as a named cause; "no" = not detected.
 | 9 | DHCP lease failure | router | yes (`dhcp`) |
 | 10 | Bufferbloat under load | line | yes (load incidents, loaded RTT) |
 | 11 | Evening congestion | ISP | partial (peak/off-peak RTT, hourly profile) |
-| 12 | ISP DNS outage | ISP | partial (cause `dns`) |
+| 12 | ISP DNS outage | ISP | yes (`dns_provider`; `dns_router` for the router's relay, `dns_all` for blocked port 53; sessions before task 0224: cause `dns` only) |
 | 13 | Problems beyond the ISP (peering, a target down) | internet | partial (cause `internet_problem`) |
 | 14 | Bad patch cable / port / NIC | local | yes (`carrier_loss`; `check` CRC/duplex) |
 | 15 | Router overheating or CPU overload | router | no (needs router CPU/temperature telemetry) |

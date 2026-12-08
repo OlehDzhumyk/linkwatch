@@ -5,6 +5,16 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **DNS is asked per server class, and the DNS cause names the class (task 0224):** the one DNS
+  query of each slot goes in turn to the router (the gateway, when it answers on port 53), the
+  provider's servers (DHCP lease or upstream `resolv.conf`) and public servers; the query rate is
+  unchanged. `[targets] dns_servers` is now the public class (default `1.1.1.1`, `9.9.9.9`), not
+  the only servers asked. Samples get the optional `dns_class` and `dns_answer`. A `dns` incident
+  gets the cause `dns_router` (router fails, others answer), `dns_provider` (provider fails, public
+  answers) or `dns_all` (every class fails while TCP works). The headline, Markdown, web report
+  and support pack name it; a `dns_router` incident gets the new router ask (`dns_router_check`,
+  to the admin) instead of the ISP ask, and the DNS asks quote the failed queries per class. Old
+  sessions load and give the same verdicts.
 - **The pack load ask and the "only under load" answer leave out a polluted point (task 0415, rule
   M15):** with two or more sessions, a session with Observer Trust `polluted` gives the support pack
   no speed-test drop (count or time) and no idle or loaded RTT, so it alone makes no bufferbloat ask
