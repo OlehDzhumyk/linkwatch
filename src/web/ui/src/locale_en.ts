@@ -857,6 +857,8 @@ export const EN = {
   "m.sb_self_traffic": "The host's own traffic filled {pct}% of the evening hours (18-24): evening RTT and speed patterns cannot be blamed on the provider.",
   "m.sb_isp_hop_unknown": "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them. These outages count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine.",
   "m.sb_own_speed_tests": "The monitor ran {n} speed tests in the evening hours (more often than every 2 h): evening congestion patterns are confounded with its own load.",
+  "m.sb_one_path": "Only one path was measured: linkwatch cannot tell a fault of the router from a fault of this link (Wi-Fi radio or cable).",
+  "m.sb_long_session": "This session is longer than {days} days. linkwatch does not support sessions that long yet.",
   "m.b_weak_signal": "The Wi-Fi signal was weak ({dbm} dBm): this drop cannot show whether the router or the line failed.",
   "m.b_clock_unsynced": "The host clock was not synchronized: a router log line near this time was not used as evidence.",
   "m.b_monitor_gap_start": "The monitor did not run for {secs} s before this outage: its real start and its first state are not known.",

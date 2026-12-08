@@ -21,6 +21,7 @@ mod accs;
 pub mod attribution;
 #[cfg(test)]
 mod attribution_tests;
+mod coverage;
 mod detect;
 mod engine;
 mod export;
@@ -40,6 +41,7 @@ mod tz;
 use crate::classify::median;
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
+pub use coverage::coverage_limits;
 pub use engine::Analyzer;
 pub use export::{ReportWithHeadline, analysis_text, with_headline};
 pub(crate) use markdown::snake;

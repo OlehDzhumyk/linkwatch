@@ -15,6 +15,11 @@ All notable changes to `linkwatch` are documented in this file.
   no carrier no longer reads as "almost nothing was measured", in the report, the support pack and
   the Sessions list (sessions closed before this change keep their verdict). When every path is
   under 5%, the headline stays `little_measured`, also for an adapter that a restart found late.
+- **The report names what linkwatch cannot see (task 0313):** `docs/LIMITS.md` is the one list of
+  known limits. The Markdown report and the support pack (EN and UK) now add a line under the
+  session limits when only one path measured, and when the session is longer than 30 days. The line
+  is a note: no verdict or headline changes. The web report view does not show it; the support
+  dialog and the Markdown download do.
 - **One debounce rule for the shown state and the on-time state (task 0394):** `classify::Debounce`
   in lw-core is the one debounce of a path; `PathClassifier` and the on-time view of the live hold
   use it, so an edit of one copy can no longer make the on-time verdict differ from the shown verdict
