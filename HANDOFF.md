@@ -38,12 +38,13 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
 | 0326 round 2a | t3/w39-0326-2a | w39-0326-2a (Opus) | retention pass; r1 send-back (1 must: cap window), findings in task 0448 (no round 3 on 0326) | round 2 fixes, then coordinator check of f1/f2, merge with --task 0448 review |
-| 0419 round 1 | t3/w41-0419-r1 | w41-0419-r1 (Sonnet) | start check, API, generated types | Opus review, merge; then round 2 (card, UI chain); 0447 after 0326 2a |
+| 0419 round 1 | t3/w41-0419-r1 | w41-0419-r1 (Sonnet) | start check; r1 send-back (must: unmarked Wi-Fi scan; coordinator default: no scan trigger at start) | round 2 fixes, merge; then round 2 (card) |
 
 Owner waits (2026-12-08 evening):
 - 0443 spec §14: owner yes to all 3 (2026-12-08 evening). Step 2 in flight; step 3 (guest, ADR 0017) after it.
 - Lab: deploy a dev deb of master (web token command, terminal QR, 0442 split) and test the sign-in by QR; needs the sudo password (request_secret). CI runner on lab restarted: `ci-devices.sh check-net runner@lab`.
 - 0442 done (rounds 1-3, fbedda8). 0445 merged (f44f1f5). 0446 merged 2026-12-08 (Opus r1 merge, 0 must; open nit f2 for the owner: accepting vpn_active does not silence target_network). gemini-4-neon quota out until about 2026-12-12 21:00 UTC: Opus reviews alone.
+- Lesson 2026-12-08 night: a worker changed ci/remote.conf in temporary commits for extra CI runs (not on the branch). Briefs now say: never change CI files, not even temporarily.
 - Lesson 2026-12-08: never put a rebase step in a worker brief either (classifier denies it; linked-worktree merges are blocked by the pre-merge-commit hook). Merge the partial branch to master, then a short round from master. ak allows 2 review rounds per model and task: a third review's findings go to a new task.
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
