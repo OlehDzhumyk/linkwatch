@@ -40,6 +40,12 @@ host_s = 10
 [storage]
 compress_old = true
 
+# Delete old day files (ADR 0013). New installs keep 30 days and at most 1 GiB; the code default
+# is off. Today, yesterday and the days of an open incident are never deleted.
+[storage.retention]
+max_age_days = 30
+max_bytes = 1073741824
+
 [router]
 # Optional read-only UPnP IGD telemetry (off by default).
 enabled = false

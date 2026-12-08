@@ -113,6 +113,9 @@ impl Config {
         anyhow::ensure!(st.critical_free_bytes <= st.min_free_bytes, "storage.critical_free_bytes must be <= min_free_bytes");
         anyhow::ensure!((1..=1_000_000).contains(&st.queue), "storage.queue must be 1..=1000000");
         anyhow::ensure!((1..=3600).contains(&st.fsync_s), "storage.fsync_s must be 1..=3600");
+        if let Some((what, fix)) = st.retention.problem() {
+            anyhow::bail!("{what}; fix: {fix}");
+        }
         Ok(())
     }
 

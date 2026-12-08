@@ -12,6 +12,7 @@ mod preflight_router;
 mod preflight_target;
 mod preflight_wifi;
 pub mod readiness;
+mod retention;
 pub mod web_access;
 mod web_token;
 
@@ -77,6 +78,7 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     ));
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
+    out.push(retention::item_of(cfg));
     preflight_local::wired_path(&ifaces, &mut out);
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);

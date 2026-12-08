@@ -110,6 +110,12 @@ pass sees no bundle files until round 2d.
   budget below one day keeps protected days and reports over budget. One writer test with a
   temp dir.
 
+Round 2a done (branch `t3/w39-0326-2a`, 2026-12-08). Measured day: 115.0 MiB plain, 9.84 MiB
+gzipped (ROADMAP §9), so `RETENTION_MIN_BYTES` = 320 MiB and `GZ_RATIO_EST` = 11. Changed from
+the plan: the sync state comes from `lw_sense::host::clock_synced` (the `ntp_adjtime` call needs
+`unsafe`, which the workspace forbids); the open-incident sender is a store `Hooks` field that
+`StoreHandle::set_open_incident` sets, so `session_run.rs` did not change.
+
 Round 2b: analysis window, the heavy queue and the start of kept data. Size m. After 2a, after
 0422 merges (0422 appends to `crates/lw-session/src/lib.rs`). **UI chain slot: right after
 0419, before 0434** (design 0417 4.1 rule 3). **Not in parallel with 0434:** the queue is
