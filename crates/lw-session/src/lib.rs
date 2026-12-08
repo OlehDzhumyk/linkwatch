@@ -186,6 +186,10 @@ mod counters_tests {
             if counters && second % 10 == 0 {
                 let link = LinkCounters { iface: "wlo1".into(), carrier_changes: Some(2), ..Default::default() };
                 let host = HostCounters { softnet_dropped: Some(9), oom_kills: Some(1), ..Default::default() };
+                // Task 0424: the sentinel states and a device event are evidence too.
+                let host = HostCounters { vpn_active: Some(true), core_throttles: Some(3), ..host };
+                let usb = UeventEvent::new(UeventAction::Remove, Some(UeventSubsystem::Usb), None);
+                records.push(Record::Event(EventKind::Uevent(usb)));
                 records.push(Record::Counters(RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: Vec::new() }));
             }
             s.write(at(second), records);

@@ -23,7 +23,8 @@ impl Socket {
     pub(super) fn open() -> Result<Self> {
         let mut sock = netlink_sys::Socket::new(netlink_sys::protocols::NETLINK_KOBJECT_UEVENT).context("cannot open the uevent socket")?;
         sock.bind(&netlink_sys::SocketAddr::new(0, KERNEL_GROUP)).context("cannot bind the uevent socket")?;
-        let tv = nix::sys::time::TimeVal::new(0, RECV_TIMEOUT.subsec_micros().into());
+        // Both parts: a zero timeout would wait for ever.
+        let tv = nix::sys::time::TimeVal::new(RECV_TIMEOUT.as_secs().try_into().unwrap_or(1), RECV_TIMEOUT.subsec_micros().into());
         setsockopt(&sock, sockopt::ReceiveTimeout, &tv).map_err(io::Error::from).context("cannot set the uevent timeout")?;
         // A smaller buffer still works; a loss then shows as a `gap`.
         let _ = sock.set_rx_buf_sz(SOCKET_BUF);

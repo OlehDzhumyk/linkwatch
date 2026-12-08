@@ -103,6 +103,25 @@ mod tests {
         }
     }
 
+    /// The CPU time of the idle listener on this host, per hour.
+    /// `cargo test --release -p lw-run _cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement on a Linux host, not a check"]
+    fn uevent_cost() {
+        const RECEIVES: u32 = 40;
+        let cpu_ns = || -> u64 {
+            let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+            text.split_whitespace().next().unwrap().parse().unwrap()
+        };
+        let mut listener = sentinels::open(&["eth0".into()]).unwrap();
+        let (before, started, mut events) = (cpu_ns(), clock::mono_ns(), 0);
+        for _ in 0..RECEIVES {
+            events += listener.next_events().unwrap().len();
+        }
+        let (cpu, wall) = ((cpu_ns() - before) as f64, (clock::mono_ns() - started) as f64);
+        println!("cost: uevent listener {:.1} ms CPU per hour; {events} events in {:.0} s", cpu / wall * 3600e3, wall / 1e9);
+    }
+
     #[test]
     fn a_socket_that_cannot_open_is_not_seen_once_and_is_tried_again() {
         let remove = b"remove@/x\0ACTION=remove\0SUBSYSTEM=net\0INTERFACE=eth0\0".to_vec();
