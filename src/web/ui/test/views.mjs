@@ -36,11 +36,14 @@ export function emptyReport(over = {}) {
   };
 }
 
-/** One interface of the status in `state` since `sinceS` seconds. */
-function iface(name, pathState, sinceS) {
+/** One interface of the status in `state` since `sinceS` seconds. `run`: the open run the
+ * monitor sends (task 0379), `[origin, sinceS]` or null. */
+function iface(name, pathState, sinceS, run = null) {
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
   return {
-    name, role: "wifi", state: pathState, state_since: new Date(Date.now() - sinceS * 1000).toISOString(), last: null,
+    name, role: "wifi", state: pathState, state_since: ago(sinceS), last: null,
     wifi: null, channel_load: null, minutes_count: 0, ticks: 0, gw_fail: 0, net_fail: 0, down_s: 0,
+    open_run: run ? { origin: run[0], since: ago(run[1]) } : null,
   };
 }
 
@@ -98,13 +101,45 @@ function checkOpenEpisode(ui, fail) {
   const { dom, state } = ui;
   const cases = [[false, "1"], [true, "0"]];
   for (const [stalled, want] of cases) {
-    state.status = liveStatus({ verdict: "wifi_problem", host_stalled: stalled, ifaces: { wlo1: iface("wlo1", "link_down", 40), eth0: iface("eth0", "ok", 600) } });
+    const run = [stalled ? "observer" : "network", 40];
+    state.status = liveStatus({ verdict: "wifi_problem", host_stalled: stalled, ifaces: { wlo1: iface("wlo1", "link_down", 40, run), eth0: iface("eth0", "ok", 600) } });
     state.liveReport = emptyReport();
     ui.now.renderNowIncidents();
     const n = dom.byId("now-inc-count").textContent;
     const list = dom.byId("now-incidents").textContent;
     if (n !== want) fail(`open episode: recent incidents count ${n} for a Wi-Fi path down for 40 s${stalled ? " under a host stall" : ""}; want ${want}`);
     if (!stalled && !list.includes("wlo1")) fail(`open episode: the list does not name wlo1 ("${list}")`);
+  }
+}
+
+/** Task 0379: the Now view lists the open run that the monitor sends and counts only a network
+ * run. A run of our own load or of the measuring host is a neutral row; a path out of the verdict
+ * is not listed. An old report episode of another origin never covers a network run after it. */
+function checkOpenRunOrigin(ui, fail) {
+  const { dom, state } = ui;
+  const loadEp = { iface: "wlo1", start: new Date(Date.now() - 600_000).toISOString(), end: new Date(Date.now() - 597_000).toISOString(),
+    duration_s: 3, origin: "network", speedtest_active: true };
+  const obsEp = { ...loadEp, origin: "observer", speedtest_active: false };
+  // [case, verdict, ifaces, report episodes, count, names in the list, names not in the list]
+  const cases = [
+    ["cable never plugged, verdict all_ok", "all_ok", { eth0: iface("eth0", "link_down", 10_800, ["not_in_verdict", 10_800]), wlo1: iface("wlo1", "ok", 10_800) }, [], "0", [], ["eth0"]],
+    ["our speed test on wlo1 now", "single_path", { wlo1: iface("wlo1", "wan_down", 20, ["own_load", 20]) }, [], "0", ["wlo1"], []],
+    ["USB Wi-Fi reset", "wifi_problem", { wlo1: iface("wlo1", "link_down", 30, ["observer", 30]), eth0: iface("eth0", "ok", 600) }, [], "0", ["wlo1"], []],
+    ["outage after our speed test, old report", "single_path", { wlo1: iface("wlo1", "wan_down", 600, ["network", 597]) }, [loadEp], "1", ["wlo1"], []],
+    ["outage after a host stall, old report", "single_path", { wlo1: iface("wlo1", "wan_down", 600, ["network", 597]) }, [obsEp], "1", ["wlo1"], []],
+  ];
+  for (const [what, verdict, ifaces, episodes, want, named, absent] of cases) {
+    state.status = liveStatus({ verdict, ifaces });
+    state.liveReport = emptyReport({ episodes });
+    state.lastUpdateMs = Date.now();
+    ui.now.renderNowIncidents();
+    const n = dom.byId("now-inc-count").textContent;
+    const list = dom.byId("now-incidents");
+    if (n !== want) fail(`open run: ${what}: recent incidents count ${n}; want ${want}`);
+    for (const name of named) if (!list.textContent.includes(name)) fail(`open run: ${what}: the list does not name ${name} ("${list.textContent}")`);
+    for (const name of absent) if (list.textContent.includes(name)) fail(`open run: ${what}: the list names ${name} ("${list.textContent}")`);
+    const bad = list.querySelectorAll(".inc-item.bad").length;
+    if (bad !== Number(want)) fail(`open run: ${what}: ${bad} rows in the bad tone; want ${want}`);
   }
 }
 
@@ -263,7 +298,7 @@ function checkStaleSessionRow(ui, fail) {
  * the last data came 29 min ago: no "still open (30 min)". Choice: the run is hidden. */
 function checkStaleOpenRun(ui, fail) {
   const { dom, state } = ui;
-  state.status = liveStatus({ verdict: "wifi_problem", ifaces: { wlo1: iface("wlo1", "link_down", 1800), eth0: iface("eth0", "ok", 3600) } });
+  state.status = liveStatus({ verdict: "wifi_problem", ifaces: { wlo1: iface("wlo1", "link_down", 1800, ["network", 1800]), eth0: iface("eth0", "ok", 3600) } });
   state.liveReport = emptyReport();
   state.lastUpdateMs = Date.now();
   ui.live.updateStaleState();
@@ -285,6 +320,7 @@ export async function runViewTests(root, fail) {
   checkStale(ui, fail);
   checkNoDataText(ui, fail);
   checkOpenEpisode(ui, fail);
+  checkOpenRunOrigin(ui, fail);
   await checkSupportDialog(ui, fail);
   await checkPrintedDbm(ui, fail);
   await checkPrintedDbmParity(ui, fail);
