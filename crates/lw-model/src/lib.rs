@@ -21,3 +21,7 @@ pub use net::{as_v4, subnet_cidr};
 pub use radio::freq_to_channel;
 pub use storage_cfg::Storage;
 pub use stored_line::{LineHead, Unread};
+
+// Task 0326 (ADR 0013).
+pub mod retention_cfg;
+pub use retention_cfg::{Retention, RetentionClock, RetentionDeletion, RetentionEvent, RetentionRule};
