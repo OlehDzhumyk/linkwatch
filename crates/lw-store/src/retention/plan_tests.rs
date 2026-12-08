@@ -58,7 +58,7 @@ fn old_and_live() -> Vec<Day> {
 }
 
 fn rows() -> Vec<Row> {
-    [clock_rows(), protect_rows()].concat()
+    clock_rows().into_iter().chain(protect_rows()).collect()
 }
 
 /// Age by the clock allowance, and the budget while age waits.
