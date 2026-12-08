@@ -89,7 +89,9 @@ fn reviews() -> Vec<Named> {
         named("C19-opus-r2-f1", 3, 10, &[("D", 3), ("S", 5), ("O", 1), ("S", 1), ("D", 1), ("S", 1), ("D", 2)], None),
         named("C20-gemini-r1-f2a", 3, 10, &[("D", 5), ("S", 1), ("O", 1), ("DDO", 15)], Some(13)),
         named("C21-gemini-r1-f2b", 3, 10, &[("D", 5), ("S", 1), ("O", 1), ("DODON", 10)], Some(12)),
-        named("C22-gemini-r2-f2a", 3, 10, &[("D", 3), ("S", 1), ("DODOD", 1), ("SDSOD", 5)], Some(13)),
+        // Base sends no urgent alert on this input; the old head sent u@13 (gemini r2 f2); the gate
+        // keeps base.
+        named("C22-gemini-r2-f2a", 3, 10, &[("D", 3), ("S", 1), ("DODOD", 1), ("SDSOD", 5)], None),
     ]
 }
 
