@@ -1,11 +1,11 @@
 ---
 id: 0326
 title: Continuous mode: old session data is deleted by age or by a storage budget
-status: todo
+status: doing
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/w27-0326
 ---
 
 ## Why
