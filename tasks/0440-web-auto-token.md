@@ -31,3 +31,9 @@ Set by the spec.
 - Q1: yes, `sudo linkwatch web token --qr` in 1.0 (check the QR crate size and licence first).
 - Q2: an upgrade from 0.x makes no token file and keeps loopback (as the spec says).
 - Q3: router DNS names through a `[web] hosts` list after 1.0.
+
+## Round 2 additions (coordinator, 2026-12-08)
+
+- `web token` checks that the UI answers on the shown address; when it does not, it says "port busy, change [web] listen" in place of the address.
+- `check` does not warn about a web port that the running service holds (`crates/lw-check/src/preflight_local.rs:102`).
+- From 0439: an open UI tab goes to the sign-in page after a token change; `menu.read_only` (locale EN, UK) and `packaging/linkwatch.toml` name the sign-in page, not `/?token=`.
