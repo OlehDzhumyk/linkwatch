@@ -4,16 +4,16 @@ title: README and INSTALL first screen for an internet canary user
 status: todo
 priority: p1
 size: s
-depends:
+depends: 
 branch:
 ---
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 steps 1-2, gap G1.
-`README.md` starts with badges, router security, CVE and a long feature matrix. A person who wants
-to know "is it me or the internet" does not see that message first. `docs/INSTALL.md` §2 does not
-say how to find the CPU type. Model: Sonnet. Kind: docs.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 steps 1-2, gap G1. Person: technical home user (owner 2026-12-08).
+`README.md` starts with badges, router security, CVE and a long feature matrix. The message "is it
+me or the internet" is not first. `docs/INSTALL.md` §2 does not say how to find the CPU type.
+Model: Sonnet. Kind: docs. Runs in wave A.
 
 ## Done when
 
@@ -25,4 +25,4 @@ say how to find the CPU type. Model: Sonnet. Kind: docs.
 
 ## How to check
 
-`ak check fast`; a person who does not know the project reads the first screen.
+`ak check fast`; a person who does not know the project reads the first screen. Docs only: no code test.

@@ -4,23 +4,25 @@ title: Bad-now mark (web UI, CLI, API) makes a note event and an evidence bundle
 status: todo
 priority: p1
 size: s
-depends: 0427
+depends: 0427,0429
 branch:
 ---
 
 ## Why
 
 Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 step 6, gap G4.
-A canary user notices a bad moment ("the call froze now"). Today there is no way to mark it, so
-the moment is lost in the data. Model: Sonnet. Kind: feature.
+A canary user notices a bad moment ("the call froze now"). Today there is no way to mark it.
+Model: Sonnet. Kind: feature. UI chain after 0429.
 
 ## Done when
 
 - [ ] A "bad now" button in the Now view, `POST /api/mark` (token needed), and `linkwatch mark [--note TEXT]`.
-- [ ] The mark writes a note event (text length limited, stored as given, never in the pack unless `admin`) and asks for an evidence bundle around that time (0427).
-- [ ] The report lists marks next to incidents; a mark with no bad tick says so ("linkwatch saw no fault at this time"), EN and UK.
-- [ ] Owned files: crates/lw-web/src/**, src/web/ui/**, src/cli/**, crates/lw-run/src/**, crates/lw-core/src/**, CHANGELOG.md, tasks/0428-*.md
+- [ ] The mark writes a note event (length limited; the note text goes only to the `admin` pack) and asks for an evidence bundle around that time (0427).
+- [ ] The report lists marks next to incidents. The lookup "bad tick near this time" is one pure function in `crates/lw-core/src/analyze/marks.rs` (no verdict change).
+- [ ] Test that fails on master: a mark at a time with no bad tick gives the line "linkwatch saw no fault at this time" (EN and UK); a mark inside an incident names that incident.
+- [ ] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
+- [ ] Owned files: crates/lw-web/src/**, src/web/ui/**, src/cli/mark.rs, crates/lw-run/src/mark_intake.rs, crates/lw-core/src/analyze/marks.rs, tasks/0428-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/event.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**
 
 ## How to check
 
-Full CI; UI check and build (commit dist).
+Full CI; UI check and build.

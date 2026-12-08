@@ -1,21 +1,23 @@
 # Evidence collection and the canary journey (design 0417)
 
-Status: draft for the owner, 2026-12-08. Docs only. No code before the owner says yes.
+Status: round 2, 2026-12-08. The owner answered the questions of round 1 (section 6). Docs only.
 Task: [tasks/0417-design-evidence-and-canary.md](../../tasks/0417-design-evidence-and-canary.md).
 
 Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:
 (1) collect all data that can help to find where a connection fails;
 (2) make the path easy, from the download to daily use as an "internet canary".
-The analyzer is frozen: layer verdict, attribution, honest `inconclusive`. No new cause names
-before 1.0. Raw evidence helps the person when the verdict is `inconclusive`.
+The analyzer is frozen: layer verdict, attribution, honest `inconclusive`. No new `Verdict`,
+no new cause names, no new cause values before 1.0. Raw evidence helps the person when the
+verdict is `inconclusive`. The first person is a technical home user.
 
 Rules that apply to every item below:
 
 - Pure Rust, no subprocesses, explicit timeouts (AGENTS.md).
 - Linux-only calls stay in `lw-sense` and `lw-check`. A missing signal is unknown, never good
   ([ARCHITECTURE.md](../ARCHITECTURE.md) 3.4).
-- The measuring host must not be loaded. Event sources are better than polls.
-- The repository is public. The support pack is redacted.
+- The measuring host must not be loaded. Event sources are better than polls. No analysis runs in
+  the tick loop.
+- The repository is public. The support pack is redacted. Log text is redacted at write time.
 - The session format changes only by adding ([CONTRACTS.md](../CONTRACTS.md) "Session format").
 
 ## 1. Data-source inventory
@@ -25,88 +27,91 @@ Today the session has 260 field paths (`testdata/compat/session-fields.txt`). Re
 and the preflight in `crates/lw-check/src/host.rs`.
 
 Columns: **Proves** = which layer or observer fault the source can show.
-**Cost** = CPU on the host and disk per day (estimates; not measured).
+**Cost** = CPU on the host and disk per day (estimates; each collector task measures them).
 **Privacy** = what private data the source can hold, and the redaction.
 **Perm** = permission. The unit today has `CAP_NET_ADMIN` only, `PrivateDevices=yes`,
 `ProtectKernelLogs=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX`
 (`deploy/linkwatch.service`). **Port.** = portability (macOS, Windows).
-**State** = collected, partial, check only, or no.
+**State** = collected, partial, check only, no, or the task that adds it.
 
 ### 1.1 Network sources
 
 | # | Source | Proves | Cost | Privacy and redaction | Perm | Port. | State |
 |---|---|---|---|---|---|---|---|
-| N1 | ICMP, TCP, DNS probes per path (gateway, ISP hop, internet, DNS) | each layer of each path, every 1 s | collected; about 140 MB/day for the whole session (INSTALL: 1 GB/week) | LAN and public addresses; pack masks LAN addresses | ping group sysctl | partly (0404-0408) | collected |
+| N1 | ICMP, TCP, DNS probes per path (gateway, ISP hop, internet, DNS) | each layer of each path, every 1 s | about 140 MB/day for the whole session (INSTALL: 1 GB/week) | LAN and public addresses; pack masks LAN addresses | ping group sysctl | partly (0404-0408) | collected |
 | N2 | DNS per resolver class and answer class | router DNS vs provider DNS vs all | same query rate | resolver addresses; mask LAN | none | yes | in flight (0224) |
-| N3 | `/sys/class/net/<if>/` `carrier`, `operstate`, `statistics/{rx,tx}_bytes,packets` | link layer, own traffic (H4), packet rate (H16) | 1 s read, no extra disk | none | none | macOS `getifaddrs`, Windows IP Helper | collected |
-| N4 | `/sys/class/net/<if>/` `carrier_changes`, `carrier_up_count`, `carrier_down_count`, `statistics/{rx,tx}_{errors,dropped}`, `rx_crc_errors`, `speed`, `duplex` | link flap, bad cable or NIC (H9) vs router | 10 s read; < 1 MB/day | none | none | partly | check only |
-| N5 | rtnetlink events: `RTNLGRP_LINK`, `IPV4_IFADDR`, `IPV4_ROUTE`, `NEIGH` (and IPv6 groups) | exact time (ms) of carrier loss, address loss (DHCP expiry), default route change, gateway neighbour `FAILED` | event driven, about 0 CPU; < 100 KB/day | LAN addresses, gateway MAC; store roles (`self`, `gateway`), hash MAC per session | none (read-only multicast) | macOS route socket, Windows `NotifyIpInterfaceChange` | no (sysfs is read once per tick) |
-| N6 | ethtool netlink: link modes, link state with extended state (no cable, autoneg failure), PHY stats, EEE | cable and PHY fault as observer or home LAN | 60 s; < 1 MB/day | none | none for GET | no | no (0221) |
+| N3 | `/sys/class/net/<if>/` `carrier`, `operstate`, `statistics/{rx,tx}_bytes,packets` | link layer, own traffic (H4), packet rate (H16) | 1 s read | none | none | macOS `getifaddrs`, Windows IP Helper | collected |
+| N4 | `/sys/class/net/<if>/` `carrier_changes`, `carrier_up_count`, `carrier_down_count`, `statistics/{rx,tx}_{errors,dropped}`, `rx_crc_errors`, `speed`, `duplex` | link flap, bad cable or NIC (H9) vs router | 10 s read; < 1 MB/day | none | none | partly | check only; 0422 |
+| N5 | rtnetlink events: `RTNLGRP_LINK`, `IPV4_IFADDR`, `IPV4_ROUTE`, `NEIGH` (and IPv6 groups) | exact time (ms) of carrier loss, address loss (DHCP expiry), default route change, gateway neighbour `FAILED` | event driven; < 100 KB/day | LAN addresses, gateway MAC; store roles (`self`, `gateway`), hash MAC per session | none (read-only multicast) | macOS route socket, Windows `NotifyIpInterfaceChange` | no; 0421 |
+| N6 | ethtool netlink: link modes, extended link state, PHY stats, EEE | cable and PHY fault | 60 s; < 1 MB/day | none | none for GET | no | no (0221, after 1.0) |
 | N7 | ethtool cable test | cable pair fault and distance | active, stops the link for seconds | none | `CAP_NET_ADMIN` | no | no (0229, `check --deep` only) |
 | N8 | nl80211 station dump: signal, bitrates, retries, failed, beacon loss | Wi-Fi layer quality | collected | BSSID; pack masks | none | CoreWLAN, WlanAPI | collected |
-| N9 | nl80211 station details: MCS, NSS, expected throughput, ACK signal, `inactive_ms`, rx drop misc | radio vs router on one path; soft driver reset (H2) | same read | none | none | partly | no (0223) |
+| N9 | nl80211 station details: MCS, NSS, expected throughput, ACK signal, `inactive_ms` | radio vs router on one path; soft driver reset (H2) | same read | none | none | partly | no (0223) |
 | N10 | nl80211 MLME events: connect, roam, disconnect, deauth, disassoc, conn failed, channel switch, reason code | who ended the association (AP, local, timeout) | event driven | BSSID | none | partly | collected (`wifi/mlme.rs`) |
-| N11 | nl80211 scan trigger and scan results events (any process) | own or other scan made a stall (H6) | event driven | neighbour SSIDs; already stored by own scans | none | no | no (0220) |
-| N12 | nl80211 `REG_CHANGE` and survey | country change, channel load | survey collected; reg event no | none | none | no | partial |
-| N13 | DHCP lease files: systemd-networkd `/run/systemd/netif/leases/<ifindex>`; NetworkManager internal client lease files; dhclient and dhcpcd lease files | lease start and expiry, renew failure, server change (router reboot), DNS from the lease (provider class for N2) | stat 10 s, read on change; < 50 KB/day | LAN addresses, host name, domain; store roles and times, drop host name and domain | file read; some managers keep 0600 files | no | partial (networkd server address only, `link.rs:293`) |
+| N11 | nl80211 scan trigger and scan results events (any process) | own or other scan made a stall (H6) | event driven | neighbour SSIDs | none | no | no (0220) |
+| N12 | nl80211 `REG_CHANGE` and survey | country change, channel load | survey collected | none | none | no | partial |
+| N13 | DHCP lease files: systemd-networkd `/run/systemd/netif/leases/<ifindex>`; NetworkManager internal client; dhclient; dhcpcd | lease start and expiry, server change (router reboot), DNS from the lease (provider class for N2) | stat 10 s, read on change; < 50 KB/day | LAN addresses, host name, domain; store roles and times, drop host name and domain | file read; some managers keep 0600 files | no | partial (networkd server only, `link.rs:293`); 0425 |
 | N14 | `resolv.conf`, systemd-resolved per-link files | DNS config change (VPN, manager) at a known time | mtime 10 s | resolver addresses | none | partly | partial (read at start, `resolvers.rs`) |
-| N15 | Network manager signals on D-Bus: NetworkManager device state and reason, wpa_supplicant or iwd disconnect reason, systemd-networkd link state | who changed the link: manager, supplicant, user (observer) vs AP (network) | event driven | SSID, BSSID; store reason codes and states only | D-Bus system bus (`AF_UNIX`); policy may limit some properties | no | no |
-| N16 | `/proc/net/snmp`, `/proc/net/netstat`: ICMP in errors, TCP retransmits, UDP receive buffer errors, checksum errors | host socket drops (observer) vs network loss | 10 s; < 1 MB/day | none | none | no | no |
-| N17 | ICMP errors on probe sockets (`IP_RECVERR`): unreachable codes from the router | router has no WAN route vs packet lost | in the probe | router address | none | partly | partial (ISP hop discovery only) |
+| N15 | Network manager signals on D-Bus (state and reason codes) | who changed the link | event driven | SSID; store codes only | D-Bus system bus | no | after 1.0 (0426); the journal (H14) gives the 1.0 part |
+| N16 | `/proc/net/snmp`, `/proc/net/netstat`: ICMP in errors, TCP retransmits, UDP receive buffer errors | host socket drops (observer) vs network loss | 10 s; < 1 MB/day | none | none | no | no; 0422 |
+| N17 | ICMP errors on probe sockets (`IP_RECVERR`): unreachable codes | router has no WAN route vs packet lost | in the probe | router address | none | partly | partial (ISP hop discovery only) |
 | N18 | Per-hop trace on an incident, Path MTU probe | where beyond the router loss starts | at most 36 packets per trace, once per 300 s per path | public hop addresses; private hops stored as `private` | ping group | partly | no (0226) |
 | N19 | Public address and CGNAT (0225), HTTP timing and captive portal (0231) | WAN reconnect; portal | low rate | public address: hash in the pack | none | yes | no |
-| N20 | Packet headers (`AF_PACKET`) | full truth of each packet | high CPU and disk | very high | `CAP_NET_RAW` | no | rejected: cost and privacy |
+| N20 | Packet headers (`AF_PACKET`) | full truth of each packet | high CPU and disk | very high | `CAP_NET_RAW` | no | rejected (owner 2026-12-08: no packet capture) |
 | N21 | Router or modem logs and counters | the router's own view | adapters frozen (ARCHITECTURE 3.5) | high | router credentials | yes | rejected for 1.0 (0233, 0234) |
 
 ### 1.2 Observer (measuring host) sources
 
 | # | Source | Proves | Cost | Privacy and redaction | Perm | Port. | State |
 |---|---|---|---|---|---|---|---|
-| H1 | `/proc/stat`, `/proc/loadavg`, `/proc/meminfo`, disk free | host load (observer) | 10 s | none | none | yes | collected |
-| H2 | hwmon and thermal zones, Pi `get_throttled` | heat, undervoltage (observer) | 10 s | none | none | partly | collected |
+| H1 | `/proc/stat`, `/proc/loadavg`, `/proc/meminfo`, disk free | host load | 10 s | none | none | yes | collected |
+| H2 | hwmon and thermal zones, Pi `get_throttled` | heat, undervoltage | 10 s | none | none | partly | collected |
 | H3 | chrony command port, timesyncd marker, `CLOCK_BOOTTIME` vs monotonic | clock sync, clock jump, suspend | 10 s | none | none | partly | collected |
 | H4 | `ifindex` per tick | driver reset with a new index, adapter gone | 1 s | none | none | partly | collected (`link.rs` `IfindexWatch`) |
-| H5 | Wi-Fi power save (nl80211) | latency spoiled (observer) | 10 s | none | none | partly | collected |
-| H6 | `/proc/pressure/{cpu,io,memory}` (PSI) | host stall that load average hides (H1 of HOST-ISOLATION) | 10 s; < 1 MB/day | none | none | no | check only (`check --deep`) |
-| H7 | `/proc/net/softnet_stat`, `/proc/vmstat` (`oom_kill`, `pswpin`, `pswpout`) | receive overload, OOM kill, swap stall (observer) | 10 s | none | none | no | no |
-| H8 | Kernel log `/dev/kmsg` | firmware restart with the same `ifindex` (H2), USB reset or disconnect (H3), `NETDEV WATCHDOG` transmit timeout, PCIe bus errors, OOM | event driven; keep only matched lines, < 200 KB/day | high: MACs, SSIDs, serial numbers, host names in free text. Store a template id and typed fields, never the raw line in the pack | `CAP_SYSLOG` (Debian `dmesg_restrict=1`); unit must drop `ProtectKernelLogs` and `PrivateDevices` (or allow `/dev/kmsg` read) | no (macOS unified log, Windows event log: after 1.0) | no |
-| H9 | Kernel uevents (`NETLINK_KOBJECT_UEVENT`): USB and net add, remove, bind, unbind | adapter reset or re-plug with exact time (H3) | event driven | USB serial: store subsystem, action, driver only | none | no | no |
-| H10 | rfkill state (`/sys/class/rfkill/*/{soft,hard}`) | radio switched off (observer) | 10 s | none | none | no | check only |
-| H11 | `/sys/class/power_supply/*/online` and `status`; cpufreq current and max; thermal throttle counters | battery mode, power profile, CPU throttle (H12) | 10 s | none | none | partly | no (0219) |
-| H12 | PCIe bus error counters, USB runtime power status | bus errors of the Wi-Fi card, autosuspend (H3, H20) | 60 s | none | none | no | check only (power control) |
-| H13 | Conntrack fill, VPN and tunnel interfaces, two managers, random MAC | observer faults found before the run | at start | none | none | no | check only |
-| H14 | Journal of network services (NetworkManager, wpa_supplicant, DHCP client) | same as N15, plus free-text reasons | file read; journal format parser needed | very high: all services of the host | group `systemd-journal` (reads every service log) | no | rejected: N15 gives the structured part with less privacy risk |
+| H5 | Wi-Fi power save (nl80211) | latency spoiled | 10 s | none | none | partly | collected |
+| H6 | `/proc/pressure/{cpu,io,memory}` (PSI) | host stall that load average hides | 10 s; < 1 MB/day | none | none | no | check only; 0422 |
+| H7 | `/proc/net/softnet_stat`, `/proc/vmstat` (`oom_kill`, `pswpin`, `pswpout`) | receive overload, OOM kill, swap stall | 10 s | none | none | no | no; 0422 |
+| H8 | Kernel log through `/dev/kmsg` | firmware restart, USB reset, transmit timeout, OOM | event driven | high (free text) | `CAP_SYSLOG`; unit must drop `ProtectKernelLogs` and `PrivateDevices` | no | rejected: H14 reads the same kernel lines from the journal without these changes |
+| H9 | Kernel uevents (`NETLINK_KOBJECT_UEVENT`): USB and net add, remove, bind, unbind | adapter reset or re-plug with exact time (H3) | event driven | USB serial: store subsystem, action, driver only | none | no | no; 0424 |
+| H10 | rfkill state (`/sys/class/rfkill/*/{soft,hard}`) | radio switched off | 10 s | none | none | no | check only; 0424 |
+| H11 | `/sys/class/power_supply/*/online` and `status`; cpufreq; thermal throttle counters | battery mode, power profile, CPU throttle (H12) | 10 s | none | none | partly | no; 0424 (takes 0219 collection) |
+| H12 | PCIe bus error counters, USB runtime power status | bus errors of the Wi-Fi card, autosuspend (H3, H20) | 60 s | none | none | no | check only (power control); 0424 |
+| H13 | VPN and tunnel interfaces, default route through a tunnel | VPN distorts RTT and DNS (H7) | 10 s | interface names only | none | partly | check only; 0424 (collection only) |
+| H14 | systemd journal: kernel transport (`_TRANSPORT=kernel`) and an allow-list of units (NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd, dhclient) | firmware restart with the same `ifindex` (H2), USB reset (H3), transmit timeout, OOM; who changed the link, supplicant disconnect reason, DHCP renew failure | read from the tail, bounded entries per poll, 10 s poll on a blocking thread with a timeout; template hits only, < 200 KB/day | very high: SSIDs, BSSIDs, connection names, host names, LAN addresses. Template id and typed fields only; never a raw line on disk | `SupplementaryGroups=systemd-journal`; `ProtectKernelLogs=yes` and `PrivateDevices=yes` stay | no (macOS unified log, Windows event log after 1.0) | no; 0423 (owner 2026-12-08) |
 
 ### 1.3 What the inventory says
 
 1. The largest blind spots are short (< 1 s) link and address events (N5), driver or firmware
-   restarts with the same `ifindex` (H8, H9, N9), and who changed the link (N15).
+   restarts with the same `ifindex` (H14, H9, N9), and who changed the link (H14).
 2. Most new sources are event driven or 10 s reads of `/proc` and `/sys`. Their cost is small
-   next to the 1 s probes. N7, N18 and N20 are active or heavy and need a trigger or are rejected.
-3. Free text (H8, H14) is the main privacy risk. The design stores typed fields from a fixed
-   template list, not raw lines.
-4. Each new fact is an observation. It can feed the existing observer path (for example a
-   `driver_reset` host alert with a new `cause` value). It makes no new `Verdict` or cause name.
+   next to the 1 s probes. N7 and N18 are active and need a trigger. N20 is rejected.
+3. Free text (H14) is the main privacy risk. The reader keeps a fixed template list. It writes a
+   template id and typed fields (driver, interface, reason code). It never writes a line.
+4. Each new fact is an observation, stored as an event detail. A driver or firmware reset fact
+   can raise the existing `driver_reset` host alert with no cause value (the field is optional
+   today). Existing observer rules carry the attribution. No new `Verdict`, cause name or
+   `HostAlertCause` value.
 
 ## 2. Incident evidence bundle
 
 ### 2.1 What and when
 
-A bundle is one file per incident with the raw facts around it. It also exists for a
-person's mark ("it is bad now", section 3, step 6) and for each `inconclusive` finding.
+A bundle is one file per incident with the raw facts around it. Owner 2026-12-08: kernel log,
+network service journal and the raw sample window. It also exists for a person's mark
+("bad now", section 3, step 6) and for each `inconclusive` finding.
 
 - Window: from 120 s before the onset to 60 s after the end. For an incident longer than 10 min:
   the first 10 min and the last 2 min at full rate, the middle as 1 min aggregates.
-- Content:
+- Content (core, owner):
   1. Samples of every path in the window (copied, so that day-file retention does not remove them).
-  2. Events in the window: verdict and state changes, MLME, link, host alerts, notes.
-  3. New event streams in the window: rtnetlink (N5), uevents (H9), kernel template hits (H8),
-     manager state and reason (N15), lease changes (N13).
-  4. A snapshot at the onset and at the end: addresses and routes per path, gateway neighbour
-     state, station details, survey of the current channel, counters of N4, N16, H6, H7.
-  5. The verdict, attribution and masking reasons of the incident, as the report gives them.
-  6. "Not seen": each source that was unknown in the window (no permission, not Linux,
+  2. Journal template hits in the window (kernel transport and the unit allow-list, 0423).
+  3. Events in the window: verdict and state changes, MLME, link, host alerts, notes.
+  4. The verdict, attribution and masking reasons of the incident, as the report gives them.
+  5. "Not seen": each source that was unknown in the window (no permission, not Linux,
      not configured). A missing source is listed, never treated as good.
+- Content (extra, when the collector exists): rtnetlink events (0421), counters (0422),
+  sentinels (0424), lease changes (0425), a snapshot of addresses, routes, gateway neighbour
+  state and station details at the onset and at the end.
 - File: `<session>/evidence/<incident-key>.json.gz`, with a format version. It changes only by
   adding. One index file lists the bundles.
 
@@ -122,21 +127,21 @@ person's mark ("it is bad now", section 3, step 6) and for each `inconclusive` f
 
 ### 2.3 Redaction
 
-- Typed fields only. Free text from the kernel log or managers becomes a template id plus typed
-  fields (driver name, interface, reason code).
+- At write time. A log source gives a template id plus typed fields. No raw line is stored.
 - MACs are hashed per session (as `lan.rs` does). LAN addresses become roles (`self`, `gateway`,
-  `lan`). Host name, domain and USB serial are not stored.
+  `lan`). Host name, domain, connection name and USB serial are not stored.
 - SSID and BSSID are already in the session. The support pack masks them with the existing
   redaction rules (`crates/lw-support-report`).
 
 ### 2.4 How a person reads it
 
 - Web UI: the incident row in Sessions opens an "Evidence" panel: a per-second strip per path and
-  layer, event markers, the observer facts, and the "not seen" list.
+  layer, event markers, the log facts, and the "not seen" list.
 - CLI: `linkwatch evidence <session> [<incident>] [--format text|json]`.
 - Support pack: audience `admin` gets the bundles of the listed incidents. Audiences `isp` and
-  `landlord` get a short time line per incident only (start, end, layer per path, observer facts
-  yes or no). `--evidence` adds the full bundles for any audience.
+  `landlord` get a short time line per incident (start, end, layer per path) and, for log facts,
+  only the template id and the time. `--evidence` adds samples and events for any audience, but
+  for `isp` and `landlord` it adds no log field beyond the template id and the time.
 
 ### 2.5 How it helps when the verdict is `inconclusive`
 
@@ -147,92 +152,215 @@ person's mark ("it is bad now", section 3, step 6) and for each `inconclusive` f
 
 ## 3. The person journey
 
+The first person is a technical home user (owner 2026-12-08): the person can use a terminal and
+`dpkg`, but does not know the project.
+
 | Step | Today (files) | Friction | Change |
 |---|---|---|---|
-| 1. Find | `README.md`: badges, then router security, CVE and a long feature matrix | The canary message ("is it me or the internet") is not first. No screenshot | First screen: one sentence, one screenshot of Now, 3 install steps, then details (G1) |
-| 2. Download | GitHub release: `.deb` and `.tar.gz` for amd64 and arm64, `SHA256SUMS.txt` (`docs/INSTALL.md` §2) | The person must know the CPU type. No package repository | Give `dpkg --print-architecture` and one copy line per type (G1). `.rpm` is 0406 |
-| 3. Install | `dpkg -i`; user, config, sysctl file; service enabled, not started (`docs/INSTALL.md` §3) | Config edit with `nano`, interface names from `ip link`, a hand-made web token, then a manual start | Zero-edit start: interfaces are found already (no `[[interfaces]]`); default point name; a token is made on the first start and kept in the data dir; `linkwatch url` prints the link (G2, owner question 3) |
-| 4. Check | `sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check` (§5); readiness block (`docs/ADVISOR.md`) | Long command; result only in the terminal | The service runs the check at start; the web UI shows it in a first-run card with the `fix:` lines (G2) |
-| 5. First result | `analyze` Markdown after one night (§6-7); Now view is live | No useful sentence for hours | A first-run card after 15 min: baseline per path in plain words, and "watching" (G2, with 0270) |
-| 6. Daily canary | Service always on (`Restart=always`, `MemoryMax=256M`); `[alerts]` webhook or ntfy for outages of 60 s or more, security events, cooldown 300 s (`crates/lw-run/src/tick/outage_alert.rs`) | Alert text gives a code (`wifi_problem`), English only, no "you or the internet". No daily or weekly summary. No way to mark "bad now" | Alert text with the headline and blame (G3). A daily and weekly digest by the same notifier, and a "Today" card (G3). A "bad now" mark in the UI and CLI makes a bundle (G4). Now headline answers "is it me or the internet" (0270) |
-| 7. Long term | Sessions grow without limit (R4: about 30 days); upgrade by `dpkg -i` keeps the session (§9) | No retention; no record beyond the data | Retention (0326); bundles outlive day files (G5); monthly digest line; no update check over the network (offline rule), the README says how to watch releases |
+| 1. Find | `README.md`: badges, then router security, CVE and a long feature matrix | The canary message ("is it me or the internet") is not first. No screenshot | First screen: one sentence, one screenshot of Now, 3 install steps, then details (0418) |
+| 2. Download | GitHub release: `.deb` and `.tar.gz` for amd64 and arm64, `SHA256SUMS.txt` (`docs/INSTALL.md` §2) | The person must know the CPU type. No package repository | `dpkg --print-architecture` and one copy line per type (0418). `.rpm` is 0406. A ready Raspberry Pi image comes after 1.0 (0430) |
+| 3. Install | `dpkg -i`; user, config, sysctl file; service enabled, not started (`docs/INSTALL.md` §3). Today without `[[interfaces]]` all physical interfaces are monitored, and the UI listens on `127.0.0.1:8080` (`packaging/linkwatch.toml:8`, `:19`) | A hand-made web token; a manual start. On a headless host (a Pi) the person must also edit `listen` to open the UI from a phone | A token is made on the first start and kept in the data dir; `linkwatch url` prints the link (0419). The `listen` edit stays for a headless host; `linkwatch url` says which line to change |
+| 4. Check | `sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check` (§5); readiness block (`docs/ADVISOR.md`) | Long command; result only in the terminal | The service runs the check at start; the web UI shows it in a first-run card with the `fix:` lines (0419) |
+| 5. First result | `analyze` Markdown after one night (§6-7); Now view is live | No useful sentence for hours | A first-run card after 15 min: baseline per path in plain words, and "watching" (0419, spec of 0270) |
+| 6. Daily canary | Service always on (`Restart=always`, `MemoryMax=256M`); `[alerts]` webhook or ntfy for outages of 60 s or more, cooldown 300 s (`crates/lw-run/src/tick/outage_alert.rs`) | Alert text is a code (`wifi_problem`), English only, no blame. Alerts reach only a webhook. No statistics over days. No way to mark "bad now" | Alerts: web UI and ntfy only (owner). Alert text with the headline and blame, EN and UK, and the same alert in the web UI (0420). A canary statistics view per day, week, month and longer (0429); an opt-in push digest, off by default. A "bad now" mark (0428). Now headline answers "is it me or the internet" (0270) |
+| 7. Long term | Sessions grow without limit (R4: about 30 days); upgrade by `dpkg -i` keeps the session (§9) | No retention; no record beyond the data | Retention (0326) keeps daily summaries after day files go, so the statistics view covers months; bundles outlive day files (0427); no update check over the network (offline rule); the README says how to follow releases |
+
+### 3.1 Source of the alert text (no analysis in the tick)
+
+The outage alert has a `LiveVerdict` only (`outage_alert.rs:25`). `verdict::headline` needs a
+`Report` (`crates/lw-core/src/verdict/mod.rs:95`). The alert text comes from
+`verdict::Basis::headline(Some(live))` on the `Basis` that the web cache already keeps
+(`mod.rs:139`). When no `Basis` exists yet (first minutes), it comes from one rule in `verdict`
+that makes a headline from a `LiveVerdict` alone. The tick never starts an analysis.
 
 ## 4. Gaps against today, ranked by value for the person
 
-| Rank | Gap | Size | Risk | Task |
-|---|---|---|---|---|
-| G1 | README and INSTALL first screen for a canary user | s | low (docs only) | 0418 |
-| G2 | First run without config edits: token on first start, `linkwatch url`, check result and baseline card in the UI | m | medium: install behaviour, token handling (security review) | 0419 |
-| G3 | Alert text with headline and blame, EN and UK; daily and weekly digest; "Today" card | m | low: uses the existing notifier and report | 0420 |
-| G4 | "Bad now" mark (UI, CLI, API) makes a note event and a bundle | s | low; needs G5 | 0428 |
-| G5 | Incident evidence bundle: format, writer, budget, reader in UI, CLI and pack | m | medium: disk budget, privacy of the pack (ADR first) | 0427 |
-| G6 | rtnetlink event listener (link, address, route, neighbour) with ms time | m | low: read-only multicast, no permission | 0421 |
-| G7 | Counters during the run: N4, N16, H6, H7 at 10 s | s | low; takes the sysfs part of 0221 | 0422 |
-| G8 | Kernel log reader with a fixed template list, feeding `driver_reset` and other host alerts | m | medium: new capability, privacy of free text (owner question 2) | 0423 |
-| G9 | Observer sentinels during the run: uevents (H9), rfkill (H10), power supply and CPU throttle (H11, merges 0219), PCIe bus errors (H12) | m | low | 0424 |
-| G10 | DHCP lease reader for networkd, NetworkManager, dhclient, dhcpcd (N13); lease change event | s | low; feeds N2 provider class | 0425 |
-| G11 | Network manager reasons over D-Bus (N15) | m | medium: a pure Rust D-Bus crate is needed (check its maturity first) | 0426 |
+| Rank | Gap | Size | Risk | Task | 1.0 |
+|---|---|---|---|---|---|
+| G1 | README and INSTALL first screen | s | low (docs) | 0418 | yes |
+| G2 | First run: token on first start, `linkwatch url`, check card, baseline card | l | medium: install behaviour, token handling | 0419 | yes |
+| G3 | Alert text with headline and blame (EN, UK); the same alert in the web UI | s | low: cached `Basis`, no analysis | 0420 | yes |
+| G4 | "Bad now" mark (UI, CLI, API) | s | low | 0428 | yes |
+| G5 | Incident evidence bundle: ADR, writer, budget, readers (UI, CLI, pack) | l | medium: disk budget, pack privacy | 0427 | yes |
+| G6 | rtnetlink event listener | m | low: read-only multicast | 0421 | yes |
+| G7 | Counters during the run: N4, N16, H6, H7 | m | low | 0422 | yes |
+| G8 | Journal reader (kernel transport and network units), template hits only | l | medium: own parser, privacy of free text | 0423 | yes |
+| G9 | Observer sentinels: uevents, rfkill, power supply, CPU throttle, PCIe bus errors, VPN state | m | low | 0424 | yes |
+| G10 | DHCP lease reader and lease change event | s | low | 0425 | yes |
+| G11 | Canary statistics view (day, week, month, longer); opt-in push digest | m | low: needs daily summaries of 0326 | 0429 | yes |
+| G12 | Network manager reasons over D-Bus | m | medium: new dependency | 0426 | after 1.0 |
+| G13 | Ready Raspberry Pi image | m | medium: image build and signing | 0430 | after 1.0 |
+| G14 | Evidence levels L0, L1, L2 (section 7.2) | m | medium: unit drop-in, time limit | 0431 | yes |
+| G15 | Escalation advisor rules (section 7.3) | m | low: reads existing blinds | 0432 | yes |
+| G16 | Scenario playbooks and the "I have this problem" entry (section 7.4) | m | low | 0433 | yes |
 
-Notes:
+Each code task names one user-visible test that fails on master. Each collector task gives the
+compat entries for its new fields, a fake source for tests (no device in CI), a "not seen" entry
+when its source is missing, and its measured cost (CPU per hour, bytes per day).
 
-- Ranks G1-G4 serve the person directly. G5 is the base of the evidence work. G6-G11 add
-  facts to the bundle and to the observer path.
-- Each collector task (G6-G11) must give: the 1.0 compat entry for its new fields, a fake source
-  for tests (no device needed in CI), and a line in the "not seen" list when the source is missing.
-- Each collector task must measure its cost on the CI host (CPU per hour, bytes per day) and
-  write the number in its result.
+### 4.1 Files: ownership and parallel work
+
+Rule (docs/process/coordinator.md): two parallel agents never own the same file.
+
+1. Each collector owns its new files only:
+
+   | Task | Own files |
+   |---|---|
+   | 0421 | `crates/lw-sense/src/rtnl_events.rs`, `crates/lw-run/src/rtnl_task.rs`, `crates/lw-model/src/model/rtnl_event.rs` |
+   | 0422 | `crates/lw-sense/src/run_counters/**`, `crates/lw-run/src/counters_task.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-check/src/host.rs` |
+   | 0423 | `crates/lw-sense/src/journal/**`, `crates/lw-run/src/journal_task.rs`, `crates/lw-model/src/model/log_fact.rs`, `deploy/linkwatch.service` |
+   | 0424 | `crates/lw-sense/src/sentinels/**`, `crates/lw-run/src/sentinels_task.rs`, `crates/lw-model/src/model/sentinels.rs` |
+   | 0425 | `crates/lw-sense/src/lease/**`, `crates/lw-sense/src/link.rs`, `crates/lw-run/src/lease_task.rs`, `crates/lw-model/src/model/lease.rs` |
+
+2. Shared files are append-only. A task adds lines; it never changes or moves other lines:
+   `crates/lw-sense/src/lib.rs` (one `pub mod`), `crates/lw-model/src/model.rs` (one `mod` and
+   one `pub use`), `crates/lw-model/src/model/event.rs` (new `EventKind` variants at the end),
+   `crates/lw-model/src/model/observer_samples.rs` (new optional fields at the end),
+   `crates/lw-run/src/lib.rs` (one spawn line), `crates/lw-config/src/config.rs` (new optional
+   keys at the end; 0326 too), `testdata/compat/session-fields.txt`,
+   `CHANGELOG.md`, `src/web/ui/src/api/` (generated bindings). Merge order: by task id. The later
+   branch rebases and resolves only these added lines.
+3. The web UI (`src/web/ui/**`, `crates/lw-web/src/**`, committed `dist`) is one chain, never
+   parallel: 0420, 0270, 0419, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433 (in this order).
+   `docs/INSTALL.md` and `deploy/**`: 0418, then 0419, then 0423, then 0431.
+
+Parallel sets (after 0224 and 0414). Inside a wave, UI tasks run one after another:
+
+1. Wave A: 0418, 0420, 0421, 0422, 0425, 0326 (ADR with bundle budget and daily summaries), and
+   step 1 of 0423 (the journal parser check, a note only).
+2. Wave B: 0424 (after 0422); UI chain 0270, then 0419.
+3. Wave C: 0423 (after 0419); UI chain 0427 (after 0326), 0261, 0376, 0403.
+4. Wave D: 0431 (after 0423), 0228, 0226 (collection part), 0152; UI chain 0429, 0428.
+5. Wave E: UI chain 0432, 0433.
+6. Last: 0244 on the copied session, then the release candidate.
 
 ## 5. Queue re-plan (held tasks)
 
 | Task | Decision | Reason |
 |---|---|---|
-| 0403 arch review 14 follow-ups | keep for 1.0 | Small; docs and one user-visible web line (0313 f2). Do it in a wave that touches the files |
-| 0226 trace on incident, PMTU | change | Keep the trace collection for 1.0 as bundle content (after G5). Move the verdict refinement stage and the PMTU probe after 1.0: the analyzer is frozen |
-| 0228 IPv6 probing | keep for 1.0 (owner O2 b) | Change: drop its dependency on 0226; IPv6 probes do not need the trace. Start after G6, which gives the IPv6 address events |
+| 0403 arch review 14 follow-ups | keep for 1.0 | Small; one user-visible web line (0313 f2). Not parallel with a UI task |
+| 0226 trace on incident, PMTU | change | Keep the trace collection for 1.0 as bundle content (after 0427). Move the verdict refinement stage and the PMTU probe after 1.0: the analyzer is frozen |
+| 0228 IPv6 probing | keep for 1.0 (owner O2 b) | Drop its dependency on 0226. Start after 0421, which gives the IPv6 address events |
 | 0261 list vs report availability | keep for 1.0 | RELEASE-1.0 A5; a person sees two numbers. Its owner decision (items 1, 2) stays open |
 | 0297 review 7 small fixes | move after 1.0, one item merged | Its first item (null availability for an unmeasured session) goes into 0261. The rest are cleanups (RELEASE-1.0 §8) |
-| 0376 pack recipient field | keep for 1.0 | Removes a UI rule from the pack dialog (S2). Small |
-| 0377 UI dBm from API | change | Take the "copy stays plus parity test" option: no format change, smaller |
-| 0152 tests for handled scenarios | keep for 1.0 | RELEASE-1.0 A6. Run batch 1 (A14 lease change, E6 interface re-plug) after G6 and G10, so the tests use the new events |
-| 0326 continuous mode retention | keep for 1.0 | The base of daily canary use. Change: its ADR also fixes the bundle budget and the bundle retention (G5 depends on it) |
-| 0270 one problem and next step | keep for 1.0, change | Its first-screen spec also covers the canary glance: the Now headline answers "is it me or the internet"; first-run card of G2 uses the same spec |
-| 0244 RC on the copied session | keep for 1.0 | RELEASE-1.0 D4. Run it after the collector tasks, to show that the new streams change no verdict |
-| 0133 release 0.14.0 | change | Release 0.14.0 after 0224 and 0414, before the new collectors, so the journey work has a current download. Clean its stale dependency list. A new task for `1.0.0-rc.1` comes later (O6) |
+| 0376 pack recipient field | keep for 1.0 | Removes a UI rule from the pack dialog (S2) |
+| 0377 UI dBm from API | change | Take the "copy stays plus parity test" option: no format change |
+| 0152 tests for handled scenarios | keep for 1.0 | RELEASE-1.0 A6. Run batch 1 (A14 lease change, E6 re-plug) after 0421 and 0425 |
+| 0326 continuous mode retention | keep for 1.0, change | The base of daily canary use. Its ADR also fixes the bundle budget and retention, and daily summaries that outlive day files (for 0429) |
+| 0270 one problem and next step | keep for 1.0, change | Its spec also covers "is it me or the internet" and the first-run card of 0419 |
+| 0244 RC on the copied session | keep for 1.0 | RELEASE-1.0 D4. Run it last, to show that the new streams change no verdict |
+| 0133 release 0.14.0 | change | Release 0.14.0 after 0224 and 0414, before the new collectors. Clean its stale dependency list. A `1.0.0-rc.1` task comes later (O6) |
 
-Not in the held list, but touched by this design (no edit here; the coordinator decides):
-0219 merges into G9; the sysfs part of 0221 goes into G7, its ethtool part stays after 1.0;
-0220 and 0223 stay (soft driver reset uses G8 and G9 facts); 0230 keeps the DHCP timing,
-G10 gives it the lease data.
+Touched outside the held list (the coordinator moves them; no edit here):
+0219: its collection (power source, VPN state) goes into 0424; its core rule (`PowerChange`
+suspect, masking) moves after 1.0. The sysfs part of 0221 goes into 0422; its ethtool part stays
+after 1.0. 0220 and 0223 stay. 0230 keeps the DHCP timing; 0425 gives it the lease data.
 
-Proposed order after 0224 and 0414:
+## 6. Owner answers (2026-12-08)
 
-1. Wave A (no new permission): G1, G3, G6, G7, 0326 (ADR with bundle budget).
-2. Wave B: G5, G2, G10, 0270 spec.
-3. Wave C: G4, G9, G8 (after owner question 2), 0261, 0376, 0403.
-4. Wave D: 0228, 0226 (collection part), 0152, then 0244 and the release candidate.
-5. G11 when its crate check passes; else after 1.0.
+1. Analyzer frozen: no new `Verdict`, no new cause names before 1.0.
+2. Evidence per incident: kernel log, network service journal (NetworkManager, wpa_supplicant,
+   DHCP client) and the raw sample window. No packet capture.
+3. Alerts: web UI and ntfy push only. No other channel.
+4. Summary: not in alerts. A canary statistics view in the web UI per day, week, month and longer
+   (availability, outages, blame, worst hours, change against the previous period). An opt-in
+   push digest is allowed, off by default.
+5. Person: technical home user first. A ready Raspberry Pi image after 1.0.
+6. "All possible data" stays the goal: 0421, 0422, 0424, 0425 (and 0423) are in 1.0.
 
-## 6. Owner questions
+Open question:
 
-1. **Which new collectors are in 1.0?** (O1 of 2026-12-06 said none; the focus of 2026-12-08
-   is collection.)
-   a) Recommended: G6, G7, G8, G9, G10 in 1.0; G11 after 1.0 unless its crate check is clean.
-   b) G6 and G7 only (no new permission, smallest risk).
-   c) All, also G11.
-   Reason for a: these give the facts that the bundle needs and close the observer gaps H2 and H3.
-   G11 needs a new dependency of unknown quality.
-2. **Kernel log access (G8).**
-   a) Recommended: add `CAP_SYSLOG`; replace `PrivateDevices=yes` with `DevicePolicy=closed`
-      and `DeviceAllow=/dev/kmsg r`; drop `ProtectKernelLogs=yes`. Store template hits only.
-   b) No kernel log. Use uevents (G9) and station details (0223) only. H2 stays partly blind.
-   c) Read the kernel lines from the journal with group `systemd-journal`. This gives access to
-      the logs of every service, and needs a journal file parser.
-   Reason for a: the smallest access that shows firmware restarts; the template list limits
-   what is stored.
-3. **First start of the package (G2).**
-   a) Recommended: the package starts the service on the first install. The web UI listens on
-      `127.0.0.1` until the person sets `listen`. A token is made on the first start, kept in the
-      data dir (mode 0600), and `linkwatch url` prints the link with the token.
-   b) Keep today: enabled, not started; the person writes the token.
-   Reason for a: the person gets a first result without an edit; nothing opens to the LAN
-   without a config change.
+1. **Journal access (0423).**
+   a) Recommended: `SupplementaryGroups=systemd-journal` in the unit. `ProtectKernelLogs=yes`
+      and `PrivateDevices=yes` stay. The reader keeps template hits only.
+   b) No journal. Kernel facts come only from uevents (0424) and station details (0223).
+   Reason for a: it is the owner's evidence choice with no new capability. The cost: the group
+   can read the logs of every service; the template list limits what linkwatch stores.
+
+## 7. Evidence levels and the escalation advisor
+
+Owner idea (2026-12-08): settings with different degrees of invasiveness, and an advisor that
+says "start simple; if the problem stays, raise the level". Goal: prepared steps for about 90 %
+of home scenarios.
+
+### 7.1 What exists today (reuse, no second advisor)
+
+- Readiness advisor: [ADVISOR.md](../ADVISOR.md), `crates/lw-check/src/readiness.rs` (`assess`,
+  codes, `GO` / `GO WITH CAVEATS` / `NO-GO`), run-time edges (`host_alert` start and clear),
+  `[advisor] accept` (`crates/lw-config/src/config.rs:208`).
+- Config advisor: `crates/lw-router/src/advice.rs` (`evaluate`, `/api/advice`). It is a frozen
+  extension. Escalation does not go there.
+- Measurement `profile` light, standard, detailed (`crates/lw-config/src/config.rs:12`, `:32`).
+  It sets the rate only, not the invasiveness.
+- Blind spots of a report: `Blind` and `BlindCause` (`crates/lw-core/src/analyze/attribution.rs:143`,
+  `:170`), `blinds` in the session summary (`analyze/stages/summary.rs:29`).
+- Scenario lists: [DEPLOYMENT-SCENARIOS.md](../DEPLOYMENT-SCENARIOS.md) (deploy only) and
+  [FAILURE-SCENARIOS.md](../FAILURE-SCENARIOS.md) (rows A1-F7).
+
+### 7.2 Evidence levels
+
+One key `[evidence] level`, separate from `profile`. A level is defined by permission, privacy
+and load. Change against the coordinator proposal: every source that needs no permission, holds
+no free text and costs little is in L0 (leases and sentinels too). Reason: "all possible data"
+stays the default, and L1 then means exactly one thing: the journal group.
+
+| Level | Reads | Permission | Privacy | Load | How set |
+|---|---|---|---|---|---|
+| L0 `canary` (default) | probes, link, Wi-Fi, rtnetlink (0421), counters (0422), sentinels (0424), leases (0425), sample window bundles | none beyond today | no free text | today plus < 1 % CPU (to measure) | default |
+| L1 `diagnose` | L0 plus the journal reader (0423, template hits only) | `systemd-journal` group (a unit drop-in) | template ids and typed fields from logs | journal poll, 10 s | `sudo linkwatch level diagnose`: writes the config key and the drop-in, then tells the person to restart the service. The web UI shows this command; it cannot write as root |
+| L2 `deep` | L1 (or L0) plus profile `detailed`, trace on an incident (0226 collection), scans more often | as the level below | as the level below | higher; time-limited | web UI (token) or `linkwatch level deep --hours 48`; a runtime file in the data dir with an end time; at the end it returns to the configured level by itself |
+
+Rules:
+
+1. The session records the level and each level change as events (additive).
+2. A level whose permission is missing is "set, not met": `check` reports it, and each missing
+   source is "not seen" (unknown, never good).
+3. L2 has a maximum duration (proposal: 72 h) and a minimum free disk. The Now view shows the end time.
+
+### 7.3 Escalation advisor (extends the readiness advisor)
+
+One new phase in ADVISOR.md: "after incidents". One rule type, one place
+(`crates/lw-core/src/advisor/escalate.rs`, a pure function of the report; check, web and run call it):
+
+- When at least N incidents (proposal: 3) in 7 days end `inconclusive` with a `BlindCause` that a
+  higher level or a physical step removes, the advisor suggests that step: the level or the
+  action, for how long, and what it will read.
+- Steps in order: free physical steps first (add a cable path: existing `no_wired_path`; turn off
+  power save: existing `wifi_power_save`), then L1, then L2 for 48 h, then a second point or a
+  pack for the router admin.
+- Same rules as today: said once, shows its evidence (the incidents and the blind), can be
+  accepted (`[advisor] accept = ["escalate_diagnose"]`). New codes only for the new steps:
+  `escalate_diagnose`, `escalate_deep`.
+- It names no cause and changes no verdict. It reads the existing blinds only.
+
+### 7.4 Scenario playbooks
+
+About 10 symptoms. Each gives the steps level by level, the physical action, and when to send the
+pack (audience). A new file `docs/PLAYBOOKS.md` holds the text; the web UI entry "I have this
+problem" shows the same steps with the current state (level, cable path, readiness).
+
+| # | Symptom | Rows | Start (L0) | Physical step | Raise to | Send the pack when |
+|---|---|---|---|---|---|---|
+| P1 | Wi-Fi drops in the evening | A1, A2, A12, A13, B2 | L0, one night | add a cable path; check power save | L1 (supplicant reasons) | Wi-Fi verdict with a clean observer: `landlord` or router admin; never `isp` |
+| P2 | Whole internet down at night | A3, A4, A5, B6, B7 | L0 | cable path to the router | L2 for 48 h (trace) | line or upstream verdict on both paths: `isp` |
+| P3 | Slow in the evening | A8, A9, B8 | L0 with speed tests | stop large downloads on the host | L2 (trace) | evening congestion beyond the router: `isp` |
+| P4 | Only one device has problems | A17, A18, B1 | L0 on that room | measure next to that device; compare points | L1 (driver facts) | none until a second point agrees |
+| P5 | Problems after a router reboot | A3, A11, A14 | L0 | none | L1 (DHCP, leases) | router fault: router admin |
+| P6 | Video calls stutter | A1, A9, A10, B9 | L0, profile `detailed` | cable path | L2 for 48 h | per verdict, as P1 or P3 |
+| P7 | Names do not resolve | A6, C7 | L0 (DNS classes, 0224) | none | none | provider DNS class fails: `isp`; router class: router admin |
+| P8 | Dispute with the ISP or the landlord | A2-A5 | L0 for 7 days | cable path; clean observer | L2 for 48 h before the call | readiness of the pack is not `Low` |
+| P9 | The measuring host itself is unstable | B1-B6, B11 | `check --deep` | mains power, other adapter | L1 (kernel facts) | never: fix the host first |
+| P10 | Roaming between access points | A10, A13 | L0 | none | L1 | Wi-Fi verdict: router admin |
+
+Honest limit: the "about 90 %" claim is not measured. Only the fault lab
+([FAULT-LAB.md](../FAULT-LAB.md), after 1.0) can score it against known faults.
+
+### 7.5 Tasks and order
+
+| Task | Size | Depends | Owned files (no collision with wave A) |
+|---|---|---|---|
+| 0431 evidence levels | m | 0423 | `crates/lw-config/src/evidence.rs` (new; one append-only field in the config struct), `src/cli/level.rs`, `crates/lw-check/src/evidence_level.rs`, `deploy/linkwatch.service.d/**`, `crates/lw-run/src/level_task.rs` |
+| 0432 escalation advisor | m | 0431, 0427 | `crates/lw-core/src/advisor/**` (new), `crates/lw-check/src/readiness.rs`, `docs/ADVISOR.md` |
+| 0433 playbooks | m | 0432 | `docs/PLAYBOOKS.md`, the web UI entry (UI chain, after 0428) |
+
+The UI chain and the `docs/INSTALL.md` chain of section 4.1 include these tasks.

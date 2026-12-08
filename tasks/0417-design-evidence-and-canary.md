@@ -16,7 +16,7 @@ Owner 2026-12-08: finish the started tasks (0224, 0414), then shift the focus to
 
 - [x] docs/design/EVIDENCE-AND-CANARY.md: data-source inventory, incident evidence bundle, person journey, gaps vs today, ranked task list, queue re-plan, at most 3 owner questions.
 - [x] New task files (status todo) for the ranked list; ROADMAP and RELEASE-1.0 point to the design.
-- [x] Owned files: docs/design/EVIDENCE-AND-CANARY.md, tasks/0417-*.md, tasks/0418-*.md, tasks/0419-*.md, tasks/0420-*.md, tasks/0421-*.md, tasks/0422-*.md, tasks/0423-*.md, tasks/0424-*.md, tasks/0425-*.md, tasks/0426-*.md, tasks/0427-*.md, tasks/0428-*.md, docs/ROADMAP.md, docs/RELEASE-1.0.md
+- [x] Owned files: docs/design/EVIDENCE-AND-CANARY.md, tasks/0417-*.md, tasks/0418-*.md, tasks/0419-*.md, tasks/0420-*.md, tasks/0421-*.md, tasks/0422-*.md, tasks/0423-*.md, tasks/0424-*.md, tasks/0425-*.md, tasks/0426-*.md, tasks/0427-*.md, tasks/0428-*.md, tasks/0429-*.md, tasks/0430-*.md, tasks/0431-*.md, tasks/0432-*.md, tasks/0433-*.md, tasks/0326-*.md, docs/ROADMAP.md, docs/RELEASE-1.0.md
 
 ## How to check
 
@@ -25,4 +25,4 @@ The owner reads the design and answers the questions.
 
 ## Result
 
-Design written: docs/design/EVIDENCE-AND-CANARY.md (inventory of 35 sources, evidence bundle, journey, 11 ranked gaps, queue re-plan of 12 held tasks, 3 owner questions). New tasks 0418-0428 (status todo). Waits for the owner's answers before code.
+Round 1: design and tasks 0418-0428. Round 2 (review r1, owner answers 2026-12-08): journal reader instead of D-Bus and /dev/kmsg (0423), alerts without digest (0420), statistics view (0429), Raspberry Pi image after 1.0 (0430), evidence levels, escalation advisor and playbooks (0431-0433), file ownership and parallel waves (design 4.1), sizes and fail-on-master tests per task, 0326 gets daily summaries and the bundle budget. One open owner question: journal group access.
