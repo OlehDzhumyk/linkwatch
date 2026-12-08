@@ -24,6 +24,15 @@ fn analyze_starts_with_the_period_and_the_headline() {
     assert_eq!(first_lines(&out, 5), ["# linkwatch report", "", period, "", HEADLINE]);
 }
 
+/// ADR 0010: one Wi-Fi path names a layer, and the sentence says what it cannot exclude.
+#[test]
+fn analyze_of_one_path_names_the_layer_and_keeps_the_router_open() {
+    let out = analyze_text(&config(), Some("one-path-wifi".into()), None, false, false).unwrap();
+    let headline = "On the one path the router and the provider answered, but internet targets timed out. \
+                    With one path, the router itself is not excluded.";
+    assert_eq!(out.lines().nth(4), Some(headline));
+}
+
 #[test]
 fn compare_starts_with_the_network_match() {
     let sessions = vec!["synthetic-dual-path".into(), "synthetic-three-paths".into()];

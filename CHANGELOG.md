@@ -71,6 +71,8 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **A committed one-path golden session (task 0310):** `testdata/golden/one-path-wifi` pins that
+  one Wi-Fi path names a layer only with the gateway evidence of its episode (ADR 0010).
 - **The report names a dead DNS server (task 0370):** a server that answered none of at least
   10 queries, while another server answered, is a finding (`f_dns_server_dead`) in the report,
   Markdown, support pack and web UI, in English and Ukrainian. A lost query counts only when the

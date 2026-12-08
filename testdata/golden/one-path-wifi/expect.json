@@ -1,0 +1,65 @@
+{
+  "causes": {
+    "internet_problem": 1,
+    "line_problem": 1,
+    "single_path": 1
+  },
+  "episodes": [
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "internet_problem",
+      "confidence": "low",
+      "duration_s": 40,
+      "end": "2026-01-16T10:02:20Z",
+      "iface": "wlo1",
+      "onset_state": "wan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:01:40Z",
+      "state": "wan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "single_path",
+      "confidence": "low",
+      "duration_s": 20,
+      "end": "2026-01-16T10:04:40Z",
+      "iface": "wlo1",
+      "onset_state": "wan_down",
+      "origin": "unknown",
+      "start": "2026-01-16T10:04:20Z",
+      "state": "wan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "line_problem",
+      "confidence": "low",
+      "duration_s": 30,
+      "end": "2026-01-16T10:08:30Z",
+      "iface": "wlo1",
+      "onset_state": "isp_down",
+      "origin": "network",
+      "start": "2026-01-16T10:08:00Z",
+      "state": "isp_down"
+    }
+  ],
+  "episodes_per_iface": {
+    "wlo1": 3
+  },
+  "headline": {
+    "code": "single_internet",
+    "verdict": "internet_problem"
+  },
+  "incidents": {
+    "internet_problem": 1,
+    "line_problem": 1,
+    "single_path": 1
+  },
+  "load_incidents": 0,
+  "network_incidents": 3,
+  "observer_incidents": 0,
+  "observer_trust": "clean",
+  "session_blinds": []
+}
