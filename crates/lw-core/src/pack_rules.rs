@@ -22,7 +22,7 @@ pub use ask_times::{AskEvidence, AskTimes, OutagePaths};
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
-pub use layers::{LayerIncidents, counted_episodes};
+pub use layers::{LayerIncidents, counted_episodes, counted_sessions};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
 pub use row_order::RowOrder;

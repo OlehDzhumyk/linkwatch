@@ -4,6 +4,13 @@ use crate::analyze::{Episode, SessionResult, network_incidents};
 use crate::compare::is_polluted;
 use crate::model::Verdict;
 
+/// The sessions that the pack counts: no polluted point, the rule of [`counted_episodes`]. For what
+/// reads more than the episodes of a session: the pack headline, the evening signs (task 0413), the
+/// load drops, the RTT inputs and the cable of the evening ask (task 0415).
+pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &SessionResult> {
+    sessions.iter().filter(move |s| !is_polluted(s, sessions.len()))
+}
+
 /// The episodes of each session that the pack counts, in session order (the position stays the
 /// index of the session): none of a polluted point (`compare::is_polluted`, rule M15, task 0412).
 /// A polluted point neither confirms nor denies, so no layer count and no ask quotes its outages.
@@ -31,13 +38,6 @@ impl FromIterator<Verdict> for LayerIncidents {
 }
 
 impl LayerIncidents {
-    /// The sessions that the pack counts: no polluted point, the rule of [`counted_episodes`]. For
-    /// what reads more than the episodes of a session: the pack headline and the evening signs
-    /// (task 0413).
-    pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &SessionResult> {
-        sessions.iter().filter(move |s| !is_polluted(s, sessions.len()))
-    }
-
     /// `sessions`: all episodes of each session, sorted by start, as the report keeps them.
     pub fn from_sessions<'a>(sessions: impl IntoIterator<Item = &'a [Episode]>) -> Self {
         sessions.into_iter().flat_map(network_incidents).map(|(cause, _)| cause).collect()

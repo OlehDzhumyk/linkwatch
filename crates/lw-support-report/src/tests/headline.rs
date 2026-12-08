@@ -347,3 +347,79 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         .unzip();
     assert_eq!(got, want);
 }
+
+/// A Wi-Fi-only point with one drop during its own speed test, at `at_h`.
+fn load_point(label: &str, level: TrustLevel, at_h: i64) -> SessionResult {
+    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap() + Duration::hours(at_h);
+    let ep = mk_ep("wlo1", IfaceRole::Wifi, at, 6, PathState::WanDown, Verdict::SinglePath, IncidentOrigin::Network, true);
+    let ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
+    let mut s = mk_session(label, label, None, 8.0, ifaces, vec![ep]);
+    s.report.observer_trust.level = level;
+    s
+}
+
+/// A Wi-Fi-only point that stayed up, with these idle and loaded RTT medians (ms).
+fn rtt_point(label: &str, level: TrustLevel, idle: f64, loaded: Option<f64>) -> SessionResult {
+    let mut s = point(label, level, false, false);
+    (s.report.ifaces[0].net_rtt_med, s.report.ifaces[0].loaded_net_rtt_med) = (Some(idle), loaded);
+    s
+}
+
+/// The bufferbloat ask of a pack (severity, number of quoted times, rationale) and whether the
+/// pack redirects it as "drops only under load".
+fn load_answer(pack: &SupportPack) -> (Option<(AskSeverity, usize, String)>, bool) {
+    let ask = pack.asks.iter().find(|a| a.code == "sqm_or_bridge_mode");
+    let ask = ask.map(|a| (a.severity, a.evidence_timestamps.len(), a.rationale.clone()));
+    (ask, pack.readiness.warning_codes.iter().any(|c| c == "warn_load_provoked_only"))
+}
+
+/// Task 0415 (review 0413 r1 f1, rule M15): with 2+ sessions the load drops and the RTT of a
+/// polluted point give no bufferbloat ask and no "under load only" redirect, which the headline
+/// would deny. State table: tasks/0415-pack-load-polluted.md.
+#[test]
+fn a_polluted_point_gives_no_load_ask_and_no_load_redirect() {
+    use TrustLevel::{Clean, Polluted};
+    let a = || point("a", Clean, false, false);
+    let c = || point("c", Clean, false, false);
+    let drop_b = |level| load_point("b", level, 2);
+    // The ask with this severity, loaded RTT peak, idle RTT and number of load drops.
+    let ask = |severity, peak, idle, drops: u32| {
+        let rationale = i18n::ask_bufferbloat_rat(SupportLang::En, peak, Some(idle), drops);
+        Some((severity, drops as usize, rationale))
+    };
+    let medium = || ask(AskSeverity::Medium, None, 12.4, 1);
+    let rows = [
+        ("polluted B load drop", vec![a(), drop_b(Polluted), c()], None, false),
+        ("clean A and polluted B drop", vec![load_point("a", Clean, 1), drop_b(Polluted), c()], medium(), true),
+        ("polluted B high loaded RTT", vec![a(), rtt_point("b", Polluted, 12.4, Some(400.0)), c()], None, false),
+        // 160 ms is 3 times the idle RTT of B, not of A.
+        ("polluted B low idle RTT", vec![rtt_point("b", Polluted, 12.4, None), rtt_point("a", Clean, 60.0, Some(160.0)), c()], None, false),
+        (
+            "clean B high loaded RTT",
+            vec![a(), rtt_point("b", Clean, 12.4, Some(400.0)), c()],
+            ask(AskSeverity::Info, Some(400.0), 12.4, 0),
+            false,
+        ),
+        ("polluted B alone", vec![drop_b(Polluted)], medium(), true),
+        ("every point polluted", vec![drop_b(Polluted), load_point("d", Polluted, 3)], None, false),
+    ];
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, ask, load_only)| {
+            ((name, load_answer(&pack_and_web(&sessions, SupportLang::En).1)), (name, (ask, load_only)))
+        })
+        .unzip();
+    assert_eq!(got, want);
+}
+
+/// Task 0415: the host incidents of a polluted point stay counted as excluded: no ask reads them.
+#[test]
+fn the_observer_incidents_of_a_polluted_point_stay_as_measured() {
+    let mut b = line_point("b", TrustLevel::Polluted);
+    b.report.episodes[0].origin = IncidentOrigin::Observer;
+    (b.report.network_incidents, b.report.observer_incidents) = (0, 1);
+    let sessions = [point("a", TrustLevel::Clean, false, false), b];
+    let (_, pack) = pack_and_web(&sessions, SupportLang::En);
+    assert!(pack.ruled_out.items.contains(&i18n::ro_observer_excluded(SupportLang::En, 1)), "{:?}", pack.ruled_out.items);
+    assert_eq!(load_answer(&pack), (None, false));
+}
