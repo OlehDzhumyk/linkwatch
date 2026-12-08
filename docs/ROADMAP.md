@@ -9,6 +9,8 @@ Design specifications for upcoming capabilities and how each should work safely 
 ## Before 1.0
 
 Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
+Evidence collection and the canary journey (design 0417, owner answers 2026-12-08): [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md).
+After 1.0: a ready Raspberry Pi image for the technical home user (task 0430).
 
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause. The committed fixtures are synthetic. Open: label the nights and publish redacted real fixtures.
 - IPv6 probing. There is none today.

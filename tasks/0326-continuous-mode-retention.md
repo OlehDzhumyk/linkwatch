@@ -36,6 +36,9 @@ Model: Opus (design choice, data loss risk). Kind: feature, 1.0 scope (owner O3)
 - [ ] Tests: age, budget, never the current day, no retention = no deletion; a long synthetic
       session keeps memory under the stated bound.
 - [ ] The report names the start of the kept data; CHANGELOG; R4 list updated.
+- [ ] (design 0417, 2026-12-08) Daily summaries (availability, outages, blame, worst hours per day) are written and outlive the day files, so the statistics view (0429) covers months; the ADR fixes their format (additive).
+- [ ] (design 0417 section 4.1) `crates/lw-config/src/config.rs` is append-only while wave A runs (0420 adds a key): add keys at the end, move no line.
+- [ ] (design 0417) The ADR also fixes the evidence bundle budget and retention (0427): bundles count in the budget and outlive day files.
 - [ ] Owned files: crates/lw-store/src/**, crates/lw-config/src/**, crates/lw-session/src/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0326-*.md
 
 ## How to check
