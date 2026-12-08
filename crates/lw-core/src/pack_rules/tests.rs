@@ -22,6 +22,7 @@ fn healthy(change: Change) -> RuleFacts {
     let mut f = RuleFacts {
         has_sessions: true,
         has_wired: true,
+        counted_wired: true,
         has_wifi: true,
         all_wired_healthy: true,
         dual_path: true,
@@ -79,7 +80,7 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
         // Task 0388 r1 f1: the cable failed at the time of the Wi-Fi incident (no Wi-Fi-only episode).
         ("a Wi-Fi incident while a cable failed", |f| f.incidents = causes(&[WifiProblem]), None, false),
         ("no incident", same, None, false),
-        ("no wired path", |f| (f.incidents, f.wifi_only_episodes, f.has_wired) = (causes(&[WifiProblem]), 1, false), None, false),
+        ("no counted cable", |f| (f.incidents, f.wifi_only_episodes, f.counted_wired) = (causes(&[WifiProblem]), 1, false), None, false),
         (
             "an unhealthy cable",
             |f| (f.incidents, f.wifi_only_episodes, f.all_wired_healthy) = (causes(&[WifiProblem]), 1, false),
@@ -161,8 +162,8 @@ fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
         ("one path", |f| f.dual_path = false, None, true, Level::Medium, &[]),
         ("two observers", |f| f.dual_path = false, Some(&together), true, Level::High, &[]),
         ("another network", same, Some(&mismatch), true, Level::Low, &[Warning::NetworkMismatch]),
-        ("Wi-Fi only, to the ISP", |f| (f.has_wired, f.dual_path) = (false, false), None, true, Level::Low, &[Warning::WifiOnlyForIsp]),
-        ("Wi-Fi only, to the admin", |f| (f.has_wired, f.dual_path) = (false, false), None, false, Level::Medium, &[]),
+        ("Wi-Fi only, to the ISP", |f| (f.counted_wired, f.dual_path) = (false, false), None, true, Level::Low, &[Warning::WifiOnlyForIsp]),
+        ("Wi-Fi only, to the admin", |f| (f.counted_wired, f.dual_path) = (false, false), None, false, Level::Medium, &[]),
         ("power save", |f| f.any_power_save = true, None, true, Level::Low, &[Warning::PowerSave]),
         ("host disturbed", |f| f.any_polluted = true, None, true, Level::Low, &[Warning::ObserverPolluted]),
         ("clock", |f| f.all_ntp_synced = false, None, true, Level::Low, &[Warning::NtpUnsynced]),

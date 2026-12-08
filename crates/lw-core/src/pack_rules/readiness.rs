@@ -65,8 +65,8 @@ pub fn measured_hours(r: &Report) -> f64 {
     if SessionRow::measures(r) { r.hours } else { 0.0 }
 }
 
-/// The readiness of a pack. `for_isp`: the pack goes to the internet provider. `f.has_wired`: a
-/// counted session ([`super::counted_sessions`]) has a cable (task 0416).
+/// The readiness of a pack. `for_isp`: the pack goes to the internet provider. Only a counted
+/// cable ([`RuleFacts::counted_wired`], task 0416) takes the pack out of "Wi-Fi only".
 #[must_use]
 pub fn readiness(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Readiness {
     Readiness { level: level(f, r, for_isp), warnings: warnings(f, r, for_isp), redirect: for_isp.then(|| redirect(f, r)).flatten() }
@@ -78,7 +78,7 @@ fn warnings(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Vec<Warning> {
         (!f.has_sessions, Warning::NoSessions),
         (r.network_mismatch, Warning::NetworkMismatch),
         (short_run, Warning::ShortRun { hours: f.max_hours }),
-        (for_isp && !f.has_wired && f.has_wifi && !r.wifi_only_fault, Warning::WifiOnlyForIsp),
+        (for_isp && !f.counted_wired && f.has_wifi && !r.wifi_only_fault, Warning::WifiOnlyForIsp),
         (f.any_power_save, Warning::PowerSave),
         (f.any_polluted, Warning::ObserverPolluted),
         (f.has_sessions && !f.all_ntp_synced, Warning::NtpUnsynced),
@@ -105,7 +105,7 @@ fn level(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Level {
     let is_low = !f.has_sessions
         || r.network_mismatch
         || f.max_hours < limits::SHORT_RUN_HOURS
-        || (for_isp && !f.has_wired)
+        || (for_isp && !f.counted_wired)
         || f.any_power_save
         || f.any_polluted
         || !f.all_ntp_synced
