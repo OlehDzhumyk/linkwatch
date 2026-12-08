@@ -211,6 +211,7 @@ sh .claude/hooks/guard.test.sh
 sh scripts/verify-changed.test.sh
 sh scripts/test-handoff-check.sh
 sh scripts/test-decision-log.sh
+sh scripts/verify-linkwatch.test.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
 # The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).

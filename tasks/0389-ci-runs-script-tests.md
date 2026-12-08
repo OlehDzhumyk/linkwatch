@@ -1,7 +1,7 @@
 ---
 id: 0389
 title: CI runs verify-linkwatch.test.sh; GitHub CI runs the same script tests
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
@@ -19,9 +19,9 @@ Kind: CI change (gate path; brief needs `Gate changes allowed:`). Model: Haiku o
 
 ## Done when
 
-- [ ] `scripts/ci.sh` step "agent hook and script tests" runs `sh scripts/verify-linkwatch.test.sh`.
-- [ ] `.github/workflows/ci.yml` matching step runs the same list as `ci.sh` (incl. the two missing tests).
-- [ ] Each added script runs green in the CI container (needs only `sh`, `python3`).
+- [x] `scripts/ci.sh` step "agent hook and script tests" runs `sh scripts/verify-linkwatch.test.sh`.
+- [x] `.github/workflows/ci.yml` matching step runs the same list as `ci.sh` (incl. the two missing tests).
+- [x] Each added script runs green in the CI container (needs only `sh`, `python3`).
 
 ## How to check
 
