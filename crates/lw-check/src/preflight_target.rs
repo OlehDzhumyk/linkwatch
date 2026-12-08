@@ -42,6 +42,9 @@ fn path_item(t: &PathTarget) -> Item {
     line(level, format!("{}: {wifi}gateway {gateway}, {mac}{subnet}", t.iface), None)
 }
 
+/// `check` takes no start option, so each line about the next start says which start it is about.
+const ASSUMES: &str = "this assumes a start with no --point, --label or --new-session";
+
 fn start_item(cfg: &Config, next: NextStart) -> Item {
     let ok = |detail: String| line(Level::Ok, detail, None);
     match next {
@@ -56,11 +59,11 @@ fn start_item(cfg: &Config, next: NextStart) -> Item {
         }
         NextStart::Continues { id, compared } => {
             let network = if compared { "same network" } else { "no path to compare" };
-            ok(format!("the next start continues session {id} ({network})"))
+            ok(format!("the next start continues session {id} ({network}); {ASSUMES}"))
         }
         NextStart::NewSession { previous } => ok(format!(
             "the next start opens a new session (it does not continue session {previous}: more than 12 h old, \
-             or another point, label, note or measurement setting)"
+             or another point, label, note or measurement setting); {ASSUMES}"
         )),
         NextStart::OtherNetwork { previous, iface, step } => {
             let what = match step {
@@ -68,8 +71,9 @@ fn start_item(cfg: &Config, next: NextStart) -> Item {
                 TargetStep::GatewayMac => "gateway MAC",
                 TargetStep::GatewayIpSubnet => "gateway IP or subnet",
             };
-            let detail =
-                format!("the next start opens a new session: {iface} is on another network than session {previous} ({what} differs)");
+            let detail = format!(
+                "the next start opens a new session: {iface} is on another network than session {previous} ({what} differs); {ASSUMES}"
+            );
             line(Level::Warn, detail, Some("if this run belongs to that session, join its network before the start"))
         }
     }
