@@ -76,6 +76,7 @@ ChannelLoad.noise_dbm
 ChannelLoad.rx_pct
 ChannelLoad.tx_pct
 CompareReport
+CompareReport.blinds
 CompareReport.clock_warnings
 CompareReport.clock_warnings_msg
 CompareReport.correlated
@@ -112,6 +113,7 @@ CorrelatedIncident.unaffected
 CorrelatedKind
 CorrelatedKind = "band_specific"
 CorrelatedKind = "local_only"
+CorrelatedKind = "not_confirmed"
 CorrelatedKind = "partial_overlap"
 CorrelatedKind = "shared_outage"
 CorrelatedKind = "wifi_only_outage"

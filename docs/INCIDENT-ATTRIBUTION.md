@@ -336,13 +336,20 @@ contradicted — and every named network cause needs one case. That is about 40 
 plus the existing end-to-end tests cover the matrix except "too late" for suspects other than
 the driver reset (they have no start time yet).
 
-## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16 per session; M7 not possible)
+## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16 per session; M15 in `compare`; M7 not possible)
 
 Status: rows marked **Implemented** are tested. Per incident: M1, M2, M3, M5, M11 in
 `attribution/blinding.rs` (tests `m01_…` to `m11_…` in `attribution_tests.rs`). Per episode: M9a in
 stage `context`. Per session: M4, M6, M9, M10, M13, M16 in `stages/masking.rs` (tests in
-`tests/trust_masking_episodes.rs`). M8 is a rule of `classify`. M12, M14 and M15 are design only;
-M7 has no data.
+`tests/trust_masking_episodes.rs`). M8 is a rule of `classify`. M15 is in `compare/trust.rs` (tests `m15_…` in `compare_tests.rs`). M12 and M14
+are design only; M7 has no data.
+
+M15 (compare; the advice side is not built): the level is `Report.observer_trust` of each session;
+`caution` is tolerated. An incident that only `polluted` observers saw is `not_confirmed`: no finding
+counts it, also when two polluted observers share it. When a clean observer measured at that time,
+the incident also leaves the outage counts and the availability of the polluted point. A polluted
+point is never ranked best or worst. With no clean observer the report has a blind (`network`,
+`observer_polluted`), no ranking and no network fault; the numbers stay as measured.
 
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
@@ -415,5 +422,5 @@ Rules:
 | M12 | Mesh / repeater between the observer and the main router | `router` means "the nearest Wi-Fi node"; note | the observer cannot see past the node |
 | M13 | Host downloads heavily all evening | `blinded: isp` for evening RTT / speed patterns | own load **Implemented** (session level). |
 | M14 | Repeated DFS channel switches all night | Wi-Fi incidents judged; cause `channel_switch`; advice: use a non-DFS channel | not blinding, a cause |
-| M15 | Two observers, one `polluted` | `compare` uses the clean one for shared incidents | the polluted one cannot confirm or deny |
+| M15 | Two observers, one `polluted` | `compare` uses the clean one for shared incidents | the polluted one cannot confirm or deny **Implemented** (compare). |
 | M16 | An outage beyond the router while the ISP hop is not known | `blinded: line` for the session; the incident counts as beyond the router | without the hop, line and internet are not separated **Implemented** (session level). |

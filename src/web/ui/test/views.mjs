@@ -186,7 +186,9 @@ async function checkPrintedDbm(ui, fail) {
 
   const empty = compareRow({ id: "b", label: "B", from: null, to: null, hours: 0, measured: false, signal_med: null, observer_incidents: 3 });
   const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({}), empty],
-    overlap_hours: 0, correlated: [], findings: [], findings_msg: [] };
+    overlap_hours: 0, findings: [], findings_msg: [],
+    // Task 0222: a drop that only a polluted observer saw has its own label, not "Partly".
+    correlated: [{ start: new Date().toISOString(), end: new Date().toISOString(), kind: "not_confirmed", detail: "", affected: ["A"], unaffected: ["B"] }] };
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rep });
   ui.sessions.initSessions();
   state.compareSel = ["a", "b"];
@@ -195,6 +197,8 @@ async function checkPrintedDbm(ui, fail) {
   const rows = dom.byId("compare-body").querySelectorAll("tr").map((r) => r.childNodes.map((c) => c.textContent));
   const rowOf = (key) => rows.find((r) => r[0] === ui.i18n.t(key)) ?? [];
   if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
+  const pill = dom.byId("compare-body").querySelector("span.pill")?.textContent;
+  if (pill !== ui.i18n.t("cmp.k_not_confirmed")) fail(`compare: a not_confirmed incident is labelled "${pill}"`);
   if (rowOf("cmp.hours")[2] !== "–") fail(`compare: a session without a span shows "${rowOf("cmp.hours")[2]}" hours`);
   if (rowOf("report.obs_inc")[2] !== "3") fail(`compare: a session without ticks shows "${rowOf("report.obs_inc")[2]}" observer incidents, not 3`);
 

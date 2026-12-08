@@ -2,6 +2,11 @@
 import type { CorrelatedIncident } from "./CorrelatedIncident.js";
 import type { Msg } from "./Msg.js";
 import type { PairMatch } from "./PairMatch.js";
+import type { SessionBlind } from "./SessionBlind.js";
 import type { SessionRow } from "./SessionRow.js";
 
-export type CompareReport = { tolerance_s: number, network_matches: Array<PairMatch>, clock_warnings: Array<string>, clock_warnings_msg: Array<Msg>, sessions: Array<SessionRow>, overlap_hours: number, correlated: Array<CorrelatedIncident>, findings: Array<string>, findings_msg: Array<Msg>, };
+export type CompareReport = { tolerance_s: number, network_matches: Array<PairMatch>, clock_warnings: Array<string>, clock_warnings_msg: Array<Msg>, sessions: Array<SessionRow>, overlap_hours: number, correlated: Array<CorrelatedIncident>, findings: Array<string>, findings_msg: Array<Msg>, 
+/**
+ * What the comparison as a whole cannot judge: no clean observer (rule M15).
+ */
+blinds?: Array<SessionBlind>, };

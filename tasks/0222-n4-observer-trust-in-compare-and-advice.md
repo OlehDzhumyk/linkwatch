@@ -1,11 +1,11 @@
 ---
 id: 0222
 title: N4: compare and advice use Observer Trust (M15)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/w16-0222
 ---
 
 ## Why
@@ -54,12 +54,26 @@ IA §10 M15 ("two observers, one polluted: compare uses the clean one") is desig
 
 ## Done when
 
-- [ ] The trust step lives in its own file; `compare::compare` gets shorter, not longer.
-- [ ] Rows for scenarios 1-3 pass; scenario 1 fails on master.
-- [ ] Advice puts "fix the monitor first" on top when trust is `polluted`; a test covers it.
-- [ ] Every surface: compare Markdown and JSON, web compare view, `locale_en.ts` and natural `locale_uk.ts`, ts-rs bindings, `dist`; IA §10 M15 marked implemented; CHANGELOG.
+Owner 2026-12-08: this task is the compare part only. The advice box is in Follow-ups.
+
+- [x] The trust step lives in its own file (`compare/trust.rs`); `compare::compare` gets shorter, not longer.
+- [x] Rows for scenarios 1-3 pass; scenario 1 fails on master.
+- [x] Every surface: compare Markdown and JSON, web compare view, `locale_en.ts` and natural `locale_uk.ts`, ts-rs bindings, `dist`; IA §10 M15 marked implemented (compare part); CHANGELOG.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0222 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/{compare,compare_trust,compare_tests,lib}.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-web/src/api/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `docs/INCIDENT-ATTRIBUTION.md`, `CHANGELOG.md`, `tasks/0222-*.md`.
+
+## Follow-ups
+
+- Advice, after 1.0 (owner): `advice::evaluate` in the frozen `lw-router` gets the trust level and
+  reasons; when `polluted`, the first item is "fix the monitor first" and network advice drops to
+  `info`; a test covers it (section 2 "Advice", scenario 4).
+- M15 says a polluted observer cannot deny either. Today a polluted session that stayed up still
+  makes a clean point's incident `local_only`, and `compare::one_path::reconcile` (task 0391) still
+  corrects a one-path cause from it. Decide if both must ignore polluted sessions.
+- The support pack point table (`lw-support-report/src/points.rs`) shows the numbers of a polluted
+  point without the not confirmed incidents and does not mark the row; only the findings and the
+  session limits say that its observer is polluted.
+

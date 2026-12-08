@@ -115,6 +115,7 @@ const KIND_KEY: { readonly [k: string]: readonly [MsgKey, Tone] } = {
   local_only: ["cmp.k_local", "warn"],
   band_specific: ["cmp.k_band", "warn"],
   partial_overlap: ["cmp.k_partial", "info"],
+  not_confirmed: ["cmp.k_not_confirmed", "info"],
 };
 
 function renderCompare(rep: CompareReport): void {
