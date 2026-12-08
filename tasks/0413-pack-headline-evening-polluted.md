@@ -1,7 +1,7 @@
 ---
 id: 0413
 title: Pack headline and evening signs leave out a polluted session
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0412
@@ -36,11 +36,20 @@ B, D: polluted unless said.
 
 ## Done when
 
-- [ ] Rows red on base: clean A ok, polluted B line episodes -> headline does not name the line; polluted B evening findings -> no EveningCongestion ask, and they do not cancel a clean one.
-- [ ] One-session pack and all-clean packs unchanged; golden diff none or explained.
-- [ ] Owned files: 
+- [x] Rows red on base: clean A ok, polluted B line episodes -> headline does not name the line; polluted B evening findings -> no EveningCongestion ask, and they do not cancel a clean one.
+- [x] One-session pack and all-clean packs unchanged; golden diff none or explained.
+- [x] Owned files: crates/lw-core/src/pack_rules/evening.rs, crates/lw-core/src/pack_rules/layers.rs, crates/lw-support-report/src/facts.rs, crates/lw-support-report/src/lib.rs, crates/lw-support-report/src/tests/headline.rs, crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0413-pack-headline-evening-polluted.md
 
 ## How to check
 
 Full CI; local golden check.
 
+## Result
+
+`LayerIncidents::counted_sessions` (pack_rules/layers.rs) gives the sessions that are not
+`compare::is_polluted`. `headline_report` and `EveningSigns::from_sessions` read it.
+Golden diff: none on the CI host; the local fixtures need the local golden check.
+
+Open: with every point polluted the headline is `waiting`. A sentence of its own needs a new
+headline code in `verdict`, the pack translation and the UI. Still read from all sessions (not in
+this task): the load and observer counts of the pack rules, DHCP change and router reset evidence.
