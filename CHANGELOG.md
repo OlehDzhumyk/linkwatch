@@ -207,9 +207,10 @@ All notable changes to `linkwatch` are documented in this file.
   (default `en`) sets the language. The words come from one live-only rule (`verdict::live_only`)
   that the report headline also uses; the tick builds no report. The Ukrainian headline words moved
   from the support pack to `verdict::text`, without a change. The web UI shows the open alert as a
-  banner on the Now view and each alert and recovery in the event list, with the same words in the
-  UI language (`/api/status` `outage_alert`, `/api/events` `alerts`; the last 20, empty after a
-  restart). A host-stall alert keeps its own key and still names the host, not the network.
+  banner on the Now view and each alert and recovery in the event list: what the run decided, in
+  the UI language (`/api/status` `outage_alert`, `/api/events` `alerts`; the last 20, empty after a
+  restart). The web is its own alert channel: it shows the alert also with `[alerts] enabled =
+  false` and when the ntfy cooldown drops the message. A host-stall alert keeps its own key and still names the host, not the network.
 - **A live single path that fails is no longer "clean" (task 0420):** with one measured path that
   fails now and no network incident in the session, the headline said "Monitoring a single path
   cleanly". It now says `single_failing` ("The one measured path is failing now; with one path the

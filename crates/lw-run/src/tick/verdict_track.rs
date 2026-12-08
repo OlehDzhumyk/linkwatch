@@ -104,8 +104,10 @@ impl VerdictTrack {
         self.hold.pinned()
     }
 
-    /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert
-    /// (when alerts are on), and the verdict, its start and the ISP hop live.
+    /// Makes the result of [`VerdictTrack::step`] public: the verdict-change event, the alert to
+    /// ntfy (when alerts are on; its cooldown can drop it), the alert that the run decided to the
+    /// live state for the web (always: its own channel, task 0420), and the verdict, its start
+    /// and the ISP hop live.
     pub(super) fn publish(&self, ctx: &Ctx, step: Step, isp_hop: Option<Ipv4Addr>) {
         if let Some((from, lasted)) = step.change {
             emit_verdict_change(ctx, from, step.live, lasted);

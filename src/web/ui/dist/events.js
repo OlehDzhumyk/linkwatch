@@ -22,7 +22,7 @@ export function makeEventItem(env) {
     const item = el("li", { class: sev === "detail" ? "" : sev }, el("time", { datetime: env.ts, text: fmtTime(env.ts) }), el("span", { class: "txt", text }));
     return { item, sev, cat };
 }
-/** The words of an outage alert in the UI language: the server sends the words of ntfy in each
+/** The words of an outage alert in the UI language: the server sends the words the run decided in each
  * language (task 0420), so the UI never makes its own alert text. */
 export function alertWords(a) {
     return getLang() === "uk" ? a.uk : a.en;

@@ -30,7 +30,7 @@ export function makeEventItem(env: Envelope): { item: HTMLLIElement; sev: EventS
   return { item, sev, cat };
 }
 
-/** The words of an outage alert in the UI language: the server sends the words of ntfy in each
+/** The words of an outage alert in the UI language: the server sends the words the run decided in each
  * language (task 0420), so the UI never makes its own alert text. */
 export function alertWords(a: AlertEntry): AlertWords {
   return getLang() === "uk" ? a.uk : a.en;

@@ -4,8 +4,9 @@ import type { AlertWords } from "./AlertWords.js";
 import type { Verdict } from "./Verdict.js";
 
 /**
- * One outage alert as the run sent it (task 0420), in every language of the alert text, so the
- * web UI shows the same words as ntfy.
+ * One outage alert or recovery that the run decided (task 0420), in every language of the alert
+ * text. The web is its own alert channel (design 0417, 3.0 row 6): it gets every decided alert,
+ * also with `[alerts] enabled = false` and when the ntfy cooldown drops the message.
  */
 export type AlertEntry = { at: string, kind: AlertKind, 
 /**

@@ -141,7 +141,7 @@ mod tests {
             let sentence = text::localized(lang, &basis.headline(Some(wifi)));
             assert!(msg.body.contains(&sentence), "{lang:?}: {}", msg.body);
             assert!(!format!("{} {}", msg.title, msg.body).contains("wifi_problem"), "{lang:?}: {} {}", msg.title, msg.body);
-            // The blame and the title of the network alert; the web UI gets the same words.
+            // The blame and the title of the network alert; the web UI shows the same decided alert.
             let (_, words) = alert_text::outage(lang, wifi, 60).expect("words: the run lasted 60 s");
             assert_eq!((&msg.title, &msg.body), (&words.title, &words.body));
             let web = if lang == Lang::En { &fired.entry.en } else { &fired.entry.uk };

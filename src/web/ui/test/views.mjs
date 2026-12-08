@@ -373,7 +373,7 @@ function checkLittleMeasured(ui, fail) {
 }
 
 /** Runs all view checks. */
-/** Task 0420: the open outage alert is a banner with the words of ntfy in the UI language, it
+/** Task 0420: the open outage alert is a banner with the words the run decided, in the UI language, it
  * closes with the recovery, and the event list has a line for each alert. */
 async function checkOutageAlert(ui, fail) {
   const { dom, state } = ui;

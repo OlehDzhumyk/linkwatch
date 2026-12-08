@@ -30,7 +30,7 @@ function caveatDiffers(code, caveat) {
 }
 /** The time of the open alert that the banner showed last; a change reloads the event list. */
 let shownAlertAt = null;
-/** The open outage alert as a banner above the hero (task 0420): the words of ntfy, in the UI
+/** The open outage alert as a banner above the hero (task 0420): the words the run decided, in the UI
  * language. It closes with the recovery; the event list keeps both. */
 function renderOutageAlert() {
     const a = state.status?.outage_alert ?? null; // an older monitor sends none

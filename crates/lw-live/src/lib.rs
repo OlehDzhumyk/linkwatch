@@ -268,8 +268,9 @@ pub enum AlertKind {
     Recovery,
 }
 
-/// One outage alert as the run sent it (task 0420), in every language of the alert text, so the
-/// web UI shows the same words as ntfy.
+/// One outage alert or recovery that the run decided (task 0420), in every language of the alert
+/// text. The web is its own alert channel (design 0417, 3.0 row 6): it gets every decided alert,
+/// also with `[alerts] enabled = false` and when the ntfy cooldown drops the message.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AlertEntry {

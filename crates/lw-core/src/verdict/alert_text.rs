@@ -1,6 +1,6 @@
 //! The words of the outage alert (task 0420): the headline of the live verdict
 //! ([`live_only::headline`]), who is to blame and how sure, and how long the outage lasted, in
-//! one language. The run sends them to ntfy, and the web UI shows the same words.
+//! one language. The run sends them to ntfy (when alerts are on) and to the web UI (always).
 //!
 //! The title is short (ntfy shows it in one line; the notifier cuts it at 180 characters): it
 //! names who is to blame. The sentence and the details go in the body.
