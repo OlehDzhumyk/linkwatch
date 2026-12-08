@@ -102,7 +102,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
         verdict.publish(&ctx, step, hop.addr());
-        open_run::publish(&ctx.live, at);
+        open_run::publish(&ctx.live, &ctx.cfg.classify, at);
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }
