@@ -1,0 +1,925 @@
+# Fields and string values of the web API types (docs/RELEASE-1.0.md C4).
+# Test: crates/lw-web/src/api/compat_tests.rs. Add one line for a new field.
+# A line leaves this file only with an owner decision.
+AdapterExtra
+AdapterExtra.label
+AdapterExtra.value
+AdviceItem
+AdviceItem.args
+AdviceItem.args{}
+AdviceItem.category
+AdviceItem.code
+AdviceItem.evidence
+AdviceItem.id
+AdviceItem.recommendation
+AdviceItem.severity
+AdviceItem.title
+AdviceResponse
+AdviceResponse.generated_at
+AdviceResponse.items
+AlreadyRuledOut
+AlreadyRuledOut.host_continuous_uptime
+AlreadyRuledOut.items
+AlreadyRuledOut.load_incidents_excluded
+AlreadyRuledOut.ntp_clock_synced
+AlreadyRuledOut.observer_faults_excluded
+AlreadyRuledOut.router_zero_reboots
+AlreadyRuledOut.wifi_power_save_off
+AlreadyRuledOut.wired_ethernet_tested
+AreaView
+AreaView.above
+AreaView.below
+AreaView.centroid
+AreaView.full_id
+AreaView.id
+AreaView.name
+AreaView.poly
+AreaView.rf
+AskSeverity
+AskSeverity = "critical"
+AskSeverity = "high"
+AskSeverity = "info"
+AskSeverity = "medium"
+Attribution
+Attribution = "host_and_network"
+Attribution = "inconclusive"
+Attribution = "network"
+Attribution = "network_despite_host"
+Attribution = "observer_confirmed"
+Attribution = "observer_likely"
+Blind
+Blind.by
+Blind.element
+Blind.msg
+BlindCause
+BlindCause = "busy_channel"
+BlindCause = "clock_unsynced"
+BlindCause = "isp_hop_unknown"
+BlindCause = "monitor_gap"
+BlindCause = "observer_polluted"
+BlindCause = "own_speed_tests"
+BlindCause = "power_save"
+BlindCause = "self_traffic"
+BlindCause = "vpn"
+BlindCause = "weak_signal"
+BuildingView
+BuildingView.address
+BuildingView.floors
+BuildingView.id
+BuildingView.name
+ChannelLoad
+ChannelLoad.busy_pct
+ChannelLoad.freq_mhz
+ChannelLoad.iface
+ChannelLoad.interval_ms
+ChannelLoad.noise_dbm
+ChannelLoad.rx_pct
+ChannelLoad.tx_pct
+CompareReport
+CompareReport.clock_warnings
+CompareReport.clock_warnings_msg
+CompareReport.correlated
+CompareReport.findings
+CompareReport.findings_msg
+CompareReport.network_matches
+CompareReport.overlap_hours
+CompareReport.sessions
+CompareReport.tolerance_s
+Confidence
+Confidence = "high"
+Confidence = "low"
+Confidence = "medium"
+ControlResponse
+ControlResponse.enabled
+ControlResponse.known_points
+ControlResponse.label
+ControlResponse.min_interval_s
+ControlResponse.note
+ControlResponse.point
+ControlResponse.reason
+ControlResponse.session
+ControlResponse.site
+ControlResponse.started
+ControlSessionResponse
+ControlSessionResponse.session
+CorrelatedIncident
+CorrelatedIncident.affected
+CorrelatedIncident.detail
+CorrelatedIncident.end
+CorrelatedIncident.kind
+CorrelatedIncident.start
+CorrelatedIncident.unaffected
+CorrelatedKind
+CorrelatedKind = "band_specific"
+CorrelatedKind = "local_only"
+CorrelatedKind = "partial_overlap"
+CorrelatedKind = "shared_outage"
+CorrelatedKind = "wifi_only_outage"
+CveItem
+CveItem.cvss
+CveItem.id
+CveItem.kev
+CveItem.published
+CveItem.severity
+CveItem.summary
+CveItem.url
+CveLookupResponse
+CveLookupResponse.cached
+CveLookupResponse.items
+CveLookupResponse.kev_count
+CveLookupResponse.note
+CveLookupResponse.queried_at
+CveLookupResponse.query
+CveLookupResponse.source
+CveLookupResponse.total
+DoorKind
+DoorKind = "balcony"
+DoorKind = "exit"
+DoorKind = "fire"
+DoorKind = "interior"
+DoorSwing
+DoorSwing = "double"
+DoorSwing = "left"
+DoorSwing = "right"
+DoorSwing = "sliding"
+DoorView
+DoorView.from
+DoorView.kind
+DoorView.label
+DoorView.swing
+DoorView.to
+Element
+Element = "isp"
+Element = "latency"
+Element = "line"
+Element = "network"
+Element = "router"
+Element = "timing"
+Envelope
+Envelope(type="channel_load") & ChannelLoad
+Envelope(type="channel_load").type
+Envelope(type="event") & EventKind
+Envelope(type="event").type
+Envelope(type="heartbeat").type
+Envelope(type="heartbeat").uptime_s
+Envelope(type="host") & HostSample
+Envelope(type="host").type
+Envelope(type="lan") & LanSample
+Envelope(type="lan").type
+Envelope(type="router") & RouterSample
+Envelope(type="router").type
+Envelope(type="sample") & Sample
+Envelope(type="sample").type
+Envelope(type="scan") & ScanReport
+Envelope(type="scan").type
+Envelope(type="speed") & SpeedResult
+Envelope(type="speed").type
+Envelope(type="survey").entries
+Envelope(type="survey").iface
+Envelope(type="survey").type
+Envelope(type="unknown").type
+Envelope(type="wifi") & WifiStation
+Envelope(type="wifi").type
+Envelope.mono_ns
+Envelope.run
+Envelope.seq
+Envelope.ts
+Envelope.v
+ErrorResponse
+ErrorResponse.error
+EventKind
+EventKind(kind="channel_change").from_mhz
+EventKind(kind="channel_change").iface
+EventKind(kind="channel_change").kind
+EventKind(kind="channel_change").not_before
+EventKind(kind="channel_change").to_mhz
+EventKind(kind="clock_jump").kind
+EventKind(kind="clock_jump").mono_delta_s
+EventKind(kind="clock_jump").wall_delta_s
+EventKind(kind="disk_pressure").free_bytes
+EventKind(kind="disk_pressure").kind
+EventKind(kind="disk_pressure").mode
+EventKind(kind="dropped_records").count
+EventKind(kind="dropped_records").kind
+EventKind(kind="host_alert").alert
+EventKind(kind="host_alert").cause
+EventKind(kind="host_alert").detail
+EventKind(kind="host_alert").iface
+EventKind(kind="host_alert").kind
+EventKind(kind="link_change").from
+EventKind(kind="link_change").iface
+EventKind(kind="link_change").kind
+EventKind(kind="link_change").to
+EventKind(kind="network_info").fingerprint
+EventKind(kind="network_info").kind
+EventKind(kind="note").kind
+EventKind(kind="note").text
+EventKind(kind="reconnect").bssid
+EventKind(kind="reconnect").iface
+EventKind(kind="reconnect").kind
+EventKind(kind="reconnect").not_before
+EventKind(kind="roam").from_bssid
+EventKind(kind="roam").iface
+EventKind(kind="roam").kind
+EventKind(kind="roam").not_before
+EventKind(kind="roam").to_bssid
+EventKind(kind="security").detail
+EventKind(kind="security").detector
+EventKind(kind="security").iface
+EventKind(kind="security").kind
+EventKind(kind="security").severity
+EventKind(kind="start").boot_id
+EventKind(kind="start").gap_s
+EventKind(kind="start").kind
+EventKind(kind="start").prev_boot_id
+EventKind(kind="start").version
+EventKind(kind="state_change").from
+EventKind(kind="state_change").iface
+EventKind(kind="state_change").kind
+EventKind(kind="state_change").prev_duration_s
+EventKind(kind="state_change").to
+EventKind(kind="stop").kind
+EventKind(kind="stop").reason
+EventKind(kind="suspend_gap").kind
+EventKind(kind="suspend_gap").secs
+EventKind(kind="task_restart").error
+EventKind(kind="task_restart").kind
+EventKind(kind="task_restart").task
+EventKind(kind="unknown").kind
+EventKind(kind="verdict_change").from
+EventKind(kind="verdict_change").host_stalled
+EventKind(kind="verdict_change").kind
+EventKind(kind="verdict_change").prev_duration_s
+EventKind(kind="verdict_change").to
+EventKind(kind="wifi_disconnect").bssid
+EventKind(kind="wifi_disconnect").by_ap
+EventKind(kind="wifi_disconnect").iface
+EventKind(kind="wifi_disconnect").kind
+EventKind(kind="wifi_disconnect").reason
+EventKind(kind="wifi_disconnect").reason_code
+EventKind(kind="wifi_disconnect").timed_out
+EventsResponse
+EventsResponse.events
+Evidence
+Evidence.explains_s
+Evidence.host
+Evidence.msg
+Evidence.suspect
+Finding
+Finding.attribution
+Finding.blinded
+Finding.confidence
+Finding.evidence
+Finding.flip
+Finding.host_s
+Finding.main_suspect
+Finding.network_causes
+Finding.network_s
+FloorView
+FloorView.depth_m
+FloorView.floor
+FloorView.units
+FloorView.width_m
+HostAlertCause
+HostAlertCause = "gone"
+HostAlertCause = "index_change"
+HostAlertCause = "other"
+HostAlertKind
+HostAlertKind = "clock_unsynced"
+HostAlertKind = "driver_reset"
+HostAlertKind = "high_cpu"
+HostAlertKind = "low_memory"
+HostAlertKind = "other"
+HostAlertKind = "thermal_throttle"
+HostAlertKind = "undervoltage"
+HostAlertKind = "wifi_power_save"
+HostSample
+HostSample.clock_synced
+HostSample.cpu_pct
+HostSample.disk_free_bytes
+HostSample.load1
+HostSample.mem_avail_mb
+HostSample.mem_used_pct
+HostSample.rpi_throttled
+HostSample.temp_c
+HostSample.throttled
+HostSample.wifi_power_save
+HostSample.wifi_power_save{}
+IfaceRole
+IfaceRole = "ethernet"
+IfaceRole = "other"
+IfaceRole = "wifi"
+IfaceStatus
+IfaceStatus.channel_load
+IfaceStatus.down_s
+IfaceStatus.gw_fail
+IfaceStatus.last
+IfaceStatus.minutes_count
+IfaceStatus.name
+IfaceStatus.net_fail
+IfaceStatus.role
+IfaceStatus.state
+IfaceStatus.state_since
+IfaceStatus.ticks
+IfaceStatus.wifi
+IncidentOrigin
+IncidentOrigin = "network"
+IncidentOrigin = "observer"
+IncidentOrigin = "unknown"
+JsonValue
+JsonValue{}
+LanPoint
+LanPoint.arp_alive
+LanPoint.ping_alive
+LanPoint.t
+LanPoint.unique_seen
+LanSample
+LanSample.arp_alive
+LanSample.iface
+LanSample.ping_alive
+LanSample.prefix_len
+LanSample.probed
+LanSample.unique_seen
+Limits
+Limits.avail_good_pct
+Limits.avail_poor_pct
+Limits.busy_congested_pct
+Limits.busy_crowded_pct
+Limits.drops_bad_per_h
+Limits.drops_noticeable_per_h
+Limits.micro_drops_tolerated
+Limits.signal_good_dbm
+Limits.signal_weak_dbm
+LinkState
+LinkState.carrier
+LinkState.gateway
+LinkState.ipv4
+LinkState.prefix_len
+LinkState.present
+LinkState.rx_bytes
+LinkState.tx_bytes
+LinkState.up
+MinuteBucket
+MinuteBucket.busy_pct
+MinuteBucket.gw_fail
+MinuteBucket.gw_rtt_avg
+MinuteBucket.gw_rtt_max
+MinuteBucket.isp_fail
+MinuteBucket.net_fail
+MinuteBucket.net_rtt_avg
+MinuteBucket.net_rtt_max
+MinuteBucket.rx_bytes
+MinuteBucket.signal_dbm
+MinuteBucket.t
+MinuteBucket.ticks
+MinuteBucket.tx_bytes
+MinuteBucket.worst
+MinutesResponse
+MinutesResponse.cut_lines
+MinutesResponse.hours
+MinutesResponse.ifaces
+MinutesResponse.ifaces{}
+MinutesResponse.lan
+MinutesResponse.newer_lines
+Msg
+Msg.args
+Msg.args{}
+Msg.code
+Msg.text
+MultiResult
+MultiResult.of
+MultiResult.ok
+MultiResult.rtt_ms
+NetworkCause
+NetworkCause = "ap_disconnect"
+NetworkCause = "busy_channel"
+NetworkCause = "carrier_loss"
+NetworkCause = "channel_switch"
+NetworkCause = "dhcp"
+NetworkCause = "roam"
+NetworkCause = "router_log"
+NetworkCause = "router_reboot"
+NetworkCause = "router_wan_down"
+NetworkCause = "weak_signal"
+NetworkFingerprint
+NetworkFingerprint.bssids
+NetworkFingerprint.gateway_ip
+NetworkFingerprint.gateway_mac
+NetworkFingerprint.isp_hop
+NetworkFingerprint.subnet
+NetworkMatch
+NetworkMatch = "different"
+NetworkMatch = "likely"
+NetworkMatch = "same"
+NetworkMatch = "unknown"
+ObserverTrust
+ObserverTrust.level
+ObserverTrust.reasons
+PairMatch
+PairMatch.a
+PairMatch.b
+PairMatch.match_kind
+PairMatch.reason
+PairMatch.reason_msg
+PathState
+PathState = "degraded"
+PathState = "dns_down"
+PathState = "isp_down"
+PathState = "lan_down"
+PathState = "link_down"
+PathState = "no_ip"
+PathState = "ok"
+PathState = "unknown"
+PathState = "wan_down"
+PlanItem
+PlanItem.availability_pct
+PlanItem.building
+PlanItem.building_name
+PlanItem.drops_per_h
+PlanItem.floor
+PlanItem.last_session
+PlanItem.measured_s
+PlanItem.name
+PlanItem.note
+PlanItem.planned
+PlanItem.point
+PlanItem.sessions
+PlanItem.status
+PlanItem.target_s
+PlanItem.unit
+PlanItem.unit_label
+PlanResponse
+PlanResponse.current_point
+PlanResponse.items
+PlanResponse.min_session_s
+PlanResponse.site
+PlanStatus
+PlanStatus = "active"
+PlanStatus = "done"
+PlanStatus = "partial"
+PlanStatus = "todo"
+PointKind
+PointKind = "ap"
+PointKind = "booster"
+PointKind = "other"
+PointKind = "probe"
+PointKind = "room"
+PointKind = "router"
+PointView
+PointView.at
+PointView.bssids
+PointView.full_id
+PointView.id
+PointView.kind
+PointView.mac
+PointView.name
+PointView.notes
+PortCheck
+PortCheck.open
+PortCheck.port
+PortCheck.risk
+PortCheck.service
+ProbeResult
+ProbeResult.err
+ProbeResult.ok
+ProbeResult.rtt_ms
+ProbeResult.server
+ReadinessAssessment
+ReadinessAssessment.do_not_file_isp_line_ticket
+ReadinessAssessment.level
+ReadinessAssessment.suggested_audience
+ReadinessAssessment.warning_codes
+ReadinessAssessment.warnings
+ReadinessLevel
+ReadinessLevel = "high"
+ReadinessLevel = "low"
+ReadinessLevel = "medium"
+Record
+Record(type="channel_load") & ChannelLoad
+Record(type="channel_load").type
+Record(type="event") & EventKind
+Record(type="event").type
+Record(type="heartbeat").type
+Record(type="heartbeat").uptime_s
+Record(type="host") & HostSample
+Record(type="host").type
+Record(type="lan") & LanSample
+Record(type="lan").type
+Record(type="router") & RouterSample
+Record(type="router").type
+Record(type="sample") & Sample
+Record(type="sample").type
+Record(type="scan") & ScanReport
+Record(type="scan").type
+Record(type="speed") & SpeedResult
+Record(type="speed").type
+Record(type="survey").entries
+Record(type="survey").iface
+Record(type="survey").type
+Record(type="unknown").type
+Record(type="wifi") & WifiStation
+Record(type="wifi").type
+RedactionLevel
+RedactionLevel = "none"
+RedactionLevel = "standard"
+RedactionLevel = "strict"
+ReportEpisode
+ReportEpisode.band
+ReportEpisode.cause
+ReportEpisode.context
+ReportEpisode.duration_s
+ReportEpisode.end
+ReportEpisode.finding
+ReportEpisode.iface
+ReportEpisode.onset_state
+ReportEpisode.origin
+ReportEpisode.role
+ReportEpisode.speedtest_active
+ReportEpisode.start
+ReportEpisode.state
+ReportHour
+ReportHour.episodes
+ReportHour.gw_rtt_med
+ReportHour.hour
+ReportHour.loss_pct
+ReportHour.micro_drops
+ReportHour.net_rtt_med
+ReportHour.net_rtt_p95
+ReportHour.ticks
+ReportIface
+ReportIface.availability_pct
+ReportIface.busy_med
+ReportIface.down_s
+ReportIface.episodes
+ReportIface.gw_rtt_med
+ReportIface.hours
+ReportIface.iface
+ReportIface.loaded_gw_rtt_med
+ReportIface.loaded_net_rtt_med
+ReportIface.longest_s
+ReportIface.micro_drops
+ReportIface.net_rtt_med
+ReportIface.peak_net_rtt_p95
+ReportIface.retry_rate_per_min
+ReportIface.roams
+ReportIface.role
+ReportIface.signal_med
+ReportIface.speed_med_mbps
+ReportIface.stalls
+ReportIface.ticks
+ReportLan
+ReportLan.arp_alive_max
+ReportLan.arp_alive_med
+ReportLan.samples
+ReportLan.unique_seen_max
+ReportResponse
+ReportResponse.episodes
+ReportResponse.findings
+ReportResponse.from
+ReportResponse.hours
+ReportResponse.ifaces
+ReportResponse.inconclusive_incidents
+ReportResponse.lan
+ReportResponse.load_incidents
+ReportResponse.network_incidents
+ReportResponse.observer_findings
+ReportResponse.observer_incidents
+ReportResponse.observer_trust
+ReportResponse.patterns
+ReportResponse.router
+ReportResponse.session
+ReportResponse.session_blinds
+ReportResponse.to
+ReportResponse.verdict
+ReportResponse.verdict_args
+ReportResponse.verdict_args{}
+ReportResponse.verdict_code
+ReportResponse.verdict_summary
+ReportRouter
+ReportRouter.model
+ReportRouter.samples
+ReportRouter.uptime_resets
+ReportRouter.wan_down_samples
+ReportRouter.wan_rx_mbps_med
+ReportRouter.wan_rx_mbps_p95
+RfPathEstimate
+RfPathEstimate.distance_m
+RfPathEstimate.floors_crossed
+RfPathEstimate.obstacle_loss_db
+RfPathEstimate.router_point
+RfPathEstimate.walls_crossed
+RouterAudit
+RouterAudit.adapter_used
+RouterAudit.admin_url
+RouterAudit.details
+RouterAudit.firmware
+RouterAudit.gateway_ip
+RouterAudit.gateway_mac
+RouterAudit.model
+RouterAudit.ports
+RouterAudit.probed_at
+RouterAudit.uptime_s
+RouterAudit.vendor
+RouterAudit.warnings
+RouterSample
+RouterSample.bytes_saturated
+RouterSample.last_error
+RouterSample.link_down_mbps
+RouterSample.link_up_mbps
+RouterSample.model
+RouterSample.phy_status
+RouterSample.source
+RouterSample.uptime_s
+RouterSample.wan_access
+RouterSample.wan_rx_mbps
+RouterSample.wan_rx_pps
+RouterSample.wan_status
+RouterSample.wan_tx_mbps
+RouterSample.wan_tx_pps
+Sample
+Sample.dns
+Sample.freq_mhz
+Sample.gw
+Sample.iface
+Sample.isp
+Sample.link
+Sample.net
+Sample.overrun
+Sample.pkt_delta
+Sample.role
+Sample.rx_delta
+Sample.scan_active
+Sample.speedtest_active
+Sample.state
+Sample.t
+Sample.tcp
+Sample.tx_delta
+ScanBss
+ScanBss.associated
+ScanBss.bssid
+ScanBss.channel
+ScanBss.freq_mhz
+ScanBss.pmf
+ScanBss.security
+ScanBss.seen_ms_ago
+ScanBss.signal_dbm
+ScanBss.ssid
+ScanBss.width_mhz
+ScanBss.wps
+ScanEntry
+ScanEntry.our_bssid
+ScanEntry.our_channel
+ScanEntry.our_freq_mhz
+ScanEntry.our_ssid
+ScanEntry.report
+ScanReport
+ScanReport.bss
+ScanReport.fresh
+ScanReport.iface
+ScanResponse
+ScanResponse.scan
+ScanResponse.scan{}
+SessionBlind
+SessionBlind.by
+SessionBlind.element
+SessionBlind.msg
+SessionBlind.share_pct
+SessionEntry
+SessionEntry.availability_pct
+SessionEntry.current
+SessionEntry.drops_per_h
+SessionEntry.duration_s
+SessionEntry.host
+SessionEntry.id
+SessionEntry.label
+SessionEntry.last_seen
+SessionEntry.note
+SessionEntry.point
+SessionEntry.started
+SessionEntry.summary
+SessionEntry.verdict
+SessionEntry.version
+SessionEventsResponse
+SessionEventsResponse.cut_lines
+SessionEventsResponse.events
+SessionEventsResponse.newer_lines
+SessionEventsResponse.skipped_lines
+SessionRow
+SessionRow.availability_pct
+SessionRow.bands
+SessionRow.from
+SessionRow.gw_rtt_med
+SessionRow.host
+SessionRow.hours
+SessionRow.id
+SessionRow.iface
+SessionRow.label
+SessionRow.loaded_net_rtt_med
+SessionRow.measured
+SessionRow.micro_drops
+SessionRow.micro_per_h
+SessionRow.net_rtt_med
+SessionRow.observer_incidents
+SessionRow.outages
+SessionRow.outages_per_h
+SessionRow.point
+SessionRow.retry_rate_per_min
+SessionRow.rf
+SessionRow.signal_med
+SessionRow.speed_med_mbps
+SessionRow.stalls
+SessionRow.to
+SessionsResponse
+SessionsResponse.sessions
+SiteResponse
+SiteResponse.buildings
+SiteResponse.current_point
+SpeedResponse
+SpeedResponse.speed
+SpeedResult
+SpeedResult.bytes
+SpeedResult.err
+SpeedResult.iface
+SpeedResult.mbps
+SpeedResult.mbps_all
+SpeedResult.secs
+SpeedResult.url
+SpeedResult.warmup_excluded_s
+SpeedRow
+SpeedRow.result
+SpeedRow.t
+StatusResponse
+StatusResponse.dropped_records
+StatusResponse.events_count
+StatusResponse.host
+StatusResponse.host_stalled
+StatusResponse.ifaces
+StatusResponse.ifaces{}
+StatusResponse.isp_hop
+StatusResponse.lan
+StatusResponse.now
+StatusResponse.router
+StatusResponse.router_not_excluded
+StatusResponse.session
+StatusResponse.site
+StatusResponse.speed_count
+StatusResponse.started
+StatusResponse.verdict
+StatusResponse.verdict_since
+StatusSession
+StatusSession.clock_synced
+StatusSession.host
+StatusSession.host_id
+StatusSession.label
+StatusSession.network
+StatusSession.note
+StatusSession.point
+StatusSession.session
+StatusSession.started
+StatusSession.tz_offset_s
+StatusSession.v
+StatusSession.version
+SupportAsk
+SupportAsk.code
+SupportAsk.evidence_timestamps
+SupportAsk.rationale
+SupportAsk.severity
+SupportAsk.summary
+SupportAsk.target
+SupportAudience
+SupportAudience = "admin"
+SupportAudience = "isp"
+SupportAudience = "landlord"
+SupportIncidentRow
+SupportIncidentRow.cause
+SupportIncidentRow.detail
+SupportIncidentRow.duration_s
+SupportIncidentRow.iface
+SupportIncidentRow.inconclusive
+SupportIncidentRow.start_local
+SupportIncidentRow.start_utc
+SupportIncidentRow.state
+SupportLang
+SupportLang = "en"
+SupportLang = "uk"
+SupportPack
+SupportPack.asks
+SupportPack.audience
+SupportPack.findings
+SupportPack.free_text_notes
+SupportPack.generated_at
+SupportPack.incidents
+SupportPack.incidents_total
+SupportPack.lang
+SupportPack.methodology
+SupportPack.points
+SupportPack.readiness
+SupportPack.redaction
+SupportPack.ruled_out
+SupportPack.security_notes
+SupportPack.session_limits
+SupportPack.short_text
+SupportPack.title
+SupportPack.verdict_headline
+SupportPointRow
+SupportPointRow.availability_pct
+SupportPointRow.bands
+SupportPointRow.distance_m
+SupportPointRow.gw_rtt_med
+SupportPointRow.hours
+SupportPointRow.iface
+SupportPointRow.label
+SupportPointRow.loaded_net_rtt_med
+SupportPointRow.micro_per_h
+SupportPointRow.net_rtt_med
+SupportPointRow.obstacle_loss_db
+SupportPointRow.outages_per_h
+SupportPointRow.retry_rate_per_min
+SupportPointRow.signal_med
+SupportPointRow.speed_med_mbps
+SupportPointRow.status
+SupportPointRow.walls_crossed
+SurveyEntry
+SurveyEntry.active_ms
+SurveyEntry.busy_ms
+SurveyEntry.freq_mhz
+SurveyEntry.in_use
+SurveyEntry.noise_dbm
+SurveyEntry.rx_ms
+SurveyEntry.tx_ms
+Suspect
+Suspect = "clock_jump"
+Suspect = "driver_reset"
+Suspect = "low_memory"
+Suspect = "overrun"
+Suspect = "power_save"
+Suspect = "scan"
+Suspect = "self_traffic"
+Suspect = "speed_test"
+Suspect = "suspend"
+Suspect = "throttling"
+TrustLevel
+TrustLevel = "caution"
+TrustLevel = "clean"
+TrustLevel = "polluted"
+UnitView
+UnitView.depth_m
+UnitView.doors
+UnitView.fixed
+UnitView.full_id
+UnitView.id
+UnitView.label
+UnitView.points
+UnitView.rooms
+UnitView.type
+UnitView.walls
+UnitView.width_m
+UnitView.x
+UnitView.y
+Verdict
+Verdict = "all_ok"
+Verdict = "dns"
+Verdict = "internet_problem"
+Verdict = "line_problem"
+Verdict = "mixed"
+Verdict = "router_problem"
+Verdict = "single_path"
+Verdict = "unknown"
+Verdict = "upstream_problem"
+Verdict = "wifi_problem"
+Verdict = "wired_problem"
+VerticalNeighbor
+VerticalNeighbor.floor
+VerticalNeighbor.kind
+VerticalNeighbor.name
+VerticalNeighbor.point
+VerticalNeighbor.unit
+VerticalNeighbor.unit_label
+WallMaterial
+WallMaterial = "brick"
+WallMaterial = "concrete"
+WallMaterial = "drywall"
+WallMaterial = "glass"
+WallMaterial = "wood"
+WallView
+WallView.from
+WallView.material
+WallView.thickness_cm
+WallView.to
+WifiStation
+WifiStation.beacon_loss
+WifiStation.bssid
+WifiStation.channel
+WifiStation.connected
+WifiStation.connected_s
+WifiStation.freq_mhz
+WifiStation.iface
+WifiStation.power_save
+WifiStation.rx_bitrate_mbps
+WifiStation.signal_avg_dbm
+WifiStation.signal_dbm
+WifiStation.ssid
+WifiStation.tx_bitrate_mbps
+WifiStation.tx_failed
+WifiStation.tx_retries
+WifiStation.width_mhz

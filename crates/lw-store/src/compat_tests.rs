@@ -1,0 +1,354 @@
+//! The 1.0 promise for stored sessions (docs/RELEASE-1.0.md C4): the fields of the files change only
+//! by adding. `testdata/compat/session-fields.txt` lists every field path of every record kind of the
+//! JSON lines, of `meta.json` and of `heartbeat`; a path that leaves that list is data that an old
+//! session has and this version no longer reads.
+//!
+//! The list comes from the writer's own serializer, on samples with every field set. A struct literal
+//! below names every field, so a new field does not compile until it is set here, and
+//! `the_samples_set_every_field` refuses an unset value (`skip_serializing_if` would hide it). A new
+//! record or event kind does not compile until `every_variant!` names it.
+
+use crate::model::*;
+use crate::recover::Heartbeat;
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::net::Ipv4Addr;
+
+const SNAPSHOT: &str = include_str!("../../../testdata/compat/session-fields.txt");
+const IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+
+fn at() -> DateTime<Utc> {
+    DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default()
+}
+
+fn text() -> String {
+    "x".into()
+}
+
+fn probe() -> ProbeResult {
+    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP) }
+}
+
+fn multi() -> MultiResult {
+    MultiResult { ok: 1, of: 3, rtt_ms: Some(1.0) }
+}
+
+fn link() -> LinkState {
+    LinkState { present: true, up: true, carrier: true, ipv4: Some(IP), prefix_len: Some(24), gateway: Some(IP), rx_bytes: 1, tx_bytes: 1 }
+}
+
+fn fingerprint() -> NetworkFingerprint {
+    NetworkFingerprint { gateway_ip: Some(IP), gateway_mac: Some(text()), subnet: Some(text()), bssids: vec![text()], isp_hop: Some(IP) }
+}
+
+fn sample() -> Sample {
+    Sample {
+        iface: text(),
+        role: IfaceRole::Wifi,
+        link: link(),
+        gw: Some(probe()),
+        isp: Some(probe()),
+        net: multi(),
+        tcp: Some(multi()),
+        dns: Some(probe()),
+        rx_delta: 1,
+        tx_delta: 1,
+        state: PathState::Ok,
+        speedtest_active: true,
+        overrun: true,
+        scan_active: true,
+        t: Some(at()),
+        freq_mhz: Some(5180),
+        pkt_delta: Some(1),
+    }
+}
+
+fn station() -> WifiStation {
+    WifiStation {
+        iface: text(),
+        connected: true,
+        bssid: Some(text()),
+        ssid: Some(text()),
+        freq_mhz: Some(5180),
+        channel: Some(36),
+        width_mhz: Some(80),
+        signal_dbm: Some(-50),
+        signal_avg_dbm: Some(-50),
+        tx_bitrate_mbps: Some(1.0),
+        rx_bitrate_mbps: Some(1.0),
+        tx_retries: Some(1),
+        tx_failed: Some(1),
+        beacon_loss: Some(1),
+        connected_s: Some(1),
+        power_save: Some(true),
+    }
+}
+
+fn survey() -> SurveyEntry {
+    SurveyEntry { freq_mhz: 5180, in_use: true, noise_dbm: Some(-90), active_ms: Some(1), busy_ms: Some(1), rx_ms: Some(1), tx_ms: Some(1) }
+}
+
+fn channel_load() -> ChannelLoad {
+    ChannelLoad { iface: text(), freq_mhz: 5180, noise_dbm: Some(-90), busy_pct: 1.0, rx_pct: 1.0, tx_pct: 1.0, interval_ms: 1 }
+}
+
+fn scan() -> ScanReport {
+    let bss = ScanBss {
+        bssid: text(),
+        ssid: Some(text()),
+        freq_mhz: 5180,
+        channel: Some(36),
+        width_mhz: Some(80),
+        signal_dbm: Some(-50.0),
+        seen_ms_ago: Some(1),
+        associated: true,
+        security: Some(text()),
+        wps: true,
+        pmf: Some(text()),
+    };
+    ScanReport { iface: text(), bss: vec![bss], fresh: true }
+}
+
+fn speed() -> SpeedResult {
+    SpeedResult {
+        iface: text(),
+        url: text(),
+        bytes: 1,
+        secs: 1.0,
+        mbps: Some(1.0),
+        mbps_all: Some(1.0),
+        warmup_excluded_s: Some(1.0),
+        err: Some(text()),
+    }
+}
+
+fn host() -> HostSample {
+    HostSample {
+        cpu_pct: Some(1.0),
+        load1: Some(1.0),
+        mem_used_pct: Some(1.0),
+        mem_avail_mb: Some(1),
+        disk_free_bytes: Some(1),
+        temp_c: Some(1.0),
+        rpi_throttled: Some(1),
+        throttled: true,
+        clock_synced: Some(true),
+        wifi_power_save: [(text(), true)].into(),
+    }
+}
+
+fn router() -> RouterSample {
+    RouterSample {
+        source: Some(text()),
+        model: Some(text()),
+        wan_access: Some(text()),
+        phy_status: Some(text()),
+        wan_status: Some(text()),
+        last_error: Some(text()),
+        uptime_s: Some(1),
+        link_down_mbps: Some(1.0),
+        link_up_mbps: Some(1.0),
+        wan_rx_mbps: Some(1.0),
+        wan_tx_mbps: Some(1.0),
+        wan_rx_pps: Some(1.0),
+        wan_tx_pps: Some(1.0),
+        bytes_saturated: true,
+    }
+}
+
+fn lan() -> LanSample {
+    LanSample { iface: text(), prefix_len: Some(24), probed: 1, ping_alive: 1, arp_alive: 1, unique_seen: 1 }
+}
+
+/// The events about one path or the radio.
+fn path_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![
+        StateChange { iface: text(), from: PathState::Ok, to: PathState::Ok, prev_duration_s: 1.0 },
+        VerdictChange { from: Verdict::AllOk, to: Verdict::Dns, prev_duration_s: 1.0, host_stalled: true },
+        LinkChange { iface: text(), from: link(), to: link() },
+        Roam { iface: text(), from_bssid: Some(text()), to_bssid: Some(text()), not_before: Some(at()) },
+        ChannelChange { iface: text(), from_mhz: Some(5180), to_mhz: Some(5200), not_before: Some(at()) },
+        Reconnect { iface: text(), bssid: Some(text()), not_before: Some(at()) },
+        WifiDisconnect {
+            iface: text(),
+            bssid: Some(text()),
+            reason_code: Some(1),
+            reason: Some(text()),
+            by_ap: Some(true),
+            timed_out: true,
+        },
+    ]
+}
+
+/// The events about the run, the host and the network.
+fn run_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![
+        Start { version: text(), gap_s: Some(1.0), boot_id: text(), prev_boot_id: Some(text()) },
+        Stop { reason: text() },
+        ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 },
+        SuspendGap { secs: 1.0 },
+        DroppedRecords { count: 1 },
+        TaskRestart { task: text(), error: text() },
+        DiskPressure { free_bytes: 1, mode: text() },
+        Note { text: text() },
+        HostAlert { alert: HostAlertKind::HighCpu, detail: text(), iface: Some(text()), cause: Some(HostAlertCause::Gone) },
+        Security { detector: text(), severity: text(), iface: Some(text()), detail: text() },
+        NetworkInfo { fingerprint: fingerprint() },
+        Unknown,
+    ]
+}
+
+fn records() -> Vec<Record> {
+    let mut v = vec![
+        Record::Sample(sample()),
+        Record::Wifi(station()),
+        Record::Survey { iface: text(), entries: vec![survey()] },
+        Record::ChannelLoad(channel_load()),
+        Record::Scan(scan()),
+        Record::Speed(speed()),
+        Record::Heartbeat { uptime_s: 1.0 },
+        Record::Host(host()),
+        Record::Router(router()),
+        Record::Lan(lan()),
+        Record::Unknown,
+    ];
+    v.extend(path_events().into_iter().chain(run_events()).map(Record::Event));
+    v
+}
+
+fn meta() -> SessionMeta {
+    SessionMeta {
+        v: SCHEMA_VERSION,
+        session: text(),
+        started: at(),
+        host: text(),
+        version: text(),
+        point: Some(text()),
+        label: Some(text()),
+        note: Some(text()),
+        // Free JSON (the config of the run): its keys are the promise of the config test.
+        config: Value::Bool(true),
+        host_id: Some(text()),
+        tz_offset_s: Some(1),
+        clock_synced: Some(true),
+        network: Some(fingerprint()),
+    }
+}
+
+fn envelope(rec: Record) -> Envelope {
+    Envelope { v: SCHEMA_VERSION, run: text(), seq: 1, ts: at(), mono_ns: 1, rec }
+}
+
+/// Every field path below `v`: `a.b`, `a[].b` for a list, `a{}` for a map with data keys.
+fn paths(v: &Value, prefix: &str, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                // The one map of the records: its keys are interface names, not fields.
+                if k == "wifi_power_save" {
+                    out.insert(format!("{prefix}.{k}{{}}"));
+                    continue;
+                }
+                let path = format!("{prefix}.{k}");
+                out.insert(path.clone());
+                paths(x, &path, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| paths(x, &format!("{prefix}[]"), out)),
+        _ => {}
+    }
+}
+
+fn json<T: serde::Serialize>(v: &T) -> serde_json::Map<String, Value> {
+    match serde_json::to_value(v) {
+        Ok(Value::Object(o)) => o,
+        other => panic!("not a JSON object: {other:?}"),
+    }
+}
+
+/// The paths of one stored line: `line.*` for the envelope, `<type>.*` for the record, and for an
+/// event `event.<kind>.*`.
+fn line_paths(rec: Record, out: &mut BTreeSet<String>) {
+    let mut fields = json(&rec);
+    let mut line = json(&envelope(rec));
+    line.retain(|k, _| !fields.contains_key(k));
+    paths(&Value::Object(line), "line", out);
+    let tag = |fields: &mut serde_json::Map<String, Value>, key: &str| fields.remove(key).and_then(|v| v.as_str().map(String::from));
+    let mut name = tag(&mut fields, "type").unwrap_or_default();
+    out.insert("line.type".into());
+    if let Some(kind) = tag(&mut fields, "kind") {
+        out.insert(format!("{name}.kind"));
+        name = format!("{name}.{kind}");
+    }
+    out.insert(name.clone());
+    paths(&Value::Object(fields), &name, out);
+}
+
+fn current() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    records().into_iter().for_each(|r| line_paths(r, &mut out));
+    paths(&Value::Object(json(&meta())), "meta", &mut out);
+    paths(&Value::Object(json(&Heartbeat { ts: at(), boot_id: text(), mono_ns: 1 })), "heartbeat_file", &mut out);
+    out
+}
+
+#[test]
+fn session_fields_change_only_by_adding() {
+    let then: BTreeSet<String> =
+        SNAPSHOT.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();
+    let now = current();
+    let gone: Vec<_> = then.difference(&now).collect();
+    let new: Vec<_> = now.difference(&then).collect();
+    assert!(
+        gone.is_empty() && new.is_empty(),
+        "the fields of stored sessions differ from testdata/compat/session-fields.txt.\n\
+         Gone (old sessions have them: keep them; a rename or removal breaks the 1.0 promise and needs an owner decision): {gone:#?}\n\
+         New (a new field is optional; add one line for each to testdata/compat/session-fields.txt): {new:#?}"
+    );
+}
+
+/// An unset value would hide its field from the list (`skip_serializing_if`).
+#[test]
+fn the_samples_set_every_field() {
+    for sample in records().iter().map(|r| format!("{r:?}")).chain([format!("{:?}", meta())]) {
+        for unset in ["None", "false", "[]", "{}"] {
+            assert!(!sample.contains(unset), "set every field in crates/lw-store/src/compat_tests.rs ({unset}): {sample}");
+        }
+    }
+}
+
+/// Names every variant of an enum: a new one does not compile until it is here, and then fails
+/// until a sample has it.
+macro_rules! every_variant {
+    ($samples:expr, $($variant:pat => $name:literal),+ $(,)?) => {{
+        let seen: BTreeSet<&str> = $samples.iter().map(|s| match s { $($variant => $name),+ }).collect();
+        let missing: Vec<&str> = [$($name),+].into_iter().filter(|n| !seen.contains(n)).collect();
+        assert!(missing.is_empty(), "add a sample to crates/lw-store/src/compat_tests.rs for: {missing:?}");
+    }};
+}
+
+#[test]
+fn the_samples_have_every_record_and_event_kind() {
+    use Record as R;
+    every_variant!(records(),
+        R::Sample(_) => "sample", R::Event(_) => "event", R::Wifi(_) => "wifi", R::Survey { .. } => "survey",
+        R::ChannelLoad(_) => "channel_load", R::Scan(_) => "scan", R::Speed(_) => "speed",
+        R::Heartbeat { .. } => "heartbeat", R::Host(_) => "host", R::Router(_) => "router", R::Lan(_) => "lan",
+        R::Unknown => "unknown",
+    );
+    use EventKind as E;
+    let events: Vec<EventKind> = path_events().into_iter().chain(run_events()).collect();
+    every_variant!(events,
+        E::Start { .. } => "start", E::Stop { .. } => "stop", E::StateChange { .. } => "state_change",
+        E::VerdictChange { .. } => "verdict_change", E::LinkChange { .. } => "link_change", E::Roam { .. } => "roam",
+        E::ChannelChange { .. } => "channel_change", E::ClockJump { .. } => "clock_jump",
+        E::SuspendGap { .. } => "suspend_gap", E::DroppedRecords { .. } => "dropped_records",
+        E::TaskRestart { .. } => "task_restart", E::DiskPressure { .. } => "disk_pressure", E::Note { .. } => "note",
+        E::Reconnect { .. } => "reconnect", E::WifiDisconnect { .. } => "wifi_disconnect",
+        E::HostAlert { .. } => "host_alert", E::Security { .. } => "security", E::NetworkInfo { .. } => "network_info",
+        E::Unknown => "unknown",
+    );
+}
