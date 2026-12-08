@@ -12,10 +12,12 @@ All notable changes to `linkwatch` are documented in this file.
   the only servers asked. Samples get the optional `dns_class`, `dns_answer` and `dns_used`. Only
   a server that the host uses (the provider's, or a router that the lease names) can make
   `dns_down`; a public server and a gateway that the lease does not name are for comparison only,
-  so a network that blocks outside DNS is no outage. After an internet outage no class streak is
-  left. The episode counts the failed queries that opened it. A `dns` incident gets the cause
-  `dns_router` (router fails, others answer), `dns_provider` (provider fails, public answers; or no
-  provider class and the router relay answers SERVFAIL) or `dns_all` (every class fails while TCP
+  so a network that blocks outside DNS is no outage. `[targets] dns_servers` can make `dns_down`
+  only when the host uses them (they are also its system resolvers); with no provider list and no
+  gateway named by the lease, DNS never makes `dns_down`. A class that never answered in the
+  session is unknown, not failing. After an internet outage or a restart no class streak is left. The episode counts the failed queries that opened it. A `dns` incident gets the cause
+  `dns_router` (router fails, others answer), `dns_provider` (provider fails, public answers; or the router
+  relay answers SERVFAIL on most failed queries) or `dns_all` (every class fails while TCP
   works). The headline, Markdown, web report and support pack name it; a `dns_router` incident
   gets the new router ask (`dns_router_check`, to the admin) instead of the ISP ask, and each DNS
   ask quotes only the times and failed queries per class of its own cause. Old sessions load and
