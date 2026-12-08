@@ -351,6 +351,9 @@ mod tests {
             .collect()
     }
 
+    /// Name, usual value, rises, anomalies to find.
+    type Row<'a> = (&'a str, f64, &'a [(i64, i64, f64)], usize);
+
     /// A rise of the channel busy share is an anomaly only when it can hurt the connection
     /// (task 0198). RTT and signal have no such floor.
     #[test]
@@ -358,7 +361,7 @@ mod tests {
         let small: Vec<(i64, i64, f64)> = (0..10).map(|i| (100 + 100 * i, 1, 7.0)).collect();
         let mut mixed = small.clone();
         mixed.push((1200, 3, 40.0));
-        let rows: [(&str, f64, &[(i64, i64, f64)], usize); 8] = [
+        let rows: [Row; 8] = [
             ("ten 1-minute rises to 7 % on 0.8 %", 0.8, &small, 0),
             ("the same day with 3 minutes at 40 %", 0.8, &mixed, 1),
             ("just below the floor", 0.8, &[(600, 3, 19.9)], 0),
