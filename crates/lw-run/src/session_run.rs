@@ -149,6 +149,8 @@ async fn open_store(
         }
         let _ = r.send(Ok(session.clone()));
     }
+    // A continued session keeps its stored meta.json: add what this start filled.
+    store.set_targets(choice.targets.clone());
     let store = Arc::new(store);
     store.send(Record::Event(EventKind::Start {
         version: env!("CARGO_PKG_VERSION").into(),

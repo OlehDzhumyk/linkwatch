@@ -119,9 +119,11 @@ One line per path, from the same read as the run:
 ```
 OK   target network   eth0: gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24
 OK   target network   wlo1: Wi-Fi "<network>", gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24
-OK   target network   the next start continues session 20261208T010203Z (same network)
+OK   target network   the next start continues session 20261208T010203Z (same network); this
+                      assumes a start with no --point, --label or --new-session
 WARN target network   the next start opens a new session: wlo1 is on another network than
-                      session 20261208T010203Z (SSID differs)
+                      session 20261208T010203Z (SSID differs); this assumes a start with no
+                      --point, --label or --new-session
 WARN target network   wlo1 and eth0 reach different gateways: the paths do not measure one network
 WARN target network   the default route of the host goes through tun0 (VPN): probes stay on
                       each path; switch the VPN off for a clean night

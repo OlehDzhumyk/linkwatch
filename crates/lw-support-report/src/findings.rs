@@ -13,7 +13,8 @@ pub(super) fn is_lan_finding_code(code: &str) -> bool {
     matches!(code, "f_lan" | "f_lan_evening" | "c_lan")
 }
 
-/// The findings of the comparison, or of the one session when there is nothing to compare.
+/// The findings of the comparison, or of the one session when there is nothing to compare. A
+/// comparison also repeats [`session_ends`].
 pub(super) fn analyzer_findings(
     cmp: Option<&CompareReport>,
     sessions: &[SessionResult],
@@ -24,10 +25,28 @@ pub(super) fn analyzer_findings(
         Some(cmp) => cmp.findings_msg.as_slice(),
         None => sessions.first().map_or(&[][..], |s| s.report.findings_msg.as_slice()),
     };
-    msgs.iter()
+    let mut out: Vec<String> = msgs
+        .iter()
         .filter(|m| !is_lan_finding_code(&m.code))
         .map(|m| redactor.text(&i18n::message(lang, &with_match_reasons(m, cmp, lang))))
-        .collect()
+        .collect();
+    if cmp.is_some() {
+        out.extend(session_ends(sessions, redactor, lang));
+    }
+    out
+}
+
+/// The comparison has no finding of one session, but the reader must see that a network change ended
+/// a session (task 0442): one line for each such session, with its point.
+fn session_ends(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Vec<String> {
+    let mut out = Vec::new();
+    for (idx, s) in sessions.iter().enumerate() {
+        for msg in s.report.findings_msg.iter().filter(|m| m.code == "f_network_changed") {
+            let point = redactor.point_label(idx, &s.label, i18n::point_word(lang));
+            out.push(format!("{point}: {}", redactor.text(&i18n::message(lang, msg))));
+        }
+    }
+    out
 }
 
 /// The network match findings carry English reason texts as arguments: translate those first.

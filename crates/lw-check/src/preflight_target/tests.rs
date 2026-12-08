@@ -170,3 +170,63 @@ fn check_names_the_network_and_what_the_next_start_does() {
         }
     }
 }
+
+/// A WARN about the target network is never "GO": the advisor has a rule for it (task 0446). An
+/// INFO line (a path down) does not weaken the run.
+#[test]
+fn a_target_network_warn_is_never_go() {
+    use crate::readiness::{ReadyLevel, assess};
+    let level = |stored: Stored, now: &[PathTarget], vpn: Option<&str>| {
+        let (cfg, _dir) = config_with(stored);
+        assess(&items(&cfg, now, vpn), &cfg).level
+    };
+    let other_ssid = [wifi("OtherNet", Some(MAC_A))];
+    assert_eq!(level(Stored::Open(vec![wifi("TestNet", Some(MAC_A))]), &other_ssid, None), ReadyLevel::GoWithCaveats, "SSID differs");
+    let two_gateways = [wifi("TestNet", Some(MAC_B)), wired(Some(MAC_A), "192.0.2.1")];
+    assert_eq!(level(Stored::Nothing, &two_gateways, None), ReadyLevel::GoWithCaveats, "two gateways");
+    assert_eq!(level(Stored::Nothing, &a(), Some("tun0")), ReadyLevel::GoWithCaveats, "VPN route");
+    let one_down = [wired(Some(MAC_A), "192.0.2.1"), down()];
+    assert_eq!(level(Stored::Open(a()), &one_down, None), ReadyLevel::Go, "an INFO line is no caveat");
+}
+
+/// `check` takes no start option, so each line about the next start says what it assumes (task 0446).
+#[test]
+fn the_next_start_line_says_which_start_it_assumes() {
+    let rows = [
+        (Stored::Open(a()), a()),
+        (Stored::Closed(a(), 13), a()),
+        (Stored::Open(vec![wifi("TestNet", Some(MAC_A))]), vec![wifi("OtherNet", Some(MAC_A))]),
+    ];
+    for (stored, now) in rows {
+        let got = lines(stored, &now, None);
+        let line = got.iter().map(|(_, d)| d).find(|d| d.starts_with("the next start")).expect("a line about the next start");
+        assert!(line.contains("assumes a start with no --point, --label or --new-session"), "{line}");
+    }
+}
+
+/// Which tunnel has the route of the host to the internet, in a fake sysfs tree with two tunnels and
+/// a wired interface. `used` is the interfaces that the kernel would send internet traffic through.
+#[test]
+fn the_vpn_line_names_the_tunnel_that_has_the_default_route() {
+    let (_, root) = config_with(Stored::Nothing);
+    let net = root.0.join("sys/class/net");
+    for (name, kind) in [("tun0", "65534"), ("wg0", "65534"), ("eth0", "1")] {
+        std::fs::create_dir_all(net.join(name)).unwrap();
+        std::fs::write(net.join(name).join("type"), kind).unwrap();
+        std::fs::write(net.join(name).join("operstate"), "unknown").unwrap();
+    }
+    let ifaces = [("eth0".to_string(), IfaceRole::Ethernet)];
+    let rows: [(&str, &[&str], Option<&str>); 4] = [
+        ("default route via tun0", &["tun0"], Some("tun0")),
+        ("default route via wg0", &["wg0"], Some("wg0")),
+        ("default route via eth0", &["eth0"], None),
+        ("no default route", &[], None),
+    ];
+    for (case, used, want) in rows {
+        let got = vpn_route(&root.0, &ifaces, |left_out| {
+            let used: Vec<String> = used.iter().map(|s| s.to_string()).collect();
+            Sentinels::new(&root.0, left_out).with_egress(move || Some(used.clone()))
+        });
+        assert_eq!(got.as_deref(), want, "{case}");
+    }
+}

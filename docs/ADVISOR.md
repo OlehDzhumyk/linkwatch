@@ -28,6 +28,7 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | path_isolation | Wi-Fi vs Ethernet separation (rp_filter, ARP flux, path proof) | blocking (FAIL) |
 | no_wired_path | Wi-Fi vs router/ISP separation | caveat |
 | vpn_active | ISP and internet verdicts | caveat |
+| target_network | path comparison, the session that you continue (not one network, or a VPN route) | caveat |
 | clock_unsynced | cross-device compare, router-log matching | caveat |
 | wifi_power_save | latency numbers | caveat |
 | bluetooth_24ghz | Wi-Fi latency numbers | caveat |

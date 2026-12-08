@@ -105,3 +105,18 @@ fn target_watch_state_table() {
         assert_eq!(first_split(targets, obs), want, "{case}");
     }
 }
+
+/// Two paths fill in the same second: one list has both fills. No new field, no list.
+#[test]
+fn the_fills_of_two_paths_are_given_together_and_once() {
+    let empty = |iface: &str, role| PathTarget { iface: iface.into(), role, gateway_ip: None, gateway_mac: None, subnet: None, ssid: None };
+    let mut w = TargetWatch::new(vec![empty("eth0", IfaceRole::Ethernet), empty("wlo1", IfaceRole::Wifi)]);
+    assert_eq!(w.observe(on_a("eth0")), None);
+    assert_eq!(w.observe(on_a("wlo1")), None);
+    assert_eq!(w.take_filled(), Some(start_a()));
+    assert_eq!(w.take_filled(), None);
+    assert_eq!(w.observe(on_a("eth0")), None);
+    assert_eq!(w.take_filled(), None, "a read with nothing new");
+    assert_eq!(w.observe(on_b("eth0")), None);
+    assert_eq!(w.take_filled(), None, "another network never fills a target");
+}

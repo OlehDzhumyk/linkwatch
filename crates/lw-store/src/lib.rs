@@ -5,7 +5,8 @@
 //! counted and a single `DroppedRecords` event is written later.
 //!
 //! Layout of `<data_dir>/<session>/`:
-//! - `meta.json` — [`SessionMeta`], written once (kept when the session is reopened);
+//! - `meta.json` — [`SessionMeta`], written when the session is made and kept when it is reopened;
+//!   only its `targets` change later ([`StoreHandle::set_targets`]);
 //! - `<stream>-YYYYMMDD.jsonl` — one [`Envelope`] per line, per UTC day and stream
 //!   (`samples`, `events`, `wifi`, `speed`, `host`); files of earlier days become `.jsonl.gz`;
 //! - `heartbeat` — last heartbeat (ts, boot id, monotonic ns), replaced atomically;
@@ -33,6 +34,7 @@ mod compress_queue;
 mod disk;
 pub use disk::free_bytes;
 mod limits;
+mod meta;
 mod queued;
 pub mod read;
 mod recover;
@@ -44,7 +46,7 @@ mod writer;
 use lw_model as model;
 use lw_sense::clock;
 
-use crate::model::{Envelope, Record, SessionMeta, Storage, Stream};
+use crate::model::{Envelope, PathTarget, Record, SessionMeta, Storage, Stream};
 use chrono::{DateTime, NaiveDate, Utc};
 use queued::Queued;
 use std::fs::{self, File, OpenOptions};
@@ -53,7 +55,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use writer::{Writer, WriterInit};
 
 pub const META_FILE: &str = "meta.json";
@@ -138,6 +140,7 @@ pub struct StoreHandle {
     /// Stamps each record at [`StoreHandle::send`] (task 0287).
     clock: Arc<dyn Clock>,
     ctl: mpsc::Sender<Control>,
+    targets: watch::Sender<Vec<PathTarget>>,
     dropped: Arc<AtomicU64>,
     /// False once the writer task has stopped without a close (records are lost from then on).
     alive: Arc<std::sync::atomic::AtomicBool>,
@@ -151,6 +154,12 @@ impl StoreHandle {
         if self.tx.try_send(Queued::now(rec, self.clock.as_ref())).is_err() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Gives the targets of all paths for `meta.json` (task 0446). Never blocks. The writer puts
+    /// them there when they add or change a value, at the latest at [`StoreHandle::close`].
+    pub fn set_targets(&self, targets: Vec<PathTarget>) {
+        self.targets.send_replace(targets);
     }
 
     /// Records dropped because the queue was full, since open.
@@ -211,6 +220,7 @@ pub(crate) async fn open_with(
     let (ctl, ctl_rx) = mpsc::channel(1);
     let info = prep.info.clone();
     let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (targets, updates) = meta::TargetUpdates::channel(prep.session_dir.clone());
     let mut w = Writer::new(WriterInit {
         dir: prep.session_dir,
         data_dir: prep.data_dir,
@@ -228,10 +238,10 @@ pub(crate) async fn open_with(
     w.compress_old(prep.old_files);
     let alive2 = alive.clone();
     tokio::spawn(async move {
-        run_writer(w, rx, ctl_rx).await;
+        run_writer(w, rx, ctl_rx, updates).await;
         alive2.store(false, Ordering::Relaxed);
     });
-    Ok((StoreHandle { tx, clock, ctl, dropped: queue_dropped, alive }, info))
+    Ok((StoreHandle { tx, clock, ctl, targets, dropped: queue_dropped, alive }, info))
 }
 
 struct Prepared {
@@ -311,11 +321,11 @@ fn take_lock(data_dir: &Path) -> anyhow::Result<fd_lock::RwLock<File>> {
 }
 
 /// Async half of the writer: receives batches and runs [`Writer`] methods on a blocking thread.
-async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Queued>, mut ctl: mpsc::Receiver<Control>) {
+async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Queued>, mut ctl: mpsc::Receiver<Control>, mut targets: meta::TargetUpdates) {
     let mut w = Some(w);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut ctl_open = true;
+    let (mut ctl_open, mut targets_open) = (true, true);
     loop {
         let mut batch = Vec::new();
         tokio::select! {
@@ -325,6 +335,7 @@ async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Queued>, mut ctl: mpsc::Re
                     rx.close();
                     let mut rest = Vec::new();
                     while rx.recv_many(&mut rest, 1024).await > 0 {}
+                    targets.save().await; // before `finish`, which releases the lock
                     let res = match w.take() {
                         Some(writer) => finish(writer, rest, Some(summary)).await,
                         None => Err(anyhow::anyhow!("store writer failed earlier")),
@@ -334,9 +345,16 @@ async fn run_writer(w: Writer, mut rx: mpsc::Receiver<Queued>, mut ctl: mpsc::Re
                 }
                 None => ctl_open = false,
             },
+            open = targets.changed(), if targets_open => {
+                targets_open = open;
+                if open {
+                    targets.save().await;
+                }
+            }
             n = rx.recv_many(&mut batch, 512) => {
                 if n == 0 {
                     // Every handle dropped without close: flush and stop.
+                    targets.save().await;
                     if let Some(writer) = w.take()
                         && let Err(e) = finish(writer, Vec::new(), None).await
                     {

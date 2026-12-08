@@ -37,6 +37,12 @@ pub const RULES: &[Rule] = &[
         threshold: "no tunnel interface up",
         blocking: false,
     },
+    Rule {
+        code: "target_network",
+        spoils: "the comparison of the paths and the session that you continue (not one network)",
+        threshold: "all paths on the network of the newest session, no VPN on the default route",
+        blocking: false,
+    },
     Rule { code: "clock_unsynced", spoils: "cross-device compare and router-log matching", threshold: "NTP synchronized", blocking: false },
     Rule { code: "wifi_power_save", spoils: "latency numbers (RTT inflated, jitter added)", threshold: "power_save off", blocking: false },
     Rule {

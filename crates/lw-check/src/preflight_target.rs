@@ -11,7 +11,8 @@ use lw_sense::sentinels::{Sentinels, tunnels_up};
 use std::path::Path;
 
 pub(crate) fn checks(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) {
-    out.extend(items(cfg, &read_targets(ifaces, cfg), vpn_route(ifaces).as_deref()));
+    let vpn = vpn_route(Path::new("/"), ifaces, |left_out| Sentinels::new("/", left_out));
+    out.extend(items(cfg, &read_targets(ifaces, cfg), vpn.as_deref()));
 }
 
 /// The lines for the paths as read `now`. `vpn` is the tunnel that has the default route.
@@ -41,6 +42,9 @@ fn path_item(t: &PathTarget) -> Item {
     line(level, format!("{}: {wifi}gateway {gateway}, {mac}{subnet}", t.iface), None)
 }
 
+/// `check` takes no start option, so each line about the next start says which start it is about.
+const ASSUMES: &str = "this assumes a start with no --point, --label or --new-session";
+
 fn start_item(cfg: &Config, next: NextStart) -> Item {
     let ok = |detail: String| line(Level::Ok, detail, None);
     match next {
@@ -55,11 +59,11 @@ fn start_item(cfg: &Config, next: NextStart) -> Item {
         }
         NextStart::Continues { id, compared } => {
             let network = if compared { "same network" } else { "no path to compare" };
-            ok(format!("the next start continues session {id} ({network})"))
+            ok(format!("the next start continues session {id} ({network}); {ASSUMES}"))
         }
         NextStart::NewSession { previous } => ok(format!(
             "the next start opens a new session (it does not continue session {previous}: more than 12 h old, \
-             or another point, label, note or measurement setting)"
+             or another point, label, note or measurement setting); {ASSUMES}"
         )),
         NextStart::OtherNetwork { previous, iface, step } => {
             let what = match step {
@@ -67,8 +71,9 @@ fn start_item(cfg: &Config, next: NextStart) -> Item {
                 TargetStep::GatewayMac => "gateway MAC",
                 TargetStep::GatewayIpSubnet => "gateway IP or subnet",
             };
-            let detail =
-                format!("the next start opens a new session: {iface} is on another network than session {previous} ({what} differs)");
+            let detail = format!(
+                "the next start opens a new session: {iface} is on another network than session {previous} ({what} differs); {ASSUMES}"
+            );
             line(Level::Warn, detail, Some("if this run belongs to that session, join its network before the start"))
         }
     }
@@ -94,17 +99,19 @@ fn vpn_item(tunnel: &str) -> Item {
 }
 
 /// The tunnel that carries the route of the host to the internet. It asks the VPN sentinel of the run
-/// (`vpn_active`), with every other tunnel left out, so the answer is about one tunnel.
-fn vpn_route(ifaces: &[(String, IfaceRole)]) -> Option<String> {
+/// (`vpn_active`), with every other tunnel left out, so the answer is about one tunnel. `root` is
+/// the file system of the host, and `sentinel` makes a sentinel that leaves out the given
+/// interfaces (a test gives its own tree and routes).
+fn vpn_route(root: &Path, ifaces: &[(String, IfaceRole)], sentinel: impl Fn(Vec<String>) -> Sentinels) -> Option<String> {
     let monitored: Vec<String> = ifaces.iter().map(|(n, _)| n.clone()).collect();
-    let tunnels = tunnels_up(Path::new("/sys/class/net"), &monitored)?;
+    let tunnels = tunnels_up(&root.join("sys/class/net"), &monitored)?;
     tunnels
         .iter()
         .find(|one| {
             let others = tunnels.iter().filter(|t| t != one);
             let left_out = monitored.iter().chain(others).cloned().collect();
             let mut read = RunCounters::default();
-            Sentinels::new("/", left_out).add(0, &mut read);
+            sentinel(left_out).add(0, &mut read);
             read.host.vpn_active == Some(true)
         })
         .cloned()
