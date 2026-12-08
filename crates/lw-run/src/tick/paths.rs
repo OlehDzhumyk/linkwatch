@@ -1,6 +1,7 @@
 //! The per-path state of the tick loop: classifiers, minute buckets and the carrier memory.
 
 use super::*;
+use crate::config::Classify;
 
 /// The facts of one tick that every sample of the tick gets.
 pub(super) struct TickFacts {
@@ -27,48 +28,31 @@ impl TickFacts {
 
 /// What the tick loop keeps per path between ticks.
 pub(super) struct Paths {
-    /// Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path).
-    /// Made once here, so a tick allocates no key.
-    classifiers: HashMap<String, PathClassifier>,
-    /// Per interface: the debounced state over the ticks on time (task 0371).
-    on_time: HashMap<String, OnTimePath>,
-    /// The paths of the last tick that take part in the verdict, kept so a tick allocates no list.
-    tick: TickPaths,
+    set: PathSet,
     accs: HashMap<String, BucketAcc>,
-    /// Interfaces that had carrier at least once in this run. A path that never had link
-    /// (unused Ethernet port) takes no part in the verdict.
-    had_link: HashMap<String, chrono::DateTime<chrono::Utc>>,
 }
 
 impl Paths {
     pub(super) fn new(ctx: &Ctx, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let classifiers = ctx.ifaces.iter().map(|(n, _)| (n.clone(), PathClassifier::new(ctx.cfg.classify.clone(), now))).collect();
-        let on_time = ctx.ifaces.iter().map(|(n, _)| (n.clone(), OnTimePath::new(ctx.cfg.classify.debounce_ticks))).collect();
-        Self { classifiers, on_time, tick: TickPaths::default(), accs: HashMap::new(), had_link: HashMap::new() }
+        let set = PathSet::new(&ctx.cfg.classify, ctx.ifaces.iter().map(|(n, _)| n.as_str()), now);
+        Self { set, accs: HashMap::new() }
     }
 
     /// Classifies, shows and stores the samples of one tick. Returns the paths that take part
     /// in the verdict: their debounced and on-time states, and the class of the tick from their
     /// instant states (task 0343).
     pub(super) fn record(&mut self, ctx: &Ctx, hop: &mut IspHop, sum: &mut Summary, samples: Vec<Probed>, f: &TickFacts) -> &TickPaths {
-        self.tick.clear();
+        self.set.begin_tick();
         for Probed { mut s, dns_ans, .. } in samples {
             f.stamp(&mut s);
             check_dns_answers(ctx, &s.iface, dns_ans);
-            let (Some(c), Some(on_time)) = (self.classifiers.get_mut(&s.iface), self.on_time.get_mut(&s.iface)) else { continue };
-            let (inst, tr) = classify_sample(c, hop, &s, f.at);
-            on_time.feed(inst, c.own_activity(), f.host_late);
-            s.state = inst;
-            if let Some(t) = &tr {
+            let Some(fed) = self.set.feed(hop, &mut s, f.host_late, f.at) else { continue };
+            if let Some(t) = &fed.transition {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
             }
-            let deb = c.state();
-            sum.path_tick(&s, deb, tr.is_some(), f.period);
-            if note_link(&mut self.had_link, &s.iface, s.role, s.link.carrier, f.at) {
-                self.tick.take_part(c, on_time, s.role, inst);
-            }
+            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), f.period);
             let acc = self.accs.entry(s.iface.clone()).or_default();
-            let path = LivePath { inst, deb, since: c.since(), at: f.at, period: f.period };
+            let path = LivePath { inst: fed.inst, deb: fed.debounced, since: fed.since, at: f.at, period: f.period };
             ctx.live.update(|snap| {
                 if let Some(il) = snap.ifaces.get_mut(&s.iface) {
                     update_live_path(il, acc, &mut s, path);
@@ -76,14 +60,78 @@ impl Paths {
             });
             ctx.store.send(Record::Sample(s));
         }
+        self.set.tick()
+    }
+}
+
+/// The classify state of the paths of a run. [`PathSet::feed`] is the one per-tick step of a
+/// path: the tick loop and the test harnesses (`stall_tests`, `stall_oracle`, `summary`) call it.
+pub(crate) struct PathSet {
+    /// Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path)
+    /// and the debounced state over the ticks on time (task 0371). Made once, so a tick allocates
+    /// no key for them.
+    paths: HashMap<String, (PathClassifier, OnTimePath)>,
+    /// Interfaces that had carrier at least once in this run. A path that never had link
+    /// (unused Ethernet port) takes no part in the verdict.
+    had_link: HashMap<String, chrono::DateTime<chrono::Utc>>,
+    /// The paths of the last tick that take part in the verdict, kept so a tick allocates no list.
+    tick: TickPaths,
+}
+
+/// What one sample of a path gave ([`PathSet::feed`]).
+pub(crate) struct Fed {
+    /// The state of this tick alone.
+    pub(crate) inst: PathState,
+    /// The change of the debounced state, if this tick made one.
+    pub(crate) transition: Option<classify::Transition>,
+    /// The debounced state after this tick, and since when it holds.
+    pub(crate) debounced: PathState,
+    pub(crate) since: chrono::DateTime<chrono::Utc>,
+    /// Our own activity ran on the path ([`PathClassifier::own_activity`]).
+    #[cfg(test)]
+    pub(crate) own: bool,
+}
+
+impl PathSet {
+    pub(crate) fn new<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: chrono::DateTime<chrono::Utc>) -> Self {
+        let of_path = |n: &str| (n.to_string(), (PathClassifier::new(cfg.clone(), now), OnTimePath::new(cfg.debounce_ticks)));
+        Self { paths: ifaces.map(of_path).collect(), had_link: HashMap::new(), tick: TickPaths::default() }
+    }
+
+    /// Starts a tick: no path takes part yet. A path without a sample in the tick takes no part.
+    pub(crate) fn begin_tick(&mut self) {
+        self.tick.clear();
+    }
+
+    /// One sample of a path in this tick: classifies it, writes the instant state into `s`, feeds
+    /// the on-time state and, if the path takes part in the verdict ([`note_link`]), adds it to
+    /// the tick. `None`: `s.iface` is no path of the run.
+    pub(crate) fn feed(&mut self, hop: &mut IspHop, s: &mut Sample, host_late: bool, at: chrono::DateTime<chrono::Utc>) -> Option<Fed> {
+        let (c, on_time) = self.paths.get_mut(&s.iface)?;
+        let (inst, transition) = classify_sample(c, hop, s, at);
+        on_time.feed(inst, c.own_activity(), host_late);
+        s.state = inst;
+        if note_link(&mut self.had_link, &s.iface, s.role, s.link.carrier, at) {
+            self.tick.take_part(c, on_time, s.role, inst);
+        }
+        Some(Fed {
+            inst,
+            transition,
+            debounced: c.state(),
+            since: c.since(),
+            #[cfg(test)]
+            own: c.own_activity(),
+        })
+    }
+
+    pub(crate) fn tick(&self) -> &TickPaths {
         &self.tick
     }
 }
 
-/// The paths of one tick that take part in the verdict (`note_link`). The live loop and the test
-/// harnesses (`stall_tests`, `stall_oracle`) fill it the same way ([`TickPaths::take_part`]).
+/// The paths of one tick that take part in the verdict (`note_link`). Only [`PathSet`] fills it.
 #[derive(Default)]
-pub(super) struct TickPaths {
+pub(crate) struct TickPaths {
     /// The debounced states and the evidence of each episode.
     states: Vec<classify::VerdictPath>,
     /// The on-time states ([`OnTimePath`]) with the same evidence (task 0371).
@@ -113,7 +161,7 @@ impl TickPaths {
     }
 
     /// The verdict of the debounced states ([`verdict_of_tick`]).
-    pub(super) fn of_tick(&self, isp_known: bool) -> LiveVerdict {
+    pub(crate) fn of_tick(&self, isp_known: bool) -> LiveVerdict {
         verdict_of_tick(&self.states, isp_known)
     }
 

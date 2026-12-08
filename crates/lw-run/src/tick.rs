@@ -24,6 +24,8 @@ use on_time::OnTimePath;
 use outage_alert::*;
 use overrun::*;
 #[cfg(test)]
+pub(super) use paths::PathSet;
+#[cfg(test)]
 use paths::TickPaths;
 use paths::{Paths, TickFacts};
 use proof_gate::ProofGate;
