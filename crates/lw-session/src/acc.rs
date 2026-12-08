@@ -10,13 +10,14 @@
 //! time, events first (only the hop notes and `start` wait for their samples). Both end in the
 //! same state.
 
+use super::kept::Kept;
 use super::restart_gap::RunEnds;
 use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
 use crate::analyze::{self, Analyzer};
 use crate::classify;
 use crate::model::{Envelope, EventKind, Msg, NetworkFingerprint, Record, SessionMeta, Stream, subnet_cidr};
 use crate::store;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use std::path::Path;
 
 type Gap = (DateTime<Utc>, DateTime<Utc>);
@@ -113,10 +114,17 @@ pub(super) struct Acc {
     cuts: Vec<Msg>,
     /// Cuts the gap of a restart to the last line before it (`restart_gap`).
     run_ends: RunEnds,
+    /// The start of the kept data and the last retention event (`kept`).
+    kept: Kept,
 }
 
 impl Acc {
     pub(super) fn new(dir: &Path, opts: &LoadOpts) -> anyhow::Result<Self> {
+        Self::from_day(dir, opts, None)
+    }
+
+    /// [`Acc::new`] for a reader that reads the day files from `from_day` on (the analysis window).
+    pub(super) fn from_day(dir: &Path, opts: &LoadOpts, from_day: Option<NaiveDate>) -> anyhow::Result<Self> {
         anyhow::ensure!(dir.is_dir(), "session directory not found: {}", dir.display());
         let meta: Option<SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
         let id = meta
@@ -128,6 +136,7 @@ impl Acc {
         let analyzer_opts = analyze::Opts::for_session(meta.as_ref());
         let gap_thresh_s = (analyzer_opts.tick_s * 5.0).max(15.0);
         let tick = Duration::milliseconds((analyzer_opts.tick_s * 1000.0) as i64);
+        let kept = Kept::new(dir, from_day, meta.as_ref());
         Ok(Self {
             clock_synced: meta.as_ref().and_then(|m| m.clock_synced),
             reclassifier: opts.reclassify.then(|| analyze::reclassify::Reclassifier::for_session(meta.as_ref())),
@@ -147,6 +156,7 @@ impl Acc {
             count: 0,
             cuts: Vec::new(),
             run_ends: RunEnds::default(),
+            kept,
         })
     }
 
@@ -162,6 +172,10 @@ impl Acc {
     /// Takes the next envelope of any stream. Within one stream the envelopes must come in file
     /// order; the streams may be mixed in any way that keeps the rule of the module doc.
     pub(super) fn push(&mut self, mut env: Envelope) {
+        if let Some(start) = self.kept.start_before_first() {
+            self.analyzer.push(&start);
+        }
+        self.kept.take(&env);
         self.count += 1;
         if let Some(rc) = self.reclassifier.as_mut() {
             rc.apply(&mut env);
@@ -283,6 +297,7 @@ impl Acc {
             report.findings.push(m.text.clone());
             report.findings_msg.push(m);
         }
+        self.kept.apply(&mut report, analyze::session_tz(self.meta.as_ref()));
         SessionResult {
             id: self.id.clone(),
             label: self.label.clone(),

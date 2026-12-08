@@ -69,6 +69,12 @@ pub fn status(data_dir: &Path) -> Option<RetentionEvent> {
     state_file::read(data_dir).map(|s| event_of(&s, Vec::new()))
 }
 
+/// True when a retention pass ever ran in `data_dir` (its state file is there): only then can a
+/// day of a session be missing because it was deleted (ADR 0013 D4).
+pub fn ran(data_dir: &Path) -> bool {
+    data_dir.join(state_file::STATE_FILE).is_file()
+}
+
 fn event_of(s: &Saved, deleted: Vec<RetentionDeletion>) -> RetentionEvent {
     RetentionEvent {
         clock: s.clock,

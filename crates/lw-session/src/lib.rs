@@ -35,7 +35,10 @@ mod live;
 pub use live::LiveSession;
 mod restart_gap;
 pub use restart_gap::cut_start_gaps;
+mod kept;
+pub mod limits;
 mod seed;
+pub mod window;
 
 #[cfg(test)]
 pub(crate) mod analysis_tests;
