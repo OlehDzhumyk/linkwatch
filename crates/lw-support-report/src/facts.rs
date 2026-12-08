@@ -17,6 +17,8 @@ use std::collections::BTreeSet;
 pub(crate) struct PackFacts<'a> {
     pub(crate) wired_count: usize,
     pub(crate) wired_healthy: usize,
+    /// The wired paths of the counted sessions (`pack_rules::counted_sessions`).
+    pub(crate) counted_wired: usize,
     pub(crate) wifi_count: usize,
     pub(crate) dual_path: bool,
     pub(crate) all_ntp_synced: bool,
@@ -64,6 +66,10 @@ impl<'a> PackFacts<'a> {
                 }
             }
         }
+        pack_rules::counted_sessions(sessions).for_each(|s| f.add_load(s));
+        if f.has_wired() && f.counted_wired == 0 {
+            f.evening.only_polluted_cable();
+        }
         f
     }
 
@@ -71,6 +77,7 @@ impl<'a> PackFacts<'a> {
         Self {
             wired_count: 0,
             wired_healthy: 0,
+            counted_wired: 0,
             wifi_count: 0,
             dual_path: false,
             all_ntp_synced,
@@ -148,7 +155,24 @@ impl<'a> PackFacts<'a> {
             self.min_tick_s = s.report.tick_s;
         }
         self.total_obs_incidents += s.report.observer_incidents;
+    }
+
+    /// What one counted session says about load: its load drops (count and times), its idle and
+    /// loaded RTT, and its wired paths. A polluted point gives none of these (rule M15, task 0415).
+    fn add_load(&mut self, s: &SessionResult) {
         self.total_load_incidents += s.report.load_incidents;
+        let provoked = s.report.episodes.iter().filter(|ep| ep.origin != IncidentOrigin::Observer && is_load_provoked(ep));
+        self.load_eps_ts.extend(provoked.map(|ep| fmt_stamp(ep.start, s.report.tz())));
+        for iface in measured_paths(&s.report.ifaces) {
+            match iface.role {
+                Some(IfaceRole::Ethernet) => {
+                    self.counted_wired += 1;
+                    self.add_wired_rtt(iface);
+                }
+                Some(IfaceRole::Wifi) => self.add_wifi_rtt(iface),
+                _ => {}
+            }
+        }
     }
 
     /// Clock, power save, host pollution, gaps, router telemetry and DHCP of one session.
@@ -178,10 +202,7 @@ impl<'a> PackFacts<'a> {
     fn add_ifaces(&mut self, ifaces: &[IfaceReport]) -> (bool, bool) {
         let mut s_has_wired = false;
         let mut s_has_wifi = false;
-        for iface in ifaces {
-            if iface.ticks == 0 && !iface.had_link {
-                continue;
-            }
+        for iface in measured_paths(ifaces) {
             match iface.role {
                 Some(IfaceRole::Ethernet) => {
                     s_has_wired = true;
@@ -202,6 +223,9 @@ impl<'a> PackFacts<'a> {
         if pack_rules::is_healthy_wired(iface.availability_pct) {
             self.wired_healthy += 1;
         }
+    }
+
+    fn add_wired_rtt(&mut self, iface: &IfaceReport) {
         if let Some(v) = iface.net_rtt_med {
             self.idle_rtt_med = Some(self.idle_rtt_med.map_or(v, |c| c.min(v)));
         }
@@ -218,6 +242,9 @@ impl<'a> PackFacts<'a> {
         if let Some(r) = iface.retry_rate_per_min {
             self.max_retry_rate = Some(self.max_retry_rate.map_or(r, |c| c.max(r)));
         }
+    }
+
+    fn add_wifi_rtt(&mut self, iface: &IfaceReport) {
         if let Some(v) = iface.loaded_net_rtt_med {
             self.loaded_rtt_peak = Some(self.loaded_rtt_peak.map_or(v, |c| c.max(v)));
         }
@@ -228,19 +255,22 @@ impl<'a> PackFacts<'a> {
         }
     }
 
-    /// The non-observer episodes of one session.
+    /// The outages of one session that the incident table lists.
     fn add_episodes(&mut self, idx: usize, s: &'a SessionResult) {
         for ep in &s.report.episodes {
-            if ep.origin == IncidentOrigin::Observer {
+            if ep.origin == IncidentOrigin::Observer || is_load_provoked(ep) {
                 continue;
             }
-            if is_load_provoked(ep) {
-                self.load_eps_ts.push(fmt_stamp(ep.start, s.report.tz()));
-            } else if ep.is_network_caused() || ep.is_inconclusive() {
+            if ep.is_network_caused() || ep.is_inconclusive() {
                 // Inconclusive episodes stay in the log, marked as such. They never reach the
                 // ISP, router or DNS timestamps below.
                 self.unprovoked_eps.push((idx, ep));
             }
         }
     }
+}
+
+/// The paths of a session that measured something: a tick or a link.
+fn measured_paths(ifaces: &[IfaceReport]) -> impl Iterator<Item = &IfaceReport> {
+    ifaces.iter().filter(|i| i.ticks > 0 || i.had_link)
 }
