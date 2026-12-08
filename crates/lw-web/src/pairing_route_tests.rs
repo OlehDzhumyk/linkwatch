@@ -318,3 +318,27 @@ async fn the_token_is_never_in_a_json_answer() {
     assert_eq!(c, 303);
     assert!(!body.contains(TOK), "{body}");
 }
+
+/// Row 14 (review f1): a Host that `host_allowed` refuses (DNS rebinding) gets no code, no QR and
+/// no pair cookie, and cannot claim an approval made for this device.
+#[tokio::test]
+async fn a_foreign_host_gets_no_code() {
+    const EVIL: &str = "Host: evil.example";
+    let addr = start(Some(TOK), None).await;
+    for target in ["/signin", "/"] {
+        let (c, head, body) = req(addr, "GET", target, &[UA, EVIL], "").await;
+        assert!(c == 200 || c == 401, "{c} {head}");
+        assert_eq!(shown_code(&body), None, "{body}");
+        assert!(!body.contains("<svg"), "{body}");
+        assert_eq!(cookie(&head, "linkwatch_pair"), None, "{head}");
+        assert!(body.contains(r#"name="token""#), "no token field: {body}");
+    }
+    let (c, _, list) = req(addr, "GET", "/api/pair", &[AUTH], "").await;
+    assert_eq!((c, list.as_str()), (200, "[]"));
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    assert_eq!(api_approve(addr, &code, &[AUTH, JSON]).await.0, 200);
+    let (c, head) = done(addr, &[&pair(&wait), EVIL]).await;
+    assert_ne!(c, 303, "{head}");
+    assert_eq!(cookie(&head, "linkwatch_token"), None, "{head}");
+    assert_eq!(state(addr, &wait).await, "approved");
+}
