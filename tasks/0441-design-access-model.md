@@ -31,3 +31,5 @@ Owner yes.
 - The audit log (who, when, what) comes with named credentials.
 - Passkeys: later, if at all (they need HTTPS with a trusted certificate and a domain name).
 - Design docs/design/access-model.md §11 (2026-12-08): a one-time code gives view by default; `api` reads and starts a speed test; the audit log is a file first, a UI page later.
+- Owner (2026-12-08): no permanent infrastructure run by the project (no name service, no relay). HTTPS only with a certificate that the person gives (`[web] tls`, after 1.0).
+- Owner (2026-12-08): a person never has to type a token by hand; the token field is a fallback only. The sign-in page needs a QR way in, at least for a guest (view) mode.
