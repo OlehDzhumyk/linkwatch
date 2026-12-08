@@ -26,12 +26,11 @@ pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<
     }
 }
 
-/// The reader ends a reason with `; fix: <command>` when the file content is not the problem
-/// (mode, owner): that command is the fix. `--new` signs out every device, so it is only the fix
-/// when the reader names none.
-fn bad_file(why: &str) -> Item {
-    let (why, fix) =
-        why.rsplit_once("; fix: ").unwrap_or((why, "write a new file: sudo linkwatch web token --new (every device signs in again)"));
+/// The reader names a repair command when the file content is not the problem (mode, owner).
+/// `--new` signs out every device, so it is the fix only when the reader names none.
+fn bad_file(reason: &str) -> Item {
+    let (why, fix) = lw_config::credentials::split_fix(reason);
+    let fix = fix.unwrap_or("write a new file: sudo linkwatch web token --new (every device signs in again)");
     item(Level::Fail, "web token", format!("{why}; the UI shows only the sign-in page, the measurement runs"), Some(fix))
 }
 

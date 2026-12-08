@@ -136,14 +136,20 @@ fn the_reader_checks_presence_mode_and_format() {
     // Other users can read the file: a bad file, with the fix, without the secret.
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     match credentials::read(&path) {
-        FileToken::Bad(m) => assert!(m.contains("0640") && !m.contains(SECRET), "{m}"),
+        FileToken::Bad(m) => {
+            assert!(m.contains("0640") && !m.contains(SECRET), "{m}");
+            assert_eq!(credentials::split_fix(&m).1, Some(format!("sudo chmod 0640 {}", path.display()).as_str()), "{m}");
+        }
         other => panic!("{other:?}"),
     }
 
     // A later format after a downgrade is a bad file, not a token.
     std::fs::write(&path, v1(&owner()).replace("version = 1", "version = 2")).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
-    assert!(matches!(credentials::read(&path), FileToken::Bad(_)));
+    match credentials::read(&path) {
+        FileToken::Bad(m) => assert_eq!(credentials::split_fix(&m), (m.as_str(), None), "bad content has no repair command"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[cfg(unix)]
@@ -206,6 +212,7 @@ fn a_token_file_not_owned_by_root_is_refused_and_the_reason_names_the_owner() {
         FileToken::Bad(m) => {
             assert!(m.contains(&format!("owned by user id {uid}")) && m.contains("chown root:linkwatch"), "{m}");
             assert!(!m.contains(SECRET), "{m}");
+            assert_eq!(credentials::split_fix(m).1, Some(format!("sudo chown root:linkwatch {}", path.display()).as_str()), "{m}");
         }
         other => panic!("{other:?}"),
     }

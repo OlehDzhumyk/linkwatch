@@ -26,6 +26,10 @@ const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 /// (for example a large log) from filling the memory of the service.
 const MAX_FILE_BYTES: u64 = 64 * 1024;
 
+/// Starts the repair command at the end of a [`FileToken::Bad`] reason. Only the mode and owner
+/// refusals have one. Write and read it only in this file ([`split_fix`]).
+const FIX_MARK: &str = "; fix: ";
+
 /// A token. `Debug` never shows it; read it with [`Secret::expose`] only where it is compared or
 /// written.
 #[derive(Clone, PartialEq, Eq)]
@@ -57,6 +61,12 @@ pub enum FileToken {
     Bad(String),
     /// The file exists but this user may not read it (run as root or the linkwatch group).
     NoAccess(String),
+}
+
+/// A [`FileToken::Bad`] reason as (cause, repair command). With a command, the file needs that
+/// repair and not a new token.
+pub fn split_fix(reason: &str) -> (&str, Option<&str>) {
+    reason.rsplit_once(FIX_MARK).map_or((reason, None), |(cause, fix)| (cause, Some(fix)))
 }
 
 /// The token rule of `web.token`, also for the file secret.
@@ -128,7 +138,7 @@ fn check_file(file: &std::fs::File, path: &Path) -> Result<(), String> {
         let mode = meta.permissions().mode() & 0o777;
         if mode & !FILE_MODE != 0 {
             return Err(format!(
-                "{} has mode {mode:04o}: other users can read or change the token; fix: sudo chmod 0640 {}",
+                "{} has mode {mode:04o}: other users can read or change the token{FIX_MARK}sudo chmod 0640 {}",
                 path.display(),
                 path.display()
             ));
@@ -136,7 +146,7 @@ fn check_file(file: &std::fs::File, path: &Path) -> Result<(), String> {
         use std::os::unix::fs::MetadataExt;
         if meta.uid() != 0 && !test_owner::trusted(meta.uid(), path) {
             return Err(format!(
-                "{} is owned by user id {}, not root: that user can change the token; fix: sudo chown root:linkwatch {}",
+                "{} is owned by user id {}, not root: that user can change the token{FIX_MARK}sudo chown root:linkwatch {}",
                 path.display(),
                 meta.uid(),
                 path.display()
