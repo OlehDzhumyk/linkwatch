@@ -284,7 +284,6 @@ export const EN = {
   "hero.live.upstream_problem": "The router answers, nothing beyond it does; the provider's first hop is not seen, so line and internet look alike.",
   "hero.live.dns": "Addresses answer, but names do not resolve (DNS).",
   "hero.live.mixed": "Paths fail at different points at the same time: check each path on its own.",
-  "now.outage_alert": "Outage alert",
   "hero.live.single_path": "Only one path is monitored: add a second to tell Wi-Fi from the line.",
   "hero.live.unknown": "Waiting for enough samples to judge the paths.",
 
@@ -380,6 +379,7 @@ export const EN = {
   "now.open_run_observer": "{state} since {t} ({d}): the observer device may cause it, not counted as a network incident",
   "now.obs_one": "{n} incident of the observer device is excluded.",
   "now.obs_other": "{n} incidents of the observer device are excluded.",
+  "now.outage_alert": "Outage alert",
 
   "role.ethernet": "Ethernet",
 
