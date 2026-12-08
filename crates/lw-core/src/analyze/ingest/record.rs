@@ -132,7 +132,7 @@ pub(super) fn record_loaded_rtt(a: &mut IfAcc, s: &Sample) {
 
 /// Counts one tick of a Wi-Fi band: ticks, bad ticks, idle RTTs (not of a tick on which the host
 /// was late, `host_late`) and the channel.
-pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host_late: bool, freq: Option<u32>) {
+pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host_late: bool, freq: u32) {
     let ba = a.radio.bands.entry(band.to_string()).or_default();
     ba.ticks += 1;
     if bad {
@@ -146,7 +146,7 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host
             ba.net.push(r as f32);
         }
     }
-    if let Some(ch) = freq.and_then(crate::model::freq_to_channel) {
+    if let Some(ch) = crate::model::freq_to_channel(freq) {
         ba.channels.insert(ch);
     }
 }

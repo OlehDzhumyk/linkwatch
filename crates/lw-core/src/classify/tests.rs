@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{LinkState, MultiResult};
+use crate::model::{LinkState, MultiResult, Verdict};
 use std::net::Ipv4Addr;
 
 mod proptests;
