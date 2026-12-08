@@ -343,6 +343,8 @@ export const EN = {
     "now.read_only": "Read-only: switching needs the token.",
     "now.no_incidents": "No network incidents in this session.",
     "now.open_run": "{state} since {t} ({d}), still open",
+    "now.open_run_own_load": "{state} since {t} ({d}) during our own speed test or scan: not counted as a network incident",
+    "now.open_run_observer": "{state} since {t} ({d}): the measuring device may cause it, not counted as a network incident",
     "now.obs_one": "{n} incident of the observer device is excluded.",
     "now.obs_other": "{n} incidents of the observer device are excluded.",
     "role.ethernet": "Ethernet",

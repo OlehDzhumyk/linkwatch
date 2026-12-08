@@ -2,9 +2,11 @@
 // latest network incidents of the running session.
 
 import { byId, el, patch } from "./dom.js";
+import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { ReportEpisode } from "./api/ReportEpisode.js";
+import type { RunOrigin } from "./api/RunOrigin.js";
 import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, stateLabel, verdictLabel } from "./format.js";
-import { t, tDyn, tPlural } from "./i18n.js";
+import { type MsgKey, t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
 import { isStale, lastDataAt, state } from "./state.js";
@@ -85,25 +87,38 @@ export function renderNowMeasure(): void {
   patch(box, el("div", { class: "meas-sum" }, ...rows));
 }
 
+/** The text key of an open run by its origin; `not_in_verdict` is not listed (task 0379). */
+const OPEN_RUN_KEY: Partial<Record<RunOrigin, MsgKey>> = {
+  network: "now.open_run",
+  own_load: "now.open_run_own_load",
+  observer: "now.open_run_observer",
+};
+
 /**
- * Paths that are bad now and that no report episode covers yet: the report closes an episode
- * only when it ends, so an open one is listed from the live state while it lasts (task 0269).
- * Under the stall view a bad path is not a network incident (task 0364), so none is listed.
- * Without fresh data the path state is not the state now, so no run is listed as open.
+ * The open runs that the monitor sends (task 0379) and that no report episode covers yet: the
+ * report closes an episode only when it ends, so an open one is listed from the live state while
+ * it lasts (task 0269). The monitor decides the origin of each run; only a network run is a
+ * network incident (bad tone, counted). A run of our own load or of the measuring host is a
+ * neutral row and is not counted. `episodes` are the network episodes of the report. Without
+ * fresh data the path state is not the state now, so no run is listed as open.
  */
-function openRuns(episodes: readonly ReportEpisode[]): HTMLElement[] {
+function openRuns(episodes: readonly ReportEpisode[]): { rows: HTMLElement[]; network: number } {
   const s = state.status;
-  if (!s || s.host_stalled || isStale()) return [];
-  return Object.values(s.ifaces).flatMap((i) => {
-    const [label, tone] = stateLabel(i.state);
-    const since = i.state_since;
-    if (tone !== "bad" || !since) return [];
-    const covered = episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= new Date(since).getTime());
-    if (covered) return [];
-    return [el("li", null, el("div", { class: "inc-item bad", "data-key": "open:" + i.name },
-      el("span", { class: "mono small inc-iface", text: i.name }), " ",
-      el("span", { text: t("now.open_run", { state: label, t: fmtTimeShort(since), d: fmtDur(secsSince(since)) }) })))];
+  if (!s || isStale()) return { rows: [], network: 0 };
+  let network = 0;
+  const rows = Object.values(s.ifaces).flatMap((i) => {
+    const run = i.open_run as IfaceStatus["open_run"] | undefined; // an older monitor sends none
+    const key = run ? OPEN_RUN_KEY[run.origin] : undefined;
+    if (!run || !key) return [];
+    const since = new Date(run.since).getTime();
+    if (episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= since)) return [];
+    const isNet = run.origin === "network";
+    network += Number(isNet);
+    const text = t(key, { state: stateLabel(i.state)[0], t: fmtTimeShort(run.since), d: fmtDur(secsSince(run.since)) });
+    return [el("li", null, el("div", { class: "inc-item " + (isNet ? "bad" : "neutral"), "data-key": "open:" + i.name },
+      el("span", { class: "mono small inc-iface", text: i.name }), " ", el("span", { text })))];
   });
+  return { rows, network };
 }
 
 export function renderNowIncidents(): void {
@@ -118,8 +133,8 @@ export function renderNowIncidents(): void {
   }
   const net = rep.episodes.filter((e) => e.origin !== "observer" && !isLoadProvoked(e));
   const open = openRuns(net);
-  byId("now-inc-count").textContent = String(net.length + open.length);
-  const rows = [...open, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
+  byId("now-inc-count").textContent = String(net.length + open.network);
+  const rows = [...open.rows, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
   list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty small", text: t("now.no_incidents") })]));
   obs.hidden = rep.observer_incidents === 0;
   obs.textContent = tPlural("now.obs_one", "now.obs_other", rep.observer_incidents);

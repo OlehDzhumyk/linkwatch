@@ -116,6 +116,13 @@ All notable changes to `linkwatch` are documented in this file.
   reports and the support pack (EN and UK). The Sessions list gives such a run "Unknown", not
   "All OK" (sessions closed before this change keep their verdict). Before, one minute of cable
   link in a 20 h run read as healthy. A failure keeps its own sentence and verdict.
+- **The Now view counts only network runs (task 0379):** the monitor sends per path the open run
+  of bad ticks with its origin (`open_run` in `/api/status`: `network`, `observer`, `own_load`,
+  `not_in_verdict`). The Now view lists a network run as an open incident and counts it; a run of
+  our own speed test or scan, or of the measuring host (host stall, driver reset, interface gone),
+  is a neutral row and is not counted; a path out of the verdict (a cable never plugged in) is not
+  listed. A change of origin starts the run again, so an outage that goes on after our speed test
+  is listed from the end of the test. Before, every bad path was counted as a network incident.
 - **No measured path is not "healthy" (task 0383):** when no interface had link and an address for
   the whole session, the headline is the new code `nothing_measured` ("No path was measured: ..."),
   with verdict `unknown`, in the live view, the JSON and Markdown reports and the support pack (EN

@@ -117,11 +117,23 @@ function ifaceOf(name) {
     if (!i) {
         i = {
             name, role: null, state: null, state_since: null, last: null, wifi: null, channel_load: null,
-            minutes_count: 0, ticks: 0, gw_fail: 0, net_fail: 0, down_s: 0,
+            minutes_count: 0, ticks: 0, gw_fail: 0, net_fail: 0, down_s: 0, open_run: null,
         };
         s.ifaces[name] = i;
     }
     return i;
+}
+/** While a path has an open run, the status is asked again at most this often (ms): the monitor
+ * changes the origin of a run (our speed test ends, a host stall ends) without a state change
+ * event, and the Now view must show the new origin (task 0379). */
+const OPEN_RUN_POLL_MS = 5000;
+let openRunPolledMs = 0;
+function pollOpenRun() {
+    const s = state.status;
+    if (!s || !Object.values(s.ifaces).some((i) => i.open_run) || Date.now() - openRunPolledMs < OPEN_RUN_POLL_MS)
+        return;
+    openRunPolledMs = Date.now();
+    void loadStatus();
 }
 function onEnvelope(env) {
     state.lastUpdateMs = Date.now();
@@ -135,6 +147,7 @@ function onEnvelope(env) {
             i.last = env;
             i.role = env.role;
             scheduleCards();
+            pollOpenRun();
             break;
         }
         case "wifi": {
