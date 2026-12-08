@@ -8,20 +8,49 @@ where the connection breaks: Wi-Fi, router, line, or internet.
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
   or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested.
-- Wi-Fi on that computer, connected to the network under test.
-- Optional but strongly recommended: an Ethernet cable from the same computer to a router LAN
-  port. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or ISP fault.
-  Without the cable, a support pack for the ISP gets low readiness.
+- A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
+  both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or
+  ISP fault. Without the cable, a support pack for the ISP gets low readiness.
 - About 1 GB of free disk space per week of measurement.
+
+### Ethernet only, Wi-Fi later (headless board)
+
+You can start with the cable only. With one path, `linkwatch` says less. It cannot find a Wi-Fi
+fault. It names a layer only for a fault beyond the router (line, internet, or DNS) when the router
+still answers. For other faults it says that it saw one path only.
+
+`linkwatch` never joins a Wi-Fi network and never asks for a Wi-Fi password. Your OS does that,
+now or later. With NetworkManager, for example: `nmcli device wifi connect "<network>" --ask`.
+
+- Without `[[interfaces]]` in the configuration, a Wi-Fi adapter that exists when the service
+  starts is monitored. It counts in the verdict after its first connection. `check` shows it as
+  `WARN` until then.
+- An adapter that you add after the start (for example a USB adapter) needs
+  `sudo systemctl restart linkwatch`.
+- If `check` shows `FAIL rfkill wlan`, the Wi-Fi radio is blocked. Run `rfkill unblock wifi`.
+  Or list only the Ethernet interface under `[[interfaces]]` (step 4), and add Wi-Fi there later.
 
 ## 2. Get the package
 
-Each release on GitHub has ready files for `amd64` and `arm64` (Raspberry Pi 4/5 with a
-64-bit OS):
+Each release on [GitHub](https://github.com/OlehDzhumyk/linkwatch/releases) has ready `.deb` and `.tar.gz` files for
+`amd64` and `arm64`.
 
-1. Open the releases page of the repository and select the newest release.
-2. Download `linkwatch_<version>_<arch>.deb` and `SHA256SUMS.txt`.
-3. Check the file: `sha256sum -c --ignore-missing SHA256SUMS.txt`
+1. Find your CPU type: `dpkg --print-architecture`. It prints `amd64` (most PCs) or `arm64`
+   (Raspberry Pi 4/5 with a 64-bit OS). For another value, build the package yourself (below).
+2. Open the releases page and read the number of the newest version. Set it:
+   ```sh
+   V=0.13.0     # the newest version on the releases page
+   ```
+3. Download the package for your CPU type. Run one line:
+   ```sh
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_amd64.deb   # amd64
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_arm64.deb   # arm64
+   ```
+4. Check the file. The result must show `OK`:
+   ```sh
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt
+   sha256sum -c --ignore-missing SHA256SUMS.txt
+   ```
 
 To build the package yourself (other CPU types, or local changes):
 
@@ -182,11 +211,22 @@ linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audi
 
 ## 9. Update and remove
 
-- Update: install the new package with `sudo dpkg -i`. A running service restarts and
-  continues the same session.
+- Update: download the new package (step 2) and install it with `sudo dpkg -i`. A running
+  service restarts and continues the same session.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`
 - Remove everything, including `/etc/linkwatch`: `sudo dpkg -P linkwatch`.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
+
+### Follow releases
+
+`linkwatch` does not check for new versions over the network. Use one of these:
+
+- On the GitHub page of the repository, select **Watch**, then **Custom**, then **Releases**.
+  This needs a GitHub account.
+- Add `https://github.com/OlehDzhumyk/linkwatch/releases.atom` to a feed reader. No account.
+
+Read the [changelog](https://github.com/OlehDzhumyk/linkwatch/blob/master/CHANGELOG.md) before
+you update.
 
 ## 10. Problems
 
