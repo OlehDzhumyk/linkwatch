@@ -14,10 +14,6 @@ fn ip(s: &str) -> Option<IpAddr> {
     s.parse().ok()
 }
 
-fn some(s: &str) -> Option<String> {
-    Some(s.into())
-}
-
 /// A Wi-Fi target; an empty text is an unknown field.
 fn wifi(ssid: &str, mac: &str, gw: &str, net: &str) -> PathTarget {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
