@@ -6,6 +6,7 @@ import type { LinkState } from "./LinkState.js";
 import type { NetworkChange } from "./NetworkChange.js";
 import type { NetworkFingerprint } from "./NetworkFingerprint.js";
 import type { PathState } from "./PathState.js";
+import type { RetentionEvent } from "./RetentionEvent.js";
 import type { RtnlEvent } from "./RtnlEvent.js";
 import type { UeventEvent } from "./UeventEvent.js";
 import type { Verdict } from "./Verdict.js";
@@ -40,4 +41,4 @@ iface?: string,
 /**
  * What the sensor saw (task 0334). Old session files have none.
  */
-cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "unknown" };
+cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "retention" } & RetentionEvent | { "kind": "unknown" };

@@ -256,6 +256,8 @@ EventKind(kind="reconnect").bssid
 EventKind(kind="reconnect").iface
 EventKind(kind="reconnect").kind
 EventKind(kind="reconnect").not_before
+EventKind(kind="retention") & RetentionEvent
+EventKind(kind="retention").kind
 EventKind(kind="roam").from_bssid
 EventKind(kind="roam").iface
 EventKind(kind="roam").kind
@@ -730,6 +732,33 @@ ReportRouter.uptime_resets
 ReportRouter.wan_down_samples
 ReportRouter.wan_rx_mbps_med
 ReportRouter.wan_rx_mbps_p95
+RetentionClock
+RetentionClock = "hold"
+RetentionClock = "other"
+RetentionClock = "stable"
+RetentionClock = "suspect"
+RetentionClock = "unsynced"
+RetentionDeletion
+RetentionDeletion.bytes
+RetentionDeletion.day
+RetentionDeletion.rule
+RetentionDeletion.session
+RetentionEvent
+RetentionEvent.age_backlog_days
+RetentionEvent.ahead_at
+RetentionEvent.ahead_days
+RetentionEvent.clock
+RetentionEvent.deleted
+RetentionEvent.over_budget_bytes
+RetentionEvent.since
+RetentionEvent.until
+RetentionRule
+RetentionRule = "age"
+RetentionRule = "budget"
+RetentionRule = "bundle_age"
+RetentionRule = "bundle_share"
+RetentionRule = "free_space"
+RetentionRule = "other"
 RfPathEstimate
 RfPathEstimate.distance_m
 RfPathEstimate.floors_crossed

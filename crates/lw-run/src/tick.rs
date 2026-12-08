@@ -10,6 +10,7 @@ mod hop;
 mod limits;
 mod links;
 mod on_time;
+mod open_incident;
 mod open_run;
 mod outage_alert;
 mod overrun;
@@ -72,6 +73,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
     let mut router_dns = lw_sense::probe::dns_set::RouterDns::default();
+    let mut incident = open_incident::OpenIncident::default();
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
     let tcp_every = (cfg.intervals.tcp_s * 1000 / cfg.intervals.probe_ms).max(1);
 
@@ -109,6 +111,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), at);
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
+        incident.note(&ctx.store, step.live.failing(), verdict.outage_since(), at);
         verdict.publish(&ctx, step, hop.addr());
         open_run::publish(&ctx.live, &ctx.cfg.classify, paths.classifiers(), &mut runs, at);
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);

@@ -16,10 +16,19 @@ pub struct Storage {
     pub queue: usize,
     /// Compress files of previous days.
     pub compress_old: bool,
+    /// `[storage.retention]` (ADR 0013): off by default, then nothing is deleted.
+    pub retention: crate::Retention,
 }
 
 impl Default for Storage {
     fn default() -> Self {
-        Self { min_free_bytes: 200 * 1024 * 1024, critical_free_bytes: 20 * 1024 * 1024, fsync_s: 5, queue: 4096, compress_old: true }
+        Self {
+            min_free_bytes: 200 * 1024 * 1024,
+            critical_free_bytes: 20 * 1024 * 1024,
+            fsync_s: 5,
+            queue: 4096,
+            compress_old: true,
+            retention: crate::Retention::default(),
+        }
     }
 }

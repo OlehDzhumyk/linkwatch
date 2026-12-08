@@ -152,6 +152,16 @@ queue = 4096
 # Compress the files of previous days.
 compress_old = true
 
+# Retention (ADR 0013): delete old day files. Off when no key is set: nothing is deleted.
+# Today, yesterday, a future day, the writer's day and the days of an open incident (up to 3)
+# are never deleted. Age deletion waits while the clock is not in sync.
+# [storage.retention]
+# Delete days older than this many days (0 = no age limit).
+# max_age_days = 30
+# Keep the data dir at or below this many bytes, oldest day first (0 = no budget).
+# At least 335544320 (320 MiB): the data that is never deleted.
+# max_bytes = 1073741824
+
 [router]
 # Optional read-only UPnP IGD router telemetry (disabled by default).
 # Polls WAN link status, uptime, and total WAN byte/packet counters without credentials.

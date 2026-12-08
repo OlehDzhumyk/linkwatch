@@ -358,6 +358,8 @@ pub enum EventKind {
     Uevent(UeventEvent),
     /// One path joined another network during the run (task 0442); the session ends after it.
     NetworkChange(NetworkChange),
+    /// A retention pass deleted days or changed its clock state (task 0326, ADR 0013 D3 rule 7).
+    Retention(crate::RetentionEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

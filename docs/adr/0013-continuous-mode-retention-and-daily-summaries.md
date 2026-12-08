@@ -85,6 +85,16 @@ Rules:
      one day and its gzipped size. `RETENTION_MIN_BYTES` = 2 x (plain day + 4 gzipped days),
      rounded up to the next 64 MiB step; the measured numbers go into the doc comment of the constant and into
      ROADMAP §9. `GZ_RATIO_EST` (D2 rule 5) = plain / gzipped from the same run, rounded down.
+   - **Measured (round 2a, 2026-12-08; review 0448 f8):** one day of all streams is 115.0 MiB
+     plain and 9.84 MiB gzipped (ratio 11.7; a recorded 20 min session gives 10.8). The floor is
+     2 x (115.0 + 4 x 9.84) = 309 MiB, rounded up to the next 64 MiB step: **`RETENTION_MIN_BYTES`
+     = 320 MiB** (it replaces the estimate of 192 MiB: the estimate had the core streams of
+     ROADMAP §9 only, 5 MB gzipped per day, not the host and Wi-Fi streams). `GZ_RATIO_EST` = 11.
+     The floor counts the plain current day at its full length, while the budget counts it at
+     length / `GZ_RATIO_EST`; by the budget's measure the protected set is about 100 MiB. So the
+     floor refuses some budgets that would work. Kept as the method above says (320 MiB is about
+     4 % of an 8 GB card); whether the floor should use the budget's measure is an owner
+     decision.
 4. A byte budget as a share of the free disk is not offered: free space changes with every write
    and with other programs, so the kept window would move by itself. `min_free_bytes` stays the
    guard for the disk (D3 step 4.5).
@@ -136,9 +146,18 @@ Rules:
       `Start` event of `session_run.rs` writes a day file right after `open`), and the pass uses
       that list until the writer has written for one full hour. A clock wrong forward at open
       then deletes nothing more: the newest day file was written before.
-   2. **Clock state.** The store keeps one of four states, read from the kernel
-      (`ntp_adjtime` with `modes = 0`, read only, in a new small store file behind a `Hooks`
-      function so tests set it) and from the state file of rule 3:
+   2. **Clock state.** The store keeps one of four states, read from the "in sync" signal
+      (behind a `Hooks` function so tests set it) and from the state file of rule 3.
+      **Signal used (round 2a, review 0448 f2):** the kernel flag (`ntp_adjtime`, `modes = 0`)
+      needs `unsafe`, which the workspace forbids, and no crate in the lock file has a safe
+      wrapper. So `crates/lw-store/src/retention/sync.rs` counts only a time daemon that proves a
+      sync: systemd-timesyncd (`/run/systemd/timesync/synchronized`, made only after a sync on
+      this boot) or chrony with a tracking answer that says synced. An ntpd or openntpd pid
+      file, a chrony that does not answer, or no daemon is `unsynced`. **Gap and its guard:** a
+      host with only ntpd never deletes by age (budget and free space still bound the disk; the
+      `check` line says "clock not in sync"); a daemon that loses its sync later and steps the
+      clock is caught by the step check against CLOCK_BOOTTIME below (`hold`). In the table,
+      "`STA_UNSYNC` set" reads as "no proof of sync".
 
       | State | When | Age deletion |
       |---|---|---|
@@ -355,7 +374,7 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 | Clock wrong forward at open (bad RTC, no NTP yet) | The reference day is newest day file + 1 (D3 guard 1), so nothing more is old; while the kernel reports the clock unsynced, age deletion does not run (guard 2). | A first pass must not delete every unprotected day. |
 | Clock steps forward one day during the run | The store compares the wall clock with CLOCK_BOOTTIME between passes. When the wall clock moved more than 1 h further while synced before and after, the state is `hold` for 24 h (kept in the state file, so a restart does not end it), then `suspect` with at most 2 days per 24 h, then `stable` after 24 h of sync. A wrong clock that stays (and writes future-dated files that move guard 1) costs at most 2 days in the first 48 h, never all days at once. A step at the first sync after boot is a correction: no hold, `suspect`. The `check` line and `f_retention_age_waits` show the hold and its end. Budget and free-space deletion go on. Days after the clock's today are protected. | A wrong forward step must not delete days early; a real budget problem must still be solved. |
 | A session with a gap of 3 days | Age counts calendar days, so a 30-day limit keeps 27 days of data. Days with no data have no day file and no summary. The episode at the end of the gap is cut at its start (ADR 0011). | "The last 30 days" is what a person reads; unmeasured days are never shown as fine. |
-| Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (estimate 192 MiB, fixed from the round 2a measurement, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
+| Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (320 MiB, measured in round 2a, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
 | Data dir holds two sessions | One pass over all sessions, oldest day first (D2). Only the lock holder deletes; the live session's protected days stay. A reader (CLI, web) that finds a listed file gone treats that day as not kept, not as an error. | One writer per data dir (`.lock`). A per-session budget would not bound the disk. |
 | Pi, 256 MB (ROADMAP §9) | The limit is `MemoryMax=256M` of the service (D5 rule 1). Analysis window 7 days (about 65 MB before collectors), 3 days when `MemTotal` is below 384 MiB (D5 rule 1, owner Q1), rebuilt after the old analyzer is dropped; summary builds and catch-up run one at a time on the same low-priority queue (D5 rule 8); the pass holds only a file list. Stated bound in D5 rule 7, measured with collector streams. A Pi with 256 MB total RAM reports about 230 MB `MemTotal`, so it gets the 3-day window. | Bounded by the window, not by the session length; one heavy job at a time. |
 

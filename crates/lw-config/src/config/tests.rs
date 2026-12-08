@@ -95,6 +95,8 @@ fn fs_e04_out_of_range_values_rejected() {
         "[classify]\nwindow = 4000000000",
         "[storage]\ncritical_free_bytes = 999999999999\nmin_free_bytes = 1",
         "[storage]\nqueue = 0",
+        "[storage.retention]\nmax_bytes = 1048576",
+        "[storage.retention]\nbundle_share_pct = 51",
         "[intervals]\nheartbeat_s = 0",
         "[web]\ntoken = 'short'",
         "[router]\ninterval_s = 2",
@@ -108,8 +110,13 @@ fn fs_e04_out_of_range_values_rejected() {
         let c = Config::from_toml(t).unwrap();
         assert!(c.validate().is_err(), "{t}");
     }
-    for t in ["[intervals]\nlan_s = 0", "[intervals]\nlan_s = 600", "[alerts]\nenabled = true\nwebhook_url = 'https://ntfy.example.com/lw'"]
-    {
+    for t in [
+        "[intervals]\nlan_s = 0",
+        "[intervals]\nlan_s = 600",
+        "[alerts]\nenabled = true\nwebhook_url = 'https://ntfy.example.com/lw'",
+        "[storage.retention]\nmax_bytes = 335544320",
+        "[storage.retention]\nmax_age_days = 30",
+    ] {
         Config::from_toml(t).unwrap().validate().unwrap();
     }
 }

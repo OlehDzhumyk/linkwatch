@@ -38,6 +38,7 @@ mod meta;
 mod queued;
 pub mod read;
 mod recover;
+pub mod retention;
 #[cfg(any(test, feature = "test-util"))]
 pub mod synth;
 mod writer;
@@ -102,6 +103,7 @@ pub(crate) struct Hooks {
     pub compress: CompressFn,
     /// How long `close` waits for the compression that runs (`limits::CLOSE_COMPRESS_WAIT`).
     pub close_wait: Duration,
+    pub retention: retention::Hooks,
 }
 
 impl Default for Hooks {
@@ -112,6 +114,7 @@ impl Default for Hooks {
             disk_check_every: Duration::from_secs(10),
             compress: Arc::new(compress::compress_file),
             close_wait: limits::CLOSE_COMPRESS_WAIT,
+            retention: retention::Hooks::default(),
         }
     }
 }
@@ -144,6 +147,7 @@ pub struct StoreHandle {
     dropped: Arc<AtomicU64>,
     /// False once the writer task has stopped without a close (records are lost from then on).
     alive: Arc<std::sync::atomic::AtomicBool>,
+    incident: retention::Incident,
 }
 
 impl StoreHandle {
@@ -221,6 +225,7 @@ pub(crate) async fn open_with(
     let info = prep.info.clone();
     let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (targets, updates) = meta::TargetUpdates::channel(prep.session_dir.clone());
+    let incident = hooks.retention.incident.clone();
     let mut w = Writer::new(WriterInit {
         dir: prep.session_dir,
         data_dir: prep.data_dir,
@@ -241,7 +246,7 @@ pub(crate) async fn open_with(
         run_writer(w, rx, ctl_rx, updates).await;
         alive2.store(false, Ordering::Relaxed);
     });
-    Ok((StoreHandle { tx, clock, ctl, targets, dropped: queue_dropped, alive }, info))
+    Ok((StoreHandle { tx, clock, ctl, targets, dropped: queue_dropped, alive, incident }, info))
 }
 
 struct Prepared {

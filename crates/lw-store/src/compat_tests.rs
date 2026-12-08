@@ -266,6 +266,16 @@ fn run_events() -> Vec<EventKind> {
             lost: Some(1),
         }),
         NetworkChange(crate::model::NetworkChange { iface: text(), step: TargetStep::Ssid }),
+        Retention(RetentionEvent {
+            clock: RetentionClock::Hold,
+            since: Some(at()),
+            until: Some(at()),
+            ahead_days: Some(1),
+            age_backlog_days: 1,
+            deleted: vec![RetentionDeletion { session: text(), day: at().date_naive(), rule: RetentionRule::Age, bytes: 1 }],
+            over_budget_bytes: Some(1),
+            ahead_at: Some(at()),
+        }),
         Unknown,
     ]
 }
@@ -433,5 +443,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Uevent(_) => "uevent",
         E::NetworkChange(_) => "network_change",
         E::Unknown => "unknown",
+        E::Retention(_) => "retention",
     );
 }

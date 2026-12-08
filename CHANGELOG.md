@@ -17,6 +17,18 @@ All notable changes to `linkwatch` are documented in this file.
   `POST /api/pair/approve` (owner only). ADR 0016.
 
 ### Changed
+- **Retention of old day files (task 0326 round 2a, ADR 0013):** new `[storage.retention]` keys
+  `max_age_days` and `max_bytes` (and `bundle_share_pct`, `bundle_max_age_days`,
+  `daily_max_age_days` for later rounds). With no key set nothing is deleted, as before; new
+  installs get `max_age_days = 30` and `max_bytes = 1073741824` in the packaged config. The store
+  deletes whole UTC days of a session, oldest first: by age, then to stay under `max_bytes`, then
+  while free space is below `min_free_bytes`. Today, yesterday, a future day, the newest day of the
+  running session and the days of an open outage (up to 3) are never deleted. Age deletion waits
+  while the clock is not in sync (timesyncd, or a chrony that answers, must prove the sync) or
+  for 24 h after a clock step, and deletes at most 2 days per
+  24 h while the clock is new, so a wrong clock cannot delete many days. Each such pass writes a
+  `retention` event; `linkwatch check` shows the clock state and the old days kept. A
+  `max_bytes` below 335544320 (320 MiB, the data that is never deleted) is refused.
 - **Target network follow-ups (task 0446):** a `target network` warning of `linkwatch check` now
   makes the readiness `GO WITH CAVEATS` (new risk code `target_network`, which `[advisor] accept`
   takes); an `info` line does not. The line about the next start says that it assumes a start with
