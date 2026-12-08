@@ -261,3 +261,9 @@ wifi.tx_bitrate_mbps
 wifi.tx_failed
 wifi.tx_retries
 wifi.width_mhz
+event.rtnl
+event.rtnl.change
+event.rtnl.family
+event.rtnl.gateway_mac_hash
+event.rtnl.iface
+event.rtnl.lost

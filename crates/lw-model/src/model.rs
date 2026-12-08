@@ -367,6 +367,8 @@ pub enum EventKind {
     NetworkInfo {
         fingerprint: NetworkFingerprint,
     },
+    /// A link, address, default-route or gateway-neighbour change at the time the kernel reports it (task 0421).
+    Rtnl(RtnlEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
