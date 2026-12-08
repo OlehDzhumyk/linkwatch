@@ -407,6 +407,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 #[cfg(test)]
 mod demo;
 #[cfg(test)]
+mod signin_tests;
+#[cfg(test)]
 mod test_util;
 #[cfg(test)]
 mod tests;
