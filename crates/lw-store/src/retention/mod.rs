@@ -13,6 +13,7 @@ mod plan;
 mod protect;
 mod scan;
 mod state_file;
+mod sync;
 
 use crate::limits::{AHEAD_PROTECT, OPEN_LIST_FOR, RETENTION_EVERY, RETENTION_LOW_SPACE_EVERY};
 use crate::model::{EventKind, Record, Retention, RetentionDeletion, RetentionEvent, RetentionRule};
@@ -32,9 +33,8 @@ pub(crate) type Incident = watch::Sender<Option<DateTime<Utc>>>;
 /// Replaceable dependencies of the retention pass.
 #[derive(Clone)]
 pub(crate) struct Hooks {
-    /// The clock is in sync (ADR 0013 D3 guard 2). The ADR names `ntp_adjtime`; the workspace
-    /// forbids `unsafe`, so this asks the time daemon as `linkwatch check` does
-    /// (`lw_sense::host::clock_synced`): no daemon or not Linux is "not in sync".
+    /// The clock is in sync (ADR 0013 D3 guard 2): a time daemon proves a sync ([`sync`]); no
+    /// proof, no daemon or not Linux is "not in sync".
     pub synced: Arc<dyn Fn() -> bool + Send + Sync>,
     /// CLOCK_BOOTTIME in whole seconds.
     pub boot_s: Arc<dyn Fn() -> u64 + Send + Sync>,
@@ -46,7 +46,7 @@ pub(crate) struct Hooks {
 impl Default for Hooks {
     fn default() -> Self {
         Self {
-            synced: Arc::new(lw_sense::host::clock_synced),
+            synced: Arc::new(sync::synced),
             boot_s: Arc::new(|| lw_sense::clock::boot_ns() / 1_000_000_000),
             boot_id: Arc::new(crate::boot_id),
             incident: watch::channel(None).0,

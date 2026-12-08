@@ -136,9 +136,18 @@ Rules:
       `Start` event of `session_run.rs` writes a day file right after `open`), and the pass uses
       that list until the writer has written for one full hour. A clock wrong forward at open
       then deletes nothing more: the newest day file was written before.
-   2. **Clock state.** The store keeps one of four states, read from the kernel
-      (`ntp_adjtime` with `modes = 0`, read only, in a new small store file behind a `Hooks`
-      function so tests set it) and from the state file of rule 3:
+   2. **Clock state.** The store keeps one of four states, read from the "in sync" signal
+      (behind a `Hooks` function so tests set it) and from the state file of rule 3.
+      **Signal used (round 2a, review 0448 f2):** the kernel flag (`ntp_adjtime`, `modes = 0`)
+      needs `unsafe`, which the workspace forbids, and no crate in the lock file has a safe
+      wrapper. So `crates/lw-store/src/retention/sync.rs` counts only a time daemon that proves a
+      sync: systemd-timesyncd (`/run/systemd/timesync/synchronized`, made only after a sync on
+      this boot) or chrony with a tracking answer that says synced. An ntpd or openntpd pid
+      file, a chrony that does not answer, or no daemon is `unsynced`. **Gap and its guard:** a
+      host with only ntpd never deletes by age (budget and free space still bound the disk; the
+      `check` line says "clock not in sync"); a daemon that loses its sync later and steps the
+      clock is caught by the step check against CLOCK_BOOTTIME below (`hold`). In the table,
+      "`STA_UNSYNC` set" reads as "no proof of sync".
 
       | State | When | Age deletion |
       |---|---|---|
