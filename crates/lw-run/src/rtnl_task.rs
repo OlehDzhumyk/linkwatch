@@ -7,10 +7,21 @@ use lw_sense::rtnl_events::{self, Listener, Source};
 pub(super) async fn rtnl_loop(ctx: Ctx) -> anyhow::Result<()> {
     let names: Vec<String> = ctx.ifaces.iter().map(|(n, _)| n.clone()).collect();
     tokio::task::spawn_blocking(move || {
-        listen(rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), || sleep_blocking_until_stop(&ctx, IDLE), || ctx.stopping())
+        let stop = || stop_wanted(&ctx.shutdown);
+        let wait = || {
+            std::thread::sleep(IDLE);
+            stop()
+        };
+        listen(rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
     })
     .await
     .context("rtnl thread")?
+}
+
+/// The stop request, or a run that was dropped without one. The runtime waits for this thread when
+/// it shuts down, so the thread must end in both cases.
+fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
+    *shutdown.borrow() || shutdown.has_changed().is_err()
 }
 
 /// How long a listener that could not start waits between two looks at the stop request.
@@ -43,6 +54,14 @@ fn listen<S: Source>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
+        let (tx, rx) = watch::channel(false);
+        assert!(!stop_wanted(&rx));
+        drop(tx);
+        assert!(stop_wanted(&rx));
+    }
 
     #[test]
     fn a_listener_that_cannot_open_says_not_seen_once_and_the_task_stays() {

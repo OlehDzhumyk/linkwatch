@@ -37,8 +37,11 @@ Full CI on the CI host; `--no-default-features` passes.
 
 Events are `EventKind::Rtnl` (`crates/lw-model/src/model/rtnl_event.rs`). The state table is the
 module documentation of `crates/lw-sense/src/rtnl_events.rs`. The coordinator also granted, append
-only: `crates/lw-store/src/compat_tests.rs` and one spawn line in
-`crates/lw-run/src/session_run.rs`.
+only: `crates/lw-store/src/compat_tests.rs`, one spawn line in `crates/lw-run/src/session_run.rs`
+and `testdata/compat/api-fields.txt`.
+
+The listener thread ends on the stop request and also when the run is dropped without one. A thread
+that waits only for the request stops the runtime from shutting down.
 
 Cost, measured on the CI host with a release test build (a temporary probe, not committed):
 
