@@ -65,14 +65,29 @@ Rules:
    when either rule says so. Reason: an age gives a person a promise ("the last 30 days"); a
    budget protects a small disk from a busy month. One rule alone fails one of the two.
 2. Retention off: no deletion of any kind (also no bundle and no summary deletion), no analysis
-   window (D5), today's disk modes. This is the "no retention" case of 0326 scenario 4.
+   window (D5), today's disk modes, the same reports. This is the "no retention" case of 0326
+   scenario 4. **One change applies also with retention off:** daily summaries are built and
+   written (D6), so the statistics view (0429) works in every mode. They are new files in
+   `daily/` that no report reads (golden files do not change), and their build is rate-limited
+   on the serial low-priority queue (D5 rule 8, D6 rule 2), so it does not load the host.
 3. Config check (`lw-config` validation and `linkwatch check`): `max_bytes` set and below
-   `RETENTION_MIN_BYTES` (64 MiB, a `limits` constant: one plain current day of two paths plus
-   margin) is refused with a `fix:` line; `bundle_share_pct` above 50 is refused (bundles must
-   not push out the day files that the analysis reads).
+   `RETENTION_MIN_BYTES` is refused with a `fix:` line; `bundle_share_pct` above 50 is refused
+   (bundles must not push out the day files that the analysis reads).
+   - The floor must hold the worst protected set (D3 rule 2): one plain current day, yesterday
+     gzipped, up to 3 gzipped days of an open incident, twice for margin. Not measured yet (the
+     Mac cannot compile; round 2a measures it first). **Estimate:** core streams 5 MB per day
+     gzipped (ROADMAP §9: 35 MB for 7 days), at a gzip ratio of 8 to 12 that is 40 to 60 MB
+     plain; collector streams add up to 8.7 MB plain per day (0422 5.6, 0421 up to 2.6, 0425 up
+     to 0.5 MB). Protected set: up to 70 MB plain + 4 x about 6 MB gzipped, about 95 MB. Floor
+     estimate: **256 MiB** (2 x 95 MB, rounded up to a power of two).
+   - **Method (round 2a, before the constant is fixed):** `store::synth` writes 2 days of 2 paths
+     at 1 s ticks with every stream, the collector streams included; measure the plain size of
+     one day and its gzipped size. `RETENTION_MIN_BYTES` = 2 x (plain day + 4 gzipped days),
+     rounded up to 64 MiB; the measured numbers go into the doc comment of the constant and into
+     ROADMAP §9. `GZ_RATIO_EST` (D2 rule 5) = plain / gzipped from the same run, rounded down.
 4. A byte budget as a share of the free disk is not offered: free space changes with every write
    and with other programs, so the kept window would move by itself. `min_free_bytes` stays the
-   guard for the disk (D3, rule 4).
+   guard for the disk (D3 step 4.5).
 
 ### D2. Scope and unit: the whole data dir, whole UTC days
 
@@ -86,9 +101,13 @@ Rules:
    and bundles are also gone by their own age, the dir is removed (it then holds only
    `meta.json` and `summary.json`).
 5. **Size counts as on disk**: the file length (`metadata.len()`) of each file, so a `.jsonl.gz`
-   counts at its compressed size and the current plain `.jsonl` at its plain size. Reason: the
-   budget protects the disk, and the disk holds those bytes. Block rounding is ignored (small next
-   to 5 MB days).
+   counts at its compressed size. Reason: the budget protects the disk, and the disk holds those
+   bytes. Block rounding is ignored (small next to 5 MB days). Exception: a plain `.jsonl` (the
+   current day, or a day whose compression waits) counts for the **budget** at its length divided
+   by `GZ_RATIO_EST` (a `limits` constant, measured in round 2a, D1 rule 3), because the gzip
+   after midnight makes it that small; otherwise a pass at 23:00 deletes an old day that the
+   gzip at 00:05 makes unnecessary. The free-space rule (D3 step 4.5) reads the real free space,
+   so it sees the real plain size.
 6. The pass reads directory entries and file lengths only, never file content.
 
 ### D3. When the pass runs and what it never deletes
@@ -105,24 +124,53 @@ Rules:
    - every day from 120 s before the onset of an **open incident** of the live session to now,
      at most `PROTECT_OPEN_MAX_DAYS` (3) days, until its bundle is written (design 0417 2.1:
      the bundle copies that window). For a longer incident the bundle names the middle part
-     that is gone as "not kept" (its "not seen" list).
-3. Pass order when retention is on:
-   1. Age: every unprotected day older than `max_age_days`.
-   2. Own age of small files: read bundles older than `bundle_max_age_days`; daily summaries older than
-      `daily_max_age_days` when it is set.
+     that is gone as "not kept" (its "not seen" list). **Channel:** lw-run sends the onset to
+     the store through a `tokio::sync::watch<Option<DateTime<Utc>>>` that the tick loop sets
+     from `VerdictTrack::outage_since` (`crates/lw-run/src/tick/verdict_track.rs`) while the
+     live verdict is an outage, and clears when it ends and the bundle delay (0427: close plus
+     60 s) has passed. The store reads the newest value at each pass; it gets no other live
+     state (lw-store imports no lw-run or lw-live).
+3. **Age guards** (the age rule trusts no single clock reading):
+   1. Age reference day = the earlier of the clock's today and (the newest day file of any
+      session + 1). A clock wrong forward at open then deletes nothing more: the newest day
+      file was written before.
+   2. No age deletion while the kernel does not report the clock in sync: `ntp_adjtime` with
+      `modes = 0` (read only) returns `TIME_ERROR` or has `STA_UNSYNC` in its status. Unknown
+      (the call fails, not Linux) counts as not in sync. Budget and free-space deletion go on.
+      The call sits in a new small store file behind a `Hooks` function, so tests set it.
+   3. Age deletion removes at most `AGE_DAYS_PER_DAY` (2) days per 24 h of monotonic time
+      (`std::time::Instant` in the store; the store does not use `lw_sense::clock::mono_ns`).
+      Budget and free-space deletion keep their speed. A first start on an old data dir then
+      reaches the age limit over some days; that is wanted (no surprise mass deletion).
+   4. Forward step during the run: see the hard case row (24 h hold, then guard 3).
+4. Pass order when retention is on:
+   1. Age: unprotected days older than `max_age_days` from the reference day of guard 1, under
+      guards 2 and 3.
+   2. Own age of small files: read bundles older than `bundle_max_age_days`; unread bundles
+      older than `UNREAD_BUNDLE_MAX_DAYS` (365, also when `max_bytes` is 0, so free space is
+      not their only limit); daily summaries older than `daily_max_age_days` when it is set.
    3. Bundle share: while bundles take more than `bundle_share_pct` of `max_bytes`, the oldest
       read bundle goes; bundles of incidents that are not network-caused go before
       network-caused ones (design 0417 2.2).
-   4. Budget, while the data dir is above `max_bytes` or free space is below `min_free_bytes`:
-      the oldest unprotected day; when no such day is left, the oldest read bundle; then the
-      oldest unread bundle; then the oldest daily summary.
-4. Disk modes (fact 3) stay as they are and act after the pass: when the pass cannot free enough
-   (only protected data is left), the writer goes to `events_only` and `stopped` as today.
-5. **Unread bundle**: a bundle that no person opened (UI panel, CLI `linkwatch evidence`, or a
+   4. Budget, only while the data dir is above `max_bytes`: the oldest unprotected day; when no
+      such day is left, the oldest read bundle; then the oldest unread bundle; then the oldest
+      daily summary. Only this rule may delete unread bundles under their age limit and
+      summaries under theirs.
+   5. Free space, only while free space is below `min_free_bytes` (another program can fill the
+      disk): the oldest unprotected day, then the oldest read bundle, and nothing else. It stops
+      when free space reaches `min_free_bytes` + `FREE_MARGIN_BYTES` (100 MiB, so the next
+      check does not start it again at once). Unread bundles and summaries are small (they
+      cannot free 200 MiB) and are the long memory; this rule never deletes them.
+5. Disk modes (fact 3) stay as they are and act after the pass: when the pass cannot free enough
+   (only protected data, unread bundles and summaries are left), the writer goes to
+   `events_only` and `stopped` as today.
+6. **Unread bundle**: a bundle that no person opened (UI panel, CLI `linkwatch evidence`, or a
    support pack that included it). The bundle index (0427) keeps a `read` mark. An unread bundle
-   is never deleted by age (step 2) or by its share (step 3), only by the budget after all
-   unprotected day files and all read bundles are gone (step 4).
-6. Every deletion is logged (`tracing::info`, day, session, bytes) and written as one event
+   is deleted only by its outer age limit (365 days, step 2) or by `max_bytes` after all
+   unprotected day files and all read bundles are gone (step 4); never by its share or by free
+   space. The bundle rules (step 2 for bundles, step 3, the bundle part of steps 4 and 5) need
+   the 0427 index; they come in a round after 0427 merges. Until then the pass sees no bundles.
+7. Every deletion is logged (`tracing::info`, day, session, bytes) and written as one event
    `RetentionDeleted` per pass in the live session (day list, bytes, rule: `age`, `budget`,
    `free_space`, `bundle_age`, `bundle_share`). A new `EventKind` variant at the end: older
    readers read it as `EventKind::Unknown` (`#[serde(other)]`).
@@ -141,17 +189,21 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    `f_data_kept_from` (new `Msg` code, EN and UK) with the time and the rule (`age`, `budget`,
    `window`), and a new optional report field `kept_from` (`Option<DateTime<Utc>>`, ts-rs
    binding). The finding and field are absent when nothing was cut. Every surface shows it:
-   Markdown, support pack (EN and UK), web report and the Sessions list. The headline is not
-   changed (it is about the network).
+   the incident list (its first line: "incidents from <time>; older data deleted", 0326
+   scenario 1), Markdown, support pack (EN and UK), web report and the Sessions list. The
+   headline is not changed (it is about the network).
 
 ### D5. Memory bound of the analysis (without 0238)
 
 1. When retention is on, the live analysis (`LiveSession`, the web report) and the daily summary
    builder read at most the last `ANALYSIS_WINDOW_DAYS` (7) calendar days of the session, or
-   `max_age_days` when it is smaller. Reason: 7 days hold 60 to 66 MB (fact 5), far below
-   256 MB with room for the web and a summary build, on any session length.
+   `max_age_days` when it is smaller. Reason: 7 days hold 60 to 66 MB (fact 5, before the
+   collector streams), far below the 256 MB limit, with room for the web and the queue of
+   rule 8, on any session length. **Which 256 MB:** the cgroup limit `MemoryMax=256M` of the
+   service unit (`deploy/linkwatch.service`); the whole service must stay under it. A Pi with
+   256 MB total RAM has less for the service (kernel, other programs); that case is owner Q1.
 2. The window moves once per UTC day (and when a pass deleted a day inside it). Then the live
-   session drops its analyzer first and rebuilds from the window on a blocking task. While it
+   session drops its analyzer first and rebuilds from the window on the queue of rule 8. While it
    builds, the web serves the last finished report, marked as old. No two analyzers exist at the
    same time (no double peak).
 3. Longer history comes from daily summaries (D6), not from the analyzer.
@@ -161,18 +213,34 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 6. 0238 is not needed for the bound. If it lands later, it can widen the window; that needs no
    new ADR.
 7. Stated bound, proven in step 2 by the perf test with a synthetic 60-day session in continuous
-   mode: VmHWM of the analysis stays within 96 MB above the base (7-day window plus one rebuild),
-   and does not grow with the session length.
+   mode, **with every collector stream** (0421, 0422, 0425 lines in `store::synth`): VmHWM of
+   the analysis stays within 96 MB above the base (7-day window, plus the one heavy job of
+   rule 8), and does not grow with the session length. If the collector streams push it over,
+   the window constant goes down (not the bound up) and the ADR gets the measured number.
+8. **One serial low-priority queue** for heavy work: the window rebuild, the daily summary build
+   and the summary catch-up (D6 rule 2) run on one dedicated thread, one job at a time, in this
+   order of priority. On Linux the thread sets its own nice value to `HEAVY_NICE` (10) with
+   `setpriority` on its thread id; elsewhere it runs at normal priority. So two analyzers never
+   exist at the same time (one memory peak), and the tick loop keeps its CPU. The retention pass
+   is not on this queue (it reads only file lengths).
+9. Perf check of the tick loop: a test runs the 60-day window rebuild and a summary build while
+   the run loop ticks with the fake prober, and asserts no host-late tick
+   (`classify::Late::host_late`, the existing late rule).
 
 ### D6. Daily summaries
 
 1. File: `<data_dir>/<session>/daily/YYYYMMDD.json`, one per UTC day of data, written with
-   `write_atomic`. They are written in every mode (retention off too): they are new files that no
-   report reads, so golden files do not change. They are deleted only when retention is on (D3).
+   `write_atomic`. They are written in every mode (retention off too, stated under D1 rule 2):
+   they are new files that no report reads, so golden files do not change. They are deleted only
+   when retention is on (D3).
 2. When: after the UTC day ends, plus `DAILY_SUMMARY_DELAY` (10 min, so the last lines are on
-   disk), on a blocking task with the window load of one day plus 1 h before it (for episode
-   context). Also at open, for each day that has day files and no summary or an older `v`.
-   Rebuild from day files is possible for as long as the day files exist.
+   disk), as one job on the queue of D5 rule 8, with the window load of one day plus 1 h before
+   it (for episode context). **Catch-up** (days that have day files and no summary, or an older
+   `v`; for example about 30 days after the upgrade that brings this feature): it does not run
+   at open. It starts `CATCHUP_START_DELAY` (10 min) after the start, then builds one day per
+   `CATCHUP_EVERY` (5 min), newest day first, on the same queue, so 30 days take about
+   2.5 h and the host sees one short job at a time (no observer incidents from linkwatch
+   itself). Rebuild from day files is possible for as long as the day files exist.
 3. Content is made by the existing analyzer for that day (no new rule): a summary formats the
    report. Fields (v 1):
 
@@ -203,8 +271,9 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 |---|---|
 | One bundle | 64 KB compressed target; over it, the middle part becomes 1 min aggregates first (0427). |
 | Per day | 5 MB; after that, only bundles of network-caused incidents and of person marks are written; the others get an index entry "not written: daily bundle limit". |
-| All bundles | at most `bundle_share_pct` (10 %) of `max_bytes`, by D3 step 3. With no `max_bytes`: no share limit. |
-| Retention | read bundles: `bundle_max_age_days` (180); unread bundles: no age limit (D3 rule 5). |
+| All bundles | at most `bundle_share_pct` (10 %) of `max_bytes`, by D3 step 4.3. With no `max_bytes`: no share limit. |
+| Retention | read bundles: `bundle_max_age_days` (180); unread bundles: `UNREAD_BUNDLE_MAX_DAYS` (365) as an outer limit (D3 rule 6). |
+| When | the bundle rules come in a round after 0427 merges (D3 rule 6). |
 | Counted | in `max_bytes`, at file length. |
 | Retention off | bundles are written and never deleted (as day files). |
 
@@ -212,13 +281,14 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 
 | Case | What happens | Why |
 |---|---|---|
-| Disk fills during a bad night | Free space below `min_free_bytes` starts a pass at once. Old unprotected **day files go first**, then read bundles, then unread bundles. Today and yesterday, open-incident days and the bundles of the night stay. If only protected data is left, the writer goes to `events_only`, then `stopped`, as today. Retention off: today's disk modes only. | Day files are the bulk (5 MB per day) and are older than the night's bundles; bundles are the long memory of a canary (design 0417 2.2). The per-day bundle limit (5 MB) bounds what the night adds. |
-| Clock steps back one day | Lines go to the file of the earlier day (today's rule). The age reference is the clock's today, so the pass deletes less, not more. The newest day of the live session is protected, also when it is now "in the future". | A step back never makes data older. |
-| Clock steps forward one day | The store compares the wall clock with the monotonic clock (`clock::mono_ns`) between passes. When the wall clock moved more than 1 h further than the monotonic one, age deletion waits `RETENTION_JUMP_HOLD` (24 h of monotonic time); budget and free-space deletion go on. Days after the clock's today are protected. | A wrong forward step must not delete a day early; a real budget problem must still be solved. |
+| Disk fills during a bad night | Free space below `min_free_bytes` starts a pass at once. Old unprotected **day files go first**, then read bundles; the free-space rule stops at `min_free_bytes` + 100 MiB and never deletes unread bundles or summaries (D3 step 4.5). Only `max_bytes` (step 4.4) may go on to unread bundles. Today and yesterday, open-incident days and the bundles of the night stay. If only protected data, unread bundles and summaries are left, the writer goes to `events_only`, then `stopped`, as today. Retention off: today's disk modes only. | Day files are the bulk (5 MB per day) and are older than the night's bundles; bundles are the long memory of a canary (design 0417 2.2). The per-day bundle limit (5 MB) bounds what the night adds. |
+| Clock steps back one day | Lines go to the file of the earlier day (today's rule). The age reference is the earlier of the clock's today and newest day file + 1, so the pass deletes less, not more. The newest day of the live session is protected, also when it is now "in the future". | A step back never makes data older. |
+| Clock wrong forward at open (bad RTC, no NTP yet) | The reference day is newest day file + 1 (D3 guard 1), so nothing more is old; while the kernel reports the clock unsynced, age deletion does not run (guard 2). | A first pass must not delete every unprotected day. |
+| Clock steps forward one day during the run | The store compares the wall clock with `std::time::Instant` between passes. When the wall clock moved more than 1 h further than the monotonic one, age deletion waits `RETENTION_JUMP_HOLD` (24 h of monotonic time); after that, guard 3 removes at most 2 days per 24 h, so a wrong clock that stays (and writes future-dated files that move guard 1) costs at most 2 days per day, never all days at once. Budget and free-space deletion go on. Days after the clock's today are protected. | A wrong forward step must not delete days early; a real budget problem must still be solved. |
 | A session with a gap of 3 days | Age counts calendar days, so a 30-day limit keeps 27 days of data. Days with no data have no day file and no summary. The episode at the end of the gap is cut at its start (ADR 0011). | "The last 30 days" is what a person reads; unmeasured days are never shown as fine. |
-| Budget smaller than one day | Refused at config check below 64 MiB. At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
+| Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (estimate 256 MiB, fixed from the round 2a measurement, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
 | Data dir holds two sessions | One pass over all sessions, oldest day first (D2). Only the lock holder deletes; the live session's protected days stay. A reader (CLI, web) that finds a listed file gone treats that day as not kept, not as an error. | One writer per data dir (`.lock`). A per-session budget would not bound the disk. |
-| Pi, 256 MB RAM (ROADMAP §9) | Analysis window 7 days (about 65 MB), rebuilt after the old analyzer is dropped; a summary build loads one day (about 10 MB); the pass holds only a file list. Stated bound in D5 rule 7. | Bounded by the window, not by the session length. |
+| Pi, 256 MB (ROADMAP §9) | The limit is `MemoryMax=256M` of the service (D5 rule 1). Analysis window 7 days (about 65 MB before collectors), rebuilt after the old analyzer is dropped; summary builds and catch-up run one at a time on the same low-priority queue (D5 rule 8); the pass holds only a file list. Stated bound in D5 rule 7, measured with collector streams. A Pi with 256 MB total RAM: owner Q1. | Bounded by the window, not by the session length; one heavy job at a time. |
 
 ## Consequences
 
@@ -229,10 +299,13 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 * Good: an incident cut by retention uses the existing ADR 0011 mark; no new analyzer value.
 * Bad / cost: in continuous mode the web report covers at most 7 days; longer only in summaries.
 * Bad / cost: two new `Msg` codes, one new event kind, one report field, one new file kind.
-* Bad / cost: a forward clock step delays age deletion by 24 h.
+* Bad / cost: a forward clock step delays age deletion by 24 h; an unsynced clock stops it; an
+  old data dir reaches the age limit at 2 days per day.
+* Bad / cost: daily summaries are also written with retention off (D1 rule 2); the catch-up after
+  the upgrade takes about 2.5 h for 30 days.
 * Bad / cost: the window rebuild costs a 7-day load once per day (about 6 s on the Docker VM of
-  ROADMAP §9, 3 to 6 times more on a Pi), on a blocking task.
-* Bad / cost: unread bundles can stay over their share until the budget forces them out.
+  ROADMAP §9, 3 to 6 times more on a Pi), on the low-priority queue.
+* Bad / cost: unread bundles can stay over their share until the budget or 365 days remove them.
 
 ## Alternatives considered
 
@@ -253,8 +326,11 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 
 * Q1. The analysis window in continuous mode: fixed 7 days, or equal to `max_age_days` (only safe
   up to about 25 days on a Pi)? Recommended: 7 days, a constant; months come from summaries.
+  Reviewer note (r1): on a Pi with 256 MB total RAM (not only `MemoryMax`), 3 days; or choose
+  the window from `MemTotal` at start (7 days at 1 GiB or more, 3 days below).
 * Q2. The packaged config (`packaging/linkwatch.toml`, new installs only; `dpkg` keeps an edited
   config): ship retention on with `max_age_days = 30` and `max_bytes = 1 GiB`? Recommended: yes,
   because the canary is the default use; the code default stays off for every old config.
-* Q3. Unread bundles have no age limit (only the budget removes them). Recommended: yes; an
-  incident nobody looked at yet is the evidence a person may need later.
+* Q3. Unread bundles are kept up to 365 days (only `max_bytes` removes them earlier, never free
+  space). Recommended: yes; an incident nobody looked at yet is the evidence a person may need
+  later, and 365 days bound them when `max_bytes` is 0.
