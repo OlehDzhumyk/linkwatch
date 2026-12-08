@@ -1,5 +1,5 @@
 // Formatting, labels and classification (pure functions, no DOM).
-import { getLang, t } from "./i18n.js";
+import { getLang, t, tDyn } from "./i18n.js";
 export function fmtDur(s) {
     if (s === null || s === undefined || !isFinite(s))
         return "–";
@@ -175,6 +175,20 @@ const HEADLINE = {
     all_points_polluted: ["headline.all_points_polluted", "warn"],
 };
 export const headlineLabel = (verdict, code) => Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
+/** An evidence headline: a fact outside the outages (not the stall view of a live verdict). */
+export const isEvidenceCode = (code) => code !== "live_host_stalled" && Object.prototype.hasOwnProperty.call(HEADLINE, code);
+/** The one next step of a title (task 0270): one `next.*` text per title, no rule. A one-path
+ * layer adds its own step (ADR 0010). */
+export function nextStep(title) {
+    if (title.stale)
+        return t("next.stale");
+    if (title.hostStalled)
+        return t("next.canary_bad");
+    if (title.evidence)
+        return t("next.evidence");
+    const step = tDyn("next." + (title.verdict ?? "unknown"), t("next.unknown"));
+    return title.routerNotExcluded ? step + " " + t("next.one_path") : step;
+}
 /** Label of the live verdict of `/api/status`: the stall view while the server says that the
  * measuring host stalled (task 0364; the server decides, `LiveSnapshot::host_stall_caveat`), else
  * the label of the verdict. Every reader of `status.verdict` that shows a title uses it. */
