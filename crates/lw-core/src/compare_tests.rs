@@ -1,6 +1,6 @@
 //! Tests of `compare`.
 use super::*;
-use crate::analyze::{BandStats, Episode, IfaceReport, Report};
+use crate::analyze::{BandStats, Episode, IfaceReport, Report, TrustLevel};
 use crate::model::IfaceRole;
 use crate::model::{IncidentOrigin, PathState, Verdict};
 use chrono::Duration;
@@ -301,4 +301,115 @@ fn the_compare_row_prints_a_signal_near_the_limit_as_the_rule_reads_it() {
         let row = md.lines().find(|l| l.starts_with("| A |")).unwrap();
         assert!(row.contains(&format!("| {text} |")), "{signal}: {row}");
     }
+}
+
+/// A session of the M15 rows: `at` = start seconds of its 10 s drops.
+fn mk_point(label: &str, level: TrustLevel, avail: f64, at: &[i64]) -> SessionResult {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let fp = mk_fp(Some("02:00:00:00:00:04"), None, Some("198.51.100.0/24"));
+    let eps = at.iter().map(|&s| mk_ep(t0 + Duration::seconds(s), 10, IncidentOrigin::Network, Some("5 GHz"))).collect();
+    let mut s = mk_session(label, t0, t0 + Duration::hours(2), "5 GHz", avail, eps, fp);
+    s.report.observer_trust.level = level;
+    s
+}
+
+/// 2 drops that every point saw.
+const SHARED: [i64; 2] = [600, 1200];
+
+/// [`SHARED`] and 14 drops of one point.
+fn shared_and_14_own() -> Vec<i64> {
+    SHARED.into_iter().chain((0..14).map(|k| 2000 + 300 * k)).collect()
+}
+
+fn kinds(rep: &CompareReport) -> Vec<String> {
+    rep.correlated.iter().map(|c| crate::analyze::snake(&c.kind)).collect()
+}
+
+fn count(rep: &CompareReport, kind: &str) -> usize {
+    kinds(rep).iter().filter(|k| *k == kind).count()
+}
+
+fn codes(rep: &CompareReport) -> Vec<&str> {
+    rep.findings_msg.iter().map(|m| m.code.as_str()).collect()
+}
+
+/// Task 0222, M15 scenario 1: the 14 drops that only the polluted kitchen saw do not make it worse.
+#[test]
+fn m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_counted() {
+    let kitchen = mk_point("kitchen", TrustLevel::Polluted, 95.0, &shared_and_14_own());
+    let hall = mk_point("hall", TrustLevel::Clean, 99.4, &SHARED);
+    let rep = compare(vec![kitchen, hall], &CompareOpts::default());
+    assert_eq!((count(&rep, "shared_outage"), count(&rep, "not_confirmed")), (2, 14), "{:?}", kinds(&rep));
+    assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_shared", "cf_polluted"], "{:?}", rep.findings);
+    let note = &rep.findings_msg[3];
+    assert_eq!((note.args["label"].as_str(), note.args["n"].as_str()), ("kitchen", "14"));
+    let row = &rep.sessions[0];
+    assert_eq!(row.outages, 2);
+    assert!((row.outages_per_h - 1.0).abs() < 1e-9, "{}", row.outages_per_h);
+    // 3600 ticks, 180 bad, 140 of them not confirmed: 40 bad of 3460.
+    assert!((row.availability_pct - 100.0 * (1.0 - 40.0 / 3460.0)).abs() < 1e-9, "{}", row.availability_pct);
+    assert_eq!((rep.sessions[1].outages, rep.sessions[1].availability_pct), (2, 99.4));
+    let md = to_markdown(&rep);
+    assert_eq!(md.matches("| not_confirmed |").count(), 14, "{md}");
+    assert!(md.contains("not confirmed by a clean observer"), "{md}");
+}
+
+/// M15 scenario 2: both polluted. A blind, no ranking, no network fault from the comparison, and
+/// the numbers stay as measured (no point looks clean).
+#[test]
+fn m15_two_polluted_observers_give_a_blind_and_no_claim() {
+    let kitchen = mk_point("kitchen", TrustLevel::Polluted, 95.0, &shared_and_14_own());
+    let hall = mk_point("hall", TrustLevel::Polluted, 99.4, &SHARED);
+    let rep = compare(vec![kitchen, hall], &CompareOpts::default());
+    assert_eq!(count(&rep, "not_confirmed"), 16, "{:?}", kinds(&rep));
+    assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "sb_no_clean_observer"], "{:?}", rep.findings);
+    assert_eq!((rep.sessions[0].outages, rep.sessions[0].availability_pct), (16, 95.0));
+    let json = serde_json::to_value(&rep).unwrap();
+    assert_eq!(
+        (&json["blinds"][0]["element"], &json["blinds"][0]["by"], &json["blinds"][0]["msg"]["code"]),
+        (&"network".into(), &"observer_polluted".into(), &"sb_no_clean_observer".into())
+    );
+}
+
+/// M15 scenario 3: `caution` is tolerated. The output is the one of two clean observers.
+#[test]
+fn m15_caution_changes_nothing() {
+    let run = |level| {
+        let a = mk_point("kitchen", level, 95.0, &shared_and_14_own());
+        let rep = compare(vec![a, mk_point("hall", TrustLevel::Clean, 99.4, &SHARED)], &CompareOpts::default());
+        serde_json::to_value(&rep).unwrap()
+    };
+    let clean = run(TrustLevel::Clean);
+    assert_eq!(run(TrustLevel::Caution), clean);
+    assert!(clean.get("blinds").is_none(), "no new key without a polluted observer");
+}
+
+/// M15 with three observers: a drop that only the polluted ones saw is not confirmed, also when
+/// two of them share it. The two clean points are still ranked against each other.
+#[test]
+fn m15_polluted_observers_beside_clean_ones() {
+    use TrustLevel::{Caution, Clean, Polluted};
+    let kitchen = mk_point("kitchen", Polluted, 90.0, &[600, 3000]);
+    let hall = mk_point("hall", Clean, 99.9, &[600]);
+    let attic = mk_point("attic", Caution, 98.0, &[600, 4000]);
+    let rep = compare(vec![kitchen, hall, attic], &CompareOpts::default());
+    assert_eq!(kinds(&rep), ["shared_outage", "not_confirmed", "local_only"]);
+    let line = rep.findings.iter().find(|f| f.contains("Best vs worst")).expect("hall and attic");
+    assert!(line.contains("hall (") && line.contains("attic (") && !line.contains("kitchen"), "{line}");
+
+    // A polluted pair shares a drop; the clean observer does not see it.
+    let pair = [mk_point("p1", Polluted, 99.0, &[600]), mk_point("p2", Polluted, 99.0, &[600]), mk_point("ok", Clean, 100.0, &[])];
+    let rep = compare(pair.to_vec(), &CompareOpts::default());
+    assert_eq!(kinds(&rep), ["not_confirmed"]);
+    assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_polluted", "cf_polluted"], "{:?}", rep.findings);
+    assert_eq!((rep.sessions[0].outages, rep.sessions[1].outages), (0, 0));
+
+    // The same pair while the clean observer did not measure: no shared claim, nothing removed.
+    let mut pair = pair.to_vec();
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    pair[2].gaps.push((t0 + Duration::seconds(500), t0 + Duration::seconds(700)));
+    let rep = compare(pair, &CompareOpts::default());
+    assert_eq!(kinds(&rep), ["not_confirmed"]);
+    assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
+    assert_eq!((rep.sessions[0].outages, rep.sessions[1].outages), (1, 1));
 }
