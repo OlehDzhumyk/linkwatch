@@ -18,6 +18,8 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] One Msg `cp_not_ranked` used by Markdown, pack and web (tMsg); `cmp.not_ranked` deleted.
 - [ ] `CompareReport.blinds` deleted (bindings, api-fields: say if the compat check needs an owner yes).
 - [ ] OnTimePath test keeps only the late-skip assertions.
+- [ ] 0398 r2 f1: the comment at crates/lw-core/src/verdict/tests/nothing_measured.rs:99 describes the rule of round 2 (no per-path share).
+- [ ] 0312 nits: a named constant for overlap_needed_s, a clear step name in scripts/ci.sh, self-test cases for the threshold check.
 
 ## How to check
 
