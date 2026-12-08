@@ -90,8 +90,13 @@ jobs:
       # agent-kit is a private repository, so this job cannot install `ak` without a token, and the
       # personal patterns are never in the repository. gitleaks (job "secrets") still runs here.
       # The agent hooks (.claude/hooks) fail closed; their table tests and the script tests need no build.
-      - name: Agent hook tests
-        run: sh .claude/hooks/guard.test.sh && sh scripts/verify-changed.test.sh
+      - name: Agent hook and script tests
+        run: |
+          sh .claude/hooks/guard.test.sh
+          sh scripts/verify-changed.test.sh
+          sh scripts/test-handoff-check.sh
+          sh scripts/test-decision-log.sh
+          sh scripts/verify-linkwatch.test.sh
       - name: Release script tests
         run: sh packaging/publish-release.test.sh
       # No new function over 80 lines; old ones may only shrink. File sizes: `ak ratchet` (file-lines).
