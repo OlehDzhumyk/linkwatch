@@ -45,7 +45,7 @@ fn read_token_file(path: &Path) -> web::TokenRead {
     match credentials::read(path) {
         FileToken::Missing => web::TokenRead::Missing,
         FileToken::Good(s) => web::TokenRead::Good(s.expose().to_string()),
-        FileToken::Bad(why) => web::TokenRead::Bad(why),
+        FileToken::Bad(why) | FileToken::NoAccess(why) => web::TokenRead::Bad(why),
     }
 }
 

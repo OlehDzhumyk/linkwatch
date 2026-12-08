@@ -1,0 +1,112 @@
+//! What `linkwatch web token` and `check` ask the host about the web UI (task 0440,
+//! docs/design/web-token.md §5): who answers on the listen address, the IPv4 addresses to open,
+//! the host name, and the group of the token file. No subprocess; every network call has a timeout.
+
+use std::io::{Read as _, Write as _};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
+use std::time::Duration;
+
+/// The first line of `crates/lw-web/src/signin.css`. Only linkwatch serves it at
+/// [`SIGNIN_STYLE_PATH`]: that tells the running service from another program on the port.
+pub const SIGNIN_STYLE_MARKER: &str = "/* linkwatch sign-in page";
+
+/// A path that every linkwatch UI serves without a token, in every access mode.
+const SIGNIN_STYLE_PATH: &str = "/signin.css";
+
+/// Longest wait for the connect and for the answer. Reason: the UI is on this host or on the home
+/// network, where an answer takes milliseconds; a person waits at most 2 s in total.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The most bytes read of the answer: the marker is on the first line of the body.
+const MAX_ANSWER_BYTES: u64 = 4096;
+
+/// Who answers on the listen address of the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiAnswer {
+    /// The linkwatch UI.
+    Linkwatch,
+    /// Another program holds the port.
+    Other,
+    /// No answer: nothing listens, or a firewall drops it.
+    Nothing,
+}
+
+/// The address to ask for `listen`: an unspecified address (`0.0.0.0`, `[::]`) is asked on the
+/// loopback address of its family.
+pub fn probe_addr(listen: SocketAddr) -> SocketAddr {
+    let ip = match listen.ip() {
+        IpAddr::V4(v4) if v4.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(v6) if v6.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        ip => ip,
+    };
+    SocketAddr::new(ip, listen.port())
+}
+
+/// Asks the address `listen` for the sign-in style of linkwatch.
+pub fn ui_answers(listen: SocketAddr) -> UiAnswer {
+    let addr = probe_addr(listen);
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT) else { return UiAnswer::Nothing };
+    let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
+    let _ = s.set_write_timeout(Some(ANSWER_TIMEOUT));
+    let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    if s.write_all(req.as_bytes()).is_err() {
+        return UiAnswer::Other;
+    }
+    let mut buf = Vec::new();
+    let _ = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
+    classify_answer(&String::from_utf8_lossy(&buf))
+}
+
+/// Linkwatch answers 200 with the marker as the first line of the body.
+fn classify_answer(text: &str) -> UiAnswer {
+    let ok = text.lines().next().is_some_and(|l| l.split_whitespace().nth(1) == Some("200"));
+    let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    if ok && body.starts_with(SIGNIN_STYLE_MARKER) { UiAnswer::Linkwatch } else { UiAnswer::Other }
+}
+
+/// IPv4 addresses of the physical interfaces that are up, by interface name (the `link` adapter).
+pub fn up_ipv4() -> Vec<(String, Ipv4Addr)> {
+    lw_sense::link::list_candidates()
+        .into_iter()
+        .filter_map(|(name, _)| {
+            let st = lw_sense::link::read(&name);
+            let ip = st.ipv4.filter(|ip| st.up && !ip.is_loopback())?;
+            Some((name, ip))
+        })
+        .collect()
+}
+
+/// The host name of this computer, for the `<name>.local` line.
+pub fn hostname() -> Option<String> {
+    ["/proc/sys/kernel/hostname", "/etc/hostname"]
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .map(|s| s.trim().to_string())
+        .find(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// The effective user is root (Linux `/proc/self/status`; elsewhere: not known, so false).
+pub fn is_root() -> bool {
+    std::fs::read_to_string("/proc/self/status").ok().is_some_and(|s| effective_uid(&s) == Some(0))
+}
+
+fn effective_uid(status: &str) -> Option<u32> {
+    status.lines().find_map(|l| l.strip_prefix("Uid:"))?.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The id of the group `name` from `/etc/group` (the package makes a system group there).
+pub fn group_id(name: &str) -> Option<u32> {
+    group_id_in(&std::fs::read_to_string("/etc/group").ok()?, name)
+}
+
+fn group_id_in(text: &str, name: &str) -> Option<u32> {
+    text.lines().find_map(|l| {
+        let mut f = l.split(':');
+        (f.next()? == name).then_some(())?;
+        f.nth(1)?.parse().ok()
+    })
+}
+
+#[cfg(test)]
+#[path = "web_access_tests.rs"]
+mod tests;

@@ -95,6 +95,11 @@ enum Cmd {
         #[arg(long)]
         reclassify: bool,
     },
+    /// The web UI on this device.
+    Web {
+        #[command(subcommand)]
+        cmd: WebCmd,
+    },
     /// Build a tailored, redacted support or landlord report pack from one or more sessions.
     SupportReport {
         /// Session directories or ids under data_dir (default: newest session).
@@ -121,6 +126,26 @@ enum Cmd {
         /// using the state recorded at the time.
         #[arg(long)]
         reclassify: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum WebCmd {
+    /// Show the web token and the addresses to open (run with sudo); --new replaces the token.
+    Token {
+        /// Replace the token: every device signs in again. The service uses it within 2 s.
+        #[arg(long)]
+        new: bool,
+        /// Do not ask before the new token file opens the UI to the home network or replaces a
+        /// file that this version cannot read.
+        #[arg(long)]
+        yes: bool,
+        /// Also show a QR code of the sign-in address with the token, for a phone camera.
+        #[arg(long)]
+        qr: bool,
+        /// Print nothing on success (for the package install). Errors still go to stderr.
+        #[arg(long)]
+        quiet: bool,
     },
 }
 
@@ -185,6 +210,9 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
             cli::reports::support_report(&cfg, sessions, &opts, format, router_log, reclassify)
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
+        Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
+            cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
+        }
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };

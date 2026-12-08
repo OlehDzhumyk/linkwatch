@@ -1,0 +1,236 @@
+//! `linkwatch web token` (task 0440, docs/design/web-token.md §5, §8; state table in
+//! `tasks/0440-*.md`, round 2b). File I/O in a temporary directory, no netlink: the host facts are
+//! fakes.
+
+use super::*;
+use lw_check::web_access::UiAnswer;
+use lw_config::credentials::{self, FileToken, Secret};
+use std::net::Ipv4Addr;
+
+const OLD: &str = "oldoldoldoldoldoldoldoldol";
+const CONFIG_TOKEN: &str = "config-token-0123456789";
+const CREATED: &str = "2026-12-08T10:00:00Z";
+
+fn linkwatch(_: SocketAddr) -> UiAnswer {
+    UiAnswer::Linkwatch
+}
+fn other(_: SocketAddr) -> UiAnswer {
+    UiAnswer::Other
+}
+fn nothing(_: SocketAddr) -> UiAnswer {
+    UiAnswer::Nothing
+}
+fn two_ifaces() -> Vec<(String, Ipv4Addr)> {
+    vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))]
+}
+fn box_name() -> Option<String> {
+    Some("monitor".into())
+}
+fn no_group() -> Result<Option<u32>, String> {
+    Ok(None)
+}
+fn group_missing() -> Result<Option<u32>, String> {
+    Err("the group linkwatch does not exist".into())
+}
+fn now() -> String {
+    CREATED.into()
+}
+fn denied(_: &Path, _: &str, _: Option<u32>) -> std::io::Result<()> {
+    Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+}
+fn no_access(p: &Path) -> FileToken {
+    FileToken::NoAccess(format!("cannot read {}: permission denied", p.display()))
+}
+
+struct Case {
+    _dir: tempfile::TempDir,
+    host: Host,
+    web: lw_config::Web,
+}
+
+fn case() -> Case {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Host {
+        path: dir.path().join("web-credentials.toml"),
+        read: credentials::read,
+        write: credentials::write_atomic,
+        group: no_group,
+        answer: linkwatch,
+        addresses: two_ifaces,
+        hostname: box_name,
+        now,
+        utf8: true,
+    };
+    Case { _dir: dir, host, web: lw_config::Web::default() }
+}
+
+fn write_old(c: &Case) {
+    credentials::write_atomic(&c.host.path, &credentials::render(&Secret::new(OLD.into()), CREATED), None).unwrap();
+}
+
+fn opts(new: bool, yes: bool) -> Opts {
+    Opts { new, yes, qr: false, quiet: false }
+}
+
+/// Runs the command; gives (exit ok, stdout, stderr).
+fn go(c: &Case, o: &Opts, input: &str) -> (bool, String, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let ok = run(&c.web, o, &c.host, &mut Io { out: &mut out, err: &mut err, input: &mut input.as_bytes() });
+    (ok, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
+fn file_token(c: &Case) -> Option<String> {
+    match credentials::read(&c.host.path) {
+        FileToken::Good(s) => Some(s.expose().to_string()),
+        _ => None,
+    }
+}
+
+/// Any 26-character run of the token alphabet: a generated secret.
+fn has_secret_like(text: &str) -> bool {
+    text.split(|ch: char| !matches!(ch, 'a'..='z' | '2'..='7')).any(|w| w.len() >= 26)
+}
+
+#[test]
+fn with_a_config_token_show_names_the_config_and_new_changes_nothing() {
+    let mut c = case();
+    c.web.token = Some(CONFIG_TOKEN.into());
+    write_old(&c);
+    let before = std::fs::read(&c.host.path).unwrap();
+    let (ok, out, _) = go(&c, &opts(false, false), "");
+    assert!(ok);
+    assert!(out.contains(&format!("Token: {CONFIG_TOKEN}")), "{out}");
+    assert!(out.contains("this token comes from the config file; `--new` does not change it"), "{out}");
+    let (ok, out, err) = go(&c, &opts(true, true), "");
+    assert!(!ok, "--new exits 1");
+    assert!(err.contains("this token comes from the config file; `--new` does not change it"), "{err}");
+    assert!(!out.contains(CONFIG_TOKEN) && !err.contains(CONFIG_TOKEN), "--new never prints the config token");
+    assert_eq!(std::fs::read(&c.host.path).unwrap(), before, "the file is unchanged");
+}
+
+#[cfg(unix)]
+#[test]
+fn new_writes_a_v1_file_with_mode_0640_and_prints_the_new_token() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let c = case();
+    write_old(&c);
+    let ino = std::fs::metadata(&c.host.path).unwrap().ino();
+    let (ok, out, err) = go(&c, &opts(true, false), "");
+    assert!(ok, "{err}");
+    let new = file_token(&c).expect("a parseable v1 file");
+    assert_ne!(new, OLD);
+    let meta = std::fs::metadata(&c.host.path).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o640);
+    assert_ne!(meta.ino(), ino, "replaced by one rename");
+    assert!(out.contains(&format!("Token: {new}")), "{out}");
+    assert!(out.contains("http://192.0.2.10:8080/") && out.contains("http://192.0.2.11:8080/"), "{out}");
+    assert!(out.contains(&format!("http://192.0.2.10:8080/?token={new}")), "{out}");
+    assert!(out.contains("http://monitor.local:8080/"), "{out}");
+    assert!(out.contains("must sign in again"), "{out}");
+    assert!(!out.contains(OLD), "{out}");
+}
+
+#[test]
+fn without_permission_the_command_says_sudo_and_prints_no_secret() {
+    let mut c = case();
+    write_old(&c);
+    let before = std::fs::read(&c.host.path).unwrap();
+    c.host.write = denied;
+    let (ok, out, err) = go(&c, &opts(true, true), "");
+    assert!(!ok);
+    assert!(err.contains("run with sudo"), "{err}");
+    assert!(!has_secret_like(&out) && !has_secret_like(&err), "{out}{err}");
+    assert!(!out.contains("Token:"), "{out}");
+    assert_eq!(std::fs::read(&c.host.path).unwrap(), before);
+    // Show: the file cannot be read.
+    c.host.read = no_access;
+    for new in [false, true] {
+        let (ok, out, err) = go(&c, &opts(new, true), "");
+        assert!(!ok);
+        assert!(err.contains("run with sudo"), "{err}");
+        assert!(!out.contains(OLD) && !err.contains(OLD) && !has_secret_like(&out));
+    }
+    // Root without the linkwatch group: nothing is written.
+    let mut c = case();
+    write_old(&c);
+    c.host.group = group_missing;
+    let (ok, _, err) = go(&c, &opts(true, true), "");
+    assert!(!ok);
+    assert!(err.contains("linkwatch"), "{err}");
+    assert_eq!(std::fs::read(&c.host.path).unwrap(), before);
+}
+
+#[test]
+fn when_the_ui_does_not_answer_the_command_says_port_busy_and_shows_no_address() {
+    for answer in [other as fn(SocketAddr) -> UiAnswer, nothing] {
+        let mut c = case();
+        write_old(&c);
+        c.host.answer = answer;
+        let (ok, out, _) = go(&c, &opts(false, false), "");
+        assert!(ok);
+        assert!(out.contains(&format!("Token: {OLD}")), "{out}");
+        assert!(out.contains("port busy, change [web] listen"), "{out}");
+        assert!(!out.contains("http://"), "no address: {out}");
+    }
+}
+
+#[test]
+fn a_file_this_version_cannot_read_is_replaced_only_after_yes() {
+    let c = case();
+    write_old(&c);
+    let later = std::fs::read_to_string(&c.host.path).unwrap().replace("version = 1", "version = 2");
+    std::fs::write(&c.host.path, &later).unwrap();
+    let (ok, out, _) = go(&c, &opts(true, false), "no\n");
+    assert!(!ok);
+    assert!(out.contains("cannot read"), "{out}");
+    assert_eq!(std::fs::read_to_string(&c.host.path).unwrap(), later, "unchanged without yes");
+    let (ok, _, _) = go(&c, &opts(true, false), "");
+    assert!(!ok, "no answer (no terminal) is no");
+    let (ok, _, _) = go(&c, &opts(true, false), "yes\n");
+    assert!(ok);
+    assert!(file_token(&c).is_some());
+    std::fs::write(&c.host.path, &later).unwrap();
+    assert!(go(&c, &opts(true, true), "").0, "--yes needs no answer");
+    assert!(file_token(&c).is_some());
+}
+
+#[test]
+fn the_first_token_file_says_the_ui_moves_to_the_home_network() {
+    let c = case();
+    let (ok, out, err) = go(&c, &opts(false, false), "");
+    assert!(!ok, "no token yet");
+    assert!(err.contains("sudo linkwatch web token --new"), "{err}");
+    let (ok, out2, _) = go(&c, &opts(true, false), "no\n");
+    assert!(!ok && file_token(&c).is_none(), "{out}{out2}");
+    assert!(out2.contains("0.0.0.0:8080"), "{out2}");
+    // --yes --quiet (the postinst): the file, and nothing on the output.
+    let (ok, out, err) = go(&c, &Opts { new: true, yes: true, qr: false, quiet: true }, "");
+    assert!(ok, "{err}");
+    assert!(file_token(&c).is_some());
+    assert_eq!((out.as_str(), err.as_str()), ("", ""));
+    // With an explicit listen the file moves nothing: no question.
+    let mut c = case();
+    c.web.listen = Some("127.0.0.1:8080".parse().unwrap());
+    let (ok, out, _) = go(&c, &opts(true, false), "");
+    assert!(ok);
+    assert!(out.contains("this computer only"), "{out}");
+}
+
+#[test]
+fn the_qr_holds_the_sign_in_address_with_the_token() {
+    let mut c = case();
+    write_old(&c);
+    let want = qrcodegen::QrCode::encode_text(&format!("http://192.0.2.10:8080/?token={OLD}"), qrcodegen::QrCodeEcc::Low).unwrap();
+    for utf8 in [true, false] {
+        c.host.utf8 = utf8;
+        let (ok, out, _) = go(&c, &Opts { new: false, yes: false, qr: true, quiet: false }, "");
+        assert!(ok);
+        let got = qr::parse(&out, utf8).unwrap_or_else(|| panic!("no QR in: {out}"));
+        let size = want.size();
+        let modules: Vec<Vec<bool>> = (0..size).map(|y| (0..size).map(|x| want.get_module(x, y)).collect()).collect();
+        assert_eq!(got, modules, "utf8 {utf8}");
+        if !utf8 {
+            assert!(out.is_ascii(), "no UTF-8: ASCII only");
+        }
+    }
+}

@@ -1,0 +1,277 @@
+//! `linkwatch web token`: show the web token and the addresses to open, or replace the token
+//! (`--new`). Task 0440, docs/design/web-token.md §5; the cases are the round 2b state table in
+//! `tasks/0440-*.md`. The file format and its writer are in `lw_config::credentials` (one writer:
+//! the postinst calls this command). The secret goes only to stdout, and only on success.
+
+mod qr;
+
+use lw_check::web_access::{self, UiAnswer};
+use lw_config::credentials::{self, FileToken};
+use lw_config::{LAN_LISTEN, Web};
+use std::io::{BufRead, Write};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+
+const CONFIG_LINE: &str = "this token comes from the config file; `--new` does not change it";
+const SUDO_LINE: &str = "run with sudo (the token file is readable by root and the linkwatch group)";
+const PORT_BUSY: &str = "port busy, change [web] listen";
+const CHAT_LINE: &str = "Do not send this token in a chat: whoever has it controls the measurement.";
+
+/// The flags of the command.
+pub(crate) struct Opts {
+    pub(crate) new: bool,
+    pub(crate) yes: bool,
+    pub(crate) qr: bool,
+    pub(crate) quiet: bool,
+}
+
+/// The streams of the command.
+pub(crate) struct Io<'a> {
+    pub(crate) out: &'a mut dyn Write,
+    pub(crate) err: &'a mut dyn Write,
+    pub(crate) input: &'a mut dyn BufRead,
+}
+
+/// What the command asks the host. Tests give fakes; [`Host::system`] gives the real ones.
+pub(crate) struct Host {
+    pub(crate) path: PathBuf,
+    pub(crate) read: fn(&Path) -> FileToken,
+    pub(crate) write: fn(&Path, &str, Option<u32>) -> std::io::Result<()>,
+    /// The group of a new file: `Some` when run as root, an error when that group is missing.
+    pub(crate) group: fn() -> Result<Option<u32>, String>,
+    pub(crate) answer: fn(SocketAddr) -> UiAnswer,
+    pub(crate) addresses: fn() -> Vec<(String, Ipv4Addr)>,
+    pub(crate) hostname: fn() -> Option<String>,
+    /// RFC 3339 UTC time for `created`.
+    pub(crate) now: fn() -> String,
+    /// The terminal takes UTF-8 (the QR uses half blocks), else ASCII.
+    pub(crate) utf8: bool,
+}
+
+impl Host {
+    pub(crate) fn system() -> Self {
+        Self {
+            path: PathBuf::from(credentials::CREDENTIALS_PATH),
+            read: credentials::read,
+            write: credentials::write_atomic,
+            group: service_group,
+            answer: web_access::ui_answers,
+            addresses: web_access::up_ipv4,
+            hostname: web_access::hostname,
+            now: || chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            utf8: utf8_locale(),
+        }
+    }
+}
+
+/// Root writes the file for the service group; another user cannot change the owner.
+fn service_group() -> Result<Option<u32>, String> {
+    if !web_access::is_root() {
+        return Ok(None);
+    }
+    web_access::group_id("linkwatch")
+        .map(Some)
+        .ok_or_else(|| "the group linkwatch does not exist: install the package, or run: sudo adduser --system --group linkwatch".into())
+}
+
+/// The first of `LC_ALL`, `LC_CTYPE`, `LANG` that is set names UTF-8.
+fn utf8_locale() -> bool {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .is_some_and(|v| v.to_ascii_lowercase().replace('-', "").contains("utf8"))
+}
+
+/// The command with the real host and the standard streams; `Ok(false)` is exit code 1.
+pub(crate) fn main(web: &Web, o: &Opts) -> anyhow::Result<bool> {
+    let (stdout, stderr, stdin) = (std::io::stdout(), std::io::stderr(), std::io::stdin());
+    let mut io = Io { out: &mut stdout.lock(), err: &mut stderr.lock(), input: &mut stdin.lock() };
+    Ok(run(web, o, &Host::system(), &mut io))
+}
+
+fn say(w: &mut dyn Write, line: &str) {
+    let _ = writeln!(w, "{line}");
+}
+
+/// Runs the command; false is exit code 1.
+pub(crate) fn run(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
+    if let Some(tok) = &web.token {
+        if o.new {
+            say(io.err, &format!("error: {CONFIG_LINE}"));
+            return false;
+        }
+        print_access(tok, web.resolve(&FileToken::Missing).listen, Some(CONFIG_LINE), web, o, host, io);
+        return true;
+    }
+    if o.new { replace(web, o, host, io) } else { show(web, o, host, io) }
+}
+
+fn show(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
+    let file = (host.read)(&host.path);
+    match &file {
+        FileToken::Good(s) => {
+            print_access(s.expose(), web.resolve(&file).listen, None, web, o, host, io);
+            return true;
+        }
+        FileToken::Missing => say(io.err, "no web token yet. Make one: sudo linkwatch web token --new"),
+        FileToken::Bad(why) => {
+            say(io.err, &format!("error: the token file is not valid: {why}"));
+            say(io.err, "replace it: sudo linkwatch web token --new (every device signs in again)");
+        }
+        FileToken::NoAccess(_) => say(io.err, &format!("error: {SUDO_LINE}")),
+    }
+    false
+}
+
+/// `--new`: asks when the new file opens the UI to the network or drops credentials, then writes.
+fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
+    let old = (host.read)(&host.path);
+    let question = match &old {
+        FileToken::NoAccess(_) => {
+            say(io.err, &format!("error: {SUDO_LINE}"));
+            return false;
+        }
+        FileToken::Missing if web.listen.is_none() => {
+            Some(format!("The UI will listen on the home network ({LAN_LISTEN}): every device there can open the sign-in page."))
+        }
+        FileToken::Bad(why) => {
+            Some(format!("{} holds credentials this version cannot read ({why}). A new file replaces them.", host.path.display()))
+        }
+        FileToken::Missing | FileToken::Good(_) => None,
+    };
+    if let Some(q) = question
+        && !confirm(&q, o, io)
+    {
+        say(io.err, "nothing changed");
+        return false;
+    }
+    let Some(secret) = write_new(host, io) else { return false };
+    if o.quiet {
+        return true;
+    }
+    let listen = web.resolve(&FileToken::Good(secret.clone())).listen;
+    print_access(secret.expose(), listen, None, web, o, host, io);
+    match old {
+        FileToken::Missing if web.listen.is_none() => {
+            say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
+        }
+        FileToken::Missing => {}
+        _ => say(io.out, "Every device that signed in with the old token must sign in again."),
+    }
+    true
+}
+
+/// A new secret in a new file; None after an error (said on stderr, without the secret).
+fn write_new(host: &Host, io: &mut Io) -> Option<credentials::Secret> {
+    let group = match (host.group)() {
+        Ok(g) => g,
+        Err(e) => {
+            say(io.err, &format!("error: {e}; nothing changed"));
+            return None;
+        }
+    };
+    let secret = match credentials::generate() {
+        Ok(s) => s,
+        Err(e) => {
+            say(io.err, &format!("error: {e:#}; nothing changed"));
+            return None;
+        }
+    };
+    match (host.write)(&host.path, &credentials::render(&secret, &(host.now)()), group) {
+        Ok(()) => Some(secret),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            say(io.err, &format!("error: {SUDO_LINE}"));
+            None
+        }
+        Err(e) => {
+            say(io.err, &format!("error: cannot write {}: {e}; nothing changed", host.path.display()));
+            None
+        }
+    }
+}
+
+/// True with `--yes`, or when the person types `yes`. No terminal (end of input) is no.
+fn confirm(question: &str, o: &Opts, io: &mut Io) -> bool {
+    if !o.quiet {
+        say(io.out, question);
+    }
+    if o.yes {
+        return true;
+    }
+    let _ = write!(io.out, "Type yes to go on: ");
+    let _ = io.out.flush();
+    let mut line = String::new();
+    let _ = io.input.read_line(&mut line);
+    line.trim() == "yes"
+}
+
+/// The token, the addresses to open (only when the UI answers there), the QR and the warning.
+fn print_access(token: &str, listen: SocketAddr, note: Option<&str>, web: &Web, o: &Opts, host: &Host, io: &mut Io) {
+    say(io.out, &format!("Token: {token}"));
+    if let Some(n) = note {
+        say(io.out, n);
+    }
+    if !web.enabled {
+        say(io.out, "The web UI is off in the config ([web] enabled = false).");
+    } else {
+        match (host.answer)(listen) {
+            UiAnswer::Linkwatch => addresses(token, listen, o, host, io),
+            UiAnswer::Other => say(io.out, &format!("Another program answers on {listen}: {PORT_BUSY}, then restart the service.")),
+            UiAnswer::Nothing => say(
+                io.out,
+                &format!(
+                    "The UI does not answer on {listen}. Start the service: sudo systemctl start linkwatch. \
+                     If it runs, the port was busy at its start: {PORT_BUSY}."
+                ),
+            ),
+        }
+    }
+    say(io.out, CHAT_LINE);
+}
+
+fn url(ip: std::net::IpAddr, port: u16) -> String {
+    format!("http://{}/", SocketAddr::new(ip, port))
+}
+
+fn addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
+    let port = listen.port();
+    let urls: Vec<(String, String)> = if listen.ip().is_loopback() {
+        say(
+            io.out,
+            &format!(
+                "The UI listens on this computer only ({listen}). To open it from other devices, remove the \
+                 listen line under [web] in the config (or set listen = \"{LAN_LISTEN}\") and restart the service."
+            ),
+        );
+        vec![(url(listen.ip(), port), "this computer".into())]
+    } else if listen.ip().is_unspecified() {
+        (host.addresses)().into_iter().map(|(name, ip)| (url(ip.into(), port), name)).collect()
+    } else {
+        vec![(url(listen.ip(), port), String::new())]
+    };
+    let Some((first, _)) = urls.first() else {
+        say(io.out, "No interface has an IPv4 address now: connect the device to the network.");
+        return;
+    };
+    say(io.out, "Open one of these addresses, then paste the token on the sign-in page:");
+    for (u, name) in &urls {
+        say(io.out, &if name.is_empty() { format!("  {u}") } else { format!("  {u}  ({name})") });
+    }
+    if let Some(h) = (host.hostname)().filter(|_| listen.ip().is_unspecified()) {
+        say(io.out, &format!("  http://{h}.local:{port}/  (works when the device announces mDNS, for example avahi)"));
+    }
+    let with_token = format!("{first}?token={token}");
+    say(io.out, &format!("Or open the address with the token once: {with_token}"));
+    if o.qr {
+        match qr::render(&with_token, host.utf8) {
+            Some(code) => {
+                say(io.out, "Or scan this code with the phone camera:");
+                let _ = io.out.write_all(code.as_bytes());
+            }
+            None => say(io.out, "The address is too long for a QR code."),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

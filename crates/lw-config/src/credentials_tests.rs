@@ -81,8 +81,12 @@ fn a_bad_file_names_the_key_and_never_the_secret() {
         ("version as text", v1(&o).replace("version = 1", "version = \"1\""), "version"),
         ("two credentials", format!("{}\n[[credential]]\n{o}\n", v1(&o)), "credential"),
         ("no credential", "version = 1\n".into(), "credential"),
-        ("unknown key in the credential", v1(&format!("{o}\nrevoked = true")), "revoked"),
-        ("unknown top key", v1(&o).replace("version = 1", "version = 1\nextra = 1"), "extra"),
+        ("unknown key in the credential", v1(&format!("{o}\nrevoked = true")), "unknown key"),
+        ("unknown top key", v1(&o).replace("version = 1", "version = 1\nextra = 1"), "unknown key"),
+        // The secret pasted as a key: the message never echoes text before `=` (review f6).
+        ("secret as a key", v1(&format!("{o}\n{SECRET} = 1")), "unknown key"),
+        ("secret as a top key", v1(&o).replace("version = 1", &format!("version = 1\n{SECRET} = true")), "unknown key"),
+        ("secret as a key without a value", v1(&format!("{o}\n{SECRET} =")), "line"),
         ("short secret", v1(&o.replace(SECRET, "abc")), "secret"),
         ("bad name", v1(&o.replace("name = \"owner\"", "name = \"Owner Name\"")), "name"),
         ("bad kind", v1(&o.replace("kind = \"owner\"", "kind = \"viewer\"")), "kind"),
@@ -121,7 +125,7 @@ fn the_reader_checks_presence_mode_and_format() {
     assert!(matches!(credentials::read(&path), FileToken::Missing));
 
     let secret = Secret::new(SECRET.into());
-    credentials::write_atomic(&path, &credentials::render(&secret, CREATED)).unwrap();
+    credentials::write_atomic(&path, &credentials::render(&secret, CREATED), None).unwrap();
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
     match credentials::read(&path) {
         FileToken::Good(s) => assert_eq!(s.expose(), SECRET),
@@ -139,4 +143,43 @@ fn the_reader_checks_presence_mode_and_format() {
     std::fs::write(&path, v1(&owner()).replace("version = 1", "version = 2")).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
     assert!(matches!(credentials::read(&path), FileToken::Bad(_)));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_new_file_replaces_the_old_one_in_one_rename_and_leaves_no_temporary_file() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("web-credentials.toml");
+    let old = Secret::new(SECRET.into());
+    credentials::write_atomic(&path, &credentials::render(&old, CREATED), None).unwrap();
+    let old_ino = std::fs::metadata(&path).unwrap().ino();
+    // A temporary file of an earlier crash: wider mode, other content. The next write removes it.
+    let stale = dir.path().join(".web-credentials.toml.new");
+    std::fs::write(&stale, "partial").unwrap();
+    std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let new = credentials::generate().unwrap();
+    credentials::write_atomic(&path, &credentials::render(&new, CREATED), None).unwrap();
+    let meta = std::fs::metadata(&path).unwrap();
+    assert_ne!(meta.ino(), old_ino, "a new inode: the old file was replaced by a rename, not edited in place");
+    assert_eq!(meta.permissions().mode() & 0o777, 0o640);
+    assert!(!stale.exists(), "no temporary file stays");
+    match credentials::read(&path) {
+        FileToken::Good(s) => assert_eq!(s.expose(), new.expose()),
+        other => panic!("{other:?}"),
+    }
+    let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+}
+
+#[test]
+fn a_write_error_keeps_its_kind_and_never_holds_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    // The parent is a file: the write fails before any byte of the secret is written.
+    let parent = dir.path().join("not-a-dir");
+    std::fs::write(&parent, "x").unwrap();
+    let text = credentials::render(&Secret::new(SECRET.into()), CREATED);
+    let err = credentials::write_atomic(&parent.join("web-credentials.toml"), &text, None).unwrap_err();
+    assert!(!err.to_string().contains(SECRET), "{err}");
 }

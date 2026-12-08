@@ -12,7 +12,7 @@ This document captures how **linkwatch** is installed, discovered, secured, and 
 What happens today:
 1. `linkwatch run` records the session and serves the web UI. `[web] listen` sets the address (default `127.0.0.1:8080`); `[web] enabled = false` or `--no-web` turns the UI off.
 2. `[web] token` is optional and the operator writes it (16 or more characters of `A-Z a-z 0-9 _ -`). linkwatch generates no token. `[web] view = "token"` (default) or `"open"` (reads need no token, changes do).
-3. For LAN access the operator looks up the host's IP address and opens `http://<ip>:8080/`. Without the token a sign-in page asks for it and says how to read it with sudo (task 0439). `?token=<token>` also works: the server sets a 90-day cookie and redirects to the same URL without the token. Scripts send `Authorization: Bearer <token>`.
+3. For LAN access the operator runs `sudo linkwatch web token`: it prints the token and the addresses where the UI answers (`--qr`: a terminal QR code of `http://<ip>:8080/?token=<token>`), or "port busy, change [web] listen". The operator opens `http://<ip>:8080/`. Without the token a sign-in page asks for it and says how to read it with sudo (task 0439). `?token=<token>` also works: the server sets a 90-day cookie and redirects to the same URL without the token. Scripts send `Authorization: Bearer <token>`.
 4. A request without a token passes only with an allowed `Host` header: an IPv4 or bracketed IPv6 address, `localhost`, a name without a dot, or a name that ends in `.local`, `.lan`, `.home.arpa` or `.internal`. Others get `403`. A request with the correct token has no `Host` check.
 5. A busy port logs an error and the monitor runs without the UI. Firewall rules, Docker `bridge` isolation or laptop sleep fail silently or with opaque browser errors.
 6. Live data comes from the Server-Sent Events stream `GET /api/live`.
@@ -38,7 +38,7 @@ Design goals:
 - **Fallback always required:** mDNS fails on Android (older OS / OEM ROMs), corporate VPNs, VLAN splits, and routers with Client/AP Isolation enabled. Every mDNS announcement must remain secondary to direct LAN IP + QR + explicit static URL.
 
 ### 2.3 QR Pairing & Authentication Flow
-- Generate an ASCII/UTF-8 terminal QR code on startup (when attached to a TTY or via `linkwatch web qr`) encoding `http://<lan-ip-or-mdns>:<port>/#token=<bearer>`.
+- Built (task 0440): `sudo linkwatch web token --qr` prints a UTF-8 (or ASCII) terminal QR code of `http://<lan-ip>:<port>/?token=<token>`; the server moves the token into a cookie and drops it from the URL. Not built: a QR on startup and the `#token=` form below.
 - **Why `#token=` instead of `?token=`:** URL fragments stay client-side; they are not written to HTTP proxy access logs or `Referer` headers. The Web UI reads `location.hash`, stores the token in `localStorage`/`sessionStorage`, and immediately calls `history.replaceState` to strip the fragment from the address bar.
 - **Two-tier tokens (future):**
   - `operator`: full live control, speedtests, settings, deletion, raw export.

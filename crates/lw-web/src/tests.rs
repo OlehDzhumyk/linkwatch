@@ -272,6 +272,7 @@ async fn open_view_reads_without_token_but_changes_need_it() {
     let v = json(&get(addr, "/api/control").await.1);
     assert_eq!(v["enabled"], false);
     assert!(v["reason"].as_str().unwrap().contains("read-only"), "{v}");
+    assert_eq!(v["off"], "read_only", "{v}");
     // With the token the same client may control.
     assert_eq!(json(&get_auth(addr, "/api/control").await.1)["enabled"], true);
 

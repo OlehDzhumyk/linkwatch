@@ -69,3 +69,47 @@ A bad file never stops the measurement: the web server starts in every row. No l
 
 Round 1 (config and service side, branch `t3/w31-0440`): done. Round 2 is left: the `web token`
 command, packaging (postinst, postrm, packaged config), INSTALL, LIMITS and the ADR (spec §9).
+
+## Round 2b state table (command, packaging, web; written before the code)
+
+Source: spec §4, §5, §8, "Round 2 additions", round 2a items and the review of rounds 1 and 2a
+(f1-f6). "Answers" = the UI on the listen address (`0.0.0.0` is asked on `127.0.0.1`) gives the
+linkwatch sign-in style (`GET /signin.css`, 200, marker line) within 1 s.
+
+| Case | `web token` (show) | `web token --new` | Exit |
+|---|---|---|---|
+| Config token set | the config token, "this token comes from the config file; `--new` does not change it" | the same line, no secret, file unchanged | 0 / 1 |
+| Good file, UI answers | `Token:`, one address per up IPv4 interface (or the one `listen` address), `.local` line, `?token=` line, chat warning | new file; same text plus "every device ... must sign in again" | 0 |
+| Good file, another process answers | `Token:`, "port busy, change [web] listen" in place of the addresses | new file; the same | 0 |
+| Good file, nothing answers | `Token:`, "the UI does not answer ... start the service ...; if it runs: port busy, change [web] listen"; no address | new file; the same | 0 |
+| `listen` on loopback | `Token:`, one line: UI is local only, how to change it | the same | 0 |
+| No file, no config token (0.x) | "no web token yet: sudo linkwatch web token --new" | listen absent: prints "the UI will listen on the home network (0.0.0.0:8080)" and the restart line, asks `yes` unless `--yes` | 1 / 0 |
+| Bad file (`version = 2`, format, mode) | the reason (no secret), "replace: ... --new" | "holds credentials this version cannot read", asks `yes` unless `--yes`; no `yes`: file unchanged | 1 / 0 or 1 |
+| No read permission | "run with sudo (the token file is readable by root and the linkwatch group)"; no part of the file | the same when the directory is not writable; no secret | 1 |
+| Group `linkwatch` missing, run as root | – | exit 1 before it writes: "create the group (install the package)"; file unchanged | 1 |
+| Crash during `--new` | – | only `.web-credentials.toml.new` (0640 or narrower) can stay; the next `--new` removes it; the old file stays whole until `rename` | – |
+| `--new` while the service runs | – | the service uses the new token within 2 s; open `/api/live` streams end within 2 s | 0 |
+| `--qr` | after the text: a QR of `http://<first address>:<port>/?token=<secret>`; half blocks with a UTF-8 locale, else `##` / spaces | the same after the write | – |
+| `--quiet` | – | prints nothing on success; errors only, never the secret | – |
+
+| Package case (postinst `configure`, postrm) | Token file | Output |
+|---|---|---|
+| First install (`$2` empty), no file, no network | made by `linkwatch web token --new --yes --quiet` (one writer), 0640 `root:linkwatch` (group made first) | `web UI token: sudo linkwatch web token`; never the secret |
+| First install, file exists (purge was not done, or `deploy/install.sh` before) | unchanged (same secret) | the same line |
+| First install, the command fails (config token, bad config) | not made; postinst does not fail | one line naming `sudo linkwatch web token` |
+| Upgrade or `dpkg-reconfigure` (`$2` set) | never made, changed or printed; listen unchanged | as before |
+| Remove, then install (conffiles stay, `$2` set) | unchanged | as before |
+| Purge | deleted (with its `.new` file) | – |
+| `deploy/install.sh` | made if absent (same command); `deploy/linkwatch.toml` missing: copies `packaging/linkwatch.toml` | the same line |
+
+| Web / check case | Answer |
+|---|---|
+| `GET /signin?next=/sessions`, then a right token | 303 to `/sessions`; the language link keeps `next` |
+| `next=//evil`, `next=/\evil`, `next=http://x` | 303 to `/` |
+| Locked (bad file at start) (f2) | sign-in page: "the token file on the device is not valid ... sudo linkwatch check"; never "wrong token" or "token was changed" |
+| `check`, web port held by the running linkwatch | `OK web port ... (the running linkwatch service)` |
+| `check`, web port held by another process | `WARN web port` + `change [web] listen` (as before) |
+| `check`, token file not readable (f1) | `WARN web token` (the service may read it) + `fix: run the check with sudo ...`; never `--new` |
+| File reader error text (f6) | names only known keys (`version`, `name`, `kind`, `secret`, `created`); an unknown key is "unknown key", never its text |
+| Menu text (f4) | follows `control.off`: no token: "no web token: run sudo linkwatch web token --new"; bad file: "token file not valid: sudo linkwatch check"; read-only: sign in |
+| File not owned by root (f7, optional) | not done in 2b (follow-up) |

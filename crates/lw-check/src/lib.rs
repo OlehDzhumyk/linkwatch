@@ -11,6 +11,7 @@ mod preflight_net;
 mod preflight_router;
 mod preflight_wifi;
 pub mod readiness;
+pub mod web_access;
 mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};

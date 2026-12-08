@@ -26,6 +26,9 @@ pub(crate) enum Problem {
     WrongToken,
     /// The browser keeps a token that is no longer the configured one.
     OldCookie,
+    /// The token file on the device is not valid (locked server): no token can be right, so the
+    /// page never blames the token of the person (review f2).
+    BadFile,
 }
 
 impl Problem {
@@ -59,6 +62,7 @@ struct Texts {
     keep: &'static str,
     wrong: &'static str,
     old: &'static str,
+    bad_file: &'static str,
     other: (&'static str, &'static str),
 }
 
@@ -76,6 +80,8 @@ const EN: Texts = Texts {
            sudo linkwatch web token --new",
     wrong: "This token is wrong. Check it and try again.",
     old: "The saved token no longer works: the token was changed. Paste the new token.",
+    bad_file: "The token file on the device is not valid, so no token works now. A person who can run sudo \
+               on the device can see why with this command: sudo linkwatch check",
     other: ("uk", "Українською"),
 };
 
@@ -93,6 +99,8 @@ const UK: Texts = Texts {
            sudo linkwatch web token --new",
     wrong: "Цей токен неправильний. Перевірте його і спробуйте ще раз.",
     old: "Збережений токен більше не діє: токен змінили. Вставте новий токен.",
+    bad_file: "Файл токена на пристрої недійсний, тому зараз жоден токен не діє. Людина, яка може виконати \
+               sudo на пристрої, побачить причину цією командою: sudo linkwatch check",
     other: ("en", "In English"),
 };
 
@@ -143,9 +151,10 @@ pub(crate) fn local_target(path: &str, query: Option<&str>) -> String {
     if target.bytes().all(|b| b.is_ascii_graphic()) { target } else { "/".into() }
 }
 
-/// The `next` field of the form: a path on this server, else `/`.
+/// The `next` field of the form or the query: a path on this server, else `/`. A second `/` or
+/// `\\` at the start is another host for a browser, so it gives `/` too.
 fn safe_next(next: &str) -> String {
-    if !next.starts_with('/') {
+    if !next.starts_with('/') || next[1..].starts_with(['/', '\\']) {
         return "/".into();
     }
     let (p, q) = next.split_once('?').map_or((next, None), |(p, q)| (p, Some(q)));
@@ -165,6 +174,32 @@ fn pasted_token(text: &str) -> &str {
         Some((_, rest)) => rest.split(['"', '\'']).next().unwrap_or("").trim(),
         None => t,
     }
+}
+
+/// The decoded value of `key` in a query string (`%XX` and `+`), or None.
+fn query_value(query: Option<&str>, key: &str) -> Option<String> {
+    let raw = query?.split('&').find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))?;
+    let mut out = Vec::with_capacity(raw.len());
+    let mut bytes = raw.bytes();
+    while let Some(b) = bytes.next() {
+        match b {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let hex: Vec<u8> = bytes.by_ref().take(2).collect();
+                let v = std::str::from_utf8(&hex).ok().and_then(|h| u8::from_str_radix(h, 16).ok())?;
+                out.push(v);
+            }
+            _ => out.push(b),
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// `next` for a URL query: every byte outside `A-Z a-z 0-9 - . _ ~` is `%XX`.
+fn encode_query(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect()
 }
 
 fn no_store(r: &mut Response) {
@@ -195,7 +230,10 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
         Problem::None => String::new(),
         Problem::WrongToken => format!(r#"<p class="alert" role="alert">{}</p>"#, t.wrong),
         Problem::OldCookie => format!(r#"<p class="alert" role="alert">{}</p>"#, t.old),
+        Problem::BadFile => format!(r#"<p class="alert" role="alert">{}</p>"#, t.bad_file),
     };
+    // The language link keeps the page to open after the sign-in.
+    let next_q = if next == "/" { String::new() } else { format!("&amp;next={}", encode_query(next)) };
     let body = format!(
         r#"<!doctype html>
 <html lang="{code}">
@@ -208,7 +246,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 </head>
 <body>
 <main>
-<p class="lang"><a href="?lang={other_code}">{other_name}</a></p>
+<p class="lang"><a href="/signin?lang={other_code}{next_q}">{other_name}</a></p>
 <h1>{title}</h1>
 <p>{intro}</p>
 {alert}
@@ -238,6 +276,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
         where_title = t.where_title,
         where_text = t.where_text,
         command = TOKEN_COMMAND,
+        next_q = next_q,
         copy = t.copy,
         keep = t.keep.replace("{days}", &(COOKIE_MAX_AGE_S / 86_400).to_string()),
     );
@@ -250,11 +289,14 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
     r
 }
 
-/// `GET /signin`: the page (also in `view = "open"`, to sign in for control).
+/// `GET /signin`: the page (also in `view = "open"`, to sign in for control). `?next=` (from the
+/// UI after a 401) is the page to open after the sign-in, when it is a path on this server.
 pub(crate) async fn show(State(st): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    let next = query_value(uri.query(), "next").map_or_else(|| "/".to_string(), |n| safe_next(&n));
     match st.tokens.access() {
         Access::Open => see_other("/"),
-        Access::Token(_) | Access::Locked => page(&headers, uri.query(), "/", Problem::None, StatusCode::OK),
+        Access::Token(_) => page(&headers, uri.query(), &next, Problem::None, StatusCode::OK),
+        Access::Locked => page(&headers, uri.query(), &next, Problem::BadFile, StatusCode::OK),
     }
 }
 
@@ -283,8 +325,9 @@ pub(crate) async fn submit(State(st): State<AppState>, headers: HeaderMap, uri: 
         return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
     }
     let next = safe_next(&f.next);
+    let problem = if tok.is_none() { Problem::BadFile } else { Problem::WrongToken };
     if let Some(tok) = tok.filter(|t| eq_const(pasted_token(&f.token).as_bytes(), t.as_bytes())) {
         return signed_in(&next, &tok);
     }
-    page(&headers, uri.query(), &next, Problem::WrongToken, StatusCode::UNAUTHORIZED)
+    page(&headers, uri.query(), &next, problem, StatusCode::UNAUTHORIZED)
 }

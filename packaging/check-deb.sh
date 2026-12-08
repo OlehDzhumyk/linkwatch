@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check a .deb made by packaging/build-deb.sh: the files are at the paths that docs/INSTALL.md
-# names, with the right modes, the config files are conffiles, and neither the unit nor a
-# maintainer script points to /usr/local.
+# names, with the right modes, the config files are conffiles, neither the unit nor a
+# maintainer script points to /usr/local, and the web token file is made on the device only.
 #   packaging/check-deb.sh target/deb/linkwatch_<version>_<arch>.deb
 # Needs dpkg-deb. Exit 1 names each failed check.
 set -eu
@@ -46,6 +46,14 @@ for f in postinst prerm postrm; do
   [ -x "$work/control/$f" ] || bad "maintainer script $f is missing or not executable"
 done
 grep -qx "Version: $version" "$work/control/control" || bad "control Version is not $version (Cargo.toml)"
+
+# The web token file (task 0440) is made on the device, never shipped: not in the package, not a
+# conffile (dpkg would own a secret). The maintainer scripts make, keep and purge it: table test.
+if grep -q 'web-credentials' "$work/list" "$work/control/conffiles"; then
+  bad "the web token file is in the package or a conffile"
+fi
+grep -q 'web token --new --yes --quiet' "$work/control/postinst" || bad "postinst does not make the token file with the binary"
+sh "$root/packaging/deb/maintainer.test.sh" "$work/control" || bad "maintainer script table test (packaging/deb/maintainer.test.sh)"
 
 [ "$fail" = 0 ] && echo "check-deb: OK $deb"
 exit "$fail"

@@ -83,3 +83,13 @@ support-report --tolerance-s args=1
 support-report --tolerance-s default=2
 support-report <1>
 support-report <1> args=1..
+web
+web token
+web token --new
+web token --new args=0
+web token --qr
+web token --qr args=0
+web token --quiet
+web token --quiet args=0
+web token --yes
+web token --yes args=0

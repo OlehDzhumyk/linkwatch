@@ -55,6 +55,8 @@ pub enum FileToken {
     Good(Secret),
     /// The file exists but gives no token. The text says why and never holds a secret.
     Bad(String),
+    /// The file exists but this user may not read it (run as root or the linkwatch group).
+    NoAccess(String),
 }
 
 /// The token rule of `web.token`, also for the file secret.
@@ -92,6 +94,9 @@ pub fn read(path: &Path) -> FileToken {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return FileToken::Missing,
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            return FileToken::NoAccess(format!("cannot read {}: permission denied", path.display()));
+        }
         Err(e) => return FileToken::Bad(format!("cannot read {}: {e}", path.display())),
     };
     if let Err(m) = check_file(&file, path) {
@@ -179,20 +184,26 @@ fn rfc3339_utc(s: &str) -> bool {
     seps && tail && num(0..4).is_some() && ranges.into_iter().all(|(r, lo, hi)| num(r).is_some_and(|v| (lo..=hi).contains(&v)))
 }
 
-/// A TOML error without the value: the message of `unknown field` / `missing field` names only
-/// keys; any other message can quote a value (the secret), so only the line and its key are shown.
+/// The keys of a v1 file. An error names only these: any other text before `=` can be a secret
+/// that was pasted in the wrong place.
+const KNOWN_KEYS: [&str; 5] = ["version", "name", "kind", "secret", "created"];
+
+/// A TOML error without the value: the line, a known key on it, and a fixed text. The message of
+/// the parser is never shown: `unknown field` echoes the key, other messages can quote a value.
 fn toml_error(text: &str, e: &toml::de::Error) -> String {
     let msg = e.message();
-    let names_only = ["unknown field", "missing field", "duplicate key", "duplicate field"].iter().any(|p| msg.starts_with(p));
-    let msg = if names_only { msg.lines().next().unwrap_or(msg) } else { "invalid value" };
+    let msg = if msg.starts_with("unknown field") {
+        "unknown key (this linkwatch reads only version, name, kind, secret, created)"
+    } else if msg.starts_with("missing field") {
+        "a key is missing (version = 1 and one [[credential]] with name, kind, secret, created)"
+    } else if msg.starts_with("duplicate key") || msg.starts_with("duplicate field") {
+        "duplicate key"
+    } else {
+        "invalid value"
+    };
     let Some(start) = e.span().map(|s| s.start) else { return msg.to_string() };
     let line_no = text.get(..start).map_or(0, |t| t.matches('\n').count()) + 1;
-    let key = text
-        .lines()
-        .nth(line_no - 1)
-        .and_then(|l| l.split_once('='))
-        .map(|(k, _)| k.trim())
-        .filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+    let key = text.lines().nth(line_no - 1).and_then(|l| l.split_once('=')).map(|(k, _)| k.trim()).filter(|k| KNOWN_KEYS.contains(k));
     match key {
         Some(k) => format!("line {line_no}, key {k}: {msg}"),
         None => format!("line {line_no}: {msg}"),
@@ -218,10 +229,13 @@ pub fn render(secret: &Secret, created: &str) -> String {
 }
 
 /// Writes `text` to `path` in one step: a temporary file in the same directory with mode
-/// [`FILE_MODE`], `fsync`, then `rename`. The owner (`root:linkwatch`) is set by the caller.
-pub fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
+/// [`FILE_MODE`] and the group `group` (set before the secret is written), `fsync`, `rename`, then
+/// `fsync` of the directory. A crash leaves the old file whole, and at most the temporary file
+/// (mode 0640 or narrower), which the next write removes. The error keeps its kind (for example
+/// `PermissionDenied`) and never holds the text.
+pub fn write_atomic(path: &Path, text: &str, group: Option<u32>) -> std::io::Result<()> {
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let name = path.file_name().ok_or_else(|| anyhow::anyhow!("{} has no file name", path.display()))?;
+    let name = path.file_name().ok_or_else(|| std::io::Error::other(format!("{} has no file name", path.display())))?;
     let tmp = dir.join(format!(".{}.new", name.to_string_lossy()));
     let _ = std::fs::remove_file(&tmp);
     let mut opts = std::fs::OpenOptions::new();
@@ -233,6 +247,12 @@ pub fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
         // The mode of `open` is reduced by the umask; the file gets exactly FILE_MODE.
         #[cfg(unix)]
         f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(FILE_MODE))?;
+        #[cfg(unix)]
+        if let Some(g) = group {
+            std::os::unix::fs::fchown(&f, None, Some(g))?;
+        }
+        #[cfg(not(unix))]
+        let _ = group;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         std::fs::rename(&tmp, path)
@@ -240,5 +260,10 @@ pub fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
-    result.map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))
+    result?;
+    // The rename is durable only when the directory is on disk too.
+    if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    Ok(())
 }

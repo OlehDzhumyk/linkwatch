@@ -40,7 +40,7 @@ impl Web {
         let source = match (&self.token, file) {
             (Some(_), _) => TokenSource::Config,
             (None, FileToken::Good(_)) => TokenSource::File,
-            (None, FileToken::Bad(_)) => TokenSource::BadFile,
+            (None, FileToken::Bad(_) | FileToken::NoAccess(_)) => TokenSource::BadFile,
             (None, FileToken::Missing) => TokenSource::None,
         };
         let default = if source == TokenSource::File { LAN_LISTEN } else { LOCAL_LISTEN };

@@ -39,6 +39,16 @@ pub(crate) enum Access {
     Locked,
 }
 
+impl Access {
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Open, Self::Open) | (Self::Locked, Self::Locked) => true,
+            (Self::Token(a), Self::Token(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
 /// The token source of a server.
 pub(crate) enum Tokens {
     Fixed(Option<Arc<str>>),
@@ -78,6 +88,25 @@ impl Tokens {
         }
     }
 
+    /// Completes when the rule changes: a new token, or the first token of an open server. A live
+    /// stream ends then, so a captured old token stops within 2 s (spec §6). A fixed token never
+    /// changes. One forced look per [`LIVE_TOKEN_CHECK`](crate::limits::LIVE_TOKEN_CHECK).
+    pub(crate) async fn changed(self: Arc<Self>) {
+        let Self::File { file, state } = &*self else { return std::future::pending().await };
+        let now = || {
+            let mut s = state.lock().unwrap_or_else(PoisonError::into_inner);
+            s.refresh(file);
+            s.access.clone()
+        };
+        let start = now();
+        loop {
+            tokio::time::sleep(crate::limits::LIVE_TOKEN_CHECK).await;
+            if !now().same(&start) {
+                return;
+            }
+        }
+    }
+
     /// The rule for a request now; looks at the file at most once per recheck interval.
     pub(crate) fn access(&self) -> Access {
         match self {
@@ -113,13 +142,19 @@ impl FileState {
                 self.access = Access::Token(Arc::from(t));
             }
             TokenRead::Missing => match self.access {
-                Access::Token(_) => tracing::warn!("web: {path} was removed; the last token stays in use until a restart"),
+                Access::Token(_) => tracing::warn!(
+                    "web: {path} was removed; the last token stays in use until a restart; after a restart the UI has no token \
+                     (make one: sudo linkwatch web token --new)"
+                ),
                 Access::Locked => tracing::warn!("web: {path} does not exist; the UI shows only the sign-in page"),
                 Access::Open => {}
             },
             TokenRead::Bad(why) => {
                 if matches!(self.access, Access::Token(_)) {
-                    tracing::warn!("web: token file not valid ({why}); the last good token stays in use; run `linkwatch check`");
+                    tracing::warn!(
+                        "web: token file not valid ({why}); the last good token stays in use until a restart, then the UI \
+                         shows only the sign-in page; run `linkwatch check`"
+                    );
                 } else {
                     tracing::warn!("web: token file not valid ({why}); the UI shows only the sign-in page; run `linkwatch check`");
                     self.access = Access::Locked;
