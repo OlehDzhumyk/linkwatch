@@ -1,6 +1,7 @@
 //! The DNS servers that a path probes.
 
-use std::net::Ipv4Addr;
+use crate::model::as_v4;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 /// The servers that every path probes, in the order of the rotation. The first list that is not
@@ -16,9 +17,13 @@ use std::path::Path;
 /// fallback: it may have no DNS listener, which would give a false `DnsDown`. Known limits: a
 /// server that only one link reaches (VPN, per-link resolver, paths on different networks) gives
 /// `DnsDown` on the other paths when it is asked, and that can name a path.
-pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, configured: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
+///
+/// The result is IPv4: the server of a probe is stored in `ProbeResult.server` (ADR 0012 rule 2).
+/// The config check refuses an IPv6 entry of `configured`.
+pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, configured: &[IpAddr]) -> Vec<Ipv4Addr> {
+    let configured: Vec<Ipv4Addr> = configured.iter().copied().filter_map(as_v4).collect();
     let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
-    for_links_in(Path::new("/run/systemd"), &links, configured, resolv_conf_servers)
+    for_links_in(Path::new("/run/systemd"), &links, &configured, resolv_conf_servers)
 }
 
 /// [`for_paths`] for the links `ifindexes` (`None`: index not known) below `run_systemd`.

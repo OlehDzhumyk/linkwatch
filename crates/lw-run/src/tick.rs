@@ -246,7 +246,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     if !usable {
         return Probed { s, dns_ans: None, slowest_rtt_ms: None };
     }
-    let gw_target = t.gateway.or(link.gateway);
+    let gw_target = t.gateway.or(link.gateway.map(Into::into));
     let gw_f = async {
         match gw_target {
             Some(g) => Some(probe::icmp::ping(&iface, g, timeout).await),
@@ -255,7 +255,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     };
     let isp_f = async {
         match isp {
-            Some(h) => Some(probe::icmp::ping(&iface, h, timeout).await),
+            Some(h) => Some(probe::icmp::ping(&iface, h.into(), timeout).await),
             None => None,
         }
     };
@@ -269,8 +269,9 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     };
     let dns_f = async {
         let srv = dns?;
-        let (res, ans) = probe::dns::query_with_answers(&iface, srv, &t.dns_name, timeout).await;
-        Some((srv, res, ans))
+        let (res, ans) = probe::dns::query_with_answers(&iface, srv.into(), &t.dns_name, timeout).await;
+        // A records are IPv4, and the security check reads IPv4 only.
+        Some((srv, res, ans.into_iter().filter_map(as_v4).collect()))
     };
     let (gw, isp, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
     probed(s, Answers { gw, isp, net, tcp, dns })

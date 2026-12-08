@@ -3,9 +3,9 @@
 
 use super::deep::quantile;
 use super::{Item, Level, item};
-use lw_model::IfaceRole;
+use lw_model::{IfaceRole, as_v4};
 use lw_sense::{link, probe};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 /// Idle baseline of one interface (`linkwatch calibrate`).
@@ -61,7 +61,7 @@ async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr
     let mut tick = tokio::time::interval(Duration::from_millis(200));
     while Instant::now() < end {
         tick.tick().await;
-        let r = probe::icmp::ping(&iface, gw, Duration::from_millis(900)).await;
+        let r = probe::icmp::ping(&iface, gw.into(), Duration::from_millis(900)).await;
         b.sent += 1;
         match r.rtt_ms.filter(|_| r.ok) {
             Some(v) => rtt.push(v),
@@ -77,7 +77,8 @@ async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr
 
 /// `linkwatch calibrate`: probes every gateway at 5 Hz for `seconds` while it measures the
 /// host's timer jitter. Gives the idle noise floor of this device (section 3.2, single node).
-pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<Ipv4Addr>, seconds: u64) -> Calibration {
+pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>, seconds: u64) -> Calibration {
+    let gateway = gateway.and_then(as_v4);
     let dur = Duration::from_secs(seconds.max(5));
     let at = chrono::Utc::now();
     let paths = futures::future::join_all(ifaces.iter().map(|(n, r)| baseline_iface(n.clone(), *r, gateway, dur)));

@@ -137,7 +137,7 @@ impl Acc {
                     sa.gateway_ip = s.link.gateway;
                 }
                 if sa.subnet.is_none() {
-                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
+                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
                 }
                 if !classify::is_no_link(s.role, s.state) {
                     let ts = env.sample_time();

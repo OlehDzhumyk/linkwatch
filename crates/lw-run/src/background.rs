@@ -14,7 +14,7 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
             if !(l.carrier && l.ipv4.is_some()) {
                 continue;
             }
-            let gw_ip = ctx.cfg.targets.gateway.or(l.gateway);
+            let gw_ip = ctx.cfg.targets.gateway.and_then(as_v4).or(l.gateway);
             let dhcp = link::dhcp_server(name);
             let mac = gw_ip.and_then(|g| link::arp_mac(g, Some(name)));
             let evs = {
@@ -26,7 +26,7 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
                 evs
             };
             ctx.emit_all(evs);
-            let sub = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
+            let sub = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
             ctx.update_fingerprint(|fp| {
                 let mut ch = false;
                 if fp.gateway_ip.is_none()
@@ -90,7 +90,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         for (name, _) in order {
             let l = link::read(name);
             if let Some(gw) = l.gateway.filter(|_| l.carrier) {
-                found = probe::discover_isp_hop(name, gw, Duration::from_secs(2)).await;
+                found = probe::discover_isp_hop(name, gw.into(), Duration::from_secs(2)).await.and_then(as_v4);
                 if found.is_some() {
                     break;
                 }

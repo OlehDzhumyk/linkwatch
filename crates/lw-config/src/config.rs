@@ -3,7 +3,7 @@
 use lw_model::IfaceRole;
 pub use lw_model::{Classify, Storage};
 use serde::{Deserialize, Serialize};
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,17 +72,17 @@ pub struct IfaceConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct Targets {
     /// Router. None = take the default gateway of each interface.
-    pub gateway: Option<Ipv4Addr>,
+    pub gateway: Option<IpAddr>,
     /// First hop inside the ISP. "auto" discovery when None and `isp_hop_auto`.
-    pub isp_hop: Option<Ipv4Addr>,
+    pub isp_hop: Option<IpAddr>,
     pub isp_hop_auto: bool,
     /// ICMP targets on the internet. Internet is "down" only when ALL fail.
-    pub internet: Vec<Ipv4Addr>,
+    pub internet: Vec<IpAddr>,
     /// TCP connect targets (ICMP may be filtered or rate-limited).
     pub tcp: Vec<SocketAddr>,
     /// DNS servers to query. Empty = the system resolvers from /etc/resolv.conf
     /// (skipping 127.0.0.53 stub, which is resolved via resolvectl data when possible).
-    pub dns_servers: Vec<Ipv4Addr>,
+    pub dns_servers: Vec<IpAddr>,
     pub dns_name: String,
 }
 
@@ -242,7 +242,7 @@ impl Default for Targets {
             gateway: None,
             isp_hop: None,
             isp_hop_auto: true,
-            internet: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8), Ipv4Addr::new(9, 9, 9, 9)],
+            internet: [[1, 1, 1, 1], [8, 8, 8, 8], [9, 9, 9, 9]].map(IpAddr::from).to_vec(),
             tcp: vec![SocketAddr::from(([1, 1, 1, 1], 443)), SocketAddr::from(([8, 8, 8, 8], 443))],
             dns_servers: vec![],
             dns_name: "example.com".into(),

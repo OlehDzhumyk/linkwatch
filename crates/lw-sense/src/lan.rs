@@ -54,7 +54,7 @@ pub async fn sweep(iface: &str, targets: &[Ipv4Addr], timeout: Duration) -> u32 
         let Ok(permit) = sem.clone().acquire_owned().await else { break };
         let iface = iface.to_string();
         tasks.spawn(async move {
-            let r = icmp::ping(&iface, dst, timeout).await;
+            let r = icmp::ping(&iface, dst.into(), timeout).await;
             drop(permit);
             r.ok
         });

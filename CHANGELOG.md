@@ -10,6 +10,10 @@ All notable changes to `linkwatch` are documented in this file.
   say "Wi-Fi only", also when its own cable stayed up. The comparison detail for a clean and a
   polluted point that failed together now says why no fault is named, not "2 of 2 observers failed".
   A pack of one session is unchanged.
+- **Address types are ready for IPv6 (task 0235):** the `[targets]` addresses and the probes take
+  both families as a type. ICMP and DNS probes stay IPv4 only; `targets.tcp` accepts IPv6, as before. An IPv6 address in `gateway`, `isp_hop`,
+  `internet` or `dns_servers` stops the start with an error that names the key (before: a parse
+  error). Recorded sessions and the API do not change.
 - **The documents match the product (task 0312, 1.0 R3):** CI now fails when a threshold quoted in
   `docs/INCIDENT-ATTRIBUTION.md` differs from its constant (`tools/check-thresholds.py`; hidden
   `<!--lim: NAME-->` markers). `docs/UI-DESIGN.md` marks each section as built or historical.
