@@ -1,11 +1,11 @@
 ---
 id: 0442
 title: target network: record the network at start, a different network starts a new session, check names the measured network
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w30-0442
 ---
 
 ## Why
