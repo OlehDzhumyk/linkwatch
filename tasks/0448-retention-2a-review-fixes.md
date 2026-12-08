@@ -10,16 +10,6 @@ branch: t3/w39-0326-2a
 
 ## Why
 
-## Done when
-
-- [ ] 
-- [ ] Owned files: 
-
-## How to check
-
-
-## Why
-
 Opus review r1 of 0326 round 2a (branch t3/w39-0326-2a, head d6db292f): 1 must, 4 should, 4 nit.
 ak allows no third review round on 0326 (two ADR rounds used), so the findings live here.
 Review text: .git/handover/review-0326-2a-opus.md (main checkout).
@@ -33,6 +23,12 @@ Review text: .git/handover/review-0326-2a-opus.md (main checkout).
 - [x] f5: a test proves `StoreHandle::set_open_incident` reaches the pass.
 - [x] f6, f9 (nits) fixed; f7 in round 2b; f8 stated in ADR 0013 with the measured 320 MiB floor.
 - [x] Full CI green.
+- [x] Owned files: the 0326 round 2a brief, plus `crates/lw-sense/src/host.rs` (not changed),
+  `docs/adr/0013-continuous-mode-retention-and-daily-summaries.md`, this file.
+
+## How to check
+
+The RED probe and the full CI on the CI host (report of round 2).
 
 Done on t3/w39-0326-2a (2026-12-08). f2: no safe adjtimex wrapper exists, so
 `crates/lw-store/src/retention/sync.rs` counts only timesyncd's `synchronized` file or a chrony
