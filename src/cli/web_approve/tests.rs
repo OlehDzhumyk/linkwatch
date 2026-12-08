@@ -3,7 +3,6 @@
 
 use super::*;
 use lw_config::credentials::{FileToken, Secret};
-use std::io::Read as _;
 use std::net::TcpListener;
 use std::time::Duration;
 

@@ -11,7 +11,6 @@ use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
 
 /// Why pairing cannot give a token now: no token at all, or a bad token file.
 pub(crate) fn pairing_off(st: &AppState) -> Option<&'static str> {
@@ -40,9 +39,9 @@ pub(super) async fn pair_list(State(st): State<AppState>, Extension(Authed(owner
     if !owner {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see waiting browsers".into()));
     }
-    let now = Instant::now();
     let list: Vec<Waiting> = {
         let mut p = st.pairing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = p.now();
         p.waiting(now)
             .into_iter()
             .map(|e| Waiting { code: e.code.shown(), age_s: e.age(now).as_secs(), ip: e.ip.to_string(), user_agent: e.ua.clone() })

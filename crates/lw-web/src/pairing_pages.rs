@@ -7,7 +7,7 @@ use crate::signin::{Lang, escape};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use qrcodegen::{QrCode, QrCodeEcc};
-use std::time::Instant;
+use std::time::Duration;
 
 /// The pairing pages load only their own style, send forms only here and cannot be framed (no
 /// clickjacking of "Allow").
@@ -207,7 +207,7 @@ fn small_page(t: &PairTexts, title: &str, body: &str, status: StatusCode) -> Res
 
 /// The Allow page of the owner: the code, the user agent, the address and the age of the waiting
 /// browser, and the "Allow" form (full access in step 2).
-pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Instant) -> Response {
+pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
     let [l_code, l_browser, l_address, l_age] = t.labels;
     let body = format!(
         r#"<p>{q}</p>

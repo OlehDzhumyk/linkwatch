@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub(crate) const PAIR_COOKIE: &str = "linkwatch_pair";
 
@@ -59,8 +59,8 @@ fn pair_part(
 ) -> (Pair, Option<HeaderValue>) {
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
     let life = Duration::from_secs(crate::limits::PAIR_CODE_LIFE_S);
-    let now = Instant::now();
     let mut p = lock(st);
+    let now = p.now();
     if let Some(e) = p.find(now, wait_of(headers)) {
         let html = code_block(t, &e.code, host, life.saturating_sub(e.age(now)).as_secs());
         return (Pair { html, token_open: false }, None);
@@ -123,9 +123,9 @@ fn owner_fingerprint(st: &AppState, p: &crate::pairing::Pairing) -> Option<u64> 
 
 /// `GET /signin/pair/status`: the state of this browser's entry. Never holds a secret.
 pub(crate) async fn status(State(st): State<AppState>, headers: HeaderMap) -> Response {
-    let now = Instant::now();
     let s = {
         let mut p = lock(&st);
+        let now = p.now();
         match owner_fingerprint(&st, &p) {
             Some(fp) => p.status(now, wait_of(&headers), fp),
             None => Status::Gone,
@@ -151,7 +151,8 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Exte
     let claimed = {
         let mut p = lock(&st);
         let fp = p.fingerprint(&tok);
-        p.claim(Instant::now(), wait_of(&headers), fp)
+        let now = p.now();
+        p.claim(now, wait_of(&headers), fp)
     };
     let t = texts(lang(&headers, uri.query()));
     let alert = match claimed {
@@ -177,8 +178,8 @@ pub(crate) struct Seen {
 /// One `info` line: the first 4 characters of the code only.
 pub(crate) fn approve(st: &AppState, code: &Code, how: &str) -> Result<Seen, Approve> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Approve::NotFound) };
-    let now = Instant::now();
     let mut p = lock(st);
+    let now = p.now();
     let fp = p.fingerprint(&tok);
     match p.approve(now, code, fp) {
         Approve::Done => {}
@@ -210,8 +211,8 @@ pub(crate) async fn allow_get(
         return answer_page(t, AllowAnswer::NotOwner, code.as_ref());
     }
     let Some(code) = code else { return answer_page(t, AllowAnswer::BadCode, None) };
-    let now = Instant::now();
     let mut p = lock(&st);
+    let now = p.now();
     match p.by_code(now, &code) {
         None => answer_page(t, AllowAnswer::NotFound, None),
         Some(e) if e.approved() => answer_page(t, AllowAnswer::Already, None),

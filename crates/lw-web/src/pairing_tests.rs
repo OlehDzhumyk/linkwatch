@@ -4,7 +4,7 @@
 use crate::pairing::{Approve, Code, NewError, Pairing, RANDOM_LEN, Status};
 use crate::pairing_pages::qr_target;
 use std::net::{IpAddr, Ipv4Addr};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const NEXT: &str = "/sessions";
 
@@ -33,7 +33,7 @@ fn s(n: u64) -> Duration {
 }
 
 /// A new entry: its code and its wait secret.
-fn make(p: &mut Pairing, now: Instant, from: IpAddr, seed: u8) -> (Code, String) {
+fn make(p: &mut Pairing, now: Duration, from: IpAddr, seed: u8) -> (Code, String) {
     let e = p.new_entry(now, from, "Firefox", NEXT, &rnd(seed)).unwrap();
     (e.code.clone(), e.wait().to_string())
 }
@@ -41,7 +41,7 @@ fn make(p: &mut Pairing, now: Instant, from: IpAddr, seed: u8) -> (Code, String)
 #[test]
 fn the_code_has_8_crockford_characters_and_is_shown_with_a_hyphen() {
     let mut p = Pairing::default();
-    let e = p.new_entry(Instant::now(), ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
+    let e = p.new_entry(Duration::ZERO, ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
     assert_eq!(e.code.as_str(), "k7mq2xfp");
     assert_eq!(e.code.shown(), "k7mq-2xfp");
     assert_eq!(e.wait().len(), 26);
@@ -51,7 +51,7 @@ fn the_code_has_8_crockford_characters_and_is_shown_with_a_hyphen() {
 /// Row 1: the entry is removed on the claim, so the same pair cookie claims only once.
 #[test]
 fn a_claim_works_once() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
     assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok(NEXT.to_string()));
@@ -62,7 +62,7 @@ fn a_claim_works_once() {
 /// Row 2: the code lives 5 minutes.
 #[test]
 fn an_approval_after_the_code_life_finds_nothing() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     assert_eq!(p.status(t0 + s(60), &wait, 7), Status::Waiting { left_s: 240 });
     assert_eq!(p.approve(t0 + s(301), &code, 7), Approve::NotFound);
@@ -73,7 +73,7 @@ fn an_approval_after_the_code_life_finds_nothing() {
 /// Row 3: an approval waits at most 60 s for its claim.
 #[test]
 fn a_claim_after_the_window_is_expired() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     assert_eq!(p.approve(t0 + s(10), &code, 7), Approve::Done);
     assert_eq!(p.status(t0 + s(69), &wait, 7), Status::Approved);
@@ -87,7 +87,7 @@ fn a_claim_after_the_window_is_expired() {
 /// Row 4: the claim needs the wait secret of the browser that made the code, never the code.
 #[test]
 fn a_claim_with_another_wait_secret_gets_nothing() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     let (_, other) = make(&mut p, t0, ip(31), 2);
     assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
@@ -99,7 +99,7 @@ fn a_claim_with_another_wait_secret_gets_nothing() {
 
 #[test]
 fn a_second_approval_is_refused() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, _) = make(&mut p, t0, ip(30), 1);
     assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
     assert_eq!(p.approve(t0 + s(6), &code, 7), Approve::Already);
@@ -108,7 +108,7 @@ fn a_second_approval_is_refused() {
 /// Row 8: one device cannot fill the table; a reload keeps the code.
 #[test]
 fn the_table_has_limits_per_ip_and_in_total() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (_, first) = make(&mut p, t0, ip(30), 1);
     let (_, second) = make(&mut p, t0 + s(1), ip(30), 2);
     let (_, third) = make(&mut p, t0 + s(2), ip(30), 3);
@@ -130,7 +130,7 @@ fn the_table_has_limits_per_ip_and_in_total() {
 
 fn make_code(seed: u8) -> String {
     let mut p = Pairing::default();
-    p.new_entry(Instant::now(), ip(1), "", NEXT, &rnd(seed)).unwrap().code.shown()
+    p.new_entry(Duration::ZERO, ip(1), "", NEXT, &rnd(seed)).unwrap().code.shown()
 }
 
 /// Row 9: a typed code matches when a person misreads or types it differently.
@@ -143,7 +143,7 @@ fn a_typed_code_is_read_kindly() {
     for bad in ["k0mq-1xf", "k0mq1xfpp", "k0mq1xfu", "", "k0mq_1xfp"] {
         assert_eq!(Code::parse(bad), None, "{bad}");
     }
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     p.new_entry(t0, ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
     assert_eq!(p.approve(t0, &Code::parse("K7MQ 2XFP").unwrap(), 7), Approve::Done);
 }
@@ -151,7 +151,7 @@ fn a_typed_code_is_read_kindly() {
 /// Row 10: the table is in memory only; a new table knows no wait secret.
 #[test]
 fn a_new_table_knows_nothing() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (_, wait) = make(&mut p, t0, ip(30), 1);
     assert_eq!(Pairing::default().status(t0, &wait, 7), Status::Gone);
 }
@@ -159,7 +159,7 @@ fn a_new_table_knows_nothing() {
 /// Row 11: an approval made before a token change cannot claim.
 #[test]
 fn an_approval_from_before_a_token_change_is_gone() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     let (old, new) = (p.fingerprint("old-token"), p.fingerprint("new-token"));
     assert_ne!(old, new);
@@ -171,7 +171,7 @@ fn an_approval_from_before_a_token_change_is_gone() {
 
 #[test]
 fn the_waiting_list_holds_only_live_entries() {
-    let (mut p, t0) = (Pairing::default(), Instant::now());
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     make(&mut p, t0, ip(30), 1);
     let (code, _) = make(&mut p, t0 + s(200), ip(31), 2);
     let list: Vec<String> = p.waiting(t0 + s(301)).iter().map(|e| e.code.shown()).collect();
