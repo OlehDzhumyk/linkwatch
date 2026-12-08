@@ -24,6 +24,3 @@ Kind: test refactor. Model: Sonnet.
 ## How to check
 
 Full CI on the CI host.
-- Review 0386 r1 Opus f1 (nit PLAUSIBLE): the compat check is behind `cfg(feature = "ts")`; if the root
-  dev-dependency `lw-web = { features = ["ts"] }` (Cargo.toml:142) goes, the check is skipped silently.
-  A CI step could assert that `api_fields_change_only_by_adding` is in the test list.
