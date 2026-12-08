@@ -33,7 +33,7 @@ Greps (test files left out):
   - `analyze/detect.rs:407,409` (`f_incidents` text): reads the map, but only in the analyze stage
     (`stages/summary.rs:77`), before `reconcile`. The pack copies the finished message.
   - `pack_rules/{faults,asks}.rs` `f.incidents`: `LayerIncidents`, built from the episodes
-    (`lw-support-report/src/facts.rs:124`, `pack_rules/layers.rs:25`).
+    (`lw-support-report/src/facts.rs:124`, `pack_rules/layers.rs:26`).
   - `lw-support-report/src/{render.rs,render/tables.rs}` `pack.incidents`, `h.incidents`: the pack
     rows and the heading, not the report map. The rows come from the episodes (`incident_rows.rs:32`).
 - `grep -rnE 'f\.incidents|\bof\(Verdict::' crates/lw-core/src/pack_rules`: `asks.rs:93,99,110`,
