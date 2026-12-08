@@ -1,7 +1,7 @@
 ---
 id: 0417
 title: Design: all-evidence collection and the canary journey (download to daily use)
-status: todo
+status: doing
 priority: p1
 size: m
 depends:
