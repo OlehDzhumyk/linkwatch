@@ -20,6 +20,9 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] OnTimePath test keeps only the late-skip assertions.
 - [ ] 0398 r2 f1: the comment at crates/lw-core/src/verdict/tests/nothing_measured.rs:99 describes the rule of round 2 (no per-path share).
 - [ ] 0312 nits: a named constant for overlap_needed_s, a clear step name in scripts/ci.sh, self-test cases for the threshold check.
+- [ ] 0313 f1: one `IfaceReport::measured()` rule used by analyze/coverage.rs:14 and verdict/single.rs:53.
+- [ ] 0313 f2: the web report view shows the one-path and 30-day limit lines (src/web/ui/src/report.ts:162).
+- [ ] 0313 f3: locale_uk.ts:859 "самого" -> "цього".
 
 ## How to check
 

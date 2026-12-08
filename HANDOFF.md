@@ -21,13 +21,12 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
 - Owner answers 2026-12-08 (questionnaire 2): 0390 share = best single path (task 0398); 0222 f3 polluted observer can neither confirm nor deny (task 0399); 0379 power save stays network; deep sweep not in ci/remote.conf, run in local Docker before a release and after stall-hold changes.
-- Wave 19 merged 0312, 0314 (0712509730aa1ab1b2e1515067b117fedb39fd84, CI green) and 0398 (r2 approve; nit -> 0403). Lab trial run (owner 2026-12-08: allowed with CI on the same host; noise is wanted): dev .deb of 0712509 (static musl, built in local Docker, version string 0.13.0), session 20261208T112858Z started 11:28 UTC; Ethernet has no carrier, so Wi-Fi only. Observer incidents from CI load are expected in it.
+- Wave 19 merged 0312, 0314 (0712509730aa1ab1b2e1515067b117fedb39fd84, CI green) 0398 (r2 approve; nit -> 0403) and 0313 (approve; f1-f3 -> 0403; R4 row reworded). Lab trial run (owner 2026-12-08: allowed with CI on the same host; noise is wanted): dev .deb of 0712509 (static musl, built in local Docker, version string 0.13.0), session 20261208T112858Z started 11:28 UTC; Ethernet has no carrier, so Wi-Fi only. Observer incidents from CI load are expected in it.
 - Queue: 0401, 0397, 0402 (after 0397), 0400, 0403, 0392, 0261+0297, 0376, 0377, 0152, 0326, IPv6 0228/0224/0226/0235 (after owner Q1-Q5, ADR 0012), 0244, 0133.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0313 | t3/w19-0313 | w19-0313 (Sonnet) | done 41c4e34, CI green, local golden ok; Opus r1 running | merge; R4 wording in docs/RELEASE-1.0.md (reviewer proposes) |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
