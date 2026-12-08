@@ -1,5 +1,5 @@
-//! How the network of a path is read. The start target and the 5 s gateway read use the same fields,
-//! so the start rule and the watch compare like with like.
+//! How the network of a path is read. The start target, the 5 s gateway read and `check` use the
+//! same fields, so the start rule and the watch compare like with like.
 
 use crate::config::Config;
 use crate::model::{IfaceRole, LinkState, PathTarget, as_v4, subnet_cidr};
@@ -45,7 +45,7 @@ pub(crate) fn ssid_of(name: &str, role: IfaceRole, nl: Option<&mut wifi::Nl80211
 }
 
 /// The target of every path now: the gateway read, and the SSID of an associated Wi-Fi path.
-pub(crate) fn read_targets(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Vec<PathTarget> {
+pub fn read_targets(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Vec<PathTarget> {
     let mut nl = wifi::Nl80211::open().ok();
     ifaces
         .iter()

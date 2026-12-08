@@ -66,6 +66,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let scan = preflight_net::interfaces(cfg, &ifaces, &mut out).await;
     let same = preflight_net::arp_same_subnet(&scan.subnets, &mut out);
     let wifi_on_24ghz = preflight_wifi::wifi_checks(&ifaces, &mut out);
+    // After the interface pings, so that the ARP table has the gateway MACs.
+    preflight_target::checks(cfg, &ifaces, &mut out);
 
     // Host settings and background programs that can imitate network faults.
     out.extend(host::checks(
@@ -76,7 +78,6 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
     preflight_local::wired_path(&ifaces, &mut out);
-    out.extend(preflight_target::items(cfg, &[], None));
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);
     out.extend(web_token::token_file(cfg, &file, path));
