@@ -74,6 +74,7 @@ mod one_path;
 mod single;
 #[cfg(test)]
 mod tests;
+pub mod text;
 
 pub use dbm::printed_dbm;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
@@ -151,7 +152,7 @@ impl Basis {
 }
 
 /// Every message code that [`explain_with`] can return. The UI has `vc.<code>` for each, and the
-/// support pack has a Ukrainian text for each (`support_report::i18n::headline_text`). A test
+/// support pack has a Ukrainian text for each (`text::localized`). A test
 /// keeps this list equal to what `explain_with` returns.
 #[cfg(any(test, feature = "test-util"))]
 pub const CODES: &[&str] = &[
