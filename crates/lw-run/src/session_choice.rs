@@ -4,7 +4,9 @@ use crate::config::Config;
 use crate::control::SessionRequest;
 use crate::model::*;
 use crate::{link, store, wifi};
+use lw_core::target_network::{fill, first_difference};
 use std::path::Path;
+use tracing::info;
 
 /// A stopped session is continued when the monitor restarts within this time
 /// (reboot, package upgrade, crash) with the same point, label, note and configuration.
@@ -34,7 +36,6 @@ pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value)
 /// What a start chose: the session id, its start time when it continues, the configuration sections
 /// that changed in a continued session, the note when the network alone opened a new session, and
 /// the targets the session measures.
-#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 #[derive(Debug)]
 pub(crate) struct Choice {
     pub id: String,
@@ -57,6 +58,7 @@ pub(crate) fn choose_session(
     let now = chrono::Utc::now();
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
+    let mut network_note = None;
     if !new_session && let Some((dir, meta)) = sessions.first() {
         let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
         let unfinished = !dir.join("summary.json").exists();
@@ -66,13 +68,20 @@ pub(crate) fn choose_session(
             && meta.note == params.note
             && same_measurement(&meta.config, config)
         {
-            return Choice {
-                id: meta.session.clone(),
-                started: Some(meta.started),
-                config_changes: changed_sections(&meta.config, config),
-                network_note: None,
-                targets: targets.to_vec(),
+            // Design §4 step 3: no path on a different network. A meta without targets (before
+            // task 0442) has no path to compare, so it continues as before.
+            let Some((iface, step)) = first_difference(&meta.targets, targets) else {
+                return Choice {
+                    id: meta.session.clone(),
+                    started: Some(meta.started),
+                    config_changes: changed_sections(&meta.config, config),
+                    network_note: None,
+                    targets: continued_targets(&meta.targets, targets),
+                };
             };
+            let note = network_note(&meta.session, iface, step);
+            info!("{note}: a new session opens");
+            network_note = Some(note);
         }
     }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
@@ -88,7 +97,30 @@ pub(crate) fn choose_session(
         n += 1;
         id = format!("{base}-{n}");
     }
-    Choice { id, started: None, config_changes: Vec::new(), network_note: None, targets: targets.to_vec() }
+    Choice { id, started: None, config_changes: Vec::new(), network_note, targets: targets.to_vec() }
+}
+
+/// The note of a new session that the network alone opened: the session before, the path and the
+/// rule step. The start rule and the split during a run write the same text.
+pub(crate) fn network_note(previous: &str, iface: &str, step: TargetStep) -> String {
+    let step = match step {
+        TargetStep::Ssid => "SSID",
+        TargetStep::GatewayMac => "gateway MAC",
+        TargetStep::GatewayIpSubnet => "gateway IP and subnet",
+    };
+    format!("network differs from session {previous}: path {iface}, {step}")
+}
+
+/// The targets of a continued session: the stored target of each path, its empty fields filled from
+/// now (a fill is not a change); a path with no stored target takes the one of now.
+fn continued_targets(stored: &[PathTarget], now: &[PathTarget]) -> Vec<PathTarget> {
+    now.iter()
+        .map(|n| {
+            let mut t = stored.iter().find(|s| s.iface == n.iface).cloned().unwrap_or_else(|| n.clone());
+            fill(&mut t, n);
+            t
+        })
+        .collect()
 }
 
 /// The network seen at session start: gateway, subnet and the BSSIDs of associated Wi-Fi paths.

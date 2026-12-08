@@ -49,5 +49,6 @@ impl WatchTap {
     }
 }
 
+pub(crate) mod read;
 #[cfg(test)]
 mod tests;

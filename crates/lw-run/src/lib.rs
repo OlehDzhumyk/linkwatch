@@ -195,6 +195,14 @@ impl Process {
     }
 }
 
+/// How a session starts: whether a new one is forced, and a note for it (after a network change it
+/// names the session before).
+#[derive(Debug, Default)]
+struct SessionStart {
+    new_session: bool,
+    note: Option<String>,
+}
+
 /// What ended a session.
 enum SessionEnd {
     /// Signal (or test stop): the process exits.
@@ -269,19 +277,20 @@ pub(crate) async fn run_with(
 async fn session_loop(
     p: &Process,
     mut params: SessionRequest,
-    mut new_session: bool,
+    new_session: bool,
     stop_rx: &mut mpsc::Receiver<&'static str>,
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<()> {
+    let mut start = SessionStart { new_session, note: None };
     let mut reply: Option<control::Reply> = None;
     let mut previous: Option<SessionRequest> = None;
     loop {
-        match run_session(p, &params, new_session, &mut reply, stop_rx, ctl_rx).await {
+        match run_session(p, &params, &start, &mut reply, stop_rx, ctl_rx).await {
             Ok(SessionEnd::Stop(_)) => return Ok(()),
             Ok(SessionEnd::Switch(req, r)) => {
                 info!(point = ?req.point, label = ?req.label, "switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
-                new_session = true;
+                start = SessionStart { new_session: true, note: None };
                 reply = Some(r);
             }
             Err(e) => match (reply.take(), previous.take()) {
@@ -290,7 +299,7 @@ async fn session_loop(
                     error!("cannot start the requested session: {e:#}");
                     let _ = r.send(Err(format!("cannot start the session: {e:#}")));
                     params = old;
-                    new_session = false;
+                    start = SessionStart::default();
                 }
                 _ => return Err(e),
             },
