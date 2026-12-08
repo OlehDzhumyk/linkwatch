@@ -9,6 +9,7 @@ mod host;
 mod preflight_local;
 mod preflight_net;
 mod preflight_router;
+mod preflight_target;
 mod preflight_wifi;
 pub mod readiness;
 pub mod web_access;
@@ -23,6 +24,8 @@ use lw_run as run;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Ok,
+    /// A fact with nothing to repair.
+    Info,
     Warn,
     Fail,
 }
@@ -63,6 +66,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let scan = preflight_net::interfaces(cfg, &ifaces, &mut out).await;
     let same = preflight_net::arp_same_subnet(&scan.subnets, &mut out);
     let wifi_on_24ghz = preflight_wifi::wifi_checks(&ifaces, &mut out);
+    // After the interface pings, so that the ARP table has the gateway MACs.
+    preflight_target::checks(cfg, &ifaces, &mut out);
 
     // Host settings and background programs that can imitate network faults.
     out.extend(host::checks(
@@ -88,6 +93,7 @@ pub fn print(items: &[Item]) -> bool {
     for i in items {
         let tag = match i.level {
             Level::Ok => "  ok ",
+            Level::Info => "info ",
             Level::Warn => "WARN ",
             Level::Fail => "FAIL ",
         };

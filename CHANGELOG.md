@@ -246,6 +246,13 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **`check` names the measured network (task 0442, round 3):** one `target network` line per
+  interface (Wi-Fi name, gateway, subnet, whether the gateway MAC is known), and one that says if the
+  next start continues the last session or opens a new one. It warns when two interfaces are on two
+  networks and when a VPN has the default route. A new line level `info` needs no action.
+  The report of a session that a network change ended names the path and the time (a finding in
+  Markdown, the web UI and the support pack).
+  `docs/INSTALL.md` says to keep auto-connect on for the target Wi-Fi only.
 - **Target network in the session format (task 0442, round 1):** `meta.json` can hold `targets`,
   the network of each path at session start (gateway IP, gateway MAC, subnet, SSID), and the events
   can hold a new kind `network_change` (path and rule step only, no value). One pure rule,

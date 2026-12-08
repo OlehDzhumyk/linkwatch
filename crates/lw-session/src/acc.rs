@@ -38,6 +38,53 @@ struct FromEvents {
     network: NetworkFingerprint,
     clock_jumps: usize,
     gaps: Vec<Gap>,
+    end: Ending,
+}
+
+/// How the last run of the session ended, for the line of a network change (task 0442). Each fact
+/// keeps its newest time, because a live session can push a held `start` after the events that follow it.
+#[derive(Default)]
+struct Ending {
+    last_start: Option<DateTime<Utc>>,
+    /// The newest `network_change`: its time and path.
+    change: Option<(DateTime<Utc>, String)>,
+    /// The newest `stop`: its time and whether the reason was a network change.
+    stop: Option<(DateTime<Utc>, bool)>,
+}
+
+/// A time in a finding: date, minute and zone of the session (task 0136).
+fn local_time(t: DateTime<Utc>, tz: chrono::FixedOffset) -> String {
+    format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), crate::analyze::zone_label(tz))
+}
+
+impl Ending {
+    fn take(&mut self, ts: DateTime<Utc>, ev: &EventKind) {
+        match ev {
+            EventKind::Start { .. } => self.last_start = self.last_start.max(Some(ts)),
+            EventKind::NetworkChange(c) if self.change.as_ref().is_none_or(|(t, _)| ts >= *t) => {
+                self.change = Some((ts, c.iface.clone()));
+            }
+            EventKind::Stop { reason } if self.stop.is_none_or(|(t, _)| ts >= t) => {
+                self.stop = Some((ts, reason == "network_changed"));
+            }
+            _ => {}
+        }
+    }
+
+    /// The finding, when a network change ended the session and no later start continued it.
+    fn network_changed(&self, tz: chrono::FixedOffset) -> Option<Msg> {
+        let (stopped, true) = self.stop? else { return None };
+        let (at, iface) = self.change.as_ref()?;
+        if self.last_start.is_some_and(|started| started > stopped) {
+            return None;
+        }
+        Some(crate::msg!(
+            "f_network_changed",
+            "The session ended: path {iface} joined another network at {at}.",
+            iface = iface,
+            at = local_time(*at, tz),
+        ))
+    }
 }
 
 pub(super) struct Acc {
@@ -122,6 +169,9 @@ impl Acc {
         self.run_ends.take(&mut env);
         self.from_ts = Some(self.from_ts.map_or(env.ts, |f| f.min(env.ts)));
         self.to_ts = Some(self.to_ts.map_or(env.ts, |t| t.max(env.ts)));
+        if let Record::Event(ev) = &env.rec {
+            self.events.end.take(env.ts, ev);
+        }
         match &env.rec {
             Record::Event(EventKind::NetworkInfo { fingerprint }) => merge_fingerprint(&mut self.events.network, fingerprint),
             Record::Event(EventKind::ClockJump { .. }) => self.events.clock_jumps += 1,
@@ -178,10 +228,7 @@ impl Acc {
     /// analysis starts at `from`. The report says so (`result`).
     pub(super) fn note_cut(&mut self, stream: Stream, dropped: usize, limit: usize, from: Option<DateTime<Utc>>) {
         let tz = crate::analyze::session_tz(self.meta.as_ref());
-        let from = from.map_or_else(
-            || "-".to_string(),
-            |t| format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), crate::analyze::zone_label(tz)),
-        );
+        let from = from.map_or_else(|| "-".to_string(), |t| local_time(t, tz));
         self.cuts.push(crate::msg!(
             "f_lines_cut",
             "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from}.",
@@ -231,6 +278,10 @@ impl Acc {
             report.monitor_gaps.push(m.text.clone());
             report.findings.push(m.text.clone());
             report.findings_msg.push(m.clone());
+        }
+        if let Some(m) = self.events.end.network_changed(analyze::session_tz(self.meta.as_ref())) {
+            report.findings.push(m.text.clone());
+            report.findings_msg.push(m);
         }
         SessionResult {
             id: self.id.clone(),

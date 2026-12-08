@@ -25,6 +25,9 @@ uuid = { workspace = true }
 # The check of the gateway admin ports needs the router audit.
 router-audit = ["lw-router/router-audit"]
 
+[dev-dependencies]
+lw-store = { workspace = true, features = ["test-util"] }
+
 [lints]
 workspace = true
 

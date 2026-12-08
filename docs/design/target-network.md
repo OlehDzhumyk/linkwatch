@@ -91,14 +91,15 @@ DHCP or a stale ARP entry; two reads at 5 s put the split at most ~10 s after th
 
 **Mark.** On confirm the run writes a new event `network_change` (`EventKind::NetworkChange
 { iface, step }`; `step` names the rule step that decided: `ssid`, `gateway_mac`,
-`gateway_ip_subnet`). Then the session ends with `SessionEnd::NetworkChanged` and close reason
-`network_changed` in `summary.json`. The run loop opens a new session at once with
+`gateway_ip_subnet`). Then the session ends with `SessionEnd::NetworkChanged`: its `stop` event has
+the reason `network_changed` (`summary.json` has no reason field). The run loop opens a new session at once with
 `new_session = true` and the same point, label and note. The new session writes a `Note` with
 the id of the session before.
 
 **How the report avoids mixing.** Each session holds one network, so each verdict reads one
 network. No analyzer change. The old session's report names its end: "The session ended: path
-wlo1 joined another network at 14:02" (new `Msg` code, from the event and the close reason).
+wlo1 joined another network at 2026-12-08 14:02 UTC+02:00" (new `Msg` code, from the
+`network_change` and `stop` events).
 Known limit: up to ~10 s of the new network (and the outage of the switch itself) stay at the
 tail of the old session. The outage is real (the path lost its link) and the line names the cause.
 
@@ -117,18 +118,19 @@ One line per path, from the same read as the run:
 
 ```
 OK   target network   eth0: gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24
-OK   target network   wlo1: Wi-Fi "<network>", gateway 192.0.2.1, MAC known
+OK   target network   wlo1: Wi-Fi "<network>", gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24
 OK   target network   the next start continues session 20261208T010203Z (same network)
 WARN target network   the next start opens a new session: wlo1 is on another network than
                       session 20261208T010203Z (SSID differs)
 WARN target network   wlo1 and eth0 reach different gateways: the paths do not measure one network
 WARN target network   the default route of the host goes through tun0 (VPN): probes stay on
                       each path; switch the VPN off for a clean night
-INFO target network   wlo1: gateway MAC not yet known
+INFO target network   wlo1: gateway 192.0.2.1, gateway MAC not yet known, subnet 192.0.2.0/24
 ```
 
-The "different gateways" line uses `same_target` between paths (no new rule). The VPN line reads
-the host default route (the route read of `link`); it is a check line only, no event.
+The "different gateways" line uses `same_target` between paths (no new rule). The VPN line asks the
+VPN sentinel of the run (`vpn_active`); it is a check line only, no event. The line about the next
+start asks the start rule itself (`lw_run::next_start`), for a start with no command line option.
 
 ## 7. Privacy
 

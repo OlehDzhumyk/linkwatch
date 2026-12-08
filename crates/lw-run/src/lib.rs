@@ -18,9 +18,12 @@ mod tick;
 mod wifi_tasks;
 
 pub use frontend::{Frontend, StartFrontend};
+use lw_core::target_network::first_difference;
+pub use lw_core::target_network::same_target;
 use lw_core::{analyze, classify};
 use lw_live::{self as live, agg};
 use lw_sense::{clock, host, lan, link, probe, wifi};
+pub use target_watch::read::read_targets;
 use {lw_config as config, lw_model as model, lw_notify as notify, lw_router as router, lw_security as security};
 use {lw_site as site, lw_speed as speed, lw_store as store};
 
@@ -182,6 +185,70 @@ pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
     }
 }
 
+/// What the next start of [`run`] does with the newest session (`linkwatch check`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextStart {
+    /// There is no session: the start opens the first one.
+    First,
+    /// The data folder is there, but this user cannot read it.
+    Unreadable(std::io::ErrorKind),
+    /// The start continues session `id`. `compared`: a path was found on the same network.
+    Continues { id: String, compared: bool },
+    /// A new session, because `iface` is on another network than session `previous`.
+    OtherNetwork { previous: String, iface: String, step: TargetStep },
+    /// A new session for another reason: age, point, label, note or measurement settings.
+    NewSession { previous: String },
+}
+
+/// The answer of the start rule for a start now, with no command line option. `targets` is the
+/// network of each path now ([`read_targets`]).
+pub fn next_start(cfg: &Config, targets: &[PathTarget]) -> NextStart {
+    match std::fs::read_dir(&cfg.data_dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return NextStart::Unreadable(e.kind()),
+        _ => {}
+    }
+    let mut sessions = store::read::sessions(&cfg.data_dir);
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
+    let Some((_, newest)) = sessions.first() else { return NextStart::First };
+    let (params, _) = start_params(cfg, &RunOpts::default(), load_site(cfg).as_deref());
+    let choice = choose_session(&cfg.data_dir, &params, false, &config_json(cfg), targets);
+    let previous = newest.session.clone();
+    if choice.started.is_some() {
+        let same = |a: &PathTarget| targets.iter().any(|b| a.iface == b.iface && matches!(same_target(a, b), TargetMatch::Same(_)));
+        return NextStart::Continues { id: choice.id, compared: newest.targets.iter().any(same) };
+    }
+    match first_difference(&newest.targets, targets).filter(|_| choice.network_note.is_some()) {
+        Some((iface, step)) => NextStart::OtherNetwork { previous, iface: iface.into(), step },
+        None => NextStart::NewSession { previous },
+    }
+}
+
+/// The optional site model. A broken site file must never stop the measurements: the error is
+/// logged and the monitor runs without the map (points are then free text).
+fn load_site(cfg: &Config) -> Option<Arc<site::Site>> {
+    let path = cfg.site.file.as_ref()?;
+    match site::Site::load(path) {
+        Ok(s) => Some(Arc::new(s)),
+        Err(e) => {
+            error!("site file {} not used: {e:#}", path.display());
+            None
+        }
+    }
+}
+
+/// The point, label and note of a start: command line > control.json (the last choice made in the
+/// web UI) > [site] in the config.
+fn start_params(cfg: &Config, opts: &RunOpts, site: Option<&site::Site>) -> (SessionRequest, control::Source) {
+    let cli = SessionRequest { point: opts.point.clone(), label: opts.label.clone(), note: None };
+    let from_config = SessionRequest { point: cfg.site.point.clone(), label: cfg.site.label.clone(), note: None };
+    control::initial(&cli, control::load(&cfg.data_dir), &from_config, site)
+}
+
+/// The configuration as `meta.json` stores it.
+pub fn config_json(cfg: &Config) -> serde_json::Value {
+    serde_json::to_value(cfg).unwrap_or(serde_json::Value::Null)
+}
+
 /// Parts that live as long as the process; sessions come and go inside.
 struct Process {
     cfg: Arc<Config>,
@@ -194,7 +261,7 @@ struct Process {
 
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
-        let config_json = serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null);
+        let config_json = config_json(&cfg);
         Self { cfg, ifaces: Arc::new(ifaces), live, config_json, watch_tap: Default::default() }
     }
 }
@@ -219,7 +286,7 @@ enum SessionEnd {
 }
 
 impl SessionEnd {
-    /// The stop reason in the `stop` event and `summary.json`.
+    /// The stop reason in the `stop` event.
     fn reason(&self) -> &'static str {
         match self {
             Self::Stop(r) => r,
@@ -250,24 +317,10 @@ pub(crate) async fn run_with(
     anyhow::ensure!(!ifaces.is_empty(), "no network interfaces to monitor (set [[interfaces]] in the config)");
     info!(?ifaces, "monitoring interfaces");
 
-    // Optional site model. A broken site file must never stop the measurements: the monitor
-    // logs the error and runs without the map (points are then free text).
-    let site = match &cfg.site.file {
-        Some(p) => match site::Site::load(p) {
-            Ok(s) => Some(Arc::new(s)),
-            Err(e) => {
-                error!("site file {} not used: {e:#}", p.display());
-                None
-            }
-        },
-        None => None,
-    };
+    let site = load_site(&cfg);
     std::fs::create_dir_all(&cfg.data_dir).with_context(|| format!("cannot create {}", cfg.data_dir.display()))?;
 
-    // Command line > control.json (last choice made in the web UI) > [site] in the config.
-    let cli = SessionRequest { point: opts.point.clone(), label: opts.label.clone(), note: None };
-    let from_config = SessionRequest { point: cfg.site.point.clone(), label: cfg.site.label.clone(), note: None };
-    let (params, source) = control::initial(&cli, control::load(&cfg.data_dir), &from_config, site.as_deref());
+    let (params, source) = start_params(&cfg, &opts, site.as_deref());
     if let (Some(s), Some(p)) = (&site, &params.point) {
         anyhow::ensure!(s.point(p).is_some(), "point {p:?} is not defined in the site file");
     }

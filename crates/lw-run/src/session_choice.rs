@@ -6,7 +6,6 @@ use crate::model::*;
 use crate::{link, store, wifi};
 use lw_core::target_network::{fill, first_difference};
 use std::path::Path;
-use tracing::info;
 
 /// A stopped session is continued when the monitor restarts within this time
 /// (reboot, package upgrade, crash) with the same point, label, note and configuration.
@@ -79,9 +78,7 @@ pub(crate) fn choose_session(
                     targets: continued_targets(&meta.targets, targets),
                 };
             };
-            let note = network_note(&meta.session, iface, step);
-            info!("{note}: a new session opens");
-            opened_for_network = Some(note);
+            opened_for_network = Some(network_note(&meta.session, iface, step));
         }
     }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();

@@ -97,6 +97,27 @@ fn ssid_forms_are_masked() {
     assert_eq!(strict("bssid is 02:00:5e:11:22:33; SSIDs"), "bssid is 02:00:5e:xx:xx:xx; SSIDs");
 }
 
+/// Task 0442: `meta.json` stores the target of each path. Where its text reaches a pack, Strict
+/// hides the network name and the device half of the gateway MAC; Standard keeps the name.
+#[test]
+fn a_target_network_loses_its_name_at_strict_only() {
+    let target = lw_model::PathTarget {
+        iface: "wlo1".into(),
+        role: lw_model::IfaceRole::Wifi,
+        gateway_ip: "192.0.2.1".parse().ok(),
+        gateway_mac: Some("02:00:00:00:00:01".into()),
+        subnet: Some("192.0.2.0/24".into()),
+        ssid: Some("TestNet".into()),
+    };
+    let raw = serde_json::to_string(&target).unwrap();
+    let (hidden, kept) = (strict(&raw), standard(&raw));
+    assert!(hidden.contains(r#""ssid":"[hidden-ssid]""#) && !hidden.contains("TestNet"), "{hidden}");
+    assert!(kept.contains(r#""ssid":"TestNet""#), "{kept}");
+    for out in [hidden, kept] {
+        assert!(out.contains("02:00:00:xx:xx:xx") && !out.contains("00:00:01"), "{out}");
+    }
+}
+
 #[test]
 fn query_secrets_bearer_and_password_are_removed() {
     for (raw, secret) in [
