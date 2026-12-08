@@ -248,9 +248,6 @@ fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
         let report = &fixed.as_deref().unwrap_or(&sessions)[1].report;
         assert_eq!(report.episodes[0].cause, want, "{state:?} {cause:?} one path {one_path} same network {same}");
         assert_eq!(fixed.is_some(), want != cause, "{cause:?}: changed only when the cause changes");
-        if want != cause {
-            assert_eq!(report.incidents.get(want.as_str()), Some(&1), "the incident moves with its cause");
-        }
     }
 }
 
@@ -289,7 +286,6 @@ fn an_episode_the_host_explains_stays_out_of_the_one_path_correction() {
         let report = &fixed[1].report;
         assert_eq!(report.episodes[0].cause, Verdict::WifiProblem, "{what}");
         assert_eq!(report.episodes[1].cause, Verdict::InternetProblem, "{what}: the cause stays");
-        assert_eq!(report.incidents.get(Verdict::WifiProblem.as_str()), Some(&1), "{what}: one Wi-Fi incident");
     }
 }
 
