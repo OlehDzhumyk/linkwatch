@@ -41,8 +41,8 @@ fn the_class_of_an_address_comes_from_the_resolver_set() {
     // The lease names the gateway (a home router): router class only, no provider twin.
     let set = ResolverSet::new(vec![ip(GW), ip(10)], vec![ip(20), ip(10), ip(GW)]);
     assert_eq!(set.classes(Some(ip(GW))), vec![(Router, vec![ip(GW)]), (Provider, vec![ip(10)]), (Public, vec![ip(20)])]);
-    // No router class (silent gateway): the gateway address is not asked as another class.
-    assert_eq!(set.classes(None), vec![(Provider, vec![ip(10)]), (Public, vec![ip(20)])]);
+    // A path without a gateway: the address is a lease server only.
+    assert_eq!(set.classes(None), vec![(Provider, vec![ip(GW), ip(10)]), (Public, vec![ip(20)])]);
     assert!(set.in_lease(ip(GW)));
 }
 

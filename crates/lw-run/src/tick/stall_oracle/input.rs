@@ -115,6 +115,8 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
         scan_active: matches!(t, Letter::Scan | Letter::ScanDead) && role == IfaceRole::Wifi,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
         pkt_delta: None,
     }
 }

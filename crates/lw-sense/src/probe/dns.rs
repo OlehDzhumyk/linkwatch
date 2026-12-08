@@ -5,7 +5,7 @@
 //! echoes ours. RCODE NOERROR and NXDOMAIN are both `ok`: the server answered.
 
 use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
-use crate::model::ProbeResult;
+use crate::model::{DnsAnswer, ProbeResult};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
@@ -15,28 +15,43 @@ const QTYPE_A: u16 = 1;
 const QCLASS_IN: u16 = 1;
 const HEADER_LEN: usize = 12;
 
-/// Sends one A query for `name` to `server:53` through `iface`, returning both the probe
-/// status and any IPv4 A-record answers parsed from the reply.
+/// What one DNS query got: the probe status, the answer class (task 0224) and any IPv4 A-record
+/// answers.
+#[derive(Debug)]
+pub struct DnsReply {
+    pub result: ProbeResult,
+    /// `None`: no reply came to parse (a local socket error, or ICMP port unreachable): unknown.
+    pub answer: Option<DnsAnswer>,
+    pub a: Vec<IpAddr>,
+}
+
+impl DnsReply {
+    fn failed(code: &str, answer: Option<DnsAnswer>) -> Self {
+        Self { result: ProbeResult::fail(code), answer, a: Vec::new() }
+    }
+}
+
+/// Sends one A query for `name` to `server:53` through `iface`.
 /// IPv4 transport only: an IPv6 `server` fails with [`IPV6_UNSUPPORTED`] and opens no socket.
-pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout: Duration) -> (ProbeResult, Vec<IpAddr>) {
+pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout: Duration) -> DnsReply {
     let IpAddr::V4(server) = server else {
-        return (ProbeResult::fail(IPV6_UNSUPPORTED), Vec::new());
+        return DnsReply::failed(IPV6_UNSUPPORTED, None);
     };
     let deadline = Instant::now() + timeout;
     let rnd = random_bytes();
     let id = u16::from_be_bytes([rnd[0], rnd[1]]);
     let Some(q) = build_query(id, name) else {
-        return (ProbeResult::fail("bad_name"), Vec::new());
+        return DnsReply::failed("bad_name", None);
     };
     let sock = match open(iface, server) {
         Ok(s) => s,
-        Err(code) => return (ProbeResult::fail(code), Vec::new()),
+        Err(code) => return DnsReply::failed(code, None),
     };
     let start = Instant::now();
     match timeout_at(deadline, sock.send(&q)).await {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => return (ProbeResult::fail(err_code(&e, "send_failed")), Vec::new()),
-        Err(_) => return (ProbeResult::fail("timeout"), Vec::new()),
+        Ok(Err(e)) => return DnsReply::failed(err_code(&e, "send_failed"), None),
+        Err(_) => return DnsReply::failed("timeout", Some(DnsAnswer::Timeout)),
     }
     let mut buf = [0u8; 1500];
     loop {
@@ -45,16 +60,16 @@ pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout
                 let pkt = buf.get(..n).unwrap_or_default();
                 match check_reply(pkt, &q) {
                     Reply::Foreign => continue,
-                    Reply::Ok => {
+                    Reply::Answer(a) if a.is_answer() => {
                         let answers = parse_a_answers(pkt, q.len()).into_iter().map(IpAddr::V4).collect();
-                        return (ProbeResult::ok(ms(start.elapsed())), answers);
+                        return DnsReply { result: ProbeResult::ok(ms(start.elapsed())), answer: Some(a), a: answers };
                     }
-                    Reply::Rcode(code) => return (ProbeResult::fail(rcode_name(code)), Vec::new()),
+                    Reply::Answer(a) => return DnsReply::failed(rcode_name(pkt[3] & 0x0f), Some(a)),
                 }
             }
             // ICMP port unreachable from the server shows up as ECONNREFUSED.
-            Ok(Err(e)) => return (ProbeResult::fail(err_code(&e, "recv_failed")), Vec::new()),
-            Err(_) => return (ProbeResult::fail("timeout"), Vec::new()),
+            Ok(Err(e)) => return DnsReply::failed(err_code(&e, "recv_failed"), None),
+            Err(_) => return DnsReply::failed("timeout", Some(DnsAnswer::Timeout)),
         }
     }
 }
@@ -164,10 +179,8 @@ fn build_query(id: u16, name: &str) -> Option<Vec<u8>> {
 enum Reply {
     /// Not a reply to our query (wrong id, not a response, wrong question).
     Foreign,
-    /// Server answered with NOERROR or NXDOMAIN.
-    Ok,
-    /// Server answered with another RCODE.
-    Rcode(u8),
+    /// A reply to our query, with the class of its RCODE.
+    Answer(DnsAnswer),
 }
 
 fn check_reply(r: &[u8], query: &[u8]) -> Reply {
@@ -187,9 +200,17 @@ fn check_reply(r: &[u8], query: &[u8]) -> Reply {
             _ => return Reply::Foreign,
         }
     }
-    match r[3] & 0x0f {
-        0 | 3 => Reply::Ok,
-        code => Reply::Rcode(code),
+    Reply::Answer(answer_of(r[3] & 0x0f))
+}
+
+/// The answer class of an RCODE: NOERROR and NXDOMAIN are answers (the server answered).
+fn answer_of(rcode: u8) -> DnsAnswer {
+    match rcode {
+        0 => DnsAnswer::Ok,
+        3 => DnsAnswer::Nxdomain,
+        2 => DnsAnswer::Servfail,
+        5 => DnsAnswer::Refused,
+        _ => DnsAnswer::BadReply,
     }
 }
 
@@ -234,12 +255,12 @@ mod tests {
     #[test]
     fn reply_checks() {
         let q = build_query(0x1111, "Example.com").unwrap();
-        assert_eq!(check_reply(&reply_for(&q, 0), &q), Reply::Ok);
-        assert_eq!(check_reply(&reply_for(&q, 3), &q), Reply::Ok);
-        assert_eq!(check_reply(&reply_for(&q, 2), &q), Reply::Rcode(2));
+        assert_eq!(check_reply(&reply_for(&q, 0), &q), Reply::Answer(DnsAnswer::Ok));
+        assert_eq!(check_reply(&reply_for(&q, 3), &q), Reply::Answer(DnsAnswer::Ok));
+        assert_eq!(check_reply(&reply_for(&q, 2), &q), Reply::Answer(DnsAnswer::Servfail));
         let mut lower = reply_for(&q, 0);
         lower[HEADER_LEN + 1] = b'e';
-        assert_eq!(check_reply(&lower, &q), Reply::Ok);
+        assert_eq!(check_reply(&lower, &q), Reply::Answer(DnsAnswer::Ok));
         let mut wrong_id = reply_for(&q, 0);
         wrong_id[1] ^= 1;
         assert_eq!(check_reply(&wrong_id, &q), Reply::Foreign);
@@ -279,22 +300,22 @@ mod tests {
     #[tokio::test]
     async fn ipv6_server_is_refused() {
         let server = std::net::Ipv6Addr::LOCALHOST.into();
-        let (r, answers) = query_with_answers("nosuchif0", server, "example.com", Duration::from_millis(200)).await;
-        assert_eq!(r.err.as_deref(), Some(IPV6_UNSUPPORTED));
-        assert!(answers.is_empty());
+        let r = query_with_answers("nosuchif0", server, "example.com", Duration::from_millis(200)).await;
+        assert_eq!(r.result.err.as_deref(), Some(IPV6_UNSUPPORTED));
+        assert!(r.a.is_empty());
     }
 
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_query() {
-        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "example.com", Duration::from_secs(1)).await.0;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "example.com", Duration::from_secs(1)).await.result;
         println!("dns 1.1.1.1 example.com {r:?}");
         assert!(r.ok);
-        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "nonexistent.invalid", Duration::from_secs(1)).await.0;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "nonexistent.invalid", Duration::from_secs(1)).await.result;
         println!("dns 1.1.1.1 nxdomain {r:?}");
         assert!(r.ok);
         for s in crate::resolvers::resolv_conf_servers() {
-            let r = query_with_answers("wlo1", s.into(), "example.com", Duration::from_secs(1)).await.0;
+            let r = query_with_answers("wlo1", s.into(), "example.com", Duration::from_secs(1)).await.result;
             println!("dns {s} {r:?}");
         }
     }

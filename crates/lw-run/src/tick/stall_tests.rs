@@ -40,6 +40,8 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
         scan_active: t.scan && role == IfaceRole::Wifi,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
         pkt_delta: None,
     }
 }

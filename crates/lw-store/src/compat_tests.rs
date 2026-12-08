@@ -60,6 +60,8 @@ fn sample() -> Sample {
         scan_active: true,
         t: Some(at()),
         freq_mhz: Some(5180),
+        dns_class: Some(DnsClass::Router),
+        dns_answer: Some(DnsAnswer::Servfail),
         pkt_delta: Some(1),
     }
 }

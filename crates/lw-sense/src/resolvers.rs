@@ -1,54 +1,40 @@
 //! The DNS servers that a path probes.
 
 use crate::model::as_v4;
+use crate::probe::dns_set::ResolverSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
-/// The servers that every path probes, in the order of the rotation. The first list that is not
-/// empty wins:
-/// 1. `[targets] dns_servers`;
-/// 2. the per-link servers of the links `ifaces` (state files of systemd-networkd and
+/// The resolver set of the paths `ifaces` (task 0224). Provider servers: the first list that
+/// is not empty of
+/// 1. the per-link servers of the links `ifaces` (state files of systemd-networkd and
 ///    systemd-resolved): the servers that every link with a list has, else all of them
 ///    ([`shared`]);
-/// 3. the global list of [`resolv_conf_servers`].
+/// 2. the global list of [`resolv_conf_servers`].
 ///
-/// All paths ask the same server in the same tick ([`server_of_round`], task 0303): the verdict
-/// compares paths in the same second. An empty result means no DNS probe. The gateway is not a
-/// fallback: it may have no DNS listener, which would give a false `DnsDown`. Known limits: a
-/// server that only one link reaches (VPN, per-link resolver, paths on different networks) gives
-/// `DnsDown` on the other paths when it is asked, and that can name a path.
+/// Public servers: `public` (`[targets] dns_servers`, else the defaults of the config). The
+/// gateway is never a provider or public server of its path: it is the router class
+/// ([`ResolverSet::classes`]), asked only while it answers on port 53.
 ///
-/// The result is IPv4: the server of a probe is stored in `ProbeResult.server` (ADR 0012 rule 2).
-/// The config check refuses an IPv6 entry of `configured`.
-pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, configured: &[IpAddr]) -> Vec<Ipv4Addr> {
-    let configured: Vec<Ipv4Addr> = configured.iter().copied().filter_map(as_v4).collect();
+/// Known limits: a provider server that only one link reaches (VPN, per-link resolver, paths on
+/// different networks) gives `DnsDown` on the other paths when it is asked, and that can name a
+/// path. The set is IPv4: the server of a probe is stored in `ProbeResult.server` (ADR 0012 rule
+/// 2); the config check refuses an IPv6 entry of `[targets] dns_servers`.
+pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> ResolverSet {
+    let public: Vec<Ipv4Addr> = public.iter().copied().filter_map(as_v4).collect();
     let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
-    for_links_in(Path::new("/run/systemd"), &links, &configured, resolv_conf_servers)
+    ResolverSet::new(provider_in(Path::new("/run/systemd"), &links, resolv_conf_servers), public)
 }
 
-/// [`for_paths`] for the links `ifindexes` (`None`: index not known) below `run_systemd`.
-fn for_links_in(
-    run_systemd: &Path,
-    ifindexes: &[Option<u32>],
-    configured: &[Ipv4Addr],
-    global: impl FnOnce() -> Vec<Ipv4Addr>,
-) -> Vec<Ipv4Addr> {
+/// The provider servers of the links `ifindexes` (`None`: index not known) below `run_systemd`.
+fn provider_in(run_systemd: &Path, ifindexes: &[Option<u32>], global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
     let per_link = || shared(ifindexes.iter().map(|i| i.map_or_else(Vec::new, |i| per_link_in(run_systemd, i))));
-    pick(configured, per_link, global)
+    provider(per_link, global)
 }
 
-/// The server that every path asks in the DNS round `round` (0, 1, 2, ...): the servers in turn.
-/// `None` without servers. A dead server among working ones fails every other round only, which
-/// `DNS_FAILS_TO_COUNT` (2 in a row) hides: such a server is not reported.
-pub fn server_of_round(servers: &[Ipv4Addr], round: u64) -> Option<Ipv4Addr> {
-    let n = u64::try_from(servers.len()).ok().filter(|n| *n > 0)?;
-    servers.get(usize::try_from(round % n).ok()?).copied()
-}
-
-fn pick(configured: &[Ipv4Addr], per_link: impl FnOnce() -> Vec<Ipv4Addr>, global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
-    if !configured.is_empty() {
-        return configured.to_vec();
-    }
+/// The per-link servers, else the global ones. A dead server among working ones of one class
+/// fails every other round of that class only, which `DNS_FAILS_TO_COUNT` (2 in a row) hides.
+fn provider(per_link: impl FnOnce() -> Vec<Ipv4Addr>, global: impl FnOnce() -> Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
     let own = per_link();
     if own.is_empty() { global() } else { own }
 }
@@ -146,22 +132,21 @@ mod tests {
     }
 
     #[test]
-    fn paths_probe_configured_then_link_then_global_servers() {
-        let (cfg, link, global) = (vec![ip(1)], vec![ip(2)], vec![ip(4)]);
-        // (configured, per link, global, result)
+    fn provider_servers_come_from_the_link_then_the_global_list() {
+        let (link, global) = (vec![ip(2)], vec![ip(4)]);
+        // (per link, global, result)
         let cases = [
-            (cfg.clone(), link.clone(), global.clone(), cfg),
-            (Vec::new(), link.clone(), global.clone(), link),
-            (Vec::new(), Vec::new(), global.clone(), global),
-            // Only a local stub: no DNS probe.
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+            (link.clone(), global.clone(), link),
+            (Vec::new(), global.clone(), global),
+            // Only a local stub: no provider server.
+            (Vec::new(), Vec::new(), Vec::new()),
         ];
-        let got: Vec<_> = cases.iter().map(|(c, l, g, _)| pick(c, || l.clone(), || g.clone())).collect();
-        assert_eq!(got, cases.map(|c| c.3));
+        let got: Vec<_> = cases.iter().map(|(l, g, _)| provider(|| l.clone(), || g.clone())).collect();
+        assert_eq!(got, cases.map(|c| c.2));
     }
 
     /// Task 0303: the servers of two links, as `for_paths` reads them from the systemd files.
-    /// Rows: (servers of link 2, servers of link 3, the list that every path rotates over).
+    /// Rows: (servers of link 2, servers of link 3, the provider servers of every path).
     #[test]
     fn every_path_rotates_over_one_list_from_the_files_of_all_links() {
         let (a, b, w, e1, e2, global) = (ip(1), ip(2), ip(10), ip(20), ip(21), ip(53));
@@ -182,20 +167,10 @@ mod tests {
                 let text: Vec<String> = list.iter().map(ToString::to_string).collect();
                 std::fs::write(links.join(index.to_string()), format!("DNS={}\n", text.join(" "))).unwrap();
             }
-            let got = for_links_in(&run, &[Some(2), Some(3), None], &[], || vec![global]);
-            let configured = for_links_in(&run, &[Some(2), Some(3)], &[ip(9)], || vec![global]);
+            let got = provider_in(&run, &[Some(2), Some(3), None], || vec![global]);
             std::fs::remove_dir_all(&run).unwrap();
             assert_eq!(got, want, "links {l2:?} and {l3:?}");
-            assert_eq!(configured, vec![ip(9)], "configured servers win");
         }
-    }
-
-    #[test]
-    fn the_rotation_takes_the_servers_in_turn() {
-        let (a, b) = (ip(1), ip(2));
-        let rounds: Vec<_> = (0..4).map(|r| server_of_round(&[a, b], r)).collect();
-        assert_eq!(rounds, [Some(a), Some(b), Some(a), Some(b)]);
-        assert_eq!(server_of_round(&[], 3), None, "no server: no DNS probe");
     }
 
     #[test]

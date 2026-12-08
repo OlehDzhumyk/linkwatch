@@ -174,6 +174,13 @@ pub struct Sample {
     pub tcp: Option<MultiResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dns: Option<ProbeResult>,
+    /// The class of the DNS server of `dns` (task 0224). Sessions before it have none: one class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_class: Option<crate::DnsClass>,
+    /// What the DNS query of `dns` got back (task 0224). None: no reply parsed (a local socket
+    /// error) or a session before task 0224.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_answer: Option<crate::DnsAnswer>,
     /// Bytes since previous sample (passive load indicator).
     pub rx_delta: u64,
     pub tx_delta: u64,

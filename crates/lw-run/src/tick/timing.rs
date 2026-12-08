@@ -190,6 +190,8 @@ mod tests {
             scan_active: false,
             t: None,
             freq_mhz: None,
+            dns_class: None,
+            dns_answer: None,
             pkt_delta: None,
         }
     }

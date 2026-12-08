@@ -4,6 +4,7 @@
 //!   TTL-limited variant for hop discovery.
 //! * [`tcp`]: TCP connect; a refused connection still proves reachability.
 //! * [`dns`]: a hand-built DNS A query over UDP.
+//! * [`dns_set`]: the resolver set of a path (router, provider, public) and its rotation.
 //!
 //! Every probe has an explicit timeout and never panics. Failures are
 //! reported as [`ProbeResult::fail`] with a short machine-readable code.
@@ -11,6 +12,7 @@
 //! [`ProbeResult::fail`]: crate::model::ProbeResult::fail
 
 pub mod dns;
+pub mod dns_set;
 pub mod icmp;
 pub mod tcp;
 
