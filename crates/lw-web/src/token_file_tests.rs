@@ -15,12 +15,12 @@ fn read(path: &Path) -> TokenRead {
     match credentials::read(path) {
         FileToken::Missing => TokenRead::Missing,
         FileToken::Good(s) => TokenRead::Good(s.expose().to_string()),
-        FileToken::Bad(m) => TokenRead::Bad(m),
+        FileToken::Bad(m) | FileToken::NoAccess(m) => TokenRead::Bad(m),
     }
 }
 
 fn write(path: &Path, secret: &str) {
-    credentials::write_atomic(path, &credentials::render(&Secret::new(secret.into()), CREATED)).unwrap();
+    credentials::write_atomic(path, &credentials::render(&Secret::new(secret.into()), CREATED), None).unwrap();
 }
 
 /// A server without a config token that reads `path` on every request (recheck interval 0).
@@ -87,6 +87,15 @@ async fn a_bad_file_at_start_shows_only_the_sign_in_page() {
         assert!(page.contains(r#"type="password""#), "{case}: {page}");
         let (code, _) = get(addr, &format!("/api/status?token={OLD}"), None).await;
         assert_eq!(code, 401, "{case}");
+        // The page says the file on the device is bad and how to see why (review f2); it never
+        // blames the token in the URL or the saved cookie.
+        for (target, cookie) in [("/", None), (&*format!("/?token={OLD}"), None), ("/", Some(OLD)), ("/signin", None)] {
+            let (_, page) = get(addr, target, cookie).await;
+            assert!(page.contains("sudo linkwatch check"), "{case} {target}: {page}");
+            for blame in ["This token is wrong", "no longer works"] {
+                assert!(!page.contains(blame), "{case} {target}: {blame}");
+            }
+        }
     }
 }
 
@@ -102,4 +111,29 @@ async fn a_file_that_appears_after_start_turns_the_token_on() {
     assert_eq!(get(addr, "/api/status", Some(NEW)).await.0, 200);
     std::fs::remove_file(&path).unwrap();
     assert_eq!(get(addr, "/api/status", None).await.0, 401, "a deleted file never opens the UI again");
+}
+
+#[tokio::test]
+async fn an_open_live_stream_ends_soon_after_a_token_change() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("web-credentials.toml");
+    write(&path, OLD);
+    let addr = start_file(&path).await;
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let req = format!("GET /api/live HTTP/1.1\r\nHost: {addr}\r\nCookie: linkwatch_token={OLD}\r\nConnection: close\r\n\r\n");
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut head = vec![0u8; 512];
+    let n = s.read(&mut head).await.unwrap();
+    assert!(String::from_utf8_lossy(&head[..n]).starts_with("HTTP/1.1 200"), "{}", String::from_utf8_lossy(&head[..n]));
+
+    // `sudo linkwatch web token --new`: every captured copy of the old token stops (spec §6),
+    // also a live stream that was opened with it.
+    write(&path, NEW);
+    let ended = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut buf = [0u8; 1024];
+        while s.read(&mut buf).await.unwrap_or(0) > 0 {}
+    })
+    .await;
+    assert!(ended.is_ok(), "the live stream is still open 2 s after the token change");
 }

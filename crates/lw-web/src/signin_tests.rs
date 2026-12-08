@@ -230,3 +230,27 @@ async fn open_view_and_no_token_behave_as_before() {
     let (c, h, _) = req(addr, "GET", "/signin", &[]).await;
     assert_eq!((c, location(&h)), (303, "/"));
 }
+
+#[tokio::test]
+async fn get_signin_keeps_a_local_next_and_never_another_host() {
+    let addr = start_tok(false).await;
+    // The UI sends a signed-out tab to /signin?next=<page> (task 0440 round 2a); the form and the
+    // language link keep it, and the sign-in opens that page.
+    for target in ["/signin?next=%2Fsessions", "/signin?next=/sessions", "/signin?lang=uk&next=%2Fsessions"] {
+        let (c, _, page) = req(addr, "GET", target, &[]).await;
+        assert_eq!(c, 200, "{target}");
+        assert!(page.contains(r#"name="next" value="/sessions""#), "{target}: {page}");
+        assert!(page.contains("next=%2Fsessions"), "{target}: the language link keeps next: {page}");
+    }
+    let (c, h, _) = post_form(addr, &format!("token={TOK}&next=%2Fsessions"), &[]).await;
+    assert_eq!((c, location(&h)), (303, "/sessions"));
+    // Another host, also written in ways that browsers read as one, gives `/`.
+    for next in ["//evil", "%2F%2Fevil", "%2F%5Cevil", "http%3A%2F%2Fevil", "evil"] {
+        let (c, _, page) = req(addr, "GET", &format!("/signin?next={next}"), &[]).await;
+        assert_eq!(c, 200, "{next}");
+        assert!(page.contains(r#"name="next" value="/""#), "{next}: {page}");
+        assert!(!page.contains("evil"), "{next}: {page}");
+        let (c, h, _) = post_form(addr, &format!("token={TOK}&next={next}"), &[]).await;
+        assert_eq!((c, location(&h)), (303, "/"), "{next}");
+    }
+}
