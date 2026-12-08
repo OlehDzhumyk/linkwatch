@@ -11,3 +11,7 @@ pub(super) const RTT_OVER_TIMEOUT_FRAC: f64 = 0.05;
 /// clocks differ by more than this many seconds over one tick. NTP slews the wall clock by at most
 /// 0.5 ms per second, so a larger difference is a step or a suspend; a smaller one is no event.
 pub(super) const CLOCK_STEP_S: f64 = 2.0;
+
+/// The onset goes to retention until this long after the outage ends (ADR 0013 D2 rule 4): the
+/// incident bundle closes and is written then (task 0427: close plus 60 s).
+pub(super) const OPEN_INCIDENT_AFTER: chrono::TimeDelta = chrono::TimeDelta::seconds(60);

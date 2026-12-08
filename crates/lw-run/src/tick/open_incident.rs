@@ -1,12 +1,8 @@
 //! The onset of the open incident for retention (ADR 0013 D2 rule 4): retention keeps the days of
 //! an outage until its bundle is written.
 
+use super::limits::OPEN_INCIDENT_AFTER;
 use chrono::{DateTime, Utc};
-
-/// The onset goes to retention until this long after the outage ends (ADR 0013 D2 rule 4): the
-/// incident bundle closes and is written then (task 0427: close plus 60 s). Here, not in
-/// `limits.rs`: that file is outside the files of task 0326.
-const OPEN_INCIDENT_AFTER: chrono::TimeDelta = chrono::TimeDelta::seconds(60);
 
 /// The onset that the store last got, and when the outage ended.
 #[derive(Default)]

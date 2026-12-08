@@ -87,7 +87,8 @@ mod tests {
             let (tx, running) = (tx.clone(), running.clone());
             assert!(q.submit(Box::new(move || {
                 let at_once = running.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-                std::thread::sleep(std::time::Duration::from_millis(20));
+                // Some work, so that a second thread would overlap it.
+                (0..200_000u64).for_each(|n| drop(std::hint::black_box(n)));
                 running.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
                 if i == 1 {
                     panic!("job 1 fails");
@@ -99,3 +100,7 @@ mod tests {
         assert_eq!(got, vec![(0, 1), (2, 1), (3, 1)]);
     }
 }
+
+#[cfg(test)]
+#[path = "tests/heavy_queue.rs"]
+mod run_loop_tests;
