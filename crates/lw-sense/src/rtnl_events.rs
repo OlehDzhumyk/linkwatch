@@ -13,16 +13,24 @@
 //! | Monitored interface deleted, or renamed to another name | `link_removed` |
 //! | A new kernel index has the monitored name | `link_added`, then its changes |
 //! | Admin down, or the last IPv4 address removed (the kernel drops routes with no message) | `default_route_removed` |
-//! | More than `BURST` events in a burst | the rest are counted: one `gap` with `lost` |
+//! | More events than the rate bound (`limits::BURST`, then one each `REFILL_NS`) | the rest are counted in a `gap` with `lost` |
 //! | Socket buffer overflow (`ENOBUFS`), datagram cut or not parsable | `gap`, then a new snapshot of the state |
 //! | The socket cannot open | `not_seen` once (the run task); the run goes on |
 
-use crate::model::RtnlEvent;
+use crate::model::{RtnlChange, RtnlEvent};
 use anyhow::Result;
+use budget::Budget;
+use tracker::Tracker;
 
+mod budget;
 mod limits;
+mod parse;
+mod socket;
 #[cfg(test)]
 mod tests;
+mod tracker;
+
+pub use socket::Socket;
 
 /// What one receive gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,23 +55,63 @@ pub trait Source {
 /// The changes of the monitored interfaces, from one [`Source`].
 pub struct Listener<S> {
     source: S,
+    tracker: Tracker,
+    budget: Budget,
+    /// Messages were lost: take a new snapshot when the socket is idle, after the queued ones.
+    stale: bool,
+}
+
+/// A listener on the kernel's rtnetlink groups for `ifaces`.
+pub fn open(ifaces: &[String]) -> Result<Listener<Socket>> {
+    Listener::new(Socket::open()?, ifaces)
+}
+
+fn facts(datagrams: &[Vec<u8>]) -> Result<Vec<parse::Kernel>> {
+    let mut out = Vec::new();
+    for d in datagrams {
+        out.extend(parse::datagram(d)?);
+    }
+    Ok(out)
 }
 
 impl<S: Source> Listener<S> {
     /// Takes the current state of `ifaces`, so that only changes are reported later.
-    pub fn new(source: S, _ifaces: &[String]) -> Result<Self> {
-        Ok(Self { source })
+    pub fn new(source: S, ifaces: &[String]) -> Result<Self> {
+        let mut this = Self { source, tracker: Tracker::new(ifaces), budget: Budget::default(), stale: false };
+        this.resnapshot()?;
+        Ok(this)
     }
 
-    /// Waits for one receive and returns the changes it holds.
+    fn resnapshot(&mut self) -> Result<()> {
+        let datagrams = self.source.snapshot()?;
+        self.tracker.reset(facts(&datagrams)?);
+        self.stale = false;
+        Ok(())
+    }
+
+    /// Waits for one receive and returns the changes it holds, within the rate bound.
     pub fn next_events(&mut self) -> Result<Vec<RtnlEvent>> {
-        self.source.receive()?;
-        Ok(Vec::new())
+        let mut found = Vec::new();
+        match self.source.receive()? {
+            Received::Datagram(d) => match parse::datagram(&d) {
+                Ok(facts) => facts.into_iter().for_each(|f| self.tracker.apply(f, &mut found)),
+                Err(_) => self.lost(&mut found),
+            },
+            Received::Overrun => self.lost(&mut found),
+            Received::Idle if self.stale => self.resnapshot()?,
+            Received::Idle => {}
+        }
+        Ok(self.budget.admit(self.source.now_ns(), found))
+    }
+
+    fn lost(&mut self, found: &mut Vec<RtnlEvent>) {
+        self.stale = true;
+        found.push(RtnlEvent::new(RtnlChange::Gap, None));
     }
 
     /// The mark of the events that the rate bound dropped and no `gap` has counted yet.
     pub fn flush(&mut self) -> Option<RtnlEvent> {
-        None
+        self.budget.flush()
     }
 
     #[cfg(test)]

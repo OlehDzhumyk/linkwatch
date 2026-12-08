@@ -253,3 +253,13 @@ fn the_bound_opens_again_and_reports_the_loss_after_a_minute() {
     let tail: Vec<_> = got[limits::BURST as usize..].iter().map(|(_, e)| (e.change, e.lost)).collect();
     assert_eq!(tail, [(Gap, Some(100 - u64::from(limits::BURST))), (LinkDown, None)]);
 }
+
+/// The real socket on the test host's kernel (no permission needed): the group numbers and the
+/// dump requests are right when the kernel answers them. Every Linux host has a loopback link.
+#[test]
+fn the_kernel_answers_the_subscription_and_the_snapshot() {
+    let mut socket = Socket::open().unwrap();
+    let datagrams = socket.snapshot().unwrap();
+    let facts = facts(&datagrams).unwrap();
+    assert!(facts.iter().any(|f| matches!(f, parse::Kernel::Link { name: Some(n), .. } if n == "lo")), "{facts:?}");
+}
