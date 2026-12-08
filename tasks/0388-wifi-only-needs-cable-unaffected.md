@@ -56,7 +56,7 @@ Decision for an observer cable episode: it is no cable failure (`is_network_caus
 not stop another cable from showing the Wi-Fi fault; but that cable did not show the network up
 then, so it disproves nothing.
 
-Golden diff: none. `golden_sessions_match_expectations` and `the_pack_of_every_golden_session_is_unchanged` pass with no change, local fixtures included (each golden is one session; none has a cable episode in a Wi-Fi outage).
+Golden diff: none. `golden_sessions_match_expectations` and `the_pack_of_every_golden_session_is_unchanged` pass with no change, local fixtures included (each golden is one session; their Wi-Fi-only results did not change, the cause was not checked per episode).
 
 ## Follow-ups
 
