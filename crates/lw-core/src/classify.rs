@@ -225,4 +225,6 @@ pub fn is_no_link_tick(role: IfaceRole, s: PathState, linked_in_run: bool) -> bo
 }
 
 #[cfg(test)]
+mod dns_class_tests;
+#[cfg(test)]
 mod tests;

@@ -204,6 +204,10 @@ fn rcode_name(code: u8) -> &'static str {
 }
 
 #[cfg(test)]
+#[path = "dns_answer_tests.rs"]
+mod answer_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

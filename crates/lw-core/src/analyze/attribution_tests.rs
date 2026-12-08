@@ -6,6 +6,7 @@ use super::attribution::*;
 use super::*;
 use crate::classify::is_bad;
 
+mod dns_class;
 mod late_ticks;
 
 const TOL: f64 = 0.01;

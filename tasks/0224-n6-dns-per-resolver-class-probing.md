@@ -1,7 +1,7 @@
 ---
 id: 0224
 title: N6: DNS probes per resolver class (router, provider, public) with answer classes (SERVFAIL, REFUSED, timeout)
-status: todo
+status: in-progress
 priority: p2
 size: m
 depends: 0235
@@ -59,6 +59,29 @@ fault to the ISP (IA §9 row 12 is partial).
    `dns` with no class, and the pack sends both to the ISP.
 5. **Core** (accuracy of the DNS verdict and of the ISP ask). Order: sixth. 0230 (DNS hijack)
    depends on it. 0228 (IPv6) waits for it because both change `probe/`.
+
+## State table (task 0224, before code)
+
+R = router class, P = provider class, U = public class. "Fails" = two failures in a row of one
+class (`DNS_FAILS_TO_COUNT`, now per class). Cause rule: `analyze/attribution/network.rs`.
+
+| Case | Resolver set / sample | Path state | Cause | Pack ask |
+|---|---|---|---|---|
+| s1 provider outage | R `servfail`, P `servfail`, U `ok`, ICMP ok | `dns_down` (P streak 2) | `dns_provider` | `dns_resolver_check` to the ISP, counts per class |
+| s2 router relay hangs | R `timeout`, P `ok`, U `ok` | `dns_down` (R streak 2) | `dns_router` | `dns_router_check` to the admin (router), not the ISP |
+| s3 NXDOMAIN | answer `nxdomain`, `ok` | `ok` | none | none |
+| s4 DNS and ICMP fail | every class fails, internet ICMP fails | `wan_down` (lower layer) | none: facts only for a `dns_down` episode | ISP line ask, as today |
+| s5 one public refusal | U `refused` once, then `ok` | `ok` (streak 1) | none (1 < `DNS_CLASS_FAILS_MIN`) | none |
+| all classes fail, ICMP and TCP ok | R, P, U fail | `dns_down` | `dns_all` (needs 2 measured classes and a TCP answer) | `dns_resolver_check` to the ISP |
+| gateway silent on port 53 | router tries: no reply while the gateway answers ICMP | not recorded (`dns` none) | after `ROUTER_DNS_TRIES` tries: no R class | none |
+| provider server = gateway | gateway in the lease list | R class only (no try), P has the other servers | as above | as above |
+| transparent proxy | every address answers | `ok` | none (same as today; 0230 later) | none |
+| `[targets] dns_servers` set | they are the U class (gateway and lease addresses keep their class) | | | |
+| IPv6-only resolver | not in the set (IPv4 probe, ADR 0012 additive) | class missing: unknown, never good | none | none |
+| old session (no `dns_class`) | one class, the old rule | as before | none | `dns_resolver_check`, as before |
+
+Rate: one query per path per `dns_s` slot (round robin over the classes of the path, then over
+the servers of the class); a router try uses the slot of the R class.
 
 ## Done when
 
