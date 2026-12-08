@@ -1,7 +1,8 @@
 //! Totals of one run of a session: what `summary.json` says when the session closes.
 //!
 //! `availability_pct` follows the rule of the report (task 0192), because the session list shows it:
-//! see [`PathTicks`] and docs/ARCHITECTURE.md §3.2.
+//! see [`PathTicks`] and docs/ARCHITECTURE.md §3.2. So does the verdict of a run that measured
+//! too little to be called healthy (`lw_core::verdict::unmeasured`, task 0390).
 
 use super::Ctx;
 use crate::classify::{has_link, is_bad, is_no_link_tick};
@@ -16,7 +17,8 @@ mod tests;
 
 /// The ticks of one path as the report counts them (`analyze`, stages `ingest` and
 /// `iface_report`): every bad tick of the instantaneous state, not the debounced one, so a drop
-/// of 1 s counts. A tick without link that takes no part (`classify::is_no_link_tick`) is left out.
+/// of 1 s counts. A tick without link that takes no part (`classify::is_no_link_tick`) is not
+/// measured; it only counts as seen.
 /// Observer episodes are not left out: only the analyzer finds them, after the run.
 #[derive(Default)]
 struct PathTicks {
@@ -24,6 +26,7 @@ struct PathTicks {
     linked: bool,
     measured: u64,
     bad: u64,
+    no_link: u64,
 }
 
 impl PathTicks {
@@ -31,6 +34,7 @@ impl PathTicks {
     fn add(&mut self, s: &Sample) {
         self.linked |= has_link(s.link.carrier, s.state);
         if is_no_link_tick(s.role, s.state, self.linked) {
+            self.no_link += 1;
             return;
         }
         self.measured += 1;
@@ -84,13 +88,20 @@ impl Summary {
         self.paths.values().filter_map(PathTicks::availability_pct).min_by(f64::total_cmp).unwrap_or(0.0)
     }
 
+    /// The run measured nothing or almost nothing, over all paths together.
+    fn unmeasured(&self) -> bool {
+        let sum = |count: fn(&PathTicks) -> u64| self.paths.values().map(count).sum();
+        lw_core::verdict::unmeasured(sum(|p| p.measured), sum(|p| p.no_link)).is_some()
+    }
+
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
         // The failing verdict with the most time (`Verdict::names_failure`), for the site plan colour.
-        // Without one: all_ok only when some tick was healthy; a session whose verdict was only
-        // unknown (no path had link) is not "All OK" in the session list (task 0383 r1 f2).
+        // Without one: all_ok only when some tick was healthy and enough was measured; a session
+        // whose verdict was only unknown (no path had link) is not "All OK" in the session list
+        // (task 0383 r1 f2), nor is one that measured almost nothing (task 0390).
         // By name: the order of `verdict_seconds`; of two equal times the later name wins.
         let by_name: BTreeMap<&str, (Verdict, f64)> = self.verdict_s.iter().map(|&(v, s)| (v.as_str(), (v, s))).collect();
-        let healthy = self.verdict_s.iter().any(|&(v, _)| v == Verdict::AllOk);
+        let healthy = !self.unmeasured() && self.verdict_s.iter().any(|&(v, _)| v == Verdict::AllOk);
         let worst = by_name
             .values()
             .filter(|(v, _)| v.names_failure())

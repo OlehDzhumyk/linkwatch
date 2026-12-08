@@ -22,12 +22,19 @@ pub enum Unmeasured {
     Little,
 }
 
-/// `None` when enough was measured, or no tick was seen without link. A report with an episode
-/// keeps the sentence of what it found.
+/// [`unmeasured`] over all interfaces of `report`. A report with an episode keeps the sentence of
+/// what it found.
 pub(super) fn of(report: &Report) -> Option<Unmeasured> {
-    let measured: u64 = report.ifaces.iter().map(|i| i.ticks).sum();
-    let no_link: u64 = report.ifaces.iter().map(|i| i.no_link_ticks).sum();
-    if !report.episodes.is_empty() || no_link == 0 {
+    if !report.episodes.is_empty() {
+        return None;
+    }
+    unmeasured(report.ifaces.iter().map(|i| i.ticks).sum(), report.ifaces.iter().map(|i| i.no_link_ticks).sum())
+}
+
+/// The rule on the tick counts of all paths together; the report and `summary.json` (the session
+/// list) both use it. `None` when enough was measured, or no tick was seen without link.
+pub fn unmeasured(measured: u64, no_link: u64) -> Option<Unmeasured> {
+    if no_link == 0 {
         return None;
     }
     if measured == 0 {

@@ -73,7 +73,7 @@ mod tests;
 
 pub use dbm::printed_dbm;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
-pub use nothing_measured::Unmeasured;
+pub use nothing_measured::{Unmeasured, unmeasured};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};

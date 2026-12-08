@@ -1,7 +1,7 @@
 ---
 id: 0390
 title: A session that measured almost nothing is not called healthy (share-of-time limit)
-status: blocked
+status: done
 priority: p2
 size: s
 depends:
@@ -24,7 +24,7 @@ Kind: behaviour change (headline). Model: Sonnet.
       headline says "almost nothing was measured" (own message code, verdict `Unknown` as 0383), not healthy.
       A report with an episode, or a live verdict that names a failure, keeps its sentence.
 - [x] Rows: the 0383 input (1 measured min, then no link) red on base; at the limit; above it.
-- [ ] Every surface of `nothing_measured` gets the new code: Markdown, JSON, support pack EN/UK, web UI
+- [x] Every surface of `nothing_measured` gets the new code: Markdown, JSON, support pack EN/UK, web UI
       EN/UK, Sessions list.
 
 ## How to check
@@ -33,10 +33,10 @@ Kind: behaviour change (headline). Model: Sonnet.
 
 ## Follow-ups
 
-- Blocks the last box: the Sessions list reads `summary.json`, not the report headline.
-  `crates/lw-run/src/summary.rs` (`Summary::json`) writes `all_ok` when any tick was healthy, so a
-  1 min of 20 h run still shows "All OK" there. The file was not in the brief. Fix: count the
-  no-link ticks in `PathTicks`, and write `unknown` under the share of `verdict::limits` when no
-  failing verdict was seen (make the rule of `verdict/nothing_measured.rs` public; do not copy it).
 - The Now card shows the report headline only when the live verdict is the same (`now.ts`, `agrees`).
   With the link back, the card shows the live healthy sentence; the report tab says "little measured".
+- `summary.json` is written once, when a session closes: sessions closed before this task keep
+  `all_ok` in the Sessions list.
+- The list has no episodes: it takes "no failing verdict" where the report takes "no episode". A
+  short drop that the debounce hides, in a run under the limit, gives `unknown` in the list while
+  the report keeps the sentence of its episode.
