@@ -79,11 +79,11 @@ Rules:
      gzipped (ROADMAP §9: 35 MB for 7 days), at a gzip ratio of 8 to 12 that is 40 to 60 MB
      plain; collector streams add up to 8.7 MB plain per day (0422 5.6, 0421 up to 2.6, 0425 up
      to 0.5 MB). Protected set: up to 70 MB plain + 4 x about 6 MB gzipped, about 95 MB. Floor
-     estimate: **256 MiB** (2 x 95 MB, rounded up to a power of two).
+     estimate: **192 MiB** (2 x 95 MB = 190 MB, about 181 MiB, rounded up to the next 64 MiB step; the one rounding rule, also for the measured value below).
    - **Method (round 2a, before the constant is fixed):** `store::synth` writes 2 days of 2 paths
      at 1 s ticks with every stream, the collector streams included; measure the plain size of
      one day and its gzipped size. `RETENTION_MIN_BYTES` = 2 x (plain day + 4 gzipped days),
-     rounded up to 64 MiB; the measured numbers go into the doc comment of the constant and into
+     rounded up to the next 64 MiB step; the measured numbers go into the doc comment of the constant and into
      ROADMAP §9. `GZ_RATIO_EST` (D2 rule 5) = plain / gzipped from the same run, rounded down.
 4. A byte budget as a share of the free disk is not offered: free space changes with every write
    and with other programs, so the kept window would move by itself. `min_free_bytes` stays the
@@ -130,22 +130,56 @@ Rules:
      live verdict is an outage, and clears when it ends and the bundle delay (0427: close plus
      60 s) has passed. The store reads the newest value at each pass; it gets no other live
      state (lw-store imports no lw-run or lw-live).
-3. **Age guards** (the age rule trusts no single clock reading):
-   1. Age reference day = the earlier of the clock's today and (the newest day file of any
-      session + 1). A clock wrong forward at open then deletes nothing more: the newest day
-      file was written before.
-   2. No age deletion while the kernel does not report the clock in sync: `ntp_adjtime` with
-      `modes = 0` (read only) returns `TIME_ERROR` or has `STA_UNSYNC` in its status. Unknown
-      (the call fails, not Linux) counts as not in sync. Budget and free-space deletion go on.
-      The call sits in a new small store file behind a `Hooks` function, so tests set it.
-   3. Age deletion removes at most `AGE_DAYS_PER_DAY` (2) days per 24 h of monotonic time
-      (`std::time::Instant` in the store; the store does not use `lw_sense::clock::mono_ns`).
-      Budget and free-space deletion keep their speed. A first start on an old data dir then
-      reaches the age limit over some days; that is wanted (no surprise mass deletion).
-   4. Forward step during the run: see the hard case row (24 h hold, then guard 3).
+3. **Age guards** (the age rule trusts no single clock reading, and no process memory):
+   1. **Reference day** = the earlier of the clock's today and (the newest day file of any
+      session + 1). `open` takes this file list in `prepare`, before the first record (the
+      `Start` event of `session_run.rs` writes a day file right after `open`), and the pass uses
+      that list until the writer has written for one full hour. A clock wrong forward at open
+      then deletes nothing more: the newest day file was written before.
+   2. **Clock state.** The store keeps one of four states, read from the kernel
+      (`ntp_adjtime` with `modes = 0`, read only, in a new small store file behind a `Hooks`
+      function so tests set it) and from the state file of rule 3:
+
+      | State | When | Age deletion |
+      |---|---|---|
+      | `unsynced` | `TIME_ERROR`, `STA_UNSYNC` set, or the call fails (not Linux) | none |
+      | `hold` | a step while synced before and after: between two passes the wall clock moved more than 1 h further than CLOCK_BOOTTIME | none for `RETENTION_JUMP_HOLD` (24 h of CLOCK_BOOTTIME) |
+      | `suspect` | synced, but less than `STABLE_SYNC` (24 h of CLOCK_BOOTTIME) since a new boot, the end of a hold, or the change from `unsynced` | at most `AGE_DAYS_PER_DAY` (2) days per 24 h |
+      | `stable` | synced for 24 h with no step | no day cap |
+
+      A step that comes with the change `unsynced` -> synced (the first NTP sync after boot, a
+      Pi without RTC that starts in 1970 or at its last saved time) is a **correction, not a
+      jump**: no `hold`; the state goes to `suspect`. Budget and free-space deletion go on in
+      every state.
+   3. **State file** `<data_dir>/.retention-state.json` (`write_atomic`, `v` 1, written when the
+      state changes and after each age deletion): `boot_id`, CLOCK_BOOTTIME at write, the state
+      and since when (CLOCK_BOOTTIME and wall time), `hold_left_s`, the cap window start and the
+      count of age days deleted in it. CLOCK_BOOTTIME (`lw_sense::clock::boot_ns`, which the store
+      already imports) counts across a restart of the process and across suspend, so with the
+      same `boot_id` a restart continues the hold, the stable time and the cap; **a restart
+      during a hold deletes nothing**. With a new `boot_id` the state starts as `unsynced`,
+      then `suspect` after sync (a new boot is never `stable` at once); `hold_left_s` and the
+      cap count carry over, and the cap window restarts only after 24 h on one boot. So a crash
+      loop or a reboot loop (power cuts under 24 h) deletes at most 2 age days in all until the
+      host runs 24 h synced. A missing or unreadable state file counts as a new boot.
+   4. **Stable mode** has no day cap. The age backlog then runs as a job of the serial
+      low-priority queue (D5 rule 8): the store gets a queue handle through `Hooks` (a
+      `Fn(Job)`), at most `AGE_BATCH_DAYS` (10) days per job, one job per pass. Without a
+      handle (tests, CLI) the store runs the job on its own blocking task. A 200-day dir with
+      `max_age_days = 30` is clean in about 17 passes (17 h) after the clock is stable.
+   5. **The waiting is visible.** Each pass that changes the state, or deletes, writes one event
+      `Retention` (D3 rule 7) with the state, since or until, and `age_backlog_days` (unprotected
+      days older than the age limit). Surfaces: the `check` line of round 2a
+      (`crates/lw-check/src/retention.rs`), the web status, and a report finding
+      `f_retention_age_waits` (new `Msg`, EN and UK) that the session loader makes from the last
+      such event while age deletion does not run or the backlog is not 0. Texts: "age deletion
+      waits: clock not in sync since <T> (<N> old days kept)"; "age deletion waits after a clock
+      step until <T> (<N> old days kept)"; "age deletion runs slowly while the clock is new
+      (<N> old days left)". A Pi with no RTC and no NTP then shows the reason, not a silent full
+      card; the budget and free-space rules still bound the disk.
 4. Pass order when retention is on:
-   1. Age: unprotected days older than `max_age_days` from the reference day of guard 1, under
-      guards 2 and 3.
+   1. Age: unprotected days older than `max_age_days` from the reference day of guard 1, by the
+      clock state of guard 2 (cap in `suspect`, queue jobs in `stable`).
    2. Own age of small files: read bundles older than `bundle_max_age_days`; unread bundles
       older than `UNREAD_BUNDLE_MAX_DAYS` (365, also when `max_bytes` is 0, so free space is
       not their only limit); daily summaries older than `daily_max_age_days` when it is set.
@@ -171,8 +205,8 @@ Rules:
    space. The bundle rules (step 2 for bundles, step 3, the bundle part of steps 4 and 5) need
    the 0427 index; they come in a round after 0427 merges. Until then the pass sees no bundles.
 7. Every deletion is logged (`tracing::info`, day, session, bytes) and written as one event
-   `RetentionDeleted` per pass in the live session (day list, bytes, rule: `age`, `budget`,
-   `free_space`, `bundle_age`, `bundle_share`). A new `EventKind` variant at the end: older
+   `Retention` per pass in the live session (day list, bytes, rule: `age`, `budget`,
+   `free_space`, `bundle_age`, `bundle_share`; and the clock state of guard 5). A new `EventKind` variant at the end: older
    readers read it as `EventKind::Unknown` (`#[serde(other)]`).
 
 ### D4. Incidents that start before the kept data
@@ -284,9 +318,9 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 | Disk fills during a bad night | Free space below `min_free_bytes` starts a pass at once. Old unprotected **day files go first**, then read bundles; the free-space rule stops at `min_free_bytes` + 100 MiB and never deletes unread bundles or summaries (D3 step 4.5). Only `max_bytes` (step 4.4) may go on to unread bundles. Today and yesterday, open-incident days and the bundles of the night stay. If only protected data, unread bundles and summaries are left, the writer goes to `events_only`, then `stopped`, as today. Retention off: today's disk modes only. | Day files are the bulk (5 MB per day) and are older than the night's bundles; bundles are the long memory of a canary (design 0417 2.2). The per-day bundle limit (5 MB) bounds what the night adds. |
 | Clock steps back one day | Lines go to the file of the earlier day (today's rule). The age reference is the earlier of the clock's today and newest day file + 1, so the pass deletes less, not more. The newest day of the live session is protected, also when it is now "in the future". | A step back never makes data older. |
 | Clock wrong forward at open (bad RTC, no NTP yet) | The reference day is newest day file + 1 (D3 guard 1), so nothing more is old; while the kernel reports the clock unsynced, age deletion does not run (guard 2). | A first pass must not delete every unprotected day. |
-| Clock steps forward one day during the run | The store compares the wall clock with `std::time::Instant` between passes. When the wall clock moved more than 1 h further than the monotonic one, age deletion waits `RETENTION_JUMP_HOLD` (24 h of monotonic time); after that, guard 3 removes at most 2 days per 24 h, so a wrong clock that stays (and writes future-dated files that move guard 1) costs at most 2 days per day, never all days at once. Budget and free-space deletion go on. Days after the clock's today are protected. | A wrong forward step must not delete days early; a real budget problem must still be solved. |
+| Clock steps forward one day during the run | The store compares the wall clock with CLOCK_BOOTTIME between passes. When the wall clock moved more than 1 h further while synced before and after, the state is `hold` for 24 h (kept in the state file, so a restart does not end it), then `suspect` with at most 2 days per 24 h, then `stable` after 24 h of sync. A wrong clock that stays (and writes future-dated files that move guard 1) costs at most 2 days in the first 48 h, never all days at once. A step at the first sync after boot is a correction: no hold, `suspect`. The `check` line and `f_retention_age_waits` show the hold and its end. Budget and free-space deletion go on. Days after the clock's today are protected. | A wrong forward step must not delete days early; a real budget problem must still be solved. |
 | A session with a gap of 3 days | Age counts calendar days, so a 30-day limit keeps 27 days of data. Days with no data have no day file and no summary. The episode at the end of the gap is cut at its start (ADR 0011). | "The last 30 days" is what a person reads; unmeasured days are never shown as fine. |
-| Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (estimate 256 MiB, fixed from the round 2a measurement, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
+| Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (estimate 192 MiB, fixed from the round 2a measurement, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
 | Data dir holds two sessions | One pass over all sessions, oldest day first (D2). Only the lock holder deletes; the live session's protected days stay. A reader (CLI, web) that finds a listed file gone treats that day as not kept, not as an error. | One writer per data dir (`.lock`). A per-session budget would not bound the disk. |
 | Pi, 256 MB (ROADMAP §9) | The limit is `MemoryMax=256M` of the service (D5 rule 1). Analysis window 7 days (about 65 MB before collectors), rebuilt after the old analyzer is dropped; summary builds and catch-up run one at a time on the same low-priority queue (D5 rule 8); the pass holds only a file list. Stated bound in D5 rule 7, measured with collector streams. A Pi with 256 MB total RAM: owner Q1. | Bounded by the window, not by the session length; one heavy job at a time. |
 
@@ -298,9 +332,11 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 * Good: the memory bound holds without 0238, so results do not change.
 * Good: an incident cut by retention uses the existing ADR 0011 mark; no new analyzer value.
 * Bad / cost: in continuous mode the web report covers at most 7 days; longer only in summaries.
-* Bad / cost: two new `Msg` codes, one new event kind, one report field, one new file kind.
-* Bad / cost: a forward clock step delays age deletion by 24 h; an unsynced clock stops it; an
-  old data dir reaches the age limit at 2 days per day.
+* Bad / cost: three new `Msg` codes, one new event kind, one report field, one new file kind.
+* Bad / cost: a forward clock step delays age deletion by 24 h and a new boot slows it for 24 h
+  (at most 2 days); an unsynced clock stops it (shown by `f_retention_age_waits`). After 24 h of
+  stable sync an old data dir reaches the age limit in hours (10 days per pass).
+* Bad / cost: one more small file, `<data_dir>/.retention-state.json`.
 * Bad / cost: daily summaries are also written with retention off (D1 rule 2); the catch-up after
   the upgrade takes about 2.5 h for 30 days.
 * Bad / cost: the window rebuild costs a 7-day load once per day (about 6 s on the Docker VM of
