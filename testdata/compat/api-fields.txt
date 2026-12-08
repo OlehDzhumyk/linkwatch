@@ -675,6 +675,7 @@ Sample
 Sample.dns
 Sample.dns_answer
 Sample.dns_class
+Sample.dns_used
 Sample.freq_mhz
 Sample.gw
 Sample.iface

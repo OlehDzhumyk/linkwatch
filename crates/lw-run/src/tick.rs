@@ -365,7 +365,7 @@ mod probed_tests {
             net: vec![ok(15.0), ProbeResult::fail("timeout"), ok(20.0)],
             tcp: Some(vec![ok(30.0)]),
             dns: Some((
-                DnsAsk { pick: lw_sense::probe::dns_set::Pick { class: DnsClass::Public, server: dns_srv }, trial: false },
+                DnsAsk { pick: lw_sense::probe::dns_set::Pick { class: DnsClass::Public, server: dns_srv, used: false }, trial: false },
                 lw_sense::probe::dns::DnsReply { result: ok(dns), answer: Some(DnsAnswer::Ok), a: vec![] },
             )),
         };

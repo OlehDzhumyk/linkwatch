@@ -21,6 +21,13 @@ dns_class?: DnsClass,
  */
 dns_answer?: DnsAnswer, 
 /**
+ * The host uses the server of `dns` for its own names (task 0224 r2): the lease or the
+ * upstream `resolv.conf` names it (a provider server, or a router named by the lease). Only
+ * such a query can make `dns_down`; a public server or a gateway that the lease does not name
+ * is for comparison. None: a session before it (an unclassed query counts, as before).
+ */
+dns_used?: boolean, 
+/**
  * Bytes since previous sample (passive load indicator).
  */
 rx_delta: number, tx_delta: number, state: PathState, 

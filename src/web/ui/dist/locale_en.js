@@ -801,6 +801,7 @@ export const EN = {
     "m.a_dhcp": "The path had a link but no address (DHCP).",
     "m.a_weak_signal": "The Wi-Fi signal was weak ({dbm} dBm).",
     "m.a_dns_provider": "The provider's DNS servers failed ({provider} queries) while a public DNS server answered ({public} failed).",
+    "m.a_dns_provider_relay": "The router's DNS relay answered SERVFAIL ({router} queries) while a public DNS server answered ({public} failed): the provider's DNS behind the router failed.",
     "m.a_dns_router": "The router's DNS failed ({router} queries) while other DNS servers answered (provider {provider}, public {public} failed).",
     "m.a_dns_all": "Every DNS server failed (router {router}, provider {provider}, public {public}) while the internet answered: port 53 is blocked or intercepted.",
     "m.a_busy_channel": "The Wi-Fi channel was {pct}% busy.",
