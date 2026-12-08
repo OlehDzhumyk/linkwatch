@@ -31,3 +31,10 @@ Set by the spec.
 - Q1 (T9): Ethernet stays and Wi-Fi joins another network: split the whole session.
 - Q2 (T5): a new router with the same SSID and subnet (new gateway MAC) is a new network: new session. So an equal SSID does not end the check: a different gateway MAC still gives `Different`.
 - Q3 (T16): a return to network A opens a new session.
+
+## For round 2 (review r1, 2026-12-08)
+
+- Must (f1): mixed gateway IP family with no MAC = Unknown, with a table row.
+- f2: the reader parses the gateway MAC as 6 octets; broadcast and placeholder text are unknown.
+- f3: the SSID step checks role Wifi, or the doc comment changes.
+- f4: the subnet is written as the network address in one normal form.
