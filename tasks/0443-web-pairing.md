@@ -1,11 +1,11 @@
 ---
 id: 0443
 title: pairing: approve a new browser by code and QR; guest view access
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0440
-branch:
+branch: t3/w33-0443-spec
 ---
 
 ## Why
@@ -22,7 +22,9 @@ Owner 2026-12-08: a person never types a token by hand; no permanent project inf
 
 ## How to check
 
-Set by the spec.
+Set by the spec: docs/design/web-pairing.md §12 (test rows), §13 (manual LAN check).
+
+Step 1 spec written 2026-12-08 (t3/w33-0443-spec), waits for the owner's yes (§14: 3 questions). Steps 2, 3 left.
 
 ## Owner decisions (2026-12-08)
 
