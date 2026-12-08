@@ -1,18 +1,30 @@
 //! The check that the running service makes at its start (task 0419, docs/design/first-run.md
-//! §2.1): the items of `check` without the web port item.
+//! §2.1): the items of `check`, without what would disturb the run or does not apply to it.
 
 use crate::{Item, check, web_token};
 use lw_config::{Config, credentials};
 use std::path::Path;
 
-/// The items of [`check`] without "web port". That item binds the web port for a moment: at
-/// service start it races with the bind of the web server and can leave the UI down for the run.
+tokio::task_local! {
+    /// Set while `check` runs inside the service that measures.
+    static IN_SERVICE: ();
+}
+
+/// True inside [`check_at_start`]. A check item then must not disturb the measurement.
+pub(crate) fn in_service() -> bool {
+    IN_SERVICE.try_with(|()| ()).is_ok()
+}
+
+/// The items of [`check`] for a service that measures:
+/// - no "web port": that item binds the web port for a moment, which at service start races
+///   with the bind of the web server and can leave the UI down for the run;
+/// - no Wi-Fi scan: the run does not know of it and could blame the Wi-Fi for lost answers.
 pub async fn check_at_start(cfg: &Config) -> Vec<Item> {
     // With the web off, `check` has no web line and never touches the port. The token line, which
     // that also drops, is added back for the real config.
     let mut web_off = cfg.clone();
     web_off.web.enabled = false;
-    let mut items = check(&web_off).await;
+    let mut items = IN_SERVICE.scope((), check(&web_off)).await;
     let path = Path::new(credentials::CREDENTIALS_PATH);
     put_token_line(&mut items, web_token::token_file(cfg, &credentials::read(path), path));
     items

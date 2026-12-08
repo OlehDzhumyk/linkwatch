@@ -111,8 +111,17 @@ fn country_and_scan(name: &str, radio: &mut dyn Radio, out: &mut Vec<Item>) {
             world.then_some("set your country code: `sudo iw reg set <CC>` (e.g. GB; persist with cfg80211 ieee80211_regdom=<CC> or the wpa_supplicant country= setting)"),
         ));
     }
+    out.push(scan_item(name, radio));
+}
+
+/// Whether a scan is allowed: only a try can tell. The service never tries one (spec §2.1).
+fn scan_item(name: &str, radio: &mut dyn Radio) -> Item {
+    if crate::start::in_service() {
+        let why = "not tried while the service measures; `linkwatch check` tries a scan";
+        return item(Level::Info, format!("wifi scan {name}"), why, None);
+    }
     let scan = radio.scan(name);
-    out.push(item(
+    item(
         if scan.is_ok() { Level::Ok } else { Level::Warn },
         format!("wifi scan {name}"),
         match &scan {
@@ -120,5 +129,5 @@ fn country_and_scan(name: &str, radio: &mut dyn Radio, out: &mut Vec<Item>) {
             Err(e) => e.clone(),
         },
         scan.is_err().then_some("needs CAP_NET_ADMIN (the systemd service has it); without it only cached scan results are used"),
-    ));
+    )
 }

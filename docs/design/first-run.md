@@ -39,9 +39,14 @@ part, 7).
 1. `linkwatch run` starts. Before it calls `run::run`, the binary spawns the start check task
    (`src/cli/start_check.rs`, new). The measurement does not wait for it.
 2. The task runs `check::check_at_start(&cfg)` (new, `crates/lw-check`): the same items as
-   `check::check`, but without the web port item. Reason: `web_port` binds the port for a moment
-   (`crates/lw-check/src/preflight_local.rs:103`); at service start this races with the web
-   server bind and can leave the UI down for the whole run.
+   `check::check`, with these differences. `linkwatch check` itself does not change.
+   - No web port item. Reason: `web_port` binds the port for a moment
+     (`crates/lw-check/src/preflight_local.rs:103`); at service start this races with the web
+     server bind and can leave the UI down for the whole run.
+   - No Wi-Fi scan trigger, also not from "Check again". The "wifi scan <iface>" item is one
+     `INFO` line: the scan part runs only with `linkwatch check`. Reason: a scan takes the radio
+     off its channel, the run does not mark it (`scan_active`), and the analyzer could blame the
+     Wi-Fi for the observer's own action.
 3. The task gives the items to `readiness::assess` (no change). It converts the result to the web
    type `StartCheck` (§3) in the binary, as `cli/wire.rs` does for the token file: lw-web does not
    import lw-check.
@@ -55,8 +60,8 @@ part, 7).
    re-check function in `WebRouterOpts` (§3). With `--no-web` only the journal line exists.
 
 The check runs with the service user and its capabilities. So its result can differ from the
-manual `sudo -u linkwatch ... check` (for example the Wi-Fi scan line). This is correct: the card
-shows what the service itself can do.
+manual `sudo -u linkwatch ... check`. This is correct: the card shows what the service itself can
+do.
 
 ### 2.2 Check again after a fix
 
