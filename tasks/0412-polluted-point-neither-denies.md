@@ -57,7 +57,7 @@ polluted point (`pack_rules::counted_episodes`). Tests of the r1 f1 rows:
 - [x] State table (clean or polluted, failed or up, per point) before code; rows f2 and f3 red on base.
 - [x] A failed polluted point is left out of `affected` for kind and pack, in one lw-core function.
 - [x] Golden diff explained per entry, or none.
-- [x] Owned files: crates/lw-core/src/compare/cluster.rs, compare/kind.rs, compare/one_path.rs, compare/trust.rs, crates/lw-core/src/pack_rules/wifi_only.rs, crates/lw-core/src/compare_tests.rs (granted by the coordinator), crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0412-polluted-point-neither-denies.md
+- [x] Owned files: crates/lw-core/src/compare/**, crates/lw-core/src/pack_rules/**, crates/lw-core/src/pack_rules.rs, crates/lw-core/src/compare_tests.rs, crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0412-polluted-point-neither-denies.md
 - [x] Arch 15 f3: compare `Trust::of` and the pack call one function for "polluted" (no second call shape). f4: kind.rs:57 and :78 test the polluted-wire condition once.
 
 ## How to check
