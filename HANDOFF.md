@@ -20,11 +20,14 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
+- Queue: 0390 (N6 little-measured share, needs the local-Docker slot after 0371), 0392 (after 0371), 0222 compare-only, 0261+0297, 0376, 0377, 0152, 0312-0314.
+
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w15-0379, base a89e41d (redo: per-path open run with origin; old t3/w11-live-on-base held, close at merge) | w15-0379 (Opus) | started | Opus review, merge |
-| 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
+| 0391 | t3/w15-0391 (arch 13 f6: reconcile moves episodes only) | w15-0391 (Sonnet) | started | Opus review, merge |
+| 0132+0189+0246 | t3/w14-cleanup, base ccd4d65 (first run failed 04:05 with no work; relaunched) | w14-cleanup (Sonnet) | started | Opus review, merge |
 | 0371 | t3/w15-0371, base 352b468 (spec merged to master by the coordinator: worker merge is blocked by the pre-merge-commit hook) | w15-0371 (Opus) | restarted from 352b468; holds the local-Docker slot | Opus review, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
