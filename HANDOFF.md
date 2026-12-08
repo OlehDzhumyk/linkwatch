@@ -21,14 +21,15 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
 - Owner answers 2026-12-08 (questionnaire 2): 0390 share = best single path (task 0398); 0222 f3 polluted observer can neither confirm nor deny (task 0399); 0379 power save stays network; deep sweep not in ci/remote.conf, run in local Docker before a release and after stall-hold changes.
-- Queue: 0313 (after 0398: local Docker; IPv6 line per O2 = b), 0397, 0400, 0392, 0397 (0393 nits), 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
+- Queue: 0401, 0397, 0402 (after 0397), 0400, 0403, 0392, 0397, 0400, 0392, 0397 (0393 nits), 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0398 | t3/w19-0398 | w19-0398 (Sonnet) | running; holds the local-Docker slot | Opus review, then merge |
+| 0398 | t3/w19-0398 | w19-0398 (Sonnet) | done (CI green, local golden ok); Opus review running (risk: a briefly seen path at 100 % makes the session measured) | merge or round 2 |
 | 0312 | t3/w19-0312 | w19-0312 (Sonnet) | running; CI host only; one scripts/ci.sh line allowed | Opus review, then merge |
-| 0314 | t3/w19-0314 | w19-0314 (Opus) | running; ADR only (O2 = b: IPv6 in 1.0) | Opus review, then merge |
+| 0314 | t3/w19-0314 | w19-0314 (Opus) | r1 Opus sent back (f1-f4 should: DAD observer, rule 5 contradiction, upstream not isp, NetworkFingerprint fields); round 2 sent | re-check, then merge; owner questions Q1-Q5 go in the ADR |
+| 0313 | t3/w19-0313 | w19-0313 (Sonnet) | running; holds the local-Docker slot | Opus review, then merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
@@ -76,5 +77,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack (r1, r2), 0383, w12-tests, w13 gemini-4-neon r1, after 2026-12-13 if they touch risk paths
 - canon: no CHANGES.md rows after e3848da (checked 2026-12-08)
-- Last architecture pass: review 12, 2026-12-08, 8/10 (`.git/handover/1-0-arch-review-12.md`); merges since: 6 (0380+0375, 0198+0199, 0384+0386+0387, 0385, 0371 spec, 0388+0389); arch review 14 running (b39c585..570b5a3); arch review 13 running (d52be8a..b48afe0a383700ece3b1a1bb7f0efb6be06127f3)
+- Last architecture pass: review 12, 2026-12-08, 8/10 (`.git/handover/1-0-arch-review-12.md`); merges since: 6 (0380+0375, 0198+0199, 0384+0386+0387, 0385, 0371 spec, 0388+0389); arch review 14 done 7/10, no must (`.git/handover/1-0-arch-review-14.md`; f1 -> 0401, S1+f2,f3,f7 -> 0402, f4,S2-S4 -> 0403, f6 -> 0397); arch review 13 running (d52be8a..b48afe0a383700ece3b1a1bb7f0efb6be06127f3)
 - round-1 must report: sent 2026-12-07; since: 0278 r1 0 musts (1 branch)

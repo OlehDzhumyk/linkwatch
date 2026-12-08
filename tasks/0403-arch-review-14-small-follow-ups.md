@@ -1,0 +1,24 @@
+---
+id: 0403
+title: Arch review 14 small follow-ups (docs rows, one not-ranked string, drop blinds, OnTimePath test)
+status: todo
+priority: p3
+size: s
+depends: 
+branch:
+---
+
+## Why
+
+Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGNOSTICS-METHODS.md:153,158` M15 not shown done; `docs/ANALYSIS-MAP.md:96` driver-reset row lacks HOST_NEAR_BEFORE_S and the live user; `:164` Observer Trust row lacks compare trust.rs and pack_rules/wifi_only.rs readers); S3/f5 "not ranked" text in 3 places; S2 `CompareReport.blinds` is read by no surface; S4/f8 `on_time.rs:52-57` re-tests Debounce. Kind: cleanup. Model: Sonnet.
+
+## Done when
+
+- [ ] Docs rows of f4 match the code.
+- [ ] One Msg `cp_not_ranked` used by Markdown, pack and web (tMsg); `cmp.not_ranked` deleted.
+- [ ] `CompareReport.blinds` deleted (bindings, api-fields: say if the compat check needs an owner yes).
+- [ ] OnTimePath test keeps only the late-skip assertions.
+
+## How to check
+
+`ak check fast`; full CI; UI check and build.

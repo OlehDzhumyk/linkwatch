@@ -25,6 +25,7 @@ Kind: refactor. Model: Sonnet.
       the analyzer and `open_run.rs` call it. No golden change.
 - [ ] One UI predicate (for example `isListed(origin)` from `now.ts`, keyed on `OPEN_RUN_KEY`) used by
       `now.ts` and `live.ts`.
+- [ ] Arch review 14 f6: fix the comments in crates/lw-live/src/open_run.rs:1-2 and crates/lw-run/src/tick/open_run.rs:2-3 ("the web has no rule of its own").
 
 ## How to check
 
