@@ -215,12 +215,15 @@ fn the_session_list_verdict_is_not_all_ok_without_a_healthy_tick() {
     }
 }
 
+/// A row: name, each tick verdict with its count, the listed verdict and `verdict_seconds`.
+type SecondsCase = (&'static str, &'static [(Verdict, u64)], &'static str, serde_json::Value);
+
 /// Task 0384: the verdict and the seconds of `summary.json` for given tick verdicts. The seconds
 /// are keyed by verdict name, and of two failing verdicts with equal time the later name wins.
 #[test]
 fn the_session_list_verdict_from_the_seconds_of_each_verdict() {
     use Verdict::{AllOk, Dns, Unknown, WifiProblem};
-    let cases: [(&str, &[(Verdict, u64)], &str, serde_json::Value); 4] = [
+    let cases: [SecondsCase; 4] = [
         ("unknown does not hide a healthy tick", &[(Unknown, 9), (AllOk, 1)], "all_ok", serde_json::json!({"all_ok": 1.0, "unknown": 9.0})),
         ("a short failure beats healthy ticks", &[(AllOk, 9), (Dns, 1)], "dns", serde_json::json!({"all_ok": 9.0, "dns": 1.0})),
         ("the most time wins", &[(WifiProblem, 2), (Dns, 3)], "dns", serde_json::json!({"dns": 3.0, "wifi_problem": 2.0})),
