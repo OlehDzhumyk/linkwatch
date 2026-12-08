@@ -249,17 +249,17 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     let gw_target = t.gateway.or(link.gateway);
     let gw_f = async {
         match gw_target {
-            Some(g) => Some(probe::icmp::ping(&iface, g, timeout).await),
+            Some(g) => Some(probe::icmp::ping(&iface, g.into(), timeout).await),
             None => None,
         }
     };
     let isp_f = async {
         match isp {
-            Some(h) => Some(probe::icmp::ping(&iface, h, timeout).await),
+            Some(h) => Some(probe::icmp::ping(&iface, h.into(), timeout).await),
             None => None,
         }
     };
-    let net_f = futures::future::join_all(t.internet.iter().map(|ip| probe::icmp::ping(&iface, *ip, timeout)));
+    let net_f = futures::future::join_all(t.internet.iter().map(|ip| probe::icmp::ping(&iface, (*ip).into(), timeout)));
     let tcp_f = async {
         if do_tcp && !t.tcp.is_empty() {
             Some(futures::future::join_all(t.tcp.iter().map(|a| probe::tcp::connect(&iface, *a, timeout))).await)
@@ -269,8 +269,9 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     };
     let dns_f = async {
         let srv = dns?;
-        let (res, ans) = probe::dns::query_with_answers(&iface, srv, &t.dns_name, timeout).await;
-        Some((srv, res, ans))
+        let (res, ans) = probe::dns::query_with_answers(&iface, srv.into(), &t.dns_name, timeout).await;
+        // A records are IPv4, and the security check reads IPv4 only.
+        Some((srv, res, ans.into_iter().filter_map(as_v4).collect()))
     };
     let (gw, isp, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
     probed(s, Answers { gw, isp, net, tcp, dns })

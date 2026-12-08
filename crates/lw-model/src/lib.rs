@@ -15,7 +15,7 @@ pub use classify_cfg::Classify;
 pub use live_verdict::LiveVerdict;
 pub use model::*;
 pub use msg::{Msg, texts};
-pub use net::subnet_cidr;
+pub use net::{as_v4, subnet_cidr};
 pub use radio::freq_to_channel;
 pub use storage_cfg::Storage;
 pub use stored_line::{LineHead, Unread};

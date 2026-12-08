@@ -64,7 +64,7 @@ async fn loopback_rtt() -> Item {
     let mut rtt = Vec::with_capacity(20);
     let mut lost = 0;
     for _ in 0..20 {
-        let r = probe::icmp::ping("lo", Ipv4Addr::LOCALHOST, Duration::from_millis(500)).await;
+        let r = probe::icmp::ping("lo", Ipv4Addr::LOCALHOST.into(), Duration::from_millis(500)).await;
         match r.rtt_ms.filter(|_| r.ok) {
             Some(v) => rtt.push(v),
             None => lost += 1,
@@ -129,7 +129,7 @@ async fn path_proof(iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
     let before = link::rx_packets(iface)?;
     let mut ok = 0u64;
     for _ in 0..5 {
-        if probe::icmp::ping(iface, gw, Duration::from_millis(900)).await.ok {
+        if probe::icmp::ping(iface, gw.into(), Duration::from_millis(900)).await.ok {
             ok += 1;
         }
     }

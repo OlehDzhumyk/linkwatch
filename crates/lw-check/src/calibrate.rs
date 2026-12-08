@@ -61,7 +61,7 @@ async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr
     let mut tick = tokio::time::interval(Duration::from_millis(200));
     while Instant::now() < end {
         tick.tick().await;
-        let r = probe::icmp::ping(&iface, gw, Duration::from_millis(900)).await;
+        let r = probe::icmp::ping(&iface, gw.into(), Duration::from_millis(900)).await;
         b.sent += 1;
         match r.rtt_ms.filter(|_| r.ok) {
             Some(v) => rtt.push(v),

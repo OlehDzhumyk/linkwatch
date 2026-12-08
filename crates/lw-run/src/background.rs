@@ -90,7 +90,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         for (name, _) in order {
             let l = link::read(name);
             if let Some(gw) = l.gateway.filter(|_| l.carrier) {
-                found = probe::discover_isp_hop(name, gw, Duration::from_secs(2)).await;
+                found = probe::discover_isp_hop(name, gw.into(), Duration::from_secs(2)).await.and_then(as_v4);
                 if found.is_some() {
                     break;
                 }

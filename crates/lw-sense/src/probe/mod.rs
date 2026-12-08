@@ -15,8 +15,11 @@ pub mod icmp;
 pub mod tcp;
 
 use std::io;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
+
+/// Error code of a probe that got an IPv6 address: the probes open IPv4 sockets only.
+pub const IPV6_UNSUPPORTED: &str = "ipv6_unsupported";
 
 /// Target of the TTL walk used for ISP-hop discovery.
 const ISP_WALK_TARGET: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
@@ -67,7 +70,7 @@ fn is_local_box(hop_rtt_ms: f64, gw_rtt_ms: f64) -> bool {
 async fn best_rtt(iface: &str, dst: Ipv4Addr) -> Option<f64> {
     let mut best: Option<f64> = None;
     for _ in 0..ECHO_CHECK_TRIES {
-        let r = icmp::ping(iface, dst, ECHO_CHECK_TIMEOUT).await;
+        let r = icmp::ping(iface, dst.into(), ECHO_CHECK_TIMEOUT).await;
         if let Some(v) = r.rtt_ms.filter(|_| r.ok) {
             best = Some(best.map_or(v, |b: f64| b.min(v)));
         }
@@ -84,7 +87,7 @@ fn echo_accepted(answered: u32) -> bool {
 async fn answers_echo(iface: &str, hop: Ipv4Addr) -> bool {
     let mut answered = 0;
     for _ in 0..ECHO_CHECK_TRIES {
-        if icmp::ping(iface, hop, ECHO_CHECK_TIMEOUT).await.ok {
+        if icmp::ping(iface, hop.into(), ECHO_CHECK_TIMEOUT).await.ok {
             answered += 1;
             break;
         }
@@ -108,7 +111,17 @@ async fn answers_echo(iface: &str, hop: Ipv4Addr) -> bool {
 /// silent, there is no ISP hop (`None`): the walk does not go on to a later
 /// router, which would not be the first hop.
 /// Returns `None` if nothing usable is found within `timeout` per TTL.
-pub async fn discover_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr> {
+/// The walk is IPv4 only: an IPv6 `gateway` gives `None` and a warning.
+pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -> Option<IpAddr> {
+    let IpAddr::V4(gateway) = gateway else {
+        tracing::warn!(%iface, %gateway, err = IPV6_UNSUPPORTED, "no ISP hop discovery for an IPv6 gateway");
+        return None;
+    };
+    walk_isp_hop(iface, gateway, timeout).await.map(IpAddr::V4)
+}
+
+/// The TTL walk of [`discover_isp_hop`].
+async fn walk_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr> {
     let link = crate::link::read(iface);
     let lan = link.ipv4.zip(link.prefix_len);
     for ttl in 2..=4u8 {
@@ -249,7 +262,7 @@ mod tests {
     async fn real_isp_hop() {
         let link = crate::link::read("wlo1");
         let gw = link.gateway.expect("gateway on wlo1");
-        let hop = discover_isp_hop("wlo1", gw, Duration::from_secs(1)).await;
+        let hop = discover_isp_hop("wlo1", gw.into(), Duration::from_secs(1)).await;
         println!("gateway {gw} isp hop {hop:?}");
         assert!(hop.is_some());
     }

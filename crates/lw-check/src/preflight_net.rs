@@ -79,7 +79,7 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
 }
 
 async fn gateway_probe(name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr) -> Item {
-    let r = probe::icmp::ping(name, gw, Duration::from_millis(900)).await;
+    let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
     item(
         if r.ok { Level::Ok } else { Level::Fail },
         label,

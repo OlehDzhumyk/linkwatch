@@ -6,15 +6,15 @@
 //! it; replies arrive without the IP header. We still verify type, sequence
 //! and a random payload token, so foreign or duplicate replies are ignored.
 //!
-//! [`probe_ttl`] sends one echo with a small TTL and reads the ICMP "time
+//! `probe_ttl` (for the ISP hop walk) sends one echo with a small TTL and reads the ICMP "time
 //! exceeded" from the socket error queue (`IP_RECVERR` + `MSG_ERRQUEUE`).
 //! This works unprivileged because the kernel delivers ICMP errors that quote
 //! our echo request to the ping socket that sent it.
 
-use super::{err_code, ms, random_bytes};
+use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::os::fd::AsRawFd;
 use std::time::Duration;
 use tokio::io::Interest;
@@ -29,7 +29,11 @@ const TOKEN_LEN: usize = 16;
 const HDR_LEN: usize = 8;
 
 /// Sends one ICMP echo to `dst` through `iface` and waits up to `timeout`.
-pub async fn ping(iface: &str, dst: Ipv4Addr, timeout: Duration) -> ProbeResult {
+/// IPv4 only: an IPv6 `dst` fails with [`IPV6_UNSUPPORTED`] and opens no socket.
+pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
+    let IpAddr::V4(dst) = dst else {
+        return ProbeResult::fail(IPV6_UNSUPPORTED);
+    };
     let deadline = Instant::now() + timeout;
     let sock = match open(iface) {
         Ok(s) => s,
@@ -72,7 +76,7 @@ pub async fn ping(iface: &str, dst: Ipv4Addr, timeout: Duration) -> ProbeResult 
 /// Sends one echo with IP TTL `ttl` and returns the address that answered:
 /// the router that sent "time exceeded", or `dst` itself on an echo reply.
 /// `None` on timeout or on any socket error (documented best effort).
-pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<Ipv4Addr> {
+pub(super) async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<Ipv4Addr> {
     use nix::sys::socket::{MsgFlags, recv, setsockopt, sockopt};
     let deadline = Instant::now() + timeout;
     let sock = open(iface).ok()?;
@@ -199,6 +203,7 @@ fn recv_errqueue(fd: std::os::fd::RawFd) -> Option<ErrQueueMsg> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv6Addr;
 
     #[test]
     fn checksum_known_vector() {
@@ -228,9 +233,12 @@ mod tests {
 
     #[tokio::test]
     async fn missing_device_fails_cleanly() {
-        let r = ping("nosuchif0", Ipv4Addr::LOCALHOST, Duration::from_millis(200)).await;
+        let r = ping("nosuchif0", Ipv4Addr::LOCALHOST.into(), Duration::from_millis(200)).await;
         assert!(!r.ok);
         assert!(r.err.is_some());
+        // IPv6 is refused before the socket opens: the missing device is not reached.
+        let r = ping("nosuchif0", Ipv6Addr::LOCALHOST.into(), Duration::from_millis(200)).await;
+        assert_eq!(r.err.as_deref(), Some(IPV6_UNSUPPORTED));
     }
 
     #[tokio::test]
@@ -238,13 +246,13 @@ mod tests {
     async fn real_ping_gateway_and_internet() {
         let link = crate::link::read("wlo1");
         let gw = link.gateway.expect("gateway");
-        for dst in [gw, Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)] {
+        for dst in [gw, Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)].map(IpAddr::from) {
             let r = ping("wlo1", dst, Duration::from_secs(1)).await;
             println!("ping {dst}: {r:?}");
             assert!(r.ok, "{dst}: {r:?}");
         }
         // TEST-NET-1 never answers.
-        let r = ping("wlo1", Ipv4Addr::new(192, 0, 2, 1), Duration::from_millis(300)).await;
+        let r = ping("wlo1", Ipv4Addr::new(192, 0, 2, 1).into(), Duration::from_millis(300)).await;
         println!("ping 192.0.2.1: {r:?}");
         assert!(!r.ok);
     }

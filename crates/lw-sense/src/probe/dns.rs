@@ -4,10 +4,10 @@
 //! QCLASS IN). A reply counts when its id matches, QR is set and the question
 //! echoes ours. RCODE NOERROR and NXDOMAIN are both `ok`: the server answered.
 
-use super::{err_code, ms, random_bytes};
+use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 
@@ -17,7 +17,11 @@ const HEADER_LEN: usize = 12;
 
 /// Sends one A query for `name` to `server:53` through `iface`, returning both the probe
 /// status and any IPv4 A-record answers parsed from the reply.
-pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration) -> (ProbeResult, Vec<Ipv4Addr>) {
+/// IPv4 transport only: an IPv6 `server` fails with [`IPV6_UNSUPPORTED`] and opens no socket.
+pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout: Duration) -> (ProbeResult, Vec<IpAddr>) {
+    let IpAddr::V4(server) = server else {
+        return (ProbeResult::fail(IPV6_UNSUPPORTED), Vec::new());
+    };
     let deadline = Instant::now() + timeout;
     let rnd = random_bytes();
     let id = u16::from_be_bytes([rnd[0], rnd[1]]);
@@ -42,7 +46,7 @@ pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeo
                 match check_reply(pkt, &q) {
                     Reply::Foreign => continue,
                     Reply::Ok => {
-                        let answers = parse_a_answers(pkt, q.len());
+                        let answers = parse_a_answers(pkt, q.len()).into_iter().map(IpAddr::V4).collect();
                         return (ProbeResult::ok(ms(start.elapsed())), answers);
                     }
                     Reply::Rcode(code) => return (ProbeResult::fail(rcode_name(code)), Vec::new()),
@@ -269,16 +273,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ipv6_server_is_refused() {
+        let server = std::net::Ipv6Addr::LOCALHOST.into();
+        let (r, answers) = query_with_answers("nosuchif0", server, "example.com", Duration::from_millis(200)).await;
+        assert_eq!(r.err.as_deref(), Some(IPV6_UNSUPPORTED));
+        assert!(answers.is_empty());
+    }
+
+    #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_query() {
-        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1), "example.com", Duration::from_secs(1)).await.0;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "example.com", Duration::from_secs(1)).await.0;
         println!("dns 1.1.1.1 example.com {r:?}");
         assert!(r.ok);
-        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1), "nonexistent.invalid", Duration::from_secs(1)).await.0;
+        let r = query_with_answers("wlo1", Ipv4Addr::new(1, 1, 1, 1).into(), "nonexistent.invalid", Duration::from_secs(1)).await.0;
         println!("dns 1.1.1.1 nxdomain {r:?}");
         assert!(r.ok);
         for s in crate::resolvers::resolv_conf_servers() {
-            let r = query_with_answers("wlo1", s, "example.com", Duration::from_secs(1)).await.0;
+            let r = query_with_answers("wlo1", s.into(), "example.com", Duration::from_secs(1)).await.0;
             println!("dns {s} {r:?}");
         }
     }
