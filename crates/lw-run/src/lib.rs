@@ -13,6 +13,7 @@ mod session_choice;
 mod session_run;
 mod speedtest_flag;
 mod summary;
+mod target_watch;
 mod tick;
 mod wifi_tasks;
 
@@ -182,6 +183,16 @@ struct Process {
     ifaces: Arc<Vec<(String, IfaceRole)>>,
     live: Live,
     config_json: serde_json::Value,
+    /// The observation queue of the current session's target watch (tests feed it).
+    #[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+    watch_tap: target_watch::WatchTap,
+}
+
+impl Process {
+    fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
+        let config_json = serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null);
+        Self { cfg, ifaces: Arc::new(ifaces), live, config_json, watch_tap: Default::default() }
+    }
 }
 
 /// What ended a session.
@@ -230,18 +241,13 @@ pub(crate) async fn run_with(
     // Command line > control.json (last choice made in the web UI) > [site] in the config.
     let cli = SessionRequest { point: opts.point.clone(), label: opts.label.clone(), note: None };
     let from_config = SessionRequest { point: cfg.site.point.clone(), label: cfg.site.label.clone(), note: None };
-    let (mut params, source) = control::initial(&cli, control::load(&cfg.data_dir), &from_config, site.as_deref());
+    let (params, source) = control::initial(&cli, control::load(&cfg.data_dir), &from_config, site.as_deref());
     if let (Some(s), Some(p)) = (&site, &params.point) {
         anyhow::ensure!(s.point(p).is_some(), "point {p:?} is not defined in the site file");
     }
     info!(?source, point = ?params.point, label = ?params.label, "measurement");
 
-    let p = Process {
-        cfg: cfg.clone(),
-        ifaces: Arc::new(ifaces),
-        live: live.clone(),
-        config_json: serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null),
-    };
+    let p = Process::new(cfg.clone(), ifaces, live.clone());
 
     // The surface (the web server) lives for the whole process: it keeps its clone of `live`
     // and its SSE clients across session switches. The binary starts it (`frontend`).
@@ -251,12 +257,27 @@ pub(crate) async fn run_with(
     });
     drop(ctl);
 
-    let mut new_session = opts.new_session;
+    let res = session_loop(&p, params, opts.new_session, &mut stop_rx, &mut ctl_rx).await;
+    let _ = web_stop_tx.send(true);
+    if let Some(t) = web_task {
+        let _ = tokio::time::timeout(Duration::from_secs(7), t).await;
+    }
+    res
+}
+
+/// Runs sessions one after another until a stop reason: a switch or a network change opens the next.
+async fn session_loop(
+    p: &Process,
+    mut params: SessionRequest,
+    mut new_session: bool,
+    stop_rx: &mut mpsc::Receiver<&'static str>,
+    ctl_rx: &mut mpsc::Receiver<control::Command>,
+) -> anyhow::Result<()> {
     let mut reply: Option<control::Reply> = None;
     let mut previous: Option<SessionRequest> = None;
-    let res = loop {
-        match run_session(&p, &params, new_session, &mut reply, &mut stop_rx, &mut ctl_rx).await {
-            Ok(SessionEnd::Stop(_)) => break Ok(()),
+    loop {
+        match run_session(p, &params, new_session, &mut reply, stop_rx, ctl_rx).await {
+            Ok(SessionEnd::Stop(_)) => return Ok(()),
             Ok(SessionEnd::Switch(req, r)) => {
                 info!(point = ?req.point, label = ?req.label, "switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
@@ -271,15 +292,10 @@ pub(crate) async fn run_with(
                     params = old;
                     new_session = false;
                 }
-                _ => break Err(e),
+                _ => return Err(e),
             },
         }
-    };
-    let _ = web_stop_tx.send(true);
-    if let Some(t) = web_task {
-        let _ = tokio::time::timeout(Duration::from_secs(7), t).await;
     }
-    res
 }
 
 /// Sends a stop reason for every SIGTERM/SIGINT/SIGHUP. The handlers are installed once, so

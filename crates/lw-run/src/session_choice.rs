@@ -31,15 +31,29 @@ pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value)
     keys
 }
 
+/// What a start chose: the session id, its start time when it continues, the configuration sections
+/// that changed in a continued session, the note when the network alone opened a new session, and
+/// the targets the session measures.
+#[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+#[derive(Debug)]
+pub(crate) struct Choice {
+    pub id: String,
+    pub started: Option<chrono::DateTime<chrono::Utc>>,
+    pub config_changes: Vec<String>,
+    pub network_note: Option<String>,
+    pub targets: Vec<PathTarget>,
+}
+
 /// Reuse the newest session with the same point/label/note and the same measurement settings
 /// when its last heartbeat is recent (restart after crash, reboot or upgrade), otherwise create
-/// a new one. The third value lists the configuration sections that changed in a reused session.
+/// a new one. `targets` is the network of each path now.
 pub(crate) fn choose_session(
     data_dir: &Path,
     params: &SessionRequest,
     new_session: bool,
     config: &serde_json::Value,
-) -> (String, Option<chrono::DateTime<chrono::Utc>>, Vec<String>) {
+    targets: &[PathTarget],
+) -> Choice {
     let now = chrono::Utc::now();
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
@@ -52,7 +66,13 @@ pub(crate) fn choose_session(
             && meta.note == params.note
             && same_measurement(&meta.config, config)
         {
-            return (meta.session.clone(), Some(meta.started), changed_sections(&meta.config, config));
+            return Choice {
+                id: meta.session.clone(),
+                started: Some(meta.started),
+                config_changes: changed_sections(&meta.config, config),
+                network_note: None,
+                targets: targets.to_vec(),
+            };
         }
     }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
@@ -68,7 +88,7 @@ pub(crate) fn choose_session(
         n += 1;
         id = format!("{base}-{n}");
     }
-    (id, None, Vec::new())
+    Choice { id, started: None, config_changes: Vec::new(), network_note: None, targets: targets.to_vec() }
 }
 
 /// The network seen at session start: gateway, subnet and the BSSIDs of associated Wi-Fi paths.
@@ -105,3 +125,6 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
     }
     (fp != NetworkFingerprint::default()).then_some(fp)
 }
+
+#[cfg(test)]
+mod tests;

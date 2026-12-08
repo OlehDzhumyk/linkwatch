@@ -96,7 +96,8 @@ async fn open_store(
 ) -> anyhow::Result<(String, Arc<StoreHandle>, Option<NetworkFingerprint>)> {
     let cfg = &p.cfg;
     let live = &p.live;
-    let (session, started, config_changes) = choose_session(&cfg.data_dir, params, new_session, &p.config_json);
+    let choice = choose_session(&cfg.data_dir, params, new_session, &p.config_json, &[]);
+    let (session, started, config_changes) = (choice.id, choice.started, choice.config_changes);
     let init_fp = initial_fingerprint(&p.ifaces, cfg);
     let meta = SessionMeta {
         v: SCHEMA_VERSION,

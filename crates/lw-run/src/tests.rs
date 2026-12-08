@@ -226,3 +226,71 @@ fn upgrade_defaults_do_not_split_a_session() {
     other["targets"]["internet"] = json!(["9.9.9.9"]);
     assert!(!same_measurement(&old, &other));
 }
+
+/// Waits for the observation queue of the session `id`'s target watch.
+async fn watch_of(p: &Process, id: &str) -> mpsc::Sender<target_watch::Observation> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        if p.live.read(|s| s.session.as_ref().map(|m| m.session.clone())).as_deref() == Some(id)
+            && let Some(tx) = p.watch_tap.get()
+        {
+            return tx;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "no target watch in session {id}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn gateway_read(mac: &str) -> target_watch::Observation {
+    target_watch::Observation::Gateway {
+        iface: "lo".into(),
+        ip: "192.0.2.1".parse().ok(),
+        mac: Some(mac.into()),
+        subnet: Some("192.0.2.0/24".into()),
+    }
+}
+
+/// (e) A path confirmed on another network ends the session with `network_changed` and a
+/// `network_change` event; the run opens a new session at once with the same point, label and
+/// note, and the new session names the old one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_change_splits_the_session() {
+    let d = tempfile::tempdir().unwrap();
+    let cfg = Arc::new(test_config(d.path()));
+    let live = Live::new();
+    let p = Arc::new(Process::new(cfg.clone(), resolve_ifaces(&cfg), live.clone()));
+    let (_ctl, mut ctl_rx) = control::channel();
+    let (stop_tx, mut stop_rx) = mpsc::channel(1);
+    let params = SessionRequest { point: Some("Hall".into()), label: Some("night".into()), note: Some("door open".into()) };
+    let run = {
+        let (p, params) = (p.clone(), params.clone());
+        tokio::spawn(async move { session_loop(&p, params, false, &mut stop_rx, &mut ctl_rx).await })
+    };
+    let first = wait_session(&live, None).await;
+    let tx = watch_of(&p, &first.session).await;
+    // The first read fills the empty gateway fields of `lo`; two reads of another router split.
+    for mac in ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:02"] {
+        tx.send(gateway_read(mac)).await.unwrap();
+    }
+    let second = wait_session(&live, Some(&first.session)).await;
+    stop_tx.send("test").await.unwrap();
+    run.await.unwrap().unwrap();
+
+    let old_dir = d.path().join(&first.session);
+    assert_eq!(stop_reasons(&old_dir), ["network_changed"]);
+    let changes: Vec<NetworkChange> = store::read::iter(&old_dir, Stream::Events)
+        .filter_map(|e| match e.rec {
+            Record::Event(EventKind::NetworkChange(c)) => Some(c),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changes, [NetworkChange { iface: "lo".into(), step: TargetStep::GatewayMac }]);
+    assert_eq!((&second.point, &second.label, &second.note), (&params.point, &params.label, &params.note));
+    let notes: Vec<String> = store::read::iter(&d.path().join(&second.session), Stream::Events)
+        .filter_map(|e| match e.rec {
+            Record::Event(EventKind::Note { text }) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(notes.iter().any(|n| n.contains(&first.session) && n.contains("lo")), "{notes:?}");
+}
