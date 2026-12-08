@@ -1,0 +1,319 @@
+//! Pairing through the router (task 0443 step 2, docs/design/web-pairing.md §12 rows 1, 4-15;
+//! state table: ADR 0016): the sign-in page makes a code, the owner approves, the waiting browser
+//! claims the token cookie.
+
+use super::test_util::{AUTH, JSON, TOK, raw, status_and_body};
+use super::*;
+use lw_config::credentials::{self, FileToken, Secret};
+use std::path::Path;
+
+const UA: &str = "User-Agent: Firefox on Android";
+/// The cookie of a browser that signed in as the owner ([`TOK`]).
+fn owner() -> String {
+    format!("Cookie: linkwatch_token={TOK}")
+}
+
+async fn start(token: Option<&str>, file: Option<TokenFile>) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let opts = WebRouterOpts { token_file: file, ..Default::default() };
+    let d = PathBuf::from("/nonexistent");
+    tokio::spawn(serve_on_with_opts(listener, Live::new(), d, None, token.map(Into::into), None, opts, std::future::pending()));
+    addr
+}
+
+/// One response: status, lower-case head, body.
+async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str], body: &str) -> (u16, String, String) {
+    let mut r = format!("{method} {target} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    if !extra.iter().any(|h| h.to_ascii_lowercase().starts_with("host:")) {
+        r.push_str(&format!("Host: {addr}\r\n"));
+    }
+    for h in extra {
+        r.push_str(h);
+        r.push_str("\r\n");
+    }
+    r.push_str("\r\n");
+    r.push_str(body);
+    let text = raw(addr, &r).await;
+    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_ascii_lowercase();
+    let (code, body) = status_and_body(&text);
+    (code, head, body)
+}
+
+fn cookie<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().filter_map(|l| l.strip_prefix("set-cookie: ")).find_map(|c| c.strip_prefix(name)?.strip_prefix('='))
+}
+
+fn cookie_value<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    cookie(head, name).map(|c| c.split(';').next().unwrap_or(""))
+}
+
+fn shown_code(body: &str) -> Option<String> {
+    let rest = body.split_once(r#"id="pair-code">"#)?.1;
+    Some(rest.split('<').next()?.to_string())
+}
+
+/// A new waiting browser: its code (`xxxx-xxxx`) and its wait secret.
+async fn new_code(addr: SocketAddr, target: &str, extra: &[&str]) -> (String, String) {
+    let mut h = vec![UA];
+    h.extend_from_slice(extra);
+    let (code, head, body) = req(addr, "GET", target, &h, "").await;
+    assert!(code == 200 || code == 401, "{code} {head}");
+    let wait = cookie_value(&head, "linkwatch_pair").unwrap_or_else(|| panic!("no pair cookie: {head}")).to_string();
+    (shown_code(&body).unwrap_or_else(|| panic!("no code: {body}")), wait)
+}
+
+fn pair(wait: &str) -> String {
+    format!("Cookie: linkwatch_pair={wait}")
+}
+
+async fn api_approve(addr: SocketAddr, code: &str, extra: &[&str]) -> (u16, String) {
+    let body = format!(r#"{{"code":"{code}","kind":"full"}}"#);
+    let (c, _, b) = req(addr, "POST", "/api/pair/approve", extra, &body).await;
+    (c, b)
+}
+
+async fn form_approve(addr: SocketAddr, code: &str, extra: &[&str]) -> (u16, String) {
+    let body = format!("code={code}&kind=full");
+    let mut h = vec!["Content-Type: application/x-www-form-urlencoded"];
+    h.extend_from_slice(extra);
+    let (c, _, b) = req(addr, "POST", "/pair", &h, &body).await;
+    (c, b)
+}
+
+async fn state(addr: SocketAddr, wait: &str) -> String {
+    let (code, head, body) = req(addr, "GET", "/signin/pair/status", &[&pair(wait)], "").await;
+    assert_eq!(code, 200, "{body}");
+    assert!(head.contains("cache-control: no-store"), "{head}");
+    assert!(!body.contains(TOK), "the status holds the token: {body}");
+    test_util::json(&body)["state"].as_str().unwrap_or("").to_string()
+}
+
+async fn done(addr: SocketAddr, extra: &[&str]) -> (u16, String) {
+    let (c, h, _) = req(addr, "GET", "/signin/pair/done", extra, "").await;
+    (c, h)
+}
+
+/// Rows 1, 7, 15: a Bearer approve (the command) gives the waiting browser the owner token as an
+/// HttpOnly cookie, once.
+#[tokio::test]
+async fn the_approved_browser_gets_the_token_cookie_once() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin?next=%2Fsessions", &[]).await;
+    assert_eq!(state(addr, &wait).await, "waiting");
+    let (c, body) = api_approve(addr, &code, &[AUTH, JSON]).await;
+    assert_eq!(c, 200, "{body}");
+    assert!(!body.contains(TOK), "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+
+    let (c, head) = done(addr, &[&pair(&wait)]).await;
+    assert_eq!(c, 303, "{head}");
+    assert!(head.contains("location: /sessions"), "{head}");
+    let tok = cookie(&head, "linkwatch_token").unwrap_or_else(|| panic!("no token cookie: {head}"));
+    assert!(tok.starts_with(&format!("{TOK};")), "{tok}");
+    assert!(tok.contains("httponly"), "{tok}");
+    assert_eq!(cookie_value(&head, "linkwatch_pair"), Some(""), "the pair cookie is cleared: {head}");
+
+    let (c, head) = done(addr, &[&pair(&wait)]).await;
+    assert_ne!(c, 303);
+    assert_eq!(cookie(&head, "linkwatch_token"), None, "{head}");
+    assert_eq!(state(addr, &wait).await, "gone");
+}
+
+/// Row 4: the claim goes by the pair cookie of the browser that made the code.
+#[tokio::test]
+async fn another_browser_cannot_claim_the_approval() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (_, other) = new_code(addr, "/signin", &[]).await;
+    assert_eq!(api_approve(addr, &code, &[AUTH, JSON]).await.0, 200);
+    for extra in [vec![pair(&other)], vec![], vec![format!("Cookie: linkwatch_pair={}", code.replace('-', ""))]] {
+        let refs: Vec<&str> = extra.iter().map(String::as_str).collect();
+        let (_, head) = done(addr, &refs).await;
+        assert_eq!(cookie(&head, "linkwatch_token"), None, "{extra:?}: {head}");
+    }
+    assert_eq!(done(addr, &[&pair(&wait)]).await.0, 303);
+}
+
+/// Row 5: a browser that is not signed in cannot approve.
+#[tokio::test]
+async fn only_the_owner_approves() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let origin = format!("Origin: http://{addr}");
+    for extra in [vec![origin.as_str()], vec![origin.as_str(), "Cookie: linkwatch_token=wrong"]] {
+        let (c, body) = form_approve(addr, &code, &extra).await;
+        assert!(c == 401 || c == 403, "{c} {body}");
+    }
+    for extra in [vec![JSON], vec![JSON, "Authorization: Bearer wrong"], vec![JSON, "Cookie: linkwatch_token=wrong"]] {
+        let (c, body) = api_approve(addr, &code, &extra).await;
+        assert!(c == 401 || c == 403, "{c} {body}");
+    }
+    // The pair cookie is not an owner credential.
+    assert!(matches!(form_approve(addr, &code, &[origin.as_str(), &pair(&wait)]).await.0, 401 | 403));
+    assert_eq!(state(addr, &wait).await, "waiting");
+    let (c, body) = form_approve(addr, &code, &[origin.as_str(), &owner()]).await;
+    assert_eq!(c, 200, "{body}");
+    assert!(body.contains("Allowed"), "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+}
+
+/// Row 6: the owner cookie with a cross-site request cannot approve.
+#[tokio::test]
+async fn a_cross_site_approval_is_refused() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let same = format!("Origin: http://{addr}");
+    let owner = owner();
+    let owner = owner.as_str();
+    let cases: Vec<Vec<&str>> =
+        vec![vec![owner, "Origin: http://evil.example"], vec![owner, &same, "Sec-Fetch-Site: cross-site"], vec![owner]];
+    for extra in &cases {
+        let (c, body) = form_approve(addr, &code, extra).await;
+        assert_eq!(c, 403, "{extra:?}: {body}");
+    }
+    let (c, body) = api_approve(addr, &code, &[owner, JSON, "Origin: http://evil.example"]).await;
+    assert_eq!(c, 403, "{body}");
+    assert_eq!(state(addr, &wait).await, "waiting");
+}
+
+/// Rows 8, 9: a reload keeps the code; a typed code matches in other forms; a short one is 400.
+#[tokio::test]
+async fn a_reload_keeps_the_code_and_a_typed_code_matches() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, head, body) = req(addr, "GET", "/", &[UA, &pair(&wait)], "").await;
+    assert_eq!(c, 401);
+    assert_eq!(shown_code(&body), Some(code.clone()), "a reload shows the same code");
+    assert_eq!(cookie(&head, "linkwatch_pair"), None, "{head}");
+    let (c, body) = api_approve(addr, &code[..7], &[AUTH, JSON]).await;
+    assert_eq!(c, 400, "{body}");
+    let typed = format!(" {} ", code.to_ascii_uppercase().replace('-', " "));
+    let (c, body) = api_approve(addr, &typed, &[AUTH, JSON]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(api_approve(addr, &code, &[AUTH, JSON]).await.0, 409);
+}
+
+/// Row 8: the 3rd code of one address drops its 1st.
+#[tokio::test]
+async fn one_address_holds_two_codes() {
+    let addr = start(Some(TOK), None).await;
+    let (_, first) = new_code(addr, "/signin", &[]).await;
+    let (_, second) = new_code(addr, "/signin", &[]).await;
+    let (_, third) = new_code(addr, "/signin", &[]).await;
+    assert_eq!(state(addr, &first).await, "gone");
+    assert_eq!(state(addr, &second).await, "waiting");
+    assert_eq!(state(addr, &third).await, "waiting");
+}
+
+/// Row 10: a restart forgets every waiting entry.
+#[tokio::test]
+async fn a_restart_forgets_the_codes() {
+    let before = start(Some(TOK), None).await;
+    let (code, wait) = new_code(before, "/signin", &[]).await;
+    let after = start(Some(TOK), None).await;
+    assert_eq!(state(after, &wait).await, "gone");
+    assert_eq!(api_approve(after, &code, &[AUTH, JSON]).await.0, 404);
+}
+
+fn read_file(path: &Path) -> TokenRead {
+    match credentials::read(path) {
+        FileToken::Missing => TokenRead::Missing,
+        FileToken::Good(s) => TokenRead::Good(s.expose().to_string()),
+        FileToken::Bad(m) | FileToken::NoAccess(m) => TokenRead::Bad(m),
+    }
+}
+
+fn write_file(path: &Path, secret: &str) {
+    credentials::write_atomic(path, &credentials::render(&Secret::new(secret.into()), "2026-12-08T10:00:00Z"), None).unwrap();
+}
+
+fn token_file(path: &Path, open_if_missing: bool) -> TokenFile {
+    TokenFile { path: path.to_path_buf(), recheck: Duration::ZERO, read: read_file, open_if_missing }
+}
+
+/// Row 11: an approval made before a token change cannot claim.
+#[tokio::test]
+async fn an_approval_before_a_token_change_cannot_claim() {
+    const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
+    let path = dir.path().join("web-credentials.toml");
+    write_file(&path, OLD);
+    let addr = start(None, Some(token_file(&path, true))).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, body) = api_approve(addr, &code, &[&format!("Authorization: Bearer {OLD}"), JSON]).await;
+    assert_eq!(c, 200, "{body}");
+    write_file(&path, "bbbbbbbbbbbbbbbbbbbbbbbbbb");
+    let (c, head) = done(addr, &[&pair(&wait)]).await;
+    assert_ne!(c, 303, "{head}");
+    assert_eq!(cookie(&head, "linkwatch_token"), None, "{head}");
+    assert_eq!(state(addr, &wait).await, "gone");
+}
+
+/// Row 12: with no token to give, there is no code and no approval.
+#[tokio::test]
+async fn no_code_without_a_token_to_give() {
+    let open = start(None, None).await;
+    let (c, head, _) = req(open, "GET", "/signin", &[UA], "").await;
+    assert_eq!(c, 303, "{head}");
+    let (_, body) = test_util::get(open, "/").await;
+    assert_eq!(shown_code(&body), None);
+    let (c, body) = api_approve(open, "k7mq-2xfp", &[JSON]).await;
+    assert_eq!(c, 403, "{body}");
+    assert!(body.contains("set [web] token"), "{body}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let locked = start(None, Some(token_file(&dir.path().join("missing.toml"), false))).await;
+    let (c, head, body) = req(locked, "GET", "/", &[UA], "").await;
+    assert_eq!(c, 401);
+    assert_eq!(shown_code(&body), None, "{body}");
+    assert_eq!(cookie(&head, "linkwatch_pair"), None, "{head}");
+    let (c, body) = form_approve(locked, "k7mq-2xfp", &[&format!("Origin: http://{locked}")]).await;
+    assert_eq!(c, 403, "{body}");
+    assert!(body.contains("token file"), "{body}");
+}
+
+/// Row 13: the Allow page shows the waiting browser, escaped, and cannot be framed.
+#[tokio::test]
+async fn the_allow_page_escapes_the_user_agent() {
+    let addr = start(Some(TOK), None).await;
+    let (code, _) = new_code(addr, "/signin", &["User-Agent: <script>x</script>"]).await;
+    let (c, head, body) = req(addr, "GET", &format!("/pair?code={}", code.replace('-', "")), &[&owner()], "").await;
+    assert_eq!(c, 200, "{body}");
+    assert!(body.contains("&lt;script&gt;x&lt;/script&gt;"), "{body}");
+    assert!(!body.contains("<script>x"), "{body}");
+    assert!(body.contains(&code) && body.contains("127.0.0.1"), "{body}");
+    assert!(head.contains("frame-ancestors 'none'"), "{head}");
+    // Not the owner: no address and no user agent.
+    let (c, _, body) = req(addr, "GET", &format!("/pair?code={code}"), &[], "").await;
+    assert_eq!(c, 200);
+    assert!(!body.contains("127.0.0.1") && !body.contains("script"), "{body}");
+    assert!(body.contains("sudo linkwatch web approve"), "{body}");
+}
+
+/// Row 14: the page shows a QR only for an address that a phone can open.
+#[tokio::test]
+async fn the_page_shows_a_qr_for_a_lan_address_only() {
+    let addr = start(Some(TOK), None).await;
+    let (_, _, body) = req(addr, "GET", "/signin", &[UA, "Host: 192.0.2.10:8080"], "").await;
+    assert!(body.contains("<svg"), "{body}");
+    let (_, _, body) = req(addr, "GET", "/signin", &[UA, "Host: localhost:8080"], "").await;
+    assert!(!body.contains("<svg") && shown_code(&body).is_some(), "{body}");
+}
+
+/// Row 15: the owner token reaches the browser only as an HttpOnly cookie, never in JSON.
+#[tokio::test]
+async fn the_token_is_never_in_a_json_answer() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, _, list) = req(addr, "GET", "/api/pair", &[AUTH], "").await;
+    assert_eq!(c, 200, "{list}");
+    assert!(list.contains(&code) && !list.contains(TOK) && !list.contains(&wait), "{list}");
+    let (_, body) = api_approve(addr, &code, &[AUTH, JSON]).await;
+    assert!(!body.contains(TOK) && !body.contains(&wait), "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+    let (c, _, body) = req(addr, "GET", "/signin/pair/done", &[&pair(&wait)], "").await;
+    assert_eq!(c, 303);
+    assert!(!body.contains(TOK), "{body}");
+}

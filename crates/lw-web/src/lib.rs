@@ -17,6 +17,8 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod access;
 mod api;
 pub mod limits;
+mod pairing;
+mod pairing_pages;
 mod signin;
 mod token;
 
@@ -321,6 +323,10 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 
 #[cfg(test)]
 mod demo;
+#[cfg(test)]
+mod pairing_route_tests;
+#[cfg(test)]
+mod pairing_tests;
 #[cfg(test)]
 mod signin_tests;
 #[cfg(test)]
