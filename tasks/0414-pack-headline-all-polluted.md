@@ -18,6 +18,7 @@ branch:
 - [ ] One clean point, or one session -> headline unchanged; golden diff none.
 - [ ] Every surface: headline, Markdown, support pack EN and UK, web UI locales, ts-rs bindings if a type changes; CHANGELOG.
 - [ ] Owned files: 
+- [ ] (0416 worker) When only polluted points measured a cable, the pack says "Wi-Fi-only test ... Add a wired Ethernet run" and "Tested directly via wired Ethernet at the router": the words (crates/lw-support-report/src/i18n.rs) say that the cable was on a busy or faulty point. The `RuleFacts` doc comment (pack_rules.rs) says which sessions its cable fields count.
 
 ## How to check
 
