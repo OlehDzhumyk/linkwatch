@@ -9,6 +9,7 @@ use super::compress_queue::CompressQueue;
 use super::disk::DiskMode;
 use super::queued::{Queued, Stamp, stamp};
 use super::recover::{self, Heartbeat};
+use super::retention::Runner;
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
 use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
@@ -78,12 +79,15 @@ pub(crate) struct Writer {
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
     boot_id: String,
+    /// Retention passes (ADR 0013); dropped before `_lock`, after a running pass.
+    retention: Runner,
     /// Holds the flock on `<data_dir>/.lock`; released when the writer is dropped.
     _lock: fd_lock::RwLock<File>,
 }
 
 impl Writer {
     pub(crate) fn new(i: WriterInit) -> Self {
+        let retention = Runner::new(&i);
         Self {
             dir: i.dir,
             data_dir: i.data_dir,
@@ -107,6 +111,7 @@ impl Writer {
             heartbeat_failing: false,
             compressions: Vec::new(),
             boot_id: i.boot_id,
+            retention,
             _lock: i.lock,
         }
     }
@@ -130,6 +135,9 @@ impl Writer {
     pub(crate) fn maintain(&mut self) {
         let at = stamp(self.hooks.clock.as_ref());
         self.check_disk(at);
+        if let Some(rec) = self.retention.tick(self.mode != DiskMode::Normal) {
+            self.write_own(rec, at);
+        }
         self.rotate_idle();
         self.emit_pending_drops(at);
         self.flush_all();
@@ -140,6 +148,7 @@ impl Writer {
 
     /// Final flush and fsync; writes summary.json when given.
     pub(crate) fn finish(&mut self, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
+        self.retention.close();
         self.emit_pending_drops(stamp(self.hooks.clock.as_ref()));
         self.flush_all();
         self.maybe_fsync(true);

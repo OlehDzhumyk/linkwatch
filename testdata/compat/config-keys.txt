@@ -59,6 +59,11 @@ storage.critical_free_bytes
 storage.fsync_s
 storage.min_free_bytes
 storage.queue
+storage.retention.bundle_max_age_days
+storage.retention.bundle_share_pct
+storage.retention.daily_max_age_days
+storage.retention.max_age_days
+storage.retention.max_bytes
 targets.dns_name
 targets.dns_servers
 targets.gateway

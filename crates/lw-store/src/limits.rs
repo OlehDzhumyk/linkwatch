@@ -6,3 +6,42 @@ use std::time::Duration;
 /// once, so this covers one day file only. The service has `TimeoutStopSec=20`
 /// (`deploy/linkwatch.service`): half of it stays for the rest of a stop.
 pub(crate) const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(10);
+
+// Retention (task 0326, ADR 0013). `RETENTION_MIN_BYTES` lives in lw-model (`retention_cfg`):
+// `lw-config` and `linkwatch check` refuse a smaller `max_bytes` with it.
+
+/// How often the retention pass runs besides open and low free space (ADR 0013 D3 rule 1). The
+/// pass reads directory entries and lengths only; days are the unit, so an hour is fine enough.
+pub(crate) const RETENTION_EVERY: Duration = Duration::from_secs(3600);
+/// The least time between two passes started by low free space: a pass that cannot free enough
+/// (only protected data is left) must not list the data dir every second.
+pub(crate) const RETENTION_LOW_SPACE_EVERY: Duration = Duration::from_secs(60);
+/// A wall clock that moved this much further than CLOCK_BOOTTIME between two readings is a step.
+/// NTP slews small errors; a real step (bad RTC, manual set) is far larger.
+pub(crate) const STEP_MIN: Duration = Duration::from_secs(3600);
+/// No age deletion for this long (CLOCK_BOOTTIME) after a forward step while synced: a wrong
+/// step is usually corrected within a day (ADR 0013 D3 guard 2).
+pub(crate) const RETENTION_JUMP_HOLD: Duration = Duration::from_secs(24 * 3600);
+/// Synced this long with no step: the clock is `stable` (ADR 0013 D3 guard 2).
+pub(crate) const STABLE_SYNC: Duration = Duration::from_secs(24 * 3600);
+/// Age days per 24 h in `suspect` and while `ahead`: a wrong clock costs at most 2 days.
+pub(crate) const AGE_DAYS_PER_DAY: u32 = 2;
+/// Age days per pass in `stable` (ADR 0013 D3 guard 4): 200 old days are clean in about 17 h.
+pub(crate) const AGE_BATCH_DAYS: u32 = 10;
+/// Seconds of `stable` before D0 may go by age while `ahead` (ADR 0013 D3 guard 6): a week of a
+/// good clock proves that the data really is that old.
+pub(crate) const AHEAD_PROTECT: Duration = Duration::from_secs(7 * 24 * 3600);
+/// Days of an open incident kept from its onset (ADR 0013 D3 rule 2): the bundle copies them.
+pub(crate) const PROTECT_OPEN_MAX_DAYS: u32 = 3;
+/// The kept part of an open incident starts this long before its onset (design 0417 2.1).
+pub(crate) const PROTECT_BEFORE_ONSET: Duration = Duration::from_secs(120);
+/// The free-space rule stops at `min_free_bytes` plus this (ADR 0013 D3 step 4.5), so the next
+/// disk check does not start it again at once.
+pub(crate) const FREE_MARGIN_BYTES: u64 = 100 * 1024 * 1024;
+/// Plain JSON Lines over gzip, rounded down (ADR 0013 D2 rule 5): a plain day counts for the budget
+/// at its length divided by this, the size it has after the gzip at midnight. Measured (round 2a,
+/// 2026-12-08) on one synthetic day of every stream: 120,576,000 / 10,322,254 = 11.68; a recorded
+/// 20 min session gives 10.8 (samples 11.3). 11: a larger value deletes less, never more.
+pub(crate) const GZ_RATIO_EST: u64 = 11;
+/// Guard 1 uses the file list taken at open until the writer has written this long (ADR 0013 D3).
+pub(crate) const OPEN_LIST_FOR: Duration = Duration::from_secs(3600);

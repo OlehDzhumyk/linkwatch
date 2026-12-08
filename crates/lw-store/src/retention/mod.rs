@@ -1,0 +1,309 @@
+//! Retention of old session data (task 0326, ADR 0013): with `[storage.retention]` set, the store
+//! keeps the whole data dir inside an age limit and a byte budget by deleting whole UTC days,
+//! oldest first. With no retention key nothing runs here and nothing is deleted.
+//!
+//! The pass runs on a blocking task of its own, never in the tick loop or the writer step: at
+//! open (the first `maintain`), every `RETENTION_EVERY`, and when the disk check finds free space
+//! below `min_free_bytes`. Only the writer runs it, and the writer holds `<data_dir>/.lock`, so
+//! two processes never delete at the same time; `close` waits for a running pass before the lock
+//! goes. In round 2a the age job of `stable` runs on that task too (2b moves it to the queue).
+
+mod clock_state;
+mod plan;
+mod protect;
+mod scan;
+mod state_file;
+
+use crate::limits::{AHEAD_PROTECT, OPEN_LIST_FOR, RETENTION_EVERY, RETENTION_LOW_SPACE_EVERY};
+use crate::model::{EventKind, Record, Retention, RetentionDeletion, RetentionEvent, RetentionRule};
+use crate::writer::WriterInit;
+use crate::{Clock, FreeSpaceFn};
+use chrono::{DateTime, NaiveDate, Utc};
+use clock_state::Reading;
+use state_file::Saved;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+use tokio::sync::watch;
+
+/// The onset of the open incident of the live session (ADR 0013 D3 rule 2), sent by the run.
+pub(crate) type Incident = watch::Sender<Option<DateTime<Utc>>>;
+
+/// Replaceable dependencies of the retention pass.
+#[derive(Clone)]
+pub(crate) struct Hooks {
+    /// The clock is in sync (ADR 0013 D3 guard 2). The ADR names `ntp_adjtime`; the workspace
+    /// forbids `unsafe`, so this asks the time daemon as `linkwatch check` does
+    /// (`lw_sense::host::clock_synced`): no daemon or not Linux is "not in sync".
+    pub synced: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// CLOCK_BOOTTIME in whole seconds.
+    pub boot_s: Arc<dyn Fn() -> u64 + Send + Sync>,
+    pub boot_id: Arc<dyn Fn() -> String + Send + Sync>,
+    pub incident: Incident,
+    pub every: Duration,
+}
+
+impl Default for Hooks {
+    fn default() -> Self {
+        Self {
+            synced: Arc::new(lw_sense::host::clock_synced),
+            boot_s: Arc::new(|| lw_sense::clock::boot_ns() / 1_000_000_000),
+            boot_id: Arc::new(crate::boot_id),
+            incident: watch::channel(None).0,
+            every: RETENTION_EVERY,
+        }
+    }
+}
+
+impl crate::StoreHandle {
+    /// The onset of the open incident of the live session; `None` after it ended and its bundle
+    /// was written. The retention pass keeps up to 3 days from 120 s before it. Never blocks.
+    pub fn set_open_incident(&self, onset: Option<DateTime<Utc>>) {
+        self.incident.send_replace(onset);
+    }
+}
+
+/// The last saved retention state of `data_dir`, as the event of a pass with no deletion (for
+/// `linkwatch check`). `None`: retention never ran there.
+pub fn status(data_dir: &Path) -> Option<RetentionEvent> {
+    state_file::read(data_dir).map(|s| event_of(&s, Vec::new()))
+}
+
+fn event_of(s: &Saved, deleted: Vec<RetentionDeletion>) -> RetentionEvent {
+    RetentionEvent {
+        clock: s.clock,
+        since: Some(s.since_wall),
+        until: clock_state::hold_until(s),
+        ahead_days: s.ahead.as_ref().map(|a| a.days),
+        age_backlog_days: s.age_backlog_days,
+        deleted,
+        over_budget_bytes: s.over_budget_bytes,
+    }
+}
+
+/// The writer's side: starts passes and takes their events. Holds nothing when retention is off.
+pub(crate) struct Runner {
+    engine: Option<Arc<Mutex<Engine>>>,
+    rt: tokio::runtime::Handle,
+    every: Duration,
+    running: Option<mpsc::Receiver<Option<RetentionEvent>>>,
+    last: Option<Instant>,
+    last_low: Option<Instant>,
+}
+
+impl Runner {
+    pub(crate) fn new(i: &WriterInit) -> Self {
+        let engine = i.cfg.retention.is_on().then(|| {
+            Arc::new(Mutex::new(Engine {
+                data_dir: i.data_dir.clone(),
+                live: i.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                retention: i.cfg.retention.clone(),
+                min_free_bytes: i.cfg.min_free_bytes,
+                hooks: i.hooks.retention.clone(),
+                clock: i.hooks.clock.clone(),
+                free_space: i.hooks.free_space.clone(),
+                live_last: i.last_day,
+                open: None,
+                saved: None,
+                closed: false,
+            }))
+        });
+        Self { engine, rt: i.rt.clone(), every: i.hooks.retention.every, running: None, last: None, last_low: None }
+    }
+
+    /// Called by `Writer::maintain` (about once per second). Starts a pass when one is due and
+    /// none runs; returns the `Retention` event of a pass that finished.
+    pub(crate) fn tick(&mut self, low_space: bool) -> Option<Record> {
+        let engine = self.engine.clone()?;
+        let mut out = None;
+        if let Some(rx) = &self.running {
+            match rx.try_recv() {
+                Ok(ev) => out = ev.map(|e| Record::Event(EventKind::Retention(e))),
+                Err(mpsc::TryRecvError::Empty) => return None,
+                Err(mpsc::TryRecvError::Disconnected) => {}
+            }
+            self.running = None;
+        }
+        let hourly = self.last.is_none_or(|t| t.elapsed() >= self.every);
+        let low = low_space && self.last_low.is_none_or(|t| t.elapsed() >= RETENTION_LOW_SPACE_EVERY);
+        if hourly || low {
+            let now = Instant::now();
+            self.last = Some(now);
+            if low {
+                self.last_low = Some(now);
+            }
+            let (tx, rx) = mpsc::channel();
+            self.running = Some(rx);
+            self.rt.spawn_blocking(move || {
+                let ev = engine.lock().unwrap_or_else(|e| e.into_inner()).pass();
+                let _ = tx.send(ev);
+            });
+        }
+        out
+    }
+
+    /// Waits for a running pass, writes the clock pair and runs no pass after it.
+    pub(crate) fn close(&mut self) {
+        if let Some(e) = &self.engine {
+            e.lock().unwrap_or_else(|e| e.into_inner()).close();
+        }
+    }
+}
+
+impl Drop for Runner {
+    /// The writer drops the data dir lock after this: no pass may run on without it.
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// The state of the passes of one writer.
+struct Engine {
+    data_dir: PathBuf,
+    live: String,
+    retention: Retention,
+    min_free_bytes: u64,
+    hooks: Hooks,
+    clock: Arc<dyn Clock>,
+    free_space: FreeSpaceFn,
+    /// The newest day of the live session before its first record (`recover`).
+    live_last: Option<NaiveDate>,
+    /// Guard 1: the newest day file before the first record, and CLOCK_BOOTTIME of the first pass.
+    open: Option<(Option<NaiveDate>, u64)>,
+    saved: Option<Saved>,
+    closed: bool,
+}
+
+impl Engine {
+    fn reading(&self) -> Reading {
+        Reading { synced: (self.hooks.synced)(), wall: self.clock.now(), boot_s: (self.hooks.boot_s)(), boot_id: (self.hooks.boot_id)() }
+    }
+
+    fn close(&mut self) {
+        if std::mem::replace(&mut self.closed, true) {
+            return;
+        }
+        let r = self.reading();
+        if let Some(s) = self.saved.as_mut().filter(|s| s.boot_id == r.boot_id) {
+            (s.wall, s.boot_s) = (r.wall, r.boot_s);
+            if let Err(e) = state_file::write(&self.data_dir, s) {
+                tracing::warn!(error = %e, "retention: cannot write the state file at close");
+            }
+        }
+    }
+
+    /// One pass. Returns the event to write when it deleted or changed the clock state.
+    fn pass(&mut self) -> Option<RetentionEvent> {
+        if self.closed {
+            return None;
+        }
+        let r = self.reading();
+        let list = scan::list(&self.data_dir);
+        let first = self.open.is_none();
+        if first {
+            // The list before the first record: this session's newest day from `recover`, the
+            // others as they are (no other writer runs on this data dir).
+            let others = list.days.iter().filter(|d| d.session != self.live).map(|d| d.day).max();
+            self.open = Some((others.max(self.live_last), r.boot_s));
+        }
+        let (open_newest, open_boot_s) = self.open.unwrap_or((None, r.boot_s));
+        let prev = self.saved.take().or_else(|| state_file::read(&self.data_dir));
+        let mut s = clock_state::advance(prev.as_ref(), &r, open_newest.filter(|_| first));
+        s.reserved.clear();
+        let newest = if r.boot_s.saturating_sub(open_boot_s) < OPEN_LIST_FOR.as_secs() { open_newest } else { list.newest() };
+        let deleted = self.delete(&list, &mut s, newest, &r);
+        s.last_newest_day = list.newest();
+        let changed = prev
+            .as_ref()
+            .is_none_or(|p| (p.clock, p.ahead.is_some(), p.over_budget_bytes) != (s.clock, s.ahead.is_some(), s.over_budget_bytes));
+        if let Err(e) = state_file::write(&self.data_dir, &s) {
+            tracing::warn!(error = %e, "retention: cannot write the state file");
+        }
+        let ev = (changed || !deleted.is_empty()).then(|| event_of(&s, deleted));
+        self.saved = Some(s);
+        ev
+    }
+
+    /// Plans with the claims of the days to delete, reserves the age days, then unlinks.
+    fn delete(&self, list: &scan::Listing, s: &mut Saved, newest: Option<NaiveDate>, r: &Reading) -> Vec<RetentionDeletion> {
+        let allow = clock_state::allowance(s);
+        let d0 = s.ahead.as_ref().and(s.pre_step_newest_day);
+        let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
+        let age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
+        let incident = *self.hooks.incident.borrow();
+        let free = (self.free_space)(&self.data_dir);
+        let mut days = list.days.clone();
+        let mut tried = vec![false; days.len()];
+        let mut claims = Vec::new();
+        let p = loop {
+            let protect =
+                protect::Protect { today: r.wall.date_naive(), live: &self.live, live_newest: list.newest_of(&self.live), incident };
+            let input = plan::Input {
+                cfg: &self.retention,
+                min_free_bytes: self.min_free_bytes,
+                days: &days,
+                other_bytes: list.other_bytes,
+                protect,
+                newest,
+                age,
+                free,
+            };
+            let p = plan::plan(&input);
+            let mut again = false;
+            for &(k, _) in &p.delete {
+                if !std::mem::replace(&mut tried[k], true) {
+                    match scan::claim_day(&list.files[k]) {
+                        Some(c) => claims.push(c),
+                        None => (days[k].claimed, again) = (true, true),
+                    }
+                }
+            }
+            if !again {
+                break p;
+            }
+        };
+        let mut plan = p;
+        self.reserve(&mut plan, &days, s, allow.capped);
+        (s.age_backlog_days, s.over_budget_bytes) = (plan.age_backlog_days, plan.over_budget_bytes);
+        if !keep_d0 && plan.backlog_before_d0 == 0 {
+            s.ahead = None; // ADR 0013 D3 guard 6: 7 stable days passed and no older day waits
+        }
+        let out = plan.delete.iter().map(|&(k, rule)| unlink(&days[k], &list.files[k], rule)).collect();
+        drop(claims);
+        out
+    }
+
+    /// Crash order (ADR 0013 D3 guard 3): the state file gets the raised count and the list of
+    /// the age days before they are unlinked. When it cannot be written, no age day goes.
+    fn reserve(&self, plan: &mut plan::Plan, days: &[plan::Day], s: &mut Saved, capped: bool) {
+        let ages: Vec<(String, NaiveDate)> =
+            plan.delete.iter().filter(|(_, r)| *r == RetentionRule::Age).map(|&(k, _)| (days[k].session.clone(), days[k].day)).collect();
+        if ages.is_empty() {
+            return;
+        }
+        let mut next = s.clone();
+        if capped {
+            next.cap_count += ages.len() as u32;
+        }
+        next.reserved = ages;
+        match state_file::write(&self.data_dir, &next) {
+            Ok(()) => *s = next,
+            Err(e) => {
+                tracing::warn!(error = %e, "retention: cannot reserve age days; none is deleted by age in this pass");
+                let kept = plan.delete.iter().filter(|(_, r)| *r == RetentionRule::Age).count() as u32;
+                plan.delete.retain(|(_, r)| *r != RetentionRule::Age);
+                plan.age_backlog_days += kept;
+            }
+        }
+    }
+}
+
+fn unlink(d: &plan::Day, files: &[PathBuf], rule: RetentionRule) -> RetentionDeletion {
+    let bytes = scan::unlink_day(files);
+    tracing::info!(session = %d.session, day = %d.day, bytes, rule = ?rule, "retention: deleted day");
+    RetentionDeletion { session: d.session.clone(), day: d.day, rule, bytes }
+}
+
+#[cfg(test)]
+#[path = "pass_tests.rs"]
+mod pass_tests;
