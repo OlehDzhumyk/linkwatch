@@ -176,6 +176,46 @@ fn a_crash_after_the_unlink_keeps_the_count_and_one_before_it_loses_nothing() {
     assert!(state_file::read(d.path()).unwrap().reserved.is_empty(), "the next pass clears the list");
 }
 
+/// Review 0448 f4: the reservation comes before the unlink. When the state file cannot be
+/// written, no day goes by age; the budget still deletes.
+#[test]
+fn no_age_day_goes_when_the_reservation_cannot_be_written() {
+    let d = tempfile::tempdir().unwrap();
+    for n in 40..45 {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    std::fs::create_dir(state_file::path(d.path())).unwrap(); // the state file cannot be written
+    let host = Host::new(now(), true);
+    let cfg = Retention { max_age_days: 30, max_bytes: 90, ..Retention::default() };
+    let ev = host.engine(d.path(), cfg, Some(ago(0)), None).pass().unwrap();
+    let rules: Vec<_> = ev.deleted.iter().map(|x| x.rule).collect();
+    assert!(!rules.contains(&RetentionRule::Age), "no age day without its reservation: {rules:?}");
+    assert!(rules.contains(&RetentionRule::Budget), "the budget still deletes: {rules:?}");
+}
+
+/// A crash between the reservation and the unlink: 1 capped day noted, its day still listed.
+/// The next pass deletes at most 1 more age day in the window.
+#[test]
+fn a_crash_before_the_unlink_allows_only_the_rest_of_the_cap() {
+    let d = tempfile::tempdir().unwrap();
+    for n in 40..46 {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), true);
+    host.engine(d.path(), Retention { max_bytes: 1 << 40, ..Retention::default() }, Some(ago(0)), None).pass();
+    let mut s = state_file::read(d.path()).unwrap();
+    assert_eq!(s.clock, RetentionClock::Suspect);
+    clock_state::note_capped(&mut s, 1);
+    s.reserved = vec![("old".into(), ago(45))];
+    state_file::write(d.path(), &s).unwrap();
+    host.later(3600);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass();
+    let ages = ev.map_or(0, |e| e.deleted.iter().filter(|x| x.rule == RetentionRule::Age).count());
+    assert_eq!(ages, 1, "2 per 24 h, 1 already noted");
+}
+
 #[test]
 fn a_reboot_loop_deletes_at_most_2_age_days_in_all() {
     let d = tempfile::tempdir().unwrap();

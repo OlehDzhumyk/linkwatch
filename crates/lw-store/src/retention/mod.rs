@@ -224,24 +224,49 @@ impl Engine {
         ev
     }
 
-    /// Plans with the claims of the days to delete, reserves the age days, then unlinks.
+    /// Plans with the claims of the days to delete, reserves the age days, then unlinks. When
+    /// the reservation cannot be written, it plans again with no age day (budget and free space
+    /// still delete).
     fn delete(&self, list: &scan::Listing, s: &mut Saved, newest: Option<NaiveDate>, r: &Reading) -> Vec<RetentionDeletion> {
         let allow = clock_state::allowance(s);
         let d0 = s.ahead.as_ref().and(s.pre_step_newest_day);
         let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
-        let age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
+        let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
+        let mut claimed = Claimed { days: list.days.clone(), tried: vec![false; list.days.len()], claims: Vec::new() };
+        let plan = loop {
+            let p = self.plan_claimed(list, &mut claimed, newest, r, age);
+            if self.reserve(&p, &claimed.days, s, allow.capped) {
+                break p;
+            }
+            age.days = 0;
+        };
+        (s.age_backlog_days, s.over_budget_bytes) = (plan.age_backlog_days, plan.over_budget_bytes);
+        if !keep_d0 && plan.backlog_before_d0 == 0 {
+            s.ahead = None; // ADR 0013 D3 guard 6: 7 stable days passed and no older day waits
+        }
+        let out = plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule)).collect();
+        drop(claimed);
+        out
+    }
+
+    /// The plan whose days are all claimed: a day whose claim fails is marked and planned again.
+    fn plan_claimed(
+        &self,
+        list: &scan::Listing,
+        c: &mut Claimed,
+        newest: Option<NaiveDate>,
+        r: &Reading,
+        age: plan::AgeLimit,
+    ) -> plan::Plan {
         let incident = *self.hooks.incident.borrow();
         let free = (self.free_space)(&self.data_dir);
-        let mut days = list.days.clone();
-        let mut tried = vec![false; days.len()];
-        let mut claims = Vec::new();
-        let p = loop {
+        loop {
             let protect =
                 protect::Protect { today: r.wall.date_naive(), live: &self.live, live_newest: list.newest_of(&self.live), incident };
             let input = plan::Input {
                 cfg: &self.retention,
                 min_free_bytes: self.min_free_bytes,
-                days: &days,
+                days: &c.days,
                 other_bytes: list.other_bytes,
                 protect,
                 newest,
@@ -251,35 +276,26 @@ impl Engine {
             let p = plan::plan(&input);
             let mut again = false;
             for &(k, _) in &p.delete {
-                if !std::mem::replace(&mut tried[k], true) {
+                if !std::mem::replace(&mut c.tried[k], true) {
                     match scan::claim_day(&list.files[k]) {
-                        Some(c) => claims.push(c),
-                        None => (days[k].claimed, again) = (true, true),
+                        Some(cl) => c.claims.push(cl),
+                        None => (c.days[k].claimed, again) = (true, true),
                     }
                 }
             }
             if !again {
-                break p;
+                return p;
             }
-        };
-        let mut plan = p;
-        self.reserve(&mut plan, &days, s, allow.capped);
-        (s.age_backlog_days, s.over_budget_bytes) = (plan.age_backlog_days, plan.over_budget_bytes);
-        if !keep_d0 && plan.backlog_before_d0 == 0 {
-            s.ahead = None; // ADR 0013 D3 guard 6: 7 stable days passed and no older day waits
         }
-        let out = plan.delete.iter().map(|&(k, rule)| unlink(&days[k], &list.files[k], rule)).collect();
-        drop(claims);
-        out
     }
 
-    /// Crash order (ADR 0013 D3 guard 3): the state file gets the raised count and the list of
-    /// the age days before they are unlinked. When it cannot be written, no age day goes.
-    fn reserve(&self, plan: &mut plan::Plan, days: &[plan::Day], s: &mut Saved, capped: bool) {
+    /// Crash order (ADR 0013 D3 guard 3): the state file gets the capped days and the list of
+    /// the age days before they are unlinked. `false`: it cannot be written, so no age day may go.
+    fn reserve(&self, plan: &plan::Plan, days: &[plan::Day], s: &mut Saved, capped: bool) -> bool {
         let ages: Vec<(String, NaiveDate)> =
             plan.delete.iter().filter(|(_, r)| *r == RetentionRule::Age).map(|&(k, _)| (days[k].session.clone(), days[k].day)).collect();
         if ages.is_empty() {
-            return;
+            return true;
         }
         let mut next = s.clone();
         if capped {
@@ -287,15 +303,23 @@ impl Engine {
         }
         next.reserved = ages;
         match state_file::write(&self.data_dir, &next) {
-            Ok(()) => *s = next,
+            Ok(()) => {
+                *s = next;
+                true
+            }
             Err(e) => {
                 tracing::warn!(error = %e, "retention: cannot reserve age days; none is deleted by age in this pass");
-                let kept = plan.delete.iter().filter(|(_, r)| *r == RetentionRule::Age).count() as u32;
-                plan.delete.retain(|(_, r)| *r != RetentionRule::Age);
-                plan.age_backlog_days += kept;
+                false
             }
         }
     }
+}
+
+/// The days of one pass with the claims taken so far; the claims hold until the unlinks end.
+struct Claimed {
+    days: Vec<plan::Day>,
+    tried: Vec<bool>,
+    claims: Vec<Vec<crate::claim::Claim>>,
 }
 
 fn unlink(d: &plan::Day, files: &[PathBuf], rule: RetentionRule) -> RetentionDeletion {
