@@ -4,6 +4,15 @@
 //! change when a labelled session shows it is wrong (docs/ARCHITECTURE.md §4.3). The thresholds
 //! of the per-tick classifier are in `classify::limits`.
 
+/// Smallest tick length we trust; guards against a zero or tiny `tick_s`. Engineering estimate.
+const MIN_TICK_S: f64 = 0.2;
+
+/// `tick_s`, or a sample interval that stands in for it, never below [`MIN_TICK_S`]: the one
+/// place for this floor, so a zero or tiny length does not blow up a rate or a dose.
+pub(crate) fn tick_floor(tick_s: f64) -> f64 {
+    tick_s.max(MIN_TICK_S)
+}
+
 /// A path that was `Degraded` for at least this share (%) of its ticks gets a quality finding.
 /// Engineering estimate: the classifier already needs 2 % loss or a slow median to say
 /// `Degraded`; if that holds for one tick in twenty, a user feels it every day, while a few
@@ -80,5 +89,12 @@ mod tests {
         // One run that meets the run rule also meets the minimum of the share rule.
         const { assert!(DEGRADED_RUN_S >= DEGRADED_MIN_S) };
         const { assert!(DEGRADED_SHARE_PCT > 0.0 && DEGRADED_SHARE_PCT < 100.0) };
+    }
+
+    #[test]
+    fn tick_floor_raises_only_a_tiny_tick() {
+        for (tick_s, want) in [(0.0, 0.2), (0.1, 0.2), (1.0, 1.0)] {
+            assert_eq!(tick_floor(tick_s), want, "tick_s {tick_s}");
+        }
     }
 }

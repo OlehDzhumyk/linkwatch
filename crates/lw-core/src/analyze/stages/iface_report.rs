@@ -3,10 +3,9 @@
 //! Observer-origin episodes and their ticks are left out of availability and of the per-band and
 //! per-hour rows: the host failed there, not the network.
 
-use super::super::attribution::limits::MIN_TICK_S;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
-use super::super::limits::BUSY_ANOMALY_FLOOR_PCT;
+use super::super::limits::{BUSY_ANOMALY_FLOOR_PCT, tick_floor};
 use super::super::*;
 use super::episodes::Tracked;
 // The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
@@ -154,7 +153,7 @@ fn airtime_congestion_stalls(a: &IfAcc, tick_s: f64) -> u32 {
         .stall_events
         .iter()
         .filter(|(st_ts, local_bytes)| {
-            let local_bps = *local_bytes as f64 / tick_s.max(MIN_TICK_S);
+            let local_bps = *local_bytes as f64 / tick_floor(tick_s);
             local_bps < AIRTIME_LOCAL_MAX_BPS
                 && a.radio
                     .busy

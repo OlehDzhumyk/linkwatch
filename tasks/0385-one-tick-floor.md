@@ -1,11 +1,11 @@
 ---
 id: 0385
 title: One analyze::limits::tick_floor; attribution limits private again
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/w14-0385
 ---
 
 ## Why
@@ -18,9 +18,14 @@ Kind: refactor (no golden change). Model: Sonnet or Haiku.
 
 ## Done when
 
-- [ ] One `analyze::limits::tick_floor(tick_s)` with the constant and its reason; five callers use it.
-- [ ] `attribution::limits` is private again.
+- [x] One `analyze::limits::tick_floor(tick_s)` with the constant and its reason; five callers use it.
+- [x] `attribution::limits` is private again.
 
 ## How to check
 
 Full CI on the CI host; no golden file changes.
+
+## Follow-ups
+
+- The table in docs/INCIDENT-ATTRIBUTION.md §6a lists `WEAK_SIGNAL_DBM` without its place; it is in
+  `lw_model::limits`, not in `attribution::limits`. This was so before this task.

@@ -1,6 +1,7 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
 use super::limits;
+use crate::analyze::limits::tick_floor;
 use crate::classify::OwnActivity;
 use crate::model::{HostAlertCause, IfaceRole};
 
@@ -45,7 +46,7 @@ impl OwnTicks {
     /// without a monotonic time): one tick. `floor`: a known gap is at least one tick; without it
     /// (the tick right after a long bad tick, review 0350 r2 f1) the gap counts as it is.
     pub fn late_tick_s(gap_s: Option<f64>, tick_s: f64, floor: bool) -> f64 {
-        let t = tick_s.max(limits::MIN_TICK_S);
+        let t = tick_floor(tick_s);
         let cap = limits::OVERRUN_TICK_MAX_TICKS * t;
         gap_s.map_or(t, |g| g.clamp(if floor { t } else { 0.0 }, cap))
     }
