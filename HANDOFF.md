@@ -24,15 +24,16 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Wave 19 merged 0312, 0314 (0712509730aa1ab1b2e1515067b117fedb39fd84, CI green) 0398 (r2 approve; nit -> 0403) and 0313 (approve; f1-f3 -> 0403; R4 row reworded). Lab trial run (owner 2026-12-08: allowed with CI on the same host; noise is wanted): dev .deb of 0712509 (static musl, built in local Docker, version string 0.13.0), session 20261208T112858Z started 11:28 UTC; Ethernet has no carrier, so Wi-Fi only. Observer incidents from CI load are expected in it.
 - Wave 20 merged 0235 (IpAddr types), 0400 (compare and pack agree), 0401 (Now view server flags); nits closed or -> 0403; review 0400 f2, f3 -> task 0412 (p2, Opus). Lesson: do not set a worker task to `doing` on master (each merge then conflicts on the status line).
 - Wave 21 merged 0397 and 0392 (f79d7887c190ffcadcef1199339586152a5eb718, CI green; nits -> 0403). 0224 approved by the owner; starts after 0412.
+- Wave 22 merged 0412 (62610bdda402c833fc5ff3033328af6bd4b62774, CI green, pushed); r2 f1 -> 0413 (p2), f2 -> 0403.
 - Owner answers 2026-12-08 (IPv6, ADR 0012): Q1, Q2, Q4 as recommended; Q3, Q5 recommended defaults. 0228 may start. Wave 19 finish: 6370b1db498ca91e24d6ed0cb92a34acc6f46aa6, CI green.
 - Owner 2026-12-08: macOS and Windows observers and an .rpm (no Flatpak) after 1.0: tasks 0404-0411 (estimate 12-16 tasks; 0405 capability masking is the accuracy risk). Rule now: when the portable way costs nothing extra, take it (ARCHITECTURE 3.4).
-- Queue: 0403 (after 0412, 0397), 0224 (owner yes 2026-12-08; after 0412: pack_rules and the local-Docker slot), 0226, 0228 (after 0224, 0226), 0261+0297, 0376, 0377, 0152, 0326, 0244, 0133; after 1.0: 0404-0411.
+- Queue: 0224 (brief .git/briefs/0224.md; starts after 0402 merges: both change lw-run tick), 0403, 0226, 0228 (after 0224, 0226), 0261+0297, 0376, 0377, 0152, 0326, 0244, 0133; after 1.0: 0404-0411.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0402 | t3/w22-0402 | w22-0402 (Opus) | running; no local Docker (coordinator runs it before merge) | Opus review, then merge |
-| 0412 | t3/w21-0412 | w21-0412 (Opus) | r1 Opus sent back (f1 must: polluted one-path line episode reaches the ISP ask; f2 should: whole polluted cluster dropped); round 2 sent; holds local Docker | re-check, then merge |
+| 0402 | t3/w22-0402 | w22-0402 (Opus) | DONE ee16e53, CI host green; local golden check ok (coordinator) | Opus review running, then merge |
+| 0413 | t3/w22-0413 | w22-0413 (Sonnet) | running; no local Docker | Opus review, local golden check, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
