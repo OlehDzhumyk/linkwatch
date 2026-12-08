@@ -1,7 +1,7 @@
 ---
 id: 0412
 title: A polluted point that failed neither confirms nor denies (compare and pack)
-status: blocked
+status: done
 priority: p2
 size: m
 depends: 0400
@@ -43,13 +43,36 @@ are clustered apart; a polluted cluster that overlaps a clean cluster is dropped
 
 ## Done when
 
-- [ ] State table (clean or polluted, failed or up, per point) before code; rows f2 and f3 red on base.
-- [ ] A failed polluted point is left out of `affected` for kind and pack, in one lw-core function.
-- [ ] Golden diff explained per entry, or none.
-- [ ] Owned files: 
-- [ ] Arch 15 f3: compare `Trust::of` and the pack call one function for "polluted" (no second call shape). f4: kind.rs:57 and :78 test the polluted-wire condition once.
+- [x] State table (clean or polluted, failed or up, per point) before code; rows f2 and f3 red on base.
+- [x] A failed polluted point is left out of `affected` for kind and pack, in one lw-core function.
+- [x] Golden diff explained per entry, or none.
+- [x] Owned files: crates/lw-core/src/compare/cluster.rs, compare/kind.rs, compare/one_path.rs, compare/trust.rs, crates/lw-core/src/pack_rules/wifi_only.rs, crates/lw-core/src/compare_tests.rs (granted by the coordinator), crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0412-polluted-point-neither-denies.md
+- [x] Arch 15 f3: compare `Trust::of` and the pack call one function for "polluted" (no second call shape). f4: kind.rs:57 and :78 test the polluted-wire condition once.
 
 ## How to check
 
 Full CI; local golden check (verify-changed.sh).
+
+## Result
+
+One lw-core rule: `compare::is_polluted` (compare/trust.rs) decides which points take part;
+`Trust::of` and the pack (pack_rules/wifi_only.rs, also `cable_failed_during`) call it in one shape
+(arch 15 f3). `cluster::correlate` clusters clean and polluted episodes apart; a confirmed incident
+lists, counts and judges only clean points; a polluted cluster that touches a clean one is dropped.
+`kind::of` has no polluted-wire case any more (arch 15 f4). `one_path::reconcile` no longer changes
+the causes of a polluted point (it is not in `affected`): its numbers stay as measured.
+
+Old tests changed by owner rule 2026-12-08 (questionnaire 2: a polluted observer can neither
+confirm nor deny), in crates/lw-core/src/compare_tests.rs:
+- `m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_ranked`: old want 2
+  `shared_outage` and `cf_shared` (polluted kitchen and clean hall share 2 drops); new want 0 shared,
+  codes `cf_same_net, cf_window, cf_polluted`. The polluted kitchen confirms no shared outage.
+- `m15_a_polluted_point_that_stayed_up_is_no_witness`, renamed
+  `m15_a_polluted_point_failed_or_up_is_no_witness`: case "both" (clean a fails, polluted b fails,
+  polluted c up): old want `shared_outage`; new want no incident and no `cf_shared`.
+- `m15_the_cable_of_a_polluted_observer_names_no_wifi_only_outage`: polluted row (clean a and
+  polluted b with cable fail): old want `partial_overlap`; new want no incident.
+
+Golden diff: none (local Docker with local-k-a, local-k-b; `golden_sessions_match_expectations`,
+`the_pack_of_every_golden_session_is_unchanged`).
 
