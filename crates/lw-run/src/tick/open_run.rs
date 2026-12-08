@@ -1,6 +1,6 @@
 //! The open run of bad ticks of each path and its origin, written to the live state after the
-//! verdict of the tick (task 0379). The web lists it and counts only `network` runs, with no rule
-//! of its own.
+//! verdict of the tick (task 0379). The web never decides an origin; it chooses which origins it
+//! lists (`isListed` in the UI file `now.ts`) and counts only `network` runs.
 
 use super::*;
 use crate::config::Classify;
