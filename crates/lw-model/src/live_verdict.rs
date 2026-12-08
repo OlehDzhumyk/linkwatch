@@ -23,9 +23,9 @@ impl LiveVerdict {
         Self { verdict, one_path, host_stalled: false }
     }
 
-    /// The verdict names a failure: not `AllOk`, not `Unknown`.
+    /// The verdict names a failure ([`Verdict::names_failure`]).
     pub fn failing(self) -> bool {
-        !matches!(self.verdict, Verdict::AllOk | Verdict::Unknown)
+        self.verdict.names_failure()
     }
 
     /// A surface that shows this verdict shows the stall view: the measuring host stalled, and
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn only_a_failing_verdict_with_the_mark_has_the_stall_caveat() {
         for verdict in Verdict::ALL {
-            let failing = !matches!(verdict, Verdict::AllOk | Verdict::Unknown);
+            let failing = verdict.names_failure();
             let marked = LiveVerdict { host_stalled: true, ..LiveVerdict::new(verdict, false) };
             assert_eq!(marked.host_stall_caveat(), failing, "{verdict:?}");
             assert!(!LiveVerdict::new(verdict, true).host_stall_caveat(), "{verdict:?} without the mark");

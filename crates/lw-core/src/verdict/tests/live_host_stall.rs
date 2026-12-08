@@ -20,7 +20,7 @@ fn a_failing_live_verdict_with_the_mark_names_the_host_not_the_layer() {
     assert_eq!(h.verdict, Some(Verdict::RouterProblem));
     // Every failing layer, of two paths and of one: the stall sentence wins over the one-path
     // sentence (H5: no router caveat).
-    for v in Verdict::ALL.into_iter().filter(|v| !matches!(v, Verdict::AllOk | Verdict::Unknown)) {
+    for v in Verdict::ALL.into_iter().filter(|v| v.names_failure()) {
         for one_path in [false, true] {
             let h = headline(&two_paths(), stalled(v, one_path));
             assert_eq!((h.code, h.verdict), ("live_host_stalled", Some(v)), "{v:?}, one path {one_path}");

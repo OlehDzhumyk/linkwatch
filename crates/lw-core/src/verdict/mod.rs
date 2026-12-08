@@ -388,7 +388,7 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
             continue;
         }
         let c = ep.cause;
-        if matches!(c, Verdict::AllOk | Verdict::Unknown) {
+        if !c.names_failure() {
             continue;
         }
         let e = counts.entry(key_of(c)).or_insert((c, 0, 0.0));
