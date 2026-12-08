@@ -1,7 +1,7 @@
 ---
 id: 0212
 title: D10: review 5 subtraction in product code (one ScanTail per path, OwnTicks, small deletions)
-status: blocked
+status: done
 priority: p3
 size: s
 depends: 0124
@@ -27,7 +27,7 @@ Model: Sonnet. Kind: refactor; no golden change. A shared test `Sample` builder 
 
 ## Done when
 
-- [ ] All items done; full CI passes with no golden change.
+- [x] All items done; full CI passes with no golden change.
 
 ## How to check
 
@@ -40,12 +40,6 @@ Files you own: `crates/lw-core/src/**`, `crates/lw-run/src/**`, `tasks/0212-*.md
   control row without a scan. Mutations in `classify.rs` (CI host):
   `discounted(own, late)` -> `discounted(false, late)` fails `scan` (left `DnsDown`, right `Ok`);
   -> `discounted(true, late)` fails `control: no scan` (left `Ok`, right `DnsDown`).
-
-## Follow-ups
-
-- Item 4 is open. `attribution::limits` is a private module (`mod limits;` in
-  `crates/lw-core/src/analyze/attribution.rs`), so `ingest/record.rs` and
-  `stages/iface_report.rs` cannot name `MIN_TICK_S`. `attribution.rs` was not in the files of the
-  brief. Fix: `pub(super) mod limits;` there, then use `limits::MIN_TICK_S` in `is_heavy`
-  (`record.rs`) and in `airtime_congestion_stalls` (`iface_report.rs`): both take a rate over a
-  tick with the same floor of 0.2 s.
+- Item 4 done. `is_heavy` (`ingest/record.rs`) and `airtime_congestion_stalls`
+  (`stages/iface_report.rs`) use `attribution::limits::MIN_TICK_S` (0.2 s, the same value);
+  the module is now `pub(super)`. A refactor: no new row, no golden change.

@@ -13,7 +13,7 @@ mod blinding;
 mod candidates;
 mod facts;
 mod grade;
-mod limits;
+pub(super) mod limits;
 mod network;
 
 pub use facts::{DriverReset, IncidentFacts, OtherFailure, OwnTicks};
