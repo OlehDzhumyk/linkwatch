@@ -58,7 +58,14 @@ done
 printf '#!/bin/sh\nexit 1\n' > "$work/root/usr/bin/linkwatch"
 run postinst configure ""
 [ ! -e "$file" ] || bad "a failed binary left a token file"
-grep -q "sudo linkwatch web token --new" "$work/out" || bad "a failed binary: the output does not say how to make the file"
+grep -q "sudo linkwatch web token" "$work/out" || bad "a failed binary: the output does not name sudo linkwatch web token"
+
+# A token in the config: the real binary refuses --new (exit 1), so the postinst may not advise it.
+printf '[web]\ntoken = "config-token-0123456789"\n' > "$work/root/etc/linkwatch/linkwatch.toml"
+run postinst configure ""
+[ ! -e "$file" ] || bad "config token: a token file was made"
+if grep -q -- "--new" "$work/out"; then bad "config token: the output advises --new, which fails with a config token"; fi
+: > "$work/root/etc/linkwatch/linkwatch.toml"
 
 good_bin
 run postinst configure ""

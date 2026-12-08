@@ -183,3 +183,29 @@ fn a_write_error_keeps_its_kind_and_never_holds_the_text() {
     let err = credentials::write_atomic(&parent.join("web-credentials.toml"), &text, None).unwrap_err();
     assert!(!err.to_string().contains(SECRET), "{err}");
 }
+
+/// Review 0440 r2 f7: a token file that another user owns can be changed by that user (for example
+/// the service user after a wrong `chown`): the reader refuses it and names the owner. The service
+/// then is locked (only the sign-in page). The file of this test is never trusted: when the test
+/// runs as root, the file goes to the user id 65534 (nobody).
+#[cfg(unix)]
+#[test]
+fn a_token_file_not_owned_by_root_is_refused_and_the_reason_names_the_owner() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("web-credentials.toml");
+    credentials::write_atomic(&path, &credentials::render(&Secret::new(SECRET.into()), CREATED), None).unwrap();
+    if std::fs::metadata(&path).unwrap().uid() == 0 {
+        std::os::unix::fs::chown(&path, Some(65534), None).unwrap();
+    }
+    let uid = std::fs::metadata(&path).unwrap().uid();
+    let file = credentials::read(&path);
+    match &file {
+        FileToken::Bad(m) => {
+            assert!(m.contains(&format!("owned by user id {uid}")) && m.contains("chown root:linkwatch"), "{m}");
+            assert!(!m.contains(SECRET), "{m}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(Config::default().web.resolve(&file).source, TokenSource::BadFile, "locked: only the sign-in page");
+}

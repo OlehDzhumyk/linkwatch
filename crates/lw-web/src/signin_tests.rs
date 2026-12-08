@@ -245,7 +245,8 @@ async fn get_signin_keeps_a_local_next_and_never_another_host() {
     let (c, h, _) = post_form(addr, &format!("token={TOK}&next=%2Fsessions"), &[]).await;
     assert_eq!((c, location(&h)), (303, "/sessions"));
     // Another host, also written in ways that browsers read as one, gives `/`.
-    for next in ["//evil", "%2F%2Fevil", "%2F%5Cevil", "http%3A%2F%2Fevil", "evil"] {
+    // `/%5Cevil` is `/\evil` after one decode; a browser drops tab, CR and LF, so `/<tab>/evil` is `//evil`.
+    for next in ["//evil", "%2F%2Fevil", "%2F%5Cevil", "/%5Cevil", "%2F%09%2Fevil", "%2F%0D%0A%2Fevil", "http%3A%2F%2Fevil", "evil"] {
         let (c, _, page) = req(addr, "GET", &format!("/signin?next={next}"), &[]).await;
         assert_eq!(c, 200, "{next}");
         assert!(page.contains(r#"name="next" value="/""#), "{next}: {page}");

@@ -190,8 +190,27 @@ fn a_file_this_version_cannot_read_is_replaced_only_after_yes() {
     assert!(ok);
     assert!(file_token(&c).is_some());
     std::fs::write(&c.host.path, &later).unwrap();
-    assert!(go(&c, &opts(true, true), "").0, "--yes needs no answer");
-    assert!(file_token(&c).is_some());
+    let (ok, out, _) = go(&c, &opts(true, true), "");
+    assert!(ok, "--yes needs no answer");
+    let new = file_token(&c).expect("a new file");
+    // Review r3 f1: no `listen` line, so the service started with the bad file listens on
+    // 127.0.0.1; the new file moves the UI to the home network only after a restart.
+    assert!(out.contains("home network (0.0.0.0:8080)"), "the question names the move: {out}");
+    let restart = out.find("sudo systemctl restart linkwatch").unwrap_or_else(|| panic!("no restart line: {out}"));
+    let addrs = out.find("http://192.0.2.10:8080/").unwrap_or_else(|| panic!("no address: {out}"));
+    assert!(restart < addrs, "the restart line comes before the addresses: {out}");
+    assert!(out.contains("After the restart, open one of these addresses"), "{out}");
+    assert!(!out.contains("\nOpen one of these addresses"), "never as if they answer now: {out}");
+    assert!(out.contains(&format!("Token: {new}")), "{out}");
+    // An explicit listen: the old and the new listen are equal, so no restart line.
+    let mut c = case();
+    c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
+    write_old(&c);
+    std::fs::write(&c.host.path, &later).unwrap();
+    let (ok, out, _) = go(&c, &opts(true, true), "");
+    assert!(ok);
+    assert!(!out.contains("restart linkwatch") && !out.contains("home network ("), "{out}");
+    assert!(out.contains("Open one of these addresses"), "{out}");
 }
 
 #[test]
