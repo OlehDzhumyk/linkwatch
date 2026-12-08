@@ -192,6 +192,33 @@ async function checkHide(env, fail) {
   }
 }
 
+/** Without this the card says "Checking…" until the next status poll: a running check and a
+ * started "Check again" ask for a new status. */
+async function checkStatusWanted(env, fail) {
+  const { bus } = await env.ui.dist("state");
+  const { setTimeout: realTimeout, fetch: realFetch } = globalThis;
+  let wanted = 0;
+  const seen = () => { wanted += 1; };
+  const timers = [];
+  bus.addEventListener("status-wanted", seen);
+  globalThis.setTimeout = (fn, ms) => (ms === 5000 ? timers.push(fn) : realTimeout(fn, ms));
+  globalThis.fetch = async () => ({ ok: true, status: 202, headers: { get: () => null }, json: async () => ({ phase: "running" }) });
+  try {
+    render(env, { first_run: firstRun({ phase: "running", check: null }) });
+    for (const fn of timers) fn();
+    if (wanted !== 1) fail(`first run: a running check asks ${wanted} times for a new status; want 1`);
+    wanted = 0;
+    const button = render(env, { first_run: firstRun() }).button(env.ui.i18n.t("first_run.again"));
+    if (!button) return fail("first run: no Check again button");
+    click(button);
+    for (let k = 0; k < 5; k++) await tick();
+    if (wanted !== 1) fail(`first run: Check again asks ${wanted} times for a new status; want 1`);
+  } finally {
+    bus.removeEventListener("status-wanted", seen);
+    Object.assign(globalThis, { setTimeout: realTimeout, fetch: realFetch });
+  }
+}
+
 /** Row 3 (UI side): a 429 says when to try again, then gives the button back. */
 async function checkRateLimit(env, fail) {
   const { t } = env.ui.i18n;
@@ -248,7 +275,7 @@ function checkUkrainian(env, fail) {
 export async function runFirstRunTests(env, fail) {
   const { status, liveReport } = env.ui.state;
   // Each case alone: a missing element or key fails its case and does not hide the others.
-  for (const check of [checkNull, checkOlderService, checkBaseline, checkInjection, checkItemsAndLines, checkControls, checkHeroUnchanged, checkHide, checkRateLimit, checkUkrainian]) {
+  for (const check of [checkNull, checkOlderService, checkBaseline, checkInjection, checkItemsAndLines, checkStatusWanted, checkControls, checkHeroUnchanged, checkHide, checkUkrainian, checkRateLimit]) {
     try {
       await check(env, fail);
     } catch (e) {
