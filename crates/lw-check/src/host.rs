@@ -8,6 +8,7 @@
 use super::{Item, Level, item};
 use lw_model::IfaceRole;
 use lw_sense::run_counters::LinkRead;
+use lw_sense::sentinels::{radios, tunnels_up};
 use std::path::{Path, PathBuf};
 
 fn read_trim(p: &Path) -> Option<String> {
@@ -251,17 +252,8 @@ fn local_resolver(root: &Path, ctx: &Ctx) -> Option<Item> {
 
 /// H7: tunnel or VPN interfaces can take the default route away from the physical path.
 fn tunnels(net: &Path, monitored: &[(String, IfaceRole)]) -> Option<Item> {
-    let entries = std::fs::read_dir(net).ok()?;
-    let mut found: Vec<String> = entries
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !monitored.iter().any(|(m, _)| m == n))
-        .filter(|n| {
-            ["tun", "tap", "wg", "tailscale", "ppp", "zt", "nordlynx", "proton", "ipsec", "vti", "gpd"].iter().any(|p| n.starts_with(p))
-        })
-        .filter(|n| read_trim(&net.join(n).join("operstate")).is_none_or(|s| s != "down"))
-        .collect();
-    found.sort();
+    let names: Vec<String> = monitored.iter().map(|(n, _)| n.clone()).collect();
+    let found = tunnels_up(net, &names)?;
     Some(if found.is_empty() {
         item(Level::Ok, "vpn / tunnels", "none active", None)
     } else {
@@ -357,19 +349,14 @@ fn net_managers(root: &Path) -> Option<Item> {
 /// H17 / H23: a soft-blocked radio, or Bluetooth active on a Wi-Fi+BT combo card at 2.4 GHz.
 fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
     let mut out = Vec::new();
-    let Ok(d) = std::fs::read_dir(root.join("sys/class/rfkill")) else { return out };
+    let Some(found) = radios(root) else { return out };
     let mut bt_on = false;
     let mut wlan_blocked = Vec::new();
-    for e in d.filter_map(|e| e.ok()) {
-        let p = e.path();
-        let kind = read_trim(&p.join("type")).unwrap_or_default();
-        let soft = read_trim(&p.join("soft")).is_some_and(|s| s == "1");
-        let hard = read_trim(&p.join("hard")).is_some_and(|s| s == "1");
-        match kind.as_str() {
+    for r in found {
+        let (soft, hard) = (r.soft == Some(true), r.hard == Some(true));
+        match r.kind.as_str() {
             "bluetooth" if !soft && !hard => bt_on = true,
-            "wlan" if soft || hard => {
-                wlan_blocked.push(format!("{}{}", read_trim(&p.join("name")).unwrap_or_default(), if hard { " (hard)" } else { "" }))
-            }
+            "wlan" if soft || hard => wlan_blocked.push(format!("{}{}", r.name, if hard { " (hard)" } else { "" })),
             _ => {}
         }
     }

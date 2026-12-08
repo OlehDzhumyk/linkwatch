@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{EventKind, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem};
+use crate::model::{EventKind, HostAlertKind, HostCounters, PcieErrors, PowerSupply, UeventAction, UeventEvent, UeventSubsystem};
 use crate::rtnl_events::Received;
 use std::collections::VecDeque;
 
@@ -168,4 +168,118 @@ fn no_rfkill_directory_is_unknown_and_not_seen() {
     let no_radio = read(&t, &[]);
     assert_eq!(no_radio.host.rfkill, None, "no radio switch");
     assert!(!no_radio.not_seen.iter().any(|n| n == "rfkill"), "{:?}", no_radio.not_seen);
+}
+
+/// A tree with every source of the 10 s read; `n` is the value of the throttle counters.
+fn laptop(t: &Tree, n: u64) {
+    for (file, value) in [("type", "wlan"), ("name", "vendor-wifi"), ("soft", "0"), ("hard", "1")] {
+        t.put(&format!("sys/class/rfkill/rfkill0/{file}"), value);
+    }
+    t.put("sys/class/power_supply/AC/type", "Mains\n");
+    t.put("sys/class/power_supply/AC/online", "0\n");
+    t.put("sys/class/power_supply/BAT0/type", "Battery\n");
+    t.put("sys/class/power_supply/BAT0/status", "Discharging\n");
+    t.put("sys/class/power_supply/mouse/type", "Battery\n");
+    t.put("sys/class/power_supply/mouse/scope", "Device\n");
+    for (cpu, khz, count) in [(0, 800_000, n), (1, 1_200_000, 2 * n)] {
+        let dir = format!("sys/devices/system/cpu/cpu{cpu}");
+        t.put(&format!("{dir}/cpufreq/scaling_cur_freq"), &format!("{khz}\n"));
+        t.put(&format!("{dir}/cpufreq/scaling_max_freq"), "2000000\n");
+        t.put(&format!("{dir}/thermal_throttle/core_throttle_count"), &format!("{count}\n"));
+        t.put(&format!("{dir}/thermal_throttle/package_throttle_count"), &format!("{n}\n"));
+    }
+    t.put("sys/class/net/wlo1/operstate", "up\n");
+}
+
+#[test]
+fn radios_power_and_cpu_are_states_and_the_throttle_counters_are_changes() {
+    let t = Tree::new();
+    laptop(&t, 5);
+    let mut s = Sentinels::new(&t.0, vec!["wlo1".into()]).with_egress(|| None);
+    let mut first = RunCounters::default();
+    s.add(0, &mut first);
+    assert_eq!(first.host.rfkill, Some(vec![RfkillRadio { kind: "wlan".into(), soft: Some(false), hard: Some(true) }]));
+    let supply = |kind: &str, online, status: Option<&str>| PowerSupply { kind: kind.into(), online, status: status.map(str::to_string) };
+    assert_eq!(first.host.power_supplies, Some(vec![supply("Mains", Some(false), None), supply("Battery", None, Some("Discharging"))]));
+    assert_eq!((first.host.cpu_khz, first.host.cpu_max_khz), (Some(1_200_000), Some(2_000_000)));
+    assert_eq!((first.host.core_throttles, first.host.package_throttles), (None, None), "the first read");
+    assert_eq!((first.host.tunnel_up, first.host.vpn_active), (Some(false), Some(false)), "no tunnel: no need to ask the kernel");
+    assert!(first.not_seen.is_empty(), "{:?}", first.not_seen);
+    laptop(&t, 8);
+    let mut second = RunCounters::default();
+    s.add(10, &mut second);
+    assert_eq!((second.host.core_throttles, second.host.package_throttles), (Some(6), Some(3)));
+}
+
+#[test]
+fn a_host_without_the_sources_says_not_seen_and_not_a_value() {
+    let t = Tree::new();
+    let none = read(&t, &[]);
+    assert_eq!(none.host, HostCounters::default());
+    let mut not_seen = none.not_seen.clone();
+    not_seen.sort();
+    assert_eq!(
+        not_seen,
+        ["core_throttles", "cpu_khz", "cpu_max_khz", "package_throttles", "power_supply", "rfkill", "tunnel_up", "vpn_active"]
+    );
+}
+
+#[test]
+fn a_kernel_that_cannot_say_the_route_leaves_the_vpn_unknown() {
+    let t = Tree::new();
+    tunnel(&t, "tun0");
+    let mut s = Sentinels::new(&t.0, vec!["wlo1".into()]).with_egress(|| None);
+    let mut out = RunCounters::default();
+    s.add(0, &mut out);
+    assert_eq!((out.host.tunnel_up, out.host.vpn_active), (Some(true), None));
+    assert!(out.not_seen.iter().any(|n| n == "vpn_active"), "{:?}", out.not_seen);
+}
+
+#[test]
+fn a_modem_with_a_device_is_not_a_tunnel() {
+    let t = Tree::new();
+    tunnel(&t, "wwan0");
+    std::fs::create_dir_all(t.0.join("sys/class/net/wwan0/device")).unwrap();
+    assert_eq!(read(&t, &["wwan0"]).host.vpn_active, Some(false));
+}
+
+#[test]
+fn the_kernel_names_the_interface_of_a_route() {
+    let to = std::net::IpAddr::from([127, 0, 0, 1]);
+    let source = tunnel::source_toward(to).unwrap().expect("a route to the loopback address");
+    assert_eq!(tunnel::owner_of(source).as_deref(), Some("lo"));
+}
+
+/// The network card of `iface` on `bus`, with `n` correctable errors.
+fn card(t: &Tree, iface: &str, bus: &str, n: u64) {
+    let device = t.0.join("sys/class/net").join(iface).join("device");
+    t.put(&format!("sys/class/net/{iface}/device/aer_dev_correctable"), &format!("RxErr {n}\nTOTAL_ERR_COR {n}\n"));
+    t.put(&format!("sys/class/net/{iface}/device/aer_dev_nonfatal"), "Undefined 0\nTOTAL_ERR_NONFATAL 0\n");
+    t.put(&format!("sys/class/net/{iface}/device/aer_dev_fatal"), "Undefined 0\nTOTAL_ERR_FATAL 0\n");
+    if std::fs::read_link(device.join("subsystem")).is_err() {
+        std::os::unix::fs::symlink(format!("../../bus/{bus}"), device.join("subsystem")).unwrap();
+    }
+}
+
+#[test]
+fn pcie_errors_are_read_each_60_s_and_a_usb_adapter_has_none() {
+    let t = Tree::new();
+    card(&t, "wlo1", "pci", 2);
+    card(&t, "usb0", "usb", 2);
+    let mut s = Sentinels::new(&t.0, vec!["wlo1".into(), "usb0".into()]).with_egress(|| None);
+    let mut read = |secs: u64| {
+        let mut out = RunCounters::default();
+        s.add(secs * 1_000_000_000, &mut out);
+        out
+    };
+    let errors = |correctable, nonfatal, fatal| Some(vec![PcieErrors { iface: "wlo1".into(), correctable, nonfatal, fatal }]);
+    assert_eq!(read(0).host.pcie_errors, errors(None, None, None), "the first read");
+    card(&t, "wlo1", "pci", 9);
+    assert_eq!(read(50).host.pcie_errors, None, "not due");
+    assert_eq!(read(60).host.pcie_errors, errors(Some(7), Some(0), Some(0)));
+    std::fs::remove_file(t.0.join("sys/class/net/wlo1/device/aer_dev_fatal")).unwrap();
+    let without = read(120);
+    assert_eq!(without.host.pcie_errors, errors(Some(0), Some(0), None));
+    assert!(without.not_seen.iter().any(|n| n == "wlo1:pcie_errors"), "{:?}", without.not_seen);
+    assert!(!without.not_seen.iter().any(|n| n.starts_with("usb0")), "does not apply: {:?}", without.not_seen);
 }

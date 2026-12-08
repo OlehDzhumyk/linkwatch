@@ -18,3 +18,6 @@ pub(crate) const BURST: u32 = 60;
 pub(crate) const REFILL_NS: u64 = 10_000_000_000;
 /// Longest wait before the count of the events over a bound is stored.
 pub(crate) const GAP_REPORT_NS: u64 = 60_000_000_000;
+/// The pause between two reads of the PCIe error counters: they move rarely, and a minute is short
+/// enough to put them beside an outage.
+pub(crate) const PCIE_EVERY_NS: u64 = 60_000_000_000;

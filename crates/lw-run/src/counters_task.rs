@@ -3,6 +3,7 @@
 
 use super::*;
 use lw_sense::run_counters::Collector;
+use lw_sense::sentinels::Sentinels;
 
 mod limits {
     use std::time::Duration;
@@ -17,10 +18,20 @@ mod limits {
 }
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let ifaces = ctx.ifaces.iter().map(|(name, _)| name.clone()).collect();
-    let mut collector = Collector::new("/", ifaces);
-    let reads = reader(move || collector.read(clock::mono_ns()), limits::EVERY)?;
+    let ifaces: Vec<String> = ctx.ifaces.iter().map(|(name, _)| name.clone()).collect();
+    let reads = reader(host_read("/", ifaces), limits::EVERY)?;
     record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
+}
+
+/// One read of the counters and of the sentinels (task 0424) below `root`.
+fn host_read(root: &str, ifaces: Vec<String>) -> impl FnMut() -> RunCounters + Send + 'static {
+    let (mut collector, mut sentinels) = (Collector::new(root, ifaces.clone()), Sentinels::new(root, ifaces));
+    move || {
+        let now = clock::mono_ns();
+        let mut counters = collector.read(now);
+        sentinels.add(now, &mut counters);
+        counters
+    }
 }
 
 /// Runs `read` on its own thread, `every` after the last one. A read that hangs holds this thread
@@ -163,12 +174,12 @@ mod tests {
             std::fs::read_dir("/sys/class/net").unwrap().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
         names.sort();
         names.truncate(2);
-        let mut collector = Collector::new("/", names.clone());
-        let mut last = collector.read(clock::mono_ns());
+        let mut read = host_read("/", names.clone());
+        let mut last = read();
         let per_hour = 3600 / limits::EVERY.as_secs();
         let (before, mut bytes) = (cpu_ns(), 0);
         for seq in 0..per_hour {
-            last = collector.read(clock::mono_ns());
+            last = read();
             let line = Envelope {
                 v: SCHEMA_VERSION,
                 run: "0123456789abcdef0123456789abcdef".into(),
