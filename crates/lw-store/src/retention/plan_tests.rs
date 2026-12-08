@@ -58,6 +58,11 @@ fn old_and_live() -> Vec<Day> {
 }
 
 fn rows() -> Vec<Row> {
+    [clock_rows(), protect_rows()].concat()
+}
+
+/// Age by the clock allowance, and the budget while age waits.
+fn clock_rows() -> Vec<Row> {
     vec![
         Row {
             want: vec![("old", 60, Age), ("old", 61, Age)],
@@ -90,6 +95,12 @@ fn rows() -> Vec<Row> {
                 vec![day("live", 90, 10), day("live", 95, 10), day("x", 99, 10), day("x", 100, 10), day("x", 105, 10)],
             )
         },
+    ]
+}
+
+/// Protected and claimed days, open incidents, two sessions, the reference day, free space.
+fn protect_rows() -> Vec<Row> {
+    vec![
         Row {
             want: vec![("old", 61, Age)],
             ..base("a day whose file a compression claims is skipped", age_cfg(30), {
