@@ -175,6 +175,7 @@ if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the con
 step "scenario tables against tests (tools/check-scenarios.py)"
 python3 tools/test_check_scenarios.py
 python3 tools/check-scenarios.py
+python3 tools/check-thresholds.py --self-test
 # Core purity needs no step of its own since W11 (task 0123): the step "clippy" fails on a banned
 # method or type of a crate (its clippy.toml), and a core crate cannot import tokio or a higher
 # crate at all (its Cargo.toml).
