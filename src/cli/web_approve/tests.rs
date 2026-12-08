@@ -30,29 +30,58 @@ fn answer(status: &str, body: &str) -> String {
     format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
 }
 
-/// A service that answers one request with `reply`; the thread gives the request it read.
-fn service(reply: String) -> (SocketAddr, std::thread::JoinHandle<String>) {
+/// One request on `l`: the bytes up to the end of its body.
+fn read_request(s: &mut std::net::TcpStream) -> String {
+    s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let mut req = Vec::new();
+    let mut buf = [0u8; 1024];
+    loop {
+        let n = s.read(&mut buf).unwrap_or(0);
+        req.extend_from_slice(&buf[..n]);
+        let text = String::from_utf8_lossy(&req).to_string();
+        let complete = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+            let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string()));
+            body.len() >= len.and_then(|v| v.parse().ok()).unwrap_or(0)
+        });
+        if n == 0 || complete {
+            return text;
+        }
+    }
+}
+
+/// A program on a port that answers one connection per reply, in turn; the thread gives the
+/// listener back (to see a later connection) and the requests it read.
+type Served = std::thread::JoinHandle<(TcpListener, Vec<String>)>;
+fn serve(replies: Vec<String>) -> (SocketAddr, Served) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = l.local_addr().unwrap();
     let h = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
-        s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let mut req = Vec::new();
-        let mut buf = [0u8; 1024];
-        loop {
-            let n = s.read(&mut buf).unwrap_or(0);
-            req.extend_from_slice(&buf[..n]);
-            let text = String::from_utf8_lossy(&req).to_string();
-            let complete = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
-                let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string()));
-                body.len() >= len.and_then(|v| v.parse().ok()).unwrap_or(0)
-            });
-            if n == 0 || complete {
-                break;
-            }
+        let mut reqs = Vec::new();
+        for reply in replies {
+            let (mut s, _) = l.accept().unwrap();
+            reqs.push(read_request(&mut s));
+            s.write_all(reply.as_bytes()).unwrap();
         }
-        s.write_all(reply.as_bytes()).unwrap();
-        String::from_utf8_lossy(&req).to_string()
+        (l, reqs)
+    });
+    (addr, h)
+}
+
+/// The answer of the linkwatch service to the token-free probe of `web_access::ui_answers`.
+fn linkwatch_style() -> String {
+    let css = format!("{} */\nbody {{}}\n", web_access::SIGNIN_STYLE_MARKER);
+    format!("HTTP/1.1 200 OK\r\nContent-Type: text/css\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{css}", css.len())
+}
+
+/// The linkwatch service: it answers the probe, then one request with `reply`. The thread gives
+/// that request, after it checked that the probe held no token.
+fn service(reply: String) -> (SocketAddr, std::thread::JoinHandle<String>) {
+    let (addr, h) = serve(vec![linkwatch_style(), reply]);
+    let h = std::thread::spawn(move || {
+        let (_, reqs) = h.join().unwrap();
+        assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n"), "{}", reqs[0]);
+        assert!(!reqs[0].contains(TOKEN), "the probe holds the token: {}", reqs[0]);
+        reqs[1].clone()
     });
     (addr, h)
 }
@@ -150,10 +179,16 @@ fn without_a_code_the_waiting_browsers_are_listed() {
     assert!(out.contains("No browser waits for approval."), "{out}");
 }
 
+/// Review f3: the token goes only to linkwatch. Another program on the port gets the token-free
+/// probe and nothing more.
 #[test]
-fn another_program_on_the_port_is_named() {
-    let (addr, _req) = service("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_string());
+fn another_program_on_the_port_is_named_and_gets_no_token() {
+    let (addr, h) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_string()]);
     let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
     assert!(!ok);
     assert!(err.contains("port busy"), "{err}");
+    let (l, reqs) = h.join().unwrap();
+    assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n") && !reqs[0].contains(TOKEN), "{}", reqs[0]);
+    l.set_nonblocking(true).unwrap();
+    assert!(l.accept().is_err(), "a second request (with the token) was sent");
 }

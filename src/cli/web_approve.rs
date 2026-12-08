@@ -53,7 +53,12 @@ pub(crate) fn run(web: &Web, code: Option<&str>, host: &Host, out: &mut dyn Writ
     };
     let file = if web.token.is_some() { FileToken::Missing } else { (host.read)(&host.path) };
     let Some(token) = owner_token(web, &file, err) else { return false };
-    let addr = web_access::probe_addr(web.resolve(&file).listen);
+    let listen = web.resolve(&file).listen;
+    let addr = web_access::probe_addr(listen);
+    if let Err(e) = linkwatch_owns(listen, addr) {
+        say(err, &e);
+        return false;
+    }
     let req = match &code {
         Some(c) => request("POST", "/api/pair/approve", addr, &token, Some(&format!(r#"{{"code":"{c}","kind":"full"}}"#))),
         None => request("GET", "/api/pair", addr, &token, None),
@@ -126,8 +131,26 @@ struct Answer {
     body: String,
 }
 
+fn no_service(addr: SocketAddr) -> String {
+    format!("The linkwatch service does not answer on {addr}: sudo systemctl start linkwatch")
+}
+
+fn port_busy(addr: SocketAddr) -> String {
+    format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")
+}
+
+/// The token-free probe first: when the service is stopped, another local program may hold the
+/// port, and the owner token must not reach it.
+fn linkwatch_owns(listen: SocketAddr, addr: SocketAddr) -> Result<(), String> {
+    match web_access::ui_answers(listen) {
+        web_access::UiAnswer::Linkwatch => Ok(()),
+        web_access::UiAnswer::Other => Err(port_busy(addr)),
+        web_access::UiAnswer::Nothing | web_access::UiAnswer::Unknown => Err(no_service(addr)),
+    }
+}
+
 fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
-    let no_service = format!("The linkwatch service does not answer on {addr}: sudo systemctl start linkwatch");
+    let no_service = no_service(addr);
     let mut s = TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT).map_err(|_| no_service.clone())?;
     let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
     let _ = s.set_write_timeout(Some(ANSWER_TIMEOUT));
@@ -135,7 +158,7 @@ fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
     let mut buf = Vec::new();
     let _ = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
     let text = String::from_utf8_lossy(&buf);
-    let busy = || format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.");
+    let busy = || port_busy(addr);
     let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service.clone() } else { busy() })?;
     let status = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(busy)?;
     Ok(Answer { status, body: body.to_string() })
@@ -156,7 +179,7 @@ fn error_text(addr: SocketAddr, a: &Answer, out_err: &mut dyn Write) {
     match (a.status, reason) {
         (401, _) => say(out_err, "error: the service refused the token; if it changed in the last 2 s, run the command again"),
         (_, Some(why)) if !why.is_empty() => say(out_err, &format!("error: the service on {addr} said: {why}")),
-        _ => say(out_err, &format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")),
+        _ => say(out_err, &port_busy(addr)),
     }
 }
 
@@ -164,7 +187,7 @@ fn approved(code: &str, addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: 
     match a.status {
         200 => {
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&a.body) else {
-                say(err, &format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service."));
+                say(err, &port_busy(addr));
                 return false;
             };
             let (ua, ip) = (printable(field(&v, "user_agent")), printable(field(&v, "ip")));
