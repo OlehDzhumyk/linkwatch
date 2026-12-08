@@ -21,3 +21,12 @@ The owner wants a plan (2026-12-08): token kinds (owner, view-only, API), rotati
 ## How to check
 
 Owner yes.
+
+## Owner decisions (2026-12-08)
+
+- Before 1.0: only the automatic token (0440) and the sign-in page (0439). All other access work is after 1.0.
+- Token kinds: owner, view-only, API. No more kinds.
+- Named credentials ("phone", "technician"), one token each, so one can be revoked alone. No logins or passwords.
+- Sign-in without sudo: a signed-in owner makes a one-time link or QR. First item after 1.0.
+- The audit log (who, when, what) comes with named credentials.
+- Passkeys: later, if at all (they need HTTPS with a trusted certificate and a domain name).
