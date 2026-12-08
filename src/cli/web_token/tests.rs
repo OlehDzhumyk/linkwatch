@@ -20,6 +20,11 @@ fn other(_: SocketAddr) -> UiAnswer {
 fn nothing(_: SocketAddr) -> UiAnswer {
     UiAnswer::Nothing
 }
+/// A service that still listens on this computer only: loopback answers (also when asked as
+/// `0.0.0.0`, as `ui_answers` does), a LAN address does not.
+fn loopback_only(a: SocketAddr) -> UiAnswer {
+    if a.ip().is_loopback() || a.ip().is_unspecified() { UiAnswer::Linkwatch } else { UiAnswer::Nothing }
+}
 fn two_ifaces() -> Vec<(String, Ipv4Addr)> {
     vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))]
 }
@@ -177,7 +182,8 @@ fn when_the_ui_does_not_answer_the_command_says_port_busy_and_shows_no_address()
 
 #[test]
 fn a_file_this_version_cannot_read_is_replaced_only_after_yes() {
-    let c = case();
+    let mut c = case();
+    c.host.answer = loopback_only;
     write_old(&c);
     let later = std::fs::read_to_string(&c.host.path).unwrap().replace("version = 1", "version = 2");
     std::fs::write(&c.host.path, &later).unwrap();
@@ -253,4 +259,41 @@ fn the_qr_holds_the_sign_in_address_with_the_token() {
             assert!(out.is_ascii(), "no UTF-8: ASCII only");
         }
     }
+}
+
+/// The restart line comes before the addresses, and no address is named as open now.
+fn assert_after_restart(out: &str, case: &str) {
+    let restart = out.find("sudo systemctl restart linkwatch").unwrap_or_else(|| panic!("{case}: no restart line: {out}"));
+    let addrs = out.find("http://192.0.2.10:8080/").unwrap_or_else(|| panic!("{case}: no address: {out}"));
+    assert!(restart < addrs, "{case}: the restart line comes before the addresses: {out}");
+    assert!(out.contains("After the restart, open one of these addresses"), "{case}: {out}");
+    assert!(!out.contains("\nOpen one of these addresses"), "{case}: never as if they answer now: {out}");
+}
+
+// Review 0444 r1 f1: the running service decides, not the token file.
+#[test]
+fn before_the_restart_a_later_command_shows_no_lan_address_as_open_now() {
+    let mut c = case();
+    c.host.answer = loopback_only;
+    let (ok, out, err) = go(&c, &opts(true, true), "");
+    assert!(ok, "{err}");
+    assert_after_restart(&out, "first --new");
+    for (case, new) in [("second --new", true), ("show", false)] {
+        let (ok, out, err) = go(&c, &opts(new, true), "");
+        assert!(ok, "{err}");
+        assert_after_restart(&out, case);
+    }
+    // The service listens on the home network already: a new file needs no restart, also when the
+    // old file was not valid.
+    c.host.answer = linkwatch;
+    std::fs::write(&c.host.path, "version = 2\n").unwrap();
+    let (ok, out, err) = go(&c, &opts(true, true), "");
+    assert!(ok, "{err}");
+    assert!(!out.contains("restart linkwatch") && !out.contains("After the restart"), "{out}");
+    assert!(out.contains("\nOpen one of these addresses"), "{out}");
+    // No service at all: no address.
+    c.host.answer = nothing;
+    let (ok, out, err) = go(&c, &opts(true, true), "");
+    assert!(ok, "{err}");
+    assert!(!out.contains("http://") && out.contains("systemctl start linkwatch"), "{out}");
 }

@@ -68,4 +68,27 @@ mod tests {
             }
         }
     }
+
+    // Review 0444 follow-up: `--new` signs out every device; a wrong owner needs only `chown`.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_root_does_not_own_gets_the_chown_fix() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let dir = std::env::temp_dir().join(format!("lw-owner-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("web-credentials.toml");
+        let text = lw_config::credentials::render(&Secret::new(SECRET.into()), "2026-12-08T10:00:00Z");
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        // CI may run as root: then give the file to another user.
+        if std::fs::metadata(&path).unwrap().uid() == 0 {
+            std::os::unix::fs::chown(&path, Some(65534), None).unwrap();
+        }
+        let it = token_file(&Config::default(), &lw_config::credentials::read(&path), &path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let fix = it.fix.as_deref().unwrap_or("");
+        assert_eq!(it.level, Level::Fail);
+        assert!(fix.contains(&format!("sudo chown root:linkwatch {}", path.display())), "{fix}");
+        assert!(!fix.contains("--new") && !fix.contains(SECRET) && !it.detail.contains(SECRET), "{fix}: {}", it.detail);
+    }
 }
