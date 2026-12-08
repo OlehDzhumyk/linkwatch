@@ -62,3 +62,5 @@ no episode (`verdict/nothing_measured.rs`). A live verdict that names a failure 
   (`tick.rs:44`), so row "a Wi-Fi without link fails" expects `single_path` where production gives `unknown`.
 - Review 0383 r1 Opus f2 (nit): in the first seconds of a live session (DHCP pending, no measured tick)
   the headline says "No path was measured ... during this session." instead of a waiting text.
+- Architecture review 12 f7 (nit, accepted): the advisor gives no step for `nothing_measured`
+  (`lw-router` is frozen). f4: the share-of-time limit above needs an owner decision.
