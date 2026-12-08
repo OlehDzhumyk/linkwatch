@@ -230,7 +230,8 @@ fn load_site(cfg: &Config) -> Option<Arc<site::Site>> {
     match site::Site::load(path) {
         Ok(s) => Some(Arc::new(s)),
         Err(e) => {
-            error!("site file {} not used: {e:#}", path.display());
+            // The error names the file: do not name it a second time.
+            error!("the site map is not used: {e:#}");
             None
         }
     }
