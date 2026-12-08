@@ -5,6 +5,9 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **A quiet channel makes no busy anomalies (task 0198):** a "channel busy %" minute below 20 % is
+  not listed, however quiet the channel usually is. Peaks of 20 % and more are listed as before.
+  RTT and signal anomalies do not change.
 - **One printed dBm rule in the web UI and the findings (task 0361):** the report signal tile, the
   session compare table and the `f_iface_sig` finding print a signal near the weak limit as
   `verdict::printed_dbm` does (-74.6 dBm prints as -74.6, not as the weak -75). The compare table

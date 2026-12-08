@@ -9,8 +9,16 @@ use super::*;
 /// finding never names a channel that the UI shows as good (task 0361).
 const BUSY_FINDING_PCT: f64 = lw_model::limits::BUSY_CROWDED_PCT;
 
-/// Minutes whose value deviates more than `z` robust sigmas, merged into intervals.
-pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Utc>, f64)], z: f64, sign: f64) -> Vec<Anomaly> {
+/// Minutes whose value deviates more than `z` robust sigmas, merged into intervals. A value below
+/// `floor` is no anomaly; the usual value still comes from the whole series.
+pub(super) fn robust_anomalies(
+    iface: &str,
+    metric: &str,
+    series: &[(DateTime<Utc>, f64)],
+    z: f64,
+    sign: f64,
+    floor: Option<f64>,
+) -> Vec<Anomaly> {
     if series.len() < 30 {
         return vec![];
     }
@@ -18,7 +26,7 @@ pub(super) fn robust_anomalies(iface: &str, metric: &str, series: &[(DateTime<Ut
     let mad = median(series.iter().map(|(_, x)| (x - med).abs())).unwrap_or(0.0).max(1e-6) * 1.4826;
     let mut out: Vec<Anomaly> = vec![];
     for (t, x) in series {
-        if (x - med) / mad <= z {
+        if (x - med) / mad <= z || floor.is_some_and(|f| *x < f) {
             continue;
         }
         // Ignore tiny absolute deviations (e.g. 1 ms on a 1 ms baseline).

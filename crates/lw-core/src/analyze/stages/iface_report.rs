@@ -6,6 +6,7 @@
 use super::super::attribution::limits::MIN_TICK_S;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
+use super::super::limits::BUSY_ANOMALY_FLOOR_PCT;
 use super::super::*;
 use super::episodes::Tracked;
 // The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
@@ -222,13 +223,13 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
     let sig: Vec<(DateTime<Utc>, f64)> = a.radio.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
     let busy: Vec<(DateTime<Utc>, f64)> = a.radio.busy.clone();
     let mut out = Vec::new();
-    for (metric, series, sign) in [
-        ("router RTT ms", gw_min, 1.0),
-        ("internet RTT ms", net_min, 1.0),
-        ("signal dBm (weaker)", sig, -1.0),
-        ("channel busy %", busy, 1.0),
+    for (metric, series, sign, floor) in [
+        ("router RTT ms", gw_min, 1.0, None),
+        ("internet RTT ms", net_min, 1.0, None),
+        ("signal dBm (weaker)", sig, -1.0, None),
+        ("channel busy %", busy, 1.0, Some(BUSY_ANOMALY_FLOOR_PCT)),
     ] {
-        out.extend(robust_anomalies(name, metric, &series, z, sign));
+        out.extend(robust_anomalies(name, metric, &series, z, sign, floor));
     }
     out
 }
