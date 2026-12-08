@@ -29,3 +29,10 @@ Run it on `master` (passes) and on a build with one changed headline (fails).
 `sh scripts/verify-linkwatch.sh` (skill `.claude/skills/verify-linkwatch/SKILL.md`): 39 exact
 values of `/api/status`, `/api/report`, `analyze --json` and the Markdown report
 (`testdata/verify-linkwatch/expect.tsv`). Test of the compare step: `sh scripts/verify-linkwatch.test.sh`.
+
+## Follow-ups
+- Review r1 f1 (should): make `VERIFY_LINKWATCH_OUT` absolute (`out=$(cd "$out" && pwd -P)`); a bare name becomes a Docker volume.
+- Review r1 f2 (should): `curl --max-time 3` in the API waits, so the 20 s reason line is true.
+- Review r1 f3-f5 (nits): `kill -TERM || fail ...`; exit 2 when python3 is missing; `tar --exclude=./.git/verify-linkwatch`.
+- The in-container failure paths (no start, no answer, binary changed) have no automatic test (worker report).
+- `sh scripts/verify-linkwatch.test.sh` is not in `scripts/ci.sh` (owner-only file): patch `.git/handover/wave10/ci-verify-linkwatch-test.patch`.
