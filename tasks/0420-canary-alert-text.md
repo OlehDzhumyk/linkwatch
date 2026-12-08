@@ -55,8 +55,8 @@ part (stall sentence, one-path sentence), so `Basis::headline` and the alert say
 | Verdict changes during the cooldown (300 s) | no second alert: the alert stays open (`sent_for`) until recovery; the notifier cooldown is per key | unchanged | - | banner keeps the first alert; the event list has one entry |
 | One-path layer (ADR 0010) | one-path sentence (`single_*`), ends with "router itself is not excluded" (EN, UK) | `outage:<v>` | yes | same sentence |
 | Live verdict `Unknown` | no alert (`failing()` is false; the live-only rule gives `None`) | - | - | no banner |
-| Recovery (`AllOk` after an open alert) | recovery text in the alert language, names the layer that was open | `outage:recovery` | no | banner closes; event entry "recovered" |
-| ntfy title length | title = short prefix + layer name; the full sentence goes in the body. `sanitize_hdr` keeps 180 chars (UK Cyrillic: up to 360 bytes); ntfy allows 1024 bytes and UTF-8 headers | - | - | - |
+| Recovery (`AllOk` after an open alert) | recovery text in the alert language, repeats the headline sentence of the open alert | `outage:recovery` | no | banner closes; event entry "recovered" |
+| ntfy title length | title = short prefix + who is to blame (network or measuring host), no layer name; the headline sentence, the blame line and the duration go in the body. `sanitize_hdr` keeps 180 chars (UK Cyrillic: up to 360 bytes); ntfy allows 1024 bytes and UTF-8 headers | - | - | - |
 | No `[alerts] lang` | English, the same words as today's headline | - | - | UI follows its own locale |
 
 ## Resolved (coordinator, 2026-12-08)
