@@ -252,6 +252,15 @@ All notable changes to `linkwatch` are documented in this file.
   `lw_core::target_network::same_target`, decides "the same network": SSID first, then gateway MAC,
   then gateway IP and subnet; a field with no value never splits. Nothing writes or reads the new
   fields yet (rounds 2 and 3). Old sessions load as before.
+- **A different network opens a new session (task 0442, round 2):** at start the monitor reads the
+  network of each path and stores it in `meta.json` `targets`. A restart continues a session only
+  when no path is on a different network; the new session gets one note that names the old one.
+  During a run, two different reads in a row (5 s apart) of one path end the session with stop
+  reason `network_changed` and a `network_change` event, and a new session opens at once with the
+  same point, label and note. An unknown read (path down, MAC not yet known) never splits, and a
+  session from before 0442 continues as before. The rule now treats an IPv4 against an IPv6-only
+  gateway as unknown, reads the gateway MAC as 6 octets (broadcast and placeholder text unknown),
+  reads the SSID of Wi-Fi paths only, and compares the subnet as its network address.
 - **The measuring host's own faults are recorded during the run (task 0424):** the kernel's device
   events (`uevent`: USB and network add, remove, bind, unbind) come as the new `uevent` event, with
   the driver and interface name only. When the kernel removes the interface of a monitored path,

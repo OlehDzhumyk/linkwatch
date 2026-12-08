@@ -2,21 +2,28 @@
 
 use super::*;
 use crate::clock::mono_ns;
+use crate::target_watch::read::{GatewayRead, ssid_of};
 
 /// Gateway / DHCP-server / gateway-MAC checks and the network fingerprint, every few seconds.
 /// Kept out of the per-second probe loop: it reads lease files and the ARP table.
 pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
     const EVERY: Duration = Duration::from_secs(5);
     let mut rx = ctx.shutdown.clone();
+    let has_wifi = ctx.ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     loop {
-        for (name, _) in ctx.ifaces.iter() {
+        // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
+        let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
+        for (name, role) in ctx.ifaces.iter() {
             let l = link::read(name);
+            // One read of the target watch per path, a path down too (task 0442): the gateway and
+            // the SSID at the same moment.
+            let read = GatewayRead::of(name, &l, &ctx.cfg);
+            let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
+            ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
             if !(l.carrier && l.ipv4.is_some()) {
                 continue;
             }
-            let gw_ip = ctx.cfg.targets.gateway.and_then(as_v4).or(l.gateway);
             let dhcp = link::dhcp_server(name);
-            let mac = gw_ip.and_then(|g| link::arp_mac(g, Some(name)));
             let evs = {
                 let mut sec = ctx.security.lock().unwrap_or_else(|e| e.into_inner());
                 let mut evs = sec.check_gateway_dhcp(name, l.gateway, dhcp);
@@ -26,7 +33,6 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
                 evs
             };
             ctx.emit_all(evs);
-            let sub = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
             ctx.update_fingerprint(|fp| {
                 let mut ch = false;
                 if fp.gateway_ip.is_none()
@@ -50,6 +56,7 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
                 ch
             });
         }
+        drop(nl); // a socket is not held across the wait
         if sleep_or_stop(&mut rx, EVERY).await {
             return Ok(());
         }

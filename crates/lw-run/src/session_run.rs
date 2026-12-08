@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::store::StoreHandle;
+use crate::target_watch::read::read_targets;
+use crate::target_watch::task::{watch_loop, watch_parts};
 use tokio::task::JoinSet;
 
 /// Feeds the systemd watchdog while `f` runs (a session switch stops the heartbeat task).
@@ -24,13 +26,14 @@ async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
 pub(crate) async fn run_session(
     p: &Process,
     params: &SessionRequest,
-    new_session: bool,
+    start: &SessionStart,
     reply: &mut Option<control::Reply>,
     stop_rx: &mut mpsc::Receiver<&'static str>,
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<SessionEnd> {
     let cfg = &p.cfg;
-    let (session, store, init_fp) = open_store(p, params, new_session, reply).await?;
+    let Opened { session, store, init_fp, targets } = open_store(p, params, start, reply).await?;
+    let watch = watch_parts(targets, init_fp.unwrap_or_default(), &p.watch_tap);
 
     let (stop_tx, stop_rx_tasks) = watch::channel(false);
     let (notifier, notify_rx) = if cfg.alerts.enabled {
@@ -51,7 +54,7 @@ pub(crate) async fn run_session(
         shutdown: stop_rx_tasks,
         started_mono: clock::mono_ns(),
         security: Arc::new(Mutex::new(security::SecurityMonitor::new())),
-        fingerprint: Arc::new(Mutex::new(init_fp.unwrap_or_default())),
+        fingerprint: watch.view,
         notifier,
     };
     let summary = Arc::new(Mutex::new(Summary::default()));
@@ -60,18 +63,22 @@ pub(crate) async fn run_session(
         tasks.spawn(notify::run_loop(cfg.alerts.clone(), rx, ctx.shutdown.clone()));
     }
     spawn_tasks(&ctx, &summary, &mut tasks);
+    let task = watch.task;
+    tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
+    let mut split = watch.split;
 
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
     info!(session, "monitor running");
 
+    // Biased: a stop, then a switch, win over a split ready in the same poll (review r2 f2), so no
+    // network session opens only to close at once. The split dies with this session.
     let end = tokio::select! {
+        biased;
         r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
         Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
+        Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session.clone(), change },
     };
-    let reason = match &end {
-        SessionEnd::Stop(r) => *r,
-        SessionEnd::Switch(..) => "switch",
-    };
+    let reason = end.reason();
     info!(reason, session, "stopping session");
     if matches!(end, SessionEnd::Stop(_)) {
         let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
@@ -81,27 +88,39 @@ pub(crate) async fn run_session(
     match (&end, closed) {
         (_, Ok(())) => {}
         (SessionEnd::Stop(_), Err(e)) => return Err(e),
-        (SessionEnd::Switch(..), Err(e)) => error!("closing the session failed: {e:#}"),
+        (SessionEnd::Switch(..) | SessionEnd::NetworkChanged { .. }, Err(e)) => error!("closing the session failed: {e:#}"),
     }
     Ok(end)
 }
 
-/// Chooses the session, resets `live`, opens the store and writes the start records.
-/// Returns the session id, the store and the network fingerprint at start.
+/// What `open_store` opened: the session id, its store, the network fingerprint and the targets at
+/// start.
+struct Opened {
+    session: String,
+    store: Arc<StoreHandle>,
+    init_fp: Option<NetworkFingerprint>,
+    targets: Vec<PathTarget>,
+}
+
+/// Chooses the session, resets `live`, opens the store and writes the start records. `note` is the
+/// note of a session that a network change opened during the run.
 async fn open_store(
     p: &Process,
     params: &SessionRequest,
-    new_session: bool,
+    start: &SessionStart,
     reply: &mut Option<control::Reply>,
-) -> anyhow::Result<(String, Arc<StoreHandle>, Option<NetworkFingerprint>)> {
+) -> anyhow::Result<Opened> {
     let cfg = &p.cfg;
     let live = &p.live;
-    let (session, started, config_changes) = choose_session(&cfg.data_dir, params, new_session, &p.config_json);
+    // The targets first: the start rule compares them with the stored session (design §4).
+    let now_targets = read_targets(&p.ifaces, cfg);
+    let choice = choose_session(&cfg.data_dir, params, start.new_session, &p.config_json, &now_targets);
+    let session = choice.id.clone();
     let init_fp = initial_fingerprint(&p.ifaces, cfg);
     let meta = SessionMeta {
         v: SCHEMA_VERSION,
         session: session.clone(),
-        started: started.unwrap_or_else(chrono::Utc::now),
+        started: choice.started.unwrap_or_else(chrono::Utc::now),
         host: hostname(),
         version: env!("CARGO_PKG_VERSION").into(),
         point: params.point.clone(),
@@ -112,7 +131,7 @@ async fn open_store(
         tz_offset_s: Some(chrono::Local::now().offset().local_minus_utc()),
         clock_synced: Some(host::clock_sync_source().is_some()),
         network: init_fp.clone(),
-        targets: Vec::new(),
+        targets: choice.targets.clone(),
     };
     // Same `Live` object (the web keeps its clone and the feed), fresh contents.
     live.update(|s| {
@@ -140,11 +159,15 @@ async fn open_store(
     if let Some(g) = info.gap_s {
         warn!(gap_s = g, "previous run of this session stopped; gap recorded");
     }
-    if !config_changes.is_empty() {
-        info!(sections = ?config_changes, "session continued with changed settings that do not affect the measurement");
-        store.send(Record::Event(EventKind::Note { text: format!("config changed: {}", config_changes.join(", ")) }));
+    if !choice.config_changes.is_empty() {
+        info!(sections = ?choice.config_changes, "session continued with changed settings that do not affect the measurement");
+        store.send(Record::Event(EventKind::Note { text: format!("config changed: {}", choice.config_changes.join(", ")) }));
     }
-    Ok((session, store, init_fp))
+    for text in [choice.network_note, start.note.clone()].into_iter().flatten() {
+        warn!("{text}");
+        store.send(Record::Event(EventKind::Note { text }));
+    }
+    Ok(Opened { session, store, init_fp, targets: choice.targets })
 }
 
 /// Starts the supervised tasks of a session that its configuration enables.

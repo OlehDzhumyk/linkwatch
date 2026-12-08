@@ -13,6 +13,7 @@ mod session_choice;
 mod session_run;
 mod speedtest_flag;
 mod summary;
+mod target_watch;
 mod tick;
 mod wifi_tasks;
 
@@ -71,7 +72,8 @@ struct Ctx {
     shutdown: watch::Receiver<bool>,
     started_mono: u64,
     security: Arc<Mutex<security::SecurityMonitor>>,
-    fingerprint: Arc<Mutex<NetworkFingerprint>>,
+    /// The host fingerprint and the queue of the target watch (task 0442).
+    fingerprint: target_watch::task::NetworkView,
     notifier: Option<notify::Notifier>,
 }
 
@@ -94,6 +96,10 @@ impl Ctx {
             self.emit(ev);
         }
     }
+    /// Gives one observation of a path's network to the target watch; never waits.
+    fn observe_target(&self, obs: target_watch::Observation) {
+        self.fingerprint.observe(obs);
+    }
     fn stopping(&self) -> bool {
         *self.shutdown.borrow()
     }
@@ -102,7 +108,7 @@ impl Ctx {
     }
     fn update_fingerprint(&self, f: impl FnOnce(&mut NetworkFingerprint) -> bool) {
         let updated = {
-            let mut fp = self.fingerprint.lock().unwrap_or_else(|e| e.into_inner());
+            let mut fp = self.fingerprint.fp.lock().unwrap_or_else(|e| e.into_inner());
             if f(&mut fp) { Some(fp.clone()) } else { None }
         };
         if let Some(fingerprint) = updated {
@@ -182,6 +188,23 @@ struct Process {
     ifaces: Arc<Vec<(String, IfaceRole)>>,
     live: Live,
     config_json: serde_json::Value,
+    /// The observation queue of the current session's target watch (tests feed it).
+    watch_tap: target_watch::WatchTap,
+}
+
+impl Process {
+    fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
+        let config_json = serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null);
+        Self { cfg, ifaces: Arc::new(ifaces), live, config_json, watch_tap: Default::default() }
+    }
+}
+
+/// How a session starts: whether a new one is forced, and a note for it (after a network change it
+/// names the session before).
+#[derive(Debug, Default)]
+struct SessionStart {
+    new_session: bool,
+    note: Option<String>,
 }
 
 /// What ended a session.
@@ -190,6 +213,20 @@ enum SessionEnd {
     Stop(&'static str),
     /// Control command: close this session and start another one.
     Switch(SessionRequest, control::Reply),
+    /// A path joined another network (task 0442): close this session and open a new one with the
+    /// same point, label and note.
+    NetworkChanged { previous: String, change: NetworkChange },
+}
+
+impl SessionEnd {
+    /// The stop reason in the `stop` event and `summary.json`.
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Stop(r) => r,
+            Self::Switch(..) => "switch",
+            Self::NetworkChanged { .. } => "network_changed",
+        }
+    }
 }
 
 /// Runs the monitor until SIGTERM/SIGINT/SIGHUP. The web UI may switch sessions meanwhile.
@@ -230,18 +267,13 @@ pub(crate) async fn run_with(
     // Command line > control.json (last choice made in the web UI) > [site] in the config.
     let cli = SessionRequest { point: opts.point.clone(), label: opts.label.clone(), note: None };
     let from_config = SessionRequest { point: cfg.site.point.clone(), label: cfg.site.label.clone(), note: None };
-    let (mut params, source) = control::initial(&cli, control::load(&cfg.data_dir), &from_config, site.as_deref());
+    let (params, source) = control::initial(&cli, control::load(&cfg.data_dir), &from_config, site.as_deref());
     if let (Some(s), Some(p)) = (&site, &params.point) {
         anyhow::ensure!(s.point(p).is_some(), "point {p:?} is not defined in the site file");
     }
     info!(?source, point = ?params.point, label = ?params.label, "measurement");
 
-    let p = Process {
-        cfg: cfg.clone(),
-        ifaces: Arc::new(ifaces),
-        live: live.clone(),
-        config_json: serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null),
-    };
+    let p = Process::new(cfg.clone(), ifaces, live.clone());
 
     // The surface (the web server) lives for the whole process: it keeps its clone of `live`
     // and its SSE clients across session switches. The binary starts it (`frontend`).
@@ -251,17 +283,39 @@ pub(crate) async fn run_with(
     });
     drop(ctl);
 
-    let mut new_session = opts.new_session;
+    let res = session_loop(&p, params, opts.new_session, &mut stop_rx, &mut ctl_rx).await;
+    let _ = web_stop_tx.send(true);
+    if let Some(t) = web_task {
+        let _ = tokio::time::timeout(Duration::from_secs(7), t).await;
+    }
+    res
+}
+
+/// Runs sessions one after another until a stop reason: a switch or a network change opens the next.
+async fn session_loop(
+    p: &Process,
+    mut params: SessionRequest,
+    new_session: bool,
+    stop_rx: &mut mpsc::Receiver<&'static str>,
+    ctl_rx: &mut mpsc::Receiver<control::Command>,
+) -> anyhow::Result<()> {
+    let mut start = SessionStart { new_session, note: None };
     let mut reply: Option<control::Reply> = None;
     let mut previous: Option<SessionRequest> = None;
-    let res = loop {
-        match run_session(&p, &params, new_session, &mut reply, &mut stop_rx, &mut ctl_rx).await {
-            Ok(SessionEnd::Stop(_)) => break Ok(()),
+    loop {
+        match run_session(p, &params, &start, &mut reply, stop_rx, ctl_rx).await {
+            Ok(SessionEnd::Stop(_)) => return Ok(()),
             Ok(SessionEnd::Switch(req, r)) => {
                 info!(point = ?req.point, label = ?req.label, "switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
-                new_session = true;
+                start = SessionStart { new_session: true, note: None };
                 reply = Some(r);
+            }
+            Ok(SessionEnd::NetworkChanged { previous: old, change }) => {
+                info!(iface = %change.iface, "a path joined another network: opening a new session");
+                let note = session_choice::network_note(&old, &change.iface, change.step);
+                start = SessionStart { new_session: true, note: Some(note) };
+                previous = None;
             }
             Err(e) => match (reply.take(), previous.take()) {
                 // The new session did not open: report it and go back to the previous parameters.
@@ -269,17 +323,12 @@ pub(crate) async fn run_with(
                     error!("cannot start the requested session: {e:#}");
                     let _ = r.send(Err(format!("cannot start the session: {e:#}")));
                     params = old;
-                    new_session = false;
+                    start = SessionStart::default();
                 }
-                _ => break Err(e),
+                _ => return Err(e),
             },
         }
-    };
-    let _ = web_stop_tx.send(true);
-    if let Some(t) = web_task {
-        let _ = tokio::time::timeout(Duration::from_secs(7), t).await;
     }
-    res
 }
 
 /// Sends a stop reason for every SIGTERM/SIGINT/SIGHUP. The handlers are installed once, so

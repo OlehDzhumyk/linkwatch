@@ -4,7 +4,9 @@ use crate::config::Config;
 use crate::control::SessionRequest;
 use crate::model::*;
 use crate::{link, store, wifi};
+use lw_core::target_network::{fill, first_difference};
 use std::path::Path;
+use tracing::info;
 
 /// A stopped session is continued when the monitor restarts within this time
 /// (reboot, package upgrade, crash) with the same point, label, note and configuration.
@@ -31,18 +33,32 @@ pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value)
     keys
 }
 
+/// What a start chose: the session id, its start time when it continues, the configuration sections
+/// that changed in a continued session, the note when the network alone opened a new session, and
+/// the targets the session measures.
+#[derive(Debug)]
+pub(crate) struct Choice {
+    pub id: String,
+    pub started: Option<chrono::DateTime<chrono::Utc>>,
+    pub config_changes: Vec<String>,
+    pub network_note: Option<String>,
+    pub targets: Vec<PathTarget>,
+}
+
 /// Reuse the newest session with the same point/label/note and the same measurement settings
 /// when its last heartbeat is recent (restart after crash, reboot or upgrade), otherwise create
-/// a new one. The third value lists the configuration sections that changed in a reused session.
+/// a new one. `targets` is the network of each path now.
 pub(crate) fn choose_session(
     data_dir: &Path,
     params: &SessionRequest,
     new_session: bool,
     config: &serde_json::Value,
-) -> (String, Option<chrono::DateTime<chrono::Utc>>, Vec<String>) {
+    targets: &[PathTarget],
+) -> Choice {
     let now = chrono::Utc::now();
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
+    let mut opened_for_network = None;
     if !new_session && let Some((dir, meta)) = sessions.first() {
         let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
         let unfinished = !dir.join("summary.json").exists();
@@ -52,7 +68,20 @@ pub(crate) fn choose_session(
             && meta.note == params.note
             && same_measurement(&meta.config, config)
         {
-            return (meta.session.clone(), Some(meta.started), changed_sections(&meta.config, config));
+            // Design §4 step 3: no path on a different network. A meta without targets (before
+            // task 0442) has no path to compare, so it continues as before.
+            let Some((iface, step)) = first_difference(&meta.targets, targets) else {
+                return Choice {
+                    id: meta.session.clone(),
+                    started: Some(meta.started),
+                    config_changes: changed_sections(&meta.config, config),
+                    network_note: None,
+                    targets: continued_targets(&meta.targets, targets),
+                };
+            };
+            let note = network_note(&meta.session, iface, step);
+            info!("{note}: a new session opens");
+            opened_for_network = Some(note);
         }
     }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
@@ -68,7 +97,30 @@ pub(crate) fn choose_session(
         n += 1;
         id = format!("{base}-{n}");
     }
-    (id, None, Vec::new())
+    Choice { id, started: None, config_changes: Vec::new(), network_note: opened_for_network, targets: targets.to_vec() }
+}
+
+/// The note of a new session that the network alone opened: the session before, the path and the
+/// rule step. The start rule and the split during a run write the same text.
+pub(crate) fn network_note(previous: &str, iface: &str, step: TargetStep) -> String {
+    let step = match step {
+        TargetStep::Ssid => "SSID",
+        TargetStep::GatewayMac => "gateway MAC",
+        TargetStep::GatewayIpSubnet => "gateway IP and subnet",
+    };
+    format!("network differs from session {previous}: path {iface}, {step}")
+}
+
+/// The targets of a continued session: the stored target of each path, its empty fields filled from
+/// now (a fill is not a change); a path with no stored target takes the one of now.
+fn continued_targets(stored: &[PathTarget], now: &[PathTarget]) -> Vec<PathTarget> {
+    now.iter()
+        .map(|n| {
+            let mut t = stored.iter().find(|s| s.iface == n.iface).cloned().unwrap_or_else(|| n.clone());
+            fill(&mut t, n);
+            t
+        })
+        .collect()
 }
 
 /// The network seen at session start: gateway, subnet and the BSSIDs of associated Wi-Fi paths.
@@ -105,3 +157,6 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
     }
     (fp != NetworkFingerprint::default()).then_some(fp)
 }
+
+#[cfg(test)]
+mod tests;

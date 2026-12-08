@@ -24,6 +24,11 @@ fn eth(mac: &str, gw: &str, net: &str) -> PathTarget {
     PathTarget { iface: "eth0".into(), role: IfaceRole::Ethernet, ssid: None, ..wifi("", mac, gw, net) }
 }
 
+/// An Ethernet target that carries an SSID (a reader bug or an old file): the SSID must not decide.
+fn eth_ssid(ssid: &str) -> PathTarget {
+    PathTarget { ssid: Some(ssid.into()), ..eth(MAC_A, GW, NET) }
+}
+
 use TargetMatch::{Different, Same, Unknown};
 use TargetStep::{GatewayIpSubnet, GatewayMac, Ssid};
 
@@ -65,6 +70,17 @@ fn same_target_state_table() {
         ("DHCP renewal: new own IP, same subnet and MAC", eth(MAC_A, GW, NET), eth(MAC_A, GW, NET), Same(GatewayMac)),
         ("MAC case differs only", eth(MAC_A, GW, NET), eth(&MAC_A.to_uppercase(), GW, NET), Same(GatewayMac)),
         ("an all-zero MAC (incomplete ARP entry) is unknown", eth("00:00:00:00:00:00", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("f1 IPv4 gateway at start, IPv6-only gateway now, no MAC", eth("", GW, NET), eth("", "2001:db8::1", "2001:db8::/64"), Unknown),
+        ("f1 the same family again decides", eth("", GW, NET), eth("", "198.51.100.1", "198.51.100.0/24"), Different(GatewayIpSubnet)),
+        ("f2 a broadcast MAC is unknown", eth("ff:ff:ff:ff:ff:ff", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("f2 placeholder text is unknown", eth("<incomplete>", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("f2 five octets are unknown", eth("02:00:00:00:00", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("r2 f4 a leading + is not an octet", eth("+2:00:00:00:00:01", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("f2 the octets decide, not the separator", eth("02-00-00-00-00-01", GW, NET), eth(MAC_A, GW, NET), Same(GatewayMac)),
+        ("f3 an SSID on an Ethernet path is not read", eth_ssid("TestNet"), eth_ssid("OtherNet"), Same(GatewayMac)),
+        ("f4 a host address in the subnet field is the same subnet", eth("", GW, "192.0.2.5/24"), eth("", GW, NET), Same(GatewayIpSubnet)),
+        ("f4 IPv6 text case and zeros", eth("", "2001:db8::1", "2001:DB8:0::/64"), eth("", "2001:db8::1", "2001:db8::/64"), Same(GatewayIpSubnet)),
+        ("f4 a subnet that does not parse is unknown", eth("", GW, "not a subnet"), eth("", GW, NET), Unknown),
     ];
     for (case, a, b, want) in rows {
         assert_eq!(same_target(&a, &b), want, "{case}");
@@ -109,4 +125,14 @@ fn first_difference_names_the_path_and_the_step() {
     // A path that only one side has is not compared (a path down, or a path added to the config).
     assert_eq!(first_difference(&stored, &[wifi("TestNet", "", "", "")]), None);
     assert_eq!(first_difference(&stored[..1], &[wifi("OtherNet", MAC_B, GW, NET)]), None);
+}
+
+/// A fill takes only known values and never overwrites a known one (design §3, D4).
+#[test]
+fn a_fill_takes_only_unknown_fields() {
+    let mut t = wifi("TestNet", "00:00:00:00:00:00", "", "");
+    assert!(fill(&mut t, &wifi("OtherNet", MAC_B, GW, NET)));
+    assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
+    assert!(!fill(&mut t, &wifi("", MAC_A, "198.51.100.1", "")));
+    assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
 }
