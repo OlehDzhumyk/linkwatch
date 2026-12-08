@@ -142,3 +142,12 @@ async fn a_dead_default_route_gateway_shows_beside_the_configured_one() {
     let top = assess(&paths(only_configured(), &h).await, &h.0).top.expect("the route item");
     assert!(top.fix.contains("wlan9") && top.fix.contains(&GW.to_string()), "{}", top.fix);
 }
+
+/// No `[[interfaces]]` and none found: nothing can be measured.
+#[tokio::test]
+async fn a_host_with_no_interface_is_no_go() {
+    let h = host("no-ifaces", &[]);
+    let items = FAKE_NET.scope(FakeNet::default(), check(&h.0)).await;
+    let ready = assess(&items, &h.0);
+    assert_eq!((ready.level, codes(&ready)), (ReadyLevel::NoGo, vec![("no_live_path", true)]));
+}
