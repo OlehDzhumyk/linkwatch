@@ -57,3 +57,8 @@ no episode (`verdict/nothing_measured.rs`). A live verdict that names a failure 
   beside the `unknown` verdict. Write no availability (null) when no path had a measured tick.
 - Split from stack w11-live (coordinator, 2026-12-08): 0379 failed round 2, so 0383 merges alone on
   branch t3/w11-0383 (commits cherry-picked from t3/w11-live-on-base f40c3b5, 97fc08d, d228fa6, 00c186b).
+- Review 0383 r1 Opus f1 (should): the summary test helper `record()` (`crates/lw-run/src/summary/tests.rs:92`)
+  calls `classify::verdict` without the `takes_part_in_verdict` filter that production uses
+  (`tick.rs:44`), so row "a Wi-Fi without link fails" expects `single_path` where production gives `unknown`.
+- Review 0383 r1 Opus f2 (nit): in the first seconds of a live session (DHCP pending, no measured tick)
+  the headline says "No path was measured ... during this session." instead of a waiting text.
