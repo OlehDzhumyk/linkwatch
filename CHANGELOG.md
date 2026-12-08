@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The Now view and the report blame a driver reset by one rule (task 0393):** the open run of a
+  path is the observer's only when a driver reset came near the first bad tick of that run, with the
+  report's window. A reset or a pulled adapter some seconds into a real outage no longer moves the
+  run from network to observer, and a change from one bad state to another no longer drops the
+  reset of its start. A configured adapter that is absent and takes no part in the verdict makes no
+  row. The page asks for the status again only while a listed run is open.
 - **Compare does not trust a polluted observer (task 0222, M15):** an incident that only observers
   with a `polluted` Observer Trust saw is "not confirmed" (`not_confirmed` in the JSON and Markdown),
   no comparison finding counts it and it corrects no cause. A polluted point is not ranked best or
