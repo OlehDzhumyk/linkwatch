@@ -1,0 +1,37 @@
+# Fake config of scripts/verify-linkwatch.sh (task 0278). The daemon runs in its own container with
+# no network (docker --network none). The script adds one interface there: dummy0, a dummy link with
+# carrier and the address 192.0.2.2/24, which drops every packet. wlan0 does not exist. Every
+# address is a documentation address (RFC 5737), so no probe can reach a real host.
+# data_dir comes from the command line (--data-dir).
+profile = "standard"
+
+[[interfaces]]
+name = "wlan0"
+role = "wifi"
+
+[[interfaces]]
+name = "dummy0"
+role = "ethernet"
+
+[targets]
+gateway = "192.0.2.1"
+isp_hop = "198.51.100.1"
+isp_hop_auto = false
+internet = ["203.0.113.10", "203.0.113.20"]
+tcp = ["203.0.113.10:443"]
+dns_servers = ["192.0.2.53"]
+dns_name = "example.com"
+
+[intervals]
+scan_s = 0
+lan_s = 0
+
+[speed]
+enabled = false
+
+[web]
+enabled = true
+listen = "127.0.0.1:8080"
+
+[router]
+enabled = false
