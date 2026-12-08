@@ -69,10 +69,14 @@ right after a host stall (R54).
 
 ## Design step (next)
 
-1. Spec first, no code: the oracle (P1-P4 plus the delay rule above) for every d in 1..=6 and every
-   min_outage_s the config allows; the smallest automaton (or a pure window rule) that meets it; one
-   transition table. Opus, design kind; the owner approves the spec.
-2. The exhaustive check is part of the spec: parameters d, min_outage, two paths with two layers,
-   EvidenceUnderOwn, LATE_OK; lengths that reach the weak cap, a pin and its clear. It runs on the
-   base and on `t3/w8-tick` 27fe17b and must find the findings above.
-3. Then one worker implements it on a new branch from master, reusing the kept parts.
+- [x] 1. Spec first, no code: the oracle (P1-P4 plus the delay rule above) for every d in 1..=6 and
+   every min_outage_s the config allows; the smallest automaton (or a pure window rule) that meets
+   it; one transition table. Opus, design kind; the owner approves the spec.
+   Done: `docs/design/0371-stall-hold.md` (a pure window rule, the proof gate). Owner approval and
+   its open questions (section 9) are still open.
+- [x] 2. The exhaustive check is part of the spec: parameters d, min_outage, two paths with two
+   layers, EvidenceUnderOwn, LATE_OK; lengths that reach the weak cap, a pin and its clear. It runs
+   on the base and on `t3/w8-tick` 27fe17b and must find the findings above.
+   Done: `crates/lw-run/src/tick/stall_oracle/`; both results in spec section 7. It finds every
+   round-3 input on 27fe17b (P4, P3, P3, P4 and P2a).
+- [ ] 3. Then one worker implements it on a new branch from master, reusing the kept parts.

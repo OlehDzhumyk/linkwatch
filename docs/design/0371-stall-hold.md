@@ -25,22 +25,22 @@ step (`u@t`, none: no urgent alert in the input) and the property that the check
 
 | # | Case | Input | Base | 27fe17b | Wanted |
 |---|------|-------|------|---------|--------|
-| C1 | Why 1: a layer made by late ticks | `D5 O [SWW]8` | item 3 | item 3 | none (truth: Wi-Fi) |
-| C2 | Why 2: Confirmed(Weak) --OK--> Idle | `D3 S5 D S3 O D` | item 3 | item 3 | none |
-| C3 | r3 (a): pin after the last late tick | `D9 S5 D S D S D20` | item 3 | item 3 | u@14 (bound 16) |
-| C4 | r3 (b): a 67 % stall run | `D3 [S5 O S3 D3]5` | item 3 | item 3 | none |
-| C5 | r3 (b) with min=60 | same | item 3 | item 3 | none |
-| C6 | r3 (c): EvidenceUnderOwn after a K-assisted layer change | `H7 S3 H H X` | item 3 | item 3 | none (truth: wired) |
-| C7 | r3 (d): d=5 | `D5 S5 D S5 O3 D [O4 D]5` | item 3 | item 3 | u@24 (first proof) |
-| C8 | r3 (d): EvidenceUnderOwn, d=3 | `H3 S3 H X H S3 D20` | item 3 | item 3 | u@14 (first proof) |
-| C9 | r3 (d): d=9, min=60, no late tick | `D9 [O8 D]12` | item 3 | item 3 | u@71 |
-| C10 | two paths, two layers after a stall | `D3 S [WH]12` | item 3 | item 3 | u@12 (RP: no path recovers on time) |
-| C11 | LATE_OK inside an outage | `D3 [L D D]10` | item 3 | item 3 | none, as base |
-| C12 | LATE_OK after a stall | `D5 S3 L3 W20` | item 3 | item 3 | u@23 |
-| C13 | a long stall-heavy start | `D3 [S5 D]6 D30` | item 3 | item 3 | u@52 (the recent window proves RP) |
-| C14 | a stall before min | `D8 S5 D20` | item 3 | item 3 | u@13 (run count 7 > 5) |
-| C15 | on-time flapping after a stall | `S5 [WH]15` | item 3 | item 3 | none (no path is bad on time) |
-| C16 | rows R6, R10 (I2b), R11 (I2), R12, R13, R19, R31, R49, R50, R54 | 0343 table, round-3 rows | item 3 | item 3 | the row tick: 12, 12, 12, 21, 27, 12, 16, 12, 12, 15 |
+| C1 | Why 1: a layer made by late ticks | `D5 O [SWW]8` | u@13 RP: P3 | none | none (truth: Wi-Fi) |
+| C2 | Why 2: Confirmed(Weak) --OK--> Idle | `D3 S5 D S3 O D` | u@13: P3 | none | none |
+| C3 | r3 (a): pin after the last late tick | `D9 S5 D S D S D20` | u@14 | u@33: P4 | u@14 (bound 16) |
+| C4 | r3 (b): a 67 % stall run | `D3 [S5 O S3 D3]5` | u@14: P3 | u@14: P3 | none |
+| C5 | r3 (b) with min=60 | same | u@62: P3 | u@62: P3 | none |
+| C6 | r3 (c): EvidenceUnderOwn after a K-assisted layer change | `H7 S3 H H X` | u@12 RP: P3 | u@12 RP: P3 | none (truth: wired) |
+| C7 | r3 (d): d=5 | `D5 S5 D S5 O3 D [O4 D]5` | u@19: P3 | u@39: P4 | u@24 (first proof) |
+| C8 | r3 (d): EvidenceUnderOwn, d=3 | `H3 S3 H X H S3 D20` | u@12: P3 | u@27: P4 | u@14 (first proof) |
+| C9 | r3 (d): d=9, min=60, no late tick | `D9 [O8 D]12` | u@71 | none: P2a, P4 | u@71 |
+| C10 | two paths, two layers after a stall | `D3 S [WH]12` | u@12 | u@12 | u@12 (RP: no path recovers on time) |
+| C11 | LATE_OK inside an outage | `D3 [L D D]10` | none | none | none, as base |
+| C12 | LATE_OK after a stall | `D5 S3 L3 W20` | u@23 | u@23 | u@23 |
+| C13 | a long stall-heavy start | `D3 [S5 D]6 D30` | u@52 | u@52 | u@52 (the recent window proves RP) |
+| C14 | a stall before min | `D8 S5 D20` | u@13 | u@15 (in the bound) | u@13 (run count 7 > 5) |
+| C15 | on-time flapping after a stall | `S5 [WH]15` | u@17 RP: P3 | u@17 RP: P3 | none (no path is bad on time) |
+| C16 | rows R6, R10 (I2b), R11 (I2), R12, R13, R19, R31, R49, R50, R54 | 0343 table, round-3 rows | the row tick | the row tick (R54: u@17, in the bound) | the row tick: 12, 12, 12, 21, 27, 12, 16, 12, 12, 15 |
 
 ## 3. Definitions
 
@@ -156,7 +156,41 @@ real step (the real path classifiers, `paths::take_part`, `verdict_of_tick`,
 Run (CI host; the ignored tests fail on base or take the deep sweep):
 `cargo test --locked -p lw-run --lib stall_oracle -- --include-ignored --nocapture`
 
-Results on base 10e6dbd and on `t3/w8-tick` 27fe17b: item 3 of the design step.
+Results on base 10e6dbd (CI host, debug, 64 s). Tests: 5 ok; 2 fail, both marked "fails on
+base". Cases are inputs (one d, one min); `@t` is the tick of the violation.
+
+```
+small: 6048 cases, 282960 ticks; deep: 392448 cases, 17549184 ticks
+copy: the real step equals B on every tick (small and deep)
+reach, deep (cases)  d=1   d=2   d=3   d=4   d=5   d=6
+  WeakPin            504  4654  8576  9292  9292  8892
+  SettlePin            0   832  2292  2900  2548  2832
+  LateMark           784  1344  1488  1680  1680  2240
+  Clear             1118  6988 12340 13880 13528 13812
+  PinLeave           504  5486 10576 12192 11840 11724
+  (small: every event for every d, except SettlePin for d=1)
+real step, deep: P1 0, P2a 0, P2b 0, P3 12726, P4 0 (small: P3 122, the others 0)
+  P3 e.g. d=1 min=5 `S X W17` @6: urgent WifiProblem; on time long false
+candidate, small and deep: P1 0, P2a 0, P2b 0, P3 0, P4 0
+simpler rules, deep: OfTickLayer P3 3166, P4 1205; InstantLayer P3 782, P4 17916;
+  NoMajority P3 4803; RunOnly P4 1012; RecentOnly P4 2610; KeepWeak P2a 9292, P3 14222, P4 1001
+named, real step: P3 on C1 C2 C4 C5 C6 C7 C8 C15; nothing on C3 C9-C14 C16
+```
+
+Results on `t3/w8-tick` 27fe17b (the same module, copied in a temporary worktree, removed
+after). Tests: 3 ok (the candidate tests); 4 fail (both sweeps, both real-step tests).
+
+```
+reach: as on base (the events are counted on B)
+copy: the real step differs from B for every d (the branch changes the step), deep cases:
+  d=1 12, d=2 3648, d=3 7144, d=4 7746, d=5 7870, d=6 7418
+real step, deep: P1 0, P2a 10671, P2b 0, P3 10681, P4 14013 (small: P2a 110, P3 90, P4 142)
+  P2a e.g. d=2 min=5 `D W X H21` @3: shows WifiProblem, B RouterProblem (no late tick)
+  P4 e.g. d=2 min=5 `D S X H21` @8: bound 8, first urgent 9
+candidate and simpler rules: as on base (they run on B, not on the real step)
+named, real step: C3 P4 (u@33, bound 16); C4 C5 C6 P3; C7 P4 (u@39); C8 P4 (u@27);
+  C9 P2a and P4 (no urgent; B u@71); C15 P3; nothing on C1 C2 C10-C14 C16
+```
 
 ## 8. Why each simpler rule fails
 
