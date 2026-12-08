@@ -1,11 +1,11 @@
 ---
 id: 0375
 title: "The Wi-Fi-only rule of the pack reads the episode's proven-beyond-router fact"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0357
-branch:
+branch: t3/w12-pack-on-base
 ---
 
 ## Why
@@ -18,10 +18,17 @@ leaves out the gateway evidence. After task 0357 a `WanDown` without a router an
 
 ## Done when
 
-- [ ] A row first: a Wi-Fi `WanDown` episode with no router answer, cable measured at that time; say what
+- [x] A row first: a Wi-Fi `WanDown` episode with no router answer, cable measured at that time; say what
       the pack shows on master, and whether that is wrong (if not, close the task with the reason).
-- [ ] If wrong: the pack reads one proven-beyond-router fact from analyze (no copied state set); the row passes.
-- [ ] No stored or report format change, or stop and report. No golden change, or each entry explained.
+- [x] If wrong: the pack reads one proven-beyond-router fact from analyze (no copied state set); the row passes.
+- [x] No stored or report format change, or stop and report. No golden change, or each entry explained.
+
+Done (stack w12-pack, 2026-12-08). On the base the pack did not say Wi-Fi-only for a Wi-Fi
+`WanDown` with no router answer beside a cable that stayed up, but said it for the same outage with
+the proof (the one-path correction names it `wifi_problem`, ADR 0010 rule 4). So the base was wrong.
+The fact is `Episode::failed_beyond_radio` (stage `cross_path`): no new field, no format change.
+A proven outage is not Wi-Fi-only when the network match is `Unknown`; on the same network
+ADR 0010 rule 4 still makes it a Wi-Fi fault, as before.
 
 ## How to check
 

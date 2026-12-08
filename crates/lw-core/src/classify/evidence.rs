@@ -36,6 +36,12 @@ impl GatewayEvidence {
         self.answered += u32::from(answered);
     }
 
+    /// A failure in `state` lies beyond the router, when the router answered
+    /// ([`proves_beyond_router`]): `isp_down`, `wan_down`, `dns_down`.
+    pub fn is_beyond_router_state(state: PathState) -> bool {
+        matches!(state, PathState::IspDown | PathState::WanDown | PathState::DnsDown)
+    }
+
     /// The router answered in at least [`limits::GATEWAY_EVIDENCE_SHARE`] of the bad ticks;
     /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them and at least the
     /// debounce (task 0316); discounted ticks did not name the state.
@@ -127,7 +133,7 @@ pub fn router_answered(s: &Sample) -> bool {
 /// beyond the router (`isp_down`, `wan_down`, `dns_down`) and its evidence shows the router
 /// answered in its bad ticks. A weak or busy radio cannot explain such an episode.
 pub fn proves_beyond_router(state: PathState, ev: GatewayEvidence) -> bool {
-    matches!(state, PathState::IspDown | PathState::WanDown | PathState::DnsDown) && ev.proves_router_reached()
+    GatewayEvidence::is_beyond_router_state(state) && ev.proves_router_reached()
 }
 
 /// The layer verdict of one failing path with no other path to compare. The layer is named only

@@ -209,3 +209,28 @@ fn an_ask_applies_and_counts_from_the_incidents_it_quotes_after_a_reconcile() {
     assert_eq!(ask.evidence_timestamps.len(), 2, "{ask:?}");
     assert!(!pack.readiness.do_not_file_isp_line_ticket, "{:?}", pack.readiness);
 }
+
+/// Task 0375: a Wi-Fi `WanDown` beside a cable that stayed up. Without a router answer analyze
+/// names no layer (`SinglePath`); with the proof of ADR 0010 it names one.
+#[test]
+fn a_wifi_outage_without_proof_beyond_the_router_beside_a_cable_is_wifi_only() {
+    let rows = [
+        ("no proof, same network", Verdict::SinglePath, true, true),
+        ("no proof, unknown network", Verdict::SinglePath, false, true),
+        ("proven, unknown network", Verdict::UpstreamProblem, false, false),
+        // ADR 0010 rule 4: the cable on the same network disproves the layer.
+        ("proven, same network", Verdict::UpstreamProblem, true, true),
+    ];
+    let got: Vec<(&str, bool)> = rows
+        .iter()
+        .map(|&(name, cause, same, _)| {
+            let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap() + Duration::hours(1);
+            let ep = mk_ep("wlo1", IfaceRole::Wifi, start, 30, PathState::WanDown, cause, IncidentOrigin::Network, false);
+            let ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
+            let pack = beside_a_healthy_cable(ifaces, vec![Episode { one_path: true, ..ep }], same);
+            (name, pack.readiness.do_not_file_isp_line_ticket)
+        })
+        .collect();
+    let want: Vec<(&str, bool)> = rows.iter().map(|r| (r.0, r.3)).collect();
+    assert_eq!(got, want, "(row, the pack says Wi-Fi-only)");
+}

@@ -264,12 +264,18 @@ fn wifi_ep(state: PathState, h: i64) -> Episode {
     e
 }
 
+/// A one-path Wi-Fi outage in `state` that analyze named `cause`: `SinglePath` is its answer
+/// when the router did not answer enough to prove a failure beyond it (ADR 0010).
+fn alone_on_wifi(state: PathState, cause: Verdict) -> Episode {
+    one_path(Episode { cause, ..wifi_ep(state, 1) })
+}
+
 #[test]
 fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi_only() {
     use IfaceRole::{Ethernet, Wifi};
     use PathState::*;
     let cable = || session(0, 8, &[Ethernet], vec![]);
-    let rows: [(&str, Vec<SessionResult>, u32); 11] = [
+    let rows: [(&str, Vec<SessionResult>, u32); 15] = [
         ("cable session at that time", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
         ("one dual-path session", vec![session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(LinkDown, 1)])], 1),
         ("cable session over before", vec![cable(), session(7, 15, &[Wifi], vec![wifi_ep(LanDown, 12)])], 0),
@@ -289,6 +295,12 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
         ("inconclusive", vec![cable(), session(0, 8, &[Wifi], vec![inconclusive(wifi_ep(LanDown, 1))])], 0),
         ("cable gap at that time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![half_past(wifi_ep(LanDown, 2))])], 0),
         ("cable gap at another time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
+        // Task 0375: the state alone does not place the fault beyond the radio.
+        ("internet down, not proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::SinglePath)])], 1),
+        ("ISP hop down, not proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(IspDown, Verdict::SinglePath)])], 1),
+        ("internet down, proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::UpstreamProblem)])], 0),
+        // `dns_down` needs an answer over the radio (ADR 0010, R4).
+        ("DNS down, no layer", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(DnsDown, Verdict::SinglePath)])], 0),
     ];
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");

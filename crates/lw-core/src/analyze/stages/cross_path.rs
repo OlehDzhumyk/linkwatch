@@ -148,9 +148,20 @@ fn decide(ep: &ClosedEp, others: &[(IfaceRole, PathState)]) -> Verdict {
     crate::classify::verdict_of(&paths, ep.flags.isp_known)
 }
 
+impl Episode {
+    /// Whether the fault of this episode is beyond the radio, from what this stage decided
+    /// (ADR 0010, task 0375). One path alone with a state beyond the router gets `SinglePath` from
+    /// [`decide`] only when the router did not answer enough (`classify::proves_beyond_router`):
+    /// then the state is no proof. `dns_down` needs an answer over the radio, so it stays.
+    pub(crate) fn failed_beyond_radio(&self) -> bool {
+        let unproven = self.one_path && self.cause == Verdict::SinglePath && self.state != PathState::DnsDown;
+        crate::classify::GatewayEvidence::is_beyond_router_state(self.state) && !unproven
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{closed, t0};
+    use super::super::fixtures::{closed, episode, t0};
     use super::*;
 
     /// A path with `ticks` ticks and link for a day on both sides of [`t0`].
@@ -206,18 +217,24 @@ mod tests {
     fn cause_without_a_comparable_path_comes_from_the_episode_evidence() {
         use PathState::*;
         let rows = [
-            // state, hop known, router answered in ticks (of 60), cause
-            (IspDown, true, 60, Verdict::LineProblem),
-            (WanDown, true, 60, Verdict::InternetProblem),
-            (WanDown, false, 60, Verdict::UpstreamProblem),
-            (DnsDown, true, 60, Verdict::Dns),
-            (IspDown, true, 0, Verdict::SinglePath),
-            (IspDown, true, 48, Verdict::SinglePath),
-            (LanDown, true, 60, Verdict::SinglePath),
-            (NoIp, true, 60, Verdict::SinglePath),
+            // state, hop known, router answered in ticks (of 60), cause, beyond the radio
+            (IspDown, true, 60, Verdict::LineProblem, true),
+            (WanDown, true, 60, Verdict::InternetProblem, true),
+            (WanDown, false, 60, Verdict::UpstreamProblem, true),
+            (DnsDown, true, 60, Verdict::Dns, true),
+            (DnsDown, true, 48, Verdict::SinglePath, true),
+            (IspDown, true, 0, Verdict::SinglePath, false),
+            (IspDown, true, 48, Verdict::SinglePath, false),
+            (WanDown, true, 0, Verdict::SinglePath, false),
+            (WanDown, true, 48, Verdict::SinglePath, false),
+            (LanDown, true, 60, Verdict::SinglePath, false),
+            (NoIp, true, 60, Verdict::SinglePath, false),
         ];
-        for (state, known, answered, want) in rows {
-            assert_eq!(dec_with(IfaceRole::Wifi, state, &[], known, answered), want, "{state:?} {answered}/60");
+        for (state, known, answered, want, beyond) in rows {
+            let cause = dec_with(IfaceRole::Wifi, state, &[], known, answered);
+            assert_eq!(cause, want, "{state:?} {answered}/60");
+            let ep = Episode { cause, one_path: true, ..episode("wlo1", IfaceRole::Wifi, 0, 60, state) };
+            assert_eq!(ep.failed_beyond_radio(), beyond, "{state:?} {answered}/60");
         }
         // A cable that lost link during the episode took part: no proof (task 0299).
         let lost = [(IfaceRole::Ethernet, LinkDown)];

@@ -1,7 +1,7 @@
 //! Which Wi-Fi outages of a pack can show a Wi-Fi-only fault (task 0298).
 
 use crate::analyze::{Episode, SessionResult};
-use crate::model::{IfaceRole, PathState};
+use crate::model::IfaceRole;
 use chrono::{DateTime, Utc};
 
 type Span = (DateTime<Utc>, DateTime<Utc>);
@@ -32,18 +32,13 @@ fn without_gaps((from, to): Span, gaps: &[Span]) -> Vec<Span> {
     out
 }
 
-/// The state shows that the gateway answered over the radio: the fault is beyond the radio.
-fn beyond_radio(state: PathState) -> bool {
-    matches!(state, PathState::IspDown | PathState::WanDown | PathState::DnsDown)
-}
-
 /// Whether `ep` is a network-caused outage of a Wi-Fi path at a time a cable was measured
-/// (`cable`), that the gateway does not place beyond the radio. Only such an outage can show that
+/// (`cable`), that analyze does not place beyond the radio (`Episode::failed_beyond_radio`). Only such an outage can show that
 /// Wi-Fi failed and the cable did not.
 fn is_wifi_only(ep: &Episode, cable: &[Span]) -> bool {
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
-        && !beyond_radio(ep.state)
+        && !ep.failed_beyond_radio()
         && cable.iter().any(|&(from, to)| ep.start <= to && from <= ep.end)
 }
 
