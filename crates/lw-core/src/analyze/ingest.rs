@@ -213,6 +213,8 @@ impl Ingested {
             late_s,
             own,
             self_traffic,
+            dns: s.dns_class.zip(s.dns.as_ref().map(|d| d.ok)),
+            tcp_ok: s.tcp.as_ref().is_some_and(|t| t.ok > 0),
             debounce_ticks: opts.debounce_ticks,
         });
         let closed = track_episode(a, &s.iface, (ts, gap), (tick, tick_s), bad_tick);

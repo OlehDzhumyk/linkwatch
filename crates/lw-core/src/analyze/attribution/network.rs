@@ -3,7 +3,9 @@
 //! test "does independent evidence contradict this host suspect?".
 
 use super::candidates::Candidate;
-use super::{Attribution, Confidence, Evidence, Finding, IncidentFacts, Msg, NetworkCause, Strength, Suspect, limits};
+use super::{Attribution, Confidence, DnsFacts, Evidence, Finding, IncidentFacts, Msg, NetworkCause, Strength, Suspect, limits};
+use crate::classify::limits::{DNS_ALL_MIN_CLASSES, DNS_CLASS_FAILS_MIN};
+use crate::model::DnsClass;
 use crate::model::IfaceRole;
 
 pub(super) struct NetworkSignals {
@@ -59,6 +61,11 @@ pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> Networ
     let other_clean = f.other_failed.iter().filter(|o| !o.self_traffic).count();
     other_path_evidence(f, evidence);
     router_log_and_ap(f, wifi, router_hit, &mut causes, evidence);
+    // The DNS class is direct evidence of a DNS episode: its cause goes first (task 0224).
+    if let Some((c, m)) = f.dns.as_ref().and_then(dns_cause) {
+        causes.insert(0, c);
+        evidence.push(Evidence { suspect: None, explains_s: 0.0, host: false, msg: m });
+    }
     // A change that only a poll saw has no exact time: the last cause, never the first (review f10).
     if f.channel_switch_hint && !f.channel_switch_near && wifi {
         hint(&mut causes, evidence, NetworkCause::ChannelSwitch, channel_switch_msg());
@@ -98,6 +105,55 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
     if f.no_ip {
         hint(causes, evidence, NetworkCause::Dhcp, crate::msg!("a_dhcp", "The path had a link but no address (DHCP)."));
     }
+}
+
+/// The DNS cause of a `dns_down` incident from its queries per server class (task 0224), with
+/// its evidence line. The one place of this rule. A class fails with
+/// [`DNS_CLASS_FAILS_MIN`] failed queries and no answer; it works with one answer; a class without
+/// queries is unknown, never good.
+/// - `dns_provider`: the provider fails and a public server works (the router may fail too: it
+///   relays to the provider).
+/// - `dns_router`: the router fails, the provider does not fail, and the provider or a public
+///   server works.
+/// - `dns_all`: every measured class fails, at least [`DNS_ALL_MIN_CLASSES`] of them, while TCP to
+///   the internet answered (ICMP answered: the episode is `dns_down`).
+fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
+    let tally = |c: DnsClass| d.classes.of(c);
+    let fails = |c: DnsClass| tally(c).fail >= DNS_CLASS_FAILS_MIN && tally(c).ok == 0;
+    let works = |c: DnsClass| tally(c).ok > 0;
+    let counts = |c: DnsClass| format!("{}/{}", tally(c).fail, tally(c).ok + tally(c).fail);
+    let (router, provider, public) = (counts(DnsClass::Router), counts(DnsClass::Provider), counts(DnsClass::Public));
+    let measured: Vec<DnsClass> = DnsClass::ALL.into_iter().filter(|c| !tally(*c).is_empty()).collect();
+    if fails(DnsClass::Provider) && works(DnsClass::Public) {
+        let m = crate::msg!(
+            "a_dns_provider",
+            "The provider's DNS servers failed ({provider} queries) while a public DNS server answered ({public} failed).",
+            provider = provider,
+            public = public
+        );
+        return Some((NetworkCause::DnsProvider, m));
+    }
+    if fails(DnsClass::Router) && !fails(DnsClass::Provider) && (works(DnsClass::Provider) || works(DnsClass::Public)) {
+        let m = crate::msg!(
+            "a_dns_router",
+            "The router's DNS failed ({router} queries) while other DNS servers answered (provider {provider}, public {public} failed).",
+            router = router,
+            provider = provider,
+            public = public
+        );
+        return Some((NetworkCause::DnsRouter, m));
+    }
+    let all_fail = measured.len() >= DNS_ALL_MIN_CLASSES && measured.iter().all(|c| fails(*c));
+    (all_fail && d.tcp_ok > 0).then(|| {
+        let m = crate::msg!(
+            "a_dns_all",
+            "Every DNS server failed (router {router}, provider {provider}, public {public}) while the internet answered: port 53 is blocked or intercepted.",
+            router = router,
+            provider = provider,
+            public = public
+        );
+        (NetworkCause::DnsAll, m)
+    })
 }
 
 fn channel_switch_msg() -> Msg {
@@ -172,5 +228,6 @@ pub(super) fn network_only(net: NetworkSignals, evidence: Vec<Evidence>, d: f64)
         flip,
         network_causes: net.causes,
         blinded: Vec::new(),
+        dns_classes: None,
     }
 }

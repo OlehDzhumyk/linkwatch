@@ -13,7 +13,8 @@ use super::super::limits::ISP_KNOWN_ONE_IN;
 use super::super::*;
 use super::windows::BAND_BACKFILL_S;
 use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, discounted};
-use attribution::OwnTicks;
+use crate::model::DnsClass;
+use attribution::{DnsFacts, OwnTicks};
 
 /// An attributed episode with the per-episode counters that the later stages need.
 pub(in crate::analyze) type Tracked = (Episode, EpFlags);
@@ -63,6 +64,8 @@ pub(in crate::analyze) struct OpenEp {
     hour_ticks: [u32; 24],
     /// Bad ticks with our own activity or the host's own load (dose for the attribution).
     own: OwnTicks,
+    /// The DNS queries of the bad ticks by server class, and the ticks with a TCP answer (task 0224).
+    dns: DnsFacts,
     /// The start of the outage of the path: the first bad tick after a good tick with link.
     /// A hole without ticks (a restart, a stop, a host freeze) closes an episode but does not
     /// end the outage, so it stays over the episodes that follow (task 0336). It survives
@@ -87,6 +90,10 @@ pub(in crate::analyze) struct BadTick {
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
+    /// The DNS query of the tick: its server class and whether it got an answer (task 0224).
+    pub dns: Option<(DnsClass, bool)>,
+    /// TCP to the internet answered in this tick.
+    pub tcp_ok: bool,
     /// The configured debounce: the gateway evidence needs this many ticks (`GatewayEvidence::min_ticks`).
     pub debounce_ticks: u32,
 }
@@ -104,6 +111,8 @@ pub(in crate::analyze) struct EpFlags {
     pub own: OwnTicks,
     pub bands: BTreeMap<String, u32>,
     pub hour_ticks: [u32; 24],
+    /// The DNS queries of the episode ([`DnsFacts`], task 0224).
+    pub dns: DnsFacts,
 }
 
 impl OpenEp {
@@ -134,6 +143,7 @@ impl OpenEp {
         // caller closed a stale episode already, so no gap ends the outage here.
         let discounted = discounted(t.own.any(), t.late_s.is_some());
         self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, discounted });
+        self.add_dns(&t, discounted);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
@@ -146,6 +156,15 @@ impl OpenEp {
         if t.isp_known {
             count(&mut self.hop_known, state);
         }
+    }
+
+    /// Counts the DNS query and the TCP answer of a bad tick. A query lost in a discounted tick
+    /// does not count, as in the classifier's DNS memory (`classify::DnsMemory::record`).
+    fn add_dns(&mut self, t: &BadTick, discounted: bool) {
+        if let Some((class, ok)) = t.dns.filter(|(_, ok)| *ok || !discounted) {
+            self.dns.classes.add(class, ok);
+        }
+        self.dns.tcp_ok += u32::from(t.tcp_ok);
     }
 
     /// A tick with link that is not bad: a later bad tick starts a new outage.
@@ -177,6 +196,7 @@ impl OpenEp {
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,
+            dns: open.dns,
         };
         Some(ClosedEp {
             iface: iface.to_string(),

@@ -129,6 +129,7 @@ impl<'a> PackFacts<'a> {
             any_gaps: self.any_gaps,
             max_hours: self.max_hours,
             incidents: LayerIncidents::from_sessions(pack_rules::counted_episodes(input.sessions)),
+            dns: pack_rules::DnsCauses::from_sessions(input.sessions),
             load_incidents: self.total_load_incidents,
             observer_incidents: self.total_obs_incidents,
             wifi_only_episodes: pack_rules::wifi_only_episodes(input.sessions),

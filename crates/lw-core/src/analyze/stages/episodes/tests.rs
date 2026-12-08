@@ -13,6 +13,8 @@ fn tick(state: PathState) -> BadTick {
         late_s: None,
         own: Default::default(),
         self_traffic: false,
+        dns: None,
+        tcp_ok: false,
         debounce_ticks: 0,
     }
 }

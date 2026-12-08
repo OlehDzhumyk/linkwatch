@@ -5,14 +5,33 @@
 //! (`analyze/reclassify.rs`) apply the same rules.
 
 use super::limits;
-use crate::model::{ProbeResult, Sample};
+use crate::model::{DnsClass, ProbeResult, Sample};
 
-/// Latest DNS result of one interface and the count of failures in a row. It lives as long as
-/// its classifier: one run.
+/// The failures in a row of one server class (or of the queries without a class).
+#[derive(Debug, Default, Clone)]
+struct Streak {
+    fails: u32,
+    /// The latest failure of the streak.
+    last_fail: Option<ProbeResult>,
+}
+
+/// Latest DNS result of one interface and the count of failures in a row, overall and per server
+/// class (task 0224). It lives as long as its classifier: one run.
 #[derive(Debug, Default, Clone)]
 pub(super) struct DnsMemory {
     last: Option<ProbeResult>,
     fails: u32,
+    /// Per class: none (sessions before task 0224), router, provider, public.
+    by_class: [Streak; 4],
+}
+
+fn slot(class: Option<DnsClass>) -> usize {
+    match class {
+        None => 0,
+        Some(DnsClass::Router) => 1,
+        Some(DnsClass::Provider) => 2,
+        Some(DnsClass::Public) => 3,
+    }
 }
 
 impl DnsMemory {
@@ -29,6 +48,8 @@ impl DnsMemory {
     pub(super) fn record(&mut self, s: &Sample, discounted: bool) {
         if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !discounted) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
+            let c = &mut self.by_class[slot(s.dns_class)];
+            *c = if d.ok { Streak::default() } else { Streak { fails: c.fails + 1, last_fail: Some(d.clone()) } };
             self.last = Some(d.clone());
         }
         if !s.link.carrier {
@@ -36,9 +57,16 @@ impl DnsMemory {
         }
     }
 
-    /// The DNS input of the classifier: the latest result, except that a failure counts only
-    /// from the [`limits::DNS_FAILS_TO_COUNT`]-th failure in a row.
+    /// The DNS input of the classifier: a failure counts only from the
+    /// [`limits::DNS_FAILS_TO_COUNT`]-th failure in a row, of all queries (the rule before task
+    /// 0224) or of one server class. A class that failed so often stays a failure until that class
+    /// answers, while the other classes answer: the paths ask the classes in turn, so one failing
+    /// class alone never fails twice in a row overall (scenario 2 of task 0224). Else the latest
+    /// result, and nothing after a single failure.
     pub(super) fn for_state(&self) -> Option<&ProbeResult> {
+        if let Some(c) = self.by_class.iter().find(|c| c.fails >= limits::DNS_FAILS_TO_COUNT) {
+            return c.last_fail.as_ref();
+        }
         match &self.last {
             Some(d) if !d.ok && self.fails < limits::DNS_FAILS_TO_COUNT => None,
             other => other.as_ref(),
@@ -85,6 +113,8 @@ mod tests {
                 overrun: self.late,
                 t: None,
                 freq_mhz: None,
+                dns_class: None,
+                dns_answer: None,
                 pkt_delta: None,
             };
             self.m.record(&s, super::super::discounted(own_activity, self.late));

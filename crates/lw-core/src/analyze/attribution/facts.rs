@@ -3,7 +3,7 @@
 use super::limits;
 use crate::analyze::limits::tick_floor;
 use crate::classify::OwnActivity;
-use crate::model::{HostAlertCause, IfaceRole};
+use crate::model::{DnsClassCounts, HostAlertCause, IfaceRole};
 
 /// Bad ticks of one episode in which the monitor or the host itself was busy: the dose of each
 /// own effect. Stage `episodes` counts them tick by tick ([`OwnTicks::add`]) and the attribution
@@ -71,6 +71,14 @@ pub struct DriverReset {
     pub cause: Option<HostAlertCause>,
 }
 
+/// The DNS queries of a `dns_down` episode (task 0224): per server class, and the ticks in which
+/// TCP to the internet answered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DnsFacts {
+    pub classes: DnsClassCounts,
+    pub tcp_ok: u32,
+}
+
 /// Everything the detective needs about one incident (section 3 of the design).
 #[derive(Debug, Clone)]
 pub struct IncidentFacts {
@@ -112,6 +120,9 @@ pub struct IncidentFacts {
     /// The episode proves that it failed beyond the router: the router answered in its bad ticks
     /// (`classify::proves_beyond_router`). A weak or busy radio cannot explain it (ADR 0010).
     pub beyond_router_proven: bool,
+    /// The DNS queries of the episode by server class: only for a `dns_down` episode with classed
+    /// queries (a lower layer wins, scenario 4 of task 0224).
+    pub dns: Option<DnsFacts>,
 }
 
 impl IncidentFacts {
@@ -145,6 +156,7 @@ impl IncidentFacts {
             busy_pct: None,
             clock_unsynced: false,
             beyond_router_proven: false,
+            dns: None,
         }
     }
 }
