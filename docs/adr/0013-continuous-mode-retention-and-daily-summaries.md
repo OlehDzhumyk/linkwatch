@@ -145,21 +145,35 @@ Rules:
       | `unsynced` | `TIME_ERROR`, `STA_UNSYNC` set, or the call fails (not Linux) | none |
       | `hold` | a step while synced before and after: between two passes the wall clock moved more than 1 h further than CLOCK_BOOTTIME | none for `RETENTION_JUMP_HOLD` (24 h of CLOCK_BOOTTIME) |
       | `suspect` | synced, but less than `STABLE_SYNC` (24 h of CLOCK_BOOTTIME) since a new boot, the end of a hold, or the change from `unsynced` | at most `AGE_DAYS_PER_DAY` (2) days per 24 h |
-      | `stable` | synced for 24 h with no step | no day cap |
+      | `stable` | synced for 24 h with no step | no day cap (unless `ahead`, guard 6) |
+
+      **A step while the process is down (same boot):** each pass and `close` write the pair
+      (wall time, CLOCK_BOOTTIME) into the state file of rule 3. The first pass after `open`
+      compares the clock with that pair when `boot_id` is the same: when the wall clock moved
+      more than 1 h further than CLOCK_BOOTTIME since the pair, the state is `hold`, as for a
+      step during the run (a correction if the stored state was `unsynced`, see below).
 
       A step that comes with the change `unsynced` -> synced (the first NTP sync after boot, a
       Pi without RTC that starts in 1970 or at its last saved time) is a **correction, not a
       jump**: no `hold`; the state goes to `suspect`. Budget and free-space deletion go on in
       every state.
-   3. **State file** `<data_dir>/.retention-state.json` (`write_atomic`, `v` 1, written when the
-      state changes and after each age deletion): `boot_id`, CLOCK_BOOTTIME at write, the state
-      and since when (CLOCK_BOOTTIME and wall time), `hold_left_s`, the cap window start and the
-      count of age days deleted in it. CLOCK_BOOTTIME (`lw_sense::clock::boot_ns`, which the store
+   3. **State file** `<data_dir>/.retention-state.json` (`write_atomic`, `v` 1, written at each
+      pass, at `close`, and before each age deletion): `boot_id`, the pair (wall time,
+      CLOCK_BOOTTIME) at write, the state and since when (CLOCK_BOOTTIME and wall time),
+      `hold_left_s`, the cap window start, the count of age days deleted in it, and
+      `pre_step_newest_day` (guard 6). **Crash order: reserve, then unlink.** Before an age
+      deletion the store writes the state file with the count already raised by the days it
+      is about to delete (and their list); only then it unlinks them. A crash after the unlink
+      keeps the count; a crash before it leaves the count too high, which only slows deletion
+      (the safe side). The next pass clears listed days that are already gone. CLOCK_BOOTTIME (`lw_sense::clock::boot_ns`, which the store
       already imports) counts across a restart of the process and across suspend, so with the
       same `boot_id` a restart continues the hold, the stable time and the cap; **a restart
       during a hold deletes nothing**. With a new `boot_id` the state starts as `unsynced`,
       then `suspect` after sync (a new boot is never `stable` at once); `hold_left_s` and the
-      cap count carry over, and the cap window restarts only after 24 h on one boot. So a crash
+      cap count carry over, and the cap window restarts only after 24 h on one boot. **A hold
+      continues across a new boot:** `hold_left_s` keeps counting down on the CLOCK_BOOTTIME of
+      the new boot, from the time the clock is synced; the state is `unsynced` first, then
+      `hold` until `hold_left_s` is 0, then `suspect`. So a crash
       loop or a reboot loop (power cuts under 24 h) deletes at most 2 age days in all until the
       host runs 24 h synced. A missing or unreadable state file counts as a new boot.
    4. **Stable mode** has no day cap. The age backlog then runs as a job of the serial
@@ -175,11 +189,24 @@ Rules:
       such event while age deletion does not run or the backlog is not 0. Texts: "age deletion
       waits: clock not in sync since <T> (<N> old days kept)"; "age deletion waits after a clock
       step until <T> (<N> old days kept)"; "age deletion runs slowly while the clock is new
-      (<N> old days left)". A Pi with no RTC and no NTP then shows the reason, not a silent full
+      (<N> old days left)"; "clock moved <N> days ahead of the newest data at <T> (age deletion
+      runs slowly)" (guard 6). A Pi with no RTC and no NTP then shows the reason, not a silent full
       card; the budget and free-space rules still bound the disk.
+   6. **Clock ahead of the data (`ahead`).** NTP can be synced and still wrong forward, and a
+      synced clock after a long stop is far ahead of the newest data too. The store keeps
+      `pre_step_newest_day` (D0): the newest day file of the `prepare` list at open, or the
+      newest day file before a step, saved in the state file. While the clock's today is more
+      than `AGE_DAYS_PER_DAY` (2) days after D0, the state has the flag `ahead` with N = today -
+      D0: the 2-day cap of `suspect` stays also in `stable`, and D0 itself is not deleted by age
+      until the clock has been `stable` for `AHEAD_PROTECT` (7 days of CLOCK_BOOTTIME, summed
+      over boots in the state file) after the step. Status and finding: "clock moved N days
+      ahead of the newest data at T" (`f_retention_age_waits`, EN and UK). The flag ends when
+      no unprotected day older than D0 is left in the age backlog and the 7 days have passed.
+      Cost: a Pi that was off for 40 days deletes its old days slowly (2 per day) after it
+      starts again; the byte budget and the free-space rule still bound the disk at full speed.
 4. Pass order when retention is on:
    1. Age: unprotected days older than `max_age_days` from the reference day of guard 1, by the
-      clock state of guard 2 (cap in `suspect`, queue jobs in `stable`).
+      clock state of guard 2 (cap in `suspect` and while `ahead`, queue jobs in `stable`).
    2. Own age of small files: read bundles older than `bundle_max_age_days`; unread bundles
       older than `UNREAD_BUNDLE_MAX_DAYS` (365, also when `max_bytes` is 0, so free space is
       not their only limit); daily summaries older than `daily_max_age_days` when it is set.
@@ -235,7 +262,8 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    collector streams), far below the 256 MB limit, with room for the web and the queue of
    rule 8, on any session length. **Which 256 MB:** the cgroup limit `MemoryMax=256M` of the
    service unit (`deploy/linkwatch.service`); the whole service must stay under it. A Pi with
-   256 MB total RAM has less for the service (kernel, other programs); that case is owner Q1.
+   256 MB total RAM has less for the service (kernel, other programs): there the window is 3
+   days (owner decision Q1, the small-host rule below).
    **Small host (owner 2026-12-08, Q1):** when `MemTotal` (`/proc/meminfo`, read once at start
    by lw-run through lw-sense and passed in) is below `SMALL_RAM_MAX_BYTES` (384 MiB), the
    window is `ANALYSIS_WINDOW_SMALL_DAYS` (3). Reason in `limits`: a board with 256 MB RAM
@@ -329,7 +357,7 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 | A session with a gap of 3 days | Age counts calendar days, so a 30-day limit keeps 27 days of data. Days with no data have no day file and no summary. The episode at the end of the gap is cut at its start (ADR 0011). | "The last 30 days" is what a person reads; unmeasured days are never shown as fine. |
 | Budget smaller than one day | Refused at config check below `RETENTION_MIN_BYTES` (estimate 192 MiB, fixed from the round 2a measurement, D1 rule 3). At run time (more paths, a larger profile) protected days stay over the budget; the report and `check` show `f_retention_over_budget` (new `Msg`, EN and UK) with the size of the protected data. | Today's data is never deleted (0326 scenario 2). The person sees why the budget is not met. |
 | Data dir holds two sessions | One pass over all sessions, oldest day first (D2). Only the lock holder deletes; the live session's protected days stay. A reader (CLI, web) that finds a listed file gone treats that day as not kept, not as an error. | One writer per data dir (`.lock`). A per-session budget would not bound the disk. |
-| Pi, 256 MB (ROADMAP §9) | The limit is `MemoryMax=256M` of the service (D5 rule 1). Analysis window 7 days (about 65 MB before collectors), rebuilt after the old analyzer is dropped; summary builds and catch-up run one at a time on the same low-priority queue (D5 rule 8); the pass holds only a file list. Stated bound in D5 rule 7, measured with collector streams. A Pi with 256 MB total RAM: owner Q1. | Bounded by the window, not by the session length; one heavy job at a time. |
+| Pi, 256 MB (ROADMAP §9) | The limit is `MemoryMax=256M` of the service (D5 rule 1). Analysis window 7 days (about 65 MB before collectors), 3 days when `MemTotal` is below 384 MiB (D5 rule 1, owner Q1), rebuilt after the old analyzer is dropped; summary builds and catch-up run one at a time on the same low-priority queue (D5 rule 8); the pass holds only a file list. Stated bound in D5 rule 7, measured with collector streams. A Pi with 256 MB total RAM reports about 230 MB `MemTotal`, so it gets the 3-day window. | Bounded by the window, not by the session length; one heavy job at a time. |
 
 ## Consequences
 

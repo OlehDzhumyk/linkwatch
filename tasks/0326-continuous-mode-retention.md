@@ -68,7 +68,7 @@ pass sees no bundle files until round 2d.
   the pass on a blocking task from `Writer::maintain` (hourly, at open, on low free space). In
   2a the stable-mode age job runs on that blocking task too (no queue handle yet; 2b wires it).
   `limits.rs`: `RETENTION_EVERY`, `RETENTION_JUMP_HOLD`, `STABLE_SYNC`, `AGE_DAYS_PER_DAY`,
-  `AGE_BATCH_DAYS`, `PROTECT_OPEN_MAX_DAYS`, `FREE_MARGIN_BYTES`, `RETENTION_MIN_BYTES`,
+  `AGE_BATCH_DAYS`, `AHEAD_PROTECT`, `PROTECT_OPEN_MAX_DAYS`, `FREE_MARGIN_BYTES`, `RETENTION_MIN_BYTES`,
   `GZ_RATIO_EST`.
   `lib.rs` (477 lines): one `mod` line only. `writer.rs` (443): one call, or extract first.
 - Open incidents: `open` (or `open_with`) gets a `tokio::sync::watch::Receiver<Option<DateTime<Utc>>>`
@@ -90,16 +90,21 @@ pass sees no bundle files until round 2d.
   much): age; budget at compressed length; plain current day counted at `GZ_RATIO_EST` (a pass
   at 23:00 does not delete a day that the gzip frees); today, yesterday, future day and the
   writer's day never deleted; claimed file skipped; open incident days kept up to 3; whole day
-  of all streams; oldest day over two sessions; **clock wrong forward at open: reference day =
+  of all streams; oldest day over two sessions; clock wrong forward at open: reference day =
   newest day file + 1 from the list taken before the `Start` record, nothing more deleted;
   clock unsynced (STA_UNSYNC, TIME_ERROR, call fails): no age deletion, budget still works, the
   event and `check` say "clock not in sync since T"; `suspect`: at most 2 age days per 24 h,
-  budget and free space not limited; `stable` (24 h synced): no day cap, 10 days per job;**
-  forward step while synced: `hold` 24 h, the event says "until T"; **step at the change
+  budget and free space not limited; `stable` (24 h synced): no day cap, 10 days per job;
+  forward step while synced: `hold` 24 h, the event says "until T"; step at the change
   unsynced -> synced: no hold (correction), state `suspect`; restart during a hold (same
   boot_id, CLOCK_BOOTTIME on) deletes nothing; new boot_id: no age deletion before sync, cap
   count carried over (a reboot loop deletes at most 2 age days in all); missing state file =
-  new boot;** back step
+  new boot; step while the process is down (same boot_id, the stored wall/BOOTTIME pair
+  differs by more than 1 h): `hold`; crash after the unlink: the reserved count stays, no
+  extra age day goes; crash before the unlink: count too high, nothing lost; hold across a
+  new boot continues after sync; NTP synced but wrong forward (clock ahead of D0 by more
+  than 2 days): cap stays in `stable`, D0 kept by age for 7 stable days, the event says
+  "clock moved N days ahead of the newest data at T", budget deletes at full speed; back step
   deletes nothing more; free-space rule stops at `min_free_bytes` + margin and deletes only day
   files (and read bundles in 2d); retention off deletes nothing (also with low free space);
   budget below one day keeps protected days and reports over budget. One writer test with a
