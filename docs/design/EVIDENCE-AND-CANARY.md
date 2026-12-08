@@ -270,7 +270,7 @@ Rule (docs/process/coordinator.md): two parallel agents never own the same file.
 2. Shared files are append-only. A task adds lines; it never changes or moves other lines.
    Registration files: `crates/lw-sense/src/lib.rs`, `crates/lw-core/src/lib.rs`,
    `crates/lw-core/src/verdict/mod.rs`, the `lib.rs` of lw-check, lw-config, lw-store and
-   lw-session, `src/cli/mod.rs` (`enum Command`), `crates/lw-run/src/lib.rs` (one spawn line).
+   lw-session, `src/cli/mod.rs` (`enum Command`), `crates/lw-run/src/lib.rs` (`mod` lines), `crates/lw-run/src/session_run.rs` (one spawn line in `spawn_tasks`).
    Model: `crates/lw-model/src/model.rs` (one `mod`, one `pub use`, new variants last in
    `enum EventKind`), `crates/lw-model/src/model/observer_samples.rs` (new optional fields at the
    end). Also `crates/lw-config/src/config.rs` (new optional keys at the end; 0326 too),
