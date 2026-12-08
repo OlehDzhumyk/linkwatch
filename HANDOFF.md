@@ -7,11 +7,11 @@
 Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 ## 1. State
-- master HEAD: 2e3cb8b — CI: green at 2e3cb8b (sugarlap) — on origin since: 2026-12-08 — last release: none
+- master HEAD: b48afe0a383700ece3b1a1bb7f0efb6be06127f3 — CI: green at b48afe0a383700ece3b1a1bb7f0efb6be06127f3 (sugarlap) — on origin since: 2026-12-08 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
-- Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a), 0380, 0375 (CI 112e01a). Wave 13 merged 0198, 0199 (CI 3df1cc5), 0384, 0386, 0387 (CI aed31f5), 0385 (CI 2e3cb8b); local-k-a snapshot files edited by the coordinator for 0198 (one busy anomaly under 20 % removed). Arch review 12: `.git/handover/1-0-arch-review-12.md` (8/10; routed to 0384-0387, 0297). Local golden check on master (base f2d4921): ok, 968 tests (closes arch 11 f6). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
+- Wave 15 merged 352b468 (0371 spec + stall_oracle, CI green), 0388 (round 3; r1 f1 and r2 f1 closed by ak review verify; f2 follow-up), 0389 (CI b48afe0a383700ece3b1a1bb7f0efb6be06127f3). Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a), 0380, 0375 (CI 112e01a). Wave 13 merged 0198, 0199 (CI 3df1cc5), 0384, 0386, 0387 (CI aed31f5), 0385 (CI 2e3cb8b); local-k-a snapshot files edited by the coordinator for 0198 (one busy anomaly under 20 % removed). Arch review 12: `.git/handover/1-0-arch-review-12.md` (8/10; routed to 0384-0387, 0297). Local golden check on master (base f2d4921): ok, 968 tests (closes arch 11 f6). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
   review: `.git/handover/1-0-arch-review-11.md` (findings routed to 0376, 0377, 0379, 0380, 0382, 0383).
 
 - Owner decisions 2026-12-08 (questionnaire): N1 0371 spec approved with the recommended answers (Q1 `Closed`, Q6 delay from the first proof); N3/N4 0379 redo with a per-path open-run API field, new branch from master; N5 0388 one test-only round 3; N6 0383 share-of-time limit in `verdict::limits`; 0222 compare part only (advice in frozen lw-router after 1.0); 0261 the Sessions list reads the report when one exists; format additions allowed: 0297 null availability, 0376 pack readiness field, 0377 dBm text from the API.
@@ -24,9 +24,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w15-0379, base a89e41d (redo: per-path open run with origin; old t3/w11-live-on-base held, close at merge) | w15-0379 (Opus) | started | Opus review, merge |
-| 0388 | t3/w13-0388 (0537b34) | w13-0388 (Opus) | round 3 done: CI green, local 760 ok; 1/9 mutations run (classifier blocked 8, traced) | Opus trace check running, then `ak review verify --round 2`, merge |
 | 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
-| 0389 | t3/w15-0389 (CI: ci.sh + ci.yml script tests, N2) | w15-0389 (Haiku) | started | Sonnet/Opus review, merge |
 | 0371 | t3/w15-0371, base 352b468 (spec merged to master by the coordinator: worker merge is blocked by the pre-merge-commit hook) | w15-0371 (Opus) | restarted from 352b468; holds the local-Docker slot | Opus review, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
@@ -75,5 +73,5 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 6. Pending
 - gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack (r1, r2), 0383, w12-tests, w13 gemini-4-neon r1, after 2026-12-13 if they touch risk paths
 - canon: no CHANGES.md rows after e3848da (checked 2026-12-08)
-- Last architecture pass: review 12, 2026-12-08, 8/10 (`.git/handover/1-0-arch-review-12.md`); merges since: 4 (0380+0375, 0198+0199, 0384+0386+0387, 0385)
+- Last architecture pass: review 12, 2026-12-08, 8/10 (`.git/handover/1-0-arch-review-12.md`); merges since: 6 (0380+0375, 0198+0199, 0384+0386+0387, 0385, 0371 spec, 0388+0389); arch review 13 running (d52be8a..b48afe0a383700ece3b1a1bb7f0efb6be06127f3)
 - round-1 must report: sent 2026-12-07; since: 0278 r1 0 musts (1 branch)
