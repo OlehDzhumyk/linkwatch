@@ -104,6 +104,9 @@ fn cable_point(label: &str, level: TrustLevel) -> SessionResult {
     s
 }
 
+/// One row of the polluted-point table: name, sessions, compare (kind, detail) wants, pack answer.
+type Row<'a> = (&'a str, Vec<SessionResult>, &'a [(&'a str, &'a str)], bool);
+
 /// Tasks 0400 and 0412 (review 0399 r1 f1, f2; review 0400 r1 f2, f3): the comparison and the pack
 /// give one answer, and a polluted observer, failed or up, neither confirms nor denies a fault: each
 /// answer is the one without that observer. The detail of the comparison matches its kind. State
@@ -117,7 +120,7 @@ fn compare_and_pack_agree_about_a_polluted_point() {
     let wifi_only = "all 2 active Wi-Fi observers failed on 5 GHz while a co-located wired path stayed online (AP / Wi-Fi radio issue)";
     let local_a = "only a failed while 1 other observer(s) stayed online (local Wi-Fi)";
     let not_confirmed = "only polluted observer(s) failed: not confirmed by a clean observer";
-    let rows: [(&str, Vec<SessionResult>, &[(&str, &str)], bool); 10] = [
+    let rows: [Row; 10] = [
         ("clean A fails alone", vec![a(true), b(Clean, false)], &[("local_only", local_a)], true),
         // Nothing to compare with: A has no clean second point.
         ("polluted B fails too, its own cable up", vec![a(true), b(Polluted, true)], &[], false),
