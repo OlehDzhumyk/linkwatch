@@ -18,7 +18,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
-| 0388 | t3/w13-0388 (28cb30b) | w13-0388 (Opus) | reported: CI green, verify-changed ok (760), no golden diff | Opus review running, then merge |
+| 0388 | t3/w13-0388 (28cb30b) | w13-0388 (Opus) | r1 Opus must f1 (proven Wi-Fi + unproven/LanDown cable at the same time still Wi-Fi-only); round 2 sent | fresh Opus re-check; must left -> Needs owner |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
