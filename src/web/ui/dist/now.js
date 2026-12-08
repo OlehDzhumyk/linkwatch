@@ -89,6 +89,11 @@ const OPEN_RUN_KEY = {
     own_load: "now.open_run_own_load",
     observer: "now.open_run_observer",
 };
+/** Whether the Now view lists an open run of this origin. An origin without a text, also one from
+ * a newer monitor, is not listed. */
+export function isListed(origin) {
+    return Object.prototype.hasOwnProperty.call(OPEN_RUN_KEY, origin);
+}
 /**
  * The open runs that the monitor sends (task 0379) and that no report episode covers yet: the
  * report closes an episode only when it ends, so an open one is listed from the live state while
@@ -104,9 +109,9 @@ function openRuns(episodes) {
     let network = 0;
     const rows = Object.values(s.ifaces).flatMap((i) => {
         const run = i.open_run; // an older monitor sends none
-        const key = run ? OPEN_RUN_KEY[run.origin] : undefined;
-        if (!run || !key)
+        if (!run || !isListed(run.origin))
             return [];
+        const key = OPEN_RUN_KEY[run.origin];
         const since = new Date(run.since).getTime();
         if (episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= since))
             return [];
