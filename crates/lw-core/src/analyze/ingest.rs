@@ -182,17 +182,17 @@ impl Ingested {
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
-        let own = own_activity(a, run, ts, s, opts.window_ticks);
+        let (own, loss_window) = own_activity(a, run, ts, s, opts.window_ticks);
         record_dns(&mut self.dns_servers, s, discounted(own.any(), host_late));
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
-        let prev_bad = step_prev_bad(a, bad && !no_link);
         // The analyzer's copy of the classifier's loss window, with the heavy ticks marked (tasks
         // 0358, 0372; ANALYSIS-MAP D5). Every tick enters it, also one without link. While it
         // holds a heavy tick with loss, a `degraded` state is no network evidence.
         let heavy = is_heavy(s, interval_s, opts);
-        a.own.loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
-        let in_window = a.own.loss_window.holds_own_loss();
+        loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
+        let in_window = loss_window.holds_own_loss();
+        let prev_bad = step_prev_bad(a, bad && !no_link);
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
@@ -202,14 +202,14 @@ impl Ingested {
         a.own.overrun_ticks += u64::from(s.overrun);
         let band = band_of(a, s);
         let load = TickLoad { own: own.any(), host_late, heavy, in_window };
-        let (self_traffic, h) = record_quality(a, (ts, tick), s, load, band.as_deref(), opts);
+        let (self_traffic, h) = record_quality(a, (ts, tick), s, load, band.as_ref().map(|(b, f)| (b.as_str(), *f)), opts);
         let late_s = late_time(&a.open, (late, prev_bad), (ts, gap), gap_s, tick_s);
         let bad_tick = bad.then(|| BadTick {
             state: s.state,
             isp_known: self.hop.at(run),
             hour: h,
             router_answered: crate::classify::router_answered(s),
-            band,
+            band: band.map(|(b, _)| b),
             late_s,
             own,
             self_traffic,
@@ -258,14 +258,14 @@ fn record_link(l: &mut super::accs::LinkAcc, run: &str, ts: DateTime<Utc>, s: &S
     l.linked_run.as_deref() == Some(run)
 }
 
-/// The Wi-Fi band of the tick `s` (the last known frequency when `s` has none); `None` for a
-/// wired path.
-fn band_of(a: &mut IfAcc, s: &Sample) -> Option<String> {
+/// The Wi-Fi band of the tick `s` and the frequency that gives it (the last known one when `s`
+/// has none); `None` for a wired path or while no frequency is known.
+fn band_of(a: &mut IfAcc, s: &Sample) -> Option<(String, u32)> {
     if let Some(f) = s.freq_mhz {
         a.radio.last_freq_mhz = Some(f);
     }
     let freq = s.freq_mhz.or(a.radio.last_freq_mhz);
-    (s.role == IfaceRole::Wifi).then(|| freq.map(|f| wifi_band(f).to_string())).flatten()
+    (s.role == IfaceRole::Wifi).then(|| freq.map(|f| (wifi_band(f).to_string(), f))).flatten()
 }
 
 /// The quality part of one tick with link at `ts`: own traffic, stalls, Degraded time, the hour
@@ -276,7 +276,7 @@ fn record_quality(
     (ts, tick): (DateTime<Utc>, Duration),
     s: &Sample,
     load: TickLoad,
-    band: Option<&str>,
+    band: Option<(&str, u32)>,
     opts: &Opts,
 ) -> (bool, usize) {
     let host_late = load.host_late;
@@ -297,8 +297,8 @@ fn record_quality(
         a.link.bad_ticks += 1;
         a.rtt.hour_loss[h] += 1;
     }
-    if let Some(bname) = band {
-        record_band(a, bname, s, bad, host_late, s.freq_mhz.or(a.radio.last_freq_mhz));
+    if let Some((bname, freq)) = band {
+        record_band(a, bname, s, bad, host_late, freq);
     }
     if !s.speedtest_active && !host_late {
         record_rtt(a, ts, h, s);

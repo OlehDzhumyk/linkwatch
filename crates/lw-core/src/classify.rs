@@ -2,8 +2,6 @@
 //! Pure logic: no IO, no clocks except the timestamps passed in. Fully unit-tested.
 
 use crate::model::Classify as Cfg;
-#[cfg(test)]
-use crate::model::Verdict;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample};
 
 mod cross_path;

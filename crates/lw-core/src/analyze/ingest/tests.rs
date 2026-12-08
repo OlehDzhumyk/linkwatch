@@ -86,8 +86,8 @@ fn the_scan_tail_of_a_path_starts_again_in_a_new_run() {
     scan.scan_active = true;
     d.push(&Opts::default(), &env("r1", 0, Record::Sample(scan)));
     let a = d.ifs.get_mut("wlo1").expect("path");
-    assert!(own_activity(a, "r1", at(1), &sample("wlo1", PathState::Ok), 30).scan_tail, "one second after the scan");
-    assert!(!own_activity(a, "r2", at(2), &sample("wlo1", PathState::Ok), 30).scan_tail, "a new run has no scan yet");
+    assert!(own_activity(a, "r1", at(1), &sample("wlo1", PathState::Ok), 30).0.scan_tail, "one second after the scan");
+    assert!(!own_activity(a, "r2", at(2), &sample("wlo1", PathState::Ok), 30).0.scan_tail, "a new run has no scan yet");
 }
 
 #[test]
