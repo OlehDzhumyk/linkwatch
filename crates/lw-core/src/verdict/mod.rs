@@ -43,8 +43,8 @@
 //! `Headline::verdict` stays the layer.
 //! A session in which no path was ever measured (every interface seen only without link and an
 //! address) gets `nothing_measured`, never a healthy sentence, unless the live verdict names a
-//! failure (task 0383). When even the best path measured under `limits::MIN_MEASURED_SHARE` it
-//! gets `little_measured` in the same way (tasks 0390 and 0398).
+//! failure (task 0383). When even the best path measured under `limits::MIN_MEASURED_SHARE` of
+//! the longest seen time it gets `little_measured` in the same way (tasks 0390 and 0398).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so

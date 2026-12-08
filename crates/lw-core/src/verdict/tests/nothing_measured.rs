@@ -105,18 +105,24 @@ fn enough_measured_time_an_episode_or_a_live_failure_keeps_its_own_headline() {
     assert_eq!(headline(&r, None).code, "all_ok_clean");
 }
 
-/// Task 0398: the share is that of the best single path, not of all paths together.
+/// Task 0398: the best single path, over the longest seen time of any path, decides.
 #[test]
 fn the_best_path_alone_decides_whether_enough_was_measured() {
     use IfaceRole::{Ethernet, Wifi};
     let mut idle = vec![linked("eth0", Ethernet)];
     idle.extend((1..=20).map(|n| unlinked(&format!("eth{n}"), Ethernet, 600)));
     let cases = [
-        ("a good cable and 20 paths without carrier", idle),
-        ("50 % and 0 %", vec![partly("eth0", Ethernet, 300, 300), unlinked("wlan0", Wifi, 600)]),
-        ("50 % on a short path, 0 % on a long one", vec![unlinked("wlan0", Wifi, 20_000), partly("eth0", Ethernet, 300, 300)]),
+        ("a good cable and 20 paths without carrier", idle, "all_ok_clean"),
+        ("50 % and 0 %", vec![partly("eth0", Ethernet, 300, 300), unlinked("wlan0", Wifi, 600)], "all_ok_clean"),
+        // A restart after 20 h found a USB adapter: all its 10 min are measured.
+        ("a path of a short later run", vec![unlinked("wlan0", Wifi, 72_600), partly("eth1", Ethernet, 600, 0)], "little_measured"),
+        (
+            "half of a short path in a long session",
+            vec![unlinked("wlan0", Wifi, 20_000), partly("eth0", Ethernet, 300, 300)],
+            "little_measured",
+        ),
     ];
-    for (name, ifaces) in cases {
-        assert_eq!(headline(&report(ifaces, vec![], 0, 0), None).code, "all_ok_clean", "{name}");
+    for (name, ifaces, code) in cases {
+        assert_eq!(headline(&report(ifaces, vec![], 0, 0), None).code, code, "{name}");
     }
 }

@@ -28,8 +28,9 @@ Kind: behaviour change (headline). Model: Sonnet.
 
 ## Result
 
-- The max runs over the report paths with a seen tick: the monitored ones. An interface that only
-  events name has no seen tick and no share.
-- "50 % and 0 %" over equal time was not `little_measured` before (25 % together). The red row needs
-  a longer seen time on the 0 % path.
+- Rule (review r1 f1, coordinator decision): max measured ticks of a path over max seen ticks of a
+  path. In one run all paths are seen in every tick, so this is the share of the best path. A path
+  that a restart detected late cannot give 100 % for a long session.
+- An interface that only events name has no seen tick and changes neither side.
+- "50 % and 0 %" over equal time was not `little_measured` before (25 % together): no red row.
 - Golden diff: none.
