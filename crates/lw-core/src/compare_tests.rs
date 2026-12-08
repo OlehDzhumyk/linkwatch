@@ -218,29 +218,39 @@ fn compare_of_two_sessions_without_ticks_has_no_numbers_and_no_best_worst() {
 }
 
 /// Task 0300 rows: a layer that one Wi-Fi path named alone, beside a concurrent session that
-/// stayed up (ADR 0010). (state, cause, one path, same network, origin, cause after)
+/// stayed up (ADR 0010). (state, cause, one path, same network, trust of the failed session, cause
+/// after). Task 0222 r1 f2: a `not_confirmed` incident (polluted) changes no cause.
 #[test]
 fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
     use PathState::{DnsDown, IspDown, WanDown};
     use Verdict::{Dns, InternetProblem, LineProblem, UpstreamProblem, WifiProblem};
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    use IncidentOrigin::Network;
+    use TrustLevel::{Caution, Clean, Polluted};
     let rows = [
-        (IspDown, LineProblem, true, true, Network, WifiProblem),
-        (WanDown, InternetProblem, true, true, Network, WifiProblem),
-        (WanDown, UpstreamProblem, true, true, Network, WifiProblem),
+        (IspDown, LineProblem, true, true, Clean, WifiProblem),
+        (WanDown, InternetProblem, true, true, Clean, WifiProblem),
+        (WanDown, UpstreamProblem, true, true, Caution, WifiProblem),
         // `dns_down` proves that the radio carried traffic: no Wi-Fi fault.
-        (DnsDown, Dns, true, true, Network, Dns),
+        (DnsDown, Dns, true, true, Clean, Dns),
         // A layer that two paths of the session proved together stays.
-        (IspDown, LineProblem, false, true, Network, LineProblem),
+        (IspDown, LineProblem, false, true, Clean, LineProblem),
         // `Unknown` network match: the other session proves nothing.
-        (IspDown, LineProblem, true, false, Network, LineProblem),
+        (IspDown, LineProblem, true, false, Clean, LineProblem),
+        // Only a polluted observer saw it.
+        (IspDown, LineProblem, true, true, Polluted, LineProblem),
     ];
-    for (state, cause, one_path, same, origin, want) in rows {
+    for (state, cause, one_path, same, level, want) in rows {
         let fp = if same { mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24")) } else { NetworkFingerprint::default() };
-        let ep = Episode { state, onset_state: state, cause, one_path, ..mk_ep(t0 + Duration::seconds(600), 120, origin, None) };
+        let ep = Episode {
+            state,
+            onset_state: state,
+            cause,
+            one_path,
+            ..mk_ep(t0 + Duration::seconds(600), 120, IncidentOrigin::Network, None)
+        };
         let up = mk_session("up", t0, t0 + Duration::hours(2), "5 GHz", 100.0, vec![], fp.clone());
-        let hit = mk_session("hit", t0, t0 + Duration::hours(2), "5 GHz", 99.0, vec![ep], fp);
+        let mut hit = mk_session("hit", t0, t0 + Duration::hours(2), "5 GHz", 99.0, vec![ep], fp);
+        hit.report.observer_trust.level = level;
         let sessions = [up, hit];
         let c = compare(sessions.to_vec(), &CompareOpts::default());
         assert_eq!(c.network_matches[0].match_kind == NetworkMatch::Same, same, "{cause:?}");
@@ -333,9 +343,16 @@ fn codes(rep: &CompareReport) -> Vec<&str> {
     rep.findings_msg.iter().map(|m| m.code.as_str()).collect()
 }
 
+/// Per row, from the JSON the browser reads: marked "not ranked", outages, availability.
+fn rows_read(rep: &CompareReport) -> Vec<(bool, u32, f64)> {
+    let marked = |r: &SessionRow| serde_json::to_value(r).unwrap()["not_ranked"] == true;
+    rep.sessions.iter().map(|r| (marked(r), r.outages, r.availability_pct)).collect()
+}
+
 /// Task 0222, M15 scenario 1: the 14 drops that only the polluted kitchen saw do not make it worse.
+/// Its numbers stay as measured (review r1 f1: no real outage is hidden), and its row is marked.
 #[test]
-fn m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_counted() {
+fn m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_ranked() {
     let kitchen = mk_point("kitchen", TrustLevel::Polluted, 95.0, &shared_and_14_own());
     let hall = mk_point("hall", TrustLevel::Clean, 99.4, &SHARED);
     let rep = compare(vec![kitchen, hall], &CompareOpts::default());
@@ -343,19 +360,15 @@ fn m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_counted
     assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_shared", "cf_polluted"], "{:?}", rep.findings);
     let note = &rep.findings_msg[3];
     assert_eq!((note.args["label"].as_str(), note.args["n"].as_str()), ("kitchen", "14"));
-    let row = &rep.sessions[0];
-    assert_eq!(row.outages, 2);
-    assert!((row.outages_per_h - 1.0).abs() < 1e-9, "{}", row.outages_per_h);
-    // 3600 ticks, 180 bad, 140 of them not confirmed: 40 bad of 3460.
-    assert!((row.availability_pct - 100.0 * (1.0 - 40.0 / 3460.0)).abs() < 1e-9, "{}", row.availability_pct);
-    assert_eq!((rep.sessions[1].outages, rep.sessions[1].availability_pct), (2, 99.4));
+    assert_eq!(rows_read(&rep), [(true, 16, 95.0), (false, 2, 99.4)]);
+    assert!((rep.sessions[0].outages_per_h - 8.0).abs() < 1e-9, "{}", rep.sessions[0].outages_per_h);
     let md = to_markdown(&rep);
     assert_eq!(md.matches("| not_confirmed |").count(), 14, "{md}");
     assert!(md.contains("not confirmed by a clean observer"), "{md}");
+    assert!(md.contains("\n| kitchen (not ranked) |") && md.contains("\n| hall |"), "{md}");
 }
 
-/// M15 scenario 2: both polluted. A blind, no ranking, no network fault from the comparison, and
-/// the numbers stay as measured (no point looks clean).
+/// M15 scenario 2: both polluted. A blind, no ranking and no network fault from the comparison.
 #[test]
 fn m15_two_polluted_observers_give_a_blind_and_no_claim() {
     let kitchen = mk_point("kitchen", TrustLevel::Polluted, 95.0, &shared_and_14_own());
@@ -363,7 +376,7 @@ fn m15_two_polluted_observers_give_a_blind_and_no_claim() {
     let rep = compare(vec![kitchen, hall], &CompareOpts::default());
     assert_eq!(count(&rep, "not_confirmed"), 16, "{:?}", kinds(&rep));
     assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "sb_no_clean_observer"], "{:?}", rep.findings);
-    assert_eq!((rep.sessions[0].outages, rep.sessions[0].availability_pct), (16, 95.0));
+    assert_eq!(rows_read(&rep), [(true, 16, 95.0), (true, 2, 99.4)]);
     let json = serde_json::to_value(&rep).unwrap();
     assert_eq!(
         (&json["blinds"][0]["element"], &json["blinds"][0]["by"], &json["blinds"][0]["msg"]["code"]),
@@ -381,7 +394,7 @@ fn m15_caution_changes_nothing() {
     };
     let clean = run(TrustLevel::Clean);
     assert_eq!(run(TrustLevel::Caution), clean);
-    assert!(clean.get("blinds").is_none(), "no new key without a polluted observer");
+    assert!(clean.get("blinds").is_none() && clean["sessions"][0].get("not_ranked").is_none(), "no new key without a polluted observer");
 }
 
 /// M15 with three observers: a drop that only the polluted ones saw is not confirmed, also when
@@ -402,14 +415,13 @@ fn m15_polluted_observers_beside_clean_ones() {
     let rep = compare(pair.to_vec(), &CompareOpts::default());
     assert_eq!(kinds(&rep), ["not_confirmed"]);
     assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_polluted", "cf_polluted"], "{:?}", rep.findings);
-    assert_eq!((rep.sessions[0].outages, rep.sessions[1].outages), (0, 0));
+    assert_eq!(rows_read(&rep), [(true, 1, 99.0), (true, 1, 99.0), (false, 0, 100.0)]);
 
-    // The same pair while the clean observer did not measure: no shared claim, nothing removed.
+    // The same pair while the clean observer did not measure: no shared claim.
     let mut pair = pair.to_vec();
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     pair[2].gaps.push((t0 + Duration::seconds(500), t0 + Duration::seconds(700)));
     let rep = compare(pair, &CompareOpts::default());
     assert_eq!(kinds(&rep), ["not_confirmed"]);
     assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
-    assert_eq!((rep.sessions[0].outages, rep.sessions[1].outages), (1, 1));
 }

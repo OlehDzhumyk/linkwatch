@@ -185,7 +185,7 @@ async function checkPrintedDbm(ui, fail) {
   if (!kpis.includes("-74.6dBm")) fail(`dBm: the report signal tile of -74.6 dBm does not print -74.6 ("${kpis}")`);
 
   const empty = compareRow({ id: "b", label: "B", from: null, to: null, hours: 0, measured: false, signal_med: null, observer_incidents: 3 });
-  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({}), empty],
+  const rep = { tolerance_s: 2, network_matches: [], clock_warnings: [], clock_warnings_msg: [], sessions: [compareRow({ not_ranked: true }), empty],
     overlap_hours: 0, findings: [], findings_msg: [],
     // Task 0222: a drop that only a polluted observer saw has its own label, not "Partly".
     correlated: [{ start: new Date().toISOString(), end: new Date().toISOString(), kind: "not_confirmed", detail: "", affected: ["A"], unaffected: ["B"] }] };
@@ -199,6 +199,9 @@ async function checkPrintedDbm(ui, fail) {
   if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
   const pill = dom.byId("compare-body").querySelector("span.pill")?.textContent;
   if (pill !== ui.i18n.t("cmp.k_not_confirmed")) fail(`compare: a not_confirmed incident is labelled "${pill}"`);
+  const [, headA, headB] = rows[0] ?? [];
+  const mark = ui.i18n.t("cmp.not_ranked");
+  if (!headA?.includes(mark) || headB?.includes(mark)) fail(`compare: the column heads are "${headA}" and "${headB}"; only the first is not ranked`);
   if (rowOf("cmp.hours")[2] !== "–") fail(`compare: a session without a span shows "${rowOf("cmp.hours")[2]}" hours`);
   if (rowOf("report.obs_inc")[2] !== "3") fail(`compare: a session without ticks shows "${rowOf("report.obs_inc")[2]}" observer incidents, not 3`);
 
