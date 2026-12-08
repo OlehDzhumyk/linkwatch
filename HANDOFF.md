@@ -32,7 +32,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0402 | t3/w22-0402 | w22-0402 (Opus) | r2 DONE 98c37e3, CI host green, local golden check ok; f1 start t18 accepted (debounced start, as base) | Opus re-check r2 running, then merge |
+| 0402 | t3/w22-0402 | w22-0402 (Opus) | r2 re-check Opus sent back (f1 should: live start counts our own test after 2 counted ticks; want t42); R1 f1-f4 fixed | round 3, then merge (re-check only if the fix is not small) |
 | 0415 | t3/w23-0415 | w23-0415 (Sonnet) | running; no local Docker | Opus review, local golden check, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
