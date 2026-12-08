@@ -154,7 +154,8 @@ pub(crate) enum Approve {
 
 #[derive(Debug)]
 pub(crate) enum NewError {
-    /// [`PAIR_MAX_WAITING`] live entries: refused, so an open code of the owner stays alive.
+    /// [`PAIR_MAX_WAITING`] live entries, or [`PAIR_MAX_PER_IP`] approvals of one IP that wait for
+    /// their claim: refused, so an open code or an approval stays alive.
     Full,
     /// The random code is already in use; the caller asks again with other bytes.
     Taken,
@@ -195,7 +196,7 @@ impl Pairing {
     }
 
     /// A new entry. A 3rd live entry of one IP drops its oldest waiting one (never an approval that
-    /// waits for its claim); a 9th live entry is refused.
+    /// waits for its claim; with 2 such approvals it is refused); a 9th live entry is refused.
     pub(crate) fn new_entry(
         &mut self,
         now: Duration,
@@ -209,9 +210,9 @@ impl Pairing {
         if self.entries.iter().any(|e| e.code == code) {
             return Err(NewError::Taken);
         }
-        if self.live_count(now, Some(ip)) >= PAIR_MAX_PER_IP
-            && let Some(i) = self.entries.iter().position(|e| e.ip == ip && !e.expired(now) && !e.approved())
-        {
+        if self.live_count(now, Some(ip)) >= PAIR_MAX_PER_IP {
+            let oldest_waiting = self.entries.iter().position(|e| e.ip == ip && !e.expired(now) && !e.approved());
+            let Some(i) = oldest_waiting else { return Err(NewError::Full) };
             self.entries.remove(i);
         }
         if self.live_count(now, None) >= PAIR_MAX_WAITING {

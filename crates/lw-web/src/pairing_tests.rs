@@ -109,6 +109,22 @@ fn a_new_code_keeps_the_approval_of_the_same_address() {
     assert_eq!(p.claim(t0 + s(3), &wait, 7), Ok(NEXT.to_string()));
 }
 
+/// Review f2: with 2 approvals of one address that wait for their claim, a 3rd entry of that
+/// address is refused (at most 2 live entries per IP); another address still gets a code.
+#[test]
+fn two_approvals_of_one_address_refuse_a_third_code() {
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+    let (a, wait_a) = make(&mut p, t0, ip(30), 1);
+    let (b, wait_b) = make(&mut p, t0, ip(30), 2);
+    assert_eq!(p.approve(t0 + s(1), &a, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(1), &b, 7), Approve::Done);
+    let third = p.new_entry(t0 + s(2), ip(30), "Firefox", NEXT, &rnd(3));
+    assert!(matches!(third, Err(NewError::Full)), "{:?}", third.map(|e| e.code.shown()));
+    assert_eq!(p.status(t0 + s(2), &wait_a, 7), Status::Approved);
+    assert_eq!(p.status(t0 + s(2), &wait_b, 7), Status::Approved);
+    assert!(p.new_entry(t0 + s(2), ip(31), "Firefox", NEXT, &rnd(4)).is_ok());
+}
+
 #[test]
 fn a_second_approval_is_refused() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
