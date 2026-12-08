@@ -1,11 +1,11 @@
 ---
 id: 0189
 title: D8: small review 3 leftovers (80-line Analyzer::sample, named threshold, live change note, stale rules-map line)
-status: todo
+status: done
 priority: p3
 size: xs
 depends: 0187
-branch:
+branch: t3/w14-cleanup
 ---
 
 ## Why
@@ -23,9 +23,16 @@ Model: Sonnet. Kind: refactor and docs.
 
 ## Done when
 
-- [ ] Items 1, 2, 4 done; item 3 has a test or a written close. Full CI passes; no golden change.
+- [x] Items 1, 2, 4 done; item 3 has a test or a written close. Full CI passes; no golden change.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0189 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/analyze/engine.rs`, `crates/lw-core/src/analyze/stages/episodes.rs`, `crates/lw-core/src/limits.rs` (or the existing limits module), `crates/lw-session/crates/lw-live/src/lib.rs`, `docs/process/rules-map.md`, `tasks/0189-*.md`.
+
+## Result
+
+- Items 1 and 3 were done before (tasks 0204 and 0202).
+- Item 2: `ISP_KNOWN_ONE_IN` in `analyze/limits.rs`; `stages/episodes.rs` keeps the integer test
+  `ISP_KNOWN_ONE_IN * known >= all`.
+- Item 4: the stale sentence on task 0173 is gone from `docs/process/rules-map.md`.

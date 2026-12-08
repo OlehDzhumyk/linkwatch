@@ -77,6 +77,11 @@ pub(crate) const RUN_START_SLACK_S: i64 = 5;
 /// vendors' values not checked. It is not a measurement of ours.
 pub const BUSY_ANOMALY_FLOOR_PCT: f64 = 20.0;
 
+/// An episode takes the ISP hop as known when it was known in at least one tick of this many that
+/// have the episode state, that is, in half of them or more. Engineering estimate: a hop that was
+/// unknown in most of those ticks must not name a layer.
+pub(crate) const ISP_KNOWN_ONE_IN: u32 = 2;
+
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 
