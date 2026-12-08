@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Sign-in page for the web UI (task 0439):** with `[web] token` set, a person without the token
+  gets a sign-in page in English or Ukrainian in place of one line of plain text. It says how a
+  person with sudo on the device reads the token, has a field to paste it, and shows no data. The
+  API still answers `401`. The token cookie now lives 90 days (`SameSite=Lax`, was a session
+  cookie with `Strict`). A right `?token=` on a page answers a redirect to the same address
+  without the token. `view = "open"` and a server without a token behave as before.
 - **First screen (task 0270):** the Now view starts with one title, one plain sentence, since when
   and for how long, one next step and a path strip without numbers. Interface names, RTT, dBm and
   the report sentence are in **Details**. The open outage alert is one line in this block, not a

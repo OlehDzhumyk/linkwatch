@@ -175,7 +175,7 @@ linkwatch support-report <session> --audience isp --lang uk --format md > ticket
 
 Every command accepts `--config <file>` (or `LINKWATCH_CONFIG`) and `--data-dir <dir>` (overrides `data_dir` of the config).
 
-Default Web UI: `http://127.0.0.1:8080/` (set `[web] listen = "0.0.0.0:8080"` and `token` for LAN access and active probes). With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
+Default Web UI: `http://127.0.0.1:8080/` (set `[web] listen = "0.0.0.0:8080"` and `token` for LAN access and active probes). Without the token the UI shows a sign-in page that says how to read the token with sudo on the device. With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
 
 ---
 

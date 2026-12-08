@@ -12,7 +12,7 @@ This document captures how **linkwatch** is installed, discovered, secured, and 
 What happens today:
 1. `linkwatch run` records the session and serves the web UI. `[web] listen` sets the address (default `127.0.0.1:8080`); `[web] enabled = false` or `--no-web` turns the UI off.
 2. `[web] token` is optional and the operator writes it (16 or more characters of `A-Z a-z 0-9 _ -`). linkwatch generates no token. `[web] view = "token"` (default) or `"open"` (reads need no token, changes do).
-3. For LAN access the operator looks up the host's IP address and opens `http://<ip>:8080/?token=<token>` once. The server sets a cookie. Scripts send `Authorization: Bearer <token>`.
+3. For LAN access the operator looks up the host's IP address and opens `http://<ip>:8080/`. Without the token a sign-in page asks for it and says how to read it with sudo (task 0439). `?token=<token>` also works: the server sets a 90-day cookie and redirects to the same URL without the token. Scripts send `Authorization: Bearer <token>`.
 4. A request without a token passes only with an allowed `Host` header: an IPv4 or bracketed IPv6 address, `localhost`, a name without a dot, or a name that ends in `.local`, `.lan`, `.home.arpa` or `.internal`. Others get `403`. A request with the correct token has no `Host` check.
 5. A busy port logs an error and the monitor runs without the UI. Firewall rules, Docker `bridge` isolation or laptop sleep fail silently or with opaque browser errors.
 6. Live data comes from the Server-Sent Events stream `GET /api/live`.

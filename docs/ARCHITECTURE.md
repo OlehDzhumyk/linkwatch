@@ -214,7 +214,8 @@ Surfaces format and transport. They hold no rules.
   file per area: `live.rs`, `report.rs`, `sessions.rs`, `site.rs`, `router.rs`, `control.rs`; also
   `auth.rs` (token, same-origin, JSON and rate-limit checks), `index.rs` (the session index that
   sessions, plan and control share), `report_cache.rs` and `report_types.rs`. Handlers call
-  `lw-session` and `verdict::headline` (R7).
+  `lw-session` and `verdict::headline` (R7). Beside `api/`: `access.rs` (the guard of every
+  request: token, cookie, Host check, security headers) and `signin.rs` (the sign-in page).
 - `lw-support-report` (`crates/lw-support-report/src/`): consumes `SessionResult` and `Headline`.
   Keeps redaction and rendering. Its rules are in `crates/lw-core/src/pack_rules.rs` and
   `crates/lw-core/src/pack_rules/`: the faults, the asks, the evening surge, the point status, the

@@ -179,7 +179,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 
 ### HTTP & SSE API Summary
 
-With `[web] token` set, a request needs `Authorization: Bearer <token>`, or `?token=<token>` once (the server then sets a cookie). With `[web] view = "open"`, `GET` requests need no token; every other request still does. Requests served without a token must also pass the `Host` check (IP address, `localhost`, a name without a dot, or `.local`, `.lan`, `.home.arpa`, `.internal`).
+With `[web] token` set, a request needs `Authorization: Bearer <token>`, the cookie, or `?token=<token>`. Without them, a page answers `401` with a sign-in page (EN/UK, how to read the token with sudo, a field for it, no data); the API and the app assets answer `401` plain text. `POST /signin` (form, same origin only) and a right `?token=` on a page answer `303` to the same address without the token, with a cookie (`Max-Age` 90 days, `HttpOnly`, `SameSite=Lax`). On an API path `?token=` answers the data. With `[web] view = "open"`, `GET` requests need no token; every other request still does. Requests served without a token must also pass the `Host` check (IP address, `localhost`, a name without a dot, or `.local`, `.lan`, `.home.arpa`, `.internal`).
 
 | Method | Endpoint | Auth / Guard | Purpose |
 |---|---|---|---|
