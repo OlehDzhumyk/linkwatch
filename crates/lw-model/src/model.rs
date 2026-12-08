@@ -17,23 +17,6 @@ pub fn wifi_band(freq_mhz: u32) -> &'static str {
     }
 }
 
-/// Identifying network fingerprint used to match sessions recorded on the same network.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
-pub struct NetworkFingerprint {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gateway_ip: Option<Ipv4Addr>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gateway_mac: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subnet: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(feature = "ts", ts(optional = nullable))]
-    pub bssids: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub isp_hop: Option<Ipv4Addr>,
-}
-
 /// Whether an outage episode was caused by the network or by the measuring device itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -373,6 +356,8 @@ pub enum EventKind {
     DhcpLease(DhcpLeaseEvent),
     /// A USB or network device event of the kernel (task 0424).
     Uevent(UeventEvent),
+    /// One path joined another network during the run (task 0442); the session ends after it.
+    NetworkChange(NetworkChange),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -469,6 +454,9 @@ pub struct SessionMeta {
     pub clock_synced: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<NetworkFingerprint>,
+    /// The network of each path at session start (task 0442). Sessions before it have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<PathTarget>,
 }
 
 mod event;
@@ -492,4 +480,6 @@ pub use run_counters::{HostCounters, LinkCounters, RunCounters};
 mod lease;
 pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
 mod sentinels;
+mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
+pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};

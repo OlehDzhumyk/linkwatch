@@ -23,6 +23,7 @@ fn meta(tz_offset_s: Option<i32>) -> SessionMeta {
         tz_offset_s,
         clock_synced: None,
         network: None,
+        targets: Vec::new(),
     }
 }
 

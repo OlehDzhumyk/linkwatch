@@ -88,6 +88,7 @@ pub(super) fn meta_at(id: &str, point: Option<&str>, started: chrono::DateTime<c
         tz_offset_s: None,
         clock_synced: None,
         network: None,
+        targets: Vec::new(),
     }
 }
 

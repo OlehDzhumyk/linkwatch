@@ -10,6 +10,7 @@ pub mod classify;
 pub mod compare;
 pub mod limits;
 pub mod pack_rules;
+pub mod target_network;
 pub mod verdict;
 
 // The shared types live in lw-model; `crate::model::..` and `crate::msg!` keep the paths they had

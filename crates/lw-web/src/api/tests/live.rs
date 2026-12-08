@@ -61,6 +61,7 @@ fn write_old_session(data_dir: &std::path::Path) {
         tz_offset_s: None,
         clock_synced: None,
         network: None,
+        targets: Vec::new(),
     };
     std::fs::write(sdir.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
     let env = Envelope {

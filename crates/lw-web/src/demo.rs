@@ -303,6 +303,7 @@ async fn demo_ui_server() {
         tz_offset_s: None,
         clock_synced: Some(true),
         network: None,
+        targets: Vec::new(),
     };
     write_past_sessions(d.path(), &meta, now, pt);
     write_session(d.path(), &meta, now, None);

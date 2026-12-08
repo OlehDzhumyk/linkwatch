@@ -112,6 +112,7 @@ async fn open_store(
         tz_offset_s: Some(chrono::Local::now().offset().local_minus_utc()),
         clock_synced: Some(host::clock_sync_source().is_some()),
         network: init_fp.clone(),
+        targets: Vec::new(),
     };
     // Same `Live` object (the web keeps its clone and the feed), fresh contents.
     live.update(|s| {

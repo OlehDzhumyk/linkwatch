@@ -22,3 +22,9 @@ pub fn is_high_retry_rate(per_min: f64) -> bool {
 /// one query in 5 ticks: with two servers 10 queries are about 100 s of asking on one path, 50 s on
 /// two, so one lost reply cannot name a server. Engineering estimate.
 pub const MIN_DNS_SERVER_QUERIES: u64 = 10;
+
+/// A path is on another network only after this many `Different` reads of its target in a row
+/// (task 0442). One read can come from a half-done DHCP or a stale ARP entry; two reads at the 5 s
+/// read interval put the split at most about 10 s after the change. An `Unknown` read counts nothing
+/// and resets nothing. Engineering estimate.
+pub const CONFIRM_READS: u32 = 2;

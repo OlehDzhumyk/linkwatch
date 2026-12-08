@@ -109,6 +109,9 @@ event.link_change.to.present
 event.link_change.to.rx_bytes
 event.link_change.to.tx_bytes
 event.link_change.to.up
+event.network_change
+event.network_change.iface
+event.network_change.step
 event.network_info
 event.network_info.fingerprint
 event.network_info.fingerprint.bssids
@@ -212,6 +215,13 @@ meta.note
 meta.point
 meta.session
 meta.started
+meta.targets
+meta.targets[].gateway_ip
+meta.targets[].gateway_mac
+meta.targets[].iface
+meta.targets[].role
+meta.targets[].ssid
+meta.targets[].subnet
 meta.tz_offset_s
 meta.v
 meta.version

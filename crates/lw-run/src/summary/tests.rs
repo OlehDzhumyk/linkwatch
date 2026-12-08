@@ -115,6 +115,7 @@ fn write_session(data_dir: &Path, sum: &Summary, recorded: &[Envelope]) -> std::
         tz_offset_s: Some(0),
         clock_synced: Some(true),
         network: None,
+        targets: Vec::new(),
     };
     let lines: String = recorded.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
     let end = recorded.last().map_or_else(t0, |e| e.ts);

@@ -243,6 +243,12 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **Target network in the session format (task 0442, round 1):** `meta.json` can hold `targets`,
+  the network of each path at session start (gateway IP, gateway MAC, subnet, SSID), and the events
+  can hold a new kind `network_change` (path and rule step only, no value). One pure rule,
+  `lw_core::target_network::same_target`, decides "the same network": SSID first, then gateway MAC,
+  then gateway IP and subnet; a field with no value never splits. Nothing writes or reads the new
+  fields yet (rounds 2 and 3). Old sessions load as before.
 - **The measuring host's own faults are recorded during the run (task 0424):** the kernel's device
   events (`uevent`: USB and network add, remove, bind, unbind) come as the new `uevent` event, with
   the driver and interface name only. When the kernel removes the interface of a monitored path,

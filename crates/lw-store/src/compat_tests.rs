@@ -265,6 +265,7 @@ fn run_events() -> Vec<EventKind> {
             driver: Some(text()),
             lost: Some(1),
         }),
+        NetworkChange(crate::model::NetworkChange { iface: text(), step: TargetStep::Ssid }),
         Unknown,
     ]
 }
@@ -304,6 +305,14 @@ fn meta() -> SessionMeta {
         tz_offset_s: Some(1),
         clock_synced: Some(true),
         network: Some(fingerprint()),
+        targets: vec![PathTarget {
+            iface: text(),
+            role: IfaceRole::Wifi,
+            gateway_ip: Some(IP.into()),
+            gateway_mac: Some(text()),
+            subnet: Some(text()),
+            ssid: Some(text()),
+        }],
     }
 }
 
@@ -422,6 +431,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Rtnl(_) => "rtnl",
         E::DhcpLease { .. } => "dhcp_lease",
         E::Uevent(_) => "uevent",
+        E::NetworkChange(_) => "network_change",
         E::Unknown => "unknown",
     );
 }

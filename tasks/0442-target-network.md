@@ -5,7 +5,7 @@ status: doing
 priority: p1
 size: s
 depends:
-branch: t3/w30-0442
+branch: t3/w31-0442
 ---
 
 ## Why
@@ -38,3 +38,9 @@ Set by the spec.
 - f2: the reader parses the gateway MAC as 6 octets; broadcast and placeholder text are unknown.
 - f3: the SSID step checks role Wifi, or the doc comment changes.
 - f4: the subnet is written as the network address in one normal form.
+
+## Rounds of the code step (spec §11)
+
+- [x] Round 1: model types, `SessionMeta.targets`, `EventKind::NetworkChange`, `same_target`, `CONFIRM_READS`.
+- [ ] Round 2: start rule and `TargetWatch` in lw-run.
+- [ ] Round 3: check, report end line, support pack, INSTALL, ADR.
