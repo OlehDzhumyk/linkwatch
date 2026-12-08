@@ -205,6 +205,13 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **Link and host counters are recorded during the run (task 0422):** every 10 s the session gets a
+  `counters` line on the `host` stream. Per path: carrier changes, receive and transmit errors and
+  drops, CRC errors, link speed and duplex. For the measuring host: ICMP input errors, TCP
+  retransmits, UDP receive buffer errors, softnet drops, OOM kills, swap in and out, and the CPU, IO
+  and memory stall time (PSI). Counters are changes since the read before; a source that is not there
+  is unknown, never 0, and is named in `not_seen`. No verdict, report or UI view changes, and older
+  versions skip the lines. `check` reads the same sources with the same code.
 - **IPv6 data shape is fixed as additive (task 0314, ADR 0012):** IPv6 results will be new optional
   fields of the same sample (`gw6`, `net6`, `tcp6`, `dns6`, `state6`, `link.ipv6`,
   `link.gateway6`), so sessions stay format version 1 and older readers load them. IPv4 verdicts

@@ -178,6 +178,8 @@ Element = "timing"
 Envelope
 Envelope(type="channel_load") & ChannelLoad
 Envelope(type="channel_load").type
+Envelope(type="counters") & RunCounters
+Envelope(type="counters").type
 Envelope(type="event") & EventKind
 Envelope(type="event").type
 Envelope(type="heartbeat").type
@@ -314,6 +316,17 @@ HostAlertKind = "other"
 HostAlertKind = "thermal_throttle"
 HostAlertKind = "undervoltage"
 HostAlertKind = "wifi_power_save"
+HostCounters
+HostCounters.cpu_stall_us
+HostCounters.icmp_in_errors
+HostCounters.io_stall_us
+HostCounters.memory_stall_us
+HostCounters.oom_kills
+HostCounters.softnet_dropped
+HostCounters.swap_in
+HostCounters.swap_out
+HostCounters.tcp_retrans
+HostCounters.udp_rcvbuf_errors
 HostSample
 HostSample.clock_synced
 HostSample.cpu_pct
@@ -372,6 +385,16 @@ Limits.drops_noticeable_per_h
 Limits.micro_drops_tolerated
 Limits.signal_good_dbm
 Limits.signal_weak_dbm
+LinkCounters
+LinkCounters.carrier_changes
+LinkCounters.duplex
+LinkCounters.iface
+LinkCounters.rx_crc_errors
+LinkCounters.rx_dropped
+LinkCounters.rx_errors
+LinkCounters.speed_mbps
+LinkCounters.tx_dropped
+LinkCounters.tx_errors
 LinkState
 LinkState.carrier
 LinkState.gateway
@@ -525,6 +548,8 @@ ReadinessLevel = "medium"
 Record
 Record(type="channel_load") & ChannelLoad
 Record(type="channel_load").type
+Record(type="counters") & RunCounters
+Record(type="counters").type
 Record(type="event") & EventKind
 Record(type="event").type
 Record(type="heartbeat").type
@@ -666,6 +691,11 @@ RouterSample.wan_rx_pps
 RouterSample.wan_status
 RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pps
+RunCounters
+RunCounters.host
+RunCounters.links
+RunCounters.not_seen
+RunCounters.secs
 RunOrigin
 RunOrigin = "network"
 RunOrigin = "not_in_verdict"

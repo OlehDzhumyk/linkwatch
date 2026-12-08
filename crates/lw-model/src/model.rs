@@ -395,6 +395,8 @@ pub enum Record {
     Host(HostSample),
     Router(RouterSample),
     Lan(LanSample),
+    /// Link and host counters of the run (task 0422), on the `host` stream.
+    Counters(RunCounters),
     /// A record type written by a newer version (forward compatibility; never written).
     #[serde(other)]
     Unknown,
@@ -481,3 +483,5 @@ mod wifi;
 pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
 mod rtnl_event;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
+mod run_counters;
+pub use run_counters::{HostCounters, LinkCounters, RunCounters};

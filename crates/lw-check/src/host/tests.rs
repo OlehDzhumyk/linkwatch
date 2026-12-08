@@ -52,6 +52,28 @@ fn wired_half_duplex_and_crc() {
     let _ = fs::remove_dir_all(r);
 }
 
+/// The text of the wired lines is the same since the readers moved to `lw_sense::run_counters`
+/// (task 0422): a counter file that is not there shows 0 here, and the speed line is left out.
+#[test]
+fn the_wired_lines_keep_their_text() {
+    let r = tree();
+    w(&r, "sys/class/net/enp1s0/speed", "100\n");
+    w(&r, "sys/class/net/enp1s0/duplex", "full\n");
+    w(&r, "sys/class/net/enp1s0/statistics/rx_crc_errors", "12\n");
+    w(&r, "sys/class/net/enp1s0/statistics/rx_frame_errors", "3\n");
+    w(&r, "sys/class/net/enp1s0/carrier_changes", "4\n");
+    let eth = [("enp1s0".to_string(), IfaceRole::Ethernet)];
+    let items = checks(&r, &eth, &Ctx::default());
+    assert_eq!(find(&items, "cable enp1s0").detail, "100 Mbit/s, full duplex");
+    assert_eq!(find(&items, "nic errors enp1s0").detail, "rx_crc_errors=12 rx_frame_errors=3 carrier_changes=4 (since boot)");
+    w(&r, "sys/class/net/enp1s0/speed", "-1\n");
+    fs::remove_file(r.join("sys/class/net/enp1s0/carrier_changes")).unwrap();
+    let items = checks(&r, &eth, &Ctx::default());
+    assert!(items.iter().all(|i| i.name != "cable enp1s0"), "no carrier: no speed line");
+    assert_eq!(find(&items, "nic errors enp1s0").detail, "rx_crc_errors=12 rx_frame_errors=3 carrier_changes=0 (since boot)");
+    let _ = fs::remove_dir_all(r);
+}
+
 #[test]
 fn random_mac_small_mtu_and_tunnels() {
     let r = tree();

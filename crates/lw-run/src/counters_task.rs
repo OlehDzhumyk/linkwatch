@@ -1,0 +1,186 @@
+//! The link and host counters of the run (task 0422): read on an own thread, stored on the `host`
+//! stream. The tick does not wait for them.
+
+use super::*;
+use lw_sense::run_counters::Collector;
+
+mod limits {
+    use std::time::Duration;
+
+    /// The pause between two reads: the changes of 10 s are short enough to put beside an outage.
+    pub(super) const EVERY: Duration = Duration::from_secs(10);
+    /// A read of `/proc` and `/sys` takes milliseconds. A later one hangs, for example on a driver
+    /// that holds a kernel lock.
+    pub(super) const READ_LIMIT: Duration = Duration::from_secs(5);
+    /// The `not_seen` entry for a read that did not come in time.
+    pub(super) const TIMED_OUT: &str = "read_timeout";
+}
+
+pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
+    let ifaces = ctx.ifaces.iter().map(|(name, _)| name.clone()).collect();
+    let mut collector = Collector::new("/", ifaces);
+    let reads = reader(move || collector.read(clock::mono_ns()), limits::EVERY)?;
+    record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
+}
+
+/// Runs `read` on its own thread, `every` after the last one. A read that hangs holds this thread
+/// only: not the tick, not a worker of the runtime and not the end of the process. The queue holds
+/// one read. The thread ends when the receiver is gone.
+fn reader(mut read: impl FnMut() -> RunCounters + Send + 'static, every: Duration) -> std::io::Result<mpsc::Receiver<RunCounters>> {
+    let (tx, rx) = mpsc::channel(1);
+    std::thread::Builder::new().name("lw-counters".into()).spawn(move || {
+        while tx.blocking_send(read()).is_ok() {
+            std::thread::sleep(every);
+        }
+    })?;
+    Ok(rx)
+}
+
+/// Stores each read until the session stops. After `limit` without a read, it stores that nothing
+/// was seen.
+async fn record(
+    mut reads: mpsc::Receiver<RunCounters>,
+    limit: Duration,
+    store: &store::StoreHandle,
+    mut stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    loop {
+        let next = tokio::select! {
+            r = tokio::time::timeout(limit, reads.recv()) => r,
+            _ = stop.wait_for(|v| *v) => return Ok(()),
+        };
+        let counters = match next {
+            Ok(Some(c)) => c,
+            Ok(None) => anyhow::bail!("the counter thread ended"),
+            Err(_) => RunCounters { not_seen: vec![limits::TIMED_OUT.into()], ..Default::default() },
+        };
+        store.send(Record::Counters(counters));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// Passes on the counters that the writer wrote.
+    struct Written(mpsc::UnboundedSender<RunCounters>);
+
+    impl store::Sink for Written {
+        fn written(&self, env: Arc<Envelope>) {
+            if let Record::Counters(c) = &env.rec {
+                let _ = self.0.send(c.clone());
+            }
+        }
+    }
+
+    async fn open(data: &Path) -> (store::StoreHandle, mpsc::UnboundedReceiver<RunCounters>) {
+        let meta =
+            serde_json::json!({"v": 1, "session": "s", "started": "2026-01-01T00:00:00Z", "host": "h", "version": "0", "config": {}});
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (handle, _) = store::open(data, serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx)).await.unwrap();
+        (handle, rx)
+    }
+
+    /// Replaces the file in one step, so that a read never sees half of it.
+    fn put(root: &Path, file: &str, text: &str) {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(root.join("next"), text).unwrap();
+        std::fs::rename(root.join("next"), path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn carrier_changes_5_to_7_is_stored_as_2_and_a_missing_file_as_unknown() {
+        let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        put(root.path(), "sys/class/net/eth0/carrier_changes", "5\n");
+        let (handle, mut written) = open(data.path()).await;
+        let (stop_tx, stop) = watch::channel(false);
+        let mut collector = Collector::new(root.path(), vec!["eth0".into()]);
+        let reads = reader(move || collector.read(clock::mono_ns()), Duration::from_millis(20)).unwrap();
+        let observe = async {
+            assert_eq!(written.recv().await.unwrap().links[0].carrier_changes, None, "the first read");
+            put(root.path(), "sys/class/net/eth0/carrier_changes", "7\n");
+            let mut changed = None;
+            for _ in 0..500 {
+                changed = written.recv().await.filter(|c| c.links[0].carrier_changes != Some(0));
+                if changed.is_some() {
+                    break;
+                }
+            }
+            stop_tx.send(true).unwrap();
+            changed.expect("a change of the carrier counter")
+        };
+        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop), observe);
+        done.unwrap();
+        assert_eq!(changed.links[0].carrier_changes, Some(2));
+        handle.close(serde_json::Value::Null).await.unwrap();
+        let stored: Vec<RunCounters> = store::read::iter(&data.path().join("s"), Stream::Host)
+            .filter_map(|e| match e.rec {
+                Record::Counters(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        let two = stored.iter().find(|c| c.links[0].carrier_changes == Some(2)).expect("on the host stream");
+        assert_eq!(two.links[0].rx_crc_errors, None, "unknown, not 0");
+        assert!(two.not_seen.iter().any(|n| n == "eth0:rx_crc_errors"), "{:?}", two.not_seen);
+    }
+
+    #[tokio::test]
+    async fn a_read_that_hangs_is_stored_as_not_seen_and_the_stop_does_not_wait_for_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (handle, mut written) = open(data.path()).await;
+        let (stop_tx, stop) = watch::channel(false);
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hang = move || {
+            let _ = held.recv();
+            RunCounters::default()
+        };
+        let reads = reader(hang, Duration::from_millis(20)).unwrap();
+        let observe = async {
+            let first = written.recv().await.unwrap();
+            stop_tx.send(true).unwrap();
+            first
+        };
+        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop), observe);
+        done.unwrap();
+        assert_eq!(first, RunCounters { not_seen: vec!["read_timeout".into()], ..Default::default() });
+        drop(release);
+        handle.close(serde_json::Value::Null).await.unwrap();
+    }
+
+    /// The cost of one hour of reads on this host with two paths, as stored lines.
+    /// `cargo test -p lw-run counters_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement on a Linux host, not a check"]
+    fn counters_cost() {
+        // The CPU time of this thread in ns: the first field of its schedstat.
+        let cpu_ns = || -> u64 {
+            let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+            text.split_whitespace().next().unwrap().parse().unwrap()
+        };
+        let mut names: Vec<String> =
+            std::fs::read_dir("/sys/class/net").unwrap().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
+        names.sort();
+        names.truncate(2);
+        let mut collector = Collector::new("/", names.clone());
+        let mut last = collector.read(clock::mono_ns());
+        let per_hour = 3600 / limits::EVERY.as_secs();
+        let (before, mut bytes) = (cpu_ns(), 0);
+        for seq in 0..per_hour {
+            last = collector.read(clock::mono_ns());
+            let line = Envelope {
+                v: SCHEMA_VERSION,
+                run: "0123456789abcdef0123456789abcdef".into(),
+                seq: 100_000 + seq,
+                ts: chrono::Utc::now(),
+                mono_ns: clock::mono_ns(),
+                rec: Record::Counters(last.clone()),
+            };
+            bytes += serde_json::to_vec(&line).unwrap().len() + 1;
+        }
+        let cpu_ms = (cpu_ns() - before) as f64 / 1e6;
+        println!("interfaces {names:?}; not seen {:?}", last.not_seen);
+        println!("cost: {cpu_ms:.1} ms CPU per hour; {} bytes per day ({} bytes per line)", bytes * 24, bytes / per_hour as usize);
+    }
+}

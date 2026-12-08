@@ -9,6 +9,7 @@
 
 use super::{Item, Level, item};
 use lw_model::{IfaceRole, as_v4};
+use lw_sense::run_counters::Psi;
 use lw_sense::{link, probe};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
@@ -85,16 +86,10 @@ async fn loopback_rtt() -> Item {
     )
 }
 
-/// `some avg10=<v>` of a PSI file.
-fn psi_some_avg10(text: &str) -> Option<f64> {
-    let line = text.lines().find(|l| l.starts_with("some "))?;
-    line.split_whitespace().find_map(|w| w.strip_prefix("avg10=")?.parse().ok())
-}
-
 /// H1 / H11: share of the last 10 s in which tasks waited for CPU or disk.
 fn pressure(dir: &std::path::Path) -> Option<Item> {
-    let cpu = std::fs::read_to_string(dir.join("cpu")).ok().as_deref().and_then(psi_some_avg10);
-    let io = std::fs::read_to_string(dir.join("io")).ok().as_deref().and_then(psi_some_avg10);
+    let some = |name: &str| Psi::read(&dir.join(name)).and_then(|p| p.some_avg10);
+    let (cpu, io) = (some("cpu"), some("io"));
     if cpu.is_none() && io.is_none() {
         return None;
     }
@@ -156,14 +151,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quantile_and_psi_parse() {
+    fn quantiles() {
         let mut v = vec![5.0, 1.0, 3.0, 2.0, 4.0];
         assert_eq!(quantile(&mut v, 0.5), Some(3.0));
         assert_eq!(quantile(&mut v, 1.0), Some(5.0));
         assert_eq!(quantile(&mut [], 0.5), None);
-        let psi = "some avg10=12.50 avg60=3.00 avg300=1.00 total=123\nfull avg10=1.00 avg60=0.00 avg300=0.00 total=5\n";
-        assert_eq!(psi_some_avg10(psi), Some(12.5));
-        assert_eq!(psi_some_avg10("garbage"), None);
     }
 
     #[test]
@@ -173,6 +165,7 @@ mod tests {
         std::fs::write(d.join("cpu"), "some avg10=0.50 avg60=0 avg300=0 total=0\n").unwrap();
         std::fs::write(d.join("io"), "some avg10=30.00 avg60=0 avg300=0 total=0\n").unwrap();
         assert_eq!(pressure(&d).unwrap().level, Level::Fail);
+        assert_eq!(pressure(&d).unwrap().detail, "cpu 0.5% io 30.0% (PSI some avg10)");
         std::fs::write(d.join("io"), "some avg10=1.00 avg60=0 avg300=0 total=0\n").unwrap();
         assert_eq!(pressure(&d).unwrap().level, Level::Ok);
         assert!(pressure(&d.join("missing")).is_none());

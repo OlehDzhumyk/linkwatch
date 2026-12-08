@@ -164,6 +164,33 @@ fn lan() -> LanSample {
     LanSample { iface: text(), prefix_len: Some(24), probed: 1, ping_alive: 1, arp_alive: 1, unique_seen: 1 }
 }
 
+fn counters() -> RunCounters {
+    let link = LinkCounters {
+        iface: text(),
+        carrier_changes: Some(1),
+        rx_errors: Some(1),
+        tx_errors: Some(1),
+        rx_dropped: Some(1),
+        tx_dropped: Some(1),
+        rx_crc_errors: Some(1),
+        speed_mbps: Some(1000),
+        duplex: Some(text()),
+    };
+    let host = HostCounters {
+        icmp_in_errors: Some(1),
+        tcp_retrans: Some(1),
+        udp_rcvbuf_errors: Some(1),
+        softnet_dropped: Some(1),
+        oom_kills: Some(1),
+        swap_in: Some(1),
+        swap_out: Some(1),
+        cpu_stall_us: Some(1),
+        io_stall_us: Some(1),
+        memory_stall_us: Some(1),
+    };
+    RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: vec![text()] }
+}
+
 /// The events about one path or the radio.
 fn path_events() -> Vec<EventKind> {
     use EventKind::*;
@@ -223,6 +250,7 @@ fn records() -> Vec<Record> {
         Record::Host(host()),
         Record::Router(router()),
         Record::Lan(lan()),
+        Record::Counters(counters()),
         Record::Unknown,
     ];
     v.extend(path_events().into_iter().chain(run_events()).map(Record::Event));
@@ -348,6 +376,7 @@ fn the_samples_have_every_record_and_event_kind() {
         R::ChannelLoad(_) => "channel_load", R::Scan(_) => "scan", R::Speed(_) => "speed",
         R::Heartbeat { .. } => "heartbeat", R::Host(_) => "host", R::Router(_) => "router", R::Lan(_) => "lan",
         R::Unknown => "unknown",
+        R::Counters(_) => "counters",
     );
     use EventKind as E;
     let events: Vec<EventKind> = path_events().into_iter().chain(run_events()).collect();

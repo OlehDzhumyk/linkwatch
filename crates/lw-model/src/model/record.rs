@@ -12,7 +12,7 @@ impl Record {
             Record::Event(_) => Stream::Events,
             Record::Wifi(_) | Record::Survey { .. } | Record::ChannelLoad(_) | Record::Scan(_) => Stream::Wifi,
             Record::Speed(_) => Stream::Speed,
-            Record::Host(_) | Record::Router(_) | Record::Lan(_) => Stream::Host,
+            Record::Host(_) | Record::Router(_) | Record::Lan(_) | Record::Counters(_) => Stream::Host,
             Record::Heartbeat { .. } | Record::Unknown => Stream::Events,
         }
     }
