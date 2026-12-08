@@ -66,6 +66,25 @@ then, so it disproves nothing.
 Review r1: f1 fixed (rows "proven on Wi-Fi, cable ... not proven" in `ask_words.rs`); f2 fixed (the
 reconciled sessions reach `wifi_only_episodes`; the per-pack `wired_problem` check is gone).
 
+Review r2 f1 (tests only): the 8 guard rows of `only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault`
+now have a Wi-Fi-only episode (`wifi_only_episodes = 1`), so each fails only on its own guard.
+Mutations of `faults.rs` (one guard removed, in a throwaway worktree, not on the branch):
+
+| Guard removed | Row that fails | How shown |
+|---|---|---|
+| `f.has_wired &&` | "no wired path" (also `observer.rs` `a_wifi_only_session_is_not_ready_for_the_provider_and_rules_out_no_cable`) | run, local Docker |
+| `f.all_wired_healthy &&` | "an unhealthy cable" | traced, not run |
+| `of(Verdict::Mixed) == 0 &&` | "a mixed incident" | traced, not run |
+| `!network_mismatch &&` | "another network" | traced, not run |
+| `no_upstream_outages &&` | "a router incident", "a beyond-router incident", "a DNS incident", "a shared outage" | traced, not run |
+| `of(Verdict::RouterProblem) == 0` | "a router incident" | traced, not run |
+| `f.incidents.beyond_router() == 0` | "a beyond-router incident" (`InternetProblem`) | traced, not run |
+| `of(Verdict::Dns) == 0` | "a DNS incident" (`Dns` is not beyond the router) | traced, not run |
+| `!shared_or_line_corr` | "a shared outage" | traced, not run |
+
+The auto-mode permission classifier refused the runs after the first one (it blocks edits of
+product code by an agent, also in a throwaway worktree).
+
 Golden diff: none. `golden_sessions_match_expectations` and `the_pack_of_every_golden_session_is_unchanged` pass with no change, local fixtures included (each golden is one session; their Wi-Fi-only results did not change, the cause was not checked per episode).
 
 ## Follow-ups
