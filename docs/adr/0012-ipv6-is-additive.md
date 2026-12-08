@@ -197,6 +197,9 @@ format". The old reader then gives the IPv4 result that the new reader gives.
 
 ## Open questions for the owner (decide before 0228 starts)
 
+Owner answers 2026-12-08: Q1, Q2 and Q4 as recommended. Q3 and Q5 take the recommended defaults
+(the coordinator chose them; both are easy to change later).
+
 * Q1. The second headline sentence for `f_ipv6_broken`. Recommended: EN "IPv6 does not work,
   IPv4 works: apps can wait a few seconds before they use IPv4." UK "IPv6 не працює, IPv4
   працює: застосунки можуть чекати кілька секунд, перш ніж перейти на IPv4."
