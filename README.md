@@ -24,7 +24,7 @@ You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bi
    sudo systemctl start linkwatch
    ```
 
-Open `http://127.0.0.1:8080/` on that computer. For a headless board, or to use your phone, set `listen` and `token` first: [INSTALL §4](docs/INSTALL.md#4-configure).
+Open `http://127.0.0.1:8080/` on that computer. For a headless board, or to use your phone: the package makes a web token on the first install; `sudo linkwatch web token` shows it and the addresses to open (`--qr` for a phone camera): [INSTALL §4](docs/INSTALL.md#4-configure).
 
 An Ethernet cable alone is enough to start, but it says less about the cause. Connect Wi-Fi in your OS, now or later: linkwatch never joins a network. Cable and Wi-Fi together can tell a Wi-Fi fault from a router or line fault.
 
@@ -175,7 +175,7 @@ linkwatch support-report <session> --audience isp --lang uk --format md > ticket
 
 Every command accepts `--config <file>` (or `LINKWATCH_CONFIG`) and `--data-dir <dir>` (overrides `data_dir` of the config).
 
-Default Web UI: `http://127.0.0.1:8080/` (set `[web] listen = "0.0.0.0:8080"` and `token` for LAN access and active probes). Without the token the UI shows a sign-in page that says how to read the token with sudo on the device. With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
+Default Web UI: on the home network (`0.0.0.0:8080`) when the token comes from the token file that the first install makes, else `http://127.0.0.1:8080/`; an explicit `[web] listen` wins. `sudo linkwatch web token` shows the token and the addresses; `--new` replaces it (the service uses it within 2 s). Without the token the UI shows a sign-in page that names that command. With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
 
 ---
 
