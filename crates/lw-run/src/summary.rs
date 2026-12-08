@@ -49,7 +49,9 @@ pub(crate) struct Summary {
     pub(crate) ticks: u64,
     paths: BTreeMap<String, PathTicks>,
     state_s: BTreeMap<String, BTreeMap<String, f64>>,
-    verdict_s: BTreeMap<String, f64>,
+    /// Seconds of each verdict that the run saw, one entry per verdict. A list, because
+    /// [`Verdict`] has no order and no hash; it has only a few values.
+    verdict_s: Vec<(Verdict, f64)>,
     transitions: BTreeMap<String, u64>,
 }
 
@@ -65,7 +67,10 @@ impl Summary {
 
     /// The layer verdict of one tick.
     pub(crate) fn verdict_tick(&mut self, v: Verdict, period: Duration) {
-        *self.verdict_s.entry(v.as_str().to_string()).or_default() += period.as_secs_f64();
+        match self.verdict_s.iter_mut().find(|(seen, _)| *seen == v) {
+            Some((_, seconds)) => *seconds += period.as_secs_f64(),
+            None => self.verdict_s.push((v, period.as_secs_f64())),
+        }
     }
 
     pub(crate) fn to_json(&self, ctx: &Ctx) -> serde_json::Value {
@@ -80,27 +85,29 @@ impl Summary {
     }
 
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
-        // Worst verdict by time spent, excluding all_ok/unknown, for the site plan colour.
+        // The failing verdict with the most time (`Verdict::names_failure`), for the site plan colour.
         // Without one: all_ok only when some tick was healthy; a session whose verdict was only
         // unknown (no path had link) is not "All OK" in the session list (task 0383 r1 f2).
-        let worst = self
-            .verdict_s
-            .iter()
-            .filter(|(k, _)| k.as_str() != "all_ok" && k.as_str() != "unknown")
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(k, _)| k.clone())
-            .unwrap_or_else(|| if self.verdict_s.contains_key("all_ok") { "all_ok" } else { "unknown" }.into());
+        // By name: the order of `verdict_seconds`; of two equal times the later name wins.
+        let by_name: BTreeMap<&str, (Verdict, f64)> = self.verdict_s.iter().map(|&(v, s)| (v.as_str(), (v, s))).collect();
+        let healthy = self.verdict_s.iter().any(|&(v, _)| v == Verdict::AllOk);
+        let worst = by_name
+            .values()
+            .filter(|(v, _)| v.names_failure())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(if healthy { Verdict::AllOk } else { Verdict::Unknown }, |&(v, _)| v);
+        let verdict_seconds: BTreeMap<&str, f64> = by_name.iter().map(|(&name, &(_, s))| (name, s)).collect();
         serde_json::json!({
             "v": SCHEMA_VERSION,
             "availability_pct": self.availability_pct(),
-            "verdict": worst,
+            "verdict": worst.as_str(),
             "ended": chrono::Utc::now(),
             "session": snap.session.as_ref().map(|s| s.session.clone()),
             "point": snap.session.as_ref().and_then(|s| s.point.clone()),
             "uptime_s": uptime_s,
             "ticks": self.ticks,
             "state_seconds": self.state_s,
-            "verdict_seconds": self.verdict_s,
+            "verdict_seconds": verdict_seconds,
             "transitions": self.transitions,
             "speed": snap.speed.iter().map(|(t, r)| serde_json::json!({"ts": t, "result": r})).collect::<Vec<_>>(),
             "dropped_records": snap.dropped_records,

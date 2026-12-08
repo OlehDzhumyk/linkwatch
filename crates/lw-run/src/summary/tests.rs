@@ -4,8 +4,10 @@
 use super::*;
 use crate::classify::{self, PathClassifier};
 use crate::config::Classify;
+use crate::tick::note_link;
 use chrono::{DateTime, TimeZone, Utc};
 use lw_session as session;
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
@@ -63,12 +65,14 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
     }
 }
 
-/// Runs `ticks` ticks through the classifier and the totals as the tick loop does, and returns
-/// the totals and the recorded samples.
+/// Runs `ticks` ticks through the classifier and the totals as the tick loop does (only the
+/// paths that take part give the verdict, `note_link`), and returns the totals and the recorded
+/// samples.
 fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
     let mut sum = Summary::default();
     let mut classifiers: Vec<PathClassifier> = paths.iter().map(|_| PathClassifier::new(Classify::default(), t0())).collect();
     let mut recorded = Vec::new();
+    let mut had_link = HashMap::new();
     for i in 0..ticks {
         let at = t0() + chrono::Duration::seconds(i as i64);
         let mut states = Vec::new();
@@ -78,7 +82,9 @@ fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
             let (inst, tr) = c.feed(&s, false, at);
             s.state = inst;
             sum.path_tick(&s, c.state(), tr.is_some(), PERIOD);
-            states.push((*role, c.state()));
+            if note_link(&mut had_link, iface, *role, s.link.carrier, at) {
+                states.push(classify::VerdictPath { role: *role, state: c.state(), gateway: c.gateway_evidence() });
+            }
             let seq = recorded.len() as u64 + 1;
             recorded.push(Envelope {
                 v: SCHEMA_VERSION,
@@ -89,7 +95,7 @@ fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
                 rec: Record::Sample(s),
             });
         }
-        sum.verdict_tick(classify::verdict(&states, false), PERIOD);
+        sum.verdict_tick(classify::verdict_of(&states, false), PERIOD);
     }
     (sum, recorded)
 }
@@ -206,5 +212,26 @@ fn the_session_list_verdict_is_not_all_ok_without_a_healthy_tick() {
     for (name, paths, want) in cases {
         let (sum, _) = record(paths, 60);
         assert_eq!(sum.json(&LiveSnapshot::default(), 60.0)["verdict"], want, "{name}");
+    }
+}
+
+/// Task 0384: the verdict and the seconds of `summary.json` for given tick verdicts. The seconds
+/// are keyed by verdict name, and of two failing verdicts with equal time the later name wins.
+#[test]
+fn the_session_list_verdict_from_the_seconds_of_each_verdict() {
+    use Verdict::{AllOk, Dns, Unknown, WifiProblem};
+    let cases: [(&str, &[(Verdict, u64)], &str, serde_json::Value); 4] = [
+        ("unknown does not hide a healthy tick", &[(Unknown, 9), (AllOk, 1)], "all_ok", serde_json::json!({"all_ok": 1.0, "unknown": 9.0})),
+        ("a short failure beats healthy ticks", &[(AllOk, 9), (Dns, 1)], "dns", serde_json::json!({"all_ok": 9.0, "dns": 1.0})),
+        ("the most time wins", &[(WifiProblem, 2), (Dns, 3)], "dns", serde_json::json!({"dns": 3.0, "wifi_problem": 2.0})),
+        ("equal time: the later name", &[(WifiProblem, 2), (Dns, 2)], "wifi_problem", serde_json::json!({"dns": 2.0, "wifi_problem": 2.0})),
+    ];
+    for (name, ticks, want, seconds) in cases {
+        let mut sum = Summary::default();
+        for &(v, n) in ticks {
+            (0..n).for_each(|_| sum.verdict_tick(v, PERIOD));
+        }
+        let json = sum.json(&LiveSnapshot::default(), 0.0);
+        assert_eq!((&json["verdict"], &json["verdict_seconds"]), (&serde_json::json!(want), &seconds), "{name}");
     }
 }
