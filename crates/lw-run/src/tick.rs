@@ -311,6 +311,8 @@ pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
 #[cfg(test)]
 mod speedtest_tests;
 #[cfg(test)]
+mod stall_oracle;
+#[cfg(test)]
 mod stall_tests;
 #[cfg(test)]
 mod verdict_input_tests;
