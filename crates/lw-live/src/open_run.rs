@@ -1,5 +1,6 @@
 //! The open run of bad ticks of one path and who owns it, as the monitor decides it in the tick
-//! (task 0379). The web lists it with no rule of its own.
+//! (task 0379). The web never decides an origin; it only chooses which origins it lists
+//! (`isListed` in the UI file `now.ts`).
 
 use lw_model::HostAlertCause;
 use serde::Serialize;

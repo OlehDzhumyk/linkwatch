@@ -3,7 +3,8 @@
 use super::{DriverReset, Evidence, IncidentFacts, Strength, Suspect, limits};
 use crate::analyze::limits::tick_floor;
 use crate::analyze::stages::windows::HOST_NEAR_BEFORE_S;
-use crate::model::{HostAlertCause, IfaceRole, Msg};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, Msg, host_alert_iface};
+use chrono::{DateTime, Duration, Utc};
 
 pub(super) struct Candidate {
     pub suspect: Suspect,
@@ -124,6 +125,34 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
 }
 
 impl DriverReset {
+    /// A reset at `at` as seen by a run of bad ticks from `start`.
+    pub fn seen_at(at: DateTime<Utc>, cause: Option<HostAlertCause>, start: DateTime<Utc>) -> Self {
+        DriverReset { offset_s: (at - start).num_milliseconds() as f64 / 1000.0, cause }
+    }
+
+    /// The reset that counts for a run of bad ticks of `iface` from `start`, with its time: the
+    /// earliest one in `events` from [`HOST_NEAR_BEFORE_S`] before the start. It counts also when
+    /// it came too late to be the cause ([`Self::is_near_start`]), and a later one never replaces
+    /// it. The one pick for the report and the live open run; the caller limits the late end.
+    pub fn first_for_run<'a>(
+        events: impl IntoIterator<Item = (DateTime<Utc>, &'a EventKind)>,
+        iface: &str,
+        start: DateTime<Utc>,
+    ) -> Option<(DateTime<Utc>, Self)> {
+        let from = start - Duration::seconds(HOST_NEAR_BEFORE_S);
+        events
+            .into_iter()
+            .filter_map(|(at, ev)| match ev {
+                EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface: i, cause }
+                    if at >= from && host_alert_iface(i.as_deref(), detail) == Some(iface) =>
+                {
+                    Some((at, Self::seen_at(at, *cause, start)))
+                }
+                _ => None,
+            })
+            .min_by_key(|(at, _)| *at)
+    }
+
     /// Whether this reset is near enough to the start of its run of bad ticks to be its cause, at
     /// a tick of `tick_s` seconds: from [`HOST_NEAR_BEFORE_S`] before the start to
     /// [`driver_reset_max_offset_s`] after it. The one rule for the attribution of the report and
@@ -168,5 +197,42 @@ pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
             }
         }
         Suspect::ClockJump => crate::msg!("a_clock_jump", "The host clock was stepped: explains up to {s} s of tick timing.", s = s_),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reset as `(seconds from the run start, interface, cause)`.
+    type Reset = (i64, &'static str, HostAlertCause);
+
+    #[test]
+    fn the_reset_of_a_run_is_the_earliest_one_of_its_interface_from_the_window_start() {
+        use HostAlertCause::{Gone, IndexChange};
+        let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let edge = -HOST_NEAR_BEFORE_S;
+        // (case, resets in any order, the offset and cause that count)
+        type Row = (&'static str, Vec<Reset>, Option<(i64, HostAlertCause)>);
+        let rows: [Row; 5] = [
+            ("one before the window, one in it", vec![(edge - 1, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((-2, IndexChange))),
+            ("exactly at the window start", vec![(edge, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((edge, Gone))),
+            ("another interface", vec![(-5, "eth0", Gone)], None),
+            ("the earliest, not the first in the list", vec![(40, "wlo1", Gone), (3, "wlo1", IndexChange)], Some((3, IndexChange))),
+            ("too late to be the cause, still the one", vec![(500, "wlo1", Gone)], Some((500, Gone))),
+        ];
+        for (case, resets, want) in rows {
+            let events: Vec<_> = resets
+                .iter()
+                .map(|&(s, iface, cause)| {
+                    let alert = HostAlertKind::DriverReset;
+                    let ev = EventKind::HostAlert { alert, detail: "d".into(), iface: Some(iface.into()), cause: Some(cause) };
+                    (start + Duration::seconds(s), ev)
+                })
+                .collect();
+            let got = DriverReset::first_for_run(events.iter().map(|(t, ev)| (*t, ev)), "wlo1", start);
+            let want = want.map(|(s, cause)| (start + Duration::seconds(s), DriverReset { offset_s: s as f64, cause: Some(cause) }));
+            assert_eq!(got, want, "{case}");
+        }
     }
 }

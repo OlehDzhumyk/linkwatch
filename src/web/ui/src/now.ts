@@ -88,11 +88,17 @@ export function renderNowMeasure(): void {
 }
 
 /** The text key of an open run by its origin; `not_in_verdict` is not listed (task 0379). */
-const OPEN_RUN_KEY: Partial<Record<RunOrigin, MsgKey>> = {
+const OPEN_RUN_KEY = {
   network: "now.open_run",
   own_load: "now.open_run_own_load",
   observer: "now.open_run_observer",
-};
+} as const satisfies Partial<Record<RunOrigin, MsgKey>>;
+
+/** Whether the Now view lists an open run of this origin. An origin without a text, also one from
+ * a newer monitor, is not listed. */
+export function isListed(origin: RunOrigin): origin is keyof typeof OPEN_RUN_KEY {
+  return Object.prototype.hasOwnProperty.call(OPEN_RUN_KEY, origin);
+}
 
 /**
  * The open runs that the monitor sends (task 0379) and that no report episode covers yet: the
@@ -108,8 +114,8 @@ function openRuns(episodes: readonly ReportEpisode[]): { rows: HTMLElement[]; ne
   let network = 0;
   const rows = Object.values(s.ifaces).flatMap((i) => {
     const run = i.open_run as IfaceStatus["open_run"] | undefined; // an older monitor sends none
-    const key = run ? OPEN_RUN_KEY[run.origin] : undefined;
-    if (!run || !key) return [];
+    if (!run || !isListed(run.origin)) return [];
+    const key = OPEN_RUN_KEY[run.origin];
     const since = new Date(run.since).getTime();
     if (episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= since)) return [];
     const isNet = run.origin === "network";

@@ -76,20 +76,6 @@ fn origin_of(cause: Verdict, finding: &attribution::Finding, facts: &attribution
     }
 }
 
-/// The earliest driver reset of the episode's interface in `events`, with its offset from the
-/// episode start and its cause (task 0334).
-fn first_driver_reset(events: &[(DateTime<Utc>, EventKind)], ep: &ClosedEp) -> Option<attribution::DriverReset> {
-    let resets = events.iter().filter_map(|(t, ev)| match ev {
-        EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail, iface, cause }
-            if host_alert_iface(iface.as_deref(), detail) == Some(ep.iface.as_str()) =>
-        {
-            Some(attribution::DriverReset { offset_s: (*t - ep.start).num_milliseconds() as f64 / 1000.0, cause: *cause })
-        }
-        _ => None,
-    });
-    resets.min_by(|a, b| a.offset_s.total_cmp(&b.offset_s))
-}
-
 /// The AP disconnected `on` (or the association timed out).
 fn ap_disconnect_of(ev: &EventKind, on: &str) -> bool {
     matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if iface == on && (*by_ap == Some(true) || *timed_out))
@@ -134,7 +120,12 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         tick_s: inp.tick_s,
         own: flags.own,
         suspend_near: ev_near(SUSPEND_WINDOW_S, SUSPEND_WINDOW_S, &|ev| matches!(ev, EventKind::SuspendGap { .. })),
-        driver_reset: first_driver_reset(in_window(events, near_lo, near_hi), ep),
+        driver_reset: attribution::DriverReset::first_for_run(
+            in_window(events, near_lo, near_hi).iter().map(|(t, ev)| (*t, ev)),
+            &ep.iface,
+            ep.start,
+        )
+        .map(|(_, reset)| reset),
         throttled_near: {
             let (lo, hi) = (host.throttled_at.partition_point(|t| *t < near_lo), host.throttled_at.partition_point(|t| *t <= near_hi));
             lo < hi

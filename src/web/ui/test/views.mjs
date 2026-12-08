@@ -148,7 +148,8 @@ function checkOpenRunOrigin(ui, fail) {
 }
 
 /** Task 0393 f3: a sample asks for the status again only while a listed run is open; a path out
- * of the verdict can stay so for the whole session. */
+ * of the verdict can stay so for the whole session. Task 0397: an origin that the page does not
+ * know is not listed, so it does not poll. */
 function checkOpenRunPoll(ui, fail) {
   const { state } = ui;
   let feed = null;
@@ -165,8 +166,8 @@ function checkOpenRunPoll(ui, fail) {
   ui.live.connect();
   const sample = JSON.stringify({ type: "sample", ts: new Date().toISOString(), iface: "wlo1", role: "wifi", state: "ok",
     net: { ok: 3, of: 3, rtt_ms: 15 } });
-  // The case without a poll comes first: a poll holds the next one back for some seconds.
-  for (const [origin, want] of [["not_in_verdict", 0], ["observer", 1]]) {
+  // The cases without a poll come first: a poll holds the next one back for some seconds.
+  for (const [origin, want] of [["not_in_verdict", 0], ["a_newer_origin", 0], ["observer", 1]]) {
     state.status = liveStatus({ ifaces: { wlo1: iface("wlo1", "ok", 600), eth0: iface("eth0", "link_down", 600, [origin, 600]) } });
     asked = 0;
     feed.onmessage({ data: sample });
