@@ -9,6 +9,7 @@ use std::path::Path;
 mod agreement;
 mod dns_servers;
 mod hop;
+mod network_end;
 mod own_traffic;
 mod proptests;
 
