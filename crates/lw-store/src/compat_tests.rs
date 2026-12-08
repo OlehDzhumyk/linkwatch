@@ -368,7 +368,8 @@ fn the_samples_have_every_record_and_event_kind() {
         R::Sample(_) => "sample", R::Event(_) => "event", R::Wifi(_) => "wifi", R::Survey { .. } => "survey",
         R::ChannelLoad(_) => "channel_load", R::Scan(_) => "scan", R::Speed(_) => "speed",
         R::Heartbeat { .. } => "heartbeat", R::Host(_) => "host", R::Router(_) => "router", R::Lan(_) => "lan",
-        R::Unknown => "unknown", R::Counters(_) => "counters",
+        R::Unknown => "unknown",
+        R::Counters(_) => "counters",
     );
     use EventKind as E;
     let events: Vec<EventKind> = path_events().into_iter().chain(run_events()).collect();
