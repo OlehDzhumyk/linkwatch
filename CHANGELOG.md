@@ -112,6 +112,10 @@ All notable changes to `linkwatch` are documented in this file.
   (owner, 2026-12-06). Agent tool calls are checked by the Claude Code permission classifier, the
   `permissions.deny` rows (force push, `.env`) and green CI with lefthook.
 ### Added
+- **IPv6 data shape is fixed as additive (task 0314, ADR 0012):** IPv6 results will be new optional
+  fields of the same sample (`gw6`, `net6`, `tcp6`, `dns6`, `state6`, `link.ipv6`,
+  `link.gateway6`), so sessions stay format version 1 and older readers load them. IPv4 verdicts
+  do not change; broken IPv6 with working IPv4 gets its own finding (`f_ipv6_broken`). Docs only.
 - **Compat snapshots of stored sessions and the web API (task 0309):** a test fails when a field of
   a session file or of an API type is renamed or removed (`testdata/compat/session-fields.txt`,
   `testdata/compat/api-fields.txt`). A new field needs one added line.

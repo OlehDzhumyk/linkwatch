@@ -11,6 +11,7 @@ branch:
 ## Why
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "ISP and internet".
+Data shape and judging rules: [ADR 0012](../docs/adr/0012-ipv6-is-additive.md) (fields, `state6`, observer rule, `f_ipv6_broken` / `f_ipv6_path`, open questions Q1-Q5); it replaces the ADR choice in step 2.
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 There is no IPv6 probing (ROADMAP "Before 1.0", ARCHITECTURE P9 and R10). Broken IPv6 makes apps
 wait before they fall back to IPv4 (Happy Eyeballs), and users see "slow internet" while every
@@ -31,8 +32,9 @@ IPv4 probe is fine (H21 "broken IPv6").
      DNS AAAA over IPv6 transport (reuse 0224's resolver set); TCP connect over IPv6.
    - Config: `[targets] ipv6 = "auto" | "off"`; IPv6 internet targets in config docs; tests use
      only `2001:db8::/32` (RFC 3849).
-   - Core: classify per family. A new finding `f_ipv6_broken` (element `isp` or `router`) when
-     IPv4 is fine and IPv6 internet fails at least `V6_BROKEN_MIN_TICKS` while a global IPv6
+   - Core: classify per family. A new finding `f_ipv6_broken` (location `upstream` or
+     `ipv6_gateway`, no new Element; ADR 0012) when IPv4 is fine and IPv6 internet fails at least
+     `V6_BROKEN_MIN_S` while a global IPv6
      address exists. When both families fail together, the IPv4 verdict stands and no second
      incident is made. Whether this needs a new `Verdict` or `Element` value is part of the ADR;
      every new value reaches all surfaces.
@@ -40,9 +42,11 @@ IPv4 probe is fine (H21 "broken IPv6").
      internet6); the light profile probes IPv6 every 5 s.
 3. **Scenarios.**
    1. Broken IPv6 at the provider (H21). Setup: a global address exists; IPv4 fine; IPv6 internet
-      100 % loss for 2 hours; the IPv6 gateway answers. Result: `f_ipv6_broken`, element `isp`;
-      IPv4 verdict `all_ok`; a second headline line. Surfaces: headline, Markdown, support pack ISP
-      ask (EN and UK), advice "turn IPv6 off in the router until the provider fixes it", alert.
+      100 % loss for 2 hours; the IPv6 gateway answers. Result: `f_ipv6_broken`, location `upstream`;
+      IPv4 verdict `all_ok`; a second headline line. Surfaces: headline, Markdown, support pack ask
+      that names the router's IPv6 upstream or the provider (EN and UK), advice "turn IPv6 off in
+      the router until IPv6 works again; check the router's IPv6 WAN settings, then ask the
+      provider", alert.
    2. Router reboot. Both families fail on both paths. Result: one `router_problem` incident, no
       duplicate from IPv6.
    3. Negative: no IPv6 (no global address, no default route). Result: one note "no IPv6 on this
@@ -62,7 +66,7 @@ IPv4 probe is fine (H21 "broken IPv6").
 
 - [ ] An ADR records the per-family design; ARCHITECTURE P9 and R10 updated.
 - [ ] IPv6 probes for gateway, internet, DNS and TCP with explicit timeouts; `ipv6 = "off"` sends nothing (test).
-- [ ] `f_ipv6_broken` and the no-duplicate rule; rows for scenarios 1-4 pass; scenario 1 fails on master; golden files do not change.
+- [ ] `f_ipv6_broken` and the no-duplicate rule; rows for scenarios 1-5 and a row for an ADR 0012 rule 7 local send error (observer note, not loss) pass; scenario 1 fails on master; golden files do not change.
 - [ ] Every surface: headline, Markdown, support pack EN and natural UK, advice, alerts, web, locales, ts-rs bindings, `dist`; ROADMAP "IPv6 probing" item done; CHANGELOG.
 
 ## How to check
