@@ -3,16 +3,22 @@
 
 use super::*;
 
+/// `MAX_HELD_OVERRUN_TICKS` of the base, frozen at 10e6dbd: a change of the live
+/// constant must not change the reference.
+const MAX_HELD_OVERRUN_TICKS: u32 = 5;
+/// `STALL_CLEAR_ON_TIME_TICKS` of the base, frozen at 10e6dbd.
+const STALL_CLEAR_ON_TIME_TICKS: u32 = 5;
+
 impl BaseHold {
     pub(super) fn new(debounce_ticks: u32) -> Self {
         let settle = debounce_ticks.saturating_sub(1).saturating_mul(2);
         Self {
             late_in_row: 0,
             on_time_in_row: 0,
-            clear_after: classify::limits::STALL_CLEAR_ON_TIME_TICKS.max(settle + 1),
+            clear_after: STALL_CLEAR_ON_TIME_TICKS.max(settle + 1),
             debounce: debounce_ticks.max(1),
             settle,
-            cap: classify::limits::MAX_HELD_OVERRUN_TICKS + settle,
+            cap: MAX_HELD_OVERRUN_TICKS + settle,
             evidence_run: 0,
             mode: Mode::Idle,
             mark: false,
@@ -52,7 +58,7 @@ impl BaseHold {
             }
             self.leave_mode();
         }
-        if self.late_in_row > classify::limits::MAX_HELD_OVERRUN_TICKS {
+        if self.late_in_row > MAX_HELD_OVERRUN_TICKS {
             self.on_time_in_row = 0;
             self.hit(Hit::LateMark);
             return self.show_stalled(of_tick);

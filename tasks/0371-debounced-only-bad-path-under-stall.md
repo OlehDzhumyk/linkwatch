@@ -1,11 +1,11 @@
 ---
 id: 0371
 title: "A path bad only in its debounced state must not make an urgent layer during a host stall"
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0363
-branch: t3/w10-0371-design
+branch: t3/w15-0371
 ---
 
 ## Why
@@ -23,15 +23,22 @@ the merged code (6f74b1d).
 
 ## Done when
 
-- [ ] A tick fact (name chosen by the agent) says "this path is bad only in its debounced state". Settling
-      (rule 31, 31b) and Confirmed mode (rule 24) do not count such a path as layer evidence.
-- [ ] The input above sends no urgent `router_problem`; it sends the true layer or the stall mark. A row
-      in the 0343 table; it fails on the base commit (field `RED:`).
-- [ ] A real outage on on-time ticks (I2, I2b, R10, R11, R31) keeps its alert time. All other rows unchanged.
-- [ ] The second case sends no urgent alert (the weak count survives one OK tick, or the agent's rule); a red row.
-- [ ] The 0343 "Open" list no longer names the case.
+The approved spec `docs/design/0371-stall-hold.md` (owner 2026-12-08) replaces the first draft of
+these items: the hold, rule 24 and rules 31/31b stay; only the urgent gate changes (spec section 1).
 
-- Arch review 10 f5, f9, f10 moved to task 0381 (arch review 11, 2026-12-07).
+- [x] A tick fact says what the ticks on time alone show: the on-time state of each path
+      (`tick/on_time.rs:OnTimePath`, the shadow debounce of spec section 3). After a host stall the
+      urgent alert needs its proof (`tick/proof_gate.rs:ProofGate`, spec section 5); a path bad only
+      in its debounced state is good in that view.
+- [x] The input above sends no urgent `router_problem` and no other outage alert (spec Q1): row
+      C1 of `stall_oracle/named.rs`. RED: base 352b468 sends u @13.
+- [x] A real outage on on-time ticks (I2, I2b, R10, R11, R31) keeps its alert time: rows C16 (R6,
+      R10, R11, R12, R13, R19, R31, R49, R50, R54). All 0343 table rows unchanged.
+- [x] The second case sends no urgent alert, by the proof gate (spec section 8: the weak count
+      kept over one OK tick breaks P2a and P3): row C2. RED: base 352b468 sends u @13.
+- [x] Arch review 10 f5, f9, f10: done by 0381 (confirmed on 352b468: `Verdict::names_failure` in
+      lw-model, the `overrun.rs` module doc, the `verdict/host_stall.rs` comment).
+- The 0343 "Open" list: moved to Follow-ups (`tasks/0343-*.md` is not a file of this brief).
 
 ## How to check
 
@@ -70,11 +77,23 @@ right after a host stall (R54).
 - [x] 1. Spec first, no code: the oracle (P1-P4 plus the delay rule above) for every d in 1..=6 and
    every min_outage_s the config allows; the smallest automaton (or a pure window rule) that meets
    it; one transition table. Opus, design kind; the owner approves the spec.
-   Done: `docs/design/0371-stall-hold.md` (a pure window rule, the proof gate). Owner approval and
-   its open questions (section 9) are still open.
+   Done: `docs/design/0371-stall-hold.md` (a pure window rule, the proof gate). The owner approved
+   it on 2026-12-08 with the recommended answer of each question of section 9.
 - [x] 2. The exhaustive check is part of the spec: parameters d, min_outage, two paths with two
    layers, EvidenceUnderOwn, LATE_OK; lengths that reach the weak cap, a pin and its clear. It runs
    on the base and on `t3/w8-tick` 27fe17b and must find the findings above.
    Done: `crates/lw-run/src/tick/stall_oracle/`; both results in spec section 7. It finds every
    round-3 input on 27fe17b (P4, P3, P3, P4 and P2a).
-- [ ] 3. Then one worker implements it on a new branch from master, reusing the kept parts.
+- [x] 3. Then one worker implements it on a new branch from master, reusing the kept parts.
+   Done: branch `t3/w15-0371`; results in spec section 7.
+
+## Follow-ups
+
+- Remove the 0371 case from the "Open" line of `tasks/0343-overrun-hold-on-a-shown-outage.md`
+  (line "Open (review 0364 r1 Opus f2, now task 0371)"): fixed by the proof gate (rows C1, C2).
+- Spec Q1 follow-up: after a stall with no proof, send the marked (not urgent) alert and show the
+  mark on the live verdict.
+- The debounce rule is in two places: `PathClassifier::debounce` (lw-core) and
+  `tick/on_time.rs:OnTimePath::feed`. Extract one debounce type in lw-core that both use.
+- With a probe interval other than 1 s, the recent window of the gate is `min_outage_s` ticks,
+  not seconds (`proof_gate.rs:Recent`); `long` uses seconds. Decide if the window must be seconds.

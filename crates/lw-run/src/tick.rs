@@ -8,19 +8,25 @@ use lw_sense::resolvers;
 mod hop;
 mod limits;
 mod links;
+mod on_time;
 mod open_run;
 mod outage_alert;
 mod overrun;
 mod paths;
+mod proof_gate;
 mod tick_class;
 mod timing;
 mod verdict_track;
 pub(super) use hop::IspHop;
 use hop::*;
 use links::LinkTrack;
+use on_time::OnTimePath;
 use outage_alert::*;
 use overrun::*;
+#[cfg(test)]
+use paths::TickPaths;
 use paths::{Paths, TickFacts};
+use proof_gate::ProofGate;
 use tick_class::{ClassOf, TickClass};
 use timing::TickClock;
 use verdict_track::VerdictTrack;
@@ -87,11 +93,12 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
         sum.ticks += 1;
-        let facts = TickFacts { at, period, overrun, speedtest_iface, scanning };
-        let (states, class) = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
+        let late = clock.late(overrun);
+        let facts = TickFacts { at, period, overrun, host_late: late.host_late(), speedtest_iface, scanning };
+        let tp = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
-        let step = verdict.step(verdict_of_tick(&states, hop.known()), clock.late(overrun), class, at);
+        let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), at);
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
         verdict.publish(&ctx, step, hop.addr());

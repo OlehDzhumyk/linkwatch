@@ -10,7 +10,8 @@ pub(super) enum AlertGate {
     /// the host, not the network.
     HostStalled,
     /// The tick was on time, its class was evidence ([`TickClass::Evidence`]) and no settle
-    /// window was open after it: the urgent alert may go.
+    /// window was open after it: the urgent alert may go. After a host stall it also needs the
+    /// proof of the ticks on time ([`super::proof_gate::ProofGate::gate`], task 0371).
     Network,
     /// A late tick, a tick of our own activity, a good tick or a tick in a settle window: no
     /// outage alert goes (task 0343 D2). A late or own tick never sends the urgent alert.

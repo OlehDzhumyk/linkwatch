@@ -33,7 +33,8 @@ use mode::{Mode, StallMark, Weak};
 /// outage held by late ticks, shows a failing held layer with the mark and pins it. The mark
 /// clears after `clear_after` ticks on time in a row, and the outage time of the alert starts
 /// again ([`OverrunHold::outage_since`]). The alert ([`OverrunHold::alert_gate`], D2): while the
-/// mark is set, it names the host; else the urgent alert goes only after evidence on time.
+/// mark is set, it names the host; else the urgent alert goes only after evidence on time. After a
+/// host stall the proof gate can close it ([`super::proof_gate::ProofGate`], task 0371).
 ///
 /// The hold writes no recorded field: full load and `--reclassify` read the same samples.
 pub(super) struct OverrunHold {

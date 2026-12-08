@@ -81,7 +81,7 @@ proptest! {
         let mut track = VerdictTrack::new(debounce, min_outage_s, t0);
         for (i, t) in (0i64..).zip(&ticks) {
             let was_pinned = track.pinned();
-            let step = track.step(t.of_tick, t.late, t.class, t0 + chrono::Duration::seconds(i));
+            let step = track.step(t.of_tick, t.of_tick.verdict, t.late, t.class, t0 + chrono::Duration::seconds(i));
             let urgent = step.alert.as_ref().is_some_and(|m| m.urgent);
             prop_assert!(!(urgent && track.host_stalled()), "tick {i}: an urgent alert with the stall mark");
             let on_time_evidence = !t.late.overrun && !t.late.after_long_run && t.class == TickClass::Evidence;
@@ -97,7 +97,7 @@ proptest! {
         let on_time = Late { overrun: false, after_long_run: false };
         for (i, verdict) in (ticks.len() as i64..).zip(tail.into_iter().take(clear_after as usize)) {
             let of_tick = LiveVerdict::new(verdict, false);
-            track.step(of_tick, on_time, TickClass::Good, t0 + chrono::Duration::seconds(i));
+            track.step(of_tick, verdict, on_time, TickClass::Good, t0 + chrono::Duration::seconds(i));
         }
         prop_assert!(!track.host_stalled(), "{clear_after} good ticks on time did not clear the mark");
     }

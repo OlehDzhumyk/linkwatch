@@ -1,6 +1,7 @@
 # 0371: the host-stall hold of urgent outage alerts (design)
 
-Status: design, for owner approval. Task: `tasks/0371-debounced-only-bad-path-under-stall.md`.
+Status: approved by the owner 2026-12-08 (the recommended answer of each question of section 9);
+implemented on `t3/w15-0371` (section 7). Task: `tasks/0371-debounced-only-bad-path-under-stall.md`.
 Base: 10e6dbd. Check: `crates/lw-run/src/tick/stall_oracle/` (section 7).
 Values: d = `debounce_ticks`, min = `alerts.min_outage_s`, settle = 2(d-1),
 cap = `MAX_HELD_OVERRUN_TICKS` + settle. Letters of a tick (two paths, `wlo1` and `eth0`):
@@ -190,6 +191,24 @@ real step, deep: P1 0, P2a 10671, P2b 0, P3 10681, P4 14013 (small: P2a 110, P3 
 candidate and simpler rules: as on base (they run on B, not on the real step)
 named, real step: C3 P4 (u@33, bound 16); C4 C5 C6 P3; C7 P4 (u@39); C8 P4 (u@27);
   C9 P2a and P4 (no urgent; B u@71); C15 P3; nothing on C1 C2 C10-C14 C16
+```
+
+Results on t3/w15-0371 (the proof gate in the live step: `tick/proof_gate.rs`, `tick/on_time.rs`;
+local Docker, image `deskd-dev-check`, debug, 58 s for all 118 tests of lw-run). Since this branch
+the copy check compares the real step with the frozen base step under the candidate gate (the real
+step is that rule). The real-step tests are no longer ignored, except the deep sweep. Tests: 8 ok.
+B was not refreshed: on 352b468, before the change, the real step equalled B on every tick (small
+and deep), with the same counts as on 10e6dbd above. B now uses its own frozen copies of
+`MAX_HELD_OVERRUN_TICKS` and `STALL_CLEAR_ON_TIME_TICKS` (5 and 5, as at 10e6dbd).
+
+```
+small: 6048 cases, 282960 ticks; deep: 392448 cases, 17549184 ticks
+copy: the real step equals B with the candidate gate on every tick (small and deep)
+reach: as on base 10e6dbd (the events are counted on B)
+real step, small and deep: P1 0, P2a 0, P2b 0, P3 0, P4 0
+candidate and simpler rules: as on base 10e6dbd
+named, real step: no violation; first urgent alert = "Wanted" of section 2 on C1-C16
+  (C7 u@24, C8 u@14, C9 u@71, C10 u@12, C13 u@52, C14 u@13; none on C1 C2 C4 C5 C6 C11 C15)
 ```
 
 ## 8. Why each simpler rule fails

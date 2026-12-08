@@ -3,8 +3,9 @@
 //!
 //! It drives the real tick step over two paths and, over the same inputs, a frozen copy of the
 //! base step (the reference) and the gate rules of the spec: the candidate rule and the simpler
-//! rules that fail. The tests that fail on base are ignored, so master stays green. Run them all
-//! (about 65 s in debug on the CI host):
+//! rules that fail. Since task 0371 the real step is the candidate rule: the copy check compares
+//! it with the frozen base step under the candidate gate. The deep sweeps are ignored (about
+//! 1 min). Run them all (about 65 s in debug on the CI host):
 //! `cargo test --locked -p lw-run --lib stall_oracle -- --include-ignored --nocapture`.
 
 use super::*;
@@ -64,14 +65,14 @@ fn broken(t: &Tally, sys: System, props: &[Prop]) -> Vec<String> {
     props.iter().filter(|p| t.count(sys, **p) > 0).map(|p| format!("{sys:?} {p:?} {}", t.count(sys, *p))).collect()
 }
 
-/// CI: on the small sweep, the frozen copy is the real step, the real step keeps P1, P2 and P4,
-/// the candidate keeps P1-P4, and every debounce reaches the weak cap, a pin and its clear.
+/// CI: on the small sweep, the real step is the frozen copy with the candidate gate, the real
+/// step and the candidate keep P1-P4, and every debounce reaches the weak cap, a pin and its clear.
 #[test]
 fn the_small_sweep_meets_the_oracle() {
     let t = sweep(&small(), &[GateRule::Candidate]);
     let report = t.summary(&[System::Real, CANDIDATE]);
     println!("{report}");
-    let mut bad = broken(&t, System::Real, &[Prop::P1, Prop::P2a, Prop::P2b, Prop::P4]);
+    let mut bad = broken(&t, System::Real, &PROPS);
     bad.extend(broken(&t, CANDIDATE, &PROPS));
     bad.extend(t.copy.keys().map(|d| format!("copy differs for d={d}")));
     bad.extend(unreached(&t));
@@ -107,6 +108,20 @@ fn the_candidate_keeps_the_alert_time_of_the_rows() {
         assert_eq!(first_urgent(&r.base), Some(want), "{}: base", n.name);
         assert_eq!(first_urgent(&r.outs[&CANDIDATE]), Some(want), "{}: candidate", n.name);
     }
+}
+
+/// CI (task 0371): the real step gives the "Wanted" column of spec section 2 on each case
+/// C1-C16: the tick of its first urgent alert, or none.
+#[test]
+fn the_real_step_sends_the_wanted_urgent_alert_of_each_case() {
+    let got: Vec<String> = named::all()
+        .iter()
+        .filter_map(|n| {
+            let real = first_urgent(&head::drive(&n.case.ticks, n.case.d, n.case.min).1);
+            (real != n.want).then(|| format!("{}: got {real:?}, wanted {:?}", n.name, n.want))
+        })
+        .collect();
+    assert!(got.is_empty(), "{got:#?}");
 }
 
 /// CI: each simpler rule of the spec breaks the oracle on its input; the candidate does not.
@@ -147,18 +162,18 @@ fn named_report() -> (String, usize) {
     (s, real_bad)
 }
 
-/// The real step keeps the oracle on every named input (fails on base: P3 on C1 C2 C4-C8 C15).
+/// CI: the real step keeps the oracle on every named input (failed on base 352b468: P3 on C1 C2
+/// C4-C8 C15).
 #[test]
-#[ignore = "0371 oracle: fails on base"]
 fn the_real_step_meets_the_oracle_on_the_named_inputs() {
     let (report, real_bad) = named_report();
     println!("{report}");
     assert_eq!(real_bad, 0, "{report}");
 }
 
-/// The real step keeps the oracle on the deep sweep (fails on base: P3).
+/// The real step keeps the oracle on the deep sweep (failed on base 352b468: P3 12726 cases).
 #[test]
-#[ignore = "0371 oracle: fails on base"]
+#[ignore = "0371 oracle: deep sweep, about 1 min"]
 fn the_real_step_meets_the_oracle_on_the_deep_sweep() {
     let t = deep_tally();
     let report = t.summary(&[System::Real]);
@@ -166,8 +181,8 @@ fn the_real_step_meets_the_oracle_on_the_deep_sweep() {
     assert!(broken(t, System::Real, &PROPS).is_empty(), "{report}");
 }
 
-/// The deep sweep: the candidate keeps P1-P4, each simpler rule breaks one, the frozen copy is the
-/// real step, and every debounce reaches the weak cap, a pin and its clear.
+/// The deep sweep: the candidate keeps P1-P4, each simpler rule breaks one, the real step is the
+/// frozen copy with the candidate gate, and every debounce reaches the weak cap, a pin and its clear.
 #[test]
 #[ignore = "0371 oracle: deep sweep, about 1 min"]
 fn the_deep_sweep_meets_the_oracle() {
