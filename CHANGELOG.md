@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Wi-Fi-only needs the cable up at that time (task 0388):** the support pack counts a Wi-Fi
+  outage toward a Wi-Fi-only fault only when no cable of any session failed at that time and a
+  cable was measured, with no outage, for the whole outage. A wired incident (a cable that failed
+  while another session on the same network stayed up) now stops the Wi-Fi-only fault, as a mixed
+  incident did. Before, a cable that failed at the same time still gave "do NOT file an ISP ticket".
 - **One printed dBm rule in the web UI and the findings (task 0361):** the report signal tile, the
   session compare table and the `f_iface_sig` finding print a signal near the weak limit as
   `verdict::printed_dbm` does (-74.6 dBm prints as -74.6, not as the weak -75). The compare table

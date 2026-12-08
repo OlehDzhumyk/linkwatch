@@ -72,6 +72,9 @@ Rules that follow:
    the host or our own speed test explains keeps its cause (review 0300 R3). A one-path `dns`
    stays: `dns_down` proves that the radio carried traffic, so a cluster of DNS failures is
    never a local or band-specific Wi-Fi incident either (R4).
+   In the support pack "stayed up" is checked per episode (task 0388): a Wi-Fi outage shows a
+   Wi-Fi-only fault only when no cable failed at that time and a cable had no outage for all of
+   it; the cable that a corrected outage names (`wired_problem`) stops the fault.
 5. A weak or busy radio blinds nothing in an episode with that proof (task 0284): the router
    answered, so the radio carried the ticks. Without the proof the blind stays and the finding
    is inconclusive.
