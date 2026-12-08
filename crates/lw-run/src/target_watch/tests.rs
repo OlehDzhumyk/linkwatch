@@ -57,13 +57,16 @@ fn first_split(targets: Vec<PathTarget>, obs: Vec<Observation>) -> Option<(usize
     got.into_iter().next()
 }
 
+/// One row: the case, the start targets, the observations, and the first split (index and change).
+type Row = (&'static str, Vec<PathTarget>, Vec<Observation>, Option<(usize, NetworkChange)>);
+
 #[test]
 fn target_watch_state_table() {
     let at = |i: usize, c: NetworkChange| Some((i, c));
     let new_ip_same_subnet = gw("eth0", "192.0.2.1", Some(MAC_A), "192.0.2.0/24");
     let fill_mac_start = vec![target("eth0", IfaceRole::Ethernet, None, None)];
     #[rustfmt::skip]
-    let rows: Vec<(&str, Vec<PathTarget>, Vec<Observation>, Option<(usize, NetworkChange)>)> = vec![
+    let rows: Vec<Row> = vec![
         ("one Different read: no split", start_a(), vec![on_b("eth0")], None),
         ("two Different reads in a row: split", start_a(), vec![on_b("eth0"), on_b("eth0")], at(1, change("eth0", TargetStep::GatewayMac))),
         ("an SSID change confirms with step ssid", start_a(), vec![ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1")], at(2, change("wlo1", TargetStep::Ssid))),

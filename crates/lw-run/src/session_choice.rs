@@ -34,7 +34,7 @@ pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value)
 /// What a start chose: the session id, its start time when it continues, the configuration sections
 /// that changed in a continued session, the note when the network alone opened a new session, and
 /// the targets the session measures.
-#[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 #[derive(Debug)]
 pub(crate) struct Choice {
     pub id: String,

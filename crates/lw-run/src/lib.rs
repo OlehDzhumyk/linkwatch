@@ -184,7 +184,7 @@ struct Process {
     live: Live,
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
-    #[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+    #[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
     watch_tap: target_watch::WatchTap,
 }
 

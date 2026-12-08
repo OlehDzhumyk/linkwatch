@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
 /// One observation of one path, sent by the tasks that already read the network.
-#[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Observation {
     /// The gateway read of `security_loop` (every 5 s). It is one read of the rule. A path down
@@ -23,7 +23,7 @@ pub(crate) enum Observation {
 #[derive(Debug)]
 pub(crate) struct TargetWatch {}
 
-#[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 impl TargetWatch {
     pub(crate) fn new(_targets: Vec<PathTarget>) -> Self {
         Self {}
@@ -37,7 +37,7 @@ impl TargetWatch {
 
 /// The observation queue of the current session's watch. `run_session` puts it here; tests take it
 /// to feed observations to a running monitor.
-#[cfg_attr(not(test), allow(dead_code))] // stub of round 2 item 1; items 3-5 use it
+#[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
 #[derive(Clone, Default)]
 pub(crate) struct WatchTap(Arc<Mutex<Option<mpsc::Sender<Observation>>>>);
 
