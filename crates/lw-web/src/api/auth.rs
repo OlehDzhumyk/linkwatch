@@ -3,17 +3,23 @@
 
 use super::ApiError;
 use crate::AppState;
+use crate::token::Access;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 pub(super) const NO_TOKEN: &str = "set [web] token to enable control";
+/// Control is off because the token file is not valid (task 0440).
+pub(super) const BAD_TOKEN_FILE: &str = "the web token file is not valid: run `linkwatch check` on the device";
 
 /// Reason why control is off, or None when on. The token middleware has already
 /// authenticated every request that reaches a handler when a token is configured.
 pub(super) fn control_off(st: &AppState, authed: bool) -> Option<&'static str> {
-    if st.token.is_none() {
-        Some(NO_TOKEN)
-    } else if !authed {
+    match st.tokens.access() {
+        Access::Open => return Some(NO_TOKEN),
+        Access::Locked => return Some(BAD_TOKEN_FILE),
+        Access::Token(_) => {}
+    }
+    if !authed {
         Some(READ_ONLY)
     } else if st.control.is_none() {
         Some("measurement control is not available in this process")
@@ -75,7 +81,7 @@ pub(super) fn rate_limited(
 }
 
 pub(super) fn require_post_auth(st: &AppState, headers: &HeaderMap, no_token_msg: &str) -> Result<(), ApiError> {
-    if st.token.is_none() {
+    if !matches!(st.tokens.access(), Access::Token(_)) {
         return Err(ApiError(StatusCode::FORBIDDEN, no_token_msg.into()));
     }
     if !same_origin(headers) {

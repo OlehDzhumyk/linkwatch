@@ -2,6 +2,7 @@
 //! the sign-in page for a person without the token, and the security headers.
 //! The cases and their answers: the state table of task 0439.
 
+use crate::token::Access;
 use crate::{AppState, Authed, signin};
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -27,8 +28,10 @@ pub(crate) enum Given {
 }
 
 impl Given {
-    fn of<'a>(mut values: impl Iterator<Item = &'a str>, tok: &[u8]) -> Self {
-        values.try_fold(Self::Absent, |_, v| if eq_const(v.as_bytes(), tok) { Err(()) } else { Ok(Self::Wrong) }).unwrap_or(Self::Right)
+    /// `tok` None (locked): every given value is wrong.
+    fn of<'a>(mut values: impl Iterator<Item = &'a str>, tok: Option<&[u8]>) -> Self {
+        let right = |v: &str| tok.is_some_and(|t| eq_const(v.as_bytes(), t));
+        values.try_fold(Self::Absent, |_, v| if right(v) { Err(()) } else { Ok(Self::Wrong) }).unwrap_or(Self::Right)
     }
 }
 
@@ -81,13 +84,13 @@ struct Creds {
     query: Given,
 }
 
-fn creds(req: &Request, tok: &[u8]) -> Creds {
+fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
     let headers = req.headers();
     let bearer = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|v| eq_const(v.trim().as_bytes(), tok));
+        .is_some_and(|v| tok.is_some_and(|t| eq_const(v.trim().as_bytes(), t)));
     let cookies = headers
         .get_all(header::COOKIE)
         .iter()
@@ -101,13 +104,18 @@ fn creds(req: &Request, tok: &[u8]) -> Creds {
 }
 
 /// Access control (optional token, Host check) and security headers for every response.
+/// A locked server (bad token file at start) answers as a server with a token that nobody has.
 pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
-    let Some(tok) = st.token.clone() else {
-        if let Some(r) = host_refused(req.headers()) {
-            return r;
+    let tok = match st.tokens.access() {
+        Access::Open => {
+            if let Some(r) = host_refused(req.headers()) {
+                return r;
+            }
+            req.extensions_mut().insert(Authed(true));
+            return secured(next.run(req).await, None);
         }
-        req.extensions_mut().insert(Authed(true));
-        return secured(next.run(req).await, None);
+        Access::Token(t) => Some(t),
+        Access::Locked => None,
     };
     let path = req.uri().path();
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
@@ -115,8 +123,8 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         req.extensions_mut().insert(Authed(false));
         return secured(next.run(req).await, None);
     }
-    let c = creds(&req, tok.as_bytes());
-    if c.bearer || c.cookie == Given::Right || c.query == Given::Right {
+    let c = creds(&req, tok.as_deref().map(str::as_bytes));
+    if let (true, Some(tok)) = (c.bearer || c.cookie == Given::Right || c.query == Given::Right, tok) {
         if c.query == Given::Right && read_only && !app_resource(path) {
             // The token leaves the URL: the browser keeps the cookie and loads the same page.
             let target = signin::local_target(path, req.uri().query());

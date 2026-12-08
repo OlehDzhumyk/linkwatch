@@ -27,7 +27,7 @@ fn write(path: &Path, secret: &str) {
 async fn start_file(path: &Path) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let file = TokenFile { path: path.to_path_buf(), recheck: Duration::ZERO, read };
+    let file = TokenFile { path: path.to_path_buf(), recheck: Duration::ZERO, read, open_if_missing: true };
     let opts = WebRouterOpts { token_file: Some(file), ..Default::default() };
     let d = PathBuf::from("/nonexistent");
     tokio::spawn(serve_on_with_opts(listener, Live::new(), d, None, None, None, opts, std::future::pending()));

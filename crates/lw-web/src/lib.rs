@@ -16,7 +16,11 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 
 mod access;
 mod api;
+pub mod limits;
 mod signin;
+mod token;
+
+pub use token::{TokenFile, TokenRead, TokenReader};
 
 use crate::control::ControlHandle;
 use crate::live::Live;
@@ -96,8 +100,8 @@ pub(crate) struct AppState {
     pub site: Option<Arc<Site>>,
     /// Becomes true on shutdown; ends SSE streams.
     pub stop: watch::Receiver<bool>,
-    /// Optional access token (see `config::Web::token`).
-    pub token: Option<Arc<str>>,
+    /// The access token: `[web] token`, or the token file read again when it changes (task 0440).
+    pub tokens: Arc<token::Tokens>,
     /// Limits concurrent history reads from disk: they share the blocking thread pool
     /// with the store writer, which must never starve.
     pub disk: Arc<tokio::sync::Semaphore>,
@@ -151,7 +155,7 @@ impl AppState {
             data_dir: Arc::new(data_dir),
             site,
             stop,
-            token: token.map(Arc::from),
+            tokens: Arc::new(token::Tokens::new(token, opts.token_file.clone())),
             disk: Arc::new(tokio::sync::Semaphore::new(MAX_DISK_READS)),
             sse: Arc::new(tokio::sync::Semaphore::new(MAX_SSE)),
             history: Arc::default(),
@@ -183,6 +187,8 @@ pub struct WebRouterOpts {
     pub nvd_api_key: Option<String>,
     /// `[web] view = "open"`: GET requests need no token; everything else still does.
     pub open_view: bool,
+    /// The token file, used when no config token is given (task 0440).
+    pub token_file: Option<TokenFile>,
 }
 
 /// Concurrent history reads.
@@ -221,13 +227,6 @@ pub async fn serve_with_router(
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     let listener = TcpListener::bind(listen).await.map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))?;
-    tracing::info!("web: UI on http://{listen}/{}", if token.is_some() { " (token required)" } else { "" });
-    if token.is_none() && !listen.ip().is_loopback() {
-        tracing::warn!("web: listening on {listen} without a token: everyone on this network can read the UI");
-    }
-    if token.is_none() && control.is_some() {
-        tracing::info!("web: measurement control is off; set [web] token to switch sessions from the UI");
-    }
     serve_on_with_opts(listener, live, data_dir, site, token, control, opts, shutdown).await
 }
 
@@ -258,6 +257,9 @@ pub(crate) async fn serve_on_with_opts(
     let (stop_tx, stop_rx) = watch::channel(false);
     let mut stop_wait = stop_rx.clone();
     let state = AppState::new(live, data_dir, site, token, control, opts, stop_rx.clone());
+    if let Ok(listen) = listener.local_addr() {
+        log_access(listen, &state);
+    }
     tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx));
     let server = axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
@@ -274,6 +276,23 @@ pub(crate) async fn serve_on_with_opts(
             tracing::warn!("web: connections still open at shutdown, stopping anyway");
             Ok(())
         }
+    }
+}
+
+/// One line on the access rule at start, and a warning when everyone on the network can read the UI.
+fn log_access(listen: SocketAddr, st: &AppState) {
+    let access = st.tokens.access();
+    let note = match access {
+        token::Access::Token(_) => " (token required)",
+        token::Access::Locked => " (sign-in page only: the token file is not valid)",
+        token::Access::Open => "",
+    };
+    tracing::info!("web: UI on http://{listen}/{note}");
+    if matches!(access, token::Access::Open) && !listen.ip().is_loopback() {
+        tracing::warn!("web: listening on {listen} without a token: everyone on this network can read the UI");
+    }
+    if !matches!(access, token::Access::Token(_)) && st.control.is_some() {
+        tracing::info!("web: measurement control is off; set a web token to switch sessions from the UI");
     }
 }
 
