@@ -4,6 +4,9 @@ use super::dns::DnsMemory;
 use crate::model::DnsClass::{Provider, Public, Router};
 use crate::model::{DnsClass, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
 
+/// (case, DNS queries in order as (class, answered), the path counts a DNS failure).
+type MemoryRow<'a> = (&'a str, &'a [(Option<DnsClass>, bool)], bool);
+
 fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
     Sample {
         iface: "wlo1".into(),
@@ -33,7 +36,7 @@ fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
 #[test]
 fn a_class_that_fails_twice_in_a_row_counts_while_other_classes_answer() {
     let (r, p, u) = (Some(Router), Some(Provider), Some(Public));
-    let rows: [(&str, &[(Option<DnsClass>, bool)], bool); 11] = [
+    let rows: [MemoryRow<'_>; 11] = [
         ("s1 provider outage", &[(r, false), (p, false), (u, true), (r, false), (p, false)], true),
         ("s1 holds while the public server answers", &[(r, false), (p, false), (u, true), (r, false), (p, false), (u, true)], true),
         ("s2 router hangs", &[(r, false), (p, true), (u, true), (r, false)], true),

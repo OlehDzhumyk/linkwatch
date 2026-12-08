@@ -256,7 +256,7 @@ mod tests {
     fn reply_checks() {
         let q = build_query(0x1111, "Example.com").unwrap();
         assert_eq!(check_reply(&reply_for(&q, 0), &q), Reply::Answer(DnsAnswer::Ok));
-        assert_eq!(check_reply(&reply_for(&q, 3), &q), Reply::Answer(DnsAnswer::Ok));
+        assert_eq!(check_reply(&reply_for(&q, 3), &q), Reply::Answer(DnsAnswer::Nxdomain));
         assert_eq!(check_reply(&reply_for(&q, 2), &q), Reply::Answer(DnsAnswer::Servfail));
         let mut lower = reply_for(&q, 0);
         lower[HEADER_LEN + 1] = b'e';

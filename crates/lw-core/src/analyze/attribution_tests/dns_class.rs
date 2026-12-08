@@ -3,6 +3,9 @@
 use super::*;
 use crate::model::{ClassTally, DnsClassCounts};
 
+/// (case, router, provider, public, TCP answers, DNS cause).
+type CauseRow = (&'static str, ClassTally, ClassTally, ClassTally, u32, Option<NetworkCause>);
+
 fn t(ok: u32, fail: u32) -> ClassTally {
     ClassTally { ok, fail }
 }
@@ -24,7 +27,7 @@ fn dns_cause(f: &IncidentFacts) -> Option<NetworkCause> {
 fn the_failing_class_names_the_dns_cause() {
     use NetworkCause::{DnsAll, DnsProvider, DnsRouter};
     let none = t(0, 0);
-    let rows: [(&str, ClassTally, ClassTally, ClassTally, u32, Option<NetworkCause>); 10] = [
+    let rows: [CauseRow; 10] = [
         ("s1 provider outage, the router relays it", t(0, 3), t(0, 3), t(3, 0), 5, Some(DnsProvider)),
         ("s2 router relay hangs", t(0, 3), t(3, 0), t(3, 0), 5, Some(DnsRouter)),
         ("router fails, no provider class, public answers", t(0, 3), none, t(3, 0), 5, Some(DnsRouter)),
