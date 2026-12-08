@@ -18,7 +18,7 @@ The old musts of 0379 are closed by `ak review verify` against t3/w15-0379.
 ## Done when
 
 - [x] t3/w15-0379 merged with a review of its head.
-- [ ] Owned files: CHANGELOG.md, crates/lw-live/src/lib.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/open_run.rs, crates/lw-web/src/demo.rs, src/web/ui/dist/live.js, src/web/ui/dist/locale_en.js, src/web/ui/dist/locale_uk.js, src/web/ui/dist/now.js, src/web/ui/src/api/IfaceStatus.ts, src/web/ui/src/api/OpenRun.ts, src/web/ui/src/api/RunOrigin.ts, src/web/ui/src/live.ts, src/web/ui/src/locale_en.ts, src/web/ui/src/locale_uk.ts, src/web/ui/src/now.ts, src/web/ui/test/views.mjs, tasks/0379-now-view-open-runs-only-for-verdict-paths.md, testdata/compat/api-fields.txt
+- [x] Owned files: CHANGELOG.md, crates/lw-live/src/lib.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/open_run.rs, crates/lw-web/src/demo.rs, src/web/ui/dist/live.js, src/web/ui/dist/locale_en.js, src/web/ui/dist/locale_uk.js, src/web/ui/dist/now.js, src/web/ui/src/api/IfaceStatus.ts, src/web/ui/src/api/OpenRun.ts, src/web/ui/src/api/RunOrigin.ts, src/web/ui/src/live.ts, src/web/ui/src/locale_en.ts, src/web/ui/src/locale_uk.ts, src/web/ui/src/now.ts, src/web/ui/test/views.mjs, tasks/0379-now-view-open-runs-only-for-verdict-paths.md, testdata/compat/api-fields.txt
 
 ## How to check
 

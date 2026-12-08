@@ -1,7 +1,7 @@
 ---
 id: 0396
 title: redo of 0371: stall hold proof gate
-status: in-progress
+status: done
 priority: p2
 size: s
 depends: 0371
@@ -19,8 +19,8 @@ Follow-up: add the old must inputs to stall_oracle/named.rs as CI rows (with tas
 
 ## Done when
 
-- [ ] t3/w15-0371 merged with a review of its head.
-- [ ] Owned files: CHANGELOG.md, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/on_time.rs, crates/lw-run/src/tick/outage_alert.rs, crates/lw-run/src/tick/overrun.rs, crates/lw-run/src/tick/overrun_tests.rs, crates/lw-run/src/tick/paths.rs, crates/lw-run/src/tick/proof_gate.rs, crates/lw-run/src/tick/speedtest_tests.rs, crates/lw-run/src/tick/stall_oracle/base_hold.rs, crates/lw-run/src/tick/stall_oracle/base_step.rs, crates/lw-run/src/tick/stall_oracle/head.rs, crates/lw-run/src/tick/stall_oracle/mod.rs, crates/lw-run/src/tick/stall_oracle/named.rs, crates/lw-run/src/tick/stall_oracle/sweep.rs, crates/lw-run/src/tick/stall_tests.rs, crates/lw-run/src/tick/verdict_input_tests.rs, crates/lw-run/src/tick/verdict_track.rs, crates/lw-run/src/tick/verdict_track_props.rs, docs/ANALYSIS-MAP.md, docs/design/0371-stall-hold.md, tasks/0371-debounced-only-bad-path-under-stall.md
+- [x] t3/w15-0371 merged with a review of its head.
+- [x] Owned files: CHANGELOG.md, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/on_time.rs, crates/lw-run/src/tick/outage_alert.rs, crates/lw-run/src/tick/overrun.rs, crates/lw-run/src/tick/overrun_tests.rs, crates/lw-run/src/tick/paths.rs, crates/lw-run/src/tick/proof_gate.rs, crates/lw-run/src/tick/speedtest_tests.rs, crates/lw-run/src/tick/stall_oracle/base_hold.rs, crates/lw-run/src/tick/stall_oracle/base_step.rs, crates/lw-run/src/tick/stall_oracle/head.rs, crates/lw-run/src/tick/stall_oracle/mod.rs, crates/lw-run/src/tick/stall_oracle/named.rs, crates/lw-run/src/tick/stall_oracle/sweep.rs, crates/lw-run/src/tick/stall_tests.rs, crates/lw-run/src/tick/verdict_input_tests.rs, crates/lw-run/src/tick/verdict_track.rs, crates/lw-run/src/tick/verdict_track_props.rs, docs/ANALYSIS-MAP.md, docs/design/0371-stall-hold.md, tasks/0371-debounced-only-bad-path-under-stall.md
 
 ## How to check
 
