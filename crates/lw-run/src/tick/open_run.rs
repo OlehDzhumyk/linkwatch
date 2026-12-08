@@ -313,8 +313,8 @@ mod tests {
 
     /// One session of `wlo1` through the live classifier, the open run and the report: the phases
     /// `(net, ticks)` with a tick of `probe_ms`, and a driver reset before the sample of each tick
-    /// in `resets`. Returns whether the live run and the last report episode blame the observer.
-    fn observer_live_and_report(probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64, HostAlertCause)]) -> (bool, bool) {
+    /// in `resets`. Returns the live open run and the last report episode.
+    fn live_and_report(probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64, HostAlertCause)]) -> (OpenRun, analyze::Episode) {
         let mut cfg = Classify::default();
         cfg.resolve(probe_ms);
         let opts = analyze::Opts {
@@ -351,9 +351,41 @@ mod tests {
             (il.state, il.state_since, il.last) = (Some(classifier.state()), Some(classifier.since()), Some(s));
             step(&mut il, v, &events, &cfg, at);
         }
-        let live = il.open_run.expect("the path is still bad").origin == RunOrigin::Observer;
-        let episodes = report.report(&[]).episodes;
-        (live, episodes.last().expect("an episode").finding.attribution.is_observer())
+        let live = il.open_run.expect("the path is still bad");
+        (live, report.report(&[]).episodes.pop().expect("an episode"))
+    }
+
+    /// Whether the live run and the last report episode blame the observer ([`live_and_report`]).
+    fn observer_live_and_report(probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64, HostAlertCause)]) -> (bool, bool) {
+        let (live, episode) = live_and_report(probe_ms, phases, resets);
+        (live.origin == RunOrigin::Observer, episode.finding.attribution.is_observer())
+    }
+
+    /// The live open run starts where the report episode of the same ticks starts: at its first
+    /// bad tick, not when the debounced state turns bad (task 0402, arch review 14 f2).
+    #[test]
+    fn the_live_run_starts_where_the_report_episode_starts() {
+        use Net::{Gone as Absent, Lan, Ok as Up, Wan};
+        // (case, probe ms, phases, resets at ticks, start tick of the run and the episode)
+        type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], i64);
+        let rows: [Row; 7] = [
+            ("wan_down from t0, debounce 3", 1000, &[(Up, 10), (Wan, 20)], &[], 10),
+            ("bad from the first tick", 1000, &[(Wan, 20)], &[], 0),
+            ("a run shorter than the debounce, then a real run", 1000, &[(Up, 10), (Wan, 2), (Up, 10), (Wan, 20)], &[], 22),
+            ("a blip inside the merge gap joins the run", 1000, &[(Up, 10), (Wan, 2), (Up, 3), (Wan, 20)], &[], 10),
+            ("link lost and back inside one run", 1000, &[(Up, 10), (Wan, 5), (Absent, 3), (Lan, 10)], &[], 10),
+            ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[], 10),
+            ("a driver reset near the run start", 1000, &[(Up, 10), (Absent, 20)], &[(10, HostAlertCause::Gone)], 10),
+        ];
+        let wrong: Vec<_> = rows
+            .into_iter()
+            .filter_map(|(case, probe_ms, phases, resets, start)| {
+                let (live, episode) = live_and_report(probe_ms, phases, resets);
+                let got = (live.since, episode.start);
+                (got != (t(start), t(start))).then_some((case, got))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "(case, (live since, report start)): {wrong:#?}");
     }
 
     #[test]

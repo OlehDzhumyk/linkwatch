@@ -18,6 +18,24 @@ Arch review 14 S1 with f2, f3, f7 (.git/handover/1-0-arch-review-14.md). `crates
 - [ ] Rows: OpenRun.since equals the report episode start (f2); a Wi-Fi with an address but no carrier flag then assoc_lost opens a live run as the report does (f3). Red on base.
 - [ ] The 0393 live-vs-report table still passes.
 
+## State table (before code)
+
+1 s ticks, debounce 3, merge gap 5 s. Start: `OpenRun.since` of a new run; report: the last episode start.
+
+| Case | Ticks | Report start | Live on base | Live after |
+| --- | --- | --- | --- | --- |
+| f2 wan_down from t0 | Up 10, Wan 20 | t10 | t12 (debounced) | t10 |
+| run shorter than the debounce, then a real run | Up 10, Wan 2, Up 10, Wan 20 | t22 (short run closed by the gap) | t24 | t22 |
+| blip inside the merge gap | Up 10, Wan 2, Up 3, Wan 20 | t10 (one episode) | t17 | t10 |
+| link lost and back inside one run | Up 10, Wan 5, Gone 3, Lan 10 | t10 | t12 | t10 |
+| short return inside one outage | Up 10, Wan 50, Up 4, Wan 10 | t10 | t66 (new debounced run) | t10 (same episode) |
+| driver reset near the run start (0393/0397 pick) | Up 10, Gone 20, reset t10 | t10, observer | t12, observer | t10, observer |
+| restart in the middle of a run | new classifier after restart | first bad tick before restart (gap <= 5 s merges) | first debounced tick after restart | first bad tick after restart: the live loop does not see older ticks |
+| f3 Wi-Fi address, no carrier flag, then assoc_lost | live: carrier false gives `link_down` (`instant_state`), so `has_link` = carrier | no episode until carrier | same as report | same as report |
+| 0393 live-vs-report origin table | `the_live_origin_of_a_driver_reset_is_the_origin_of_the_report` | unchanged | pass | pass |
+
+f3: live, `has_link(carrier, inst)` equals `carrier`, because `inst` lacks link when carrier is false. The classifier's run gives the one rule; no row can be red on base live.
+
 ## How to check
 
 `ak check fast`; full CI.
