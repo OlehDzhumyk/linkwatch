@@ -36,3 +36,14 @@ report must agree).
 `npm run check && npm run build`; full CI.
 
 ## Follow-ups
+
+## Rounds 1-2 (branch t3/w11-live-on-base 52f0a6d, held, not merged; coordinator 2026-12-08)
+
+- r1 musts (fixed in r2): power save hid a real Wi-Fi run (Opus, neon); `covered` read the filtered
+  list (neon). r2 must (Opus, `reviews/2026-12-08-0379-claude-opus-5-5-r2.md` f1): a report episode
+  of our speed test or of the host covers the live run from an old report snapshot; the outage that
+  goes on after it stays hidden (the UI fetches the report only on a state or verdict change, cache
+  60 s). Two rounds used: Needs owner (HANDOFF N4).
+- The UI rule copies server rules (in verdict, origin) and cannot see carrier history. Every round
+  found a new input. Recommended: the server sends, per path, the open run with its origin
+  (decision N3: an API field), and the UI shows it with no rule.

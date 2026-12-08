@@ -17,7 +17,8 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0383+0379 | t3/w11-live-on-base (b94a90f) | w11-live 0383+0379 | reported; Opus r1: 1 must (0379 f1 power save hides a real Wi-Fi run) | neon r1 pending; round 2 to the worker with the musts |
+| 0383 | t3/w11-0383 (c7f2ee7, worktree ../linkwatch-0383; cherry-picked from w11-live) | coordinator | CI green c7f2ee7 | Opus review on this branch, then merge |
+| 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
 | 0380+0375 | t3/w12-pack (Sonnet; only local-Docker worker) | w12-pack 0380+0375 | working | review Opus, merge |
 | 0353+0212 | t3/w12-tests (Sonnet) | w12-tests 0353+0212 | working | review Opus, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
@@ -49,7 +50,8 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 |---|----------|---------|---------|
 | N1 | Approve the 0371 spec `docs/design/0371-stall-hold.md` on `t3/w10-0371-design`; its section 9 has 7 questions (main: Q1 no proof after a stall sends nothing vs a marked non-urgent alert; Q6 delay counted from the first proof: C7 19->24, C8 12->14) | approve with the recommended answers / change answers | wait; no 0371 code before a yes |
 | N2 | Apply `.git/handover/wave10/ci-verify-linkwatch-test.patch` (one line in owner-only `scripts/ci.sh`: run `verify-linkwatch.test.sh` in CI) | apply / no | not applied; the test runs only by hand |
-| N3 | 0379: add a per-path open-episode field to the live API (ts-rs, format addition) | field / UI rule from existing fields | UI rule from existing fields |
+| N3 | 0379: add a per-path open-run field (with origin) to the live API (ts-rs, format addition) | field / UI rule from existing fields | was: UI rule; after N4 recommended: field |
+| N4 | 0379 failed round 2 (a stale report cover hides an outage after our speed test; task file "Rounds 1-2") | redo 0379 with the N3 field (new branch from master) / one more UI round on the held branch | redo with the field |
 | A7 | CI hosts skipped by `CI_HOST=auto` (lab, fox-lab) | fix / leave | leave (one host is enough) |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
