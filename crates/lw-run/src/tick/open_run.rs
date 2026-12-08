@@ -68,30 +68,6 @@ fn track_run(il: &IfaceLive, s: &Sample, at: At, gap_s: i64) -> Option<BadRun> {
     }
 }
 
-/// A driver reset at `at` as the report sees it for a run from `start`.
-fn reset_of(at: At, cause: Option<HostAlertCause>, start: At) -> DriverReset {
-    DriverReset { offset_s: (at - start).num_milliseconds() as f64 / 1000.0, cause }
-}
-
-/// The first driver reset of `iface` in `events` that counts for a run from `start`: the earliest
-/// one from the start of the window ([`DriverReset::is_near_start`]), also when it came too late
-/// to be the cause. A later one never replaces it, as in the report.
-fn first_reset(events: &VecDeque<Envelope>, iface: &str, start: At, tick_s: f64) -> Option<(At, Option<HostAlertCause>)> {
-    events
-        .iter()
-        .filter_map(|e| match &e.rec {
-            Record::Event(EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: i, detail, cause })
-                if host_alert_iface(i.as_deref(), detail) == Some(iface) =>
-            {
-                Some((e.ts, *cause))
-            }
-            _ => None,
-        })
-        // A reset before the start that is not near it is from before the window.
-        .filter(|(t, cause)| *t > start || reset_of(*t, *cause, start).is_near_start(tick_s))
-        .min_by_key(|(t, _)| *t)
-}
-
 /// The facts of one path from its live state after the tick at `at`. Keeps the carrier memory of
 /// the path (`IfaceLive::carrier_seen`), as `note_link` does for the verdict, and its run of bad
 /// ticks (`IfaceLive::bad_run`).
@@ -102,10 +78,14 @@ fn facts_of(il: &mut IfaceLive, events: &VecDeque<Envelope>, cfg: &Classify, at:
     }
     let mut run = track_run(il, s, at, cfg.merge_gap_s);
     if let Some(r) = &mut run {
-        r.reset = r.reset.or_else(|| first_reset(events, &il.name, r.start, cfg.tick_s));
+        let seen = events.iter().filter_map(|e| match &e.rec {
+            Record::Event(ev) => Some((e.ts, ev)),
+            _ => None,
+        });
+        r.reset = r.reset.or_else(|| DriverReset::first_for_run(seen, &il.name, r.start).map(|(t, d)| (t, d.cause)));
     }
     il.bad_run = run;
-    let reset = run.is_some_and(|r| r.reset.is_some_and(|(t, cause)| reset_of(t, cause, r.start).is_near_start(cfg.tick_s)));
+    let reset = run.is_some_and(|r| r.reset.is_some_and(|(t, cause)| DriverReset::seen_at(t, cause, r.start).is_near_start(cfg.tick_s)));
     let in_verdict = classify::takes_part_in_verdict(s.role, s.link.carrier, il.carrier_seen, at);
     Some(RunFacts {
         bad: il.state.is_some_and(classify::is_bad),
