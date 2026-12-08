@@ -31,6 +31,13 @@ impl FromIterator<Verdict> for LayerIncidents {
 }
 
 impl LayerIncidents {
+    /// The sessions that the pack counts: no polluted point, the rule of [`counted_episodes`]. For
+    /// what reads more than the episodes of a session: the pack headline and the evening signs
+    /// (task 0413).
+    pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &SessionResult> {
+        sessions.iter().filter(move |s| !is_polluted(s, sessions.len()))
+    }
+
     /// `sessions`: all episodes of each session, sorted by start, as the report keeps them.
     pub fn from_sessions<'a>(sessions: impl IntoIterator<Item = &'a [Episode]>) -> Self {
         sessions.into_iter().flat_map(network_incidents).map(|(cause, _)| cause).collect()

@@ -32,7 +32,7 @@ use asks::AskWords;
 use chrono::Utc;
 use facts::PackFacts;
 use incident_rows::IncidentRows;
-use lw_core::pack_rules::{self, AskKind, FaultRules};
+use lw_core::pack_rules::{self, AskKind, FaultRules, LayerIncidents};
 use points::{before_after_deltas, build_rows};
 use redact::Redactor;
 
@@ -128,12 +128,13 @@ fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: 
     i18n::headline_text(lang, &basis.headline(None))
 }
 
-/// The sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the sum of
-/// every incident count and the `f_degraded` findings. The counts are the ones of the reports, so
-/// the pack and the web report count alike.
+/// The counted sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the
+/// sum of every incident count and the `f_degraded` findings. The counts are the ones of the
+/// reports, so the pack and the web report count alike. A polluted point gives nothing, so with
+/// every point polluted no layer is named (rule M15, task 0413).
 fn headline_report(sessions: &[SessionResult]) -> Report {
     let mut r = Report::default();
-    for s in sessions {
+    for s in LayerIncidents::counted_sessions(sessions) {
         r.ifaces.extend(s.report.ifaces.iter().cloned());
         r.episodes.extend(s.report.episodes.iter().cloned());
         r.network_incidents += s.report.network_incidents;

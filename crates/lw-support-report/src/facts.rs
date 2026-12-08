@@ -48,6 +48,7 @@ impl<'a> PackFacts<'a> {
     /// Counts the facts of `sessions`.
     pub fn collect(sessions: &'a [SessionResult], redactor: &Redactor) -> Self {
         let mut f = Self::empty(!sessions.is_empty());
+        f.evening = EveningSigns::from_sessions(sessions);
         for (idx, s) in sessions.iter().enumerate() {
             f.add_counts(s);
             f.add_observer(s);
@@ -55,7 +56,6 @@ impl<'a> PackFacts<'a> {
             if s_has_wired && s_has_wifi {
                 f.dual_path = true;
             }
-            s.report.findings_msg.iter().for_each(|m| f.evening.note(&m.code));
             f.add_episodes(idx, s);
             if let Some(note) = s.meta.as_ref().and_then(|m| m.note.as_deref()) {
                 let trimmed = redactor.text(note.trim());
