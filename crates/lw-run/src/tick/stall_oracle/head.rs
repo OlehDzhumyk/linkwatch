@@ -1,6 +1,5 @@
-//! The real tick step: the real path classifiers and on-time states, the verdicts and the class
-//! of the tick (`TickPaths::take_part`) and `VerdictTrack::step`, as `live_on` of `stall_tests` drives them.
-//! It records the inputs of each tick for the other systems and for the oracle.
+//! The real tick step: the path step of the tick loop (`PathSet::feed`) and `VerdictTrack::step`,
+//! as `live_on` of `stall_tests` drives them. It records the inputs of each tick for the other systems and for the oracle.
 
 use super::input::{Letter, sample};
 use super::*;
@@ -76,23 +75,19 @@ fn sent_of(m: Option<&notify::AlertMsg>) -> Sent {
 /// warm-up included.
 pub(super) fn drive(ticks: &[Letter], d: u32, min_outage_s: u64) -> (Vec<Seen>, Vec<TickOut>) {
     let cfg = Classify { debounce_ticks: d, ..Classify::default() };
-    let mut cs: Vec<(PathClassifier, OnTimePath)> =
-        PATHS.iter().map(|_| (PathClassifier::new(cfg.clone(), t0()), OnTimePath::new(d))).collect();
-    let (mut hop, mut track, mut had_link) = (IspHop::new(None), VerdictTrack::new(d, min_outage_s, t0()), HashMap::new());
+    let mut set = PathSet::new(&cfg, PATHS.iter().map(|(name, _)| *name), t0());
+    let (mut hop, mut track) = (IspHop::new(None), VerdictTrack::new(d, min_outage_s, t0()));
     let (mut seen, mut outs) = (Vec::with_capacity(WARM + ticks.len()), Vec::with_capacity(WARM + ticks.len()));
     for (i, t) in std::iter::repeat_n(Letter::Ok, WARM).chain(ticks.iter().copied()).enumerate() {
         let now = at(i);
-        let mut tp = TickPaths::default();
+        set.begin_tick();
         let mut paths = [PathSeen { role: IfaceRole::Wifi, inst: PathState::Unknown, own: false }; 2];
-        for (slot, ((name, role), (c, on_time))) in paths.iter_mut().zip(PATHS.iter().zip(cs.iter_mut())) {
-            let s = sample(name, *role, t);
-            let (inst, _) = classify_sample(c, &mut hop, &s, now);
-            *slot = PathSeen { role: *role, inst, own: c.own_activity() };
-            on_time.feed(inst, c.own_activity(), t.late());
-            if note_link(&mut had_link, name, *role, s.link.carrier, now) {
-                tp.take_part(c, on_time, *role, inst);
-            }
+        for (slot, (name, role)) in paths.iter_mut().zip(PATHS) {
+            let mut s = sample(name, role, t);
+            let fed = set.feed(&mut hop, &mut s, t.late(), now).expect("a path of the run");
+            *slot = PathSeen { role, inst: fed.inst, own: fed.own };
         }
+        let tp = set.tick();
         let tick = Seen { late: t.late(), paths, of_tick: tp.of_tick(hop.known()) };
         let step = track.step(tick.of_tick, tp.on_time(hop.known()), tick.late_flag(), tp.class(), now);
         seen.push(tick);

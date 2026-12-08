@@ -2,12 +2,10 @@
 //! session (task 0192).
 
 use super::*;
-use crate::classify::{self, PathClassifier};
 use crate::config::Classify;
-use crate::tick::note_link;
+use crate::tick::{IspHop, PathSet};
 use chrono::{DateTime, TimeZone, Utc};
 use lw_session as session;
-use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
@@ -65,26 +63,22 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
     }
 }
 
-/// Runs `ticks` ticks through the classifier and the totals as the tick loop does (only the
-/// paths that take part give the verdict, `note_link`), and returns the totals and the recorded
+/// Runs `ticks` ticks through the path step of the tick loop ([`PathSet::feed`]: only the paths
+/// that take part give the verdict) and the totals, and returns the totals and the recorded
 /// samples.
 fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
     let mut sum = Summary::default();
-    let mut classifiers: Vec<PathClassifier> = paths.iter().map(|_| PathClassifier::new(Classify::default(), t0())).collect();
+    let mut set = PathSet::new(&Classify::default(), paths.iter().map(|(iface, ..)| *iface), t0());
+    let mut hop = IspHop::new(None);
     let mut recorded = Vec::new();
-    let mut had_link = HashMap::new();
     for i in 0..ticks {
         let at = t0() + chrono::Duration::seconds(i as i64);
-        let mut states = Vec::new();
+        set.begin_tick();
         sum.ticks += 1;
-        for ((iface, role, probe), c) in paths.iter().zip(&mut classifiers) {
+        for (iface, role, probe) in paths {
             let mut s = sample(iface, *role, probe(i), at);
-            let (inst, tr) = c.feed(&s, false, at);
-            s.state = inst;
-            sum.path_tick(&s, c.state(), tr.is_some(), PERIOD);
-            if note_link(&mut had_link, iface, *role, s.link.carrier, at) {
-                states.push(classify::VerdictPath { role: *role, state: c.state(), gateway: c.gateway_evidence() });
-            }
+            let fed = set.feed(&mut hop, &mut s, false, at).expect("a path of the run");
+            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), PERIOD);
             let seq = recorded.len() as u64 + 1;
             recorded.push(Envelope {
                 v: SCHEMA_VERSION,
@@ -95,7 +89,7 @@ fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
                 rec: Record::Sample(s),
             });
         }
-        sum.verdict_tick(classify::verdict_of(&states, false), PERIOD);
+        sum.verdict_tick(set.tick().of_tick(hop.known()).verdict, PERIOD);
     }
     (sum, recorded)
 }

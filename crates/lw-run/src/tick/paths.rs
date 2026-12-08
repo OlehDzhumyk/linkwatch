@@ -140,7 +140,7 @@ pub(crate) struct TickPaths {
 }
 
 impl TickPaths {
-    pub(super) fn clear(&mut self) {
+    fn clear(&mut self) {
         self.states.clear();
         self.on_time.clear();
         self.class = ClassOf::default();
@@ -148,7 +148,7 @@ impl TickPaths {
 
     /// Adds a path: its debounced state and the evidence of its episode, its on-time state, and
     /// its instant state for the class of the tick (task 0343).
-    pub(super) fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, role: IfaceRole, inst: PathState) {
+    fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, role: IfaceRole, inst: PathState) {
         let gateway = c.gateway_evidence();
         self.states.push(classify::VerdictPath { role, state: c.state(), gateway });
         self.on_time.push(classify::VerdictPath { role, state: on_time.state(), gateway });
