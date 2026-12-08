@@ -5,7 +5,7 @@ status: todo
 priority: p1
 size: m
 depends: 0418,0270,0420,0443
-branch: t3/w40-0419-spec
+branch: t3/w41-0419-r1
 ---
 
 ## Why
@@ -23,8 +23,8 @@ Old lines: token and `linkwatch url` are replaced by 0440, 0444, 0445 (`web toke
 0443 (pairing); the map is in the spec §1.
 
 - [ ] Step 1: the spec is written and the owner says yes to it (spec §8).
-- [ ] The service runs the start check at start (`check_at_start`, no web port item), with a 60 s time limit and one journal line; the measurement never waits for it or stops for it.
-- [ ] `GET /api/status` has `first_run` (spec §3); `POST /api/start-check` re-checks (owner only, one run at a time, one per 30 s).
+- [x] The service runs the start check at start (`check_at_start`, no web port item), with a 60 s time limit and one journal line; the measurement never waits for it or stops for it.
+- [x] `GET /api/status` has `first_run` (spec §3); `POST /api/start-check` re-checks (owner only, one run at a time, one per 30 s).
 - [ ] The Now view shows the start check card in the hero, below the next step, above Details, with the readiness level, the top action and every `fix:` line; EN and UK.
 - [ ] From 15 min after the start the card shows one line per path from the existing report (EN, UK); a path with no data says so. No new rule, threshold, `Verdict`, cause or `Attribution`.
 - [ ] Tests of spec §6; rows 1 and 6 fail on master.

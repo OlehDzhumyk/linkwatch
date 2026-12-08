@@ -156,7 +156,7 @@ fn refused(code: StatusCode, why: &str) -> Response {
 /// per [`limits::START_CHECK_MIN_GAP_S`].
 pub(crate) async fn post(State(st): State<AppState>, headers: HeaderMap) -> Response {
     const RUNNING: &str = "a check is running";
-    if let Err(r) = crate::api::owner_post(&st, &headers) {
+    if let Some(r) = crate::api::owner_post(&st, &headers) {
         return r;
     }
     let Some(feed) = &st.start_check else {

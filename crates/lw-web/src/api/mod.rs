@@ -88,9 +88,10 @@ pub(super) fn routes() -> Router<AppState> {
         .merge(cve_routes())
 }
 
-/// [`auth::require_post_auth`] for a route that lives outside this module (`start_check`).
-pub(crate) fn owner_post(st: &AppState, headers: &HeaderMap) -> Result<(), Response> {
-    auth::require_post_auth(st, headers, auth::NO_TOKEN).map_err(IntoResponse::into_response)
+/// [`auth::require_post_auth`] for a route that lives outside this module (`start_check`): the
+/// refusal, or None when the owner asks.
+pub(crate) fn owner_post(st: &AppState, headers: &HeaderMap) -> Option<Response> {
+    auth::require_post_auth(st, headers, auth::NO_TOKEN).err().map(IntoResponse::into_response)
 }
 
 /// [`auth::rate_limited`] for a route that lives outside this module.
