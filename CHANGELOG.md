@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The support pack agrees with the comparison about a polluted point (task 0400):** with two or
+  more sessions, a Wi-Fi outage of a session with Observer Trust `polluted` no longer makes the pack
+  say "Wi-Fi only", also when its own cable stayed up. The comparison detail for a clean and a
+  polluted point that failed together now says why no fault is named, not "2 of 2 observers failed".
+  A pack of one session is unchanged.
 - **The documents match the product (task 0312, 1.0 R3):** CI now fails when a threshold quoted in
   `docs/INCIDENT-ATTRIBUTION.md` differs from its constant (`tools/check-thresholds.py`; hidden
   `<!--lim: NAME-->` markers). `docs/UI-DESIGN.md` marks each section as built or historical.

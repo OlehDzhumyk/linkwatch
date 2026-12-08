@@ -74,5 +74,11 @@ pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Talli
         *t.band.entry(b.clone()).or_default() += 1;
         return (CorrelatedKind::BandSpecific, format!("only {b} observers failed while other band(s) stayed online"));
     }
-    (CorrelatedKind::PartialOverlap, format!("{} of {active} active observers failed", c.affected.len()))
+    // Every active observer failed: a count would read as "all" beside "partial".
+    let detail = if c.unaffected.is_empty() && only_polluted_wire {
+        "only a polluted observer's wired path stayed online: no AP or line fault is named".to_string()
+    } else {
+        format!("{} of {active} active observers failed", c.affected.len())
+    };
+    (CorrelatedKind::PartialOverlap, detail)
 }

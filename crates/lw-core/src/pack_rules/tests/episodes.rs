@@ -426,7 +426,8 @@ fn the_cable_of_a_polluted_observer_disproves_nothing() {
         ("a cautious cable", vec![cable(Caution), hit()], 1),
         ("a polluted cable", vec![cable(Polluted), hit()], 0),
         ("a polluted and a clean cable", vec![cable(Polluted), cable(Caution), hit()], 1),
-        ("the own cable of a polluted session", vec![dual], 1),
+        ("the own cable of a polluted session", vec![dual.clone()], 1),
+        ("the own cable of a polluted session beside another one", vec![dual, cable(Caution)], 0),
     ];
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
