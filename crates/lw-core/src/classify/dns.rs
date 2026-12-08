@@ -23,6 +23,28 @@ pub(super) struct DnsMemory {
     fails: u32,
     /// Per class: none (sessions before task 0224), router, provider, public.
     by_class: [Streak; 4],
+    /// A query with a server class came in this run (task 0224): the rules of review r1 f3 apply.
+    /// A session before task 0224 never sets it, so its states do not change.
+    classed: bool,
+}
+
+/// The query of `s` is DNS evidence: the host uses its server for its own names (a provider
+/// server, or a router that the lease names), or it has no class (a session before task 0224). A
+/// public server or a gateway that the lease does not name is for comparison only: it never makes
+/// `dns_down` (review r1 f1); the episode still counts it for the cause.
+fn is_evidence(s: &Sample) -> bool {
+    match s.dns_class {
+        None => true,
+        Some(DnsClass::Public) => false,
+        Some(DnsClass::Router | DnsClass::Provider) => s.dns_used != Some(false),
+    }
+}
+
+/// The internet failed in the tick `s` (no ICMP and no TCP answer, with probes sent): a lower
+/// layer is down, so DNS failures are no DNS evidence.
+pub fn internet_down(s: &Sample) -> bool {
+    let probed = s.net.of > 0 || s.tcp.is_some();
+    probed && s.net.ok == 0 && !s.tcp.as_ref().is_some_and(|t| t.ok > 0)
 }
 
 fn slot(class: Option<DnsClass>) -> usize {
@@ -45,8 +67,15 @@ impl DnsMemory {
     ///   in a late tick can have timed out on the stalled host: it does not count either (tasks
     ///   0340, 0357). A good answer always counts.
     /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
+    /// - Only a query that [`is_evidence`] says counts. A comparison query changes nothing.
+    /// - With classed queries, a tick with the internet down clears the streaks: after the
+    ///   internet recovers, a class that was not asked again leaves no `dns_down` tail (review r1
+    ///   f3). A session before task 0224 keeps the old rule.
     pub(super) fn record(&mut self, s: &Sample, discounted: bool) {
-        if let Some(d) = s.dns.as_ref().filter(|d| d.ok || !discounted) {
+        self.classed |= s.dns_class.is_some();
+        if self.classed && internet_down(s) {
+            *self = Self { classed: true, ..Self::default() };
+        } else if let Some(d) = s.dns.as_ref().filter(|d| (d.ok || !discounted) && is_evidence(s)) {
             self.fails = if d.ok { 0 } else { self.fails + 1 };
             let c = &mut self.by_class[slot(s.dns_class)];
             *c = if d.ok { Streak::default() } else { Streak { fails: c.fails + 1, last_fail: Some(d.clone()) } };
@@ -115,6 +144,7 @@ mod tests {
                 freq_mhz: None,
                 dns_class: None,
                 dns_answer: None,
+                dns_used: None,
                 pkt_delta: None,
             };
             self.m.record(&s, super::super::discounted(own_activity, self.late));

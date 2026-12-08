@@ -17,6 +17,7 @@ use cross_path::beyond_router;
 pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
 pub use debounce::Debounce;
 use dns::DnsMemory;
+pub use dns::internet_down;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use loss_window::{LossWindow, WindowTick};
