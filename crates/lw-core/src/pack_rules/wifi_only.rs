@@ -43,12 +43,6 @@ fn can_disprove(cable: &SessionResult, own: &SessionResult, ep: &Episode) -> boo
     !unproven || (!std::ptr::eq(cable, own) && is_one_network(match_networks(&cable.network, &own.network).0))
 }
 
-/// Whether the cable of session `cable` may speak about an outage of session `own`: its own session
-/// always, another one only when its observer is not polluted (rule M15).
-fn is_witness(cable: &SessionResult, own: &SessionResult) -> bool {
-    std::ptr::eq(cable, own) || !is_polluted(cable)
-}
-
 /// Whether `a` and `b` overlap.
 fn overlaps(a: &Episode, b: &Episode) -> bool {
     a.start <= b.end && b.start <= a.end
@@ -75,9 +69,9 @@ fn cable_stayed_up(s: &SessionResult, (from, to): Span, ep: &Episode) -> bool {
 /// ([`cable_failed_during`], task 0388). Then it shows that Wi-Fi failed and the cable did not when
 /// analyze or the comparison named it `wifi_problem` (a fine path stayed up), or when analyze does
 /// not place it beyond the radio (`Episode::failed_beyond_radio`) and a cable that can disprove it
-/// stayed up ([`cable_stayed_up`], [`can_disprove`]) and may speak about it ([`is_witness`]).
+/// stayed up ([`cable_stayed_up`], [`can_disprove`]) and its observer is not polluted (rule M15).
 fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], cable: &[(&SessionResult, Span)]) -> bool {
-    let disproves = |s, span| is_witness(s, own) && cable_stayed_up(s, span, ep) && can_disprove(s, own, ep);
+    let disproves = |s, span| !is_polluted(s, sessions.len()) && cable_stayed_up(s, span, ep) && can_disprove(s, own, ep);
     let beside_cable = || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| disproves(s, span));
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
@@ -85,11 +79,13 @@ fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], c
         && (ep.cause == Verdict::WifiProblem || beside_cable())
 }
 
-/// The Wi-Fi outages of all `sessions` that can show a Wi-Fi-only fault ([`is_wifi_only`]).
+/// The Wi-Fi outages of all `sessions` that can show a Wi-Fi-only fault ([`is_wifi_only`]). A
+/// polluted point confirms none, also not with its own cable: the comparison does not either (M15).
 #[must_use]
 pub fn wifi_only_episodes(sessions: &[SessionResult]) -> u32 {
     let cable = cable_spans(sessions);
-    let episodes = sessions.iter().flat_map(|own| own.report.episodes.iter().map(move |ep| (own, ep)));
+    let confirming = sessions.iter().filter(|s| !is_polluted(s, sessions.len()));
+    let episodes = confirming.flat_map(|own| own.report.episodes.iter().map(move |ep| (own, ep)));
     let n = episodes.filter(|&(own, ep)| is_wifi_only(ep, own, sessions, &cable)).count();
     u32::try_from(n).unwrap_or(u32::MAX)
 }

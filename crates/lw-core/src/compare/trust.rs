@@ -7,6 +7,8 @@
 //! - A polluted point that stayed up is no witness: no incident lists it as unaffected or counts it,
 //!   so it corrects no cause (`cluster::correlate`, `pack_rules::wifi_only_episodes`). Its cable
 //!   names no Wi-Fi-only outage (`kind::of`).
+//! - A polluted point confirms no Wi-Fi-only fault in the support pack, also not with its own cable
+//!   (`pack_rules::wifi_only_episodes`).
 //! - A polluted point is never ranked. Its numbers stay as measured: no real outage is hidden, and
 //!   the comparison agrees with the report of the session.
 //! - With no clean observer at all, the comparison also has a blind.
@@ -16,9 +18,10 @@ use crate::analyze::attribution::{BlindCause, Element};
 use crate::analyze::{SessionBlind, SessionResult, TrustLevel};
 use std::collections::BTreeSet;
 
-/// Whether the observer of `s` is polluted, so `s` is no witness for another point.
-pub(crate) fn is_polluted(s: &SessionResult) -> bool {
-    s.report.observer_trust.level == TrustLevel::Polluted
+/// Whether `s`, one of `points` sessions, is a polluted point: it confirms no fault and is no witness
+/// for another point. One session alone is compared with nothing, so its report stands as it is.
+pub(crate) fn is_polluted(s: &SessionResult, points: usize) -> bool {
+    points > 1 && s.report.observer_trust.level == TrustLevel::Polluted
 }
 
 /// The detail text of a `not_confirmed` incident.
@@ -35,7 +38,7 @@ impl Trust {
         let polluted = sessions
             .iter()
             .enumerate()
-            .filter(|(_, s)| sessions.len() > 1 && SessionRow::measures(&s.report) && is_polluted(s))
+            .filter(|(_, s)| SessionRow::measures(&s.report) && is_polluted(s, sessions.len()))
             .map(|(i, _)| i)
             .collect();
         Self { polluted }

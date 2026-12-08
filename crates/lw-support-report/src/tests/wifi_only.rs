@@ -132,7 +132,7 @@ fn compare_and_pack_agree_about_a_polluted_point() {
     ];
     for (name, sessions, (kind, detail), want) in rows {
         let cmp = compare(sessions.clone(), &CompareOpts::default());
-        let got: Vec<_> = cmp.correlated.iter().map(|c| (serde_json::to_value(c.kind).unwrap(), c.detail.as_str())).collect();
+        let got: Vec<_> = cmp.correlated.iter().map(|c| (serde_json::to_value(&c.kind).unwrap(), c.detail.as_str())).collect();
         assert_eq!(got, [(serde_json::Value::from(kind), detail)], "{name}");
         assert_eq!(blames_wifi_only(&isp_pack(&sessions)), want, "{name}");
     }
