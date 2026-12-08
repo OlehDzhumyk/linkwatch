@@ -36,10 +36,10 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| (none) | | | | |
+| 0443 step 2 | t3/w38-0443-s2 | w38-0443-s2 (Opus) | pairing by code and QR, full access | Opus review, merge; then step 3 (guest) |
 
 Owner waits (2026-12-08 evening):
-- 0443 spec (docs/design/web-pairing.md §14): 3 questions, all recommended "yes". Step 2 code after the owner yes (lw-web, src/cli).
+- 0443 spec §14: owner yes to all 3 (2026-12-08 evening). Step 2 in flight; step 3 (guest, ADR 0017) after it.
 - Lab: deploy a dev deb of master (web token command, terminal QR, 0442 split) and test the sign-in by QR; needs the sudo password (request_secret). CI runner on lab restarted: `ci-devices.sh check-net runner@lab`.
 - 0442 done (rounds 1-3, fbedda8). 0445 merged (f44f1f5). 0446 merged 2026-12-08 (Opus r1 merge, 0 must; open nit f2 for the owner: accepting vpn_active does not silence target_network). gemini-4-neon quota out until about 2026-12-12 21:00 UTC: Opus reviews alone.
 - Lesson 2026-12-08: never put a rebase step in a worker brief either (classifier denies it; linked-worktree merges are blocked by the pre-merge-commit hook). Merge the partial branch to master, then a short round from master. ak allows 2 review rounds per model and task: a third review's findings go to a new task.
