@@ -1,11 +1,11 @@
 ---
 id: 0391
 title: compare reconcile moves episodes only (no dead incidents move)
-status: todo
+status: doing
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/w15-0391
 ---
 
 ## Why

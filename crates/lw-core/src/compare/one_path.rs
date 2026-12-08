@@ -39,8 +39,9 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
 /// gives the same answer.
 const ISP_HOP_DOES_NOT_DECIDE: bool = true;
 
-/// The sessions with the causes that a concurrent session on the same network corrects, with
-/// their incident counts moved; `None` when nothing changes. A one-path episode is one incident.
+/// The sessions with the episode causes that a concurrent session on the same network corrects;
+/// `None` when nothing changes. Only the episodes change: `report.incidents` and the findings keep
+/// the analyzer's values, so count the incidents of the result from its episodes.
 pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<SessionResult>> {
     let mut out = sessions.to_vec();
     let mut changed = false;
@@ -53,10 +54,6 @@ pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<Se
             let during = |e: &Episode| e.start <= ci.end && ci.start <= e.end;
             for ep in s.report.episodes.iter_mut().filter(|e| e.is_one_path_beyond_router() && during(e)) {
                 let cause = classify::verdict(&[fine.as_slice(), &[(ep.role, ep.state)]].concat(), ISP_HOP_DOES_NOT_DECIDE);
-                if let Some(n) = s.report.incidents.get_mut(ep.cause.as_str()) {
-                    *n = n.saturating_sub(1);
-                }
-                *s.report.incidents.entry(cause.as_str().to_string()).or_default() += 1;
                 ep.cause = cause;
                 changed = true;
             }
