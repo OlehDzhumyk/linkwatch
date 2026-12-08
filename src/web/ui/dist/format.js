@@ -169,6 +169,8 @@ const HEADLINE = {
     live_host_stalled: ["headline.live_host_stalled", "warn"],
     // Task 0383: no path had link and an address all session; the verdict stays `unknown`.
     nothing_measured: ["headline.nothing_measured", "warn"],
+    // Task 0390: link and an address for too small a share of the session; verdict `unknown`.
+    little_measured: ["headline.little_measured", "warn"],
 };
 export const headlineLabel = (verdict, code) => Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
 /** Label of the live verdict of `/api/status`: the stall view while the server says that the

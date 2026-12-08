@@ -60,6 +60,9 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
             arg("layer")
         ),
         "nothing_measured" => "Жодного шляху не виміряно: за весь сеанс жоден інтерфейс не мав з'єднання й адреси.".into(),
+        "little_measured" => {
+            format!("Майже нічого не виміряно: шляхи мали з'єднання й адресу менш ніж {}% часу цього сеансу.", arg("pct"))
+        }
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }
