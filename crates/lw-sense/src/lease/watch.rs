@@ -1,9 +1,18 @@
-//! The state of each interface between two checks: which event, if any, a check gives.
+//! The state of each interface between two checks: which event, if any, a check gives
+//! (the state table in `lease.rs`).
 
-use super::find::{Finder, LeaseDirs};
-use crate::model::EventKind;
+use super::find::{Finder, Found, LeaseDirs};
+use super::{Facts, host, info};
+use crate::model::{EventKind, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen};
+use std::collections::{BTreeSet, HashMap};
 use std::net::Ipv4Addr;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// Checks in a row with a cut-off file before it is not just a write in progress. A client writes
+/// a lease in well under one check period (10 s), so three checks mean the file stays like this.
+const HALF_WRITTEN_CHECKS: u32 = 3;
+/// The DHCP value for a lease without an end (RFC 2131: all ones).
+const NO_END: u64 = u32::MAX as u64;
 
 /// The interface to check, with what its link says now (for the roles).
 #[derive(Debug, Clone, Copy)]
@@ -14,19 +23,187 @@ pub struct LeaseIface<'a> {
     pub gateway: Option<Ipv4Addr>,
 }
 
+/// What the files of one interface say at one check.
+#[derive(Debug, PartialEq, Eq)]
+enum Picked {
+    Lease(Box<Facts>),
+    /// The newest file is cut off.
+    Pending,
+    NotSeen(LeaseNotSeen),
+}
+
+/// What the last event of an interface said.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Said {
+    #[default]
+    Nothing,
+    Lease,
+    NotSeen(LeaseNotSeen),
+}
+
+#[derive(Debug, Default)]
+struct State {
+    said: Said,
+    /// The last lease that was seen. It stays while the lease is not seen, for the comparison.
+    last: Option<Facts>,
+    pending: u32,
+}
+
 #[derive(Debug)]
 pub struct LeaseWatch {
     finder: Finder,
+    states: HashMap<String, State>,
 }
 
 impl LeaseWatch {
     pub fn new(dirs: LeaseDirs) -> Self {
-        Self { finder: Finder::new(dirs) }
+        Self { finder: Finder::new(dirs), states: HashMap::new() }
     }
 
     /// Reads the changed lease files of one interface. `now` finds an expired lease.
     pub fn check(&mut self, iface: &LeaseIface<'_>, now: SystemTime) -> Option<EventKind> {
-        let _ = (self.finder.find(iface.name, iface.ifindex), now, super::host, super::info);
-        None
+        let picked = pick(self.finder.find(iface.name, iface.ifindex), now);
+        self.states.entry(iface.name.to_string()).or_default().step(picked, iface)
+    }
+}
+
+fn expired(f: &Facts, now: SystemTime) -> bool {
+    let end = f.lease_s.filter(|s| *s != NO_END).zip(f.start).and_then(|(len, at)| at.checked_add(Duration::from_secs(len)));
+    end.is_some_and(|end| end < now)
+}
+
+/// The newest lease that has not ended. A newer cut-off file means: wait, its writer holds the
+/// lease now.
+fn pick(found: Vec<Found>, now: SystemTime) -> Picked {
+    let mut best: Option<(SystemTime, Box<Facts>)> = None;
+    let (mut cut, mut ended, mut denied) = (None, false, false);
+    for file in found {
+        match file {
+            Found::Lease { facts, .. } if expired(&facts, now) => ended = true,
+            Found::Lease { facts, written } if best.as_ref().is_none_or(|(at, _)| written > *at) => best = Some((written, facts)),
+            Found::Lease { .. } => {}
+            Found::Incomplete { written } => cut = cut.max(Some(written)),
+            Found::Denied => denied = true,
+        }
+    }
+    match best {
+        Some((at, facts)) if cut.is_none_or(|c| c <= at) => Picked::Lease(facts),
+        _ if cut.is_some() => Picked::Pending,
+        _ if ended => Picked::NotSeen(LeaseNotSeen::Expired),
+        _ if denied => Picked::NotSeen(LeaseNotSeen::NoPermission),
+        _ => Picked::NotSeen(LeaseNotSeen::NoFile),
+    }
+}
+
+impl State {
+    fn step(&mut self, picked: Picked, iface: &LeaseIface<'_>) -> Option<EventKind> {
+        match picked {
+            Picked::Pending => {
+                self.pending = self.pending.saturating_add(1);
+                (self.pending >= HALF_WRITTEN_CHECKS).then(|| self.lost(LeaseNotSeen::Unreadable, iface)).flatten()
+            }
+            Picked::NotSeen(why) => {
+                self.pending = 0;
+                self.lost(why, iface)
+            }
+            Picked::Lease(facts) => {
+                self.pending = 0;
+                self.seen(*facts, iface)
+            }
+        }
+    }
+
+    fn lost(&mut self, why: LeaseNotSeen, iface: &LeaseIface<'_>) -> Option<EventKind> {
+        if self.said == Said::NotSeen(why) {
+            return None;
+        }
+        self.said = Said::NotSeen(why);
+        Some(event(iface, None, Vec::new(), None, Some(why)))
+    }
+
+    fn seen(&mut self, new: Facts, iface: &LeaseIface<'_>) -> Option<EventKind> {
+        let changed = self.last.as_ref().map(|old| differences(old, &new)).unwrap_or_default();
+        let prev_server =
+            self.last.as_ref().filter(|_| changed.contains(&LeaseField::Server)).and_then(|old| old.server.map(|a| host(a, old, iface)));
+        let report = self.said != Said::Lease || !changed.is_empty();
+        let lease = report.then(|| info(&new, iface));
+        self.said = Said::Lease;
+        self.last = Some(remember(self.last.take(), new));
+        lease.map(|lease| event(iface, Some(lease), changed, prev_server, None))
+    }
+}
+
+fn event(
+    iface: &LeaseIface<'_>,
+    lease: Option<LeaseInfo>,
+    changed: Vec<LeaseField>,
+    prev_server: Option<LeaseHost>,
+    not_seen: Option<LeaseNotSeen>,
+) -> EventKind {
+    EventKind::DhcpLease { iface: iface.name.to_string(), lease, changed, prev_server, not_seen }
+}
+
+/// What differs. A value that one side does not state is unknown, so it is no difference.
+fn differences(old: &Facts, new: &Facts) -> Vec<LeaseField> {
+    let differ = |a: Option<Ipv4Addr>, b: Option<Ipv4Addr>| a.zip(b).is_some_and(|(a, b)| a != b);
+    // A server may give its DNS list in another order each time.
+    let set = |f: &Facts| f.dns.iter().copied().collect::<BTreeSet<_>>();
+    let mut out = Vec::new();
+    if differ(old.server, new.server) {
+        out.push(LeaseField::Server);
+    }
+    if differ(old.address, new.address) {
+        out.push(LeaseField::Address);
+    }
+    if !old.dns.is_empty() && !new.dns.is_empty() && set(old) != set(new) {
+        out.push(LeaseField::Dns);
+    }
+    if old.stated_start && new.stated_start && old.start != new.start {
+        out.push(LeaseField::Start);
+    }
+    out
+}
+
+/// The new lease, with the old values where the new one states none.
+fn remember(old: Option<Facts>, mut new: Facts) -> Facts {
+    let Some(old) = old else { return new };
+    new.server = new.server.or(old.server);
+    new.address = new.address.or(old.address);
+    new.router = new.router.or(old.router);
+    if new.dns.is_empty() {
+        new.dns = old.dns;
+    }
+    if !new.stated_start && old.stated_start {
+        new.start = old.start;
+        new.stated_start = true;
+    }
+    new
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::LeaseSource;
+
+    #[test]
+    fn why_no_lease_is_seen() {
+        let at = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
+        let file = |written, lease_s| {
+            let facts = Facts { start: Some(at(0)), lease_s, ..Facts::empty(LeaseSource::Dhclient) };
+            Found::Lease { facts: Box::new(facts), written: at(written) }
+        };
+        let why = |found: Vec<Found>| match pick(found, at(100)) {
+            Picked::NotSeen(why) => Some(why),
+            _ => None,
+        };
+        assert_eq!(why(vec![]), Some(LeaseNotSeen::NoFile));
+        assert_eq!(why(vec![Found::Denied]), Some(LeaseNotSeen::NoPermission), "unknown, not no lease");
+        assert_eq!(why(vec![file(1, Some(99)), Found::Denied]), Some(LeaseNotSeen::Expired));
+        assert_eq!(why(vec![file(1, Some(100))]), None);
+        assert_eq!(why(vec![file(1, Some(NO_END))]), None);
+        assert_eq!(why(vec![file(1, None), Found::Denied]), None);
+        // A cut-off file that is older than a lease does not hide it; a newer one does.
+        assert!(matches!(pick(vec![file(5, None), Found::Incomplete { written: at(4) }], at(100)), Picked::Lease(_)));
+        assert_eq!(pick(vec![file(5, None), Found::Incomplete { written: at(6) }], at(100)), Picked::Pending);
     }
 }
