@@ -1,7 +1,16 @@
 //! The network incidents of a pack by the layer they blame (task 0380).
 
-use crate::analyze::{Episode, network_incidents};
+use crate::analyze::{Episode, SessionResult, network_incidents};
+use crate::compare::is_polluted;
 use crate::model::Verdict;
+
+/// The episodes of each session that the pack counts, in session order (the position stays the
+/// index of the session): none of a polluted point (`compare::is_polluted`, rule M15, task 0412).
+/// A polluted point neither confirms nor denies, so no layer count and no ask quotes its outages.
+/// Feed [`LayerIncidents::from_sessions`] and [`super::AskTimes::from_sessions`] from here.
+pub fn counted_episodes(sessions: &[SessionResult]) -> impl Iterator<Item = &[Episode]> {
+    sessions.iter().map(move |s| if is_polluted(s, sessions.len()) { &[][..] } else { s.report.episodes.as_slice() })
+}
 
 /// How many network incidents of all sessions blame each layer. The source is the one list
 /// `analyze::network_incidents` of the final episodes, which the ask evidence

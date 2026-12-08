@@ -358,14 +358,16 @@ fn rows_read(rep: &CompareReport) -> Vec<(bool, u32, f64)> {
 
 /// Task 0222, M15 scenario 1: the 14 drops that only the polluted kitchen saw do not make it worse.
 /// Its numbers stay as measured (review r1 f1: no real outage is hidden), and its row is marked.
+/// Task 0412: the 2 drops that both saw are no shared outage either. The polluted kitchen confirms
+/// nothing, so only the hall saw them, and one point alone is compared with nothing.
 #[test]
 fn m15_drops_that_only_a_polluted_observer_saw_are_not_confirmed_and_not_ranked() {
     let kitchen = mk_point("kitchen", TrustLevel::Polluted, 95.0, &shared_and_14_own());
     let hall = mk_point("hall", TrustLevel::Clean, 99.4, &SHARED);
     let rep = compare(vec![kitchen, hall], &CompareOpts::default());
-    assert_eq!((count(&rep, "shared_outage"), count(&rep, "not_confirmed")), (2, 14), "{:?}", kinds(&rep));
-    assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_shared", "cf_polluted"], "{:?}", rep.findings);
-    let note = &rep.findings_msg[3];
+    assert_eq!((count(&rep, "shared_outage"), count(&rep, "not_confirmed")), (0, 14), "{:?}", kinds(&rep));
+    assert_eq!(codes(&rep), ["cf_same_net", "cf_window", "cf_polluted"], "{:?}", rep.findings);
+    let note = &rep.findings_msg[2];
     assert_eq!((note.args["label"].as_str(), note.args["n"].as_str()), ("kitchen", "14"));
     assert_eq!(rows_read(&rep), [(true, 16, 95.0), (false, 2, 99.4)]);
     assert!((rep.sessions[0].outages_per_h - 8.0).abs() < 1e-9, "{}", rep.sessions[0].outages_per_h);
@@ -433,10 +435,10 @@ fn m15_polluted_observers_beside_clean_ones() {
     assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
 }
 
-/// Task 0399 (M15): the only other point stayed up, but its observer is polluted. There is nothing
-/// to compare: no "local" incident and no finding that the point stayed online.
+/// Tasks 0399 and 0412 (M15): the only other point stayed up or failed too, but its observer is
+/// polluted. There is nothing to compare: no incident and no finding that the point stayed online.
 #[test]
-fn m15_a_polluted_point_that_stayed_up_is_no_witness() {
+fn m15_a_polluted_point_failed_or_up_is_no_witness() {
     use TrustLevel::{Clean, Polluted};
     let sessions = vec![mk_point("hit", Clean, 99.0, &[600]), mk_point("dirty", Polluted, 100.0, &[])];
     let rep = compare(sessions, &CompareOpts::default());
@@ -450,24 +452,56 @@ fn m15_a_polluted_point_that_stayed_up_is_no_witness() {
     assert_eq!(rep.correlated[0].unaffected, ["ok"]);
     assert!(rep.correlated[0].detail.contains("1 other observer(s)"), "{}", rep.correlated[0].detail);
 
-    // A polluted point that failed too stays in the incident that a clean point confirms (0222), and
-    // a polluted point that stayed up beside them does not change the kind.
+    // A polluted point that failed too takes no part (0412; was a shared outage, 0222), and a
+    // polluted point that stayed up beside them is no witness: the clean point is alone.
     let both = vec![mk_point("a", Clean, 99.0, &[600]), mk_point("b", Polluted, 99.0, &[600]), mk_point("c", Polluted, 100.0, &[])];
     let rep = compare(both, &CompareOpts::default());
-    assert_eq!(kinds(&rep), ["shared_outage"]);
-    assert!(rep.correlated[0].unaffected.is_empty(), "{:?}", rep.correlated[0].unaffected);
+    assert!(rep.correlated.is_empty(), "{:?}", kinds(&rep));
+    assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
 }
 
-/// Task 0399 (M15): the cable of a polluted point that stayed up proves nothing. Without it the
-/// incident is not "Wi-Fi only"; with that point's Wi-Fi in it, it is no line fault either.
+/// Task 0412 r1 f2: a short clean drop inside a long outage of a polluted point hides only the
+/// part of that outage at the time of the drop. The rest is `not_confirmed` and counted as such,
+/// also when the clean drop makes no incident (no second clean point).
+#[test]
+fn m15_a_clean_blip_hides_only_its_part_of_a_long_polluted_outage() {
+    use TrustLevel::{Clean, Polluted};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut long = mk_point("b", Polluted, 50.0, &[600]);
+    long.report.episodes[0].end = t0 + Duration::seconds(4200);
+    let blip = mk_point("a", Clean, 99.9, &[2400]);
+    let spans = |rep: &CompareReport| -> Vec<(String, i64, i64)> {
+        let at = |t: DateTime<Utc>| (t - t0).num_seconds();
+        rep.correlated.iter().map(|c| (crate::analyze::snake(&c.kind), at(c.start), at(c.end))).collect()
+    };
+    let rows = [
+        ("clean C up", vec![long.clone(), blip.clone(), mk_point("c", Clean, 100.0, &[])], "local_only"),
+        ("no second clean point", vec![long, blip], ""),
+    ];
+    for (name, sessions, middle) in rows {
+        let rep = compare(sessions, &CompareOpts::default());
+        let mut want = vec![("not_confirmed".to_string(), 600, 2398)];
+        if !middle.is_empty() {
+            want.push((middle.to_string(), 2400, 2410));
+        }
+        want.push(("not_confirmed".to_string(), 2412, 4200));
+        assert_eq!(spans(&rep), want, "{name}");
+        let note = rep.findings_msg.iter().find(|m| m.code == "cf_polluted").expect(name);
+        assert_eq!(note.args["n"].as_str(), "2", "{name}");
+    }
+}
+
+/// Task 0399 (M15): the cable of a polluted point that stayed up proves nothing: no "Wi-Fi only"
+/// outage. Task 0412: its Wi-Fi that failed takes no part either, so the clean point is alone and
+/// no incident names an AP or a line fault.
 #[test]
 fn m15_the_cable_of_a_polluted_observer_names_no_wifi_only_outage() {
     use TrustLevel::{Clean, Polluted};
-    for (level, want) in [(Clean, "wifi_only_outage"), (Polluted, "partial_overlap")] {
+    for (level, want) in [(Clean, &["wifi_only_outage"][..]), (Polluted, &[][..])] {
         let plain = mk_point("a", Clean, 99.0, &[600]);
         let mut dual = mk_point("b", level, 99.0, &[600]);
         dual.report.episodes[0].cause = Verdict::WifiProblem;
         let rep = compare(vec![plain, dual], &CompareOpts::default());
-        assert_eq!(kinds(&rep), [want], "{level:?}");
+        assert_eq!(kinds(&rep), want, "{level:?}");
     }
 }

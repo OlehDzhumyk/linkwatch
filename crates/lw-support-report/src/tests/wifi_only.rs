@@ -95,49 +95,95 @@ fn alone_at_1h(cause: Verdict) -> Episode {
     mk_ep("wlo1", IfaceRole::Wifi, at, 30, PathState::LanDown, cause, IncidentOrigin::Network, false)
 }
 
-/// Task 0400 (review 0399 r1 f1, f2): the comparison and the pack give one answer, and a polluted
-/// observer confirms no Wi-Fi-only fault. The detail of the comparison matches its kind.
+/// A point with only a cable that fails at 1 h (a network-caused outage).
+fn cable_point(label: &str, level: TrustLevel) -> SessionResult {
+    let at = t0() + Duration::hours(1);
+    let ep = mk_ep("eth0", IfaceRole::Ethernet, at, 30, PathState::LanDown, Verdict::SinglePath, IncidentOrigin::Network, false);
+    let mut s = mk_session(label, label, None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 1, None, None)], vec![ep]);
+    s.report.observer_trust.level = level;
+    s
+}
+
+/// One row of the polluted-point table: name, sessions, compare (kind, detail) wants, pack answer.
+type Row<'a> = (&'a str, Vec<SessionResult>, &'a [(&'a str, &'a str)], bool);
+
+/// Tasks 0400 and 0412 (review 0399 r1 f1, f2; review 0400 r1 f2, f3): the comparison and the pack
+/// give one answer, and a polluted observer, failed or up, neither confirms nor denies a fault: each
+/// answer is the one without that observer. The detail of the comparison matches its kind. State
+/// table: tasks/0412-polluted-point-neither-denies.md.
 #[test]
 fn compare_and_pack_agree_about_a_polluted_point() {
     use TrustLevel::{Clean, Polluted};
     let a = |fails| point("a", Clean, false, fails);
     let b = |level, fails| point("b", level, true, fails);
+    let c = || point("c", Clean, false, false);
     let wifi_only = "all 2 active Wi-Fi observers failed on 5 GHz while a co-located wired path stayed online (AP / Wi-Fi radio issue)";
-    let rows = [
+    let local_a = "only a failed while 1 other observer(s) stayed online (local Wi-Fi)";
+    let not_confirmed = "only polluted observer(s) failed: not confirmed by a clean observer";
+    let rows: [Row; 10] = [
+        ("clean A fails alone", vec![a(true), b(Clean, false)], &[("local_only", local_a)], true),
+        // Nothing to compare with: A has no clean second point.
+        ("polluted B fails too, its own cable up", vec![a(true), b(Polluted, true)], &[], false),
+        ("clean A and clean B fail", vec![a(true), b(Clean, true)], &[("wifi_only_outage", wifi_only)], true),
+        ("only polluted B fails", vec![a(false), b(Polluted, true)], &[("not_confirmed", not_confirmed)], false),
+        // Review 0400 r1 f2: B does not turn A's local fault into a partial overlap.
+        ("three points, polluted B", vec![a(true), b(Polluted, true), c()], &[("local_only", local_a)], false),
+        // Review 0400 r1 f3: D's cable confirms no line fault and does not deny A's Wi-Fi fault.
         (
-            "clean A fails alone",
-            vec![a(true), b(Clean, false)],
-            Some(("local_only", "only a failed while 1 other observer(s) stayed online (local Wi-Fi)")),
+            "clean A Wi-Fi fails, its cable up; polluted D cable fails",
+            vec![point("a", Clean, true, true), cable_point("d", Polluted)],
+            &[],
             true,
         ),
         (
-            "polluted B fails too, its own cable up",
-            vec![a(true), b(Polluted, true)],
-            Some(("partial_overlap", "only a polluted observer's wired path stayed online: no AP or line fault is named")),
+            "only polluted points fail",
+            vec![a(false), b(Polluted, true), cable_point("d", Polluted)],
+            &[("not_confirmed", not_confirmed)],
             false,
         ),
-        ("clean A and clean B fail", vec![a(true), b(Clean, true)], Some(("wifi_only_outage", wifi_only)), true),
-        (
-            "only polluted B fails",
-            vec![a(false), b(Polluted, true)],
-            Some(("not_confirmed", "only polluted observer(s) failed: not confirmed by a clean observer")),
-            false,
-        ),
-        (
-            "three points, polluted B",
-            vec![a(true), b(Polluted, true), point("c", Clean, false, false)],
-            // The compare kind of this row is a known defect (review 0400 r1 f1, f2): a polluted
-            // point still takes part in the incident. Only the pack answer is checked here.
-            None,
-            false,
-        ),
+        ("two polluted and one clean fail", vec![a(true), b(Polluted, true), cable_point("d", Polluted)], &[], false),
+        // A polluted point that stayed up is no witness (0399).
+        ("polluted B up", vec![a(true), b(Polluted, false)], &[], false),
+        // One session alone is compared with nothing: its own cable speaks (0400).
+        ("polluted B alone", vec![b(Polluted, true)], &[], true),
     ];
     for (name, sessions, want_cmp, want) in rows {
-        if let Some((kind, detail)) = want_cmp {
-            let cmp = compare(sessions.clone(), &CompareOpts::default());
-            let got: Vec<_> = cmp.correlated.iter().map(|c| (serde_json::to_value(&c.kind).unwrap(), c.detail.as_str())).collect();
-            assert_eq!(got, [(serde_json::Value::from(kind), detail)], "{name}");
-        }
+        let cmp = compare(sessions.clone(), &CompareOpts::default());
+        let got: Vec<_> = cmp.correlated.iter().map(|c| (serde_json::to_value(&c.kind).unwrap(), c.detail.as_str())).collect();
+        let want_cmp: Vec<_> = want_cmp.iter().map(|&(kind, detail)| (serde_json::Value::from(kind), detail)).collect();
+        assert_eq!(got, want_cmp, "{name}");
         assert_eq!(blames_wifi_only(&isp_pack(&sessions)), want, "{name}");
+    }
+}
+
+/// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).
+fn line_point(label: &str, level: TrustLevel) -> SessionResult {
+    let at = t0() + Duration::hours(1);
+    let ep = mk_ep("wlo1", IfaceRole::Wifi, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
+    let mut s = mk_session(label, label, None, 8.0, ifaces, vec![Episode { one_path: true, ..ep }]);
+    s.report.observer_trust.level = level;
+    s
+}
+
+/// Task 0412 r1 f1 (rule M15): with 2+ sessions the pack counts no outage of a polluted point, so
+/// its line fault asks the provider for nothing; a clean line fault beside it still asks.
+#[test]
+fn a_polluted_point_asks_the_provider_for_no_line_ticket() {
+    use TrustLevel::{Clean, Polluted};
+    let a = |fails| point("a", Clean, false, fails);
+    let c = || point("c", Clean, false, false);
+    let rows = [
+        ("clean A fails, polluted B line fails, clean C up", vec![a(true), line_point("b", Polluted), c()], false),
+        ("only polluted B line fails", vec![a(false), line_point("b", Polluted), c()], false),
+        ("polluted B line and clean D line fail", vec![line_point("b", Polluted), line_point("d", Clean)], true),
+        ("clean B line and clean D line fail", vec![line_point("b", Clean), line_point("d", Clean)], true),
+        // One session alone is compared with nothing: its report stands.
+        ("polluted B alone", vec![line_point("b", Polluted)], true),
+    ];
+    for (name, sessions, want) in rows {
+        let pack = isp_pack(&sessions);
+        let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
+        assert_eq!(codes.contains(&"isp_check_access_line"), want, "{name}: {codes:?}");
     }
 }

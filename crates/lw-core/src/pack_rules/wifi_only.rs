@@ -53,10 +53,12 @@ fn cable_episodes_during<'a>(s: &'a SessionResult, ep: &'a Episode) -> impl Iter
     s.report.episodes.iter().filter(move |c| c.role == IfaceRole::Ethernet && overlaps(c, ep))
 }
 
-/// Whether a cable of any session failed at the time of `ep` (a network-caused outage): then
-/// the Wi-Fi did not fail alone (task 0388).
+/// Whether a cable of any session that is not polluted failed at the time of `ep` (a
+/// network-caused outage): then the Wi-Fi did not fail alone (task 0388). A polluted cable denies
+/// nothing (task 0412, rule M15).
 fn cable_failed_during(sessions: &[SessionResult], ep: &Episode) -> bool {
-    sessions.iter().any(|s| cable_episodes_during(s, ep).any(Episode::is_network_caused))
+    let failed = |s: &SessionResult| cable_episodes_during(s, ep).any(Episode::is_network_caused);
+    sessions.iter().any(|s| !is_polluted(s, sessions.len()) && failed(s))
 }
 
 /// Whether session `s` measured its cable for all of `ep` and the cable had no outage then (of
