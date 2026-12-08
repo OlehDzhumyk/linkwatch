@@ -19,6 +19,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
 | 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | held: r2 must (8 guard rows cannot fail; rule approved) | Needs owner N5 |
+| 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
