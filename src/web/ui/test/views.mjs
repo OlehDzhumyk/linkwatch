@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installFakeDom } from "./fake_dom.mjs";
 import { runSignInTests } from "./signin.mjs";
+import { runFirstRunTests } from "./first_run.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -14,7 +15,7 @@ export function liveStatus(over = {}) {
   return {
     now, session: null, started: now, verdict: "all_ok", verdict_since: now, router_not_excluded: false,
     host_stalled: false, ifaces: {}, dropped_records: 0, isp_hop: null, events_count: 0, speed_count: 0,
-    site: false, host: null, router: null, lan: null, outage_alert: null, ...over,
+    site: false, host: null, router: null, lan: null, outage_alert: null, first_run: null, ...over,
   };
 }
 
@@ -530,6 +531,7 @@ export async function runViewTests(root, fail) {
       fail(`first screen: ${check.name} threw: ${e.message}`);
     }
   }
+  await runFirstRunTests({ ui, liveStatus, emptyReport }, fail);
   ui.state.selectedSession = "__live__";
   await runSignInTests(ui, fail);
   return ui;
