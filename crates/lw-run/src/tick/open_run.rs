@@ -115,6 +115,8 @@ mod tests {
         present: bool,
         carrier: bool,
         own: bool,
+        /// The path had carrier earlier in the run (60 s before the bad state).
+        had_link: bool,
     }
 
     fn live(name: &str, p: &Path, since: T) -> IfaceLive {
@@ -144,6 +146,7 @@ mod tests {
             state: Some(p.state),
             state_since: Some(since),
             last: Some(s),
+            carrier_seen: p.had_link.then(|| since - chrono::TimeDelta::seconds(60)),
             ..Default::default()
         }
     }
@@ -158,12 +161,14 @@ mod tests {
         Envelope { v: 1, run: "r".into(), seq: 1, ts: at, mono_ns: 0, rec: Record::Event(kind) }
     }
 
-    const WIFI_BAD: Path = Path { role: IfaceRole::Wifi, state: PathState::WanDown, present: true, carrier: true, own: false };
+    const WIFI_BAD: Path =
+        Path { role: IfaceRole::Wifi, state: PathState::WanDown, present: true, carrier: true, own: false, had_link: true };
 
     #[test]
     fn the_origin_of_an_open_run_follows_what_the_tick_knows() {
         use RunOrigin::*;
-        let unplugged = Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: true, carrier: false, own: false };
+        let unplugged =
+            Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: true, carrier: false, own: false, had_link: false };
         let usb_gone = Path { state: PathState::LinkDown, present: false, carrier: false, ..WIFI_BAD };
         let assoc_lost = Path { state: PathState::LinkDown, carrier: false, ..WIFI_BAD };
         let ok = Path { state: PathState::Ok, ..WIFI_BAD };
@@ -206,7 +211,8 @@ mod tests {
 
     #[test]
     fn a_wired_path_takes_part_only_for_a_short_time_after_it_lost_carrier() {
-        let plugged = Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: true, carrier: true, own: false };
+        let plugged =
+            Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: true, carrier: true, own: false, had_link: true };
         let mut il = live("eth0", &plugged, t(100));
         let v = Some(LiveVerdict::new(Verdict::WiredProblem, false));
         step(&mut il, v, &VecDeque::new(), t(100));
