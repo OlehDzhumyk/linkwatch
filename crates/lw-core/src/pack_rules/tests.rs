@@ -3,7 +3,9 @@
 use super::*;
 use crate::compare::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkMatch, PairMatch};
 use crate::model::Msg;
-use crate::model::Verdict::{self, Dns, InternetProblem, LineProblem, Mixed, RouterProblem, SinglePath, UpstreamProblem, WifiProblem};
+use crate::model::Verdict::{
+    self, Dns, InternetProblem, LineProblem, Mixed, RouterProblem, SinglePath, UpstreamProblem, WifiProblem, WiredProblem,
+};
 use chrono::DateTime;
 
 mod episodes;
@@ -64,7 +66,7 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let local = correlated(CorrelatedKind::LocalOnly);
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
     let mismatch = other_network();
-    let rows: [FaultRow; 13] = [
+    let rows: [FaultRow; 14] = [
         ("a Wi-Fi incident", |f| f.incidents = causes(&[WifiProblem]), None, true),
         ("no incident", same, None, false),
         ("no wired path", |f| (f.incidents, f.has_wired) = (causes(&[WifiProblem]), false), None, false),
@@ -73,6 +75,9 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
         ("a beyond-router incident", |f| f.incidents = causes(&[WifiProblem, InternetProblem]), None, false),
         ("a DNS incident", |f| f.incidents = causes(&[WifiProblem, Dns]), None, false),
         ("a mixed incident", |f| f.incidents = causes(&[WifiProblem, Mixed]), None, false),
+        // Task 0388: a wired incident says that the cable failed too (one session on the same
+        // network stayed up, `compare::one_path::reconcile`).
+        ("a wired incident", |f| f.incidents = causes(&[WifiProblem, WiredProblem]), None, false),
         ("another network", |f| f.incidents = causes(&[WifiProblem]), Some(&mismatch), false),
         ("a shared outage", |f| f.incidents = causes(&[WifiProblem]), Some(&shared), false),
         ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
