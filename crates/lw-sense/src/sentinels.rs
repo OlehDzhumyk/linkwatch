@@ -5,7 +5,7 @@
 //!
 //! | Case | Result |
 //! |---|---|
-//! | `remove` of the network interface of a monitored path | one `driver_reset` host alert without a cause, then the uevent with the driver |
+//! | `remove` of the network interface of a monitored path | one `driver_reset` host alert with cause `gone` (exact time), then the uevent with the driver |
 //! | `remove` of another interface; any USB event | the uevent only |
 //! | One re-plug: this alert, and the alert of the tick (`link::IfindexWatch`, `gone` or `index_change`) | two alerts. The analyzer counts one reset for a run: the earliest, which is this one (the kernel's time) |
 //! | `remove`, then `add` within 1 s | both uevents, one alert; the driver is read again at the `add` |

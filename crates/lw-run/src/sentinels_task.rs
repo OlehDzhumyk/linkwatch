@@ -134,7 +134,7 @@ mod tests {
         listen(open, |e| stored.push(e), || pauses.set(pauses.get() + 1), || pauses.get() == 3);
         assert_eq!(tries.get(), 3);
         let uevent = |action| EventKind::Uevent(UeventEvent::new(action, None, None));
-        let [not_seen, EventKind::HostAlert { cause: None, .. }, EventKind::Uevent(_), gap] = &stored[..] else { panic!("{stored:?}") };
+        let [not_seen, EventKind::HostAlert { .. }, EventKind::Uevent(_), gap] = &stored[..] else { panic!("{stored:?}") };
         assert_eq!((not_seen, gap), (&uevent(UeventAction::NotSeen), &uevent(UeventAction::Gap)));
     }
 }

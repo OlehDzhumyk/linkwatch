@@ -1,5 +1,7 @@
 use super::*;
-use crate::model::{EventKind, HostAlertKind, HostCounters, PcieErrors, PowerSupply, UeventAction, UeventEvent, UeventSubsystem};
+use crate::model::{
+    EventKind, HostAlertCause, HostAlertKind, HostCounters, PcieErrors, PowerSupply, UeventAction, UeventEvent, UeventSubsystem,
+};
 use crate::rtnl_events::Received;
 use std::collections::VecDeque;
 
@@ -69,7 +71,7 @@ fn stored(events: &[EventKind]) -> Vec<&UeventEvent> {
 fn a_remove_of_a_monitored_interface_is_one_driver_reset_and_one_uevent() {
     let got = events(vec![uevent("remove", "net", &["INTERFACE=wlo1", "IFINDEX=3"])]);
     let [EventKind::HostAlert { alert, iface, cause, .. }] = alerts(&got)[..] else { panic!("one alert: {got:?}") };
-    assert_eq!((*alert, iface.as_deref(), *cause), (HostAlertKind::DriverReset, Some("wlo1"), None));
+    assert_eq!((*alert, iface.as_deref(), *cause), (HostAlertKind::DriverReset, Some("wlo1"), Some(HostAlertCause::Gone)));
     assert_eq!(stored(&got), [&UeventEvent::new(UeventAction::Remove, Some(UeventSubsystem::Net), Some("wlo1"))]);
 }
 

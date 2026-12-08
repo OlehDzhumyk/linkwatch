@@ -345,13 +345,13 @@ HostCounters.swap_out
 HostCounters.tcp_retrans
 HostCounters.tunnel_up
 HostCounters.udp_rcvbuf_errors
+HostCounters.vpn_active
 HostRole
 HostRole = "gateway"
 HostRole = "lan"
 HostRole = "other"
 HostRole = "public"
 HostRole = "self"
-HostCounters.vpn_active
 HostSample
 HostSample.clock_synced
 HostSample.cpu_pct

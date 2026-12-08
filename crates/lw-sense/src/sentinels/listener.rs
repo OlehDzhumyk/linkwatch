@@ -3,11 +3,22 @@
 use super::budget::Budget;
 use super::limits::{BURST, BURST_MONITORED};
 use super::uevent;
-use crate::model::{EventKind, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem};
 use crate::rtnl_events::Received;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+/// The `driver_reset` alert of a removed interface. `Gone`: the kernel gives the exact time, so the
+/// analyzer uses its tight window (without a cause an outage that began seconds before counts too).
+fn removed(iface: &str) -> EventKind {
+    EventKind::HostAlert {
+        alert: HostAlertKind::DriverReset,
+        detail: format!("{iface}: the kernel removed the interface (uevent)"),
+        iface: Some(iface.to_string()),
+        cause: Some(HostAlertCause::Gone),
+    }
+}
 
 /// The kernel side of the listener: the uevent socket, or a script in a test.
 pub trait Source {
@@ -90,9 +101,7 @@ impl<S: Source> Listener<S> {
             return;
         }
         if event.subsystem == Some(UeventSubsystem::Net) && matches!(event.action, UeventAction::Remove | UeventAction::Unbind) {
-            // No cause: `HostAlertCause` says what the tick saw, and this is the kernel's own word.
-            let detail = format!("{iface}: the kernel removed the interface (uevent)");
-            out.push(EventKind::host_alert(HostAlertKind::DriverReset, detail, Some(&iface)));
+            out.push(removed(&iface));
         }
         out.push(EventKind::Uevent(event));
     }

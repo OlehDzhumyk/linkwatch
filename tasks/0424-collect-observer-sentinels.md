@@ -20,7 +20,7 @@ Model: Sonnet. Kind: collector. After 0422 (both add host sample fields).
 
 - [x] uevents: subsystems `usb` and `net`, actions add, remove, bind, unbind, with driver name only (no serial, no vendor string).
 - [x] Every 10 s: rfkill soft and hard per radio; power supply online and status; cpufreq current and max, thermal throttle counters; VPN state (tunnel interface up, default route through a tunnel), collection only. Every 60 s: PCIe bus error counters of the network devices.
-- [x] A uevent remove or unbind of the adapter of a monitored interface raises the existing `driver_reset` host alert with no cause value, and stores the uevent as an evidence fact.
+- [x] A uevent remove or unbind of the adapter of a monitored interface raises the existing `driver_reset` host alert with cause `gone` (exact time; review r1 f1), and stores the uevent as an evidence fact.
 - [x] Test that fails on master: a fake uevent `remove` for the adapter of a monitored interface gives one `driver_reset` alert and one stored fact; a fake `tun0` with the default route gives `vpn_active = true`; a missing rfkill dir gives null.
 - [x] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
 - [x] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
@@ -38,9 +38,10 @@ Full CI on the CI host.
 - Uevents: `EventKind::Uevent` on the `events` stream (task `sentinels`, own blocking thread).
 - States: new optional fields of `HostCounters` in the 10 s `counters` record.
 - State table of the hard cases: `crates/lw-sense/src/sentinels.rs` (module comment).
-- One re-plug gives two `driver_reset` alerts: this one (no cause, kernel time) and the one of the
-  tick (`gone` or `index_change`). The analyzer takes the earliest. Its window as a cause is then
-  5 s, not 1.5 ticks as for `gone` alone.
+- One re-plug gives two `driver_reset` alerts: this one (`gone`, kernel time) and the one of the
+  tick (`gone` or `index_change`). The analyzer takes the earliest. Its window as a cause is
+  1.5 ticks (review r1 f1: without a cause it was 5 s, and a re-plug soon after a network outage
+  blamed the host).
 - Also changed, not in "Owned files": `crates/lw-run/src/session_run.rs` (one spawn line),
   `crates/lw-store/src/compat_tests.rs`, `testdata/compat/api-fields.txt`, `crates/lw-check/src/host.rs`.
 - Cost, release build, CI host (x86_64, kernel 7.3.4, 3 runs). Counters record: 135 to 136 ms CPU
