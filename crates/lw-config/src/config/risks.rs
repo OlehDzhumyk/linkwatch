@@ -21,8 +21,8 @@ pub const RULES: &[Rule] = &[
     Rule { code: "wifi_blocked", spoils: "the Wi-Fi path (radio is blocked)", threshold: "rfkill soft and hard block off", blocking: true },
     Rule {
         code: "no_live_path",
-        spoils: "every answer (no path has a router that answers)",
-        threshold: "one monitored interface with an IPv4 address and a gateway that answers",
+        spoils: "every answer (no path gets a reply)",
+        threshold: "one interface with an IPv4 address and a reply from its gateway or an internet target",
         blocking: true,
     },
     Rule {

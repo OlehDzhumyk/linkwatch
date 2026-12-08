@@ -25,7 +25,7 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | icmp_permission | every probe | blocking (FAIL) |
 | data_dir | recording | blocking (FAIL) |
 | wifi_blocked | the Wi-Fi path | blocking (FAIL) |
-| no_live_path | every answer (no path has a router that answers) | blocking (FAIL) |
+| no_live_path | every answer (no path gets a reply) | blocking (FAIL) |
 | path_isolation | Wi-Fi vs Ethernet separation (rp_filter, ARP flux, path proof) | blocking (FAIL) |
 | iface_missing | that path (it is not measured) | caveat |
 | iface_no_ipv4 | that path (no probe can go out) | caveat |
@@ -45,14 +45,14 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | clock_loose | tight cross-device alignment | caveat |
 | disk_low | run length | caveat |
 
-A path is live when its interface has an IPv4 address and its gateway answers a ping. The gateway
-is `[targets] gateway`, else the default route of the interface, as in the run.
+A path is live when its interface has an IPv4 address and a ping gets a reply through it: from its
+gateway, or from one of `[targets] internet`. The gateway is `[targets] gateway`, else the default
+route of the interface, as in the run.
 
-`no_live_path` says that no monitored path is live. It blocks: the run has no path that it can
-compare or blame layer by layer. This also covers a host whose only path is Wi-Fi with no carrier.
-A failed ICMP permission check gives `icmp_permission` only. A router that ignores ping, on a host
-with one path, gets `no_live_path` too: `check` cannot tell it from a dead router, although the
-internet probes of the run can still answer.
+`no_live_path` says that no monitored path is live. It blocks: the run gets no reply to measure.
+This also covers a host whose only path is Wi-Fi with no carrier. A failed ICMP permission check
+gives `icmp_permission` only. A router that ignores ping, with internet targets that answer, gets
+`gateway_silent` only.
 
 `iface_missing`, `iface_no_ipv4`, `no_default_route` and `gateway_silent` are caveats:
 

@@ -102,3 +102,22 @@ async fn no_icmp_permission_adds_no_second_blocker() {
     let blockers: Vec<&str> = got.iter().filter(|c| c.1).map(|c| c.0).collect();
     assert_eq!(blockers, ["icmp_permission"], "{got:?}");
 }
+
+/// A router that ignores ping does not make the path dead, when an internet target answers there.
+#[tokio::test]
+async fn a_silent_router_with_internet_answers_is_a_caveat() {
+    let h = host("ignores-ping", &["wlan9"]);
+    // The last configured target: one answer is enough, whichever it is.
+    let target = *h.0.targets.internet.last().expect("a target");
+    let elsewhere = routed().answers("eth9", target);
+    // (case, network, level, codes)
+    let rows = [
+        ("internet answers", routed().answers("wlan9", target), ReadyLevel::GoWithCaveats, vec![("gateway_silent", false)]),
+        ("nothing answers", routed(), ReadyLevel::NoGo, vec![("no_live_path", true), ("gateway_silent", false)]),
+        ("only another path", elsewhere, ReadyLevel::NoGo, vec![("no_live_path", true), ("gateway_silent", false)]),
+    ];
+    for (case, net, level, want) in rows {
+        let ready = assess(&paths(net, &h).await, &h.0);
+        assert_eq!((ready.level, codes(&ready)), (level, want), "{case}");
+    }
+}

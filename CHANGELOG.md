@@ -33,8 +33,9 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Changed
 - **No live path blocks (task 0449):** `check` and the start check of the service say `NO-GO` with
-  the code `no_live_path` when no monitored interface has an IPv4 address and a gateway that answers
-  (also: only Wi-Fi with no carrier). The line is `FAIL`, so `check` exits with 1. It cannot be
+  the code `no_live_path` when no monitored interface has an IPv4 address and a ping reply, from its
+  gateway or from an internet target (also: only Wi-Fi with no carrier). A router that ignores ping
+  does not block when the internet answers. The line is `FAIL`, so `check` exits with 1. It cannot be
   accepted. A path with an address and no gateway has the new caveat `no_default_route`.
 - **One level for a silent gateway (task 0449):** the path proof of `check --deep` with no reply is
   `gateway_silent` (a caveat), not the blocking `path_isolation`, and gives one item with `check`.

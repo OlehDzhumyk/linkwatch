@@ -2,9 +2,9 @@
 //! subnet.
 
 use crate::{Item, Level, item, net, read_trim};
-use lw_config::Config;
+use lw_config::{Config, DEFAULT_PUBLIC_DNS};
 use lw_model::{IfaceRole, LinkState, ProbeResult, as_v4};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 
 /// Unprivileged ICMP.
 pub(crate) fn icmp_permission(out: &mut Vec<Item>) {
@@ -33,11 +33,13 @@ pub(crate) struct IfaceScan {
     pub(crate) subnets: Vec<(String, u32)>,
     /// The gateway of the first interface that has one.
     pub(crate) first_gw: Option<Ipv4Addr>,
+    /// A path has an address and a reply from its gateway or from an internet target.
+    live: bool,
 }
 
 /// Interfaces, links, a real probe on each.
 pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -> IfaceScan {
-    let mut scan = IfaceScan { subnets: Vec::new(), first_gw: None };
+    let mut scan = IfaceScan { subnets: Vec::new(), first_gw: None, live: false };
     for (name, role) in ifaces {
         let l = net::link(name);
         let label = format!("iface {name} ({role:?})");
@@ -51,19 +53,25 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
         if let (Some(p), true) = (l.prefix_len, true) {
             scan.subnets.push((name.clone(), u32::from(ip) & (u32::MAX.checked_shl(32 - p as u32).unwrap_or(0))));
         }
-        match probed_gateway(cfg, &l) {
+        let answered = match probed_gateway(cfg, &l) {
             Some(gw) => {
                 if scan.first_gw.is_none() {
                     scan.first_gw = Some(gw);
                 }
                 let r = net::ping(name, gw.into()).await;
+                let answered = r.ok;
                 let line = gateway_line(out, name, label, ip, gw, r);
                 out.push(line);
+                answered
             }
-            None => out.push(no_route_line(name, label, ip)),
-        }
+            None => {
+                out.push(no_route_line(name, label, ip));
+                false
+            }
+        };
+        scan.live = scan.live || answered || internet_answers(cfg, name).await;
     }
-    let dead = no_live_path(out);
+    let dead = no_live_path(scan.live, out);
     out.extend(dead);
     scan
 }
@@ -78,17 +86,30 @@ fn no_route_line(name: &str, label: String, ip: Ipv4Addr) -> Item {
     item(Level::Warn, label, format!("{ip}, no default route on this interface"), Some(&fix)).code("no_default_route")
 }
 
-/// Nothing is measured when no interface line is `ok` (an address and a gateway that answers).
-/// `lines` holds the ICMP permission line and the interface lines. A failed permission check is
-/// the cause by itself and adds no second line.
-fn no_live_path(lines: &[Item]) -> Option<Item> {
-    let live = lines.iter().any(|i| i.name.starts_with("iface ") && i.level == Level::Ok);
+/// One reply from an internet target through this path: a router can ignore ping and still carry
+/// the traffic.
+async fn internet_answers(cfg: &Config, name: &str) -> bool {
+    let mut targets: Vec<IpAddr> = cfg.targets.internet.iter().copied().filter(IpAddr::is_ipv4).collect();
+    if targets.is_empty() {
+        targets = DEFAULT_PUBLIC_DNS.to_vec();
+    }
+    for to in targets {
+        if net::ping(name, to).await.ok {
+            return true;
+        }
+    }
+    false
+}
+
+/// Nothing is measured without a live path. `lines` holds the ICMP permission line: a failed
+/// permission check is the cause by itself and adds no second line.
+fn no_live_path(live: bool, lines: &[Item]) -> Option<Item> {
     (!live && !icmp_denied(lines)).then(|| {
         item(
             Level::Fail,
             "live path",
-            "no monitored interface has an IPv4 address and a gateway that answers",
-            Some("bring one path up (cable or Wi-Fi, an IPv4 address, a router that answers ping); the `iface` check lines say what each lacks"),
+            "no monitored interface has an IPv4 address and a reply from its gateway or an internet target",
+            Some("bring one path up (cable or Wi-Fi, an IPv4 address, a connection that answers ping); the `iface` check lines say what each lacks"),
         )
         .code("no_live_path")
     })
@@ -213,7 +234,8 @@ mod tests {
             ),
         ];
         for (case, mut lines, level, codes) in rows {
-            let live = no_live_path(&lines);
+            let answered = lines.iter().any(|i| i.name.starts_with("iface ") && i.level == Level::Ok);
+            let live = no_live_path(answered, &lines);
             lines.extend(live);
             let ready = assess(&lines, &Config::default());
             let got: Vec<&str> = ready.top.iter().chain(&ready.items).map(|i| i.code).collect();
