@@ -142,7 +142,7 @@ fn a_reboot_loop_deletes_at_most_2_age_days_in_all() {
             let a = allowance(&x);
             deleted += a.days;
             if a.capped {
-                x.cap_count += a.days; // what the pass reserves before the unlink
+                note_capped(&mut x, a.days as usize); // what the pass reserves before the unlink
             }
         }
         s = Some(x); // power cut after 20 h, before the cap window of 24 h ends
@@ -151,14 +151,31 @@ fn a_reboot_loop_deletes_at_most_2_age_days_in_all() {
 }
 
 #[test]
-fn the_cap_window_restarts_after_24_h_on_one_boot() {
+fn a_capped_day_counts_for_24_h_on_one_boot() {
     let mut s = advance(None, &rd(true, 0, 0, "a"), None);
-    s.cap_count = 2;
+    note_capped(&mut s, 2);
     assert_eq!(allowance(&s).days, 0);
     let s = run(s, true, 0, 23, "a");
     assert_eq!(allowance(&s).days, 0);
     let s = run(s, true, 23 * H, 1, "a");
-    assert_eq!(s.cap_count, 0);
+    assert!(s.capped_at.is_empty());
+}
+
+/// Review 0448 f1: the window starts at the deletions, not at the boot. Unsynced for 23 h, then
+/// 2 capped days at 23 h: none more at 24 h (a boot-time window would allow 2), the next at 47 h.
+#[test]
+fn the_age_cap_counts_24_h_from_the_deletions() {
+    let s = advance(None, &rd(false, 0, 0, "a"), None);
+    let s = run(s, false, 0, 22, "a");
+    let mut s = advance(Some(&s), &rd(true, (23 * H) as i64, 23 * H, "a"), None);
+    assert_eq!((s.clock, allowance(&s).days), (RetentionClock::Suspect, 2));
+    note_capped(&mut s, 2);
+    for h in 24..=46 {
+        s = advance(Some(&s), &rd(true, (h * H) as i64, h * H, "a"), None);
+        assert_eq!(allowance(&s).days, 0, "hour {h}: 2 days in the last 24 h");
+    }
+    let s = advance(Some(&s), &rd(true, (47 * H) as i64, 47 * H, "a"), None);
+    assert!(allowance(&s).days > 0, "47 h: the days of 23 h left the window");
 }
 
 #[test]
@@ -170,7 +187,7 @@ fn a_clock_far_ahead_of_the_newest_data_keeps_the_cap_in_stable() {
     assert_eq!((a.days, s.pre_step_newest_day), (40, Some(old)));
     let s = run(s, true, 0, 30, "a");
     assert_eq!(s.clock, RetentionClock::Stable);
-    assert_eq!(allowance(&s), Allowance { days: AGE_DAYS_PER_DAY.saturating_sub(s.cap_count), capped: true });
+    assert_eq!(allowance(&s), Allowance { days: AGE_DAYS_PER_DAY, capped: true });
     assert_eq!(s.ahead.unwrap().stable_s, 6 * H, "stable time counts toward AHEAD_PROTECT");
     let near = advance(None, &rd(true, 0, 0, "a"), Some(t0().date_naive() - chrono::Days::new(2)));
     assert!(near.ahead.is_none(), "2 days is no step");

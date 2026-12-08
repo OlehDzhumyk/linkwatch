@@ -37,9 +37,11 @@ pub(crate) struct Saved {
     pub since_boot_s: u64,
     pub since_wall: DateTime<Utc>,
     pub hold_left_s: u64,
-    /// The start of the 24 h cap window (CLOCK_BOOTTIME of this boot) and the age days deleted in it.
-    pub cap_since_boot_s: u64,
-    pub cap_count: u32,
+    /// CLOCK_BOOTTIME (this boot) of each capped age day reserved in the last `CAP_WINDOW`.
+    /// A new boot moves them to its start: they count on for a full window (a reboot loop
+    /// deletes no more).
+    #[serde(default)]
+    pub capped_at: Vec<u64>,
     /// The age days reserved before their unlink (`session`, day). Cleared at the next pass.
     #[serde(default)]
     pub reserved: Vec<(String, NaiveDate)>,
@@ -66,8 +68,7 @@ impl Saved {
             since_boot_s: r.boot_s,
             since_wall: r.wall,
             hold_left_s: 0,
-            cap_since_boot_s: r.boot_s,
-            cap_count: 0,
+            capped_at: Vec::new(),
             reserved: Vec::new(),
             pre_step_newest_day: None,
             ahead: None,

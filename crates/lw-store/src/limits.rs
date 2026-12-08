@@ -26,6 +26,9 @@ pub(crate) const RETENTION_JUMP_HOLD: Duration = Duration::from_secs(24 * 3600);
 pub(crate) const STABLE_SYNC: Duration = Duration::from_secs(24 * 3600);
 /// Age days per 24 h in `suspect` and while `ahead`: a wrong clock costs at most 2 days.
 pub(crate) const AGE_DAYS_PER_DAY: u32 = 2;
+/// The window of the cap: a capped age day counts for this long (CLOCK_BOOTTIME) after its
+/// reservation, so any 24 h hold at most `AGE_DAYS_PER_DAY` capped deletions (review 0448 f1).
+pub(crate) const CAP_WINDOW: Duration = Duration::from_secs(24 * 3600);
 /// Age days per pass in `stable` (ADR 0013 D3 guard 4): 200 old days are clean in about 17 h.
 pub(crate) const AGE_BATCH_DAYS: u32 = 10;
 /// Seconds of `stable` before D0 may go by age while `ahead` (ADR 0013 D3 guard 6): a week of a

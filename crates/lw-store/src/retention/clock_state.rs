@@ -11,11 +11,11 @@
 //! | forward step, synced before and after | any synced state | `hold`, 24 h left; D0 = newest day before the step | none |
 //! | step at the change unsynced -> synced (first sync after boot) | `unsynced` | `suspect` (a correction, no hold); D0 set | 2 days per 24 h |
 //! | restart during a hold (same boot id) | `hold`, n s left | `hold`, n s minus the synced boot time since the saved pair | none |
-//! | new boot id | any | `unsynced` until synced; then `hold` while hold time is left, else `suspect`; cap count kept, cap window restarts | none, then 2 days per 24 h |
+//! | new boot id | any | `unsynced` until synced; then `hold` while hold time is left, else `suspect`; capped days kept, each counted for 24 h from the new boot | none, then 2 days per 24 h |
 //! | missing or unreadable state file | - | as a new boot id | none, then 2 days per 24 h |
 //! | step while the process was down (same boot id) | saved pair of the last write | as a step during the run: `hold` if synced before and now, else `suspect` | none / 2 days |
-//! | crash before the unlink | count raised, days listed | count stays raised (nothing lost, deletion only slower) | - |
-//! | crash after the unlink | count raised, days gone | count stays: no extra age day goes | - |
+//! | crash before the unlink | capped days noted, days listed | the notes stay (nothing lost, deletion only slower) | - |
+//! | crash after the unlink | capped days noted, days gone | the notes stay: no extra age day goes | - |
 //! | synced, clock more than 2 days ahead of the newest data (at open or a step) | any | the same state with `ahead` N days: the cap stays in `stable`; D0 kept by age until 7 days of `stable` | at most 2 days per 24 h |
 //! | 24 h synced with no step | `suspect` | `stable` | 10 days per pass (no cap unless `ahead`) |
 //! | not synced (no time daemon, not Linux) | any | `unsynced` (hold time does not count down) | none |
@@ -23,7 +23,7 @@
 //! Budget and free-space deletion go on in every state.
 
 use super::state_file::{Ahead, Saved};
-use crate::limits::{AGE_BATCH_DAYS, AGE_DAYS_PER_DAY, RETENTION_JUMP_HOLD, STABLE_SYNC, STEP_MIN};
+use crate::limits::{AGE_BATCH_DAYS, AGE_DAYS_PER_DAY, CAP_WINDOW, RETENTION_JUMP_HOLD, STABLE_SYNC, STEP_MIN};
 use crate::model::RetentionClock;
 use chrono::{DateTime, NaiveDate, Utc};
 
@@ -55,8 +55,8 @@ pub(crate) fn advance(prev: Option<&Saved>, r: &Reading, open_newest: Option<Nai
     let synced_before = same.is_some_and(|p| p.synced);
     let step = same.is_some_and(|p| wall_drift_s(p, r) > STEP_MIN.as_secs() as i64);
     if same.is_none() {
-        // A new boot: the hold time and the cap count carry over; the cap window restarts.
-        s.cap_since_boot_s = r.boot_s;
+        // A new boot: the hold time and the capped days carry over, each counted from now.
+        s.capped_at.iter_mut().for_each(|t| *t = r.boot_s);
         s.set_clock(RetentionClock::Unsynced, r);
     }
     if synced_before && r.synced {
@@ -65,10 +65,7 @@ pub(crate) fn advance(prev: Option<&Saved>, r: &Reading, open_newest: Option<Nai
             a.stable_s += elapsed;
         }
     }
-    if r.boot_s.saturating_sub(s.cap_since_boot_s) >= STABLE_SYNC.as_secs() {
-        s.cap_since_boot_s = r.boot_s;
-        s.cap_count = 0;
-    }
+    s.capped_at.retain(|&t| r.boot_s.saturating_sub(t) < CAP_WINDOW.as_secs());
     if step {
         s.pre_step_newest_day = s.last_newest_day;
         s.ahead = ahead_of(s.pre_step_newest_day, r);
@@ -109,13 +106,19 @@ pub(crate) struct Allowance {
 }
 
 pub(crate) fn allowance(s: &Saved) -> Allowance {
-    let capped = Allowance { days: AGE_DAYS_PER_DAY.saturating_sub(s.cap_count), capped: true };
+    let used = u32::try_from(s.capped_at.len()).unwrap_or(u32::MAX);
+    let capped = Allowance { days: AGE_DAYS_PER_DAY.saturating_sub(used), capped: true };
     match s.clock {
         RetentionClock::Suspect => capped,
         RetentionClock::Stable if s.ahead.is_some() => capped,
         RetentionClock::Stable => Allowance { days: AGE_BATCH_DAYS, capped: false },
         RetentionClock::Unsynced | RetentionClock::Hold | RetentionClock::Other => Allowance { days: 0, capped: false },
     }
+}
+
+/// Counts `n` capped age days reserved now: at the CLOCK_BOOTTIME of the last reading of `s`.
+pub(crate) fn note_capped(s: &mut Saved, n: usize) {
+    s.capped_at.extend(std::iter::repeat_n(s.boot_s, n));
 }
 
 /// The end of a hold on the wall clock.

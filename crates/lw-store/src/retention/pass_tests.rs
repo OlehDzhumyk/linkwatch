@@ -160,7 +160,7 @@ fn a_crash_after_the_unlink_keeps_the_count_and_one_before_it_loses_nothing() {
     let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass().unwrap();
     assert_eq!(ev.deleted.len(), 2, "a new boot is suspect: 2 age days");
     let saved = state_file::read(d.path()).unwrap();
-    assert_eq!(saved.cap_count, 2);
+    assert_eq!(saved.capped_at.len(), 2);
     // The process dies after the unlink; a restart on the same boot, 1 h later.
     host.later(3600);
     let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass();

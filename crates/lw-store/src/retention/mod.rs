@@ -283,7 +283,7 @@ impl Engine {
         }
         let mut next = s.clone();
         if capped {
-            next.cap_count += ages.len() as u32;
+            clock_state::note_capped(&mut next, ages.len());
         }
         next.reserved = ages;
         match state_file::write(&self.data_dir, &next) {
