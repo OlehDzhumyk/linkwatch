@@ -8,6 +8,8 @@ mod calibrate;
 mod dead_path_tests;
 mod deep;
 mod host;
+mod limits;
+mod net;
 mod preflight_local;
 mod preflight_net;
 mod preflight_router;
@@ -24,7 +26,6 @@ pub use deep::deep;
 pub use start::check_at_start;
 
 use lw_config::Config;
-use lw_run as run;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -62,7 +63,7 @@ fn read_trim(p: &str) -> Option<String> {
 
 pub async fn check(cfg: &Config) -> Vec<Item> {
     let mut out = Vec::new();
-    let ifaces = run::resolve_ifaces(cfg);
+    let ifaces = net::ifaces(cfg);
     if ifaces.is_empty() {
         let line = item(Level::Fail, "interfaces", "no interfaces found", Some("list them under [[interfaces]] in the config"));
         out.push(line.code("no_live_path"));

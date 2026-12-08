@@ -1,21 +1,18 @@
 //! Network checks of `check`: ICMP permission, interfaces with a real probe, a live path, ARP in one
 //! subnet.
 
-use crate::{Item, Level, item, read_trim};
+use crate::{Item, Level, item, net, read_trim};
 use lw_config::Config;
 use lw_model::{IfaceRole, LinkState, ProbeResult, as_v4};
-use lw_sense::{link, probe};
 use std::net::Ipv4Addr;
-use std::time::Duration;
 
 /// Unprivileged ICMP.
 pub(crate) fn icmp_permission(out: &mut Vec<Item>) {
-    let gid = nix::unistd::getgid().as_raw();
-    match read_trim("/proc/sys/net/ipv4/ping_group_range") {
-        Some(r) => {
+    match net::ping_group() {
+        Some((r, gid, root)) => {
             let mut it = r.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
             let (lo, hi) = (it.next().unwrap_or(1), it.next().unwrap_or(0));
-            let ok = (lo..=hi).contains(&(gid as u64)) || nix::unistd::geteuid().is_root();
+            let ok = (lo..=hi).contains(&u64::from(gid)) || root;
             out.push(
                 item(
                     if ok { Level::Ok } else { Level::Fail },
@@ -42,7 +39,7 @@ pub(crate) struct IfaceScan {
 pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -> IfaceScan {
     let mut scan = IfaceScan { subnets: Vec::new(), first_gw: None };
     for (name, role) in ifaces {
-        let l = link::read(name);
+        let l = net::link(name);
         let label = format!("iface {name} ({role:?})");
         let ip = match address(name, label.clone(), *role, &l) {
             Ok(ip) => ip,
@@ -59,7 +56,7 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
                 if scan.first_gw.is_none() {
                     scan.first_gw = Some(gw);
                 }
-                let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
+                let r = net::ping(name, gw.into()).await;
                 let line = gateway_line(out, name, label, ip, gw, r);
                 out.push(line);
             }
