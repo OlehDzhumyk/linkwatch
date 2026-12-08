@@ -273,6 +273,16 @@ async fn no_code_without_a_token_to_give() {
     let (c, body) = form_approve(locked, "k7mq-2xfp", &[&format!("Origin: http://{locked}")]).await;
     assert_eq!(c, 403, "{body}");
     assert!(body.contains("token file"), "{body}");
+    // Review f4: the command's approve stops at the guard (no token can be right, ADR 0016), and
+    // the claim shows the bad-file sign-in page, without a code or a token cookie.
+    let (c, body) = api_approve(locked, "k7mq-2xfp", &[AUTH, JSON]).await;
+    assert_eq!(c, 401, "{body}");
+    let (c, head, body) = req(locked, "GET", "/signin/pair/done", &[UA, &pair("abcdefghijklmnopqrstuvwxyz")], "").await;
+    assert_eq!(c, 200, "{head}");
+    assert!(body.contains("token file"), "{body}");
+    assert_eq!(shown_code(&body), None, "{body}");
+    assert_eq!(cookie(&head, "linkwatch_token"), None, "{head}");
+    assert_eq!(cookie(&head, "linkwatch_pair"), None, "{head}");
 }
 
 /// Row 13: the Allow page shows the waiting browser, escaped, and cannot be framed.
