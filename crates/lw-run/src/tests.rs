@@ -227,18 +227,33 @@ fn upgrade_defaults_do_not_split_a_session() {
     assert!(!same_measurement(&old, &other));
 }
 
+/// Waits up to 15 s for `f` to give a value, looking every 50 ms.
+async fn poll_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+    let mut every = tokio::time::interval(Duration::from_millis(50));
+    let found = async {
+        loop {
+            every.tick().await;
+            if let Some(v) = f() {
+                return v;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), found).await.unwrap_or_else(|_| panic!("{what}"))
+}
+
+fn current_session(p: &Process) -> Option<String> {
+    p.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))
+}
+
 /// Waits for the observation queue of the session `id`'s target watch.
 async fn watch_of(p: &Process, id: &str) -> mpsc::Sender<target_watch::Observation> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
-    loop {
-        if p.live.read(|s| s.session.as_ref().map(|m| m.session.clone())).as_deref() == Some(id)
-            && let Some(tx) = p.watch_tap.get()
-        {
-            return tx;
-        }
-        assert!(tokio::time::Instant::now() < deadline, "no target watch in session {id}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    poll_for(
+        &format!("no target watch in session {id}"),
+        || {
+            if current_session(p).as_deref() == Some(id) { p.watch_tap.get() } else { None }
+        },
+    )
+    .await
 }
 
 fn gateway_read(mac: &str) -> target_watch::Observation {
@@ -250,31 +265,47 @@ fn gateway_read(mac: &str) -> target_watch::Observation {
     }
 }
 
+/// A monitor on `lo` driven by `session_loop`, so the test reaches the target watch of each session.
+struct Monitor {
+    p: Arc<Process>,
+    ctl: control::ControlHandle,
+    stop: mpsc::Sender<&'static str>,
+    run: tokio::task::JoinHandle<anyhow::Result<()>>,
+}
+
+fn start_monitor(data_dir: &Path, params: SessionRequest) -> Monitor {
+    let cfg = Arc::new(test_config(data_dir));
+    let p = Arc::new(Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new()));
+    let (ctl, mut ctl_rx) = control::channel();
+    let (stop, mut stop_rx) = mpsc::channel(1);
+    let pp = p.clone();
+    let run = tokio::spawn(async move { session_loop(&pp, params, false, &mut stop_rx, &mut ctl_rx).await });
+    Monitor { p, ctl, stop, run }
+}
+
+/// The first read fills the empty gateway fields of `lo`; two reads of another router confirm. A
+/// session that already ended has closed its queue: the rest is not sent.
+async fn send_split(tx: &mpsc::Sender<target_watch::Observation>) {
+    for mac in ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:02"] {
+        if tx.send(gateway_read(mac)).await.is_err() {
+            return;
+        }
+    }
+}
+
 /// (e) A path confirmed on another network ends the session with `network_changed` and a
 /// `network_change` event; the run opens a new session at once with the same point, label and
 /// note, and the new session names the old one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_change_splits_the_session() {
     let d = tempfile::tempdir().unwrap();
-    let cfg = Arc::new(test_config(d.path()));
-    let live = Live::new();
-    let p = Arc::new(Process::new(cfg.clone(), resolve_ifaces(&cfg), live.clone()));
-    let (_ctl, mut ctl_rx) = control::channel();
-    let (stop_tx, mut stop_rx) = mpsc::channel(1);
     let params = SessionRequest { point: Some("Hall".into()), label: Some("night".into()), note: Some("door open".into()) };
-    let run = {
-        let (p, params) = (p.clone(), params.clone());
-        tokio::spawn(async move { session_loop(&p, params, false, &mut stop_rx, &mut ctl_rx).await })
-    };
-    let first = wait_session(&live, None).await;
-    let tx = watch_of(&p, &first.session).await;
-    // The first read fills the empty gateway fields of `lo`; two reads of another router split.
-    for mac in ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:02"] {
-        tx.send(gateway_read(mac)).await.unwrap();
-    }
-    let second = wait_session(&live, Some(&first.session)).await;
-    stop_tx.send("test").await.unwrap();
-    run.await.unwrap().unwrap();
+    let m = start_monitor(d.path(), params.clone());
+    let first = wait_session(&m.p.live, None).await;
+    send_split(&watch_of(&m.p, &first.session).await).await;
+    let second = wait_session(&m.p.live, Some(&first.session)).await;
+    m.stop.send("test").await.unwrap();
+    m.run.await.unwrap().unwrap();
 
     let old_dir = d.path().join(&first.session);
     assert_eq!(stop_reasons(&old_dir), ["network_changed"]);
@@ -293,4 +324,44 @@ async fn a_network_change_splits_the_session() {
         })
         .collect();
     assert!(notes.iter().any(|n| n.contains(&first.session) && n.contains("lo")), "{notes:?}");
+}
+
+/// Hard case: a control switch and a network split in the same moment. Whichever wins, nothing is
+/// lost: the switch is answered and its session runs, and each closed session has one stop reason.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_switch_and_a_split_at_once_lose_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    let m = start_monitor(d.path(), SessionRequest { point: Some("Hall".into()), ..Default::default() });
+    let first = wait_session(&m.p.live, None).await;
+    let tx = watch_of(&m.p, &first.session).await;
+    let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };
+    let (_, id) = tokio::join!(send_split(&tx), m.ctl.start_session(desk.clone()));
+    let id = id.expect("the switch is answered");
+    poll_for(&format!("the switched session {id} does not run"), || (current_session(&m.p).as_deref() == Some(id.as_str())).then_some(()))
+        .await;
+    m.stop.send("test").await.unwrap();
+    m.run.await.unwrap().unwrap();
+    let meta: SessionMeta = serde_json::from_slice(&std::fs::read(d.path().join(&id).join("meta.json")).unwrap()).unwrap();
+    assert_eq!(meta.point, desk.point);
+    for (dir, meta) in store::read::sessions(d.path()) {
+        let reasons = stop_reasons(&dir);
+        let want: &[&str] = if meta.session == id { &["test"] } else { &["switch", "network_changed"] };
+        assert!(reasons.len() == 1 && want.contains(&reasons[0].as_str()), "{}: {reasons:?}", meta.session);
+    }
+}
+
+/// Hard case: the run is dropped while a split is pending (one Different read). The watch goes with
+/// it: its queue closes, so a producer's `try_send` fails quietly and nothing waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_dropped_while_a_split_is_pending_closes_the_watch() {
+    let d = tempfile::tempdir().unwrap();
+    let m = start_monitor(d.path(), SessionRequest::default());
+    let first = wait_session(&m.p.live, None).await;
+    let tx = watch_of(&m.p, &first.session).await;
+    tx.send(gateway_read("02:00:00:00:00:01")).await.unwrap();
+    tx.send(gateway_read("02:00:00:00:00:02")).await.unwrap();
+    m.run.abort();
+    assert!(m.run.await.is_err_and(|e| e.is_cancelled()));
+    assert!(tokio::time::timeout(Duration::from_secs(5), tx.closed()).await.is_ok(), "the watch queue stays open");
+    assert!(tx.try_send(gateway_read("02:00:00:00:00:02")).is_err());
 }

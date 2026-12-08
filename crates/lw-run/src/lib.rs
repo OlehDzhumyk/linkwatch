@@ -213,6 +213,20 @@ enum SessionEnd {
     Stop(&'static str),
     /// Control command: close this session and start another one.
     Switch(SessionRequest, control::Reply),
+    /// A path joined another network (task 0442): close this session and open a new one with the
+    /// same point, label and note.
+    NetworkChanged { previous: String, change: NetworkChange },
+}
+
+impl SessionEnd {
+    /// The stop reason in the `stop` event and `summary.json`.
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Stop(r) => r,
+            Self::Switch(..) => "switch",
+            Self::NetworkChanged { .. } => "network_changed",
+        }
+    }
 }
 
 /// Runs the monitor until SIGTERM/SIGINT/SIGHUP. The web UI may switch sessions meanwhile.
@@ -296,6 +310,12 @@ async fn session_loop(
                 previous = Some(std::mem::replace(&mut params, req));
                 start = SessionStart { new_session: true, note: None };
                 reply = Some(r);
+            }
+            Ok(SessionEnd::NetworkChanged { previous: old, change }) => {
+                info!(iface = %change.iface, "a path joined another network: opening a new session");
+                let note = session_choice::network_note(&old, &change.iface, change.step);
+                start = SessionStart { new_session: true, note: Some(note) };
+                previous = None;
             }
             Err(e) => match (reply.take(), previous.take()) {
                 // The new session did not open: report it and go back to the previous parameters.

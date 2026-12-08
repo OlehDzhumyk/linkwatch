@@ -65,19 +65,19 @@ pub(crate) async fn run_session(
     spawn_tasks(&ctx, &summary, &mut tasks);
     let task = watch.task;
     tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
-    let _split = watch.split; // item 5 ends the session on it
+    let mut split = watch.split;
 
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
     info!(session, "monitor running");
 
+    // A switch and a split in the same moment: one wins; the other is not lost (the command stays
+    // in the queue for the next session, or the split dies with this one).
     let end = tokio::select! {
         r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
         Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
+        Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session.clone(), change },
     };
-    let reason = match &end {
-        SessionEnd::Stop(r) => *r,
-        SessionEnd::Switch(..) => "switch",
-    };
+    let reason = end.reason();
     info!(reason, session, "stopping session");
     if matches!(end, SessionEnd::Stop(_)) {
         let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
@@ -87,7 +87,7 @@ pub(crate) async fn run_session(
     match (&end, closed) {
         (_, Ok(())) => {}
         (SessionEnd::Stop(_), Err(e)) => return Err(e),
-        (SessionEnd::Switch(..), Err(e)) => error!("closing the session failed: {e:#}"),
+        (SessionEnd::Switch(..) | SessionEnd::NetworkChanged { .. }, Err(e)) => error!("closing the session failed: {e:#}"),
     }
     Ok(end)
 }
