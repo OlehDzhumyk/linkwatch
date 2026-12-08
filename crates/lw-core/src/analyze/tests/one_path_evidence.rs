@@ -490,3 +490,38 @@ fn a_clock_step_back_finds_no_old_evidence_live() {
     let v = verdict_of(&[VerdictPath { role: IfaceRole::Wifi, state: c.state(), gateway: c.gateway_evidence() }], true);
     assert_eq!(v, Verdict::SinglePath);
 }
+
+#[test]
+fn the_report_takes_the_debounce_of_the_session_settings() {
+    // Task 0353 (follow-up of 0316): `Opts::for_session` reads the debounce of `meta.config`.
+    // 5 answered ticks beyond the router prove the internet layer at the default debounce (3
+    // ticks), not at a session debounce of 6.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let cause = |config: serde_json::Value| {
+        let meta = SessionMeta {
+            v: 1,
+            session: "s".into(),
+            started: t0,
+            host: "h".into(),
+            version: "0".into(),
+            point: None,
+            label: None,
+            note: None,
+            config,
+            host_id: None,
+            tz_offset_s: None,
+            clock_synced: None,
+            network: None,
+        };
+        let mut a = Analyzer::new(Opts::for_session(Some(&meta)));
+        for i in 0..200 {
+            let bad = (100..105).contains(&i);
+            let mut s = sample(if bad { WAN_DOWN } else { FINE });
+            s.state = if bad { PathState::WanDown } else { PathState::Ok };
+            a.push(&env(t0 + Duration::seconds(i), Record::Sample(s)));
+        }
+        a.finish(&[]).episodes.iter().map(|e| e.cause).collect::<Vec<_>>()
+    };
+    assert_eq!(cause(serde_json::json!({})), [Verdict::InternetProblem]);
+    assert_eq!(cause(serde_json::json!({"classify": {"debounce_s": 6.0}})), [Verdict::SinglePath]);
+}

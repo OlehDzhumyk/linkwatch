@@ -131,24 +131,27 @@ mod tests {
     }
 
     /// Task 0204 item 2: the live DNS memory ignores a query lost in the scan tail, as the
-    /// classifier and `--reclassify` do. Scan ticks 100..105; queries lost at 107 and 117.
+    /// classifier and `--reclassify` do. Scan ticks 100..106; queries lost at 107 (the tail) and
+    /// 117. Control: without the scan the two losses in a row are `dns_down`.
     #[test]
     fn a_dns_query_lost_in_the_scan_tail_does_not_count() {
         let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let mut c = PathClassifier::new(Classify::default(), t0);
-        let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
-        let mut last = PathState::Unknown;
-        for i in 0..=117 {
-            let mut s = sample("wlo1", IfaceRole::Wifi, true, true);
-            s.scan_active = (100..106).contains(&i);
-            s.dns = match i {
-                90 => Some(ProbeResult::ok(20.0)),
-                107 | 117 => Some(ProbeResult::fail("timeout")),
-                _ => None,
-            };
-            last = classify_sample(&mut c, &mut hop, &s, t0 + chrono::Duration::seconds(i)).0;
+        for (name, scan, want) in [("scan", true, PathState::Ok), ("control: no scan", false, PathState::DnsDown)] {
+            let mut c = PathClassifier::new(Classify::default(), t0);
+            let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
+            let mut last = PathState::Unknown;
+            for i in 0..=117 {
+                let mut s = sample("wlo1", IfaceRole::Wifi, true, true);
+                s.scan_active = scan && (100..106).contains(&i);
+                s.dns = match i {
+                    90 => Some(ProbeResult::ok(20.0)),
+                    107 | 117 => Some(ProbeResult::fail("timeout")),
+                    _ => None,
+                };
+                last = classify_sample(&mut c, &mut hop, &s, t0 + chrono::Duration::seconds(i)).0;
+            }
+            assert_eq!(last, want, "{name}");
         }
-        assert_ne!(last, PathState::DnsDown);
     }
 
     /// The interface of the default route of the test host: its link has an address and a

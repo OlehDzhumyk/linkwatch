@@ -182,24 +182,27 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 Two code paths seem to apply different rules to one thing. Nothing here is fixed.
 "Not verified" marks what I did not read in the code.
 
-- **D1. Weak signal: four copies and two comparisons.** `<=` in
-  `lw-core/src/analyze/attribution/blinding.rs:42` and `lw-core/src/analyze/attribution/network.rs:101`; `<` in
-  `lw-core/src/verdict/mod.rs:219`, `lw-support-report/src/lib.rs:375`. Literals: `−75.0` in
-  `lw-support-report/src/points.rs` (now `lw_core::limits::is_weak_signal`), `−75` in `lw-router/src/advice.rs:83`. Constants:
-  `lw-core/src/verdict/limits.rs:16` and `lw-core/src/analyze/attribution/limits.rs:33`. Inputs differ:
-  median at the episode (`lw-core/src/analyze/stages/facts.rs:incident_facts`), session median of the first Wi-Fi interface
-  (`lw-core/src/verdict/mod.rs:101`), lowest value over sessions (`lw-support-report/src/lib.rs:313`,
-  not verified in detail), live average (`lw-router/src/advice.rs:evaluate`). At exactly −75 dBm the answers differ.
-- **D2. Busy channel.** 70 % with `>=` in `lw-core/src/analyze/attribution/limits.rs:35`
-  (used at `lw-core/src/analyze/attribution/blinding.rs:32`, `lw-core/src/analyze/attribution/network.rs:105`). The advisor uses `> 60.0` at
-  `lw-router/src/advice.rs:144`.
+- **D1. Weak signal: one function, four inputs.** All callers use
+  `lw-model/src/limits.rs:is_weak_signal` (`<=`, `WEAK_SIGNAL_DBM` = −75; the core re-exports it in
+  `lw-core/src/limits.rs`): `lw-core/src/analyze/attribution/blinding.rs:apply_masking`,
+  `lw-core/src/analyze/attribution/network.rs:wifi_quality_hints`, `lw-core/src/verdict/mod.rs:layer_sentence`,
+  `lw-core/src/pack_rules/point.rs:is_poor`, `lw-core/src/pack_rules/faults.rs:judge`,
+  `lw-router/src/advice.rs:evaluate`. The inputs differ: median at the episode
+  (`lw-core/src/analyze/stages/facts.rs:incident_facts`), session median of the first Wi-Fi interface
+  (`lw-core/src/verdict/mod.rs:basis`), the session median of a point (`is_poor`), the worst signal over
+  sessions (`lw-support-report/src/facts.rs`, field `worst_signal_dbm`, read by `judge`), live average
+  (`lw-router/src/advice.rs:evaluate`).
+- **D2. Busy channel.** 70 % with `>=` (`lw-model/src/limits.rs`, `BUSY_CONGESTED_PCT`; used by
+  `lw-core/src/analyze/attribution/blinding.rs:apply_masking` and
+  `lw-core/src/analyze/attribution/network.rs:wifi_quality_hints`). The advisor uses `> 60.0`
+  (`lw-router/src/advice.rs:evaluate`, its own `BUSY_CHANNEL_PCT`, with a reason in the code).
 - **D3. Host CPU.** The sensor event "high CPU" needs 92 % three times in a row
-  (`lw-sense/src/host.rs:374`, `:376`). The analyzer finding uses 85 % at
-  `lw-core/src/analyze/stages/observer.rs:13`. No analyzer stage reads the high-CPU event
-  (grep in `crates/lw-core/src` finds none).
-- **D4. Temperature.** Throttled at 95 °C in `lw-sense/src/host.rs:362`; finding at 75 °C in
-  `lw-core/src/analyze/stages/observer.rs:16`; advisor at 75 and 85 in `lw-router/src/advice.rs:298`,
-  `:304`. Three scales for one sensor. Whether this is on purpose: not verified.
+  (`lw-sense/src/host.rs:evaluate`). The analyzer finding uses 85 %
+  (`lw-core/src/analyze/stages/observer.rs:findings`, `CPU_ALERT_PCT`). No analyzer stage reads the
+  high-CPU event (grep in `crates/lw-core/src` finds none).
+- **D4. Temperature.** Throttled at 95 °C in `lw-sense/src/host.rs:evaluate`; finding at 75 °C in
+  `lw-core/src/analyze/stages/observer.rs:findings` (`TEMP_ALERT_C`); advisor at 75 and 85 in
+  `lw-router/src/advice.rs:evaluate`. Three scales for one sensor. Whether this is on purpose: not verified.
 - **D5. A tick of own load is not the same set in two places.** In the loss window, the DNS memory
   and the outage evidence the classifier skips scan, scan tail and speed test ticks, and late ticks
   (`Sample::overrun`; a late tick does not enter the window at all)
@@ -223,13 +226,13 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   probe does not start the copy, so the `degraded` ticks after it still count as network
   Degraded time.
 - **D6. Power-save flag is session-wide for an incident.** `power_save_on` is true if the interface had
-  power-save on at any time (`lw-core/src/analyze/stages/facts.rs:111`, set at
-  `lw-core/src/analyze/ingest.rs:119`, `:132`). The blind M4 needs 5 % of readings
-  (`lw-core/src/analyze/stages/masking.rs:17`). So one reading gives a weak `PowerSave` suspect to every outage of 2 ticks or
-  less on that interface. Also two streams add to the same counters
-  (`lw-core/src/analyze/ingest.rs:116`, `:129`); whether both exist in one session: not verified.
+  power-save on at any time (`lw-core/src/analyze/stages/facts.rs:incident_facts`, set in
+  `lw-core/src/analyze/ingest.rs:host_sample` and `wifi`). The blind M4 needs 5 % of readings
+  (`lw-core/src/analyze/stages/masking.rs:power_save_blind`, `POWER_SAVE_BLIND_PCT`). So one reading gives a
+  weak `PowerSave` suspect to every outage of 2 ticks or less on that interface. Also two streams add to
+  the same counters (`host_sample` and `wifi`); whether both exist in one session: not verified.
 - **D7. Speed test: two limits.** Attribution lets a test explain at most 30 s
-  (`lw-core/src/analyze/attribution/limits.rs:15`). The load-incident rule uses
+  (`lw-core/src/analyze/attribution/limits.rs`, `SPEEDTEST_MAX_S`). The load-incident rule uses
   `LOAD_EPISODE_MAX_S` = 45 s (`lw-core/src/analyze/limits.rs`). Task 0351 named the 45 and gave
   its reason: the two rules answer different questions, and no measurement links them. Both
   values stay. Open: a labelled session could show that one value is wrong.
@@ -241,28 +244,32 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   one shared uplink, a test on `wlo1` that fills the WAN can make `eth0` internet probes time out;
   those ticks are now network evidence on `eth0`, not own activity (accepted by the owner).
 - **D9. Live verdict and analyzer use different inputs.** Live: debounced states of this tick
-  (`lw-run/src/tick.rs:112`, `:126`). Recorded `Sample::state` is the instantaneous state
-  (`lw-run/src/tick.rs:106`). Analyzer: dominant state of each episode and an overlap rule
-  (`lw-core/src/analyze/stages/cross_path.rs:76`). Both call `classify::verdict`. The headline lets
-  the live verdict win (`lw-core/src/verdict/mod.rs:76`).
-- **D10. Live alert ignores attribution and masking.** `lw-run/src/tick/overrun.rs:133` raises an urgent
-  alert for any verdict but `AllOk` and `Unknown`. A Wi-Fi drop that the analyzer later calls
-  `Inconclusive` still alerts. Only the host-stall mark softens it. Whether this is on purpose: not verified.
+  (`lw-run/src/tick/paths.rs:take_part`). Recorded `Sample::state` is the instantaneous state
+  (`lw-run/src/tick/paths.rs:record`). Analyzer: dominant state of each episode and an overlap rule
+  (`lw-core/src/analyze/stages/cross_path.rs:decide`). Both call `classify::verdict_of`. The headline lets
+  the live verdict win (`lw-core/src/verdict/mod.rs:headline`).
+- **D10. Live alert ignores attribution and masking.** `lw-run/src/tick/outage_alert.rs:decide` raises an
+  urgent alert for a failing live verdict (not `AllOk`, not `Unknown`). A Wi-Fi drop that the analyzer
+  later calls `Inconclusive` still alerts. Only the host-stall mark and the alert gate soften it. Whether
+  this is on purpose: not verified.
 - **D11. Late ticks in live counters.** The classifier reads `Sample::overrun` for the loss
   window, the DNS memory and the evidence; only the debounce takes late ticks as normal (task
   0343). Live `down_s` adds all bad debounced ticks
-  (`lw-run/src/tick.rs:205`). The analyzer calls such outages observer incidents. How the web shows
-  live `down_s`: not verified.
+  (`lw-run/src/tick.rs:update_live_path`). The analyzer calls such outages observer incidents. How the web
+  shows live `down_s`: not verified.
 - **D12. Literals outside a `limits` module** (AGENTS.md asks for named constants there):
-  `lw-run/src/tick/timing.rs:34`, `:36` (2.0 s, suspend and clock jump);
-  `lw-sense/src/host.rs:361`, `:362`, `:374`, `:387` (0x0f, 95 °C, 92 %, 95 %);
-  `lw-support-report/src/points.rs`: resolved by tasks 0348 and 0367 (named constants in `lw-core/src/pack_rules/limits.rs`; one
-  availability band `GOOD_AVAILABILITY_PCT` = 99.9 in `lw-model/src/limits.rs`, owner 2026-12-07);
-  `lw-core/src/analyze/stages/masking.rs:17`–`:24`, `lw-core/src/analyze/stages/observer.rs:13`–`:26`, `lw-core/src/analyze/stages/episodes.rs:220`,
-  `lw-core/src/analyze/stages/context.rs:30`, `lw-core/src/analyze/stages/windows.rs:7`–`:36` (module-local constants, not `analyze::limits`).
-- **D13. Retry rate 60.** Two literals: `lw-support-report/src/lib.rs:376` and
-  `lw-support-report/src/points.rs` (now `lw_core::limits::is_high_retry_rate`). Loaded RTT 150 ms is
-  `pack_rules::limits::SLOW_LOADED_RTT_MS` (tasks 0348, 0367); it equals `DEGRADED_NET_RTT_MS` but is a loaded value, not a median.
+  `lw-sense/src/host.rs:evaluate` (0x0f, 95 °C, 92 %, 95 %). The suspend and clock-step limit of
+  `lw-run/src/tick/timing.rs:start` is now `CLOCK_STEP_S` in `lw-run/src/tick/limits.rs`.
+  `lw-support-report/src/points.rs`: resolved by tasks 0348 and 0367 (named constants in
+  `lw-core/src/pack_rules/limits.rs`; one availability band `GOOD_AVAILABILITY_PCT` = 99.9 in
+  `lw-model/src/limits.rs`, owner 2026-12-07). Module-local constants, not `analyze::limits`:
+  `lw-core/src/analyze/stages/masking.rs`, `observer.rs`, `episodes.rs` (`NEAR_STATE_SHARE`, used by
+  `dominant_state`), `context.rs`, `windows.rs`.
+- **D13. Retry rate 60.** One function, `lw-core/src/limits.rs:is_high_retry_rate` (`HIGH_RETRY_PER_MIN`):
+  `lw-core/src/analyze/detect.rs:iface_wifi_findings`, `lw-core/src/pack_rules/point.rs:is_degraded`,
+  `lw-core/src/pack_rules/faults.rs:judge`. Loaded RTT 150 ms is
+  `pack_rules::limits::SLOW_LOADED_RTT_MS` (tasks 0348, 0367); it equals `DEGRADED_NET_RTT_MS` but is a
+  loaded value, not a median.
 - **D14. Router event windows.** 120 s for a log line (`lw-core/src/analyze/stages/windows.rs:13`), 60 s for a reboot
   (`lw-core/src/analyze/stages/windows.rs:32`), 30 s for WAN down (`lw-core/src/analyze/stages/windows.rs:34`). The comment gives a reason for the reboot
   window only; the other two: not verified.

@@ -514,3 +514,38 @@ fn the_tick_right_after_a_long_tick_is_no_network_evidence() {
         assert_eq!(evidence, want_evidence, "{name}: gateway evidence ticks");
     }
 }
+
+/// Task 0353 (architecture review 7 f9): a late tick (`overrun`) does not enter the loss window.
+/// The window of 10 ticks holds one tick with a lost internet target: 5 % weighed, not above the
+/// 6 % limit. A second one gives 10 %. A late tick with a lost target adds no loss. Late ticks
+/// without loss push no counted tick out: 1 lost of 7 counted ticks would weigh 7 %.
+#[test]
+fn a_late_tick_does_not_enter_the_loss_window() {
+    // Internet targets that answer, late or not, and the ticks after the first ten.
+    let rows: [(&str, u8, bool, i64, PathState); 3] = [
+        ("control: a lost target on time", 2, false, 1, PathState::Degraded),
+        ("a lost target on a late tick", 2, true, 1, PathState::Ok),
+        ("late ticks without loss", 3, true, 3, PathState::Ok),
+    ];
+    for (name, answered, late, ticks, want) in rows {
+        let mut c = PathClassifier::new(Cfg { degraded_loss_pct: 6.0, ..cfg() }, t0());
+        let mut inst = PathState::Unknown;
+        for i in 0..10 + ticks {
+            let tail = i >= 10;
+            let mut s = sample(
+                true,
+                true,
+                if tail {
+                    answered
+                } else if i == 9 {
+                    2
+                } else {
+                    3
+                },
+            );
+            s.overrun = tail && late;
+            inst = c.feed(&s, true, t0() + chrono::Duration::seconds(i)).0;
+        }
+        assert_eq!(inst, want, "{name}");
+    }
+}
