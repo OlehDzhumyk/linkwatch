@@ -64,6 +64,7 @@ pub(super) fn session_row(s: &SessionResult) -> (SessionRow, BTreeSet<String>) {
         retry_rate_per_min: retry,
         observer_incidents: s.report.observer_incidents,
         measured: SessionRow::measures(&s.report),
+        not_ranked: false,
         rf: None,
     };
     (row, band_set)

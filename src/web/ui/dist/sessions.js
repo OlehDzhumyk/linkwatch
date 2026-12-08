@@ -107,7 +107,9 @@ const KIND_KEY = {
 };
 function renderCompare(rep) {
     const body = byId("compare-body");
-    const head = el("tr", null, el("th", { text: t("cmp.metric") }), ...rep.sessions.map((s) => el("th", { class: "num", text: s.label || s.id })));
+    // A point with a polluted observer is not ranked: its column says so.
+    const column = (s) => el("th", { class: "num" }, s.label || s.id, s.not_ranked ? " " : null, s.not_ranked ? el("span", { class: "pill small warn", text: t("cmp.not_ranked") }) : null);
+    const head = el("tr", null, el("th", { text: t("cmp.metric") }), ...rep.sessions.map(column));
     // A session without samples in the compared window has no rates: say "no data", not 0.00 %.
     const has = rep.sessions.map((s) => s.measured);
     const val = (i, v) => (has[i] ? v : t("report.no_data_short"));

@@ -197,8 +197,9 @@ async function checkPrintedDbm(ui, fail) {
   const rows = dom.byId("compare-body").querySelectorAll("tr").map((r) => r.childNodes.map((c) => c.textContent));
   const rowOf = (key) => rows.find((r) => r[0] === ui.i18n.t(key)) ?? [];
   if (rowOf("report.wifi_med")[1] !== "-74.6 dBm") fail(`dBm: the compare table prints ${rowOf("report.wifi_med")[1]} for -74.6 dBm`);
-  const pill = dom.byId("compare-body").querySelector("span.pill")?.textContent;
-  if (pill !== ui.i18n.t("cmp.k_not_confirmed")) fail(`compare: a not_confirmed incident is labelled "${pill}"`);
+  const pills = dom.byId("compare-body").querySelectorAll("span.pill").map((p) => p.textContent).join(", ");
+  const wantPills = [ui.i18n.t("cmp.not_ranked"), ui.i18n.t("cmp.k_not_confirmed")].join(", ");
+  if (pills !== wantPills) fail(`compare: the column mark and the incident label are "${pills}", not "${wantPills}"`);
   const [, headA, headB] = rows[0] ?? [];
   const mark = ui.i18n.t("cmp.not_ranked");
   if (!headA?.includes(mark) || headB?.includes(mark)) fail(`compare: the column heads are "${headA}" and "${headB}"; only the first is not ranked`);

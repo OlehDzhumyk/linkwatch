@@ -8,11 +8,11 @@ use std::collections::BTreeSet;
 
 /// Correlated incidents of the clusters with 2+ active observers, and the tallies by kind. A
 /// cluster that only polluted observers saw is `not_confirmed` and in no tally (rule M15).
-pub(super) fn correlate<'a>(
-    sessions: &'a [SessionResult],
+pub(super) fn correlate(
+    sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
     opts: &CompareOpts,
-    trust: &mut trust::Trust<'a>,
+    trust: &trust::Trust,
 ) -> (Vec<CorrelatedIncident>, kind::Tallies) {
     let mut correlated = Vec::new();
     let tol = Duration::milliseconds((opts.tolerance_s * 1000.0).round() as i64);
@@ -59,10 +59,6 @@ pub(super) fn correlate<'a>(
                 (has_active_iface && covered && !gapped).then_some(i)
             })
             .collect();
-        let confirmed = trust.has_clean(&aff_idx);
-        if !confirmed && trust.has_clean(&active) {
-            trust.remove(&c.items);
-        }
         if active.len() < 2 {
             continue;
         }
@@ -71,7 +67,7 @@ pub(super) fn correlate<'a>(
         let unaffected: Vec<String> = unaff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
 
         let view = kind::ClusterView { items: &c.items, affected: &aff_idx, unaffected: &unaff_idx, active: active.len(), session_bands };
-        let (kind, detail) = if confirmed {
+        let (kind, detail) = if trust.has_clean(&aff_idx) {
             kind::of(&view, |i| sessions[i].label.clone(), &mut tally)
         } else {
             (CorrelatedKind::NotConfirmed, trust::NOT_CONFIRMED.to_string())

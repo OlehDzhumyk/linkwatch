@@ -346,10 +346,10 @@ are design only; M7 has no data.
 
 M15 (compare; the advice side is not built): the level is `Report.observer_trust` of each session;
 `caution` is tolerated. An incident that only `polluted` observers saw is `not_confirmed`: no finding
-counts it, also when two polluted observers share it. When a clean observer measured at that time,
-the incident also leaves the outage counts and the availability of the polluted point. A polluted
-point is never ranked best or worst. With no clean observer the report has a blind (`network`,
-`observer_polluted`), no ranking and no network fault; the numbers stay as measured.
+counts it, also when two polluted observers share it, and it corrects no cause. A polluted point is
+never ranked best or worst, and its row says "not ranked" (compare view, Markdown, support pack).
+Its numbers stay as measured, so no real outage is hidden. With no clean observer the report also has
+a blind (`network`, `observer_polluted`), no ranking and no network fault.
 
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI

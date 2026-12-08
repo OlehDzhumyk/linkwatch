@@ -47,6 +47,11 @@ pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> Str
 fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
     let measured = row.measured;
     let known = |v: f64| measured.then_some(v);
+    let mut status = status_word(point_status(row), lang);
+    if row.not_ranked {
+        let mark = i18n::message(lang, &lw_model::msg!("cp_not_ranked", "not ranked"));
+        status = format!("{status} ({mark})");
+    }
     SupportPointRow {
         label,
         iface: row.iface.clone(),
@@ -64,7 +69,7 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
         distance_m: row.rf.as_ref().map(|r| r.distance_m),
         walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
         obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
-        status: status_word(point_status(row), lang),
+        status,
     }
 }
 
@@ -105,6 +110,7 @@ fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
         retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
         observer_incidents: s.report.observer_incidents,
         measured: SessionRow::measures(&s.report),
+        not_ranked: false,
         rf,
     }
 }

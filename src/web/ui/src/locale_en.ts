@@ -408,6 +408,7 @@ export const EN = {
   "cmp.k_band": "One band only",
   "cmp.k_partial": "Partly",
   "cmp.k_not_confirmed": "Not confirmed",
+  "cmp.not_ranked": "not ranked",
 
   "report.title_live": "Running session",
   "report.export": "Export",
@@ -929,7 +930,8 @@ export const EN = {
   "m.cf_band": "{band}: {n} band-specific outage(s) occurred while other frequency band(s) stayed online.",
   "m.cf_no_overlap": "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed.",
   "m.cf_best_worst": "Best vs worst point: {best} ({ba}% avail, {bo} outages/h) vs {worst} ({wa}% avail, {wo} outages/h).",
-  "m.cf_polluted": "{label}: Observer Trust is polluted, so this point is not ranked. {n} incident(s) that a clean observer did not see are not confirmed and not counted.",
+  "m.cf_polluted": "{label}: Observer Trust is polluted, so this point is not ranked. Its numbers are as measured. Incidents that no clean observer confirmed: {n}.",
+  "m.cp_not_ranked": "not ranked",
   "m.sb_no_clean_observer": "No clean observer: Observer Trust is polluted on every point. The comparison names no worse point and no network fault.",
   "now.spark_wait": "Collecting live samples…",
   "now.last_hour": "Last hour",

@@ -120,6 +120,9 @@ pub struct SessionRow {
     pub observer_incidents: u32,
     /// False when no interface has a tick with probes: the numbers above are zeros nobody measured.
     pub measured: bool,
+    /// The observer is polluted, so the comparison does not rank this point (rule M15).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_ranked: bool,
     /// Filled by the caller from a site plan (`Site::attach_rf`); `None` in `compare` itself.
     pub rf: Option<RfPathEstimate>,
 }
@@ -224,15 +227,15 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     rep.overlap_hours = cluster::total_multi_observer_hours(&sessions);
 
     // 5. Cluster network-caused episodes (`Episode::is_network_caused`) across sessions within ±tolerance_s.
-    let mut trust = trust::Trust::of(&sessions);
-    let (correlated, tally) = cluster::correlate(&sessions, &session_bands, opts, &mut trust);
+    let trust = trust::Trust::of(&sessions);
+    let (correlated, tally) = cluster::correlate(&sessions, &session_bands, opts, &trust);
     rep.correlated = correlated;
 
     // 6. Plain-language findings. 7. What a polluted observer cannot confirm (rule M15).
     findings::say_findings(&mut rep, &sessions, tally, opts);
-    trust.apply(&mut rep, &sessions);
+    trust.apply(&mut rep);
 
-    if let Some(m) = best_worst::finding(&rep.sessions, &trust.polluted) {
+    if let Some(m) = best_worst::finding(&rep.sessions) {
         rep.say(m);
     }
 
@@ -298,9 +301,10 @@ pub fn to_markdown(r: &CompareReport) -> String {
     );
     for x in &r.sessions {
         let known = |v: String| if x.measured { v } else { best_worst::NO_DATA.to_string() };
+        let mark = if x.not_ranked { " (not ranked)" } else { "" };
         let _ = writeln!(
             s,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {}{mark} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             cell(&x.label),
             x.iface,
             if x.bands.is_empty() { "-".into() } else { x.bands.join(",") },

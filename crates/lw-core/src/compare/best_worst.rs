@@ -4,7 +4,6 @@
 
 use super::SessionRow;
 use crate::model::Msg;
-use std::collections::BTreeSet;
 
 /// Text of an unmeasured cell in the Markdown tables.
 pub(super) const NO_DATA: &str = "no data";
@@ -15,9 +14,8 @@ const MIN_AVAIL_GAP_PCT: f64 = 0.05;
 const MIN_OUTAGE_RATE_GAP: f64 = 0.1;
 
 /// The finding for the best and the worst measured point, or `None` when they do not differ.
-/// `polluted` holds the indexes of the rows that are not ranked.
-pub(super) fn finding(rows: &[SessionRow], polluted: &BTreeSet<usize>) -> Option<Msg> {
-    let measured: Vec<&SessionRow> = rows.iter().enumerate().filter(|(i, r)| r.measured && !polluted.contains(i)).map(|(_, r)| r).collect();
+pub(super) fn finding(rows: &[SessionRow]) -> Option<Msg> {
+    let measured: Vec<&SessionRow> = rows.iter().filter(|r| r.measured && !r.not_ranked).collect();
     if measured.len() < 2 {
         return None;
     }
