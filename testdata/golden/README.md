@@ -104,3 +104,6 @@ deletes the output when it finds:
 - The synthetic fixtures `synthetic-three-paths` (two Wi-Fi adapters and one cable) and
   `synthetic-router-reboot` (a reboot that drops both links) are written by `scripts/make-synthetic-fixtures.py` (Python 3, standard library only).
   Change the script, run it, then run `LINKWATCH_UPDATE_GOLDEN=1 cargo test golden` and review the diff.
+- The synthetic fixture `one-path-wifi` (same script) is a Wi-Fi only session (ADR 0010): a clean
+  outage that names a layer, a mixed one that stays `single_path`, and one at -78 dBm that is not
+  blinded because the router answered.

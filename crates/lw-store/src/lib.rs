@@ -26,6 +26,8 @@
 #![deny(unreachable_pub)]
 
 mod claim;
+#[cfg(test)]
+mod compat_tests;
 mod compress;
 mod compress_queue;
 mod disk;

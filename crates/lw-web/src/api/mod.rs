@@ -7,6 +7,8 @@
 //! helpers that more than one tab uses.
 
 mod auth;
+#[cfg(test)]
+mod compat_tests;
 mod control;
 mod index;
 mod limits;
