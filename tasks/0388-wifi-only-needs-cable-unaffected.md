@@ -89,6 +89,8 @@ Golden diff: none. `golden_sessions_match_expectations` and `the_pack_of_every_g
 
 ## Follow-ups
 
+- Round-3 check f2 (should PLAUSIBLE, `.git/handover/wave15/0388-r3-opus-check.md`): no row fails when `(of(WifiProblem) > 0 || wifi_only_corr) &&` (`pack_rules/faults.rs:52`) is removed. Add row "a Wi-Fi-only episode, no Wi-Fi incident" (SinglePath, episodes 1, want false) if a real session can reach this state; else note it as an equivalent mutation.
+
 - f3: a cable without link for a part of a Wi-Fi outage makes no episode (task 0318) and the report
   has no times of no-link ticks; the cable span still counts as up then. Needs a no-link span in
   `IfaceReport` (analyze, not owned here).
