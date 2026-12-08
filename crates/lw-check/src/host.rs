@@ -7,6 +7,7 @@
 
 use super::{Item, Level, item};
 use lw_model::IfaceRole;
+use lw_sense::run_counters::LinkRead;
 use std::path::{Path, PathBuf};
 
 fn read_trim(p: &Path) -> Option<String> {
@@ -76,11 +77,9 @@ fn rp_filter(root: &Path, iface: &str) -> Item {
 /// path then looks like a router fault.
 fn wired_phy(base: &Path, iface: &str) -> Vec<Item> {
     let mut out = Vec::new();
-    let speed = read_trim(&base.join("speed")).and_then(|s| s.parse::<i64>().ok());
-    let duplex = read_trim(&base.join("duplex"));
-    if let (Some(speed), Some(duplex)) = (speed, duplex.as_deref())
-        && speed > 0
-    {
+    let link = LinkRead::read(base);
+    let (speed, duplex) = (link.speed_mbps, link.duplex);
+    if let (Some(speed), Some(duplex)) = (speed, duplex.as_deref()) {
         let half = duplex != "full";
         let slow = speed < 1000;
         out.push(item(
@@ -102,10 +101,9 @@ fn wired_phy(base: &Path, iface: &str) -> Vec<Item> {
             },
         ));
     }
-    let stats = base.join("statistics");
-    let crc = read_u64(&stats.join("rx_crc_errors")).unwrap_or(0);
-    let frame = read_u64(&stats.join("rx_frame_errors")).unwrap_or(0);
-    let changes = read_u64(&base.join("carrier_changes")).unwrap_or(0);
+    let crc = link.rx_crc_errors.unwrap_or(0);
+    let frame = link.rx_frame_errors.unwrap_or(0);
+    let changes = link.carrier_changes.unwrap_or(0);
     let bad = crc + frame > 0;
     out.push(item(
         if bad { Level::Warn } else { Level::Ok },
