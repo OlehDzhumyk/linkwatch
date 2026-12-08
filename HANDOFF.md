@@ -36,12 +36,12 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0445 | t3/w36-0445 | w36-0445 (Sonnet) | web token nits (listen move from the running service, check fix text, uk text) | Opus review, merge; then 0446 |
+| 0446 | t3/w37-0446 | w37-0446 (Sonnet) | target network follow-ups (readiness, pack line, vpn test, check flags, fills to meta) | Opus review, local golden, merge |
 
 Owner waits (2026-12-08 evening):
 - 0443 spec (docs/design/web-pairing.md §14): 3 questions, all recommended "yes". Step 2 code after the owner yes (lw-web, src/cli).
 - Lab: deploy a dev deb of master (web token command, terminal QR, 0442 split) and test the sign-in by QR; needs the sudo password (request_secret). CI runner on lab restarted: `ci-devices.sh check-net runner@lab`.
-- 0442 done (rounds 1-3, fbedda8). Next free: 0446 (target network follow-ups; after 0445: both touch lw-check). gemini-4-neon quota out until about 2026-12-12 21:00 UTC: Opus reviews alone.
+- 0442 done (rounds 1-3, fbedda8). 0445 merged (f44f1f5). gemini-4-neon quota out until about 2026-12-12 21:00 UTC: Opus reviews alone.
 - Lesson 2026-12-08: never put a rebase step in a worker brief either (classifier denies it; linked-worktree merges are blocked by the pre-merge-commit hook). Merge the partial branch to master, then a short round from master. ak allows 2 review rounds per model and task: a third review's findings go to a new task.
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
