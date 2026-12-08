@@ -27,7 +27,7 @@ pub struct Socket {
 impl Socket {
     /// Joins the groups. Needs no permission.
     pub(super) fn open() -> Result<Self> {
-        let mut events = bound(RECV_TIMEOUT)?;
+        let events = bound(RECV_TIMEOUT)?;
         for group in GROUPS {
             events.add_membership(group).with_context(|| format!("cannot join rtnetlink group {group}"))?;
         }
