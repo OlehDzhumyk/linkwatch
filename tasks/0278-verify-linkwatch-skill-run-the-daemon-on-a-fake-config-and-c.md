@@ -1,11 +1,11 @@
 ---
 id: 0278
 title: verify-linkwatch skill: run the daemon on a fake config and check the live API and a report
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/w10-0278
 ---
 
 ## Why
@@ -15,11 +15,17 @@ before the release candidate check (0244).
 
 ## Done when
 
-- [ ] A project skill `verify-linkwatch` starts the daemon with a fake config, in Docker.
-- [ ] It checks the expected output of the live API and of one report, and fails on a wrong value.
-- [ ] It saves evidence outside the tree and prints a one-line result.
-- [ ] No private data in the config, the evidence rules or the skill.
+- [x] A project skill `verify-linkwatch` starts the daemon with a fake config, in Docker.
+- [x] It checks the expected output of the live API and of one report, and fails on a wrong value.
+- [x] It saves evidence outside the tree and prints a one-line result.
+- [x] No private data in the config, the evidence rules or the skill.
 
 ## How to check
 
 Run it on `master` (passes) and on a build with one changed headline (fails).
+
+## Result
+
+`sh scripts/verify-linkwatch.sh` (skill `.claude/skills/verify-linkwatch/SKILL.md`): 39 exact
+values of `/api/status`, `/api/report`, `analyze --json` and the Markdown report
+(`testdata/verify-linkwatch/expect.tsv`). Test of the compare step: `sh scripts/verify-linkwatch.test.sh`.
