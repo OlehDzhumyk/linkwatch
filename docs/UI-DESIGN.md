@@ -110,7 +110,7 @@ Export MD/JSON buttons. They push the useful content down.
 
 ## 2. Design goals
 
-> **Built.** The goals apply to the current UI.
+> **Built.** The goals apply to the current UI. Exception: no single function of goal 2 exists (see §5).
 
 1. **Answer first.** The first screen answers: *Is the connection OK now? If not, which hop
    (Wi-Fi, router, line, internet, this device)? Since when?* Everything else is evidence.
