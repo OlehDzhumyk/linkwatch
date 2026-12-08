@@ -19,6 +19,8 @@ pub(crate) struct TargetWatch {
     paths: Vec<Watched>,
     /// A change was given: the session ends, so no second one.
     done: bool,
+    /// A read filled a field of a target since the last [`TargetWatch::take_filled`].
+    filled: bool,
 }
 
 /// One path: its target and the `Different` reads in a row.
@@ -30,7 +32,8 @@ struct Watched {
 
 impl TargetWatch {
     pub(crate) fn new(targets: Vec<PathTarget>) -> Self {
-        Self { paths: targets.into_iter().map(|target| Watched { target, streak: 0 }).collect(), done: false }
+        let paths = targets.into_iter().map(|target| Watched { target, streak: 0 }).collect();
+        Self { paths, done: false, filled: false }
     }
 
     /// Takes one read. Returns the change once, when a path is confirmed on another network. A path
@@ -39,9 +42,17 @@ impl TargetWatch {
         if self.done {
             return None;
         }
-        let step = self.paths.iter_mut().find(|w| w.target.iface == now.iface)?.read(&now)?;
+        let path = self.paths.iter_mut().find(|w| w.target.iface == now.iface)?;
+        let (step, filled) = path.read(&now);
+        self.filled |= filled;
+        let step = step?;
         self.done = true;
         Some(NetworkChange { iface: now.iface, step })
+    }
+
+    /// The targets of all paths, once after reads filled a field of any of them.
+    pub(crate) fn take_filled(&mut self) -> Option<Vec<PathTarget>> {
+        std::mem::take(&mut self.filled).then(|| self.paths.iter().map(|w| w.target.clone()).collect())
     }
 }
 
@@ -49,20 +60,18 @@ impl Watched {
     /// One read of the rule. `Different` counts; `CONFIRM_READS` in a row confirm. `Same` resets the
     /// count. `Unknown` counts nothing and resets nothing (a path down is an outage, not a change).
     /// A read that is not `Different` fills the empty fields of the target, but not while a change
-    /// is pending: the fields of the other network must not enter the target.
-    fn read(&mut self, now: &PathTarget) -> Option<TargetStep> {
+    /// is pending: the fields of the other network must not enter the target. Returns the confirmed
+    /// step, and whether this read filled a field.
+    fn read(&mut self, now: &PathTarget) -> (Option<TargetStep>, bool) {
         match same_target(&self.target, now) {
             TargetMatch::Different(step) => {
                 self.streak += 1;
-                return (self.streak >= CONFIRM_READS).then_some(step);
+                return ((self.streak >= CONFIRM_READS).then_some(step), false);
             }
             TargetMatch::Same(_) => self.streak = 0,
             TargetMatch::Unknown => {}
         }
-        if self.streak == 0 {
-            fill(&mut self.target, now);
-        }
-        None
+        (None, self.streak == 0 && fill(&mut self.target, now))
     }
 }
 

@@ -53,7 +53,7 @@ pub(crate) fn watch_parts(targets: Vec<PathTarget>, fp: NetworkFingerprint, tap:
     WatchParts { view: NetworkView { fp: Arc::new(Mutex::new(fp)), watch: Some(tx) }, task: Arc::new(tokio::sync::Mutex::new(task)), split }
 }
 
-/// Reads observations until the session stops. A confirmed change writes the `network_change` event
+/// Reads observations until the session stops. A fill goes to `meta.json`. A confirmed change writes the `network_change` event
 /// and tells `run_session` once; the session then ends with `network_changed`.
 pub(crate) async fn watch_loop(ctx: Ctx, task: Arc<tokio::sync::Mutex<WatchTask>>) -> anyhow::Result<()> {
     let mut task = task.lock().await;
@@ -72,7 +72,12 @@ pub(crate) async fn watch_loop(ctx: Ctx, task: Arc<tokio::sync::Mutex<WatchTask>
 
 impl WatchTask {
     fn take(&mut self, obs: Observation, ctx: &Ctx) {
-        let Some(change) = self.watch.observe(obs) else { return };
+        let change = self.watch.observe(obs);
+        // So that the next start compares with the filled values too. Never blocks.
+        if let Some(targets) = self.watch.take_filled() {
+            ctx.store.set_targets(targets);
+        }
+        let Some(change) = change else { return };
         warn!(iface = %change.iface, step = ?change.step, "the path joined another network: the session ends");
         ctx.emit(EventKind::NetworkChange(change.clone()));
         // The receiver is gone when the session already ends for another reason: nothing to do.

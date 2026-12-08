@@ -738,3 +738,30 @@ async fn reopen_during_a_compression_that_outlived_close_loses_no_day() {
         fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")).collect();
     assert_eq!(temps, Vec::<PathBuf>::new(), "temporary files are left");
 }
+
+/// `set_targets` twice in a row, then close: `meta.json` has both paths, and a field and a path that
+/// this value does not have stay (task 0446).
+#[tokio::test]
+async fn the_newest_targets_reach_meta_json_and_nothing_stored_is_removed() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s1");
+    fs::create_dir_all(&dir).unwrap();
+    let mut stored = serde_json::to_value(synth::meta("s1", Utc::now())).unwrap();
+    stored["from_a_newer_version"] = serde_json::json!(true);
+    stored["targets"] = serde_json::json!([{"iface": "usb0", "role": "ethernet", "subnet": "198.51.100.0/24"}]);
+    fs::write(dir.join(META_FILE), serde_json::to_vec(&stored).unwrap()).unwrap();
+
+    let (store, _) = open(d.path(), synth::meta("s1", Utc::now()), &Storage::default(), ()).await.unwrap();
+    let target = |iface: &str, mac: &str| -> PathTarget {
+        serde_json::from_value(serde_json::json!({"iface": iface, "role": "ethernet", "gateway_mac": mac})).unwrap()
+    };
+    store.set_targets(vec![target("eth0", "02:00:00:00:00:01")]);
+    store.set_targets(vec![target("eth0", "02:00:00:00:00:01"), target("eth1", "02:00:00:00:00:02")]);
+    store.close(serde_json::json!({})).await.unwrap();
+
+    let new: serde_json::Value = read::read_json_file(&dir.join(META_FILE)).unwrap();
+    let ifaces: Vec<&str> = new["targets"].as_array().unwrap().iter().filter_map(|t| t["iface"].as_str()).collect();
+    assert_eq!(ifaces, ["usb0", "eth0", "eth1"]);
+    assert_eq!(new["targets"][2]["gateway_mac"], "02:00:00:00:00:02");
+    assert_eq!(new["from_a_newer_version"], true);
+}
