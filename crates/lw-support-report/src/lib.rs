@@ -61,8 +61,9 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let (points, session_rows) = build_rows(input, cmp_opt.as_ref(), &redactor, lang);
     let mut f = PackFacts::collect(input.sessions, &redactor);
     let facts = f.rule_facts(input);
-    let rules = FaultRules::judge(&facts, cmp_opt.as_ref());
-    let readiness = assess::readiness_words(&pack_rules::readiness(&facts, &rules, opts.audience == SupportAudience::Isp), lang);
+    let judged = f.counted_cable(facts);
+    let rules = FaultRules::judge(&judged, cmp_opt.as_ref());
+    let readiness = assess::readiness_words(&pack_rules::readiness(&judged, &rules, opts.audience == SupportAudience::Isp), lang);
     let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang);
 
     // Build UTC + local incident table rows (unprovoked non-observer only).

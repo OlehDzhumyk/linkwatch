@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The cable of a polluted point decides nothing in the support pack (task 0416, rule M15):** with
+  two or more sessions, an unhealthy cable of a session with Observer Trust `polluted` no longer
+  cancels a clean "Wi-Fi only" fault. When only polluted points measured a cable, the pack to the
+  provider now warns "Wi-Fi-only test"; the "already ruled out" list and the method lines still say
+  that a cable was measured. A pack of one session and sessions with no polluted point are
+  unchanged. Also since task 0415: the "already ruled out" line for drops under load counts the
+  drops of the counted sessions only, so a polluted point adds none to it.
 - **The pack load ask and the "only under load" answer leave out a polluted point (task 0415, rule
   M15):** with two or more sessions, a session with Observer Trust `polluted` gives the support pack
   no speed-test drop (count or time) and no idle or loaded RTT, so it alone makes no bufferbloat ask
