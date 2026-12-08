@@ -78,7 +78,7 @@ fn a_claim_after_the_window_is_expired() {
     assert_eq!(p.approve(t0 + s(10), &code, 7), Approve::Done);
     assert_eq!(p.status(t0 + s(69), &wait, 7), Status::Approved);
     assert_eq!(p.claim(t0 + s(71), &wait, 7), Err(Status::Expired));
-    // The window never ends after the code life plus 60 s.
+    // After the code life plus 60 s the entry is gone.
     let (code2, wait2) = make(&mut p, t0, ip(31), 2);
     assert_eq!(p.approve(t0 + s(299), &code2, 7), Approve::Done);
     assert_eq!(p.claim(t0 + s(361), &wait2, 7), Err(Status::Gone));
