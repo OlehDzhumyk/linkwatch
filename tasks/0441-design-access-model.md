@@ -1,11 +1,11 @@
 ---
 id: 0441
 title: design: access model: token kinds, rotation, accounts, sign-in without sudo, audit log
-status: todo
+status: doing
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/w30-0440
 ---
 
 ## Why
