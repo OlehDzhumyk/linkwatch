@@ -1,11 +1,11 @@
 ---
 id: 0384
 title: The session summary keys verdict seconds by Verdict and its test helper filters as the live loop
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w13-tests-on-base
 ---
 
 ## Why
@@ -22,10 +22,22 @@ Kind: refactor plus a test fix (no golden change). Model: Sonnet.
 
 ## Done when
 
-- [ ] `verdict_s` is keyed by `Verdict`, filtered with `names_failure()`; strings only in `json()`.
-- [ ] `record()` applies `takes_part_in_verdict`; the row expects `unknown`; the row fails on the old helper.
-- [ ] summary.json keys and values unchanged for every golden fixture.
+- [x] `verdict_s` is keyed by `Verdict`, filtered with `names_failure()`; strings only in `json()`.
+- [x] `record()` applies `takes_part_in_verdict`; the row expects `unknown`; the row fails on the old helper.
+- [x] summary.json keys and values unchanged for every golden fixture.
 
 ## How to check
 
 Full CI on the CI host.
+
+## Result
+
+- `verdict_s` is a list of `(Verdict, seconds)`: `Verdict` has no order and no hash, and
+  `lw-model` was not in the scope. `json()` sorts by name, so the keys and the tie rule stay.
+- No golden fixture holds a `summary.json`, so no golden file shows this. The table
+  `the_session_list_verdict_from_the_seconds_of_each_verdict` passes on the old and the new
+  `summary.rs` (CI host).
+- Red on the old `record()` helper: `a Wi-Fi without link takes no part`, left `"single_path"`,
+  right `"unknown"`.
+
+## Follow-ups
