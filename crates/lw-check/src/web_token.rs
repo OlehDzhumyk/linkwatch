@@ -20,6 +20,14 @@ pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<
             format!("{why}; the UI shows only the sign-in page, the measurement runs"),
             Some("write a new file: sudo linkwatch web token --new (every device signs in again)"),
         )),
+        // The service user (group linkwatch) may read it; this user may not. Never advise --new:
+        // it would sign out every device for a file that is good.
+        FileToken::NoAccess(why) => Some(item(
+            Level::Warn,
+            "web token",
+            why.clone(),
+            Some("run the check with sudo, or as the service user: sudo -u linkwatch linkwatch check"),
+        )),
     }
 }
 
@@ -44,13 +52,19 @@ mod tests {
             ("bad file", Config::default(), bad.clone(), Some(Level::Fail)),
             ("config token wins", with_token.clone(), bad, None),
             ("config token, good file", with_token, good, None),
+            // This user may not read the file (review f1): a warning that says sudo, never --new.
+            ("no permission", Config::default(), FileToken::NoAccess("cannot read: permission denied".into()), Some(Level::Warn)),
         ];
         for (case, cfg, file, want) in rows {
             let it = token_file(&cfg, &file, path);
             assert_eq!(it.as_ref().map(|i| i.level), want, "{case}");
             if let Some(i) = it {
                 assert!(!i.detail.contains(SECRET) && !i.fix.as_deref().unwrap_or("").contains(SECRET), "{case}");
-                assert_eq!(i.fix.is_some(), i.level == Level::Fail, "{case}: a FAIL line has a fix");
+                assert_eq!(i.fix.is_some(), i.level != Level::Ok, "{case}: a FAIL or WARN line has a fix");
+                if case == "no permission" {
+                    let fix = i.fix.as_deref().unwrap_or("");
+                    assert!(fix.contains("sudo") && !fix.contains("--new"), "{case}: {fix}");
+                }
             }
         }
     }

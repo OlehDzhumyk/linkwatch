@@ -94,13 +94,17 @@ pub(crate) fn wired_path(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) {
     }
 }
 
-/// Web port. `listen` is the resolved address (`Web::resolve`).
+/// Web port. `listen` is the resolved address (`Web::resolve`). A port that the running linkwatch
+/// service holds is not a problem: only another program on it gets the warning.
 pub(crate) fn web_port(cfg: &Config, listen: std::net::SocketAddr) -> Option<Item> {
     if !cfg.web.enabled {
         return None;
     }
     Some(match std::net::TcpListener::bind(listen) {
         Ok(_) => item(Level::Ok, "web port", listen.to_string(), None),
+        Err(_) if crate::web_access::ui_answers(listen) == crate::web_access::UiAnswer::Linkwatch => {
+            item(Level::Ok, "web port", format!("{listen} (the running linkwatch service)"), None)
+        }
         Err(e) => {
             item(Level::Warn, "web port", format!("{listen}: {e}"), Some("change [web] listen; the monitor still runs without the UI"))
         }

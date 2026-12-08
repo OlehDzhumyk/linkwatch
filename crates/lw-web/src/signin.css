@@ -1,4 +1,5 @@
-/* The sign-in page (crates/lw-web/src/signin.rs). No external resources. */
+/* linkwatch sign-in page (crates/lw-web/src/signin.rs). No external resources. The first line is
+   the marker that `linkwatch web token` and `check` look for (lw-check web_access). */
 :root {
   --bg: #f6f7f9;
   --fg: #1c1f24;

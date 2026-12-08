@@ -96,7 +96,7 @@ linkwatch sign-in style (`GET /signin.css`, 200, marker line) within 1 s.
 | Locked (bad file at start) (f2) | sign-in page: "the token file on the device is not valid ... sudo linkwatch check"; never "wrong token" or "token was changed" |
 | `check`, web port held by the running linkwatch | `OK web port ... (the running linkwatch service)` |
 | `check`, web port held by another process | `WARN web port` + `change [web] listen` (as before) |
-| `check`, token file not readable (f1) | `FAIL web token` + `fix: run with sudo ...`; never `--new` |
+| `check`, token file not readable (f1) | `WARN web token` (the service may read it) + `fix: run the check with sudo ...`; never `--new` |
 | File reader error text (f6) | names only known keys (`version`, `name`, `kind`, `secret`, `created`); an unknown key is "unknown key", never its text |
 | Menu text (f4) | follows `control.off`: no token: "no web token: run sudo linkwatch web token --new"; bad file: "token file not valid: sudo linkwatch check"; read-only: sign in |
 | File not owned by root (f7, optional) | not done in 2b (follow-up) |
