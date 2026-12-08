@@ -7,20 +7,18 @@
 Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 ## 1. State
-- master HEAD: c8ca6f2 — CI: green at 92e2009 (sugarlap) — on origin since: 2026-12-08 — last release: none
+- master HEAD: d52be8a — CI: green at d52be8a (sugarlap) — on origin since: 2026-12-08 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
-- Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
+- Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
   review: `.git/handover/1-0-arch-review-11.md` (findings routed to 0376, 0377, 0379, 0380, 0382, 0383).
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0383 | t3/w11-0383 (c7f2ee7, worktree ../linkwatch-0383; cherry-picked from w11-live) | coordinator | CI green c7f2ee7 | Opus review on this branch, then merge |
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
-| 0380+0375 | t3/w12-pack-on-base (256fde5) | w12-pack 0380+0375 | reported, CI green | Opus review, merge |
-| 0353+0212 | t3/w12-tests-on-base (d284b4c) | w12-tests 0353+0212 | reported, CI green | Opus review, merge |
+| 0380+0375 | t3/w12-pack-on-base (256fde5) | w12-pack 0380+0375 | round 2: 0375 r1 must f1 (unproven isp/wan_down on Unknown network -> Wi-Fi-only); 0380 approved | fresh Opus re-check; merge; must left -> 0375 Needs owner, merge 0380 alone |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
@@ -73,7 +71,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - Owner-only files (`.agent-kit.toml`, CI files incl. `scripts/ci.sh`): a patch in `.git/handover/`.
 
 ## 6. Pending
-- gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack, w12-tests gemini-4-neon r1, after 2026-12-13 if they touch risk paths
+- gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack, 0383, w12-tests gemini-4-neon r1, after 2026-12-13 if they touch risk paths
 - canon: no CHANGES.md rows after e3848da (checked 2026-12-08)
-- Last architecture pass: review 11, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-11.md`); merges since: 5 (0381, 0278, 0382, 0310+0309)
+- Last architecture pass: review 11, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-11.md`); merges since: 7 (0381, 0278, 0382, 0310+0309, 0383, 0353+0212): arch review 12 due
 - round-1 must report: sent 2026-12-07; since: 0278 r1 0 musts (1 branch)
