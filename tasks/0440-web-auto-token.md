@@ -1,7 +1,7 @@
 ---
 id: 0440
 title: install makes a web token in its own file, a device command shows and replaces it, new installs listen on the home network
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0439
@@ -112,4 +112,4 @@ linkwatch sign-in style (`GET /signin.css`, 200, marker line) within 1 s.
 | `check`, token file not readable (f1) | `WARN web token` (the service may read it) + `fix: run the check with sudo ...`; never `--new` |
 | File reader error text (f6) | names only known keys (`version`, `name`, `kind`, `secret`, `created`); an unknown key is "unknown key", never its text |
 | Menu text (f4) | follows `control.off`: no token: "no web token: run sudo linkwatch web token --new"; bad file: "token file not valid: sudo linkwatch check"; read-only: sign in |
-| File not owned by root (f7, optional) | not done in 2b (follow-up) |
+| File not owned by root (f7) | bad file: "owned by user id N, not root" + `chown root:linkwatch` (task 0444) |

@@ -1,11 +1,11 @@
 ---
 id: 0444
 title: web token round 2c: UI no-token menu text, locale keys, review r3 f1-f3, token file owner check
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0440
-branch:
+branch: t3/w34-0444
 ---
 
 ## Why

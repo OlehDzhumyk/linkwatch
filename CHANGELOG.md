@@ -12,10 +12,13 @@ All notable changes to `linkwatch` are documented in this file.
   without it, the UI listens on `0.0.0.0:8080` only when the token comes from that file, else on
   `127.0.0.1:8080`; a config with `listen` or with `[web] token` behaves as before, and an update
   makes no token file and does not change the listen address. A bad file (wrong format, a later
-  `version`, other users can read it) never stops the measurement and never opens the UI: the
+  `version`, other users can read it, a user other than root owns it) never stops the measurement and never opens the UI: the
   service keeps the last good token, or shows only the sign-in page, and `linkwatch check` gives a
   `FAIL` line. The UI is plain HTTP: see `docs/INSTALL.md`. An open tab whose request gets `401`
   now goes to the sign-in page, and the read-only text names that page in place of `?token=`.
+  The ⋯ menu says why control is off: no token (`sudo linkwatch web token --new`), a bad token
+  file (`sudo linkwatch check`), or read-only (sign in). When `--new` moves the UI to the home
+  network, it says that the addresses work only after `sudo systemctl restart linkwatch`.
 - **Sign-in page for the web UI (task 0439):** with `[web] token` set, a person without the token
   gets a sign-in page in English or Ukrainian in place of one line of plain text. It says how a
   person with sudo on the device reads the token, has a field to paste it, and shows no data. The
