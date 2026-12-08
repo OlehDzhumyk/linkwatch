@@ -37,7 +37,7 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
-| 0326 round 2a | t3/w39-0326-2a | w39-0326-2a (Opus) | retention pass; r1 send-back (1 must: cap window), findings in task 0448 (no round 3 on 0326) | round 2 fixes, then coordinator check of f1/f2, merge with --task 0448 review |
+| 0326 round 2b | - | - | 2a merged 2026-12-08 (review on task 0448); owner q: floor 320 MiB (recommended keep) | after 0419 round 2 (UI chain slot); then 2c, 2d |
 | 0419 round 1 | t3/w41-0419-r1 | w41-0419-r1 (Sonnet) | start check; r1 send-back (must: unmarked Wi-Fi scan; coordinator default: no scan trigger at start) | round 2 fixes, merge; then round 2 (card) |
 
 Owner waits (2026-12-08 evening):
