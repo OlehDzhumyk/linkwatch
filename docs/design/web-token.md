@@ -69,8 +69,9 @@ Rules for the 1.0 reader (all tested, §8):
 - `secret` follows the `web.token` rule. `name` is `[a-z0-9-]{1,32}`. `created` is RFC 3339 UTC.
 - The owner of the file is root (user id 0). Any other owner is a bad file (decision 9), also the
   service user: the owner of a file can change the token. The reader does not check the group.
-  `linkwatch check` gives the fix `sudo chown root:linkwatch <file>`. For a mode that is too wide it
-  gives `sudo chmod 0640 <file>`. For other bad files it gives `--new`.
+  `linkwatch check` and `web token` give the fix `sudo chown root:linkwatch <file>`. For a mode that
+  is too wide they give `sudo chmod 0640 <file>`. For other bad files they advise `--new`. The
+  `--new` question over a wrong owner or mode names that cause and its repair command.
 
 The cookie stays as 0439 made it: `linkwatch_token=<secret>`, 90 days, `HttpOnly`,
 `SameSite=Lax`, host-only (no `Domain`). The server matches the cookie value against every

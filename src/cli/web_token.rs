@@ -116,7 +116,10 @@ fn show(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
         FileToken::Missing => say(io.err, "no web token yet. Make one: sudo linkwatch web token --new"),
         FileToken::Bad(why) => {
             say(io.err, &format!("error: the token file is not valid: {why}"));
-            say(io.err, "replace it: sudo linkwatch web token --new (every device signs in again)");
+            // A wrong owner or mode: the reason ends with its repair command, so advise no new token.
+            if credentials::split_fix(why).1.is_none() {
+                say(io.err, "replace it: sudo linkwatch web token --new (every device signs in again)");
+            }
         }
         FileToken::NoAccess(_) => say(io.err, &format!("error: {SUDO_LINE}")),
     }
@@ -139,7 +142,7 @@ fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
         format!("The UI will listen on the home network ({new_listen}) after a restart: every device there can open the sign-in page.");
     let question = match &old {
         FileToken::Bad(why) => {
-            let q = format!("{} holds credentials this version cannot read ({why}). A new file replaces them.", host.path.display());
+            let q = bad_file_question(&host.path, why);
             Some(if moves { format!("{q} {lan}") } else { q })
         }
         _ if moves => Some(lan),
@@ -160,6 +163,17 @@ fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
         say(io.out, "Every device that signed in with the old token must sign in again.");
     }
     true
+}
+
+/// What `--new` over a bad file asks. It names the real cause: a wrong owner or mode has a repair
+/// command, and only other refusals are about the content.
+fn bad_file_question(path: &Path, reason: &str) -> String {
+    match credentials::split_fix(reason) {
+        (cause, Some(fix)) => {
+            format!("{cause}. The repair for this is: {fix}. A new file replaces the token: every device signs in again.")
+        }
+        (_, None) => format!("{} holds credentials this version cannot read ({reason}). A new file replaces them.", path.display()),
+    }
 }
 
 /// A new secret in a new file; None after an error (said on stderr, without the secret).
