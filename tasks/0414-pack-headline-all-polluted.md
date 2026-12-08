@@ -14,7 +14,7 @@ branch:
 
 ## Done when
 
-- [ ] Row red on base: 2+ sessions, all polluted -> the new headline code, not `waiting`.
+- [ ] (also review 0413 r1 f2) Row red on base: 2+ sessions, all polluted -> the new headline code, not `waiting`.
 - [ ] One clean point, or one session -> headline unchanged; golden diff none.
 - [ ] Every surface: headline, Markdown, support pack EN and UK, web UI locales, ts-rs bindings if a type changes; CHANGELOG.
 - [ ] Owned files: 
