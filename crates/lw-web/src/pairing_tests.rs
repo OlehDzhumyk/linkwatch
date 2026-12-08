@@ -97,6 +97,18 @@ fn a_claim_with_another_wait_secret_gets_nothing() {
     assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok(NEXT.to_string()));
 }
 
+/// A new code of the same address never drops an approval that waits for its claim.
+#[test]
+fn a_new_code_keeps_the_approval_of_the_same_address() {
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+    let (code, wait) = make(&mut p, t0, ip(30), 1);
+    let (_, other) = make(&mut p, t0, ip(30), 2);
+    assert_eq!(p.approve(t0 + s(1), &code, 7), Approve::Done);
+    make(&mut p, t0 + s(2), ip(30), 3);
+    assert_eq!(p.status(t0 + s(2), &other, 7), Status::Gone);
+    assert_eq!(p.claim(t0 + s(3), &wait, 7), Ok(NEXT.to_string()));
+}
+
 #[test]
 fn a_second_approval_is_refused() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);

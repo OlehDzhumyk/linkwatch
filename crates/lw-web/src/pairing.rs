@@ -194,7 +194,8 @@ impl Pairing {
         self.entries.iter().filter(|e| !e.expired(now) && ip.is_none_or(|i| e.ip == i)).count()
     }
 
-    /// A new entry. A 3rd live entry of one IP drops its oldest; a 9th live entry is refused.
+    /// A new entry. A 3rd live entry of one IP drops its oldest waiting one (never an approval that
+    /// waits for its claim); a 9th live entry is refused.
     pub(crate) fn new_entry(
         &mut self,
         now: Duration,
@@ -209,7 +210,7 @@ impl Pairing {
             return Err(NewError::Taken);
         }
         if self.live_count(now, Some(ip)) >= PAIR_MAX_PER_IP
-            && let Some(i) = self.entries.iter().position(|e| e.ip == ip && !e.expired(now))
+            && let Some(i) = self.entries.iter().position(|e| e.ip == ip && !e.expired(now) && !e.approved())
         {
             self.entries.remove(i);
         }
