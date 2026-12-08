@@ -72,7 +72,8 @@ struct Ctx {
     shutdown: watch::Receiver<bool>,
     started_mono: u64,
     security: Arc<Mutex<security::SecurityMonitor>>,
-    fingerprint: Arc<Mutex<NetworkFingerprint>>,
+    /// The host fingerprint and the queue of the target watch (task 0442).
+    fingerprint: target_watch::task::NetworkView,
     notifier: Option<notify::Notifier>,
 }
 
@@ -95,6 +96,10 @@ impl Ctx {
             self.emit(ev);
         }
     }
+    /// Gives one observation of a path's network to the target watch; never waits.
+    fn observe_target(&self, obs: target_watch::Observation) {
+        self.fingerprint.observe(obs);
+    }
     fn stopping(&self) -> bool {
         *self.shutdown.borrow()
     }
@@ -103,7 +108,7 @@ impl Ctx {
     }
     fn update_fingerprint(&self, f: impl FnOnce(&mut NetworkFingerprint) -> bool) {
         let updated = {
-            let mut fp = self.fingerprint.lock().unwrap_or_else(|e| e.into_inner());
+            let mut fp = self.fingerprint.fp.lock().unwrap_or_else(|e| e.into_inner());
             if f(&mut fp) { Some(fp.clone()) } else { None }
         };
         if let Some(fingerprint) = updated {
@@ -184,7 +189,6 @@ struct Process {
     live: Live,
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
-    #[cfg_attr(not(test), expect(dead_code, reason = "stub of round 2 item 1; items 3-5 use it"))]
     watch_tap: target_watch::WatchTap,
 }
 

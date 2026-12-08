@@ -3,6 +3,7 @@
 use super::*;
 use crate::store::StoreHandle;
 use crate::target_watch::read::read_targets;
+use crate::target_watch::task::{watch_loop, watch_parts};
 use tokio::task::JoinSet;
 
 /// Feeds the systemd watchdog while `f` runs (a session switch stops the heartbeat task).
@@ -31,7 +32,8 @@ pub(crate) async fn run_session(
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<SessionEnd> {
     let cfg = &p.cfg;
-    let Opened { session, store, init_fp, targets: _ } = open_store(p, params, start, reply).await?;
+    let Opened { session, store, init_fp, targets } = open_store(p, params, start, reply).await?;
+    let watch = watch_parts(targets, init_fp.unwrap_or_default(), &p.watch_tap);
 
     let (stop_tx, stop_rx_tasks) = watch::channel(false);
     let (notifier, notify_rx) = if cfg.alerts.enabled {
@@ -52,7 +54,7 @@ pub(crate) async fn run_session(
         shutdown: stop_rx_tasks,
         started_mono: clock::mono_ns(),
         security: Arc::new(Mutex::new(security::SecurityMonitor::new())),
-        fingerprint: Arc::new(Mutex::new(init_fp.unwrap_or_default())),
+        fingerprint: watch.view,
         notifier,
     };
     let summary = Arc::new(Mutex::new(Summary::default()));
@@ -61,6 +63,9 @@ pub(crate) async fn run_session(
         tasks.spawn(notify::run_loop(cfg.alerts.clone(), rx, ctx.shutdown.clone()));
     }
     spawn_tasks(&ctx, &summary, &mut tasks);
+    let task = watch.task;
+    tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
+    let _split = watch.split; // item 5 ends the session on it
 
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
     info!(session, "monitor running");
