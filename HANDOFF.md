@@ -26,7 +26,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0398 | t3/w19-0398 | w19-0398 (Sonnet) | done (CI green, local golden ok); Opus review running (risk: a briefly seen path at 100 % makes the session measured) | merge or round 2 |
+| 0398 | t3/w19-0398 | w19-0398 (Sonnet) | r1 Opus sent back (f1 must: a briefly seen path after a restart makes the session healthy); round 2 sent (denominator = longest seen span); no local Docker | coordinator runs the local golden check, Opus re-check, merge |
 | 0312 | t3/w19-0312 | w19-0312 (Sonnet) | running; CI host only; one scripts/ci.sh line allowed | Opus review, then merge |
 | 0314 | t3/w19-0314 | w19-0314 (Opus) | r1 Opus sent back (f1-f4 should: DAD observer, rule 5 contradiction, upstream not isp, NetworkFingerprint fields); round 2 sent | re-check, then merge; owner questions Q1-Q5 go in the ADR |
 | 0313 | t3/w19-0313 | w19-0313 (Sonnet) | running; holds the local-Docker slot | Opus review, then merge |
