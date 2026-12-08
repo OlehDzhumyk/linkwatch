@@ -28,6 +28,8 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] Arch 15 f2: the "path measured" rule also at compare.rs:135 uses `IfaceReport::measured()`.
 - [ ] 0412: docs/INCIDENT-ATTRIBUTION.md:351-355 (M15) says a polluted point that failed takes no part in an incident that a clean point saw.
 - [ ] 0392: docs/design/0371-stall-hold.md sections 7-8 name PathSet::feed and stall_oracle/reference.rs (no frozen step, no KeepWeak); tick/verdict_input_tests.rs uses PathSet::feed instead of hand-made note_link states.
+- [ ] 0397 r1 f1: a candidates.rs table row at the window start minus 1 ms.
+- [ ] 0392 r1 f1-f3: stall_oracle module comment says what the oracle no longer guards (live hold and alert); speedtest_tests.rs uses PathSet::feed.
 
 ## How to check
 
