@@ -38,7 +38,8 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
 | 0326 round 2b | - | - | 2a merged 2026-12-08 (review on task 0448); owner q: floor 320 MiB (recommended keep) | after 0419 round 2 (UI chain slot); then 2c, 2d |
-| 0419 round 1 | t3/w41-0419-r1 | w41-0419-r1 (Sonnet) | start check; r1 send-back (must: unmarked Wi-Fi scan; coordinator default: no scan trigger at start) | round 2 fixes, merge; then round 2 (card) |
+| 0419 round 2 | t3/w43-0419-r2 | w43-0419-r2 (Sonnet) | start check card on Now (round 1 merged 8caefc6, no scan at start) | Opus review, merge; then 0326 2b, then 0443 step 3 |
+| 0447 | t3/w42-0447 | w42-0447 (Sonnet) | readiness codes for 3 uncoded FAIL lines | Opus review, merge |
 
 Owner waits (2026-12-08 evening):
 - 0443 spec §14: owner yes to all 3 (2026-12-08 evening). Step 2 in flight; step 3 (guest, ADR 0017) after it.
