@@ -1,7 +1,7 @@
 ---
 id: 0224
 title: N6: DNS probes per resolver class (router, provider, public) with answer classes (SERVFAIL, REFUSED, timeout)
-status: blocked
+status: done
 priority: p2
 size: m
 depends: 0235
@@ -88,9 +88,9 @@ the servers of the class); a router try uses the slot of the R class.
 - [x] Samples carry `dns_class` and `dns_answer`; old sessions load unchanged; golden files do not change.
 - [x] The query rate per path is the same as on master (a test on the rotation).
 - [x] Causes `dns_router`, `dns_provider`, `dns_all` with named limits; rows for scenarios 1-5 pass; scenarios 1-2 fail on master.
-- [ ] Every surface: headline, Markdown, support pack ask per class EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; H14 "future" line updated; CHANGELOG.
-  Partial: the live alert and the live advice do not name the class (the live verdict carries
-  no DNS cause; the advice names the router and the provider case). Decision for the coordinator.
+- [x] Every surface: headline, Markdown, support pack ask per class EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; H14 "future" line updated; CHANGELOG.
+  The live alert and the live advice name no DNS class (the live verdict has no DNS cause; the
+  analyzer is frozen): the coordinator accepted this (2026-12-08).
 
 ## How to check
 
@@ -108,3 +108,8 @@ Files you own: `crates/lw-sense/src/probe/{dns,dns_set,mod}.rs`, `crates/lw-sens
   `src/web/ui/dist/*`; `testdata/compat/{api-fields,session-fields}.txt`; Sample literals (`dns_class: None,
   dns_answer: None`) in the granted test files; docs H14, IA §9 row 12, DIAGNOSTICS-METHODS; CHANGELOG.
 - Golden diff: none.
+- Review r1 (round 2): `Sample.dns_used`; only a used class makes `dns_down` (f1); no class streak
+  after an internet outage (f3); the episode counts the streak that opened it
+  (`analyze/stages/dns_tally.rs`, f2); no provider class and router SERVFAIL -> `dns_provider`
+  (f4); each DNS ask quotes its own cause (`pack_rules/ask_times.rs`, f5). Also
+  `docs/CONTRACTS.md`, `examples/linkwatch.toml`.
