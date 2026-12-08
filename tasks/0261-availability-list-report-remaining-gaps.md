@@ -40,7 +40,7 @@ Model: Sonnet. Kind: behaviour change.
       caveat (`Episode::one_path` is `#[serde(skip)]` today); `compare::one_path::reconcile` gives
       the same cause in the web and CLI report as in the support pack, or the difference is listed
       in R4 (0313). A behaviour change: Golden-change trailer if a snapshot changes.
-- [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
+- [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/summary.rs, crates/lw-run/src/summary/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
 
 ## How to check
 

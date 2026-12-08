@@ -168,11 +168,12 @@ Every step below leads to one screen that answers, for now and for each past out
 1. **Where:** my device or Wi-Fi, the router, or the internet (line or beyond); or the measuring
    host itself. The words come from the existing layer verdict and attribution; nothing new.
 2. **When and how long:** start time and duration of each outage.
-3. **Can I trust it:** the canary health mark (0435). It is "healthy" only when the readiness
-   advisor gives `GO` or `GO WITH CAVEATS` (`crates/lw-check/src/readiness.rs`), the Observer
-   Trust of the period is not `polluted`, and the live tick is not host-stalled
-   (`LiveVerdict::host_stalled`). When the canary is not healthy, the screen says "canary not
-   healthy", names the reason, and does not blame the network.
+3. **Can I trust it:** the canary health mark (0435). Live (Now view, alerts) it uses live facts
+   only: the readiness level recorded at start is `GO` or `GO WITH CAVEATS`
+   (`crates/lw-check/src/readiness.rs`), the tick is not host-stalled (`LiveVerdict::host_stalled`),
+   and no live host alert is open. The report and statistics surfaces also need Observer Trust
+   not `polluted`; the tick never computes it. When the canary is not healthy, the screen says
+   "canary not healthy", names the reason, and does not blame the network.
 
 The Now view (0270), the alert text (0420) and the statistics view (0429) show the same three
 parts. One rule makes the mark (0435); the surfaces only format it.
@@ -200,7 +201,7 @@ Cases: an Ethernet-only install, a headless board, Wi-Fi added later. Today:
   `WARN wifi <name>` with the raw error and the fix "Wi-Fi statistics will be missing". It does
   not say "not connected" and gives no OS step.
 - The run resolves the interfaces once at start (`crates/lw-run/src/lib.rs:168-174`, called at
-  `:209`, kept in `Process.ifaces`, `:178`). In auto mode `link::list_candidates`
+  `:209`, kept in `Process.ifaces`, `:179`). In auto mode `link::list_candidates`
   (`crates/lw-sense/src/link.rs:86`) takes every interface with a `device` link, joined or not.
   So a Wi-Fi interface that exists at start and joins later is picked up (its link state is read
   every tick). An interface that appears after the start (a USB adapter plugged later, a late
@@ -210,16 +211,20 @@ Cases: an Ethernet-only install, a headless board, Wi-Fi added later. Today:
 1.0 change (0434): `check` and the web UI say "Wi-Fi path not connected" and show the OS step
 (examples with a placeholder network name: `nmcli device wifi connect "<network>" --ask`, a
 netplan `wifis:` block). The run adds a new physical interface that appears later, with no
-restart and no config edit. A path that never had a link is "not connected", never a Wi-Fi fault.
+restart and no config edit. Check and UI label a path that never had a link "not connected"
+(the availability rule stays with 0261). Hard case: a host whose only adapter comes later. Today
+the run stops on an empty list (`crates/lw-run/src/lib.rs:210`) and `Restart=always` loops; new,
+it starts with zero paths, waits, and `check` says "no network interface to monitor yet".
 After 1.0: first-boot Wi-Fi setup in the Pi image (0430).
 
 ### 3.2 Source of the alert text (no analysis in the tick)
 
 The outage alert has a `LiveVerdict` only (`outage_alert.rs:25`). `verdict::headline` needs a
 `Report` (`crates/lw-core/src/verdict/mod.rs:95`). The alert text comes from
-`verdict::Basis::headline(Some(live))` on the `Basis` that the web cache already keeps
-(`mod.rs:139`). When no `Basis` exists yet (first minutes), it comes from one rule in `verdict`
-that makes a headline from a `LiveVerdict` alone. The tick never starts an analysis.
+one live-only rule in `verdict` that makes the headline from a `LiveVerdict` alone.
+`Basis::headline` (`mod.rs:139`) uses the same rule for its live part, so the report and the alert
+say the same words. The web cache is not used: lw-web depends on lw-run, and the cache fills only
+when the report tab opens. The tick never starts an analysis.
 
 ## 4. Gaps against today, ranked by value for the person
 
@@ -227,7 +232,7 @@ that makes a headline from a `LiveVerdict` alone. The tick never starts an analy
 |---|---|---|---|---|---|
 | G1 | README and INSTALL first screen | s | low (docs) | 0418 | yes |
 | G2 | First run: token on first start, `linkwatch url`, check card, baseline card | l | medium: install behaviour, token handling | 0419 | yes |
-| G3 | Alert text with headline and blame (EN, UK); the same alert in the web UI | s | low: cached `Basis`, no analysis | 0420 | yes |
+| G3 | Alert text with headline and blame (EN, UK); the same alert in the web UI | s | low: live-only rule, no analysis | 0420 | yes |
 | G4 | "Bad now" mark (UI, CLI, API) | s | low | 0428 | yes |
 | G5 | Incident evidence bundle: ADR, writer, budget, readers (UI, CLI, pack) | l | medium: disk budget, pack privacy | 0427 | yes |
 | G6 | rtnetlink event listener | m | low: read-only multicast | 0421 | yes |
@@ -262,14 +267,17 @@ Rule (docs/process/coordinator.md): two parallel agents never own the same file.
    | 0424 | `crates/lw-sense/src/sentinels/**`, `crates/lw-run/src/sentinels_task.rs`, `crates/lw-model/src/model/sentinels.rs` |
    | 0425 | `crates/lw-sense/src/lease/**`, `crates/lw-sense/src/link.rs`, `crates/lw-run/src/lease_task.rs`, `crates/lw-model/src/model/lease.rs` |
 
-2. Shared files are append-only. A task adds lines; it never changes or moves other lines:
-   `crates/lw-sense/src/lib.rs` (one `pub mod`), `crates/lw-model/src/model.rs` (one `mod` and
-   one `pub use`), `crates/lw-model/src/model/event.rs` (new `EventKind` variants at the end),
-   `crates/lw-model/src/model/observer_samples.rs` (new optional fields at the end),
-   `crates/lw-run/src/lib.rs` (one spawn line), `crates/lw-config/src/config.rs` (new optional
-   keys at the end; 0326 too), `testdata/compat/session-fields.txt`,
-   `CHANGELOG.md`, `src/web/ui/src/api/` (generated bindings). Merge order: by task id. The later
-   branch rebases and resolves only these added lines.
+2. Shared files are append-only. A task adds lines; it never changes or moves other lines.
+   Registration files: `crates/lw-sense/src/lib.rs`, `crates/lw-core/src/lib.rs`,
+   `crates/lw-core/src/verdict/mod.rs`, the `lib.rs` of lw-check, lw-config, lw-store and
+   lw-session, `src/cli/mod.rs` (`enum Command`), `crates/lw-run/src/lib.rs` (one spawn line).
+   Model: `crates/lw-model/src/model.rs` (one `mod`, one `pub use`, new variants last in
+   `enum EventKind`), `crates/lw-model/src/model/observer_samples.rs` (new optional fields at the
+   end). Also `crates/lw-config/src/config.rs` (new optional keys at the end; 0326 too),
+   `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/` (generated).
+   Every task that lists these files has the same append-only line. Merge order: by task id. The
+   later branch rebases and resolves only these added lines. 0261 owns only
+   `crates/lw-run/src/summary.rs` and `summary/` in lw-run.
 3. The web UI (`src/web/ui/**`, `crates/lw-web/src/**`, committed `dist`) is one chain, never
    parallel: 0420, 0270, 0419, 0434, 0435, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433 (in this
    order). 0434 is the one task that changes `crates/lw-run/src/lib.rs` beyond appending; no other
@@ -281,7 +289,7 @@ Parallel sets (after 0224 and 0414). Inside a wave, UI tasks run one after anoth
 1. Wave A: 0418, 0420, 0421, 0422, 0425, 0326 (ADR with bundle budget and daily summaries), and
    step 1 of 0423 (the journal parser check, a note only).
 2. Wave B: 0424 (after 0422); UI chain 0270, then 0419.
-3. Wave C: UI chain 0434, 0435, 0427 (after 0326), 0261, 0376, 0403; 0423 after 0434.
+3. Wave C: 0423 (after 0434); UI chain 0434, 0435, 0427 (after 0326 and 0423), 0261, 0376, 0403.
 4. Wave D: 0431 (after 0423), 0228, 0226 (collection part), 0152; UI chain 0429, 0428.
 5. Wave E: UI chain 0432, 0433.
 6. Last: 0244 on the copied session, then the release candidate.
@@ -418,7 +426,8 @@ Router access needs router credentials or a router protocol, so it is a separate
 It is not one of the evidence levels.
 
 - Today: the `lw-router` extension and the `router-audit` feature (README "Cargo features").
-  `[router] enabled = false` by default turns on read-only UPnP IGD telemetry without credentials
+  Read-only UPnP IGD telemetry without credentials is off by default (`[router] enabled = false`);
+  the person turns it on with `enabled = true`
   (`examples/linkwatch.toml:146-153`): WAN status, uptime, WAN counters
   (`crates/lw-model/src/model/observer_samples.rs:42-79`, `wan_down`). The adapters that need
   credentials (SNMP, TR-064, OpenWrt, MikroTik) run only on a manual `POST /api/router/probe`;
