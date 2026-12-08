@@ -4,7 +4,7 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-08 00:20 by coordinator thread 13 (wave 10)
+Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 ## 1. State
 - master HEAD: dde5323 — CI: green at dde5323 (sugarlap) — on origin since: 2026-12-08 — last release: none
@@ -17,6 +17,9 @@ Updated: 2026-12-08 00:20 by coordinator thread 13 (wave 10)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| 0383+0379 | t3/w11-live (Opus; only local-Docker worker) | w11-live 0383+0379 | working | review Opus + neon (verdict path), merge |
+| 0310+0309 | t3/w11-compat (Sonnet) | w11-compat 0310+0309 | working | review Opus, merge |
+| 0382 | t3/w11-0382 (Sonnet) | w11-0382 LossWindow | working | review Sonnet/Opus, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: none (no PR watches, no scheduled tasks).
