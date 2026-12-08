@@ -9,6 +9,7 @@ Design specifications for upcoming capabilities and how each should work safely 
 ## Before 1.0
 
 Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
+Evidence collection and the canary journey (design 0417, owner approval pending): [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md).
 
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause. The committed fixtures are synthetic. Open: label the nights and publish redacted real fixtures.
 - IPv6 probing. There is none today.

@@ -161,17 +161,17 @@ person's mark ("it is bad now", section 3, step 6) and for each `inconclusive` f
 
 | Rank | Gap | Size | Risk | Task |
 |---|---|---|---|---|
-| G1 | README and INSTALL first screen for a canary user | s | low (docs only) | new |
-| G2 | First run without config edits: token on first start, `linkwatch url`, check result and baseline card in the UI | m | medium: install behaviour, token handling (security review) | new |
-| G3 | Alert text with headline and blame, EN and UK; daily and weekly digest; "Today" card | m | low: uses the existing notifier and report | new |
-| G4 | "Bad now" mark (UI, CLI, API) makes a note event and a bundle | s | low; needs G5 | new |
-| G5 | Incident evidence bundle: format, writer, budget, reader in UI, CLI and pack | m | medium: disk budget, privacy of the pack (ADR first) | new |
-| G6 | rtnetlink event listener (link, address, route, neighbour) with ms time | m | low: read-only multicast, no permission | new |
-| G7 | Counters during the run: N4, N16, H6, H7 at 10 s | s | low; takes the sysfs part of 0221 | new |
-| G8 | Kernel log reader with a fixed template list, feeding `driver_reset` and other host alerts | m | medium: new capability, privacy of free text (owner question 2) | new |
-| G9 | Observer sentinels during the run: uevents (H9), rfkill (H10), power supply and CPU throttle (H11, merges 0219), PCIe bus errors (H12) | m | low | new |
-| G10 | DHCP lease reader for networkd, NetworkManager, dhclient, dhcpcd (N13); lease change event | s | low; feeds N2 provider class | new |
-| G11 | Network manager reasons over D-Bus (N15) | m | medium: a pure Rust D-Bus crate is needed (check its maturity first) | new |
+| G1 | README and INSTALL first screen for a canary user | s | low (docs only) | 0418 |
+| G2 | First run without config edits: token on first start, `linkwatch url`, check result and baseline card in the UI | m | medium: install behaviour, token handling (security review) | 0419 |
+| G3 | Alert text with headline and blame, EN and UK; daily and weekly digest; "Today" card | m | low: uses the existing notifier and report | 0420 |
+| G4 | "Bad now" mark (UI, CLI, API) makes a note event and a bundle | s | low; needs G5 | 0428 |
+| G5 | Incident evidence bundle: format, writer, budget, reader in UI, CLI and pack | m | medium: disk budget, privacy of the pack (ADR first) | 0427 |
+| G6 | rtnetlink event listener (link, address, route, neighbour) with ms time | m | low: read-only multicast, no permission | 0421 |
+| G7 | Counters during the run: N4, N16, H6, H7 at 10 s | s | low; takes the sysfs part of 0221 | 0422 |
+| G8 | Kernel log reader with a fixed template list, feeding `driver_reset` and other host alerts | m | medium: new capability, privacy of free text (owner question 2) | 0423 |
+| G9 | Observer sentinels during the run: uevents (H9), rfkill (H10), power supply and CPU throttle (H11, merges 0219), PCIe bus errors (H12) | m | low | 0424 |
+| G10 | DHCP lease reader for networkd, NetworkManager, dhclient, dhcpcd (N13); lease change event | s | low; feeds N2 provider class | 0425 |
+| G11 | Network manager reasons over D-Bus (N15) | m | medium: a pure Rust D-Bus crate is needed (check its maturity first) | 0426 |
 
 Notes:
 

@@ -13,6 +13,8 @@ adding, and a test fails when one is removed or renamed.
 criterion is in `HANDOFF.md` "Needs owner" with options and a default. The release (version
 1.0.0, tag, publish, deploy) is the owner's step (O6).
 
+Focus after 0224 and 0414 (owner 2026-12-08): evidence collection and the canary journey, [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md) (tasks 0418-0428; its question 1 revisits O1).
+
 Classes: **CODE** = agents can close it. **OWNER** = needs an owner decision. **DEVICE/DATA** =
 needs a device, a real recorded night (private, local only), labels, or a Raspberry Pi.
 
