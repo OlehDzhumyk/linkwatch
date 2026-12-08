@@ -286,7 +286,7 @@ enum SessionEnd {
 }
 
 impl SessionEnd {
-    /// The stop reason in the `stop` event and `summary.json`.
+    /// The stop reason in the `stop` event.
     fn reason(&self) -> &'static str {
         match self {
             Self::Stop(r) => r,

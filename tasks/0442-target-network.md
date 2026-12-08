@@ -1,11 +1,11 @@
 ---
 id: 0442
 title: target network: record the network at start, a different network starts a new session, check names the measured network
-status: doing
+status: blocked
 priority: p1
 size: s
 depends:
-branch: t3/w33-0442
+branch: t3/w35-0442
 ---
 
 ## Why
@@ -14,11 +14,11 @@ A session continues within 12 h when point, label, note and measurement keys mat
 
 ## Done when
 
-- [ ] Step 1: a short spec (Opus) with the owner's yes: what "the same network" means (gateway MAC, subnet, SSID or BSSID set; DHCP renewal and roaming are the same network), new session or a marked split, behaviour per path.
-- [ ] A restart on a different network opens a new session.
+- [x] Step 1: a short spec (Opus) with the owner's yes: what "the same network" means (gateway MAC, subnet, SSID or BSSID set; DHCP renewal and roaming are the same network), new session or a marked split, behaviour per path.
+- [x] A restart on a different network opens a new session.
 - [ ] A change during a run is recorded and the report names it; the verdict does not mix the two networks.
-- [ ] `check` names the network that is measured (no SSID in support packs at Strict).
-- [ ] INSTALL: keep auto-connect on for the target Wi-Fi only.
+- [x] `check` names the network that is measured (no SSID in support packs at Strict).
+- [x] INSTALL: keep auto-connect on for the target Wi-Fi only.
 - [ ] Owned files: docs/design/**
 
 ## How to check
@@ -43,7 +43,15 @@ Set by the spec.
 
 - [x] Round 1: model types, `SessionMeta.targets`, `EventKind::NetworkChange`, `same_target`, `CONFIRM_READS`.
 - [x] Round 2: start rule and `TargetWatch` in lw-run.
-- [ ] Round 3: check, report end line, support pack, INSTALL, ADR.
+- [ ] Round 3: check, report end line, support pack, INSTALL, ADR. Done: all but the report end line.
+
+## Blocked: the report end line
+
+No code that builds a `Report` reads the `network_change` or `stop` event, so the line needs
+`crates/lw-session/src/acc.rs`, which round 3 did not own. Proposed: `Acc` adds one `Msg`
+(`f_network_changed`: path, time) to `findings` and `findings_msg`, as it does for a cut stream.
+Markdown, the web UI and the support pack then show it; `locale_en.ts` and `locale_uk.ts` get
+`m.f_network_changed`. The test loads a synthetic session in `lw-session`.
 
 ## For round 3 (review r2, 2026-12-08)
 

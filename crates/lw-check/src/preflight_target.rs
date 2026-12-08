@@ -47,7 +47,11 @@ fn start_item(cfg: &Config, next: NextStart) -> Item {
         NextStart::First => ok("no session yet: the first start opens one".into()),
         NextStart::Unreadable(why) => {
             let dir = cfg.data_dir.display();
-            line(Level::Info, format!("cannot read {dir} ({why}): run `sudo linkwatch check` to see what the next start does"), None)
+            line(
+                Level::Info,
+                format!("cannot read {dir} ({why}): run the check as the service user (`sudo -u linkwatch linkwatch check`)"),
+                None,
+            )
         }
         NextStart::Continues { id, compared } => {
             let network = if compared { "same network" } else { "no path to compare" };

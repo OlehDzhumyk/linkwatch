@@ -158,8 +158,8 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
 sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
 ```
 
-Each line starts with `ok`, `WARN`, or `FAIL`. Every `WARN` and `FAIL` line has a `fix:` line
-below it.
+Each line starts with `ok`, `info`, `WARN`, or `FAIL`. Every `WARN` and `FAIL` line has a `fix:`
+line below it. An `info` line needs no action.
 
 - Correct every `FAIL` line, then run the check again.
 - Read every `WARN` line. Most of them are settings of the computer that can look like a
@@ -167,6 +167,20 @@ below it.
   managers, Bluetooth on 2.4 GHz. Correct them if you can.
 - `wifi scan ... needs CAP_NET_ADMIN` is normal for this manual check. The service has the
   permission.
+- Read the `target network` lines. They name the network that each interface measures (Wi-Fi
+  name, gateway, subnet). They also say if the next start continues the last session or opens a
+  new one. These lines show your Wi-Fi name and addresses, so remove them before you send the
+  output to a person.
+
+### Keep one network for the whole run
+
+When an interface joins another network, linkwatch ends the session and opens a new one. So keep
+auto-connect on for the target Wi-Fi only. With NetworkManager:
+
+1. List the saved connections: `nmcli connection show`
+2. For each other Wi-Fi connection, run
+   `sudo nmcli connection modify "<other>" connection.autoconnect no`
+3. After the measurement, set `connection.autoconnect yes` again where you want it.
 
 Optional, before a long run:
 - `... check --deep` adds about 10 s of active self-tests: timer delay, loopback RTT, CPU and
