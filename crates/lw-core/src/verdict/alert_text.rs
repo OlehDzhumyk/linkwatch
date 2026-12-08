@@ -31,15 +31,15 @@ impl Blame {
     }
 }
 
-/// The outage alert of `live` after `min_outage_s` seconds: the headline it says and its words.
-/// `None` for a verdict that names no failure (also `Unknown`): no outage alert.
-pub fn outage(lang: Lang, live: LiveVerdict, min_outage_s: u64) -> Option<(Headline, AlertText)> {
+/// The outage alert of `live` when the bad run has lasted `lasted_s` seconds: the headline it says
+/// and its words. `None` for a verdict that names no failure (also `Unknown`): no outage alert.
+pub fn outage(lang: Lang, live: LiveVerdict, lasted_s: u64) -> Option<(Headline, AlertText)> {
     if !live.failing() {
         return None;
     }
     let h = live_only::headline(live)?;
     let blame = Blame::of(live);
-    let body = format!("{}\n{}\n{}", localized(lang, &h), blame_line(lang, blame), lasted(lang, min_outage_s));
+    let body = format!("{}\n{}\n{}", localized(lang, &h), blame_line(lang, blame), lasted(lang, lasted_s));
     Some((h, AlertText { title: title(lang, blame).into(), body }))
 }
 
@@ -67,17 +67,19 @@ fn blame_line(lang: Lang, blame: Blame) -> &'static str {
         (Lang::En, Blame::Host) => {
             "Blame: the measuring host, not the network. Its ticks started late or ran long, so the probes can have timed out on the host."
         }
-        (Lang::Uk, Blame::Network) => "Винна мережа, імовірно. Вимірювальний пристрій працював вчасно; остаточний висновок дасть звіт.",
+        (Lang::Uk, Blame::Network) => "Імовірно, винна мережа. Вимірювальний пристрій працював вчасно; остаточний висновок дасть звіт.",
         (Lang::Uk, Blame::Host) => {
             "Винен вимірювальний пристрій, а не мережа. Його виміри починалися із запізненням або тривали задовго, тому проби могли не дочекатися відповіді через сам пристрій."
         }
     }
 }
 
-fn lasted(lang: Lang, min_outage_s: u64) -> String {
+/// How long the bad run has lasted: seconds under 2 min, else whole minutes.
+fn lasted(lang: Lang, lasted_s: u64) -> String {
+    let (n, en, uk) = if lasted_s < 120 { (lasted_s, "s", "с") } else { (lasted_s / 60, "min", "хв") };
     match lang {
-        Lang::En => format!("The outage has lasted {min_outage_s} s or more."),
-        Lang::Uk => format!("Збій триває {min_outage_s} с або довше."),
+        Lang::En => format!("The outage has lasted {n} {en}."),
+        Lang::Uk => format!("Збій триває вже {n} {uk}."),
     }
 }
 
