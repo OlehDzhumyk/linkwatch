@@ -258,8 +258,9 @@ impl Engine {
         r: &Reading,
         age: plan::AgeLimit,
     ) -> plan::Plan {
-        let incident = *self.hooks.incident.borrow();
+        // Free space first, then the onset: an onset set before a disk change is always seen.
         let free = (self.free_space)(&self.data_dir);
+        let incident = *self.hooks.incident.borrow();
         loop {
             let protect =
                 protect::Protect { today: r.wall.date_naive(), live: &self.live, live_newest: list.newest_of(&self.live), incident };

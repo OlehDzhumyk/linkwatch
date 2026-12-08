@@ -285,6 +285,47 @@ async fn the_writer_runs_the_pass_and_writes_its_event() {
     assert!(state_file::read(d.path()).is_some());
 }
 
+/// Review 0448 f5: the onset sent through `StoreHandle::set_open_incident` reaches the pass. At
+/// no free space the days of the open incident stay; another old day of the session goes.
+#[tokio::test]
+async fn the_open_incident_from_the_handle_keeps_its_days_at_low_free_space() {
+    let d = tempfile::tempdir().unwrap();
+    for n in [12, 10, 9, 8, 6] {
+        put(d.path(), "live", ago(n), true, 10);
+    }
+    let host = Host::new(now(), true);
+    let free = Arc::new(AtomicU64::new(u64::MAX));
+    let f = free.clone();
+    let mut hooks = crate::Hooks {
+        clock: host.clock.clone(),
+        free_space: Arc::new(move |_| Some(f.load(Ordering::Relaxed))),
+        disk_check_every: Duration::ZERO,
+        ..crate::Hooks::default()
+    };
+    hooks.retention = Hooks { every: Duration::ZERO, ..host.hooks() };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let cfg = Storage { retention: Retention { max_bytes: 1 << 40, ..Retention::default() }, ..Storage::default() };
+    let (store, _) = crate::open_with(d.path(), crate::synth::meta("live", now()), &cfg, Events(tx), hooks).await.unwrap();
+    let onset = ago(10).and_hms_opt(0, 1, 0).unwrap().and_utc(); // keeps ago(11) to ago(9)
+    store.set_open_incident(Some(onset));
+    free.store(0, Ordering::Relaxed);
+    let ev = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(EventKind::Retention(e)) = rx.recv().await
+                && !e.deleted.is_empty()
+            {
+                break e;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    store.close(serde_json::json!({})).await.unwrap();
+    let gone: Vec<_> = ev.deleted.iter().map(|x| x.day).collect();
+    assert_eq!(gone, vec![ago(12), ago(8)], "the incident days ago(10) and ago(9) stay; ago(6) is the newest of the session");
+    assert_eq!((has_day(d.path(), "live", ago(10)), has_day(d.path(), "live", ago(9))), (4, 4));
+}
+
 #[tokio::test]
 async fn with_retention_off_the_writer_deletes_nothing_also_with_no_free_space() {
     let d = tempfile::tempdir().unwrap();
