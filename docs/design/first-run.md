@@ -79,23 +79,31 @@ do.
 
 ### 2.3 Baseline after 15 min
 
-1. From the start to `started + 15 min` (`limits::FIRST_RUN_BASELINE_S = 900`, the number of the
-   old "Done when"), the card says "linkwatch keeps watching; the first summary comes at {t}".
+1. For the first 15 min of the process (`limits::FIRST_RUN_BASELINE_S = 900`, the number of the
+   old "Done when"), the card says "linkwatch keeps watching; the first summary comes at {t}",
+   where {t} is `first_run.baseline_at`.
 2. From then, the card shows one line per path. The UI formats them from `state.liveReport`
    (already loaded for the hero, `src/web/ui/src/report.ts:379`): `availability_pct`, `episodes`,
    `longest_s`, `gw_rtt_med`, `net_rtt_med`, and `signal_med` for a Wi-Fi path. No Rust rule.
 3. A path in `status.ifaces` with no report row, or with `ticks = 0`, gets the "no data" line.
 4. The report covers the session (since `status.session.started`), so the line says "Since {t}".
+   This is the session start, not the process start: a continued session is older.
 
 ### 2.4 When the card shows
 
 The server decides (one place, lw-web `start_check.rs`); the UI only reads `first_run`:
 
-- `first_run` is not `null` while `now < started + 60 min` (`limits::FIRST_RUN_CARD_S = 3600`,
+- `first_run` is not `null` for the first 60 min of the process (`limits::FIRST_RUN_CARD_S = 3600`,
   reason: the baseline is visible for 45 min after it comes), or while the level is `no_go`.
+- Both limits count from the process start, not from the session start, with a monotonic clock.
+- `baseline_at` is the wall time of the process start + 900 s: the same value in every answer of
+  one process. Exception: when the wall clock is set by more than `limits::CLOCK_SET_S = 5` s
+  (NTP after a boot), the value moves with the clock. Reason for 5 s: the drift between the wall
+  and the monotonic clock stays far below it.
 - `null` otherwise, and for an older monitor (the field is absent).
 - "Hide" in the card hides it in this browser until the next start (`localStorage` key with
-  `started`; a per-viewer convenience, wrapped in `try`).
+  `first_run.baseline_at`; a per-viewer convenience, wrapped in `try`). After a clock set, a
+  hidden card shows once more: accepted.
 
 Every service start shows the card, not only the first install: an upgrade or a reboot is also a
 moment when the host can change.
@@ -110,8 +118,8 @@ One field and one route. ts-rs types in `crates/lw-web/src/start_check.rs` (new)
 | `StatusResponse.first_run` | `FirstRun \| null` | §2.4 |
 | `FirstRun.phase` | `StartCheckPhase`: `"running" \| "done" \| "timed_out"` | state of the newest check run |
 | `FirstRun.check` | `StartCheck \| null` | the newest finished result; kept while a re-check runs |
-| `FirstRun.baseline_at` | `string` (RFC 3339) | `started + 900 s` |
-| `FirstRun.baseline_ready` | `boolean` | `now >= baseline_at` (server clock, not the browser clock) |
+| `FirstRun.baseline_at` | `string` (RFC 3339) | process start + 900 s; names this start (§2.4) |
+| `FirstRun.baseline_ready` | `boolean` | the process runs 900 s or longer (server monotonic clock, not the browser clock) |
 | `FirstRun.can_recheck` | `boolean` | owner access and a re-check function exist |
 | `StartCheck.level` | `CheckLevel`: `"go" \| "go_with_caveats" \| "no_go"` | `ReadyLevel` |
 | `StartCheck.at` | `string` (RFC 3339) | end time of this check run |
@@ -233,8 +241,8 @@ clock, `test_util` router); binary tests in `src/cli/start_check.rs`; UI tests i
 | 4 | POST without a cookie, with a cross-site `Origin`, under `Access::Open` | 401 / 403 / 403; the fake check function is never called; `can_recheck = false` under `Open` | anyone on the LAN starts checks |
 | 5 | `Access::Locked` (bad token file at start) | `GET /api/status` is not 200 (sign-in page); the journal line holds the `web token` FAIL fix and no part of any secret | the card leaks data without a token; the log leaks the token |
 | 6 | A path with no data at 15 min: `status.ifaces` has `wlan0`, `eth0`; report has `eth0` only, or `wlan0` with `ticks = 0` | `wlan0` line is `first_run.no_data`; `eth0` line has numbers | a missing path is silent; `NaN` or `0 %` that reads as an outage |
-| 7 | Baseline time: fake clock at `started + 899 s` and `+ 900 s` | `baseline_ready` false, then true | a baseline from 2 min of data; a browser clock decides |
-| 8 | Card window: `started + 3601 s` with `go`; the same with `no_go` | `first_run = null`; then present | a NO-GO card goes away; the card stays for ever |
+| 7 | Baseline time: 899 s and 900 s after the process start | `baseline_ready` false, then true | a baseline from 2 min of data; a browser clock decides |
+| 8 | Card window: 3601 s after the process start with `go`; the same with `no_go` | `first_run = null`; then present | a NO-GO card goes away; the card stays for ever |
 | 9 | The check never ends (test timeout 0) | `phase = timed_out`; the UI shows `first_run.timed_out` and the command | "Checking…" for ever |
 | 10 | `check_at_start` with a test listener on the web port, and with the port free | no `web port` item in either; after the call a new bind of the free port succeeds | the start check takes the UI port |
 | 11 | A `FAIL` line without a readiness code (`no IPv4 address` on `wlan0`) and level `go` | the line is in `StartCheck.lines` and in the card's lines block; `level` stays `go` | `fix:` lines lost from the card; a new rule made in the UI |
