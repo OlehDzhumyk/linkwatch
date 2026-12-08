@@ -135,6 +135,8 @@
    "band": "5 GHz",
    "speedtest_active": false,
    "context": [],
+   "network_caused": false,
+   "load_provoked": false,
    "finding": {
     "attribution": "observer_confirmed",
     "confidence": "high",
@@ -179,6 +181,8 @@
    "band": null,
    "speedtest_active": false,
    "context": [],
+   "network_caused": false,
+   "load_provoked": false,
    "finding": {
     "attribution": "observer_confirmed",
     "confidence": "high",
@@ -223,6 +227,8 @@
    "band": "5 GHz",
    "speedtest_active": false,
    "context": [],
+   "network_caused": false,
+   "load_provoked": false,
    "finding": {
     "attribution": "inconclusive",
     "confidence": "low",
