@@ -1,6 +1,7 @@
 //! The outage alert that follows the live verdict, and the gate the hold gives it.
 
 use super::*;
+use lw_core::verdict::text::Lang;
 
 /// Which outage alert the last tick may send ([`OverrunHold::alert_gate`]). The recovery message
 /// has no gate.
@@ -55,9 +56,18 @@ pub(super) struct OutageAlert {
     /// The open alert named a host stall. An outage that goes on after the stall mark cleared
     /// still gets the urgent alert.
     as_stall: bool,
+    /// The language of the alert text (`[alerts] lang`, task 0420).
+    #[allow(dead_code)] // red step: the text does not use it yet
+    lang: Lang,
 }
 
 impl OutageAlert {
+    /// No alert open; the text in `lang`.
+    #[allow(dead_code)] // red step: the tick does not call it yet
+    pub(super) fn new(lang: Lang) -> Self {
+        Self { lang, ..Self::default() }
+    }
+
     /// The outage alert once a bad run lasted `min_outage_s` since `since`
     /// ([`VerdictTrack::outage_since`]: across layer changes, task 0362) and the gate lets it go,
     /// and the recovery message when the paths are healthy again.
@@ -97,6 +107,22 @@ impl OutageAlert {
 mod tests {
     use super::*;
     use chrono::{DateTime, Duration};
+    use lw_core::verdict::{Basis, Counts, text};
+
+    /// Task 0420: the alert says the headline of its live verdict in the alert language (the
+    /// words of `Basis::headline` for the same live verdict), never the code of the layer.
+    #[test]
+    fn the_outage_alert_says_the_headline_in_its_language() {
+        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default();
+        let wifi = LiveVerdict::new(Verdict::WifiProblem, false);
+        let basis = Basis { layer: None, counts: Counts::default() };
+        for lang in [Lang::En, Lang::Uk] {
+            let msg = OutageAlert::new(lang).decide(wifi, t0, AlertGate::Network, t0 + Duration::seconds(60), 30).expect("an outage alert");
+            let sentence = text::localized(lang, &basis.headline(Some(wifi)));
+            assert!(msg.body.contains(&sentence), "{lang:?}: {}", msg.body);
+            assert!(!format!("{} {}", msg.title, msg.body).contains("wifi_problem"), "{lang:?}: {} {}", msg.title, msg.body);
+        }
+    }
 
     #[test]
     fn a_live_layer_of_one_path_says_that_the_router_is_not_excluded() {

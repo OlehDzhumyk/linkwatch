@@ -300,6 +300,15 @@ fn single_path_clean() {
     let h = headline(&r, None);
     assert_eq!(h.verdict, Some(Verdict::SinglePath));
     check(&h, "single_clean", &[], "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).");
+    // Task 0420: a live single path that fails now, with no network incident in the report, is
+    // never "clean"; the same words with no report facts at all (the alert).
+    let failing = "The one measured path is failing now; with one path the failing layer cannot be named. Add a second path to tell Wi-Fi from the line.";
+    let now = live_one(Verdict::SinglePath);
+    check(&headline(&r, now), "single_failing", &[], failing);
+    check(&Basis { layer: None, counts: Counts::default() }.headline(now), "single_failing", &[], failing);
+    // With network incidents the health of the path says more (task 0249).
+    let with_net = report(vec![measured("eth0", IfaceRole::Ethernet, 100, 99.0, 5.0)], vec![net_ep(Verdict::SinglePath, 5)], 1, 0);
+    assert_ne!(headline(&with_net, now).code, "single_failing");
 }
 
 /// A measured path: `ticks` probes, `pct` availability, `longest` seconds of the longest outage.
