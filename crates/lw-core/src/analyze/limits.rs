@@ -80,6 +80,80 @@ pub const BUSY_ANOMALY_FLOOR_PCT: f64 = 20.0;
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 
+/// A metric needs at least this many minutes (half an hour) before its median says what is usual.
+/// Engineering estimate.
+pub(crate) const ANOMALY_MIN_MINUTES: usize = 30;
+/// The robust spread (MAD) is at least this, so a flat series does not divide by zero. A numeric
+/// guard, not a threshold of the network.
+pub(crate) const ANOMALY_MAD_FLOOR: f64 = 1e-6;
+/// MAD times this is the standard deviation of normally distributed data (1 / 0.6745, the usual
+/// consistency constant), so `z` counts in sigmas.
+pub(crate) const MAD_TO_SIGMA: f64 = 1.4826;
+/// A minute closer than this to the median (ms, dB or %) is no anomaly: on a flat 1 ms baseline,
+/// 1 ms more is many sigmas and nobody feels it. Engineering estimate.
+pub(crate) const ANOMALY_MIN_DEVIATION: f64 = 5.0;
+/// The length (s) of one value of an anomaly series: the series has one value per minute.
+pub(crate) const ANOMALY_BUCKET_S: i64 = 60;
+/// An anomalous minute that starts at most this long (s) after an interval ends joins it, so one
+/// rough period is not a list of single minutes. Engineering estimate.
+pub(crate) const ANOMALY_MERGE_GAP_S: i64 = 180;
+
+/// The timer pattern needs at least this many episodes (three gaps) to see a period.
+/// Engineering estimate.
+pub(crate) const TIMER_MIN_EPISODES: usize = 4;
+/// Drops that repeat with a mean period at or below this (s) are flapping, not a timer.
+/// Engineering estimate.
+pub(crate) const TIMER_MIN_PERIOD_S: f64 = 60.0;
+/// Gaps count as regular when their standard deviation is below this part of their mean.
+/// Engineering estimate.
+pub(crate) const TIMER_MAX_SPREAD: f64 = 0.15;
+/// The same-hour pattern needs at least this many outages (longer than a micro-drop); fewer fall
+/// into one hour by chance. Engineering estimate.
+pub(crate) const HOUR_PATTERN_MIN_OUTAGES: u32 = 4;
+/// At least this share of the outages in one local hour is a pattern; an even spread gives each
+/// hour about 4 %. Engineering estimate.
+pub(crate) const HOUR_PATTERN_MIN_SHARE: f64 = 0.4;
+/// The evening pattern needs at least this many drops. Engineering estimate.
+pub(crate) const EVENING_PATTERN_MIN_DROPS: usize = 5;
+/// More than this share of the drops in the evening hours is a pattern; an even spread puts 25 %
+/// there. Engineering estimate.
+pub(crate) const EVENING_PATTERN_SHARE: f64 = 0.6;
+
+/// A probe interval above this (s), the default, gets a note that shorter drops can be missed.
+pub(crate) const RESOLUTION_NOTE_TICK_S: f64 = 1.0;
+/// An evening speed below this part of the overall median is evening congestion.
+/// Engineering estimate.
+pub(crate) const EVENING_SPEED_RATIO: f64 = 0.6;
+/// Internet RTT during speed tests this far (ms) above idle is bufferbloat. Engineering estimate.
+pub(crate) const BUFFERBLOAT_RTT_RISE_MS: f64 = 100.0;
+/// More access point switches than this in a session point to a booster that pulls the client.
+/// Engineering estimate.
+pub(crate) const ROAMS_FINDING_ABOVE: u32 = 5;
+/// A median busy share above this is a busy-channel finding (and, with RX busy, airtime
+/// saturation): the crowded limit of the UI colours (`lw_model::limits::BUSY_CROWDED_PCT`), so a
+/// finding never names a channel that the UI shows as good (task 0361).
+pub(crate) const BUSY_FINDING_PCT: f64 = lw_model::limits::BUSY_CROWDED_PCT;
+/// With a busy channel, a median RX share (%) above this says that other devices hold the airtime.
+/// Engineering estimate.
+pub(crate) const RX_BUSY_FINDING_PCT: f64 = 30.0;
+/// This many stalls from airtime congestion are an airtime finding, whatever the medians say.
+/// Engineering estimate.
+pub(crate) const AIRTIME_MIN_STALLS: u32 = 3;
+/// Evening internet RTT p95 of at least this multiple of off-peak is a spike. Engineering estimate.
+pub(crate) const EVENING_RTT_RATIO: f64 = 2.0;
+/// The evening spike must also add at least this many ms, so a doubling of a few ms does not count.
+/// Engineering estimate.
+pub(crate) const EVENING_RTT_RISE_MS: f64 = 25.0;
+/// The evening spike blames the shared line only while the median router RTT (ms) is below this.
+/// Engineering estimate.
+pub(crate) const EVENING_RTT_MAX_GW_MS: f64 = 20.0;
+/// An evening median of LAN devices of at least this multiple of off-peak is an increase.
+/// Engineering estimate.
+pub(crate) const LAN_EVENING_RATIO: f64 = 1.5;
+/// The increase must also be at least this many devices, so 2 to 3 does not count.
+/// Engineering estimate.
+pub(crate) const LAN_EVENING_RISE: f64 = 3.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;
