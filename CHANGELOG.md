@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Address types are ready for IPv6 (task 0235):** the `[targets]` addresses and the probes take
+  both families as a type. The probes stay IPv4 only. An IPv6 address in `gateway`, `isp_hop`,
+  `internet` or `dns_servers` stops the start with an error that names the key (before: a parse
+  error). Recorded sessions and the API do not change.
 - **The documents match the product (task 0312, 1.0 R3):** CI now fails when a threshold quoted in
   `docs/INCIDENT-ATTRIBUTION.md` differs from its constant (`tools/check-thresholds.py`; hidden
   `<!--lim: NAME-->` markers). `docs/UI-DESIGN.md` marks each section as built or historical.
