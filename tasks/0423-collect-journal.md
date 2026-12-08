@@ -25,6 +25,7 @@ Model: Opus (own parser, privacy of free text). Kind: collector. Unit file after
 - [ ] Allow-list: kernel transport; units NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd, dhclient. Other units are never parsed past their unit field.
 - [ ] A fixed template list (firmware restart, USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP renew failure); a hit is stored as a template id plus typed fields (driver, interface role, reason code) and time. Redaction at write time: no raw line, SSID, BSSID, connection name, host name or LAN address is stored.
 - [ ] A firmware or driver reset hit on a monitored interface raises the existing `driver_reset` host alert with no cause value; the existing observer rules attribute it.
+- [ ] Owner decision 2026-12-08 (option a): journal access only at level `diagnose`; template hits only, never the message text.
 - [ ] Unit: `SupplementaryGroups=systemd-journal` only when evidence level `diagnose` is set (0431 adds the switch; until then a documented drop-in). Without access: one "not seen" entry, no error loop.
 - [ ] Test that fails on master: a synthetic journal file (made in the test, no private data) with a kernel firmware-restart line for a monitored interface gives one log fact with its template id and driver, and no stored field holds the message text; an entry of a unit outside the allow-list gives nothing; a compressed data object is read.
 - [ ] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
