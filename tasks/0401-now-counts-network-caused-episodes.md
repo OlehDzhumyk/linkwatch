@@ -1,11 +1,11 @@
 ---
 id: 0401
 title: Now view counts only network-caused episodes, from a server flag
-status: todo
+status: done
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/w20-0401
 ---
 
 ## Why
@@ -14,9 +14,9 @@ Arch review 14 f1 (should CONFIRMED, .git/handover/1-0-arch-review-14.md): `src/
 
 ## Done when
 
-- [ ] The server sends per episode `network_caused` and `load_provoked` (from the core rule); ts-rs bindings and api-fields updated.
-- [ ] now.ts and report.ts read the flags; the 45.0 literal and the UI copy of the rule are gone.
-- [ ] A row: an Inconclusive episode is not counted in the Now view; red on base.
+- [x] The server sends per episode `network_caused` and `load_provoked` (from the core rule); ts-rs bindings and api-fields updated.
+- [x] now.ts and report.ts read the flags; the 45.0 literal and the UI copy of the rule are gone.
+- [x] A row: an Inconclusive episode is not counted in the Now view; red on base.
 
 ## How to check
 
