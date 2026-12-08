@@ -114,12 +114,15 @@ function checkOpenEpisode(ui, fail) {
 
 /** Task 0379: the Now view lists the open run that the monitor sends and counts only a network
  * run. A run of our own load or of the measuring host is a neutral row; a path out of the verdict
- * is not listed. An old report episode of another origin never covers a network run after it. */
+ * is not listed. An old report episode of another origin never covers a network run after it.
+ * Task 0401: of the report episodes, only those with `network_caused` are listed and counted. */
 function checkOpenRunOrigin(ui, fail) {
   const { dom, state } = ui;
   const loadEp = { iface: "wlo1", start: new Date(Date.now() - 600_000).toISOString(), end: new Date(Date.now() - 597_000).toISOString(),
     duration_s: 3, origin: "network", speedtest_active: true };
   const obsEp = { ...loadEp, origin: "observer", speedtest_active: false };
+  const reportEp = (name, attribution, network_caused) => ({ ...loadEp, iface: name, speedtest_active: false, cause: "internet_problem",
+    state: "wan_down", onset_state: "wan_down", context: [], finding: { attribution, confidence: "low" }, network_caused, load_provoked: false });
   // [case, verdict, ifaces, report episodes, count, names in the list, names not in the list]
   const cases = [
     ["cable never plugged, verdict all_ok", "all_ok", { eth0: iface("eth0", "link_down", 10_800, ["not_in_verdict", 10_800]), wlo1: iface("wlo1", "ok", 10_800) }, [], "0", [], ["eth0"]],
@@ -127,6 +130,7 @@ function checkOpenRunOrigin(ui, fail) {
     ["USB Wi-Fi reset", "wifi_problem", { wlo1: iface("wlo1", "link_down", 30, ["observer", 30]), eth0: iface("eth0", "ok", 600) }, [], "0", ["wlo1"], []],
     ["outage after our speed test, old report", "single_path", { wlo1: iface("wlo1", "wan_down", 600, ["network", 597]) }, [loadEp], "1", ["wlo1"], []],
     ["outage after a host stall, old report", "single_path", { wlo1: iface("wlo1", "wan_down", 600, ["network", 597]) }, [obsEp], "1", ["wlo1"], []],
+    ["one network and one inconclusive report episode", "all_ok", {}, [reportEp("wlo1", "network", true), reportEp("eth0", "inconclusive", false)], "1", ["wlo1"], ["eth0"]],
   ];
   for (const [what, verdict, ifaces, episodes, want, named, absent] of cases) {
     state.status = liveStatus({ verdict, ifaces });

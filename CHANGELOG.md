@@ -14,6 +14,10 @@ All notable changes to `linkwatch` are documented in this file.
   both families as a type. ICMP and DNS probes stay IPv4 only; `targets.tcp` accepts IPv6, as before. An IPv6 address in `gateway`, `isp_hop`,
   `internet` or `dns_servers` stops the start with an error that names the key (before: a parse
   error). Recorded sessions and the API do not change.
+- **The Now view counts only network-caused incidents (task 0401):** it uses the same rule as the
+  report, the Markdown file and the support pack. An incident that the analyzer could not attribute
+  (inconclusive) is not listed or counted there any more. The report API sends `network_caused` and
+  `load_provoked` for each episode.
 - **The documents match the product (task 0312, 1.0 R3):** CI now fails when a threshold quoted in
   `docs/INCIDENT-ATTRIBUTION.md` differs from its constant (`tools/check-thresholds.py`; hidden
   `<!--lim: NAME-->` markers). `docs/UI-DESIGN.md` marks each section as built or historical.

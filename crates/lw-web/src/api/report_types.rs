@@ -64,6 +64,10 @@ pub(crate) struct ReportEpisode {
     pub context: Vec<Msg>,
     /// The detective's graded attribution with its evidence.
     pub finding: crate::analyze::attribution::Finding,
+    /// The core rule "counts as network-caused" (`Episode::is_network_caused`).
+    pub network_caused: bool,
+    /// A short outage during the monitor's own speed test (`analyze::is_load_provoked`).
+    pub load_provoked: bool,
 }
 
 #[derive(Clone, Serialize)]

@@ -144,6 +144,8 @@
      "text": "signal dropped to -81 dBm (usual -70)"
     }
    ],
+   "network_caused": true,
+   "load_provoked": false,
    "finding": {
     "attribution": "network",
     "confidence": "high",
@@ -196,6 +198,8 @@
      "text": "signal dropped to -81 dBm (usual -70)"
     }
    ],
+   "network_caused": true,
+   "load_provoked": false,
    "finding": {
     "attribution": "network",
     "confidence": "high",
@@ -248,6 +252,8 @@
      "text": "signal dropped to -81 dBm (usual -70)"
     }
    ],
+   "network_caused": true,
+   "load_provoked": false,
    "finding": {
     "attribution": "network",
     "confidence": "high",
