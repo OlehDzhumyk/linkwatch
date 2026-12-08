@@ -3,7 +3,7 @@
 use crate::analyze::{Episode, SessionResult};
 use crate::classify::GatewayEvidence;
 use crate::compare::{match_networks, one_path::is_one_network};
-use crate::model::IfaceRole;
+use crate::model::{IfaceRole, Verdict};
 use chrono::{DateTime, Utc};
 
 type Span = (DateTime<Utc>, DateTime<Utc>);
@@ -43,15 +43,40 @@ fn can_disprove(cable: &SessionResult, own: &SessionResult, ep: &Episode) -> boo
     !unproven || (!std::ptr::eq(cable, own) && is_one_network(match_networks(&cable.network, &own.network).0))
 }
 
-/// Whether `ep` is a network-caused outage of a Wi-Fi path of session `own`, that analyze does not
-/// place beyond the radio (`Episode::failed_beyond_radio`), at a time a cable that can disprove it
-/// was measured ([`can_disprove`]). Only such an outage can show that Wi-Fi failed and the cable
-/// did not.
-fn is_wifi_only(ep: &Episode, own: &SessionResult, cable: &[(&SessionResult, Span)]) -> bool {
+/// Whether `a` and `b` overlap.
+fn overlaps(a: &Episode, b: &Episode) -> bool {
+    a.start <= b.end && b.start <= a.end
+}
+
+/// The cable episodes of `s` at the time of `ep`.
+fn cable_episodes_during<'a>(s: &'a SessionResult, ep: &'a Episode) -> impl Iterator<Item = &'a Episode> {
+    s.report.episodes.iter().filter(move |c| c.role == IfaceRole::Ethernet && overlaps(c, ep))
+}
+
+/// Whether a cable of any session failed at the time of `ep` (a network-caused outage): then
+/// the Wi-Fi did not fail alone (task 0388).
+fn cable_failed_during(sessions: &[SessionResult], ep: &Episode) -> bool {
+    sessions.iter().any(|s| cable_episodes_during(s, ep).any(Episode::is_network_caused))
+}
+
+/// Whether session `s` measured its cable for all of `ep` and the cable had no outage then (of
+/// any origin: an outage of the host or of our own load does not show the network up).
+fn cable_stayed_up(s: &SessionResult, (from, to): Span, ep: &Episode) -> bool {
+    from <= ep.start && ep.end <= to && cable_episodes_during(s, ep).next().is_none()
+}
+
+/// Whether `ep` is a network-caused outage of a Wi-Fi path of session `own` while no cable failed
+/// ([`cable_failed_during`], task 0388). Then it shows that Wi-Fi failed and the cable did not when
+/// analyze or the comparison named it `wifi_problem` (a fine path stayed up), or when analyze does
+/// not place it beyond the radio (`Episode::failed_beyond_radio`) and a cable that can disprove it
+/// stayed up ([`cable_stayed_up`], [`can_disprove`]).
+fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], cable: &[(&SessionResult, Span)]) -> bool {
+    let beside_cable =
+        || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| cable_stayed_up(s, span, ep) && can_disprove(s, own, ep));
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
-        && !ep.failed_beyond_radio()
-        && cable.iter().any(|&(s, (from, to))| ep.start <= to && from <= ep.end && can_disprove(s, own, ep))
+        && !cable_failed_during(sessions, ep)
+        && (ep.cause == Verdict::WifiProblem || beside_cable())
 }
 
 /// The Wi-Fi outages of all `sessions` that can show a Wi-Fi-only fault ([`is_wifi_only`]).
@@ -59,6 +84,6 @@ fn is_wifi_only(ep: &Episode, own: &SessionResult, cable: &[(&SessionResult, Spa
 pub fn wifi_only_episodes(sessions: &[SessionResult]) -> u32 {
     let cable = cable_spans(sessions);
     let episodes = sessions.iter().flat_map(|own| own.report.episodes.iter().map(move |ep| (own, ep)));
-    let n = episodes.filter(|&(own, ep)| is_wifi_only(ep, own, &cable)).count();
+    let n = episodes.filter(|&(own, ep)| is_wifi_only(ep, own, sessions, &cable)).count();
     u32::try_from(n).unwrap_or(u32::MAX)
 }

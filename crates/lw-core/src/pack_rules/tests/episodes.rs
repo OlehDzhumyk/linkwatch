@@ -344,3 +344,66 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
     }
 }
+
+/// A one-path cable outage in `state` with no layer (`SinglePath`), `h` hours after `t0`.
+fn cable_ep(state: PathState, h: i64) -> Episode {
+    one_path(Episode { state, onset_state: state, ..ep(Verdict::SinglePath, h * 60, 30) })
+}
+
+/// `s` on the network of gateway MAC "a", the one network of [`the_cable_failed_too`].
+fn on_a(s: SessionResult) -> SessionResult {
+    on_lan(s, "a")
+}
+
+/// Task 0388 (review 0375 r2 f1): a Wi-Fi outage counts only when the cable stayed up at that
+/// time. A cable session (A) and a Wi-Fi session (B) fail at 1 h; a third session (C) stays up,
+/// so the comparison has no shared outage; A fails alone again at 3 h.
+#[test]
+fn a_wifi_outage_is_wifi_only_only_when_the_cable_stayed_up_at_that_time() {
+    use IfaceRole::{Ethernet, Wifi};
+    use PathState::*;
+    let a = |state, eps: Vec<Episode>| on_a(session(0, 8, &[Ethernet], [vec![cable_ep(state, 3)], eps].concat()));
+    let b = |e: Episode| on_a(session(0, 8, &[Wifi], vec![e]));
+    let up = |role| on_a(session(0, 8, &[role], vec![]));
+    let unproven = || alone_on_wifi(WanDown, Verdict::SinglePath);
+    let host = |origin, speedtest| vec![of_host(cable_ep(LanDown, 1), origin, speedtest)];
+    let corrected = || alone_on_wifi(WanDown, Verdict::WifiProblem);
+    let rows: [(&str, Vec<SessionResult>, u32); 17] = [
+        ("unproven internet down on both, C on Wi-Fi", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(unproven()), up(Wifi)], 0),
+        ("unproven internet down on both, C on a cable", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(unproven()), up(Ethernet)], 0),
+        ("LAN down on both, C on Wi-Fi", vec![a(LanDown, vec![cable_ep(LanDown, 1)]), b(wifi_ep(LanDown, 1)), up(Wifi)], 0),
+        ("LAN down on both, C on a cable", vec![a(LanDown, vec![cable_ep(LanDown, 1)]), b(wifi_ep(LanDown, 1)), up(Ethernet)], 0),
+        ("the cable failed only at another time", vec![a(WanDown, vec![]), b(unproven()), up(Wifi)], 1),
+        ("LAN down, the cable failed only at another time", vec![a(LanDown, vec![]), b(wifi_ep(LanDown, 1)), up(Wifi)], 1),
+        (
+            "one dual-path session, both paths down",
+            vec![session(0, 8, &[Ethernet, Wifi], vec![cable_ep(LanDown, 1), wifi_ep(LanDown, 1)])],
+            0,
+        ),
+        // A cable outage of the host or of our own load is no network outage, but the cable did
+        // not show that the network stayed up either: it disproves nothing at that time.
+        ("the cable had a host outage then", vec![a(LanDown, host(IncidentOrigin::Observer, false)), b(wifi_ep(LanDown, 1))], 0),
+        ("the cable had an outage of our load then", vec![a(LanDown, host(IncidentOrigin::Network, true)), b(wifi_ep(LanDown, 1))], 0),
+        (
+            "a host outage on one cable, another cable up",
+            vec![a(LanDown, host(IncidentOrigin::Observer, false)), b(wifi_ep(LanDown, 1)), up(Ethernet)],
+            1,
+        ),
+        ("an inconclusive cable outage then", vec![a(LanDown, vec![inconclusive(cable_ep(LanDown, 1))]), b(wifi_ep(LanDown, 1))], 0),
+        // The cable was measured for a part of the Wi-Fi outage only.
+        ("the cable session ends during it", vec![on_a(session(0, 1, &[Ethernet], vec![])), b(later(wifi_ep(LanDown, 1), -10))], 0),
+        ("the cable session starts during it", vec![on_a(session(1, 8, &[Ethernet], vec![])), b(later(wifi_ep(LanDown, 1), -10))], 0),
+        // Task 0388 r1 f1: a Wi-Fi outage that analyze or the comparison named `wifi_problem`.
+        ("Wi-Fi corrected, cable up", vec![a(WanDown, vec![]), b(corrected()), up(Wifi)], 1),
+        ("Wi-Fi corrected, cable LAN down not proven then", vec![a(WanDown, vec![cable_ep(LanDown, 1)]), b(corrected()), up(Wifi)], 0),
+        ("Wi-Fi corrected, cable internet down then", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(corrected()), up(Wifi)], 0),
+        (
+            "a Wi-Fi incident of one dual-path session",
+            vec![session(0, 8, &[Ethernet, Wifi], vec![Episode { cause: Verdict::WifiProblem, ..wifi_ep(WanDown, 1) }])],
+            1,
+        ),
+    ];
+    for (name, sessions, want) in rows {
+        assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
+    }
+}

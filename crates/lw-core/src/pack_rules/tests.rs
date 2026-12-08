@@ -3,7 +3,9 @@
 use super::*;
 use crate::compare::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkMatch, PairMatch};
 use crate::model::Msg;
-use crate::model::Verdict::{self, Dns, InternetProblem, LineProblem, Mixed, RouterProblem, SinglePath, UpstreamProblem, WifiProblem};
+use crate::model::Verdict::{
+    self, Dns, InternetProblem, LineProblem, Mixed, RouterProblem, SinglePath, UpstreamProblem, WifiProblem, WiredProblem,
+};
 use chrono::DateTime;
 
 mod episodes;
@@ -37,6 +39,11 @@ fn causes(of: &[Verdict]) -> LayerIncidents {
     of.iter().copied().collect()
 }
 
+/// A Wi-Fi incident whose episode came while the cable stayed up (`wifi_only_episodes`).
+fn wifi_incident(f: &mut RuleFacts) {
+    (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem]), 1);
+}
+
 fn correlated(kind: CorrelatedKind) -> CompareReport {
     let t = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let incident = CorrelatedIncident { start: t, end: t, kind, detail: String::new(), affected: vec![], unaffected: vec![] };
@@ -64,17 +71,32 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let local = correlated(CorrelatedKind::LocalOnly);
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
     let mismatch = other_network();
-    let rows: [FaultRow; 13] = [
-        ("a Wi-Fi incident", |f| f.incidents = causes(&[WifiProblem]), None, true),
+    // Each guard row has a Wi-Fi-only episode (task 0388 r2 f1): it fails only on its own guard.
+    let rows: [FaultRow; 15] = [
+        ("a Wi-Fi incident", wifi_incident, None, true),
+        // Task 0388 r1 f1: the cable failed at the time of the Wi-Fi incident (no Wi-Fi-only episode).
+        ("a Wi-Fi incident while a cable failed", |f| f.incidents = causes(&[WifiProblem]), None, false),
         ("no incident", same, None, false),
-        ("no wired path", |f| (f.incidents, f.has_wired) = (causes(&[WifiProblem]), false), None, false),
-        ("an unhealthy cable", |f| (f.incidents, f.all_wired_healthy) = (causes(&[WifiProblem]), false), None, false),
-        ("a router incident", |f| f.incidents = causes(&[WifiProblem, RouterProblem]), None, false),
-        ("a beyond-router incident", |f| f.incidents = causes(&[WifiProblem, InternetProblem]), None, false),
-        ("a DNS incident", |f| f.incidents = causes(&[WifiProblem, Dns]), None, false),
-        ("a mixed incident", |f| f.incidents = causes(&[WifiProblem, Mixed]), None, false),
-        ("another network", |f| f.incidents = causes(&[WifiProblem]), Some(&mismatch), false),
-        ("a shared outage", |f| f.incidents = causes(&[WifiProblem]), Some(&shared), false),
+        ("no wired path", |f| (f.incidents, f.wifi_only_episodes, f.has_wired) = (causes(&[WifiProblem]), 1, false), None, false),
+        (
+            "an unhealthy cable",
+            |f| (f.incidents, f.wifi_only_episodes, f.all_wired_healthy) = (causes(&[WifiProblem]), 1, false),
+            None,
+            false,
+        ),
+        ("a router incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, RouterProblem]), 1), None, false),
+        ("a beyond-router incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, InternetProblem]), 1), None, false),
+        ("a DNS incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, Dns]), 1), None, false),
+        ("a mixed incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, Mixed]), 1), None, false),
+        // Task 0388 r1: a wired incident at another time does not undo a Wi-Fi-only episode.
+        (
+            "a wired incident at another time",
+            |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, WiredProblem]), 1),
+            None,
+            true,
+        ),
+        ("another network", wifi_incident, Some(&mismatch), false),
+        ("a shared outage", wifi_incident, Some(&shared), false),
         ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
         ("Wi-Fi outage, other session up", |f| f.wifi_only_episodes = 1, Some(&wifi_corr), true),
         ("only the host failed", |f| f.observer_incidents = 3, Some(&local), false),
@@ -158,7 +180,10 @@ fn a_local_fault_redirects_the_ticket_of_the_provider() {
         ("healthy", same, true, None),
         (
             "Wi-Fi only, first",
-            |f| (f.incidents, f.load_incidents, f.rogue_dhcp) = (causes(&[WifiProblem]), 1, true),
+            |f| {
+                wifi_incident(f);
+                (f.load_incidents, f.rogue_dhcp) = (1, true);
+            },
             true,
             Some((Redirect::WifiOnly, Recipient::Landlord)),
         ),
@@ -250,7 +275,7 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
         ("weak signal, to the ISP", |f| f.worst_signal_dbm = Some(-80.0), Isp, &[]),
         ("weak signal, to the admin", |f| f.worst_signal_dbm = Some(-80.0), Admin, &[(K::AdminWifi, Medium, Admin)]),
         ("weak signal, to the landlord", |f| f.worst_signal_dbm = Some(-80.0), Landlord, &ap),
-        ("Wi-Fi only, to the ISP", |f| f.incidents = causes(&[WifiProblem]), Isp, &ap),
+        ("Wi-Fi only, to the ISP", wifi_incident, Isp, &ap),
         ("a risky port", |f| f.risky_ports = true, Isp, &[(K::FirmwareHardening, Medium, Admin)]),
     ];
     for (name, change, audience, want) in rows {

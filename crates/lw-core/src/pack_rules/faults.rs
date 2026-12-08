@@ -47,8 +47,9 @@ impl FaultRules {
         let wifi_symptoms =
             of(Verdict::WifiProblem) > 0 || wifi_only_corr || weak_signal || f.max_retry_per_min.is_some_and(is_high_retry_rate);
         // A Wi-Fi incident, or a Wi-Fi outage while another session's path stayed up (a one-path
-        // session names its incidents `SinglePath`) that a cable could contradict (task 0298).
-        let wifi_failed = of(Verdict::WifiProblem) > 0 || (wifi_only_corr && f.wifi_only_episodes > 0);
+        // session names its incidents `SinglePath`), at a time no cable failed and a cable could
+        // contradict it (`wifi_only_episodes`, tasks 0298, 0388).
+        let wifi_failed = (of(Verdict::WifiProblem) > 0 || wifi_only_corr) && f.wifi_only_episodes > 0;
         // Mixed incidents are not upstream outages, but they say the cable failed too: not a Wi-Fi-only fault.
         let wifi_only_fault =
             !network_mismatch && f.has_wired && f.all_wired_healthy && no_upstream_outages && of(Verdict::Mixed) == 0 && wifi_failed;
