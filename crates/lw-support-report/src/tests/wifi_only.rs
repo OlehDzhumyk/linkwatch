@@ -155,3 +155,35 @@ fn compare_and_pack_agree_about_a_polluted_point() {
         assert_eq!(blames_wifi_only(&isp_pack(&sessions)), want, "{name}");
     }
 }
+
+/// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).
+fn line_point(label: &str, level: TrustLevel) -> SessionResult {
+    let at = t0() + Duration::hours(1);
+    let ep = mk_ep("wlo1", IfaceRole::Wifi, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
+    let ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
+    let mut s = mk_session(label, label, None, 8.0, ifaces, vec![Episode { one_path: true, ..ep }]);
+    s.report.observer_trust.level = level;
+    s
+}
+
+/// Task 0412 r1 f1 (rule M15): with 2+ sessions the pack counts no outage of a polluted point, so
+/// its line fault asks the provider for nothing; a clean line fault beside it still asks.
+#[test]
+fn a_polluted_point_asks_the_provider_for_no_line_ticket() {
+    use TrustLevel::{Clean, Polluted};
+    let a = |fails| point("a", Clean, false, fails);
+    let c = || point("c", Clean, false, false);
+    let rows = [
+        ("clean A fails, polluted B line fails, clean C up", vec![a(true), line_point("b", Polluted), c()], false),
+        ("only polluted B line fails", vec![a(false), line_point("b", Polluted), c()], false),
+        ("polluted B line and clean D line fail", vec![line_point("b", Polluted), line_point("d", Clean)], true),
+        ("clean B line and clean D line fail", vec![line_point("b", Clean), line_point("d", Clean)], true),
+        // One session alone is compared with nothing: its report stands.
+        ("polluted B alone", vec![line_point("b", Polluted)], true),
+    ];
+    for (name, sessions, want) in rows {
+        let pack = isp_pack(&sessions);
+        let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
+        assert_eq!(codes.contains(&"isp_check_access_line"), want, "{name}: {codes:?}");
+    }
+}

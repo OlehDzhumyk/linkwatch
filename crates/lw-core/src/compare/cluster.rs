@@ -13,17 +13,30 @@ struct Cluster<'a> {
     items: Vec<(usize, &'a Episode)>,
 }
 
-impl Cluster<'_> {
+impl<'a> Cluster<'a> {
     /// The sessions with an episode in the cluster.
     fn sessions(&self) -> BTreeSet<usize> {
         self.items.iter().map(|(i, _)| *i).collect()
     }
 
-    /// Whether the cluster and `o` overlap, within `tol`.
-    fn touches(&self, o: &Cluster<'_>, tol: Duration) -> bool {
-        self.start <= o.end + tol && o.start <= self.end + tol
+    /// The parts of the cluster outside every cluster of `others` (each widened by `tol`), each with
+    /// the episodes that overlap it. A part with no episode is left out.
+    fn outside(&self, others: &[Cluster<'_>], tol: Duration) -> Vec<Cluster<'a>> {
+        let mut parts = vec![(self.start, self.end)];
+        for o in others {
+            let (cut_from, cut_to) = (o.start - tol, o.end + tol);
+            let split = |(f, t): Span| [(f, t.min(cut_from)), (f.max(cut_to), t)];
+            parts = parts.into_iter().flat_map(split).filter(|(f, t)| f < t).collect();
+        }
+        let part = |(start, end): Span| {
+            let items: Vec<_> = self.items.iter().copied().filter(|(_, ep)| ep.start <= end && start <= ep.end).collect();
+            (!items.is_empty()).then_some(Cluster { start, end, items })
+        };
+        parts.into_iter().filter_map(part).collect()
     }
 }
+
+type Span = (DateTime<Utc>, DateTime<Utc>);
 
 /// The clusters of the network-caused episodes of the sessions that `keep` selects, in time order.
 fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usize) -> bool) -> Vec<Cluster<'a>> {
@@ -50,8 +63,8 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// Correlated incidents of the clusters with 2+ active observers, and the tallies by kind (rule
 /// M15, task 0412). A polluted observer, failed or up, takes no part in an incident that a clean
 /// observer saw: its episodes are clustered apart, it is not listed, and it is not counted as active.
-/// So the kind and the detail are the ones without it. A cluster that only polluted observers saw,
-/// at a time when no clean observer failed, is `not_confirmed` and in no tally.
+/// So the kind and the detail are the ones without it. The parts of a cluster that only polluted
+/// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally.
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
@@ -79,9 +92,11 @@ pub(super) fn correlate(
         correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
     }
     // `not_confirmed` claims nothing, so a polluted second point is enough to list it.
-    for c in clusters(sessions, tol, |i| !trust.is_clean(i)) {
+    // Only the parts outside every clean cluster: a clean point failed in the rest (task 0412 r1 f2).
+    let polluted = clusters(sessions, tol, |i| !trust.is_clean(i));
+    for c in polluted.iter().flat_map(|c| c.outside(&confirmed, tol)) {
         let (aff, present) = (c.sessions(), present(&c, &c.sessions()));
-        if confirmed.iter().any(|k| k.touches(&c, tol)) || present.len() < 2 {
+        if present.len() < 2 {
             continue;
         }
         let affected = aff.iter().map(|&i| label(i)).collect();

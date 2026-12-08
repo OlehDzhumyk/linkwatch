@@ -460,6 +460,37 @@ fn m15_a_polluted_point_failed_or_up_is_no_witness() {
     assert!(!codes(&rep).contains(&"cf_shared"), "{:?}", rep.findings);
 }
 
+/// Task 0412 r1 f2: a short clean drop inside a long outage of a polluted point hides only the
+/// part of that outage at the time of the drop. The rest is `not_confirmed` and counted as such,
+/// also when the clean drop makes no incident (no second clean point).
+#[test]
+fn m15_a_clean_blip_hides_only_its_part_of_a_long_polluted_outage() {
+    use TrustLevel::{Clean, Polluted};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut long = mk_point("b", Polluted, 50.0, &[600]);
+    long.report.episodes[0].end = t0 + Duration::seconds(4200);
+    let blip = mk_point("a", Clean, 99.9, &[2400]);
+    let spans = |rep: &CompareReport| -> Vec<(String, i64, i64)> {
+        let at = |t: DateTime<Utc>| (t - t0).num_seconds();
+        rep.correlated.iter().map(|c| (crate::analyze::snake(&c.kind), at(c.start), at(c.end))).collect()
+    };
+    let rows = [
+        ("clean C up", vec![long.clone(), blip.clone(), mk_point("c", Clean, 100.0, &[])], "local_only"),
+        ("no second clean point", vec![long, blip], ""),
+    ];
+    for (name, sessions, middle) in rows {
+        let rep = compare(sessions, &CompareOpts::default());
+        let mut want = vec![("not_confirmed".to_string(), 600, 2398)];
+        if !middle.is_empty() {
+            want.push((middle.to_string(), 2400, 2410));
+        }
+        want.push(("not_confirmed".to_string(), 2412, 4200));
+        assert_eq!(spans(&rep), want, "{name}");
+        let note = rep.findings_msg.iter().find(|m| m.code == "cf_polluted").expect(name);
+        assert_eq!(note.args["n"].as_str(), "2", "{name}");
+    }
+}
+
 /// Task 0399 (M15): the cable of a polluted point that stayed up proves nothing: no "Wi-Fi only"
 /// outage. Task 0412: its Wi-Fi that failed takes no part either, so the clean point is alone and
 /// no incident names an AP or a line fault.
