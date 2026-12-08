@@ -7,13 +7,14 @@
 //! independent contradicts it (counter-evidence). Pure function, no I/O.
 
 use super::Msg;
+use super::limits::tick_floor;
 use serde::{Deserialize, Serialize};
 
 mod blinding;
 mod candidates;
 mod facts;
 mod grade;
-pub(super) mod limits;
+mod limits;
 mod network;
 
 pub use facts::{DriverReset, IncidentFacts, OtherFailure, OwnTicks};
@@ -244,7 +245,7 @@ pub fn attribute(f: &IncidentFacts) -> Finding {
 }
 
 fn attribute_core(f: &IncidentFacts) -> Finding {
-    let t = f.tick_s.max(limits::MIN_TICK_S);
+    let t = tick_floor(f.tick_s);
     let d = f.duration_s.max(t);
     let (cands, mut evidence) = candidates::candidates(f);
     for c in &cands {

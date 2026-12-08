@@ -1,6 +1,7 @@
 //! Host effects that apply to one incident, with what each can explain (section 4 of the design).
 
 use super::{Evidence, IncidentFacts, Strength, Suspect, limits};
+use crate::analyze::limits::tick_floor;
 use crate::model::{HostAlertCause, IfaceRole, Msg};
 
 pub(super) struct Candidate {
@@ -17,7 +18,7 @@ pub(super) fn secs(v: f64) -> String {
 
 /// Host effects that apply to this incident, with what they can explain.
 pub(super) fn candidates(f: &IncidentFacts) -> (Vec<Candidate>, Vec<Evidence>) {
-    let t = f.tick_s.max(limits::MIN_TICK_S);
+    let t = tick_floor(f.tick_s);
     let d = f.duration_s.max(t);
     let mut c = Vec::new();
     let mut notes = Vec::new();

@@ -157,12 +157,12 @@ Confidence of `network`, `network_despite_host` and `host_and_network`:
 
 ### 6a. Thresholds and why
 
-All values live in `mod limits` in `crates/lw-core/src/analyze/attribution.rs`. "Engineering estimate" means
-there is no measured source: the value is a judgement and can be tuned.
+All values live in `mod limits` in `crates/lw-core/src/analyze/attribution.rs`, except where a row names
+another place. "Engineering estimate" means there is no measured source: the value is a judgement and can be tuned.
 
 | Constant | Value | Reason |
 |---|---|---|
-| `MIN_TICK_S` | 0.2 s | Guard against a zero or tiny tick length. Engineering estimate. |
+| `MIN_TICK_S` | 0.2 s | Guard against a zero or tiny tick length. Engineering estimate. In `analyze::limits` (`crates/lw-core/src/analyze/limits.rs`); read it through `tick_floor`, which the whole analyzer uses. |
 | `SCAN_BASE_S` | 2 s | A scan keeps the radio off-channel for a few seconds in total. Engineering estimate. It is the allowance after the last scan tick: bad ticks in the measured scan tail (`classify::limits::SCAN_TAIL_HOLD_S`) replace it when they are longer, and a tail without scan ticks gets no base. |
 | `SCAN_MAX_S` | 12 s | A full multi-band scan rarely blocks the link longer. Engineering estimate. |
 | `SPEEDTEST_BASE_S` | 5 s | The line stays loaded a while after the last bad tick. Engineering estimate. |

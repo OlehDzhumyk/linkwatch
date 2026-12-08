@@ -2,8 +2,8 @@
 //! and Wi-Fi bands.
 
 use super::super::accs::LinkAcc;
-use super::super::attribution::limits::MIN_TICK_S;
 use super::super::engine::{IfAcc, is_evening, minute};
+use super::super::limits::tick_floor;
 use super::super::{DnsServerCount, Opts};
 use crate::analyze::accs::OwnRun;
 use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
@@ -91,7 +91,7 @@ pub(super) fn record_dns(servers: &mut BTreeMap<Ipv4Addr, DnsServerCount>, s: &S
 /// Whether the tick `s` carries the host's own heavy traffic (outside our speed test).
 /// `interval_s` is the time that the deltas of `s` cover.
 pub(super) fn is_heavy(s: &Sample, interval_s: f64, opts: &Opts) -> bool {
-    let secs = interval_s.max(MIN_TICK_S);
+    let secs = tick_floor(interval_s);
     !s.speedtest_active
         && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
             || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps))
