@@ -10,12 +10,13 @@
 //! | file half written                     | none; read again at the next check               |
 //! | still half written at the third check | `not_seen: unreadable`, once                     |
 //! | same content, new modification time   | none                                             |
-//! | renewal with the same server          | none (a start that the file states: `start`)     |
+//! | renewal with the same server          | none                                             |
 //! | new server, own address or DNS list   | the lease, with `changed`                        |
 //! | files of two clients or interfaces    | the newest file of the monitored interface       |
 //! | file removed                          | `not_seen: no_file` once: unknown, not no lease  |
 //! | seen again                            | the lease; `changed` against the last one seen   |
-//! | lease time has passed                 | `not_seen: expired`, once                        |
+//! | stated start, lease time has passed   | `not_seen: expired`, once                        |
+//! | no stated start (time of the file)    | never expired                                    |
 
 mod dhclient;
 mod dhcpcd;

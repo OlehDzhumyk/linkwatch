@@ -157,22 +157,23 @@ fn a_renewal_or_a_new_time_of_the_file_is_no_change() {
     assert_eq!(changed(host.check()), [LeaseField::Address]);
 }
 
+const DHCLIENT: &str = "var/lib/dhcp/dhclient.leases";
+
+/// A dhclient block: it states the expiry, so the start of the lease is `expire` minus one day.
+fn block(expire: u64) -> String {
+    format!(
+        "lease {{\n  interface \"wlan0\";\n  fixed-address 10.0.0.50;\n  option dhcp-lease-time 86400;\n  \
+         option dhcp-server-identifier 10.0.0.1;\n  expire epoch {expire};\n}}\n"
+    )
+}
+
 #[test]
-fn a_start_that_the_file_states_is_a_change() {
+fn a_renewal_that_states_a_new_start_is_no_change() {
     let mut host = Host::new();
-    let block = |expire: u64| {
-        format!(
-            "lease {{\n  interface \"wlan0\";\n  fixed-address 10.0.0.50;\n  option dhcp-lease-time 86400;\n  \
-             option dhcp-server-identifier 10.0.0.1;\n  expire epoch {expire};\n}}\n"
-        )
-    };
-    let path = "var/lib/dhcp/dhclient.leases";
-    host.write(path, &block(1_800_086_400), 0);
+    host.write(DHCLIENT, &block(1_800_086_400), 0);
     assert!(changed(host.check()).is_empty());
-    host.write(path, &block(1_800_086_400), 10);
+    host.write(DHCLIENT, &(block(1_800_086_400) + &block(1_800_090_000)), 20);
     assert_eq!(host.check(), None);
-    host.write(path, &(block(1_800_086_400) + &block(1_800_090_000)), 20);
-    assert_eq!(changed(host.check()), [LeaseField::Start]);
 }
 
 #[test]
@@ -208,9 +209,17 @@ fn a_removed_file_is_unknown_and_a_return_is_compared_with_the_last_lease() {
 #[test]
 fn a_lease_past_its_time_is_not_the_current_one() {
     let mut host = Host::new();
-    host.write(NETWORKD, &lease("10.0.0.1"), 0);
+    host.write(DHCLIENT, &block(1_800_086_400), 0);
     assert!(changed(host.check_at(86_400)).is_empty(), "at its end");
     assert_eq!(not_seen(host.check_at(86_401)), LeaseNotSeen::Expired);
-    host.write(NETWORKD, &lease("10.0.0.1"), 86_402);
+    host.write(DHCLIENT, &block(1_800_172_802), 86_402);
     assert!(changed(host.check_at(86_403)).is_empty(), "seen again, as before");
+}
+
+/// The time of the file is a guess for the start: a client may renew and not write the file.
+#[test]
+fn a_file_that_states_no_start_does_not_expire() {
+    let mut host = Host::new();
+    host.write(NETWORKD, &lease("10.0.0.1"), 0);
+    assert!(changed(host.check_at(86_401)).is_empty());
 }

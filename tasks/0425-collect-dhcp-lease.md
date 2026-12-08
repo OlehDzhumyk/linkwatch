@@ -40,8 +40,10 @@ Full CI on the CI host.
   NetworkManager and 1 large dhclient file); 2 interfaces at 360 checks per hour: 84 ms per hour.
   A check that reads all files: 306 us.
 - Disk (line length of the serialized event, computed on the development machine): about 345 bytes per lease line, 200 per "not seen"
-  line. A stable lease: one line per interface per run. dhclient states the lease start, so each
-  renewal adds one line: 17 KB per day per interface at a lease time of 1 h, about 0.5 MB at 2 min.
+  line. A stable lease: one line per interface per run. A renewal adds no line.
+- `expired` needs a start that the file states (dhclient). For networkd, NetworkManager and
+  dhcpcd the time of the file is a guess, so a file that a stopped client left counts as the lease
+  until a newer file of the interface replaces it.
 - Limits: a current NetworkManager lease file has `ADDRESS` only (server and DNS unknown), and its
   directory is often closed to the service user. No real host was read: the formats come from the
   source code of the clients and from their file descriptions. The web UI shows the event as the

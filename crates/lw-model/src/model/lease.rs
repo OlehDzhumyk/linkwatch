@@ -90,8 +90,6 @@ pub enum LeaseField {
     /// The own address that the server gave (the address is not stored).
     Address,
     Dns,
-    /// A new lease start that the file states.
-    Start,
     /// A field this version does not know (for example from a newer version).
     #[serde(other)]
     Other,
@@ -106,7 +104,7 @@ pub enum LeaseNotSeen {
     NoPermission,
     /// A file is there and cannot be read as a lease.
     Unreadable,
-    /// The newest lease file states a lease whose time has passed.
+    /// The newest lease file states the start of its lease, and the lease time has passed.
     Expired,
     /// A reason this version does not know (for example from a newer version).
     #[serde(other)]
@@ -115,8 +113,7 @@ pub enum LeaseNotSeen {
 
 /// The event `dhcp_lease`: the DHCP lease of one interface (task 0425), from the file of its
 /// client. Written for the first read of a run, then only on a change (server, own address, DNS
-/// list, a lease start that the file states) and when the lease is no longer seen or seen again.
-/// Never periodic.
+/// list) and when the lease is no longer seen or seen again. A renewal is no change. Never periodic.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct DhcpLeaseEvent {

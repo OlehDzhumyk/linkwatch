@@ -233,9 +233,10 @@ All notable changes to `linkwatch` are documented in this file.
   systemd-networkd, the NetworkManager internal client, dhclient and dhcpcd are checked every
   10 s and read only when they change. The new event `dhcp_lease` gives the lease start, lease,
   renewal and rebinding times, the role of the server and of each DNS server (`self`, `gateway`,
-  `lan`, `public`) and what changed (server, own address, DNS list, a start that the file
-  states). It stores no host name, domain, MAC or LAN address; a public server address is stored.
-  No lease file, no permission or an expired lease is stored as "not seen" with the reason. A
+  `lan`, `public`) and what changed (server, own address, DNS list); a renewal gives no event.
+  It stores no host name, domain, MAC or LAN address; a public server address is stored. No lease
+  file, no permission or an expired lease (dhclient only: its file states the start) is stored as
+  "not seen" with the reason. A
   current NetworkManager keeps only the own address in its file, so there the server and the DNS
   list are unknown; its state directory is often closed to the service user. Verdicts do not
   change.

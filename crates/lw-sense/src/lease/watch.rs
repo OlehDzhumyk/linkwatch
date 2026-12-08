@@ -67,8 +67,14 @@ impl LeaseWatch {
     }
 }
 
+/// Only a start that the file states can end a lease. The time of the last write is a guess: a
+/// client may renew its lease and not write the file again.
 fn expired(f: &Facts, now: SystemTime) -> bool {
-    let end = f.lease_s.filter(|s| *s != NO_END).zip(f.start).and_then(|(len, at)| at.checked_add(Duration::from_secs(len)));
+    let end = f
+        .lease_s
+        .filter(|s| *s != NO_END)
+        .zip(f.start.filter(|_| f.stated_start))
+        .and_then(|(len, at)| at.checked_add(Duration::from_secs(len)));
     end.is_some_and(|end| end < now)
 }
 
@@ -158,9 +164,6 @@ fn differences(old: &Facts, new: &Facts) -> Vec<LeaseField> {
     if !old.dns.is_empty() && !new.dns.is_empty() && set(old) != set(new) {
         out.push(LeaseField::Dns);
     }
-    if old.stated_start && new.stated_start && old.start != new.start {
-        out.push(LeaseField::Start);
-    }
     out
 }
 
@@ -172,10 +175,6 @@ fn remember(old: Option<Facts>, mut new: Facts) -> Facts {
     new.router = new.router.or(old.router);
     if new.dns.is_empty() {
         new.dns = old.dns;
-    }
-    if !new.stated_start && old.stated_start {
-        new.start = old.start;
-        new.stated_start = true;
     }
     new
 }
@@ -189,7 +188,7 @@ mod tests {
     fn why_no_lease_is_seen() {
         let at = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
         let file = |written, lease_s| {
-            let facts = Facts { start: Some(at(0)), lease_s, ..Facts::empty(LeaseSource::Dhclient) };
+            let facts = Facts { start: Some(at(0)), stated_start: true, lease_s, ..Facts::empty(LeaseSource::Dhclient) };
             Found::Lease { facts: Box::new(facts), written: at(written) }
         };
         let why = |found: Vec<Found>| match pick(found, at(100)) {

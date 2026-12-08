@@ -7,8 +7,7 @@ import type { LeaseNotSeen } from "./LeaseNotSeen.js";
 /**
  * The event `dhcp_lease`: the DHCP lease of one interface (task 0425), from the file of its
  * client. Written for the first read of a run, then only on a change (server, own address, DNS
- * list, a lease start that the file states) and when the lease is no longer seen or seen again.
- * Never periodic.
+ * list) and when the lease is no longer seen or seen again. A renewal is no change. Never periodic.
  */
 export type DhcpLeaseEvent = { iface: string, 
 /**

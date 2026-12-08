@@ -394,7 +394,6 @@ LeaseField = "address"
 LeaseField = "dns"
 LeaseField = "other"
 LeaseField = "server"
-LeaseField = "start"
 LeaseHost
 LeaseHost.addr
 LeaseHost.role

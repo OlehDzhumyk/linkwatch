@@ -3,4 +3,4 @@
 /**
  * What differs from the last lease that was seen on the interface.
  */
-export type LeaseField = "server" | "address" | "dns" | "start" | "other";
+export type LeaseField = "server" | "address" | "dns" | "other";
