@@ -66,6 +66,9 @@ pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String 
         "little_measured" => {
             format!("Майже нічого не виміряно: шляхи мали з'єднання й адресу менш ніж {}% часу цього сеансу.", arg("pct"))
         }
+        "all_points_polluted" => {
+            "Усі точки вимірювання були перевантажені або несправні, тому жодна не може підтвердити збій мережі.".into()
+        }
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }

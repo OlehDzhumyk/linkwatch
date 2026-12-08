@@ -355,6 +355,9 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         .map(|(name, sessions, want)| ((name, pack_and_web(&sessions, SupportLang::En).1.verdict_headline), (name, want.to_string())))
         .unzip();
     assert_eq!(got, want);
+    // A pack with no session has no polluted point to name.
+    let empty = SupportInput { sessions: &[], site: None, router_audit: None, cve: None, router_log: &[] };
+    assert_eq!(build_pack(&empty, &SupportOpts::default()).verdict_headline, "Waiting for enough samples to classify path health.");
 }
 
 /// Task 0414: the pack in Ukrainian says that every point was unreliable.

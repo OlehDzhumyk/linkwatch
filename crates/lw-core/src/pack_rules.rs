@@ -24,7 +24,7 @@ pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_sc
 pub use dns_causes::DnsCauses;
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
-pub use layers::{LayerIncidents, counted_episodes, counted_sessions};
+pub use layers::{LayerIncidents, counted_episodes, counted_sessions, every_point_polluted};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
 pub use row_order::RowOrder;

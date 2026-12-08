@@ -126,13 +126,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: SupportLang) -> String {
     let mut basis = verdict::basis(&headline_report(sessions));
     basis.counts.evidence = evidence;
+    basis.counts.all_points_polluted = pack_rules::every_point_polluted(sessions);
     i18n::headline_text(lang, &basis.headline(None))
 }
 
 /// The counted sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the
 /// sum of every incident count and the `f_degraded` findings. The counts are the ones of the
-/// reports, so the pack and the web report count alike. A polluted point gives nothing, so with
-/// every point polluted no layer is named (rule M15, task 0413).
+/// reports, so the pack and the web report count alike. A polluted point gives nothing (rule M15,
+/// task 0413); with every point polluted the report is empty ([`pack_headline`] says so).
 fn headline_report(sessions: &[SessionResult]) -> Report {
     let mut r = Report::default();
     for s in pack_rules::counted_sessions(sessions) {

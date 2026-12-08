@@ -45,6 +45,8 @@
 //! address) gets `nothing_measured`, never a healthy sentence, unless the live verdict names a
 //! failure (task 0383). When even the best path measured under `limits::MIN_MEASURED_SHARE` of
 //! the longest seen time it gets `little_measured` in the same way (tasks 0390 and 0398).
+//! A pack in which every point is polluted (`Counts::all_points_polluted`, task 0414) gets
+//! `all_points_polluted`, after the evidence outside the incidents: no layer, no healthy sentence.
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -60,6 +62,7 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
+mod all_polluted;
 mod dbm;
 mod dhcp_age;
 mod dns_cause;
@@ -132,6 +135,7 @@ pub fn basis(report: &Report) -> Basis {
         dhcp_change_lead_s: dhcp_age::change_lead_s(report),
         unmeasured: nothing_measured::of(report),
         dns_cause: dns_cause::of(report),
+        all_points_polluted: false,
     };
     Basis { layer, counts }
 }
@@ -186,6 +190,7 @@ pub const CODES: &[&str] = &[
     "live_host_stalled",
     "nothing_measured",
     "little_measured",
+    "all_points_polluted",
     "waiting",
 ];
 
@@ -218,6 +223,9 @@ pub struct Counts {
     pub unmeasured: Option<Unmeasured>,
     /// The failing DNS server class of the `dns` incidents (`dns_cause::of`, task 0224).
     pub dns_cause: Option<crate::analyze::attribution::NetworkCause>,
+    /// Every session of a pack is a polluted point. Only a caller that compares sessions knows it
+    /// (the support pack, `pack_rules::every_point_polluted`); one report never sets it.
+    pub all_points_polluted: bool,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -251,7 +259,8 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
     let said = c.one_path.says(recorded);
     let verdict = said.map(|s| s.verdict);
-    evidence::before_layer(verdict, c).unwrap_or_else(|| {
+    let first = evidence::before_layer(verdict, c).or_else(|| all_polluted::headline(c.all_points_polluted));
+    first.unwrap_or_else(|| {
         if let Some(h) = nothing_measured::headline(c.unmeasured, c.one_path.live) {
             return h;
         }
