@@ -134,6 +134,11 @@ function confirmed(s: StatusResponse, x: Tones): Tones {
   };
 }
 
+/** The shared hops that a headline names; a partial failure there stays a warning. */
+const NAMED_SHARED: Partial<Record<Verdict, readonly ("isp" | "net")[]>> = {
+  line_problem: ["isp"], internet_problem: ["net"], upstream_problem: ["isp", "net"],
+};
+
 function chip(tone: Tone, text: string): HTMLElement {
   return el("span", { class: "chip-hop " + tone, role: "listitem", text });
 }
@@ -146,9 +151,10 @@ function renderStrip(s: StatusResponse, x: Tones): void {
     return;
   }
   const named = s.verdict !== null && NAMES_HOP.has(s.verdict);
-  // Under a headline that names a hop, a hop that one path still reaches is not warned.
-  const shared = (h: HopStatus): Tone => (named && h.cls === "warn" ? "ok" : h.cls);
-  const net = shared(x.net);
+  // Under a headline that names another hop, a hop that one path still reaches is not warned.
+  const own = (s.verdict && NAMED_SHARED[s.verdict]) || [];
+  const shared = (hop: "isp" | "net"): Tone => (named && !own.includes(hop) && x[hop].cls === "warn" ? "ok" : x[hop].cls);
+  const net = shared("net");
   const netTone: Tone = !named && net === "ok" && x.dns.cls === "bad" ? "warn" : net;
   const role = (p: PathTone): string =>
     p.il?.role === "wifi" ? t("strip.wifi") : p.il?.role === "ethernet" ? t("strip.cable") : t("strip.other");
@@ -157,7 +163,7 @@ function renderStrip(s: StatusResponse, x: Tones): void {
     chip(x.host, t("now.this_device")), arrow(),
     el("span", { class: "strip-paths" }, ...x.paths.map((p) => chip(p.tone, role(p)))), arrow(),
     chip(x.router, t("now.router")), arrow(),
-    chip(shared(x.isp), t("now.provider")), arrow(),
+    chip(shared("isp"), t("now.provider")), arrow(),
     chip(netTone, t("now.internet")),
   );
 }

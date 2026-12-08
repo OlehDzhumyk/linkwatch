@@ -53,7 +53,7 @@ function renderAlertLine() {
     }
 }
 /** The newest network outage of the session, shown only under the title "All OK". */
-function renderLastOutage(allOk) {
+function renderLastOutage(allOk, now) {
     const line = byId("hero-last");
     const rep = state.liveReport;
     line.hidden = !allOk || rep === null;
@@ -65,7 +65,7 @@ function renderLastOutage(allOk) {
         line.textContent = t("hero.no_outage");
         return;
     }
-    const ago = secsSince(newest.end);
+    const ago = secsSince(newest.end, now);
     const args = { layer: verdictLabel(newest.cause)[0], t: fmtTimeShort(newest.start), d: fmtDur(newest.duration_s) };
     line.textContent = ago < RECENT_OUTAGE_S
         ? t("hero.last_outage_recent", { ...args, ago: fmtDur(ago) })
@@ -106,7 +106,7 @@ export function renderHero() {
         verdict: s.verdict, routerNotExcluded: s.router_not_excluded === true,
     });
     renderAlertLine();
-    renderLastOutage(!last && !evidence && !s.host_stalled && s.verdict === "all_ok");
+    renderLastOutage(!last && !evidence && !s.host_stalled && s.verdict === "all_ok", s.now);
     renderTopology();
     if (last) {
         // Stale data is never shown as live (task 0269): grey, the time of the last data first.

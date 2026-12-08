@@ -435,14 +435,20 @@ function checkFirstScreenWifi(ui, fail) {
 function checkFirstScreenAlert(ui, fail) {
   const { t } = ui.i18n;
   const words = { title: "Alert title", body: "Alert body 60 s" };
+  const uk = { title: "Назва сповіщення", body: "Текст сповіщення 60 с" };
   const at = new Date().toISOString();
   for (const [kind, key] of [["network", "hero.alert_open"], ["host_stalled", "hero.alert_open_host"]]) {
-    const view = firstScreen(ui, { verdict: "internet_problem", outage_alert: { at, kind, verdict: "internet_problem", en: words, uk: words } });
+    const view = firstScreen(ui, { verdict: "internet_problem", outage_alert: { at, kind, verdict: "internet_problem", en: words, uk } });
     const line = view.text("hero-alert");
     if (line !== t(key, { t: ui.format.fmtTimeShort(at) }) || ui.dom.byId("hero-alert")?.hidden) fail(`first screen: ${kind} alert line is "${line}"`);
     if (ui.dom.byId("outage-alert")) fail("first screen: the separate alert banner is still on the page");
     if (!view.text("hero-alert-text").includes(words.body)) fail("first screen: Details lacks the alert text");
   }
+  ui.i18n.setLang("uk");
+  const ukView = firstScreen(ui, { verdict: "internet_problem", outage_alert: { at, kind: "network", verdict: "internet_problem", en: words, uk } });
+  const full = ukView.text("hero-alert-text");
+  if (!full.includes(uk.body) || full.includes(words.body)) fail(`first screen: UK Details alert text is "${full}"`);
+  ui.i18n.setLang("en");
   firstScreen(ui, { verdict: "all_ok" });
   if (!ui.dom.byId("hero-alert")?.hidden) fail("first screen: the alert line stays after the recovery");
 }
@@ -476,6 +482,18 @@ function checkFirstScreenStall(ui, fail) {
   if (ui.dom.byId("topo").querySelectorAll("span.link-tag.bad").length) fail("first screen: stall view has a red path in Details");
 }
 
+/** Task 0270 (review r1 f1): a partial failure on the hop that the headline names stays warned. */
+function checkFirstScreenNamedHop(ui, fail) {
+  const { t } = ui.i18n;
+  const rows = [["internet_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["line_problem", "now.provider", { isp: { ok: false } }],
+    ["upstream_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["upstream_problem", "now.provider", { isp: { ok: false } }]];
+  for (const [verdict, hop, broken] of rows) {
+    const ifaces = { wlo1: sampled("wlo1", "wifi", "wan_down", broken), eth0: sampled("eth0", "ethernet", "ok") };
+    const got = firstScreen(ui, { verdict, ifaces }).hops.find((h) => h[0] === t(hop))?.[1];
+    if (!/\bwarn\b/.test(got ?? "")) fail(`first screen: ${verdict} shows the ${hop} hop as "${got}"`);
+  }
+}
+
 /** Task 0270 test 5: a DNS failure under a Wi-Fi headline is not a second warning. */
 function checkFirstScreenDns(ui, fail) {
   const { t } = ui.i18n;
@@ -503,7 +521,7 @@ export async function runViewTests(root, fail) {
   checkLittleMeasured(ui, fail);
   await checkOutageAlert(ui, fail);
   // Each case alone: a missing key or element fails its case and does not hide the others.
-  for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenDns]) {
+  for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
     try {
       check(ui, fail);
     } catch (e) {

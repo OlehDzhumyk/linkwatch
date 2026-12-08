@@ -301,6 +301,7 @@ details.disc > summary:hover { color: var(--fg); }
 .chip-hop.neutral { color: var(--muted); }
 .strip .arrow { color: var(--muted); }
 .hero-details { font-size: 13px; }
+#hero-alert-text { white-space: pre-line; }
 .hero-details summary { cursor: pointer; color: var(--muted); }
 
 /* Vertical chain by default (phone, tablet); one row on wide screens. */

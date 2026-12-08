@@ -98,6 +98,10 @@ function confirmed(s, x) {
         router: "neutral", isp: grey(x.isp), net: grey(x.net), dns: grey(x.dns),
     };
 }
+/** The shared hops that a headline names; a partial failure there stays a warning. */
+const NAMED_SHARED = {
+    line_problem: ["isp"], internet_problem: ["net"], upstream_problem: ["isp", "net"],
+};
 function chip(tone, text) {
     return el("span", { class: "chip-hop " + tone, role: "listitem", text });
 }
@@ -109,13 +113,14 @@ function renderStrip(s, x) {
         return;
     }
     const named = s.verdict !== null && NAMES_HOP.has(s.verdict);
-    // Under a headline that names a hop, a hop that one path still reaches is not warned.
-    const shared = (h) => (named && h.cls === "warn" ? "ok" : h.cls);
-    const net = shared(x.net);
+    // Under a headline that names another hop, a hop that one path still reaches is not warned.
+    const own = (s.verdict && NAMED_SHARED[s.verdict]) || [];
+    const shared = (hop) => (named && !own.includes(hop) && x[hop].cls === "warn" ? "ok" : x[hop].cls);
+    const net = shared("net");
     const netTone = !named && net === "ok" && x.dns.cls === "bad" ? "warn" : net;
     const role = (p) => p.il?.role === "wifi" ? t("strip.wifi") : p.il?.role === "ethernet" ? t("strip.cable") : t("strip.other");
     const arrow = () => el("span", { class: "arrow", "aria-hidden": "true", text: "→" });
-    patch(box, chip(x.host, t("now.this_device")), arrow(), el("span", { class: "strip-paths" }, ...x.paths.map((p) => chip(p.tone, role(p)))), arrow(), chip(x.router, t("now.router")), arrow(), chip(shared(x.isp), t("now.provider")), arrow(), chip(netTone, t("now.internet")));
+    patch(box, chip(x.host, t("now.this_device")), arrow(), el("span", { class: "strip-paths" }, ...x.paths.map((p) => chip(p.tone, role(p)))), arrow(), chip(x.router, t("now.router")), arrow(), chip(shared("isp"), t("now.provider")), arrow(), chip(netTone, t("now.internet")));
 }
 /** The simple strip and, in Details, this device → one tag per interface → router → provider →
  * internet with the numbers. */
