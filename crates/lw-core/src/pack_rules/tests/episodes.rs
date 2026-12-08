@@ -128,7 +128,7 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
     // Name, the episodes (newest first), the ISP evidence (times, incidents), line evidence.
     type Row = (&'static str, Vec<Episode>, (Vec<usize>, u32), bool);
     let host = |e, origin, speedtest| of_host(e, origin, speedtest);
-    let rows: [Row; 6] = [
+    let rows: [Row; 7] = [
         ("one outage on two paths", vec![on_wifi(ep(UpstreamProblem, 5, 10)), ep(UpstreamProblem, 5, 10)], (vec![0, 1], 1), false),
         (
             "two outages on two paths",
@@ -147,6 +147,12 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
             ],
             (vec![], 0),
             false,
+        ),
+        (
+            "two one-path episodes regrouped into one incident",
+            vec![on_wifi(one_path(ep(LineProblem, 5, 10))), one_path(ep(LineProblem, 5, 30))],
+            (vec![0, 1], 1),
+            true,
         ),
         // Task 0380: one incident with two line times, though the correction took one episode out.
         ("a one-path episode over two outages, reconciled", reconciled(), (vec![0, 2], 1), true),
