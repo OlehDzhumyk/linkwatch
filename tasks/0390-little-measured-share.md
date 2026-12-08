@@ -33,6 +33,10 @@ Kind: behaviour change (headline). Model: Sonnet.
 
 ## Follow-ups
 
+- Review r1 f1 (should PLAUSIBLE, owner question): the share sums all report interfaces; many idle seen paths dilute it (eth0 100 % + 20 no-carrier paths -> 4.8 % -> little_measured). Choose: sum over paths, or best single path share.
+- Review r1 f2 (should, accepted limit): the Sessions list has no episodes; optional "outage, layer unknown" when `PathTicks.bad` > 0 and no failing verdict.
+- Review r1 f3 (nit): EN title "Little measured" -> "Too little measured".
+
 - The Now card shows the report headline only when the live verdict is the same (`now.ts`, `agrees`).
   With the link back, the card shows the live healthy sentence; the report tab says "little measured".
 - `summary.json` is written once, when a session closes: sessions closed before this task keep
