@@ -1,9 +1,12 @@
 //! The trust step of `compare` (rule M15, docs/INCIDENT-ATTRIBUTION.md section 10): a polluted
-//! observer cannot confirm an incident. `caution` is tolerated. The level is the one of
-//! `Report::observer_trust`; a session with no sign of a host problem is `clean`.
+//! observer cannot confirm an incident and cannot deny one. `caution` is tolerated. The level is the
+//! one of `Report::observer_trust`; a session with no sign of a host problem is `clean`.
 //!
 //! - An incident that only polluted observers saw is `not_confirmed`: no finding counts it and it
 //!   corrects no cause (`one_path::reconcile`).
+//! - A polluted point that stayed up is no witness: no incident lists it as unaffected or counts it,
+//!   so it corrects no cause (`cluster::correlate`, `pack_rules::wifi_only_episodes`). Its cable
+//!   names no Wi-Fi-only outage (`kind::of`).
 //! - A polluted point is never ranked. Its numbers stay as measured: no real outage is hidden, and
 //!   the comparison agrees with the report of the session.
 //! - With no clean observer at all, the comparison also has a blind.
@@ -12,6 +15,11 @@ use super::{CompareReport, CorrelatedKind, SessionRow};
 use crate::analyze::attribution::{BlindCause, Element};
 use crate::analyze::{SessionBlind, SessionResult, TrustLevel};
 use std::collections::BTreeSet;
+
+/// Whether the observer of `s` is polluted, so `s` is no witness for another point.
+pub(crate) fn is_polluted(s: &SessionResult) -> bool {
+    s.report.observer_trust.level == TrustLevel::Polluted
+}
 
 /// The detail text of a `not_confirmed` incident.
 pub(super) const NOT_CONFIRMED: &str = "only polluted observer(s) failed: not confirmed by a clean observer";
@@ -27,15 +35,20 @@ impl Trust {
         let polluted = sessions
             .iter()
             .enumerate()
-            .filter(|(_, s)| sessions.len() > 1 && SessionRow::measures(&s.report) && s.report.observer_trust.level == TrustLevel::Polluted)
+            .filter(|(_, s)| sessions.len() > 1 && SessionRow::measures(&s.report) && is_polluted(s))
             .map(|(i, _)| i)
             .collect();
         Self { polluted }
     }
 
+    /// The session at `i` is not polluted.
+    pub(super) fn is_clean(&self, i: usize) -> bool {
+        !self.polluted.contains(&i)
+    }
+
     /// One of these sessions is not polluted.
     pub(super) fn has_clean<'i>(&self, sessions: impl IntoIterator<Item = &'i usize>) -> bool {
-        sessions.into_iter().any(|i| !self.polluted.contains(i))
+        sessions.into_iter().any(|&i| self.is_clean(i))
     }
 
     /// Marks the rows of the polluted points and says what the comparison cannot claim.

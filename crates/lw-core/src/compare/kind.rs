@@ -1,6 +1,6 @@
 //! The kind of one correlated incident: which observers failed together, and what that blames.
 
-use super::CorrelatedKind;
+use super::{CorrelatedKind, trust::Trust};
 use crate::analyze::Episode;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,8 @@ pub(super) struct ClusterView<'a> {
     pub active: usize,
     /// The Wi-Fi bands of every session, by index.
     pub session_bands: &'a [BTreeSet<String>],
+    /// Which observers are polluted (rule M15).
+    pub trust: &'a Trust,
 }
 
 /// The counts of the findings: shared, Wi-Fi-only, local (by session) and band outages.
@@ -33,11 +35,16 @@ pub(super) struct Tallies {
 /// A cluster in which every episode is a DNS failure is never local or band-specific: such an
 /// episode proves that the radio carried traffic (`Verdict::proves_radio_carried_traffic`), so it
 /// is no Wi-Fi fault at that point (review 0300 R4).
+///
+/// Only the cable of a clean observer makes an outage Wi-Fi-only. When only a polluted observer's
+/// cable stayed up, the cluster is a partial overlap: it names no AP fault and no line fault (M15).
 pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Tallies) -> (CorrelatedKind, String) {
     let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
     let unaff_other_band = !aff_bands.is_empty() && c.unaffected.iter().any(|&i| c.session_bands[i].iter().any(|b| !aff_bands.contains(b)));
     let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
-    let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Verdict::WifiProblem);
+    let wired_up = |clean: bool| c.items.iter().any(|(i, ep)| c.trust.is_clean(*i) == clean && ep.cause == Verdict::WifiProblem);
+    let wired_stayed_up = wired_up(true);
+    let only_polluted_wire = all_wifi && !wired_stayed_up && wired_up(false);
     let radio_carried = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.cause.proves_radio_carried_traffic());
     let active = c.active;
     if c.unaffected.is_empty() && all_wifi && wired_stayed_up {
@@ -47,7 +54,7 @@ pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Talli
             format!("all {active} active Wi-Fi observers failed{on} while a co-located wired path stayed online (AP / Wi-Fi radio issue)");
         return (CorrelatedKind::WifiOnlyOutage, detail);
     }
-    if c.unaffected.is_empty() {
+    if c.unaffected.is_empty() && !only_polluted_wire {
         t.shared += 1;
         return (CorrelatedKind::SharedOutage, format!("all {active} active observers failed simultaneously (router / line / ISP)"));
     }

@@ -40,8 +40,8 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
 const ISP_HOP_DOES_NOT_DECIDE: bool = true;
 
 /// The sessions with the episode causes that a concurrent session on the same network corrects;
-/// `None` when nothing changes. An incident that no clean observer confirmed corrects nothing (rule
-/// M15). Only the episodes change: `report.incidents` and the findings keep
+/// `None` when nothing changes. An incident that no clean observer confirmed corrects nothing, and a
+/// polluted observer that stayed up corrects nothing: `unaffected` never lists it (rule M15). Only the episodes change: `report.incidents` and the findings keep
 /// the analyzer's values, so count the incidents of the result from its episodes.
 pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<SessionResult>> {
     let mut out = sessions.to_vec();

@@ -11,6 +11,12 @@ All notable changes to `linkwatch` are documented in this file.
   and lose the urgent alert after a stall. The stall oracle keeps its own copy on purpose; a CI test
   fails when the two differ. New named oracle rows C17-C22 (the must inputs of the 0371 reviews). No
   verdict or alert time changes.
+- **A polluted observer cannot deny a failure (task 0399, M15):** a point with a `polluted` Observer
+  Trust that stayed up is no witness. Compare no longer lists it as unaffected, does not call a clean
+  point's outage "local" because of it, and does not change that outage's cause. When one clean point
+  failed and only polluted points stayed up, no concurrent incident is listed. The cable of a polluted
+  observer no longer makes an outage "Wi-Fi only", in compare and in the support pack. `caution`
+  changes nothing.
 - **The Now view and the report blame a driver reset by one rule (task 0393):** the open run of a
   path is the observer's only when a driver reset came near the first bad tick of that run, with the
   report's window. A reset or a pulled adapter some seconds into a real outage no longer moves the
