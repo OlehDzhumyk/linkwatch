@@ -45,6 +45,7 @@ creation; `window` = 60 s from approval, and never after `life` + 60 s.
 |---|---|---|---|
 | (none) | `GET /signin` (or the 401 page) without a live pair cookie | Waiting | page with a new code; `Set-Cookie: linkwatch_pair` |
 | (none) | the same, 3rd entry of one IP | Waiting | the oldest entry of that IP is Gone |
+| (none) | the same, with a `Host` that `host_allowed` refuses (DNS rebinding) | (none) | page with the token field; no code, no QR, no cookie; `/signin/pair/done` claims nothing |
 | (none) | the same, 9th live entry in total | (none) | page with "too many waiting sign-ins" and the token field; no cookie |
 | Waiting | reload with its pair cookie | Waiting | the same code, no new entry |
 | Waiting | approve (owner) | Approved | 200 / "Allowed" |

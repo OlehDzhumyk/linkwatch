@@ -43,6 +43,16 @@ fn lock(st: &AppState) -> std::sync::MutexGuard<'_, crate::pairing::Pairing> {
     st.pairing.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The `Host` of the request, and whether a browser may pair through it: a name that
+/// `host_allowed` refuses (DNS rebinding) gets no code, no QR and no claim (spec §2).
+fn pair_host(headers: &HeaderMap) -> (&str, bool) {
+    match headers.get(header::HOST).map(HeaderValue::to_str) {
+        None => ("", true),
+        Some(Ok(host)) => (host, host.is_empty() || crate::access::host_allowed(host)),
+        Some(Err(_)) => ("", false),
+    }
+}
+
 fn random() -> Option<[u8; RANDOM_LEN]> {
     let mut r = [0u8; RANDOM_LEN];
     getrandom::fill(&mut r).ok().map(|()| r)
@@ -57,7 +67,10 @@ fn pair_part(
     next: &str,
     t: &crate::pairing_pages::PairTexts,
 ) -> (Pair, Option<HeaderValue>) {
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let (host, allowed) = pair_host(headers);
+    if !allowed {
+        return (Pair::default(), None);
+    }
     let life = Duration::from_secs(crate::limits::PAIR_CODE_LIFE_S);
     let mut p = lock(st);
     let now = p.now();
@@ -148,6 +161,14 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Exte
             return signin_page(&st, &headers, peer, &v);
         }
     };
+    if !pair_host(&headers).1 {
+        return signin_page(
+            &st,
+            &headers,
+            peer,
+            &View { query: uri.query(), next: "/", problem: Problem::None, alert: None, status: StatusCode::OK },
+        );
+    }
     let claimed = {
         let mut p = lock(&st);
         let fp = p.fingerprint(&tok);
