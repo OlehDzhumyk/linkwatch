@@ -52,6 +52,11 @@ struct Ending {
     stop: Option<(DateTime<Utc>, bool)>,
 }
 
+/// A time in a finding: date, minute and zone of the session (task 0136).
+fn local_time(t: DateTime<Utc>, tz: chrono::FixedOffset) -> String {
+    format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), crate::analyze::zone_label(tz))
+}
+
 impl Ending {
     fn take(&mut self, ts: DateTime<Utc>, ev: &EventKind) {
         match ev {
@@ -77,7 +82,7 @@ impl Ending {
             "f_network_changed",
             "The session ended: path {iface} joined another network at {at}.",
             iface = iface,
-            at = at.with_timezone(&tz).format("%H:%M"),
+            at = local_time(*at, tz),
         ))
     }
 }
@@ -223,10 +228,7 @@ impl Acc {
     /// analysis starts at `from`. The report says so (`result`).
     pub(super) fn note_cut(&mut self, stream: Stream, dropped: usize, limit: usize, from: Option<DateTime<Utc>>) {
         let tz = crate::analyze::session_tz(self.meta.as_ref());
-        let from = from.map_or_else(
-            || "-".to_string(),
-            |t| format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), crate::analyze::zone_label(tz)),
-        );
+        let from = from.map_or_else(|| "-".to_string(), |t| local_time(t, tz));
         self.cuts.push(crate::msg!(
             "f_lines_cut",
             "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from}.",

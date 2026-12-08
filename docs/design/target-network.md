@@ -98,7 +98,8 @@ the id of the session before.
 
 **How the report avoids mixing.** Each session holds one network, so each verdict reads one
 network. No analyzer change. The old session's report names its end: "The session ended: path
-wlo1 joined another network at 14:02" (new `Msg` code, from the `network_change` and `stop` events).
+wlo1 joined another network at 2026-12-08 14:02 UTC+02:00" (new `Msg` code, from the
+`network_change` and `stop` events).
 Known limit: up to ~10 s of the new network (and the outage of the switch itself) stay at the
 tail of the old session. The outage is real (the path lost its link) and the line names the cause.
 

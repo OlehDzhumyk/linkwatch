@@ -9,7 +9,7 @@ const CHANGE: &str = r#""kind":"network_change","iface":"wlo1","step":"ssid""#;
 const SPLIT: &str = r#""kind":"stop","reason":"network_changed""#;
 const TEST_STOP: &str = r#""kind":"stop","reason":"test""#;
 const START: &str = r#""kind":"start","version":"0","boot_id":"b""#;
-const LINE: &str = "The session ended: path wlo1 joined another network at 12:00.";
+const LINE: &str = "The session ended: path wlo1 joined another network at 2026-01-15 12:00 UTC+02:00.";
 
 #[test]
 fn a_network_change_ends_the_report_with_the_path_and_the_time() {
