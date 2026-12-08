@@ -48,6 +48,7 @@ fn mk_meta(id: &str, point: Option<&str>, label: Option<&str>, note: Option<&str
         tz_offset_s: Some(0),
         clock_synced: sync,
         network: Some(base_fp()),
+        targets: Vec::new(),
     }
 }
 

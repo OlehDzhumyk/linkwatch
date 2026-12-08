@@ -49,6 +49,7 @@ fn meta(session: &str) -> SessionMeta {
         tz_offset_s: None,
         clock_synced: None,
         network: None,
+        targets: Vec::new(),
     }
 }
 
