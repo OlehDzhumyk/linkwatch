@@ -18,7 +18,8 @@ pub(crate) fn in_service() -> bool {
 /// The items of [`check`] for a service that measures:
 /// - no "web port": that item binds the web port for a moment, which at service start races
 ///   with the bind of the web server and can leave the UI down for the run;
-/// - no Wi-Fi scan: the run does not know of it and could blame the Wi-Fi for lost answers.
+/// - no Wi-Fi scan: the run does not know of it and could blame the Wi-Fi for lost answers;
+/// - no "target network" line about the next start: the run has its session already.
 pub async fn check_at_start(cfg: &Config) -> Vec<Item> {
     // With the web off, `check` has no web line and never touches the port. The token line, which
     // that also drops, is added back for the real config.

@@ -47,6 +47,9 @@ part, 7).
      `INFO` line: the scan part runs only with `linkwatch check`. Reason: a scan takes the radio
      off its channel, the run does not mark it (`scan_active`), and the analyzer could blame the
      Wi-Fi for the observer's own action.
+   - No "target network" item about the next start. The other "target network" items stay.
+     Reason: the service has its session already; the item compares with the session that is
+     being written, and its fix "join its network before the start" is wrong in a card.
 3. The task gives the items to `readiness::assess` (no change). It converts the result to the web
    type `StartCheck` (§3) in the binary, as `cli/wire.rs` does for the token file: lw-web does not
    import lw-check.
