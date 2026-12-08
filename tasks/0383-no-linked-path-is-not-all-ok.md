@@ -1,11 +1,11 @@
 ---
 id: 0383
 title: "A session where no path ever had link does not get the all_ok_clean headline"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w11-live-on-base
 ---
 
 ## Why
@@ -17,17 +17,38 @@ no interface has link for the whole run (`wlan0` and `eth0` both `link_down`). T
 branch of `crates/lw-core/src/verdict/mod.rs` (about :340). The headline must never say healthy
 when nothing was measured. Release blocker (live and report disagree).
 
+## Hard cases
+
+| Case | Report headline | Live headline | Test |
+|---|---|---|---|
+| All paths `link_down` all run | `nothing_measured`, verdict `unknown` | same (live `unknown` is no live verdict) | `verdict::tests::nothing_measured` row "both" |
+| One path `link_down` all run, one ok | `all_ok_clean` (unchanged) | same | `a_measured_path_or_a_live_failure_keeps_its_own_headline` |
+| The only path `link_down` all run | `nothing_measured` (base: `single_clean`) | same | row "one" |
+| Link, never an address, all run | `nothing_measured` | same | row "no address" |
+| Link only in the first minute, then down | unchanged: the path was measured | unchanged | none; see Follow-ups |
+| Live `unknown` with ticks but no link | `nothing_measured` | `nothing_measured` | rows with `live(Unknown)`, cached basis |
+| Live verdict names a failure, nothing measured | report: `nothing_measured` | the live layer sentence (never hidden) | `..._keeps_its_own_headline` (`router`) |
+
+Rule: every interface has `ticks == 0`, at least one has `no_link_ticks > 0`, and the report has
+no episode (`verdict/nothing_measured.rs`). A live verdict that names a failure wins.
+
 ## Done when
 
-- [ ] Red first: a row (lowest layer, verdict headline tests) with every path `link_down` all run
+- [x] Red first: a row (lowest layer, verdict headline tests) with every path `link_down` all run
       fails on base: it gets `all_ok_clean`.
-- [ ] The headline says no path had link (a new or existing code; EN and UK text; `Msg`), and
+- [x] The headline says no path had link (a new or existing code; EN and UK text; `Msg`), and
       live, report, Markdown and support pack agree (AGENTS.md "Hit every surface").
-- [ ] `verify-linkwatch` gets an expected row for this case, or the skill says why not.
-- [ ] Golden: no change, or each entry explained (behaviour change, ADR 0003).
+- [x] `verify-linkwatch` gets an expected row for this case, or the skill says why not.
+- [x] Golden: no change, or each entry explained (behaviour change, ADR 0003).
 
 ## How to check
 
 `ak check fast`; full CI; local golden check; `verify-linkwatch`.
 
 ## Follow-ups
+
+- Link only in the first minute, then down for the rest of the run: the path counts as measured,
+  so the headline can still say healthy over a run that measured one minute. A share-of-time rule
+  (measured ticks against no-link ticks) needs a decision on its limit.
+- `verify-linkwatch` has no `nothing_measured` row: a second daemon run needs a second config in
+  `testdata/verify-linkwatch/` (not owned by this brief).

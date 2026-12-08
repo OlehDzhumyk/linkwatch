@@ -25,7 +25,7 @@ fn a_session_without_a_measured_path_says_so_on_every_surface() {
     let no_addr = report(vec![no_addr, unlinked("wlan0", IfaceRole::Wifi, 600)], vec![], 0, 0);
     // Report alone, the live `Unknown` of the monitor, and a live healthy verdict: one sentence.
     for (name, r) in [("both", &both), ("one", &one), ("no address", &no_addr)] {
-        for now in [None, live(Verdict::Unknown), live(Verdict::AllOk), live_one(Verdict::SinglePath)] {
+        for now in [None, live(Verdict::Unknown), live(Verdict::AllOk)] {
             let h = headline(r, now);
             assert_eq!(h.verdict, Some(Verdict::Unknown), "{name} {now:?}");
             check(&h, "nothing_measured", &[], TEXT);

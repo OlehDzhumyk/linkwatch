@@ -41,6 +41,11 @@ The container has no real Wi-Fi and no real Ethernet. That is the case under tes
 - One path is measured: verdict `single_path`, headline code `single_health_no_wifi`, up 0.000%,
   one network incident, no observer incident.
 
+No row for a session in which no path has link (`nothing_measured`, task 0383): the one config
+has `dummy0` with link, and a second config needs a second daemon run (`testdata/verify-linkwatch/`
+has one). Tests cover it: `verdict::tests::nothing_measured` (live, cached, JSON, Markdown) and
+`a_session_without_a_measured_path_gets_the_web_headline_in_the_pack` (support pack).
+
 `expect.tsv` holds the exact values: the verdict, the headline code, its arguments, the full
 headline sentence (live API, JSON report, Markdown report), the path states and the episode.
 It does not compare times, durations, the longest outage or host health.

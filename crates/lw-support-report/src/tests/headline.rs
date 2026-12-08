@@ -54,6 +54,19 @@ fn every_headline_code_has_a_ukrainian_pack_text() {
     }
 }
 
+#[test]
+fn a_session_without_a_measured_path_gets_the_web_headline_in_the_pack() {
+    // Task 0383: no interface had link and an address all run. Never "healthy", in both languages.
+    let unlinked = |name: &str, role| IfaceReport { iface: name.into(), role: Some(role), no_link_ticks: 600, ..Default::default() };
+    let ifaces = vec![unlinked("eth0", IfaceRole::Ethernet), unlinked("wlan0", IfaceRole::Wifi)];
+    let sv = mk_session("u1", "kitchen", None, 0.2, ifaces, vec![]);
+    let (web, en) = pack_and_web(std::slice::from_ref(&sv), SupportLang::En);
+    assert_eq!(web.code, "nothing_measured");
+    assert_eq!(en.verdict_headline, web.text);
+    let (_, uk) = pack_and_web(&[sv], SupportLang::Uk);
+    assert_eq!(uk.verdict_headline, "Жодного шляху не виміряно: за весь сеанс жоден інтерфейс не мав з'єднання й адреси.");
+}
+
 /// A pack for the given sessions, and the web headline of the first one.
 fn pack_and_web(sessions: &[SessionResult], lang: SupportLang) -> (crate::verdict::Headline, SupportPack) {
     let web = crate::verdict::headline(&sessions[0].report, None);
