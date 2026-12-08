@@ -246,10 +246,10 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     if !usable {
         return Probed { s, dns_ans: None, slowest_rtt_ms: None };
     }
-    let gw_target = t.gateway.or(link.gateway);
+    let gw_target = t.gateway.or(link.gateway.map(Into::into));
     let gw_f = async {
         match gw_target {
-            Some(g) => Some(probe::icmp::ping(&iface, g.into(), timeout).await),
+            Some(g) => Some(probe::icmp::ping(&iface, g, timeout).await),
             None => None,
         }
     };
@@ -259,7 +259,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
             None => None,
         }
     };
-    let net_f = futures::future::join_all(t.internet.iter().map(|ip| probe::icmp::ping(&iface, (*ip).into(), timeout)));
+    let net_f = futures::future::join_all(t.internet.iter().map(|ip| probe::icmp::ping(&iface, *ip, timeout)));
     let tcp_f = async {
         if do_tcp && !t.tcp.is_empty() {
             Some(futures::future::join_all(t.tcp.iter().map(|a| probe::tcp::connect(&iface, *a, timeout))).await)

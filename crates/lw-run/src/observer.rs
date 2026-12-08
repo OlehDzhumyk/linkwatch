@@ -60,7 +60,7 @@ fn advisor_alert(ev: &EventKind) -> Option<notify::AlertMsg> {
 }
 
 pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
-    if let Some(gw) = ctx.cfg.targets.gateway {
+    if let Some(gw) = ctx.cfg.targets.gateway.and_then(as_v4) {
         return Some(gw);
     }
     let mut order: Vec<_> = ctx.ifaces.iter().collect();
@@ -152,7 +152,7 @@ fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
             && let (Some(ip), Some(prefix)) = (l.ipv4, l.prefix_len)
             && (lan::MIN_PREFIX..=30).contains(&prefix)
         {
-            let subnet = Cidr(subnet_cidr(ip, prefix));
+            let subnet = Cidr(subnet_cidr(ip.into(), prefix));
             if seen_subnets.insert(subnet.clone()) {
                 targets.push(LanTarget { iface, ip, prefix, subnet });
             }

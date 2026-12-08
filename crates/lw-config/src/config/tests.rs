@@ -20,6 +20,23 @@ fn profile_sets_intervals_and_explicit_values_win() {
     assert!(Config::from_toml("profile = 'turbo'").is_err());
 }
 
+#[test]
+fn target_addresses_are_ipv4_only() {
+    let c = Config::from_toml("[targets]\ngateway = '192.0.2.1'\ninternet = ['203.0.113.1']").unwrap();
+    c.validate().unwrap();
+    assert_eq!(c.targets.gateway, Some([192, 0, 2, 1].into()));
+    assert_eq!(c.targets.internet, vec![std::net::IpAddr::from([203, 0, 113, 1])]);
+    for (key, line) in [
+        ("gateway", "gateway = '2001:db8::1'"),
+        ("isp_hop", "isp_hop = '2001:db8::1'"),
+        ("internet", "internet = ['203.0.113.1', '2001:db8::1']"),
+        ("dns_servers", "dns_servers = ['2001:db8::1']"),
+    ] {
+        let err = Config::from_toml(&format!("[targets]\n{line}")).unwrap().validate().unwrap_err().to_string();
+        assert!(err.contains(&format!("targets.{key}: 2001:db8::1 is an IPv6 address")), "{key}: {err}");
+    }
+}
+
 fn ticks(t: &str) -> (u32, u32) {
     let c = Config::from_toml(t).unwrap();
     c.validate().unwrap();

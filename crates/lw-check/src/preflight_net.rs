@@ -2,7 +2,7 @@
 
 use crate::{Item, Level, item, read_trim};
 use lw_config::Config;
-use lw_model::IfaceRole;
+use lw_model::{IfaceRole, as_v4};
 use lw_sense::{link, probe};
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -60,7 +60,7 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
         if let (Some(p), true) = (l.prefix_len, true) {
             scan.subnets.push((name.clone(), u32::from(ip) & (u32::MAX.checked_shl(32 - p as u32).unwrap_or(0))));
         }
-        match l.gateway.or(cfg.targets.gateway) {
+        match l.gateway.or(cfg.targets.gateway.and_then(as_v4)) {
             Some(gw) => {
                 if scan.first_gw.is_none() {
                     scan.first_gw = Some(gw);

@@ -168,7 +168,7 @@ mod tests {
     /// answers: the gateway is not seen, the internet fails, the ISP hop fails.
     async fn silent_ctx(dir: &std::path::Path, iface: &str, hop: IspHop) -> (crate::Ctx, tokio::sync::watch::Sender<bool>) {
         use std::sync::{Arc, Mutex, RwLock};
-        let silent = |n| Ipv4Addr::new(192, 0, 2, n);
+        let silent = |n| std::net::IpAddr::from([192, 0, 2, n]);
         let mut cfg = crate::config::Config { data_dir: dir.to_path_buf(), ..Default::default() };
         cfg.targets.gateway = Some(silent(1));
         cfg.targets.internet = vec![silent(10)];

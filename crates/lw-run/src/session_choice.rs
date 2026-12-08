@@ -73,13 +73,13 @@ pub(crate) fn choose_session(
 
 /// The network seen at session start: gateway, subnet and the BSSIDs of associated Wi-Fi paths.
 pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Option<NetworkFingerprint> {
-    let mut fp = NetworkFingerprint { isp_hop: cfg.targets.isp_hop, ..Default::default() };
+    let mut fp = NetworkFingerprint { isp_hop: cfg.targets.isp_hop.and_then(as_v4), ..Default::default() };
     let mut ordered: Vec<&(String, IfaceRole)> = ifaces.iter().collect();
     ordered.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in ordered {
         let l = link::read(name);
         if l.carrier && l.ipv4.is_some() {
-            let gw = cfg.targets.gateway.or(l.gateway);
+            let gw = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
             if fp.gateway_ip.is_none() {
                 fp.gateway_ip = gw;
             }
@@ -87,7 +87,7 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
                 fp.gateway_mac = gw.and_then(|g| link::arp_mac(g, Some(name)).or_else(|| link::arp_mac(g, None)));
             }
             if fp.subnet.is_none() {
-                fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip, p));
+                fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
             }
         }
     }

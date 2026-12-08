@@ -8,9 +8,9 @@
 //!    interface that sent the request, not on the other one.
 
 use super::{Item, Level, item};
-use lw_model::IfaceRole;
+use lw_model::{IfaceRole, as_v4};
 use lw_sense::{link, probe};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 /// Value at quantile `q` (0..=1) of `v` (sorted in place). `None` for an empty slice.
@@ -23,7 +23,8 @@ pub(super) fn quantile(v: &mut [f64], q: f64) -> Option<f64> {
     Some(v[i])
 }
 
-pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<Ipv4Addr>) -> Vec<Item> {
+pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Vec<Item> {
+    let gateway = gateway.and_then(as_v4);
     let mut out = vec![timer_jitter().await, loopback_rtt().await];
     out.extend(pressure(std::path::Path::new("/proc/pressure")));
     for (name, _) in ifaces {

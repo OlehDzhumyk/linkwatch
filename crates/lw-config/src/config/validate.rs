@@ -8,6 +8,7 @@ const DAY_S: u64 = 86_400;
 impl Config {
     pub fn validate(&self) -> anyhow::Result<()> {
         self.validate_inputs()?;
+        self.validate_target_family()?;
         self.validate_intervals()?;
         self.validate_classify()?;
         self.validate_speed_and_storage()?;
@@ -31,6 +32,24 @@ impl Config {
         }
         parse_hhmm(&self.speed.peak_start)?;
         parse_hhmm(&self.speed.peak_end)?;
+        Ok(())
+    }
+
+    /// The probes are IPv4 only: an IPv6 target is an error, not a target that is never asked.
+    /// (`targets.tcp` takes both: the TCP probe opens a socket of the family of the address.)
+    fn validate_target_family(&self) -> anyhow::Result<()> {
+        let t = &self.targets;
+        let lists = [
+            ("gateway", t.gateway.as_slice()),
+            ("isp_hop", t.isp_hop.as_slice()),
+            ("internet", &t.internet),
+            ("dns_servers", &t.dns_servers),
+        ];
+        for (key, list) in lists {
+            if let Some(ip) = list.iter().find(|ip| ip.is_ipv6()) {
+                anyhow::bail!("targets.{key}: {ip} is an IPv6 address; only IPv4 addresses work here");
+            }
+        }
         Ok(())
     }
 

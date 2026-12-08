@@ -19,10 +19,10 @@ const PROBE: &str = "zz_compat_probe";
 fn full() -> Config {
     let mut c = Config::default();
     c.interfaces.push(IfaceConfig { name: "wlan0".into(), role: Some(IfaceRole::Wifi) });
-    c.targets.gateway = Some(Ipv4Addr::new(192, 0, 2, 1));
-    c.targets.isp_hop = Some(Ipv4Addr::new(198, 51, 100, 1));
-    c.targets.internet = vec![Ipv4Addr::new(203, 0, 113, 1)];
-    c.targets.dns_servers = vec![Ipv4Addr::new(192, 0, 2, 53)];
+    c.targets.gateway = Some(Ipv4Addr::new(192, 0, 2, 1).into());
+    c.targets.isp_hop = Some(Ipv4Addr::new(198, 51, 100, 1).into());
+    c.targets.internet = vec![Ipv4Addr::new(203, 0, 113, 1).into()];
+    c.targets.dns_servers = vec![Ipv4Addr::new(192, 0, 2, 53).into()];
     c.targets.tcp = vec!["203.0.113.1:443".parse().unwrap()];
     c.classify.debounce_s = Some(3.0);
     c.classify.window_s = Some(30.0);
@@ -126,7 +126,7 @@ fn every_listed_key_loads_from_a_file() {
     // One file with every listed key (the file of `full()`), and one file per listed value.
     let text = toml::to_string(&full()).unwrap();
     let cfg: Config = toml::from_str(&text).unwrap();
-    assert_eq!(cfg.targets.gateway, Some(Ipv4Addr::new(192, 0, 2, 1)));
+    assert_eq!(cfg.targets.gateway, Some(Ipv4Addr::new(192, 0, 2, 1).into()));
     let mut in_file = BTreeSet::new();
     keys(&toml::Value::try_from(&cfg).unwrap(), "", &mut in_file);
     for line in snapshot() {
