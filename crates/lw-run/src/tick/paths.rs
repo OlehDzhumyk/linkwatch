@@ -62,6 +62,11 @@ impl Paths {
         }
         self.set.tick()
     }
+
+    /// The classify state of the paths, read only (the open run reads it, task 0402).
+    pub(super) fn classifiers(&self) -> &PathSet {
+        &self.set
+    }
 }
 
 /// The classify state of the paths of a run. [`PathSet::feed`] is the one per-tick step of a
@@ -126,6 +131,11 @@ impl PathSet {
 
     pub(crate) fn tick(&self) -> &TickPaths {
         &self.tick
+    }
+
+    /// The classifier of the path `iface`; `None`: no path of the run.
+    pub(crate) fn classifier(&self, iface: &str) -> Option<&PathClassifier> {
+        self.paths.get(iface).map(|(c, _)| c)
     }
 }
 

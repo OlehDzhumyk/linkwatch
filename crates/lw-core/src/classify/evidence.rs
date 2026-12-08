@@ -75,6 +75,8 @@ pub struct EvidenceTick {
 /// fail. A late tick (`Sample::overrun`) is the same: its probes can have timed out on the host.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutageEvidence {
+    /// The first bad tick of the outage: the start of the analyzer's episode.
+    start: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     gateway: GatewayEvidence,
 }
@@ -83,7 +85,7 @@ impl OutageEvidence {
     /// No outage yet. Its proof needs at least `debounce_ticks` bad ticks
     /// ([`GatewayEvidence::min_ticks`]).
     pub fn new(debounce_ticks: u32) -> Self {
-        Self { last_bad: None, gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE } }
+        Self { start: None, last_bad: None, gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE } }
     }
 
     /// The last bad tick is more than `gap_s` seconds before `at`: the outage is over.
@@ -106,6 +108,7 @@ impl OutageEvidence {
         if !super::is_bad(t.state) {
             return;
         }
+        self.start.get_or_insert(t.at);
         self.last_bad = Some(t.at);
         if !t.discounted {
             self.gateway.add(t.answered);
@@ -121,6 +124,21 @@ impl OutageEvidence {
     pub fn last_bad(&self) -> Option<DateTime<Utc>> {
         self.last_bad
     }
+
+    /// The bad ticks of the outage: its first and its last; `None` before the first bad tick.
+    pub fn run(&self) -> Option<OutageRun> {
+        Some(OutageRun { start: self.start?, last_bad: self.last_bad? })
+    }
+}
+
+/// The run of bad ticks of one outage ([`OutageEvidence::run`]): it starts where the analyzer's
+/// episode of the same ticks starts. The live open run reads it (task 0402).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutageRun {
+    /// The first bad tick.
+    pub start: DateTime<Utc>,
+    /// The last bad tick.
+    pub last_bad: DateTime<Utc>,
 }
 
 /// The router answered through this path in this tick: the gateway answered ICMP, or an
@@ -234,6 +252,27 @@ mod tests {
         assert!(router_answered(&Sample { net: MultiResult { ok: 1, of: 3, rtt_ms: Some(15.0) }, ..base.clone() }));
         assert!(router_answered(&Sample { gw: None, tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) }), ..base.clone() }));
         assert!(!router_answered(&Sample { gw: None, ..base }), "no gateway probe");
+    }
+
+    /// The run starts at the first bad tick, our own ticks too, as the analyzer's episode does;
+    /// a tick with link after the merge gap ends it (task 0402).
+    #[test]
+    fn the_outage_run_starts_at_the_first_bad_tick_and_ends_after_the_merge_gap() {
+        let t = |s: i64| DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap();
+        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, discounted };
+        let mut e = OutageEvidence::new(3);
+        let mut feed = |s, state, discounted| {
+            e.end_if_stale(t(s), 5);
+            e.add(tick(s, state, discounted));
+            e.run()
+        };
+        assert_eq!(feed(9, PathState::Ok, false), None, "no bad tick: no run");
+        let run = |a, b| Some(OutageRun { start: t(a), last_bad: t(b) });
+        assert_eq!(feed(10, PathState::WanDown, true), run(10, 10), "our own tick starts the run");
+        assert_eq!(feed(11, PathState::LanDown, false), run(10, 11), "another bad state: the same run");
+        assert_eq!(feed(16, PathState::Ok, false), run(10, 11), "a good tick inside the gap keeps it");
+        assert_eq!(feed(17, PathState::Ok, false), None, "after the gap: over");
+        assert_eq!(feed(18, PathState::WanDown, false), run(18, 18), "the next bad tick starts a new run");
     }
 
     #[test]
