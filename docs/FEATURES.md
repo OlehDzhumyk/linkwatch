@@ -237,3 +237,5 @@ With `[web] token` set, a request needs `Authorization: Bearer <token>`, or `?to
 ## 13. License
 
 Distributed under **[PolyForm Shield 1.0.0](../LICENSE.md)** (`Required Notice: Copyright (c) 2026 OlehDzhumyk`). Free to use, modify, and share for personal or internal business purposes, prohibiting competing products/services.
+
+What linkwatch cannot see: [LIMITS.md](LIMITS.md).

@@ -114,10 +114,11 @@ fn observer_section(s: &mut String, r: &Report) {
 /// Session-wide limits and security events (at most 200).
 fn limits_and_security_section(s: &mut String, r: &Report) {
     use std::fmt::Write;
-    if !r.session_blinds.is_empty() {
+    let coverage = coverage_limits(r);
+    if !r.session_blinds.is_empty() || !coverage.is_empty() {
         let _ = writeln!(s, "\n## Session-wide limits\n");
-        for b in &r.session_blinds {
-            let _ = writeln!(s, "- {}", b.msg.text);
+        for m in r.session_blinds.iter().map(|b| &b.msg).chain(&coverage) {
+            let _ = writeln!(s, "- {}", m.text);
         }
     }
     if !r.security_events.is_empty() {

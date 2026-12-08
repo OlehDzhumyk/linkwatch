@@ -401,7 +401,7 @@ pub struct Headings {
     pub no_incidents: &'static str,
     /// Marks an outage that the analyzer could not attribute. It is not a network fault.
     pub not_attributed: &'static str,
-    /// What the session cannot prove (`Report::session_blinds`).
+    /// What the session cannot prove (`findings::session_limits`).
     pub limits: &'static str,
     pub note: &'static str,
     pub timestamps: &'static str,

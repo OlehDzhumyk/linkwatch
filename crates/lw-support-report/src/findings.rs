@@ -4,6 +4,7 @@
 use super::SupportLang;
 use super::i18n;
 use super::redact::Redactor;
+use crate::analyze::coverage_limits;
 use crate::compare::{CompareReport, NetworkMatch};
 use crate::model::Msg;
 use crate::session::SessionResult;
@@ -53,13 +54,14 @@ fn with_match_reasons(m: &Msg, cmp: Option<&CompareReport>, lang: SupportLang) -
     out
 }
 
-/// What each session cannot prove (`Report::session_blinds`, the list of the web report). With
-/// more than one session each limit names its point.
+/// What each session cannot prove: `Report::session_blinds`, the list of the web report, then
+/// the limits of docs/LIMITS.md that apply. With more than one session each limit names its point.
 pub(super) fn session_limits(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Vec<String> {
     let mut out = Vec::new();
     for (idx, s) in sessions.iter().enumerate() {
-        for blind in &s.report.session_blinds {
-            let text = redactor.text(&i18n::message(lang, &blind.msg));
+        let coverage = coverage_limits(&s.report);
+        for msg in s.report.session_blinds.iter().map(|b| &b.msg).chain(&coverage) {
+            let text = redactor.text(&i18n::message(lang, msg));
             out.push(if sessions.len() > 1 {
                 format!("{}: {text}", redactor.point_label(idx, &s.label, i18n::point_word(lang)))
             } else {

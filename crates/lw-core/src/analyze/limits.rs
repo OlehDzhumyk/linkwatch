@@ -36,6 +36,11 @@ pub const DEGRADED_MIN_S: f64 = 60.0;
 /// links the two values, so they stay different; making them equal is a behaviour change.
 pub const LOAD_EPISODE_MAX_S: f64 = 45.0;
 
+/// A session longer than this many days gets the "too long" limit line (docs/LIMITS.md); exactly
+/// this long does not. Owner decision O3 (docs/RELEASE-1.0.md): longer sessions are not supported
+/// until the continuous mode (task 0326). The analyzer memory grows with the session.
+pub const LONG_SESSION_DAYS: u32 = 30;
+
 /// Two samples of a run further apart than this are not one interval of their byte deltas but a
 /// forward clock step or a suspend: then the nominal tick is used. A late tick takes seconds, not
 /// more. The limit is the larger of this and [`MAX_SAMPLE_INTERVAL_TICKS`] ticks.
