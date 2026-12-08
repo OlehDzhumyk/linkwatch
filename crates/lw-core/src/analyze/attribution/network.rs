@@ -109,17 +109,22 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
 
 /// The DNS cause of a `dns_down` incident from its queries per server class (task 0224), with
 /// its evidence line. The one place of this rule. A class fails with
-/// [`DNS_CLASS_FAILS_MIN`] failed queries and no answer; it works with one answer; a class without
-/// queries is unknown, never good.
+/// [`DNS_CLASS_FAILS_MIN`] failed queries and more failures than answers: the episode lasts until
+/// every failed class answers again, so the answer of a class that recovered first falls in it. A
+/// class works with one answer; a class without queries is unknown, never good.
 /// - `dns_provider`: the provider fails and a public server works (the router may fail too: it
 ///   relays to the provider).
+/// - `dns_provider` via the router relay (review r1 f4): no provider class was asked, the router
+///   fails with SERVFAIL on every failed query, and a public server works. The relay answers, so
+///   its upstream (the provider) fails.
 /// - `dns_router`: the router fails, the provider does not fail, and the provider or a public
-///   server works.
+///   server works. A timeout or REFUSED of the router is the router.
 /// - `dns_all`: every measured class fails, at least [`DNS_ALL_MIN_CLASSES`] of them, while TCP to
-///   the internet answered (ICMP answered: the episode is `dns_down`).
+///   the internet answered. The `dns_down` state needs an ICMP or a TCP answer; this rule needs
+///   TCP.
 fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     let tally = |c: DnsClass| d.classes.of(c);
-    let fails = |c: DnsClass| tally(c).fail >= DNS_CLASS_FAILS_MIN && tally(c).ok == 0;
+    let fails = |c: DnsClass| tally(c).fail >= DNS_CLASS_FAILS_MIN && tally(c).fail > tally(c).ok;
     let works = |c: DnsClass| tally(c).ok > 0;
     let counts = |c: DnsClass| format!("{}/{}", tally(c).fail, tally(c).ok + tally(c).fail);
     let (router, provider, public) = (counts(DnsClass::Router), counts(DnsClass::Provider), counts(DnsClass::Public));
@@ -129,6 +134,16 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
             "a_dns_provider",
             "The provider's DNS servers failed ({provider} queries) while a public DNS server answered ({public} failed).",
             provider = provider,
+            public = public
+        );
+        return Some((NetworkCause::DnsProvider, m));
+    }
+    let relay_servfail = tally(DnsClass::Provider).is_empty() && d.router_servfail == tally(DnsClass::Router).fail;
+    if fails(DnsClass::Router) && relay_servfail && works(DnsClass::Public) {
+        let m = crate::msg!(
+            "a_dns_provider_relay",
+            "The router's DNS relay answered SERVFAIL ({router} queries) while a public DNS server answered ({public} failed): the provider's DNS behind the router failed.",
+            router = router,
             public = public
         );
         return Some((NetworkCause::DnsProvider, m));

@@ -19,6 +19,7 @@
 
 pub(super) mod context;
 pub(super) mod cross_path;
+pub(super) mod dns_tally;
 pub(super) mod episodes;
 pub(super) mod facts;
 pub(super) mod iface_report;

@@ -11,9 +11,9 @@
 use super::super::engine::IfAcc;
 use super::super::limits::ISP_KNOWN_ONE_IN;
 use super::super::*;
+use super::dns_tally::{self, DnsLead, DnsQuery};
 use super::windows::BAND_BACKFILL_S;
 use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, discounted};
-use crate::model::DnsClass;
 use attribution::{DnsFacts, OwnTicks};
 
 /// An attributed episode with the per-episode counters that the later stages need.
@@ -66,6 +66,9 @@ pub(in crate::analyze) struct OpenEp {
     own: OwnTicks,
     /// The DNS queries of the bad ticks by server class, and the ticks with a TCP answer (task 0224).
     dns: DnsFacts,
+    /// The failed DNS queries of good ticks per class since that class answered: the start of the
+    /// streak that makes `dns_down` (review r1 f2). It survives [`OpenEp::close`].
+    dns_lead: DnsLead,
     /// The start of the outage of the path: the first bad tick after a good tick with link.
     /// A hole without ticks (a restart, a stop, a host freeze) closes an episode but does not
     /// end the outage, so it stays over the episodes that follow (task 0336). It survives
@@ -90,8 +93,8 @@ pub(in crate::analyze) struct BadTick {
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
-    /// The DNS query of the tick: its server class and whether it got an answer (task 0224).
-    pub dns: Option<(DnsClass, bool)>,
+    /// The classed DNS query of the tick (task 0224).
+    pub dns: Option<DnsQuery>,
     /// TCP to the internet answered in this tick.
     pub tcp_ok: bool,
     /// The configured debounce: the gateway evidence needs this many ticks (`GatewayEvidence::min_ticks`).
@@ -158,18 +161,22 @@ impl OpenEp {
         }
     }
 
-    /// Counts the DNS query and the TCP answer of a bad tick. A query lost in a discounted tick
-    /// does not count, as in the classifier's DNS memory (`classify::DnsMemory::record`).
+    /// Counts the DNS query and the TCP answer of a bad tick, with the failed queries of the good
+    /// ticks before it ([`DnsLead`]). A query lost in a discounted tick does not count, as in the
+    /// classifier's DNS memory (`classify::DnsMemory::record`).
     fn add_dns(&mut self, t: &BadTick, discounted: bool) {
-        if let Some((class, ok)) = t.dns.filter(|(_, ok)| *ok || !discounted) {
-            self.dns.classes.add(class, ok);
+        dns_tally::merge(&mut self.dns, self.dns_lead.take());
+        if let Some(q) = t.dns.filter(|q| q.ok || !discounted) {
+            dns_tally::add(&mut self.dns, q);
         }
         self.dns.tcp_ok += u32::from(t.tcp_ok);
     }
 
-    /// A tick with link that is not bad: a later bad tick starts a new outage.
-    pub(in crate::analyze) fn add_good_tick(&mut self) {
+    /// A tick `s` with link that is not bad: a later bad tick starts a new outage. `discounted`:
+    /// the tick is no evidence (`classify::discounted`).
+    pub(in crate::analyze) fn add_good_tick(&mut self, s: &Sample, discounted: bool) {
         self.good_after_bad = true;
+        self.dns_lead.good_tick(s, discounted);
     }
 
     /// The start of the outage of the path when its episode is still open at `at`: the episode
@@ -183,6 +190,7 @@ impl OpenEp {
         let (Some(st), Some(lb)) = (self.start, self.evidence.last_bad()) else { return None };
         let open = std::mem::take(self);
         (self.outage_start, self.good_after_bad) = (open.outage_start, open.good_after_bad);
+        self.dns_lead = open.dns_lead.clone();
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
         let onset_state = onset_state(&open.states);

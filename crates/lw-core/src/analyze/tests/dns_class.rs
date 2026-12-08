@@ -60,6 +60,7 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Record {
         tcp: Some(MultiResult { ok: if net_ok > 0 { 2 } else { 0 }, of: 2, rtt_ms: Some(20.0) }),
         dns_class: asked.then_some(class),
         dns_answer: asked.then_some(answer),
+        dns_used: asked.then_some(class != DnsClass::Public),
         dns,
         rx_delta: 0,
         tx_delta: 0,
@@ -151,10 +152,11 @@ fn the_episode_keeps_the_dns_counts_per_class() {
     let o = Outage { router: Some(DnsAnswer::Servfail), provider: Some(DnsAnswer::Servfail), public: Some(DnsAnswer::Ok), internet: true };
     let r = report_of(o);
     let e = r.episodes.first().unwrap();
-    // Queries at 30..90 step 10: router, provider, public, router, provider, public.
+    // Queries at 30..90 step 10: router, provider, public, router, provider, public. The router
+    // answers at 90; the provider streak holds the episode until the provider answers at 100.
     let counts = e.finding.dns_classes.unwrap();
     assert_eq!(
         (counts.router, counts.provider, counts.public),
-        (ClassTally { ok: 0, fail: 2 }, ClassTally { ok: 0, fail: 2 }, ClassTally { ok: 2, fail: 0 })
+        (ClassTally { ok: 1, fail: 2 }, ClassTally { ok: 0, fail: 2 }, ClassTally { ok: 2, fail: 0 })
     );
 }

@@ -71,11 +71,12 @@ pub struct DriverReset {
     pub cause: Option<HostAlertCause>,
 }
 
-/// The DNS queries of a `dns_down` episode (task 0224): per server class, and the ticks in which
-/// TCP to the internet answered.
+/// The DNS queries of a `dns_down` episode (task 0224): per server class, the failed router
+/// queries that got SERVFAIL (review r1 f4), and the ticks in which TCP to the internet answered.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DnsFacts {
     pub classes: DnsClassCounts,
+    pub router_servfail: u32,
     pub tcp_ok: u32,
 }
 
