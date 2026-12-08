@@ -70,7 +70,7 @@ fn config_with(stored: Stored) -> (Config, DataDir) {
         let session = dir.0.join(STORED);
         std::fs::write(session.join("summary.json"), "{}").unwrap();
         let beat = (Utc::now() - Duration::hours(h)).to_rfc3339();
-        std::fs::write(session.join("heartbeat.json"), format!("{{\"ts\":\"{beat}\"}}")).unwrap();
+        std::fs::write(session.join(lw_store::HEARTBEAT_FILE), format!("{{\"ts\":\"{beat}\"}}")).unwrap();
     }
     (cfg, dir)
 }
@@ -143,6 +143,13 @@ fn rows() -> Vec<Row> {
                 (Info, "wlo1: no gateway at this moment"),
                 (Fine, "the next start continues session 20261208T010203Z (same network)"),
             ],
+        ),
+        (
+            "closed 1 h ago",
+            Stored::Closed(a(), 1),
+            a(),
+            None,
+            vec![eth_line, wifi_line, (Fine, "the next start continues session 20261208T010203Z (same network)")],
         ),
         (
             "closed more than 12 h ago",
