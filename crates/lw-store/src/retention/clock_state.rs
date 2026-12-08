@@ -98,7 +98,7 @@ pub(crate) fn advance(prev: Option<&Saved>, r: &Reading, open_newest: Option<Nai
 /// The `ahead` flag when the clock's today is more than `AGE_DAYS_PER_DAY` days after `d0`.
 fn ahead_of(d0: Option<NaiveDate>, r: &Reading) -> Option<Ahead> {
     let days = (r.wall.date_naive() - d0?).num_days();
-    (days > i64::from(AGE_DAYS_PER_DAY)).then(|| Ahead { days: days as u32, at: r.wall, stable_s: 0 })
+    (days > i64::from(AGE_DAYS_PER_DAY)).then_some(Ahead { days: days as u32, at: r.wall, stable_s: 0 })
 }
 
 /// How many age days this pass may delete, and whether they count in the 24 h cap.

@@ -1,1 +1,271 @@
+//! Retention passes on a temp data dir: real files, a fake clock, time daemon and boot clock.
+
 use super::*;
+use crate::model::{RetentionClock, Storage};
+use crate::{META_FILE, stream_file_name};
+use chrono::{Days, TimeZone};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+const STREAMS: [crate::model::Stream; 4] =
+    [crate::model::Stream::Samples, crate::model::Stream::Events, crate::model::Stream::Wifi, crate::model::Stream::Host];
+
+struct Fixed(Mutex<DateTime<Utc>>);
+
+impl Clock for Fixed {
+    fn now(&self) -> DateTime<Utc> {
+        *self.0.lock().unwrap()
+    }
+}
+
+/// The fake host: wall clock, time daemon, CLOCK_BOOTTIME and boot id.
+struct Host {
+    clock: Arc<Fixed>,
+    synced: Arc<AtomicBool>,
+    boot_s: Arc<AtomicU64>,
+    boot_id: Arc<Mutex<String>>,
+}
+
+impl Host {
+    fn new(now: DateTime<Utc>, synced: bool) -> Self {
+        Host {
+            clock: Arc::new(Fixed(Mutex::new(now))),
+            synced: Arc::new(AtomicBool::new(synced)),
+            boot_s: Arc::new(AtomicU64::new(1000)),
+            boot_id: Arc::new(Mutex::new("boot-a".into())),
+        }
+    }
+
+    fn hooks(&self) -> Hooks {
+        let (synced, boot_s, boot_id) = (self.synced.clone(), self.boot_s.clone(), self.boot_id.clone());
+        Hooks {
+            synced: Arc::new(move || synced.load(Ordering::Relaxed)),
+            boot_s: Arc::new(move || boot_s.load(Ordering::Relaxed)),
+            boot_id: Arc::new(move || boot_id.lock().unwrap().clone()),
+            ..Hooks::default()
+        }
+    }
+
+    /// Moves the wall clock and CLOCK_BOOTTIME on together.
+    fn later(&self, secs: u64) {
+        let mut t = self.clock.0.lock().unwrap();
+        *t += chrono::Duration::seconds(secs as i64);
+        self.boot_s.fetch_add(secs, Ordering::Relaxed);
+    }
+
+    fn engine(&self, dir: &Path, cfg: Retention, live_last: Option<NaiveDate>, free: Option<u64>) -> Engine {
+        Engine {
+            data_dir: dir.to_path_buf(),
+            live: "live".into(),
+            retention: cfg,
+            min_free_bytes: Storage::default().min_free_bytes,
+            hooks: self.hooks(),
+            clock: self.clock.clone(),
+            free_space: Arc::new(move |_| free),
+            live_last,
+            open: None,
+            saved: None,
+            closed: false,
+        }
+    }
+}
+
+fn now() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap()
+}
+
+/// The day `n` days before the date of `now()`.
+fn ago(n: u64) -> NaiveDate {
+    now().date_naive() - Days::new(n)
+}
+
+/// Writes one file of `bytes` per stream for `day` of `session` (gzipped name when `gz`).
+fn put(dir: &Path, session: &str, day: NaiveDate, gz: bool, bytes: usize) {
+    let s = dir.join(session);
+    std::fs::create_dir_all(&s).unwrap();
+    for st in STREAMS {
+        let name = stream_file_name(st, day) + if gz { ".gz" } else { "" };
+        std::fs::write(s.join(name), vec![b'x'; bytes]).unwrap();
+    }
+}
+
+fn has_day(dir: &Path, session: &str, day: NaiveDate) -> usize {
+    crate::list_stream_files(&dir.join(session)).unwrap().iter().filter(|f| f.day == day).count()
+}
+
+fn age_cfg(days: u32) -> Retention {
+    Retention { max_age_days: days, ..Retention::default() }
+}
+
+#[test]
+fn unsynced_clock_deletes_nothing_by_age_and_the_budget_still_works() {
+    let d = tempfile::tempdir().unwrap();
+    for n in [60, 50, 40] {
+        put(d.path(), "old", ago(n), true, 100);
+    }
+    put(d.path(), "live", ago(0), false, 100);
+    let host = Host::new(now(), false);
+    let cfg = Retention { max_age_days: 30, max_bytes: 4 * 100 * 2 + 4 * 10, ..Retention::default() };
+    let ev = host.engine(d.path(), cfg, Some(ago(0)), None).pass().unwrap();
+    assert_eq!((ev.clock, ev.since), (RetentionClock::Unsynced, Some(now())), "the event says: not in sync since T");
+    let rules: Vec<_> = ev.deleted.iter().map(|x| (x.day, x.rule)).collect();
+    assert_eq!(rules, vec![(ago(60), RetentionRule::Budget)]);
+    assert_eq!(ev.age_backlog_days, 2);
+    assert_eq!(has_day(d.path(), "old", ago(50)), 4);
+    let status = status(d.path()).unwrap();
+    assert_eq!((status.clock, status.age_backlog_days), (RetentionClock::Unsynced, 2), "linkwatch check reads it");
+}
+
+#[test]
+fn a_day_goes_with_all_its_streams_and_the_session_dir_stays() {
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "old", ago(40), true, 10);
+    put(d.path(), "old", ago(40), false, 10); // a day whose compression waits: both forms
+    put(d.path(), "old", ago(20), true, 10);
+    std::fs::write(d.path().join("old").join(META_FILE), b"{}").unwrap();
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), true);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(u64::MAX)).pass().unwrap();
+    assert_eq!(ev.deleted.len(), 1);
+    assert_eq!(ev.deleted[0].bytes, 8 * 10, "every file of the day");
+    assert_eq!(has_day(d.path(), "old", ago(40)), 0);
+    assert_eq!(has_day(d.path(), "old", ago(20)), 4);
+    assert!(d.path().join("old").join(META_FILE).exists());
+}
+
+#[test]
+fn the_plain_current_day_counts_at_its_size_after_the_gzip() {
+    // 23:00: today is plain and large; after the gzip at midnight it fits the budget, so the old
+    // day must stay.
+    let d = tempfile::tempdir().unwrap();
+    let plain = GZ_RATIO * 100;
+    put(d.path(), "old", ago(5), true, 100);
+    put(d.path(), "live", ago(0), false, plain as usize);
+    let cfg = Retention { max_bytes: 4 * 100 + 4 * 100 + 10, ..Retention::default() };
+    let host = Host::new(now(), true);
+    let ev = host.engine(d.path(), cfg, Some(ago(0)), None).pass();
+    assert!(ev.is_some_and(|e| e.deleted.is_empty() && e.over_budget_bytes.is_none()));
+    assert_eq!(has_day(d.path(), "old", ago(5)), 4);
+}
+
+const GZ_RATIO: u64 = crate::limits::GZ_RATIO_EST;
+
+#[test]
+fn a_crash_after_the_unlink_keeps_the_count_and_one_before_it_loses_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    for n in 40..46 {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), true);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass().unwrap();
+    assert_eq!(ev.deleted.len(), 2, "a new boot is suspect: 2 age days");
+    let saved = state_file::read(d.path()).unwrap();
+    assert_eq!(saved.cap_count, 2);
+    // The process dies after the unlink; a restart on the same boot, 1 h later.
+    host.later(3600);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass();
+    assert!(ev.is_none_or(|e| e.deleted.is_empty()), "no extra age day after a crash");
+    // A crash between the reservation and the unlink: the count is raised, the days are there.
+    let mut s = state_file::read(d.path()).unwrap();
+    s.reserved = vec![("old".into(), ago(43))];
+    state_file::write(d.path(), &s).unwrap();
+    host.later(3600);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), None).pass();
+    assert!(ev.is_none_or(|e| e.deleted.is_empty()));
+    assert_eq!(has_day(d.path(), "old", ago(43)), 4, "nothing lost");
+    assert!(state_file::read(d.path()).unwrap().reserved.is_empty(), "the next pass clears the list");
+}
+
+#[test]
+fn a_reboot_loop_deletes_at_most_2_age_days_in_all() {
+    let d = tempfile::tempdir().unwrap();
+    for n in 40..60 {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), true);
+    for boot in 0..6 {
+        *host.boot_id.lock().unwrap() = format!("boot-{boot}");
+        host.boot_s.store(30, Ordering::Relaxed);
+        let mut e = host.engine(d.path(), age_cfg(30), Some(ago(0)), None);
+        for _ in 0..20 {
+            e.pass();
+            host.later(3600);
+        }
+        e.close(); // or a power cut: the same for the count
+    }
+    let left = (40..60).filter(|&n| has_day(d.path(), "old", ago(n)) > 0).count();
+    assert_eq!(left, 18);
+}
+
+#[test]
+fn a_clock_wrong_forward_at_open_makes_nothing_more_old() {
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "old", ago(60), true, 10);
+    put(d.path(), "old", ago(45), true, 10);
+    put(d.path(), "live", ago(1), true, 10);
+    // The clock is 300 days ahead; the Start record of the run writes a day file of that day
+    // after `open`. The reference day comes from the list before it: the newest day + 1 = today.
+    let host = Host::new(now() + chrono::Duration::days(300), true);
+    let mut e = host.engine(d.path(), age_cfg(30), Some(ago(1)), None);
+    put(d.path(), "live", ago(0) + Days::new(300), false, 10);
+    let ev = e.pass().unwrap();
+    assert_eq!(ev.deleted.iter().map(|x| x.day).collect::<Vec<_>>(), vec![ago(60), ago(45)]);
+    assert_eq!(ev.age_backlog_days, 0);
+    assert_eq!(ev.ahead_days, Some(301), "the event says: the clock moved N days ahead of the newest data");
+    assert_eq!(has_day(d.path(), "live", ago(1)), 4);
+}
+
+/// The writer runs the pass from `maintain`, writes its event, and keeps the days of the open
+/// incident; `close` waits for the pass. With retention off nothing runs.
+#[tokio::test]
+async fn the_writer_runs_the_pass_and_writes_its_event() {
+    let d = tempfile::tempdir().unwrap();
+    for n in [50, 45, 44, 43] {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    let host = Host::new(now(), true);
+    let mut hooks = crate::Hooks { clock: host.clock.clone(), free_space: Arc::new(|_| Some(0)), ..crate::Hooks::default() };
+    hooks.retention = host.hooks();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let cfg = Storage { retention: Retention { max_age_days: 30, ..Retention::default() }, ..Storage::default() };
+    let (store, _) = crate::open_with(d.path(), crate::synth::meta("live", now()), &cfg, Events(tx), hooks).await.unwrap();
+    let ev = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(EventKind::Retention(e)) = rx.recv().await {
+                break e;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    store.set_open_incident(None);
+    store.close(serde_json::json!({})).await.unwrap();
+    assert_eq!(ev.deleted.len(), 4, "free space 0: age (2) then free space; got {ev:?}");
+    assert!(state_file::read(d.path()).is_some());
+}
+
+#[tokio::test]
+async fn with_retention_off_the_writer_deletes_nothing_also_with_no_free_space() {
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "old", ago(400), true, 10);
+    let host = Host::new(now(), true);
+    let hooks = crate::Hooks { clock: host.clock.clone(), free_space: Arc::new(|_| Some(0)), ..crate::Hooks::default() };
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let (store, _) = crate::open_with(d.path(), crate::synth::meta("live", now()), &Storage::default(), Events(tx), hooks).await.unwrap();
+    store.send(crate::model::Record::Event(EventKind::Note { text: "x".into() }));
+    store.close(serde_json::json!({})).await.unwrap();
+    assert_eq!(has_day(d.path(), "old", ago(400)), 4);
+    assert!(state_file::read(d.path()).is_none(), "no state file: retention never ran");
+}
+
+/// The events the writer wrote.
+struct Events(tokio::sync::mpsc::UnboundedSender<EventKind>);
+
+impl crate::Sink for Events {
+    fn written(&self, env: Arc<crate::model::Envelope>) {
+        if let Record::Event(e) = &env.rec {
+            let _ = self.0.send(e.clone());
+        }
+    }
+}
