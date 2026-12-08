@@ -289,8 +289,9 @@ fn the_live_run_starts_where_the_report_episode_starts() {
 }
 
 /// The observer is never blamed on the network (task 0379): a run that starts in our own
-/// speed test shows the first bad tick after it; a test inside an open run is our own load
-/// from its first tick, and the network run after it starts when the test ends. The report
+/// speed test, or after a few bad ticks before it (r3 f1), shows the first bad tick after it; a
+/// test inside an open run is our own load from its first tick, and the network run after it
+/// starts when the test ends. The report
 /// episode starts at its first bad tick (task 0402 r2 f2). A run whose episode the report has
 /// closed is over: a cable pulled later starts a new run at its debounced start, and a USB
 /// adapter pulled then is the host (r2 f1).
@@ -301,8 +302,16 @@ fn a_new_run_starts_after_our_own_test_and_after_a_closed_episode() {
     use RunOrigin::{Network, Observer, OwnLoad};
     // (case, role, phases, resets at ticks, (tick, since, origin) of the open run, report start)
     type Row = (&'static str, IfaceRole, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], &'static [(usize, i64, RunOrigin)], i64);
-    let rows: [Row; 4] = [
+    let rows: [Row; 5] = [
         ("our speed test, then the outage goes on", Wifi, &[(Up, 10), (OwnWan, 30), (Wan, 10)], &[], &[(49, 40, Network)], 10),
+        (
+            "2 counted ticks, our speed test, then the outage",
+            Wifi,
+            &[(Up, 10), (Wan, 2), (OwnWan, 30), (Wan, 10)],
+            &[],
+            &[(51, 42, Network)],
+            10,
+        ),
         (
             "our speed test inside an open run",
             Wifi,

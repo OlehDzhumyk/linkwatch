@@ -77,7 +77,8 @@ pub struct EvidenceTick {
 pub struct OutageEvidence {
     /// The first bad tick of the outage: the start of the analyzer's episode.
     start: Option<DateTime<Utc>>,
-    /// The first bad tick of the outage that is evidence (not [`super::discounted`]).
+    /// The first bad tick of the outage that is evidence (not [`super::discounted`]) after its
+    /// last discounted bad tick. Only the live open run reads it.
     first_counted: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     gateway: GatewayEvidence,
@@ -117,7 +118,11 @@ impl OutageEvidence {
         }
         self.start.get_or_insert(t.at);
         self.last_bad = Some(t.at);
-        if !t.discounted {
+        if t.discounted {
+            // As the debounce forgets its candidate on our own bad tick: the ticks before our
+            // activity do not start a network run after it (task 0402 r3).
+            self.first_counted = None;
+        } else {
             self.first_counted.get_or_insert(t.at);
             self.gateway.add(t.answered);
         }
@@ -151,8 +156,9 @@ fn is_past_gap(last_bad: DateTime<Utc>, at: DateTime<Utc>, gap_s: i64) -> bool {
 pub struct OutageRun {
     /// The first bad tick.
     pub start: DateTime<Utc>,
-    /// The first bad tick that is evidence: not our own activity, not a late host
-    /// ([`super::discounted`]). `None` while every bad tick was discounted.
+    /// The first bad tick that is evidence (not our own activity, not a late host:
+    /// [`super::discounted`]) after the last discounted bad tick. `None` while the last bad tick
+    /// was discounted. Only the live open run reads it; the report episode starts at `start`.
     pub first_counted: Option<DateTime<Utc>>,
     /// The last bad tick.
     pub last_bad: DateTime<Utc>,
@@ -296,10 +302,13 @@ mod tests {
         let run = |a, c: Option<i64>, b| Some(OutageRun { start: t(a), first_counted: c.map(t), last_bad: t(b) });
         assert_eq!(feed(10, PathState::WanDown, true), run(10, None, 10), "our own tick starts the run, but counts not");
         assert_eq!(feed(11, PathState::LanDown, false), run(10, Some(11), 11), "another bad state: the same run");
-        assert_eq!(feed(16, PathState::Ok, false), run(10, Some(11), 11), "a good tick inside the gap keeps it");
-        assert!(!run(10, Some(11), 11).unwrap().is_stale(t(16), 5) && run(10, Some(11), 11).unwrap().is_stale(t(17), 5));
-        assert_eq!(feed(17, PathState::Ok, false), None, "after the gap: over");
-        assert_eq!(feed(18, PathState::WanDown, false), run(18, Some(18), 18), "the next bad tick starts a new run");
+        assert_eq!(feed(12, PathState::LanDown, true), run(10, None, 12), "our own tick again: the counted start is gone");
+        assert_eq!(feed(13, PathState::LanDown, false), run(10, Some(13), 13), "the first counted tick after it");
+        assert_eq!(feed(14, PathState::Ok, true), run(10, Some(13), 13), "our own good tick changes nothing");
+        assert_eq!(feed(16, PathState::Ok, false), run(10, Some(13), 13), "a good tick inside the gap keeps it");
+        assert!(!run(10, Some(13), 13).unwrap().is_stale(t(18), 5) && run(10, Some(13), 13).unwrap().is_stale(t(19), 5));
+        assert_eq!(feed(19, PathState::Ok, false), None, "after the gap: over");
+        assert_eq!(feed(20, PathState::WanDown, false), run(20, Some(20), 20), "the next bad tick starts a new run");
     }
 
     #[test]

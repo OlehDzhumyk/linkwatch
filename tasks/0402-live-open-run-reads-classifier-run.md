@@ -81,3 +81,13 @@ f3: live, `has_link(carrier, inst)` equals `carrier`, because `inst` lacks link 
   the last bad tick). A new outage run never continues an open run that the old one held.
 - f4: an open run keeps its run start and reset while it stays open.
 - A run shorter than the debounce has a report episode but no open run (the debounce).
+
+## Round 3 (re-check r2, Opus: f1, f2)
+
+- f1: Up 10, Wan 2 (counted), own test 30, Wan 10. On 98c37e3 the live run showed since t10,
+  network (our 30 s test as network time). Now `OutageEvidence::add` forgets `first_counted` on a
+  discounted bad tick, as the debounce forgets its candidate on our own bad tick: since t42.
+  A late-host bad tick is discounted too, so it also clears it (the observer is never the
+  network). `first_counted` is live only: gateway evidence, `start`, `last_bad` and the verdict
+  do not change.
+- f2: CHANGELOG says the live start after our own test and the live end at the episode close.
