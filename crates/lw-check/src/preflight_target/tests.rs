@@ -203,3 +203,30 @@ fn the_next_start_line_says_which_start_it_assumes() {
         assert!(line.contains("assumes a start with no --point, --label or --new-session"), "{line}");
     }
 }
+
+/// Which tunnel has the route of the host to the internet, in a fake sysfs tree with two tunnels and
+/// a wired interface. `used` is the interfaces that the kernel would send internet traffic through.
+#[test]
+fn the_vpn_line_names_the_tunnel_that_has_the_default_route() {
+    let (_, root) = config_with(Stored::Nothing);
+    let net = root.0.join("sys/class/net");
+    for (name, kind) in [("tun0", "65534"), ("wg0", "65534"), ("eth0", "1")] {
+        std::fs::create_dir_all(net.join(name)).unwrap();
+        std::fs::write(net.join(name).join("type"), kind).unwrap();
+        std::fs::write(net.join(name).join("operstate"), "unknown").unwrap();
+    }
+    let ifaces = [("eth0".to_string(), IfaceRole::Ethernet)];
+    let rows: [(&str, &[&str], Option<&str>); 4] = [
+        ("default route via tun0", &["tun0"], Some("tun0")),
+        ("default route via wg0", &["wg0"], Some("wg0")),
+        ("default route via eth0", &["eth0"], None),
+        ("no default route", &[], None),
+    ];
+    for (case, used, want) in rows {
+        let got = vpn_route(&root.0, &ifaces, |left_out| {
+            let used: Vec<String> = used.iter().map(|s| s.to_string()).collect();
+            Sentinels::new(&root.0, left_out).with_egress(move || Some(used.clone()))
+        });
+        assert_eq!(got.as_deref(), want, "{case}");
+    }
+}
