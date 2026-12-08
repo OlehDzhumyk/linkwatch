@@ -21,6 +21,14 @@ All notable changes to `linkwatch` are documented in this file.
   longer counts in the layer counts or asks the provider for a line ticket. The part of an outage
   that only polluted points saw, outside every outage of a clean point, stays `not_confirmed`. A
   pack of one session and sessions with no polluted point are unchanged.
+- **The Now view gives the start and end time of the report (task 0402):** an open run of bad
+  ticks now starts at its first bad tick, where the report episode of the same ticks starts, not
+  when the debounced state turned bad (at 1 s ticks: 2 s earlier). A run that starts in or just
+  before our own speed test or scan starts after it: our own test never counts as network time.
+  The run stays open until the report closes the episode (more than the merge gap after the last
+  bad tick), so a short return inside the merge gap shows no gap and no new start time. The
+  monitor reads the classifier's outage run; its own second run tracker is gone. Verdicts, the
+  report and the API fields do not change.
 - **The support pack agrees with the comparison about a polluted point (task 0400):** with two or
   more sessions, a Wi-Fi outage of a session with Observer Trust `polluted` no longer makes the pack
   say "Wi-Fi only", also when its own cable stayed up. The comparison detail for a clean and a

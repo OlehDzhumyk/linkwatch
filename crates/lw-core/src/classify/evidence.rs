@@ -75,6 +75,11 @@ pub struct EvidenceTick {
 /// fail. A late tick (`Sample::overrun`) is the same: its probes can have timed out on the host.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutageEvidence {
+    /// The first bad tick of the outage: the start of the analyzer's episode.
+    start: Option<DateTime<Utc>>,
+    /// The first bad tick of the outage that is evidence (not [`super::discounted`]) after its
+    /// last discounted bad tick. Only the live open run reads it.
+    first_counted: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     gateway: GatewayEvidence,
 }
@@ -83,12 +88,17 @@ impl OutageEvidence {
     /// No outage yet. Its proof needs at least `debounce_ticks` bad ticks
     /// ([`GatewayEvidence::min_ticks`]).
     pub fn new(debounce_ticks: u32) -> Self {
-        Self { last_bad: None, gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE } }
+        Self {
+            start: None,
+            first_counted: None,
+            last_bad: None,
+            gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE },
+        }
     }
 
     /// The last bad tick is more than `gap_s` seconds before `at`: the outage is over.
     pub fn is_stale(&self, at: DateTime<Utc>, gap_s: i64) -> bool {
-        self.last_bad.is_some_and(|t| (at - t).num_seconds() > gap_s)
+        self.last_bad.is_some_and(|t| is_past_gap(t, at, gap_s))
     }
 
     /// Ends the outage when a tick with link at `at` comes more than `gap_s` seconds after its
@@ -106,8 +116,14 @@ impl OutageEvidence {
         if !super::is_bad(t.state) {
             return;
         }
+        self.start.get_or_insert(t.at);
         self.last_bad = Some(t.at);
-        if !t.discounted {
+        if t.discounted {
+            // As the debounce forgets its candidate on our own bad tick: the ticks before our
+            // activity do not start a network run after it (task 0402 r3).
+            self.first_counted = None;
+        } else {
+            self.first_counted.get_or_insert(t.at);
             self.gateway.add(t.answered);
         }
     }
@@ -120,6 +136,40 @@ impl OutageEvidence {
     /// The time of the last bad tick of the outage.
     pub fn last_bad(&self) -> Option<DateTime<Utc>> {
         self.last_bad
+    }
+
+    /// The bad ticks of the outage: its first and its last; `None` before the first bad tick.
+    pub fn run(&self) -> Option<OutageRun> {
+        Some(OutageRun { start: self.start?, first_counted: self.first_counted, last_bad: self.last_bad? })
+    }
+}
+
+/// `at` is more than `gap_s` seconds after the last bad tick `last_bad`: the one merge rule of an
+/// outage and an analyzer episode.
+fn is_past_gap(last_bad: DateTime<Utc>, at: DateTime<Utc>, gap_s: i64) -> bool {
+    (at - last_bad).num_seconds() > gap_s
+}
+
+/// The run of bad ticks of one outage ([`OutageEvidence::run`]): it starts where the analyzer's
+/// episode of the same ticks starts. The live open run reads it (task 0402).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutageRun {
+    /// The first bad tick.
+    pub start: DateTime<Utc>,
+    /// The first bad tick that is evidence (not our own activity, not a late host:
+    /// [`super::discounted`]) after the last discounted bad tick. `None` while the last bad tick
+    /// was discounted. Only the live open run reads it; the report episode starts at `start`.
+    pub first_counted: Option<DateTime<Utc>>,
+    /// The last bad tick.
+    pub last_bad: DateTime<Utc>,
+}
+
+impl OutageRun {
+    /// The run is over at `at`: more than `gap_s` seconds after its last bad tick
+    /// ([`OutageEvidence::is_stale`]). The classifier ends it only at the next tick with link, so
+    /// a path without link (a wired path without carrier) keeps a run that is over.
+    pub fn is_stale(&self, at: DateTime<Utc>, gap_s: i64) -> bool {
+        is_past_gap(self.last_bad, at, gap_s)
     }
 }
 
@@ -234,6 +284,31 @@ mod tests {
         assert!(router_answered(&Sample { net: MultiResult { ok: 1, of: 3, rtt_ms: Some(15.0) }, ..base.clone() }));
         assert!(router_answered(&Sample { gw: None, tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) }), ..base.clone() }));
         assert!(!router_answered(&Sample { gw: None, ..base }), "no gateway probe");
+    }
+
+    /// The run starts at the first bad tick, our own ticks too, as the analyzer's episode does;
+    /// a tick with link after the merge gap ends it (task 0402).
+    #[test]
+    fn the_outage_run_starts_at_the_first_bad_tick_and_ends_after_the_merge_gap() {
+        let t = |s: i64| DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap();
+        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, discounted };
+        let mut e = OutageEvidence::new(3);
+        let mut feed = |s, state, discounted| {
+            e.end_if_stale(t(s), 5);
+            e.add(tick(s, state, discounted));
+            e.run()
+        };
+        assert_eq!(feed(9, PathState::Ok, false), None, "no bad tick: no run");
+        let run = |a, c: Option<i64>, b| Some(OutageRun { start: t(a), first_counted: c.map(t), last_bad: t(b) });
+        assert_eq!(feed(10, PathState::WanDown, true), run(10, None, 10), "our own tick starts the run, but counts not");
+        assert_eq!(feed(11, PathState::LanDown, false), run(10, Some(11), 11), "another bad state: the same run");
+        assert_eq!(feed(12, PathState::LanDown, true), run(10, None, 12), "our own tick again: the counted start is gone");
+        assert_eq!(feed(13, PathState::LanDown, false), run(10, Some(13), 13), "the first counted tick after it");
+        assert_eq!(feed(14, PathState::Ok, true), run(10, Some(13), 13), "our own good tick changes nothing");
+        assert_eq!(feed(16, PathState::Ok, false), run(10, Some(13), 13), "a good tick inside the gap keeps it");
+        assert!(!run(10, Some(13), 13).unwrap().is_stale(t(18), 5) && run(10, Some(13), 13).unwrap().is_stale(t(19), 5));
+        assert_eq!(feed(19, PathState::Ok, false), None, "after the gap: over");
+        assert_eq!(feed(20, PathState::WanDown, false), run(20, Some(20), 20), "the next bad tick starts a new run");
     }
 
     #[test]

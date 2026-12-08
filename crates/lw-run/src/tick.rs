@@ -62,6 +62,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let now = chrono::Utc::now();
     let mut paths = Paths::new(&ctx, now);
     let mut links = LinkTrack::default();
+    let mut runs = open_run::Runs::default();
     let mut verdict = VerdictTrack::new(cfg.classify.debounce_ticks, cfg.alerts.min_outage_s, now);
     let mut tick: u64 = 0;
     let mut clock = TickClock::new(period, timeout);
@@ -102,7 +103,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
         verdict.publish(&ctx, step, hop.addr());
-        open_run::publish(&ctx.live, &ctx.cfg.classify, at);
+        open_run::publish(&ctx.live, &ctx.cfg.classify, paths.classifiers(), &mut runs, at);
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
     }

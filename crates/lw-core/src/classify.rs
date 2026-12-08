@@ -17,7 +17,7 @@ use cross_path::beyond_router;
 pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
 pub use debounce::Debounce;
 use dns::DnsMemory;
-pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
+pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use loss_window::{LossWindow, WindowTick};
 pub use scan_tail::{OwnActivity, ScanTail};
@@ -121,6 +121,14 @@ impl PathClassifier {
     /// The offline analyzer counts the same per episode (stage `episodes`).
     pub fn gateway_evidence(&self) -> GatewayEvidence {
         self.outage.gateway()
+    }
+
+    /// The run of bad ticks of the current outage, by the same rule as the analyzer's episode:
+    /// it starts at the first bad tick with link ([`has_link`], [`is_no_link_tick`]) and ends at
+    /// a tick with link more than the merge gap after its last bad tick. The live open run reads
+    /// it (task 0402).
+    pub fn outage_run(&self) -> Option<OutageRun> {
+        self.outage.run()
     }
 
     pub fn state(&self) -> PathState {
