@@ -276,12 +276,25 @@ fn alone_on_wifi(state: PathState, cause: Verdict) -> Episode {
     one_path(Episode { cause, ..wifi_ep(state, 1) })
 }
 
+/// `s` with the gateway MAC `mac` as its network fingerprint.
+fn on_lan(mut s: SessionResult, mac: &str) -> SessionResult {
+    s.network.gateway_mac = Some(mac.into());
+    s
+}
+
+/// `s` with a gateway address and subnet and no MAC: two such sessions are likely on one network.
+fn likely_lan(mut s: SessionResult) -> SessionResult {
+    (s.network.gateway_ip, s.network.subnet) = (Some([192, 0, 2, 1].into()), Some("192.0.2.0/24".into()));
+    s
+}
+
 #[test]
 fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi_only() {
     use IfaceRole::{Ethernet, Wifi};
     use PathState::*;
     let cable = || session(0, 8, &[Ethernet], vec![]);
-    let rows: [(&str, Vec<SessionResult>, u32); 15] = [
+    let unproven = |state| session(0, 8, &[Wifi], vec![alone_on_wifi(state, Verdict::SinglePath)]);
+    let rows: [(&str, Vec<SessionResult>, u32); 21] = [
         ("cable session at that time", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
         ("one dual-path session", vec![session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(LinkDown, 1)])], 1),
         ("cable session over before", vec![cable(), session(7, 15, &[Wifi], vec![wifi_ep(LanDown, 12)])], 0),
@@ -301,10 +314,29 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
         ("inconclusive", vec![cable(), session(0, 8, &[Wifi], vec![inconclusive(wifi_ep(LanDown, 1))])], 0),
         ("cable gap at that time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![half_past(wifi_ep(LanDown, 2))])], 0),
         ("cable gap at another time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
-        // Task 0375: the state alone does not place the fault beyond the radio.
-        ("internet down, not proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::SinglePath)])], 1),
-        ("ISP hop down, not proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(IspDown, Verdict::SinglePath)])], 1),
-        ("internet down, proven", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::UpstreamProblem)])], 0),
+        // Task 0375: without a router answer the state is no proof. Then only a cable on the same
+        // network can disprove it (ADR 0010 rule 4).
+        ("internet down, not proven, same network", vec![on_lan(cable(), "a"), on_lan(unproven(WanDown), "a")], 1),
+        ("ISP hop down, not proven, same network", vec![on_lan(cable(), "a"), on_lan(unproven(IspDown), "a")], 1),
+        ("internet down, not proven, likely network", vec![likely_lan(cable()), likely_lan(unproven(WanDown))], 1),
+        ("internet down, not proven, unknown network", vec![cable(), unproven(WanDown)], 0),
+        ("ISP hop down, not proven, unknown network", vec![cable(), unproven(IspDown)], 0),
+        ("internet down, not proven, other network", vec![on_lan(cable(), "b"), on_lan(unproven(WanDown), "a")], 0),
+        (
+            "the cable on the same network was measured at another time",
+            vec![on_lan(session(7, 15, &[Ethernet], vec![]), "a"), cable(), on_lan(unproven(WanDown), "a")],
+            0,
+        ),
+        (
+            "its own cable path had no data then",
+            vec![on_lan(session(0, 8, &[Ethernet, Wifi], vec![alone_on_wifi(WanDown, Verdict::SinglePath)]), "a")],
+            0,
+        ),
+        (
+            "internet down, proven",
+            vec![on_lan(cable(), "a"), on_lan(session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::UpstreamProblem)]), "a")],
+            0,
+        ),
         // `dns_down` needs an answer over the radio (ADR 0010, R4).
         ("DNS down, no layer", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(DnsDown, Verdict::SinglePath)])], 0),
     ];

@@ -95,9 +95,11 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 - **A Wi-Fi outage without a router answer can be a Wi-Fi-only fault (task 0375):** one Wi-Fi path
   with `isp_down` or `wan_down` and no proof that the router answered (ADR 0010) now counts for the
-  Wi-Fi-only fault of the support pack, when a cable was measured at that time. Before, the state
-  alone placed such an outage beyond the radio. So a router that never answers ping could not give
-  a Wi-Fi-only fault for these outages. `dns_down` and a proven outage count as before.
+  Wi-Fi-only fault of the support pack, when a cable of another session on the same network (`Same`
+  or `Likely`) was measured at that time. Before, the state alone placed such an outage beyond the
+  radio. So a router that never answers ping could not give a Wi-Fi-only fault for these outages.
+  With an unknown network such an outage still counts for nothing. `dns_down` and a proven outage
+  count as before.
 - **Support pack rules count the incidents that the asks quote (task 0380):** which asks apply and
   the Wi-Fi-only and load-only faults now come from the same incident list of the final episodes as
   the count and the times in the ask text, not from the counts of the report. Before, a one-path

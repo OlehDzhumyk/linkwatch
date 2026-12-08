@@ -47,3 +47,5 @@ outages, corrected by a cable session, gave no provider ask and a Wi-Fi-only red
 - `compare::one_path::reconcile` still moves `report.incidents` one count per episode. No pack rule
   reads that map now. Delete the move and its asserts in `crates/lw-core/src/compare_tests.rs`
   (not owned by this task).
+- Review round 1: add a dedicated test for an episode that is polluted and capped after
+  `incidents::merge`. The pack rules read the final episodes; no test holds this case.

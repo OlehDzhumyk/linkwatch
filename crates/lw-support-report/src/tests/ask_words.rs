@@ -211,12 +211,13 @@ fn an_ask_applies_and_counts_from_the_incidents_it_quotes_after_a_reconcile() {
 }
 
 /// Task 0375: a Wi-Fi `WanDown` beside a cable that stayed up. Without a router answer analyze
-/// names no layer (`SinglePath`); with the proof of ADR 0010 it names one.
+/// names no layer (`SinglePath`); with the proof of ADR 0010 it names one. Without the proof only
+/// a cable on the same network says that Wi-Fi failed.
 #[test]
 fn a_wifi_outage_without_proof_beyond_the_router_beside_a_cable_is_wifi_only() {
     let rows = [
         ("no proof, same network", Verdict::SinglePath, true, true),
-        ("no proof, unknown network", Verdict::SinglePath, false, true),
+        ("no proof, unknown network", Verdict::SinglePath, false, false),
         ("proven, unknown network", Verdict::UpstreamProblem, false, false),
         // ADR 0010 rule 4: the cable on the same network disproves the layer.
         ("proven, same network", Verdict::UpstreamProblem, true, true),

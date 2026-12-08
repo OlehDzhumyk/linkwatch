@@ -29,6 +29,9 @@ the proof (the one-path correction names it `wifi_problem`, ADR 0010 rule 4). So
 The fact is `Episode::failed_beyond_radio` (stage `cross_path`): no new field, no format change.
 A proven outage is not Wi-Fi-only when the network match is `Unknown`; on the same network
 ADR 0010 rule 4 still makes it a Wi-Fi fault, as before.
+Review round 1, f1: an unproven `isp_down` or `wan_down` now needs a cable of another session on a
+`Same` or `Likely` network (`pack_rules/wifi_only.rs:can_disprove`). With an unknown network it
+fails closed, as ADR 0010 says.
 
 ## How to check
 
