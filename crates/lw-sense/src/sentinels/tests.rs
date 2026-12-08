@@ -95,6 +95,46 @@ fn another_interface_or_a_usb_remove_is_a_uevent_without_an_alert() {
     );
 }
 
+#[test]
+fn a_remove_and_an_add_within_one_second_are_two_uevents_and_one_alert() {
+    let t = Tree::new();
+    let device = t.0.join("sys/class/net/wlo1/device");
+    std::fs::create_dir_all(&device).unwrap();
+    std::os::unix::fs::symlink("../drivers/fakewifi", device.join("driver")).unwrap();
+    let script = Script(vec![uevent("remove", "net", &["INTERFACE=wlo1"]), uevent("add", "net", &["INTERFACE=wlo1"])].into());
+    let mut l = Listener::new(script, &t.0, &["wlo1".into()]);
+    // The interface is gone when its removal is read: the driver is the one from the start.
+    std::fs::remove_file(device.join("driver")).unwrap();
+    let mut got = l.next_events().unwrap();
+    got.extend(l.next_events().unwrap());
+    assert_eq!(alerts(&got).len(), 1, "{got:?}");
+    let seen: Vec<_> = stored(&got).iter().map(|u| (u.action, u.driver.as_deref())).collect();
+    assert_eq!(seen, [(UeventAction::Remove, Some("fakewifi")), (UeventAction::Add, Some("fakewifi"))]);
+}
+
+#[test]
+fn a_burst_is_bounded_and_counted_and_does_not_hide_a_monitored_remove() {
+    let mut datagrams: Vec<Received> = (0..100).map(|_| uevent("remove", "usb", &[])).collect();
+    datagrams.push(uevent("remove", "net", &["INTERFACE=wlo1"]));
+    let t = Tree::new();
+    let mut l = Listener::new(Script(datagrams.into()), &t.0, &["wlo1".into()]);
+    let got: Vec<EventKind> = (0..101).flat_map(|_| l.next_events().unwrap()).collect();
+    assert_eq!((stored(&got).len(), alerts(&got).len()), (61, 1));
+    let lost = l.flush();
+    assert_eq!(stored(&lost).iter().map(|u| (u.action, u.lost)).collect::<Vec<_>>(), [(UeventAction::Gap, Some(40))]);
+}
+
+#[test]
+fn a_veth_pair_is_dropped_and_a_name_made_from_a_mac_keeps_only_its_prefix() {
+    let got = events(vec![
+        uevent("add", "net", &["INTERFACE=veth1a2b3c"]),
+        uevent("add", "net", &["INTERFACE=enx020000000001"]),
+        uevent("change", "net", &["INTERFACE=eth7"]),
+        uevent("remove", "block", &[]),
+    ]);
+    assert_eq!(stored(&got).iter().map(|u| u.iface.as_deref()).collect::<Vec<_>>(), [Some("enx")]);
+}
+
 /// A tunnel interface as sysfs shows it: no device behind it.
 fn tunnel(t: &Tree, name: &str) {
     t.put(&format!("sys/class/net/{name}/type"), "65534\n");

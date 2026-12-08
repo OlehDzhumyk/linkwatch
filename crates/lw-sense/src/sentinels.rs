@@ -23,12 +23,21 @@
 use crate::model::RunCounters;
 use std::path::{Path, PathBuf};
 
+mod budget;
 mod limits;
 mod listener;
+mod socket;
 #[cfg(test)]
 mod tests;
+mod uevent;
 
 pub use listener::{Listener, Source};
+pub use socket::Socket;
+
+/// A listener on the kernel's uevent group for the monitored `ifaces`.
+pub fn open(ifaces: &[String]) -> anyhow::Result<Listener<Socket>> {
+    Ok(Listener::new(Socket::open()?, Path::new("/"), ifaces))
+}
 
 /// Which interfaces the kernel would use to reach the internet. None: it cannot tell.
 type Egress = Box<dyn FnMut() -> Option<Vec<String>> + Send>;

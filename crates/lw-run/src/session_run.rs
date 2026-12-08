@@ -181,6 +181,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("rtnl", ctx.clone(), crate::rtnl_task::rtnl_loop));
     tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
+    tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
 }
 
 /// Stops the tasks within a bounded time, writes the stop record and closes the store.
