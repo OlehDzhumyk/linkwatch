@@ -87,19 +87,28 @@ fn lines(stored: Stored, now: &[PathTarget], vpn: Option<&str>) -> Vec<(Level, S
 
 type Row = (&'static str, Stored, Vec<PathTarget>, Option<&'static str>, Vec<(Level, &'static str)>);
 
+const ETH_LINE: (Level, &str) = (Level::Ok, "eth0: gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24");
+const WIFI_LINE: (Level, &str) = (Level::Ok, "wlo1: Wi-Fi \"TestNet\", gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24");
+const CONTINUES: (Level, &str) = (Level::Ok, "the next start continues session 20261208T010203Z (same network)");
+
+/// Both paths on network A.
+fn a() -> Vec<PathTarget> {
+    vec![wired(Some(MAC_A), "192.0.2.1"), wifi("TestNet", Some(MAC_A))]
+}
+
+/// A closed session continues only while its last heartbeat is recent.
+fn age_rows() -> [Row; 2] {
+    let new_session = (Level::Ok, "the next start opens a new session (it does not continue session 20261208T010203Z");
+    [
+        ("closed 1 h ago", Stored::Closed(a(), 1), a(), None, vec![ETH_LINE, WIFI_LINE, CONTINUES]),
+        ("closed more than 12 h ago", Stored::Closed(a(), 13), a(), None, vec![ETH_LINE, WIFI_LINE, new_session]),
+    ]
+}
+
 fn rows() -> Vec<Row> {
     use Level::{Info, Ok as Fine, Warn};
-    let a = || vec![wired(Some(MAC_A), "192.0.2.1"), wifi("TestNet", Some(MAC_A))];
-    let eth_line = (Fine, "eth0: gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24");
-    let wifi_line = (Fine, "wlo1: Wi-Fi \"TestNet\", gateway 192.0.2.1, MAC known, subnet 192.0.2.0/24");
     vec![
-        (
-            "same network",
-            Stored::Open(a()),
-            a(),
-            None,
-            vec![eth_line, wifi_line, (Fine, "the next start continues session 20261208T010203Z (same network)")],
-        ),
+        ("same network", Stored::Open(a()), a(), None, vec![ETH_LINE, WIFI_LINE, CONTINUES]),
         (
             "another SSID",
             Stored::Open(vec![wifi("TestNet", Some(MAC_A))]),
@@ -116,8 +125,8 @@ fn rows() -> Vec<Row> {
             vec![wifi("TestNet", Some(MAC_B)), wired(Some(MAC_A), "192.0.2.1")],
             None,
             vec![
-                wifi_line,
-                eth_line,
+                WIFI_LINE,
+                ETH_LINE,
                 (Fine, "no session yet: the first start opens one"),
                 (Warn, "wlo1 and eth0 reach different gateways: the paths do not measure one network"),
             ],
@@ -127,36 +136,14 @@ fn rows() -> Vec<Row> {
             Stored::Open(vec![wifi("TestNet", None)]),
             vec![wifi("TestNet", None), wired(Some(MAC_A), "192.0.2.1")],
             None,
-            vec![
-                (Info, "wlo1: Wi-Fi \"TestNet\", gateway 192.0.2.1, gateway MAC not yet known"),
-                eth_line,
-                (Fine, "the next start continues session 20261208T010203Z (same network)"),
-            ],
+            vec![(Info, "wlo1: Wi-Fi \"TestNet\", gateway 192.0.2.1, gateway MAC not yet known"), ETH_LINE, CONTINUES],
         ),
         (
             "one path down",
             Stored::Open(a()),
             vec![wired(Some(MAC_A), "192.0.2.1"), down()],
             None,
-            vec![
-                eth_line,
-                (Info, "wlo1: no gateway at this moment"),
-                (Fine, "the next start continues session 20261208T010203Z (same network)"),
-            ],
-        ),
-        (
-            "closed 1 h ago",
-            Stored::Closed(a(), 1),
-            a(),
-            None,
-            vec![eth_line, wifi_line, (Fine, "the next start continues session 20261208T010203Z (same network)")],
-        ),
-        (
-            "closed more than 12 h ago",
-            Stored::Closed(a(), 13),
-            a(),
-            None,
-            vec![eth_line, wifi_line, (Fine, "the next start opens a new session (it does not continue session 20261208T010203Z")],
+            vec![ETH_LINE, (Info, "wlo1: no gateway at this moment"), CONTINUES],
         ),
         (
             "VPN has the default route",
@@ -164,7 +151,7 @@ fn rows() -> Vec<Row> {
             vec![wired(Some(MAC_A), "192.0.2.1")],
             Some("tun0"),
             vec![
-                eth_line,
+                ETH_LINE,
                 (Fine, "no session yet"),
                 (Warn, "the default route of the host goes through tun0 (VPN): probes stay on each path"),
             ],
@@ -174,7 +161,7 @@ fn rows() -> Vec<Row> {
 
 #[test]
 fn check_names_the_network_and_what_the_next_start_does() {
-    for (case, stored, now, vpn, want) in rows() {
+    for (case, stored, now, vpn, want) in rows().into_iter().chain(age_rows()) {
         let got = lines(stored, &now, vpn);
         assert_eq!(got.len(), want.len(), "{case}: {got:?}");
         for ((level, detail), (want_level, start)) in got.iter().zip(&want) {
