@@ -430,3 +430,6 @@ impl HostMonitor {
 
 #[cfg(test)]
 mod tests;
+
+mod mem_total;
+pub use mem_total::{mem_total_bytes, parse_mem_total};

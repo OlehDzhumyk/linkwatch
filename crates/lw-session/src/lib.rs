@@ -222,3 +222,6 @@ mod counters_tests {
         assert_eq!(report(&dir), without, "an older reader");
     }
 }
+
+#[cfg(test)]
+mod window_tests;
