@@ -1,11 +1,11 @@
 ---
 id: 0422
 title: Link and host counters during the run: carrier changes, NIC errors, /proc/net/snmp, PSI, softnet, vmstat
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/w27-0422
 ---
 
 ## Why
@@ -31,3 +31,23 @@ Model: Sonnet. Kind: collector. Runs in wave A.
 ## How to check
 
 Full CI on the CI host.
+
+## State table (hard cases)
+
+A change is `now - before` for one counter. `null` is unknown. It is never 0.
+
+| Case | Change | `not_seen` | State after |
+|---|---|---|---|
+| first read of the run | null for each counter; `secs` null | missing sources only | the read is kept |
+| counter is equal or higher | `now - before` (0 is a real 0) | - | the read is kept |
+| counter is lower (driver reload) | null for this counter | - | the read is kept |
+| `ifindex` changed (interface re-created), also with higher counters | null for each counter of the path | - | the read is kept |
+| interface gone | null for each field of the path | `<iface>` | nothing to compare with |
+| interface is back | null (as a first read) | - | the read is kept |
+| one file missing or not readable | null for this field, also on the next read | `<iface>:<field>` or `<field>` | other fields change as usual |
+| softnet counter wraps at 32 bits | `now - before` modulo 2^32, per CPU, then the sum | - | the read is kept |
+| softnet CPU set changed | null | - | the read is kept |
+| other 32-bit counter wraps (32-bit kernel) | null (the same as a lower counter: no way to tell) | - | the read is kept |
+| no PSI files (old kernel) | stall fields null | the 3 stall fields | other fields change as usual |
+| not Linux (no `/sys`, no `/proc`) | all null | the interface and each host field | - |
+| `check` output | text unchanged (it shows 0 for a file that is not there, as before) | - | - |

@@ -477,3 +477,5 @@ mod tests;
 mod verdict;
 mod wifi;
 pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
+mod run_counters;
+pub use run_counters::{HostCounters, LinkCounters, RunCounters};
