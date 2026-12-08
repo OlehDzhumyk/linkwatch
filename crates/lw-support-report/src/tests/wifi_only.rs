@@ -182,12 +182,16 @@ fn a_polluted_point_asks_the_provider_for_no_line_ticket() {
         // One session alone is compared with nothing: its report stands.
         ("polluted B alone", vec![line_point("b", Polluted)], true),
     ];
-    for (name, sessions, want) in rows {
-        let pack = isp_pack(&sessions);
-        let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(codes.contains(&"isp_check_access_line"), want, "{name}: {codes:?}");
-        assert_eq!(pack.verdict_headline.contains("likely the line"), want, "{name}: {}", pack.verdict_headline);
-    }
+    // Name, the line ask, the headline that names the line. All rows at once: one failure shows each.
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, want)| {
+            let pack = isp_pack(&sessions);
+            let ask = pack.asks.iter().any(|a| a.code == "isp_check_access_line");
+            ((name, ask, pack.verdict_headline.contains("likely the line")), (name, want, want))
+        })
+        .unzip();
+    assert_eq!(got, want);
 }
 
 /// `point` with the evening findings of `codes`.
@@ -214,11 +218,14 @@ fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
         ("polluted B alone", vec![b(Polluted, slow)], true, false),
         ("every point polluted", vec![b(Polluted, slow), b(Polluted, slow)], false, false),
     ];
-    for (name, sessions, ask, household) in rows {
-        let pack = isp_pack(&sessions);
-        let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(codes.contains(&"isp_evening_congestion"), ask, "{name}: {codes:?}");
-        let surge = i18n::finding_household_evening_surge(SupportLang::En);
-        assert_eq!(pack.findings.iter().any(|f| f == surge), household, "{name}: {:?}", pack.findings);
-    }
+    let surge = i18n::finding_household_evening_surge(SupportLang::En);
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, ask, household)| {
+            let pack = isp_pack(&sessions);
+            let got_ask = pack.asks.iter().any(|a| a.code == "isp_evening_congestion");
+            ((name, got_ask, pack.findings.iter().any(|f| f == surge)), (name, ask, household))
+        })
+        .unzip();
+    assert_eq!(got, want);
 }

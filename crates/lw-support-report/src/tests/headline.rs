@@ -341,8 +341,9 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         ("polluted B alone", vec![line_point("b", Polluted)], line),
         ("every point polluted", vec![line_point("b", Polluted), line_point("d", Polluted)], waiting),
     ];
-    for (name, sessions, want) in rows {
-        let (_, pack) = pack_and_web(&sessions, SupportLang::En);
-        assert_eq!(pack.verdict_headline, want, "{name}");
-    }
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, want)| ((name, pack_and_web(&sessions, SupportLang::En).1.verdict_headline), (name, want.to_string())))
+        .unzip();
+    assert_eq!(got, want);
 }
