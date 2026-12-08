@@ -1,6 +1,8 @@
 //! The evidence that the ISP, router and DNS asks of a pack quote, and which paths saw the
 //! outages beyond the router (tasks 0369, 0176). The pack formats the times and cuts the lists.
 
+use super::dns_causes::incident_cause;
+use crate::analyze::attribution::NetworkCause;
 use crate::analyze::{Episode, network_incidents};
 use crate::model::Verdict;
 use std::collections::BTreeSet;
@@ -54,7 +56,10 @@ pub struct AskTimes<T> {
     line: Option<AskEvidence<T>>,
     upstream: Option<AskEvidence<T>>,
     router: Option<AskEvidence<T>>,
+    /// The `dns` incidents without the cause `dns_router`: the resolver ask.
     dns: Option<AskEvidence<T>>,
+    /// The `dns` incidents with the cause `dns_router`: the router DNS ask (review r1 f5).
+    dns_router: Option<AskEvidence<T>>,
     /// Which paths saw the outages beyond the router.
     pub paths: OutagePaths,
 }
@@ -67,25 +72,26 @@ impl<T> AskTimes<T> {
     /// keeps them), all of them: the incidents are grouped over every episode, as the report
     /// counts them (`analyze::stages::incidents::groups`). An incident belongs to the ask of its
     /// cause (its longest network-caused episode); it quotes its network-caused episodes of that
-    /// cause. Inconclusive episodes are never quoted. `time` gives the time of an episode of the
+    /// cause. A `dns` incident goes to the router DNS ask when its DNS cause is `dns_router`
+    /// (`dns_causes::incident_cause`). Inconclusive episodes are never quoted. `time` gives the time of an episode of the
     /// session with that index.
     pub fn from_sessions<'a>(sessions: impl IntoIterator<Item = &'a [Episode]>, time: impl Fn(usize, &Episode) -> T) -> Self {
-        let mut lists: [Vec<Quoted<'a>>; 4] = Default::default();
+        let mut lists: [Vec<Quoted<'a>>; 5] = Default::default();
         let mut beyond: Vec<&Episode> = Vec::new();
         let mut id = 0;
         for (idx, eps) in sessions.into_iter().enumerate() {
             beyond.extend(eps.iter().filter(|e| e.is_network_caused() && e.cause.is_beyond_router()));
             for (cause, group) in network_incidents(eps) {
-                let Some(slot) = slot_of(cause) else { continue };
+                let Some(slot) = slot_of(cause, group) else { continue };
                 id += 1;
                 lists[slot].extend(group.iter().filter(|e| e.is_network_caused() && e.cause == cause).map(|e| (idx, id, e)));
             }
         }
-        let [line, upstream, router, dns] = lists.map(|mut l| {
+        let [line, upstream, router, dns, dns_router] = lists.map(|mut l| {
             l.sort_by(|a, b| b.2.time_order(a.2));
             AskEvidence::new(l.into_iter().map(|(idx, id, e)| (id, time(idx, e))).collect())
         });
-        Self { line, upstream, router, dns, paths: outage_paths(&beyond) }
+        Self { line, upstream, router, dns, dns_router, paths: outage_paths(&beyond) }
     }
 
     /// The evidence of the router ask.
@@ -94,10 +100,16 @@ impl<T> AskTimes<T> {
         self.router.as_ref()
     }
 
-    /// The evidence of the DNS ask.
+    /// The evidence of the resolver DNS ask: the `dns` incidents without the cause `dns_router`.
     #[must_use]
     pub fn dns(&self) -> Option<&AskEvidence<T>> {
         self.dns.as_ref()
+    }
+
+    /// The evidence of the router DNS ask: the `dns` incidents with the cause `dns_router`.
+    #[must_use]
+    pub fn dns_router(&self) -> Option<&AskEvidence<T>> {
+        self.dns_router.as_ref()
     }
 
     /// The `line_problem` evidence: only with it may the ISP ask name the access line, because
@@ -122,12 +134,14 @@ impl<T> AskTimes<T> {
     }
 }
 
-/// The list of the asks for the cause of an incident: line, upstream, router, DNS.
-fn slot_of(cause: Verdict) -> Option<usize> {
+/// The list of the asks for the cause of an incident (`eps`: its episodes): line, upstream,
+/// router, DNS resolver, DNS router.
+fn slot_of(cause: Verdict, eps: &[Episode]) -> Option<usize> {
     match cause {
         Verdict::LineProblem => Some(0),
         Verdict::UpstreamProblem => Some(1),
         Verdict::RouterProblem => Some(2),
+        Verdict::Dns if incident_cause(eps) == Some(NetworkCause::DnsRouter) => Some(4),
         Verdict::Dns => Some(3),
         _ => None,
     }

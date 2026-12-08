@@ -16,7 +16,10 @@ pub struct DnsCauses {
     pub provider: u32,
     /// Incidents with the cause `dns_all`.
     pub all: u32,
-    /// The DNS queries of the episodes of those incidents, by server class.
+    /// The DNS queries of the `dns_router` incidents, by server class: the router ask quotes them.
+    pub router_classes: DnsClassCounts,
+    /// The DNS queries of the `dns_provider` and `dns_all` incidents, by server class: the
+    /// resolver ask quotes them (review r1 f5).
     pub classes: DnsClassCounts,
 }
 
@@ -37,18 +40,17 @@ impl DnsCauses {
         out
     }
 
-    /// One `dns` incident: the first DNS cause of its episodes names it.
+    /// One `dns` incident, named by [`incident_cause`].
     fn add(&mut self, eps: &[Episode]) {
-        let cause = eps.iter().find_map(|e| e.finding.dns_cause());
-        let n = match cause {
-            Some(NetworkCause::DnsRouter) => &mut self.router,
-            Some(NetworkCause::DnsProvider) => &mut self.provider,
-            Some(NetworkCause::DnsAll) => &mut self.all,
+        let (n, classes) = match incident_cause(eps) {
+            Some(NetworkCause::DnsRouter) => (&mut self.router, &mut self.router_classes),
+            Some(NetworkCause::DnsProvider) => (&mut self.provider, &mut self.classes),
+            Some(NetworkCause::DnsAll) => (&mut self.all, &mut self.classes),
             _ => return,
         };
         *n += 1;
         for counts in eps.iter().filter_map(|e| e.finding.dns_classes.as_ref()) {
-            self.classes.merge(counts);
+            classes.merge(counts);
         }
     }
 
@@ -57,4 +59,10 @@ impl DnsCauses {
     pub fn unnamed(&self, total: u32) -> u32 {
         total.saturating_sub(self.router + self.provider + self.all)
     }
+}
+
+/// The DNS cause of a `dns` incident: the first DNS cause of its episodes. The one place of this
+/// rule for the pack: the counts here and the times of the asks (`AskTimes`) use it.
+pub(super) fn incident_cause(eps: &[Episode]) -> Option<NetworkCause> {
+    eps.iter().find_map(|e| e.finding.dns_cause())
 }

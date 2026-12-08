@@ -56,8 +56,10 @@ fn each_dns_incident_counts_once_by_its_cause_with_the_counts_per_class() {
     ];
     let got = DnsCauses::from_episodes([session.as_slice()]);
     assert_eq!((got.router, got.provider, got.all), (1, 1, 1));
-    let mut want = s1;
-    want.merge(&s2);
-    assert_eq!(got.classes, want);
+    // Review r1 f5: each ask quotes the counts of its own cause only.
+    assert_eq!((got.router_classes, got.classes), (s2, s1));
+    let times = AskTimes::from_sessions([session.as_slice()], |_, e| e.start);
+    let incidents = |ev: Option<&AskEvidence<DateTime<Utc>>>| ev.map_or(0, AskEvidence::incidents);
+    assert_eq!((incidents(times.dns_router()), incidents(times.dns())), (1, 3), "the router DNS ask quotes its own incident only");
     assert_eq!(DnsCauses::from_episodes([&session[3..]]), DnsCauses::default(), "an old session: no class, the old ask");
 }
