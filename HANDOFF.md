@@ -20,11 +20,12 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
-- Queue: 0393 (after 0379), 0394 (after 0371), 0390 (N6 little-measured share, needs the local-Docker slot after 0371), 0392 (after 0371), 0222 compare-only, 0261+0297, 0376, 0377, 0152, 0312-0314.
+- Queue: 0393 (after 0379), 0394 (after 0371), 0392 (after 0371), 0222 compare-only, 0261+0297, 0376, 0377, 0152, 0312-0314.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| 0390 | t3/w16-0390 (N6: MIN_MEASURED_SHARE 0.05, coordinator value) | w16-0390 (Sonnet) | started; holds the local-Docker slot | Opus review, merge |
 | 0379 | t3/w15-0379 (094307f; old held t3/w11-live-on-base: delete when the redo merges) | w15-0379 (Opus) | done; redo review Opus approve (`.git/handover/wave15/0379-opus.md`, f1 -> 0393); old musts closed by verify | blocked: ak has no round 3 and the gate wants a review on the new branch; asked thread Agent-kit (ak-feedback 2026-12-08) |
 | 0371 | t3/w15-0371 (6d56abdaef89e55dd7ea026f8c532c3c6c651ea9) | w15-0371 (Opus) | done; CI green, local golden ok, real step P1-P4 0 (small CI, deep local); review Opus approve (`.git/handover/wave15/0371-opus.md`, f1 -> 0394) | blocked: same ak round-3 gap as 0379 |
 
