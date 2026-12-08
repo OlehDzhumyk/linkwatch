@@ -7,7 +7,7 @@ import type { ScanBss } from "./api/ScanBss.js";
 import type { ScanEntry } from "./api/ScanEntry.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
-import { type MsgKey, getLang, t } from "./i18n.js";
+import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
 
 /** CSS class of a status colour. */
 export type Tone = "ok" | "warn" | "bad" | "neutral" | "info";
@@ -217,6 +217,29 @@ const HEADLINE: { readonly [code: string]: readonly [MsgKey, Tone] } = {
 
 export const headlineLabel = (verdict: Verdict | string | null | undefined, code: string): Label =>
   Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
+
+/** An evidence headline: a fact outside the outages (not the stall view of a live verdict). */
+export const isEvidenceCode = (code: string): boolean =>
+  code !== "live_host_stalled" && Object.prototype.hasOwnProperty.call(HEADLINE, code);
+
+/** What the title of the first screen shows; the next step follows the title only. */
+export interface Title {
+  readonly stale: boolean;
+  readonly hostStalled: boolean;
+  readonly evidence: boolean;
+  readonly verdict: Verdict | null;
+  readonly routerNotExcluded: boolean;
+}
+
+/** The one next step of a title (task 0270): one `next.*` text per title, no rule. A one-path
+ * layer adds its own step (ADR 0010). */
+export function nextStep(title: Title): string {
+  if (title.stale) return t("next.stale");
+  if (title.hostStalled) return t("next.canary_bad");
+  if (title.evidence) return t("next.evidence");
+  const step = tDyn("next." + (title.verdict ?? "unknown"), t("next.unknown"));
+  return title.routerNotExcluded ? step + " " + t("next.one_path") : step;
+}
 
 /** Label of the live verdict of `/api/status`: the stall view while the server says that the
  * measuring host stalled (task 0364; the server decides, `LiveSnapshot::host_stall_caveat`), else
