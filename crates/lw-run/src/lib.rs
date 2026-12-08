@@ -182,6 +182,11 @@ pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
     }
 }
 
+/// The configuration as `meta.json` stores it.
+pub fn config_json(cfg: &Config) -> serde_json::Value {
+    serde_json::to_value(cfg).unwrap_or(serde_json::Value::Null)
+}
+
 /// Parts that live as long as the process; sessions come and go inside.
 struct Process {
     cfg: Arc<Config>,
@@ -194,7 +199,7 @@ struct Process {
 
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
-        let config_json = serde_json::to_value(&*cfg).unwrap_or(serde_json::Value::Null);
+        let config_json = config_json(&cfg);
         Self { cfg, ifaces: Arc::new(ifaces), live, config_json, watch_tap: Default::default() }
     }
 }

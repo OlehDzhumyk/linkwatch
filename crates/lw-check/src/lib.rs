@@ -9,6 +9,7 @@ mod host;
 mod preflight_local;
 mod preflight_net;
 mod preflight_router;
+mod preflight_target;
 mod preflight_wifi;
 pub mod readiness;
 pub mod web_access;
@@ -23,6 +24,8 @@ use lw_run as run;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Ok,
+    /// A fact with nothing to repair.
+    Info,
     Warn,
     Fail,
 }
@@ -88,6 +91,7 @@ pub fn print(items: &[Item]) -> bool {
     for i in items {
         let tag = match i.level {
             Level::Ok => "  ok ",
+            Level::Info => "info ",
             Level::Warn => "WARN ",
             Level::Fail => "FAIL ",
         };
