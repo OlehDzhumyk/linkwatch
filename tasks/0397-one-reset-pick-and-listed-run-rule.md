@@ -1,0 +1,31 @@
+---
+id: 0397
+title: One reset pick and one listed-run rule for live and report
+status: todo
+priority: p3
+size: s
+depends: 0393
+branch:
+---
+
+## Why
+
+Review 0393 r1 (nits, CONFIRMED):
+- f2: `first_reset` and `reset_of` in `crates/lw-run/src/tick/open_run.rs:72,79` copy the analyzer's reset
+  selection (`analyze/stages/facts.rs:81` earliest reset of the interface, `:117` window start, `:85` offset).
+  The window bound is shared since 0393; the selection is not. A later change of one copy makes live and
+  report disagree again.
+- f1: `src/web/ui/src/live.ts:138` copies the list rule of `now.ts:91` (`OPEN_RUN_KEY`) as
+  `origin !== "not_in_verdict"`. A new `RunOrigin` that the page does not list makes it poll every 5 s.
+Kind: refactor. Model: Sonnet.
+
+## Done when
+
+- [ ] lw-core gives "the reset that counts for a run from `start`" next to `DriverReset::is_near_start`;
+      the analyzer and `open_run.rs` call it. No golden change.
+- [ ] One UI predicate (for example `isListed(origin)` from `now.ts`, keyed on `OPEN_RUN_KEY`) used by
+      `now.ts` and `live.ts`.
+
+## How to check
+
+`ak check fast`; full CI; UI check and build.
