@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **After a host stall, an urgent outage alert needs proof from the ticks on time (task 0371):**
+  until `debounce_ticks` good ticks on time follow a late tick, the urgent alert goes only for the
+  layer that the ticks on time alone show for `alerts.min_outage_s`, with more evidence ticks than
+  late ticks. A layer that late ticks made (for example `router_problem` while only the Wi-Fi
+  fails on time) sends no outage alert. With no late tick, alerts come as before. The live verdict,
+  the stall mark, the headline, the report, the support pack and the web UI do not change.
 - **A quiet channel makes no busy anomalies (task 0198):** a "channel busy %" minute below 20 % is
   not listed, however quiet the channel usually is. Peaks of 20 % and more are listed as before.
   RTT and signal anomalies do not change.
