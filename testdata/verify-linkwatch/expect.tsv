@@ -1,0 +1,55 @@
+# Expected values of scripts/verify-linkwatch.sh (task 0278). One row: file<TAB>path<TAB>value.
+# file: an evidence file (status.json, report.json: the live API; analyze.json, analyze.md: the
+# report of the closed session). path: dotted keys and list indexes, or line:N of a Markdown file.
+# value: a JSON value, compared exactly; or text:<template>, where {name} is verdict_args.name of
+# the JSON file (of analyze.json for analyze.md), compared exactly after the fill.
+#
+# What linkwatch says in the container (the config explains it): wlan0 does not exist, so it has
+# no link (link_down) and "never joined a Wi-Fi network". dummy0 has link and an address, but no
+# probe gets an answer. The gateway never answered, so a timeout says nothing about the LAN: the
+# state is wan_down, not lan_down (classify::instant_state). One path is measured, so the verdict
+# is single_path with the headline single_health_no_wifi: up 0.000% of the time, one incident.
+# Not compared: times, durations, the longest outage (it grows with the run), host health.
+#
+# The live API, after at least 25 ticks of dummy0.
+status.json	verdict	"single_path"
+status.json	ifaces.dummy0.role	"ethernet"
+status.json	ifaces.dummy0.state	"wan_down"
+status.json	ifaces.dummy0.last.link.carrier	true
+status.json	ifaces.dummy0.last.gw.ok	false
+status.json	ifaces.wlan0.role	"wifi"
+status.json	ifaces.wlan0.state	"link_down"
+status.json	host_stalled	false
+report.json	verdict	"single_path"
+report.json	verdict_code	"single_health_no_wifi"
+report.json	verdict_args.iface	"dummy0"
+report.json	verdict_args.wifi	"wlan0"
+report.json	verdict_args.pct	"0.000"
+report.json	verdict_args.n	"1"
+report.json	verdict_args.inconclusive	"0"
+report.json	verdict_summary	text:The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host); longest network-caused outage {longest} s ({n} incident(s)). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.
+report.json	network_incidents	1
+report.json	observer_incidents	0
+report.json	inconclusive_incidents	0
+report.json	episodes.0.iface	"dummy0"
+report.json	episodes.0.state	"wan_down"
+report.json	episodes.0.cause	"single_path"
+report.json	episodes.0.origin	"network"
+report.json	findings.0.code	"f_never_link"
+report.json	findings.0.args.iface	"wlan0"
+#
+# The report of the closed session (linkwatch analyze, after SIGTERM).
+analyze.json	verdict	"single_path"
+analyze.json	verdict_code	"single_health_no_wifi"
+analyze.json	verdict_args.iface	"dummy0"
+analyze.json	verdict_args.wifi	"wlan0"
+analyze.json	verdict_args.pct	"0.000"
+analyze.json	verdict_args.n	"1"
+analyze.json	verdict_summary	text:The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host); longest network-caused outage {longest} s ({n} incident(s)). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.
+analyze.json	network_incidents	1
+analyze.json	observer_incidents	0
+analyze.json	episodes.0.iface	"dummy0"
+analyze.json	episodes.0.state	"wan_down"
+analyze.json	episodes.0.cause	"single_path"
+analyze.md	line:1	"# linkwatch report"
+analyze.md	line:5	text:The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host); longest network-caused outage {longest} s ({n} incident(s)). {wifi} never joined a Wi-Fi network: connect it to the Wi-Fi to separate Wi-Fi from the line.
