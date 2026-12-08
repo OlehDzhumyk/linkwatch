@@ -10,10 +10,6 @@ import { incidentsTone, printedDbm, sigTone } from "./status.js";
 import { tip } from "./tips.js";
 import { emptyState, errorState } from "./ui.js";
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-/** True when a non-observer episode happened during the monitor's own speed test and was short (<= 45 s). */
-export function isLoadProvoked(ep) {
-    return ep.origin !== "observer" && ep.speedtest_active && ep.duration_s <= 45.0;
-}
 /**
  * Translated verdict sentence of a report (server code + args), English text as fallback. The
  * one-path health names the inconclusive incidents only when there are some.
@@ -185,10 +181,9 @@ function renderHourly(rep) {
 /** One incident: time, path, duration, cause; a click marks it on the timeline. */
 export function episodeRow(ep, withContext = true, live = false) {
     const isObs = ep.origin === "observer";
-    const isLoad = isLoadProvoked(ep);
     const [cLbl, cTone] = isObs
         ? [t("report.observer"), "neutral"]
-        : isLoad
+        : ep.load_provoked
             ? [t("report.load_badge"), "warn"]
             : verdictLabel(ep.cause); // always set; `unknown` shows the label of that verdict
     const fin = ep.finding; // old saved reports have none

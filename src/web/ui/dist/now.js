@@ -4,7 +4,7 @@ import { byId, el, patch } from "./dom.js";
 import { fmtDur, fmtTimeShort, headlineLabel, liveLabel, secsSince, stateLabel, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
-import { episodeRow, isLoadProvoked, verdictSentence } from "./report.js";
+import { episodeRow, verdictSentence } from "./report.js";
 import { isStale, lastDataAt, state } from "./state.js";
 /** Short live explanation while no report exists yet (first minute of a session). A layer that
  * one path alone proves gets the router caveat; the monitor decides it (ADR 0010, task 0317).
@@ -94,7 +94,7 @@ const OPEN_RUN_KEY = {
  * report closes an episode only when it ends, so an open one is listed from the live state while
  * it lasts (task 0269). The monitor decides the origin of each run; only a network run is a
  * network incident (bad tone, counted). A run of our own load or of the measuring host is a
- * neutral row and is not counted. `episodes` are the network episodes of the report. Without
+ * neutral row and is not counted. `episodes` are the network-caused episodes of the report. Without
  * fresh data the path state is not the state now, so no run is listed as open.
  */
 function openRuns(episodes) {
@@ -127,7 +127,8 @@ export function renderNowIncidents() {
         obs.hidden = true;
         return;
     }
-    const net = rep.episodes.filter((e) => e.origin !== "observer" && !isLoadProvoked(e));
+    // The server applies the one rule "counts as network-caused" (task 0401).
+    const net = rep.episodes.filter((e) => e.network_caused);
     const open = openRuns(net);
     byId("now-inc-count").textContent = String(net.length + open.network);
     const rows = [...open.rows, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
