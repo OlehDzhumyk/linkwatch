@@ -1,11 +1,11 @@
 ---
 id: 0397
 title: One reset pick and one listed-run rule for live and report
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0393
-branch:
+branch: t3/w21-0397
 ---
 
 ## Why
@@ -21,11 +21,12 @@ Kind: refactor. Model: Sonnet.
 
 ## Done when
 
-- [ ] lw-core gives "the reset that counts for a run from `start`" next to `DriverReset::is_near_start`;
+- [x] lw-core gives "the reset that counts for a run from `start`" next to `DriverReset::is_near_start`;
       the analyzer and `open_run.rs` call it. No golden change.
-- [ ] One UI predicate (for example `isListed(origin)` from `now.ts`, keyed on `OPEN_RUN_KEY`) used by
+- [x] One UI predicate (for example `isListed(origin)` from `now.ts`, keyed on `OPEN_RUN_KEY`) used by
       `now.ts` and `live.ts`.
-- [ ] Arch review 14 f6: fix the comments in crates/lw-live/src/open_run.rs:1-2 and crates/lw-run/src/tick/open_run.rs:2-3 ("the web has no rule of its own").
+- [x] Arch review 14 f6: fix the comments in crates/lw-live/src/open_run.rs:1-2 and crates/lw-run/src/tick/open_run.rs:2-3 ("the web has no rule of its own").
+- [x] Owned files: crates/lw-core/src/analyze/attribution/candidates.rs, crates/lw-core/src/analyze/stages/facts.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick/open_run.rs, src/web/ui/dist/live.js, src/web/ui/dist/now.js, src/web/ui/src/live.ts, src/web/ui/src/now.ts, src/web/ui/test/views.mjs, tasks/0397-one-reset-pick-and-listed-run-rule.md
 
 ## How to check
 
