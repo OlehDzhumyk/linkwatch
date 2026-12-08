@@ -1,0 +1,277 @@
+//! The sign-in page for a person without the token (task 0439): plain words in English and
+//! Ukrainian, how to read the token with sudo on the device, and a field to paste it.
+//! The page holds no measurement data and never shows a token.
+
+use crate::AppState;
+use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, token_cookie};
+use axum::extract::State;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+
+const SIGNIN_CSS: &str = include_str!("signin.css");
+
+/// The page may load only its own style and send its form to this server.
+const SIGNIN_CSP: &str = "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// The command that shows the token on a packaged install (`packaging/build-deb.sh`).
+const TOKEN_COMMAND: &str = "sudo grep token /etc/linkwatch/linkwatch.toml";
+
+/// Why the person sees the page again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Problem {
+    None,
+    /// The token in the URL or the form is wrong.
+    WrongToken,
+    /// The browser keeps a token that is no longer the configured one.
+    OldCookie,
+}
+
+impl Problem {
+    pub(crate) fn from_given(query: Given, cookie: Given) -> Self {
+        if query == Given::Wrong {
+            Self::WrongToken
+        } else if cookie == Given::Wrong {
+            Self::OldCookie
+        } else {
+            Self::None
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    En,
+    Uk,
+}
+
+/// The texts of the page in one language.
+struct Texts {
+    code: &'static str,
+    title: &'static str,
+    intro: &'static str,
+    where_title: &'static str,
+    where_text: &'static str,
+    copy: &'static str,
+    label: &'static str,
+    button: &'static str,
+    keep: &'static str,
+    wrong: &'static str,
+    old: &'static str,
+    other: (&'static str, &'static str),
+}
+
+const EN: Texts = Texts {
+    code: "en",
+    title: "Sign in to linkwatch",
+    intro: "This page shows the measurements of your home network. To see them, paste the access token.",
+    where_title: "Where to get the token",
+    where_text: "The token is in the settings file on the device that runs linkwatch. \
+                 A person who can run sudo on that device can show it with this command:",
+    copy: "Copy the text between the quotes. If you cannot run sudo on the device, ask the person who can.",
+    label: "Access token",
+    button: "Sign in",
+    keep: "This browser keeps the sign-in for {days} days. To sign out all devices, change the token \
+           in the settings file and run: sudo systemctl restart linkwatch",
+    wrong: "This token is wrong. Check it and try again.",
+    old: "The saved token no longer works: the token was changed. Paste the new token.",
+    other: ("uk", "Українською"),
+};
+
+const UK: Texts = Texts {
+    code: "uk",
+    title: "Вхід до linkwatch",
+    intro: "Ця сторінка показує заміри вашої домашньої мережі. Щоб побачити їх, вставте токен доступу.",
+    where_title: "Де взяти токен",
+    where_text: "Токен записано у файлі налаштувань на пристрої, де працює linkwatch. \
+                 Людина, яка може виконати sudo на цьому пристрої, покаже його цією командою:",
+    copy: "Скопіюйте текст між лапками. Якщо ви не можете виконати sudo на пристрої, попросіть людину, яка може.",
+    label: "Токен доступу",
+    button: "Увійти",
+    keep: "Цей браузер пам'ятає вхід {days} днів. Щоб вийти на всіх пристроях, змініть токен \
+           у файлі налаштувань і виконайте: sudo systemctl restart linkwatch",
+    wrong: "Цей токен неправильний. Перевірте його і спробуйте ще раз.",
+    old: "Збережений токен більше не діє: токен змінили. Вставте новий токен.",
+    other: ("en", "In English"),
+};
+
+/// `?lang=` first, then the first of `uk` and `en` by `Accept-Language` weight; English by default.
+fn lang(headers: &HeaderMap, query: Option<&str>) -> Lang {
+    let pick = |tag: &str| match tag.split('-').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "uk" => Some(Lang::Uk),
+        "en" => Some(Lang::En),
+        _ => None,
+    };
+    if let Some(l) = query.unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("lang=")).and_then(pick) {
+        return l;
+    }
+    let accept = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let weighted = accept.split(',').enumerate().filter_map(|(i, item)| {
+        let mut parts = item.split(';');
+        let l = pick(parts.next()?)?;
+        let q = parts.find_map(|p| p.trim().strip_prefix("q=")).map_or(Some(1.0), |q| q.trim().parse::<f32>().ok())?;
+        Some((q, std::cmp::Reverse(i), l))
+    });
+    weighted.filter(|(q, ..)| *q > 0.0).max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))).map_or(Lang::En, |(.., l)| l)
+}
+
+fn escape(s: &str) -> String {
+    s.chars().fold(String::with_capacity(s.len()), |mut out, c| {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+        out
+    })
+}
+
+/// A path on this server for a redirect: one leading `/` (so never `//host`), no `token` or
+/// `lang` parameter, only visible ASCII; `/` when that is not possible.
+pub(crate) fn local_target(path: &str, query: Option<&str>) -> String {
+    let path = format!("/{}", path.trim_start_matches(['/', '\\']));
+    let kept: Vec<&str> = query
+        .unwrap_or("")
+        .split('&')
+        .filter(|kv| !kv.is_empty() && !matches!(kv.split_once('=').map_or(*kv, |(k, _)| k), "token" | "lang"))
+        .collect();
+    let target = if kept.is_empty() { path } else { format!("{path}?{}", kept.join("&")) };
+    if target.bytes().all(|b| b.is_ascii_graphic()) { target } else { "/".into() }
+}
+
+/// The `next` field of the form: a path on this server, else `/`.
+fn safe_next(next: &str) -> String {
+    if !next.starts_with('/') {
+        return "/".into();
+    }
+    let (p, q) = next.split_once('?').map_or((next, None), |(p, q)| (p, Some(q)));
+    local_target(p, q)
+}
+
+/// The token in a pasted text: the whole `token = "…"` line that the command prints is accepted.
+fn pasted_token(text: &str) -> &str {
+    let t = text.trim();
+    match t.split_once(['"', '\'']) {
+        Some((_, rest)) => rest.split(['"', '\'']).next().unwrap_or("").trim(),
+        None => t,
+    }
+}
+
+fn no_store(r: &mut Response) {
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+}
+
+/// 303 to `target` with the token cookie. `target` comes from [`local_target`] and never holds the token.
+pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
+    let mut r = see_other(target);
+    if let Some(v) = token_cookie(tok) {
+        r.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    r
+}
+
+fn see_other(target: &str) -> Response {
+    let loc = HeaderValue::from_str(target).unwrap_or(HeaderValue::from_static("/"));
+    let mut r = (StatusCode::SEE_OTHER, [(header::LOCATION, loc)]).into_response();
+    no_store(&mut r);
+    r
+}
+
+/// The sign-in page. `query` may choose the language (`lang=`); `next` (from [`local_target`]) is
+/// the page to open after the sign-in.
+pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem: Problem, status: StatusCode) -> Response {
+    let t = if lang(headers, query) == Lang::Uk { &UK } else { &EN };
+    let alert = match problem {
+        Problem::None => String::new(),
+        Problem::WrongToken => format!(r#"<p class="alert" role="alert">{}</p>"#, t.wrong),
+        Problem::OldCookie => format!(r#"<p class="alert" role="alert">{}</p>"#, t.old),
+    };
+    let body = format!(
+        r#"<!doctype html>
+<html lang="{code}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{title}</title>
+<link rel="stylesheet" href="/signin.css">
+</head>
+<body>
+<main>
+<p class="lang"><a href="?lang={other_code}">{other_name}</a></p>
+<h1>{title}</h1>
+<p>{intro}</p>
+{alert}
+<form method="post" action="/signin?lang={code}">
+<input type="hidden" name="next" value="{next}">
+<label for="token">{label}</label>
+<input id="token" name="token" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus>
+<button type="submit">{button}</button>
+</form>
+<h2>{where_title}</h2>
+<p>{where_text}</p>
+<pre><code>{command}</code></pre>
+<p>{copy}</p>
+<p class="small">{keep}</p>
+</main>
+</body>
+</html>
+"#,
+        code = t.code,
+        title = t.title,
+        other_code = t.other.0,
+        other_name = t.other.1,
+        intro = t.intro,
+        next = escape(next),
+        label = t.label,
+        button = t.button,
+        where_title = t.where_title,
+        where_text = t.where_text,
+        command = TOKEN_COMMAND,
+        copy = t.copy,
+        keep = t.keep.replace("{days}", &(COOKIE_MAX_AGE_S / 86_400).to_string()),
+    );
+    let mut r = (status, body).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(SIGNIN_CSP));
+    h.insert(header::VARY, HeaderValue::from_static("Accept-Language"));
+    no_store(&mut r);
+    r
+}
+
+/// `GET /signin`: the page (also in `view = "open"`, to sign in for control).
+pub(crate) async fn show(State(st): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    match st.token {
+        Some(_) => page(&headers, uri.query(), "/", Problem::None, StatusCode::OK),
+        None => see_other("/"),
+    }
+}
+
+/// `GET /signin.css`: the style of the page (no data, no token needed).
+pub(crate) async fn style() -> Response {
+    crate::asset("text/css; charset=utf-8", SIGNIN_CSS)
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct Form {
+    token: String,
+    #[serde(default)]
+    next: String,
+}
+
+/// `POST /signin`: a right token gives the cookie and a 303 to `next`; a wrong one gives the page
+/// again with no cookie; a cross-site form is refused.
+pub(crate) async fn submit(State(st): State<AppState>, headers: HeaderMap, uri: Uri, axum::Form(f): axum::Form<Form>) -> Response {
+    let Some(tok) = st.token.as_deref() else { return see_other("/") };
+    if !crate::api::same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    }
+    let next = safe_next(&f.next);
+    if eq_const(pasted_token(&f.token).as_bytes(), tok.as_bytes()) {
+        return signed_in(&next, tok);
+    }
+    page(&headers, uri.query(), &next, Problem::WrongToken, StatusCode::UNAUTHORIZED)
+}

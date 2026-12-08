@@ -40,6 +40,7 @@ use sessions::{compare_sessions, session_events, session_summary, sessions, supp
 use site::{plan, site};
 use std::path::PathBuf;
 
+pub(crate) use auth::same_origin;
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
 pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};

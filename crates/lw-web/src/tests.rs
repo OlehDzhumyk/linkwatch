@@ -3,6 +3,7 @@
 
 use super::test_util::{JSON, TOK, get, get_auth, json, meta_at, note_env, post, raw, start, status_and_body};
 use super::*;
+use crate::access::host_allowed;
 use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::{Envelope, EventKind, Record};
 
