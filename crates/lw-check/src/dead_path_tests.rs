@@ -47,14 +47,16 @@ async fn interface_checks_with_no_live_path_block() {
         ("silent", "lo", Some(SILENT), "gateway_silent"),
         ("noroute", "lo", None, "no_default_route"),
     ];
+    let (mut got, mut want) = (Vec::new(), Vec::new());
     for (case, iface, gateway, path_code) in rows {
         let h = host(case, &[iface], gateway);
         let mut out = Vec::new();
         interfaces(&h.0, &[(iface.into(), IfaceRole::Wifi)], &mut out).await;
         let ready = assess(&out, &h.0);
-        let want = vec![("no_live_path", true), (path_code, false)];
-        assert_eq!((ready.level, codes(&ready)), (ReadyLevel::NoGo, want), "{case}");
+        got.push((case, ready.level, codes(&ready)));
+        want.push((case, ReadyLevel::NoGo, vec![("no_live_path", true), (path_code, false)]));
     }
+    assert_eq!(got, want);
 }
 
 /// One silent path: `check`, the start check and `check --deep` give one level and one list.
