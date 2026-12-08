@@ -91,5 +91,5 @@ Watch (seen once, no task):
 - A baseline number out of date (0156.4: `tick_loop` at 140, real 138).
 - A helper in the wrong module (0143: `overlapping()` in `cross_path.rs`).
 
-Not encodable by a check today: the unbounded wait loop in a test (task 0173 tries a rule and
-says so if a regex cannot find it); a claim in a comment that has no test.
+Not encodable by a check today: the unbounded wait loop in a test; a claim in a comment that has
+no test.

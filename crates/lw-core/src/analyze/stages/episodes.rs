@@ -9,6 +9,7 @@
 //! so no episode exists with an empty cause or a placeholder finding.
 
 use super::super::engine::IfAcc;
+use super::super::limits::ISP_KNOWN_ONE_IN;
 use super::super::*;
 use super::windows::BAND_BACKFILL_S;
 use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, discounted};
@@ -93,8 +94,8 @@ pub(in crate::analyze) struct BadTick {
 /// Counters of a closed episode that are not part of the public [`Episode`].
 #[derive(Clone, Default)]
 pub(in crate::analyze) struct EpFlags {
-    /// The ISP hop was known in at least half of the ticks that have the episode state: the
-    /// layer verdict of the episode takes it (stage `cross_path`).
+    /// The ISP hop was known in at least half of the ticks that have the episode state
+    /// ([`ISP_KNOWN_ONE_IN`]): the layer verdict of the episode takes it (stage `cross_path`).
     pub isp_known: bool,
     /// The bad ticks and those with a router answer: the proof of a one-path layer verdict
     /// (`classify::one_path_verdict`, stage `cross_path`) and of an outage beyond the radio
@@ -171,7 +172,7 @@ impl OpenEp {
         // Discounted ticks named the state: it proves no layer (ADR 0010 rule 1).
         let named_by_discounted = dominant_state(&open.states_not_discounted) != state;
         let flags = EpFlags {
-            isp_known: 2 * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
+            isp_known: ISP_KNOWN_ONE_IN * ticks_of(&open.hop_known, state) >= ticks_of(&open.states, state),
             gateway: GatewayEvidence { discounted_named_state: named_by_discounted, ..open.evidence.gateway() },
             own: open.own,
             bands: open.bands,
