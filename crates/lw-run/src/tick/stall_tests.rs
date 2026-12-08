@@ -352,9 +352,11 @@ fn a_late_tick_past_the_hold_shows_with_the_mark_and_ends_the_window() {
 /// Review 0333 r2 f2: on-time flapping after a stall (`OK x (debounce - 1), DEAD` again and
 /// again). The paths never get `debounce` good ticks in a row, so their debounced state stays
 /// bad, as on master. After the settle window the hold shows it without the stall mark, with the
-/// same verdicts and alerts (urgent) as the same flapping after an outage on time; the same
-/// flapping alone stays `AllOk` (task 0333 Decisions: no flap rule). From debounce 2: with
-/// debounce 1 the input is `DEAD` on every tick, not flapping.
+/// same verdicts as the same flapping after an outage on time; the same flapping alone stays
+/// `AllOk` (task 0333 Decisions: no flap rule). From debounce 2: with debounce 1 the input is
+/// `DEAD` on every tick, not flapping. Task 0371 (spec case C15): after the stall no path is bad
+/// on time (each path is bad on one tick of `debounce`), so no urgent alert goes, and no other
+/// outage alert (spec question 1). After the outage on time the urgent alert goes as before.
 #[test]
 fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
     for debounce in held_debounces().filter(|d| *d >= 2) {
@@ -368,8 +370,8 @@ fn on_time_flapping_after_a_stall_shows_as_after_an_outage_on_time() {
         assert_eq!(first(&got, RP), Some(window_end), "debounce {debounce}: {got:?}");
         assert_eq!(run.shown[window_end..], after_outage.shown[window_end..], "debounce {debounce}");
         assert!(run.shown[window_end..].iter().all(|s| *s == (RP, false)), "debounce {debounce}: {:?}", run.shown);
-        assert_eq!(run.alerts, after_outage.alerts, "debounce {debounce}");
-        assert_eq!(run.alerts, [("outage:router_problem".to_string(), true)], "debounce {debounce}");
+        assert!(run.alerts.is_empty(), "debounce {debounce}: after the stall: {:?}", run.alerts);
+        assert_eq!(after_outage.alerts, [("outage:router_problem".to_string(), true)], "debounce {debounce}");
     }
 }
 

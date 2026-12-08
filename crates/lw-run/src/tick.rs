@@ -22,7 +22,9 @@ use links::LinkTrack;
 use on_time::OnTimePath;
 use outage_alert::*;
 use overrun::*;
-use paths::{Paths, TickFacts, TickPaths};
+#[cfg(test)]
+use paths::TickPaths;
+use paths::{Paths, TickFacts};
 use proof_gate::ProofGate;
 use tick_class::{ClassOf, TickClass};
 use timing::TickClock;

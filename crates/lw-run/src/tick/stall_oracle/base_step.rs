@@ -1,6 +1,6 @@
-//! A frozen copy of the base step of 10e6dbd (`OverrunHold`, `OutageAlert`, `ClassOf` and
-//! `VerdictTrack::step`; the same as `stall_tests/base_hold.rs` of `t3/w8-tick`, which both round-3
-//! reviews found faithful). It is the reference of the oracle (P2, P4). Do not change its behaviour
+//! A frozen copy of the base step of commit 10e6dbd (`OverrunHold`, `OutageAlert`, `ClassOf` and
+//! `VerdictTrack::step` of that commit; both round-3 reviews of task 0371 found the first copy
+//! faithful). It is the reference of the oracle (P2, P4). Do not change its behaviour
 //! to make a test pass. Only the form changed: the stall mark is a `bool` (a pin holds it), the
 //! class, the gate and the alert are local copies, and the hold records the events that the sweep
 //! must reach ([`Hit`]). Two switches make the other rules of the spec: the urgent gate
