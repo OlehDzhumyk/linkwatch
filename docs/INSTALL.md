@@ -154,6 +154,10 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
 
 ## 5. Check before the run
 
+The service also runs this check itself at each start (without the web port line and without a
+Wi-Fi scan) and shows the result in the web UI, in the **Start check** card (step 6). Run it by
+hand before the first start, so that you can correct the host first:
+
 ```sh
 sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
 ```
@@ -220,6 +224,18 @@ computer runs an mDNS responder (for example avahi). The package does not instal
 To sign out every device, run `sudo linkwatch web token --new`. No restart is necessary. An open
 tab goes to the sign-in page at its next refused request. If you set your own `token`, change it
 in the configuration and run `sudo systemctl restart linkwatch`.
+
+### The Start check card
+
+For the first 60 minutes after each start of the service, the **Now** view shows the card **Start
+check** below "What to do". With a blocking problem the card stays longer.
+
+- It says if something on this computer spoils a conclusion, what to do first, and every `fix:` line.
+- After you correct a line, press **Check again**. You can press it one time in 30 seconds. Without
+  the owner sign-in, the card shows the command of step 5 instead.
+- 15 minutes after the start it shows one summary line for each path: how long it answered, the
+  outages and the reply times.
+- **Hide** removes the card in this browser until the next start of the service.
 
 ### Sign in another browser
 

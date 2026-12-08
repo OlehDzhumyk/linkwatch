@@ -14,6 +14,12 @@ All notable changes to `linkwatch` are documented in this file.
   again (owner only, one run at a time, one start per 30 s; a run that hangs takes no new
   request). The card in the web UI comes in
   round 2.
+- **Start check card in the web UI (task 0419, round 2):** the **Now** view shows the card below
+  "What to do", in English and Ukrainian: the level, the top action, every `WARN` and `FAIL` line
+  with its fix, and **Check again** (owner only; after a 429 it counts down). From 15 minutes after
+  the start it shows one line per path from the session report; a path without data says so.
+  **Hide** lasts until the next service start. The card adds no rule and does not change the title
+  or the next step.
 - **Sign in another browser by code (task 0443 step 2):** the sign-in page shows a code
   (`k7mq-2xfp`) and a QR code of `/pair?code=…`. The owner approves it from a signed-in phone
   ("Allow") or on the device with `sudo linkwatch web approve <code>`; without a code the command

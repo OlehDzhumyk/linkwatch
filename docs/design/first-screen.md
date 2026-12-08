@@ -158,10 +158,7 @@ New (each by the task that owns the rule):
 | `CanaryMark.since` | `string \| null` (RFC 3339) | 0435 | when the mark last changed; the "when" of state 4 |
 | `CanaryMark.reasons` | `Array<CanaryReason>` | 0435 | empty when healthy; most serious first |
 | `CanaryReason` | `{ code: "readiness_no_go" \| "host_stalled" \| "host_alert", kind: HostAlertKind \| null }` | 0435 | `kind` only for `host_alert` |
-| `StatusResponse.first_run` | `FirstRun \| null` | 0419 | `null` after the first 15 min or for an older monitor |
-| `FirstRun.check` | `"go" \| "go_with_caveats" \| "no_go"` | 0419 | the readiness level at start (the same event that 0435 reads) |
-| `FirstRun.fixes` | `Array<Msg>` | 0419 | the `fix:` lines of the check |
-| `FirstRun.baseline` | `Array<Msg>` | 0419 | per path, in plain words, empty before 15 min |
+| `StatusResponse.first_run` | `FirstRun \| null` | 0419 | the start check card; its fields and the time that it shows: [first-run.md](first-run.md) §2.4 and §3 (they replace the first draft here) |
 
 ## 6. Split of the code work
 
