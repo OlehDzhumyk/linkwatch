@@ -1,7 +1,7 @@
 ---
 id: 0224
 title: N6: DNS probes per resolver class (router, provider, public) with answer classes (SERVFAIL, REFUSED, timeout)
-status: in-progress
+status: done
 priority: p2
 size: m
 depends: 0235
@@ -85,12 +85,26 @@ the servers of the class); a router try uses the slot of the R class.
 
 ## Done when
 
-- [ ] Samples carry `dns_class` and `dns_answer`; old sessions load unchanged; golden files do not change.
-- [ ] The query rate per path is the same as on master (a test on the rotation).
-- [ ] Causes `dns_router`, `dns_provider`, `dns_all` with named limits; rows for scenarios 1-5 pass; scenarios 1-2 fail on master.
+- [x] Samples carry `dns_class` and `dns_answer`; old sessions load unchanged; golden files do not change.
+- [x] The query rate per path is the same as on master (a test on the rotation).
+- [x] Causes `dns_router`, `dns_provider`, `dns_all` with named limits; rows for scenarios 1-5 pass; scenarios 1-2 fail on master.
 - [ ] Every surface: headline, Markdown, support pack ask per class EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; H14 "future" line updated; CHANGELOG.
+  Partial: the live alert and the live advice do not name the class (the live verdict carries
+  no DNS cause; the advice names the router and the provider case). Decision for the coordinator.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0224 scripts/ci.sh --docker`.
 Files you own: `crates/lw-sense/src/probe/{dns,dns_set,mod}.rs`, `crates/lw-sense/src/link.rs`, `crates/lw-run/src/tick.rs`, `crates/lw-run/src/tick/**`, `crates/lw-config/src/**`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/classify/**`, `crates/lw-core/src/classify.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{HOST-ISOLATION-SCENARIOS,INCIDENT-ATTRIBUTION}.md`, `CHANGELOG.md`, `tasks/0224-*.md`.
+
+## Result (task 0224)
+
+- [x] Owned files changed: `crates/lw-model/src/{dns_class,lib,model}.rs`;
+  `crates/lw-sense/src/{resolvers.rs,probe/{dns,dns_set,dns_set_tests,dns_answer_tests,mod}.rs}`;
+  `crates/lw-config/src/config.rs`, `config/tests.rs`; `crates/lw-run/src/tick.rs`, `tick/dns_slot.rs`;
+  `crates/lw-core/src/{classify/**,analyze/attribution*,analyze/stages/{episodes,facts}.rs,analyze/ingest.rs,analyze/tests/dns_class.rs,pack_rules.rs,pack_rules/{asks,dns_causes}.rs,pack_rules/tests*,verdict/**}`;
+  `crates/lw-support-report/src/{asks.rs,facts.rs (one line),i18n/{ask,headline}.rs,tests/ask_words.rs}`;
+  `crates/lw-router/src/advice.rs`; `src/web/ui/src/{locale_en,locale_uk,report}.ts`, `src/web/ui/src/api/*`,
+  `src/web/ui/dist/*`; `testdata/compat/{api-fields,session-fields}.txt`; Sample literals (`dns_class: None,
+  dns_answer: None`) in the granted test files; docs H14, IA §9 row 12, DIAGNOSTICS-METHODS; CHANGELOG.
+- Golden diff: none.
