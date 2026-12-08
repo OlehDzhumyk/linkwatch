@@ -30,11 +30,16 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Owner 2026-12-08 (focus shift): finish 0224 and 0414; then focus on all-evidence collection and the person journey from download to daily "internet canary" use. Analyzer scope frozen (layer + blame + inconclusive; no new cause names before 1.0). Design 0417 (Opus) re-plans the queue; owner approves.
 - Owner questionnaire 2026-12-08: analyzer frozen; evidence per incident = kernel log + network service journal + raw sample window (no packets); alerts = web UI + ntfy push (no Telegram); summary = canary statistics view per day, week, month (not in alerts; an opt-in push digest at most; owner clarification); person = technical first, ready Pi image after 1.0. Owner correction 2026-12-08: canary = the always-on observation mode (phone / router / internet, when and how long; trusted because the canary is healthy), not an evidence level; levels are basic / diagnose / deep; router access is its own opt-in step (after 1.0 beyond router-audit); Wi-Fi password stays with the OS (0434: hot-add, zero-path start, check step). Design 0417 merged (4 rounds, r1 13 and r2 9 findings closed; tasks 0418-0435). Open owner question: journal access for 0423 (a recommended: systemd-journal group only at level diagnose, template hits only).
 - 0224 merged 2026-12-08 (3 rounds; r1 8 and r2 6 findings closed; DNS evidence only from classes the host uses; never-answered class is unknown; relay SERVFAIL majority -> dns_provider).
-- Queue: 0414 (Sonnet, small; 0224 is in). Then wave A per docs/design/EVIDENCE-AND-CANARY.md 4.1: 0418, 0420, 0421, 0422, 0425, 0326, 0423 step 1; UI chain 0420, 0270, 0419, 0434, 0435, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433. Follow-ups for wave briefs: check owned files of 0226, 0228, 0152, 0376, 0403; regenerate EventKind.ts and dist after parallel merges. Release steps 0244, 0133; after 1.0: 0404-0411, 0426, 0430.
+- Queue: in flight 0414 + wave A (0418, 0421, 0422, 0425); next 0326 (ADR, bundle budget, daily summaries), 0423 step 1, then 0420 after 0414. Then wave A per docs/design/EVIDENCE-AND-CANARY.md 4.1: 0418, 0420, 0421, 0422, 0425, 0326, 0423 step 1; UI chain 0420, 0270, 0419, 0434, 0435, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433. Follow-ups for wave briefs: check owned files of 0226, 0228, 0152, 0376, 0403; regenerate EventKind.ts and dist after parallel merges. Release steps 0244, 0133; after 1.0: 0404-0411, 0426, 0430.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| 0414 | t3/w26-0414 | w26-0414 (Sonnet) | all-polluted pack headline, cable words, counted_wired; holds local Docker | review, merge |
+| 0418 | t3/w27-0418 | w27-0418 (Sonnet) | wave A: README and INSTALL first screen (docs) | review, merge |
+| 0421 | t3/w27-0421 | w27-0421 (Sonnet) | wave A: rtnetlink events (append-only shared files) | review, local golden, merge by id |
+| 0422 | t3/w27-0422 | w27-0422 (Sonnet) | wave A: run counters | review, local golden, merge by id |
+| 0425 | t3/w27-0425 | w27-0425 (Sonnet) | wave A: DHCP lease reader | review, local golden, merge by id |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
