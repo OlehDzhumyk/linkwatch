@@ -1,11 +1,11 @@
 ---
 id: 0270
 title: UX3: a person without network knowledge sees one problem and the next step
-status: todo
+status: doing
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/w28-0270
 ---
 
 ## Why
