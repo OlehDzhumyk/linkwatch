@@ -20,7 +20,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
 | 0384+0386+0387 | t3/w13-tests-on-base (base 65747ea) | w13-tests (Sonnet) | started 2026-12-08 | Opus review, merge |
 | 0388 | t3/w13-0388 (base 112e01a) | w13-0388 (Opus) | started 2026-12-08; local Docker | Opus review, merge |
-| 0198+0199 | t3/w13-analyze-on-base (base d52be8a) | w13-analyze 0198+0199 (Sonnet) | started 2026-12-08 | Opus review, merge; coordinator runs the local golden check on master |
+| 0198+0199 | t3/w13-analyze-on-base (33930d9) | w13-analyze 0198+0199 (Sonnet) | r1 Opus approve; round 2 for 0198 f1 nit, f2 should (doc source wording, signal test); local golden check ok in the worker worktree (758 passed) | fresh re-check, merge; then copy local-k-a snapshot.json and snapshot-reclassified.json from the worker worktree to the main checkout |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
