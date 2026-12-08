@@ -169,9 +169,15 @@ async fn the_sign_in_form_sets_the_cookie_and_goes_back() {
     let (c, h, _) = post_form(addr, &format!("token={}&next=%2F", form_encode(&pasted)), &[]).await;
     assert_eq!(c, 303, "{h}");
     assert_cookie_with_lifetime(&h);
-    // The page shows the command that prints only that line.
-    let (_, _, b) = req(addr, "GET", "/", &[]).await;
-    assert!(b.contains("sudo grep '^token' /etc/linkwatch/linkwatch.toml"), "{b}");
+    // The first line that `sudo linkwatch web token` prints is accepted as it is (task 0440).
+    let (c, h, _) =
+        post_form(addr, &format!("token={}&next=%2F", form_encode(&format!("Token: {TOK}\nOpen one of these addresses"))), &[]).await;
+    assert_eq!(c, 303, "{h}");
+    // The page shows the device command in both languages, never a grep of a file.
+    for lang in ["en", "uk"] {
+        let (_, _, b) = req(addr, "GET", &format!("/?lang={lang}"), &[]).await;
+        assert!(b.contains("sudo linkwatch web token") && !b.contains("grep"), "{lang}: {b}");
+    }
     // A body larger than the control limit is refused before it is read.
     let big = format!("token={}&next=%2F", "a".repeat(crate::api::CONTROL_BODY_LIMIT + 1));
     assert_eq!(post_form(addr, &big, &[]).await.0, 413);

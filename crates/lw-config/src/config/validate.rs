@@ -119,10 +119,7 @@ impl Config {
     /// The web token, the router, the advisor and the alert webhook.
     fn validate_services(&self) -> anyhow::Result<()> {
         if let Some(t) = &self.web.token {
-            anyhow::ensure!(
-                t.len() >= 16 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
-                "web.token must be at least 16 characters of [A-Za-z0-9_-]"
-            );
+            anyhow::ensure!(crate::credentials::token_rule_ok(t), "web.token must be at least 16 characters of [A-Za-z0-9_-]");
         }
         anyhow::ensure!((5..=3600).contains(&self.router.interval_s), "router.interval_s must be 5..=3600");
         if let Some(u) = &self.router.upnp_url {

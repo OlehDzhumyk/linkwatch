@@ -2,8 +2,11 @@
 //! Depends only on the shared types (lw-model).
 
 mod config;
+pub mod credentials;
 
 pub use config::*;
 
 #[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod credentials_tests;

@@ -28,6 +28,7 @@ fn full() -> Config {
     c.classify.window_s = Some(30.0);
     c.classify.debounce = Some(3);
     c.classify.window = Some(30);
+    c.web.listen = Some(super::LOCAL_LISTEN);
     c.web.token = Some("t".into());
     c.site = SiteRef { file: Some("site.toml".into()), point: Some("P1".into()), label: Some("L".into()) };
     c.router.upnp_url = Some("http://192.0.2.1/".into());

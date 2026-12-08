@@ -1,0 +1,142 @@
+//! Tests of the web token file and of the listen and token resolution (task 0440,
+//! docs/design/web-token.md §3, §4, §8).
+
+use super::credentials::{self, FileToken, Secret};
+use super::{Config, TokenSource, Web};
+use std::net::SocketAddr;
+
+const SECRET: &str = "abcdefghijklmnopqrstuvwxyz";
+const CREATED: &str = "2026-12-08T10:00:00Z";
+
+fn v1(credential: &str) -> String {
+    format!("# comment\nversion = 1\n\n[[credential]]\n{credential}\n")
+}
+
+fn owner() -> String {
+    format!("name = \"owner\"\nkind = \"owner\"\nsecret = \"{SECRET}\"\ncreated = \"{CREATED}\"")
+}
+
+fn good() -> FileToken {
+    FileToken::Good(Secret::new(SECRET.into()))
+}
+
+fn bad() -> FileToken {
+    FileToken::Bad("version = 2 is not supported".into())
+}
+
+fn addr(s: &str) -> SocketAddr {
+    s.parse().unwrap()
+}
+
+#[test]
+fn listen_and_token_source_follow_the_spec_table() {
+    let cfg_token = Some("config-token-0123456789".to_string());
+    // (case, listen in the config, config token, token file) -> (listen, source)
+    let rows = [
+        // §4 row 1: first install (file made, packaged config without `listen`).
+        ("first install", None, None, good(), "0.0.0.0:8080", TokenSource::File),
+        // §4 row 2: an explicit `listen` stays, with any token source.
+        ("explicit listen, file", Some("127.0.0.1:9000"), None, good(), "127.0.0.1:9000", TokenSource::File),
+        ("explicit listen, no token", Some("0.0.0.0:8080"), None, FileToken::Missing, "0.0.0.0:8080", TokenSource::None),
+        // §4 row 3: upgrade from 0.x, unmodified config: no file, loopback as before.
+        ("0.x unmodified", None, None, FileToken::Missing, "127.0.0.1:8080", TokenSource::None),
+        // §4 row 4: upgrade from 0.x with a config token and no `listen`.
+        ("0.x config token", None, cfg_token.clone(), FileToken::Missing, "127.0.0.1:8080", TokenSource::Config),
+        // The config token wins over the file, and the file does not move the listener.
+        ("config token and file", None, cfg_token.clone(), good(), "127.0.0.1:8080", TokenSource::Config),
+        ("config token and bad file", None, cfg_token, bad(), "127.0.0.1:8080", TokenSource::Config),
+        // A broken file does not move the listener and gives no token.
+        ("bad file", None, None, bad(), "127.0.0.1:8080", TokenSource::BadFile),
+        ("bad file, explicit listen", Some("0.0.0.0:8080"), None, bad(), "0.0.0.0:8080", TokenSource::BadFile),
+        // IPv6 is never chosen by default; an explicit IPv6 listen is kept.
+        ("IPv6 listen", Some("[::]:8080"), None, good(), "[::]:8080", TokenSource::File),
+    ];
+    for (case, listen, token, file, want_listen, want_source) in rows {
+        let web = Web { listen: listen.map(addr), token, ..Web::default() };
+        let plan = web.resolve(&file);
+        assert_eq!((plan.listen, plan.source), (addr(want_listen), want_source), "{case}");
+    }
+}
+
+#[test]
+fn listen_is_optional_in_the_config_file() {
+    let absent = Config::from_toml("[web]\nenabled = true\n").unwrap();
+    assert_eq!(absent.web.listen, None);
+    let set = Config::from_toml("[web]\nlisten = \"0.0.0.0:8080\"\n").unwrap();
+    assert_eq!(set.web.listen, Some(addr("0.0.0.0:8080")));
+}
+
+#[test]
+fn a_v1_file_gives_the_owner_secret() {
+    let s = credentials::parse(&v1(&owner())).unwrap();
+    assert_eq!(s.expose(), SECRET);
+}
+
+#[test]
+fn a_bad_file_names_the_key_and_never_the_secret() {
+    let o = owner();
+    let rows: Vec<(&str, String, &str)> = vec![
+        ("later version", v1(&o).replace("version = 1", "version = 2"), "version"),
+        ("no version", v1(&o).replace("version = 1\n", ""), "version"),
+        ("version as text", v1(&o).replace("version = 1", "version = \"1\""), "version"),
+        ("two credentials", format!("{}\n[[credential]]\n{o}\n", v1(&o)), "credential"),
+        ("no credential", "version = 1\n".into(), "credential"),
+        ("unknown key in the credential", v1(&format!("{o}\nrevoked = true")), "revoked"),
+        ("unknown top key", v1(&o).replace("version = 1", "version = 1\nextra = 1"), "extra"),
+        ("short secret", v1(&o.replace(SECRET, "abc")), "secret"),
+        ("bad name", v1(&o.replace("name = \"owner\"", "name = \"Owner Name\"")), "name"),
+        ("bad kind", v1(&o.replace("kind = \"owner\"", "kind = \"viewer\"")), "kind"),
+        ("bad created", v1(&o.replace(CREATED, "yesterday")), "created"),
+        ("secret not text", v1(&o.replace(&format!("\"{SECRET}\""), "12345678901234567890")), "secret"),
+        ("not TOML", format!("version = 1\nsecret = \"{SECRET}\n"), "line"),
+    ];
+    for (case, text, key) in rows {
+        let err = credentials::parse(&text).err().unwrap_or_else(|| panic!("{case}: accepted"));
+        assert!(err.contains(key), "{case}: the message names {key:?}: {err}");
+        assert!(!err.contains(SECRET) && !err.contains("12345678901234567890"), "{case}: the message shows the secret: {err}");
+    }
+}
+
+#[test]
+fn generated_secrets_are_26_characters_of_base32_and_pass_the_token_rule() {
+    let a = credentials::generate().unwrap();
+    let b = credentials::generate().unwrap();
+    assert_ne!(a.expose(), b.expose());
+    for s in [&a, &b] {
+        assert_eq!(s.expose().len(), 26);
+        assert!(s.expose().bytes().all(|c| matches!(c, b'a'..=b'z' | b'2'..=b'7')), "{}", s.expose());
+        let mut cfg = Config::default();
+        cfg.web.token = Some(s.expose().into());
+        cfg.validate().unwrap();
+    }
+    assert!(!format!("{a:?}").contains(a.expose()), "Debug never shows the secret");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_reader_checks_presence_mode_and_format() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("web-credentials.toml");
+    assert!(matches!(credentials::read(&path), FileToken::Missing));
+
+    let secret = Secret::new(SECRET.into());
+    credentials::write_atomic(&path, &credentials::render(&secret, CREATED)).unwrap();
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+    match credentials::read(&path) {
+        FileToken::Good(s) => assert_eq!(s.expose(), SECRET),
+        other => panic!("{other:?}"),
+    }
+
+    // Other users can read the file: a bad file, with the fix, without the secret.
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    match credentials::read(&path) {
+        FileToken::Bad(m) => assert!(m.contains("0640") && !m.contains(SECRET), "{m}"),
+        other => panic!("{other:?}"),
+    }
+
+    // A later format after a downgrade is a bad file, not a token.
+    std::fs::write(&path, v1(&owner()).replace("version = 1", "version = 2")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    assert!(matches!(credentials::read(&path), FileToken::Bad(_)));
+}

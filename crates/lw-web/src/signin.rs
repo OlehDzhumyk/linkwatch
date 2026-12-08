@@ -4,6 +4,7 @@
 
 use crate::AppState;
 use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, token_cookie};
+use crate::token::Access;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -13,9 +14,9 @@ const SIGNIN_CSS: &str = include_str!("signin.css");
 /// The page may load only its own style and send its form to this server.
 const SIGNIN_CSP: &str = "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-/// The command that shows the token on a packaged install (`packaging/build-deb.sh`).
-/// `^token` skips the comment lines of the packaged file, which name other values in quotes.
-const TOKEN_COMMAND: &str = "sudo grep '^token' /etc/linkwatch/linkwatch.toml";
+/// The device command that shows the token and the sign-in addresses (task 0440,
+/// docs/design/web-token.md §5). It shows the config token too, so it is right for every install.
+const TOKEN_COMMAND: &str = "sudo linkwatch web token";
 
 /// Why the person sees the page again.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -66,13 +67,13 @@ const EN: Texts = Texts {
     title: "Sign in to linkwatch",
     intro: "This page shows the measurements of your home network. To see them, paste the access token.",
     where_title: "Where to get the token",
-    where_text: "The token is in the settings file on the device that runs linkwatch. \
+    where_text: "The token is on the device that runs linkwatch. \
                  A person who can run sudo on that device can show it with this command:",
-    copy: "Copy the text between the quotes. If you cannot run sudo on the device, ask the person who can.",
+    copy: "Copy the text after \"Token:\". If you cannot run sudo on the device, ask the person who can.",
     label: "Access token",
     button: "Sign in",
-    keep: "This browser keeps the sign-in for {days} days. To sign out all devices, change the token \
-           in the settings file and run: sudo systemctl restart linkwatch",
+    keep: "This browser keeps the sign-in for {days} days. To sign out all devices, replace the token: \
+           sudo linkwatch web token --new",
     wrong: "This token is wrong. Check it and try again.",
     old: "The saved token no longer works: the token was changed. Paste the new token.",
     other: ("uk", "Українською"),
@@ -83,13 +84,13 @@ const UK: Texts = Texts {
     title: "Вхід до linkwatch",
     intro: "Ця сторінка показує заміри вашої домашньої мережі. Щоб побачити їх, вставте токен доступу.",
     where_title: "Де взяти токен",
-    where_text: "Токен записано у файлі налаштувань на пристрої, де працює linkwatch. \
+    where_text: "Токен зберігається на пристрої, де працює linkwatch. \
                  Людина, яка може виконати sudo на цьому пристрої, покаже його цією командою:",
-    copy: "Скопіюйте текст між лапками. Якщо ви не можете виконати sudo на пристрої, попросіть людину, яка може.",
+    copy: "Скопіюйте текст після «Token:». Якщо ви не можете виконати sudo на пристрої, попросіть людину, яка може.",
     label: "Токен доступу",
     button: "Увійти",
-    keep: "Цей браузер пам'ятає вхід {days} днів. Щоб вийти на всіх пристроях, змініть токен \
-           у файлі налаштувань і виконайте: sudo systemctl restart linkwatch",
+    keep: "Цей браузер пам'ятає вхід {days} днів. Щоб вийти на всіх пристроях, замініть токен: \
+           sudo linkwatch web token --new",
     wrong: "Цей токен неправильний. Перевірте його і спробуйте ще раз.",
     old: "Збережений токен більше не діє: токен змінили. Вставте новий токен.",
     other: ("en", "In English"),
@@ -151,9 +152,13 @@ fn safe_next(next: &str) -> String {
     local_target(p, q)
 }
 
-/// The token in a pasted text: the token itself, the `token = "…"` line that the command prints,
-/// or several lines of the settings file (the value of the line that starts with `token =`).
+/// The token in a pasted text: the token itself, the output of `sudo linkwatch web token` (the
+/// value of the line that starts with `Token:`), the `token = "…"` line of a settings file, or
+/// several lines of that file (the value of the line that starts with `token =`).
 fn pasted_token(text: &str) -> &str {
+    if let Some(t) = text.lines().map(str::trim).find_map(|l| l.strip_prefix("Token:")) {
+        return t.trim();
+    }
     let is_token_line = |l: &&str| l.strip_prefix("token").is_some_and(|r| r.trim_start().starts_with('='));
     let t = text.lines().map(str::trim).find(is_token_line).unwrap_or(text.trim());
     match t.split_once(['"', '\'']) {
@@ -247,9 +252,9 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 
 /// `GET /signin`: the page (also in `view = "open"`, to sign in for control).
 pub(crate) async fn show(State(st): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
-    match st.token {
-        Some(_) => page(&headers, uri.query(), "/", Problem::None, StatusCode::OK),
-        None => see_other("/"),
+    match st.tokens.access() {
+        Access::Open => see_other("/"),
+        Access::Token(_) | Access::Locked => page(&headers, uri.query(), "/", Problem::None, StatusCode::OK),
     }
 }
 
@@ -268,13 +273,18 @@ pub(crate) struct Form {
 /// `POST /signin`: a right token gives the cookie and a 303 to `next`; a wrong one gives the page
 /// again with no cookie; a cross-site form is refused.
 pub(crate) async fn submit(State(st): State<AppState>, headers: HeaderMap, uri: Uri, axum::Form(f): axum::Form<Form>) -> Response {
-    let Some(tok) = st.token.as_deref() else { return see_other("/") };
+    let tok = match st.tokens.access() {
+        Access::Open => return see_other("/"),
+        Access::Token(t) => Some(t),
+        // Locked: no token can be right; the page says it is wrong.
+        Access::Locked => None,
+    };
     if !crate::api::same_origin(&headers) {
         return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
     }
     let next = safe_next(&f.next);
-    if eq_const(pasted_token(&f.token).as_bytes(), tok.as_bytes()) {
-        return signed_in(&next, tok);
+    if let Some(tok) = tok.filter(|t| eq_const(pasted_token(&f.token).as_bytes(), t.as_bytes())) {
+        return signed_in(&next, &tok);
     }
     page(&headers, uri.query(), &next, Problem::WrongToken, StatusCode::UNAUTHORIZED)
 }

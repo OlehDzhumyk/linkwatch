@@ -1,18 +1,31 @@
 //! Wiring between the service `lw-run` and the surface `lw-web`. `run` imports no surface, so the
 //! binary gives it the web server as its frontend.
 
-use lw_config::{Config, ViewAccess};
+use lw_config::credentials::{self, FileToken};
+use lw_config::{Config, TokenSource, ViewAccess};
 use lw_run::{Frontend, StartFrontend};
 use lw_web as web;
+use std::path::Path;
+use std::time::Duration;
 
 /// The web UI as the frontend of `run`. A port conflict must not stop monitoring: the error is
 /// logged and the monitor goes on.
 pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
-    let (listen, token) = (cfg.web.listen, cfg.web.token.clone());
+    let path = Path::new(credentials::CREDENTIALS_PATH);
+    let plan = cfg.web.resolve(&credentials::read(path));
+    let (listen, token) = (plan.listen, cfg.web.token.clone());
+    // Without a config token the web layer reads the file again when it changes (no restart).
+    let token_file = (plan.source != TokenSource::Config).then(|| web::TokenFile {
+        path: path.to_path_buf(),
+        recheck: Duration::from_secs(web::limits::TOKEN_FILE_RECHECK_S),
+        read: read_token_file,
+        open_if_missing: plan.source == TokenSource::None,
+    });
     let router_opts = web::WebRouterOpts {
         upnp_url: cfg.router.upnp_url.clone(),
         nvd_api_key: cfg.router.nvd_api_key.clone(),
         open_view: cfg.web.view == ViewAccess::Open,
+        token_file,
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {
@@ -25,6 +38,15 @@ pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
             }
         })
     })
+}
+
+/// The config reader of the token file, in the form of the web layer (it does not import lw-config).
+fn read_token_file(path: &Path) -> web::TokenRead {
+    match credentials::read(path) {
+        FileToken::Missing => web::TokenRead::Missing,
+        FileToken::Good(s) => web::TokenRead::Good(s.expose().to_string()),
+        FileToken::Bad(why) => web::TokenRead::Bad(why),
+    }
 }
 
 #[cfg(test)]

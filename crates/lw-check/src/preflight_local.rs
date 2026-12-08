@@ -94,18 +94,15 @@ pub(crate) fn wired_path(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) {
     }
 }
 
-/// Web port.
-pub(crate) fn web_port(cfg: &Config) -> Option<Item> {
+/// Web port. `listen` is the resolved address (`Web::resolve`).
+pub(crate) fn web_port(cfg: &Config, listen: std::net::SocketAddr) -> Option<Item> {
     if !cfg.web.enabled {
         return None;
     }
-    Some(match std::net::TcpListener::bind(cfg.web.listen) {
-        Ok(_) => item(Level::Ok, "web port", cfg.web.listen.to_string(), None),
-        Err(e) => item(
-            Level::Warn,
-            "web port",
-            format!("{}: {e}", cfg.web.listen),
-            Some("change [web] listen; the monitor still runs without the UI"),
-        ),
+    Some(match std::net::TcpListener::bind(listen) {
+        Ok(_) => item(Level::Ok, "web port", listen.to_string(), None),
+        Err(e) => {
+            item(Level::Warn, "web port", format!("{listen}: {e}"), Some("change [web] listen; the monitor still runs without the UI"))
+        }
     })
 }
