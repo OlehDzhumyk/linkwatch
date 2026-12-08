@@ -124,6 +124,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         return secured(next.run(req).await, None);
     }
     let c = creds(&req, tok.as_deref().map(str::as_bytes));
+    let locked = tok.is_none();
     if let (true, Some(tok)) = (c.bearer || c.cookie == Given::Right || c.query == Given::Right, tok) {
         if c.query == Given::Right && read_only && !app_resource(path) {
             // The token leaves the URL: the browser keeps the cookie and loads the same page.
@@ -143,7 +144,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     if read_only && !app_resource(path) {
         // Locked: the file on the device is bad; the token of the person is not to blame.
-        let problem = if tok.is_none() { signin::Problem::BadFile } else { signin::Problem::from_given(c.query, c.cookie) };
+        let problem = if locked { signin::Problem::BadFile } else { signin::Problem::from_given(c.query, c.cookie) };
         let next = signin::local_target(path, req.uri().query());
         let page = signin::page(req.headers(), req.uri().query(), &next, problem, StatusCode::UNAUTHORIZED);
         return secured(page, None);
