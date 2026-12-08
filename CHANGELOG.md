@@ -93,6 +93,11 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **No measured path is not "healthy" (task 0383):** when no interface had link and an address for
+  the whole session, the headline is the new code `nothing_measured` ("No path was measured: ..."),
+  with verdict `unknown`, in the live view, the JSON and Markdown reports and the support pack (EN
+  and UK). Before, it said that all monitored paths were healthy. A live verdict that names a
+  failure keeps its own sentence.
 - **Loss window of a session without a run id (task 0378):** the analyzer sizes its copy of the
   loss window also when the run id is empty. Such a session counts no `degraded` tick after a heavy
   own-traffic burst with loss, as a named run does. No writer makes an empty run id now.

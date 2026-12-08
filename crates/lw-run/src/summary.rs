@@ -81,13 +81,15 @@ impl Summary {
 
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
         // Worst verdict by time spent, excluding all_ok/unknown, for the site plan colour.
+        // Without one: all_ok only when some tick was healthy; a session whose verdict was only
+        // unknown (no path had link) is not "All OK" in the session list (task 0383 r1 f2).
         let worst = self
             .verdict_s
             .iter()
             .filter(|(k, _)| k.as_str() != "all_ok" && k.as_str() != "unknown")
             .max_by(|a, b| a.1.total_cmp(b.1))
             .map(|(k, _)| k.clone())
-            .unwrap_or_else(|| "all_ok".into());
+            .unwrap_or_else(|| if self.verdict_s.contains_key("all_ok") { "all_ok" } else { "unknown" }.into());
         serde_json::json!({
             "v": SCHEMA_VERSION,
             "availability_pct": self.availability_pct(),

@@ -153,6 +153,7 @@ export const EN = {
   "headline.dhcp_server_changed": "DHCP server changed",
   "headline.router_resets": "Router resets",
   "headline.live_host_stalled": "Measuring host stalled",
+  "headline.nothing_measured": "No path measured",
 
   "pstate.ok": "OK",
   "pstate.degraded": "Degraded",
@@ -314,6 +315,7 @@ export const EN = {
   "vc.single_internet": "On the one path the router and the provider answered, but internet targets timed out. With one path, the router itself is not excluded.",
   "vc.single_upstream": "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart. With one path, the router itself is not excluded.",
   "vc.single_dns": "On the one path IP probes worked, but name resolution (DNS) failed. With one path, the router itself is not excluded.",
+  "vc.nothing_measured": "No path was measured: no interface had link and an address during this session.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
   "vc.live_host_stalled": "The measuring host ran late, so its probes can have timed out on the host. The paths show: {layer}. This is not confirmed as a network fault.",
 

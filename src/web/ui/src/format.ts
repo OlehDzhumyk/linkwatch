@@ -207,6 +207,8 @@ const HEADLINE: { readonly [code: string]: readonly [MsgKey, Tone] } = {
   router_resets: ["headline.router_resets", "warn"],
   // Task 0364: the stall view of a live verdict; the layer is only named in the sentence.
   live_host_stalled: ["headline.live_host_stalled", "warn"],
+  // Task 0383: no path had link and an address all session; the verdict stays `unknown`.
+  nothing_measured: ["headline.nothing_measured", "warn"],
 };
 
 export const headlineLabel = (verdict: Verdict | string | null | undefined, code: string): Label =>

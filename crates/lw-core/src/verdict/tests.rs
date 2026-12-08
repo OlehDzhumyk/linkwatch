@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 
 mod live_dhcp;
 mod live_host_stall;
+mod nothing_measured;
 mod printed_dbm;
 
 fn t0() -> DateTime<Utc> {
@@ -662,7 +663,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
     for verdict in verdicts {
         for (net, observer, load, inconclusive) in [(0, 0, 0, 0), (2, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)] {
             for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
-                for wifi_signal_med in [None, Some(-80.0)] {
+                for (wifi_signal_med, nothing_measured) in [(None, false), (Some(-80.0), false), (None, true)] {
                     for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
                         // A report alone, then a live verdict of two or more paths and of one.
                         // With the stall mark too (task 0364).
@@ -681,6 +682,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 one_path,
                                 evidence,
                                 dhcp_change_lead_s: None,
+                                nothing_measured,
                             };
                             seen.insert(explain_with(verdict, &c).code);
                         }
