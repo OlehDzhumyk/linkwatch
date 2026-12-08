@@ -88,7 +88,7 @@ mod tests {
             assert!(q.submit(Box::new(move || {
                 let at_once = running.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
                 // Some work, so that a second thread would overlap it.
-                (0..200_000u64).for_each(|n| drop(std::hint::black_box(n)));
+                std::hint::black_box((0..200_000u64).sum::<u64>());
                 running.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
                 if i == 1 {
                     panic!("job 1 fails");
