@@ -1,11 +1,11 @@
 ---
 id: 0379
 title: "The Now view lists an open incident only for a path in the verdict whose live verdict names a layer"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w15-0379
 ---
 
 ## Why
@@ -21,21 +21,32 @@ report must agree).
 
 ## Done when
 
-- [ ] Red first: a row in `views.mjs` (check-ui) for the unplugged-cable input above fails on base.
-- [ ] A path is listed only when it takes part in the verdict and the live verdict names a layer.
+- [x] Red first: a row in `views.mjs` (check-ui) for the unplugged-cable input above fails on base.
+- [x] A path is listed only when it takes part in the verdict and the live verdict names a layer.
       Preferred: the monitor sends a per-path open-episode flag, so the UI holds no rule. That is an
       API field addition (ts-rs): owner yes first (coordinator rule 1); without it, use only
       existing API fields and say which.
-- [ ] f2: open runs are not added to `now-inc-count`, or they show a neutral "being checked" tone.
-- [ ] Arch review 11 f2 (PLAUSIBLE): a run during our own speed test or scan (`speedtest_active`,
+- [x] f2: open runs are not added to `now-inc-count`, or they show a neutral "being checked" tone.
+- [x] Arch review 11 f2 (PLAUSIBLE): a run during our own speed test or scan (`speedtest_active`,
       `scan_active`) is not counted either; best: the server sends open runs with their origin.
-- [ ] EN and UK strings; UI build; dist committed.
+- [x] EN and UK strings; UI build; dist committed.
 
 ## How to check
 
 `npm run check && npm run build`; full CI.
 
 ## Follow-ups
+
+- Power save does not change the origin of an open run: the analyzer lets power save explain only
+  episodes of at most `POWER_SAVE_MAX_TICKS` (2) ticks, and a debounced run is longer, so the report
+  counts such a run as network too (r1 must: power save must not hide a real Wi-Fi run). If the
+  owner wants a power-save run neutral live, the analyzer rule must change first.
+- The driver-reset window of the live origin (`tick/open_run.rs` `limits`: 30 s before, 5 s after
+  the bad state) copies the analyzer value `DRIVER_RESET_MAX_OFFSET_S` (5 s, `pub(super)` in
+  lw-core). One shared constant needs an lw-core edit (not in this brief).
+- The UI asks `/api/status` again at most every 5 s while a path has an open run (`live.ts`
+  `OPEN_RUN_POLL_MS`), because an origin change sends no event. A `open_run` change event would
+  remove the poll.
 
 ## Rounds 1-2 (branch t3/w11-live-on-base 52f0a6d, held, not merged; coordinator 2026-12-08)
 

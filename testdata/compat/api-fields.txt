@@ -317,6 +317,7 @@ IfaceStatus.last
 IfaceStatus.minutes_count
 IfaceStatus.name
 IfaceStatus.net_fail
+IfaceStatus.open_run
 IfaceStatus.role
 IfaceStatus.state
 IfaceStatus.state_since
@@ -415,6 +416,9 @@ NetworkMatch = "unknown"
 ObserverTrust
 ObserverTrust.level
 ObserverTrust.reasons
+OpenRun
+OpenRun.origin
+OpenRun.since
 PairMatch
 PairMatch.a
 PairMatch.b
@@ -636,6 +640,11 @@ RouterSample.wan_rx_pps
 RouterSample.wan_status
 RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pps
+RunOrigin
+RunOrigin = "network"
+RunOrigin = "not_in_verdict"
+RunOrigin = "observer"
+RunOrigin = "own_load"
 Sample
 Sample.dns
 Sample.freq_mhz

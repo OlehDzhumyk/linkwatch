@@ -6,7 +6,7 @@
 //! without a site file (free-text points); `LINKWATCH_DEMO_PORT` changes the port.
 
 use super::*;
-use crate::live::{IfaceLive, MinuteBucket};
+use crate::live::{IfaceLive, MinuteBucket, OpenRun, RunOrigin};
 use crate::model::*;
 use chrono::{DurationRound, TimeDelta, Utc};
 
@@ -140,6 +140,8 @@ fn fill_lan_and_paths(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<U
             down_s: 640.0,
             minutes: wifi_minutes(now, wifi),
             last: Some(sample(name, role)),
+            // The demo verdict is `wifi_problem` (below): the Wi-Fi run is a network run.
+            open_run: wifi.then(|| OpenRun { since: now - TimeDelta::minutes(12), origin: RunOrigin::Network }),
             ..Default::default()
         };
         if wifi {
