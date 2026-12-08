@@ -2,7 +2,7 @@
 
 use crate::{Item, Level, item, read_trim};
 use lw_config::Config;
-use lw_model::{IfaceRole, as_v4};
+use lw_model::{IfaceRole, LinkState, ProbeResult, as_v4};
 use lw_sense::{link, probe};
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -43,19 +43,12 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
     for (name, role) in ifaces {
         let l = link::read(name);
         let label = format!("iface {name} ({role:?})");
-        if !l.present {
-            out.push(item(Level::Fail, label, "not present", Some("check the name with `ip link`")));
-            continue;
-        }
-        if !l.carrier {
-            let fix =
-                if *role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
-            out.push(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
-            continue;
-        }
-        let Some(ip) = l.ipv4 else {
-            out.push(item(Level::Fail, label, "no IPv4 address", Some("enable DHCP on this interface")));
-            continue;
+        let ip = match address(name, label.clone(), *role, &l) {
+            Ok(ip) => ip,
+            Err(line) => {
+                out.push(line);
+                continue;
+            }
         };
         if let (Some(p), true) = (l.prefix_len, true) {
             scan.subnets.push((name.clone(), u32::from(ip) & (u32::MAX.checked_shl(32 - p as u32).unwrap_or(0))));
@@ -65,7 +58,9 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
                 if scan.first_gw.is_none() {
                     scan.first_gw = Some(gw);
                 }
-                out.push(gateway_probe(name, label, ip, gw).await);
+                let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
+                let line = gateway_line(out, name, label, ip, gw, r);
+                out.push(line);
             }
             None => out.push(item(
                 Level::Warn,
@@ -78,14 +73,33 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
     scan
 }
 
-async fn gateway_probe(name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr) -> Item {
-    let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
-    item(
-        if r.ok { Level::Ok } else { Level::Fail },
-        label,
-        format!("{ip}, gateway {gw}: {}", if r.ok { format!("{:.1} ms", r.rtt_ms.unwrap_or(0.0)) } else { r.err.unwrap_or_default() }),
-        (!r.ok).then_some("if error is 'permission', see icmp permission; otherwise the router does not answer on this path"),
-    )
+/// The address of the path, or the line that says why the path has none.
+fn address(name: &str, label: String, role: IfaceRole, l: &LinkState) -> Result<Ipv4Addr, Item> {
+    if !l.present {
+        let fix = format!("check the name `{name}` with `ip link`");
+        return Err(item(Level::Fail, label, "not present", Some(&fix)).code("iface_missing"));
+    }
+    if !l.carrier {
+        let fix = if role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
+        return Err(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
+    }
+    l.ipv4.ok_or_else(|| {
+        let fix = format!("enable DHCP on {name}");
+        item(Level::Fail, label, "no IPv4 address", Some(&fix)).code("iface_no_ipv4")
+    })
+}
+
+/// The line of the one ping to the gateway. `earlier` holds the ICMP permission line: when that
+/// failed, no ping can work, and its code alone says so.
+fn gateway_line(earlier: &[Item], name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr, r: ProbeResult) -> Item {
+    if r.ok {
+        return item(Level::Ok, label, format!("{ip}, gateway {gw}: {:.1} ms", r.rtt_ms.unwrap_or(0.0)), None);
+    }
+    let err = r.err.unwrap_or_default();
+    let denied = err == "permission" && earlier.iter().any(|i| i.code == "icmp_permission" && i.level == Level::Fail);
+    let fix = format!("if error is 'permission', see icmp permission; otherwise the router does not answer on {name}");
+    let line = item(Level::Fail, label, format!("{ip}, gateway {gw}: {err}"), Some(&fix));
+    if denied { line } else { line.code("gateway_silent") }
 }
 
 /// Two interfaces in one subnet: ARP flux would mix up the paths. Returns whether they share one.
@@ -111,4 +125,73 @@ pub(crate) fn arp_same_subnet(subnets: &[(String, u32)], out: &mut Vec<Item>) ->
         );
     }
     same
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::readiness::{ReadyLevel, assess};
+
+    const IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 10);
+    const GW: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+
+    /// The line of a Wi-Fi path that has no address.
+    fn dead(name: &str, present: bool, carrier: bool) -> Item {
+        let link = LinkState { present, carrier, ..Default::default() };
+        address(name, format!("iface {name} (Wifi)"), IfaceRole::Wifi, &link).expect_err("the path has no address")
+    }
+
+    fn ping(earlier: &[Item], r: ProbeResult) -> Item {
+        gateway_line(earlier, "wlan9", "iface wlan9 (Wifi)".into(), IP, GW, r)
+    }
+
+    /// The lines after a failed ICMP permission check, as `check` has them.
+    fn no_permission() -> Vec<Item> {
+        let mut items = vec![item(Level::Fail, "icmp permission", "gid 999", None).code("icmp_permission")];
+        items.push(ping(&items, ProbeResult::fail("permission")));
+        items
+    }
+
+    #[test]
+    fn a_dead_path_changes_the_readiness_level() {
+        use ReadyLevel::{Go, GoWithCaveats, NoGo};
+        let silent = || ping(&[], ProbeResult::fail("timeout"));
+        let fine = || ping(&[], ProbeResult::ok(1.0));
+        // (case, lines of `check`, readiness level, codes of the readiness items)
+        let rows: [(&str, Vec<Item>, ReadyLevel, &[&str]); 8] = [
+            ("not present", vec![dead("wlan9", false, false)], GoWithCaveats, &["iface_missing"]),
+            ("no IPv4 address", vec![dead("wlan9", true, true)], GoWithCaveats, &["iface_no_ipv4"]),
+            ("gateway silent", vec![silent()], GoWithCaveats, &["gateway_silent"]),
+            // A firewall also gives "permission" while the ICMP permission is good.
+            ("send refused", vec![ping(&[], ProbeResult::fail("permission"))], GoWithCaveats, &["gateway_silent"]),
+            ("no ICMP permission", no_permission(), NoGo, &["icmp_permission"]),
+            ("Wi-Fi without carrier", vec![dead("wlan9", true, false)], Go, &[]),
+            ("one fine, one missing", vec![fine(), dead("wlan8", false, false)], GoWithCaveats, &["iface_missing"]),
+            (
+                "two missing",
+                vec![dead("wlan8", false, false), dead("wlan9", false, false)],
+                GoWithCaveats,
+                &["iface_missing", "iface_missing"],
+            ),
+        ];
+        for (case, lines, level, codes) in rows {
+            let ready = assess(&lines, &Config::default());
+            let got: Vec<&str> = ready.top.iter().chain(&ready.items).map(|i| i.code).collect();
+            assert_eq!((ready.level, got.as_slice()), (level, codes), "{case}");
+        }
+    }
+
+    /// The readiness block shows the fix, not the line name: the fix says which interface.
+    #[test]
+    fn the_fix_of_a_dead_path_names_the_interface_and_can_be_accepted() {
+        let rows = [dead("wlan9", false, false), dead("wlan9", true, true), ping(&[], ProbeResult::fail("timeout"))];
+        for line in rows {
+            let lines = [line];
+            let top = assess(&lines, &Config::default()).top.expect("a readiness item");
+            assert!(top.fix.contains("wlan9") && !top.blocking, "{}", top.fix);
+            let mut cfg = Config::default();
+            cfg.advisor.accept = vec![top.code.into()];
+            assert_eq!(assess(&lines, &cfg).level, ReadyLevel::Go, "{}", top.code);
+        }
+    }
 }

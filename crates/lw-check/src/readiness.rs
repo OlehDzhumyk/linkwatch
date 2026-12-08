@@ -46,19 +46,18 @@ pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
         if !blocking && cfg.advisor.accept.iter().any(|a| a == r.code) {
             continue;
         }
-        if found.iter().any(|(_, f)| f.code == r.code && f.evidence == format!("{} (threshold: {})", it.detail, r.threshold)) {
+        let ready = ReadyItem {
+            code: r.code,
+            spoils: r.spoils,
+            evidence: format!("{} (threshold: {})", it.detail, r.threshold),
+            fix: it.fix.clone().unwrap_or_else(|| "see docs/ADVISOR.md".into()),
+            blocking,
+        };
+        // A repeat has the same fix too: two interfaces can have the same evidence.
+        if found.iter().any(|(_, f)| (f.code, &f.evidence, &f.fix) == (ready.code, &ready.evidence, &ready.fix)) {
             continue;
         }
-        found.push((
-            pos,
-            ReadyItem {
-                code: r.code,
-                spoils: r.spoils,
-                evidence: format!("{} (threshold: {})", it.detail, r.threshold),
-                fix: it.fix.clone().unwrap_or_else(|| "see docs/ADVISOR.md".into()),
-                blocking,
-            },
-        ));
+        found.push((pos, ready));
     }
     found.sort_by_key(|(pos, i)| (!i.blocking, *pos));
     let mut list: Vec<ReadyItem> = found.into_iter().map(|(_, i)| i).collect();

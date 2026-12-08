@@ -25,6 +25,27 @@ pub const RULES: &[Rule] = &[
         threshold: "reply arrives on the sending interface, rp_filter < 1, arp_ignore=1 and arp_announce=2 on a shared subnet",
         blocking: true,
     },
+    // The three dead paths do not block: the other paths still measure, and a dead path is often
+    // the fault that the run exists to record.
+    Rule {
+        code: "iface_missing",
+        spoils: "that path (it is not measured)",
+        threshold: "every monitored interface is present",
+        blocking: false,
+    },
+    Rule {
+        code: "iface_no_ipv4",
+        spoils: "that path (no probe can go out)",
+        threshold: "an IPv4 address on an interface with a carrier",
+        blocking: false,
+    },
+    // One ping at one moment, and some routers do not answer ping.
+    Rule {
+        code: "gateway_silent",
+        spoils: "the layer verdict of that path (no answer from its router)",
+        threshold: "the gateway answers one ping within 900 ms",
+        blocking: false,
+    },
     Rule {
         code: "no_wired_path",
         spoils: "Wi-Fi vs router/ISP separation (no wired reference)",
@@ -99,5 +120,8 @@ mod tests {
             assert!(!RULES[..i].iter().any(|o| o.code == r.code), "{}", r.code);
         }
         assert!(is_acceptable("vpn_active") && !is_acceptable("data_dir") && !is_acceptable("nope"));
+        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+            assert!(is_acceptable(code), "{code}");
+        }
     }
 }

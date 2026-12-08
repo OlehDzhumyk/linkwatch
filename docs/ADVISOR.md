@@ -26,6 +26,9 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | data_dir | recording | blocking (FAIL) |
 | wifi_blocked | the Wi-Fi path | blocking (FAIL) |
 | path_isolation | Wi-Fi vs Ethernet separation (rp_filter, ARP flux, path proof) | blocking (FAIL) |
+| iface_missing | that path (it is not measured) | caveat |
+| iface_no_ipv4 | that path (no probe can go out) | caveat |
+| gateway_silent | the layer verdict of that path | caveat |
 | no_wired_path | Wi-Fi vs router/ISP separation | caveat |
 | vpn_active | ISP and internet verdicts | caveat |
 | target_network | path comparison, the session that you continue (not one network, or a VPN route) | caveat |
@@ -39,6 +42,17 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | random_mac | router device counts, DHCP/ARP stability | caveat |
 | clock_loose | tight cross-device alignment | caveat |
 | disk_low | run length | caveat |
+
+`iface_missing`, `iface_no_ipv4` and `gateway_silent` are caveats, not blockers:
+
+- The other paths still measure. A removable adapter can be absent on purpose.
+- A missing address or a silent router is often the fault that the run records.
+- `gateway_silent` comes from one ping. Some routers do not answer ping.
+
+So a host with only one path, and that path dead, gets `GO WITH CAVEATS`.
+
+An Ethernet interface line that is not `ok` has the code `no_wired_path`, not one of these three.
+A ping that fails because the ICMP permission check failed has no code: `icmp_permission` says it.
 
 ## Phase 2: during a run
 

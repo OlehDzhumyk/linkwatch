@@ -1,11 +1,11 @@
 ---
 id: 0447
 title: Readiness codes for the uncoded FAIL lines of check (interface not present, no IPv4, gateway silent)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0326
-branch:
+branch: t3/w42-0447
 ---
 
 ## Why
@@ -18,10 +18,10 @@ Starts after 0326 round 2a merges (it owns lw-config).
 
 ## Done when
 
-- [ ] Each of the three lines has a code in `RULES` (`crates/lw-config/src/config/risks.rs`) with a level (NO-GO or WARN, stated with a reason per code).
-- [ ] Test that fails on master: a host with a configured interface that is not present gives a level that is not `GO`.
-- [ ] `docs/ADVISOR.md` code table, `examples/linkwatch.toml` code list, CHANGELOG.
-- [ ] No new Verdict, cause or Attribution; golden diff none.
+- [x] Each of the three lines has a code in `RULES` (`crates/lw-config/src/config/risks.rs`) with a level (NO-GO or WARN, stated with a reason per code).
+- [x] Test that fails on master: a host with a configured interface that is not present gives a level that is not `GO`.
+- [x] `docs/ADVISOR.md` code table, `examples/linkwatch.toml` code list, CHANGELOG.
+- [x] No new Verdict, cause or Attribution; golden diff none.
 
 ## How to check
 
