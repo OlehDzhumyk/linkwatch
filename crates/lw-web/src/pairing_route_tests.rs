@@ -55,7 +55,8 @@ fn shown_code(body: &str) -> Option<String> {
 
 /// A new waiting browser: its code (`xxxx-xxxx`) and its wait secret.
 async fn new_code(addr: SocketAddr, target: &str, extra: &[&str]) -> (String, String) {
-    let mut h = vec![UA];
+    let own_ua = extra.iter().any(|h| h.to_ascii_lowercase().starts_with("user-agent:"));
+    let mut h = if own_ua { Vec::new() } else { vec![UA] };
     h.extend_from_slice(extra);
     let (code, head, body) = req(addr, "GET", target, &h, "").await;
     assert!(code == 200 || code == 401, "{code} {head}");

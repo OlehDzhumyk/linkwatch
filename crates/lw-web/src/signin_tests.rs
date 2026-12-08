@@ -75,7 +75,8 @@ fn assert_sign_in_page(code: u16, head: &str, body: &str) {
     for leak in ["HomeNetSecret", "secret-session", "B9/F9/R9", "/js/main.js", TOK] {
         assert!(!body.contains(leak), "the page shows {leak}");
     }
-    assert!(!head.contains("set-cookie"), "{head}");
+    // The page may set the pair cookie of its pairing code (task 0443), never the token cookie.
+    assert!(!head.contains("set-cookie: linkwatch_token"), "{head}");
 }
 
 #[tokio::test]
