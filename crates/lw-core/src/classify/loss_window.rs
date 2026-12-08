@@ -23,7 +23,7 @@ struct Obs {
 }
 
 /// The loss window of one path. A new run starts with a new, empty window.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct LossWindow {
     obs: VecDeque<Obs>,
     size: usize,

@@ -135,14 +135,20 @@ pub(super) struct OwnLoadAcc {
     /// Own heavy-traffic ticks in the evening hours (18-24 local).
     pub(super) evening_self_ticks: u64,
     pub(super) last_self_traffic: Option<DateTime<Utc>>,
-    /// The analyzer's copy of the classifier's loss window, with the heavy ticks marked
-    /// (`classify::LossWindow::holds_own_loss`, task 0372). A new run starts a new one.
-    pub(super) loss_window: crate::classify::LossWindow,
-    /// Own scan ticks and the ticks just after them (`classify::ScanTail`), and the run it
-    /// belongs to (`None` before the first tick; `Some("")` is a run too, task 0378): a new run
-    /// starts a new tail and a new loss window, as the live classifier does.
+    /// The run that the path is in (`None` before its first tick).
+    pub(super) run: Option<OwnRun>,
+}
+
+/// What starts again on one path in each run, as the live classifier does
+/// (`ingest::record::own_activity`).
+pub(super) struct OwnRun {
+    /// The run id; `""` is a run too (task 0378).
+    pub(super) id: String,
+    /// Own scan ticks and the ticks just after them.
     pub(super) scan_tail: crate::classify::ScanTail,
-    pub(super) scan_tail_run: Option<String>,
+    /// The analyzer's copy of the classifier's loss window, with the heavy ticks marked
+    /// (`classify::LossWindow::holds_own_loss`, task 0372).
+    pub(super) loss_window: crate::classify::LossWindow,
 }
 
 /// Stalls of one path: it answered, but too late.

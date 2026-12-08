@@ -4,6 +4,7 @@
 use super::super::accs::LinkAcc;
 use super::super::engine::{IfAcc, is_evening, minute};
 use super::super::{DnsServerCount, Opts};
+use crate::analyze::accs::OwnRun;
 use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
 use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
@@ -52,17 +53,25 @@ pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, 
     }
 }
 
-/// The monitor's own activity in this tick of the path. Fed on every tick, as in the live
-/// classifier, so both see the same scan tail; a new run starts a new tail and an empty loss
-/// window of `window_ticks` ticks ([`LossWindow`]), as there.
-pub(super) fn own_activity(a: &mut IfAcc, run: &str, ts: DateTime<Utc>, s: &Sample, window_ticks: u32) -> OwnActivity {
-    if a.own.scan_tail_run.as_deref() != Some(run) {
-        a.own.scan_tail = ScanTail::default();
-        a.own.scan_tail_run = Some(run.to_string());
-        // A new run starts the classifier with an empty loss window (task 0358).
-        a.own.loss_window = LossWindow::new(window_ticks);
+/// The monitor's own activity in this tick of the path, and the loss window of its run. Fed on
+/// every tick, as in the live classifier, so both see the same scan tail; a new run starts a new
+/// tail and an empty loss window of `window_ticks` ticks ([`LossWindow`]), as there.
+pub(super) fn own_activity<'a>(
+    a: &'a mut IfAcc,
+    run: &str,
+    ts: DateTime<Utc>,
+    s: &Sample,
+    window_ticks: u32,
+) -> (OwnActivity, &'a mut LossWindow) {
+    if a.own.run.as_ref().is_some_and(|r| r.id != run) {
+        a.own.run = None;
     }
-    a.own.scan_tail.feed(s, ts)
+    let r = a.own.run.get_or_insert_with(|| OwnRun {
+        id: run.to_string(),
+        scan_tail: ScanTail::default(),
+        loss_window: LossWindow::new(window_ticks),
+    });
+    (r.scan_tail.feed(s, ts), &mut r.loss_window)
 }
 
 /// Counts the DNS query of the tick `s` for the server that it asked (task 0370). An answer always

@@ -182,17 +182,17 @@ impl Ingested {
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
-        let own = own_activity(a, run, ts, s, opts.window_ticks);
+        let (own, loss_window) = own_activity(a, run, ts, s, opts.window_ticks);
         record_dns(&mut self.dns_servers, s, discounted(own.any(), host_late));
         let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
         let bad = is_bad(s.state);
-        let prev_bad = step_prev_bad(a, bad && !no_link);
         // The analyzer's copy of the classifier's loss window, with the heavy ticks marked (tasks
         // 0358, 0372; ANALYSIS-MAP D5). Every tick enters it, also one without link. While it
         // holds a heavy tick with loss, a `degraded` state is no network evidence.
         let heavy = is_heavy(s, interval_s, opts);
-        a.own.loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
-        let in_window = a.own.loss_window.holds_own_loss();
+        loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
+        let in_window = loss_window.holds_own_loss();
+        let prev_bad = step_prev_bad(a, bad && !no_link);
         if no_link {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
