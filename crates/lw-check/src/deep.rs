@@ -8,6 +8,7 @@
 //!    interface that sent the request, not on the other one.
 
 use super::{Item, Level, item, net, preflight_net};
+use crate::limits::{PING_TIMEOUT_MS, PROOF_BURST, PROOF_BURST_MIN};
 use lw_model::{IfaceRole, as_v4};
 use lw_sense::probe;
 use lw_sense::run_counters::Psi;
@@ -28,11 +29,19 @@ pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Ve
     let gateway = gateway.and_then(as_v4);
     let mut out = vec![timer_jitter().await, loopback_rtt().await];
     out.extend(pressure(std::path::Path::new("/proc/pressure")));
+    out.extend(path_proofs(ifaces, gateway).await);
+    out
+}
+
+/// The path proof of every monitored interface.
+async fn path_proofs(ifaces: &[(String, IfaceRole)], gateway: Option<Ipv4Addr>) -> Vec<Item> {
     // Only read: `check` prints the line itself. The path proof needs it to code a silent gateway.
     let mut permission = Vec::new();
     preflight_net::icmp_permission(&mut permission);
+    let mut out = Vec::new();
     for (name, _) in ifaces {
-        out.extend(path_proof(&permission, name, gateway).await);
+        let others: Vec<&str> = ifaces.iter().map(|(n, _)| n.as_str()).filter(|n| n != name).collect();
+        out.extend(path_proof(&permission, name, &others, gateway).await);
     }
     out
 }
@@ -119,7 +128,7 @@ fn pressure(dir: &std::path::Path) -> Option<Item> {
 
 /// H8 / B11: 5 echoes to the gateway through `iface`; the interface's own receive counter
 /// must grow by at least the number of replies.
-async fn path_proof(permission: &[Item], iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
+async fn path_proof(permission: &[Item], iface: &str, others: &[&str], gateway: Option<Ipv4Addr>) -> Option<Item> {
     let l = net::link(iface);
     if !(l.present && l.up && l.carrier && l.ipv4.is_some()) {
         return None;
@@ -135,18 +144,46 @@ async fn path_proof(permission: &[Item], iface: &str, gateway: Option<Ipv4Addr>)
     let delta = net::rx_packets(iface)?.saturating_sub(before);
     let name = format!("path proof {iface}");
     Some(if ok == 0 {
-        // No reply shows nothing about the separation of the paths: the fault is the one of `check`.
-        preflight_net::silent_gateway(permission, iface, name, format!("0/5 replies from {gw}"), &err)
+        match returns_elsewhere(iface, others, gw).await {
+            Some((other, extra)) => {
+                crossed(name, format!("0/5 replies from {gw}, and {extra} extra packet(s) arrived on {other} for {PROOF_BURST} echoes"))
+            }
+            // No reply shows nothing about the separation of the paths: the fault is the one of `check`.
+            None => preflight_net::silent_gateway(permission, iface, name, format!("0/5 replies from {gw}"), &err),
+        }
     } else if delta < ok {
-        item(
-            Level::Fail,
-            name,
-            format!("{ok}/5 replies from {gw}, but only {delta} packet(s) received on {iface}"),
-            Some("replies come back on the other interface (ARP flux / rp_filter); install deploy/90-linkwatch.conf and run `sysctl --system`"),
-        )
-        .code("path_isolation")
+        crossed(name, format!("{ok}/5 replies from {gw}, but only {delta} packet(s) received on {iface}"))
     } else {
         item(Level::Ok, name, format!("{ok}/5 replies from {gw}, {delta} packet(s) received on {iface}"), None)
+    })
+}
+
+/// Replies come back on another interface.
+fn crossed(name: String, detail: String) -> Item {
+    let fix = "replies come back on the other interface (ARP flux / rp_filter); install deploy/90-linkwatch.conf and run `sysctl --system`";
+    item(Level::Fail, name, detail, Some(fix)).code("path_isolation")
+}
+
+/// No echo through `iface` got a reply: do the replies arrive on another interface? A socket bound
+/// to `iface` never gets such a reply, so only the receive counters show it. The running monitor
+/// receives packets all the time: a burst of echoes must stand out above an idle window of the same
+/// length. Returns the interface and the extra packets on it.
+async fn returns_elsewhere(iface: &str, others: &[&str], gw: Ipv4Addr) -> Option<(String, u64)> {
+    if others.is_empty() {
+        return None;
+    }
+    let read = || others.iter().map(|n| net::rx_packets(n).unwrap_or(0)).collect::<Vec<u64>>();
+    let before = read();
+    let burst = futures::future::join_all((0..PROOF_BURST).map(|_| net::ping(iface, gw.into()))).await;
+    let during = read();
+    if burst.iter().any(|r| r.ok) {
+        return None;
+    }
+    net::pause(Duration::from_millis(PING_TIMEOUT_MS)).await;
+    let after = read();
+    others.iter().enumerate().find_map(|(i, other)| {
+        let extra = (during[i] - before[i]).saturating_sub(after[i] - during[i]);
+        (extra >= PROOF_BURST_MIN).then(|| (other.to_string(), extra))
     })
 }
 
@@ -167,8 +204,32 @@ mod tests {
     async fn a_path_proof_with_no_reply_is_a_silent_gateway() {
         let gw = Ipv4Addr::new(192, 0, 2, 1);
         let fake = FakeNet::default().path("wlan9", Some(Ipv4Addr::new(192, 0, 2, 10)), Some(gw));
-        let line = FAKE_NET.scope(fake, path_proof(&[], "wlan9", Some(gw))).await.expect("the path has an address");
+        let line = FAKE_NET.scope(fake, path_proof(&[], "wlan9", &[], Some(gw))).await.expect("the path has an address");
         assert_eq!((line.level, line.code), (Level::Fail, "gateway_silent"), "{}", line.detail);
+    }
+
+    /// Replies that all come back on the other interface are a fault of the path separation, not
+    /// a silent router. The other interface is busy anyway while the monitor runs.
+    #[tokio::test]
+    async fn replies_that_all_come_back_elsewhere_are_path_isolation() {
+        let gw = Ipv4Addr::new(192, 0, 2, 1);
+        let two = || {
+            let a = FakeNet::default().path("wlan9", Some(Ipv4Addr::new(192, 0, 2, 10)), Some(gw));
+            a.path("eth9", Some(Ipv4Addr::new(192, 0, 2, 11)), Some(gw))
+        };
+        let ifaces = [("wlan9".to_string(), IfaceRole::Wifi), ("eth9".to_string(), IfaceRole::Ethernet)];
+        // (case, network, code of the path proof of wlan9)
+        let rows = [
+            ("replies on eth9", two().comes_back("wlan9", gw, "eth9"), "path_isolation"),
+            ("replies on a busy eth9", two().busy("eth9", 40).comes_back("wlan9", gw, "eth9"), "path_isolation"),
+            ("silent router, busy eth9", two().busy("eth9", 40), "gateway_silent"),
+            ("silent router, quiet eth9", two(), "gateway_silent"),
+        ];
+        for (case, fake, code) in rows {
+            let lines = FAKE_NET.scope(fake, path_proofs(&ifaces, None)).await;
+            let wlan = lines.iter().find(|i| i.name == "path proof wlan9").expect("a line for wlan9");
+            assert_eq!((wlan.level, wlan.code), (Level::Fail, code), "{case}: {}", wlan.detail);
+        }
     }
 
     #[test]

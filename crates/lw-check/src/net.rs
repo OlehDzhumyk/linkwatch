@@ -62,3 +62,12 @@ pub(crate) async fn ping(iface: &str, to: IpAddr) -> ProbeResult {
     }
     probe::icmp::ping(iface, to, Duration::from_millis(PING_TIMEOUT_MS)).await
 }
+
+/// A window with nothing to send. The counters of a test move at each read, not with time.
+pub(crate) async fn pause(window: Duration) {
+    #[cfg(test)]
+    if faked().is_some() {
+        return;
+    }
+    tokio::time::sleep(window).await;
+}

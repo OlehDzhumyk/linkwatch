@@ -18,6 +18,10 @@ struct State {
     links: HashMap<String, LinkState>,
     /// (interface, target) that answers.
     answers: HashSet<(String, IpAddr)>,
+    /// (interface, target) whose reply arrives on the other interface named here.
+    elsewhere: HashMap<(String, IpAddr), String>,
+    /// Packets of other programs between two reads of a receive counter.
+    busy: HashMap<String, u64>,
     rx: HashMap<String, u64>,
 }
 
@@ -43,6 +47,17 @@ impl FakeNet {
         self
     }
 
+    /// The replies of `to` to `iface` arrive on `other`: counted there, never given to the sender.
+    pub(crate) fn comes_back(self, iface: &str, to: impl Into<IpAddr>, other: &str) -> Self {
+        self.state().elsewhere.insert((iface.into(), to.into()), other.into());
+        self
+    }
+
+    pub(crate) fn busy(self, iface: &str, packets: u64) -> Self {
+        self.state().busy.insert(iface.into(), packets);
+        self
+    }
+
     pub(crate) fn denied(self) -> Self {
         self.state().denied = true;
         self
@@ -57,8 +72,14 @@ impl FakeNet {
     }
 
     pub(super) fn rx_packets(&self, iface: &str) -> Option<u64> {
-        let state = self.state();
-        state.links.contains_key(iface).then(|| state.rx.get(iface).copied().unwrap_or(0))
+        let mut state = self.state();
+        if !state.links.contains_key(iface) {
+            return None;
+        }
+        let steady = state.busy.get(iface).copied().unwrap_or(0);
+        let count = state.rx.entry(iface.to_string()).or_default();
+        *count += steady;
+        Some(*count)
     }
 
     pub(super) fn ping_group(&self) -> Option<(String, u32, bool)> {
@@ -70,6 +91,9 @@ impl FakeNet {
         let mut state = self.state();
         if state.denied {
             return ProbeResult::fail("permission");
+        }
+        if let Some(other) = state.elsewhere.get(&(iface.to_string(), to)).cloned() {
+            *state.rx.entry(other).or_default() += 1;
         }
         if !state.answers.contains(&(iface.to_string(), to)) {
             return ProbeResult::fail("timeout");
