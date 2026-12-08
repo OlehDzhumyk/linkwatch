@@ -1,11 +1,11 @@
 ---
 id: 0440
 title: install makes a web token in its own file, a device command shows and replaces it, new installs listen on the home network
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0439
-branch:
+branch: t3/w30-0440
 ---
 
 ## Why
