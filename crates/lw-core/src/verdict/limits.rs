@@ -22,8 +22,8 @@ pub(crate) const DHCP_CHANGE_OLD_S: i64 = 600;
 /// weak but would round onto the limit: one printed decimal.
 pub(crate) const ABOVE_WEAK_PRINT_STEP_DB: f64 = 0.1;
 
-/// With no episode, a report whose measured ticks are under this share of its seen ticks (with
-/// and without link and an address, over all paths) gets `little_measured`, not a healthy
-/// sentence (task 0390, owner decision 2026-12-08). Engineering estimate: under 5 % a "healthy"
-/// sentence describes minutes, not the run; one measured minute of a 20 h run is 0.08 %.
+/// With no episode, a report whose best path measured under this share of its seen ticks (with
+/// and without link and an address) gets `little_measured`, not a healthy sentence (tasks 0390
+/// and 0398, owner decisions 2026-12-08). Engineering estimate: under 5 % a "healthy" sentence
+/// describes minutes, not the run; one measured minute of a 20 h run is 0.08 %.
 pub(crate) const MIN_MEASURED_SHARE: f64 = 0.05;

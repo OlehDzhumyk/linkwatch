@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The best path decides "almost nothing was measured" (task 0398):** the 5% limit of
+  `little_measured` now compares the best single path (its ticks with link and an address over the
+  ticks that were seen), not all paths together. A good cable beside many paths with no carrier no
+  longer reads as "almost nothing was measured", in the report, the support pack and the Sessions
+  list (sessions closed before this change keep their verdict). When every path is under 5%, the
+  headline stays `little_measured`.
 - **One debounce rule for the shown state and the on-time state (task 0394):** `classify::Debounce`
   in lw-core is the one debounce of a path; `PathClassifier` and the on-time view of the live hold
   use it, so an edit of one copy can no longer make the on-time verdict differ from the shown verdict

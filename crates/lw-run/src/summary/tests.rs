@@ -235,7 +235,7 @@ fn the_session_list_is_not_all_ok_when_almost_nothing_was_measured() {
         ("one minute of a 20 h run", &[("eth0", Ethernet, up_for::<60>)], 72_000, "unknown"),
         ("exactly at the limit", &[("eth0", Ethernet, up_for::<60>)], 1200, "all_ok"),
         ("one tick under the limit", &[("eth0", Ethernet, up_for::<59>)], 1200, "unknown"),
-        ("a Wi-Fi without link counts as seen", &[("eth0", Ethernet, up_for::<100>), ("wlan0", Wifi, no_link)], 1200, "unknown"),
+        ("a Wi-Fi without link does not pull down", &[("eth0", Ethernet, up_for::<100>), ("wlan0", Wifi, no_link)], 1200, "all_ok"),
         ("a failure keeps its verdict", &[("eth0", Ethernet, failed_first_minute)], 72_000, "upstream_problem"),
     ];
     let (mut got, mut want) = (Vec::new(), Vec::new());

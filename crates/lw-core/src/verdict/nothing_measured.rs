@@ -1,12 +1,17 @@
 //! A session in which no path (task 0383), or almost nothing (task 0390), was measured.
 //!
 //! A path is measured in a tick with link and an address (`IfaceReport::ticks`); a tick without
-//! them is seen but not measured (`no_link_ticks`). Both are summed over all interfaces of the
-//! report, also a path that never had carrier and takes no part in the verdict. With no measured
-//! tick the report has no data on the network at all, and under `limits::MIN_MEASURED_SHARE` of
-//! the seen ticks it has data on a small part of the session only: the headline must not say that
-//! the paths are healthy. A live verdict that names a failure still keeps its own sentence: a real
-//! outage is never hidden.
+//! them is seen but not measured (`no_link_ticks`). The measured share of a path is its measured
+//! ticks over its seen ticks, and the session has the share of its best path (task 0398): a path
+//! that measured nothing (a cable not plugged) does not pull a good path down. With no measured
+//! tick on any path the report has no data on the network at all, and when even the best path is
+//! under `limits::MIN_MEASURED_SHARE` it has data on a small part of the session only: the
+//! headline must not say that the paths are healthy. A live verdict that names a failure still
+//! keeps its own sentence: a real outage is never hidden.
+//!
+//! The paths are those with a seen tick. Samples come from the monitored paths only (the
+//! configured ones, else the detected ones: `run::resolve_ifaces`); an interface that only events
+//! name has no seen tick and no share.
 
 use super::{Headline, limits};
 use crate::analyze::Report;
@@ -18,7 +23,7 @@ use std::collections::BTreeMap;
 pub enum Unmeasured {
     /// No interface had link and an address in any tick.
     Nothing,
-    /// Some ticks were measured, but under `limits::MIN_MEASURED_SHARE` of the seen ones.
+    /// Some ticks were measured, but each path under `limits::MIN_MEASURED_SHARE` of its seen ones.
     Little,
 }
 
@@ -28,21 +33,20 @@ pub(super) fn of(report: &Report) -> Option<Unmeasured> {
     if !report.episodes.is_empty() {
         return None;
     }
-    unmeasured(report.ifaces.iter().map(|i| i.ticks).sum(), report.ifaces.iter().map(|i| i.no_link_ticks).sum())
+    unmeasured(report.ifaces.iter().map(|i| (i.ticks, i.no_link_ticks)))
 }
 
-/// The rule on the tick counts of all paths together; the report and `summary.json` (the session
-/// list) both use it. `None` when enough was measured, or no tick was seen without link.
-pub fn unmeasured(measured: u64, no_link: u64) -> Option<Unmeasured> {
-    if no_link == 0 {
-        return None;
-    }
-    if measured == 0 {
+/// The rule on the `(measured, no link)` tick counts of each path; the report and `summary.json`
+/// (the session list) both use it. `None` when the best path measured enough, or no path has a
+/// seen tick.
+pub fn unmeasured(paths: impl IntoIterator<Item = (u64, u64)>) -> Option<Unmeasured> {
+    // A path without a seen tick has no share (0 / 0).
+    let seen = paths.into_iter().filter(|&(measured, no_link)| measured + no_link > 0);
+    let best = seen.map(|(measured, no_link)| measured as f64 / (measured + no_link) as f64).max_by(f64::total_cmp)?;
+    if best <= 0.0 {
         return Some(Unmeasured::Nothing);
     }
-    // `no_link > 0`, so the divisor is not 0.
-    let share = measured as f64 / (measured + no_link) as f64;
-    (share < limits::MIN_MEASURED_SHARE).then_some(Unmeasured::Little)
+    (best < limits::MIN_MEASURED_SHARE).then_some(Unmeasured::Little)
 }
 
 /// The headline for such a session, unless the live verdict names a failure.
