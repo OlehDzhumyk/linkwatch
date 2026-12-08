@@ -32,7 +32,7 @@ fn addr(s: &str) -> SocketAddr {
 fn listen_and_token_source_follow_the_spec_table() {
     let cfg_token = Some("config-token-0123456789".to_string());
     // (case, listen in the config, config token, token file) -> (listen, source)
-    let rows: [(&str, Option<&str>, Option<String>, FileToken, &str, TokenSource); 10] = [
+    let rows = [
         // §4 row 1: first install (file made, packaged config without `listen`).
         ("first install", None, None, good(), "0.0.0.0:8080", TokenSource::File),
         // §4 row 2: an explicit `listen` stays, with any token source.
