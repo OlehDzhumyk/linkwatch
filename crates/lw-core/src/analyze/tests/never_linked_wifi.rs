@@ -115,3 +115,14 @@ fn offline_and_live_agree_on_when_the_wifi_takes_part() {
         assert_eq!(live(row), (ticks, cause), "{}: live", row.name);
     }
 }
+
+/// Task 0199: a path with no hour rows gets no hourly section in the Markdown (the finding already
+/// says that it never had link). A path that had link for a part of the session keeps its section.
+#[test]
+fn the_markdown_has_an_hourly_section_only_for_a_path_with_hour_rows() {
+    for (row, wifi_section) in [(&NEVER, false), (&LOST, true), (&NEW_RUN, true)] {
+        let md = to_markdown(&report(row));
+        let has = |iface: &str| md.lines().any(|l| l == format!("## Hourly profile: {iface}"));
+        assert_eq!((has("wlo1"), has("eth0")), (wifi_section, true), "{}:\n{md}", row.name);
+    }
+}

@@ -201,7 +201,7 @@ fn anomalies_detected() {
     let mut series: Vec<(DateTime<Utc>, f64)> = (0..120).map(|i| (t0 + Duration::minutes(i), 3.0 + (i % 3) as f64 * 0.2)).collect();
     series[60].1 = 80.0;
     series[61].1 = 90.0;
-    let an = robust_anomalies("w", "router RTT ms", &series, 4.0, 1.0);
+    let an = robust_anomalies("w", "router RTT ms", &series, 4.0, 1.0, None);
     assert_eq!(an.len(), 1);
     assert_eq!(an[0].peak, 90.0);
 }

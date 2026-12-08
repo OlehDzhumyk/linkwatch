@@ -6,6 +6,7 @@
 use super::super::attribution::limits::MIN_TICK_S;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
+use super::super::limits::BUSY_ANOMALY_FLOOR_PCT;
 use super::super::*;
 use super::episodes::Tracked;
 // The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
@@ -222,13 +223,13 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
     let sig: Vec<(DateTime<Utc>, f64)> = a.radio.signal.iter().map(|(t, s)| (*t, -(*s as f64))).collect();
     let busy: Vec<(DateTime<Utc>, f64)> = a.radio.busy.clone();
     let mut out = Vec::new();
-    for (metric, series, sign) in [
-        ("router RTT ms", gw_min, 1.0),
-        ("internet RTT ms", net_min, 1.0),
-        ("signal dBm (weaker)", sig, -1.0),
-        ("channel busy %", busy, 1.0),
+    for (metric, series, sign, floor) in [
+        ("router RTT ms", gw_min, 1.0, None),
+        ("internet RTT ms", net_min, 1.0, None),
+        ("signal dBm (weaker)", sig, -1.0, None),
+        ("channel busy %", busy, 1.0, Some(BUSY_ANOMALY_FLOOR_PCT)),
     ] {
-        out.extend(robust_anomalies(name, metric, &series, z, sign));
+        out.extend(robust_anomalies(name, metric, &series, z, sign, floor));
     }
     out
 }
@@ -338,6 +339,55 @@ mod tests {
         let bands = &s.ifaces[0].bands;
         assert_eq!(bands.len(), 1, "all 2.4 GHz ticks belong to the observer episode");
         assert_eq!((bands[0].band.as_str(), bands[0].ticks, bands[0].episodes), ("5 GHz", 90, 1));
+    }
+
+    /// A day of one value per minute: `base` with a small jitter, and `rises` as
+    /// (start minute, length in minutes, value).
+    fn day(base: f64, rises: &[(i64, i64, f64)]) -> Vec<(DateTime<Utc>, f64)> {
+        (0..1440)
+            .map(|m| {
+                let rise = rises.iter().find(|(start, len, _)| (*start..start + len).contains(&m));
+                (at(60 * m), rise.map_or(base + 0.1 * (m % 3) as f64, |(_, _, v)| *v))
+            })
+            .collect()
+    }
+
+    /// Name, usual value, rises, anomalies to find.
+    type Row<'a> = (&'a str, f64, &'a [(i64, i64, f64)], usize);
+
+    /// A rise of the channel busy share is an anomaly only when it can hurt the connection
+    /// (task 0198). RTT and signal have no such floor.
+    #[test]
+    fn busy_anomalies_start_at_a_floor_and_the_other_metrics_have_none() {
+        let small: Vec<(i64, i64, f64)> = (0..10).map(|i| (100 + 100 * i, 1, 7.0)).collect();
+        let mut mixed = small.clone();
+        mixed.push((1200, 3, 40.0));
+        let rows: [Row; 8] = [
+            ("ten 1-minute rises to 7 % on 0.8 %", 0.8, &small, 0),
+            ("the same day with 3 minutes at 40 %", 0.8, &mixed, 1),
+            ("just below the floor", 0.8, &[(600, 3, 19.9)], 0),
+            ("at the floor", 0.8, &[(600, 3, 20.0)], 1),
+            ("25 % on a quiet channel", 0.8, &[(600, 3, 25.0)], 1),
+            ("40 % on a quiet channel", 0.8, &[(600, 3, 40.0)], 1),
+            ("55 % on a quiet channel", 0.8, &[(600, 3, 55.0)], 1),
+            ("40 % where 30 % is usual", 30.0, &[(600, 3, 40.0)], 1),
+        ];
+        for (name, base, rises, want) in rows {
+            let mut ifs = one_iface(100, 0);
+            ifs.get_mut("eth0").expect("iface").radio.busy = day(base, rises);
+            let got = build(&mut ifs, &[], &params()).anomalies;
+            assert_eq!(got.len(), want, "{name}: {got:?}");
+        }
+
+        let mut ifs = one_iface(100, 0);
+        let a = ifs.get_mut("eth0").expect("iface");
+        for (t, ms) in day(2.0, &[(600, 3, 12.0)]) {
+            a.rtt.minutes.push(t, Some(ms), Some(ms));
+        }
+        // -10 dBm to -17 dBm: the detector sees -(dBm), so both values are under the busy floor.
+        a.radio.signal = day(10.0, &[(900, 3, 17.0)]).into_iter().map(|(t, v)| (t, -v as _)).collect();
+        let got: Vec<String> = build(&mut ifs, &[], &params()).anomalies.into_iter().map(|a| a.metric).collect();
+        assert_eq!(got, ["router RTT ms", "internet RTT ms", "signal dBm (weaker)"], "values under 20 stay anomalies");
     }
 
     #[test]
