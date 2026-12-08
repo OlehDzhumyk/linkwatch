@@ -71,17 +71,23 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let local = correlated(CorrelatedKind::LocalOnly);
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
     let mismatch = other_network();
+    // Each guard row has a Wi-Fi-only episode (task 0388 r2 f1): it fails only on its own guard.
     let rows: [FaultRow; 15] = [
         ("a Wi-Fi incident", wifi_incident, None, true),
         // Task 0388 r1 f1: the cable failed at the time of the Wi-Fi incident (no Wi-Fi-only episode).
         ("a Wi-Fi incident while a cable failed", |f| f.incidents = causes(&[WifiProblem]), None, false),
         ("no incident", same, None, false),
-        ("no wired path", |f| (f.incidents, f.has_wired) = (causes(&[WifiProblem]), false), None, false),
-        ("an unhealthy cable", |f| (f.incidents, f.all_wired_healthy) = (causes(&[WifiProblem]), false), None, false),
-        ("a router incident", |f| f.incidents = causes(&[WifiProblem, RouterProblem]), None, false),
-        ("a beyond-router incident", |f| f.incidents = causes(&[WifiProblem, InternetProblem]), None, false),
-        ("a DNS incident", |f| f.incidents = causes(&[WifiProblem, Dns]), None, false),
-        ("a mixed incident", |f| f.incidents = causes(&[WifiProblem, Mixed]), None, false),
+        ("no wired path", |f| (f.incidents, f.wifi_only_episodes, f.has_wired) = (causes(&[WifiProblem]), 1, false), None, false),
+        (
+            "an unhealthy cable",
+            |f| (f.incidents, f.wifi_only_episodes, f.all_wired_healthy) = (causes(&[WifiProblem]), 1, false),
+            None,
+            false,
+        ),
+        ("a router incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, RouterProblem]), 1), None, false),
+        ("a beyond-router incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, InternetProblem]), 1), None, false),
+        ("a DNS incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, Dns]), 1), None, false),
+        ("a mixed incident", |f| (f.incidents, f.wifi_only_episodes) = (causes(&[WifiProblem, Mixed]), 1), None, false),
         // Task 0388 r1: a wired incident at another time does not undo a Wi-Fi-only episode.
         (
             "a wired incident at another time",
@@ -89,8 +95,8 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
             None,
             true,
         ),
-        ("another network", |f| f.incidents = causes(&[WifiProblem]), Some(&mismatch), false),
-        ("a shared outage", |f| f.incidents = causes(&[WifiProblem]), Some(&shared), false),
+        ("another network", wifi_incident, Some(&mismatch), false),
+        ("a shared outage", wifi_incident, Some(&shared), false),
         ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
         ("Wi-Fi outage, other session up", |f| f.wifi_only_episodes = 1, Some(&wifi_corr), true),
         ("only the host failed", |f| f.observer_incidents = 3, Some(&local), false),
