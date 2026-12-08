@@ -4,7 +4,7 @@
 use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, router_log_near};
 use chrono::{DateTime, FixedOffset, Utc};
-use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder};
+use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder, counted_episodes};
 
 /// Rows of the incident table are limited to this many. A longer log keeps the longest episodes
 /// (equal duration: the newest), so an old outage is not pushed out by newer micro-drops; for
@@ -29,7 +29,7 @@ pub(super) type AskStamps = AskTimes<String>;
 /// The evidence of the asks from every counted episode of every session, not only of the rows of
 /// the table (`AskTimes::from_sessions`); none of a polluted point (`counted_episodes`, task 0412).
 fn ask_stamps(input: &SupportInput<'_>) -> AskStamps {
-    let sessions = lw_core::pack_rules::counted_episodes(input.sessions);
+    let sessions = counted_episodes(input.sessions);
     AskTimes::from_sessions(sessions, |idx, ep| fmt_stamp(ep.start, input.sessions[idx].report.tz()))
 }
 
