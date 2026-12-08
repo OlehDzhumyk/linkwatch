@@ -25,7 +25,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Wave 20 merged 0235 (IpAddr types), 0400 (compare and pack agree), 0401 (Now view server flags); nits closed or -> 0403; review 0400 f2, f3 -> task 0412 (p2, Opus). Lesson: do not set a worker task to `doing` on master (each merge then conflicts on the status line).
 - Owner answers 2026-12-08 (IPv6, ADR 0012): Q1, Q2, Q4 as recommended; Q3, Q5 recommended defaults. 0228 may start. Wave 19 finish: 6370b1db498ca91e24d6ed0cb92a34acc6f46aa6, CI green.
 - Owner 2026-12-08: macOS and Windows observers and an .rpm (no Flatpak) after 1.0: tasks 0404-0411 (estimate 12-16 tasks; 0405 capability masking is the accuracy risk). Rule now: when the portable way costs nothing extra, take it (ARCHITECTURE 3.4).
-- Queue: 0402 (after 0397), 0403 (after 0412, 0397), 0224 (spec: owner yes asked), 0226, 0228 (after 0224, 0226), 0261+0297, 0376, 0377, 0152, 0326, 0244, 0133; after 1.0: 0404-0411.
+- Queue: 0402 (after 0397), 0403 (after 0412, 0397), 0224 (owner yes 2026-12-08; after 0412: pack_rules and the local-Docker slot), 0226, 0228 (after 0224, 0226), 0261+0297, 0376, 0377, 0152, 0326, 0244, 0133; after 1.0: 0404-0411.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |

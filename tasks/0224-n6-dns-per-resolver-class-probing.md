@@ -10,6 +10,8 @@ branch:
 
 ## Why
 
+Owner 2026-12-08: the design below is approved as written (spec yes: additive optional `Sample.dns_class` and `Sample.dns_answer`, causes `dns_router`, `dns_provider`, `dns_all`, round robin at the same query rate). Model: Opus.
+
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "services".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 Today `crates/lw-sense/src/probe/dns.rs` asks one server list (`[targets] dns_servers` or the
