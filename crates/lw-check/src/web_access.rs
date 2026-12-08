@@ -27,8 +27,10 @@ pub enum UiAnswer {
     Linkwatch,
     /// Another program holds the port.
     Other,
-    /// No answer: nothing listens, or a firewall drops it.
+    /// Nothing listens (the connection is refused or the address is not reachable).
     Nothing,
+    /// No answer within [`ANSWER_TIMEOUT`]: nothing can be said about the address.
+    Unknown,
 }
 
 /// The address to ask for `listen`: an unspecified address (`0.0.0.0`, `[::]`) is asked on the
@@ -45,7 +47,11 @@ pub fn probe_addr(listen: SocketAddr) -> SocketAddr {
 /// Asks the address `listen` for the sign-in style of linkwatch.
 pub fn ui_answers(listen: SocketAddr) -> UiAnswer {
     let addr = probe_addr(listen);
-    let Ok(mut s) = TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT) else { return UiAnswer::Nothing };
+    let mut s = match TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT) {
+        Ok(s) => s,
+        Err(e) if timed_out(&e) => return UiAnswer::Unknown,
+        Err(_) => return UiAnswer::Nothing,
+    };
     let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
     let _ = s.set_write_timeout(Some(ANSWER_TIMEOUT));
     let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
@@ -53,8 +59,54 @@ pub fn ui_answers(listen: SocketAddr) -> UiAnswer {
         return UiAnswer::Other;
     }
     let mut buf = Vec::new();
-    let _ = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
-    classify_answer(&String::from_utf8_lossy(&buf))
+    let read = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
+    match classify_answer(&String::from_utf8_lossy(&buf)) {
+        UiAnswer::Other if read.is_err_and(|e| timed_out(&e)) => UiAnswer::Unknown,
+        answer => answer,
+    }
+}
+
+/// A socket timeout is `WouldBlock` on Unix for a read, `TimedOut` for a connect.
+fn timed_out(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+}
+
+/// What a person finds now at the addresses of a planned listen address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The linkwatch UI answers there.
+    Open,
+    /// Only this computer (`127.0.0.1`) gets an answer: the running service still has its old
+    /// listen address, and a restart moves it (review 0444 r1 f1).
+    AfterRestart,
+    /// Another program holds the port.
+    Other,
+    /// Nothing listens.
+    Nothing,
+    /// No answer in time.
+    Unknown,
+}
+
+/// Asks the running service about `listen`; the token file only says where a new start listens.
+/// An unspecified `listen` is asked on the first address of `lan`, not on loopback: a service that
+/// listens on loopback only answers there too. Gives the address that decided the result.
+pub fn reach(listen: SocketAddr, lan: Option<Ipv4Addr>, answer: fn(SocketAddr) -> UiAnswer) -> (Reach, SocketAddr) {
+    let target = match lan {
+        Some(ip) if listen.ip().is_unspecified() => SocketAddr::new(ip.into(), listen.port()),
+        _ => listen,
+    };
+    let found = match answer(target) {
+        UiAnswer::Linkwatch => Reach::Open,
+        UiAnswer::Other => Reach::Other,
+        UiAnswer::Unknown => Reach::Unknown,
+        UiAnswer::Nothing if probe_addr(target).ip().is_loopback() => Reach::Nothing,
+        UiAnswer::Nothing => match answer(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), listen.port())) {
+            UiAnswer::Linkwatch => Reach::AfterRestart,
+            UiAnswer::Unknown => Reach::Unknown,
+            UiAnswer::Other | UiAnswer::Nothing => Reach::Nothing,
+        },
+    };
+    (found, target)
 }
 
 /// Linkwatch answers 200 with the marker as the first line of the body.

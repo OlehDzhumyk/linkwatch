@@ -25,6 +25,9 @@ fn nothing(_: SocketAddr) -> UiAnswer {
 fn loopback_only(a: SocketAddr) -> UiAnswer {
     if a.ip().is_loopback() || a.ip().is_unspecified() { UiAnswer::Linkwatch } else { UiAnswer::Nothing }
 }
+fn too_slow(_: SocketAddr) -> UiAnswer {
+    UiAnswer::Unknown
+}
 fn two_ifaces() -> Vec<(String, Ipv4Addr)> {
     vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))]
 }
@@ -296,4 +299,9 @@ fn before_the_restart_a_later_command_shows_no_lan_address_as_open_now() {
     let (ok, out, err) = go(&c, &opts(true, true), "");
     assert!(ok, "{err}");
     assert!(!out.contains("http://") && out.contains("systemctl start linkwatch"), "{out}");
+    // No answer in time: "unknown", no address.
+    c.host.answer = too_slow;
+    let (ok, out, err) = go(&c, &opts(false, false), "");
+    assert!(ok, "{err}");
+    assert!(!out.contains("http://") && out.contains("Unknown if the UI is open"), "{out}");
 }
