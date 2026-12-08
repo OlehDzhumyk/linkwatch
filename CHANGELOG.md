@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Target network follow-ups (task 0446):** a `target network` warning of `linkwatch check` now
+  makes the readiness `GO WITH CAVEATS` (new risk code `target_network`, which `[advisor] accept`
+  takes); an `info` line does not. The line about the next start says that it assumes a start with
+  no `--point`, `--label` or `--new-session`. A support pack of two or more sessions says which
+  session a network change ended. A value that a run fills later (for example the gateway MAC) is
+  now written to `meta.json`, so the next start compares it: a new router with the same address,
+  subnet and Wi-Fi name then opens a new session. A continued session of an older version gets its
+  targets too. The error line of a broken site file names the file once.
 - **A new install makes a web token and listens on the home network (task 0440):** the first
   install writes `/etc/linkwatch/web-credentials.toml` (format v1, 0640 `root:linkwatch`) and does
   not print the token. `sudo linkwatch web token` shows it with the addresses; `--new` replaces it,
