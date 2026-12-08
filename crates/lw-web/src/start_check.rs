@@ -142,12 +142,12 @@ pub(crate) fn first_run(run: &CheckRun, up: Duration, started: DateTime<Utc>, ca
         check: run.check.clone(),
         baseline_at: started + TimeDelta::from_std(baseline).unwrap_or_default(),
         baseline_ready: up >= baseline,
-        can_recheck,
+        can_recheck: can_recheck && !run.busy,
     })
 }
 
 impl AppState {
-    /// The card of one status answer. `can_recheck` is true for the owner only.
+    /// The card of one status answer. `can_recheck` is true for the owner only, while no run is alive.
     pub(crate) fn first_run(&self, authed: bool) -> Option<FirstRun> {
         let feed = self.start_check.as_ref()?;
         let owner = authed && matches!(self.tokens.access(), Access::Token(_));
@@ -167,18 +167,31 @@ fn refused(code: StatusCode, why: &str) -> Response {
     (code, Json(ErrorResponse { error: why.into() })).into_response()
 }
 
+const RUNNING: &str = "a check is running";
+/// The card shows `timed_out` and the same command (spec §4).
+const HUNG: &str = "the last check did not end and still runs; run \
+                    `sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check` on the device";
+
+/// Why no new run can start now, if so.
+fn occupied(run: &CheckRun) -> Option<&'static str> {
+    match run.phase {
+        StartCheckPhase::Running => Some(RUNNING),
+        _ => run.busy.then_some(HUNG),
+    }
+}
+
 /// `POST /api/start-check`: a new run of the start check. Owner only, one run at a time, one start
 /// per [`limits::START_CHECK_MIN_GAP_S`].
 pub(crate) async fn post(State(st): State<AppState>, headers: HeaderMap) -> Response {
-    const RUNNING: &str = "a check is running";
     if let Some(r) = crate::api::owner_post(&st, &headers) {
         return r;
     }
     let Some(feed) = &st.start_check else {
         return refused(StatusCode::SERVICE_UNAVAILABLE, "the start check is not available in this process");
     };
-    if feed.state.borrow().phase == StartCheckPhase::Running {
-        return refused(StatusCode::CONFLICT, RUNNING);
+    // Before the rate limit: a request that starts nothing takes no slot.
+    if let Some(why) = occupied(&feed.state.borrow()) {
+        return refused(StatusCode::CONFLICT, why);
     }
     let gap = Duration::from_secs(limits::START_CHECK_MIN_GAP_S);
     if let Some(r) = crate::api::rate_limit(&st.last_check, gap, "check") {

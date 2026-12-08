@@ -10,7 +10,6 @@ use lw_web as web;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 use tracing::{info, warn};
@@ -26,24 +25,28 @@ pub(crate) struct Runner {
     check: CheckFn,
     limit: Duration,
     state: Arc<watch::Sender<web::CheckRun>>,
-    /// A thread still runs the check (also after the time limit, when it hangs).
-    busy: Arc<AtomicBool>,
 }
 
 impl Runner {
     pub(crate) fn new(cfg: &Config, check: CheckFn, limit: Duration) -> Self {
         let state = watch::Sender::new(web::CheckRun { phase: web::StartCheckPhase::Running, check: None, busy: false });
-        Self { cfg: Arc::new(cfg.clone()), check, limit, state: Arc::new(state), busy: Arc::default() }
+        Self { cfg: Arc::new(cfg.clone()), check, limit, state: Arc::new(state) }
     }
 
     /// Starts one run in the background. False while a run goes on.
     pub(crate) fn start(&self) -> bool {
-        if self.busy.swap(true, Ordering::SeqCst) {
+        let claimed = self.state.send_if_modified(|r| {
+            let free = !r.busy;
+            if free {
+                (r.phase, r.busy) = (web::StartCheckPhase::Running, true);
+            }
+            free
+        });
+        if !claimed {
             return false;
         }
-        self.state.send_modify(|r| r.phase = web::StartCheckPhase::Running);
         let (tx, rx) = oneshot::channel();
-        let (check, limit, free) = (self.check.clone(), self.limit, Free(self.busy.clone()));
+        let (check, limit, free) = (self.check.clone(), self.limit, Free(self.state.clone()));
         // A thread with its own runtime: `check` reads files and asks sockets in blocking calls,
         // which must not hold a worker of the monitor. A check that hangs stays on this thread.
         let thread = std::thread::Builder::new().name("start-check".into()).spawn(move || {
@@ -69,7 +72,7 @@ impl Runner {
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
         let check = Some(web_check(&items, &ready));
-        self.state.send_replace(web::CheckRun { phase: web::StartCheckPhase::Done, check, busy: false });
+        self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
     }
 
     /// What the web server gets: the results, and the way to start a new run.
@@ -80,11 +83,11 @@ impl Runner {
 }
 
 /// Marks the thread of a run as ended, also when the check panics.
-struct Free(Arc<AtomicBool>);
+struct Free(Arc<watch::Sender<web::CheckRun>>);
 
 impl Drop for Free {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.0.send_modify(|r| r.busy = false);
     }
 }
 

@@ -71,7 +71,9 @@ do.
 1. The person fixes a line (for example turns off Wi-Fi power save).
 2. The person presses "Check again" in the card (owner only).
 3. `POST /api/start-check` runs `check_at_start` again through the re-check function. One run at
-   a time (409 while one runs); at most one start per 30 s (`limits::START_CHECK_MIN_GAP_S = 30`,
+   a time (409 while one runs). A run that passed the time limit and still runs keeps the one run:
+   `can_recheck` is false and the 409 names the device command. A refused request takes no rate
+   slot. At most one start per 30 s (`limits::START_CHECK_MIN_GAP_S = 30`,
    reason: a check sends pings and port probes; a person needs one run per fix). The new result
    replaces the old one; `at` shows its time.
 4. Without owner access (`Access::Open`, a guest of 0443 step 3) the button is not shown. The card
@@ -120,7 +122,7 @@ One field and one route. ts-rs types in `crates/lw-web/src/start_check.rs` (new)
 | `FirstRun.check` | `StartCheck \| null` | the newest finished result; kept while a re-check runs |
 | `FirstRun.baseline_at` | `string` (RFC 3339) | process start + 900 s; names this start (§2.4) |
 | `FirstRun.baseline_ready` | `boolean` | the process runs 900 s or longer (server monotonic clock, not the browser clock) |
-| `FirstRun.can_recheck` | `boolean` | owner access and a re-check function exist |
+| `FirstRun.can_recheck` | `boolean` | owner access, a re-check function exists, and no run is alive |
 | `StartCheck.level` | `CheckLevel`: `"go" \| "go_with_caveats" \| "no_go"` | `ReadyLevel` |
 | `StartCheck.at` | `string` (RFC 3339) | end time of this check run |
 | `StartCheck.items` | `Array<StartCheckItem>` | `Readiness.top` first, then `Readiness.items` |
@@ -152,6 +154,7 @@ Layout (top to bottom):
    `evidence` below in small text; then `first_run.also` and the other items.
 4. `first_run.lines` (a closed `<details>`): every `StartCheckLine`, `FAIL` first, with its fix.
 5. Button `first_run.again` when `can_recheck`; else `first_run.no_control` with the command.
+   While `phase` is `running`, show neither.
 6. Baseline: `first_run.watching` before `baseline_ready`; after it `first_run.since` and one
    line per path.
 7. `first_run.hide`.
