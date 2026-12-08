@@ -17,7 +17,7 @@ Arch review 14 S1 with f2, f3, f7 (.git/handover/1-0-arch-review-14.md). `crates
 - [x] The classifier exposes its outage run start and last bad tick; the live open run reads them. is_over, track_run, BadRun and IfaceLive::bad_run are deleted.
 - [x] Rows: OpenRun.since equals the report episode start (f2); a Wi-Fi with an address but no carrier flag then assoc_lost opens a live run as the report does (f3). Red on base.
 - [x] The 0393 live-vs-report table still passes.
-- [x] Owned files: CHANGELOG.md, crates/lw-core/src/classify.rs, crates/lw-core/src/classify/evidence.rs, crates/lw-live/src/lib.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/open_run.rs, crates/lw-run/src/tick/paths.rs, tasks/0402-live-open-run-reads-classifier-run.md
+- [x] Owned files: CHANGELOG.md, crates/lw-core/src/classify.rs, crates/lw-core/src/classify/evidence.rs, crates/lw-live/src/lib.rs, crates/lw-live/src/open_run.rs, crates/lw-run/src/tick.rs, crates/lw-run/src/tick/open_run.rs, crates/lw-run/src/tick/open_run/tests.rs (new: the tests of open_run.rs, size limit), crates/lw-run/src/tick/paths.rs, tasks/0402-live-open-run-reads-classifier-run.md
 
 ## State table (before code)
 
@@ -56,3 +56,28 @@ f3: live, `has_link(carrier, inst)` equals `carrier`, because `inst` lacks link 
 - Restart in the middle of a run: the live run starts at the first bad tick after the restart; a
   report episode can merge across the restart. No test: the live loop does not see older ticks.
 - Golden diff: none. API fields: none changed (`bad_run`, `carrier_seen` were `serde(skip)`).
+
+## Round 2 (review r1, Opus: f1-f4)
+
+| Case | Ticks | Report | Live on ee16e53 | Live after r2 |
+| --- | --- | --- | --- | --- |
+| f1 wired cable out after a closed episode | Up 10, Wan 3, Up 3, cable out 10 | episode t10-t12, none after | since t10, network | since t18 (debounced start), network |
+| f1 wired USB pull after a closed episode | same, adapter gone t16, reset t16 | as above | since t10, network | since t18, observer |
+| f2 our speed test, then the outage goes on | Up 10, own 30, Wan 10 | episode from t10 | since t10, network | since t40, network |
+| f2 our speed test inside an open run (0379) | Up 10, Wan 5, own 20, Wan 10 | episode from t10 | t10 network, t15 own_load, t35 network | same |
+| f3 short return inside one outage, then Up 10 | Up 10, Wan 50, Up 4, Wan 10, Up 10 | one episode t10-t73 | open t12-t61 and t66-t75 | open t12-t78 (closes at t79 with the episode), since t10 |
+| f4 debounce > merge gap, reset dropped from the event list | outage ends, debounced still bad | n/a | observer -> network | observer kept |
+
+- f1: the open run ignores an outage run that is over at the tick (`OutageRun::is_stale`, the
+  rule of `OutageEvidence::is_stale`). The fallback is the debounced start (t18), as on base. The
+  first no-link tick (t16) would need a second tracker of no-link ticks, which this task deletes;
+  the report has no episode there to match.
+- f2 (coordinator decision): a new open run shows the first bad tick that is evidence
+  (`OutageRun::first_counted`: not our own activity, not a late host). Live-vs-report difference
+  on purpose: the report episode starts at its first bad tick, also when it is our own; the live
+  start is after our activity. The one place: `open_run.rs` `shown_since`.
+- f3 (coordinator decision): the open run stays open, with its origin, while its outage run is
+  open; it ends at the tick where the report closes the episode (more than the merge gap after
+  the last bad tick). A new outage run never continues an open run that the old one held.
+- f4: an open run keeps its run start and reset while it stays open.
+- A run shorter than the debounce has a report episode but no open run (the debounce).
