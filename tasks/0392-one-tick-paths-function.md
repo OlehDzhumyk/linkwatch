@@ -19,6 +19,7 @@ test copies (`stall_tests.rs:162-172`, `stall_oracle/head.rs:82-93`, `summary/te
 
 - [ ] One function in `tick` (classify, `note_link`, `take_part`) that the loop and every harness call.
 - [ ] base_step/base_hold deleted or replaced by recorded expectations (per 0371 result); oracle keeps P1-P4.
+- [ ] Review 0394 r1 f1 (nit): assert first_urgent(base) == None for named row C22 (stall_oracle/named.rs:92), or drop the claim in its comment.
 
 ## How to check
 
