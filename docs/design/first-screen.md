@@ -72,7 +72,7 @@ Times are synthetic. "now" = 14:25.
 | Next EN | Nothing to do. linkwatch keeps watching. | Restart the Wi-Fi on the router, or move this device closer. Do not call the provider: the cable works. | Wait 15 minutes. If it lasts, call the provider: your router and the line answer. | Do not restart the router or call the provider. Open Diagnostics → Observer & session. |
 | Next UK | Нічого робити не треба. linkwatch і далі стежить. | Перезапустіть Wi-Fi на роутері або перенесіть пристрій ближче. Не телефонуйте провайдеру: кабель працює. | Зачекайте 15 хвилин. Якщо не минеться, телефонуйте провайдеру: ваш роутер і лінія відповідають. | Не перезапускайте роутер і не телефонуйте провайдеру. Відкрийте «Діагностика» → «Спостерігач та сесія». |
 | Extra line | Last outage: Wi-Fi problem, 11:40, lasted 3 min. | — | Alert sent at 14:12. | — |
-| Strip | all green | Wi-Fi red, Cable green, rest green | both paths green to Provider, Internet red | all grey (not confirmed) |
+| Strip | all green | Wi-Fi red, Cable green, rest green | both paths green to Provider, Internet red | This device red, all other hops grey (not confirmed) |
 
 The Rejects walk (can a reader answer the 4 questions from the mockup alone):
 
