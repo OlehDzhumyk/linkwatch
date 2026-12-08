@@ -30,6 +30,7 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] 0392: docs/design/0371-stall-hold.md sections 7-8 name PathSet::feed and stall_oracle/reference.rs (no frozen step, no KeepWeak); tick/verdict_input_tests.rs uses PathSet::feed instead of hand-made note_link states.
 - [ ] 0397 r1 f1: a candidates.rs table row at the window start minus 1 ms.
 - [ ] 0392 r1 f1-f3: stall_oracle module comment says what the oracle no longer guards (live hold and alert); speedtest_tests.rs uses PathSet::feed.
+- [ ] 0412 r2 f2: merge short not_confirmed pieces of one polluted event (for example 2395-2398 s) or name them as one in the detail.
 
 ## How to check
 
