@@ -70,9 +70,10 @@ pub(crate) async fn run_session(
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
     info!(session, "monitor running");
 
-    // A switch and a split in the same moment: one wins; the other is not lost (the command stays
-    // in the queue for the next session, or the split dies with this one).
+    // Biased: a stop, then a switch, win over a split ready in the same poll (review r2 f2), so no
+    // network session opens only to close at once. The split dies with this session.
     let end = tokio::select! {
+        biased;
         r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
         Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
         Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session.clone(), change },
