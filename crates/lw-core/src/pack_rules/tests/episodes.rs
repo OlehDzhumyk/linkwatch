@@ -367,7 +367,8 @@ fn a_wifi_outage_is_wifi_only_only_when_the_cable_stayed_up_at_that_time() {
     let up = |role| on_a(session(0, 8, &[role], vec![]));
     let unproven = || alone_on_wifi(WanDown, Verdict::SinglePath);
     let host = |origin, speedtest| vec![of_host(cable_ep(LanDown, 1), origin, speedtest)];
-    let rows: [(&str, Vec<SessionResult>, u32); 13] = [
+    let corrected = || alone_on_wifi(WanDown, Verdict::WifiProblem);
+    let rows: [(&str, Vec<SessionResult>, u32); 17] = [
         ("unproven internet down on both, C on Wi-Fi", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(unproven()), up(Wifi)], 0),
         ("unproven internet down on both, C on a cable", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(unproven()), up(Ethernet)], 0),
         ("LAN down on both, C on Wi-Fi", vec![a(LanDown, vec![cable_ep(LanDown, 1)]), b(wifi_ep(LanDown, 1)), up(Wifi)], 0),
@@ -392,6 +393,15 @@ fn a_wifi_outage_is_wifi_only_only_when_the_cable_stayed_up_at_that_time() {
         // The cable was measured for a part of the Wi-Fi outage only.
         ("the cable session ends during it", vec![on_a(session(0, 1, &[Ethernet], vec![])), b(later(wifi_ep(LanDown, 1), -10))], 0),
         ("the cable session starts during it", vec![on_a(session(1, 8, &[Ethernet], vec![])), b(later(wifi_ep(LanDown, 1), -10))], 0),
+        // Task 0388 r1 f1: a Wi-Fi outage that analyze or the comparison named `wifi_problem`.
+        ("Wi-Fi corrected, cable up", vec![a(WanDown, vec![]), b(corrected()), up(Wifi)], 1),
+        ("Wi-Fi corrected, cable LAN down not proven then", vec![a(WanDown, vec![cable_ep(LanDown, 1)]), b(corrected()), up(Wifi)], 0),
+        ("Wi-Fi corrected, cable internet down then", vec![a(WanDown, vec![cable_ep(WanDown, 1)]), b(corrected()), up(Wifi)], 0),
+        (
+            "a Wi-Fi incident of one dual-path session",
+            vec![session(0, 8, &[Ethernet, Wifi], vec![Episode { cause: Verdict::WifiProblem, ..wifi_ep(WanDown, 1) }])],
+            1,
+        ),
     ];
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");

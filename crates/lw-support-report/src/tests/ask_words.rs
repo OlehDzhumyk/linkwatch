@@ -242,34 +242,47 @@ fn alone(iface: &str, role: IfaceRole, h: i64, state: PathState, cause: Verdict)
     Episode { one_path: true, ..mk_ep(iface, role, start, 30, state, cause, IncidentOrigin::Network, false) }
 }
 
-/// Task 0388 (review 0375 r2 f1): three sessions on one network. Cable A and Wi-Fi B fail at 1 h
-/// (`with_cable_down`), C stays up on Wi-Fi; A fails alone again at 3 h (a local outage). The pack
-/// says Wi-Fi-only only when the cable stayed up while the Wi-Fi failed.
+/// A cable outage or a Wi-Fi outage of [`a_wifi_outage_is_no_wifi_only_fault_when_the_cable_failed_at_that_time`]:
+/// its state and the cause analyze gave it.
+type Outage = (PathState, Verdict);
+
+/// Task 0388 (review 0375 r2 f1, 0388 r1 f1): three sessions on one network. Wi-Fi B fails at 1 h,
+/// cable A fails then too or not; C stays up on Wi-Fi. A fails alone again at 3 h (a local outage).
+/// The pack says Wi-Fi-only only when the cable stayed up while the Wi-Fi failed.
 #[test]
 fn a_wifi_outage_is_no_wifi_only_fault_when_the_cable_failed_at_that_time() {
     use PathState::{LanDown, WanDown};
     use Verdict::{SinglePath, UpstreamProblem};
-    let pack = |state, cause, with_cable_down: bool| {
-        let mut cable = vec![alone("eth0", IfaceRole::Ethernet, 3, WanDown, SinglePath)];
-        if with_cable_down {
-            cable.push(alone("eth0", IfaceRole::Ethernet, 1, state, cause));
-        }
-        let wifi = |eps| vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, eps, Some(-60.0), None)];
+    let pack = |wifi: Outage, cable_then: Option<Outage>, cable_later: Verdict| {
+        let mut cable = vec![alone("eth0", IfaceRole::Ethernet, 3, WanDown, cable_later)];
+        cable.extend(cable_then.map(|(state, cause)| alone("eth0", IfaceRole::Ethernet, 1, state, cause)));
+        let on_wifi = |eps| vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, eps, Some(-60.0), None)];
         let sessions = [
             mk_session("a", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.9, 2, None, None)], cable),
-            mk_session("b", "bedroom", None, 8.0, wifi(1), vec![alone("wlo1", IfaceRole::Wifi, 1, state, cause)]),
-            mk_session("c", "hall", None, 8.0, wifi(0), vec![]),
+            mk_session("b", "bedroom", None, 8.0, on_wifi(1), vec![alone("wlo1", IfaceRole::Wifi, 1, wifi.0, wifi.1)]),
+            mk_session("c", "hall", None, 8.0, on_wifi(0), vec![]),
         ];
         let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
         build_pack(&input, &SupportOpts::default()).readiness.do_not_file_isp_line_ticket
     };
-    let rows = [
-        ("internet down, not proven", WanDown, SinglePath),
-        ("LAN down", LanDown, SinglePath),
-        // C on the same network corrects both proven outages (ADR 0010 rule 4): Wi-Fi and wired.
-        ("internet down, proven", WanDown, UpstreamProblem),
+    let (unproven, lan, proven) = ((WanDown, SinglePath), (LanDown, SinglePath), (WanDown, UpstreamProblem));
+    // Name, the Wi-Fi outage, the cable outage at that time, the cause of the cable outage at 3 h,
+    // and whether the pack says Wi-Fi-only.
+    let rows: [(&str, Outage, Option<Outage>, Verdict, bool); 9] = [
+        ("internet down, not proven, on both", unproven, Some(unproven), SinglePath, false),
+        ("internet down, not proven, cable up then", unproven, None, SinglePath, true),
+        ("LAN down on both", lan, Some(lan), SinglePath, false),
+        ("LAN down, cable up then", lan, None, SinglePath, true),
+        // C corrects both proven outages (ADR 0010 rule 4): `wifi_problem` and `wired_problem`.
+        ("internet down, proven, on both", proven, Some(proven), SinglePath, false),
+        ("internet down, proven, cable up then", proven, None, SinglePath, true),
+        // C corrects only the Wi-Fi outage; the cable outage keeps `single_path`.
+        ("proven on Wi-Fi, cable LAN down not proven", proven, Some(lan), SinglePath, false),
+        ("proven on Wi-Fi, cable internet down not proven", proven, Some(unproven), SinglePath, false),
+        // A wired outage at another time does not undo the Wi-Fi-only outage at 1 h.
+        ("proven on Wi-Fi, a proven cable outage only at 3 h", proven, None, UpstreamProblem, true),
     ];
-    let got: Vec<_> = rows.iter().map(|&(name, state, cause)| (name, pack(state, cause, true), pack(state, cause, false))).collect();
-    let want: Vec<_> = rows.iter().map(|r| (r.0, false, true)).collect();
-    assert_eq!(got, want, "(row, Wi-Fi-only with the cable down then, with the cable up then)");
+    for (name, wifi, cable_then, cable_later, want) in rows {
+        assert_eq!(pack(wifi, cable_then, cable_later), want, "{name}");
+    }
 }
