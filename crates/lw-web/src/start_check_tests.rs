@@ -95,6 +95,7 @@ async fn the_owner_checks_again_and_the_card_shows_the_new_result() {
     let while_running = card(s.addr, &[&owner]).await;
     assert_eq!(while_running["phase"], "running");
     assert_eq!(while_running["check"], before["check"], "the old result stays while a run goes on");
+    assert_eq!(while_running["baseline_at"], before["baseline_at"], "one start, one summary time");
 
     s.state.send_replace(done(CheckLevel::Go));
     let after = card(s.addr, &[&owner]).await;
@@ -163,7 +164,7 @@ async fn a_locked_server_shows_no_card_and_starts_no_run() {
 /// Spec §6 rows 7 and 8: the server decides when the summary is due and when the card is over.
 #[test]
 fn the_card_window_and_the_summary_time_follow_the_service_start() {
-    let now = Utc::now();
+    let started = Utc::now();
     // (seconds after the start, level) -> None: no card; Some(summary due)
     let rows = [
         (0, Some(CheckLevel::Go), Some(false)),
@@ -180,10 +181,9 @@ fn the_card_window_and_the_summary_time_follow_the_service_start() {
     ];
     for (up, level, want) in rows {
         let run = CheckRun { phase: StartCheckPhase::Done, check: level.map(result) };
-        let got = first_run(&run, Duration::from_secs(up), now, false);
+        let got = first_run(&run, Duration::from_secs(up), started, false);
         assert_eq!(got.as_ref().map(|c| c.baseline_ready), want, "{up} s, {level:?}");
         if let Some(c) = got {
-            let started = now - TimeDelta::seconds(i64::try_from(up).unwrap());
             assert_eq!(c.baseline_at, started + TimeDelta::seconds(900), "{up} s");
         }
     }

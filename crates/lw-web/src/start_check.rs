@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
@@ -107,22 +107,34 @@ pub struct StartCheckFeed {
     recheck: Recheck,
     /// The service start. Monotonic: a clock that NTP corrects after a boot moves no limit.
     since: Instant,
+    /// The service start on the wall clock, as the status shows it.
+    started: Arc<Mutex<DateTime<Utc>>>,
 }
 
 impl StartCheckFeed {
     pub fn new(state: watch::Receiver<CheckRun>, recheck: Recheck) -> Self {
-        Self { state, recheck, since: Instant::now() }
+        Self { state, recheck, since: Instant::now(), started: Arc::new(Mutex::new(Utc::now())) }
+    }
+
+    /// The wall time of the service start, `up` ago. The same value on every request, so that the UI
+    /// can tell one start from the next; it moves only when the clock was set meanwhile.
+    fn started(&self, now: DateTime<Utc>, up: Duration) -> DateTime<Utc> {
+        let seen = now - TimeDelta::from_std(up).unwrap_or_default();
+        let mut kept = self.started.lock().unwrap_or_else(PoisonError::into_inner);
+        if (seen - *kept).abs() > TimeDelta::seconds(limits::CLOCK_SET_S) {
+            *kept = seen;
+        }
+        *kept
     }
 }
 
-/// The card `up` after the service start, or None when it is over (spec §2.4).
-pub(crate) fn first_run(run: &CheckRun, up: Duration, now: DateTime<Utc>, can_recheck: bool) -> Option<FirstRun> {
+/// The card `up` after the service start at `started`, or None when it is over (spec §2.4).
+pub(crate) fn first_run(run: &CheckRun, up: Duration, started: DateTime<Utc>, can_recheck: bool) -> Option<FirstRun> {
     let blocked = run.check.as_ref().is_some_and(|c| c.level == CheckLevel::NoGo);
     if !blocked && up >= Duration::from_secs(limits::FIRST_RUN_CARD_S) {
         return None;
     }
     let baseline = Duration::from_secs(limits::FIRST_RUN_BASELINE_S);
-    let started = now - TimeDelta::from_std(up).unwrap_or_default();
     Some(FirstRun {
         phase: run.phase,
         check: run.check.clone(),
@@ -138,7 +150,8 @@ impl AppState {
         let feed = self.start_check.as_ref()?;
         let owner = authed && matches!(self.tokens.access(), Access::Token(_));
         let run = feed.state.borrow().clone();
-        first_run(&run, feed.since.elapsed(), Utc::now(), owner)
+        let up = feed.since.elapsed();
+        first_run(&run, up, feed.started(Utc::now(), up), owner)
     }
 }
 

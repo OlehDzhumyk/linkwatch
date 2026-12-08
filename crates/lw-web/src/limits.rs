@@ -43,3 +43,7 @@ pub(crate) const FIRST_RUN_BASELINE_S: u64 = 900;
 /// Seconds after the service start that the card stays (docs/design/first-run.md §2.4): the summary
 /// is visible for 45 minutes after it comes. A NO-GO card stays longer.
 pub(crate) const FIRST_RUN_CARD_S: u64 = 3600;
+
+/// A wall clock that differs by more than this from the start time of the service was set meanwhile
+/// (a host without a clock battery, before NTP). Smaller differences are the drift of a slow sync.
+pub(crate) const CLOCK_SET_S: i64 = 5;
