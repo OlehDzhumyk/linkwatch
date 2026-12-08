@@ -174,7 +174,10 @@ fn a_local_fault_redirects_the_ticket_of_the_provider() {
         ("healthy", same, true, None),
         (
             "Wi-Fi only, first",
-            |f| (wifi_incident(f), f.load_incidents, f.rogue_dhcp) = ((), 1, true),
+            |f| {
+                wifi_incident(f);
+                (f.load_incidents, f.rogue_dhcp) = (1, true);
+            },
             true,
             Some((Redirect::WifiOnly, Recipient::Landlord)),
         ),
