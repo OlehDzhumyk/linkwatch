@@ -16,7 +16,7 @@ struct Row {
     rat: fn(SupportLang) -> String,
 }
 
-fn rows() -> [Row; 10] {
+fn rows() -> [Row; 11] {
     use i18n::*;
     [
         Row { kind: AskKind::RogueDhcp, code: "local_rogue_dhcp", sum: ask_rogue_dhcp_sum, rat: |l| ask_rogue_dhcp_rat(l).into() },
@@ -27,7 +27,18 @@ fn rows() -> [Row; 10] {
             rat: |l| ask_isp_line_rat(l, 9, 2, false, OutagePaths::Every),
         },
         Row { kind: AskKind::Router, code: "replace_or_inspect_router", sum: ask_router_sum, rat: |l| ask_router_rat(l, 3, 4, true) },
-        Row { kind: AskKind::Dns, code: "dns_resolver_check", sum: ask_dns_sum, rat: |l| ask_dns_rat(l, 5) },
+        Row {
+            kind: AskKind::Dns,
+            code: "dns_resolver_check",
+            sum: ask_dns_sum,
+            rat: |l| format!("{} {}", ask_dns_rat(l, 5), dns_classes_line(l, &dns_counts())),
+        },
+        Row {
+            kind: AskKind::DnsRouter,
+            code: "dns_router_check",
+            sum: ask_dns_router_sum,
+            rat: |l| format!("{} {}", ask_dns_router_rat(l, 2), dns_classes_line(l, &dns_counts())),
+        },
         Row {
             kind: AskKind::Bufferbloat,
             code: "sqm_or_bridge_mode",
@@ -67,14 +78,34 @@ fn rows() -> [Row; 10] {
     ]
 }
 
+/// The DNS queries per class of each `dns_router` incident of [`evidence_session`] (task 0224).
+fn one_router_incident() -> lw_model::DnsClassCounts {
+    let mut c = lw_model::DnsClassCounts::default();
+    (c.router.fail, c.provider.ok, c.public.fail, c.public.ok) = (3, 2, 1, 4);
+    c
+}
+
+/// The counts of the two `dns_router` incidents.
+fn dns_counts() -> lw_model::DnsClassCounts {
+    let mut c = one_router_incident();
+    c.merge(&one_router_incident());
+    c
+}
+
 /// A session with 2 line, 7 upstream, 3 router and 5 DNS incidents, one hour apart: the counts
-/// of the ISP, router and DNS asks come from these (task 0176).
+/// of the ISP, router and DNS asks come from these (task 0176). The first 2 DNS incidents have the
+/// cause `dns_router` (task 0224).
 fn evidence_session() -> SessionResult {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let causes = [(Verdict::LineProblem, 2), (Verdict::UpstreamProblem, 7), (Verdict::RouterProblem, 3), (Verdict::Dns, 5)];
     let eps = causes.into_iter().flat_map(|(c, n)| std::iter::repeat_n(c, n)).enumerate().map(|(h, cause)| {
         let start = t0 + Duration::hours(h as i64);
-        mk_ep("eth0", IfaceRole::Ethernet, start, 30, PathState::WanDown, cause, IncidentOrigin::Network, false)
+        let mut e = mk_ep("eth0", IfaceRole::Ethernet, start, 30, PathState::WanDown, cause, IncidentOrigin::Network, false);
+        if cause == Verdict::Dns && h < 14 {
+            e.finding.network_causes = vec![lw_core::analyze::attribution::NetworkCause::DnsRouter];
+            e.finding.dns_classes = Some(one_router_incident());
+        }
+        e
     });
     mk_session("s1", "kitchen", None, 20.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.5, 17, None, None)], eps.collect())
 }
@@ -105,7 +136,7 @@ fn each_ask_kind_has_its_own_code_summary_and_rationale() {
             let want = match row.kind {
                 AskKind::IspAccessLine => 2,
                 AskKind::Router => 3,
-                AskKind::Dns => 5,
+                AskKind::Dns | AskKind::DnsRouter => 5,
                 _ => 0,
             };
             assert_eq!(ask.evidence_timestamps.len(), want, "{lang:?} {:?}", row.kind);

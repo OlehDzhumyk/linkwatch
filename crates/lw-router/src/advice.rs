@@ -446,7 +446,7 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
         Verdict::Dns => (
             "warn",
             "Name resolution (DNS) is failing",
-            "Addresses answer but names do not resolve: check the DNS servers the router hands out.",
+            "Addresses answer but names do not resolve. The report names the DNS server that failed: for the router's DNS, check or restart the router; for the provider's DNS, set a public DNS server in the router.",
         ),
         Verdict::Mixed => (
             "warn",

@@ -3,6 +3,7 @@
 use super::ROUTER_NOT_EXCLUDED_UK;
 use crate::SupportLang;
 use lw_core::verdict::printed_dbm;
+use lw_model::{DnsClass, DnsClassCounts};
 
 /// The Ukrainian form of a noun phrase after the number `n` (task 0373): `one` for 1, 21, 31...
 /// (not 11), `few` for 2..4, 22..24... (not 12..14), `many` for the rest.
@@ -191,6 +192,61 @@ pub fn ask_dns_rat(lang: SupportLang, n: u32) -> String {
         SupportLang::Uk => {
             format!("Зафіксовано {n} {} DNS при 100% доступності прямих IP/TCP цілей.", uk_plural(n, "збій", "збої", "збоїв"))
         }
+    }
+}
+
+/// Task 0224: the router's DNS relay failed while the provider or a public server answered.
+pub fn ask_dns_router_sum(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => {
+            "Check the router's DNS relay, or set the provider's or a public DNS server in the router's DHCP (other DNS servers answered)"
+        }
+        SupportLang::Uk => {
+            "Перевірте DNS-ретранслятор роутера або вкажіть у DHCP роутера DNS провайдера чи публічний (інші DNS-сервери відповідали)"
+        }
+    }
+}
+
+pub fn ask_dns_router_rat(lang: SupportLang, n: u32) -> String {
+    match lang {
+        SupportLang::En => {
+            format!("In {n} DNS incident(s) the router's DNS relay failed while the provider's or public DNS servers answered.")
+        }
+        SupportLang::Uk => format!(
+            "У {n} {} DNS-ретранслятор роутера не відповідав, а DNS-сервери провайдера чи публічні відповідали.",
+            uk_plural(n, "інциденті", "інцидентах", "інцидентах")
+        ),
+    }
+}
+
+/// The failed DNS queries of the incidents by server class (task 0224), for the DNS asks. A class
+/// without queries is not named: it is unknown, not good. Empty when no query has a class.
+pub fn dns_classes_line(lang: SupportLang, counts: &DnsClassCounts) -> String {
+    let parts: Vec<String> = DnsClass::ALL
+        .into_iter()
+        .filter(|c| !counts.of(*c).is_empty())
+        .map(|c| {
+            let t = counts.of(c);
+            let name = match (lang, c) {
+                (SupportLang::En, DnsClass::Router) => "router",
+                (SupportLang::En, DnsClass::Provider) => "provider",
+                (SupportLang::En, DnsClass::Public) => "public",
+                (SupportLang::Uk, DnsClass::Router) => "роутер",
+                (SupportLang::Uk, DnsClass::Provider) => "провайдер",
+                (SupportLang::Uk, DnsClass::Public) => "публічні",
+            };
+            match lang {
+                SupportLang::En => format!("{name} {} of {}", t.fail, t.ok + t.fail),
+                SupportLang::Uk => format!("{name} — {} з {}", t.fail, t.ok + t.fail),
+            }
+        })
+        .collect();
+    if parts.is_empty() {
+        return String::new();
+    }
+    match lang {
+        SupportLang::En => format!("Failed DNS queries in these incidents: {}.", parts.join(", ")),
+        SupportLang::Uk => format!("Невдалі DNS-запити в цих інцидентах: {}.", parts.join(", ")),
     }
 }
 

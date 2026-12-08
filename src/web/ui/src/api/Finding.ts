@@ -2,6 +2,7 @@
 import type { Attribution } from "./Attribution.js";
 import type { Blind } from "./Blind.js";
 import type { Confidence } from "./Confidence.js";
+import type { DnsClassCounts } from "./DnsClassCounts.js";
 import type { Evidence } from "./Evidence.js";
 import type { Msg } from "./Msg.js";
 import type { NetworkCause } from "./NetworkCause.js";
@@ -34,4 +35,9 @@ network_causes?: Array<NetworkCause>,
 /**
  * Elements this incident cannot judge (section 10).
  */
-blinded?: Array<Blind>, };
+blinded?: Array<Blind>, 
+/**
+ * The DNS queries of a `dns_down` incident by server class (task 0224); the support pack
+ * quotes them. None: no DNS episode, or a session before task 0224.
+ */
+dns_classes?: DnsClassCounts | null, };

@@ -231,6 +231,14 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// The DNS cause of the incident (task 0224): the first `dns_*` cause, if any.
+    pub fn dns_cause(&self) -> Option<NetworkCause> {
+        self.network_causes
+            .iter()
+            .copied()
+            .find(|c| matches!(c, NetworkCause::DnsRouter | NetworkCause::DnsProvider | NetworkCause::DnsAll))
+    }
+
     /// A test finding with attribution `Network` and nothing else, for fixtures of episodes that
     /// the attribution already kept as network-caused.
     #[cfg(any(test, feature = "test-util"))]

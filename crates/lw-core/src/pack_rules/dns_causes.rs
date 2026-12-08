@@ -39,11 +39,7 @@ impl DnsCauses {
 
     /// One `dns` incident: the first DNS cause of its episodes names it.
     fn add(&mut self, eps: &[Episode]) {
-        let cause = eps
-            .iter()
-            .flat_map(|e| &e.finding.network_causes)
-            .copied()
-            .find(|c| matches!(c, NetworkCause::DnsRouter | NetworkCause::DnsProvider | NetworkCause::DnsAll));
+        let cause = eps.iter().find_map(|e| e.finding.dns_cause());
         let n = match cause {
             Some(NetworkCause::DnsRouter) => &mut self.router,
             Some(NetworkCause::DnsProvider) => &mut self.provider,

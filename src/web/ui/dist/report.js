@@ -69,6 +69,9 @@ const NCAUSE_KEY = {
     dhcp: "report.ncause.dhcp",
     weak_signal: "report.ncause.weak_signal",
     busy_channel: "report.ncause.busy_channel",
+    dns_router: "report.ncause.dns_router",
+    dns_provider: "report.ncause.dns_provider",
+    dns_all: "report.ncause.dns_all",
 };
 const scrollTo = (id) => () => byId(id).scrollIntoView({ behavior: "smooth", block: "start" });
 /** Seconds the shown session has run (live) or lasted; the report span when the list lacks it. */
