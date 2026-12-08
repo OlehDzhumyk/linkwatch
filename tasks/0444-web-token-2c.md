@@ -14,13 +14,13 @@ Task 0440 round 2b merged in part (t3/w32-0440c, 5476e6f; CI green): the worker 
 
 ## Done when
 
-- [ ] UI: menu text by `control.off` (`src/web/ui/src/cards.ts`), as docs/UI-DESIGN.md already says; locale_en.ts and locale_uk.ts keys; rebuilt `dist`.
-- [ ] r3 f1 (should): `src/cli/web_token.rs:137`: no `[web] listen` and a bad token file: the service listens on 127.0.0.1, but `--new` prints LAN addresses and the QR as "open one of these". When the old and new listen differ: the question says the UI moves to the home network, a restart line, addresses printed as "after the restart". Test row in `a_file_this_version_cannot_read_is_replaced_only_after_yes`.
-- [ ] r3 f2 (nit): `packaging/deb/postinst:22`, `deploy/install.sh:45`: with a config token, do not advise `--new` (it fails); point to `sudo linkwatch web token`.
-- [ ] r3 f3 (nit): `crates/lw-web/src/signin_tests.rs:248`: `next` rows for `/%5Cevil`, `%2F%09%2Fevil`, `%2F%0D%0A%2Fevil`.
-- [ ] f7 (0440 r2): the reader refuses a token file not owned by root (a test switch for normal-user tests).
-- [ ] CHANGELOG Unreleased (one 0440 entry: extend it); tasks/0440 status done.
-- [ ] Owned files: src/cli/**, src/web/ui/src/**, crates/lw-web/**, crates/lw-config/**, packaging/deb/**, deploy/**, CHANGELOG.md
+- [x] UI: menu text by `control.off` (`src/web/ui/src/cards.ts`), as docs/UI-DESIGN.md already says; locale_en.ts and locale_uk.ts keys; rebuilt `dist`.
+- [x] r3 f1 (should): `src/cli/web_token.rs:137`: no `[web] listen` and a bad token file: the service listens on 127.0.0.1, but `--new` prints LAN addresses and the QR as "open one of these". When the old and new listen differ: the question says the UI moves to the home network, a restart line, addresses printed as "after the restart". Test row in `a_file_this_version_cannot_read_is_replaced_only_after_yes`.
+- [x] r3 f2 (nit): `packaging/deb/postinst:22`, `deploy/install.sh:45`: with a config token, do not advise `--new` (it fails); point to `sudo linkwatch web token`.
+- [x] r3 f3 (nit): `crates/lw-web/src/signin_tests.rs:248`: `next` rows for `/%5Cevil`, `%2F%09%2Fevil`, `%2F%0D%0A%2Fevil`.
+- [x] f7 (0440 r2): the reader refuses a token file not owned by root (a test switch for normal-user tests).
+- [x] CHANGELOG Unreleased (one 0440 entry: extend it); tasks/0440 status done.
+- [x] Owned files: src/cli/**, src/web/ui/src/**, crates/lw-web/**, crates/lw-config/**, packaging/deb/**, deploy/**, CHANGELOG.md
 
 ## How to check
 
