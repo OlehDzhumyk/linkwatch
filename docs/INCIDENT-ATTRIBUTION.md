@@ -12,10 +12,10 @@ Before the detective, every outage episode got `origin = Observer` when **any** 
 speed test, own traffic, late ticks, suspend, throttling, low memory, driver reset), with a few
 "unless another path or the router log confirms it" exceptions. That was:
 
-- **too lenient** when a small host effect hides a real network fault: one late tick in a 40 s
+- **too lenient** when a small host effect hides a real network fault: one late tick in a 40 s<!--lim: none-->
   outage makes the whole outage "the observer's fault" and removes it from the network totals;
 - **too aggressive** when a host effect could not have caused the symptom at all: a Wi-Fi scan
-  next to an Ethernet-only outage, or a driver reset that came 20 s *after* the outage began;
+  next to an Ethernet-only outage, or a driver reset that came 20 s<!--lim: none--> *after* the outage began;
 - **opaque**: the report does not say *why* an incident was excluded, or what would change it.
 
 The host collector also sends the alerts `thermal_throttle` and `undervoltage`. The detective
@@ -39,22 +39,22 @@ new measurements. `start` and `end` are those of the episode. The windows are na
 | `role`, `duration_s`, `ticks` (bad ticks), `tick_s` | episode |
 | `own` (`OwnTicks`): `scan`, `scan_tail`, `speedtest`, `self_traffic`, `overrun` | bad ticks of the episode with that effect (own traffic includes the merge gap before; `scan_tail` is the tail after our scan; a late tick includes the tick after a long tick) |
 | `own.overrun_ms` | wall time of the late bad ticks: each the monotonic gap (`Envelope.mono_ns`) from the line before it in the same run, at least one tick (not for the tick right after a long bad tick of the same episode: the two gaps already cover the wall span), at most `OVERRUN_TICK_MAX_TICKS` ticks; a step of the wall clock does not move it (task 0350) |
-| `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]` |
-| `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
-| `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]` |
-| `clock_jump_near` | `ClockJump` event within ±5 s |
+| `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]`<!--lim: SUSPEND_WINDOW_S, SUSPEND_WINDOW_S--> |
+| `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`<!--lim: HOST_NEAR_BEFORE_S, HOST_NEAR_AFTER_S-->: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
+| `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]`<!--lim: HOST_NEAR_BEFORE_S, HOST_NEAR_AFTER_S--> |
+| `clock_jump_near` | `ClockJump` event within ±5 s<!--lim: CLOCK_JUMP_WINDOW_S--> |
 | `power_save_on` | Wi-Fi power-save was on for this iface at some time in the session |
 | `clock_unsynced` | a host sample of the session said that the clock was not synchronized |
-| `other_failed` (`OtherFailure { iface, role, self_traffic }`) | other interfaces whose outage covers at least half (or 3 ticks) of this one; also a wired path that lost its link shortly before |
+| `other_failed` (`OtherFailure { iface, role, self_traffic }`) | other interfaces whose outage covers at least half (or 3 ticks)<!--lim: inline--> of this one; also a wired path that lost its link shortly before |
 | `comparable_paths` | other interfaces that had link for the whole episode |
-| `router_hit` | imported router (DOCSIS) log line within ±120 s |
-| `router_reboot_near`, `router_wan_down_near` | router telemetry: uptime went back within ±60 s / WAN down within ±30 s |
-| `ap_disconnect` | `WifiDisconnect` by the AP or by timeout within ±15 s |
-| `channel_switch_near`, `channel_switch_hint` | `ChannelChange` on this iface in `[start − 15 s, end + 5 s]`: `near` only with an exact time; `hint` also for a change that only a poll saw (matched by its poll window) |
-| `roam_near` | `Roam` on this iface in `[start − 10 s, end + 5 s]` (also one that only a poll saw) |
-| `carrier_loss_near` | `LinkChange` carrier 1 → 0 on this iface within ±5 s |
+| `router_hit` | imported router (DOCSIS) log line within ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> |
+| `router_reboot_near`, `router_wan_down_near` | router telemetry: uptime went back within ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> / WAN down within ±30 s<!--lim: ROUTER_WAN_DOWN_WINDOW_S--> |
+| `ap_disconnect` | `WifiDisconnect` by the AP or by timeout within ±15 s<!--lim: AP_DISCONNECT_WINDOW_S--> |
+| `channel_switch_near`, `channel_switch_hint` | `ChannelChange` on this iface in `[start − 15 s, end + 5 s]`<!--lim: CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S-->: `near` only with an exact time; `hint` also for a change that only a poll saw (matched by its poll window) |
+| `roam_near` | `Roam` on this iface in `[start − 10 s, end + 5 s]`<!--lim: ROAM_BEFORE_S, ROAM_AFTER_S--> (also one that only a poll saw) |
+| `carrier_loss_near` | `LinkChange` carrier 1 → 0 on this iface within ±5 s<!--lim: CARRIER_LOSS_WINDOW_S--> |
 | `no_ip` | episode state `no_ip` |
-| `signal_dbm`, `busy_pct` | median Wi-Fi signal and channel busy share within ±60 s |
+| `signal_dbm`, `busy_pct` | median Wi-Fi signal and channel busy share within ±60 s<!--lim: SIGNAL_WINDOW_S--> |
 | `beyond_router_proven` | the router answered in the bad ticks of an outage beyond it (`classify::proves_beyond_router`, ADR 0010) |
 
 ## 4. Suspects: what each host effect can explain
@@ -64,16 +64,16 @@ new measurements. `start` and `end` are those of the episode. The windows are na
 
 | Suspect | Scope | Explains (seconds) | Strength | Notes |
 |---|---|---|---|---|
-| `scan` (own off-channel scan) | this Wi-Fi iface only | `own.scan·tick` + the larger of 2 s and `own.scan_tail·tick` (a tail without scan ticks: the tail only), max 12 s | strong | cannot touch Ethernet |
-| `speed_test` (own) | all paths (shares the WAN) | `own.speedtest·tick + 5 s`, max 30 s | strong | a provocation, not a fault: with other paths failing too it is a **load incident** (network weakness under load) |
-| `self_traffic` (host's own load) | this iface only | `own.self_traffic·tick + 5 s`, max 30 s | strong | other path without own traffic failing = counter-evidence |
-| `overrun` (late ticks) | all paths | `own.overrun_ms` as seconds | strong if ≥ 50 % of ticks, else weak | each late tick explains its wall time (a 2.8 s freeze at a 1 s tick: 2.8 s), at most 3.5 ticks; no gap known: one tick (task 0350) |
+| `scan` (own off-channel scan) | this Wi-Fi iface only | `own.scan·tick` + the larger of 2 s<!--lim: SCAN_BASE_S--> and `own.scan_tail·tick` (a tail without scan ticks: the tail only), max 12 s<!--lim: SCAN_MAX_S--> | strong | cannot touch Ethernet |
+| `speed_test` (own) | all paths (shares the WAN) | `own.speedtest·tick + 5 s`<!--lim: SPEEDTEST_BASE_S-->, max 30 s<!--lim: SPEEDTEST_MAX_S--> | strong | a provocation, not a fault: with other paths failing too it is a **load incident** (network weakness under load) |
+| `self_traffic` (host's own load) | this iface only | `own.self_traffic·tick + 5 s`<!--lim: SELF_TRAFFIC_BASE_S-->, max 30 s<!--lim: SELF_TRAFFIC_MAX_S--> | strong | other path without own traffic failing = counter-evidence |
+| `overrun` (late ticks) | all paths | `own.overrun_ms` as seconds | strong if ≥ 50 %<!--lim: OVERRUN_STRONG_SHARE--> of ticks, else weak | each late tick explains its wall time (a 2.8 s freeze at a 1 s tick: 2.8 s<!--lim: none, none, none-->), at most 3.5 ticks<!--lim: OVERRUN_TICK_MAX_TICKS-->; no gap known: one tick (task 0350) |
 | `suspend` | all paths | whole outage | confirmed | the host was not running |
-| `driver_reset` | this iface only | whole outage, **only if** offset ≤ max(+5 s, +1.5 ticks) (cause `gone`: ≤ +1.5 ticks, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted) |
-| `throttling` | all paths | max 15 s | weak | throttling causes late ticks; alone it is a hint |
-| `low_memory` | all paths | max 15 s | weak | |
-| `power_save` | this Wi-Fi iface only | whole outage **only if** ≤ 2 ticks | weak | power-save adds latency and 1–2 missed beacons, not long full loss |
-| `clock_jump` | all paths | max 5 s | strong | the wall clock was stepped (`ClockJump`); tick timing around it is not trustworthy |
+| `driver_reset` | this iface only | whole outage, **only if** offset ≤ max(+5 s, +1.5 ticks)<!--lim: DRIVER_RESET_MAX_OFFSET_S, DRIVER_GONE_MAX_OFFSET_TICKS--> (cause `gone`: ≤ +1.5 ticks<!--lim: DRIVER_GONE_MAX_OFFSET_TICKS-->, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted) |
+| `throttling` | all paths | max 15 s<!--lim: THROTTLE_MAX_S--> | weak | throttling causes late ticks; alone it is a hint |
+| `low_memory` | all paths | max 15 s<!--lim: LOW_MEMORY_MAX_S--> | weak | |
+| `power_save` | this Wi-Fi iface only | whole outage **only if** ≤ 2 ticks<!--lim: POWER_SAVE_MAX_TICKS--> | weak | power-save adds latency and 1–2 missed beacons, not long full loss |
+| `clock_jump` | all paths | max 5 s<!--lim: CLOCK_JUMP_MAX_S--> | strong | the wall clock was stepped (`ClockJump`); tick timing around it is not trustworthy |
 
 `host_explained_s` = the largest explained value of the suspects that apply and are **not
 contradicted** (capped at the duration); see section 6 for the exact rule. Ratio
@@ -105,16 +105,16 @@ are counter-evidence like the router log (section 5).
 
 | Cause | Signal | Independent | Counts against |
 |---|---|---|---|
-| `router_log` | imported DOCSIS log line ±120 s | yes | every suspect |
-| `router_reboot` | router uptime went back (UPnP/SNMP), boot time ±60 s | yes | every suspect |
-| `router_wan_down` | router reports WAN/PHY down ±30 s | yes | every suspect |
-| `ap_disconnect` | AP deauth or association timeout ±15 s | yes | `scan`, `power_save`, `self_traffic` |
-| `channel_switch` | `ChannelChange` on this iface (−15 s … +5 s) | yes, with an exact time; a change that only a poll saw is only a hint (last in the list) | `scan`, `power_save`, `self_traffic` |
-| `carrier_loss` | `LinkChange` carrier 1 → 0 on this wired iface ±5 s | yes | iface-only and weak suspects |
-| `roam` | `Roam` on this iface (−10 s … +5 s) | no (the client decides; H22) | — |
+| `router_log` | imported DOCSIS log line ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> | yes | every suspect |
+| `router_reboot` | router uptime went back (UPnP/SNMP), boot time ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> | yes | every suspect |
+| `router_wan_down` | router reports WAN/PHY down ±30 s<!--lim: ROUTER_WAN_DOWN_WINDOW_S--> | yes | every suspect |
+| `ap_disconnect` | AP deauth or association timeout ±15 s<!--lim: AP_DISCONNECT_WINDOW_S--> | yes | `scan`, `power_save`, `self_traffic` |
+| `channel_switch` | `ChannelChange` on this iface (−15 s … +5 s)<!--lim: CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S--> | yes, with an exact time; a change that only a poll saw is only a hint (last in the list) | `scan`, `power_save`, `self_traffic` |
+| `carrier_loss` | `LinkChange` carrier 1 → 0 on this wired iface ±5 s<!--lim: CARRIER_LOSS_WINDOW_S--> | yes | iface-only and weak suspects |
+| `roam` | `Roam` on this iface (−10 s … +5 s)<!--lim: ROAM_BEFORE_S, ROAM_AFTER_S--> | no (the client decides; H22) | — |
 | `dhcp` | episode state `no_ip` | no | — |
-| `weak_signal` | median signal ≤ −75 dBm ±60 s | no | — |
-| `busy_channel` | median channel busy ≥ 70 % ±60 s | no | — |
+| `weak_signal` | median signal ≤ −75 dBm<!--lim: WEAK_SIGNAL_DBM--> ±60 s<!--lim: SIGNAL_WINDOW_S--> | no | — |
+| `busy_channel` | median channel busy ≥ 70 %<!--lim: BUSY_CHANNEL_PCT--> ±60 s<!--lim: SIGNAL_WINDOW_S--> | no | — |
 
 Observer results carry no network causes.
 
@@ -136,12 +136,12 @@ Decision, in this order:
 3. With `C`:
    - `S` is `speed_test` → `host_and_network` (the *load incident*: the host provoked it and the
      network failed under that load; see the mapping table for how it is counted).
-   - `S` strong or confirmed and `r ≥ 0.1` → `host_and_network`.
+   - `S` strong or confirmed and `r ≥ 0.1`<!--lim: MIXED_RATIO--> → `host_and_network`.
    - otherwise → `network_despite_host`.
 4. Without `C`:
-   - `r ≥ 0.8`: `observer_confirmed` when `S` is confirmed or strong, `observer_likely` when weak.
-   - `0.1 ≤ r < 0.8` → `host_and_network`.
-   - `r < 0.1` → `network_despite_host`.
+   - `r ≥ 0.8`<!--lim: OBSERVER_RATIO-->: `observer_confirmed` when `S` is confirmed or strong, `observer_likely` when weak.
+   - `0.1 ≤ r < 0.8`<!--lim: MIXED_RATIO, OBSERVER_RATIO--> → `host_and_network`.
+   - `r < 0.1`<!--lim: MIXED_RATIO--> → `network_despite_host`.
 
 **Rule for `host_s` (`host_explained_s`).**
 - `host_s` is the maximum `explains_s` over the candidates that independent evidence does
@@ -150,9 +150,9 @@ Decision, in this order:
   taken from `max(non-contradicted, main)`), because it is the strongest hint.
 - `host_and_network` reports `network_s = duration − host_s`. When the main suspect is contradicted, the
   reported `host_s` is capped at `duration − tick`, so a `host_and_network` result never shows
-  `network_s = 0`. If the cap leaves `host_s = 0` (a one-tick outage), the result is
+  `network_s = 0`<!--lim: none-->. If the cap leaves `host_s = 0`<!--lim: none--> (a one-tick outage), the result is
   `network_despite_host`.
-- Without contradiction `host_and_network` has `r < 0.8`, so `network_s > 0.2 · duration`.
+- Without contradiction `host_and_network` has `r < 0.8`<!--lim: OBSERVER_RATIO-->, so `network_s > 0.2 · duration`<!--lim: 1-OBSERVER_RATIO-->.
 - The only `host_and_network` with `network_s = duration` is the **load incident** (`speed_test`
   contradicted by another failing path): the host provoked it and the network really failed
   under that load, so `host_s` keeps the speed-test value and `network_s = duration` by design.
@@ -162,7 +162,7 @@ Decision, in this order:
 Confidence of `observer_likely` and `observer_confirmed` (the main suspect is not contradicted):
 - `high`: the main suspect is `strong` or `confirmed`, it explains the whole outage
   (`explains_s ≥ duration`), and a comparable path had link and stayed fine
-  (`comparable_paths > 0` and `other_failed` empty).
+  (`comparable_paths > 0`<!--lim: none--> and `other_failed` empty).
 - `medium`: the main suspect is `strong` or `confirmed`, but it covers only part of the outage
   (for example 25 late ticks of 30), or no comparable path stayed fine (single path, or the
   other path failed with its own traffic or in a suspend).
@@ -184,25 +184,25 @@ another place. "Engineering estimate" means there is no measured source: the val
 
 | Constant | Value | Reason |
 |---|---|---|
-| `MIN_TICK_S` | 0.2 s | Guard against a zero or tiny tick length. Engineering estimate. In `analyze::limits` (`crates/lw-core/src/analyze/limits.rs`); read it through `tick_floor`, which the whole analyzer uses. |
-| `SCAN_BASE_S` | 2 s | A scan keeps the radio off-channel for a few seconds in total. Engineering estimate. It is the allowance after the last scan tick: bad ticks in the measured scan tail (`classify::limits::SCAN_TAIL_HOLD_S`) replace it when they are longer, and a tail without scan ticks gets no base. |
-| `SCAN_MAX_S` | 12 s | A full multi-band scan rarely blocks the link longer. Engineering estimate. |
-| `SPEEDTEST_BASE_S` | 5 s | The line stays loaded a while after the last bad tick. Engineering estimate. |
-| `SPEEDTEST_MAX_S` | 30 s | Longest plausible disturbance by one speed test. Engineering estimate. |
-| `SELF_TRAFFIC_BASE_S` | 5 s | Queues need seconds to drain after heavy own traffic. Engineering estimate. |
-| `SELF_TRAFFIC_MAX_S` | 30 s | Longest plausible disturbance by own traffic. Engineering estimate. |
-| `THROTTLE_MAX_S` | 15 s | Throttling is only a hint. Engineering estimate. |
-| `LOW_MEMORY_MAX_S` | 15 s | Low memory is only a hint. Engineering estimate. |
-| `CLOCK_JUMP_MAX_S` | 5 s | A clock step distorts about one short window. Engineering estimate. |
-| `DRIVER_RESET_MAX_OFFSET_S` | 5 s | A reset later than this is a consequence of the outage. Engineering estimate. For causes other than `gone` the window is never less than `DRIVER_GONE_MAX_OFFSET_TICKS` ticks: the next tick stamps the alert, so at a 5 s tick a reset at the start shows at +5 s plus the wake jitter (task 0335). |
-| `DRIVER_GONE_MAX_OFFSET_TICKS` | 1.5 ticks | An "interface gone" alert is stamped by the next tick after the timer wake: about one tick and a few ms after the start. Two ticks or later is a consequence (an adapter pulled during the outage). The value is `classify::limits::OVERRUN_PERIODS`, the same late-tick margin; a const assert keeps it between 1 and 2 ticks (tasks 0334, 0335). |
-| `POWER_SAVE_MAX_TICKS` | 2 ticks | Power-save loses a few beacons (beacon interval about 102 ms, IEEE 802.11), not a long full loss; the 2-tick limit is an engineering estimate. |
-| `OVERRUN_TICK_MAX_TICKS` | 3.5 ticks | One late tick explains at most this wall time (owner decision 2026-12-07). A freeze blinds about 3 ticks; the bad ticks on time after it are real network evidence, so a longer freeze does not explain them. No floor in seconds. An alias of `analyze::limits::MAX_SAMPLE_INTERVAL_TICKS`, the bound at which `ingest` stops reading a gap as one interval, so the two cannot drift apart (task 0350). |
-| `OVERRUN_STRONG_SHARE` | 0.5 | Late ticks are strong when they are at least half of the bad ticks. Engineering estimate. |
-| `WEAK_SIGNAL_DBM` | −75 dBm | Common rule of thumb for unreliable Wi-Fi. Engineering estimate. In `lw_model::limits` (`crates/lw-model/src/limits.rs`); a signal at or below it is weak. |
-| `BUSY_CHANNEL_PCT` | 70 % | Little air time is left at or above this. Engineering estimate. An alias of `lw_model::limits::BUSY_CONGESTED_PCT` (task 0361). |
-| `OBSERVER_RATIO` | 0.8 | A host effect at 80 % or more of the outage counts as covering it. Engineering estimate. |
-| `MIXED_RATIO` | 0.1 | Below 10 % a host effect is noise. Engineering estimate. |
+| `MIN_TICK_S` | 0.2 s<!--lim: MIN_TICK_S--> | Guard against a zero or tiny tick length. Engineering estimate. In `analyze::limits` (`crates/lw-core/src/analyze/limits.rs`); read it through `tick_floor`, which the whole analyzer uses. |
+| `SCAN_BASE_S` | 2 s<!--lim: SCAN_BASE_S--> | A scan keeps the radio off-channel for a few seconds in total. Engineering estimate. It is the allowance after the last scan tick: bad ticks in the measured scan tail (`classify::limits::SCAN_TAIL_HOLD_S`) replace it when they are longer, and a tail without scan ticks gets no base. |
+| `SCAN_MAX_S` | 12 s<!--lim: SCAN_MAX_S--> | A full multi-band scan rarely blocks the link longer. Engineering estimate. |
+| `SPEEDTEST_BASE_S` | 5 s<!--lim: SPEEDTEST_BASE_S--> | The line stays loaded a while after the last bad tick. Engineering estimate. |
+| `SPEEDTEST_MAX_S` | 30 s<!--lim: SPEEDTEST_MAX_S--> | Longest plausible disturbance by one speed test. Engineering estimate. |
+| `SELF_TRAFFIC_BASE_S` | 5 s<!--lim: SELF_TRAFFIC_BASE_S--> | Queues need seconds to drain after heavy own traffic. Engineering estimate. |
+| `SELF_TRAFFIC_MAX_S` | 30 s<!--lim: SELF_TRAFFIC_MAX_S--> | Longest plausible disturbance by own traffic. Engineering estimate. |
+| `THROTTLE_MAX_S` | 15 s<!--lim: THROTTLE_MAX_S--> | Throttling is only a hint. Engineering estimate. |
+| `LOW_MEMORY_MAX_S` | 15 s<!--lim: LOW_MEMORY_MAX_S--> | Low memory is only a hint. Engineering estimate. |
+| `CLOCK_JUMP_MAX_S` | 5 s<!--lim: CLOCK_JUMP_MAX_S--> | A clock step distorts about one short window. Engineering estimate. |
+| `DRIVER_RESET_MAX_OFFSET_S` | 5 s<!--lim: DRIVER_RESET_MAX_OFFSET_S--> | A reset later than this is a consequence of the outage. Engineering estimate. For causes other than `gone` the window is never less than `DRIVER_GONE_MAX_OFFSET_TICKS` ticks: the next tick stamps the alert, so at a 5 s tick a reset at the start shows at +5 s<!--lim: none, none--> plus the wake jitter (task 0335). |
+| `DRIVER_GONE_MAX_OFFSET_TICKS` | 1.5 ticks<!--lim: DRIVER_GONE_MAX_OFFSET_TICKS--> | An "interface gone" alert is stamped by the next tick after the timer wake: about one tick and a few ms after the start. Two ticks or later is a consequence (an adapter pulled during the outage). The value is `classify::limits::OVERRUN_PERIODS`, the same late-tick margin; a const assert keeps it between 1 and 2 ticks<!--lim: inline, inline--> (tasks 0334, 0335). |
+| `POWER_SAVE_MAX_TICKS` | 2 ticks<!--lim: POWER_SAVE_MAX_TICKS--> | Power-save loses a few beacons (beacon interval about 102 ms, IEEE 802.11<!--lim: none, none-->), not a long full loss; the 2-tick<!--lim: POWER_SAVE_MAX_TICKS--> limit is an engineering estimate. |
+| `OVERRUN_TICK_MAX_TICKS` | 3.5 ticks<!--lim: OVERRUN_TICK_MAX_TICKS--> | One late tick explains at most this wall time (owner decision 2026-12-07). A freeze blinds about 3 ticks<!--lim: none-->; the bad ticks on time after it are real network evidence, so a longer freeze does not explain them. No floor in seconds. An alias of `analyze::limits::MAX_SAMPLE_INTERVAL_TICKS`, the bound at which `ingest` stops reading a gap as one interval, so the two cannot drift apart (task 0350). |
+| `OVERRUN_STRONG_SHARE` | 0.5<!--lim: OVERRUN_STRONG_SHARE--> | Late ticks are strong when they are at least half of the bad ticks. Engineering estimate. |
+| `WEAK_SIGNAL_DBM` | −75 dBm<!--lim: WEAK_SIGNAL_DBM--> | Common rule of thumb for unreliable Wi-Fi. Engineering estimate. In `lw_model::limits` (`crates/lw-model/src/limits.rs`); a signal at or below it is weak. |
+| `BUSY_CHANNEL_PCT` | 70 %<!--lim: BUSY_CHANNEL_PCT--> | Little air time is left at or above this. Engineering estimate. An alias of `lw_model::limits::BUSY_CONGESTED_PCT` (task 0361). |
+| `OBSERVER_RATIO` | 0.8<!--lim: OBSERVER_RATIO--> | A host effect at 80 %<!--lim: OBSERVER_RATIO--> or more of the outage counts as covering it. Engineering estimate. |
+| `MIXED_RATIO` | 0.1<!--lim: MIXED_RATIO--> | Below 10 %<!--lim: MIXED_RATIO--> a host effect is noise. Engineering estimate. |
 
 ### Mapping to the existing fields (backward compatible)
 
@@ -223,7 +223,7 @@ first rule that holds:
 4. load incident: the rest.
 
 An episode is load-provoked when it has own speed test ticks, its origin is not `observer` and it
-lasts at most 45 s (`analyze::limits::LOAD_EPISODE_MAX_S`).
+lasts at most 45 s<!--lim: LOAD_EPISODE_MAX_S--> (`analyze::limits::LOAD_EPISODE_MAX_S`).
 
 ### Explanations
 
@@ -235,6 +235,7 @@ Every result carries translatable messages (`Msg`):
 
 ## 7. Scenarios (tests)
 
+<!--lim-off: scenario inputs and results, tied to unit tests; a limit restated here has its own marker-->
 `t` = tick (1 s). "Wi-Fi out 4 s" = 4 bad ticks. Ethernet "ok" = comparable path that stayed
 fine. Each row is a unit test on `attribute()` (`a01_…` to `a34_…` in `attribution_tests.rs`).
 Rows marked **E2E** are also tested through `Analyzer` with samples and events: `a10_e2e_…`,
@@ -251,8 +252,8 @@ counts and origin, not the grade).
 | A3 | Ethernet out 10 s, Wi-Fi scan at the same time, Wi-Fi ok | `network` | a Wi-Fi scan cannot break the cable (scope) |
 | A4 | Both paths out 20 s, `SuspendGap` inside | `observer_confirmed` on both | all-path suspect; the other path failing is not counter-evidence |
 | A5 | Wi-Fi out 20 s, throttling near, router log line | `network_despite_host`, confidence high | weak suspect + router log |
-| A6 | Wi-Fi out 30 s, 2 of 30 ticks late, Ethernet ok | `network_despite_host` | late ticks explain 2 s (r < 0.1) |
-| A7 | Wi-Fi out 30 s, 25 of 30 ticks late | `observer_confirmed` | strong overrun, r ≥ 0.8 |
+| A6 | Wi-Fi out 30 s, 2 of 30 ticks late, Ethernet ok | `network_despite_host` | late ticks explain 2 s (r < 0.1)<!--lim: MIXED_RATIO--> |
+| A7 | Wi-Fi out 30 s, 25 of 30 ticks late | `observer_confirmed` | strong overrun, r ≥ 0.8<!--lim: OBSERVER_RATIO--> |
 | A8 | Wi-Fi out 10 s with own heavy traffic on Wi-Fi, Ethernet ok | `observer_confirmed` | own load on that path only |
 | A9 | Wi-Fi out 10 s with own traffic on Wi-Fi, Ethernet (no own traffic) also out | `host_and_network`, high | the clean path failed too |
 | A10 | Wi-Fi out 40 s, driver reset at +20 s | `network`; note "driver reset came after the outage began" (**E2E**) | timing: consequence, not cause |
@@ -263,7 +264,7 @@ counts and origin, not the grade).
 | A15 | Both out 6 s during own speed test | `host_and_network` → load incident, origin `network` (**E2E**) | the WAN gives up under load |
 | A16 | Wi-Fi out 30 s, nothing on the host, single path | `network`, confidence low | nothing contradicts, nothing confirms |
 | A17 | Wi-Fi out 12 s, scan on 3 ticks, AP sent deauth | `host_and_network`, high, host 5 s | the AP acted; a long off-channel scan can still have provoked it |
-| A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `host_and_network`, host 15 s, network 5 s | weak suspects explain at most 15 s and never confirm |
+| A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `host_and_network`, host 15 s, network 5 s | weak suspects explain at most 15 s<!--lim: LOW_MEMORY_MAX_S--> and never confirm |
 | A19 | Wi-Fi out 4 s, throttling near, Ethernet ok | `observer_likely` | a weak suspect covers it all, nothing contradicts |
 | A20 | Both paths out 6 s (gateway answers, internet does not), throttling near | `network_despite_host`, high (**E2E**) | a weak hint does not outweigh two failing paths |
 | A21 | Both paths `lan_down` 90 s, router uptime reset inside | `network`, high, cause `router_reboot` (**E2E**) | the router itself restarted |
@@ -273,13 +274,14 @@ counts and origin, not the grade).
 | A25 | Wi-Fi out 20 s, signal −82 dBm, Ethernet ok | `network`, medium, cause `weak_signal` | |
 | A26 | Wi-Fi out 10 s, channel 85 % busy, Ethernet ok | `network`, medium, cause `busy_channel` | |
 | A27 | Wi-Fi `no_ip` 30 s, Ethernet ok | `network`, medium, cause `dhcp` | |
-| A28 | Both paths out 4 s, `ClockJump` inside | `observer_confirmed` (**E2E**) | the clock step explains 5 s |
-| A29 | Both paths out 60 s, `ClockJump` inside | `network_despite_host` | a clock step explains 5 s of 60 (r < 0.1) |
+| A28 | Both paths out 4 s, `ClockJump` inside | `observer_confirmed` (**E2E**) | the clock step explains 5 s<!--lim: CLOCK_JUMP_MAX_S--> |
+| A29 | Both paths out 60 s, `ClockJump` inside | `network_despite_host` | a clock step explains 5 s<!--lim: CLOCK_JUMP_MAX_S--> of 60 (r < 0.1)<!--lim: MIXED_RATIO--> |
 | A30 | Wi-Fi out 8 s, own scan on 3 ticks, `ChannelChange` at the same time | `host_and_network`, high, host 5 s, cause `channel_switch` | the AP moved channel; the scan explains only part |
 | A31 | Ethernet out 5 s, carrier lost, Wi-Fi ok | `network`, high, cause `carrier_loss` (**E2E**) | cable, port or NIC |
 | A32 | Wi-Fi out 30 s, 15 of 30 ticks late, router log line | `host_and_network`, high, host 15 s | strong overrun, but the router also logged an event |
 | A33 | Both paths out 10 s, own heavy traffic on both | `observer_confirmed` on both | the other path had own traffic too, so it is not independent |
 | A34 | Wi-Fi out 3 s, power-save on, `ChannelChange` | `network_despite_host`, high, cause `channel_switch` | weak suspect contradicted by the AP |
+<!--lim-on-->
 
 Clock trust (an unsynchronized clock when two observers are compared) belongs to `compare`,
 not to the per-incident result: `compare` already refuses to match events when clocks are not
@@ -364,17 +366,17 @@ Thresholds (rule 2: below them nothing is blinded):
 
 | Row | Threshold |
 |---|---|
-| M4 | power-save on in at least 5 % of the power-save readings (host samples and Wi-Fi records) |
-| M9 | any monitor gap above 5 s or host suspend; `share_pct` = gap share of the session |
+| M4 | power-save on in at least 5 %<!--lim: POWER_SAVE_BLIND_PCT--> of the power-save readings (host samples and Wi-Fi records) |
+| M9 | any monitor gap above 5 s<!--lim: START_GAP_MIN_S--> or host suspend; `share_pct` = gap share of the session |
 | M10 | Observer Trust `polluted`; every non-observer finding gets confidence at most `medium` (`masking::cap_polluted`, after attribution and trust) |
-| M13 | own heavy traffic in at least 10 % of the evening ticks (18-24 local) of the worst interface |
-| M6 | at least 2 own speed tests in the evening and evening time / tests below 2 h; `share_pct` is 0 (no share applies) |
+| M13 | own heavy traffic in at least 10 %<!--lim: EVENING_SELF_TRAFFIC_BLIND_PCT--> of the evening ticks (18-24 local)<!--lim: EVENING_HOURS.start, EVENING_HOURS.end--> of the worst interface |
+| M6 | at least 2<!--lim: EVENING_SPEEDTESTS_MIN--> own speed tests in the evening and evening time / tests below 2 h<!--lim: EVENING_SPEEDTEST_EVERY_S-->; `share_pct` is 0 (no share applies) |
 | M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or the verdict is `single_path` and `wan_down` is its state or onset; task 0250) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208); element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then. The text counts these outages (`n`, task 0209); one outage is one incident group, so `n` is never more than the incidents (task 0250) |
 
 M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
 interface or route is recorded). It needs a new collector field first. Existing patterns and
 findings are not removed by a session blind; the blind states what they cannot prove.
-Note: Observer Trust is `polluted` when power-save reaches the M4 share (5 %), so M10 then applies too.
+Note: Observer Trust is `polluted` when power-save reaches the M4 share (5 %)<!--lim: POWER_SAVE_BLIND_PCT-->, so M10 then applies too.
 Below that share it is `caution`.
 
 Implemented in phase 1: `Finding.blinded: Vec<Blind>` with `Blind { element, by, msg }`;
@@ -389,7 +391,7 @@ disconnect or channel switch. An episode that proves it failed beyond the router
 
 Section 6 asks "who caused this incident". A second question is "what can this incident
 prove at all". Some conditions do not cause the outage but **blind** the measurement for one
-element: a 90 % busy Wi-Fi channel does not prove the router failed, but it also means a
+element: a 90 %<!--lim: none--> busy Wi-Fi channel does not prove the router failed, but it also means a
 Wi-Fi-only drop says nothing about the router. Other conditions are small and must be
 **tolerated**: they lower confidence a little but do not block anything.
 
@@ -409,13 +411,14 @@ Rules:
 4. **Nothing is invented**: when an element is blinded, the report says so; it never falls back
    to a guess.
 
+<!--lim-off: scenario inputs; a limit restated here has its own marker-->
 | # | Situation | Expected | Why |
 |---|---|---|---|
 | M1 | Wi-Fi-only drop 20 s, channel 90 % busy, no Ethernet | `inconclusive` for `router`, `line` | the busy channel hides everything behind the AP **Implemented.** |
 | M2 | The same, but Ethernet stays fine | `network`, Wi-Fi incident; router and line judged healthy | the cable path unblinds **Implemented.** |
 | M3 | Wi-Fi-only drop, signal −86 dBm, no Ethernet | `inconclusive` for `router`, `line` | as M1 **Implemented.** |
 | M4 | Power-save on all session | `blinded: latency` for the session (stall counts, bufferbloat, RTT medians); outages still judged | power-save adds latency, not long loss **Implemented** (session level). |
-| M5 | Clock not synchronized, router log imported | `router_log` matches not used as counter-evidence; note | ±120 s matching needs a trusted clock **Implemented** (also: the router log does not raise confidence; note `blinded: line` by `clock_unsynced`). |
+| M5 | Clock not synchronized, router log imported | `router_log` matches not used as counter-evidence; note | ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> matching needs a trusted clock **Implemented** (also: the router log does not raise confidence; note `blinded: line` by `clock_unsynced`). |
 | M6 | Own speed test every 30 min in the evening | `blinded: isp` for the evening congestion pattern | own load is confounded with ISP peak load **Implemented** (session level). |
 | M7 | VPN active during the session | `blinded: isp`, `line` for internet-path incidents | probes travel the tunnel **Not implemented:** no VPN signal in the data. |
 | M8 | Router ignores ICMP (rate limit), internet fine | gateway loss does not blame the router | the router is busy answering, not down. **Implemented** (classifier): a tick with an internet answer is never `lan_down`, whatever the router does; a router that never answered in the run gives no `lan_down`; with no router answer in the loss window its lost pings are no loss. Limit: a router that answers some pings keeps its lost pings in the `degraded` loss share. |
@@ -428,3 +431,4 @@ Rules:
 | M14 | Repeated DFS channel switches all night | Wi-Fi incidents judged; cause `channel_switch`; advice: use a non-DFS channel | not blinding, a cause |
 | M15 | Two observers, one `polluted` | `compare` uses the clean one for shared incidents | the polluted one cannot confirm or deny **Implemented** (compare). |
 | M16 | An outage beyond the router while the ISP hop is not known | `blinded: line` for the session; the incident counts as beyond the router | without the hop, line and internet are not separated **Implemented** (session level). |
+<!--lim-on-->

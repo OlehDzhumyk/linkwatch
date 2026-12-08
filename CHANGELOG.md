@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The documents match the product (task 0312, 1.0 R3):** CI now fails when a threshold quoted in
+  `docs/INCIDENT-ATTRIBUTION.md` differs from its constant (`tools/check-thresholds.py`; hidden
+  `<!--lim: NAME-->` markers). `docs/UI-DESIGN.md` marks each section as built or historical.
+  `docs/FEATURES.md` also lists `GET /api/limits` and the theme choice. No code behaviour changes.
 - **One debounce rule for the shown state and the on-time state (task 0394):** `classify::Debounce`
   in lw-core is the one debounce of a path; `PathClassifier` and the on-time view of the live hold
   use it, so an edit of one copy can no longer make the on-time verdict differ from the shown verdict

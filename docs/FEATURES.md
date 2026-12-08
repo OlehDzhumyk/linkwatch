@@ -174,6 +174,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 4. **Diagnostics:** **Recommendations**, Wi-Fi link details, Wi-Fi environment (scan filters, overlapping-channel spectrum, table with **Security** & **WPS** badges), observer and session, router UPnP telemetry, LAN sweep, observer and security events, and **Router audit & firmware CVEs**.
 
 - **Extensible i18n (`EN` / `UA`):** Header language selector (`#lang-sel`) switches static labels, tooltips, verdicts, path states, advisor chrome, and RF notes dynamically (`localStorage` key `lw-lang`, auto-detects `navigator.languages` on first visit; see [docs/I18N.md](I18N.md)).
+- The header menu also selects the theme (`Auto`, `Light`, `Dark`).
 - Interactive `ⓘ` tooltips explain thresholds and causes on hover (desktop), tap (mobile), and `Esc` (close).
 
 ### HTTP & SSE API Summary
@@ -183,6 +184,7 @@ With `[web] token` set, a request needs `Authorization: Bearer <token>`, or `?to
 | Method | Endpoint | Auth / Guard | Purpose |
 |---|---|---|---|
 | `GET` | `/api/status` | Token (if set) / Host | Live snapshot: verdict, interfaces, host, UPnP router, LAN |
+| `GET` | `/api/limits` | Token (if set) / Host | Thresholds that the web UI colours and tooltips use |
 | `GET` | `/api/minutes` | Token (if set) / Host | Time-series minute buckets (`?session=&iface=&hours=\|minutes=`) |
 | `GET` | `/api/events` | Token (if set) / Host | Recent live events (`?limit=`) |
 | `GET` | `/api/speed` | Token (if set) / Host | Recent speed test runs |
