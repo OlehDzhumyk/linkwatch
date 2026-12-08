@@ -1,7 +1,7 @@
 ---
 id: 0412
 title: A polluted point that failed neither confirms nor denies (compare and pack)
-status: blocked
+status: done
 priority: p2
 size: m
 depends: 0400
@@ -57,7 +57,7 @@ polluted point (`pack_rules::counted_episodes`). Tests of the r1 f1 rows:
 - [x] State table (clean or polluted, failed or up, per point) before code; rows f2 and f3 red on base.
 - [x] A failed polluted point is left out of `affected` for kind and pack, in one lw-core function.
 - [x] Golden diff explained per entry, or none.
-- [x] Owned files: crates/lw-core/src/compare/**, crates/lw-core/src/pack_rules/**, crates/lw-core/src/pack_rules.rs, crates/lw-core/src/compare_tests.rs, crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0412-polluted-point-neither-denies.md
+- [x] Owned files: crates/lw-core/src/compare/**, crates/lw-core/src/pack_rules/**, crates/lw-core/src/pack_rules.rs, crates/lw-core/src/compare_tests.rs, crates/lw-support-report/src/tests/wifi_only.rs, crates/lw-support-report/src/facts.rs, crates/lw-support-report/src/incident_rows.rs, CHANGELOG.md, tasks/0412-polluted-point-neither-denies.md
 - [x] Arch 15 f3: compare `Trust::of` and the pack call one function for "polluted" (no second call shape). f4: kind.rs:57 and :78 test the polluted-wire condition once.
 
 ## How to check
@@ -86,4 +86,8 @@ confirm nor deny), in crates/lw-core/src/compare_tests.rs:
 
 Golden diff: none (local Docker with local-k-a, local-k-b; `golden_sessions_match_expectations`,
 `the_pack_of_every_golden_session_is_unchanged`).
+
+Round 2 (review 0412 r1): f1 the pack layer counts and ask times read `pack_rules::counted_episodes`
+(no episode of a polluted point with 2+ sessions; closes the base leak "only B fails"); f2 only the
+part of a polluted cluster inside a clean cluster is dropped, the rest stays `not_confirmed`.
 

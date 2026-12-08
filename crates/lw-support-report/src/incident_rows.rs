@@ -26,10 +26,10 @@ pub(super) struct IncidentRows {
 /// The evidence that the asks may quote, formatted (`fmt_stamp`), newest first.
 pub(super) type AskStamps = AskTimes<String>;
 
-/// The evidence of the asks from every episode of every session, not only of the rows of the
-/// table (`AskTimes::from_sessions`).
+/// The evidence of the asks from every counted episode of every session, not only of the rows of
+/// the table (`AskTimes::from_sessions`); none of a polluted point (`counted_episodes`, task 0412).
 fn ask_stamps(input: &SupportInput<'_>) -> AskStamps {
-    let sessions = input.sessions.iter().map(|s| s.report.episodes.as_slice());
+    let sessions = lw_core::pack_rules::counted_episodes(input.sessions);
     AskTimes::from_sessions(sessions, |idx, ep| fmt_stamp(ep.start, input.sessions[idx].report.tz()))
 }
 
