@@ -1,11 +1,11 @@
 ---
 id: 0441
 title: design: access model: token kinds, rotation, accounts, sign-in without sudo, audit log
-status: todo
+status: doing
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/w30-0440
 ---
 
 ## Why
@@ -30,3 +30,4 @@ Owner yes.
 - Sign-in without sudo: a signed-in owner makes a one-time link or QR. First item after 1.0.
 - The audit log (who, when, what) comes with named credentials.
 - Passkeys: later, if at all (they need HTTPS with a trusted certificate and a domain name).
+- Design docs/design/access-model.md §11 (2026-12-08): a one-time code gives view by default; `api` reads and starts a speed test; the audit log is a file first, a UI page later.

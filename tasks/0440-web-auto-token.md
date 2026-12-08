@@ -1,11 +1,11 @@
 ---
 id: 0440
 title: install makes a web token in its own file, a device command shows and replaces it, new installs listen on the home network
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0439
-branch:
+branch: t3/w30-0440
 ---
 
 ## Why
@@ -24,3 +24,10 @@ With a manual token and a loopback listen address a person cannot open the UI fr
 ## How to check
 
 Set by the spec.
+
+## Owner decisions (2026-12-08)
+
+- Spec docs/design/web-token.md: approved.
+- Q1: yes, `sudo linkwatch web token --qr` in 1.0 (check the QR crate size and licence first).
+- Q2: an upgrade from 0.x makes no token file and keeps loopback (as the spec says).
+- Q3: router DNS names through a `[web] hosts` list after 1.0.
