@@ -36,7 +36,9 @@ fn is_evidence(s: &Sample) -> bool {
     match s.dns_class {
         None => true,
         Some(DnsClass::Public) => false,
-        Some(DnsClass::Router | DnsClass::Provider) => s.dns_used != Some(false),
+        // A router query needs the flag: a build before it did not know the lease (review r2 f5).
+        Some(DnsClass::Router) => s.dns_used == Some(true),
+        Some(DnsClass::Provider) => s.dns_used != Some(false),
     }
 }
 

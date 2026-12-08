@@ -114,9 +114,12 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
 /// class works with one answer; a class without queries is unknown, never good.
 /// - `dns_provider`: the provider fails and a public server works (the router may fail too: it
 ///   relays to the provider).
-/// - `dns_provider` via the router relay (review r1 f4): no provider class was asked, the router
-///   fails with SERVFAIL on every failed query, and a public server works. The relay answers, so
-///   its upstream (the provider) fails.
+/// - `dns_provider` via the router relay (review r1 f4, r2 f1 and f3): the router fails with a
+///   SERVFAIL majority (at least [`DNS_CLASS_FAILS_MIN`], more than half of its failures), and
+///   either the provider fails too, or no provider class was asked and a public server works. The
+///   relay answers, so its upstream (the provider) fails.
+/// - A class that never answered in the session is not in the facts (`stages::dns_tally`): it is
+///   unknown, so a network that blocks public DNS does not turn a provider outage into `dns_all`.
 /// - `dns_router`: the router fails, the provider does not fail, and the provider or a public
 ///   server works. A timeout or REFUSED of the router is the router.
 /// - `dns_all`: every measured class fails, at least [`DNS_ALL_MIN_CLASSES`] of them, while TCP to
@@ -138,12 +141,15 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
         );
         return Some((NetworkCause::DnsProvider, m));
     }
-    let relay_servfail = tally(DnsClass::Provider).is_empty() && d.router_servfail == tally(DnsClass::Router).fail;
-    if fails(DnsClass::Router) && relay_servfail && works(DnsClass::Public) {
+    let servfail = d.router_servfail >= DNS_CLASS_FAILS_MIN && d.router_servfail * 2 > tally(DnsClass::Router).fail;
+    let upstream = fails(DnsClass::Provider) || (tally(DnsClass::Provider).is_empty() && works(DnsClass::Public));
+    if fails(DnsClass::Router) && servfail && upstream {
         let m = crate::msg!(
             "a_dns_provider_relay",
-            "The router's DNS relay answered SERVFAIL ({router} queries) while a public DNS server answered ({public} failed): the provider's DNS behind the router failed.",
+            "The router's DNS relay answered SERVFAIL ({servfail} of {router} queries): the relay works and the provider's DNS behind it failed (provider {provider}, public {public} failed).",
+            servfail = d.router_servfail.to_string(),
             router = router,
+            provider = provider,
             public = public
         );
         return Some((NetworkCause::DnsProvider, m));

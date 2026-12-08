@@ -7,6 +7,7 @@
 //! classifier saw it.
 
 use crate::classify::internet_down;
+use crate::classify::limits::DNS_FAILS_TO_COUNT;
 use crate::model::{DnsAnswer, DnsClass, DnsClassCounts, Sample};
 use attribution::DnsFacts;
 
@@ -36,25 +37,62 @@ pub(in crate::analyze) fn add(facts: &mut DnsFacts, q: DnsQuery) {
     facts.router_servfail += u32::from(q.class == DnsClass::Router && !q.ok && q.servfail);
 }
 
-/// The failed queries of each class in good ticks since that class last answered.
+/// The failed queries of each class in good ticks since that class last answered, and the classes
+/// that answered at least once in the session.
 #[derive(Debug, Clone, Default)]
 pub(in crate::analyze) struct DnsLead {
     fails: DnsFacts,
+    /// The class answered once (index: [`DnsClass::ALL`]). A class that never answered is unknown,
+    /// not failing (review r2 f1): a network that blocks public DNS, a gateway that refuses.
+    answered: [bool; 3],
+    /// The run of the last tick: a new run starts the classifier again, and the lead too.
+    run: String,
 }
 
 impl DnsLead {
-    /// A good tick with link. A query lost in a discounted tick does not count, as in the
-    /// classifier (`classify::DnsMemory::record`). An answer clears the streak of its class. A
-    /// tick with the internet down clears every streak (review r1 f3).
-    pub(in crate::analyze) fn good_tick(&mut self, s: &Sample, discounted: bool) {
+    /// A tick of `run`. A new run (a restart) clears the streaks, as the classifier of the live
+    /// loop starts again (review r2 f2).
+    pub(in crate::analyze) fn enter(&mut self, run: &str) {
+        if self.run != run {
+            self.fails = DnsFacts::default();
+            self.run = run.to_string();
+        }
+    }
+
+    /// A tick without link: the classifier forgets its DNS streaks, so the lead does too.
+    pub(in crate::analyze) fn no_link(&mut self) {
+        self.fails = DnsFacts::default();
+    }
+
+    /// A good tick with link. An answer clears the streak of its class. A failure counts only
+    /// outside an open episode (`in_episode`: the episode counts its own bad ticks only), not in a
+    /// discounted tick (as `classify::DnsMemory::record`), and at most
+    /// [`DNS_FAILS_TO_COUNT`]` - 1` per class: one more failure makes the bad tick. A tick with the
+    /// internet down clears every streak (review r1 f3).
+    pub(in crate::analyze) fn good_tick(&mut self, s: &Sample, discounted: bool, in_episode: bool) {
         if internet_down(s) {
-            *self = Self::default();
+            self.fails = DnsFacts::default();
             return;
         }
         match DnsQuery::of(s) {
-            Some(q) if q.ok => self.clear(q.class),
-            Some(q) if !discounted => add(&mut self.fails, q),
+            Some(q) if q.ok => {
+                self.note(q);
+                self.fails.classes = keep(&self.fails.classes, |c| c != q.class);
+                if q.class == DnsClass::Router {
+                    self.fails.router_servfail = 0;
+                }
+            }
+            Some(q) if !discounted && !in_episode && self.fails.classes.of(q.class).fail < DNS_FAILS_TO_COUNT - 1 => {
+                add(&mut self.fails, q);
+            }
             _ => {}
+        }
+    }
+
+    /// Notes the answer of a query of any tick: its class is known.
+    pub(in crate::analyze) fn note(&mut self, q: DnsQuery) {
+        if q.ok {
+            self.answered[index(q.class)] = true;
         }
     }
 
@@ -63,19 +101,23 @@ impl DnsLead {
         std::mem::take(&mut self.fails)
     }
 
-    fn clear(&mut self, class: DnsClass) {
-        let mut kept = DnsClassCounts::default();
-        for c in DnsClass::ALL.into_iter().filter(|c| *c != class) {
-            let t = self.fails.classes.of(c);
-            for _ in 0..t.fail {
-                kept.add(c, false);
-            }
+    /// Removes from `facts` each class that never answered in the session: it is unknown.
+    pub(in crate::analyze) fn known_only(&self, facts: &mut DnsFacts) {
+        facts.classes = keep(&facts.classes, |c| self.answered[index(c)]);
+        if !self.answered[index(DnsClass::Router)] {
+            facts.router_servfail = 0;
         }
-        if class == DnsClass::Router {
-            self.fails.router_servfail = 0;
-        }
-        self.fails.classes = kept;
     }
+}
+
+fn index(class: DnsClass) -> usize {
+    DnsClass::ALL.iter().position(|c| *c == class).unwrap_or(0)
+}
+
+/// The tallies of the classes for which `kept` holds; the others are empty.
+fn keep(counts: &DnsClassCounts, kept: impl Fn(DnsClass) -> bool) -> DnsClassCounts {
+    let of = |c: DnsClass| if kept(c) { counts.of(c) } else { Default::default() };
+    DnsClassCounts { router: of(DnsClass::Router), provider: of(DnsClass::Provider), public: of(DnsClass::Public) }
 }
 
 /// Adds the lead to the facts of an episode.

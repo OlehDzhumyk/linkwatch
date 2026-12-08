@@ -180,6 +180,7 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
+        a.open.enter_run(run);
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
@@ -195,6 +196,7 @@ impl Ingested {
         let in_window = loss_window.holds_own_loss();
         let prev_bad = step_prev_bad(a, bad && !no_link);
         if no_link {
+            a.open.add_no_link_tick();
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }

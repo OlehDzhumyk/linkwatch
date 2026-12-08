@@ -167,6 +167,7 @@ impl OpenEp {
     fn add_dns(&mut self, t: &BadTick, discounted: bool) {
         dns_tally::merge(&mut self.dns, self.dns_lead.take());
         if let Some(q) = t.dns.filter(|q| q.ok || !discounted) {
+            self.dns_lead.note(q);
             dns_tally::add(&mut self.dns, q);
         }
         self.dns.tcp_ok += u32::from(t.tcp_ok);
@@ -176,7 +177,17 @@ impl OpenEp {
     /// the tick is no evidence (`classify::discounted`).
     pub(in crate::analyze) fn add_good_tick(&mut self, s: &Sample, discounted: bool) {
         self.good_after_bad = true;
-        self.dns_lead.good_tick(s, discounted);
+        self.dns_lead.good_tick(s, discounted, self.start.is_some());
+    }
+
+    /// A tick of `run` (with or without link): a new run clears the DNS streaks.
+    pub(in crate::analyze) fn enter_run(&mut self, run: &str) {
+        self.dns_lead.enter(run);
+    }
+
+    /// A tick without link: the DNS streaks end.
+    pub(in crate::analyze) fn add_no_link_tick(&mut self) {
+        self.dns_lead.no_link();
     }
 
     /// The start of the outage of the path when its episode is still open at `at`: the episode
@@ -191,6 +202,8 @@ impl OpenEp {
         let open = std::mem::take(self);
         (self.outage_start, self.good_after_bad) = (open.outage_start, open.good_after_bad);
         self.dns_lead = open.dns_lead.clone();
+        let mut dns = open.dns;
+        self.dns_lead.known_only(&mut dns);
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
         let onset_state = onset_state(&open.states);
@@ -204,7 +217,7 @@ impl OpenEp {
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,
-            dns: open.dns,
+            dns,
         };
         Some(ClosedEp {
             iface: iface.to_string(),
