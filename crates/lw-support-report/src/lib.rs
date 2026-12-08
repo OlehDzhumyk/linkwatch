@@ -62,8 +62,10 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let mut f = PackFacts::collect(input.sessions, &redactor);
     let facts = f.rule_facts(input);
     let rules = FaultRules::judge(&facts, cmp_opt.as_ref());
-    let readiness = assess::readiness_words(&pack_rules::readiness(&facts, &rules, opts.audience == SupportAudience::Isp), lang);
-    let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang);
+    let polluted_cable = facts.cable_only_polluted();
+    let due_readiness = pack_rules::readiness(&facts, &rules, opts.audience == SupportAudience::Isp);
+    let readiness = assess::readiness_words(&due_readiness, lang, polluted_cable);
+    let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang, polluted_cable);
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     f.unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));

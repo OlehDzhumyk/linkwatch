@@ -126,13 +126,20 @@ pub fn warn_short_run(lang: SupportLang, hours: f64) -> String {
     }
 }
 
-pub fn warn_wifi_only_for_isp(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => {
+/// `polluted_cable`: a cable was measured, but only on polluted points (task 0414).
+pub fn warn_wifi_only_for_isp(lang: SupportLang, polluted_cable: bool) -> &'static str {
+    match (lang, polluted_cable) {
+        (SupportLang::En, false) => {
             "Wi-Fi-only test: ISP support may attribute drops to local wireless interference. Add a wired Ethernet run if possible."
         }
-        SupportLang::Uk => {
+        (SupportLang::En, true) => {
+            "Wired Ethernet was measured only on a busy or faulty point, so the test counts as Wi-Fi only: ISP support may attribute drops to local wireless interference. Add a wired Ethernet run on a healthy point if possible."
+        }
+        (SupportLang::Uk, false) => {
             "Тест лише по Wi-Fi: підтримка провайдера може списати обриви на бездротові завади. Бажано додати замір по кабелю Ethernet."
+        }
+        (SupportLang::Uk, true) => {
+            "Кабель Ethernet вимірювали лише на перевантаженій або несправній точці, тому тест вважається тестом тільки по Wi-Fi: підтримка провайдера може списати обриви на бездротові завади. Бажано додати замір по кабелю Ethernet на справній точці."
         }
     }
 }
@@ -198,10 +205,13 @@ pub fn warn_rogue_dhcp_local(lang: SupportLang) -> &'static str {
     }
 }
 
-pub fn ro_wired(lang: SupportLang) -> &'static str {
-    match lang {
-        SupportLang::En => "Tested directly via wired Ethernet at the router.",
-        SupportLang::Uk => "Протестовано напряму по кабелю Ethernet біля роутера.",
+/// `polluted_cable`: only polluted points measured the cable, so it rules out nothing (task 0414).
+pub fn ro_wired(lang: SupportLang, polluted_cable: bool) -> &'static str {
+    match (lang, polluted_cable) {
+        (SupportLang::En, false) => "Tested directly via wired Ethernet at the router.",
+        (SupportLang::En, true) => "Wired Ethernet was tested only on a busy or faulty measuring point, so it rules out nothing.",
+        (SupportLang::Uk, false) => "Протестовано напряму по кабелю Ethernet біля роутера.",
+        (SupportLang::Uk, true) => "Кабель Ethernet перевіряли лише на перевантаженій або несправній точці, тому це нічого не виключає.",
     }
 }
 

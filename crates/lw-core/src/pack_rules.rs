@@ -87,3 +87,11 @@ pub struct RuleFacts {
     /// The `dns` incidents by their DNS cause (task 0224).
     pub dns: DnsCauses,
 }
+
+impl RuleFacts {
+    /// Only polluted points measured a cable. The words that name a cable say so (task 0414).
+    #[must_use]
+    pub fn cable_only_polluted(&self) -> bool {
+        self.has_wired && !self.counted_wired
+    }
+}
