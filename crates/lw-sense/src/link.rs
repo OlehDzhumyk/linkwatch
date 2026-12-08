@@ -274,28 +274,12 @@ pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
     parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
 }
 
-/// Extracts `SERVER_ADDRESS=` from a systemd-networkd lease file.
-pub fn parse_systemd_lease_server(text: &str) -> Option<Ipv4Addr> {
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((k, v)) = line.split_once('=')
-            && k.trim() == "SERVER_ADDRESS"
-        {
-            return v.trim().parse().ok();
-        }
-    }
-    None
-}
-
 /// DHCP server address for `iface` from `/run/systemd/netif/leases/<ifindex>`, if readable.
 pub fn dhcp_server(iface: &str) -> Option<Ipv4Addr> {
     let idx = ifindex_sysfs(iface)?;
     let path = Path::new("/run/systemd/netif/leases").join(idx.to_string());
     let text = std::fs::read_to_string(path).ok()?;
-    parse_systemd_lease_server(&text)
+    crate::lease::parse_systemd_lease_server(&text)
 }
 
 #[cfg(test)]
@@ -390,7 +374,7 @@ bad line\n";
     }
 
     #[test]
-    fn arp_and_lease_parsing() {
+    fn arp_parsing() {
         let arp = "\
 IP address       HW type     Flags       HW address            Mask     Device
 192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        wlo1
@@ -406,9 +390,6 @@ bad line
                 (Ipv4Addr::new(192, 168, 0, 1), "02:00:00:00:00:04".into(), "enp1s0".into()),
             ]
         );
-        let lease = "# comment\nADDRESS=192.168.1.50\nSERVER_ADDRESS=192.168.0.1\n";
-        assert_eq!(parse_systemd_lease_server(lease), Some(Ipv4Addr::new(192, 168, 0, 1)));
-        assert_eq!(parse_systemd_lease_server("ADDRESS=192.168.1.50\n"), None);
     }
 
     #[test]

@@ -369,6 +369,8 @@ pub enum EventKind {
     },
     /// A link, address, default-route or gateway-neighbour change at the time the kernel reports it (task 0421).
     Rtnl(RtnlEvent),
+    /// The DHCP lease of one interface changed, or was first read (task 0425).
+    DhcpLease(DhcpLeaseEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -485,3 +487,5 @@ mod rtnl_event;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
 mod run_counters;
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};
+mod lease;
+pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
