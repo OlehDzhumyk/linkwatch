@@ -93,12 +93,18 @@ Confidence
 Confidence = "high"
 Confidence = "low"
 Confidence = "medium"
+ControlOff
+ControlOff = "bad_token_file"
+ControlOff = "no_token"
+ControlOff = "read_only"
+ControlOff = "unavailable"
 ControlResponse
 ControlResponse.enabled
 ControlResponse.known_points
 ControlResponse.label
 ControlResponse.min_interval_s
 ControlResponse.note
+ControlResponse.off
 ControlResponse.point
 ControlResponse.reason
 ControlResponse.session
