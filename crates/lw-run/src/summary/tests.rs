@@ -215,6 +215,43 @@ fn the_session_list_verdict_is_not_all_ok_without_a_healthy_tick() {
     }
 }
 
+/// A cable with link for the first `N` ticks only.
+fn up_for<const N: u64>(i: u64) -> Probe {
+    if i < N { Probe::Up } else { Probe::NoLink }
+}
+
+/// Task 0390: a run that measured almost nothing is not listed as "All OK". The report of the same
+/// samples says `little_measured` exactly for the rows that the list gives as `unknown`.
+#[test]
+fn the_session_list_is_not_all_ok_when_almost_nothing_was_measured() {
+    use IfaceRole::{Ethernet, Wifi};
+    fn no_link(_: u64) -> Probe {
+        Probe::NoLink
+    }
+    fn failed_first_minute(i: u64) -> Probe {
+        if i < 60 { Probe::WanDown } else { Probe::NoLink }
+    }
+    let cases: [(&str, &[Path_], u64, &str); 5] = [
+        ("one minute of a 20 h run", &[("eth0", Ethernet, up_for::<60>)], 72_000, "unknown"),
+        ("exactly at the limit", &[("eth0", Ethernet, up_for::<60>)], 1200, "all_ok"),
+        ("one tick under the limit", &[("eth0", Ethernet, up_for::<59>)], 1200, "unknown"),
+        ("a Wi-Fi without link counts as seen", &[("eth0", Ethernet, up_for::<100>), ("wlan0", Wifi, no_link)], 1200, "unknown"),
+        ("a failure keeps its verdict", &[("eth0", Ethernet, failed_first_minute)], 72_000, "upstream_problem"),
+    ];
+    let (mut got, mut want) = (Vec::new(), Vec::new());
+    for (name, paths, ticks, listed) in cases {
+        let (sum, recorded) = record(paths, ticks);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = write_session(tmp.path(), &sum, &recorded);
+        let verdict = crate::store::read::summary(&dir).unwrap()["verdict"].as_str().unwrap().to_string();
+        let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+        let little = lw_core::verdict::headline(&report, None).code == "little_measured";
+        got.push((name, verdict, little));
+        want.push((name, listed.to_string(), listed == "unknown"));
+    }
+    assert_eq!(got, want, "(row, summary.json verdict, report says little_measured)");
+}
+
 /// A row: name, each tick verdict with its count, the listed verdict and `verdict_seconds`.
 type SecondsCase = (&'static str, &'static [(Verdict, u64)], &'static str, serde_json::Value);
 

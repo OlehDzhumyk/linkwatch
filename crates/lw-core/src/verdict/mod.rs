@@ -43,7 +43,8 @@
 //! `Headline::verdict` stays the layer.
 //! A session in which no path was ever measured (every interface seen only without link and an
 //! address) gets `nothing_measured`, never a healthy sentence, unless the live verdict names a
-//! failure (task 0383).
+//! failure (task 0383). Under `limits::MIN_MEASURED_SHARE` measured it gets `little_measured`
+//! in the same way (task 0390).
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -72,6 +73,7 @@ mod tests;
 
 pub use dbm::printed_dbm;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
+pub use nothing_measured::{Unmeasured, unmeasured};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
@@ -127,7 +129,7 @@ pub fn basis(report: &Report) -> Basis {
         one_path: OnePath::of(report),
         evidence: Evidence::of_report(report),
         dhcp_change_lead_s: dhcp_age::change_lead_s(report),
-        nothing_measured: nothing_measured::of(report),
+        unmeasured: nothing_measured::of(report),
     };
     Basis { layer, counts }
 }
@@ -178,6 +180,7 @@ pub const CODES: &[&str] = &[
     "single_dns",
     "live_host_stalled",
     "nothing_measured",
+    "little_measured",
     "waiting",
 ];
 
@@ -206,8 +209,8 @@ pub struct Counts {
     /// Seconds from the last DHCP server change to the start of the outage that is open at the
     /// end of the report (`dhcp_age::change_lead_s`). Only a live verdict reads it.
     pub dhcp_change_lead_s: Option<i64>,
-    /// No path was measured in the whole session (`nothing_measured::of`, task 0383).
-    pub nothing_measured: bool,
+    /// Nothing or almost nothing was measured (`nothing_measured::of`, tasks 0383 and 0390).
+    pub unmeasured: Option<Unmeasured>,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -242,7 +245,7 @@ pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
     let said = c.one_path.says(recorded);
     let verdict = said.map(|s| s.verdict);
     evidence::before_layer(verdict, c).unwrap_or_else(|| {
-        if let Some(h) = nothing_measured::headline(c.nothing_measured, c.one_path.live) {
+        if let Some(h) = nothing_measured::headline(c.unmeasured, c.one_path.live) {
             return h;
         }
         let stalled = said.and_then(host_stall::headline);

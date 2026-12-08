@@ -103,6 +103,12 @@ All notable changes to `linkwatch` are documented in this file.
   `/api/sessions/{id}/events` and `/api/minutes` add `newer_lines`.
 
 ### Fixed
+- **Almost nothing measured is not "healthy" (task 0390):** when the report has no episode and its
+  paths had link and an address for under 5% of the ticks that were seen (all paths together), the
+  headline is the new code `little_measured`, with verdict `unknown`, in the web, JSON and Markdown
+  reports and the support pack (EN and UK). The Sessions list gives such a run "Unknown", not
+  "All OK" (sessions closed before this change keep their verdict). Before, one minute of cable
+  link in a 20 h run read as healthy. A failure keeps its own sentence and verdict.
 - **No measured path is not "healthy" (task 0383):** when no interface had link and an address for
   the whole session, the headline is the new code `nothing_measured` ("No path was measured: ..."),
   with verdict `unknown`, in the live view, the JSON and Markdown reports and the support pack (EN
