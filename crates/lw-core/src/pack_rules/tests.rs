@@ -3,6 +3,7 @@
 use super::*;
 use crate::compare::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkMatch, PairMatch};
 use crate::model::Msg;
+use crate::model::Verdict::{self, Dns, InternetProblem, LineProblem, Mixed, RouterProblem, SinglePath, UpstreamProblem, WifiProblem};
 use chrono::DateTime;
 
 mod episodes;
@@ -30,6 +31,11 @@ fn healthy(change: Change) -> RuleFacts {
 }
 
 fn same(_: &mut RuleFacts) {}
+
+/// One network incident per cause.
+fn causes(of: &[Verdict]) -> LayerIncidents {
+    of.iter().copied().collect()
+}
 
 fn correlated(kind: CorrelatedKind) -> CompareReport {
     let t = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
@@ -59,16 +65,16 @@ fn only_a_wifi_failure_with_a_healthy_cable_is_a_wifi_only_fault() {
     let wifi_corr = correlated(CorrelatedKind::WifiOnlyOutage);
     let mismatch = other_network();
     let rows: [FaultRow; 13] = [
-        ("a Wi-Fi incident", |f| f.wifi_incidents = 1, None, true),
+        ("a Wi-Fi incident", |f| f.incidents = causes(&[WifiProblem]), None, true),
         ("no incident", same, None, false),
-        ("no wired path", |f| (f.wifi_incidents, f.has_wired) = (1, false), None, false),
-        ("an unhealthy cable", |f| (f.wifi_incidents, f.all_wired_healthy) = (1, false), None, false),
-        ("a router incident", |f| (f.wifi_incidents, f.router_incidents) = (1, 1), None, false),
-        ("a beyond-router incident", |f| (f.wifi_incidents, f.beyond_router_incidents) = (1, 1), None, false),
-        ("a DNS incident", |f| (f.wifi_incidents, f.dns_incidents) = (1, 1), None, false),
-        ("a mixed incident", |f| (f.wifi_incidents, f.mixed_incidents) = (1, 1), None, false),
-        ("another network", |f| f.wifi_incidents = 1, Some(&mismatch), false),
-        ("a shared outage", |f| f.wifi_incidents = 1, Some(&shared), false),
+        ("no wired path", |f| (f.incidents, f.has_wired) = (causes(&[WifiProblem]), false), None, false),
+        ("an unhealthy cable", |f| (f.incidents, f.all_wired_healthy) = (causes(&[WifiProblem]), false), None, false),
+        ("a router incident", |f| f.incidents = causes(&[WifiProblem, RouterProblem]), None, false),
+        ("a beyond-router incident", |f| f.incidents = causes(&[WifiProblem, InternetProblem]), None, false),
+        ("a DNS incident", |f| f.incidents = causes(&[WifiProblem, Dns]), None, false),
+        ("a mixed incident", |f| f.incidents = causes(&[WifiProblem, Mixed]), None, false),
+        ("another network", |f| f.incidents = causes(&[WifiProblem]), Some(&mismatch), false),
+        ("a shared outage", |f| f.incidents = causes(&[WifiProblem]), Some(&shared), false),
         ("Wi-Fi path failed alone", |f| f.wifi_only_episodes = 1, Some(&local), true),
         ("Wi-Fi outage, other session up", |f| f.wifi_only_episodes = 1, Some(&wifi_corr), true),
         ("only the host failed", |f| f.observer_incidents = 3, Some(&local), false),
@@ -83,7 +89,7 @@ fn outages_only_under_load_are_a_load_only_fault() {
     let shared = correlated(CorrelatedKind::SharedOutage);
     let rows: [FaultRow; 5] = [
         ("load incidents only", |f| f.load_incidents = 2, None, true),
-        ("a network incident too", |f| (f.load_incidents, f.network_incidents) = (2, 1), None, false),
+        ("a network incident too", |f| (f.load_incidents, f.incidents) = (2, causes(&[SinglePath])), None, false),
         ("no incident", same, None, false),
         ("a shared outage", |f| f.load_incidents = 2, Some(&shared), false),
         ("only the host failed", |f| f.observer_incidents = 3, None, false),
@@ -97,7 +103,7 @@ fn outages_only_under_load_are_a_load_only_fault() {
 fn the_other_fault_rules_hold_at_their_limits() {
     let symptoms: [(&str, Change, bool); 6] = [
         ("none", same, false),
-        ("a Wi-Fi incident", |f| f.wifi_incidents = 1, true),
+        ("a Wi-Fi incident", |f| f.incidents = causes(&[WifiProblem]), true),
         ("a weak signal", |f| f.worst_signal_dbm = Some(-75.0), true),
         ("a usable signal", |f| f.worst_signal_dbm = Some(-74.9), false),
         ("many retries", |f| f.max_retry_per_min = Some(60.0), true),
@@ -152,7 +158,7 @@ fn a_local_fault_redirects_the_ticket_of_the_provider() {
         ("healthy", same, true, None),
         (
             "Wi-Fi only, first",
-            |f| (f.wifi_incidents, f.load_incidents, f.rogue_dhcp) = (1, 1, true),
+            |f| (f.incidents, f.load_incidents, f.rogue_dhcp) = (causes(&[WifiProblem]), 1, true),
             true,
             Some((Redirect::WifiOnly, Recipient::Landlord)),
         ),
@@ -232,19 +238,19 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
     let rows: [AskRow; 16] = [
         ("healthy", same, Isp, &[]),
         ("a second DHCP server", |f| f.rogue_dhcp = true, Isp, &[(K::RogueDhcp, Critical, Admin)]),
-        ("a line incident", |f| f.line_incidents = 1, Admin, &[(K::IspAccessLine, High, Isp)]),
-        ("an upstream incident", |f| f.upstream_incidents = 1, Isp, &[(K::IspAccessLine, High, Isp)]),
+        ("a line incident", |f| f.incidents = causes(&[LineProblem]), Admin, &[(K::IspAccessLine, High, Isp)]),
+        ("an upstream incident", |f| f.incidents = causes(&[UpstreamProblem]), Isp, &[(K::IspAccessLine, High, Isp)]),
         ("a router reset, to the ISP", |f| f.router_resets = 1, Isp, &[(K::Router, High, Isp)]),
-        ("a router incident, to the landlord", |f| f.router_incidents = 1, Landlord, &[(K::Router, High, Admin)]),
-        ("DNS, to the landlord", |f| f.dns_incidents = 1, Landlord, &[(K::Dns, Medium, Isp)]),
-        ("DNS, to the admin", |f| f.dns_incidents = 1, Admin, &[(K::Dns, Medium, Admin)]),
+        ("a router incident, to the landlord", |f| f.incidents = causes(&[RouterProblem]), Landlord, &[(K::Router, High, Admin)]),
+        ("DNS, to the landlord", |f| f.incidents = causes(&[Dns]), Landlord, &[(K::Dns, Medium, Isp)]),
+        ("DNS, to the admin", |f| f.incidents = causes(&[Dns]), Admin, &[(K::Dns, Medium, Admin)]),
         ("only under load", |f| f.load_incidents = 1, Isp, &[(K::Bufferbloat, Medium, Isp)]),
         ("slow under load", |f| f.loaded_rtt_peak_ms = Some(200.0), Admin, &[(K::Bufferbloat, Info, Admin)]),
         ("evening on the cable", |f| f.evening.note("f_evening_rtt"), Admin, &[(K::EveningCongestion, Medium, Isp)]),
         ("weak signal, to the ISP", |f| f.worst_signal_dbm = Some(-80.0), Isp, &[]),
         ("weak signal, to the admin", |f| f.worst_signal_dbm = Some(-80.0), Admin, &[(K::AdminWifi, Medium, Admin)]),
         ("weak signal, to the landlord", |f| f.worst_signal_dbm = Some(-80.0), Landlord, &ap),
-        ("Wi-Fi only, to the ISP", |f| f.wifi_incidents = 1, Isp, &ap),
+        ("Wi-Fi only, to the ISP", |f| f.incidents = causes(&[WifiProblem]), Isp, &ap),
         ("a risky port", |f| f.risky_ports = true, Isp, &[(K::FirmwareHardening, Medium, Admin)]),
     ];
     for (name, change, audience, want) in rows {

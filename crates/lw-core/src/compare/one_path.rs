@@ -12,12 +12,15 @@ use crate::analyze::{Episode, SessionResult};
 use crate::classify;
 use crate::model::{IfaceRole, PathState};
 
-/// The pair is on the same network: `Same` or `Likely`. `Unknown` proves nothing, so a session
-/// with too few fingerprint facts disproves nothing.
+/// A match that puts two sessions on one network: `Same` or `Likely`. `Unknown` proves nothing, so
+/// a session with too few fingerprint facts disproves nothing.
+pub(crate) fn is_one_network(m: NetworkMatch) -> bool {
+    matches!(m, NetworkMatch::Same | NetworkMatch::Likely)
+}
+
+/// The pair is on the same network ([`is_one_network`]).
 fn same_network(c: &CompareReport, a: &str, b: &str) -> bool {
-    c.network_matches
-        .iter()
-        .any(|m| ((m.a == a && m.b == b) || (m.a == b && m.b == a)) && matches!(m.match_kind, NetworkMatch::Same | NetworkMatch::Likely))
+    c.network_matches.iter().any(|m| ((m.a == a && m.b == b) || (m.a == b && m.b == a)) && is_one_network(m.match_kind))
 }
 
 /// The measured paths of the sessions on the same network as `label` that stayed up during

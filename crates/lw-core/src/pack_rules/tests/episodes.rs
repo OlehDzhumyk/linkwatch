@@ -85,6 +85,39 @@ fn on_wifi(mut e: Episode) -> Episode {
     e
 }
 
+/// `e` moved `secs` later.
+fn later(mut e: Episode, secs: i64) -> Episode {
+    (e.start, e.end) = (e.start + Duration::seconds(secs), e.end + Duration::seconds(secs));
+    e
+}
+
+/// `e` as an episode of `origin`, with our own speed test in it or not.
+fn of_host(mut e: Episode, origin: IncidentOrigin, speedtest: bool) -> Episode {
+    (e.origin, e.speedtest_active) = (origin, speedtest);
+    e
+}
+
+/// The episodes (newest first) after the one-path correction: a one-path Wi-Fi episode overlaps
+/// two line outages of the cable, and a session on the same network stayed up (task 0380).
+fn reconciled() -> Vec<Episode> {
+    use Verdict::LineProblem;
+    let radio = on_wifi(one_path(later(ep(LineProblem, 10, 30), 40)));
+    let mut hit = session(0, 8, &[IfaceRole::Ethernet, IfaceRole::Wifi], vec![ep(LineProblem, 10, 50), radio, ep(LineProblem, 11, 140)]);
+    let mut up = session(0, 8, &[IfaceRole::Ethernet], vec![]);
+    for (s, label) in [(&mut hit, "hit"), (&mut up, "up")] {
+        s.label = label.into();
+        s.network.gateway_mac = Some("00:00:5e:00:53:04".into());
+        s.network.subnet = Some("192.0.2.0/24".into());
+    }
+    let sessions = [hit, up];
+    let cmp = crate::compare::compare(sessions.to_vec(), &crate::compare::CompareOpts::default());
+    let fixed = crate::compare::one_path::reconcile(&sessions, &cmp).expect("the one-path episode is corrected");
+    let mut eps = fixed[0].report.episodes.clone();
+    assert_eq!(eps[1].cause, Verdict::WifiProblem);
+    eps.reverse();
+    eps
+}
+
 /// Task 0176: an ask counts incidents and quotes the times of their episodes of its layer, from
 /// one list. One outage on two paths is one incident with two times (`synthetic-dual-path`); a
 /// line episode inside an incident named by another layer is no line incident and no line time
@@ -94,7 +127,8 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
     use Verdict::*;
     // Name, the episodes (newest first), the ISP evidence (times, incidents), line evidence.
     type Row = (&'static str, Vec<Episode>, (Vec<usize>, u32), bool);
-    let rows: [Row; 4] = [
+    let host = |e, origin, speedtest| of_host(e, origin, speedtest);
+    let rows: [Row; 7] = [
         ("one outage on two paths", vec![on_wifi(ep(UpstreamProblem, 5, 10)), ep(UpstreamProblem, 5, 10)], (vec![0, 1], 1), false),
         (
             "two outages on two paths",
@@ -105,9 +139,30 @@ fn an_ask_counts_the_incidents_of_the_times_it_quotes() {
         // The upstream episode is the longest: it names the incident; the line episode is not quoted.
         ("a line episode in an upstream incident", vec![ep(LineProblem, 5, 10), on_wifi(ep(UpstreamProblem, 5, 60))], (vec![1], 1), false),
         ("two outages apart", vec![ep(UpstreamProblem, 9, 10), ep(UpstreamProblem, 1, 10)], (vec![0, 1], 2), false),
+        (
+            "an outage of the host and one under our load",
+            vec![
+                host(ep(LineProblem, 9, 10), IncidentOrigin::Observer, false),
+                host(ep(LineProblem, 1, 10), IncidentOrigin::Network, true),
+            ],
+            (vec![], 0),
+            false,
+        ),
+        (
+            "two one-path episodes regrouped into one incident",
+            vec![on_wifi(one_path(ep(LineProblem, 5, 10))), one_path(ep(LineProblem, 5, 30))],
+            (vec![0, 1], 1),
+            true,
+        ),
+        // Task 0380: one incident with two line times, though the correction took one episode out.
+        ("a one-path episode over two outages, reconciled", reconciled(), (vec![0, 2], 1), true),
     ];
     for (name, eps, want, line) in rows {
         let t = times(&eps);
+        // The count that decides whether the ask applies is the count the ask text says (task 0380).
+        let mut by_start = eps.clone();
+        by_start.sort_by(|a, b| a.time_order(b));
+        assert_eq!(LayerIncidents::from_sessions([by_start.as_slice()]).isp(), t.isp_incidents(), "{name}");
         assert_eq!(shown(t.isp()), want, "{name}");
         assert_eq!(t.line().is_some(), line, "{name}");
     }
@@ -215,12 +270,31 @@ fn wifi_ep(state: PathState, h: i64) -> Episode {
     e
 }
 
+/// A one-path Wi-Fi outage in `state` that analyze named `cause`: `SinglePath` is its answer
+/// when the router did not answer enough to prove a failure beyond it (ADR 0010).
+fn alone_on_wifi(state: PathState, cause: Verdict) -> Episode {
+    one_path(Episode { cause, ..wifi_ep(state, 1) })
+}
+
+/// `s` with the gateway MAC `mac` as its network fingerprint.
+fn on_lan(mut s: SessionResult, mac: &str) -> SessionResult {
+    s.network.gateway_mac = Some(mac.into());
+    s
+}
+
+/// `s` with a gateway address and subnet and no MAC: two such sessions are likely on one network.
+fn likely_lan(mut s: SessionResult) -> SessionResult {
+    (s.network.gateway_ip, s.network.subnet) = (Some([192, 0, 2, 1].into()), Some("192.0.2.0/24".into()));
+    s
+}
+
 #[test]
 fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi_only() {
     use IfaceRole::{Ethernet, Wifi};
     use PathState::*;
     let cable = || session(0, 8, &[Ethernet], vec![]);
-    let rows: [(&str, Vec<SessionResult>, u32); 11] = [
+    let unproven = |state| session(0, 8, &[Wifi], vec![alone_on_wifi(state, Verdict::SinglePath)]);
+    let rows: [(&str, Vec<SessionResult>, u32); 21] = [
         ("cable session at that time", vec![cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
         ("one dual-path session", vec![session(0, 8, &[Ethernet, Wifi], vec![wifi_ep(LinkDown, 1)])], 1),
         ("cable session over before", vec![cable(), session(7, 15, &[Wifi], vec![wifi_ep(LanDown, 12)])], 0),
@@ -240,6 +314,31 @@ fn only_a_wifi_outage_with_a_cable_measured_and_not_beyond_the_radio_can_be_wifi
         ("inconclusive", vec![cable(), session(0, 8, &[Wifi], vec![inconclusive(wifi_ep(LanDown, 1))])], 0),
         ("cable gap at that time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![half_past(wifi_ep(LanDown, 2))])], 0),
         ("cable gap at another time", vec![gapped_cable(), session(0, 8, &[Wifi], vec![wifi_ep(LanDown, 1)])], 1),
+        // Task 0375: without a router answer the state is no proof. Then only a cable on the same
+        // network can disprove it (ADR 0010 rule 4).
+        ("internet down, not proven, same network", vec![on_lan(cable(), "a"), on_lan(unproven(WanDown), "a")], 1),
+        ("ISP hop down, not proven, same network", vec![on_lan(cable(), "a"), on_lan(unproven(IspDown), "a")], 1),
+        ("internet down, not proven, likely network", vec![likely_lan(cable()), likely_lan(unproven(WanDown))], 1),
+        ("internet down, not proven, unknown network", vec![cable(), unproven(WanDown)], 0),
+        ("ISP hop down, not proven, unknown network", vec![cable(), unproven(IspDown)], 0),
+        ("internet down, not proven, other network", vec![on_lan(cable(), "b"), on_lan(unproven(WanDown), "a")], 0),
+        (
+            "the cable on the same network was measured at another time",
+            vec![on_lan(session(7, 15, &[Ethernet], vec![]), "a"), cable(), on_lan(unproven(WanDown), "a")],
+            0,
+        ),
+        (
+            "its own cable path had no data then",
+            vec![on_lan(session(0, 8, &[Ethernet, Wifi], vec![alone_on_wifi(WanDown, Verdict::SinglePath)]), "a")],
+            0,
+        ),
+        (
+            "internet down, proven",
+            vec![on_lan(cable(), "a"), on_lan(session(0, 8, &[Wifi], vec![alone_on_wifi(WanDown, Verdict::UpstreamProblem)]), "a")],
+            0,
+        ),
+        // `dns_down` needs an answer over the radio (ADR 0010, R4).
+        ("DNS down, no layer", vec![cable(), session(0, 8, &[Wifi], vec![alone_on_wifi(DnsDown, Verdict::SinglePath)])], 0),
     ];
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");

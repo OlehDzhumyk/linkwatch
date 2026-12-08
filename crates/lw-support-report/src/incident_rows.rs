@@ -2,8 +2,7 @@
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
 use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
-use crate::analyze::{Episode, Report, router_log_near};
-use crate::model::Verdict;
+use crate::analyze::{Episode, router_log_near};
 use chrono::{DateTime, FixedOffset, Utc};
 use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder};
 
@@ -125,15 +124,4 @@ fn fmt_local(t: DateTime<Utc>, tz: FixedOffset) -> String {
 /// `UTC time / session time`: how the asks quote the time of an episode.
 pub(super) fn fmt_stamp(t: DateTime<Utc>, tz: FixedOffset) -> String {
     format!("{} / {}", fmt_utc(t), fmt_local(t, tz))
-}
-
-/// Incidents of `r` whose layer verdict is `v`.
-pub(super) fn incidents_of(r: &Report, v: Verdict) -> u32 {
-    r.incidents.get(v.as_str()).copied().unwrap_or(0)
-}
-
-/// Incidents beyond the router: the access line, the internet beyond the ISP hop, and failures
-/// upstream of the router with the ISP hop unseen (line or internet, ADR 0009).
-pub(super) fn beyond_router_incidents(r: &Report) -> u32 {
-    Verdict::ALL.into_iter().filter(|v| v.is_beyond_router()).map(|v| incidents_of(r, v)).sum()
 }

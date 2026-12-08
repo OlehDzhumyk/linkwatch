@@ -74,7 +74,6 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let words = AskWords {
         lang,
         input,
-        facts: &facts,
         f: &f,
         points: &points,
         stamps: &stamps,
