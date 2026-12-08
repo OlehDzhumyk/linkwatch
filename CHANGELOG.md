@@ -11,8 +11,10 @@ All notable changes to `linkwatch` are documented in this file.
   clean ones. So a clean local outage stays `local_only` beside a polluted point that failed, and a
   polluted point no longer makes an outage `shared_outage` or `partial_overlap`. When only one clean
   point is left, the comparison lists no incident. In the support pack a cable of a polluted point
-  that failed no longer cancels a clean "Wi-Fi only" fault. An incident that only polluted points
-  saw stays `not_confirmed`. A pack of one session and sessions with no polluted point are unchanged.
+  that failed no longer cancels a clean "Wi-Fi only" fault, and an outage of a polluted point no
+  longer counts in the layer counts or asks the provider for a line ticket. The part of an outage
+  that only polluted points saw, outside every outage of a clean point, stays `not_confirmed`. A
+  pack of one session and sessions with no polluted point are unchanged.
 - **The support pack agrees with the comparison about a polluted point (task 0400):** with two or
   more sessions, a Wi-Fi outage of a session with Observer Trust `polluted` no longer makes the pack
   say "Wi-Fi only", also when its own cable stayed up. The comparison detail for a clean and a

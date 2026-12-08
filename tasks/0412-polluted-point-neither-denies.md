@@ -1,7 +1,7 @@
 ---
 id: 0412
 title: A polluted point that failed neither confirms nor denies (compare and pack)
-status: done
+status: blocked
 priority: p2
 size: m
 depends: 0400
@@ -37,9 +37,20 @@ Test: crates/lw-support-report/src/tests/wifi_only.rs `compare_and_pack_agree_ab
 | A fails, polluted B up | none (0399) | - | false | |
 | polluted B alone fails | none (one session) | - | true (one-session pack, 0400) | |
 
+| r1 f1: A fails, polluted B one-path `isp_down` (`line_problem`), C up, same network | `local_only` (A) | only a failed while 1 other observer(s) stayed online | false; no ISP line ask | r1 head: line ask (B counted) |
+| polluted B line fails, A and C up | `not_confirmed` | only polluted observer(s) failed... | false; no ISP line ask | line ask (base leak) |
+| polluted B line and clean D line fail | none (one clean point) | - | false; line ask (D's own) | |
+| polluted B line alone | none (one session) | - | false; line ask | |
+| r1 f2: polluted B down 600-4200 s, clean A 10 s at 2400 s, clean C up | `not_confirmed` 600-2398, `local_only` 2400-2410, `not_confirmed` 2412-4200 | - | - | r1 head: only `local_only` (B part dropped) |
+| r1 f2 without C | `not_confirmed` 600-2398 and 2412-4200 | - | - | r1 head: nothing |
+
 A polluted episode does not join clean episodes into one incident: clean and polluted episodes
-are clustered apart; a polluted cluster that overlaps a clean cluster is dropped (it is not
-`not_confirmed`: a clean point failed then).
+are clustered apart. Only the part of a polluted cluster that lies inside a clean cluster (+- the
+clock tolerance) is dropped, also when that clean cluster made no incident; the rest is
+`not_confirmed`. With 2+ sessions the pack layer counts and ask times read no episode of a
+polluted point (`pack_rules::counted_episodes`). Tests of the r1 f1 rows:
+`a_polluted_point_asks_the_provider_for_no_line_ticket` (same file); r1 f2:
+`m15_a_clean_blip_hides_only_its_part_of_a_long_polluted_outage` (crates/lw-core/src/compare_tests.rs).
 
 ## Done when
 
