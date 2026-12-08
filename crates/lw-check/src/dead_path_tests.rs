@@ -10,6 +10,9 @@ use std::path::PathBuf;
 /// A documentation address: nothing answers there.
 const SILENT: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
+/// (case, interfaces, `[targets] gateway`, code of the path, no path is live)
+type Row = (&'static str, &'static [&'static str], Option<Ipv4Addr>, &'static str, bool);
+
 /// A config whose data folder is removed at the end of the test.
 struct Host(Config);
 
@@ -36,8 +39,7 @@ fn codes(r: &Readiness) -> Vec<(&'static str, bool)> {
 
 #[tokio::test]
 async fn a_host_with_no_live_path_is_no_go_in_check_and_at_start() {
-    // (case, interfaces, [targets] gateway, code of the path, no path is live)
-    let rows: [(&str, &[&str], Option<Ipv4Addr>, &str, bool); 4] = [
+    let rows: [Row; 4] = [
         ("absent", &["lwabsent0"], None, "iface_missing", true),
         ("silent", &["lo"], Some(SILENT), "gateway_silent", true),
         ("noroute", &["lo"], None, "no_default_route", true),
