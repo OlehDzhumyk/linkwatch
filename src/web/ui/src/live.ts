@@ -125,15 +125,17 @@ function ifaceOf(name: string): IfaceStatus | null {
   return i;
 }
 
-/** While a path has an open run, the status is asked again at most this often (ms): the monitor
- * changes the origin of a run (our speed test ends, a host stall ends) without a state change
- * event, and the Now view must show the new origin (task 0379). */
+/** While a path has an open run that the Now view lists, the status is asked again at most this
+ * often (ms): the monitor changes the origin of a run (our speed test ends, a host stall ends)
+ * without a state change event, and the Now view must show the new origin (task 0379). A
+ * `not_in_verdict` run is not listed and can last all session; a state or verdict change event
+ * reloads the status when it can change. */
 const OPEN_RUN_POLL_MS = 5000;
 let openRunPolledMs = 0;
 
 function pollOpenRun(): void {
   const s = state.status;
-  if (!s || !Object.values(s.ifaces).some((i) => i.open_run) || Date.now() - openRunPolledMs < OPEN_RUN_POLL_MS) return;
+  if (!s || !Object.values(s.ifaces).some((i) => i.open_run && i.open_run.origin !== "not_in_verdict") || Date.now() - openRunPolledMs < OPEN_RUN_POLL_MS) return;
   openRunPolledMs = Date.now();
   void loadStatus();
 }

@@ -1,7 +1,8 @@
 //! Host effects that apply to one incident, with what each can explain (section 4 of the design).
 
-use super::{Evidence, IncidentFacts, Strength, Suspect, limits};
+use super::{DriverReset, Evidence, IncidentFacts, Strength, Suspect, limits};
 use crate::analyze::limits::tick_floor;
+use crate::analyze::stages::windows::HOST_NEAR_BEFORE_S;
 use crate::model::{HostAlertCause, IfaceRole, Msg};
 
 pub(super) struct Candidate {
@@ -78,11 +79,10 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
     if f.suspend_near {
         c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
     }
-    match f.driver_reset.map(|r| (r.offset_s, driver_reset_max_offset_s(r.cause, t))) {
-        Some((off, max_off)) if off <= max_off => {
-            c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true })
-        }
-        Some((off, _)) => notes.push(Evidence {
+    match f.driver_reset.map(|r| (r.offset_s, r.is_near_start(t))) {
+        Some((_, true)) => c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true }),
+        // The facts hold no reset from before the window, so this one came after the start.
+        Some((off, false)) => notes.push(Evidence {
             suspect: Some(Suspect::DriverReset),
             explains_s: 0.0,
             host: false,
@@ -120,6 +120,16 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
             strength: Strength::Weak,
             iface_only: true,
         });
+    }
+}
+
+impl DriverReset {
+    /// Whether this reset is near enough to the start of its run of bad ticks to be its cause, at
+    /// a tick of `tick_s` seconds: from [`HOST_NEAR_BEFORE_S`] before the start to
+    /// [`driver_reset_max_offset_s`] after it. The one rule for the attribution of the report and
+    /// the origin of the live open run.
+    pub fn is_near_start(self, tick_s: f64) -> bool {
+        self.offset_s >= -(HOST_NEAR_BEFORE_S as f64) && self.offset_s <= driver_reset_max_offset_s(self.cause, tick_floor(tick_s))
     }
 }
 

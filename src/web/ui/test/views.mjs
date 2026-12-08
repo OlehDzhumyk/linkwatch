@@ -143,6 +143,33 @@ function checkOpenRunOrigin(ui, fail) {
   }
 }
 
+/** Task 0393 f3: a sample asks for the status again only while a listed run is open; a path out
+ * of the verdict can stay so for the whole session. */
+function checkOpenRunPoll(ui, fail) {
+  const { state } = ui;
+  let feed = null;
+  globalThis.EventSource = class {
+    constructor() { feed = this; }
+    addEventListener() {}
+    close() {}
+  };
+  let asked = 0;
+  globalThis.fetch = async (url) => {
+    asked += Number(String(url).includes("/api/status"));
+    return { ok: false, status: 503, json: async () => null };
+  };
+  ui.live.connect();
+  const sample = JSON.stringify({ type: "sample", ts: new Date().toISOString(), iface: "wlo1", role: "wifi", state: "ok",
+    net: { ok: 3, of: 3, rtt_ms: 15 } });
+  // The case without a poll comes first: a poll holds the next one back for some seconds.
+  for (const [origin, want] of [["not_in_verdict", 0], ["observer", 1]]) {
+    state.status = liveStatus({ ifaces: { wlo1: iface("wlo1", "ok", 600), eth0: iface("eth0", "link_down", 600, [origin, 600]) } });
+    asked = 0;
+    feed.onmessage({ data: sample });
+    if (asked !== want) fail(`open run poll: ${asked} status requests for a ${origin} run; want ${want}`);
+  }
+}
+
 /** A support pack for the provider audience with the given readiness; `over` replaces fields. */
 function supportPack(readiness) {
   return {
@@ -348,6 +375,7 @@ export async function runViewTests(root, fail) {
   checkNoDataText(ui, fail);
   checkOpenEpisode(ui, fail);
   checkOpenRunOrigin(ui, fail);
+  checkOpenRunPoll(ui, fail);
   await checkSupportDialog(ui, fail);
   await checkPrintedDbm(ui, fail);
   await checkPrintedDbmParity(ui, fail);

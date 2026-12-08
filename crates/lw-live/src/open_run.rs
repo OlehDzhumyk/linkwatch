@@ -1,6 +1,7 @@
 //! The open run of bad ticks of one path and who owns it, as the monitor decides it in the tick
 //! (task 0379). The web lists it with no rule of its own.
 
+use lw_model::HostAlertCause;
 use serde::Serialize;
 
 /// Who owns an open run of bad ticks of one path. Only `network` is a network incident:
@@ -37,6 +38,23 @@ impl OpenRun {
             _ => OpenRun { since: at, origin },
         })
     }
+}
+
+/// The current run of bad ticks of one path by their instant states. It starts earlier than the
+/// debounced state turns bad, and a change from one bad state to another does not restart it, as
+/// for an episode of the report.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BadRun {
+    /// The first bad tick of the run.
+    pub start: chrono::DateTime<chrono::Utc>,
+    /// The last bad tick with link; a tick without link neither extends nor ends the run.
+    pub last_bad: chrono::DateTime<chrono::Utc>,
+    /// The run has a bad tick with link, so the report has an episode for it. A wired path
+    /// without link has none.
+    pub linked: bool,
+    /// The first driver reset of the path that counts for this run: its time and cause. Kept, so
+    /// a long run does not lose it when the event list drops old events.
+    pub reset: Option<(chrono::DateTime<chrono::Utc>, Option<HostAlertCause>)>,
 }
 
 #[cfg(test)]

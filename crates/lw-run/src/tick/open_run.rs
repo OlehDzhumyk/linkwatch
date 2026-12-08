@@ -3,20 +3,12 @@
 //! of its own.
 
 use super::*;
-use crate::live::{OpenRun, RunOrigin};
+use crate::config::Classify;
+use crate::live::{BadRun, OpenRun, RunOrigin};
+use analyze::attribution::DriverReset;
 use std::collections::VecDeque;
 
-/// Thresholds of the driver-reset fact of an open run.
-mod limits {
-    /// A driver reset of the path up to this long (s) before the debounced bad state began still
-    /// explains the run: the alert comes in the first tick without the interface, and the
-    /// debounced state turns bad some ticks later. Engineering estimate: well above the debounce
-    /// time of a few 1 s ticks.
-    pub(super) const RESET_BEFORE_S: i64 = 30;
-    /// A driver reset up to this long (s) after the start still explains the run; a later one is
-    /// a consequence. The same window as the analyzer (`DRIVER_RESET_MAX_OFFSET_S`, task 0335).
-    pub(super) const RESET_AFTER_S: i64 = 5;
-}
+type At = chrono::DateTime<chrono::Utc>;
 
 /// What the tick knows of one path for its open run.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -27,8 +19,8 @@ struct RunFacts {
     in_verdict: bool,
     /// Our speed test or scan loads this path in this tick.
     own_load: bool,
-    /// The measuring host is the cause: the interface is gone, or a driver reset of it came near
-    /// the start of the bad state.
+    /// The measuring host is the cause: a driver reset of the interface (also: it is gone) came
+    /// near the start of the run.
     host_fault: bool,
 }
 
@@ -51,48 +43,93 @@ fn origin_of(f: RunFacts, v: Option<LiveVerdict>) -> Option<RunOrigin> {
     })
 }
 
-/// A driver reset of `iface` in `events` from [`limits::RESET_BEFORE_S`] before `since` to
-/// [`limits::RESET_AFTER_S`] after it.
-fn driver_reset_near(events: &VecDeque<Envelope>, iface: &str, since: chrono::DateTime<chrono::Utc>) -> bool {
-    let from = since - chrono::TimeDelta::seconds(limits::RESET_BEFORE_S);
-    let to = since + chrono::TimeDelta::seconds(limits::RESET_AFTER_S);
-    events.iter().rev().take_while(|e| e.ts >= from).any(|e| {
-        e.ts <= to
-            && matches!(&e.rec, Record::Event(EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: i, detail, .. })
-                if host_alert_iface(i.as_deref(), detail) == Some(iface))
-    })
+/// The merge rule of the report ([`classify::OutageEvidence::is_stale`]) for a run whose last
+/// bad tick was at `last_bad`.
+fn is_over(last_bad: At, at: At, gap_s: i64) -> bool {
+    let mut e = classify::OutageEvidence::default();
+    e.add(classify::EvidenceTick { at: last_bad, state: PathState::LanDown, answered: false, discounted: true });
+    e.is_stale(at, gap_s)
+}
+
+/// The run of bad ticks after the tick of `il` at `at`, by the instant state of the tick, as the
+/// report opens and closes an episode. A good tick keeps a run that is over only while the
+/// debounced state is still bad; the next bad tick then starts a new run.
+fn track_run(il: &IfaceLive, s: &Sample, at: At, gap_s: i64) -> Option<BadRun> {
+    let new = |linked| BadRun { start: at, last_bad: at, linked, reset: None };
+    if classify::is_no_link_tick(s.role, s.state, il.carrier_seen.is_some()) {
+        return Some(il.bad_run.unwrap_or_else(|| new(false)));
+    }
+    let episode = il.bad_run.filter(|r| r.linked);
+    let open = episode.filter(|r| !is_over(r.last_bad, at, gap_s));
+    if classify::is_bad(s.state) {
+        Some(open.map_or_else(|| new(true), |r| BadRun { last_bad: at, ..r }))
+    } else {
+        open.or_else(|| episode.filter(|_| il.state.is_some_and(classify::is_bad)))
+    }
+}
+
+/// A driver reset at `at` as the report sees it for a run from `start`.
+fn reset_of(at: At, cause: Option<HostAlertCause>, start: At) -> DriverReset {
+    DriverReset { offset_s: (at - start).num_milliseconds() as f64 / 1000.0, cause }
+}
+
+/// The first driver reset of `iface` in `events` that counts for a run from `start`: the earliest
+/// one from the start of the window ([`DriverReset::is_near_start`]), also when it came too late
+/// to be the cause. A later one never replaces it, as in the report.
+fn first_reset(events: &VecDeque<Envelope>, iface: &str, start: At, tick_s: f64) -> Option<(At, Option<HostAlertCause>)> {
+    events
+        .iter()
+        .filter_map(|e| match &e.rec {
+            Record::Event(EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: i, detail, cause })
+                if host_alert_iface(i.as_deref(), detail) == Some(iface) =>
+            {
+                Some((e.ts, *cause))
+            }
+            _ => None,
+        })
+        // A reset before the start that is not near it is from before the window.
+        .filter(|(t, cause)| *t > start || reset_of(*t, *cause, start).is_near_start(tick_s))
+        .min_by_key(|(t, _)| *t)
 }
 
 /// The facts of one path from its live state after the tick at `at`. Keeps the carrier memory of
-/// the path (`IfaceLive::carrier_seen`), as `note_link` does for the verdict.
-fn facts_of(il: &mut IfaceLive, events: &VecDeque<Envelope>, at: chrono::DateTime<chrono::Utc>) -> Option<RunFacts> {
+/// the path (`IfaceLive::carrier_seen`), as `note_link` does for the verdict, and its run of bad
+/// ticks (`IfaceLive::bad_run`).
+fn facts_of(il: &mut IfaceLive, events: &VecDeque<Envelope>, cfg: &Classify, at: At) -> Option<RunFacts> {
     let s = il.last.as_ref()?;
     if s.link.carrier {
         il.carrier_seen = Some(at);
     }
-    let reset = il.state_since.is_some_and(|since| driver_reset_near(events, &il.name, since));
+    let mut run = track_run(il, s, at, cfg.merge_gap_s);
+    if let Some(r) = &mut run {
+        r.reset = r.reset.or_else(|| first_reset(events, &il.name, r.start, cfg.tick_s));
+    }
+    il.bad_run = run;
+    let reset = run.is_some_and(|r| r.reset.is_some_and(|(t, cause)| reset_of(t, cause, r.start).is_near_start(cfg.tick_s)));
+    let in_verdict = classify::takes_part_in_verdict(s.role, s.link.carrier, il.carrier_seen, at);
     Some(RunFacts {
         bad: il.state.is_some_and(classify::is_bad),
-        in_verdict: classify::takes_part_in_verdict(s.role, s.link.carrier, il.carrier_seen, at),
+        in_verdict,
         own_load: s.speedtest_active || s.scan_active,
-        host_fault: !s.link.present || reset,
+        // An adapter that is absent and out of the verdict is only a path that takes no part.
+        host_fault: reset && (s.link.present || in_verdict),
     })
 }
 
 /// Sets the open run of one path after the tick at `at`. A new run starts at the start of the bad
 /// state; a change of origin starts it again at `at`.
-fn step(il: &mut IfaceLive, v: Option<LiveVerdict>, events: &VecDeque<Envelope>, at: chrono::DateTime<chrono::Utc>) {
-    let origin = facts_of(il, events, at).and_then(|f| origin_of(f, v));
+fn step(il: &mut IfaceLive, v: Option<LiveVerdict>, events: &VecDeque<Envelope>, cfg: &Classify, at: At) {
+    let origin = facts_of(il, events, cfg, at).and_then(|f| origin_of(f, v));
     let start = if il.open_run.is_none() { il.state_since.unwrap_or(at).min(at) } else { at };
     il.open_run = OpenRun::next(il.open_run, origin, start);
 }
 
 /// Writes the open run of every path after the verdict of the tick at `at` is public.
-pub(super) fn publish(live: &Live, at: chrono::DateTime<chrono::Utc>) {
+pub(super) fn publish(live: &Live, cfg: &Classify, at: At) {
     live.update(|snap| {
         let LiveSnapshot { verdict, events, ifaces, .. } = snap;
         for il in ifaces.values_mut() {
-            step(il, *verdict, events, at);
+            step(il, *verdict, events, cfg, at);
         }
     });
 }
@@ -105,6 +142,10 @@ mod tests {
 
     fn t(s: i64) -> T {
         chrono::DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap()
+    }
+
+    fn tick(il: &mut IfaceLive, v: Option<LiveVerdict>, events: &VecDeque<Envelope>, at: T) {
+        step(il, v, events, &Classify::default(), at);
     }
 
     /// One path: its role, debounced state, link and own load.
@@ -184,7 +225,9 @@ mod tests {
             ("Wi-Fi alone, single_path", WIFI_BAD, Some(single), false, Some(Network)),
             ("our speed test on the path", Path { own: true, ..WIFI_BAD }, Some(single), false, Some(OwnLoad)),
             ("host stall mark", WIFI_BAD, Some(stalled), false, Some(Observer)),
-            ("USB Wi-Fi gone", usb_gone, Some(wifi), false, Some(Observer)),
+            ("USB Wi-Fi gone, with its reset alert", usb_gone, Some(wifi), true, Some(Observer)),
+            ("Wi-Fi adapter absent since the start", Path { had_link: false, ..usb_gone }, Some(wifi), false, Some(NotInVerdict)),
+            ("wired adapter absent since the start", Path { present: false, ..unplugged }, Some(all_ok), false, Some(NotInVerdict)),
             ("link_down after a driver reset", assoc_lost, Some(wifi), true, Some(Observer)),
             ("Wi-Fi lost association, no reset", assoc_lost, Some(wifi), false, Some(Network)),
             ("path fine", ok, Some(wifi), false, None),
@@ -192,7 +235,7 @@ mod tests {
         for (case, p, v, reset, want) in rows {
             let mut il = live("p0", &p, t(100));
             let events: VecDeque<_> = reset.then(|| reset_at("p0", t(98))).into_iter().collect();
-            step(&mut il, v, &events, t(160));
+            tick(&mut il, v, &events, t(100));
             assert_eq!(il.open_run.map(|r| r.origin), want, "{case}");
         }
     }
@@ -201,11 +244,11 @@ mod tests {
     fn a_network_run_after_our_speed_test_starts_when_the_test_ends() {
         let mut il = live("wlo1", &Path { own: true, ..WIFI_BAD }, t(100));
         let v = Some(LiveVerdict::new(Verdict::SinglePath, true));
-        step(&mut il, v, &VecDeque::new(), t(100));
+        tick(&mut il, v, &VecDeque::new(), t(100));
         assert_eq!(il.open_run, Some(OpenRun { since: t(100), origin: RunOrigin::OwnLoad }));
         il.last.as_mut().unwrap().speedtest_active = false;
-        step(&mut il, v, &VecDeque::new(), t(130));
-        step(&mut il, v, &VecDeque::new(), t(131));
+        tick(&mut il, v, &VecDeque::new(), t(130));
+        tick(&mut il, v, &VecDeque::new(), t(131));
         assert_eq!(il.open_run, Some(OpenRun { since: t(130), origin: RunOrigin::Network }), "the run starts at the end of the test");
     }
 
@@ -215,19 +258,151 @@ mod tests {
             Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: true, carrier: true, own: false, had_link: true };
         let mut il = live("eth0", &plugged, t(100));
         let v = Some(LiveVerdict::new(Verdict::WiredProblem, false));
-        step(&mut il, v, &VecDeque::new(), t(100));
+        tick(&mut il, v, &VecDeque::new(), t(100));
         il.last.as_mut().unwrap().link.carrier = false;
-        step(&mut il, v, &VecDeque::new(), t(101));
+        tick(&mut il, v, &VecDeque::new(), t(101));
         assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::Network), "just unplugged: in the verdict");
-        step(&mut il, v, &VecDeque::new(), t(100 + classify::limits::WIRED_LINK_LOSS_WINDOW_S + 5));
+        tick(&mut il, v, &VecDeque::new(), t(100 + classify::limits::WIRED_LINK_LOSS_WINDOW_S + 5));
         assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::NotInVerdict), "unplugged for long: out of the verdict");
     }
 
+    /// A pulled USB Ethernet adapter is the host's fault while the path takes part; later it is
+    /// only a path that takes no part (task 0393 f4).
     #[test]
-    fn a_driver_reset_long_before_the_run_does_not_explain_it() {
+    fn a_pulled_wired_adapter_leaves_the_observer_with_the_verdict() {
+        let gone =
+            Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: false, carrier: false, own: false, had_link: false };
+        let mut il = live("eth0", &gone, t(100));
+        il.carrier_seen = Some(t(99));
+        let v = Some(LiveVerdict::new(Verdict::WiredProblem, false));
+        let events: VecDeque<_> = [reset_at("eth0", t(100))].into();
+        tick(&mut il, v, &events, t(100));
+        assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::Observer));
+        tick(&mut il, v, &events, t(100 + classify::limits::WIRED_LINK_LOSS_WINDOW_S + 5));
+        assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::NotInVerdict));
+    }
+
+    /// The live event list is short: a long run keeps the reset of its start.
+    #[test]
+    fn a_run_keeps_its_reset_after_the_event_list_drops_it() {
         let mut il = live("wlo1", &WIFI_BAD, t(100));
-        let events: VecDeque<_> = [reset_at("wlo1", t(100 - limits::RESET_BEFORE_S - 1))].into();
-        step(&mut il, Some(LiveVerdict::new(Verdict::WifiProblem, false)), &events, t(110));
-        assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::Network));
+        let v = Some(LiveVerdict::new(Verdict::WifiProblem, false));
+        tick(&mut il, v, &[reset_at("wlo1", t(99))].into(), t(100));
+        tick(&mut il, v, &VecDeque::new(), t(101));
+        assert_eq!(il.open_run.map(|r| r.origin), Some(RunOrigin::Observer));
+    }
+
+    /// What one tick of the Wi-Fi path measures.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Net {
+        Ok,
+        /// The router answers, the internet does not.
+        Wan,
+        /// Neither answers.
+        Lan,
+        /// The interface is gone.
+        Gone,
+    }
+
+    fn measured(net: Net, at: T) -> Sample {
+        let up = net != Net::Gone;
+        let addr = up.then(|| Ipv4Addr::new(192, 0, 2, 1));
+        let link = LinkState { present: up, up, carrier: up, ipv4: addr, gateway: addr, ..LinkState::default() };
+        let gw = up.then(|| if net == Net::Lan { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) });
+        let ok = if net == Net::Ok { 3 } else { 0 };
+        Sample {
+            iface: "wlo1".into(),
+            role: IfaceRole::Wifi,
+            link,
+            gw,
+            isp: None,
+            net: MultiResult { ok, of: 3, rtt_ms: (ok > 0).then_some(15.0) },
+            tcp: None,
+            dns: None,
+            rx_delta: 0,
+            tx_delta: 0,
+            state: PathState::Unknown,
+            speedtest_active: false,
+            overrun: false,
+            scan_active: false,
+            t: Some(at),
+            freq_mhz: None,
+            pkt_delta: None,
+        }
+    }
+
+    /// One session of `wlo1` through the live classifier, the open run and the report: the phases
+    /// `(net, ticks)` with a tick of `probe_ms`, and a driver reset before the sample of each tick
+    /// in `resets`. Returns whether the live run and the last report episode blame the observer.
+    fn observer_live_and_report(probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64, HostAlertCause)]) -> (bool, bool) {
+        let mut cfg = Classify::default();
+        cfg.resolve(probe_ms);
+        let opts = analyze::Opts {
+            tick_s: cfg.tick_s,
+            merge_gap_s: cfg.merge_gap_s,
+            debounce_ticks: cfg.debounce_ticks,
+            window_ticks: cfg.window_ticks,
+            ..analyze::Opts::default()
+        };
+        let mut report = analyze::Analyzer::new(opts);
+        let mut classifier = PathClassifier::new(cfg.clone(), t(0));
+        let mut il = IfaceLive { name: "wlo1".into(), ..Default::default() };
+        let mut events = VecDeque::new();
+        let v = Some(LiveVerdict::new(Verdict::SinglePath, true));
+        let nets = phases.iter().flat_map(|&(net, n)| (0..n).map(move |_| net));
+        for (i, net) in (0i64..).zip(nets) {
+            let at = t(i * probe_ms as i64 / 1000);
+            let envelope = |ts, rec| Envelope { v: 1, run: "r".into(), seq: 1, ts, mono_ns: i as u64 * probe_ms * 1_000_000, rec };
+            for &(_, cause) in resets.iter().filter(|r| r.0 == i) {
+                let ev = EventKind::HostAlert {
+                    alert: HostAlertKind::DriverReset,
+                    detail: "wlo1".into(),
+                    iface: Some("wlo1".into()),
+                    cause: Some(cause),
+                };
+                // The alert is sent a few ms after the time of its tick.
+                let env = envelope(at + chrono::TimeDelta::milliseconds(3), Record::Event(ev));
+                report.push(&env);
+                events.push_back(env);
+            }
+            let mut s = measured(net, at);
+            s.state = classifier.feed(&s, false, at).0;
+            report.push(&envelope(at, Record::Sample(s.clone())));
+            (il.state, il.state_since, il.last) = (Some(classifier.state()), Some(classifier.since()), Some(s));
+            step(&mut il, v, &events, &cfg, at);
+        }
+        let live = il.open_run.expect("the path is still bad").origin == RunOrigin::Observer;
+        let episodes = report.report(&[]).episodes;
+        (live, episodes.last().expect("an episode").finding.attribution.is_observer())
+    }
+
+    #[test]
+    fn the_live_origin_of_a_driver_reset_is_the_origin_of_the_report() {
+        use HostAlertCause::{Gone, IndexChange};
+        use Net::{Gone as Absent, Lan, Ok as Up, Wan};
+        // (case, probe ms, phases, resets at ticks, the observer is to blame)
+        type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], bool);
+        let rows: [Row; 12] = [
+            ("gone 3 s into an outage", 1000, &[(Up, 10), (Wan, 20)], &[(13, Gone)], false),
+            ("adapter pulled 3 s into an outage", 1000, &[(Up, 10), (Wan, 3), (Absent, 20)], &[(13, Gone)], false),
+            ("another bad state long after a reset", 1000, &[(Up, 10), (Lan, 40), (Wan, 10)], &[(10, IndexChange)], true),
+            ("adapter gone at the start", 1000, &[(Up, 10), (Absent, 40)], &[(10, Gone)], true),
+            ("reset inside the run", 1000, &[(Up, 10), (Wan, 40)], &[(40, IndexChange)], false),
+            ("the first of two resets decides", 1000, &[(Up, 10), (Wan, 20)], &[(13, Gone), (14, IndexChange)], false),
+            ("a reset before the window and one in it", 1000, &[(Up, 50), (Wan, 10)], &[(5, IndexChange), (48, IndexChange)], true),
+            ("a reset before the window only", 1000, &[(Up, 50), (Wan, 10)], &[(19, IndexChange)], false),
+            ("bad from the first tick", 1000, &[(Wan, 20)], &[(0, IndexChange)], true),
+            ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[(10, IndexChange)], true),
+            ("5 s ticks, seen by the next tick", 5000, &[(Up, 4), (Wan, 8)], &[(5, IndexChange)], true),
+            ("5 s ticks, gone two ticks later", 5000, &[(Up, 4), (Wan, 8)], &[(6, Gone)], false),
+        ];
+        let wrong: Vec<_> = rows
+            .into_iter()
+            .filter_map(|(case, probe_ms, phases, resets, observer)| {
+                let got = observer_live_and_report(probe_ms, phases, resets);
+                (got != (observer, observer)).then_some((case, got))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "(case, (live, report)): {wrong:#?}");
     }
 }

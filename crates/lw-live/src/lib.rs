@@ -10,7 +10,7 @@
 
 pub mod agg;
 mod open_run;
-pub use open_run::{OpenRun, RunOrigin};
+pub use open_run::{BadRun, OpenRun, RunOrigin};
 
 // `crate::model::..`, `crate::config::..` and `crate::store::..` keep the paths they had in the
 // root crate.
@@ -81,6 +81,10 @@ pub struct IfaceLive {
     /// `classify::takes_part_in_verdict` for `open_run`).
     #[serde(skip)]
     pub carrier_seen: Option<chrono::DateTime<chrono::Utc>>,
+    /// The current run of bad ticks by their instant states, as the report opens an episode (the
+    /// monitor's start of the run for `open_run`).
+    #[serde(skip)]
+    pub bad_run: Option<BadRun>,
 }
 
 /// Borrowed view of an interface without the minute history, for cheap status responses.
