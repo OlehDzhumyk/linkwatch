@@ -168,7 +168,14 @@ fn a_ukrainian_comparison_translates_the_reason_inside_the_finding() {
     let all = pack.findings.join("\n");
     assert!(all.contains("той самий MAC шлюзу"), "{all}");
     assert!(!all.contains("same gateway"), "{all}");
-    assert_eq!(pack.session_limits.len(), 2, "one limit per session, with its point: {:?}", pack.session_limits);
+    // Each session has the ISP hop limit and, with its one path, the one-path limit (task 0313).
+    let limits = &pack.session_limits;
+    for needle in ["перший вузол провайдера був невідомий", "Вимірювали лише один шлях"]
+    {
+        let named = limits.iter().filter(|l| l.starts_with("kitchen: ") && l.contains(needle)).count();
+        assert_eq!(named, 2, "{needle:?} once per session, with its point: {limits:?}");
+    }
+    assert_eq!(limits.len(), 4, "{limits:?}");
 }
 
 /// Long inconclusive outages, then short network outages (newer): (long, durations of the short).
