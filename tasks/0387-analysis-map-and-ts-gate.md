@@ -1,11 +1,11 @@
 ---
 id: 0387
 title: ANALYSIS-MAP cites outage_alert and CLOCK_STEP_S; ts_bindings test has a ts feature gate
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/w13-tests-on-base
 ---
 
 ## Why
@@ -20,9 +20,20 @@ Kind: docs and test gate. Model: Haiku.
 
 ## Done when
 
-- [ ] ANALYSIS-MAP rows cite the real functions and constants.
-- [ ] `cargo test -p lw-web --lib` compiles without `--features ts`.
+- [x] ANALYSIS-MAP rows cite the real functions and constants.
+- [x] `cargo test -p lw-web --lib` compiles without `--features ts`.
 
 ## How to check
 
 Full CI on the CI host.
+
+## Result
+
+`cargo test -p lw-web --lib --no-run` without `ts` passes on the CI host. With the old
+`api/tests/mod.rs` it fails (E0599, `export_all` not found).
+
+## Follow-ups
+
+- `docs/ANALYSIS-MAP.md`, the row "Live alert" of the one-path table, also cites
+  `lw-run/src/tick/overrun.rs:decide`. The function is in `outage_alert.rs`. The brief of this
+  change did not allow an edit of that row.

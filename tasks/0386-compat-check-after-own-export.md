@@ -1,11 +1,11 @@
 ---
 id: 0386
 title: The API compat check reads the bindings after its own export (no re-read loop)
-status: todo
+status: done
 priority: p3
 size: s
 depends:
-branch:
+branch: t3/w13-tests-on-base
 ---
 
 ## Why
@@ -18,9 +18,22 @@ Kind: test refactor. Model: Sonnet.
 
 ## Done when
 
-- [ ] The compat check runs after its own export (one serial test) or checks the export in memory.
-- [ ] The re-read loop is deleted; the check still fails when a binding drops a field (mutation in Result).
+- [x] The compat check runs after its own export (one serial test) or checks the export in memory.
+- [x] The re-read loop is deleted; the check still fails when a binding drops a field (mutation in Result).
 
 ## How to check
 
 Full CI on the CI host.
+
+## Result
+
+The check writes the bindings into its own folder (`export_api_types`, the same list as
+`ts_bindings`). It needs the feature `ts`, which the root package turns on for `cargo test`.
+Mutations in `crates/lw-web/src/api/limits.rs`, run on the CI host:
+
+- `#[serde(skip)]` on `Limits.drops_bad_per_h`: `api_fields_change_only_by_adding ... FAILED`,
+  `Gone ... [ "Limits.drops_bad_per_h" ]`, `New ... []`.
+- `#[serde(rename = "drops_poor_per_h")]` on it: `FAILED`, `Gone ... [ "Limits.drops_bad_per_h" ]`,
+  `New ... [ "Limits.drops_poor_per_h" ]`.
+
+## Follow-ups

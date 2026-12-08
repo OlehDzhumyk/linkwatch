@@ -2,17 +2,17 @@
 //! by adding. `testdata/compat/api-fields.txt` lists every field and every string value of the types
 //! that ts-rs writes to `src/web/ui/src/api/`.
 //!
-//! The list comes from those committed bindings: a binding declares every field of its type, the
-//! optional ones too, and CI fails when a binding differs from the Rust type. So a renamed or
-//! removed field changes its binding, and then this test.
+//! The list comes from the bindings: a binding declares every field of its type, the optional ones
+//! too. The test writes them from the Rust types into its own folder, so a renamed or removed field
+//! changes them, and no other test writes there. CI fails when the committed bindings differ from
+//! the types. The test needs the feature `ts`; the root package turns it on for `cargo test`.
 
 use std::collections::BTreeSet;
+#[cfg(feature = "ts")]
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "ts")]
 const SNAPSHOT: &str = include_str!("../../../../testdata/compat/api-fields.txt");
-const BINDINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/web/ui/src/api");
-/// Reads of a cut-off file before the test gives up: far more than one rewrite of a few KB takes.
-const REWRITE_READS: u32 = 100_000;
 
 /// The part of TypeScript that ts-rs writes.
 #[derive(Debug)]
@@ -228,19 +228,7 @@ fn binding_lines(file: &str, src: &str, out: &mut BTreeSet<String>) {
     walk(&ty, &name, out);
 }
 
-/// A binding, whole. A parallel run of the ts-rs export tests truncates and rewrites the same
-/// files, so a cut-off file is read again until it is whole.
-fn read_whole(path: &Path) -> String {
-    for _ in 0..REWRITE_READS {
-        let src = std::fs::read_to_string(path).unwrap_or_default();
-        if src.trim_end().ends_with(';') {
-            return src;
-        }
-        std::thread::yield_now();
-    }
-    panic!("{}: not a whole binding", path.display());
-}
-
+#[cfg(feature = "ts")]
 fn binding_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
         let path = entry.unwrap().path();
@@ -252,13 +240,17 @@ fn binding_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+#[cfg(feature = "ts")]
 #[test]
 fn api_fields_change_only_by_adding() {
+    let tmp = tempfile::tempdir().unwrap();
+    super::tests::export_api_types(tmp.path());
     let mut files = vec![];
-    binding_files(Path::new(BINDINGS), &mut files);
+    binding_files(tmp.path(), &mut files);
     let mut now = BTreeSet::new();
     for path in files {
-        binding_lines(&path.display().to_string(), &read_whole(&path), &mut now);
+        let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        binding_lines(&path.display().to_string(), &src, &mut now);
     }
     let then: BTreeSet<String> =
         SNAPSHOT.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();

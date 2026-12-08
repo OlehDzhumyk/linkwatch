@@ -8,4 +8,8 @@ mod report;
 mod router;
 mod sessions;
 mod site;
+#[cfg(feature = "ts")]
 mod ts_bindings;
+
+#[cfg(feature = "ts")]
+pub(super) use ts_bindings::export_api_types;
