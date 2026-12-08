@@ -27,7 +27,8 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Wave 22 merged 0412 (62610bdda402c833fc5ff3033328af6bd4b62774, CI green, pushed); r2 f1 -> 0413 (p2), f2 -> 0403. 0413 merged (r1 Opus approve 8/10); r1 f1, f3, f4 -> 0415 (p2), f2 -> 0414 (p3). 0402 merged after round 3 (r1 send back, r2 send back, r3 small: coordinator checked the diff, no third review); live start after our own test, live end = episode end. 0415 merged (r1 Opus approve 8/10); r1 f1-f3 -> 0416 (p2). 0416 merged (r1 Opus approve 9/10; nits -> 0414).
 - Owner answers 2026-12-08 (IPv6, ADR 0012): Q1, Q2, Q4 as recommended; Q3, Q5 recommended defaults. 0228 may start. Wave 19 finish: 6370b1db498ca91e24d6ed0cb92a34acc6f46aa6, CI green.
 - Owner 2026-12-08: macOS and Windows observers and an .rpm (no Flatpak) after 1.0: tasks 0404-0411 (estimate 12-16 tasks; 0405 capability masking is the accuracy risk). Rule now: when the portable way costs nothing extra, take it (ARCHITECTURE 3.4).
-- Queue: 0414 (Sonnet, small; after 0224: verdict and locales), 0403, 0226, 0228 (after 0224, 0226), 0261+0297, 0376, 0377, 0152, 0326, 0244, 0133; after 1.0: 0404-0411.
+- Owner 2026-12-08 (focus shift): finish 0224 and 0414; then focus on all-evidence collection and the person journey from download to daily "internet canary" use. Analyzer scope frozen (layer + blame + inconclusive; no new cause names before 1.0). Design 0417 (Opus) re-plans the queue; owner approves.
+- Queue: 0414 (Sonnet, small; after 0224: verdict and locales), on hold until 0417 is approved: 0403, 0226 (likely after 1.0), 0228, 0261+0297, 0376, 0377, 0152, 0326, 0270; release steps 0244, 0133; after 1.0: 0404-0411.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
