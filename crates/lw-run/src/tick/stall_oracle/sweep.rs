@@ -95,7 +95,7 @@ fn words(max_len: usize) -> Vec<Vec<Letter>> {
 }
 
 impl Space {
-    fn cases(&self, d: u32, min: u64) -> Vec<Case> {
+    pub(super) fn cases(&self, d: u32, min: u64) -> Vec<Case> {
         let settle = 2 * (d as usize - 1);
         let cap = classify::limits::MAX_HELD_OVERRUN_TICKS as usize + settle;
         let clear = (classify::limits::STALL_CLEAR_ON_TIME_TICKS as usize).max(settle + 1);

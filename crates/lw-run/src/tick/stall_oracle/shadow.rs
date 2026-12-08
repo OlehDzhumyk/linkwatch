@@ -31,7 +31,9 @@ impl OnTime {
     }
 }
 
-/// The debounce rule of `PathClassifier::feed` (own activity included) for one path.
+/// The debounce rule of `PathClassifier::feed` (own activity included) for one path: an
+/// independent copy of `classify::Debounce` on purpose (spec section 7: the oracle does not trust
+/// the code it judges). The test below fails when the two differ on the small sweep (task 0394).
 #[derive(Clone, Copy)]
 struct Debounce {
     current: PathState,
@@ -121,5 +123,35 @@ impl ShadowTrack {
     /// Evidence ticks outnumber late ticks in the ticks `from..=to`.
     fn more_evidence(&self, from: usize, to: usize) -> bool {
         self.evidence[to + 1] - self.evidence[from] > self.late[to + 1] - self.late[from]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{head::drive, small};
+    use super::*;
+
+    /// CI (task 0394): the oracle copy and `classify::Debounce` give the same state on every tick
+    /// on time of every path on every input of the small sweep, so an edit of one copy alone fails.
+    #[test]
+    fn the_oracle_debounce_is_the_classifier_debounce() {
+        let space = small();
+        let mut bad = Vec::new();
+        for d in &space.ds {
+            for c in space.mins.iter().flat_map(|min| space.cases(*d, *min)) {
+                let mut copy = [Debounce { current: PathState::Unknown, candidate: None }; 2];
+                let mut real = [classify::Debounce::new(c.d); 2];
+                for (i, s) in drive(&c.ticks, c.d, c.min).0.iter().enumerate().filter(|(_, s)| !s.late) {
+                    for ((copy, real), p) in copy.iter_mut().zip(real.iter_mut()).zip(&s.paths) {
+                        copy.feed(p.inst, p.own, c.d);
+                        real.feed(p.inst, p.own);
+                        if copy.current != real.state() {
+                            bad.push(format!("d={} `{}` @{i}: {:?} {:?}", c.d, show(&c.ticks), copy.current, real.state()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} ticks differ, e.g. {:?}", bad.len(), bad.first());
     }
 }

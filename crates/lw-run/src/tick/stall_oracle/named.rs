@@ -1,6 +1,6 @@
 //! The named inputs of the check (spec "Cases"): task 0371 "Why" and "Round 3 open findings", the
-//! hard cases of the design brief, the rows whose alert time must stay, and one input per simpler
-//! rule. The default is d=3, `min_outage_s` 10.
+//! hard cases of the design brief, the rows whose alert time must stay, the must inputs of the
+//! reviews, and one input per simpler rule. The default is d=3, `min_outage_s` 10.
 
 use super::base_step::GateRule;
 use super::input::word;
@@ -32,6 +32,7 @@ pub(super) fn all() -> Vec<Named> {
     let mut v = findings();
     v.extend(hard_cases());
     v.extend(rows());
+    v.extend(reviews());
     v
 }
 
@@ -77,6 +78,18 @@ fn rows() -> Vec<Named> {
         row("C16-R49", &[("D", 3), ("WH", 20)], 12),
         row("C16-R50", &[("D", 3), ("S", 1), ("DW", 12)], 12),
         row("C16-R54", &[("W", 5), ("SSSWWWW", 10)], 15),
+    ]
+}
+
+/// The must inputs of the 0371 reviews (task 0394): gemini and opus rounds 1 and 2.
+fn reviews() -> Vec<Named> {
+    vec![
+        named("C17-gemini-r1-f1", 3, 10, &[("D", 3), ("S", 5), ("D", 1), ("S", 3), ("O", 1), ("S", 2), ("D", 2), ("O", 1), ("D", 1)], None),
+        named("C18-gemini-r2-f1", 3, 10, &[("D", 3), ("S", 5), ("D", 1), ("S", 2), ("O", 1), ("S", 2), ("D", 2), ("O", 1), ("D", 1)], None),
+        named("C19-opus-r2-f1", 3, 10, &[("D", 3), ("S", 5), ("O", 1), ("S", 1), ("D", 1), ("S", 1), ("D", 2)], None),
+        named("C20-gemini-r1-f2a", 3, 10, &[("D", 5), ("S", 1), ("O", 1), ("DDO", 15)], Some(13)),
+        named("C21-gemini-r1-f2b", 3, 10, &[("D", 5), ("S", 1), ("O", 1), ("DODON", 10)], Some(12)),
+        named("C22-gemini-r2-f2a", 3, 10, &[("D", 3), ("S", 1), ("DODOD", 1), ("SDSOD", 5)], Some(13)),
     ]
 }
 
