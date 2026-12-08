@@ -34,7 +34,7 @@ impl Outage {
 
 /// One sample of a path at tick `i`: a DNS query every `DNS_EVERY` ticks, the classes in turn.
 /// The state is left `Unknown`: the classifier sets it.
-fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Record {
+fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
     let out = OUTAGE.contains(&i);
     let classes = o.classes();
     let k = i64::try_from(classes.len()).unwrap();
@@ -43,7 +43,7 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Record {
     let asked = i % DNS_EVERY == 0;
     let dns = asked.then(|| if answer.is_answer() { ProbeResult::ok(12.0) } else { ProbeResult::fail("dns_servfail") });
     let net_ok = if out && !o.internet { 0 } else { 3 };
-    Record::Sample(Sample {
+    Sample {
         iface: iface.into(),
         role,
         link: LinkState {
@@ -71,17 +71,23 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Record {
         t: None,
         freq_mhz: None,
         pkt_delta: None,
-    })
+    }
 }
 
 fn report_of(o: Outage) -> Report {
+    report_with(150, |iface, role, i| (sample_at(iface, role, i, o), "r"))
+}
+
+/// The report of `ticks` ticks on two paths; `at` gives the sample and the run of each tick.
+fn report_with(ticks: i64, at: impl Fn(&str, IfaceRole, i64) -> (Sample, &'static str)) -> Report {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     let mut states = Reclassifier::new(Classify::default());
-    for i in 0..150 {
+    for i in 0..ticks {
         let t = t0 + Duration::seconds(i);
         for (iface, role) in [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)] {
-            let mut e = env(t, sample_at(iface, role, i, o));
+            let (s, run) = at(iface, role, i);
+            let mut e = Envelope { run: run.into(), ..env(t, Record::Sample(s)) };
             states.apply(&mut e);
             a.push(&e);
         }
@@ -159,4 +165,46 @@ fn the_episode_keeps_the_dns_counts_per_class() {
         (counts.router, counts.provider, counts.public),
         (ClassTally { ok: 1, fail: 2 }, ClassTally { ok: 0, fail: 2 }, ClassTally { ok: 2, fail: 0 })
     );
+}
+
+/// Review r2 f1: a network blocks public DNS for the whole run, and the provider fails for two
+/// minutes (the router relays its SERVFAIL). A class that never answered is unknown: the cause is
+/// the provider, not "every server fails", and the pack quotes no public counts.
+#[test]
+fn a_class_that_never_answered_is_unknown() {
+    let ok = Some(DnsAnswer::Ok);
+    let o = Outage { router: ok, provider: ok, public: ok, internet: true };
+    let r = report_with(270, |iface, role, i| {
+        let mut s = sample_at(iface, role, i, o);
+        let fail = match s.dns_class {
+            Some(DnsClass::Public) => Some(("dns_refused", DnsAnswer::Refused)),
+            Some(_) if (30..150).contains(&i) => Some(("dns_servfail", DnsAnswer::Servfail)),
+            _ => None,
+        };
+        if let Some((why, answer)) = fail {
+            (s.dns, s.dns_answer) = (Some(ProbeResult::fail(why)), Some(answer));
+        }
+        (s, "r")
+    });
+    assert!(!r.episodes.is_empty());
+    for e in &r.episodes {
+        assert_eq!(dns_cause(e), Some(NetworkCause::DnsProvider), "{e:#?}");
+        assert!(e.finding.dns_classes.unwrap().public.is_empty(), "no public counts: {:?}", e.finding.dns_classes);
+    }
+}
+
+/// Review r2 f2: one provider failure, then a restart (a new run), then a streak of two. The
+/// classifier starts again in the new run, so the episode counts the streak of the new run: 2.
+#[test]
+fn a_restart_ends_the_dns_streak() {
+    let o = Outage { router: None, provider: Some(DnsAnswer::Ok), public: None, internet: true };
+    let r = report_with(80, |iface, role, i| {
+        let mut s = sample_at(iface, role, i, o);
+        if [20, 30, 40].contains(&i) {
+            (s.dns, s.dns_answer) = (Some(ProbeResult::fail("timeout")), Some(DnsAnswer::Timeout));
+        }
+        (s, if i < 25 { "r1" } else { "r2" })
+    });
+    let e = r.episodes.iter().find(|e| e.cause == Verdict::Dns).expect("a dns episode");
+    assert_eq!(e.finding.dns_classes.unwrap().provider, ClassTally { ok: 0, fail: 2 }, "{e:#?}");
 }

@@ -27,7 +27,7 @@ fn dns_cause(f: &IncidentFacts) -> Option<NetworkCause> {
 fn the_failing_class_names_the_dns_cause() {
     use NetworkCause::{DnsAll, DnsProvider, DnsRouter};
     let none = t(0, 0);
-    let rows: [CauseRow; 14] = [
+    let rows: [CauseRow; 15] = [
         ("s1 provider outage, the router relays it", t(0, 3), 0, t(0, 3), t(3, 0), 5, Some(DnsProvider)),
         ("s2 router relay hangs", t(0, 3), 0, t(3, 0), t(3, 0), 5, Some(DnsRouter)),
         ("router fails, no provider class, public answers", t(0, 3), 0, none, t(3, 0), 5, Some(DnsRouter)),
@@ -41,7 +41,9 @@ fn the_failing_class_names_the_dns_cause() {
         ("old session: no class", none, 0, none, none, 5, None),
         // Review r1 f4: without a provider class, a router SERVFAIL is its upstream failing.
         ("no provider class, router SERVFAIL, public answers", t(0, 3), 3, none, t(3, 0), 5, Some(DnsProvider)),
-        ("no provider class, router SERVFAIL and timeout", t(0, 3), 2, none, t(3, 0), 5, Some(DnsRouter)),
+        // Review r2 f3: a SERVFAIL majority is the upstream; a timeout majority is the router.
+        ("no provider class, router timeout, SERVFAIL, SERVFAIL", t(0, 3), 2, none, t(3, 0), 5, Some(DnsProvider)),
+        ("no provider class, router timeout, timeout, SERVFAIL", t(0, 3), 1, none, t(3, 0), 5, Some(DnsRouter)),
         ("provider class answers, router SERVFAIL", t(0, 3), 3, t(3, 0), t(3, 0), 5, Some(DnsRouter)),
     ];
     for (name, router, servfail, provider, public, tcp_ok, want) in rows {
