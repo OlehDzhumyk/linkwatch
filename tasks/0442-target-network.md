@@ -5,7 +5,7 @@ status: doing
 priority: p1
 size: s
 depends:
-branch: t3/w31-0442
+branch: t3/w33-0442
 ---
 
 ## Why
@@ -42,5 +42,5 @@ Set by the spec.
 ## Rounds of the code step (spec §11)
 
 - [x] Round 1: model types, `SessionMeta.targets`, `EventKind::NetworkChange`, `same_target`, `CONFIRM_READS`.
-- [ ] Round 2: start rule and `TargetWatch` in lw-run.
+- [x] Round 2: start rule and `TargetWatch` in lw-run.
 - [ ] Round 3: check, report end line, support pack, INSTALL, ADR.

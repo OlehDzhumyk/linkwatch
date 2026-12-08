@@ -58,7 +58,7 @@ pub(crate) fn choose_session(
     let now = chrono::Utc::now();
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
-    let mut network_note = None;
+    let mut opened_for_network = None;
     if !new_session && let Some((dir, meta)) = sessions.first() {
         let recent = store::read::last_heartbeat(dir).is_some_and(|t| (now - t).num_seconds() < CONTINUE_WITHIN_S);
         let unfinished = !dir.join("summary.json").exists();
@@ -81,7 +81,7 @@ pub(crate) fn choose_session(
             };
             let note = network_note(&meta.session, iface, step);
             info!("{note}: a new session opens");
-            network_note = Some(note);
+            opened_for_network = Some(note);
         }
     }
     let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
@@ -97,7 +97,7 @@ pub(crate) fn choose_session(
         n += 1;
         id = format!("{base}-{n}");
     }
-    Choice { id, started: None, config_changes: Vec::new(), network_note, targets: targets.to_vec() }
+    Choice { id, started: None, config_changes: Vec::new(), network_note: opened_for_network, targets: targets.to_vec() }
 }
 
 /// The note of a new session that the network alone opened: the session before, the path and the
