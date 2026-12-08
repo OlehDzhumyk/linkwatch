@@ -34,7 +34,8 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0224 | t3/w23-0224 | w23-0224 (Opus) | running; holds local Docker; stop 1: Sample literals in 19 unowned files -> granted (option A, design kept) | Opus review, merge |
+| 0224 | t3/w23-0224 | w23-0224 (Opus) | r1 Opus sent back 6/10 (f1 must: blocked public DNS gives a permanent false dns_down; f2-f5 should) | round 2, re-check, merge |
+| 0417 | t3/w25-0417 | w25-0417 (Opus) | r1 Opus sent back (3 must: file collisions, journal per owner, no digest in alerts); round 2 + evidence levels and escalation advisor (owner idea) | re-check, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
