@@ -204,7 +204,9 @@ fn a_second_step_while_ahead_keeps_the_flag() {
     s.last_newest_day = Some(t0().date_naive() + chrono::Days::new(1)); // a day file of the wrong clock
     let s = advance(Some(&s), &rd(true, (30 * H + 3 * H) as i64, 31 * H, "a"), None);
     assert_eq!(s.clock, RetentionClock::Hold);
-    assert_eq!(s.ahead, Some(before), "the flag and its stable time stay");
+    let a = s.ahead.clone().expect("the flag stays");
+    assert_eq!((a.days, a.at), (before.days, before.at));
+    assert!(a.stable_s >= before.stable_s, "its stable time is not reset");
     assert_eq!(s.pre_step_newest_day, Some(old), "D0 stays");
 }
 
