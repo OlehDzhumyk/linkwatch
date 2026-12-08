@@ -8,10 +8,12 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const SNAPSHOT: &str = include_str!("../../../../testdata/compat/api-fields.txt");
 const BINDINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/web/ui/src/api");
+/// The longest that a rewrite of a few KB may take on a loaded CI host, with a wide margin.
+const REWRITE_LIMIT: Duration = Duration::from_secs(5);
 
 /// The part of TypeScript that ts-rs writes.
 #[derive(Debug)]
@@ -227,17 +229,18 @@ fn binding_lines(file: &str, src: &str, out: &mut BTreeSet<String>) {
     walk(&ty, &name, out);
 }
 
-/// A binding, whole. The ts-rs export tests of a parallel run rewrite the same files, so a file
-/// that is cut off is read again.
+/// A binding, whole. A parallel run of the ts-rs export tests truncates and rewrites the same
+/// files, so a cut-off file is read again until it is whole (no wait in the normal case).
 fn read_whole(path: &Path) -> String {
-    for _ in 0..100 {
+    let deadline = Instant::now() + REWRITE_LIMIT;
+    loop {
         let src = std::fs::read_to_string(path).unwrap_or_default();
         if src.trim_end().ends_with(';') {
             return src;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        assert!(Instant::now() < deadline, "{}: not a whole binding", path.display());
+        std::thread::yield_now();
     }
-    panic!("{}: not a whole binding", path.display());
 }
 
 fn binding_files(dir: &Path, out: &mut Vec<PathBuf>) {
