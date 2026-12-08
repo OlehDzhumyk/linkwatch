@@ -12,7 +12,8 @@ All notable changes to `linkwatch` are documented in this file.
   deletes whole UTC days of a session, oldest first: by age, then to stay under `max_bytes`, then
   while free space is below `min_free_bytes`. Today, yesterday, a future day, the newest day of the
   running session and the days of an open outage (up to 3) are never deleted. Age deletion waits
-  while the clock is not in sync or for 24 h after a clock step, and deletes at most 2 days per
+  while the clock is not in sync (timesyncd, or a chrony that answers, must prove the sync) or
+  for 24 h after a clock step, and deletes at most 2 days per
   24 h while the clock is new, so a wrong clock cannot delete many days. Each such pass writes a
   `retention` event; `linkwatch check` shows the clock state and the old days kept. A
   `max_bytes` below 335544320 (320 MiB, the data that is never deleted) is refused.
