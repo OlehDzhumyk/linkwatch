@@ -35,7 +35,7 @@ Values are the values at the base commit.
    `lw-run/src/tick.rs:tick_loop`.
 4. Live layer verdict: `lw-core/src/classify/cross_path.rs:verdict` over the debounced states, then
    `lw-run/src/tick/overrun.rs:verdict` (hold over late ticks).
-5. Live consumers of the live verdict: alerts `lw-run/src/tick/overrun.rs:decide` and
+5. Live consumers of the live verdict: alerts `lw-run/src/tick/outage_alert.rs:decide` and
    `lw-notify/src/on.rs:run_loop`; live snapshot `lw-live/src/lib.rs`; the web headline.
 6. Load a session: `lw-session/src/lib.rs:load`, live: `lw-session/src/live.rs:refresh`.
    Optional replay of the classifier: `lw-core/src/analyze/reclassify.rs:Reclassifier`.
@@ -89,9 +89,9 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Throttle or undervoltage | attr suspect `Throttling` (weak); trust | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `THROTTLE_MAX_S` 15; `THROTTLED_POLLUTED_SHARE` 0.1; `HOST_NEAR_BEFORE_S` 30, `HOST_NEAR_AFTER_S` 15 |
 | Low memory | attr suspect `LowMemory` (weak) | same | `LOW_MEMORY_MAX_S` = 15 |
 | Wi-Fi power-save | suspect `PowerSave` (weak); session blind M4; trust | `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:power_save_blind`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `POWER_SAVE_MAX_TICKS` 2; `POWER_SAVE_BLIND_PCT` 5 % |
-| Suspend gap | attr suspect `Suspend` (confirmed); session blind M9 | `lw-run/src/tick/timing.rs:TickClock::start`; `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind` | `SUSPEND_WINDOW_S` 10; live limit is the literal 2.0 s (D12) |
+| Suspend gap | attr suspect `Suspend` (confirmed); session blind M9 | `lw-run/src/tick/timing.rs:TickClock::start`; `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind` | `SUSPEND_WINDOW_S` 10; live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
 | Monitor restart gap | session blind M9; note | `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind`, `lw-core/src/analyze/stages/context.rs:notices` | `START_GAP_MIN_S` = 5 s |
-| Clock jump | attr suspect `ClockJump` (strong) | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `CLOCK_JUMP_WINDOW_S` 5; `CLOCK_JUMP_MAX_S` 5; live limit is the literal 2.0 s (D12) |
+| Clock jump | attr suspect `ClockJump` (strong) | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `CLOCK_JUMP_WINDOW_S` 5; `CLOCK_JUMP_MAX_S` 5; live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
 | Clock not synced | router log not used; blind "clock"; trust "caution" | `attribution/network.rs:collect`, `lw-core/src/analyze/attribution/blinding.rs:apply_masking` | none |
 | Driver reset | attr suspect `DriverReset` (strong); later reset is a consequence | `lw-core/src/analyze/attribution/candidates.rs:host_faults`, `driver_reset_max_offset_s` | cause `gone`: `DRIVER_GONE_MAX_OFFSET_TICKS` = 1.5 ticks (= `OVERRUN_PERIODS`); other or no cause: max(`DRIVER_RESET_MAX_OFFSET_S` = 5 s, 1.5 ticks) |
 | DHCP server change | headline sentence before any layer sentence | `lw-security/src/lib.rs:check_gateway_dhcp`; `lw-core/src/verdict/evidence.rs:is_dhcp_server_change`, `before_layer` | none |
