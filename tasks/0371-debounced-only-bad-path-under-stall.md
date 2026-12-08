@@ -1,11 +1,11 @@
 ---
 id: 0371
 title: "A path bad only in its debounced state must not make an urgent layer during a host stall"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0363
-branch:
+branch: t3/w10-0371-design
 ---
 
 ## Why
