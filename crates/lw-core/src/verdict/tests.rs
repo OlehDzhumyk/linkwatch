@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 
 mod live_dhcp;
 mod live_host_stall;
+mod nothing_measured;
 mod printed_dbm;
 
 fn t0() -> DateTime<Utc> {
