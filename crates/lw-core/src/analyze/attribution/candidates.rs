@@ -213,13 +213,13 @@ mod tests {
         let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let edge = -HOST_NEAR_BEFORE_S;
         // (case, resets in any order, the offset and cause that count)
-        type Row = (&'static str, &'static [Reset], Option<(i64, HostAlertCause)>);
+        type Row = (&'static str, Vec<Reset>, Option<(i64, HostAlertCause)>);
         let rows: [Row; 5] = [
-            ("one before the window, one in it", &[(edge - 1, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((-2, IndexChange))),
-            ("exactly at the window start", &[(edge, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((edge, Gone))),
-            ("another interface", &[(-5, "eth0", Gone)], None),
-            ("the earliest, not the first in the list", &[(40, "wlo1", Gone), (3, "wlo1", IndexChange)], Some((3, IndexChange))),
-            ("too late to be the cause, still the one", &[(500, "wlo1", Gone)], Some((500, Gone))),
+            ("one before the window, one in it", vec![(edge - 1, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((-2, IndexChange))),
+            ("exactly at the window start", vec![(edge, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((edge, Gone))),
+            ("another interface", vec![(-5, "eth0", Gone)], None),
+            ("the earliest, not the first in the list", vec![(40, "wlo1", Gone), (3, "wlo1", IndexChange)], Some((3, IndexChange))),
+            ("too late to be the cause, still the one", vec![(500, "wlo1", Gone)], Some((500, Gone))),
         ];
         for (case, resets, want) in rows {
             let events: Vec<_> = resets
