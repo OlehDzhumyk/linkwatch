@@ -40,6 +40,7 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     };
     Envelope { v: 1, run: "r1".into(), seq: mono, ts: at(sec), mono_ns: mono * 1_000_000_000, rec: Record::Sample(s) }

@@ -117,6 +117,7 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

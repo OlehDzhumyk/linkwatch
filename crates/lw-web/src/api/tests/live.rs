@@ -88,6 +88,7 @@ fn write_old_session(data_dir: &std::path::Path) {
             freq_mhz: Some(5180),
             dns_class: None,
             dns_answer: None,
+            dns_used: None,
             pkt_delta: None,
         }),
     };
@@ -160,6 +161,7 @@ fn sample_line(seq: u64, ts: chrono::DateTime<chrono::Utc>) -> String {
         freq_mhz: Some(5180),
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     });
     serde_json::to_string(&Envelope { v: 1, run: "r".into(), seq, ts, mono_ns: 0, rec }).unwrap()

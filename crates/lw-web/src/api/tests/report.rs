@@ -122,6 +122,7 @@ fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
         freq_mhz: Some(5180),
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     })
 }

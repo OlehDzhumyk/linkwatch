@@ -26,6 +26,7 @@ fn sample(iface: &str, state: PathState) -> Sample {
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

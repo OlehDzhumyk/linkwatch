@@ -91,7 +91,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
 
         let plan = TickPlan { isp: hop.addr(), do_tcp, timeout };
         let samples = probe_all(&ctx, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
-        samples.iter().filter_map(|p| p.router_try).for_each(|t| router_dns.note(t.gw, t.answer, t.gw_answered));
+        dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
         let overrun = clock.overrun(started_late, tick_start_mono, end_mono, slowest);
@@ -241,6 +241,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: traffic.packets,
     };
     if !usable {
@@ -348,6 +349,7 @@ mod probed_tests {
             freq_mhz: None,
             dns_class: None,
             dns_answer: None,
+            dns_used: None,
             pkt_delta: None,
         }
     }

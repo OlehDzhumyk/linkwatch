@@ -13,9 +13,12 @@ use crate::model::{DnsAnswer, DnsClass};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
-/// Router tries that may get no reply while the gateway answers ICMP before the gateway counts
-/// as "no DNS listener" for the run. Engineering estimate: three DNS slots (30 s by default)
-/// without a reply from a gateway that answers ping means no relay; one lost UDP query is common.
+/// Router rounds without a reply, while the gateway answers ICMP, before the gateway counts as
+/// "no DNS listener" for the run. One try per gateway per router round: the paths on one gateway
+/// ask it in the same second, so their losses are one try (`lw-run` `dns_slot::note_tries`). A
+/// router round comes every `classes` DNS slots: with three classes and `dns_s = 10`, three tries
+/// take about 90 s. Engineering estimate: one lost UDP query is common; three rounds without a
+/// reply from a gateway that answers ping means no relay.
 pub const ROUTER_DNS_TRIES: u32 = 3;
 
 /// The provider and public servers that every path shares (the gateway is per path).
@@ -32,6 +35,9 @@ pub struct ResolverSet {
 pub struct Pick {
     pub class: DnsClass,
     pub server: Ipv4Addr,
+    /// The host uses this server for its own names (`Sample::dns_used`): a provider server, or a
+    /// router that the lease names. A public server or an unnamed gateway is for comparison.
+    pub used: bool,
 }
 
 impl ResolverSet {
@@ -74,7 +80,12 @@ impl ResolverSet {
         let (class, servers) = classes.get(usize::try_from(round % k).ok()?)?;
         let n = u64::try_from(servers.len()).ok().filter(|n| *n > 0)?;
         let server = *servers.get(usize::try_from((round / k) % n).ok()?)?;
-        Some(Pick { class: *class, server })
+        let used = match class {
+            DnsClass::Router => self.in_lease(server),
+            DnsClass::Provider => true,
+            DnsClass::Public => false,
+        };
+        Some(Pick { class: *class, server, used })
     }
 }
 

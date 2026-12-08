@@ -63,7 +63,30 @@ pub(super) fn record(s: &mut Sample, ask: DnsAsk, reply: &DnsReply) -> Option<Ro
     s.dns = Some(reply.result.clone().from_server(ask.pick.server));
     s.dns_class = Some(ask.pick.class);
     s.dns_answer = reply.answer;
+    s.dns_used = Some(ask.pick.used);
     tried
+}
+
+/// Notes the router tries of one tick: one try per gateway (review r1 f8). The paths on one
+/// gateway ask it in the same second; a reply on any path confirms it, and the try counts while
+/// the gateway answered ICMP on any path.
+pub(super) fn note_tries(routers: &mut RouterDns, tries: impl IntoIterator<Item = RouterTry>) {
+    let mut by_gw: Vec<RouterTry> = Vec::new();
+    for t in tries {
+        let replied = |a: Option<DnsAnswer>| a.is_some_and(|a| a != DnsAnswer::Timeout);
+        match by_gw.iter_mut().find(|m| m.gw == t.gw) {
+            Some(m) => {
+                if !replied(m.answer) {
+                    m.answer = t.answer.or(m.answer);
+                }
+                m.gw_answered |= t.gw_answered;
+            }
+            None => by_gw.push(t),
+        }
+    }
+    for t in by_gw {
+        routers.note(t.gw, t.answer, t.gw_answered);
+    }
 }
 
 #[cfg(test)]
@@ -103,11 +126,30 @@ mod tests {
         ];
         for (name, class, trial, answer, gw_ok, recorded, router_try) in rows {
             let mut s = sample(gw_ok);
-            let ask = DnsAsk { pick: Pick { class, server: gw }, trial };
+            let ask = DnsAsk { pick: Pick { class, server: gw, used: true }, trial };
             let tried = record(&mut s, ask, &reply(answer));
             assert_eq!(s.dns_class, recorded, "{name}");
             assert_eq!(s.dns.is_some(), recorded.is_some(), "{name}");
+            assert_eq!(s.dns_used, recorded.map(|_| true), "{name}");
             assert_eq!(tried, router_try.then_some(RouterTry { gw, answer, gw_answered: gw_ok }), "{name}");
         }
+    }
+
+    /// Review r1 f8: two paths on one gateway in one router round are one try. Three rounds
+    /// without a reply remove the router class; one reply on any path confirms it.
+    #[test]
+    fn two_paths_on_one_gateway_are_one_router_try() {
+        let gw = Ipv4Addr::new(192, 0, 2, 1);
+        let lost = |gw_answered| RouterTry { gw, answer: None, gw_answered };
+        let set = ResolverSet::new(vec![], vec![Ipv4Addr::new(192, 0, 2, 20)]);
+        let mut routers = RouterDns::default();
+        for round in 0..lw_sense::probe::dns_set::ROUTER_DNS_TRIES {
+            assert_eq!(routers.router_of(Some(gw), &set), Some(gw), "round {round}: still on trial");
+            note_tries(&mut routers, [lost(true), lost(true)]);
+        }
+        assert_eq!(routers.router_of(Some(gw), &set), None, "three rounds without a reply");
+        let mut routers = RouterDns::default();
+        note_tries(&mut routers, [lost(true), RouterTry { answer: Some(DnsAnswer::Refused), ..lost(false) }]);
+        assert!(routers.confirmed(gw, &set), "a reply on one path confirms the gateway");
     }
 }

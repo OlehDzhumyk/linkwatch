@@ -42,6 +42,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

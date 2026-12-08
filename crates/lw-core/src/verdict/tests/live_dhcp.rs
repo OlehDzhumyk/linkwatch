@@ -51,6 +51,7 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     };
     env(run, sec, Record::Sample(s))

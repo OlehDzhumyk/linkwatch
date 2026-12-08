@@ -27,6 +27,7 @@ fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
         freq_mhz: None,
         dns_class: class,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

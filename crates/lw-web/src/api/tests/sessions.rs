@@ -254,6 +254,7 @@ fn the_event_timeline_shows_the_restart_gap_of_the_report() {
         freq_mhz: None,
         dns_class: None,
         dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     });
     let start = Record::Event(EventKind::Start { version: "x".into(), gap_s: Some(20.0), boot_id: "b".into(), prev_boot_id: None });

@@ -9,8 +9,9 @@ fn ip(last: u8) -> Ipv4Addr {
 
 const GW: u8 = 1;
 
+/// The pick of a set whose lease does not name the gateway: only the provider is used.
 fn pick(class: DnsClass, last: u8) -> Option<Pick> {
-    Some(Pick { class, server: ip(last) })
+    Some(Pick { class, server: ip(last), used: class == Provider })
 }
 
 /// The query rate stays one per path per DNS slot, as on master: the set only chooses which
@@ -44,6 +45,9 @@ fn the_class_of_an_address_comes_from_the_resolver_set() {
     // A path without a gateway: the address is a lease server only.
     assert_eq!(set.classes(None), vec![(Provider, vec![ip(GW), ip(10)]), (Public, vec![ip(20)])]);
     assert!(set.in_lease(ip(GW)));
+    // Review r1 f1: the host uses the lease servers only; a router that the lease names is used.
+    assert_eq!(set.pick(Some(ip(GW)), 0), Some(Pick { class: Router, server: ip(GW), used: true }));
+    assert_eq!(set.pick(Some(ip(GW)), 2), Some(Pick { class: Public, server: ip(20), used: false }));
 }
 
 /// The gateway is a router resolver when the lease names it or when it answered once on port 53.
