@@ -25,9 +25,11 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | icmp_permission | every probe | blocking (FAIL) |
 | data_dir | recording | blocking (FAIL) |
 | wifi_blocked | the Wi-Fi path | blocking (FAIL) |
+| no_live_path | every answer (no path has a router that answers) | blocking (FAIL) |
 | path_isolation | Wi-Fi vs Ethernet separation (rp_filter, ARP flux, path proof) | blocking (FAIL) |
 | iface_missing | that path (it is not measured) | caveat |
 | iface_no_ipv4 | that path (no probe can go out) | caveat |
+| no_default_route | that path (it has no gateway to probe) | caveat |
 | gateway_silent | the layer verdict of that path | caveat |
 | no_wired_path | Wi-Fi vs router/ISP separation | caveat |
 | vpn_active | ISP and internet verdicts | caveat |
@@ -43,16 +45,29 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | clock_loose | tight cross-device alignment | caveat |
 | disk_low | run length | caveat |
 
-`iface_missing`, `iface_no_ipv4` and `gateway_silent` are caveats, not blockers:
+A path is live when its interface has an IPv4 address and its gateway answers a ping. The gateway
+is `[targets] gateway`, else the default route of the interface, as in the run.
+
+`no_live_path` says that no monitored path is live. It blocks: the run has no path that it can
+compare or blame layer by layer. This also covers a host whose only path is Wi-Fi with no carrier.
+A failed ICMP permission check gives `icmp_permission` only. A router that ignores ping, on a host
+with one path, gets `no_live_path` too: `check` cannot tell it from a dead router, although the
+internet probes of the run can still answer.
+
+`iface_missing`, `iface_no_ipv4`, `no_default_route` and `gateway_silent` are caveats:
 
 - The other paths still measure. A removable adapter can be absent on purpose.
 - A missing address or a silent router is often the fault that the run records.
-- `gateway_silent` comes from one ping. Some routers do not answer ping.
+- `gateway_silent` comes from a few pings. Some routers do not answer ping.
 
-So a host with only one path, and that path dead, gets `GO WITH CAVEATS`.
+`check --deep` gives the same code and level for a silent gateway: its path proof with no reply is
+`gateway_silent`, not `path_isolation`. No reply shows nothing about the separation of the paths.
+`path_isolation` stays for replies that arrive on another interface, and for `rp_filter` and ARP.
+A silent gateway gives one item per interface, also with `--deep`.
 
-An Ethernet interface line that is not `ok` has the code `no_wired_path`, not one of these three.
-A ping that fails because the ICMP permission check failed has no code: `icmp_permission` says it.
+An Ethernet line keeps these codes. `no_wired_path` is for a host with no monitored Ethernet
+interface, and for an Ethernet interface with no carrier when no Ethernet path is live.
+A Wi-Fi interface with no carrier has no code of its own.
 
 ## Phase 2: during a run
 

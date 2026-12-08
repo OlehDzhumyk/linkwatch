@@ -413,7 +413,7 @@ mod tests {
     /// Task 0447: a dead path changes the level of the start check.
     #[test]
     fn a_coded_dead_path_line_changes_the_level() {
-        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+        for code in ["iface_missing", "iface_no_ipv4", "no_default_route", "gateway_silent"] {
             let items = [line(Level::Fail, code, "iface wlan0 (Wifi)", "dead", Some("repair it"))];
             let got = web_check(&items, &readiness::assess(&items, &Config::default()));
             assert_eq!((got.level, got.items.len(), got.lines.len()), (CheckLevel::GoWithCaveats, 1, 1), "{code}");

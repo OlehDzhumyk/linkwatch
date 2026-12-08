@@ -74,10 +74,12 @@ pub(crate) fn clock() -> Item {
     item(lvl, "clock", detail, fix).code(clock_code)
 }
 
-/// Wired reference path (readiness: no_wired_path).
+/// Wired reference path (readiness: no_wired_path). An Ethernet line keeps its own code. The line
+/// without one (no carrier) says that the reference is gone, when no cable path is `ok`.
 pub(crate) fn wired_path(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) {
-    for it in out.iter_mut() {
-        if it.name.starts_with("iface ") && it.name.ends_with("(Ethernet)") && it.level != Level::Ok {
+    let cable = |i: &Item| i.name.starts_with("iface ") && i.name.ends_with("(Ethernet)");
+    if !out.iter().any(|i| cable(i) && i.level == Level::Ok) {
+        for it in out.iter_mut().filter(|i| cable(i) && i.level == Level::Warn && i.code.is_empty()) {
             it.code = "no_wired_path";
         }
     }

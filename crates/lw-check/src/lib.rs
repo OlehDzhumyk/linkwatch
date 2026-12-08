@@ -64,7 +64,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let mut out = Vec::new();
     let ifaces = run::resolve_ifaces(cfg);
     if ifaces.is_empty() {
-        out.push(item(Level::Fail, "interfaces", "no interfaces found", Some("list them under [[interfaces]] in the config")));
+        let line = item(Level::Fail, "interfaces", "no interfaces found", Some("list them under [[interfaces]] in the config"));
+        out.push(line.code("no_live_path"));
         return out;
     }
     preflight_net::icmp_permission(&mut out);

@@ -53,8 +53,7 @@ pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
             fix: it.fix.clone().unwrap_or_else(|| "see docs/ADVISOR.md".into()),
             blocking,
         };
-        // A repeat has the same fix too: two interfaces can have the same evidence.
-        if found.iter().any(|(_, f)| (f.code, &f.evidence, &f.fix) == (ready.code, &ready.evidence, &ready.fix)) {
+        if found.iter().any(|(_, f)| repeats(f, &ready)) {
             continue;
         }
         found.push((pos, ready));
@@ -70,6 +69,13 @@ pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
     };
     let top = if list.is_empty() { None } else { Some(list.remove(0)) };
     Readiness { level, top, items: list }
+}
+
+/// A repeat has the same fix too: two interfaces can have the same evidence. A silent gateway is
+/// one fault also when `check --deep` measures it again with other evidence (its fix names the
+/// interface).
+fn repeats(first: &ReadyItem, next: &ReadyItem) -> bool {
+    first.code == next.code && first.fix == next.fix && (first.evidence == next.evidence || next.code == "gateway_silent")
 }
 
 /// Prints the readiness block after the check lines.
@@ -150,6 +156,29 @@ mod tests {
         let r = assess(&items, &cfg(&["no_wired_path"]));
         assert_eq!(r.level, ReadyLevel::Go);
         assert!(r.top.is_none());
+    }
+
+    /// Two interfaces with the same fault have the same evidence: the fix tells them apart.
+    #[test]
+    fn one_item_per_interface_and_none_twice() {
+        let save = |iface: &str| {
+            let fix = format!("iw dev {iface} set power_save off");
+            item(Level::Warn, format!("wifi power_save {iface}"), "power_save is ON", Some(&fix)).code("wifi_power_save")
+        };
+        let r = assess(&[save("wlan8"), save("wlan9"), save("wlan9")], &cfg(&[]));
+        let fixes: Vec<&str> = r.top.iter().chain(&r.items).map(|i| i.fix.as_str()).collect();
+        assert_eq!(fixes, ["iw dev wlan8 set power_save off", "iw dev wlan9 set power_save off"]);
+    }
+
+    /// `check` and the path proof of `--deep` see one silent router: one item, with the first evidence.
+    #[test]
+    fn a_silent_gateway_is_one_item_per_interface() {
+        let silent =
+            |iface: &str, detail: &str| crate::preflight_net::silent_gateway(&[], iface, format!("line {iface}"), detail.into(), "timeout");
+        let lines = [silent("wlan8", "gateway: timeout"), silent("wlan8", "0/5 replies"), silent("wlan9", "0/5 replies")];
+        let r = assess(&lines, &cfg(&[]));
+        let got: Vec<&str> = r.top.iter().chain(&r.items).map(|i| i.evidence.split(" (").next().unwrap_or("")).collect();
+        assert_eq!(got, ["gateway: timeout", "0/5 replies"]);
     }
 
     #[test]
