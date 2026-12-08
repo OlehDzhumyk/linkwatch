@@ -27,3 +27,5 @@ iin = "iin"
 flate = "flate"
 # MikroTik RouterOS, lower case as in its CPE product name (docs/CVE-ANALYZER.md).
 routeros = "routeros"
+# Part of a git commit id (0e48ede) in a review record that `ak review verify` writes.
+ede = "ede"
