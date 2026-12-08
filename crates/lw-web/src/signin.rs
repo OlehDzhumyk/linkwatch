@@ -2,17 +2,21 @@
 //! Ukrainian, how to read the token with sudo on the device, and a field to paste it.
 //! The page holds no measurement data and never shows a token.
 
-use crate::AppState;
 use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, token_cookie};
+use crate::pairing_routes::{View, signin_page};
 use crate::token::Access;
+use crate::{AppState, Peer};
+use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 
 const SIGNIN_CSS: &str = include_str!("signin.css");
 
-/// The page may load only its own style and send its form to this server.
-const SIGNIN_CSP: &str = "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+/// The page may load only its own style and poll script, ask only this server and send its form
+/// only here (docs/design/web-pairing.md §2).
+const SIGNIN_CSP: &str = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; \
+                          frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// The device command that shows the token and the sign-in addresses (task 0440,
 /// docs/design/web-token.md §5). It shows the config token too, so it is right for every install.
@@ -44,7 +48,7 @@ impl Problem {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Lang {
+pub(crate) enum Lang {
     En,
     Uk,
 }
@@ -105,7 +109,7 @@ const UK: Texts = Texts {
 };
 
 /// `?lang=` first, then the first of `uk` and `en` by `Accept-Language` weight; English by default.
-fn lang(headers: &HeaderMap, query: Option<&str>) -> Lang {
+pub(crate) fn lang(headers: &HeaderMap, query: Option<&str>) -> Lang {
     let pick = |tag: &str| match tag.split('-').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
         "uk" => Some(Lang::Uk),
         "en" => Some(Lang::En),
@@ -124,7 +128,7 @@ fn lang(headers: &HeaderMap, query: Option<&str>) -> Lang {
     weighted.filter(|(q, ..)| *q > 0.0).max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))).map_or(Lang::En, |(.., l)| l)
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.chars().fold(String::with_capacity(s.len()), |mut out, c| {
         match c {
             '&' => out.push_str("&amp;"),
@@ -177,7 +181,7 @@ fn pasted_token(text: &str) -> &str {
 }
 
 /// The decoded value of `key` in a query string (`%XX` and `+`), or None.
-fn query_value(query: Option<&str>, key: &str) -> Option<String> {
+pub(crate) fn query_value(query: Option<&str>, key: &str) -> Option<String> {
     let raw = query?.split('&').find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))?;
     let mut out = Vec::with_capacity(raw.len());
     let mut bytes = raw.bytes();
@@ -215,17 +219,31 @@ pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
     r
 }
 
-fn see_other(target: &str) -> Response {
+pub(crate) fn see_other(target: &str) -> Response {
     let loc = HeaderValue::from_str(target).unwrap_or(HeaderValue::from_static("/"));
     let mut r = (StatusCode::SEE_OTHER, [(header::LOCATION, loc)]).into_response();
     no_store(&mut r);
     r
 }
 
+/// The pairing part of the sign-in page (`pairing_routes`): the code block, and whether the token
+/// field is open. Without a code the token field is the only way in, so it is open.
+pub(crate) struct Pair {
+    pub(crate) html: String,
+    pub(crate) token_open: bool,
+}
+
+impl Default for Pair {
+    fn default() -> Self {
+        Self { html: String::new(), token_open: true }
+    }
+}
+
 /// The sign-in page. `query` may choose the language (`lang=`); `next` (from [`local_target`]) is
 /// the page to open after the sign-in.
-pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem: Problem, status: StatusCode) -> Response {
-    let t = if lang(headers, query) == Lang::Uk { &UK } else { &EN };
+pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem: Problem, status: StatusCode, pair: &Pair) -> Response {
+    let lang = lang(headers, query);
+    let t = if lang == Lang::Uk { &UK } else { &EN };
     let alert = match problem {
         Problem::None => String::new(),
         Problem::WrongToken => format!(r#"<p class="alert" role="alert">{}</p>"#, t.wrong),
@@ -250,6 +268,9 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 <h1>{title}</h1>
 <p>{intro}</p>
 {alert}
+{pair}
+<details{open}>
+<summary>{fallback}</summary>
 <form method="post" action="/signin?lang={code}">
 <input type="hidden" name="next" value="{next}">
 <label for="token">{label}</label>
@@ -261,6 +282,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 <pre><code>{command}</code></pre>
 <p>{copy}</p>
 <p class="small">{keep}</p>
+</details>
 </main>
 </body>
 </html>
@@ -279,6 +301,9 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
         next_q = next_q,
         copy = t.copy,
         keep = t.keep.replace("{days}", &(COOKIE_MAX_AGE_S / 86_400).to_string()),
+        pair = pair.html,
+        open = if pair.token_open { " open" } else { "" },
+        fallback = crate::pairing_pages::texts(lang).token_fallback,
     );
     let mut r = (status, body).into_response();
     let h = r.headers_mut();
@@ -291,13 +316,14 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 
 /// `GET /signin`: the page (also in `view = "open"`, to sign in for control). `?next=` (from the
 /// UI after a 401) is the page to open after the sign-in, when it is a path on this server.
-pub(crate) async fn show(State(st): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+pub(crate) async fn show(State(st): State<AppState>, Extension(Peer(peer)): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
     let next = query_value(uri.query(), "next").map_or_else(|| "/".to_string(), |n| safe_next(&n));
-    match st.tokens.access() {
-        Access::Open => see_other("/"),
-        Access::Token(_) => page(&headers, uri.query(), &next, Problem::None, StatusCode::OK),
-        Access::Locked => page(&headers, uri.query(), &next, Problem::BadFile, StatusCode::OK),
-    }
+    let problem = match st.tokens.access() {
+        Access::Open => return see_other("/"),
+        Access::Token(_) => Problem::None,
+        Access::Locked => Problem::BadFile,
+    };
+    signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::OK })
 }
 
 /// `GET /signin.css`: the style of the page (no data, no token needed).
@@ -314,7 +340,13 @@ pub(crate) struct Form {
 
 /// `POST /signin`: a right token gives the cookie and a 303 to `next`; a wrong one gives the page
 /// again with no cookie; a cross-site form is refused.
-pub(crate) async fn submit(State(st): State<AppState>, headers: HeaderMap, uri: Uri, axum::Form(f): axum::Form<Form>) -> Response {
+pub(crate) async fn submit(
+    State(st): State<AppState>,
+    Extension(Peer(peer)): Extension<Peer>,
+    headers: HeaderMap,
+    uri: Uri,
+    axum::Form(f): axum::Form<Form>,
+) -> Response {
     let tok = match st.tokens.access() {
         Access::Open => return see_other("/"),
         Access::Token(t) => Some(t),
@@ -329,5 +361,5 @@ pub(crate) async fn submit(State(st): State<AppState>, headers: HeaderMap, uri: 
     if let Some(tok) = tok.filter(|t| eq_const(pasted_token(&f.token).as_bytes(), t.as_bytes())) {
         return signed_in(&next, &tok);
     }
-    page(&headers, uri.query(), &next, problem, StatusCode::UNAUTHORIZED)
+    signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED })
 }

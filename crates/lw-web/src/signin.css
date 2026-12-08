@@ -73,6 +73,16 @@ pre {
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.95em; }
 .alert { padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--alert-bg); color: var(--alert-fg); }
 .small { color: var(--muted); font-size: 0.9rem; }
+/* Pairing (task 0443): the code, its QR on a light card (a phone camera needs dark on light), the
+   token fallback, and the facts of the Allow page. */
+.code { font: 600 1.6rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.08em; }
+.qr { display: inline-block; padding: 0.5rem; background: #fff; border-radius: 8px; line-height: 0; }
+.qr svg { width: 220px; height: 220px; max-width: 100%; }
+details { margin: 1.5rem 0 0; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+summary { cursor: pointer; color: var(--accent); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 36rem) {
   main { margin: 0; border: 0; border-radius: 0; min-height: 100vh; }
 }

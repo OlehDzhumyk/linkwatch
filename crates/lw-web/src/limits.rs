@@ -9,3 +9,21 @@ pub const TOKEN_FILE_RECHECK_S: u64 = 2;
 /// 2 s of a token change (docs/design/web-token.md §6); one `stat` per second per stream, and at
 /// most 16 streams, costs nothing.
 pub(crate) const LIVE_TOKEN_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Life of a pairing code (docs/design/web-pairing.md §3): owner rule, 5 minutes.
+pub(crate) const PAIR_CODE_LIFE_S: u64 = 300;
+
+/// How long an approval waits for its claim. The waiting page polls every [`PAIR_POLL_S`]; a closed
+/// tab must not keep a live approval.
+pub(crate) const PAIR_CLAIM_WINDOW_S: u64 = 60;
+
+/// Most live waiting entries: the table stays small, and a 9th is refused (an open code of the
+/// owner is never dropped for a stranger's).
+pub(crate) const PAIR_MAX_WAITING: usize = 8;
+
+/// Most live entries of one source IP: one device cannot fill the table; its 3rd drops its 1st.
+pub(crate) const PAIR_MAX_PER_IP: usize = 2;
+
+/// Seconds between two polls of the waiting page: a person waits at most 2 s after "Allow", and
+/// one GET per 2 s per visible tab costs nothing.
+pub(crate) const PAIR_POLL_S: u64 = 2;

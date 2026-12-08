@@ -2,7 +2,7 @@
 //! session files on a blocking thread with hard limits on lines and results.
 //!
 //! One file per UI tab: `live`, `report`, `sessions`, `site` (map and plan), `router`,
-//! `control`. `limits` sends the thresholds that the UI shows. `auth` has the checks for requests
+//! `control`, `pair` (pairing for the device command). `limits` sends the thresholds that the UI shows. `auth` has the checks for requests
 //! that change state and `index` the session index that several tabs share. This file has the route table, the error type and the
 //! helpers that more than one tab uses.
 
@@ -13,6 +13,7 @@ mod control;
 mod index;
 mod limits;
 mod live;
+mod pair;
 mod report;
 mod report_cache;
 mod report_types;
@@ -34,6 +35,7 @@ pub(crate) use control::CONTROL_BODY_LIMIT;
 use control::{control_get, control_session};
 use limits::limits;
 use live::{events, live_sse, minutes, scan, speed, status};
+use pair::{pair_approve, pair_list};
 use report::{report, report_export};
 use router::{advice_get, cve_routes, router_audit_routes};
 use serde::{Deserialize, Serialize};
@@ -44,6 +46,7 @@ use std::path::PathBuf;
 pub(crate) use auth::same_origin;
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
+pub(crate) use pair::pairing_off;
 pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};
 
 /// Most lines read from one session stream for one request that reads a whole session. A longer
@@ -78,6 +81,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/control", get(control_get))
         .route("/api/control/session", post(control_session).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/advice", get(advice_get))
+        .route("/api/pair", get(pair_list))
+        .route("/api/pair/approve", post(pair_approve).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .merge(router_audit_routes())
         .merge(cve_routes())
 }

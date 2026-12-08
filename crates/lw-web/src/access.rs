@@ -3,8 +3,8 @@
 //! The cases and their answers: the state table of task 0439.
 
 use crate::token::Access;
-use crate::{AppState, Authed, signin};
-use axum::extract::{Request, State};
+use crate::{AppState, Authed, Peer, signin};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -35,9 +35,11 @@ impl Given {
     }
 }
 
-/// Paths that a person without the token may load: the sign-in page and its style (no data).
+/// Paths that a person without the token may load: the sign-in page, its style and poll script,
+/// the pairing routes (task 0443). They hold no measurement data; the pairing handlers decide by
+/// [`Authed`] who is the owner.
 fn public_path(path: &str) -> bool {
-    path == "/signin" || path == "/signin.css"
+    matches!(path, "/signin" | "/signin.css" | "/signin.js" | "/signin/pair/status" | "/signin/pair/done" | "/pair")
 }
 
 /// Paths of the app itself (API, script, style): without the token they answer 401 plain text,
@@ -106,6 +108,8 @@ fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
 /// Access control (optional token, Host check) and security headers for every response.
 /// A locked server (bad token file at start) answers as a server with a token that nobody has.
 pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
+    let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map_or(std::net::Ipv4Addr::UNSPECIFIED.into(), |c| c.0.ip());
+    req.extensions_mut().insert(Peer(peer));
     let tok = match st.tokens.access() {
         Access::Open => {
             if let Some(r) = host_refused(req.headers()) {
@@ -119,11 +123,12 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     };
     let path = req.uri().path();
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    let c = creds(&req, tok.as_deref().map(str::as_bytes));
     if public_path(path) {
-        req.extensions_mut().insert(Authed(false));
+        // The owner may approve a browser there: the handler needs to know who asks.
+        req.extensions_mut().insert(Authed(c.bearer || c.cookie == Given::Right));
         return secured(next.run(req).await, None);
     }
-    let c = creds(&req, tok.as_deref().map(str::as_bytes));
     let locked = tok.is_none();
     if let (true, Some(tok)) = (c.bearer || c.cookie == Given::Right || c.query == Given::Right, tok) {
         if c.query == Given::Right && read_only && !app_resource(path) {
@@ -146,7 +151,9 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         // Locked: the file on the device is bad; the token of the person is not to blame.
         let problem = if locked { signin::Problem::BadFile } else { signin::Problem::from_given(c.query, c.cookie) };
         let next = signin::local_target(path, req.uri().query());
-        let page = signin::page(req.headers(), req.uri().query(), &next, problem, StatusCode::UNAUTHORIZED);
+        let view =
+            crate::pairing_routes::View { query: req.uri().query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED };
+        let page = crate::pairing_routes::signin_page(&st, req.headers(), peer, &view);
         return secured(page, None);
     }
     secured((StatusCode::UNAUTHORIZED, "token required: open the UI in a browser to sign in").into_response(), None)

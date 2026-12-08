@@ -13,8 +13,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 const CONFIG_LINE: &str = "this token comes from the config file; `--new` does not change it";
-const SUDO_LINE: &str = "run with sudo (the token file is readable by root and the linkwatch group)";
-const PORT_BUSY: &str = "port busy, change [web] listen";
+pub(super) const SUDO_LINE: &str = "run with sudo (the token file is readable by root and the linkwatch group)";
+pub(super) const PORT_BUSY: &str = "port busy, change [web] listen";
 const CHAT_LINE: &str = "Do not send this token in a chat: whoever has it controls the measurement.";
 
 /// The flags of the command.
