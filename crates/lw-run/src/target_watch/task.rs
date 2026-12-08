@@ -1,6 +1,6 @@
-//! The task of the target watch. It owns `TargetWatch` and reads a bounded queue. The producers
-//! (`security_loop`, one read per path every 5 s) use `try_send`, so the watch never blocks or delays a tick: a
-//! full queue drops the observation, and the next read comes 5 s later.
+//! The task of the target watch. It owns `TargetWatch` and reads a bounded queue. The producer
+//! (`security_loop`, one read per path every 5 s) uses `try_send`, so the watch never blocks or
+//! delays a tick: a full queue drops the observation, and the next read comes 5 s later.
 
 use super::{Observation, TargetWatch, WatchTap};
 use crate::Ctx;
@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
-/// Room in the queue: one read per path every 5 s; the watch reads at once, so 64 is far more than a busy minute needs.
+/// Room in the queue: one read per path every 5 s; the watch reads at once, so 64 is far more than
+/// a busy minute needs.
 const QUEUE: usize = 64;
 
 /// The network a session measures: the host fingerprint and the queue of the target watch. It is

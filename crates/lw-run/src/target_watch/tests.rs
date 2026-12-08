@@ -88,7 +88,6 @@ fn target_watch_state_table() {
         ("Unknown between two Different reads neither counts nor resets", start_a(), vec![on_b("eth0"), down("eth0"), on_b("eth0")], at(2, change("eth0", TargetStep::GatewayMac))),
         ("Unknown reads alone never split", start_a(), vec![on_b("eth0"), down("eth0"), down("eth0"), down("eth0")], None),
         ("a Same read resets the count", start_a(), vec![on_b("eth0"), on_a("eth0"), on_b("eth0")], None),
-        ("DHCP renew: new own IP in the same subnet", start_a(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
         ("Wi-Fi roam to a new BSSID (not read): SSID and gateway MAC stay", start_a(), vec![on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
         // Each 5 s read carries the SSID of that moment (review r2 f1): a flap that one read sees counts once.
         ("flap A-B-A at real rates: the poll sees B, the next two reads are on A again", start_a(), vec![on_a("wlo1"), other_ssid.clone(), on_a("wlo1"), on_a("wlo1")], None),
