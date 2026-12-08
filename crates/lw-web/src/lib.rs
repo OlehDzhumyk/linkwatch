@@ -283,7 +283,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/js/{name}", get(ui_module))
         .route("/style.css", get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }))
-        .route("/signin", get(signin::show).post(signin::submit))
+        .route("/signin", get(signin::show).post(signin::submit).layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)))
         .route("/signin.css", get(signin::style))
         .merge(api::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })

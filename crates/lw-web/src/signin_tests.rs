@@ -50,6 +50,11 @@ async fn post_form(addr: SocketAddr, body: &str, extra: &[&str]) -> (u16, String
     (code, head, body)
 }
 
+/// `application/x-www-form-urlencoded` value: every byte that is not alphanumeric is `%XX`.
+fn form_encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 fn location(head: &str) -> &str {
     head.lines().find_map(|l| l.strip_prefix("location: ")).unwrap_or("")
 }
@@ -153,6 +158,23 @@ async fn the_sign_in_form_sets_the_cookie_and_goes_back() {
     // The line that `sudo grep` prints is accepted as it is.
     let (c, h, _) = post_form(addr, &format!("token=+token+%3D+%22{TOK}%22+&next=%2F"), &[]).await;
     assert_eq!(c, 303, "{h}");
+    // All the lines of an older `sudo grep token` on the packaged file: the comment lines name
+    // other values in quotes ("0.0.0.0:8080"); only the line that starts with `token =` counts.
+    let pasted = format!(
+        "# Local only. To open the UI from other devices use \"0.0.0.0:8080\" AND set a token\n\
+         # (16+ characters of A-Z a-z 0-9 _ -), then open http://<device>:8080/?token=<token> once.\n\
+         # token = \"change-me-to-a-long-random-string\"\n\
+         token = \"{TOK}\"\n"
+    );
+    let (c, h, _) = post_form(addr, &format!("token={}&next=%2F", form_encode(&pasted)), &[]).await;
+    assert_eq!(c, 303, "{h}");
+    assert_cookie_with_lifetime(&h);
+    // The page shows the command that prints only that line.
+    let (_, _, b) = req(addr, "GET", "/", &[]).await;
+    assert!(b.contains("sudo grep '^token' /etc/linkwatch/linkwatch.toml"), "{b}");
+    // A body larger than the control limit is refused before it is read.
+    let big = format!("token={}&next=%2F", "a".repeat(crate::api::CONTROL_BODY_LIMIT + 1));
+    assert_eq!(post_form(addr, &big, &[]).await.0, 413);
     // `next` cannot send the browser to another host.
     for next in ["%2F%2Fevil.example", "https%3A%2F%2Fevil.example", "%2F%5Cevil.example", "evil"] {
         let (c, h, _) = post_form(addr, &format!("token={TOK}&next={next}"), &[]).await;

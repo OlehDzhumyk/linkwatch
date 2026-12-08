@@ -14,7 +14,8 @@ const SIGNIN_CSS: &str = include_str!("signin.css");
 const SIGNIN_CSP: &str = "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// The command that shows the token on a packaged install (`packaging/build-deb.sh`).
-const TOKEN_COMMAND: &str = "sudo grep token /etc/linkwatch/linkwatch.toml";
+/// `^token` skips the comment lines of the packaged file, which name other values in quotes.
+const TOKEN_COMMAND: &str = "sudo grep '^token' /etc/linkwatch/linkwatch.toml";
 
 /// Why the person sees the page again.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -150,9 +151,11 @@ fn safe_next(next: &str) -> String {
     local_target(p, q)
 }
 
-/// The token in a pasted text: the whole `token = "…"` line that the command prints is accepted.
+/// The token in a pasted text: the token itself, the `token = "…"` line that the command prints,
+/// or several lines of the settings file (the value of the line that starts with `token =`).
 fn pasted_token(text: &str) -> &str {
-    let t = text.trim();
+    let is_token_line = |l: &&str| l.strip_prefix("token").is_some_and(|r| r.trim_start().starts_with('='));
+    let t = text.lines().map(str::trim).find(is_token_line).unwrap_or(text.trim());
     match t.split_once(['"', '\'']) {
         Some((_, rest)) => rest.split(['"', '\'']).next().unwrap_or("").trim(),
         None => t,
