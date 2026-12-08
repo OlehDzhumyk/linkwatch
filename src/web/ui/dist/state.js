@@ -22,6 +22,7 @@ export const ADJ_FLOORS = ["off", "below", "above"];
  * "focus-point": CustomEvent<string> jumps to a point on the floor plan.
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
+ * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
 /** The newest data is older than `STALE_AFTER_MS` (the server or the link to it stopped). */

@@ -365,6 +365,7 @@ async function main(): Promise<void> {
   initSiteControls();
   initSupportDialog();
   bus.addEventListener("session-change", onSessionChange);
+  bus.addEventListener("status-wanted", () => void loadStatus());
   await loadStatus();
   void loadControl().then(() => { renderHeader(); renderAudit(); renderNowMeasure(); });
   void loadLiveMinutes();

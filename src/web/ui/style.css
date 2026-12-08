@@ -303,6 +303,12 @@ details.disc > summary:hover { color: var(--fg); }
 .hero-details { font-size: 13px; }
 #hero-alert-text { white-space: pre-line; }
 .hero-details summary { cursor: pointer; color: var(--muted); }
+/* The start check card (task 0419). A long fix or command wraps: no horizontal scroll. */
+.first-run { display: grid; gap: var(--s2); max-width: 72ch; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; overflow-wrap: anywhere; }
+.first-run p, .first-run ul { margin: 0; }
+.first-run ul { padding-left: var(--s4); }
+.first-run summary { cursor: pointer; color: var(--muted); }
+.first-run button { justify-self: start; }
 
 /* Vertical chain by default (phone, tablet); one row on wide screens. */
 .path-strip { display: flex; flex-direction: column; align-items: stretch; gap: 0; }

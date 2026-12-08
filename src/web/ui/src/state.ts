@@ -113,6 +113,7 @@ export type AdjFloor = (typeof ADJ_FLOORS)[number];
  * "focus-point": CustomEvent<string> jumps to a point on the floor plan.
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
+ * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
 

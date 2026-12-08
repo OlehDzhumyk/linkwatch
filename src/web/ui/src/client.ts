@@ -179,6 +179,32 @@ export const postRouterProbe = (body: RouterProbeBody): Promise<PostResult<Route
 export const postRouterCve = (body: CveLookupBody): Promise<PostResult<CveLookupResponse>> =>
   postJSON<CveLookupResponse>("/api/router/cve", body, 25000, "items");
 
+/**
+ * Asks for a new run of the start check (task 0419). The seconds to wait after a 429, else null:
+ * the next status shows what the monitor did (a new run, one that still goes on, or no access).
+ */
+export async function postStartCheck(): Promise<number | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch("/api/start-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      signal: ctl.signal,
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    signInOn(r.status);
+    const wait = r.status === 429 ? Number(r.headers.get("Retry-After")) : 0;
+    return wait > 0 ? wait : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface SupportReportOpts {
   audience: SupportAudience;
   lang: SupportLang;
