@@ -240,6 +240,8 @@ EventKind(kind="link_change").from
 EventKind(kind="link_change").iface
 EventKind(kind="link_change").kind
 EventKind(kind="link_change").to
+EventKind(kind="network_change") & NetworkChange
+EventKind(kind="network_change").kind
 EventKind(kind="network_info").fingerprint
 EventKind(kind="network_info").kind
 EventKind(kind="note").kind
@@ -502,6 +504,9 @@ NetworkCause = "router_log"
 NetworkCause = "router_reboot"
 NetworkCause = "router_wan_down"
 NetworkCause = "weak_signal"
+NetworkChange
+NetworkChange.iface
+NetworkChange.step
 NetworkFingerprint
 NetworkFingerprint.bssids
 NetworkFingerprint.gateway_ip
@@ -1116,3 +1121,14 @@ AlertWords.body
 AlertWords.title
 EventsResponse.alerts
 StatusResponse.outage_alert
+PathTarget
+PathTarget.gateway_ip
+PathTarget.gateway_mac
+PathTarget.iface
+PathTarget.role
+PathTarget.ssid
+PathTarget.subnet
+TargetStep
+TargetStep = "gateway_ip_subnet"
+TargetStep = "gateway_mac"
+TargetStep = "ssid"

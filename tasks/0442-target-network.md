@@ -5,7 +5,7 @@ status: doing
 priority: p1
 size: s
 depends:
-branch: t3/w30-0442
+branch: t3/w31-0442
 ---
 
 ## Why
@@ -31,3 +31,9 @@ Set by the spec.
 - Q1 (T9): Ethernet stays and Wi-Fi joins another network: split the whole session.
 - Q2 (T5): a new router with the same SSID and subnet (new gateway MAC) is a new network: new session. So an equal SSID does not end the check: a different gateway MAC still gives `Different`.
 - Q3 (T16): a return to network A opens a new session.
+
+## Rounds of the code step (spec §11)
+
+- [x] Round 1: model types, `SessionMeta.targets`, `EventKind::NetworkChange`, `same_target`, `CONFIRM_READS`.
+- [ ] Round 2: start rule and `TargetWatch` in lw-run.
+- [ ] Round 3: check, report end line, support pack, INSTALL, ADR.

@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Target network in the session format (task 0442, round 1):** `meta.json` can hold `targets`,
+  the network of each path at session start (gateway IP, gateway MAC, subnet, SSID), and the events
+  can hold a new kind `network_change` (path and rule step only, no value). One pure rule,
+  `lw_core::target_network::same_target`, decides "the same network": SSID first, then gateway MAC,
+  then gateway IP and subnet; a field with no value never splits. Nothing writes or reads the new
+  fields yet (rounds 2 and 3). Old sessions load as before.
 - **Sign-in page for the web UI (task 0439):** with `[web] token` set, a person without the token
   gets a sign-in page in English or Ukrainian in place of one line of plain text. It says how a
   person with sudo on the device reads the token, has a field to paste it, and shows no data. The
