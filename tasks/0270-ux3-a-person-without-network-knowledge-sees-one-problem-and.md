@@ -18,8 +18,8 @@ UI/UX critic, task 0267 (2026-12-06, synthetic demo only).
 ## Done when
 
 - [x] Write a short spec of the first screen and get the owner's yes before code.
-- [ ] (design 0417 section 3.0) The spec shows the canary question (where, when, how long) and the canary health mark of 0435 next to the answer; "canary not healthy" blames no network.
-- [ ] Owned files: src/web/ui/**, crates/lw-core/src/**, CHANGELOG.md
+- [x] (design 0417 section 3.0) The spec shows the canary question (where, when, how long) and the canary health mark of 0435 next to the answer; "canary not healthy" blames no network.
+- [x] Owned files: src/web/ui/**, crates/lw-core/src/**, CHANGELOG.md
 
 ## How to check
 
