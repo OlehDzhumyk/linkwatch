@@ -104,7 +104,8 @@ fn mac(t: &PathTarget) -> Option<[u8; 6]> {
     let mut parts = text.split([':', '-']);
     for o in &mut octets {
         let p = parts.next()?;
-        if p.len() != 2 {
+        // Two hex digits only: `from_str_radix` alone also takes a leading `+` (review r2 f4).
+        if p.len() != 2 || !p.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         *o = u8::from_str_radix(p, 16).ok()?;
