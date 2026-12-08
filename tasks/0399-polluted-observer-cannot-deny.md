@@ -1,11 +1,11 @@
 ---
 id: 0399
 title: A polluted observer can neither confirm nor deny a failure in compare (owner 2026-12-08)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0222
-branch:
+branch: t3/w18-0399
 ---
 
 ## Why
@@ -18,11 +18,18 @@ Kind: behaviour change (compare). Model: Sonnet.
 
 ## Done when
 
-- [ ] `reconcile` (and any other compare rule) ignores a polluted session as a "stayed up" witness.
-- [ ] Row: a clean point fails, a polluted point stays up -> the clean point's cause is unchanged;
+- [x] `reconcile` (and any other compare rule) ignores a polluted session as a "stayed up" witness.
+- [x] Row: a clean point fails, a polluted point stays up -> the clean point's cause is unchanged;
       red on base. Docs IA §10 M15 says both directions.
-- [ ] Every compare surface (JSON, Markdown, web, support pack) follows; no single-session change.
+- [x] Every compare surface (JSON, Markdown, web, support pack) follows; no single-session change.
 
 ## How to check
 
 `ak check fast`; full CI; UI check.
+
+## Result
+
+- When one clean point failed and only polluted points stayed up, there is nothing to compare: no
+  concurrent incident is listed (the same as for a point with a gap).
+- Compare JSON, Markdown, web and support pack read `unaffected` and `kind`, so no surface code changed.
+- The cable of a polluted observer is no witness for another point; the own cable of one session still is.

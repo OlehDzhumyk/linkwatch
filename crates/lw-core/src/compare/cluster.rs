@@ -1,13 +1,14 @@
 //! Steps 4 and 5 of `compare`: the time with 2+ observers, and the clusters of network-caused
 //! episodes across sessions within the clock tolerance.
 
-use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, kind, trust};
+use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, SessionRow, kind, trust};
 use crate::analyze::{Episode, SessionResult};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
 
 /// Correlated incidents of the clusters with 2+ active observers, and the tallies by kind. A
-/// cluster that only polluted observers saw is `not_confirmed` and in no tally (rule M15).
+/// cluster that only polluted observers saw is `not_confirmed` and in no tally. A polluted observer
+/// that stayed up is not listed and does not count as active (rule M15).
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
@@ -45,29 +46,21 @@ pub(super) fn correlate(
     let mut tally = kind::Tallies::default();
     for c in clusters {
         let aff_idx: BTreeSet<usize> = c.items.iter().map(|(i, _)| *i).collect();
-        let active: Vec<usize> = sessions
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                if aff_idx.contains(&i) {
-                    return Some(i);
-                }
-                let (Some(f), Some(t)) = (s.report.from, s.report.to) else { return None };
-                let has_active_iface = s.report.ifaces.iter().any(|inf| inf.ticks > 0);
-                let covered = f <= c.end + tol && t >= c.start - tol;
-                let gapped = s.gaps.iter().any(|(gs, ge)| *gs < c.end + tol && *ge > c.start - tol);
-                (has_active_iface && covered && !gapped).then_some(i)
-            })
-            .collect();
-        if active.len() < 2 {
+        let present: Vec<usize> =
+            (0..sessions.len()).filter(|&i| aff_idx.contains(&i) || measured_during(&sessions[i], c.start, c.end, tol)).collect();
+        let active: Vec<usize> = present.iter().copied().filter(|&i| aff_idx.contains(&i) || trust.is_clean(i)).collect();
+        // `not_confirmed` claims nothing, so a polluted second point is enough to list it.
+        let confirmed = trust.has_clean(&aff_idx);
+        if if confirmed { active.len() } else { present.len() } < 2 {
             continue;
         }
         let unaff_idx: Vec<usize> = active.iter().copied().filter(|i| !aff_idx.contains(i)).collect();
         let affected: Vec<String> = aff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
         let unaffected: Vec<String> = unaff_idx.iter().map(|&i| sessions[i].label.clone()).collect();
 
-        let view = kind::ClusterView { items: &c.items, affected: &aff_idx, unaffected: &unaff_idx, active: active.len(), session_bands };
-        let (kind, detail) = if trust.has_clean(&aff_idx) {
+        let view =
+            kind::ClusterView { items: &c.items, affected: &aff_idx, unaffected: &unaff_idx, active: active.len(), session_bands, trust };
+        let (kind, detail) = if confirmed {
             kind::of(&view, |i| sessions[i].label.clone(), &mut tally)
         } else {
             (CorrelatedKind::NotConfirmed, trust::NOT_CONFIRMED.to_string())
@@ -75,6 +68,14 @@ pub(super) fn correlate(
         correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
     }
     (correlated, tally)
+}
+
+/// Whether `s` measured from `start` to `end`: it has probe ticks, covers the time and has no gap in it.
+fn measured_during(s: &SessionResult, start: DateTime<Utc>, end: DateTime<Utc>, tol: Duration) -> bool {
+    let (Some(f), Some(t)) = (s.report.from, s.report.to) else { return false };
+    let covered = f <= end + tol && t >= start - tol;
+    let gapped = s.gaps.iter().any(|(gs, ge)| *gs < end + tol && *ge > start - tol);
+    SessionRow::measures(&s.report) && covered && !gapped
 }
 
 /// Hours when 2 or more sessions were active at the same time.

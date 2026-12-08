@@ -346,7 +346,11 @@ are design only; M7 has no data.
 
 M15 (compare; the advice side is not built): the level is `Report.observer_trust` of each session;
 `caution` is tolerated. An incident that only `polluted` observers saw is `not_confirmed`: no finding
-counts it, also when two polluted observers share it, and it corrects no cause. A polluted point is
+counts it, also when two polluted observers share it, and it corrects no cause. A `polluted` observer
+that stayed up cannot deny a failure: no incident lists it as unaffected or counts it, so it corrects no
+cause and makes no incident "local". When one clean point failed and only polluted points stayed up,
+the comparison lists no incident. The cable of a polluted observer makes no outage "Wi-Fi only"
+(in the comparison and in the support pack). A polluted point is
 never ranked best or worst, and its row says "not ranked" (compare view, Markdown, support pack).
 Its numbers stay as measured, so no real outage is hidden. With no clean observer the report also has
 a blind (`network`, `observer_polluted`), no ranking and no network fault.

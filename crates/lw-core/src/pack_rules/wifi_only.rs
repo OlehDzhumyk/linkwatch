@@ -2,7 +2,7 @@
 
 use crate::analyze::{Episode, SessionResult};
 use crate::classify::GatewayEvidence;
-use crate::compare::{match_networks, one_path::is_one_network};
+use crate::compare::{is_polluted, match_networks, one_path::is_one_network};
 use crate::model::{IfaceRole, Verdict};
 use chrono::{DateTime, Utc};
 
@@ -43,6 +43,12 @@ fn can_disprove(cable: &SessionResult, own: &SessionResult, ep: &Episode) -> boo
     !unproven || (!std::ptr::eq(cable, own) && is_one_network(match_networks(&cable.network, &own.network).0))
 }
 
+/// Whether the cable of session `cable` may speak about an outage of session `own`: its own session
+/// always, another one only when its observer is not polluted (rule M15).
+fn is_witness(cable: &SessionResult, own: &SessionResult) -> bool {
+    std::ptr::eq(cable, own) || !is_polluted(cable)
+}
+
 /// Whether `a` and `b` overlap.
 fn overlaps(a: &Episode, b: &Episode) -> bool {
     a.start <= b.end && b.start <= a.end
@@ -69,10 +75,10 @@ fn cable_stayed_up(s: &SessionResult, (from, to): Span, ep: &Episode) -> bool {
 /// ([`cable_failed_during`], task 0388). Then it shows that Wi-Fi failed and the cable did not when
 /// analyze or the comparison named it `wifi_problem` (a fine path stayed up), or when analyze does
 /// not place it beyond the radio (`Episode::failed_beyond_radio`) and a cable that can disprove it
-/// stayed up ([`cable_stayed_up`], [`can_disprove`]).
+/// stayed up ([`cable_stayed_up`], [`can_disprove`]) and may speak about it ([`is_witness`]).
 fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], cable: &[(&SessionResult, Span)]) -> bool {
-    let beside_cable =
-        || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| cable_stayed_up(s, span, ep) && can_disprove(s, own, ep));
+    let disproves = |s, span| is_witness(s, own) && cable_stayed_up(s, span, ep) && can_disprove(s, own, ep);
+    let beside_cable = || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| disproves(s, span));
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
         && !cable_failed_during(sessions, ep)

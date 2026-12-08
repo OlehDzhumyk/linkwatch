@@ -20,6 +20,8 @@ pub mod one_path;
 mod rows;
 mod trust;
 
+pub(crate) use trust::is_polluted;
+
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,
