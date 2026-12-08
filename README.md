@@ -1,5 +1,37 @@
 # linkwatch
 
+**Is it my device, my router, or the internet? linkwatch records where your home connection failed, when, and for how long.**
+
+<img src="docs/images/now-wifi-problem.png" width="720" alt="The Now view of linkwatch: the verdict Wi-Fi problem, the path from the monitor to the internet, the last hour and three incidents with start time and duration">
+
+*The Now view with synthetic demo data, from the development version. The newest release can look different.*
+
+## Install in 3 steps
+
+You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bit OS), a mini PC, or a laptop on mains power. It measures its own connection, not your phone.
+
+1. **Download.** Find your CPU type with `dpkg --print-architecture`. Set `V` to the newest version on [Releases](https://github.com/OlehDzhumyk/linkwatch/releases) (a release without a suffix such as `-rc.1`) and run:
+   ```sh
+   dpkg --print-architecture     # amd64 or arm64; another value: see docs/INSTALL.md §2
+   V=0.13.0
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_$(dpkg --print-architecture).deb
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt && sha256sum -c --ignore-missing SHA256SUMS.txt
+   ```
+2. **Install:** `sudo dpkg -i linkwatch_${V}_$(dpkg --print-architecture).deb`
+3. **Check, then start.** Correct each `FAIL` line of the check before you start.
+   ```sh
+   sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
+   sudo systemctl start linkwatch
+   ```
+
+Open `http://127.0.0.1:8080/` on that computer. For a headless board, or to use your phone, set `listen` and `token` first: [INSTALL §4](docs/INSTALL.md#4-configure).
+
+An Ethernet cable alone is enough to start, but it says less about the cause. Connect Wi-Fi in your OS, now or later: linkwatch never joins a network. Cable and Wi-Fi together can tell a Wi-Fi fault from a router or line fault.
+
+**New versions:** linkwatch does not check for them. [Follow the releases](docs/INSTALL.md#follow-releases). Full guide: [**docs/INSTALL.md**](docs/INSTALL.md).
+
+---
+
 [![CI](https://github.com/OlehDzhumyk/linkwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/OlehDzhumyk/linkwatch/actions/workflows/ci.yml)
 [![Release](https://github.com/OlehDzhumyk/linkwatch/actions/workflows/release.yml/badge.svg)](https://github.com/OlehDzhumyk/linkwatch/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE.md)
@@ -7,7 +39,7 @@
 ![Pure Rust](https://img.shields.io/badge/Rust-Pure%20%23!%5Bforbid(unsafe_code)%5D-orange)
 
 **Continuous network path monitor & router security diagnostics for Linux.**  
-Find out definitively where your connection breaks: **Wi-Fi**, the **router**, the **ISP line**, **DNS**, or the **monitoring host itself**.
+It compares the layers of each path: **Wi-Fi**, the **router**, the **ISP line**, **DNS**, and the **monitoring host itself**.
 
 `linkwatch` runs continuously on a Raspberry Pi, mini PC, or Linux box next to your router — probing Wi-Fi and wired Ethernet concurrently every second, isolating ISP vs wireless faults, auditing your gateway, and turning raw telemetry into crisp incident reports.
 
@@ -61,27 +93,25 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
 
 ---
 
-## Quick Install
+## Build and package
 
-Step-by-step guide for a first measurement: [**docs/INSTALL.md**](docs/INSTALL.md).
+To install a release, use the 3 steps at the top. This section is for other CPU types and local changes.
 
-### 1. `.deb` package
+### Build from source (static musl or native release)
 
-Each release has `.deb` and `.tar.gz` files for amd64 and arm64, with `SHA256SUMS.txt`: see [Releases](https://github.com/OlehDzhumyk/linkwatch/releases). To build the package yourself, build the binary (section 2), then:
+```sh
+cargo build --release --locked
+# or static cross-compile without a C toolchain (uses pure-Rust crypto/TLS + rust-lld):
+cargo build --release --locked --target aarch64-unknown-linux-musl
+```
+
+Make and install the package from your build:
 
 ```sh
 packaging/build-deb.sh target/release/linkwatch     # -> target/deb/linkwatch_<version>_<arch>.deb
 sudo dpkg -i target/deb/linkwatch_<version>_amd64.deb   # or _arm64.deb
 sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
 sudo systemctl start linkwatch
-```
-
-### 2. Build from source (static musl or native release)
-
-```sh
-cargo build --release --locked
-# or static cross-compile without a C toolchain (uses pure-Rust crypto/TLS + rust-lld):
-cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
 #### Cargo features

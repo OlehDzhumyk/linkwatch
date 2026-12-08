@@ -11,6 +11,11 @@ All notable changes to `linkwatch` are documented in this file.
   enough samples". It names no layer. When only polluted points measured a cable, the "Wi-Fi-only"
   warning and the "already ruled out" cable line now say that the cable was on a busy or faulty
   point. A pack of one session and a pack with a point that is not polluted keep their headline.
+- **README and INSTALL start with the internet canary user (task 0418):** the README opens with
+  one sentence (device, router or internet; when and for how long), a Now view screenshot from the
+  synthetic demo data and 3 install steps. Both files give `dpkg --print-architecture` and one
+  download line for `amd64` and `arm64`. INSTALL says how a cable-only board joins Wi-Fi later in
+  the OS and how to follow releases; linkwatch does no update check over the network.
 - **The cable of a polluted point decides nothing in the support pack (task 0416, rule M15):** with
   two or more sessions, an unhealthy cable of a session with Observer Trust `polluted` no longer
   cancels a clean "Wi-Fi only" fault. When only polluted points measured a cable, the pack to the

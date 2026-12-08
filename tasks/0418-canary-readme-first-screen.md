@@ -1,11 +1,11 @@
 ---
 id: 0418
 title: README and INSTALL first screen for an internet canary user
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/w27-0418
 ---
 
 ## Why
@@ -17,11 +17,11 @@ Model: Sonnet. Kind: docs. Runs in wave A.
 
 ## Done when
 
-- [ ] README first screen: one sentence (what it answers), one synthetic screenshot of the Now view, 3 install steps, then the details.
-- [ ] README and INSTALL §2 give `dpkg --print-architecture` and one download line per type.
-- [ ] INSTALL says how to follow releases (no update check over the network).
-- [ ] No private data in the screenshot (synthetic UI demo data only).
-- [ ] Owned files: README.md, docs/INSTALL.md, docs/images/**, CHANGELOG.md, tasks/0418-*.md
+- [x] README first screen: one sentence (what it answers), one synthetic screenshot of the Now view, 3 install steps, then the details.
+- [x] README and INSTALL §2 give `dpkg --print-architecture` and one download line per type.
+- [x] INSTALL says how to follow releases (no update check over the network).
+- [x] No private data in the screenshot (synthetic UI demo data only).
+- [x] Owned files: README.md, docs/INSTALL.md, docs/images/**, CHANGELOG.md, tasks/0418-*.md
 
 ## How to check
 
