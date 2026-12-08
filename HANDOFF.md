@@ -18,14 +18,16 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 - N2 answered by the agent-kit thread 2026-12-08: add `sh scripts/verify-linkwatch.test.sh` to `scripts/ci.sh` step "agent hook and script tests" and to `.github/workflows/ci.yml:94`; not an `ak check` gate (CI container has no `ak`). Also: ci.yml:94 lacks `test-handoff-check.sh` and `test-decision-log.sh`. Task 0389 (brief needs `Gate changes allowed:`).
 
+- Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
+
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w15-0379, base a89e41d (redo: per-path open run with origin; old t3/w11-live-on-base held, close at merge) | w15-0379 (Opus) | started | Opus review, merge |
-| 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | round 3 (tests only, owner N5) sent; wait for report, then Opus check and `ak review verify --round 2` | merge |
+| 0388 | t3/w13-0388 (0537b34) | w13-0388 (Opus) | round 3 done: CI green, local 760 ok; 1/9 mutations run (classifier blocked 8, traced) | Opus trace check running, then `ak review verify --round 2`, merge |
 | 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
 | 0389 | t3/w15-0389 (CI: ci.sh + ci.yml script tests, N2) | w15-0389 (Haiku) | started | Sonnet/Opus review, merge |
-| 0371 | t3/w15-0371, base a89e41d (merges t3/w10-0371-design first; proof gate, spec approved N1) | w15-0371 (Opus) | started; holds the local-Docker slot | Opus review, merge |
+| 0371 | t3/w15-0371, base 352b468 (spec merged to master by the coordinator: worker merge is blocked by the pre-merge-commit hook) | w15-0371 (Opus) | restarted from 352b468; holds the local-Docker slot | Opus review, merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
