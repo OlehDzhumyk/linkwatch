@@ -138,6 +138,12 @@ pub struct LiveSnapshot {
     pub router: Option<RouterSample>,
     pub lan: Option<LanSample>,
     pub lan_history: VecDeque<LanPoint>,
+    /// The outage alert that is open (sent, no recovery yet; task 0420). The web shows it as a
+    /// banner.
+    pub outage_alert: Option<AlertEntry>,
+    /// The newest outage alerts and recoveries, at most [`ALERTS_KEPT`], oldest first. Empty after
+    /// a restart: the incident list is the record.
+    pub alerts: VecDeque<AlertEntry>,
 }
 
 impl LiveSnapshot {
@@ -234,5 +240,81 @@ mod tests {
         assert_eq!(snap.events.len(), EVENTS_KEPT, "the heartbeat is not an event; the oldest events are gone");
         assert_eq!(snap.events.front().map(|e| e.seq), Some(4));
         assert_eq!(snap.dropped_records, 7);
+    }
+}
+
+/// Most outage alerts kept in [`LiveSnapshot::alerts`] (task 0420): the recent ones for the event
+/// list. The incident list of the report is the record, so a short list is enough.
+pub const ALERTS_KEPT: usize = 20;
+
+/// The title and body of an alert in one language.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct AlertWords {
+    pub title: String,
+    pub body: String,
+}
+
+/// What an outage alert says.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum AlertKind {
+    /// The network is to blame (the urgent alert).
+    Network,
+    /// The measuring host stalled: not the network.
+    HostStalled,
+    /// The paths are healthy again after an alert.
+    Recovery,
+}
+
+/// One outage alert as the run sent it (task 0420), in every language of the alert text, so the
+/// web UI shows the same words as ntfy.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct AlertEntry {
+    pub at: chrono::DateTime<chrono::Utc>,
+    pub kind: AlertKind,
+    /// The live verdict of the alert; `all_ok` for a recovery.
+    pub verdict: Verdict,
+    pub en: AlertWords,
+    pub uk: AlertWords,
+}
+
+impl LiveSnapshot {
+    /// Keeps `e` among the recent alerts. An outage alert is open until its recovery.
+    pub fn push_alert(&mut self, e: AlertEntry) {
+        self.outage_alert = (e.kind != AlertKind::Recovery).then(|| e.clone());
+        self.alerts.push_back(e);
+        while self.alerts.len() > ALERTS_KEPT {
+            self.alerts.pop_front();
+        }
+    }
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::*;
+
+    fn entry(i: i64, kind: AlertKind) -> AlertEntry {
+        let words = AlertWords { title: i.to_string(), body: String::new() };
+        let at = chrono::DateTime::from_timestamp(1_800_000_000 + i, 0).unwrap();
+        AlertEntry { at, kind, verdict: Verdict::RouterProblem, en: words.clone(), uk: words }
+    }
+
+    /// Task 0420: an alert is open until its recovery, and only the newest alerts stay.
+    #[test]
+    fn an_alert_stays_open_until_its_recovery_and_the_list_is_bounded() {
+        let mut s = LiveSnapshot::default();
+        s.push_alert(entry(0, AlertKind::HostStalled));
+        s.push_alert(entry(1, AlertKind::Network));
+        assert_eq!(s.outage_alert.as_ref().map(|e| e.kind), Some(AlertKind::Network), "the newer alert is the open one");
+        s.push_alert(entry(2, AlertKind::Recovery));
+        assert_eq!(s.outage_alert, None);
+        for i in 3..(ALERTS_KEPT as i64 + 10) {
+            s.push_alert(entry(i, AlertKind::Network));
+        }
+        assert_eq!(s.alerts.len(), ALERTS_KEPT);
+        assert_eq!(s.alerts.back().map(|e| e.en.title.as_str()), Some((ALERTS_KEPT as i64 + 9).to_string().as_str()));
     }
 }

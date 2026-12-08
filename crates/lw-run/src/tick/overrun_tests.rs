@@ -116,7 +116,7 @@ fn an_outage_alerts_as_a_host_stall_until_enough_ticks_are_on_time() {
         "the urgent alert comes 60 s after the mark cleared"
     );
     assert!(got[0].1.title.contains("host stalled") && got[0].1.title.contains("not confirmed"), "{}", got[0].1.title);
-    assert_eq!(got[1].1.title, "linkwatch outage: router_problem");
+    assert_eq!(got[1].1.title, "linkwatch: network outage");
     let body = &got[0].1.body;
     assert!(body.contains("started late") && body.contains("ran long"), "both causes of a late tick: {body}");
 }

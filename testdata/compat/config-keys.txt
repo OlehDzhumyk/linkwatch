@@ -72,3 +72,6 @@ web.token
 web.view
 web.view = "open"
 web.view = "token"
+alerts.lang
+alerts.lang = "en"
+alerts.lang = "uk"

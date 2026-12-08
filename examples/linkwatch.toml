@@ -164,6 +164,8 @@ interval_s = 15
 # min_outage_s = 60
 # security_events = true
 # cooldown_s = 300
+# Language of the outage alert text: "en" (default) or "uk".
+# lang = "en"
 
 [advisor]
 # Readiness advisor (`linkwatch check`, run events). Accept a risk and it stays silent.

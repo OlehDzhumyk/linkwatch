@@ -65,6 +65,7 @@ use crate::analyze::Report;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
+pub mod alert_text;
 mod all_polluted;
 mod dbm;
 mod dhcp_age;
