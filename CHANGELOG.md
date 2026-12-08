@@ -6,11 +6,13 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Added
 - **The service checks its host at start (task 0419, round 1):** `linkwatch run` runs the `check`
-  items (without the web port line) beside the measurement, which does not wait for it or stop for
-  it. The journal gets `start check: GO|GO WITH CAVEATS|NO-GO; top action: …` and every `FAIL` line,
+  items beside the measurement, which does not wait for it or stop for it. This run has no web port
+  line, no line about the next start, and it triggers no Wi-Fi scan (`linkwatch check` still does).
+  The journal gets `start check: GO|GO WITH CAVEATS|NO-GO; top action: …` and every `FAIL` line,
   also with `--no-web`. A run ends after 60 s at the latest. `GET /api/status` has the new field
   `first_run` (null after 60 minutes unless the level is NO-GO), and `POST /api/start-check` checks
-  again (owner only, one run at a time, one start per 30 s). The card in the web UI comes in
+  again (owner only, one run at a time, one start per 30 s; a run that hangs takes no new
+  request). The card in the web UI comes in
   round 2.
 - **Sign in another browser by code (task 0443 step 2):** the sign-in page shows a code
   (`k7mq-2xfp`) and a QR code of `/pair?code=…`. The owner approves it from a signed-in phone
