@@ -52,3 +52,8 @@ no episode (`verdict/nothing_measured.rs`). A live verdict that names a failure 
   (measured ticks against no-link ticks) needs a decision on its limit.
 - `verify-linkwatch` has no `nothing_measured` row: a second daemon run needs a second config in
   `testdata/verify-linkwatch/` (not owned by this brief).
+- Review 0379 r2 Opus f2 (should CONFIRMED, before this task): `crates/lw-run/src/summary.rs:79` gives a
+  no-link session `availability_pct` 0.0 (`unwrap_or(0.0)`); the Sessions list shows a red "0.00%" pill
+  beside the `unknown` verdict. Write no availability (null) when no path had a measured tick.
+- Split from stack w11-live (coordinator, 2026-12-08): 0379 failed round 2, so 0383 merges alone on
+  branch t3/w11-0383 (commits cherry-picked from t3/w11-live-on-base f40c3b5, 97fc08d, d228fa6, 00c186b).
