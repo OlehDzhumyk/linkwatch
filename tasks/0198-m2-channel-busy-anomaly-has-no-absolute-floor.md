@@ -55,6 +55,15 @@ Golden diff:
   `anomalies`, `channel busy %` with a peak just below 20 % on a usual value below 1 %. The signal
   entry stays. Edited by hand; the local golden check did not run in this branch.
 
+Mutation check (CI host): the signal got `Some(BUSY_ANOMALY_FLOOR_PCT)` in `anomalies`.
+`busy_anomalies_start_at_a_floor_and_the_other_metrics_have_none` failed:
+
+```
+assertion `left == right` failed: values under 20 stay anomalies
+  left: ["router RTT ms", "internet RTT ms"]
+ right: ["router RTT ms", "internet RTT ms", "signal dBm (weaker)"]
+```
+
 ## Follow-ups
 
 - Run the local golden check on `local-k-a` after the merge.
