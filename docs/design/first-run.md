@@ -1,6 +1,6 @@
 # First run: start check card and baseline card (task 0419, step 1)
 
-Status: spec, waits for the owner's yes, 2026-12-08. Docs only; no code before the yes.
+Status: spec, owner yes 2026-12-08 (questions 1-3 of §8: yes). Code round 1 after 0443 step 2 merges.
 Task: [tasks/0419-canary-first-run.md](../../tasks/0419-canary-first-run.md).
 Fits: [EVIDENCE-AND-CANARY.md](EVIDENCE-AND-CANARY.md) §3 steps 3-5,
 [first-screen.md](first-screen.md) (0270), [web-token.md](web-token.md) (0440, ADR 0014),
@@ -247,6 +247,8 @@ yes, generated and committed. Features: no feature gate; `--no-default-features`
 (owner question 1 may make one).
 
 ## 8. Owner questions
+
+Owner 2026-12-08: yes to 1, 2 and 3. Question 3 is task 0447.
 
 1. "Check again" button with `POST /api/start-check` (owner only, one run per 30 s)?
    Recommended: yes. Reason: the person sees the result of a fix at once, with no restart and no
