@@ -148,10 +148,11 @@ impl Writer {
 
     /// Final flush and fsync; writes summary.json when given.
     pub(crate) fn finish(&mut self, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
-        self.retention.close();
         self.emit_pending_drops(stamp(self.hooks.clock.as_ref()));
         self.flush_all();
         self.maybe_fsync(true);
+        // After the final flush: a running pass must not delay the data (review 0448 f6).
+        self.retention.close();
         self.publish_drop_total();
         let lost = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
         if lost > 0 || self.disk_skipped > 0 {

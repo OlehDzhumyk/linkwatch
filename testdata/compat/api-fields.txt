@@ -745,6 +745,7 @@ RetentionDeletion.rule
 RetentionDeletion.session
 RetentionEvent
 RetentionEvent.age_backlog_days
+RetentionEvent.ahead_at
 RetentionEvent.ahead_days
 RetentionEvent.clock
 RetentionEvent.deleted

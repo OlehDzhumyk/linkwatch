@@ -127,6 +127,7 @@ event.reconnect.iface
 event.reconnect.not_before
 event.retention
 event.retention.age_backlog_days
+event.retention.ahead_at
 event.retention.ahead_days
 event.retention.clock
 event.retention.deleted

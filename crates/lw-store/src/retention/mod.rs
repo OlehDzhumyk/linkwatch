@@ -78,6 +78,7 @@ fn event_of(s: &Saved, deleted: Vec<RetentionDeletion>) -> RetentionEvent {
         age_backlog_days: s.age_backlog_days,
         deleted,
         over_budget_bytes: s.over_budget_bytes,
+        ahead_at: s.ahead.as_ref().map(|a| a.at),
     }
 }
 

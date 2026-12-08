@@ -25,4 +25,8 @@ age_backlog_days: number, deleted?: Array<RetentionDeletion>,
 /**
  * The data dir stays above `max_bytes` with this many bytes: only protected data is left.
  */
-over_budget_bytes?: number, };
+over_budget_bytes?: number, 
+/**
+ * When the clock moved `ahead_days` ahead of the newest data (the open or the step).
+ */
+ahead_at?: string, };

@@ -137,6 +137,9 @@ pub struct RetentionEvent {
     /// The data dir stays above `max_bytes` with this many bytes: only protected data is left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over_budget_bytes: Option<u64>,
+    /// When the clock moved `ahead_days` ahead of the newest data (the open or the step).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_at: Option<DateTime<Utc>>,
 }
 
 #[cfg(test)]

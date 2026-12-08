@@ -30,7 +30,9 @@ fn line(r: &Retention, last: Option<RetentionEvent>) -> Item {
         return item(Level::Warn, NAME, detail, Some("raise storage.retention.max_bytes or free the disk"));
     }
     let (level, state) = clock_text(r, &ev);
-    let fix = (level == Level::Warn).then_some("enable time sync (systemd-timesyncd or chrony)");
+    // Only `unsynced` warns; a hold or a new clock waits by design and has nothing to repair.
+    let fix = (level == Level::Warn)
+        .then_some("enable systemd-timesyncd, or chrony with its command port on (age deletion needs a proof of sync)");
     item(level, NAME, format!("{limits}; {state}"), fix)
 }
 
@@ -45,13 +47,13 @@ fn clock_text(r: &Retention, ev: &RetentionEvent) -> (Level, String) {
         RetentionClock::Unsynced => {
             (Level::Warn, format!("age deletion waits: clock not in sync since {} ({n} old days kept)", at(ev.since)))
         }
-        RetentionClock::Hold => (Level::Warn, format!("age deletion waits after a clock step until {} ({n} old days kept)", at(ev.until))),
+        RetentionClock::Hold => (Level::Info, format!("age deletion waits after a clock step until {} ({n} old days kept)", at(ev.until))),
         _ if ev.ahead_days.is_some() => (
             Level::Info,
             format!(
                 "clock moved {} days ahead of the newest data at {} (age deletion runs slowly)",
                 ev.ahead_days.unwrap_or(0),
-                at(ev.since)
+                at(ev.ahead_at)
             ),
         ),
         RetentionClock::Suspect => (Level::Info, format!("age deletion runs slowly while the clock is new ({n} old days left)")),
@@ -77,6 +79,7 @@ mod tests {
             age_backlog_days: 4,
             deleted: vec![],
             over_budget_bytes: None,
+            ahead_at: None,
         }
     }
 
@@ -93,14 +96,24 @@ mod tests {
                 Level::Warn,
                 "clock not in sync since 2026-03-01 10:00 UTC (4 old days kept)",
             ),
-            ("hold", on(), Some(ev(RetentionClock::Hold)), Level::Warn, "after a clock step until 2026-03-02 10:00 UTC (4 old days kept)"),
+            (
+                "hold: in sync, it waits; no fix",
+                on(),
+                Some(ev(RetentionClock::Hold)),
+                Level::Info,
+                "after a clock step until 2026-03-02 10:00 UTC (4 old days kept)",
+            ),
             ("suspect", on(), Some(ev(RetentionClock::Suspect)), Level::Info, "runs slowly while the clock is new (4 old days left)"),
             (
                 "ahead",
                 on(),
-                Some(RetentionEvent { ahead_days: Some(40), ..ev(RetentionClock::Stable) }),
+                Some(RetentionEvent {
+                    ahead_days: Some(40),
+                    ahead_at: Some(chrono::Utc.with_ymd_and_hms(2026, 2, 20, 8, 0, 0).unwrap()),
+                    ..ev(RetentionClock::Stable)
+                }),
                 Level::Info,
-                "clock moved 40 days ahead",
+                "clock moved 40 days ahead of the newest data at 2026-02-20 08:00 UTC",
             ),
             ("stable", on(), Some(ev(RetentionClock::Stable)), Level::Ok, "age deletion runs (4 old days left)"),
             (
