@@ -24,9 +24,9 @@ pub struct NetworkFingerprint {
 
 /// The network one path measures: read at session start, stored in `meta.json` (`targets`). Every
 /// field is optional: a path down or an empty ARP entry gives no value, and no value never splits.
-/// BSSID is not here: it changes on roaming inside one network.
+/// BSSID is not here: it changes on roaming inside one network. No ts binding: no API type holds
+/// it yet (task 0442 round 3 adds one with the API field).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PathTarget {
     pub iface: String,
     pub role: IfaceRole,

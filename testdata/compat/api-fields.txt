@@ -1121,13 +1121,6 @@ AlertWords.body
 AlertWords.title
 EventsResponse.alerts
 StatusResponse.outage_alert
-PathTarget
-PathTarget.gateway_ip
-PathTarget.gateway_mac
-PathTarget.iface
-PathTarget.role
-PathTarget.ssid
-PathTarget.subnet
 TargetStep
 TargetStep = "gateway_ip_subnet"
 TargetStep = "gateway_mac"
