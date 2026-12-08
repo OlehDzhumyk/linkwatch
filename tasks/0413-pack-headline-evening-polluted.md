@@ -1,11 +1,11 @@
 ---
 id: 0413
 title: Pack headline and evening signs leave out a polluted session
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0412
-branch:
+branch: t3/w22-0413
 ---
 
 ## Why
@@ -14,6 +14,25 @@ Review 0412 r2 f1 (should, CONFIRMED by code reading; .git/handover/wave15/0412-
 - `headline_report` (crates/lw-support-report/src/lib.rs:138) uses the episodes of all sessions: with 2+ sessions the pack headline can say "line" from a polluted point alone.
 - The evening signs (crates/lw-support-report/src/facts.rs:58) read the findings of all sessions: a polluted point can cause or cancel the ISP `EveningCongestion` ask.
 Fix: both read through the one polluted rule (`pack_rules::counted_episodes` / `is_polluted`). Kind: behaviour change (pack). Model: Sonnet.
+
+## State table
+
+Rule: with 2+ sessions a polluted point (`compare::is_polluted`) leaves the pack headline in full
+(paths, episodes, the four incident counts, `f_degraded`) and its evening findings count for
+nothing. The headline and the evening answer are the ones without that point. A, C: clean, up.
+B, D: polluted unless said.
+
+| Case | Pack headline | Evening ask / household finding | Base (if other) |
+|------|---------------|---------------------------------|-----------------|
+| A, B one-path line outage, C | no line | - | line |
+| only B line outage (2 sessions) | single path, clean (A) | - | line |
+| B alone (1 session: not polluted) | line | B's own findings count | |
+| B has `f_degraded`, A, C | healthy | - | degraded |
+| B has an observer, load or inconclusive incident, A, C | healthy | - | counts B's |
+| every point polluted | `waiting` (no layer named) | no / no | line; B's findings count |
+| B `f_evening_rtt`, A, C | - | no / no | yes / no |
+| A `f_evening_rtt`, B `f_lan_evening`, C | - | yes / no | no / yes |
+| A `f_evening_rtt`, clean B `f_lan_evening`, C | - | no / yes | |
 
 ## Done when
 
