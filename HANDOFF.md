@@ -38,7 +38,7 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 2 | t3/w38-0443-s2 | w38-0443-s2 (Opus) | pairing by code and QR, full access | Opus review, merge; then step 3 (guest) |
 | 0326 round 2a | t3/w39-0326-2a | w39-0326-2a (Opus) | retention config keys and the day-file pass | Opus review, local golden, merge; then 2b after 0419 |
-| 0419 step 1 | t3/w40-0419-spec | w40-0419-spec (Opus) | re-scope after 0440/0443, spec docs/design/first-run.md | owner yes, then code after 0443 s2 and 0326 2a |
+| 0419 | (spec merged 60bf437, owner yes) | - | code round 1 (docs/design/first-run.md) | start after 0443 s2 merges; 0447 after 0326 2a |
 
 Owner waits (2026-12-08 evening):
 - 0443 spec §14: owner yes to all 3 (2026-12-08 evening). Step 2 in flight; step 3 (guest, ADR 0017) after it.
