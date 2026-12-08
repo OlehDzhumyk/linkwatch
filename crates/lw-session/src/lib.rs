@@ -39,6 +39,7 @@ mod kept;
 pub mod limits;
 mod seed;
 pub mod window;
+pub mod windowed;
 
 #[cfg(test)]
 pub(crate) mod analysis_tests;
@@ -225,3 +226,5 @@ mod counters_tests {
 
 #[cfg(test)]
 mod window_tests;
+#[cfg(test)]
+mod windowed_tests;

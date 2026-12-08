@@ -55,8 +55,11 @@ impl HeavyQueue {
 #[derive(Clone)]
 pub struct Analysis {
     pub queue: HeavyQueue,
-    /// Days of the analysis window (`lw_session::window::window_days`); `None` with retention off.
-    pub window_days: Option<u32>,
+    /// The retention setting: the window exists only when retention is on.
+    pub retention: lw_model::Retention,
+    /// `MemTotal` of the host in bytes, `None` when it cannot be read. The surface turns both
+    /// into the days of the window (`lw_session::window::window_days`, the one place of the rule).
+    pub mem_total: Option<u64>,
 }
 
 static INSTALLED: Mutex<Option<Analysis>> = Mutex::new(None);
