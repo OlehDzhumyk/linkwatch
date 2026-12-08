@@ -3,6 +3,7 @@
 
 pub(crate) mod calibrate;
 pub(crate) mod reports;
+#[cfg_attr(not(test), expect(dead_code, reason = "red test commit: main calls it in the next commits"))]
 pub(crate) mod web_approve;
 pub(crate) mod web_token;
 pub(crate) mod wire;

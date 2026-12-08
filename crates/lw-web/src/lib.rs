@@ -17,7 +17,9 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod access;
 mod api;
 pub mod limits;
+#[cfg_attr(not(test), expect(dead_code, reason = "red test commit: the routes use it in the next commit"))]
 mod pairing;
+#[cfg_attr(not(test), expect(dead_code, reason = "red test commit: the routes use it in the next commit"))]
 mod pairing_pages;
 mod signin;
 mod token;
