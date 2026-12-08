@@ -115,7 +115,8 @@ pub fn read(path: &Path) -> FileToken {
     }
 }
 
-/// A regular file that other users cannot read (checked on the open file, not on the path).
+/// A regular file that other users cannot read and only root owns (checked on the open file, not
+/// on the path).
 fn check_file(file: &std::fs::File, path: &Path) -> Result<(), String> {
     let meta = file.metadata().map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     if !meta.is_file() {
@@ -132,8 +133,55 @@ fn check_file(file: &std::fs::File, path: &Path) -> Result<(), String> {
                 path.display()
             ));
         }
+        use std::os::unix::fs::MetadataExt;
+        if meta.uid() != 0 && !test_owner::trusted(meta.uid(), path) {
+            return Err(format!(
+                "{} is owned by user id {}, not root: that user can change the token; fix: sudo chown root:linkwatch {}",
+                path.display(),
+                meta.uid(),
+                path.display()
+            ));
+        }
     }
     Ok(())
+}
+
+/// The test switch of the owner rule (review 0440 r2 f7): tests run as a normal user, so their
+/// files are not owned by root. A test names its temporary directory with [`trust_test_dir`];
+/// only files directly in it, owned by the owner of that directory, pass. The switch exists only
+/// in builds with debug assertions (tests); a release build never trusts a non-root owner, and
+/// no config or environment value reaches it.
+#[cfg(unix)]
+mod test_owner {
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    static DIRS: Mutex<Vec<(u32, PathBuf)>> = Mutex::new(Vec::new());
+
+    pub(super) fn add(uid: u32, dir: &Path) {
+        if cfg!(debug_assertions) {
+            DIRS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((uid, dir.to_path_buf()));
+        }
+    }
+
+    pub(super) fn trusted(uid: u32, path: &Path) -> bool {
+        cfg!(debug_assertions)
+            && path.parent().is_some_and(|dir| {
+                DIRS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|(u, d)| *u == uid && d == dir)
+            })
+    }
+}
+
+/// Tests only: token files directly in `dir` that its owner owns pass the owner rule. A no-op in
+/// a release build (see `test_owner`).
+#[doc(hidden)]
+pub fn trust_test_dir(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::metadata(dir) {
+        test_owner::add(std::os::unix::fs::MetadataExt::uid(&meta), dir);
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 /// Parses a v1 file and gives the owner secret (docs/design/web-token.md §3).

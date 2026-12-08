@@ -124,20 +124,26 @@ fn show(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
 }
 
 /// `--new`: asks when the new file opens the UI to the network or drops credentials, then writes.
+/// The running service keeps its listen address until a restart (review r3 f1): when the new file
+/// moves it, the addresses are for "after the restart".
 fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
     let old = (host.read)(&host.path);
+    if let FileToken::NoAccess(_) = old {
+        say(io.err, &format!("error: {SUDO_LINE}"));
+        return false;
+    }
+    // Every good file gives the same plan; the secret does not matter here.
+    let new_listen = web.resolve(&FileToken::Good(credentials::Secret::new(String::new()))).listen;
+    let moves = web.enabled && web.resolve(&old).listen != new_listen;
+    let lan =
+        format!("The UI will listen on the home network ({new_listen}) after a restart: every device there can open the sign-in page.");
     let question = match &old {
-        FileToken::NoAccess(_) => {
-            say(io.err, &format!("error: {SUDO_LINE}"));
-            return false;
-        }
-        FileToken::Missing if web.listen.is_none() => {
-            Some(format!("The UI will listen on the home network ({LAN_LISTEN}): every device there can open the sign-in page."))
-        }
         FileToken::Bad(why) => {
-            Some(format!("{} holds credentials this version cannot read ({why}). A new file replaces them.", host.path.display()))
+            let q = format!("{} holds credentials this version cannot read ({why}). A new file replaces them.", host.path.display());
+            Some(if moves { format!("{q} {lan}") } else { q })
         }
-        FileToken::Missing | FileToken::Good(_) => None,
+        _ if moves => Some(lan),
+        _ => None,
     };
     if let Some(q) = question
         && !confirm(&q, o, io)
@@ -149,14 +155,17 @@ fn replace(web: &Web, o: &Opts, host: &Host, io: &mut Io) -> bool {
     if o.quiet {
         return true;
     }
-    let listen = web.resolve(&FileToken::Good(secret.clone())).listen;
-    print_access(secret.expose(), listen, None, web, o, host, io);
-    match old {
-        FileToken::Missing if web.listen.is_none() => {
-            say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
-        }
-        FileToken::Missing => {}
-        _ => say(io.out, "Every device that signed in with the old token must sign in again."),
+    if moves {
+        say(io.out, &format!("Token: {}", secret.expose()));
+        say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
+        let urls = urls(new_listen, host, io);
+        list_addresses(secret.expose(), new_listen, &urls, "After the restart, open one of these addresses", o, host, io);
+        say(io.out, CHAT_LINE);
+    } else {
+        print_access(secret.expose(), new_listen, None, web, o, host, io);
+    }
+    if !matches!(old, FileToken::Missing) {
+        say(io.out, "Every device that signed in with the old token must sign in again.");
     }
     true
 }
@@ -234,8 +243,15 @@ fn url(ip: std::net::IpAddr, port: u16) -> String {
 }
 
 fn addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
+    let urls = urls(listen, host, io);
+    list_addresses(token, listen, &urls, "Open one of these addresses", o, host, io);
+}
+
+/// The addresses of `listen`: each up IPv4 interface for `0.0.0.0`. A loopback listen also says
+/// how to open the UI to other devices.
+fn urls(listen: SocketAddr, host: &Host, io: &mut Io) -> Vec<(String, String)> {
     let port = listen.port();
-    let urls: Vec<(String, String)> = if listen.ip().is_loopback() {
+    if listen.ip().is_loopback() {
         say(
             io.out,
             &format!(
@@ -248,13 +264,18 @@ fn addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io
         (host.addresses)().into_iter().map(|(name, ip)| (url(ip.into(), port), name)).collect()
     } else {
         vec![(url(listen.ip(), port), String::new())]
-    };
+    }
+}
+
+/// `header`, the addresses, the `.local` name, the address with the token and the QR.
+fn list_addresses(token: &str, listen: SocketAddr, urls: &[(String, String)], header: &str, o: &Opts, host: &Host, io: &mut Io) {
+    let port = listen.port();
     let Some((first, _)) = urls.first() else {
         say(io.out, "No interface has an IPv4 address now: connect the device to the network.");
         return;
     };
-    say(io.out, "Open one of these addresses, then paste the token on the sign-in page:");
-    for (u, name) in &urls {
+    say(io.out, &format!("{header}, then paste the token on the sign-in page:"));
+    for (u, name) in urls {
         say(io.out, &if name.is_empty() { format!("  {u}") } else { format!("  {u}  ({name})") });
     }
     if let Some(h) = (host.hostname)().filter(|_| listen.ip().is_unspecified()) {

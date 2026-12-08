@@ -1,5 +1,6 @@
 // App bar (context chip, verdict, menu facts) and the per-interface path rows of the Now view.
 
+import type { ControlResponse } from "./api/ControlResponse.js";
 import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { Sample } from "./api/Sample.js";
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
@@ -45,12 +46,25 @@ export function renderHeader(): void {
   if (m?.session) foot.push(t("menu.session", { id: m.session }));
   if (s.isp_hop) foot.push(t("menu.isp", { ip: s.isp_hop }));
   byId("foot").textContent = foot.join(" · ");
-  const c = state.control;
-  byId("menu-access").textContent = !c
-    ? ""
-    : c.enabled
-      ? t("menu.control_on")
-      : t("menu.read_only");
+  byId("menu-access").textContent = accessText(state.control);
+}
+
+/** The ⋯ menu line about control. It follows the `off` code of `/api/control` (task 0440): only
+ * `no_token` says to make a token, only `bad_token_file` names the check. A server without the
+ * code gives the read-only text, as before. */
+function accessText(c: ControlResponse | null | undefined): string {
+  if (!c) return "";
+  if (c.enabled) return t("menu.control_on");
+  switch (c.off) {
+    case "no_token":
+      return t("menu.no_token");
+    case "bad_token_file":
+      return t("menu.bad_token_file");
+    case "unavailable":
+      return t("menu.unavailable");
+    default:
+      return t("menu.read_only");
+  }
 }
 
 

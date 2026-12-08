@@ -51,23 +51,35 @@ async function checkStatuses(ui, fail) {
   }
 }
 
-/** The menu of a read-only view names the sign-in page and the command that shows the token. */
-function checkReadOnlyText(ui, fail) {
+/** [case, `/api/control` answer, words the menu line must have, words it must not have]. The menu
+ * says "make a token" only for the `no_token` code (task 0444). */
+const MENU_ROWS = [
+  ["read-only", { enabled: false, off: "read_only" }, ["/signin", "sudo linkwatch web token"], ["--new", "?token=", "linkwatch check"]],
+  ["server without the code", { enabled: false, reason: "x" }, ["/signin"], ["--new", "linkwatch check"]],
+  ["no token", { enabled: false, off: "no_token" }, ["sudo linkwatch web token --new"], ["/signin", "linkwatch check"]],
+  ["bad token file", { enabled: false, off: "bad_token_file" }, ["sudo linkwatch check"], ["--new", "/signin"]],
+  ["no measurement", { enabled: false, off: "unavailable" }, [], ["--new", "/signin", "linkwatch check"]],
+];
+
+/** The ⋯ menu line follows the `off` code. */
+function checkMenuText(ui, fail) {
   const { dom, state } = ui;
-  state.control = { enabled: false, reason: "read-only view: sign in at /signin to control measurements" };
-  for (const lang of ["en", "uk"]) {
-    ui.i18n.setLang(lang);
-    ui.cards.renderHeader();
-    const text = dom.byId("menu-access").textContent;
-    const ok = text.includes("/signin") && text.includes("sudo linkwatch web token") && !text.includes("?token=");
-    if (!ok) fail(`sign-in: the read-only menu text (${lang}) is "${text}"`);
+  for (const [what, control, has, lacks] of MENU_ROWS) {
+    state.control = control;
+    for (const lang of ["en", "uk"]) {
+      ui.i18n.setLang(lang);
+      ui.cards.renderHeader();
+      const text = dom.byId("menu-access").textContent;
+      const ok = text !== "" && has.every((w) => text.includes(w)) && !lacks.some((w) => text.includes(w));
+      if (!ok) fail(`sign-in: the menu text for ${what} (${lang}) is "${text}"`);
+    }
   }
   ui.i18n.setLang("en");
 }
 
 export async function runSignInTests(ui, fail) {
   const { fetch, location } = globalThis;
-  checkReadOnlyText(ui, fail);
+  checkMenuText(ui, fail);
   await checkOpenTab(ui, fail);
   await checkStatuses(ui, fail);
   Object.assign(globalThis, { fetch, location });
