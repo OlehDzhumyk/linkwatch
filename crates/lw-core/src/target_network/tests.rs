@@ -125,3 +125,13 @@ fn first_difference_names_the_path_and_the_step() {
     assert_eq!(first_difference(&stored, &[wifi("TestNet", "", "", "")]), None);
     assert_eq!(first_difference(&stored[..1], &[wifi("OtherNet", MAC_B, GW, NET)]), None);
 }
+
+/// A fill takes only known values and never overwrites a known one (design §3, D4).
+#[test]
+fn a_fill_takes_only_unknown_fields() {
+    let mut t = wifi("TestNet", "00:00:00:00:00:00", "", "");
+    assert!(fill(&mut t, &wifi("OtherNet", MAC_B, GW, NET)));
+    assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
+    assert!(!fill(&mut t, &wifi("", MAC_A, "198.51.100.1", "")));
+    assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
+}
