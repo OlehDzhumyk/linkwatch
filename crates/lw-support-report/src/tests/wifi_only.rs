@@ -78,7 +78,7 @@ fn a_wifi_only_session_keeps_its_wording() {
 
 /// A point for the state table of task 0400: Wi-Fi only, or with its own cable. When it fails, the
 /// outage is at 1 h; beside its own cable analyze named it `wifi_problem`.
-fn point(label: &str, level: TrustLevel, own_cable: bool, fails: bool) -> SessionResult {
+pub(super) fn point(label: &str, level: TrustLevel, own_cable: bool, fails: bool) -> SessionResult {
     let cause = if own_cable { Verdict::WifiProblem } else { Verdict::SinglePath };
     let eps: Vec<Episode> = fails.then(|| alone_at_1h(cause)).into_iter().collect();
     let mut ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, u32::from(fails), Some(-60.0), None)];
@@ -157,7 +157,7 @@ fn compare_and_pack_agree_about_a_polluted_point() {
 }
 
 /// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).
-fn line_point(label: &str, level: TrustLevel) -> SessionResult {
+pub(super) fn line_point(label: &str, level: TrustLevel) -> SessionResult {
     let at = t0() + Duration::hours(1);
     let ep = mk_ep("wlo1", IfaceRole::Wifi, at, 30, PathState::IspDown, Verdict::LineProblem, IncidentOrigin::Network, false);
     let ifaces = vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 1, Some(-60.0), None)];
@@ -166,8 +166,9 @@ fn line_point(label: &str, level: TrustLevel) -> SessionResult {
     s
 }
 
-/// Task 0412 r1 f1 (rule M15): with 2+ sessions the pack counts no outage of a polluted point, so
-/// its line fault asks the provider for nothing; a clean line fault beside it still asks.
+/// Task 0412 r1 f1 and task 0413 (rule M15): with 2+ sessions the pack counts no outage of a polluted
+/// point, so its line fault asks the provider for nothing and the headline does not name the line; a
+/// clean line fault beside it still does both.
 #[test]
 fn a_polluted_point_asks_the_provider_for_no_line_ticket() {
     use TrustLevel::{Clean, Polluted};
@@ -181,9 +182,50 @@ fn a_polluted_point_asks_the_provider_for_no_line_ticket() {
         // One session alone is compared with nothing: its report stands.
         ("polluted B alone", vec![line_point("b", Polluted)], true),
     ];
-    for (name, sessions, want) in rows {
-        let pack = isp_pack(&sessions);
-        let codes: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(codes.contains(&"isp_check_access_line"), want, "{name}: {codes:?}");
-    }
+    // Name, the line ask, the headline that names the line. All rows at once: one failure shows each.
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, want)| {
+            let pack = isp_pack(&sessions);
+            let ask = pack.asks.iter().any(|a| a.code == "isp_check_access_line");
+            ((name, ask, pack.verdict_headline.contains("likely the line")), (name, want, want))
+        })
+        .unzip();
+    assert_eq!(got, want);
+}
+
+/// `point` with the evening findings of `codes`.
+fn with_findings(mut s: SessionResult, codes: &[&str]) -> SessionResult {
+    s.report.findings_msg = codes.iter().map(|c| Msg { code: (*c).into(), text: String::new(), args: BTreeMap::new() }).collect();
+    s
+}
+
+/// Task 0413 (rule M15): with 2+ sessions the evening findings of a polluted point neither cause nor
+/// cancel the congestion ask, and make no household finding. A is a healthy cable.
+#[test]
+fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
+    use TrustLevel::{Clean, Polluted};
+    let a = |codes: &[&str]| with_findings(cable(vec![]), codes);
+    let b = |level, codes: &[&str]| with_findings(point("b", level, true, false), codes);
+    let c = || point("c", Clean, false, false);
+    let (slow, devices) = (&["f_evening_rtt"][..], &["f_lan_evening"][..]);
+    // Name, sessions, want the provider ask, want the household finding.
+    let rows = [
+        ("only polluted B is slow in the evening", vec![a(&[]), b(Polluted, slow), c()], false, false),
+        ("clean A slow, polluted B sees more devices", vec![a(slow), b(Polluted, devices), c()], true, false),
+        ("clean A slow, clean B sees more devices", vec![a(slow), b(Clean, devices), c()], false, true),
+        // One session alone is compared with nothing: its report stands.
+        ("polluted B alone", vec![b(Polluted, slow)], true, false),
+        ("every point polluted", vec![b(Polluted, slow), b(Polluted, slow)], false, false),
+    ];
+    let surge = i18n::finding_household_evening_surge(SupportLang::En);
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, ask, household)| {
+            let pack = isp_pack(&sessions);
+            let got_ask = pack.asks.iter().any(|a| a.code == "isp_evening_congestion");
+            ((name, got_ask, pack.findings.iter().any(|f| f == surge)), (name, ask, household))
+        })
+        .unzip();
+    assert_eq!(got, want);
 }

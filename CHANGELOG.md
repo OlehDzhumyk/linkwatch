@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The pack headline and the evening answer leave out a polluted point (task 0413, rule M15):** with
+  two or more sessions, a session with Observer Trust `polluted` gives nothing to the support pack
+  headline (no path, outage, incident count or "loss or delay" finding), and its evening findings no
+  longer cause or cancel the provider's evening-congestion ask. When every session is polluted, the
+  headline names no layer ("Waiting for enough samples to classify path health"). A pack of one
+  session and sessions with no polluted point are unchanged.
 - **A polluted point that failed neither confirms nor denies a fault (task 0412, rule M15):** with
   two or more sessions, a point with Observer Trust `polluted` takes no part in an incident that a
   clean point saw: the comparison does not list it, does not count it, and its episodes do not join

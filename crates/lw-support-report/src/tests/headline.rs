@@ -1,7 +1,10 @@
 //! The pack headline is the web headline (ADR 0002, task 0217): `verdict::headline` decides, the
 //! pack only translates it. Synthetic data only.
 
+use super::wifi_only::{line_point, point};
 use super::*;
+use crate::analyze::TrustLevel;
+use crate::analyze::attribution::Attribution;
 
 #[test]
 fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
@@ -297,4 +300,50 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
         assert!(never.iter().all(|claim| !rat.contains(claim)), "{rat}");
         assert!(rat.contains('3') && rat.ends_with(caveat), "{rat}");
     }
+}
+
+/// Task 0413 (rule M15): with 2+ sessions the headline is the one without a polluted point: not its
+/// paths, episodes, incident counts or `f_degraded`. State table: tasks/0413-pack-headline-evening-polluted.md.
+#[test]
+fn the_pack_headline_leaves_out_a_polluted_point() {
+    use TrustLevel::{Clean, Polluted};
+    let a = || point("a", Clean, false, false);
+    let c = || point("c", Clean, false, false);
+    // Polluted B with one episode of a kind that only one incident count holds.
+    let b_with = |origin, attribution, speedtest| {
+        let mut b = line_point("b", Polluted);
+        let ep = &mut b.report.episodes[0];
+        (ep.origin, ep.finding.attribution, ep.speedtest_active) = (origin, attribution, speedtest);
+        let r = &mut b.report;
+        r.network_incidents = 0;
+        r.observer_incidents = u32::from(origin == IncidentOrigin::Observer);
+        r.load_incidents = u32::from(speedtest);
+        r.inconclusive_incidents = u32::from(attribution == Attribution::Inconclusive);
+        b
+    };
+    let degraded = || {
+        let mut b = point("b", Polluted, false, false);
+        let args = BTreeMap::from([("iface".to_string(), "wlo1".to_string()), ("pct".to_string(), "40".to_string())]);
+        b.report.findings_msg.push(Msg { code: "f_degraded".into(), text: String::new(), args });
+        b
+    };
+    let healthy = "All monitored paths are healthy with no drops recorded.";
+    let single = "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).";
+    let line = "The one path reached the router but failed at the provider's first hop: likely the line. \
+                With one path, the router itself is not excluded.";
+    let waiting = "Waiting for enough samples to classify path health.";
+    let rows = [
+        ("only polluted B fails, 2 sessions", vec![a(), line_point("b", Polluted)], single),
+        ("polluted B degraded", vec![a(), degraded(), c()], healthy),
+        ("polluted B observer incident", vec![a(), b_with(IncidentOrigin::Observer, Attribution::ObserverConfirmed, false), c()], healthy),
+        ("polluted B load drop", vec![a(), b_with(IncidentOrigin::Network, Attribution::Network, true), c()], healthy),
+        ("polluted B inconclusive", vec![a(), b_with(IncidentOrigin::Network, Attribution::Inconclusive, false), c()], healthy),
+        ("polluted B alone", vec![line_point("b", Polluted)], line),
+        ("every point polluted", vec![line_point("b", Polluted), line_point("d", Polluted)], waiting),
+    ];
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, want)| ((name, pack_and_web(&sessions, SupportLang::En).1.verdict_headline), (name, want.to_string())))
+        .unzip();
+    assert_eq!(got, want);
 }

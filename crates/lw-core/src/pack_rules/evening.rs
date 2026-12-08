@@ -1,7 +1,10 @@
 //! The evening surge of a pack: whether slower evenings come from the household or from upstream
 //! (task 0367). The pack writes the words.
 
-/// The evening findings of all sessions of a pack, by their message codes.
+use super::LayerIncidents;
+use crate::analyze::SessionResult;
+
+/// The evening findings of the counted sessions of a pack, by their message codes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EveningSigns {
     speed_collapse: bool,
@@ -10,6 +13,15 @@ pub struct EveningSigns {
 }
 
 impl EveningSigns {
+    /// The signs of a pack. A polluted point neither causes nor cancels one
+    /// ([`LayerIncidents::counted_sessions`], task 0413).
+    #[must_use]
+    pub fn from_sessions(sessions: &[SessionResult]) -> Self {
+        let mut signs = Self::default();
+        LayerIncidents::counted_sessions(sessions).flat_map(|s| &s.report.findings_msg).for_each(|m| signs.note(&m.code));
+        signs
+    }
+
     /// Reads one finding of a session. Other codes change nothing.
     pub fn note(&mut self, code: &str) {
         match code {
