@@ -1,34 +1,39 @@
 ---
 id: 0419
-title: First run: token on first start, linkwatch url, check and baseline card in the web UI
+title: First run: start check card and baseline card in the web UI
 status: todo
 priority: p1
-size: l
-depends: 0418,0270,0420
-branch:
+size: m
+depends: 0418,0270,0420,0443
+branch: t3/w40-0419-spec
 ---
 
 ## Why
 
 Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 steps 3-5, gap G2.
-Today (packaging/linkwatch.toml:8, :19): without `[[interfaces]]` all physical interfaces are
-monitored, and the UI listens on `127.0.0.1:8080`. The person writes a web token by hand, starts
-the service by hand, and runs a long `check` command. On a headless host the `listen` edit stays;
-this task makes it the only edit. No useful sentence comes for hours. Uses the spec of 0270.
-Model: Opus (install behaviour, token handling). Kind: feature.
+Today the token and the address come from `sudo linkwatch web token` (0440, ADR 0014), and
+pairing is 0443. Still left: the person runs a long `check` command by hand and sees the result only
+in the terminal, and no useful sentence comes for hours. Uses the spec of 0270.
+Model: Opus for the spec; Sonnet for the code rounds (spec §5). Kind: feature.
 
 ## Done when
 
-- [ ] On the first start without `[web] token`, a token is made (16+ chars of `A-Z a-z 0-9 _ -`), kept in the data dir with mode 0600, never logged in full; a second start reuses it.
-- [ ] `linkwatch url` prints the local link with the token, and the LAN link only when `listen` allows it; else it names the `listen` line to change.
-- [ ] The service runs the preflight at start; the web UI shows its result in a first-run card with the `fix:` lines.
-- [ ] After 15 min the card shows a baseline per path in plain words (EN, UK), from the existing report, no new rule.
-- [ ] Test that fails on master: the first start without `[web] token` writes a 0600 token file, and `linkwatch url` prints a link with that token.
-- [ ] `packaging/check-deb.sh` and `docs/INSTALL.md` match; security review of the token path.
-- [ ] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
-- [ ] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
-- [ ] Owned files: src/main.rs, src/cli/url.rs, crates/lw-run/src/first_run.rs, crates/lw-web/src/**, src/web/ui/**, packaging/**, docs/INSTALL.md, tasks/0419-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
+Spec: [docs/design/first-run.md](../docs/design/first-run.md) (step 1, waits for the owner's yes).
+Old lines: token and `linkwatch url` are replaced by 0440, 0444, 0445 (`web token`, `--qr`) and
+0443 (pairing); the map is in the spec §1.
+
+- [ ] Step 1: the spec is written and the owner says yes to it (spec §8).
+- [ ] The service runs the start check at start (`check_at_start`, no web port item), with a 60 s time limit and one journal line; the measurement never waits for it or stops for it.
+- [ ] `GET /api/status` has `first_run` (spec §3); `POST /api/start-check` re-checks (owner only, one run at a time, one per 30 s).
+- [ ] The Now view shows the start check card in the hero, below the next step, above Details, with the readiness level, the top action and every `fix:` line; EN and UK.
+- [ ] From 15 min after the start the card shows one line per path from the existing report (EN, UK); a path with no data says so. No new rule, threshold, `Verdict`, cause or `Attribution`.
+- [ ] Tests of spec §6; rows 1 and 6 fail on master.
+- [ ] `docs/INSTALL.md` §5-6 names the card; `docs/design/first-screen.md` §5 points to the spec.
+- [ ] Web UI chain (design 4.1): not parallel with another UI task (0443 step 3 included); `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
+- [ ] Round 1 starts after 0443 step 2 merges (spec §5).
+- [ ] Shared files are append-only: add lines, never change or move other lines: `crates/lw-check/src/lib.rs`, `src/cli/mod.rs`, `CHANGELOG.md`, `src/web/ui/src/api/**`. Merge order by task id; the later branch rebases and resolves only added lines.
+- [ ] Owned files: tasks/0419-*.md, docs/design/first-run.md, crates/lw-check/src/start.rs, crates/lw-check/src/lib.rs, src/cli/start_check.rs, src/cli/mod.rs, src/cli/wire.rs, src/main.rs, crates/lw-web/src/start_check.rs, crates/lw-web/src/start_check_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/limits.rs, crates/lw-web/src/api/mod.rs, crates/lw-web/src/api/live.rs, crates/lw-web/src/api/tests/ts_bindings.rs, src/web/ui/**, docs/INSTALL.md, docs/design/first-screen.md, CHANGELOG.md
 
 ## How to check
 
-Full CI on the CI host; Docker install test of the `.deb`; UI check and build.
+Full CI on the CI host; UI check and build. Manual: start the service on a lab-like host, see the card, fix one WARN line, press "Check again".
