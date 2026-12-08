@@ -4,7 +4,7 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
+Updated: 2026-12-08 17:05 by coordinator thread 12
 
 ## 1. State
 - master HEAD: b39c585eef61fd30555afc2a5ed651ec87e5ffa8 — CI: green at b39c585eef61fd30555afc2a5ed651ec87e5ffa8 (sugarlap) — on origin since: 2026-12-08 — last release: none
@@ -36,10 +36,13 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0326 | t3/w27-0326 | w27-0326 (Opus) | step 1: retention ADR, daily summaries, bundle budget (design only) | review, owner yes, step 2 |
-| 0421 | t3/w27-0421 | w27-0421 (Sonnet) | wave A: rtnetlink events (append-only shared files) | review, local golden, merge by id |
-| 0422 | t3/w27-0422 | w27-0422 (Sonnet) | wave A: run counters | review, local golden, merge by id |
-| 0425 | t3/w27-0425 | w27-0425 (Sonnet) | wave A: DHCP lease reader | review, local golden, merge by id |
+| 0442 r3 | t3/w35-0442 | w35-0442 (Sonnet) | surfaces: check line, report end line, Strict pack, INSTALL, ADR 0015 | Opus review, merge |
+
+Owner waits (2026-12-08 evening):
+- 0443 spec (docs/design/web-pairing.md §14): 3 questions, all recommended "yes". Step 2 code after the owner yes (lw-web, src/cli).
+- Lab: deploy a dev deb of master (web token command, terminal QR, 0442 split) and test the sign-in by QR; needs the sudo password (request_secret). CI runner on lab restarted: `ci-devices.sh check-net runner@lab`.
+- Next free: 0445 (web token nits; after 0442 r3: both touch lw-check and the UI).
+- Lesson 2026-12-08: never put a rebase step in a worker brief either (classifier denies it; linked-worktree merges are blocked by the pre-merge-commit hook). Merge the partial branch to master, then a short round from master. ak allows 2 review rounds per model and task: a third review's findings go to a new task.
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
