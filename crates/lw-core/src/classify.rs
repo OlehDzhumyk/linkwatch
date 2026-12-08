@@ -5,6 +5,7 @@ use crate::model::Classify as Cfg;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample};
 
 mod cross_path;
+mod debounce;
 mod dns;
 mod evidence;
 mod late;
@@ -14,6 +15,7 @@ mod scan_tail;
 
 use cross_path::beyond_router;
 pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
+pub use debounce::Debounce;
 use dns::DnsMemory;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
@@ -66,9 +68,9 @@ pub(crate) fn without_unseen_hop(state: PathState, isp_known: bool) -> PathState
 pub struct PathClassifier {
     cfg: Cfg,
     window: LossWindow,
-    current: PathState,
+    /// The debounced state ([`Debounce`]: the one rule, task 0394).
+    debounce: Debounce,
     since: chrono::DateTime<chrono::Utc>,
-    candidate: Option<(PathState, u32)>,
     /// The gateway answered ICMP at least once in this run.
     gw_seen: bool,
     /// The one scan tail of the path: the DNS memory and the classifier both take its result.
@@ -99,12 +101,12 @@ impl PathClassifier {
     pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
         let outage = OutageEvidence::new(cfg.debounce_ticks);
         let window = LossWindow::new(cfg.window_ticks);
+        let debounce = Debounce::new(cfg.debounce_ticks);
         Self {
             cfg,
             window,
-            current: PathState::Unknown,
+            debounce,
             since: now,
-            candidate: None,
             gw_seen: false,
             scan_tail: ScanTail::default(),
             own: false,
@@ -122,7 +124,7 @@ impl PathClassifier {
     }
 
     pub fn state(&self) -> PathState {
-        self.current
+        self.debounce.state()
     }
 
     pub fn since(&self) -> chrono::DateTime<chrono::Utc> {
@@ -160,53 +162,16 @@ impl PathClassifier {
             // A late tick is no evidence, as our own activity (tasks 0340, 0357).
             self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), discounted: discounted(own, late) });
         }
-        // While our own speed test or Wi-Fi scan runs, failures may be caused by us: record the
-        // instantaneous state in the sample, but do not move the debounced state to a failure or
-        // to another failure, and do not let a candidate count across our ticks (review 0316
-        // R2-1). A recovery during our activity still counts.
-        if own && is_bad(inst) {
-            self.candidate = None;
-            return (inst, None);
-        }
-        (inst, self.debounce(inst, now))
+        // Our own activity: the debounce does not move to a failure ([`Debounce::feed`]), the
+        // sample still records the instantaneous state.
+        let from = self.debounce.feed(inst, own);
+        (inst, from.map(|from| self.transition(from, inst, now)))
     }
 
-    fn debounce(&mut self, inst: PathState, now: chrono::DateTime<chrono::Utc>) -> Option<Transition> {
-        if inst == self.current {
-            self.candidate = None;
-            return None;
-        }
-        let count = match self.candidate {
-            Some((s, c)) if s == inst || self.is_recovery(s, inst) => c + 1,
-            _ => 1,
-        };
-        // Leaving Unknown at startup needs no debounce.
-        if count >= self.cfg.debounce_ticks || self.current == PathState::Unknown {
-            let t = Transition {
-                from: self.current,
-                to: inst,
-                prev_duration_s: (now - self.since).num_milliseconds() as f64 / 1000.0,
-                at: now,
-            };
-            self.current = inst;
-            self.since = now;
-            self.candidate = None;
-            Some(t)
-        } else {
-            self.candidate = Some((inst, count));
-            None
-        }
-    }
-
-    /// The candidate `cand` and the tick `inst` are both good (`ok` or `degraded`) while the
-    /// debounced state is bad: one recovery, so they count together (task 0343 f3). A switch
-    /// between `ok` and `degraded` is no evidence of the outage; it must not start the count of
-    /// good ticks again (after a host stall it kept the stall in the paths past the settle window
-    /// of the live hold). The transition goes to the state of the last tick. Bad states still
-    /// need `debounce_ticks` equal ticks.
-    fn is_recovery(&self, cand: PathState, inst: PathState) -> bool {
-        let good = |s| matches!(s, PathState::Ok | PathState::Degraded);
-        is_bad(self.current) && good(cand) && good(inst)
+    fn transition(&mut self, from: PathState, to: PathState, now: chrono::DateTime<chrono::Utc>) -> Transition {
+        let prev_duration_s = (now - self.since).num_milliseconds() as f64 / 1000.0;
+        self.since = now;
+        Transition { from, to, prev_duration_s, at: now }
     }
 }
 
