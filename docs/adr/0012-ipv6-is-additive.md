@@ -77,7 +77,7 @@ Rules for the fields:
    and never `f_ipv6_broken`. A local send error of an IPv6 probe (the socket cannot open, bind or
    send: for example `bind_failed`, `send_failed`, a permission error of the ping socket) is not
    packet loss: that probe does not count as lost, a tick whose IPv6 probes all fail locally has
-   `state6` absent, and such errors over `V6_BROKEN_MIN_TICKS` give an observer note. Only a probe
+   `state6` absent, and such errors over `V6_BROKEN_MIN_S` give an observer note. Only a probe
    that left the host and got no reply (or an ICMPv6 error from the network) counts as loss.
 
 Why an old reader loads such a session: `Sample` and `LinkState` have no `deny_unknown_fields`,
@@ -96,7 +96,7 @@ format". The old reader then gives the IPv4 result that the new reader gives.
    IPv4 episode of the same path do not count for an IPv6 finding: when both families fail
    together, the IPv4 verdict stands (for example one `router_problem` on a router reboot).
 3. **IPv6 down, IPv4 up: `f_ipv6_broken`.** IPv6 is bad (`state6` not `ok` or `degraded`) for at
-   least `V6_BROKEN_MIN_TICKS` measured ticks while `state` is `ok` or `degraded` at the same
+   least `V6_BROKEN_MIN_S` seconds of measured ticks while `state` is `ok` or `degraded` at the same
    ticks, on every path that had a global address in the session. It is a network finding. Its
    location parameter is one of two values:
    - `upstream`: `gateway6` answers and the IPv6 internet does not. No IPv6 ISP hop is probed, so
@@ -104,8 +104,9 @@ format". The old reader then gives the IPv4 result that the new reader gives.
      told apart, as ADR 0009 says for an unseen IPv4 ISP hop. The text never names the provider
      alone.
    - `ipv6_gateway`: `gateway6` does not answer and the IPv6 internet does not answer too, or the
-     IPv6 default route was lost while the address stayed (`no_ip` after `ok`; the router stopped
-     its router advertisements). The text hedges: the IPv6 gateway may filter ICMPv6 echo.
+     IPv6 default route was lost while the address stayed (`no_ip` after `ok`). The text hedges:
+     the IPv6 gateway may filter ICMPv6 echo; for a lost route: "the IPv6 default route expired;
+     the gateway may have stopped router advertisements, or this host did not receive them".
 
    The headline keeps the IPv4 sentence and adds a second one, made only by `verdict::headline`
    (text: Q1). So the session is not shown as healthy, and it is not a generic outage. Incident
@@ -129,11 +130,17 @@ format". The old reader then gives the IPv4 result that the new reader gives.
    `f_ipv6_path`, the "no IPv6" note, the observer notes of rule 7) reach every surface: headline,
    Markdown, support pack (EN and natural UK), advice, alerts, web (AGENTS.md "Hit every
    surface").
+8. **Masking applies per family.** The existing masking conditions (power save, monitor gaps,
+   observer incidents, busy channel) make `f_ipv6_broken` and `f_ipv6_path` inconclusive when they
+   cover the IPv6-bad time, as they do for IPv4 findings. The finding then names the condition and
+   does not blame the network.
 
 ### Hard cases
 
 1. **Global address, no IPv6 default route.** `state6 = no_ip`; no probes. For the whole session:
-   the note of rule 6. After the route was there: bad ticks for rule 3 (`ipv6_gateway`).
+   the note of rule 6. After the route was there: bad ticks for rule 3 (`ipv6_gateway`, with the
+   hedged text: Wi-Fi power save on this host can drop multicast router advertisements), and
+   rule 8 applies.
 2. **IPv6 via a different gateway than IPv4.** `gw6` probes `link.gateway6`, never
    `link.gateway`. The text says "the IPv6 gateway", not "the router": the two can be different
    devices. A `gw6` result never changes the IPv4 router evidence.
@@ -201,7 +208,8 @@ format". The old reader then gives the IPv4 result that the new reader gives.
 * Q4. An IPv6-only (NAT64) path. Recommended: both a `check` item and one report note "this path
   is IPv6-only; linkwatch 1.0 does not judge it", so the report names what is unknown instead of
   showing IPv4 `no_ip` episodes as the only result.
-* Q5. `V6_BROKEN_MIN_TICKS` and the result for a filtered `gateway6`. Recommended: 120 measured
-  ticks (2 minutes; above short router restarts, below the 2-hour case of H21), a named constant
-  in `classify::limits`; for `ipv6_gateway` the hedged text of rule 3 and, if 0228 records an
+* Q5. `V6_BROKEN_MIN_S` and the result for a filtered `gateway6`. Recommended: 120 s of IPv6-bad
+  time (120 measured ticks in the default profile, 24 in the light profile, which probes IPv6
+  every 5 s; above short router restarts, far below the 2-hour case of 0228 scenario 1), a named
+  constant in `classify::limits`; for `ipv6_gateway` the hedged text of rule 3 and, if 0228 records an
   attribution for it, confidence at most `medium`.
