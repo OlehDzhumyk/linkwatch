@@ -2,6 +2,7 @@
 // Details), the current measurement and the latest network incidents of the running session.
 
 import { byId, el, patch } from "./dom.js";
+import { renderFirstRun } from "./first_run.js";
 import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { ReportEpisode } from "./api/ReportEpisode.js";
 import type { ReportResponse } from "./api/ReportResponse.js";
@@ -115,6 +116,7 @@ export function renderHero(): void {
     verdict: s.verdict, routerNotExcluded: s.router_not_excluded === true,
   });
   renderAlertLine();
+  renderFirstRun();
   renderLastOutage(!last && !evidence && !s.host_stalled && s.verdict === "all_ok", s.now);
   renderTopology();
   if (last) {

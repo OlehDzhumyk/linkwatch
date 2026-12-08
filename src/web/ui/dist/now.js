@@ -1,6 +1,7 @@
 // Now view: the first screen (title, plain sentence, since when, next step, path strip; numbers in
 // Details), the current measurement and the latest network incidents of the running session.
 import { byId, el, patch } from "./dom.js";
+import { renderFirstRun } from "./first_run.js";
 import { fmtDur, fmtTimeShort, headlineLabel, isEvidenceCode, liveLabel, nextStep, secsSince, stateLabel, verdictLabel } from "./format.js";
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
@@ -106,6 +107,7 @@ export function renderHero() {
         verdict: s.verdict, routerNotExcluded: s.router_not_excluded === true,
     });
     renderAlertLine();
+    renderFirstRun();
     renderLastOutage(!last && !evidence && !s.host_stalled && s.verdict === "all_ok", s.now);
     renderTopology();
     if (last) {
