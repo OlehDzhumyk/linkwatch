@@ -396,9 +396,13 @@ mod tests {
             ("5 s ticks, seen by the next tick", 5000, &[(Up, 4), (Wan, 8)], &[(5, IndexChange)], true),
             ("5 s ticks, gone two ticks later", 5000, &[(Up, 4), (Wan, 8)], &[(6, Gone)], false),
         ];
-        for (case, probe_ms, phases, resets, observer) in rows {
-            let got = observer_live_and_report(probe_ms, phases, resets);
-            assert_eq!(got, (observer, observer), "{case}: (live, report)");
-        }
+        let wrong: Vec<_> = rows
+            .into_iter()
+            .filter_map(|(case, probe_ms, phases, resets, observer)| {
+                let got = observer_live_and_report(probe_ms, phases, resets);
+                (got != (observer, observer)).then_some((case, got))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "(case, (live, report)): {wrong:#?}");
     }
 }
