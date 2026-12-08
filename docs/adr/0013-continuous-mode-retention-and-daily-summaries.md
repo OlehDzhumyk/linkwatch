@@ -1,7 +1,7 @@
 # 0013. Continuous mode keeps a data dir inside an age and a byte budget; daily summaries and bundles outlive day files
 
-* Status: proposed
-* Date: 2026-12-08
+* Status: accepted
+* Date: 2026-12-08 (owner answers Q1-Q3 the same day)
 
 ## Context
 
@@ -236,6 +236,13 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    rule 8, on any session length. **Which 256 MB:** the cgroup limit `MemoryMax=256M` of the
    service unit (`deploy/linkwatch.service`); the whole service must stay under it. A Pi with
    256 MB total RAM has less for the service (kernel, other programs); that case is owner Q1.
+   **Small host (owner 2026-12-08, Q1):** when `MemTotal` (`/proc/meminfo`, read once at start
+   by lw-run through lw-sense and passed in) is below `SMALL_RAM_MAX_BYTES` (384 MiB), the
+   window is `ANALYSIS_WINDOW_SMALL_DAYS` (3). Reason in `limits`: a board with 256 MB RAM
+   reports about 230 MB `MemTotal`, the next common size (512 MB) about 430 to 470 MB; 384 MiB
+   lies between, and on a 256 MB board the kernel and other programs share the RAM with the
+   service, so 7 days (about 65 MB plus the heavy job) leave too little. Unknown `MemTotal`
+   (not Linux, read error): 7 days.
 2. The window moves once per UTC day (and when a pass deleted a day inside it). Then the live
    session drops its analyzer first and rebuilds from the window on the queue of rule 8. While it
    builds, the web serves the last finished report, marked as old. No two analyzers exist at the
@@ -358,15 +365,15 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
 * Bundles before day files when the disk fills: deletes the incident memory to keep raw data
   that is older.
 
-## Open questions for the owner
+## Owner decisions (2026-12-08)
 
-* Q1. The analysis window in continuous mode: fixed 7 days, or equal to `max_age_days` (only safe
-  up to about 25 days on a Pi)? Recommended: 7 days, a constant; months come from summaries.
-  Reviewer note (r1): on a Pi with 256 MB total RAM (not only `MemoryMax`), 3 days; or choose
-  the window from `MemTotal` at start (7 days at 1 GiB or more, 3 days below).
-* Q2. The packaged config (`packaging/linkwatch.toml`, new installs only; `dpkg` keeps an edited
-  config): ship retention on with `max_age_days = 30` and `max_bytes = 1 GiB`? Recommended: yes,
-  because the canary is the default use; the code default stays off for every old config.
-* Q3. Unread bundles are kept up to 365 days (only `max_bytes` removes them earlier, never free
-  space). Recommended: yes; an incident nobody looked at yet is the evidence a person may need
-  later, and 365 days bound them when `max_bytes` is 0.
+* Q1. Analysis window: 7 days (`ANALYSIS_WINDOW_DAYS`); 3 days (`ANALYSIS_WINDOW_SMALL_DAYS`)
+  when `MemTotal` is below `SMALL_RAM_MAX_BYTES` (384 MiB, about 256 MB total RAM). Rule: D5
+  rule 1. Months come from daily summaries.
+* Q2. Packaged config (`packaging/linkwatch.toml`, new installs only; `dpkg` keeps an edited
+  config): `[storage.retention]` with `max_age_days = 30` and `max_bytes = 1073741824`
+  (1 GiB). The code default stays off (D1 rule 2), so every old config keeps today's
+  behaviour. The packaging file is changed in round 2a by its owner.
+* Q3. Unread bundles go last (D3 step 4.4: only `max_bytes`, after all unprotected days and all
+  read bundles; never by share or free space), with the outer limit
+  `UNREAD_BUNDLE_MAX_DAYS` = 365 (D3 step 4.2, rule 6).

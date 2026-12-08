@@ -80,6 +80,9 @@ pass sees no bundle files until round 2d.
 - `EventKind::Retention` (deletions and clock state, ADR D3 rule 7 and guard 5) appended last in
   `crates/lw-model/src/model.rs`; compat entry in `testdata/compat/session-fields.txt`. The
   `check` line shows the clock state and `age_backlog_days`.
+- Packaged defaults (owner Q2, ADR 0013): `packaging/linkwatch.toml` gets `[storage.retention]`
+  `max_age_days = 30` and `max_bytes = 1073741824` (1 GiB) for new installs; the code default
+  stays off. Add `packaging/linkwatch.toml` to the 2a brief (not owned by step 1).
 - Config validation in lw-config (appended check). The `check` item for `max_bytes` too small:
   new `crates/lw-check/src/retention.rs` plus one `mod` line in `crates/lw-check/src/lib.rs`
   (`host.rs` belongs to 0422).
@@ -119,6 +122,9 @@ a `mod` line in the file that 0434 changes.
   `run_with` (`crates/lw-run/src/lib.rs`, see above); its handle goes to the store `Hooks` in
   `crates/lw-run/src/session_run.rs` (stable-mode age jobs) and to the report cache in
   `crates/lw-web/src/api/report_cache.rs` (window rebuild).
+- Window size (owner Q1): `ANALYSIS_WINDOW_DAYS` (7), `ANALYSIS_WINDOW_SMALL_DAYS` (3) and
+  `SMALL_RAM_MAX_BYTES` (384 MiB) in the lw-session `limits`; `MemTotal` read once by lw-run
+  through lw-sense. Test: below the threshold the window is 3 days, unknown gives 7.
 - Report field `kept_from`: `crates/lw-core/src/analyze/mod.rs` (one optional field, appended);
   `crates/lw-core/src/analyze/markdown.rs` (one line in the gaps part); the incident list first
   line (D4 rule 3); support pack `crates/lw-support-report/src/assess.rs` (EN and UK);
