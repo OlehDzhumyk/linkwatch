@@ -38,7 +38,7 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
 | 0326 round 2a | t3/w39-0326-2a | w39-0326-2a (Opus) | retention config keys and the day-file pass | Opus review, local golden, merge; then 2b after 0419 |
-| 0419 | (spec merged 60bf437, owner yes) | - | code round 1 (docs/design/first-run.md) | start after 0443 s2 merges; 0447 after 0326 2a |
+| 0419 round 1 | t3/w41-0419-r1 | w41-0419-r1 (Sonnet) | start check, API, generated types | Opus review, merge; then round 2 (card, UI chain); 0447 after 0326 2a |
 
 Owner waits (2026-12-08 evening):
 - 0443 spec §14: owner yes to all 3 (2026-12-08 evening). Step 2 in flight; step 3 (guest, ADR 0017) after it.
