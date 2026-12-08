@@ -1,4 +1,4 @@
-// linkwatch sign-in page: asks every 2 s whether the owner approved this browser (task 0443,
+// linkwatch sign-in page: asks every 2 s (`data-poll-ms`, limits::PAIR_POLL_S) whether the owner approved this browser (task 0443,
 // docs/design/web-pairing.md §2). On "approved" it opens the claim link; the server sets the cookie.
 // It reads only a state word and a number: the token never reaches this script.
 (function () {
@@ -35,5 +35,5 @@
       .then(function (s) { if (s) { show(s); } })
       .catch(function () {});
   }
-  timer = setInterval(tick, 2000);
+  timer = setInterval(tick, Number(box.getAttribute("data-poll-ms")) || 2000);
 })();

@@ -141,7 +141,7 @@ pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) ->
         .and_then(|u| qr_svg(&u))
         .map_or(String::new(), |svg| format!(r#"<div class="qr">{svg}</div><p>{}</p>"#, t.approve_scan));
     format!(
-        r#"<section id="pair" data-waiting="{waiting}" data-expired="{expired}" data-gone="{gone}">
+        r#"<section id="pair" data-poll-ms="{poll_ms}" data-waiting="{waiting}" data-expired="{expired}" data-gone="{gone}">
 <h2>{title}</h2>
 <p class="code" id="pair-code">{shown}</p>
 {qr}
@@ -152,6 +152,7 @@ pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) ->
 <p><a id="pair-next" href="/signin/pair/done?lang={lang}">{cont}</a></p>
 </section>
 <script src="/signin.js"></script>"#,
+        poll_ms = crate::limits::PAIR_POLL_S * 1000,
         waiting = escape(t.waiting),
         expired = escape(t.expired),
         gone = escape(t.gone),
