@@ -37,6 +37,9 @@ All notable changes to `linkwatch` are documented in this file.
   gateway or from an internet target (also: only Wi-Fi with no carrier). A router that ignores ping
   does not block when the internet answers. The line is `FAIL`, so `check` exits with 1. It cannot be
   accepted. A path with an address and no gateway has the new caveat `no_default_route`.
+- **The start check repeats after a failed path (task 0449):** 30 s after the first run, once, when
+  that run had `no_live_path` or a `FAIL` line of an interface. A path that came up late clears the
+  card without "Check again".
 - **One level for a silent gateway (task 0449):** the path proof of `check --deep` with no reply is
   `gateway_silent` (a caveat), not the blocking `path_isolation`, and gives one item with `check`.
   `check` now pings `[targets] gateway` when it is set, as the run and `--deep` do.

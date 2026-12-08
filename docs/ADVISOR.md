@@ -69,6 +69,9 @@ An Ethernet line keeps these codes. `no_wired_path` is for a host with no monito
 interface, and for an Ethernet interface with no carrier when no Ethernet path is live.
 A Wi-Fi interface with no carrier has no code of its own.
 
+The start check of the service runs once more 30 s after its first run when a path failed there
+(`no_live_path`, or a `FAIL` line of an interface): a path can come up just after the start.
+
 ## Phase 2: during a run
 
 The host loop reports two conditions: Wi-Fi power-save turned on (`host_alert wifi_power_save`)

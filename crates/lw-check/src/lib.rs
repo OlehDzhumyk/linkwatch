@@ -8,7 +8,7 @@ mod calibrate;
 mod dead_path_tests;
 mod deep;
 mod host;
-mod limits;
+pub mod limits;
 mod net;
 mod preflight_local;
 mod preflight_net;
@@ -23,7 +23,7 @@ mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
 pub use deep::deep;
-pub use start::check_at_start;
+pub use start::{check_at_start, path_may_come_up};
 
 use lw_config::Config;
 
