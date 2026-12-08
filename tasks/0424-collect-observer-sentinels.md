@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory H9-H13, gap G9, level L0. Owner 2026-12-08: in 1.0.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory H9-H13, gap G9, level `basic`. Owner 2026-12-08: in 1.0.
 Adapter re-plug, rfkill, battery mode, CPU throttle, PCIe bus errors and VPN state are seen by
 `check` only or not at all. Kernel uevents need no permission. Takes the collection part of 0219
 (power source, VPN state); the 0219 core rule (`PowerChange` suspect, masking) moves after 1.0.

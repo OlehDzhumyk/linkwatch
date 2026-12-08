@@ -17,7 +17,7 @@ crates/lw-check/src/readiness.rs); no second advisor. It reads the existing blin
 
 ## Done when
 
-- [ ] One pure rule in `crates/lw-core/src/advisor/escalate.rs`: at least 3 incidents in 7 days that end `inconclusive` with a blind that a step removes give one suggestion: free physical step first (existing `no_wired_path`, `wifi_power_save`), then L1, then L2 for 48 h, then a second point or a pack for the router admin.
+- [ ] One pure rule in `crates/lw-core/src/advisor/escalate.rs`: at least 3 incidents in 7 days that end `inconclusive` with a blind that a step removes give one suggestion: free physical step first (existing `no_wired_path`, `wifi_power_save`), then `diagnose`, then `deep` for 48 h, then a second point or a pack for the router admin.
 - [ ] Codes `escalate_diagnose` and `escalate_deep`; said once, with evidence (the incidents and the blind), accepted by `[advisor] accept`.
 - [ ] `check`, the web UI and the run call the same rule; docs/ADVISOR.md gets the phase "after incidents".
 - [ ] No new verdict or cause.

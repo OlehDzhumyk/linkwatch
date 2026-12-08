@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N4, N16, H6, H7, gap G7, level L0. Owner 2026-12-08: in 1.0.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N4, N16, H6, H7, gap G7, level `basic`. Owner 2026-12-08: in 1.0.
 `carrier_changes`, NIC error counters, speed and duplex are read by `check` only. `/proc/net/snmp`,
 PSI, softnet and vmstat are not read in the run. They tell host drops from network loss. This task
 takes the sysfs part of 0221; the ethtool part of 0221 stays after 1.0.

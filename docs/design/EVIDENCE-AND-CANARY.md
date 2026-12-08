@@ -1,6 +1,6 @@
 # Evidence collection and the canary journey (design 0417)
 
-Status: round 2, 2026-12-08. The owner answered the questions of round 1 (section 6). Docs only.
+Status: round 3, 2026-12-08. The owner answered the questions of round 1 (section 6). Docs only.
 Task: [tasks/0417-design-evidence-and-canary.md](../../tasks/0417-design-evidence-and-canary.md).
 
 Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:
@@ -9,6 +9,12 @@ Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:
 The analyzer is frozen: layer verdict, attribution, honest `inconclusive`. No new `Verdict`,
 no new cause names, no new cause values before 1.0. Raw evidence helps the person when the
 verdict is `inconclusive`. The first person is a technical home user.
+
+**Canary** (owner 2026-12-08) is the name of the always-on observation mode, not an evidence
+level. It answers one question: "is the problem on my phone, on the router, or did the internet
+really go away (or is it on my side)?", and it records when the problem happened and how long it
+lasted. The answer is trustworthy because the canary host itself is known to be well configured.
+The evidence levels are `basic`, `diagnose` and `deep` (section 7.2); no level is called canary.
 
 Rules that apply to every item below:
 
@@ -155,6 +161,22 @@ network service journal and the raw sample window. It also exists for a person's
 The first person is a technical home user (owner 2026-12-08): the person can use a terminal and
 `dpkg`, but does not know the project.
 
+### 3.0 The canary question at the centre
+
+Every step below leads to one screen that answers, for now and for each past outage:
+
+1. **Where:** my device or Wi-Fi, the router, or the internet (line or beyond); or the measuring
+   host itself. The words come from the existing layer verdict and attribution; nothing new.
+2. **When and how long:** start time and duration of each outage.
+3. **Can I trust it:** the canary health mark (0435). It is "healthy" only when the readiness
+   advisor gives `GO` or `GO WITH CAVEATS` (`crates/lw-check/src/readiness.rs`), the Observer
+   Trust of the period is not `polluted`, and the live tick is not host-stalled
+   (`LiveVerdict::host_stalled`). When the canary is not healthy, the screen says "canary not
+   healthy", names the reason, and does not blame the network.
+
+The Now view (0270), the alert text (0420) and the statistics view (0429) show the same three
+parts. One rule makes the mark (0435); the surfaces only format it.
+
 | Step | Today (files) | Friction | Change |
 |---|---|---|---|
 | 1. Find | `README.md`: badges, then router security, CVE and a long feature matrix | The canary message ("is it me or the internet") is not first. No screenshot | First screen: one sentence, one screenshot of Now, 3 install steps, then details (0418) |
@@ -162,10 +184,36 @@ The first person is a technical home user (owner 2026-12-08): the person can use
 | 3. Install | `dpkg -i`; user, config, sysctl file; service enabled, not started (`docs/INSTALL.md` §3). Today without `[[interfaces]]` all physical interfaces are monitored, and the UI listens on `127.0.0.1:8080` (`packaging/linkwatch.toml:8`, `:19`) | A hand-made web token; a manual start. On a headless host (a Pi) the person must also edit `listen` to open the UI from a phone | A token is made on the first start and kept in the data dir; `linkwatch url` prints the link (0419). The `listen` edit stays for a headless host; `linkwatch url` says which line to change |
 | 4. Check | `sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check` (§5); readiness block (`docs/ADVISOR.md`) | Long command; result only in the terminal | The service runs the check at start; the web UI shows it in a first-run card with the `fix:` lines (0419) |
 | 5. First result | `analyze` Markdown after one night (§6-7); Now view is live | No useful sentence for hours | A first-run card after 15 min: baseline per path in plain words, and "watching" (0419, spec of 0270) |
-| 6. Daily canary | Service always on (`Restart=always`, `MemoryMax=256M`); `[alerts]` webhook or ntfy for outages of 60 s or more, cooldown 300 s (`crates/lw-run/src/tick/outage_alert.rs`) | Alert text is a code (`wifi_problem`), English only, no blame. Alerts reach only a webhook. No statistics over days. No way to mark "bad now" | Alerts: web UI and ntfy only (owner). Alert text with the headline and blame, EN and UK, and the same alert in the web UI (0420). A canary statistics view per day, week, month and longer (0429); an opt-in push digest, off by default. A "bad now" mark (0428). Now headline answers "is it me or the internet" (0270) |
+| 6. Canary (daily use) | Service always on (`Restart=always`, `MemoryMax=256M`); `[alerts]` webhook or ntfy for outages of 60 s or more, cooldown 300 s (`crates/lw-run/src/tick/outage_alert.rs`) | Alert text is a code (`wifi_problem`), English only, no blame. Alerts reach only a webhook. No statistics over days. No way to mark "bad now" | Alerts: web UI and ntfy only (owner). Alert text with the headline and blame, EN and UK, and the same alert in the web UI (0420). A statistics view of the canary question (where, when, how long, trusted or not) per day, week, month and longer (0429); an opt-in push digest, off by default. A "bad now" mark (0428). Now headline answers the canary question with the health mark (0270, 0435) |
 | 7. Long term | Sessions grow without limit (R4: about 30 days); upgrade by `dpkg -i` keeps the session (§9) | No retention; no record beyond the data | Retention (0326) keeps daily summaries after day files go, so the statistics view covers months; bundles outlive day files (0427); no update check over the network (offline rule); the README says how to follow releases |
 
-### 3.1 Source of the alert text (no analysis in the tick)
+### 3.1 Wi-Fi not connected at first
+
+linkwatch never joins a Wi-Fi network and never handles a Wi-Fi password: the OS does.
+Facts in the code: the nl80211 commands are `GET_*`, `TRIGGER_SCAN` and multicast events
+(`crates/lw-sense/src/wifi/nl80211.rs:5-31`); `CMD_CONNECT` is only parsed as an event
+(`wifi/mlme.rs:88`). The lab host had its Wi-Fi joined at OS level before the install.
+
+Cases: an Ethernet-only install, a headless board, Wi-Fi added later. Today:
+
+- `check` (`crates/lw-check/src/preflight_wifi.rs:10-35`): when the station read fails, it gives
+  `WARN wifi <name>` with the raw error and the fix "Wi-Fi statistics will be missing". It does
+  not say "not connected" and gives no OS step.
+- The run resolves the interfaces once at start (`crates/lw-run/src/lib.rs:168-174`, called at
+  `:209`, kept in `Process.ifaces`, `:178`). In auto mode `link::list_candidates`
+  (`crates/lw-sense/src/link.rs:86`) takes every interface with a `device` link, joined or not.
+  So a Wi-Fi interface that exists at start and joins later is picked up (its link state is read
+  every tick). An interface that appears after the start (a USB adapter plugged later, a late
+  driver) is not picked up until a restart. A configured name is kept and recovers when it
+  appears (FAILURE-SCENARIOS E6).
+
+1.0 change (0434): `check` and the web UI say "Wi-Fi path not connected" and show the OS step
+(examples with a placeholder network name: `nmcli device wifi connect "<network>" --ask`, a
+netplan `wifis:` block). The run adds a new physical interface that appears later, with no
+restart and no config edit. A path that never had a link is "not connected", never a Wi-Fi fault.
+After 1.0: first-boot Wi-Fi setup in the Pi image (0430).
+
+### 3.2 Source of the alert text (no analysis in the tick)
 
 The outage alert has a `LiveVerdict` only (`outage_alert.rs:25`). `verdict::headline` needs a
 `Report` (`crates/lw-core/src/verdict/mod.rs:95`). The alert text comes from
@@ -187,12 +235,14 @@ that makes a headline from a `LiveVerdict` alone. The tick never starts an analy
 | G8 | Journal reader (kernel transport and network units), template hits only | l | medium: own parser, privacy of free text | 0423 | yes |
 | G9 | Observer sentinels: uevents, rfkill, power supply, CPU throttle, PCIe bus errors, VPN state | m | low | 0424 | yes |
 | G10 | DHCP lease reader and lease change event | s | low | 0425 | yes |
-| G11 | Canary statistics view (day, week, month, longer); opt-in push digest | m | low: needs daily summaries of 0326 | 0429 | yes |
+| G11 | Statistics view of the canary question (day, week, month, longer); opt-in push digest | m | low: needs daily summaries of 0326 | 0429 | yes |
 | G12 | Network manager reasons over D-Bus | m | medium: new dependency | 0426 | after 1.0 |
 | G13 | Ready Raspberry Pi image | m | medium: image build and signing | 0430 | after 1.0 |
-| G14 | Evidence levels L0, L1, L2 (section 7.2) | m | medium: unit drop-in, time limit | 0431 | yes |
+| G14 | Evidence levels basic, diagnose, deep (section 7.2) | m | medium: unit drop-in, time limit | 0431 | yes |
 | G15 | Escalation advisor rules (section 7.3) | m | low: reads existing blinds | 0432 | yes |
 | G16 | Scenario playbooks and the "I have this problem" entry (section 7.4) | m | low | 0433 | yes |
+| G17 | Wi-Fi path not connected: OS step in check and UI; hot-add of a new interface (section 3.1) | m | medium: changes the interface list of the run | 0434 | yes |
+| G18 | Canary health mark next to every answer (section 3.0) | m | low: existing facts, one rule | 0435 | yes |
 
 Each code task names one user-visible test that fails on master. Each collector task gives the
 compat entries for its new fields, a fake source for tests (no device in CI), a "not seen" entry
@@ -221,7 +271,9 @@ Rule (docs/process/coordinator.md): two parallel agents never own the same file.
    `CHANGELOG.md`, `src/web/ui/src/api/` (generated bindings). Merge order: by task id. The later
    branch rebases and resolves only these added lines.
 3. The web UI (`src/web/ui/**`, `crates/lw-web/src/**`, committed `dist`) is one chain, never
-   parallel: 0420, 0270, 0419, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433 (in this order).
+   parallel: 0420, 0270, 0419, 0434, 0435, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433 (in this
+   order). 0434 is the one task that changes `crates/lw-run/src/lib.rs` beyond appending; no other
+   task owns that file while it runs (0423 waits for it).
    `docs/INSTALL.md` and `deploy/**`: 0418, then 0419, then 0423, then 0431.
 
 Parallel sets (after 0224 and 0414). Inside a wave, UI tasks run one after another:
@@ -229,7 +281,7 @@ Parallel sets (after 0224 and 0414). Inside a wave, UI tasks run one after anoth
 1. Wave A: 0418, 0420, 0421, 0422, 0425, 0326 (ADR with bundle budget and daily summaries), and
    step 1 of 0423 (the journal parser check, a note only).
 2. Wave B: 0424 (after 0422); UI chain 0270, then 0419.
-3. Wave C: 0423 (after 0419); UI chain 0427 (after 0326), 0261, 0376, 0403.
+3. Wave C: UI chain 0434, 0435, 0427 (after 0326), 0261, 0376, 0403; 0423 after 0434.
 4. Wave D: 0431 (after 0423), 0228, 0226 (collection part), 0152; UI chain 0429, 0428.
 5. Wave E: UI chain 0432, 0433.
 6. Last: 0244 on the copied session, then the release candidate.
@@ -267,6 +319,11 @@ after 1.0. 0220 and 0223 stay. 0230 keeps the DHCP timing; 0425 gives it the lea
    push digest is allowed, off by default.
 5. Person: technical home user first. A ready Raspberry Pi image after 1.0.
 6. "All possible data" stays the goal: 0421, 0422, 0424, 0425 (and 0423) are in 1.0.
+7. Canary is the always-on observation mode, not an evidence level. It answers "phone, router or
+   internet (or my side)", when and how long, and shows its own health next to the answer.
+8. Router access is its own opt-in step (section 7.5).
+9. linkwatch never handles the Wi-Fi password; the journey covers Wi-Fi that is not joined at
+   first (section 3.1).
 
 Open question:
 
@@ -301,21 +358,21 @@ of home scenarios.
 
 One key `[evidence] level`, separate from `profile`. A level is defined by permission, privacy
 and load. Change against the coordinator proposal: every source that needs no permission, holds
-no free text and costs little is in L0 (leases and sentinels too). Reason: "all possible data"
-stays the default, and L1 then means exactly one thing: the journal group.
+no free text and costs little is in `basic` (leases and sentinels too). Reason: "all possible data"
+stays the default, and `diagnose` then means exactly one thing: the journal group.
 
 | Level | Reads | Permission | Privacy | Load | How set |
 |---|---|---|---|---|---|
-| L0 `canary` (default) | probes, link, Wi-Fi, rtnetlink (0421), counters (0422), sentinels (0424), leases (0425), sample window bundles | none beyond today | no free text | today plus < 1 % CPU (to measure) | default |
-| L1 `diagnose` | L0 plus the journal reader (0423, template hits only) | `systemd-journal` group (a unit drop-in) | template ids and typed fields from logs | journal poll, 10 s | `sudo linkwatch level diagnose`: writes the config key and the drop-in, then tells the person to restart the service. The web UI shows this command; it cannot write as root |
-| L2 `deep` | L1 (or L0) plus profile `detailed`, trace on an incident (0226 collection), scans more often | as the level below | as the level below | higher; time-limited | web UI (token) or `linkwatch level deep --hours 48`; a runtime file in the data dir with an end time; at the end it returns to the configured level by itself |
+| `basic` (default) | probes, link, Wi-Fi, rtnetlink (0421), counters (0422), sentinels (0424), leases (0425), sample window bundles | none beyond today | no free text | today plus < 1 % CPU (to measure) | default |
+| `diagnose` | `basic` plus the journal reader (0423, template hits only) | `systemd-journal` group (a unit drop-in) | template ids and typed fields from logs | journal poll, 10 s | `sudo linkwatch level diagnose`: writes the config key and the drop-in, then tells the person to restart the service. The web UI shows this command; it cannot write as root |
+| `deep` | `diagnose` (or `basic`) plus profile `detailed`, trace on an incident (0226 collection), scans more often | as the level below | as the level below | higher; time-limited | web UI (token) or `linkwatch level deep --hours 48`; a runtime file in the data dir with an end time; at the end it returns to the configured level by itself |
 
 Rules:
 
 1. The session records the level and each level change as events (additive).
 2. A level whose permission is missing is "set, not met": `check` reports it, and each missing
    source is "not seen" (unknown, never good).
-3. L2 has a maximum duration (proposal: 72 h) and a minimum free disk. The Now view shows the end time.
+3. `deep` has a maximum duration (proposal: 72 h) and a minimum free disk. The Now view shows the end time.
 
 ### 7.3 Escalation advisor (extends the readiness advisor)
 
@@ -326,7 +383,7 @@ One new phase in ADVISOR.md: "after incidents". One rule type, one place
   higher level or a physical step removes, the advisor suggests that step: the level or the
   action, for how long, and what it will read.
 - Steps in order: free physical steps first (add a cable path: existing `no_wired_path`; turn off
-  power save: existing `wifi_power_save`), then L1, then L2 for 48 h, then a second point or a
+  power save: existing `wifi_power_save`), then `diagnose`, then `deep` for 48 h, then a second point or a
   pack for the router admin.
 - Same rules as today: said once, shows its evidence (the incidents and the blind), can be
   accepted (`[advisor] accept = ["escalate_diagnose"]`). New codes only for the new steps:
@@ -339,23 +396,41 @@ About 10 symptoms. Each gives the steps level by level, the physical action, and
 pack (audience). A new file `docs/PLAYBOOKS.md` holds the text; the web UI entry "I have this
 problem" shows the same steps with the current state (level, cable path, readiness).
 
-| # | Symptom | Rows | Start (L0) | Physical step | Raise to | Send the pack when |
+| # | Symptom | Rows | Start (`basic`) | Physical step | Raise to | Send the pack when |
 |---|---|---|---|---|---|---|
-| P1 | Wi-Fi drops in the evening | A1, A2, A12, A13, B2 | L0, one night | add a cable path; check power save | L1 (supplicant reasons) | Wi-Fi verdict with a clean observer: `landlord` or router admin; never `isp` |
-| P2 | Whole internet down at night | A3, A4, A5, B6, B7 | L0 | cable path to the router | L2 for 48 h (trace) | line or upstream verdict on both paths: `isp` |
-| P3 | Slow in the evening | A8, A9, B8 | L0 with speed tests | stop large downloads on the host | L2 (trace) | evening congestion beyond the router: `isp` |
-| P4 | Only one device has problems | A17, A18, B1 | L0 on that room | measure next to that device; compare points | L1 (driver facts) | none until a second point agrees |
-| P5 | Problems after a router reboot | A3, A11, A14 | L0 | none | L1 (DHCP, leases) | router fault: router admin |
-| P6 | Video calls stutter | A1, A9, A10, B9 | L0, profile `detailed` | cable path | L2 for 48 h | per verdict, as P1 or P3 |
-| P7 | Names do not resolve | A6, C7 | L0 (DNS classes, 0224) | none | none | provider DNS class fails: `isp`; router class: router admin |
-| P8 | Dispute with the ISP or the landlord | A2-A5 | L0 for 7 days | cable path; clean observer | L2 for 48 h before the call | readiness of the pack is not `Low` |
-| P9 | The measuring host itself is unstable | B1-B6, B11 | `check --deep` | mains power, other adapter | L1 (kernel facts) | never: fix the host first |
-| P10 | Roaming between access points | A10, A13 | L0 | none | L1 | Wi-Fi verdict: router admin |
+| P1 | Wi-Fi drops in the evening | A1, A2, A12, A13, B2 | `basic`, one night | add a cable path; check power save | `diagnose` (supplicant reasons) | Wi-Fi verdict with a clean observer: `landlord` or router admin; never `isp` |
+| P2 | Whole internet down at night | A3, A4, A5, B6, B7 | `basic` | cable path to the router | `deep` for 48 h (trace) | line or upstream verdict on both paths: `isp` |
+| P3 | Slow in the evening | A8, A9, B8 | `basic` with speed tests | stop large downloads on the host | `deep` (trace) | evening congestion beyond the router: `isp` |
+| P4 | Only one device has problems | A17, A18, B1 | `basic` on that room | measure next to that device; compare points | `diagnose` (driver facts) | none until a second point agrees |
+| P5 | Problems after a router reboot | A3, A11, A14 | `basic` | none | `diagnose` (DHCP, leases) | router fault: router admin |
+| P6 | Video calls stutter | A1, A9, A10, B9 | `basic`, profile `detailed` | cable path | `deep` for 48 h | per verdict, as P1 or P3 |
+| P7 | Names do not resolve | A6, C7 | `basic` (DNS classes, 0224) | none | none | provider DNS class fails: `isp`; router class: router admin |
+| P8 | Dispute with the ISP or the landlord | A2-A5 | `basic` for 7 days | cable path; clean observer | `deep` for 48 h before the call | readiness of the pack is not `Low` |
+| P9 | The measuring host itself is unstable | B1-B6, B11 | `check --deep` | mains power, other adapter | `diagnose` (kernel facts) | never: fix the host first |
+| P10 | Roaming between access points | A10, A13 | `basic` | none | `diagnose` | Wi-Fi verdict: router admin |
 
 Honest limit: the "about 90 %" claim is not measured. Only the fault lab
 ([FAULT-LAB.md](../FAULT-LAB.md), after 1.0) can score it against known faults.
 
-### 7.5 Tasks and order
+### 7.5 Router access (own opt-in step, not a level)
+
+Router access needs router credentials or a router protocol, so it is a separate opt-in step.
+It is not one of the evidence levels.
+
+- Today: the `lw-router` extension and the `router-audit` feature (README "Cargo features").
+  `[router] enabled = false` by default turns on read-only UPnP IGD telemetry without credentials
+  (`examples/linkwatch.toml:146-153`): WAN status, uptime, WAN counters
+  (`crates/lw-model/src/model/observer_samples.rs:42-79`, `wan_down`). The adapters that need
+  credentials (SNMP, TR-064, OpenWrt, MikroTik) run only on a manual `POST /api/router/probe`;
+  the credentials live in RAM for that call only (docs/FEATURES.md §1).
+- What it adds to the canary question: the router's own WAN state and uptime separate "the
+  router lost its WAN" and "the router rebooted" from "the internet beyond the line went away".
+- Credential risk: a stored router admin password on an always-on host is a high-value secret;
+  router APIs differ by vendor; the repository must name no router model.
+- Recommendation: after 1.0 (0233, 0234), except what `router-audit` already does. For 1.0 the
+  playbooks (P2, P5) may suggest the existing UPnP telemetry, which needs no credentials. No new task.
+
+### 7.6 Tasks and order
 
 | Task | Size | Depends | Owned files (no collision with wave A) |
 |---|---|---|---|

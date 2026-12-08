@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 step 6 and 3.1, gap G3. Owner 2026-12-08: alerts go to the web UI and ntfy
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 step 6 and 3.2, gap G3. Owner 2026-12-08: alerts go to the web UI and ntfy
 only; no digest in alerts (the statistics view is 0429).
 `crates/lw-run/src/tick/outage_alert.rs:25` sends "linkwatch outage: wifi_problem": a code,
 English only, no blame. The tick has a `LiveVerdict` only; `verdict::headline` needs a `Report`.

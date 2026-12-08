@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N5, gap G6, evidence level L0. Owner 2026-12-08: in 1.0.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N5, gap G6, evidence level `basic`. Owner 2026-12-08: in 1.0.
 Link, address and route state is read once per tick from sysfs. A carrier loss shorter than 1 s,
 a DHCP address loss, a default-route change or a gateway neighbour `FAILED` state has no exact
 time. rtnetlink multicast groups give these as events without a permission.

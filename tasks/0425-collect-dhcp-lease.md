@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N13, gap G10, level L0. Owner 2026-12-08: in 1.0.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N13, gap G10, level `basic`. Owner 2026-12-08: in 1.0.
 Only the networkd lease is read, and only for the server address (`crates/lw-sense/src/link.rs:293`).
 Lease start, expiry and a server change (router reboot) are not recorded. The DNS list of the lease
 gives the provider class for 0224. Model: Sonnet. Kind: collector. Runs in wave A.

@@ -4,13 +4,13 @@ title: Journal reader: kernel transport and network units, template hits only
 status: todo
 priority: p1
 size: l
-depends: 0419
+depends: 0419,0434
 branch:
 ---
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory H14, gap G8, level L1. Owner 2026-12-08: evidence per incident = kernel log
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory H14, gap G8, level `diagnose`. Owner 2026-12-08: evidence per incident = kernel log
 + network service journal + raw sample window.
 A Wi-Fi firmware restart with the same `ifindex` (HOST-ISOLATION H2), a USB reset (H3), a transmit
 timeout, an OOM kill, supplicant disconnect reasons and DHCP renew failures are in the journal.
@@ -25,7 +25,7 @@ Model: Opus (own parser, privacy of free text). Kind: collector. Unit file after
 - [ ] Allow-list: kernel transport; units NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd, dhclient. Other units are never parsed past their unit field.
 - [ ] A fixed template list (firmware restart, USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP renew failure); a hit is stored as a template id plus typed fields (driver, interface role, reason code) and time. Redaction at write time: no raw line, SSID, BSSID, connection name, host name or LAN address is stored.
 - [ ] A firmware or driver reset hit on a monitored interface raises the existing `driver_reset` host alert with no cause value; the existing observer rules attribute it.
-- [ ] Unit: `SupplementaryGroups=systemd-journal` only when evidence level L1 is set (0431 adds the switch; until then a documented drop-in). Without access: one "not seen" entry, no error loop.
+- [ ] Unit: `SupplementaryGroups=systemd-journal` only when evidence level `diagnose` is set (0431 adds the switch; until then a documented drop-in). Without access: one "not seen" entry, no error loop.
 - [ ] Test that fails on master: a synthetic journal file (made in the test, no private data) with a kernel firmware-restart line for a monitored interface gives one log fact with its template id and driver, and no stored field holds the message text; an entry of a unit outside the allow-list gives nothing; a compressed data object is read.
 - [ ] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
 - [ ] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
