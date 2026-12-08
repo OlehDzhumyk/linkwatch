@@ -433,3 +433,35 @@ fn analyze_gives_the_headline_of_the_web_report() {
         assert_eq!(cli.get(k), web.get(k), "{k}");
     }
 }
+
+/// Task 0401: the Now view counts an episode by `network_caused`, so each flag follows the core rule
+/// of `analyze`, which also drives the report, the Markdown file and the support pack.
+#[test]
+fn report_episodes_carry_the_network_and_load_flags_of_the_core_rule() {
+    use crate::analyze::attribution::Attribution::{self, Inconclusive, Network};
+    use crate::model::IncidentOrigin::{self, Observer};
+
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    write(&mut s, 0, 200);
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let mut rep = analyze_session_raw(&dir).unwrap();
+    let real = rep.episodes[0].clone();
+    // (name, origin, attribution, speed test, seconds, network_caused, load_provoked)
+    let rows: [(&str, IncidentOrigin, Attribution, bool, f64, bool, bool); 5] = [
+        ("inconclusive", IncidentOrigin::Network, Inconclusive, false, 10.0, false, false),
+        ("network", IncidentOrigin::Network, Network, false, 10.0, true, false),
+        ("speed test, 45 s", IncidentOrigin::Network, Network, true, 45.0, false, true),
+        ("speed test, 46 s", IncidentOrigin::Network, Network, true, 46.0, true, false),
+        ("observer in a speed test", Observer, Network, true, 10.0, false, false),
+    ];
+    for (name, origin, attribution, speedtest_active, duration_s, network_caused, load_provoked) in rows {
+        let mut ep = crate::analyze::Episode { origin, speedtest_active, duration_s, ..real.clone() };
+        ep.finding.attribution = attribution;
+        rep.episodes = vec![ep];
+        let sent = serde_json::to_value(&report_episodes(&rep)[0]).unwrap();
+        assert_eq!(sent["network_caused"], serde_json::json!(network_caused), "{name}: network_caused");
+        assert_eq!(sent["load_provoked"], serde_json::json!(load_provoked), "{name}: load_provoked");
+    }
+}
