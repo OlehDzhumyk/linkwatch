@@ -63,9 +63,11 @@ fn partly(name: &str, role: IfaceRole, ticks: u64, no_link: u64) -> IfaceReport 
 fn a_session_that_measured_almost_nothing_says_so_on_every_surface() {
     // Link in the first minute of a 20 h run only (task 0383 Follow-ups).
     let one = report(vec![partly("eth0", IfaceRole::Ethernet, 60, 71_940)], vec![], 0, 0);
-    // One tick under the limit, over both paths: the Wi-Fi that never had carrier counts as seen.
-    let under = report(vec![partly("eth0", IfaceRole::Ethernet, 59, 541), unlinked("wlan0", IfaceRole::Wifi, 600)], vec![], 0, 0);
-    for (name, r) in [("first minute", &one), ("just under", &under)] {
+    // The best path is one tick under the limit.
+    let under = report(vec![partly("eth0", IfaceRole::Ethernet, 59, 1141), unlinked("wlan0", IfaceRole::Wifi, 600)], vec![], 0, 0);
+    // Every path under the limit: 3 % and 2 %.
+    let all = report(vec![partly("eth0", IfaceRole::Ethernet, 36, 1164), partly("wlan0", IfaceRole::Wifi, 24, 1176)], vec![], 0, 0);
+    for (name, r) in [("first minute", &one), ("just under", &under), ("every path under", &all)] {
         for now in [None, live(Verdict::Unknown), live(Verdict::AllOk)] {
             let h = headline(r, now);
             assert_eq!(h.verdict, Some(Verdict::Unknown), "{name} {now:?}");
@@ -81,9 +83,9 @@ fn a_session_that_measured_almost_nothing_says_so_on_every_surface() {
 
 #[test]
 fn enough_measured_time_an_episode_or_a_live_failure_keeps_its_own_headline() {
-    // Exactly at the limit (60 of 1200 ticks), and above it: healthy as before.
+    // The best path exactly at the limit (60 of 1200 ticks), and above it: healthy.
     for ticks in [60, 600] {
-        let ifaces = vec![partly("eth0", IfaceRole::Ethernet, ticks, 600 - ticks), unlinked("wlan0", IfaceRole::Wifi, 600)];
+        let ifaces = vec![partly("eth0", IfaceRole::Ethernet, ticks, 1200 - ticks), unlinked("wlan0", IfaceRole::Wifi, 600)];
         let h = headline(&report(ifaces, vec![], 0, 0), None);
         check(&h, "all_ok_clean", &[], "All monitored paths are healthy with no drops recorded.");
     }
@@ -94,11 +96,33 @@ fn enough_measured_time_an_episode_or_a_live_failure_keeps_its_own_headline() {
     // So does a live verdict that names a failure.
     let h = headline(&report(ifaces(), vec![], 0, 0), live(Verdict::RouterProblem));
     assert_eq!((h.verdict, h.code), (Some(Verdict::RouterProblem), "router"));
-    // An interface that only events name has no seen tick: it changes neither side of the share.
+    // An interface that only events name has no seen tick: it has no share and is not the best path.
     let mut with_stray = ifaces();
     with_stray.push(IfaceReport { iface: "usb0".into(), ..Default::default() });
     assert_eq!(headline(&report(with_stray, vec![], 0, 0), None).code, "little_measured");
     // No seen tick at all (an empty session) is unchanged.
     let r = report(vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)], vec![], 0, 0);
     assert_eq!(headline(&r, None).code, "all_ok_clean");
+}
+
+/// Task 0398: the best single path, over the longest seen time of any path, decides.
+#[test]
+fn the_best_path_alone_decides_whether_enough_was_measured() {
+    use IfaceRole::{Ethernet, Wifi};
+    let mut idle = vec![linked("eth0", Ethernet)];
+    idle.extend((1..=20).map(|n| unlinked(&format!("eth{n}"), Ethernet, 600)));
+    let cases = [
+        ("a good cable and 20 paths without carrier", idle, "all_ok_clean"),
+        ("50 % and 0 %", vec![partly("eth0", Ethernet, 300, 300), unlinked("wlan0", Wifi, 600)], "all_ok_clean"),
+        // A restart after 20 h found a USB adapter: all its 10 min are measured.
+        ("a path of a short later run", vec![unlinked("wlan0", Wifi, 72_600), partly("eth1", Ethernet, 600, 0)], "little_measured"),
+        (
+            "half of a short path in a long session",
+            vec![unlinked("wlan0", Wifi, 20_000), partly("eth0", Ethernet, 300, 300)],
+            "little_measured",
+        ),
+    ];
+    for (name, ifaces, code) in cases {
+        assert_eq!(headline(&report(ifaces, vec![], 0, 0), None).code, code, "{name}");
+    }
 }

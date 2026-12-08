@@ -88,10 +88,9 @@ impl Summary {
         self.paths.values().filter_map(PathTicks::availability_pct).min_by(f64::total_cmp).unwrap_or(0.0)
     }
 
-    /// The run measured nothing or almost nothing, over all paths together.
+    /// The run measured nothing or almost nothing, even on its best path.
     fn unmeasured(&self) -> bool {
-        let sum = |count: fn(&PathTicks) -> u64| self.paths.values().map(count).sum();
-        lw_core::verdict::unmeasured(sum(|p| p.measured), sum(|p| p.no_link)).is_some()
+        lw_core::verdict::unmeasured(self.paths.values().map(|p| (p.measured, p.no_link))).is_some()
     }
 
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
