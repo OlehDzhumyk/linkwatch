@@ -1,3 +1,6 @@
 # CHANGELOG: parallel branches each add lines under [Unreleased]; keep both sides instead of a conflict.
 # Check the result for a repeated "### Fixed"-style heading after a merge.
 CHANGELOG.md merge=union
+# Compat field lists: parallel collector branches each add lines; the tests compare sets, so keep both sides.
+testdata/compat/api-fields.txt merge=union
+testdata/compat/session-fields.txt merge=union
