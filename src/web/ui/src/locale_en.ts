@@ -922,6 +922,7 @@ export const EN = {
   "m.f_incidents": "Of {total} network incidents (outages and micro-drops, merged across interfaces): {wifi} only on Wi-Fi (cable fine), {wired} only on cable, {router} router, {line} line/ISP, {inet} internet beyond the ISP, {upstream} beyond the router (line or internet unknown), {dns} DNS, {mixed} paths failing at different points, {single} not comparable (one path only), {unclear} unclear.",
   "m.f_inconclusive_incidents": "{n} incident(s) could not be attributed: a condition hid the element they would blame (see the limits listed in the report). They are not counted as network incidents.",
   "m.f_lines_cut": "The {stream} data is longer than the limit of {limit} lines: the oldest {dropped} lines were left out. This report starts at {from}.",
+  "m.f_network_changed": "The session ended: path {iface} joined another network at {at}.",
   "m.f_load_incidents": "{n} short incident(s) occurred during the monitor's own speed test and are excluded from unprovoked network outages.",
   "m.c_roam": "{at} roamed {from} → {to}",
   "m.c_reconnect": "{at} Wi-Fi re-associated to the same AP",
