@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **A new install makes a web token and listens on the home network (task 0440):** the first
+  install writes `/etc/linkwatch/web-credentials.toml` (0640 `root:linkwatch`) and does not print
+  the token. `sudo linkwatch web token` shows it with the addresses; `--new` replaces it with no
+  restart. `[web] listen` is now optional: without it, the UI listens on `0.0.0.0:8080` only when
+  the token comes from that file, else on `127.0.0.1:8080`. An update makes no token file and
+  does not change the listen address. `[web] token` still wins. The UI is plain HTTP: see
+  `docs/INSTALL.md`. An open tab whose request gets `401` now goes to the sign-in page, and the
+  read-only text names that page in place of `?token=`.
 - **Sign-in page for the web UI (task 0439):** with `[web] token` set, a person without the token
   gets a sign-in page in English or Ukrainian in place of one line of plain text. It says how a
   person with sudo on the device reads the token, has a field to paste it, and shows no data. The

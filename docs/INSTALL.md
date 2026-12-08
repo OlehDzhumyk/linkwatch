@@ -69,6 +69,9 @@ sudo dpkg -i linkwatch_<version>_<arch>.deb
 The package:
 - creates the system user `linkwatch`,
 - installs `/etc/linkwatch/linkwatch.toml` (it never overwrites your copy),
+- on the first install (version 1.0 and later), makes a web token in
+  `/etc/linkwatch/web-credentials.toml` (mode 0640, owner `root:linkwatch`). It does not print
+  the token, because apt writes its output to logs. It prints `sudo linkwatch web token`,
 - installs `/etc/sysctl.d/90-linkwatch.conf` and applies it (see "Kernel settings" below),
 - enables `linkwatch.service`, but does **not** start it on the first install.
 
@@ -133,15 +136,16 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    ```
    With a site file, `point` must be a point of that file. If not, the service does not start.
    Without a site file, the point is free text.
-4. To open the web UI from a phone or another computer, set a listen address and a token
-   (16 or more characters of `A-Z a-z 0-9 _ -`):
-   ```toml
-   [web]
-   listen = "0.0.0.0:8080"
-   token = "put-a-long-random-string-here"
-   ```
-   Who gets the token: a person who can run sudo on this computer reads it with
-   `sudo grep '^token' /etc/linkwatch/linkwatch.toml`. Other people get it from that person.
+4. The web UI needs no configuration on a new install: it listens on the home network
+   (`0.0.0.0:8080`, IPv4) and asks for the token of the token file (step 6 shows how to open it).
+   Read "Web UI security: plain HTTP" in step 6. Change `[web]` only when you want one of these:
+   - UI on this computer only: `listen = "127.0.0.1:8080"`.
+   - One address or IPv6: set `listen` to it. The address must exist when the service starts.
+     A global IPv6 address can be reachable from the internet.
+   - Your own token (16 or more characters of `A-Z a-z 0-9 _ -`): `token = "..."`. It wins over
+     the token file. Set `listen = "0.0.0.0:8080"` too: with your own token the default is this
+     computer only. `sudo linkwatch web token` shows your token, but `--new` does not change it.
+
    With a token, `view = "open"` in `[web]` lets everyone on the network read the UI without the
    token. Changes still need the token. The UI shows addresses, Wi-Fi names and neighbour
    networks, so use `open` only on a network that you trust.
@@ -181,12 +185,41 @@ journalctl -u linkwatch -n 20       # shows the session name, e.g. 20261128T0035
 Let it run for at least one full night (6 hours or more). Do not use the computer for large
 downloads during the run. If you do, the report marks that time as the observer's own traffic.
 
-Open the web UI: `http://<computer-address>:8080/`. Without the token it shows a sign-in page in
-English or Ukrainian: paste the token there. The page shows the `sudo grep` command above and no
-data. The browser keeps the sign-in for 90 days. `http://<computer-address>:8080/?token=<token>`
-also works: the server sets the cookie and opens the same address without the token. The browser
-history can still keep that first address with the token, so prefer the sign-in page on a shared device. To sign out
-every device, change the token and run `sudo systemctl restart linkwatch`.
+### Open the web UI
+
+1. On the measuring computer, run `sudo linkwatch web token`. It shows the token and the
+   addresses of the UI. A person who cannot run sudo asks a person who can.
+2. On a phone or a computer in the same network, open one of the addresses, for example
+   `http://<computer-address>:8080/`. On the measuring computer, `http://localhost:8080/` also works.
+3. Paste the token on the sign-in page (English or Ukrainian). The page shows no data.
+
+The browser keeps the sign-in for 90 days. `http://<computer-address>:8080/?token=<token>` also
+works: the server sets the cookie and opens the same address without the token. The browser
+history can still keep that first address with the token, so prefer the sign-in page on a shared
+device. Do not send the token in a chat: whoever has it controls the measurement.
+
+If the address of the computer changes, open the new address and sign in again. A DHCP
+reservation in the router keeps the address. `http://<hostname>.local:8080/` works when the
+computer runs an mDNS responder (for example avahi). The package does not install one.
+
+To sign out every device, run `sudo linkwatch web token --new`. No restart is necessary. An open
+tab goes to the sign-in page at its next refused request. If you set your own `token`, change it
+in the configuration and run `sudo systemctl restart linkwatch`.
+
+### Web UI security: plain HTTP
+
+The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
+
+- A device that can see the traffic of your network can capture the token: on a shared Wi-Fi
+  without client isolation, with ARP spoofing, or from a hacked smart device.
+- With the token it can start a new session (this closes the running one), run the router check
+  and the CVE lookup, and read all that the UI shows (addresses, Wi-Fi names, neighbour
+  networks). The UI cannot run commands on the computer.
+- A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
+  that is already open can continue until it closes. `sudo systemctl restart linkwatch` closes it.
+- `0.0.0.0:8080` means every IPv4 address of the computer: also a VPN, a container bridge, or a
+  guest or public Wi-Fi that the computer joins. The sign-in page is reachable there. Data and
+  control still need the token (with `view = "open"`, reading does not).
 
 ## 7. Read the result
 
@@ -220,8 +253,32 @@ linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audi
 - Update: download the new package (step 2) and install it with `sudo dpkg -i`. A running
   service restarts and continues the same session.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`
-- Remove everything, including `/etc/linkwatch`: `sudo dpkg -P linkwatch`.
+- Remove everything, including `/etc/linkwatch` and the web token: `sudo dpkg -P linkwatch`.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
+
+### Web token and listen address after an update
+
+An update never opens the UI to the network by itself.
+
+| Case | Token file | The UI listens on |
+|---|---|---|
+| First install | made | `0.0.0.0:8080` |
+| Update, your configuration has a `listen` line | not changed | as before |
+| Update from 0.x, configuration that you did not change | not made | `127.0.0.1:8080`, as before |
+| Update from 0.x, `[web] token` and no `listen` | not made | `127.0.0.1:8080`, as before |
+| Update from 1.0 or later with a token file | not changed | as before |
+| `dpkg -r`, then install again | not changed | as before |
+| `dpkg -P` (purge) | deleted | – |
+| `sudo linkwatch web token --new` on a computer without the file | made | `0.0.0.0:8080` after a restart, if there is no `listen` line |
+| `deploy/install.sh` (no package) | made if absent | the same rules |
+
+To move a 0.x installation to the automatic token:
+
+1. In `/etc/linkwatch/linkwatch.toml`, remove the `listen` and `token` lines of `[web]`.
+2. Run `sudo linkwatch web token --new`. It says that the UI will listen on the home network.
+   Answer `yes`.
+3. Run `sudo systemctl restart linkwatch`. The listen address changes only at a start.
+4. Run `sudo linkwatch web token` and open an address that it shows.
 
 ### Follow releases
 
@@ -241,5 +298,6 @@ you update.
 | `icmp permission` FAIL | `sudo sysctl -p /etc/sysctl.d/90-linkwatch.conf` |
 | `data dir` FAIL | Run the check as the `linkwatch` user (`sudo -u linkwatch ...`), not as yourself |
 | Service is not `active` | `journalctl -u linkwatch -n 50` shows the error |
-| Web UI does not open from the phone | Set `listen = "0.0.0.0:8080"` and `token`, then `sudo systemctl restart linkwatch` |
-| `cannot read config ... Permission denied` | Use `sudo`: the configuration holds the token and only root and the `linkwatch` group can read it |
+| Web UI does not open from the phone | Run `sudo linkwatch web token` and open an address that it shows. Use the same network (a guest Wi-Fi often blocks it). After an update from 0.x, see step 9 |
+| The token is lost, or the browser asks for it again | `sudo linkwatch web token` shows it |
+| `cannot read config ... Permission denied` | Use `sudo`: the configuration can hold a token and only root and the `linkwatch` group can read it |
