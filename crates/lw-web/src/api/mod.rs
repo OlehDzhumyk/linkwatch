@@ -30,7 +30,8 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use control::{CONTROL_BODY_LIMIT, control_get, control_session};
+pub(crate) use control::CONTROL_BODY_LIMIT;
+use control::{control_get, control_session};
 use limits::limits;
 use live::{events, live_sse, minutes, scan, speed, status};
 use report::{report, report_export};
@@ -40,6 +41,7 @@ use sessions::{compare_sessions, session_events, session_summary, sessions, supp
 use site::{plan, site};
 use std::path::PathBuf;
 
+pub(crate) use auth::same_origin;
 pub(crate) use index::SessionIndex;
 pub(crate) use live::HistoryCache;
 pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};

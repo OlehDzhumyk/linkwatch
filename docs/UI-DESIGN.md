@@ -379,7 +379,9 @@ it loads data.
 - **Start a measurement** → dialog; confirm; on success a toast and the header context chip
   update; on 429 the dialog shows the wait time; on 401 a banner explains the token.
 - **Read-only mode** (no token): action buttons are hidden, not disabled-without-reason. One
-  muted line in the ⋯ menu says "Read-only: open with ?token=… to control".
+  muted line in the ⋯ menu says "Read-only: open with ?token=… to control". `/signin` is the
+  server sign-in page (task 0439); a person without the token and without `view = "open"` gets it
+  in place of the app.
 - **Language change** re-renders in place; no reload; dates and numbers use `Intl` with the
   selected locale.
 - **Loading**: skeletons for the first load only; later refreshes update in place without

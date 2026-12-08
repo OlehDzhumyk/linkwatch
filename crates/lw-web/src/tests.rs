@@ -3,6 +3,7 @@
 
 use super::test_util::{JSON, TOK, get, get_auth, json, meta_at, note_env, post, raw, start, status_and_body};
 use super::*;
+use crate::access::host_allowed;
 use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::{Envelope, EventKind, Record};
 
@@ -191,8 +192,9 @@ async fn fs_f01_token_host_check_and_security_headers() {
     tokio::spawn(serve_on(listener, Live::new(), PathBuf::from("/nonexistent"), None, Some(tok.clone()), None, std::future::pending()));
     let r = raw(addr, "GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 401"), "{r}");
+    // Task 0439: the token in a page URL gives a cookie and a redirect without it.
     let r = raw(addr, &format!("GET /?token={tok} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).await;
-    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    assert!(r.starts_with("HTTP/1.1 303"), "{r}");
     assert!(r.to_ascii_lowercase().contains("set-cookie: linkwatch_token="), "{r}");
     assert!(r.to_ascii_lowercase().contains("content-security-policy"), "{r}");
     let r =

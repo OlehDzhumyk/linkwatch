@@ -14,7 +14,9 @@ use lw_run::control;
 use lw_support_report as support_report;
 use {lw_model as model, lw_router as router, lw_session as session, lw_site as site, lw_store as store};
 
+mod access;
 mod api;
+mod signin;
 
 use crate::control::ControlHandle;
 use crate::live::Live;
@@ -187,7 +189,6 @@ pub struct WebRouterOpts {
 const MAX_DISK_READS: usize = 2;
 /// Concurrent SSE clients.
 const MAX_SSE: usize = 16;
-const TOKEN_COOKIE: &str = "linkwatch_token";
 
 /// Serves the UI and API on `listen` until `shutdown` completes. Tests only: the binary calls
 /// [`serve_with_router`].
@@ -282,117 +283,12 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/js/{name}", get(ui_module))
         .route("/style.css", get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }))
+        .route("/signin", get(signin::show).post(signin::submit).layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)))
+        .route("/signin.css", get(signin::style))
         .merge(api::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
-        .layer(axum::middleware::from_fn_with_state(state.clone(), guard))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), access::guard))
         .with_state(state)
-}
-
-/// Host names a browser may use for the UI without a token. Anything else is refused so a
-/// web page cannot read the API through DNS rebinding (attacker domain resolving to this box).
-fn host_allowed(host: &str) -> bool {
-    let h = match host.strip_prefix('[') {
-        Some(v6) => {
-            let Some((addr, rest)) = v6.split_once(']') else { return false };
-            let port_ok = rest.is_empty() || rest.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
-            return port_ok && addr.parse::<std::net::Ipv6Addr>().is_ok();
-        }
-        None => host.rsplit_once(':').map_or(host, |(h, p)| if p.bytes().all(|b| b.is_ascii_digit()) { h } else { host }),
-    };
-    let h = h.to_ascii_lowercase();
-    h.parse::<std::net::Ipv4Addr>().is_ok()
-        || h == "localhost"
-        || !h.contains('.')
-        || [".local", ".lan", ".home.arpa", ".internal"].iter().any(|s| h.ends_with(s))
-}
-
-fn eq_const(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
-
-/// Access control (optional token, Host check) and security headers for every response.
-async fn guard(
-    axum::extract::State(st): axum::extract::State<AppState>,
-    mut req: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> Response {
-    let headers = req.headers();
-    let mut set_cookie = false;
-    let mut authed = true;
-    // Host check (DNS rebinding defence) for every request that is served without a token.
-    let host_refused = |headers: &axum::http::HeaderMap| -> Option<Response> {
-        let hdr = headers.get(header::HOST)?;
-        let Ok(host) = hdr.to_str() else {
-            return Some(secured((StatusCode::FORBIDDEN, "invalid Host header").into_response(), false, None));
-        };
-        (!host.is_empty() && !host_allowed(host))
-            .then(|| secured((StatusCode::FORBIDDEN, "unexpected Host header").into_response(), false, None))
-    };
-    match &st.token {
-        Some(tok) => {
-            let tok = tok.as_bytes();
-            let bearer = headers
-                .get(header::AUTHORIZATION)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.strip_prefix("Bearer "))
-                .is_some_and(|v| eq_const(v.trim().as_bytes(), tok));
-            let cookie = headers
-                .get_all(header::COOKIE)
-                .iter()
-                .filter_map(|v| v.to_str().ok())
-                .flat_map(|v| v.split(';'))
-                .filter_map(|kv| kv.trim().split_once('='))
-                .any(|(k, v)| k == TOKEN_COOKIE && eq_const(v.as_bytes(), tok));
-            let query = req
-                .uri()
-                .query()
-                .unwrap_or("")
-                .split('&')
-                .filter_map(|kv| kv.split_once('='))
-                .any(|(k, v)| k == "token" && eq_const(v.as_bytes(), tok));
-            if bearer || cookie || query {
-                set_cookie = query && !cookie;
-            } else {
-                let read_only = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
-                if !(st.open_view && read_only) {
-                    return secured(
-                        (StatusCode::UNAUTHORIZED, "token required: open the UI once with ?token=<token>").into_response(),
-                        false,
-                        None,
-                    );
-                }
-                if let Some(r) = host_refused(headers) {
-                    return r;
-                }
-                authed = false;
-            }
-        }
-        None => {
-            if let Some(r) = host_refused(headers) {
-                return r;
-            }
-        }
-    }
-    req.extensions_mut().insert(Authed(authed));
-    let tok = st.token.clone();
-    secured(next.run(req).await, set_cookie, tok.as_deref())
-}
-
-fn secured(mut r: Response, set_cookie: bool, token: Option<&str>) -> Response {
-    let h = r.headers_mut();
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
-    );
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if let (true, Some(t)) = (set_cookie, token)
-        && let Ok(v) = HeaderValue::from_str(&format!("{TOKEN_COOKIE}={t}; Path=/; HttpOnly; SameSite=Strict"))
-    {
-        h.insert(header::SET_COOKIE, v);
-    }
-    r
 }
 
 fn asset(content_type: &'static str, body: &'static str) -> Response {
@@ -406,6 +302,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 
 #[cfg(test)]
 mod demo;
+#[cfg(test)]
+mod signin_tests;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

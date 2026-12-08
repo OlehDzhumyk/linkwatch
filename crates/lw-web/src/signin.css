@@ -1,0 +1,77 @@
+/* The sign-in page (crates/lw-web/src/signin.rs). No external resources. */
+:root {
+  --bg: #f6f7f9;
+  --fg: #1c1f24;
+  --muted: #5b6370;
+  --card: #ffffff;
+  --line: #d5d9e0;
+  --accent: #1f6feb;
+  --alert-bg: #fdecea;
+  --alert-fg: #8a1c12;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161a;
+    --fg: #e6e8eb;
+    --muted: #a0a7b2;
+    --card: #1d2026;
+    --line: #353a43;
+    --accent: #4c8dff;
+    --alert-bg: #3a1d1a;
+    --alert-fg: #ffb4a8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  max-width: 34rem;
+  margin: 2rem auto;
+  padding: 1.5rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+h1 { font-size: 1.5rem; margin: 0 0 0.75rem; }
+h2 { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; }
+.lang { float: right; margin: 0; }
+a { color: var(--accent); }
+form { display: grid; gap: 0.5rem; margin: 1rem 0; }
+label { font-weight: 600; }
+input[type="password"] {
+  font: inherit;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  width: 100%;
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.95em; }
+.alert { padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--alert-bg); color: var(--alert-fg); }
+.small { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 36rem) {
+  main { margin: 0; border: 0; border-radius: 0; min-height: 100vh; }
+}

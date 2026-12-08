@@ -23,7 +23,7 @@ pub(super) fn control_off(st: &AppState, authed: bool) -> Option<&'static str> {
 }
 
 /// Reason shown to viewers of an open (`view = "open"`) UI without the token.
-pub(super) const READ_ONLY: &str = "read-only view: open the UI once with ?token=<token> to control measurements";
+pub(super) const READ_ONLY: &str = "read-only view: sign in at /signin to control measurements";
 
 /// Host part of an `Origin` value (`scheme://host[:port]`), or None when it is not one.
 fn origin_host(origin: &str) -> Option<&str> {
@@ -33,7 +33,7 @@ fn origin_host(origin: &str) -> Option<&str> {
 
 /// CSRF defence: an `Origin` header, when present, must name this host; a browser that says
 /// the request is cross-site is refused too.
-fn same_origin(headers: &HeaderMap) -> bool {
+pub(crate) fn same_origin(headers: &HeaderMap) -> bool {
     if headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("cross-site")) {
         return false;
     }

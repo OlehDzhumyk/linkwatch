@@ -140,6 +140,8 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    listen = "0.0.0.0:8080"
    token = "put-a-long-random-string-here"
    ```
+   Who gets the token: a person who can run sudo on this computer reads it with
+   `sudo grep '^token' /etc/linkwatch/linkwatch.toml`. Other people get it from that person.
    With a token, `view = "open"` in `[web]` lets everyone on the network read the UI without the
    token. Changes still need the token. The UI shows addresses, Wi-Fi names and neighbour
    networks, so use `open` only on a network that you trust.
@@ -179,8 +181,12 @@ journalctl -u linkwatch -n 20       # shows the session name, e.g. 20261128T0035
 Let it run for at least one full night (6 hours or more). Do not use the computer for large
 downloads during the run. If you do, the report marks that time as the observer's own traffic.
 
-Open the web UI: `http://<computer-address>:8080/?token=<token>` (one time with the token;
-the browser keeps it).
+Open the web UI: `http://<computer-address>:8080/`. Without the token it shows a sign-in page in
+English or Ukrainian: paste the token there. The page shows the `sudo grep` command above and no
+data. The browser keeps the sign-in for 90 days. `http://<computer-address>:8080/?token=<token>`
+also works: the server sets the cookie and opens the same address without the token. The browser
+history can still keep that first address with the token, so prefer the sign-in page on a shared device. To sign out
+every device, change the token and run `sudo systemctl restart linkwatch`.
 
 ## 7. Read the result
 
