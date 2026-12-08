@@ -17,8 +17,11 @@ All notable changes to `linkwatch` are documented in this file.
   `FAIL` line. The UI is plain HTTP: see `docs/INSTALL.md`. An open tab whose request gets `401`
   now goes to the sign-in page, and the read-only text names that page in place of `?token=`.
   The ⋯ menu says why control is off: no token (`sudo linkwatch web token --new`), a bad token
-  file (`sudo linkwatch check`), or read-only (sign in). When `--new` moves the UI to the home
-  network, it says that the addresses work only after `sudo systemctl restart linkwatch`.
+  file (`sudo linkwatch check`), or read-only (sign in). `web token` asks the running service
+  before it names an address: while the service still listens on this computer only, also after a
+  second `--new`, it says that the addresses work only after `sudo systemctl restart linkwatch`,
+  and it says "unknown" when no answer comes in time (task 0445). For a token file with a wrong
+  owner or mode, `linkwatch check` gives the `chown` or `chmod` command, not `--new`.
 - **Sign-in page for the web UI (task 0439):** with `[web] token` set, a person without the token
   gets a sign-in page in English or Ukrainian in place of one line of plain text. It says how a
   person with sudo on the device reads the token, has a field to paste it, and shows no data. The

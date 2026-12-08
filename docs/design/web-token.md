@@ -67,6 +67,10 @@ Rules for the 1.0 reader (all tested, §8):
   bad file in 1.0. (The access model lifts this with `version = 2`.)
 - Unknown keys in a `[[credential]]` are a bad file (`deny_unknown_fields`), for the same reason.
 - `secret` follows the `web.token` rule. `name` is `[a-z0-9-]{1,32}`. `created` is RFC 3339 UTC.
+- The owner of the file is root (user id 0). Any other owner is a bad file (decision 9), also the
+  service user: the owner of a file can change the token. The reader does not check the group.
+  `linkwatch check` gives the fix `sudo chown root:linkwatch <file>`. For a mode that is too wide it
+  gives `sudo chmod 0640 <file>`. For other bad files it gives `--new`.
 
 The cookie stays as 0439 made it: `linkwatch_token=<secret>`, 90 days, `HttpOnly`,
 `SameSite=Lax`, host-only (no `Domain`). The server matches the cookie value against every
@@ -126,6 +130,10 @@ Do not send this token in a chat: whoever has it controls the measurement.
 - `--new` when the file exists but is not a valid v1 file (for example a later `version = 2`
   after a downgrade): print that the file holds credentials this version cannot read and ask
   for `yes` unless `--yes` (access-model.md §3).
+- The command asks the running service before it names an address, with and without `--new`.
+  For `0.0.0.0` it asks the first up LAN address. The token file only says where the next start
+  listens. When only `127.0.0.1` answers, it prints the restart command and "After the restart,
+  open ...". When the address does not answer within 1 s, it prints "unknown" and no address.
 - No `--json` in 1.0 (no consumer yet).
 
 The sign-in page (0439 `TOKEN_COMMAND`) changes from `sudo grep token ...` to
