@@ -172,7 +172,7 @@ mod tests {
         let all_ok = LiveVerdict::new(Verdict::AllOk, false);
         let stalled = LiveVerdict { host_stalled: true, ..wifi };
         // (case, path, live verdict, a driver reset 2 s before the bad state, want)
-        let rows: [(&str, Path, Option<LiveVerdict>, bool, Option<RunOrigin>); 10] = [
+        let rows = [
             ("cable never plugged, verdict all_ok", unplugged, Some(all_ok), false, Some(NotInVerdict)),
             ("cable never plugged, other path fails", unplugged, Some(wifi), false, Some(NotInVerdict)),
             ("Wi-Fi outage, verdict names a layer", WIFI_BAD, Some(wifi), false, Some(Network)),
