@@ -17,10 +17,9 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod access;
 mod api;
 pub mod limits;
-#[cfg_attr(not(test), expect(dead_code, reason = "red test commit: the routes use it in the next commit"))]
 mod pairing;
-#[cfg_attr(not(test), expect(dead_code, reason = "red test commit: the routes use it in the next commit"))]
 mod pairing_pages;
+mod pairing_routes;
 mod signin;
 mod token;
 
@@ -141,6 +140,8 @@ pub(crate) struct AppState {
     pub nvd_api_key: Option<Arc<str>>,
     /// Read access without a token (see [`WebRouterOpts::open_view`]).
     pub open_view: bool,
+    /// The browsers that wait for the owner's approval (task 0443): memory only.
+    pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
 }
 
 impl AppState {
@@ -175,6 +176,7 @@ impl AppState {
             router_upnp_url: opts.upnp_url.map(Arc::from),
             nvd_api_key: opts.nvd_api_key.map(Arc::from),
             open_view: opts.open_view,
+            pairing: Arc::default(),
         }
     }
 }
@@ -183,6 +185,10 @@ impl AppState {
 /// The guard middleware adds it to every request that reaches a handler.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Authed(pub bool);
+
+/// The address of the client (unspecified when unknown). The guard adds it to every request.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Peer(pub std::net::IpAddr);
 
 /// Optional router diagnostic settings passed from `[router]` config.
 #[derive(Clone, Default)]
@@ -265,7 +271,7 @@ pub(crate) async fn serve_on_with_opts(
         log_access(listen, &state);
     }
     tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx));
-    let server = axum::serve(listener, router(state))
+    let server = axum::serve(listener, router(state).into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             shutdown.await;
             let _ = stop_tx.send(true);
@@ -308,6 +314,15 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/style.css", get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }))
         .route("/signin", get(signin::show).post(signin::submit).layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)))
         .route("/signin.css", get(signin::style))
+        .route("/signin.js", get(pairing_routes::script))
+        .route("/signin/pair/status", get(pairing_routes::status))
+        .route("/signin/pair/done", get(pairing_routes::done))
+        .route(
+            "/pair",
+            get(pairing_routes::allow_get)
+                .post(pairing_routes::allow_post)
+                .layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)),
+        )
         .merge(api::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
         .layer(axum::middleware::from_fn_with_state(state.clone(), access::guard))

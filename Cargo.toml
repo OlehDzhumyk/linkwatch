@@ -57,6 +57,9 @@ futures = "0.3.34"
 getrandom = "0.3.4"
 nix = { version = "0.32.0", features = ["socket", "net", "time", "fs", "uio", "user"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+# QR codes: the terminal QR of `web token --qr` (task 0440) and the pairing QR of the sign-in page
+# (task 0443). MIT, no dependencies, about 33 KB.
+qrcodegen = "1.8.0"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -114,8 +117,7 @@ lw-site = { workspace = true }
 lw-store = { workspace = true }
 lw-support-report = { workspace = true }
 lw-web = { workspace = true }
-# The terminal QR code of `web token --qr` (task 0440): MIT, no dependencies, about 33 KB.
-qrcodegen = "1.8.0"
+qrcodegen = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 toml = { workspace = true }
