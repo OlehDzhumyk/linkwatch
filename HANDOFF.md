@@ -11,7 +11,7 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
-- Wave 16 merged 0390 (MIN_MEASURED_SHARE 0.05; r1 f1 owner question: sum over paths or best single path). Wave 15 merged 352b468 (0371 spec + stall_oracle, CI green), 0388 (round 3; r1 f1 and r2 f1 closed by ak review verify; f2 follow-up), 0389, 0391 (CI f2382b7), w14-cleanup 0132+0189+0246 (CI green, head above). Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a), 0380, 0375 (CI 112e01a). Wave 13 merged 0198, 0199 (CI 3df1cc5), 0384, 0386, 0387 (CI aed31f5), 0385 (CI 2e3cb8b); local-k-a snapshot files edited by the coordinator for 0198 (one busy anomaly under 20 % removed). Arch review 12: `.git/handover/1-0-arch-review-12.md` (8/10; routed to 0384-0387, 0297). Local golden check on master (base f2d4921): ok, 968 tests (closes arch 11 f6). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
+- Wave 17 merged 0222 (232fc4b47aa7bd4a6622309fa1db48add4e4671e; r1 f1 f2 closed by Opus re-check; f3 owner) and 0395 = redo of 0379 (t3/w15-0379, 3bc4fe8012bf06e2b80cc5b322f97b9c80e29c37; new task id per agent-kit advice, ak task 0199); old branch t3/w11-live-on-base deleted. Wave 16 merged 0390 (MIN_MEASURED_SHARE 0.05; r1 f1 owner question: sum over paths or best single path). Wave 15 merged 352b468 (0371 spec + stall_oracle, CI green), 0388 (round 3; r1 f1 and r2 f1 closed by ak review verify; f2 follow-up), 0389, 0391 (CI f2382b7), w14-cleanup 0132+0189+0246 (CI green, head above). Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a), 0380, 0375 (CI 112e01a). Wave 13 merged 0198, 0199 (CI 3df1cc5), 0384, 0386, 0387 (CI aed31f5), 0385 (CI 2e3cb8b); local-k-a snapshot files edited by the coordinator for 0198 (one busy anomaly under 20 % removed). Arch review 12: `.git/handover/1-0-arch-review-12.md` (8/10; routed to 0384-0387, 0297). Local golden check on master (base f2d4921): ok, 968 tests (closes arch 11 f6). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
   review: `.git/handover/1-0-arch-review-11.md` (findings routed to 0376, 0377, 0379, 0380, 0382, 0383).
 
 - Owner decisions 2026-12-08 (questionnaire): N1 0371 spec approved with the recommended answers (Q1 `Closed`, Q6 delay from the first proof); N3/N4 0379 redo with a per-path open-run API field, new branch from master; N5 0388 one test-only round 3; N6 0383 share-of-time limit in `verdict::limits`; 0222 compare part only (advice in frozen lw-router after 1.0); 0261 the Sessions list reads the report when one exists; format additions allowed: 0297 null availability, 0376 pack readiness field, 0377 dBm text from the API.
@@ -20,14 +20,13 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 
 - Lesson 2026-12-08: never put a merge or cherry-pick step in a worker brief (hook + classifier block it); the coordinator merges prerequisites to master first.
 
-- Queue: 0393 (after 0379), 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
+- Queue: 0394 (after 0371), 0392 (after 0371), 0261+0297, 0376, 0377, 0152, 0312-0314.
 
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0222 | t3/w16-0222 (compare part only, owner; advice after 1.0) | w16-0222 (Sonnet) | r1 Opus approve with f1 should (keep measured numbers, mark not ranked) + f2 (reconcile skips not_confirmed): round 2 sent; f3 owner decision | Opus re-check, merge |
-| 0379 | t3/w15-0379 (094307f; old held t3/w11-live-on-base: delete when the redo merges) | w15-0379 (Opus) | done; redo review Opus approve (`.git/handover/wave15/0379-opus.md`, f1 -> 0393); old musts closed by verify | blocked: ak has no round 3 and the gate wants a review on the new branch; asked thread Agent-kit (ak-feedback 2026-12-08) |
-| 0371 | t3/w15-0371 (6d56abdaef89e55dd7ea026f8c532c3c6c651ea9) | w15-0371 (Opus) | done; CI green, local golden ok, real step P1-P4 0 (small CI, deep local); review Opus approve (`.git/handover/wave15/0371-opus.md`, f1 -> 0394) | blocked: same ak round-3 gap as 0379 |
+| 0396 (redo of 0371) | t3/w15-0371 (6d56abdaef89e55dd7ea026f8c532c3c6c651ea9) | w15-0371 (Opus) | done; Opus approve; old musts closed (Opus trace check) | merging now; then 0394 (+ old must inputs as named rows), 0392 |
+| 0393 | t3/w17-0393 | w17-0393 (Sonnet) | running; holds the local-Docker slot | Opus review, then merge |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
 
@@ -42,7 +41,7 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`,
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
-1. Before the v0.14.0 tag: 0379 (held, N3/N4; release blocker); 0297 item 1 (null availability, owner yes);
+1. Before the v0.14.0 tag: 0379 merged as 0395; 0297 item 1 (null availability, owner yes);
    `verify-linkwatch`; then 0244 (release candidate on the copied lab session), then 0133 (v0.14.0; deploy with the owner).
 2. Next free tasks: few without owner decisions; see ak tasks list (0127, 0132, 0184, 0189, 0199-type leftovers).
 3. 0371 implementation after N1. Then 0376, 0377 (owner yes); 0297 (owner yes); 0326 design; 0222 (touches frozen lw-router: owner).
