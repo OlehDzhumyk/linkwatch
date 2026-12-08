@@ -105,7 +105,7 @@ export const UK: Record<MsgKey, string> = {
   "sys.lan": "Сканування LAN",
   "sys.audit_title": "Аудит роутера та CVE прошивки",
   "sys.audit_idle": "очікування",
-  "sys.audit_token": "Активна перевірка з паролем і зовнішній пошук CVE вимагають [web] token у конфігурації.",
+  "sys.audit_token": "Для активної перевірки з паролем і зовнішнього пошуку CVE потрібен веб-токен. Задайте [web] token у конфігурації або виконайте на пристрої sudo linkwatch web token --new.",
   "sys.adapter_auto": "Авто (UPnP / SNMP / TR-064 / OpenWrt / MikroTik / HTTP)",
   "sys.adapter_upnp": "UPnP IGD (без пароля)",
   "sys.adapter_snmp": "SNMP v1/v2c",
@@ -249,7 +249,7 @@ export const UK: Record<MsgKey, string> = {
   "menu.session": "сеанс {id}",
   "menu.isp": "вузол провайдера {ip}",
   "menu.control_on": "Керування увімкнено: можна починати заміри.",
-  "menu.read_only": "Тільки перегляд. Щоб керувати замірами, відкрийте сторінку один раз з ?token=…",
+  "menu.read_only": "Тільки перегляд. Щоб керувати замірами, увійдіть на сторінці /signin. Токен показує команда sudo linkwatch web token на пристрої.",
 
   "theme.label": "Тема",
 

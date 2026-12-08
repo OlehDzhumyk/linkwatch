@@ -4,6 +4,20 @@ const TIMEOUT_MS = 15000;
 export function isObject(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v);
 }
+/** True after this page sent the browser to the sign-in page: many requests fail at the same time. */
+let leaving = false;
+/**
+ * A 401 means that this browser has no valid token (for example after a token change): go to the
+ * sign-in page. A 403 (Host check, cross origin) is not cured by a sign-in. The query is never
+ * copied into `next`: it can hold `?token=`.
+ */
+function signInOn(status) {
+    if (status !== 401 || leaving || window.location.pathname === "/signin")
+        return;
+    leaving = true;
+    const { pathname, hash } = window.location;
+    window.location.replace("/signin?next=" + encodeURIComponent(pathname + hash));
+}
 /**
  * GET a JSON body. Null on network errors, timeouts, non-2xx answers and bodies that are not
  * an object with the field `key`. The server is trusted for the rest of the shape: the types
@@ -14,6 +28,7 @@ async function getJSON(url, key) {
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
         const r = await fetch(url, { signal: ctl.signal, cache: "no-store" });
+        signInOn(r.status);
         if (!r.ok)
             return null;
         const body = await r.json();
@@ -70,6 +85,7 @@ async function postJSON(url, body, timeoutMs, key) {
             cache: "no-store",
             credentials: "same-origin",
         });
+        signInOn(r.status);
         let v = null;
         try {
             v = await r.json();

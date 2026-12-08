@@ -106,7 +106,7 @@ export const EN = {
   "sys.lan": "LAN sweep",
   "sys.audit_title": "Router audit & firmware CVEs",
   "sys.audit_idle": "idle",
-  "sys.audit_token": "Active probes with credentials and external CVE lookups require [web] token in config.",
+  "sys.audit_token": "Active probes with credentials and external CVE lookups require a web token. Set [web] token in the config, or run sudo linkwatch web token --new on the device.",
   "sys.adapter_auto": "Auto (UPnP / SNMP / TR-064 / OpenWrt / MikroTik / HTTP)",
   "sys.adapter_upnp": "UPnP IGD (no credentials)",
   "sys.adapter_snmp": "SNMP v1/v2c",
@@ -250,7 +250,7 @@ export const EN = {
   "menu.session": "session {id}",
   "menu.isp": "provider hop {ip}",
   "menu.control_on": "Control is on: you can start measurements.",
-  "menu.read_only": "Read-only view. Open the page once with ?token=… to control measurements.",
+  "menu.read_only": "Read-only view. To control measurements, sign in at /signin. The command sudo linkwatch web token on the device shows the token.",
 
   "theme.label": "Theme",
 
