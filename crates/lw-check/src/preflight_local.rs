@@ -1,7 +1,7 @@
 //! Local checks of `check`: data dir, clock sync, wired path, web port.
 
 use crate::{Item, Level, item};
-use lw_config::{Config, credentials};
+use lw_config::Config;
 use lw_model::IfaceRole;
 
 /// Storage.
@@ -94,12 +94,11 @@ pub(crate) fn wired_path(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) {
     }
 }
 
-/// Web port.
-pub(crate) fn web_port(cfg: &Config) -> Option<Item> {
+/// Web port. `listen` is the resolved address (`Web::resolve`).
+pub(crate) fn web_port(cfg: &Config, listen: std::net::SocketAddr) -> Option<Item> {
     if !cfg.web.enabled {
         return None;
     }
-    let listen = cfg.web.resolve(&credentials::read(std::path::Path::new(credentials::CREDENTIALS_PATH))).listen;
     Some(match std::net::TcpListener::bind(listen) {
         Ok(_) => item(Level::Ok, "web port", listen.to_string(), None),
         Err(e) => {

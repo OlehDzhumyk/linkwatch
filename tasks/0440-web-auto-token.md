@@ -5,7 +5,7 @@ status: doing
 priority: p1
 size: m
 depends: 0439
-branch: t3/w30-0440
+branch: t3/w31-0440
 ---
 
 ## Why
@@ -53,3 +53,6 @@ required but none is known: everyone gets the sign-in page, no token matches, co
 
 A bad file never stops the measurement: the web server starts in every row. No log line, error,
 `check` line or response holds the secret (the file reader names keys, never values).
+
+Round 1 (config and service side, branch `t3/w31-0440`): done. Round 2 is left: the `web token`
+command, packaging (postinst, postrm, packaged config), INSTALL, LIMITS and the ADR (spec §9).

@@ -11,6 +11,7 @@ mod preflight_net;
 mod preflight_router;
 mod preflight_wifi;
 pub mod readiness;
+mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
 pub use deep::deep;
@@ -71,7 +72,10 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
     preflight_local::wired_path(&ifaces, &mut out);
-    out.extend(preflight_local::web_port(cfg));
+    let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
+    let file = lw_config::credentials::read(path);
+    out.extend(web_token::token_file(cfg, &file, path));
+    out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     if let Some(gw) = scan.first_gw {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }
