@@ -17,10 +17,15 @@ Follow-ups from wave A (2026-12-08): reviews/2026-12-08-0420-claude-opus-5-5-r1.
 3. (0421, 0425) The web UI has no text for the event kinds `rtnl` and `dhcp_lease`: show a short EN and natural UK line (no MAC, no LAN address). UI chain (design 4.1 rule 3).
 4. (0420 worker) The UK host-stall sentence shows the layer code instead of words. Want: the same words as the EN sentence.
 5. Design docs/design/EVIDENCE-AND-CANARY.md 1.3: state that periodic data (0422 counters) is its own `Record`, not an `EventKind`.
+6. (0421 r1 f1) The first rtnetlink snapshot can time out at a busy start: one `not_seen`, then no events for days. Want: retry `open` every 60 s; write `not_seen` once (crates/lw-run/src/rtnl_task.rs:43).
+7. (0421 r1 f2) A link that goes down inside lost kernel messages and stays down gives only `gap`. Want: compare the new snapshot with the old state and write the differences after the `gap` (rtnl_events/tracker.rs:55).
+8. (0422 r1 f1) Wi-Fi, or a cable port without carrier, lists `speed_mbps` and `duplex` in `not_seen` every 10 s. Want: `not_seen` only when the file does not exist (run_counters.rs:90).
+9. (0422 r1 f2) With `intervals.host_s = 0` the counters task still writes a host line every 10 s. Coordinator decision: start it only when `host_s > 0` (session_run.rs spawn_tasks).
+10. (0425 r1 f3, after the analyzer freeze) `dhcp_server_changed` still comes from lw-security `rogue_gateway` via `link::dhcp_server` (networkd only); the lease reader is the second path. Want: one path.
 
 ## Done when
 
-- [ ] Items 1-4 each have a test red on base; golden diff none.
+- [ ] Items 1-4 and 6-9 each have a test red on base; golden diff none.
 - [ ] EN and natural UK; CHANGELOG `Unreleased`.
 
 ## How to check
