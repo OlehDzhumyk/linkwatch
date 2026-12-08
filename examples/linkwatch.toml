@@ -116,10 +116,17 @@ first_after_s = 60
 [web]
 # Web UI and JSON API. If the port is in use, the monitor logs an error and keeps running.
 enabled = true
-# Local only by default. For the LAN use "0.0.0.0:8080" and set a token below.
-listen = "127.0.0.1:8080"
-# Access token (16+ characters of A-Z a-z 0-9 _ -). Open http://<device>:8080/?token=<token> once;
-# the browser keeps it in a cookie. Scripts can send "Authorization: Bearer <token>".
+# Token: the first install of the package makes one in /etc/linkwatch/web-credentials.toml.
+# "sudo linkwatch web token" shows it with the addresses to open; "--new" replaces it.
+# A browser without the token gets a sign-in page: paste the token there. The browser keeps it
+# in a cookie. Scripts can send "Authorization: Bearer <token>".
+#
+# Listen address (an override). Without this line: "0.0.0.0:8080" (home network, IPv4) when the
+# token comes from the token file, else "127.0.0.1:8080" (this computer only).
+# listen = "127.0.0.1:8080"
+#
+# Your own token (an override; it wins over the token file): 16+ characters of A-Z a-z 0-9 _ -.
+# With it, set "listen" too, to open the UI from other devices.
 # token = "change-me-to-a-long-random-string"
 # With a token: "token" = only token holders may view (default); "open" = anyone on the
 # network may view, but measurement control, router probes and CVE lookups still need the token.

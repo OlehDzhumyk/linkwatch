@@ -6,6 +6,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installFakeDom } from "./fake_dom.mjs";
+import { runSignInTests } from "./signin.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -20,9 +21,10 @@ export function liveStatus(over = {}) {
 /** Loads the built modules once, on a fresh fake DOM. */
 export async function loadUi(root) {
   const dom = installFakeDom(path.join(root, "src/web/ui/index.html"));
-  const dist = (m) => import(pathToFileURL(path.join(root, "src/web/ui/dist", m + ".js")).href);
+  // `copy`: a second instance of the module, for a check that needs its first-load state.
+  const dist = (m, copy = 0) => import(pathToFileURL(path.join(root, "src/web/ui/dist", m + ".js")).href + (copy ? "?" + copy : ""));
   const [state, cards, sessions, now, live, i18n, report, format] = await Promise.all(
-    ["state", "cards", "sessions", "now", "live", "i18n", "report", "format"].map(dist));
+    ["state", "cards", "sessions", "now", "live", "i18n", "report", "format"].map((m) => dist(m)));
   return { dom, dist, state: state.state, cards, sessions, now, live, i18n, report, format };
 }
 
@@ -529,5 +531,6 @@ export async function runViewTests(root, fail) {
     }
   }
   ui.state.selectedSession = "__live__";
+  await runSignInTests(ui, fail);
   return ui;
 }

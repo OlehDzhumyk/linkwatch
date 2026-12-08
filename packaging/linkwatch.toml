@@ -14,9 +14,14 @@ data_dir = "/var/lib/linkwatch"
 # role = "ethernet"
 
 [web]
-# Local only. To open the UI from other devices use "0.0.0.0:8080" AND set a token
-# (16+ characters of A-Z a-z 0-9 _ -), then open http://<device>:8080/?token=<token> once.
-listen = "127.0.0.1:8080"
+# The first install makes a web token in /etc/linkwatch/web-credentials.toml (not this file).
+# Show the token and the addresses to open: sudo linkwatch web token
+# Open the address in a browser and paste the token on the sign-in page.
+# Without a "listen" line: the UI listens on the home network (0.0.0.0:8080) when the token comes
+# from that file, else on this computer only (127.0.0.1:8080). An upgrade makes no token file.
+# listen = "127.0.0.1:8080"     # uncomment to keep the UI on this computer only
+# Your own token wins over the file (16+ characters of A-Z a-z 0-9 _ -). With it, also set "listen"
+# to open the UI from other devices.
 # token = "change-me-to-a-long-random-string"
 
 [speed]
