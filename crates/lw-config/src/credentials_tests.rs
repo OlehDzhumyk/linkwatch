@@ -121,6 +121,7 @@ fn generated_secrets_are_26_characters_of_base32_and_pass_the_token_rule() {
 fn the_reader_checks_presence_mode_and_format() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     assert!(matches!(credentials::read(&path), FileToken::Missing));
 
@@ -150,6 +151,7 @@ fn the_reader_checks_presence_mode_and_format() {
 fn a_new_file_replaces_the_old_one_in_one_rename_and_leaves_no_temporary_file() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     let old = Secret::new(SECRET.into());
     credentials::write_atomic(&path, &credentials::render(&old, CREATED), None).unwrap();

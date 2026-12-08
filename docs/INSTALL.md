@@ -70,7 +70,8 @@ The package:
 - creates the system user `linkwatch`,
 - installs `/etc/linkwatch/linkwatch.toml` (it never overwrites your copy),
 - on the first install (version 1.0 and later), makes a web token in
-  `/etc/linkwatch/web-credentials.toml` (mode 0640, owner `root:linkwatch`). It does not print
+  `/etc/linkwatch/web-credentials.toml` (mode 0640, owner `root:linkwatch`). linkwatch refuses
+  this file when it is wider than 0640 or not owned by root. It does not print
   the token, because apt writes its output to logs. It prints `sudo linkwatch web token`,
 - installs `/etc/sysctl.d/90-linkwatch.conf` and applies it (see "Kernel settings" below),
 - enables `linkwatch.service`, but does **not** start it on the first install.

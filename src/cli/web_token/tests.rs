@@ -50,6 +50,7 @@ struct Case {
 
 fn case() -> Case {
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let host = Host {
         path: dir.path().join("web-credentials.toml"),
         read: credentials::read,

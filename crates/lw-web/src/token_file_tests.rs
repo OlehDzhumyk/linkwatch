@@ -42,6 +42,7 @@ async fn get(addr: SocketAddr, target: &str, cookie: Option<&str>) -> (u16, Stri
 #[tokio::test]
 async fn a_replaced_file_token_works_at_once_and_the_old_cookie_is_told_so() {
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     write(&path, OLD);
     let addr = start_file(&path).await;
@@ -68,6 +69,7 @@ async fn a_replaced_file_token_works_at_once_and_the_old_cookie_is_told_so() {
 #[tokio::test]
 async fn a_bad_file_at_start_shows_only_the_sign_in_page() {
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     let rows = [
         (
@@ -102,6 +104,7 @@ async fn a_bad_file_at_start_shows_only_the_sign_in_page() {
 #[tokio::test]
 async fn a_file_that_appears_after_start_turns_the_token_on() {
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     let addr = start_file(&path).await;
     // No file and no config token: as today (open; the listener is local by default).
@@ -117,6 +120,7 @@ async fn a_file_that_appears_after_start_turns_the_token_on() {
 async fn an_open_live_stream_ends_soon_after_a_token_change() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
     let path = dir.path().join("web-credentials.toml");
     write(&path, OLD);
     let addr = start_file(&path).await;
