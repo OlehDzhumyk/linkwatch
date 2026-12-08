@@ -75,6 +75,7 @@ fn same_target_state_table() {
         ("f2 a broadcast MAC is unknown", eth("ff:ff:ff:ff:ff:ff", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
         ("f2 placeholder text is unknown", eth("<incomplete>", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
         ("f2 five octets are unknown", eth("02:00:00:00:00", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("r2 f4 a leading + is not an octet", eth("+2:00:00:00:00:01", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
         ("f2 the octets decide, not the separator", eth("02-00-00-00-00-01", GW, NET), eth(MAC_A, GW, NET), Same(GatewayMac)),
         ("f3 an SSID on an Ethernet path is not read", eth_ssid("TestNet"), eth_ssid("OtherNet"), Same(GatewayMac)),
         ("f4 a host address in the subnet field is the same subnet", eth("", GW, "192.0.2.5/24"), eth("", GW, NET), Same(GatewayIpSubnet)),

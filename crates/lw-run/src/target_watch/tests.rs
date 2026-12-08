@@ -76,6 +76,9 @@ fn target_watch_state_table() {
         ("DHCP renew: new own IP in the same subnet", start_a(), vec![new_ip_same_subnet.clone(), new_ip_same_subnet.clone(), new_ip_same_subnet], None),
         ("Wi-Fi roam to a new BSSID: SSID and gateway MAC stay", start_a(), vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
         ("Wi-Fi flaps A-B-A within 5 s: no read sees B", start_a(), vec![ssid("wlo1", "OtherNet"), ssid("wlo1", "TestNet"), on_a("wlo1"), ssid("wlo1", "OtherNet"), ssid("wlo1", "TestNet"), on_a("wlo1")], None),
+        // Real rates (review r2 f1): the station poll runs every 10 s or more, the gateway read every 5 s.
+        ("flap A-B-A at real rates: the poll sees B, the next two reads are on A again", start_a(), vec![ssid("wlo1", "TestNet"), on_a("wlo1"), ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1"), ssid("wlo1", "TestNet"), on_a("wlo1")], None),
+        ("failed SSID read between two good reads: no split", start_a(), vec![ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
         ("path down for 1 min, then back on A", start_a(), [vec![down("wlo1"), ssid("wlo1", "")], vec![down("wlo1"); 12], vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1")]].concat(), None),
         ("Ethernet stays, Wi-Fi joins B (owner Q1: split all)", start_a(), vec![on_a("eth0"), ssid("wlo1", "OtherNet"), on_b("wlo1"), on_a("eth0"), on_b("wlo1")], at(4, change("wlo1", TargetStep::Ssid))),
         ("return to A after a split to B (owner Q3): the B session splits", vec![target("wlo1", IfaceRole::Wifi, Some("OtherNet"), Some(MAC_B))], vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1")], at(2, change("wlo1", TargetStep::Ssid))),
