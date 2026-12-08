@@ -9,3 +9,6 @@ mod router;
 mod sessions;
 mod site;
 mod ts_bindings;
+
+#[cfg(feature = "ts")]
+pub(super) use ts_bindings::export_api_types;

@@ -8,35 +8,14 @@ use crate::api::report_types::ReportResponse;
 use crate::api::sessions::{SessionEventsResponse, SessionsResponse};
 use crate::api::site::{PlanResponse, SiteResponse};
 use crate::model::{Envelope, Record};
+use std::path::Path;
 
-/// Every file in src/web/ui/src/api/ is a binding of a type the API returns, and every such
-/// binding is there. `cargo test` rewrites the bindings (ts-rs export tests) and CI fails on
-/// `git diff` or untracked files. This test catches what those cannot: a stale file left
-/// behind after a type was renamed or removed.
-#[test]
-fn ts_bindings_match_api_types() {
-    use std::collections::BTreeSet;
-    use std::path::Path;
+/// Writes the bindings of every type that the API returns into `dir`. The one list of those types:
+/// this test and the compat check (`api/compat_tests.rs`) read their own export of it.
+pub(in crate::api) fn export_api_types(dir: &Path) {
     use ts_rs::TS;
 
-    fn walk(root: &Path, dir: &Path, out: &mut BTreeSet<String>) {
-        for e in std::fs::read_dir(dir).unwrap() {
-            let p = e.unwrap().path();
-            if p.is_dir() {
-                walk(root, &p, out);
-            } else if p.extension().is_some_and(|x| x == "ts") {
-                out.insert(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
-            }
-        }
-    }
-    fn files(root: &Path) -> BTreeSet<String> {
-        let mut out = BTreeSet::new();
-        walk(root, root, &mut out);
-        out
-    }
-
-    let tmp = tempfile::tempdir().unwrap();
-    let cfg = ts_rs::Config::from_env().with_out_dir(tmp.path());
+    let cfg = ts_rs::Config::from_env().with_out_dir(dir);
     ErrorResponse::export_all(&cfg).unwrap();
     Limits::export_all(&cfg).unwrap();
     StatusResponse::<'static>::export_all(&cfg).unwrap();
@@ -59,6 +38,34 @@ fn ts_bindings_match_api_types() {
     // The live feed (SSE) sends envelopes; `Record` is inlined there (flattened) but exported too.
     Envelope::export_all(&cfg).unwrap();
     Record::export_all(&cfg).unwrap();
+}
+
+/// Every file in src/web/ui/src/api/ is a binding of a type the API returns, and every such
+/// binding is there. `cargo test` rewrites the bindings (ts-rs export tests) and CI fails on
+/// `git diff` or untracked files. This test catches what those cannot: a stale file left
+/// behind after a type was renamed or removed.
+#[test]
+fn ts_bindings_match_api_types() {
+    use std::collections::BTreeSet;
+
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeSet<String>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else if p.extension().is_some_and(|x| x == "ts") {
+                out.insert(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    fn files(root: &Path) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        walk(root, root, &mut out);
+        out
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    export_api_types(tmp.path());
 
     let want = files(tmp.path());
     let have = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/web/ui/src/api"));
