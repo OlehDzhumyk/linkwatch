@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **The pack load ask and the "only under load" answer leave out a polluted point (task 0415, rule
+  M15):** with two or more sessions, a session with Observer Trust `polluted` gives the support pack
+  no speed-test drop (count or time) and no idle or loaded RTT, so it alone makes no bufferbloat ask
+  and no "do not file a line ticket" for load. A cable that only polluted points measured no longer
+  proves the provider's evening-congestion ask. A pack of one session and sessions with no polluted
+  point are unchanged.
 - **The pack headline and the evening answer leave out a polluted point (task 0413, rule M15):** with
   two or more sessions, a session with Observer Trust `polluted` gives nothing to the support pack
   headline (no path, outage, incident count or "loss or delay" finding), and its evening findings no

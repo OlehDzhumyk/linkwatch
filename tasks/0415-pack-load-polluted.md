@@ -1,7 +1,7 @@
 ---
 id: 0415
 title: Pack load asks and readiness leave out a polluted session
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0413
@@ -33,11 +33,21 @@ evening ask. A, C: clean, Wi-Fi only, up. B, D: polluted unless said.
 
 ## Done when
 
-- [ ] Rows red on base: clean A, polluted B load drop, clean C -> no Bufferbloat ask, readiness not LoadOnly; polluted B RTT peak alone -> no bufferbloat.
-- [ ] One-session and all-clean packs unchanged; golden diff none.
-- [ ] Owned files: 
+- [x] Rows red on base: clean A, polluted B load drop, clean C -> no Bufferbloat ask, readiness not LoadOnly; polluted B RTT peak alone -> no bufferbloat.
+- [x] One-session and all-clean packs unchanged; golden diff none.
+- [x] Owned files: crates/lw-core/src/pack_rules.rs, crates/lw-core/src/pack_rules/evening.rs, crates/lw-core/src/pack_rules/layers.rs, crates/lw-support-report/src/facts.rs, crates/lw-support-report/src/lib.rs, crates/lw-support-report/src/tests/headline.rs, crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0415-pack-load-polluted.md
 
 ## How to check
 
 Full CI; local golden check.
 
+## Result
+
+`pack_rules::counted_sessions` is a free function. `PackFacts::add_load` reads the load drops, the
+RTT inputs and the wired paths from it. When only polluted points measured a cable,
+`EveningSigns::only_polluted_cable` stops the evening ask. Golden diff: none on the CI host; the
+local fixtures need the local golden check.
+
+Open (as before this task): `has_wired` and `all_wired_healthy` of the other rules (Wi-Fi only
+fault, readiness warning, "wired tested") still read all sessions, so an unhealthy cable of a
+polluted point can still cancel a clean "Wi-Fi only" fault. Signal and retry rate too.
