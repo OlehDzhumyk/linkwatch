@@ -94,6 +94,8 @@ pub struct FirstRun {
 pub struct CheckRun {
     pub phase: StartCheckPhase,
     pub check: Option<StartCheck>,
+    /// A thread still runs the check, also after the time limit, when it hangs.
+    pub busy: bool,
 }
 
 /// Starts a new run in the background and publishes [`StartCheckPhase::Running`] before it
@@ -118,7 +120,7 @@ impl StartCheckFeed {
 
     /// The wall time of the service start, `up` ago. The same value on every request, so that the UI
     /// can tell one start from the next; it moves only when the clock was set meanwhile.
-    fn started(&self, now: DateTime<Utc>, up: Duration) -> DateTime<Utc> {
+    pub(crate) fn started(&self, now: DateTime<Utc>, up: Duration) -> DateTime<Utc> {
         let seen = now - TimeDelta::from_std(up).unwrap_or_default();
         let mut kept = self.started.lock().unwrap_or_else(PoisonError::into_inner);
         if (seen - *kept).abs() > TimeDelta::seconds(limits::CLOCK_SET_S) {

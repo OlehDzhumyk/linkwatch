@@ -22,7 +22,7 @@ fn result(level: CheckLevel) -> StartCheck {
 }
 
 fn done(level: CheckLevel) -> CheckRun {
-    CheckRun { phase: StartCheckPhase::Done, check: Some(result(level)) }
+    CheckRun { phase: StartCheckPhase::Done, check: Some(result(level)), busy: false }
 }
 
 /// A server with a fake start check. `state` is what the binary would publish.
@@ -120,6 +120,26 @@ async fn a_second_run_waits_for_the_first_and_for_the_gap() {
     assert_eq!(switches(&s.calls), 1, "a refused request starts nothing");
 }
 
+/// A check that hangs keeps the one run: the card offers no button, a request says why, and
+/// it takes no rate slot, because it starts nothing.
+#[tokio::test]
+async fn a_hung_run_offers_no_button_and_takes_no_rate_slot() {
+    let s = serve_check(Some(TOK), false, None).await;
+    let owner = cookie();
+    s.state.send_modify(|r| (r.phase, r.busy) = (StartCheckPhase::TimedOut, true));
+    assert_eq!(card(s.addr, &[&owner]).await["can_recheck"], false);
+    let (code, body) = recheck(s.addr, &[&owner, JSON]).await;
+    assert_eq!(code, 409, "{body}");
+    let command = "sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check";
+    assert!(body.contains("did not end") && body.contains(command), "{body}");
+    assert_eq!(switches(&s.calls), 0);
+
+    // The thread ends at last: the next request starts a run at once.
+    s.state.send_modify(|r| r.busy = false);
+    assert_eq!(card(s.addr, &[&owner]).await["can_recheck"], true);
+    assert_eq!(recheck(s.addr, &[&owner, JSON]).await.0, 202);
+}
+
 /// Spec §6 row 4: nobody but the owner starts a run.
 #[tokio::test]
 async fn only_the_owner_starts_a_run() {
@@ -180,11 +200,27 @@ fn the_card_window_and_the_summary_time_follow_the_service_start() {
         (3601, None, None),
     ];
     for (up, level, want) in rows {
-        let run = CheckRun { phase: StartCheckPhase::Done, check: level.map(result) };
+        let run = CheckRun { phase: StartCheckPhase::Done, check: level.map(result), busy: false };
         let got = first_run(&run, Duration::from_secs(up), started, false);
         assert_eq!(got.as_ref().map(|c| c.baseline_ready), want, "{up} s, {level:?}");
         if let Some(c) = got {
             assert_eq!(c.baseline_at, started + TimeDelta::seconds(900), "{up} s");
         }
+    }
+}
+
+/// The UI keys "Hide" by `baseline_at`: the drift of the wall clock must not move the service
+/// start, and a clock that was set (NTP after a boot) must.
+#[test]
+fn only_a_set_clock_moves_the_service_start() {
+    let state = watch::Sender::new(done(CheckLevel::Go));
+    let feed = StartCheckFeed::new(state.subscribe(), Arc::new(|| true));
+    let first = feed.started(Utc::now(), Duration::ZERO);
+    // (seconds up, seconds that the wall clock is off) -> seconds that the start moved since `first`
+    let rows = [(100, 4, 0), (200, -4, 0), (300, 3600, 3600), (400, 3603, 3600), (500, -60, -60)];
+    for (up, off, moved) in rows {
+        let now = first + TimeDelta::seconds(up + off);
+        let got = feed.started(now, Duration::from_secs(up.unsigned_abs()));
+        assert_eq!(got, first + TimeDelta::seconds(moved), "{up} s up, clock off by {off} s");
     }
 }

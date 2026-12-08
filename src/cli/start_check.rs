@@ -32,7 +32,7 @@ pub(crate) struct Runner {
 
 impl Runner {
     pub(crate) fn new(cfg: &Config, check: CheckFn, limit: Duration) -> Self {
-        let state = watch::Sender::new(web::CheckRun { phase: web::StartCheckPhase::Running, check: None });
+        let state = watch::Sender::new(web::CheckRun { phase: web::StartCheckPhase::Running, check: None, busy: false });
         Self { cfg: Arc::new(cfg.clone()), check, limit, state: Arc::new(state), busy: Arc::default() }
     }
 
@@ -69,7 +69,7 @@ impl Runner {
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
         let check = Some(web_check(&items, &ready));
-        self.state.send_replace(web::CheckRun { phase: web::StartCheckPhase::Done, check });
+        self.state.send_replace(web::CheckRun { phase: web::StartCheckPhase::Done, check, busy: false });
     }
 
     /// What the web server gets: the results, and the way to start a new run.
@@ -345,6 +345,7 @@ mod tests {
     async fn a_check_that_never_ends_times_out() {
         let never: CheckFn = Arc::new(|| Box::pin(std::future::pending()));
         let (release, hold) = std::sync::mpsc::channel::<()>();
+        let mut release = Some(release);
         let hold = Arc::new(Mutex::new(hold));
         let blocks: CheckFn = Arc::new(move || {
             let hold = hold.clone();
@@ -358,8 +359,13 @@ mod tests {
             assert!(runner.start(), "{case}");
             let run = wait_for(&runner, StartCheckPhase::TimedOut).await;
             assert_eq!(run.check, None, "{case}");
+            if case == "blocks the thread" {
+                assert!(run.busy && !runner.start(), "{case}: the web layer must see the thread that hangs");
+                drop(release.take());
+            }
+            let mut state = runner.state.subscribe();
+            tokio::time::timeout(PATIENCE, state.wait_for(|r| !r.busy)).await.expect("the thread ends").unwrap();
         }
-        drop(release);
     }
 
     /// One run at a time: also a second start from the same process starts nothing.

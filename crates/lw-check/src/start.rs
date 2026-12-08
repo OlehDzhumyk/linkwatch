@@ -31,6 +31,7 @@ fn put_token_line(items: &mut Vec<Item>, line: Option<Item>) {
 mod tests {
     use super::*;
     use crate::Level;
+    use crate::preflight_wifi::{FAKE_RADIO, FakeRadio};
     use lw_config::IfaceConfig;
     use lw_model::IfaceRole;
     use std::net::TcpListener;
@@ -108,7 +109,29 @@ mod tests {
         let items = check_at_start(&cfg).await;
         assert!(items.iter().all(|i| i.name != "web port"), "a free port: {:?}", names(&items));
         TcpListener::bind(free).expect("the port stays free for the web server");
-        // Every other line of `check` is there, in the same order.
-        assert_eq!(names(&items), names(&check(&cfg).await));
+        // Every other line of `check` is there, in the same order. A running service has its
+        // session, so the one line about the next start is not among them.
+        let by_hand = check(&cfg).await;
+        let next_start = |i: &Item| i.name == "target network" && !i.detail.starts_with("lo: ");
+        assert_eq!(by_hand.iter().filter(|i| next_start(i)).count(), 1);
+        let kept: Vec<Item> = by_hand.into_iter().filter(|i| !next_start(i)).collect();
+        assert_eq!(names(&items), names(&kept));
+    }
+
+    /// A scan takes the radio off its channel. The run does not know of a scan of the start
+    /// check and could blame the Wi-Fi for the lost answers.
+    #[tokio::test]
+    async fn only_check_triggers_a_wifi_scan() {
+        let (mut cfg, _dir) = loopback("start-scan");
+        cfg.interfaces[0].role = Some(IfaceRole::Wifi);
+        let radio = FakeRadio::default();
+        let items = FAKE_RADIO.scope(radio.clone(), check_at_start(&cfg)).await;
+        assert_eq!(radio.scans(), 0, "the start check triggered a scan");
+        let line = items.iter().find(|i| i.name == "wifi scan lo").expect("one line says where the scan runs");
+        assert_eq!(line.level, Level::Info);
+        assert!(line.detail.contains("`linkwatch check`"), "{}", line.detail);
+
+        FAKE_RADIO.scope(radio.clone(), check(&cfg)).await;
+        assert_eq!(radio.scans(), 1, "`check` tries a scan as before");
     }
 }
