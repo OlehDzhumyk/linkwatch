@@ -4,6 +4,8 @@
 //! The root of the crate `lw-check` (ADR 0007): a service above `lw-run`.
 
 mod calibrate;
+#[cfg(test)]
+mod dead_path_tests;
 mod deep;
 mod host;
 mod preflight_local;

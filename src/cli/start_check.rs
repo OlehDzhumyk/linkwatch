@@ -420,7 +420,7 @@ mod tests {
         }
     }
 
-    /// Task 0447, with the real checks: the start check and `check` agree on a missing interface.
+    /// Tasks 0447 and 0449, with the real checks: the only path is missing.
     #[tokio::test]
     async fn a_missing_interface_has_the_same_level_in_check_and_at_start() {
         let data = tempfile::tempdir().unwrap();
@@ -430,12 +430,12 @@ mod tests {
         let at = |items: Vec<Item>| {
             let got = web_check(&items, &readiness::assess(&items, &cfg));
             let named = got.items.iter().any(|i| i.code == "iface_missing" && i.fix.contains("lwabsent0"));
-            assert!(named, "{:?}", got.items);
+            let blocked = got.items.iter().any(|i| i.code == "no_live_path" && i.blocking);
+            assert!(named && blocked, "{:?}", got.items);
             got.level
         };
-        let by_hand = at(check::check(&cfg).await);
-        assert_eq!(at(check::check_at_start(&cfg).await), by_hand);
-        assert_ne!(by_hand, CheckLevel::Go);
+        assert_eq!(at(check::check(&cfg).await), CheckLevel::NoGo);
+        assert_eq!(at(check::check_at_start(&cfg).await), CheckLevel::NoGo);
     }
 
     /// Spec §6 row 14: the journal line of a host without the web UI. The top item comes first.

@@ -181,6 +181,35 @@ mod tests {
         }
     }
 
+    /// Task 0449: an Ethernet line keeps its own code; `no_wired_path` only for the line without one.
+    #[test]
+    fn an_ethernet_line_keeps_its_own_code() {
+        let eth = |present, carrier| {
+            let link = LinkState { present, carrier, ..Default::default() };
+            address("eth9", "iface eth9 (Ethernet)".into(), IfaceRole::Ethernet, &link).expect_err("no address")
+        };
+        let ping = |earlier: &[Item], r| gateway_line(earlier, "eth9", "iface eth9 (Ethernet)".into(), IP, GW, r);
+        let fine = || ping(&[], ProbeResult::ok(1.0));
+        let mut denied = vec![item(Level::Fail, "icmp permission", "gid 999", None).code("icmp_permission")];
+        denied.push(ping(&denied, ProbeResult::fail("permission")));
+        // (case, lines of `check`, codes of the readiness items)
+        let rows: [(&str, Vec<Item>, &[&str]); 7] = [
+            ("no IPv4 address", vec![eth(true, true)], &["iface_no_ipv4"]),
+            ("not present", vec![eth(false, false)], &["iface_missing"]),
+            ("gateway silent", vec![ping(&[], ProbeResult::fail("timeout"))], &["gateway_silent"]),
+            ("no carrier", vec![eth(true, false)], &["no_wired_path"]),
+            ("one cable fine, one unplugged", vec![fine(), eth(true, false)], &[]),
+            ("cable fine, Wi-Fi absent", vec![fine(), dead("wlan9", false, false)], &["iface_missing"]),
+            ("no ICMP permission", denied, &["icmp_permission"]),
+        ];
+        for (case, mut lines, codes) in rows {
+            crate::preflight_local::wired_path(&[("eth9".into(), IfaceRole::Ethernet)], &mut lines);
+            let ready = assess(&lines, &Config::default());
+            let got: Vec<&str> = ready.top.iter().chain(&ready.items).map(|i| i.code).collect();
+            assert_eq!(got.as_slice(), codes, "{case}");
+        }
+    }
+
     /// The readiness block shows the fix, not the line name: the fix says which interface.
     #[test]
     fn the_fix_of_a_dead_path_names_the_interface_and_can_be_accepted() {
