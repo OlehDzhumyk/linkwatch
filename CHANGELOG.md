@@ -4,6 +4,18 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Sign in another browser by code (task 0443 step 2):** the sign-in page shows a code
+  (`k7mq-2xfp`) and a QR code of `/pair?code=…`. The owner approves it from a signed-in phone
+  ("Allow") or on the device with `sudo linkwatch web approve <code>`; without a code the command
+  lists the waiting browsers. The waiting page signs in by itself within 2 s. A code lives 5 minutes,
+  works once, and only the browser that shows it can claim the approval (its `linkwatch_pair`
+  cookie). Codes are in memory only: a restart ends them. A token change between the approval and
+  the claim ends the approval. Limits: 8 waiting browsers, 2 per address. The approval gives the
+  owner token as the usual 90-day cookie, never in JSON. The token field stays as a fallback. New
+  routes: `/pair`, `/signin.js`, `/signin/pair/status`, `/signin/pair/done`, `GET /api/pair`,
+  `POST /api/pair/approve` (owner only). ADR 0016.
+
 ### Changed
 - **Target network follow-ups (task 0446):** a `target network` warning of `linkwatch check` now
   makes the readiness `GO WITH CAVEATS` (new risk code `target_network`, which `[advisor] accept`

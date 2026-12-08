@@ -221,6 +221,25 @@ To sign out every device, run `sudo linkwatch web token --new`. No restart is ne
 tab goes to the sign-in page at its next refused request. If you set your own `token`, change it
 in the configuration and run `sudo systemctl restart linkwatch`.
 
+### Sign in another browser
+
+A new browser signs in without the token text (task 0443). The first device signs in with the
+terminal QR code: `sudo linkwatch web token --qr`.
+
+1. On the new browser, open the address of the UI. The sign-in page shows a code, for example
+   `k7mq-2xfp`, and a QR code. The QR code shows only when the address is not `localhost`.
+2. Approve the code in one of two ways:
+   - Scan the QR code with a phone that is signed in. The phone shows the code, the browser and its
+     address. Make sure that it is the browser in front of you, then press "Allow".
+   - On the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. Without a code, the
+     command lists the browsers that wait.
+3. The new browser opens the UI within 2 seconds. It keeps the sign-in for 90 days.
+
+A code works for 5 minutes and only once. Only the browser that shows the code can use the
+approval. A restart of the service ends all codes: reload the sign-in page for a new one. The
+approval gives the same access as the token. To sign out all browsers, run
+`sudo linkwatch web token --new`. The token field stays on the page, under "Sign in with the token".
+
 ### Web UI security: plain HTTP
 
 The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.

@@ -1,6 +1,7 @@
 # Web pairing: approve a new browser by code and QR; guest view access (task 0443)
 
-Status: spec, waits for the owner's yes. Depends on 0440 (token file, `web token --qr`).
+Status: step 2 done (full access by code and QR; ADR 0016, with its changes to §3 and §7); step 3
+(guest view access, §8, §9) open. Depends on 0440 (token file, `web token --qr`).
 Builds on [web-token.md](web-token.md) and [access-model.md](access-model.md); this spec
 replaces access-model.md §5 (one-time link) for 1.0 and changes §3 for view credentials (§9).
 
