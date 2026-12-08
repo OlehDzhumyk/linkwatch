@@ -44,3 +44,8 @@ Set by the spec.
 - [x] Round 1: model types, `SessionMeta.targets`, `EventKind::NetworkChange`, `same_target`, `CONFIRM_READS`.
 - [ ] Round 2: start rule and `TargetWatch` in lw-run.
 - [ ] Round 3: check, report end line, support pack, INSTALL, ADR.
+
+## For round 3 (review r2, 2026-12-08)
+
+- Spec §5 names the `stop` event with reason `network_changed`; `summary.json` has no reason field (accepted for 1.0).
+- Follow-up: a fill during a run is not written back to `meta.json` (narrow: MAC unknown at start, then a router swap with the same IP, subnet and SSID during a stop). After 1.0 unless cheap in round 3.
