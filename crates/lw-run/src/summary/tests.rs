@@ -201,7 +201,7 @@ fn the_session_list_verdict_is_not_all_ok_without_a_healthy_tick() {
     let cases: [(&str, &[Path_], &str); 3] = [
         ("no path had link", &[("eth0", Ethernet, no_link)], "unknown"),
         ("no bad tick", &[("eth0", Ethernet, up), ("wlan0", Wifi, up)], "all_ok"),
-        ("a Wi-Fi without link fails", &[("wlan0", Wifi, no_link)], "single_path"),
+        ("a Wi-Fi without link takes no part", &[("wlan0", Wifi, no_link)], "unknown"),
     ];
     for (name, paths, want) in cases {
         let (sum, _) = record(paths, 60);
