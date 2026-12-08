@@ -99,5 +99,8 @@ mod tests {
             assert!(!RULES[..i].iter().any(|o| o.code == r.code), "{}", r.code);
         }
         assert!(is_acceptable("vpn_active") && !is_acceptable("data_dir") && !is_acceptable("nope"));
+        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+            assert!(is_acceptable(code), "{code}");
+        }
     }
 }

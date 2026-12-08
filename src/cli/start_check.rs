@@ -400,14 +400,42 @@ mod tests {
         let items = vec![
             line(Level::Ok, "", "clock", "NTP synchronized", None),
             line(Level::Info, "", "target network", "path down", Some("nothing to do")),
-            line(Level::Fail, "", "iface wlan0 (Wifi)", "no IPv4 address", Some("enable DHCP on this interface")),
+            line(Level::Fail, "", "web token", "the file is not valid", Some("sudo linkwatch web token --new")),
             line(Level::Warn, "", "other", "something", None),
         ];
         let got = web_check(&items, &lw_check::readiness::assess(&items, &Config::default()));
         assert_eq!((got.level, got.items.len()), (CheckLevel::Go, 0));
         let lines: Vec<_> = got.lines.iter().map(|l| (l.level, l.name.as_str(), l.fix.as_deref())).collect();
-        let want = [(LineLevel::Fail, "iface wlan0 (Wifi)", Some("enable DHCP on this interface")), (LineLevel::Warn, "other", None)];
+        let want = [(LineLevel::Fail, "web token", Some("sudo linkwatch web token --new")), (LineLevel::Warn, "other", None)];
         assert_eq!(lines, want);
+    }
+
+    /// Task 0447: a dead path changes the level of the start check.
+    #[test]
+    fn a_coded_dead_path_line_changes_the_level() {
+        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+            let items = [line(Level::Fail, code, "iface wlan0 (Wifi)", "dead", Some("repair it"))];
+            let got = web_check(&items, &readiness::assess(&items, &Config::default()));
+            assert_eq!((got.level, got.items.len(), got.lines.len()), (CheckLevel::GoWithCaveats, 1, 1), "{code}");
+        }
+    }
+
+    /// Task 0447, with the real checks: the start check and `check` agree on a missing interface.
+    #[tokio::test]
+    async fn a_missing_interface_has_the_same_level_in_check_and_at_start() {
+        let data = tempfile::tempdir().unwrap();
+        let mut cfg = loopback_config(data.path());
+        cfg.interfaces = vec![IfaceConfig { name: "lwabsent0".into(), role: Some(IfaceRole::Wifi) }];
+        cfg.web.enabled = false;
+        let at = |items: Vec<Item>| {
+            let got = web_check(&items, &readiness::assess(&items, &cfg));
+            let named = got.items.iter().any(|i| i.code == "iface_missing" && i.fix.contains("lwabsent0"));
+            assert!(named, "{:?}", got.items);
+            got.level
+        };
+        let by_hand = at(check::check(&cfg).await);
+        assert_eq!(at(check::check_at_start(&cfg).await), by_hand);
+        assert_ne!(by_hand, CheckLevel::Go);
     }
 
     /// Spec §6 row 14: the journal line of a host without the web UI. The top item comes first.
