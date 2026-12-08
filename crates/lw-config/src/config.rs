@@ -136,7 +136,9 @@ pub struct Speed {
 #[serde(default, deny_unknown_fields)]
 pub struct Web {
     pub enabled: bool,
-    pub listen: SocketAddr,
+    /// Address of the UI. Absent: chosen by [`Web::resolve`] (the home network with a token
+    /// file, else loopback). Set: used as it is.
+    pub listen: Option<SocketAddr>,
     /// Optional access token. When set, every request needs `?token=<token>` once (it is
     /// then kept in a cookie) or `Authorization: Bearer <token>`. Use it when listening on the LAN.
     pub token: Option<String>,
@@ -315,17 +317,19 @@ impl Default for Speed {
 
 impl Default for Web {
     fn default() -> Self {
-        // Local only by default: the UI shows addresses, SSIDs and neighbour networks.
-        Self { enabled: true, listen: SocketAddr::from(([127, 0, 0, 1], 8080)), token: None, view: ViewAccess::Token }
+        // The listen address comes from `Web::resolve`: local only unless a token file exists.
+        Self { enabled: true, listen: None, token: None, view: ViewAccess::Token }
     }
 }
 
 mod http_url;
 mod risks;
 mod validate;
+mod web_plan;
 
 pub use http_url::{HttpUrl, parse_http_url};
 pub use risks::RULES;
+pub use web_plan::{LAN_LISTEN, LOCAL_LISTEN, TokenSource, WebPlan};
 
 impl Config {
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {

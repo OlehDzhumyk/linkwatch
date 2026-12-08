@@ -99,7 +99,7 @@ async fn a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let data = DataDir::new("busy-port");
     let mut cfg = loopback_config(&data.0);
-    cfg.web.listen = taken.local_addr().unwrap();
+    cfg.web.listen = Some(taken.local_addr().unwrap());
 
     // The real frontend, watched: the live feed, and the moment its task ends.
     let web = web_frontend(&cfg);
@@ -125,6 +125,6 @@ async fn a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
 
     let errors = log.lines_with("web UI not available");
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains(&format!("cannot listen on {}", cfg.web.listen)), "{errors:?}");
+    assert!(errors[0].contains(&format!("cannot listen on {}", taken.local_addr().unwrap())), "{errors:?}");
     monitor.abort();
 }

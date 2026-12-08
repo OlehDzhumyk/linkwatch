@@ -1,7 +1,7 @@
 //! Local checks of `check`: data dir, clock sync, wired path, web port.
 
 use crate::{Item, Level, item};
-use lw_config::Config;
+use lw_config::{Config, credentials};
 use lw_model::IfaceRole;
 
 /// Storage.
@@ -99,13 +99,11 @@ pub(crate) fn web_port(cfg: &Config) -> Option<Item> {
     if !cfg.web.enabled {
         return None;
     }
-    Some(match std::net::TcpListener::bind(cfg.web.listen) {
-        Ok(_) => item(Level::Ok, "web port", cfg.web.listen.to_string(), None),
-        Err(e) => item(
-            Level::Warn,
-            "web port",
-            format!("{}: {e}", cfg.web.listen),
-            Some("change [web] listen; the monitor still runs without the UI"),
-        ),
+    let listen = cfg.web.resolve(&credentials::read(std::path::Path::new(credentials::CREDENTIALS_PATH))).listen;
+    Some(match std::net::TcpListener::bind(listen) {
+        Ok(_) => item(Level::Ok, "web port", listen.to_string(), None),
+        Err(e) => {
+            item(Level::Warn, "web port", format!("{listen}: {e}"), Some("change [web] listen; the monitor still runs without the UI"))
+        }
     })
 }
