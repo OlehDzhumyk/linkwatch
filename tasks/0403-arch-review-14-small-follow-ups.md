@@ -23,6 +23,7 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] 0313 f1: one `IfaceReport::measured()` rule used by analyze/coverage.rs:14 and verdict/single.rs:53.
 - [ ] 0313 f2: the web report view shows the one-path and 30-day limit lines (src/web/ui/src/report.ts:162).
 - [ ] 0313 f3: locale_uk.ts:859 "самого" -> "цього".
+- [ ] 0401 r1 f2: the Now view counts from the 100 newest episodes only; the server sends the count (src/web/ui/src/now.ts:135).
 
 ## How to check
 
