@@ -23,26 +23,40 @@ fn start_a() -> Vec<PathTarget> {
     vec![target("eth0", IfaceRole::Ethernet, None, Some(MAC_A)), target("wlo1", IfaceRole::Wifi, Some("TestNet"), Some(MAC_A))]
 }
 
-/// A gateway read; `mac` `None` with `ip` `None` is a path down.
-fn gw(iface: &str, ip: &str, mac: Option<&str>, subnet: &str) -> Observation {
+/// One 5 s read: the gateway fields and the SSID at the same moment. An empty text is no value (a
+/// path down, or a read that failed). `wlo1` is the Wi-Fi path; any other name is Ethernet.
+fn read(iface: &str, ssid: &str, ip: &str, mac: Option<&str>, subnet: &str) -> Observation {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
-    Observation::Gateway { iface: iface.into(), ip: ip.parse().ok(), mac: mac.map(Into::into), subnet: opt(subnet) }
+    let role = if iface == "wlo1" { IfaceRole::Wifi } else { IfaceRole::Ethernet };
+    PathTarget {
+        iface: iface.into(),
+        role,
+        gateway_ip: ip.parse().ok(),
+        gateway_mac: mac.map(Into::into),
+        subnet: opt(subnet),
+        ssid: opt(ssid),
+    }
+}
+
+fn gw(iface: &str, ip: &str, mac: Option<&str>, subnet: &str) -> Observation {
+    read(iface, "", ip, mac, subnet)
+}
+
+/// A read of network A; on `wlo1` with SSID `ssid` ("" is a failed SSID read).
+fn a_with_ssid(iface: &str, ssid: &str) -> Observation {
+    read(iface, ssid, "192.0.2.1", Some(MAC_A), "192.0.2.0/24")
 }
 
 fn on_a(iface: &str) -> Observation {
-    gw(iface, "192.0.2.1", Some(MAC_A), "192.0.2.0/24")
+    a_with_ssid(iface, if iface == "wlo1" { "TestNet" } else { "" })
 }
 
 fn on_b(iface: &str) -> Observation {
-    gw(iface, "198.51.100.1", Some(MAC_B), "198.51.100.0/24")
+    read(iface, if iface == "wlo1" { "OtherNet" } else { "" }, "198.51.100.1", Some(MAC_B), "198.51.100.0/24")
 }
 
 fn down(iface: &str) -> Observation {
     gw(iface, "", None, "")
-}
-
-fn ssid(iface: &str, s: &str) -> Observation {
-    Observation::Ssid { iface: iface.into(), ssid: (!s.is_empty()).then(|| s.to_string()) }
 }
 
 fn change(iface: &str, step: TargetStep) -> NetworkChange {
@@ -63,27 +77,28 @@ type Row = (&'static str, Vec<PathTarget>, Vec<Observation>, Option<(usize, Netw
 #[test]
 fn target_watch_state_table() {
     let at = |i: usize, c: NetworkChange| Some((i, c));
-    let new_ip_same_subnet = gw("eth0", "192.0.2.1", Some(MAC_A), "192.0.2.0/24");
     let fill_mac_start = vec![target("eth0", IfaceRole::Ethernet, None, None)];
+    let mac_b_same_ip = gw("eth0", "192.0.2.1", Some(MAC_B), "192.0.2.0/24");
+    let other_ssid = a_with_ssid("wlo1", "OtherNet");
     #[rustfmt::skip]
     let rows: Vec<Row> = vec![
         ("one Different read: no split", start_a(), vec![on_b("eth0")], None),
         ("two Different reads in a row: split", start_a(), vec![on_b("eth0"), on_b("eth0")], at(1, change("eth0", TargetStep::GatewayMac))),
-        ("an SSID change confirms with step ssid", start_a(), vec![ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1")], at(2, change("wlo1", TargetStep::Ssid))),
+        ("an SSID change confirms with step ssid", start_a(), vec![other_ssid.clone(), other_ssid.clone()], at(1, change("wlo1", TargetStep::Ssid))),
         ("Unknown between two Different reads neither counts nor resets", start_a(), vec![on_b("eth0"), down("eth0"), on_b("eth0")], at(2, change("eth0", TargetStep::GatewayMac))),
         ("Unknown reads alone never split", start_a(), vec![on_b("eth0"), down("eth0"), down("eth0"), down("eth0")], None),
         ("a Same read resets the count", start_a(), vec![on_b("eth0"), on_a("eth0"), on_b("eth0")], None),
-        ("DHCP renew: new own IP in the same subnet", start_a(), vec![new_ip_same_subnet.clone(), new_ip_same_subnet.clone(), new_ip_same_subnet], None),
-        ("Wi-Fi roam to a new BSSID: SSID and gateway MAC stay", start_a(), vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
-        ("Wi-Fi flaps A-B-A within 5 s: no read sees B", start_a(), vec![ssid("wlo1", "OtherNet"), ssid("wlo1", "TestNet"), on_a("wlo1"), ssid("wlo1", "OtherNet"), ssid("wlo1", "TestNet"), on_a("wlo1")], None),
-        // Real rates (review r2 f1): the station poll runs every 10 s or more, the gateway read every 5 s.
-        ("flap A-B-A at real rates: the poll sees B, the next two reads are on A again", start_a(), vec![ssid("wlo1", "TestNet"), on_a("wlo1"), ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1"), ssid("wlo1", "TestNet"), on_a("wlo1")], None),
-        ("failed SSID read between two good reads: no split", start_a(), vec![ssid("wlo1", "OtherNet"), on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
-        ("path down for 1 min, then back on A", start_a(), [vec![down("wlo1"), ssid("wlo1", "")], vec![down("wlo1"); 12], vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1")]].concat(), None),
-        ("Ethernet stays, Wi-Fi joins B (owner Q1: split all)", start_a(), vec![on_a("eth0"), ssid("wlo1", "OtherNet"), on_b("wlo1"), on_a("eth0"), on_b("wlo1")], at(4, change("wlo1", TargetStep::Ssid))),
-        ("return to A after a split to B (owner Q3): the B session splits", vec![target("wlo1", IfaceRole::Wifi, Some("OtherNet"), Some(MAC_B))], vec![ssid("wlo1", "TestNet"), on_a("wlo1"), on_a("wlo1")], at(2, change("wlo1", TargetStep::Ssid))),
+        ("DHCP renew: new own IP in the same subnet", start_a(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
+        ("Wi-Fi roam to a new BSSID (not read): SSID and gateway MAC stay", start_a(), vec![on_a("wlo1"), on_a("wlo1"), on_a("wlo1")], None),
+        // Each 5 s read carries the SSID of that moment (review r2 f1): a flap that one read sees counts once.
+        ("flap A-B-A at real rates: the poll sees B, the next two reads are on A again", start_a(), vec![on_a("wlo1"), other_ssid.clone(), on_a("wlo1"), on_a("wlo1")], None),
+        ("failed SSID read between two good reads: no split", start_a(), vec![on_a("wlo1"), other_ssid.clone(), a_with_ssid("wlo1", ""), on_a("wlo1"), on_a("wlo1")], None),
+        ("a failed SSID read is Unknown for its step: the gateway MAC decides", start_a(), vec![a_with_ssid("wlo1", ""), a_with_ssid("wlo1", ""), a_with_ssid("wlo1", "")], None),
+        ("path down for 1 min, then back on A", start_a(), [vec![down("wlo1"); 13], vec![on_a("wlo1"), on_a("wlo1")]].concat(), None),
+        ("Ethernet stays, Wi-Fi joins B (owner Q1: split all)", start_a(), vec![on_a("eth0"), on_b("wlo1"), on_a("eth0"), on_b("wlo1")], at(3, change("wlo1", TargetStep::Ssid))),
+        ("return to A after a split to B (owner Q3): the B session splits", vec![target("wlo1", IfaceRole::Wifi, Some("OtherNet"), Some(MAC_B))], vec![on_a("wlo1"), on_a("wlo1")], at(1, change("wlo1", TargetStep::Ssid))),
         ("a fill of the MAC is no change", fill_mac_start.clone(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
-        ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), gw("eth0", "192.0.2.1", Some(MAC_B), "192.0.2.0/24"), gw("eth0", "192.0.2.1", Some(MAC_B), "192.0.2.0/24")], at(2, change("eth0", TargetStep::GatewayMac))),
+        ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip], at(2, change("eth0", TargetStep::GatewayMac))),
         ("a path not in the targets is not compared", start_a(), vec![on_b("wlan9"), on_b("wlan9")], None),
         ("after the split no second change", start_a(), vec![on_b("eth0"), on_b("eth0"), on_b("eth0"), on_b("wlo1"), on_b("wlo1")], at(1, change("eth0", TargetStep::GatewayMac))),
     ];

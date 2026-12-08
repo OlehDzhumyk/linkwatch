@@ -1,7 +1,6 @@
 //! How the network of a path is read. The start target and the 5 s gateway read use the same fields,
 //! so the start rule and the watch compare like with like.
 
-use super::Observation;
 use crate::config::Config;
 use crate::model::{IfaceRole, LinkState, PathTarget, as_v4, subnet_cidr};
 use crate::{link, wifi};
@@ -30,8 +29,18 @@ impl GatewayRead {
         }
     }
 
-    pub(crate) fn observation(&self, iface: &str) -> Observation {
-        Observation::Gateway { iface: iface.into(), ip: self.ip.map(Into::into), mac: self.mac.clone(), subnet: self.subnet.clone() }
+    /// The read of path `name` as a target, with the SSID read at the same moment.
+    pub(crate) fn target(self, name: &str, role: IfaceRole, ssid: Option<String>) -> PathTarget {
+        PathTarget { iface: name.into(), role, gateway_ip: self.ip.map(Into::into), gateway_mac: self.mac, subnet: self.subnet, ssid }
+    }
+}
+
+/// The SSID of an associated Wi-Fi path; `None` for another path, a path not associated, or a read
+/// that failed (`Unknown` for the SSID step, never a stale value).
+pub(crate) fn ssid_of(name: &str, role: IfaceRole, nl: Option<&mut wifi::Nl80211>) -> Option<String> {
+    match (role, nl) {
+        (IfaceRole::Wifi, Some(nl)) => nl.station(name).ok().filter(|st| st.connected).and_then(|st| st.ssid),
+        _ => None,
     }
 }
 
@@ -40,13 +49,6 @@ pub(crate) fn read_targets(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Vec<
     let mut nl = wifi::Nl80211::open().ok();
     ifaces
         .iter()
-        .map(|(name, role)| {
-            let g = GatewayRead::of(name, &link::read(name), cfg);
-            let ssid = match (role, nl.as_mut()) {
-                (IfaceRole::Wifi, Some(nl)) => nl.station(name).ok().filter(|st| st.connected).and_then(|st| st.ssid),
-                _ => None,
-            };
-            PathTarget { iface: name.clone(), role: *role, gateway_ip: g.ip.map(Into::into), gateway_mac: g.mac, subnet: g.subnet, ssid }
-        })
+        .map(|(name, role)| GatewayRead::of(name, &link::read(name), cfg).target(name, *role, ssid_of(name, *role, nl.as_mut())))
         .collect()
 }

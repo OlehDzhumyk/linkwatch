@@ -257,11 +257,13 @@ async fn watch_of(p: &Process, id: &str) -> mpsc::Sender<target_watch::Observati
 }
 
 fn gateway_read(mac: &str) -> target_watch::Observation {
-    target_watch::Observation::Gateway {
+    PathTarget {
         iface: "lo".into(),
-        ip: "192.0.2.1".parse().ok(),
-        mac: Some(mac.into()),
+        role: IfaceRole::Ethernet,
+        gateway_ip: "192.0.2.1".parse().ok(),
+        gateway_mac: Some(mac.into()),
         subnet: Some("192.0.2.0/24".into()),
+        ssid: None,
     }
 }
 

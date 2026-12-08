@@ -26,7 +26,7 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
             if n.is_multiple_of((iv.wifi_s / base.as_secs()).max(1)) {
                 match nl.station(w) {
                     Ok(st) => {
-                        note_network(&ctx, w, &st);
+                        note_network(&ctx, &st);
                         // The live station is the last known one; the MLME listener updates it too
                         // (`mlme_change`), so a change it reported gives no second event here.
                         let changes = ctx.live.update(|s| {
@@ -74,9 +74,9 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
     }
 }
 
-/// The network a station poll shows: a new BSSID enters the fingerprint, and the SSID goes to the
-/// target watch (task 0442; no SSID when not associated).
-fn note_network(ctx: &Ctx, iface: &str, st: &WifiStation) {
+/// A new BSSID that a station poll shows enters the fingerprint. The target watch reads the SSID in
+/// its own 5 s read, not from this poll (task 0442, review r2 f1).
+fn note_network(ctx: &Ctx, st: &WifiStation) {
     if st.connected
         && let Some(b) = &st.bssid
     {
@@ -88,8 +88,6 @@ fn note_network(ctx: &Ctx, iface: &str, st: &WifiStation) {
             new
         });
     }
-    let ssid = st.ssid.clone().filter(|_| st.connected);
-    ctx.observe_target(crate::target_watch::Observation::Ssid { iface: iface.into(), ssid });
 }
 
 pub(super) struct ScanGuard {
