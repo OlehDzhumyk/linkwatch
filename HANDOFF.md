@@ -37,8 +37,8 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
-| 0326 round 2b | - | - | 2a merged 2026-12-08 (review on task 0448); owner q: floor 320 MiB (recommended keep) | after 0419 round 2 (UI chain slot); then 2c, 2d |
-| 0449 | - | - | readiness follow-ups (no_live_path blocking, one level for silent gateway, Ethernet codes) | next small task |
+| 0326 round 2b | t3/w45-0326-2b | w45-0326-2b (Opus) | analysis window, heavy queue, kept_from; owner q: floor 320 MiB (recommended keep) | Opus review, local golden, merge; then 0443 step 3 (UI chain), 2c |
+| 0449 | t3/w44-0449 | w44-0449 (Sonnet) | readiness follow-ups (no_live_path blocking, one level for silent gateway, Ethernet codes) | Opus review, merge |
 
 0419 done 2026-12-08 (rounds 1-2; open: 2 UI test nits in reviews r2, phone-width look on lab). 0447 merged (findings in 0449).
 
