@@ -3,7 +3,7 @@
 use crate::analyze::{Episode, SessionResult};
 use crate::classify::GatewayEvidence;
 use crate::compare::{match_networks, one_path::is_one_network};
-use crate::model::IfaceRole;
+use crate::model::{IfaceRole, Verdict};
 use chrono::{DateTime, Utc};
 
 type Span = (DateTime<Utc>, DateTime<Utc>);
@@ -65,16 +65,18 @@ fn cable_stayed_up(s: &SessionResult, (from, to): Span, ep: &Episode) -> bool {
     from <= ep.start && ep.end <= to && cable_episodes_during(s, ep).next().is_none()
 }
 
-/// Whether `ep` is a network-caused outage of a Wi-Fi path of session `own`, that analyze does not
-/// place beyond the radio (`Episode::failed_beyond_radio`), while no cable failed
-/// ([`cable_failed_during`]) and a cable that can disprove it stayed up ([`cable_stayed_up`],
-/// [`can_disprove`]). Only such an outage can show that Wi-Fi failed and the cable did not.
+/// Whether `ep` is a network-caused outage of a Wi-Fi path of session `own` while no cable failed
+/// ([`cable_failed_during`], task 0388). Then it shows that Wi-Fi failed and the cable did not when
+/// analyze or the comparison named it `wifi_problem` (a fine path stayed up), or when analyze does
+/// not place it beyond the radio (`Episode::failed_beyond_radio`) and a cable that can disprove it
+/// stayed up ([`cable_stayed_up`], [`can_disprove`]).
 fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], cable: &[(&SessionResult, Span)]) -> bool {
+    let beside_cable =
+        || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| cable_stayed_up(s, span, ep) && can_disprove(s, own, ep));
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
-        && !ep.failed_beyond_radio()
         && !cable_failed_during(sessions, ep)
-        && cable.iter().any(|&(s, span)| cable_stayed_up(s, span, ep) && can_disprove(s, own, ep))
+        && (ep.cause == Verdict::WifiProblem || beside_cable())
 }
 
 /// The Wi-Fi outages of all `sessions` that can show a Wi-Fi-only fault ([`is_wifi_only`]).
