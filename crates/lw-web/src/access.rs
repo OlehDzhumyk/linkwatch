@@ -117,6 +117,11 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     let c = creds(&req, tok.as_bytes());
     if c.bearer || c.cookie == Given::Right || c.query == Given::Right {
+        if c.query == Given::Right && read_only && !app_resource(path) {
+            // The token leaves the URL: the browser keeps the cookie and loads the same page.
+            let target = signin::local_target(path, req.uri().query());
+            return secured(signin::signed_in(&target, &tok), None);
+        }
         let cookie = (c.query == Given::Right && c.cookie != Given::Right).then_some(&*tok);
         req.extensions_mut().insert(Authed(true));
         return secured(next.run(req).await, cookie);
@@ -142,7 +147,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
 /// with `Strict` the browser would not send the new cookie on it. Every control request is a
 /// POST with a JSON body and a same-origin check, so Lax keeps CSRF closed.
 pub(crate) fn token_cookie(tok: &str) -> Option<HeaderValue> {
-    HeaderValue::from_str(&format!("{TOKEN_COOKIE}={tok}; Path=/; HttpOnly; SameSite=Strict")).ok()
+    HeaderValue::from_str(&format!("{TOKEN_COOKIE}={tok}; Max-Age={COOKIE_MAX_AGE_S}; Path=/; HttpOnly; SameSite=Lax")).ok()
 }
 
 pub(crate) fn secured(mut r: Response, set_cookie: Option<&str>) -> Response {
