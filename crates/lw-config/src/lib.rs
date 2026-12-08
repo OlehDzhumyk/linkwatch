@@ -7,3 +7,5 @@ pub use config::*;
 
 #[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod credentials_tests;
