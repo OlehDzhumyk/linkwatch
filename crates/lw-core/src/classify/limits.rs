@@ -13,6 +13,14 @@
 /// Engineering estimate: DNS runs less often than ticks and one lost UDP query is common
 /// (see `classify::PathClassifier::feed`).
 pub const DNS_FAILS_TO_COUNT: u32 = 2;
+/// A server class names the DNS cause of an incident (task 0224: `dns_router`, `dns_provider`,
+/// `dns_all`) only with at least this many failed queries of that class in the incident.
+/// The same rule as [`DNS_FAILS_TO_COUNT`]: one lost or refused query (a rate limit) proves nothing.
+pub const DNS_CLASS_FAILS_MIN: u32 = DNS_FAILS_TO_COUNT;
+/// `dns_all` (every class fails: port 53 blocked or intercepted) needs at least this many server
+/// classes with queries in the incident. Rule, not a measurement: with one class, "all" is
+/// that class, and a missing class is unknown, never good.
+pub const DNS_ALL_MIN_CLASSES: usize = 2;
 /// `Degraded` needs at least this many counted ticks in the window.
 /// Engineering estimate: with fewer ticks a median and a loss share are noise.
 pub const MIN_EVIDENCE_TICKS: usize = 5;

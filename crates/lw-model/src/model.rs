@@ -174,6 +174,19 @@ pub struct Sample {
     pub tcp: Option<MultiResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dns: Option<ProbeResult>,
+    /// The class of the DNS server of `dns` (task 0224). Sessions before it have none: one class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_class: Option<crate::DnsClass>,
+    /// What the DNS query of `dns` got back (task 0224). None: no reply parsed (a local socket
+    /// error) or a session before task 0224.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_answer: Option<crate::DnsAnswer>,
+    /// The host uses the server of `dns` for its own names (task 0224 r2): the lease or the
+    /// upstream `resolv.conf` names it (a provider server, or a router named by the lease). Only
+    /// such a query can make `dns_down`; a public server or a gateway that the lease does not name
+    /// is for comparison. None: a session before it (an unclassed query counts, as before).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_used: Option<bool>,
     /// Bytes since previous sample (passive load indicator).
     pub rx_delta: u64,
     pub tx_delta: u64,

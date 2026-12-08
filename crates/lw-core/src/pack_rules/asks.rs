@@ -26,6 +26,8 @@ pub enum AskKind {
     IspAccessLine,
     Router,
     Dns,
+    /// The router's DNS relay failed while the provider or a public server answered (task 0224).
+    DnsRouter,
     Bufferbloat,
     EveningCongestion,
     LandlordWiredAp,
@@ -69,17 +71,9 @@ fn is_bufferbloat(loaded_peak_ms: f64, idle_ms: Option<f64>) -> bool {
 /// The asks of a pack for `audience`, in the order the pack lists them.
 #[must_use]
 pub fn asks(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Vec<Ask> {
-    let mut out: Vec<Ask> = [
-        rogue_dhcp(f),
-        isp_access_line(f, r),
-        router(f, r, audience),
-        dns(f, r, audience),
-        bufferbloat(f, r, audience),
-        evening_congestion(f),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    let mut out: Vec<Ask> = [rogue_dhcp(f), isp_access_line(f, r), router(f, r, audience)].into_iter().flatten().collect();
+    out.extend(dns(f, r, audience).into_iter().flatten());
+    out.extend([bufferbloat(f, r, audience), evening_congestion(f)].into_iter().flatten());
     out.extend(wifi(r, audience));
     out.extend(firmware_hardening(f));
     out
@@ -106,9 +100,17 @@ fn admin_or_isp(audience: Audience) -> Audience {
     if audience == Audience::Admin { Audience::Admin } else { Audience::Isp }
 }
 
-fn dns(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Option<Ask> {
-    let applies = f.incidents.of(Verdict::Dns) > 0 && !r.network_mismatch;
-    applies.then_some(Ask::new(AskKind::Dns, Severity::Medium, admin_or_isp(audience)))
+/// The router ask for `dns_router` incidents (the router runs that relay, whoever reads the
+/// pack); the resolver ask for the other `dns` incidents (provider, all classes, or no class).
+fn dns(f: &RuleFacts, r: &FaultRules, audience: Audience) -> [Option<Ask>; 2] {
+    if r.network_mismatch {
+        return [None, None];
+    }
+    let total = f.incidents.of(Verdict::Dns);
+    let router = (total > 0 && f.dns.router > 0).then_some(Ask::new(AskKind::DnsRouter, Severity::Medium, Audience::Admin));
+    let others = f.dns.unnamed(total) + f.dns.provider + f.dns.all;
+    let resolver = (total > 0 && others > 0).then_some(Ask::new(AskKind::Dns, Severity::Medium, admin_or_isp(audience)));
+    [router, resolver]
 }
 
 fn bufferbloat(f: &RuleFacts, r: &FaultRules, audience: Audience) -> Option<Ask> {

@@ -3,4 +3,4 @@
 /**
  * What in the network most likely caused an incident (hints; several can apply).
  */
-export type NetworkCause = "router_reboot" | "router_wan_down" | "router_log" | "ap_disconnect" | "channel_switch" | "carrier_loss" | "roam" | "dhcp" | "weak_signal" | "busy_channel";
+export type NetworkCause = "router_reboot" | "router_wan_down" | "router_log" | "ap_disconnect" | "channel_switch" | "carrier_loss" | "roam" | "dhcp" | "weak_signal" | "busy_channel" | "dns_router" | "dns_provider" | "dns_all";

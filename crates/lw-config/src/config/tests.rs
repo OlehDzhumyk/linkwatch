@@ -153,3 +153,11 @@ fn interfaces_parse() {
     assert_eq!(c.interfaces.len(), 2);
     assert_eq!(c.interfaces[0].role, Some(IfaceRole::Wifi));
 }
+
+/// Task 0224: the public DNS class is `[targets] dns_servers`, else the defaults.
+#[test]
+fn the_public_dns_class_is_the_configured_servers_else_the_defaults() {
+    assert_eq!(Targets::default().public_dns(), DEFAULT_PUBLIC_DNS.to_vec());
+    let c = Config::from_toml("[targets]\ndns_servers = ['192.0.2.53']").unwrap();
+    assert_eq!(c.targets.public_dns(), vec![std::net::IpAddr::from([192, 0, 2, 53])]);
+}

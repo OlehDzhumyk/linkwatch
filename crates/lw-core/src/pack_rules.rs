@@ -5,6 +5,7 @@
 
 mod ask_times;
 mod asks;
+mod dns_causes;
 mod evening;
 mod faults;
 mod layers;
@@ -20,6 +21,7 @@ mod tests;
 
 pub use ask_times::{AskEvidence, AskTimes, OutagePaths};
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
+pub use dns_causes::DnsCauses;
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
 pub use layers::{LayerIncidents, counted_episodes, counted_sessions};
@@ -74,4 +76,6 @@ pub struct RuleFacts {
     pub known_cves: bool,
     /// The CVE lookup found a known exploited vulnerability.
     pub exploited_cves: bool,
+    /// The `dns` incidents by their DNS cause (task 0224).
+    pub dns: DnsCauses,
 }

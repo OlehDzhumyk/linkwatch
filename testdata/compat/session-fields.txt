@@ -168,6 +168,9 @@ sample.dns.err
 sample.dns.ok
 sample.dns.rtt_ms
 sample.dns.server
+sample.dns_answer
+sample.dns_class
+sample.dns_used
 sample.freq_mhz
 sample.gw
 sample.gw.err

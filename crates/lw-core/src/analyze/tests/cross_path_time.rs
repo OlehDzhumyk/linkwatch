@@ -41,6 +41,9 @@ fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
         scan_active: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     };
     env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), Record::Sample(s))

@@ -50,6 +50,9 @@ fn live(name: &str, p: &Path, since: T) -> P {
         scan_active: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     };
     let il = IfaceLive {
@@ -189,6 +192,9 @@ fn measured(role: IfaceRole, net: Net, at: T) -> Sample {
         scan_active: false,
         t: Some(at),
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

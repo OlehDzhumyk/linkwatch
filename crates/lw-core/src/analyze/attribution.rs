@@ -17,7 +17,7 @@ mod grade;
 mod limits;
 mod network;
 
-pub use facts::{DriverReset, IncidentFacts, OtherFailure, OwnTicks};
+pub use facts::{DnsFacts, DriverReset, IncidentFacts, OtherFailure, OwnTicks};
 
 /// Graded result of one incident.
 ///
@@ -114,6 +114,13 @@ pub enum NetworkCause {
     WeakSignal,
     /// The Wi-Fi channel was very busy around the incident.
     BusyChannel,
+    /// The router's DNS relay failed while a provider or public server answered (task 0224).
+    DnsRouter,
+    /// The provider's DNS servers failed while a public server answered (task 0224).
+    DnsProvider,
+    /// Every DNS server class failed while the internet answered ICMP and TCP: port 53 blocked
+    /// or intercepted (task 0224).
+    DnsAll,
 }
 
 /// A network element a masking condition can hide from this incident (section 10).
@@ -217,9 +224,21 @@ pub struct Finding {
     /// Elements this incident cannot judge (section 10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blinded: Vec<Blind>,
+    /// The DNS queries of a `dns_down` incident by server class (task 0224); the support pack
+    /// quotes them. None: no DNS episode, or a session before task 0224.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dns_classes: Option<crate::model::DnsClassCounts>,
 }
 
 impl Finding {
+    /// The DNS cause of the incident (task 0224): the first `dns_*` cause, if any.
+    pub fn dns_cause(&self) -> Option<NetworkCause> {
+        self.network_causes
+            .iter()
+            .copied()
+            .find(|c| matches!(c, NetworkCause::DnsRouter | NetworkCause::DnsProvider | NetworkCause::DnsAll))
+    }
+
     /// A test finding with attribution `Network` and nothing else, for fixtures of episodes that
     /// the attribution already kept as network-caused.
     #[cfg(any(test, feature = "test-util"))]
@@ -234,6 +253,7 @@ impl Finding {
             flip: None,
             network_causes: Vec::new(),
             blinded: Vec::new(),
+            dns_classes: None,
         }
     }
 }
@@ -241,6 +261,7 @@ impl Finding {
 pub fn attribute(f: &IncidentFacts) -> Finding {
     let mut r = attribute_core(f);
     blinding::apply_masking(f, &mut r);
+    r.dns_classes = f.dns.map(|d| d.classes);
     r
 }
 
@@ -273,5 +294,6 @@ fn attribute_core(f: &IncidentFacts) -> Finding {
         flip: grade::flip_msg(g.attribution, main, g.network_s),
         network_causes: if observer { Vec::new() } else { net.causes },
         blinded: Vec::new(),
+        dns_classes: None,
     }
 }

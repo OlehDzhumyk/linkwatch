@@ -134,7 +134,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | Method | No router | With router | Possible | How | Status |
 |---|---|---|---|---|---|
 | DNS reachability and answer code | yes | - | yes | hand-built UDP query | done: `crates/lw-sense/src/probe/dns.rs` (FS A6) |
-| DNS per resolver class (router, provider, public) | yes | - | yes | round robin, same rate | 0224 (core) |
+| DNS per resolver class (router, provider, public) | yes | - | yes | round robin, same rate | done: `crates/lw-sense/src/probe/dns_set.rs`, causes `dns_router`, `dns_provider`, `dns_all` (0224) |
 | DNS answer with private address, resolver mismatch | yes | - | yes | answer checks | done: `check_dns` in `crates/lw-security/src/lib.rs` |
 | NXDOMAIN rewriting, DNS interception | yes | - | partly | reserved names; "which resolver" names | 0230 (peripheral) |
 | HTTP timing and captive portal | yes | - | yes | HTTP GET, TTFB, 204 check | 0231 (peripheral) |

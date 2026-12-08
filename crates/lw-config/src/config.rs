@@ -3,7 +3,7 @@
 use lw_model::IfaceRole;
 pub use lw_model::{Classify, Storage};
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,8 +80,10 @@ pub struct Targets {
     pub internet: Vec<IpAddr>,
     /// TCP connect targets (ICMP may be filtered or rate-limited).
     pub tcp: Vec<SocketAddr>,
-    /// DNS servers to query. Empty = the system resolvers from /etc/resolv.conf
-    /// (skipping 127.0.0.53 stub, which is resolved via resolvectl data when possible).
+    /// The public DNS servers (class `public`, task 0224). Empty = [`DEFAULT_PUBLIC_DNS`]. The
+    /// router (the gateway, when it answers on port 53) and the provider servers (the lease, or
+    /// the upstream of /etc/resolv.conf without the 127.0.0.53 stub) are asked as well, in turn:
+    /// one query per DNS slot ([`Targets::public_dns`]).
     pub dns_servers: Vec<IpAddr>,
     pub dns_name: String,
 }
@@ -233,6 +235,18 @@ impl Default for Config {
             alerts: Alerts::default(),
             advisor: Advisor::default(),
         }
+    }
+}
+
+/// The public DNS servers when `[targets] dns_servers` is empty (task 0224): two operators, so
+/// one public outage does not look like "every class fails". Both answer on port 53 without a
+/// key, and the internet targets already ping them.
+pub const DEFAULT_PUBLIC_DNS: [IpAddr; 2] = [IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))];
+
+impl Targets {
+    /// The servers of the `public` DNS class: `dns_servers`, else [`DEFAULT_PUBLIC_DNS`].
+    pub fn public_dns(&self) -> Vec<IpAddr> {
+        if self.dns_servers.is_empty() { DEFAULT_PUBLIC_DNS.to_vec() } else { self.dns_servers.clone() }
     }
 }
 

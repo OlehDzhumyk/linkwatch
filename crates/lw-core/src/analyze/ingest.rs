@@ -6,6 +6,7 @@
 use super::Opts;
 use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, local_hour};
+use super::stages::dns_tally::DnsQuery;
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::{DnsServerCount, wifi_band};
 use crate::classify::{WindowTick, discounted, has_link, is_bad, is_no_link_tick};
@@ -179,6 +180,7 @@ impl Ingested {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
         }
         let Some(a) = self.ifs.get_mut(&s.iface) else { return };
+        a.open.enter_run(run);
         let (interval_s, late, gap_s) = tick_timing(a, run, s, tick_s, mono_ns);
         let host_late = late.host_late();
         let linked_in_run = record_link(&mut a.link, run, ts, s);
@@ -194,6 +196,7 @@ impl Ingested {
         let in_window = loss_window.holds_own_loss();
         let prev_bad = step_prev_bad(a, bad && !no_link);
         if no_link {
+            a.open.add_no_link_tick();
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }
@@ -213,9 +216,12 @@ impl Ingested {
             late_s,
             own,
             self_traffic,
+            dns: DnsQuery::of(s),
+            tcp_ok: s.tcp.as_ref().is_some_and(|t| t.ok > 0),
             debounce_ticks: opts.debounce_ticks,
         });
-        let closed = track_episode(a, &s.iface, (ts, gap), (tick, tick_s), bad_tick);
+        let good = (!bad).then(|| (s, discounted(own.any(), late_s.is_some())));
+        let closed = track_episode(a, &s.iface, (ts, gap), (tick, tick_s), bad_tick, good);
         self.closed.extend(closed);
     }
 
@@ -314,11 +320,13 @@ fn track_episode(
     (ts, gap): (DateTime<Utc>, i64),
     (tick, tick_s): (Duration, f64),
     bad: Option<BadTick>,
+    good: Option<(&Sample, bool)>,
 ) -> Option<ClosedEp> {
     let closed = if a.open.is_stale(ts, gap) { a.open.close(iface, a.link.role, tick, tick_s) } else { None };
-    match bad {
-        Some(t) => a.open.add_bad_tick(ts, t),
-        None => a.open.add_good_tick(),
+    if let Some(t) = bad {
+        a.open.add_bad_tick(ts, t);
+    } else if let Some((s, discounted)) = good {
+        a.open.add_good_tick(s, discounted);
     }
     closed
 }

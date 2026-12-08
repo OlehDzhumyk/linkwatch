@@ -27,6 +27,9 @@ fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
         scan_active: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     })
 }
@@ -271,6 +274,7 @@ fn periodic_pattern_found() {
 mod coverage_limits;
 mod cross_path_time;
 mod determinism;
+mod dns_class;
 mod host_and_router;
 mod markdown_anomalies;
 mod monitor_gap_cut;

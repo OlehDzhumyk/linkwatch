@@ -11,9 +11,10 @@
 use super::super::engine::IfAcc;
 use super::super::limits::ISP_KNOWN_ONE_IN;
 use super::super::*;
+use super::dns_tally::{self, DnsLead, DnsQuery};
 use super::windows::BAND_BACKFILL_S;
 use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, discounted};
-use attribution::OwnTicks;
+use attribution::{DnsFacts, OwnTicks};
 
 /// An attributed episode with the per-episode counters that the later stages need.
 pub(in crate::analyze) type Tracked = (Episode, EpFlags);
@@ -63,6 +64,11 @@ pub(in crate::analyze) struct OpenEp {
     hour_ticks: [u32; 24],
     /// Bad ticks with our own activity or the host's own load (dose for the attribution).
     own: OwnTicks,
+    /// The DNS queries of the bad ticks by server class, and the ticks with a TCP answer (task 0224).
+    dns: DnsFacts,
+    /// The failed DNS queries of good ticks per class since that class answered: the start of the
+    /// streak that makes `dns_down` (review r1 f2). It survives [`OpenEp::close`].
+    dns_lead: DnsLead,
     /// The start of the outage of the path: the first bad tick after a good tick with link.
     /// A hole without ticks (a restart, a stop, a host freeze) closes an episode but does not
     /// end the outage, so it stays over the episodes that follow (task 0336). It survives
@@ -87,6 +93,10 @@ pub(in crate::analyze) struct BadTick {
     /// The monitor's own speed test, scan and scan tail in this tick.
     pub own: crate::classify::OwnActivity,
     pub self_traffic: bool,
+    /// The classed DNS query of the tick (task 0224).
+    pub dns: Option<DnsQuery>,
+    /// TCP to the internet answered in this tick.
+    pub tcp_ok: bool,
     /// The configured debounce: the gateway evidence needs this many ticks (`GatewayEvidence::min_ticks`).
     pub debounce_ticks: u32,
 }
@@ -104,6 +114,8 @@ pub(in crate::analyze) struct EpFlags {
     pub own: OwnTicks,
     pub bands: BTreeMap<String, u32>,
     pub hour_ticks: [u32; 24],
+    /// The DNS queries of the episode ([`DnsFacts`], task 0224).
+    pub dns: DnsFacts,
 }
 
 impl OpenEp {
@@ -134,6 +146,7 @@ impl OpenEp {
         // caller closed a stale episode already, so no gap ends the outage here.
         let discounted = discounted(t.own.any(), t.late_s.is_some());
         self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, discounted });
+        self.add_dns(&t, discounted);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
             *self.bands.entry(band).or_default() += 1;
@@ -148,9 +161,33 @@ impl OpenEp {
         }
     }
 
-    /// A tick with link that is not bad: a later bad tick starts a new outage.
-    pub(in crate::analyze) fn add_good_tick(&mut self) {
+    /// Counts the DNS query and the TCP answer of a bad tick, with the failed queries of the good
+    /// ticks before it ([`DnsLead`]). A query lost in a discounted tick does not count, as in the
+    /// classifier's DNS memory (`classify::DnsMemory::record`).
+    fn add_dns(&mut self, t: &BadTick, discounted: bool) {
+        dns_tally::merge(&mut self.dns, self.dns_lead.take());
+        if let Some(q) = t.dns.filter(|q| q.ok || !discounted) {
+            self.dns_lead.note(q);
+            dns_tally::add(&mut self.dns, q);
+        }
+        self.dns.tcp_ok += u32::from(t.tcp_ok);
+    }
+
+    /// A tick `s` with link that is not bad: a later bad tick starts a new outage. `discounted`:
+    /// the tick is no evidence (`classify::discounted`).
+    pub(in crate::analyze) fn add_good_tick(&mut self, s: &Sample, discounted: bool) {
         self.good_after_bad = true;
+        self.dns_lead.good_tick(s, discounted, self.start.is_some());
+    }
+
+    /// A tick of `run` (with or without link): a new run clears the DNS streaks.
+    pub(in crate::analyze) fn enter_run(&mut self, run: &str) {
+        self.dns_lead.enter(run);
+    }
+
+    /// A tick without link: the DNS streaks end.
+    pub(in crate::analyze) fn add_no_link_tick(&mut self) {
+        self.dns_lead.no_link();
     }
 
     /// The start of the outage of the path when its episode is still open at `at`: the episode
@@ -164,6 +201,9 @@ impl OpenEp {
         let (Some(st), Some(lb)) = (self.start, self.evidence.last_bad()) else { return None };
         let open = std::mem::take(self);
         (self.outage_start, self.good_after_bad) = (open.outage_start, open.good_after_bad);
+        self.dns_lead = open.dns_lead.clone();
+        let mut dns = open.dns;
+        self.dns_lead.known_only(&mut dns);
         let end_base = lb.max(st);
         let state = dominant_state(&open.states);
         let onset_state = onset_state(&open.states);
@@ -177,6 +217,7 @@ impl OpenEp {
             own: open.own,
             bands: open.bands,
             hour_ticks: open.hour_ticks,
+            dns,
         };
         Some(ClosedEp {
             iface: iface.to_string(),

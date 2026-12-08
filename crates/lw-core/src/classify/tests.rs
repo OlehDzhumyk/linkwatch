@@ -40,6 +40,9 @@ fn sample(gw: bool, isp: bool, net: u8) -> Sample {
         overrun: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

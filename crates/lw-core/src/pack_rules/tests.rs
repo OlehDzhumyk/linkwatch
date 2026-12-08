@@ -8,6 +8,7 @@ use crate::model::Verdict::{
 };
 use chrono::DateTime;
 
+mod dns_causes;
 mod episodes;
 
 type Change = fn(&mut RuleFacts);
@@ -263,7 +264,7 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
     use Audience::{Admin, Isp, Landlord};
     use Severity::{Critical, High, Info, Medium};
     let ap = [(K::LandlordWiredAp, High, Landlord), (K::LandlordNoRepeaters, Medium, Landlord)];
-    let rows: [AskRow; 16] = [
+    let rows: [AskRow; 19] = [
         ("healthy", same, Isp, &[]),
         ("a second DHCP server", |f| f.rogue_dhcp = true, Isp, &[(K::RogueDhcp, Critical, Admin)]),
         ("a line incident", |f| f.incidents = causes(&[LineProblem]), Admin, &[(K::IspAccessLine, High, Isp)]),
@@ -272,6 +273,16 @@ fn each_ask_follows_its_evidence_and_the_reader_of_the_pack() {
         ("a router incident, to the landlord", |f| f.incidents = causes(&[RouterProblem]), Landlord, &[(K::Router, High, Admin)]),
         ("DNS, to the landlord", |f| f.incidents = causes(&[Dns]), Landlord, &[(K::Dns, Medium, Isp)]),
         ("DNS, to the admin", |f| f.incidents = causes(&[Dns]), Admin, &[(K::Dns, Medium, Admin)]),
+        // Task 0224 s2: the router's DNS relay failed; the ask goes to the router, not to the ISP.
+        ("router DNS, to the ISP", |f| (f.incidents, f.dns.router) = (causes(&[Dns]), 1), Isp, &[(K::DnsRouter, Medium, Admin)]),
+        // Task 0224 s1: the provider's DNS failed while a public server answered.
+        ("provider DNS, to the ISP", |f| (f.incidents, f.dns.provider) = (causes(&[Dns]), 1), Isp, &[(K::Dns, Medium, Isp)]),
+        (
+            "router and provider DNS",
+            |f| (f.incidents, f.dns.router, f.dns.provider) = (causes(&[Dns, Dns]), 1, 1),
+            Isp,
+            &[(K::DnsRouter, Medium, Admin), (K::Dns, Medium, Isp)],
+        ),
         ("only under load", |f| f.load_incidents = 1, Isp, &[(K::Bufferbloat, Medium, Isp)]),
         ("slow under load", |f| f.loaded_rtt_peak_ms = Some(200.0), Admin, &[(K::Bufferbloat, Info, Admin)]),
         ("evening on the cable", |f| f.evening.note("f_evening_rtt"), Admin, &[(K::EveningCongestion, Medium, Isp)]),

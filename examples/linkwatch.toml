@@ -37,7 +37,9 @@ isp_hop_auto = true
 # internet = ["203.0.113.10", "203.0.113.20", "203.0.113.30"]
 # TCP connect targets (ICMP can be filtered or rate-limited).
 # tcp = ["203.0.113.10:443", "203.0.113.20:443"]
-# DNS servers to query. Empty = the system resolvers from /etc/resolv.conf.
+# Public DNS servers, for comparison: they make a DNS outage only when the host
+# uses them too (system resolvers). The router and the system resolvers are
+# asked too; with neither, DNS never makes an outage. Empty = 1.1.1.1 and 9.9.9.9.
 dns_servers = []
 # Name to resolve in each DNS probe.
 dns_name = "example.com"

@@ -2,6 +2,7 @@
 //! The lowest crate of the workspace: no IO, no clock, no other linkwatch crate.
 
 pub mod classify_cfg;
+mod dns_class;
 pub mod limits;
 mod live_verdict;
 mod model;
@@ -12,6 +13,7 @@ pub mod storage_cfg;
 pub mod stored_line;
 
 pub use classify_cfg::Classify;
+pub use dns_class::{ClassTally, DnsAnswer, DnsClass, DnsClassCounts};
 pub use live_verdict::LiveVerdict;
 pub use model::*;
 pub use msg::{Msg, texts};

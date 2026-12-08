@@ -7,6 +7,7 @@ use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 
+mod dns_cause;
 mod live_dhcp;
 mod live_host_stall;
 mod nothing_measured;
@@ -663,9 +664,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
     for verdict in verdicts {
         for (net, observer, load, inconclusive) in [(0, 0, 0, 0), (2, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)] {
             for degraded in [None, Some(Degraded { iface: "eth0".into(), pct: "9".into() })] {
-                for (wifi_signal_med, unmeasured) in
-                    [(None, None), (Some(-80.0), None), (None, Some(Unmeasured::Nothing)), (None, Some(Unmeasured::Little))]
-                {
+                use crate::analyze::attribution::NetworkCause as N;
+                let dns = [N::DnsRouter, N::DnsProvider, N::DnsAll].map(|c| (None, None, Some(c)));
+                let plain = [(None, None), (Some(-80.0), None), (None, Some(Unmeasured::Nothing)), (None, Some(Unmeasured::Little))];
+                for (wifi_signal_med, unmeasured, dns_cause) in plain.map(|(w, u)| (w, u, None)).into_iter().chain(dns) {
                     for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
                         // A report alone, then a live verdict of two or more paths and of one.
                         // With the stall mark too (task 0364).
@@ -685,6 +687,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 evidence,
                                 dhcp_change_lead_s: None,
                                 unmeasured,
+                                dns_cause,
                             };
                             seen.insert(explain_with(verdict, &c).code);
                         }

@@ -60,6 +60,9 @@ mod tests {
             overrun: false,
             t: Some(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()),
             freq_mhz: None,
+            dns_class: None,
+            dns_answer: None,
+            dns_used: None,
             pkt_delta: None,
         };
         e.rec = Record::Sample(s);

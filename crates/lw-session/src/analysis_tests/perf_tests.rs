@@ -31,6 +31,9 @@ fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
         scan_active: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     })
 }

@@ -84,6 +84,9 @@ const NCAUSE_KEY = {
   dhcp: "report.ncause.dhcp",
   weak_signal: "report.ncause.weak_signal",
   busy_channel: "report.ncause.busy_channel",
+  dns_router: "report.ncause.dns_router",
+  dns_provider: "report.ncause.dns_provider",
+  dns_all: "report.ncause.dns_all",
 } as const satisfies Record<NetworkCause, MsgKey>;
 
 const scrollTo = (id: string) => (): void => byId(id).scrollIntoView({ behavior: "smooth", block: "start" });

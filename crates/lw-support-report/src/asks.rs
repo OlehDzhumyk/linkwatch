@@ -68,8 +68,14 @@ impl AskWords<'_, '_> {
             AskKind::Dns => (
                 "dns_resolver_check",
                 i18n::ask_dns_sum(lang),
-                i18n::ask_dns_rat(lang, count(self.stamps.dns())),
+                self.with_dns_classes(i18n::ask_dns_rat(lang, count(self.stamps.dns())), &self.dns_causes().classes),
                 incident_rows::quoted(self.stamps.dns()),
+            ),
+            AskKind::DnsRouter => (
+                "dns_router_check",
+                i18n::ask_dns_router_sum(lang),
+                self.with_dns_classes(i18n::ask_dns_router_rat(lang, count(self.stamps.dns_router())), &self.dns_causes().router_classes),
+                incident_rows::quoted(self.stamps.dns_router()),
             ),
             AskKind::Bufferbloat => (
                 "sqm_or_bridge_mode",
@@ -107,6 +113,18 @@ impl AskWords<'_, '_> {
     fn isp_line(&self) -> Words {
         let (summary, rationale, times) = incident_rows::isp_line_words(self.lang, self.stamps, self.has_docsis);
         ("isp_check_access_line", summary, rationale, times)
+    }
+
+    /// The `dns` incidents of the pack by their DNS cause (task 0224).
+    fn dns_causes(&self) -> pack_rules::DnsCauses {
+        pack_rules::DnsCauses::from_sessions(self.input.sessions)
+    }
+
+    /// A DNS rationale with the failed queries per server class of its own incidents
+    /// (`classes`), when the queries have a class.
+    fn with_dns_classes(&self, rationale: String, classes: &lw_model::DnsClassCounts) -> String {
+        let line = i18n::dns_classes_line(self.lang, classes);
+        if line.is_empty() { rationale } else { format!("{rationale} {line}") }
     }
 
     /// The walls and the loss of the worst point, for the access point ask.

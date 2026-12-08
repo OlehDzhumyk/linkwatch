@@ -55,6 +55,9 @@ fn sample(name: &str, role: IfaceRole) -> Sample {
         scan_active: false,
         t: None,
         freq_mhz: None,
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
         pkt_delta: None,
     }
 }

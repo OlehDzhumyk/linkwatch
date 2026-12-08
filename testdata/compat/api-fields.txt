@@ -75,6 +75,9 @@ ChannelLoad.interval_ms
 ChannelLoad.noise_dbm
 ChannelLoad.rx_pct
 ChannelLoad.tx_pct
+ClassTally
+ClassTally.fail
+ClassTally.ok
 CompareReport
 CompareReport.blinds
 CompareReport.clock_warnings
@@ -134,6 +137,21 @@ CveLookupResponse.queried_at
 CveLookupResponse.query
 CveLookupResponse.source
 CveLookupResponse.total
+DnsAnswer
+DnsAnswer = "bad_reply"
+DnsAnswer = "nxdomain"
+DnsAnswer = "ok"
+DnsAnswer = "refused"
+DnsAnswer = "servfail"
+DnsAnswer = "timeout"
+DnsClass
+DnsClass = "provider"
+DnsClass = "public"
+DnsClass = "router"
+DnsClassCounts
+DnsClassCounts.provider
+DnsClassCounts.public
+DnsClassCounts.router
 DoorKind
 DoorKind = "balcony"
 DoorKind = "exit"
@@ -271,6 +289,7 @@ Finding
 Finding.attribution
 Finding.blinded
 Finding.confidence
+Finding.dns_classes
 Finding.evidence
 Finding.flip
 Finding.host_s
@@ -399,6 +418,9 @@ NetworkCause = "busy_channel"
 NetworkCause = "carrier_loss"
 NetworkCause = "channel_switch"
 NetworkCause = "dhcp"
+NetworkCause = "dns_all"
+NetworkCause = "dns_provider"
+NetworkCause = "dns_router"
 NetworkCause = "roam"
 NetworkCause = "router_log"
 NetworkCause = "router_reboot"
@@ -651,6 +673,9 @@ RunOrigin = "observer"
 RunOrigin = "own_load"
 Sample
 Sample.dns
+Sample.dns_answer
+Sample.dns_class
+Sample.dns_used
 Sample.freq_mhz
 Sample.gw
 Sample.iface

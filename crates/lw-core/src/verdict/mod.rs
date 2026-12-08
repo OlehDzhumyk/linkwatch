@@ -62,6 +62,7 @@ use std::collections::BTreeMap;
 
 mod dbm;
 mod dhcp_age;
+mod dns_cause;
 mod evidence;
 mod host_stall;
 pub mod limits;
@@ -130,6 +131,7 @@ pub fn basis(report: &Report) -> Basis {
         evidence: Evidence::of_report(report),
         dhcp_change_lead_s: dhcp_age::change_lead_s(report),
         unmeasured: nothing_measured::of(report),
+        dns_cause: dns_cause::of(report),
     };
     Basis { layer, counts }
 }
@@ -167,6 +169,9 @@ pub const CODES: &[&str] = &[
     "internet",
     "upstream",
     "dns",
+    "dns_router",
+    "dns_provider",
+    "dns_all",
     "mixed",
     "single_clean",
     "single_load",
@@ -211,6 +216,8 @@ pub struct Counts {
     pub dhcp_change_lead_s: Option<i64>,
     /// Nothing or almost nothing was measured (`nothing_measured::of`, tasks 0383 and 0390).
     pub unmeasured: Option<Unmeasured>,
+    /// The failing DNS server class of the `dns` incidents (`dns_cause::of`, task 0224).
+    pub dns_cause: Option<crate::analyze::attribution::NetworkCause>,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -278,7 +285,7 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
             "upstream",
             "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
         ),
-        Some(Verdict::Dns) => one("dns", "IP probes succeeded, but DNS name resolution failed."),
+        Some(Verdict::Dns) => dns_cause::headline(verdict, c.dns_cause),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
         Some(Verdict::SinglePath) => single_path_headline(verdict, c),
         Some(Verdict::Unknown) | None => one("waiting", "Waiting for enough samples to classify path health."),

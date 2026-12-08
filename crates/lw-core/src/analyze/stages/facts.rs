@@ -95,6 +95,12 @@ fn is_low_memory(ev: &EventKind) -> bool {
     matches!(ev, EventKind::HostAlert { alert: HostAlertKind::LowMemory, .. })
 }
 
+/// The DNS queries of a `dns_down` episode with classed queries (task 0224). Another state: a
+/// lower layer failed, and it wins over any DNS cause (scenario 4).
+fn dns_facts(ep: &ClosedEp) -> Option<attribution::DnsFacts> {
+    (ep.state == PathState::DnsDown && !ep.flags.dns.classes.is_empty()).then_some(ep.flags.dns)
+}
+
 /// The facts for one episode (docs/INCIDENT-ATTRIBUTION.md).
 pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput) -> attribution::IncidentFacts {
     let flags = &ep.flags;
@@ -150,6 +156,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         busy_pct: None,
         clock_unsynced: host.clock_unsynced,
         beyond_router_proven: crate::classify::proves_beyond_router(ep.state, ep.flags.gateway),
+        dns: dns_facts(ep),
     };
     if let Some(a) = inp.radios.get(ep.iface.as_str()) {
         let (w0, w1) = (ep.start - Duration::seconds(SIGNAL_WINDOW_S), ep.end + Duration::seconds(SIGNAL_WINDOW_S));

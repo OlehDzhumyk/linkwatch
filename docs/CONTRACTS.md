@@ -233,12 +233,12 @@ One line each. The code and its doc comments are the contract.
   `Sample.overrun`: the measuring host was late in this tick (rule: `classify/limits.rs` `OVERRUN_PERIODS`).
   The live verdict holds over it, and the analysis never counts it as a network stall, degraded
   time or an RTT of a percentile. Sessions of older versions flag only the late start.
-  DNS (task 0303): all paths ask the same server in a DNS tick (`resolvers::for_paths`:
-  `[targets] dns_servers`, else the per-link servers that every link with a list has, else all
-  per-link servers, else the global list; the servers in turn). `ProbeResult.server` of
-  `Sample.dns` records it (older sessions: none). The verdict has no rule of its own for the
-  server. Known limit: paths on different networks share no server, so each path also asks the
-  servers of the other network, and a failure there can name a path.
+  DNS (task 0224): each path asks one server per DNS slot, the classes in turn: router (the
+  gateway, when it answers on port 53), provider (lease or system resolvers), public
+  (`[targets] dns_servers`, default `1.1.1.1`, `9.9.9.9`). `Sample.dns_class`, `dns_answer` and
+  `dns_used` record it; `ProbeResult.server` the server (older sessions: none of them). Only a
+  used server (provider, or a router that the lease names) makes `dns_down`; the others are for
+  comparison and pick the DNS cause (`analyze::attribution` `dns_cause`).
 - `lw-check`: preflight (`check`, `deep`, `calibrate`) and `readiness::assess`.
 - `lw-support-report`: `build_pack(&SupportInput, &SupportOpts)`, redaction and rendering ([SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md)).
 - `lw-security`: `SecurityMonitor`: passive checks of gateway MAC, DHCP, scan results and DNS answers.

@@ -119,7 +119,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 ### H14. Local DNS Resolvers, Proxies and DNS Interception
 - **What happens:** `systemd-resolved`, `dnsmasq`, `AdGuardHome`, `Pi-hole`, `dnscrypt-proxy` or a DoH/DoT client answer from a local cache or redirect port 53 with `nftables`. A slow or broken local resolver looks like `DnsDown`.
 - **Signals:** `/etc/resolv.conf` points to `127.0.0.53` / `127.0.0.1`; listener on `:53` in `/proc/net/udp`; `nat` rules on port 53.
-- **Mapping:** `check` item `dns resolver` warns when resolv.conf has only a local resolver and no upstream list (no systemd-resolved upstream file, no `[targets] dns_servers`). **Implemented.** Future: analyzer separates "local resolver failed" from "upstream DNS failed" when `[targets] dns_servers` are external.
+- **Mapping:** `check` item `dns resolver` warns when resolv.conf has only a local resolver and no upstream list (no systemd-resolved upstream file, no `[targets] dns_servers`). **Implemented.** The probe asks the router, the provider's servers and public servers in turn (task 0224); the cause `dns_router`, `dns_provider` or `dns_all` names the class that failed. A local resolver on the host is not asked: the probe sends its query to the server address directly. Future: name "local resolver failed" on the host.
 
 ### H15. Host Firewall, `nf_conntrack` and Container Networks
 - **What happens:** `Docker`, `Podman`, `libvirt`, `ufw`/`nftables` or `fail2ban` add tables, policy routes (`ip rule`) and NAT. A full `nf_conntrack` table drops new flows silently inside the host kernel.
