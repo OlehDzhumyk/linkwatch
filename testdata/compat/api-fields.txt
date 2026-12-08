@@ -218,6 +218,12 @@ EventKind(kind="channel_change").to_mhz
 EventKind(kind="clock_jump").kind
 EventKind(kind="clock_jump").mono_delta_s
 EventKind(kind="clock_jump").wall_delta_s
+EventKind(kind="dhcp_lease").changed
+EventKind(kind="dhcp_lease").iface
+EventKind(kind="dhcp_lease").kind
+EventKind(kind="dhcp_lease").lease
+EventKind(kind="dhcp_lease").not_seen
+EventKind(kind="dhcp_lease").prev_server
 EventKind(kind="disk_pressure").free_bytes
 EventKind(kind="disk_pressure").kind
 EventKind(kind="disk_pressure").mode
@@ -327,6 +333,12 @@ HostCounters.swap_in
 HostCounters.swap_out
 HostCounters.tcp_retrans
 HostCounters.udp_rcvbuf_errors
+HostRole
+HostRole = "gateway"
+HostRole = "lan"
+HostRole = "other"
+HostRole = "public"
+HostRole = "self"
 HostSample
 HostSample.clock_synced
 HostSample.cpu_pct
@@ -375,6 +387,35 @@ LanSample.ping_alive
 LanSample.prefix_len
 LanSample.probed
 LanSample.unique_seen
+LeaseField
+LeaseField = "address"
+LeaseField = "dns"
+LeaseField = "other"
+LeaseField = "server"
+LeaseField = "start"
+LeaseHost
+LeaseHost.addr
+LeaseHost.role
+LeaseInfo
+LeaseInfo.dns
+LeaseInfo.lease_s
+LeaseInfo.rebind_s
+LeaseInfo.renew_s
+LeaseInfo.server
+LeaseInfo.source
+LeaseInfo.start
+LeaseNotSeen
+LeaseNotSeen = "expired"
+LeaseNotSeen = "no_file"
+LeaseNotSeen = "no_permission"
+LeaseNotSeen = "other"
+LeaseNotSeen = "unreadable"
+LeaseSource
+LeaseSource = "dhclient"
+LeaseSource = "dhcpcd"
+LeaseSource = "network_manager"
+LeaseSource = "networkd"
+LeaseSource = "other"
 Limits
 Limits.avail_good_pct
 Limits.avail_poor_pct

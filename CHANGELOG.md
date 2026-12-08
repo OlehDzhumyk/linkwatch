@@ -229,6 +229,16 @@ All notable changes to `linkwatch` are documented in this file.
   and memory stall time (PSI). Counters are changes since the read before; a source that is not there
   is unknown, never 0, and is named in `not_seen`. No verdict, report or UI view changes, and older
   versions skip the lines. `check` reads the same sources with the same code.
+- **The DHCP lease is recorded, and a change of it (task 0425):** the lease files of
+  systemd-networkd, the NetworkManager internal client, dhclient and dhcpcd are checked every
+  10 s and read only when they change. The new event `dhcp_lease` gives the lease start, lease,
+  renewal and rebinding times, the role of the server and of each DNS server (`self`, `gateway`,
+  `lan`, `public`) and what changed (server, own address, DNS list, a start that the file
+  states). It stores no host name, domain, MAC or LAN address; a public server address is stored.
+  No lease file, no permission or an expired lease is stored as "not seen" with the reason. A
+  current NetworkManager keeps only the own address in its file, so there the server and the DNS
+  list are unknown; its state directory is often closed to the service user. Verdicts do not
+  change.
 - **IPv6 data shape is fixed as additive (task 0314, ADR 0012):** IPv6 results will be new optional
   fields of the same sample (`gw6`, `net6`, `tcp6`, `dns6`, `state6`, `link.ipv6`,
   `link.gateway6`), so sessions stay format version 1 and older readers load them. IPv4 verdicts
