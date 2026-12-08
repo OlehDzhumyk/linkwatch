@@ -31,3 +31,25 @@ Set by the spec.
 - Q1: yes, `sudo linkwatch web token --qr` in 1.0 (check the QR crate size and licence first).
 - Q2: an upgrade from 0.x makes no token file and keeps loopback (as the spec says).
 - Q3: router DNS names through a `[web] hosts` list after 1.0.
+
+## Round 1 state table (token file, written before the code)
+
+Source: [docs/design/web-token.md](../docs/design/web-token.md) §2-§4, §8. "Locked" = a token is
+required but none is known: everyone gets the sign-in page, no token matches, control is off.
+
+| Case | Token used by the web | Listen (absent `listen`) | `check` |
+|---|---|---|---|
+| No config token, no file (0.x config) | none: as today (open on loopback) | `127.0.0.1:8080` | no line |
+| No config token, good file | the file token | `0.0.0.0:8080` | `OK web token` (path, no secret) |
+| No config token, bad file at start (format, `version = 2`, unknown key, mode, unreadable) | locked; one warning | `127.0.0.1:8080` | `FAIL web token` + `fix:` |
+| Config token set (with or without a file) | the config token; the file is not read | `127.0.0.1:8080` | no line (as today) |
+| `listen` set (IPv4 or IPv6, any source) | as the rows above | `listen` (as today) | as the rows above |
+| File appears after start (no file at start) | the file token from the next recheck; never open again | unchanged until restart | – |
+| File replaced (`--new`) while running | the new token within the recheck (2 s); old cookie: "no longer works" page | unchanged | – |
+| File replaced twice within one recheck interval, same size | the stamp is (inode, size, mtime, ctime): the next recheck reads the last content | unchanged | – |
+| Bad file after a good one | the last good token; one warning per change | unchanged | – |
+| File deleted while running | the last good token (never open); one warning | unchanged | – |
+| File mode 0644 (other users can read it) | bad file (rows above) | as a bad file | `FAIL` with `chmod 0640` |
+
+A bad file never stops the measurement: the web server starts in every row. No log line, error,
+`check` line or response holds the secret (the file reader names keys, never values).
