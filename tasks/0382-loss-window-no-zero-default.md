@@ -1,11 +1,11 @@
 ---
 id: 0382
 title: "LossWindow has no zero-size default; band_of returns the frequency; no test-only import shim"
-status: todo
+status: blocked
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/w11-0382-on-base
 ---
 
 ## Why
@@ -22,10 +22,15 @@ Arch review 11 (2026-12-07), subtraction:
 ## Done when
 
 - [ ] `LossWindow` has no `Default`; it is built with `new(window_ticks)` or held as `Option<(run, LossWindow)>`.
-- [ ] S4 and S5 deleted.
+- [x] S4 and S5 deleted.
 
 ## How to check
 
 `ak check fast`; full CI; local golden check (no golden change).
 
 ## Follow-ups
+
+- Blocked, box 1: the field `loss_window` is in `OwnLoadAcc`
+  (`crates/lw-core/src/analyze/accs.rs`), which derives `Default`. That file was not in the brief's
+  owned files. Plan: hold the run in one `Option` there (run id, `ScanTail`, `LossWindow`), set it
+  in `own_activity`, and remove `Default` from `LossWindow`.
