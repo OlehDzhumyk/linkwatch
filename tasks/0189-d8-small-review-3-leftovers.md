@@ -36,3 +36,7 @@ Files you own: `crates/lw-core/src/analyze/engine.rs`, `crates/lw-core/src/analy
 - Item 2: `ISP_KNOWN_ONE_IN` in `analyze/limits.rs`; `stages/episodes.rs` keeps the integer test
   `ISP_KNOWN_ONE_IN * known >= all`.
 - Item 4: the stale sentence on task 0173 is gone from `docs/process/rules-map.md`.
+
+## Follow-ups
+
+- Review r1 f3 (nit): `stages/episodes.rs:97` doc says "at least half" beside `ISP_KNOWN_ONE_IN`; name the constant instead.

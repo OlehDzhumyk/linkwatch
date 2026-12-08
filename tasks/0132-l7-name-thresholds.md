@@ -40,6 +40,8 @@ Unnamed numbers have no reason text (ARCHITECTURE.md, P8).
 
 ## Follow-ups
 
+- Review r1 f2 (nit): `analyze/limits.rs:140` constants are `pub(crate)`; `pub(in crate::analyze)` is tighter.
+
 - The text of `f_stalls` repeats the defaults of `Opts::stall_gw_ms` and `stall_net_ms`
   ("router > 200 ms or internet > 500 ms"). It is wrong if a caller changes them. A fix changes a
   message, so it is not part of this refactor.

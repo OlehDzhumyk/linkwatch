@@ -49,3 +49,7 @@ Code paths below are in `crates/lw-core/src/analyze/` unless they say another pl
 | §10: power-save is `polluted` only from 5 % | `stages/observer.rs:160` |
 
 `tools/check-doc-paths.py` no longer exists (task 0327); `ak docpaths` passes.
+
+## Follow-ups
+
+- Review r1 f1 (nit): §3 `comparable_paths` "had link for the whole episode" overstates `stages/cross_path.rs:89-96`. f4 (nit): §7 test path is relative to `crates/lw-core/src/analyze/`.
