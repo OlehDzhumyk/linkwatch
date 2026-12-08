@@ -2,6 +2,10 @@
 
 Status: **stage 2 complete + stage 3 interactions implemented** (27.11.2026). The owner accepted D1–D9 and §11.6a.
 
+Each section has a mark. **Built**: the current UI does this, except where the mark says otherwise.
+**Historical**: a record of the design work; do not read it as a description of the current UI.
+Marks checked against `src/web/ui/` at task 0312. This introduction is **built**.
+
 Remaining from §11.7: item 5 (visual site layout editor with snapping), deferred as its own module. Shared UI primitives (`kv`, `emptyState`, `errorState`, disclosure persistence, accessible `wireDialog`) live in `src/web/ui/src/ui.ts` because modules under `src/web/ui/src/` are kept flat so `/js/:name` serves them without a bundler.
 
 Differences from the draft:
@@ -28,15 +32,21 @@ Hard constraints (unchanged):
 
 ## 1. Audit of the current UI (v0.4.0 + commits 60e14a4..0e5cd6c)
 
+> **Historical.** The state before the redesign. Do not read it as a description of the current UI.
+
 Checked on the demo server (`demo_ui_server`) at 1440×900 dark and 390×844 light.
 
 ### 1.1 What works
+
+> **Historical.**
 
 - Solid base: typed API, `el()`/`sv()` helpers, no unsafe DOM, theme tokens, keyboard tabs,
   `prefers-reduced-motion`, tabular numbers.
 - The data is rich and correct enough to answer the real question ("where do drops come from").
 
 ### 1.2 Problems, by severity
+
+> **Historical.**
 
 **Contradicting signals (worst UX issue).** One screen tells different stories at once:
 
@@ -100,6 +110,8 @@ Export MD/JSON buttons. They push the useful content down.
 
 ## 2. Design goals
 
+> **Built.** The goals apply to the current UI.
+
 1. **Answer first.** The first screen answers: *Is the connection OK now? If not, which hop
    (Wi-Fi, router, line, internet, this device)? Since when?* Everything else is evidence.
 2. **One status model.** Exactly one function maps data to `{tone, label, reason}`. Every badge,
@@ -118,6 +130,8 @@ Export MD/JSON buttons. They push the useful content down.
 
 ## 3. Information architecture
 
+> **Built.** The section chips of Diagnostics are: Recommendations, Wi-Fi, Router & observer, Events, Audit.
+
 Four top-level views (hash routes, as now). Names change to describe the task, not the data:
 
 | Route | Name (EN / UK) | Question it answers | Main content |
@@ -134,6 +148,8 @@ Observer · Events · Audit). Reason: both are evidence views for experts; the n
 user never needs them on the first screen.
 
 ### 3.1 Header (all views)
+
+> **Built.**
 
 One row, 56 px, sticky:
 
@@ -153,7 +169,11 @@ One row, 56 px, sticky:
 
 ## 4. Views
 
+> **Built.** Each view exists. The notes below list what differs from this text. The sketches are drafts.
+
 ### 4.1 Now (`#now`)
+
+> **Built.** Not built: "What to try" in the hero.
 
 Desktop grid (12 columns, max 1200 px):
 
@@ -185,6 +205,8 @@ Desktop grid (12 columns, max 1200 px):
 
 ### 4.2 Sessions (`#sessions`)
 
+> **Built.** Not built: the filter of the session list by point or date. The timeline ranges are 15 m to 72 h, not "1 h…all".
+
 ```
 ┌ Sessions list (3) ───────┐┌ Report (9) ───────────────────────────────────────────┐
 │ ● Live   B1/F2/R2  3 h   ││ Bedroom 2 · 26 Nov 22:04 – 27 Nov 07:10 · 9 h 6 min   │
@@ -212,6 +234,8 @@ Desktop grid (12 columns, max 1200 px):
 
 ### 4.3 Map (`#map`)
 
+> **Built.** Differences: the layer buttons are Status, Availability and Drops/h; the RF ray shows for the selected room; the floor above or below is a three-button group. The points table does not sort. No bottom sheet on a phone.
+
 ```
 ┌ Building (3) ┐┌ Flat plan (6) ──────────────────────┐┌ Point details (3) ────────┐
 │ Block A B    ││ SVG plan, rooms coloured by metric  ││ Bedroom 2 · B1/F2/R2      │
@@ -238,6 +262,8 @@ Desktop grid (12 columns, max 1200 px):
 
 ### 4.4 Diagnostics (`#diag`)
 
+> **Built.** Differences: the full event log is in Sessions; this view has observer and security events only. The scan table has filter buttons, not "strongest 5" with "Show all". The advisor items are not in the Now hero.
+
 Section nav (sticky chips): **Wi-Fi · Router · Observer · Events · Audit**.
 
 - **Wi-Fi**: link facts (one KV card per Wi-Fi interface), spectrum (2.4 / 5 GHz), scan table.
@@ -255,6 +281,8 @@ Section nav (sticky chips): **Wi-Fi · Router · Observer · Events · Audit**.
 ---
 
 ## 5. Status model (one source of truth)
+
+> **Historical.** `status.ts` does not export the functions below. It holds the shared tone rules for numbers, with the thresholds of `GET /api/limits`.
 
 `status.ts` exports:
 
@@ -279,6 +307,8 @@ Rules:
 
 ## 6. Design tokens
 
+> **Built.** Differences: the surface tokens have other names (`--panel`, `--panel-alt`); some chart labels use 10 px.
+
 Defined once in `:root` using `light-dark()` (decision D3), with `[data-theme]` forcing
 `color-scheme`.
 
@@ -297,6 +327,8 @@ Defined once in `:root` using `light-dark()` (decision D3), with `[data-theme]` 
 ---
 
 ## 7. Components
+
+> **Historical.** A list of the draft. Many names have no function of the same name; `Toast` and `Skeleton` do not exist.
 
 Design list. As built, the modules stay flat in `src/web/ui/src/` (shared parts in `ui.ts` and `dom.ts`; see the top of this document). Each component is a function that returns an element; no classes,
 no virtual DOM. Every component has: default, loading, empty, error (with retry) states where
@@ -335,6 +367,8 @@ it loads data.
 
 ## 8. Interaction rules
 
+> **Built.** Not built: toasts after an action. The stale mark is on the last-hour card only.
+
 - **Click a KPI** → scroll to and highlight the chart or list that explains it.
 - **Click an incident** → in Sessions: highlight on the timeline and scroll to it; from Now:
   open Sessions at that time.
@@ -359,6 +393,8 @@ it loads data.
 
 ## 9. Decisions for the owner
 
+> **Historical.** The owner accepted D1 to D9. The table keeps the questions.
+
 | # | Question | Proposal |
 |---|---|---|
 | D1 | Merge Wi-Fi + System into one **Diagnostics** view, and add a **Sessions** view (history out of Live)? | Yes |
@@ -375,6 +411,8 @@ it loads data.
 
 ## 10. Acceptance checks (stage 2)
 
+> **Historical.** The checks of stage 2. `npm run check` still runs the CSP, contrast and i18n checks (`scripts/check-ui.mjs`); a missing UK key fails. The phone width, keyboard and screenshot checks are manual.
+
 - `npm run check`, `npm run build` clean; `dist/` committed and current.
 - CSP grep in CI: no `innerHTML|outerHTML|insertAdjacentHTML|eval(|new Function|\.style\.|style=`
   in `src/web/ui/src` and `index.html`.
@@ -389,11 +427,15 @@ it loads data.
 
 ## 11. Interaction and motion (stage 3, built)
 
+> **Built.** See the subsections for the exceptions.
+
 Stage 2 fixed *what* is on each screen. This section decides *how it behaves*: what a click,
 a drag, a hover and a key do, and which changes move. It is built with the choices of §11.6a,
 except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other options as history.
 
 ### 11.1 Principles
+
+> **Built.**
 
 1. **Motion explains a change; it never decorates.** Something moves only when it changes place
    or state (a panel opens, an incident is focused, a verdict gets worse). Live numbers do not
@@ -409,6 +451,8 @@ except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other opti
 
 ### 11.2 Input vocabulary (the same everywhere)
 
+> **Built.**
+
 | Input | Meaning | Never |
 |---|---|---|
 | Click / tap | select or open | start a measurement, delete (those always confirm) |
@@ -421,6 +465,8 @@ except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other opti
 
 ### 11.3 Where drag helps (and where it does not)
 
+> **Built.** Not built: the layout editor and swipe-down to close.
+
 | Place | Drag does | Without drag | Value |
 |---|---|---|---|
 | **Timeline** | brush a time range → zoom; incidents list filters to it | range buttons, keyboard | high: "what happened 02:10–02:40" is the core question |
@@ -430,6 +476,8 @@ except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other opti
 | Plan checklist, sessions | — | — | dragging adds risk, no value |
 
 ### 11.4 Motion catalogue
+
+> **Built.** Not built: the one pulse of a worse verdict, the slide-in of a new incident, the drawing motion of the RF ray and the slide-up sheet.
 
 | Event | Motion | Duration |
 |---|---|---|
@@ -443,6 +491,8 @@ except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other opti
 | Data refresh | none (values change in place); a stale dot after 2× refresh time | — |
 
 ### 11.5 Technical options (historical)
+
+> **Historical.**
 
 Decided in §11.6a: option A. The recommendation below was not taken.
 
@@ -459,6 +509,8 @@ puts all motion in one audited module.
 
 ### 11.6 Component layer (historical)
 
+> **Historical.**
+
 Decided in §11.6a: no reactive framework and no signals. The recommendation below was not taken.
 
 | Option | Idea | Fit |
@@ -472,12 +524,16 @@ smallest way to get that.
 
 ### 11.6a Decision after review (27.11)
 
+> **Built.**
+
 The review argued, and the owner's direction agrees: **option A** for motion (CSS transitions,
 `@starting-style`, SVG attributes, a small canvas `requestAnimationFrame` loop) and **no
 reactive framework**. The per-second re-render problem is solved by `patch()` in `dom.ts`
 (in-place update of existing nodes, `data-key` for rows bound to one record).
 
 ### 11.7 Order
+
+> **Built.** Items 1 to 4. Item 5 is not built.
 
 Items 1 to 4 are built. Item 5 is open.
 
