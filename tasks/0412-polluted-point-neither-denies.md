@@ -22,6 +22,7 @@ Kind: behaviour change (compare and pack rules); can change golden output, expla
 - [ ] A failed polluted point is left out of `affected` for kind and pack, in one lw-core function.
 - [ ] Golden diff explained per entry, or none.
 - [ ] Owned files: 
+- [ ] Arch 15 f3: compare `Trust::of` and the pack call one function for "polluted" (no second call shape). f4: kind.rs:57 and :78 test the polluted-wire condition once.
 
 ## How to check
 

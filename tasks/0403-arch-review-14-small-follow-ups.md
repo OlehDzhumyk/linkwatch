@@ -24,6 +24,8 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] 0313 f2: the web report view shows the one-path and 30-day limit lines (src/web/ui/src/report.ts:162).
 - [ ] 0313 f3: locale_uk.ts:859 "самого" -> "цього".
 - [ ] 0401 r1 f2: the Now view counts from the 100 newest episodes only; the server sends the count (src/web/ui/src/now.ts:135).
+- [ ] Arch 15 f1: docs/CONTRACTS.md:65-79 (probe API takes IpAddr, ipv6_unsupported, probe_ttl not public, the config check that refuses IPv6 targets) and docs/ARCHITECTURE.md:36, :133, :228 match 0235.
+- [ ] Arch 15 f2: the "path measured" rule also at compare.rs:135 uses `IfaceReport::measured()`.
 
 ## How to check
 

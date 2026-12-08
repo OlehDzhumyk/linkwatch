@@ -68,6 +68,7 @@ IPv4 probe is fine (H21 "broken IPv6").
 - [ ] IPv6 probes for gateway, internet, DNS and TCP with explicit timeouts; `ipv6 = "off"` sends nothing (test).
 - [ ] `f_ipv6_broken` and the no-duplicate rule; rows for scenarios 1-5 and a row for an ADR 0012 rule 7 local send error (observer note, not loss) pass; scenario 1 fails on master; golden files do not change.
 - [ ] Every surface: headline, Markdown, support pack EN and natural UK, advice, alerts, web, locales, ts-rs bindings, `dist`; ROADMAP "IPv6 probing" item done; CHANGELOG.
+- [ ] Arch 15 f5: resolvers.rs:24 and calibrate.rs:81 warn when they drop an IPv6 entry.
 
 ## How to check
 
