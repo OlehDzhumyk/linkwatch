@@ -4,7 +4,7 @@ title: Canary health mark next to every answer (Now, alerts, statistics)
 status: todo
 priority: p1
 size: m
-depends: 0420, 0270
+depends: 0419, 0420, 0270
 branch:
 ---
 
