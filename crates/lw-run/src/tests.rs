@@ -7,6 +7,9 @@ use crate::session_choice::{changed_sections, same_measurement};
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
+mod meta_fill;
+mod site_log;
+
 fn test_config(data_dir: &Path) -> Config {
     let mut cfg = Config {
         data_dir: data_dir.to_path_buf(),
