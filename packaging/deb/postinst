@@ -19,7 +19,7 @@ if [ "$1" = "configure" ]; then
     # the file, so it never moves the UI to the home network.
     if [ ! -e "$etc/web-credentials.toml" ]; then
       "$root/usr/bin/linkwatch" --config "$etc/linkwatch.toml" web token --new --yes --quiet >/dev/null 2>&1 \
-        || echo "linkwatch: no web token file was made; make one: sudo linkwatch web token --new"
+        || echo "linkwatch: no web token file was made; see: sudo linkwatch web token"
     fi
     echo "linkwatch: web UI token and addresses: sudo linkwatch web token"
   fi

@@ -42,7 +42,7 @@ chgrp linkwatch /etc/linkwatch/linkwatch.toml && chmod 0640 /etc/linkwatch/linkw
 # printed. Without a listen line the UI then listens on the home network (docs/INSTALL.md).
 if [ ! -e /etc/linkwatch/web-credentials.toml ]; then
   /usr/local/bin/linkwatch --config /etc/linkwatch/linkwatch.toml web token --new --yes --quiet >/dev/null 2>&1 \
-    || echo "no web token file was made; make one: sudo linkwatch web token --new"
+    || echo "no web token file was made; see: sudo linkwatch web token"
 fi
 [ -f "$here/site.toml" ] && [ ! -f /etc/linkwatch/site.toml ] && install -m 0644 "$here/site.toml" /etc/linkwatch/site.toml
 install -m 0644 "$here/90-linkwatch.conf" /etc/sysctl.d/90-linkwatch.conf
