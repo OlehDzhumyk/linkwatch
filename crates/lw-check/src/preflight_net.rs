@@ -2,7 +2,7 @@
 
 use crate::{Item, Level, item, read_trim};
 use lw_config::Config;
-use lw_model::{IfaceRole, as_v4};
+use lw_model::{IfaceRole, LinkState, ProbeResult, as_v4};
 use lw_sense::{link, probe};
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -43,19 +43,12 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
     for (name, role) in ifaces {
         let l = link::read(name);
         let label = format!("iface {name} ({role:?})");
-        if !l.present {
-            out.push(item(Level::Fail, label, "not present", Some("check the name with `ip link`")));
-            continue;
-        }
-        if !l.carrier {
-            let fix =
-                if *role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
-            out.push(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
-            continue;
-        }
-        let Some(ip) = l.ipv4 else {
-            out.push(item(Level::Fail, label, "no IPv4 address", Some("enable DHCP on this interface")));
-            continue;
+        let ip = match address(label.clone(), *role, &l) {
+            Ok(ip) => ip,
+            Err(line) => {
+                out.push(line);
+                continue;
+            }
         };
         if let (Some(p), true) = (l.prefix_len, true) {
             scan.subnets.push((name.clone(), u32::from(ip) & (u32::MAX.checked_shl(32 - p as u32).unwrap_or(0))));
@@ -65,7 +58,8 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
                 if scan.first_gw.is_none() {
                     scan.first_gw = Some(gw);
                 }
-                out.push(gateway_probe(name, label, ip, gw).await);
+                let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
+                out.push(gateway_line(label, ip, gw, r));
             }
             None => out.push(item(
                 Level::Warn,
@@ -78,8 +72,20 @@ pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out
     scan
 }
 
-async fn gateway_probe(name: &str, label: String, ip: Ipv4Addr, gw: Ipv4Addr) -> Item {
-    let r = probe::icmp::ping(name, gw.into(), Duration::from_millis(900)).await;
+/// The address of the path, or the line that says why the path has none.
+fn address(label: String, role: IfaceRole, l: &LinkState) -> Result<Ipv4Addr, Item> {
+    if !l.present {
+        return Err(item(Level::Fail, label, "not present", Some("check the name with `ip link`")));
+    }
+    if !l.carrier {
+        let fix = if role == IfaceRole::Wifi { "connect Wi-Fi to the network under test" } else { "plug the cable into a router LAN port" };
+        return Err(item(Level::Warn, label, "no carrier / not associated", Some(fix)));
+    }
+    l.ipv4.ok_or_else(|| item(Level::Fail, label, "no IPv4 address", Some("enable DHCP on this interface")))
+}
+
+/// The line of the one ping to the gateway.
+fn gateway_line(label: String, ip: Ipv4Addr, gw: Ipv4Addr, r: ProbeResult) -> Item {
     item(
         if r.ok { Level::Ok } else { Level::Fail },
         label,
