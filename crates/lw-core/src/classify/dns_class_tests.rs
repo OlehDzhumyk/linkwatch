@@ -36,7 +36,7 @@ fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
 #[test]
 fn a_class_that_fails_twice_in_a_row_counts_while_other_classes_answer() {
     let (r, p, u) = (Some(Router), Some(Provider), Some(Public));
-    let rows: [MemoryRow<'_>; 11] = [
+    let rows: [MemoryRow<'_>; 14] = [
         ("s1 provider outage", &[(r, false), (p, false), (u, true), (r, false), (p, false)], true),
         ("s1 holds while the public server answers", &[(r, false), (p, false), (u, true), (r, false), (p, false), (u, true)], true),
         ("s2 router hangs", &[(r, false), (p, true), (u, true), (r, false)], true),
@@ -45,6 +45,10 @@ fn a_class_that_fails_twice_in_a_row_counts_while_other_classes_answer() {
         ("s5 one public refusal", &[(u, false), (r, true), (p, true), (u, true)], false),
         ("s5 the refusal is the last query", &[(r, true), (p, true), (u, false)], false),
         ("two failures in a row of two classes: the old rule", &[(r, false), (p, false)], true),
+        // Review r1 f1: the host does not use a public server; it is for comparison only.
+        ("f1 public fails, router answers", &[(r, true), (u, false), (r, true), (u, false), (r, true), (u, false)], false),
+        ("f1 public fails twice in a row", &[(u, false), (u, false)], false),
+        ("f1 the provider fails beside the public server", &[(p, false), (u, false), (p, false)], true),
         ("old session: two in a row", &[(None, false), (None, false)], true),
         ("old session: one", &[(None, true), (None, false)], false),
         ("old session: an answer resets", &[(None, false), (None, false), (None, true)], false),
@@ -56,4 +60,26 @@ fn a_class_that_fails_twice_in_a_row_counts_while_other_classes_answer() {
         }
         assert_eq!(m.for_state().is_some_and(|d| !d.ok), want, "{name}");
     }
+}
+
+/// One query with the internet down (`net` and TCP fail) or up.
+fn with_internet(class: Option<DnsClass>, ok: bool, internet: bool) -> Sample {
+    let mut s = sample(class, ok);
+    s.net = MultiResult { ok: if internet { 3 } else { 0 }, of: 3, rtt_ms: None };
+    s
+}
+
+/// Review r1 f3: DNS failures while the internet is down are no DNS evidence. After the internet
+/// recovers, a class that was not asked again keeps no streak: no `dns_down` tail.
+#[test]
+fn after_an_internet_outage_no_class_streak_is_left() {
+    let (r, p, u) = (Some(Router), Some(Provider), Some(Public));
+    let mut m = DnsMemory::default();
+    for class in [r, p, u, r, p, u] {
+        m.record(&with_internet(class, false, false), false);
+    }
+    m.record(&with_internet(r, true, true), false);
+    assert!(!m.for_state().is_some_and(|d| !d.ok), "internet recovers: the first answer ends DNS failure");
+    m.record(&with_internet(p, false, true), false);
+    assert!(!m.for_state().is_some_and(|d| !d.ok), "one provider failure after the outage is below the rule");
 }

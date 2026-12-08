@@ -31,7 +31,8 @@ fn rows() -> [Row; 11] {
             kind: AskKind::Dns,
             code: "dns_resolver_check",
             sum: ask_dns_sum,
-            rat: |l| format!("{} {}", ask_dns_rat(l, 5), dns_classes_line(l, &dns_counts())),
+            // Review r1 f5: the 3 DNS incidents without the router cause, and no class counts of the router ones.
+            rat: |l| ask_dns_rat(l, 3),
         },
         Row {
             kind: AskKind::DnsRouter,
@@ -136,7 +137,9 @@ fn each_ask_kind_has_its_own_code_summary_and_rationale() {
             let want = match row.kind {
                 AskKind::IspAccessLine => 2,
                 AskKind::Router => 3,
-                AskKind::Dns | AskKind::DnsRouter => 5,
+                // Review r1 f5: each DNS ask quotes only the incidents of its cause.
+                AskKind::Dns => 3,
+                AskKind::DnsRouter => 2,
                 _ => 0,
             };
             assert_eq!(ask.evidence_timestamps.len(), want, "{lang:?} {:?}", row.kind);
