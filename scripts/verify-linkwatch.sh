@@ -62,6 +62,11 @@ def pick(doc, path):
     return doc
 
 
+def canon(value):
+    """Exact JSON equality: true is not 1, and 1 is not 1.0 (Python's == says both are equal)."""
+    return json.dumps(value, sort_keys=True)
+
+
 def fill(template, args_file):
     """A text: value with {name} replaced by verdict_args.name of args_file."""
     args = load(args_file)
@@ -107,7 +112,7 @@ for no, line in enumerate(lines, 1):
     elif got is MISSING:
         print(f"FAIL {name} {path}: missing, want {json.dumps(want, ensure_ascii=False)}")
         failed += 1
-    elif got != want:
+    elif canon(got) != canon(want):
         print(f"FAIL {name} {path}: want {json.dumps(want, ensure_ascii=False)}, got {json.dumps(got, ensure_ascii=False)}")
         failed += 1
 if rows == 0:
