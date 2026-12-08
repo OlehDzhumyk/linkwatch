@@ -268,6 +268,7 @@ fn periodic_pattern_found() {
     assert!(p.iter().any(|x| x.text.contains("every 30 min")), "{p:?}");
 }
 
+mod coverage_limits;
 mod cross_path_time;
 mod determinism;
 mod host_and_router;
