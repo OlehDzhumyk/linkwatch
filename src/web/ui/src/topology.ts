@@ -1,14 +1,17 @@
-// Network path topology on the Now view: this device, one tag per interface, router,
-// provider and internet, each coloured by its state.
+// Network path on the Now view: this device, the paths, router, provider and internet, each
+// coloured by its state. Two pictures of the same tones: the simple strip of the first screen
+// (role words, no numbers) and, in Details, the strip with names, RTT and signal.
 
 import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { ProbeResult } from "./api/ProbeResult.js";
 import type { RouterSample } from "./api/RouterSample.js";
 import type { Sample } from "./api/Sample.js";
 import { byId, el, patch } from "./dom.js";
-import { type Tone, band, fmtDur, ms } from "./format.js";
+import type { StatusResponse } from "./api/StatusResponse.js";
+import type { Verdict } from "./api/Verdict.js";
+import { type Tone, band, fmtDur, ms, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
-import { state } from "./state.js";
+import { isStale, state } from "./state.js";
 
 function routerRateText(r: RouterSample | null | undefined): string {
   if (!r) return "";
@@ -71,11 +74,124 @@ function edge(tone: Tone): HTMLElement {
   return el("span", { class: "edge " + tone, "aria-hidden": "true" });
 }
 
-/** This device → one tag per interface → router → provider → internet, as wrapping HTML. */
+/** Headlines that name one hop: a partial failure elsewhere is not a second warning (task 0270). */
+const NAMES_HOP: ReadonlySet<Verdict> = new Set<Verdict>([
+  "wifi_problem", "wired_problem", "router_problem", "line_problem", "internet_problem", "upstream_problem",
+]);
+
+const TONE_ORDER: readonly Tone[] = ["neutral", "ok", "info", "warn", "bad"];
+const worse = (a: Tone, b: Tone): Tone => (TONE_ORDER.indexOf(b) > TONE_ORDER.indexOf(a) ? b : a);
+
+interface PathTone {
+  name: string;
+  il: IfaceStatus | undefined;
+  tone: Tone;
+}
+
+interface Tones {
+  host: Tone;
+  paths: PathTone[];
+  router: Tone;
+  isp: HopStatus;
+  net: HopStatus;
+  dns: HopStatus;
+}
+
+/** The tone of one path; the path that the headline names also shows a fault beyond the router. */
+function pathTone(il: IfaceStatus | undefined, verdict: Verdict | null): Tone {
+  const st = il?.state ?? il?.last?.state;
+  const tone = linkTone(st, il?.last?.gw);
+  const named = (verdict === "wifi_problem" && il?.role === "wifi") || (verdict === "wired_problem" && il?.role === "ethernet");
+  return named && st ? worse(tone, stateLabel(st)[1]) : tone;
+}
+
+function tonesOf(s: StatusResponse): Tones {
+  const names = Object.keys(s.ifaces);
+  const ifObjs = names.flatMap((n) => s.ifaces[n] ?? []);
+  const paths = names.map((name) => ({ name, il: s.ifaces[name], tone: pathTone(s.ifaces[name], s.verdict) }));
+  const isp = aggHopStatus(ifObjs, (l) => (l.isp ? { ok: l.isp.ok, failed: !l.isp.ok, rtt_ms: l.isp.rtt_ms } : null));
+  const net = aggHopStatus(ifObjs, (l) => (l.net.of ? { ok: l.net.ok > 0, failed: l.net.ok === 0, rtt_ms: l.net.rtt_ms } : null));
+  const dns = aggHopStatus(ifObjs, (l) => (l.dns ? { ok: l.dns.ok, failed: !l.dns.ok, rtt_ms: l.dns.rtt_ms } : null));
+  const psOn = Object.values(s.host?.wifi_power_save ?? {}).some(Boolean);
+  const host: Tone = s.host?.throttled ? "bad" : psOn ? "warn" : "ok";
+  const wan = s.router?.wan_status;
+  const rtrBad = s.verdict === "router_problem" || Boolean(wan && wan.toLowerCase() !== "connected");
+  const worst = paths.reduce<Tone>((w, p) => worse(w, p.tone), "ok");
+  const router: Tone = rtrBad ? "bad" : worst === "bad" && names.length === 1 ? "warn" : "ok";
+  return { host, paths, router, isp, net, dns };
+}
+
+/** Stale or unknown data blames nothing. In the stall view only this device is marked: the layer
+ * is not confirmed (task 0364). */
+function confirmed(s: StatusResponse, x: Tones): Tones {
+  const blind = isStale() || !s.verdict || s.verdict === "unknown";
+  if (!s.host_stalled && !blind) return x;
+  const grey = (h: HopStatus): HopStatus => ({ cls: "neutral", rtt: h.rtt });
+  return {
+    host: s.host_stalled && !isStale() ? "bad" : "neutral",
+    paths: x.paths.map((p) => ({ ...p, tone: "neutral" })),
+    router: "neutral", isp: grey(x.isp), net: grey(x.net), dns: grey(x.dns),
+  };
+}
+
+function chip(tone: Tone, text: string): HTMLElement {
+  return el("span", { class: "chip-hop " + tone, role: "listitem", text });
+}
+
+/** The strip of the first screen: role words and tones only. */
+function renderStrip(s: StatusResponse, x: Tones): void {
+  const box = byId("strip");
+  if (!x.paths.length) {
+    box.replaceChildren(el("span", { class: "empty small", text: t("now.waiting_samples") }));
+    return;
+  }
+  const named = s.verdict !== null && NAMES_HOP.has(s.verdict);
+  // Under a headline that names a hop, a hop that one path still reaches is not warned.
+  const shared = (h: HopStatus): Tone => (named && h.cls === "warn" ? "ok" : h.cls);
+  const net = shared(x.net);
+  const netTone: Tone = !named && net === "ok" && x.dns.cls === "bad" ? "warn" : net;
+  const role = (p: PathTone): string =>
+    p.il?.role === "wifi" ? t("strip.wifi") : p.il?.role === "ethernet" ? t("strip.cable") : t("strip.other");
+  const arrow = (): HTMLElement => el("span", { class: "arrow", "aria-hidden": "true", text: "→" });
+  patch(box,
+    chip(x.host, t("now.this_device")), arrow(),
+    el("span", { class: "strip-paths" }, ...x.paths.map((p) => chip(p.tone, role(p)))), arrow(),
+    chip(x.router, t("now.router")), arrow(),
+    chip(shared(x.isp), t("now.provider")), arrow(),
+    chip(netTone, t("now.internet")),
+  );
+}
+
+/** The simple strip and, in Details, this device → one tag per interface → router → provider →
+ * internet with the numbers. */
 export function renderTopology(): void {
-  const box = byId("topo");
   const s = state.status;
   if (!s) return;
+  const x = confirmed(s, tonesOf(s));
+  renderStrip(s, x);
+  renderDetailStrip(s, x);
+}
+
+/** One tag of an interface in Details: name, router RTT or fault, DNS fault, band and signal. */
+function linkTag({ name, il, tone }: PathTone): HTMLElement {
+  const last: Partial<Sample> = il?.last ?? {};
+  const st = il?.state ?? last.state;
+  let txt = name;
+  if (st === "link_down") txt += " · " + t("pstate.link_down");
+  else if (st === "no_ip") txt += " · " + t("pstate.no_ip");
+  else if (last.gw && !last.gw.ok) txt += " · " + t("now.router_timeout");
+  else if (last.gw?.ok) txt += " · " + ms(last.gw.rtt_ms);
+  if (last.dns && !last.dns.ok) txt += " · " + t("now.dns_fail_short");
+  const w = il?.wifi;
+  if (w?.connected) {
+    const sig = w.signal_avg_dbm ?? w.signal_dbm;
+    txt += " · " + [w.freq_mhz ? band(w.freq_mhz) : "", sig !== undefined ? sig + " dBm" : ""].filter(Boolean).join(" ");
+  }
+  return el("span", { class: "link-tag " + tone }, el("span", { class: "dot " + tone }), txt);
+}
+
+function renderDetailStrip(s: StatusResponse, x: Tones): void {
+  const box = byId("topo");
   const names = Object.keys(s.ifaces);
   const rtr = s.router;
   const lan = s.lan;
@@ -94,51 +210,20 @@ export function renderTopology(): void {
   const ifObjs = names.flatMap((n) => s.ifaces[n] ?? []);
 
   const h = s.host;
-  const psOn = Object.values(h?.wifi_power_save ?? {}).some(Boolean);
-  const hostTone: Tone = h?.throttled ? "bad" : psOn ? "warn" : "info";
   const hostSub = h
     ? [h.cpu_pct !== undefined ? "CPU " + Math.round(h.cpu_pct) + "%" : null, h.temp_c !== undefined ? Math.round(h.temp_c) + "°C" : null]
         .filter(Boolean).join(" · ")
     : null;
-
-  // Interfaces: one tag per path, worst tone colours the edge into the router.
-  const order: readonly Tone[] = ["neutral", "ok", "info", "warn", "bad"];
-  const tones: Tone[] = [];
-  const tags = names.map((name) => {
-    const il = s.ifaces[name];
-    const last: Partial<Sample> = il?.last ?? {};
-    const st = il?.state ?? last.state;
-    const tone = linkTone(st, last.gw);
-    tones.push(tone);
-    let txt = name;
-    if (st === "link_down") txt += " · " + t("pstate.link_down");
-    else if (st === "no_ip") txt += " · " + t("pstate.no_ip");
-    else if (last.gw && !last.gw.ok) txt += " · " + t("now.router_timeout");
-    else if (last.gw?.ok) txt += " · " + ms(last.gw.rtt_ms);
-    const w = il?.wifi;
-    if (w?.connected) {
-      const sig = w.signal_avg_dbm ?? w.signal_dbm;
-      txt += " · " + [w.freq_mhz ? band(w.freq_mhz) : "", sig !== undefined ? sig + " dBm" : ""].filter(Boolean).join(" ");
-    }
-    return el("span", { class: "link-tag " + tone }, el("span", { class: "dot " + tone }), txt);
-  });
-
-  const worst = tones.reduce<Tone>((w, x) => (order.indexOf(x) > order.indexOf(w) ? x : w), "ok");
-  const isp = aggHopStatus(ifObjs, (l) => (l.isp ? { ok: l.isp.ok, failed: !l.isp.ok, rtt_ms: l.isp.rtt_ms } : null));
-  const net = aggHopStatus(ifObjs, (l) => (l.net.of ? { ok: l.net.ok > 0, failed: l.net.ok === 0, rtt_ms: l.net.rtt_ms } : null));
-  const dns = aggHopStatus(ifObjs, (l) => (l.dns ? { ok: l.dns.ok, failed: !l.dns.ok, rtt_ms: l.dns.rtt_ms } : null));
-
+  const { isp, net, dns } = x;
+  const worst = x.paths.reduce<Tone>((w, p) => worse(w, p.tone), "neutral");
   const gwIp = ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway ?? null;
-  // In the stall view the router layer is not confirmed (task 0364): no red router from it.
-  const rtrBad = (s.verdict === "router_problem" && !s.host_stalled) || Boolean(rtr?.wan_status && rtr.wan_status.toLowerCase() !== "connected");
-  const rtrTone: Tone = rtrBad ? "bad" : worst === "bad" && names.length === 1 ? "warn" : "ok";
   const netTone: Tone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
   const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
 
   patch(box,
-    el("div", { class: "hop" }, hopBox(hostTone, s.session?.host || t("now.this_device"), hostSub || null), edge(worst)),
-    el("div", { class: "hop" }, el("div", { class: "hop-links", role: "listitem" }, ...tags), edge(worst)),
-    el("div", { class: "hop" }, hopBox(rtrTone, t("now.router"), gwIp), edge(isp.cls)),
+    el("div", { class: "hop" }, hopBox(x.host, s.session?.host || t("now.this_device"), hostSub || null), edge(worst)),
+    el("div", { class: "hop" }, el("div", { class: "hop-links", role: "listitem" }, ...x.paths.map(linkTag)), edge(worst)),
+    el("div", { class: "hop" }, hopBox(x.router, t("now.router"), gwIp), edge(isp.cls)),
     el("div", { class: "hop" }, hopBox(isp.cls, t("now.provider"), s.isp_hop ? (isp.rtt !== null ? ms(isp.rtt) : s.isp_hop) : t("now.discovering")), edge(netTone)),
     el("div", { class: "hop" }, hopBox(netTone, t("now.internet"), netSub || null)),
   );
