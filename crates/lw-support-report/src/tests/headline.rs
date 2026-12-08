@@ -304,6 +304,7 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
 
 /// Task 0413 (rule M15): with 2+ sessions the headline is the one without a polluted point: not its
 /// paths, episodes, incident counts or `f_degraded`. State table: tasks/0413-pack-headline-evening-polluted.md.
+/// With every point polluted the headline says so (task 0414, tasks/0414-pack-headline-all-polluted.md).
 #[test]
 fn the_pack_headline_leaves_out_a_polluted_point() {
     use TrustLevel::{Clean, Polluted};
@@ -331,7 +332,12 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
     let single = "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).";
     let line = "The one path reached the router but failed at the provider's first hop: likely the line. \
                 With one path, the router itself is not excluded.";
-    let waiting = "Waiting for enough samples to classify path health.";
+    let none_clean = "Every measuring point was busy or faulty, so no point can confirm a network fault.";
+    let nothing = "No path was measured: no interface had link and an address during this session.";
+    let unlinked = IfaceReport { iface: "eth0".into(), role: Some(IfaceRole::Ethernet), no_link_ticks: 600, ..Default::default() };
+    let no_data = mk_session("c", "c", None, 0.2, vec![unlinked], vec![]);
+    let b = || line_point("b", Polluted);
+    let d = || line_point("d", Polluted);
     let rows = [
         ("only polluted B fails, 2 sessions", vec![a(), line_point("b", Polluted)], single),
         ("polluted B degraded", vec![a(), degraded(), c()], healthy),
@@ -339,13 +345,26 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         ("polluted B load drop", vec![a(), b_with(IncidentOrigin::Network, Attribution::Network, true), c()], healthy),
         ("polluted B inconclusive", vec![a(), b_with(IncidentOrigin::Network, Attribution::Inconclusive, false), c()], healthy),
         ("polluted B alone", vec![line_point("b", Polluted)], line),
-        ("every point polluted", vec![line_point("b", Polluted), line_point("d", Polluted)], waiting),
+        ("every point polluted, 2 sessions", vec![b(), d()], none_clean),
+        ("every point polluted, 3 sessions", vec![b(), d(), point("e", Polluted, true, false)], none_clean),
+        // A point with no data is not polluted: it is the one counted point.
+        ("polluted B, clean C with no data", vec![b(), no_data], nothing),
     ];
     let (got, want): (Vec<_>, Vec<_>) = rows
         .into_iter()
         .map(|(name, sessions, want)| ((name, pack_and_web(&sessions, SupportLang::En).1.verdict_headline), (name, want.to_string())))
         .unzip();
     assert_eq!(got, want);
+}
+
+/// Task 0414: the pack in Ukrainian says that every point was unreliable.
+#[test]
+fn the_ukrainian_pack_says_that_every_point_was_polluted() {
+    let sessions = [line_point("b", TrustLevel::Polluted), line_point("d", TrustLevel::Polluted)];
+    assert_eq!(
+        pack_and_web(&sessions, SupportLang::Uk).1.verdict_headline,
+        "Усі точки вимірювання були перевантажені або несправні, тому жодна не може підтвердити збій мережі."
+    );
 }
 
 /// A Wi-Fi-only point with one drop during its own speed test, at `at_h`.

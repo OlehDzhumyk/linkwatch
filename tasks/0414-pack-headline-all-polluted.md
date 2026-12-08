@@ -1,16 +1,33 @@
 ---
 id: 0414
 title: Pack headline when every point is polluted
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 0413
-branch:
+branch: t3/w26-0414
 ---
 
 ## Why
 
 0413 worker report (2026-12-08): in a 2+-session pack where every point is polluted (`compare::is_polluted`), the pack headline says "Waiting for enough samples to classify path health". It names no layer (no false blame), but for a finished recording it reads wrong. Want: a headline that says every measuring point was busy or faulty, so no point can confirm a network fault. Needs a new headline code in `verdict::headline`, the pack text EN and natural UK, the web UI locales. Kind: behaviour change (one sentence). Model: Sonnet.
+
+## State table
+
+Polluted: `compare::is_polluted` (2+ sessions, the session measured something, trust `polluted`).
+A, C: clean. B, D: polluted. "Polluted cable words": "Already ruled out" and the Wi-Fi-only warning
+say that the cable was on a busy or faulty point.
+
+| Case | Pack headline | Cable words | Evening ask | Base (if other) |
+|------|---------------|-------------|-------------|-----------------|
+| B, D (2 sessions, all polluted) | `all_points_polluted` | - | no | `waiting` |
+| 3 sessions, all polluted | `all_points_polluted` | - | no | `waiting` |
+| all polluted, with cables | `all_points_polluted` | polluted | no | `waiting`, plain words |
+| all polluted, DHCP server changed or other network | that evidence sentence, as before | - | - | |
+| B alone (1 session: not polluted) | B's report | plain | B's findings count | |
+| B, clean C with no data (one clean point) | C's report: `nothing_measured` | - | - | |
+| clean A Wi-Fi, only polluted B has a cable | clean points | polluted | no | plain words |
+| clean cable and polluted cable | clean points | plain | yes, when slow | |
 
 ## Done when
 

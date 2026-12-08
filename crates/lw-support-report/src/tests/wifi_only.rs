@@ -166,6 +166,7 @@ fn bad_cable(label: &str, level: TrustLevel, fails: bool) -> SessionResult {
 /// Task 0416 (review 0415 r1 f1, f2, rule M15): with 2+ sessions the cable of a polluted point
 /// neither cancels a "Wi-Fi only" fault nor counts as the cable of a pack to the provider. The pack
 /// still says that a cable was measured. State table: tasks/0416-pack-wired-healthy-polluted.md.
+/// Task 0414: when only polluted points measured a cable, the words say so.
 #[test]
 fn the_cable_of_a_polluted_point_decides_nothing() {
     use TrustLevel::{Clean, Polluted};
@@ -173,6 +174,7 @@ fn the_cable_of_a_polluted_point_decides_nothing() {
     let c = || point("c", Clean, true, false);
     let wifi = |label, fails| point(label, Clean, false, fails);
     // Name, sessions, want the "Wi-Fi only" redirect, want the "only Wi-Fi for the ISP" warning.
+    // With that warning, the cable of these rows is on polluted points only, and the words say it.
     let rows = [
         ("polluted B cable unhealthy, clean cables up", vec![a(), bad_cable("b", Polluted, false), c()], true, false),
         ("clean C cable unhealthy", vec![a(), bad_cable("c", Clean, false), point("b", Polluted, true, false)], false, false),
@@ -188,10 +190,29 @@ fn the_cable_of_a_polluted_point_decides_nothing() {
         .map(|(name, sessions, redirect, warns)| {
             let pack = isp_pack(&sessions);
             let warned = pack.readiness.warning_codes.iter().any(|c| c == "warn_wifi_only_for_isp");
-            ((name, blames_wifi_only(&pack), warned, pack.ruled_out.wired_ethernet_tested), (name, redirect, warns, true))
+            let says = |lines: &[String]| lines.iter().any(|l| l.contains("busy or faulty"));
+            let words = (says(&pack.ruled_out.items), says(&pack.readiness.warnings));
+            (
+                (name, blames_wifi_only(&pack), warned, pack.ruled_out.wired_ethernet_tested, words),
+                (name, redirect, warns, true, (warns, warns)),
+            )
         })
         .unzip();
     assert_eq!(got, want);
+}
+
+/// Task 0414: the same words in Ukrainian.
+#[test]
+fn the_ukrainian_pack_says_that_the_cable_was_on_a_polluted_point() {
+    let sessions = [
+        point("a", TrustLevel::Clean, false, true),
+        point("b", TrustLevel::Polluted, true, false),
+        point("c", TrustLevel::Clean, false, false),
+    ];
+    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    let pack = build_pack(&input, &SupportOpts { lang: SupportLang::Uk, ..Default::default() });
+    let says = |lines: &[String]| lines.iter().any(|l| l.contains("перевантажен") && l.contains("несправн"));
+    assert_eq!((says(&pack.ruled_out.items), says(&pack.readiness.warnings)), (true, true), "{pack:?}");
 }
 
 /// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).
@@ -259,6 +280,7 @@ fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
         // Task 0415 (review 0413 r1 f4): the cable of a polluted point is no proof either.
         ("clean A Wi-Fi slow, only polluted B has a cable", vec![wifi_a(slow), b(Polluted, &[]), c()], false, false),
         ("clean A Wi-Fi slow, only clean B has a cable", vec![wifi_a(slow), b(Clean, &[]), c()], true, false),
+        ("clean and polluted cable", vec![wifi_a(slow), b(Clean, &[]), point("d", Polluted, true, false)], true, false),
     ];
     let surge = i18n::finding_household_evening_surge(SupportLang::En);
     let (got, want): (Vec<_>, Vec<_>) = rows
