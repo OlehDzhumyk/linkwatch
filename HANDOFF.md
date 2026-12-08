@@ -19,8 +19,8 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 |------|-------------------|-----------|--------------|-------------|
 | 0383 | t3/w11-0383 (c7f2ee7, worktree ../linkwatch-0383; cherry-picked from w11-live) | coordinator | CI green c7f2ee7 | Opus review on this branch, then merge |
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
-| 0380+0375 | t3/w12-pack (Sonnet; only local-Docker worker) | w12-pack 0380+0375 | working | review Opus, merge |
-| 0353+0212 | t3/w12-tests (Sonnet) | w12-tests 0353+0212 | working | review Opus, merge |
+| 0380+0375 | t3/w12-pack-on-base (256fde5) | w12-pack 0380+0375 | reported, CI green | Opus review, merge |
+| 0353+0212 | t3/w12-tests-on-base (d284b4c) | w12-tests 0353+0212 | reported, CI green | Opus review, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
 Restart in the new session: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12): delete it in the morning or re-bind it.
