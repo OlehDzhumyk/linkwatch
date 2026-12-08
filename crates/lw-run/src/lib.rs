@@ -314,5 +314,6 @@ fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
     ctx.stopping()
 }
 
+mod rtnl_task;
 #[cfg(test)]
 mod tests;
