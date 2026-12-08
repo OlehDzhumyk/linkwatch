@@ -111,7 +111,7 @@ fn the_candidate_keeps_the_alert_time_of_the_rows() {
 }
 
 /// CI (task 0371): the real step gives the "Wanted" column of spec section 2 on each case
-/// C1-C16: the tick of its first urgent alert, or none.
+/// C1-C22: the tick of its first urgent alert, or none.
 #[test]
 fn the_real_step_sends_the_wanted_urgent_alert_of_each_case() {
     let got: Vec<String> = named::all()

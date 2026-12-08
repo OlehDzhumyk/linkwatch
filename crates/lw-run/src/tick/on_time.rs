@@ -1,54 +1,33 @@
 //! The on-time view of one path (task 0371, `docs/design/0371-stall-hold.md` section 3, "shadow
-//! debounce"): the debounce rule of `PathClassifier`, fed with the ticks on time only. A path that
-//! late ticks alone made bad in its real debounced state is good here. The proof gate
-//! ([`super::proof_gate::ProofGate`]) reads the verdict of these states.
+//! debounce"): the debounce rule of `PathClassifier` ([`classify::Debounce`]), fed with the
+//! ticks on time only. A path that late ticks alone made bad in its real debounced state is good
+//! here. The proof gate ([`super::proof_gate::ProofGate`]) reads the verdict of these states.
 
 use super::*;
 
 /// The debounced state of a path over its ticks on time.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct OnTimePath {
-    current: PathState,
-    /// The candidate state and the count of its ticks.
-    candidate: Option<(PathState, u32)>,
-    debounce: u32,
-}
+pub(super) struct OnTimePath(classify::Debounce);
 
 impl OnTimePath {
     pub(super) fn new(debounce_ticks: u32) -> Self {
-        Self { current: PathState::Unknown, candidate: None, debounce: debounce_ticks }
+        Self(classify::Debounce::new(debounce_ticks))
     }
 
     pub(super) fn state(&self) -> PathState {
-        self.current
+        self.0.state()
     }
 
     /// One tick of the path: its instant state `inst`, our own activity on it `own`
     /// ([`PathClassifier::own_activity`]) and the lateness of the host (`late`,
     /// [`Late::host_late`]). A late tick is skipped, a late good tick too (spec question 5: the
-    /// answer came, but not on time). The rest is the rule of `PathClassifier::feed`: an own bad
-    /// tick resets the candidate, `debounce` equal bad ticks move the state, and good ticks
-    /// (`ok`, `degraded`) count together as one recovery.
+    /// answer came, but not on time). The rest is the one rule of `PathClassifier::feed`
+    /// ([`classify::Debounce`], task 0394).
     pub(super) fn feed(&mut self, inst: PathState, own: bool, late: bool) {
         if late {
             return;
         }
-        if (own && classify::is_bad(inst)) || inst == self.current {
-            self.candidate = None;
-            return;
-        }
-        let good = |s| matches!(s, PathState::Ok | PathState::Degraded);
-        let count = match self.candidate {
-            Some((s, c)) if s == inst || (classify::is_bad(self.current) && good(s) && good(inst)) => c + 1,
-            _ => 1,
-        };
-        // Leaving Unknown at startup needs no debounce (as `PathClassifier`).
-        if count >= self.debounce || self.current == PathState::Unknown {
-            self.current = inst;
-            self.candidate = None;
-        } else {
-            self.candidate = Some((inst, count));
-        }
+        self.0.feed(inst, own);
     }
 }
 

@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **One debounce rule for the shown state and the on-time state (task 0394):** `classify::Debounce`
+  in lw-core is the one debounce of a path; `PathClassifier` and the on-time view of the live hold
+  use it, so an edit of one copy can no longer make the on-time verdict differ from the shown verdict
+  and lose the urgent alert after a stall. The stall oracle keeps its own copy on purpose; a CI test
+  fails when the two differ. New named oracle rows C17-C22 (the must inputs of the 0371 reviews). No
+  verdict or alert time changes.
 - **The Now view and the report blame a driver reset by one rule (task 0393):** the open run of a
   path is the observer's only when a driver reset came near the first bad tick of that run, with the
   report's window. A reset or a pulled adapter some seconds into a real outage no longer moves the
