@@ -14,11 +14,15 @@ Updated: 2026-12-08 01:30 by coordinator thread 12 (wave 11, night run)
 - Wave 12 merged 0383 (split from w11-live), 0353, 0212 (CI d52be8a), 0380, 0375 (CI 112e01a). Wave 13 merged 0198, 0199 (CI 3df1cc5), 0384, 0386, 0387 (CI aed31f5), 0385 (CI 2e3cb8b); local-k-a snapshot files edited by the coordinator for 0198 (one busy anomaly under 20 % removed). Arch review 12: `.git/handover/1-0-arch-review-12.md` (8/10; routed to 0384-0387, 0297). Local golden check on master (base f2d4921): ok, 968 tests (closes arch 11 f6). Wave 11 merged 0382, 0310, 0309 (CI 92e2009). Wave 10 merged 0381, 0278 (`verify-linkwatch` skill). Arch review 11 and the pre-release quality
   review: `.git/handover/1-0-arch-review-11.md` (findings routed to 0376, 0377, 0379, 0380, 0382, 0383).
 
+- Owner decisions 2026-12-08 (questionnaire): N1 0371 spec approved with the recommended answers (Q1 `Closed`, Q6 delay from the first proof); N3/N4 0379 redo with a per-path open-run API field, new branch from master; N5 0388 one test-only round 3; N6 0383 share-of-time limit in `verdict::limits`; 0222 compare part only (advice in frozen lw-router after 1.0); 0261 the Sessions list reads the report when one exists; format additions allowed: 0297 null availability, 0376 pack readiness field, 0377 dBm text from the API.
+
+- N2 answered by the agent-kit thread 2026-12-08: add `sh scripts/verify-linkwatch.test.sh` to `scripts/ci.sh` step "agent hook and script tests" and to `.github/workflows/ci.yml:94`; not an `ak check` gate (CI container has no `ak`). Also: ci.yml:94 lacks `test-handoff-check.sh` and `test-decision-log.sh`. Task 0389 (brief needs `Gate changes allowed:`).
+
 ## 2. In flight
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0379 | t3/w11-live-on-base (52f0a6d), held | done | r2 must open | Needs owner N4 |
-| 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | held: r2 must (8 guard rows cannot fail; rule approved) | Needs owner N5 |
+| 0388 | t3/w13-0388 (c13d718) | w13-0388 (Opus) | round 3 (tests only, owner N5) sent; wait for report, then Opus check and `ak review verify --round 2` | merge |
 | 0132+0189+0246 | t3/w14-cleanup (base d2a968a) | w14-cleanup (Sonnet) | started 2026-12-08 | Opus review, merge |
 | 0371 design | t3/w10-0371-design (7d0eac7), worktree kept | done | reported, CI green | owner approves the spec (Needs owner N1); then one implementation worker from master |
 
@@ -45,12 +49,6 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 ## 4. Needs owner
 | # | Question | Options | Default |
 |---|----------|---------|---------|
-| N1 | Approve the 0371 spec `docs/design/0371-stall-hold.md` on `t3/w10-0371-design`; its section 9 has 7 questions (main: Q1 no proof after a stall sends nothing vs a marked non-urgent alert; Q6 delay counted from the first proof: C7 19->24, C8 12->14) | approve with the recommended answers / change answers | wait; no 0371 code before a yes |
-| N2 | Apply `.git/handover/wave10/ci-verify-linkwatch-test.patch` (one line in owner-only `scripts/ci.sh`: run `verify-linkwatch.test.sh` in CI) | apply / no | not applied; the test runs only by hand |
-| N3 | 0379: add a per-path open-run field (with origin) to the live API (ts-rs, format addition) | field / UI rule from existing fields | was: UI rule; after N4 recommended: field |
-| N4 | 0379 failed round 2 (a stale report cover hides an outage after our speed test; task file "Rounds 1-2") | redo 0379 with the N3 field (new branch from master) / one more UI round on the held branch | redo with the field |
-| N5 | 0388 failed round 2 only on tests: 8 guard rows in `pack_rules/tests.rs:79-93` cannot fail after the r2 rule change (review r2 f1); the rule itself is approved (r1 f1 fixed) | one test-only round 3 (8 one-line edits), then merge / redo | allow the test-only round 3 |
-| N6 | 0383 share-of-time limit: one measured minute makes a session "measured" (arch 12 f4) | set a limit / leave | set a limit in `verdict::limits` |
 | A7 | CI hosts skipped by `CI_HOST=auto` (lab, fox-lab) | fix / leave | leave (one host is enough) |
 | A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
