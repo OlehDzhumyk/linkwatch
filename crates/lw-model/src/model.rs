@@ -477,3 +477,5 @@ mod tests;
 mod verdict;
 mod wifi;
 pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
+mod rtnl_event;
+pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
