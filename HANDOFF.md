@@ -71,7 +71,7 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 - Owner-only files (`.agent-kit.toml`, CI files incl. `scripts/ci.sh`): a patch in `.git/handover/`.
 
 ## 6. Pending
-- review pending: none (0381 small, no reviewer; 0278 r1 approve; 0371 spec waits for the owner, then neon + Opus on the implementation)
+- gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack, w12-tests gemini-4-neon r1, after 2026-12-13 if they touch risk paths
 - canon: no CHANGES.md rows after e3848da (checked 2026-12-08)
-- Last architecture pass: review 11, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-11.md`); merges since: 2 (0381, 0278)
+- Last architecture pass: review 11, 2026-12-07, 8/10 (`.git/handover/1-0-arch-review-11.md`); merges since: 5 (0381, 0278, 0382, 0310+0309)
 - round-1 must report: sent 2026-12-07; since: 0278 r1 0 musts (1 branch)
