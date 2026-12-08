@@ -68,9 +68,6 @@ impl<'a> PackFacts<'a> {
             }
         }
         pack_rules::counted_sessions(sessions).for_each(|s| f.add_load(s));
-        if f.has_wired() && f.counted_wired == 0 {
-            f.evening.only_polluted_cable();
-        }
         f
     }
 
@@ -121,6 +118,7 @@ impl<'a> PackFacts<'a> {
         RuleFacts {
             has_sessions: !input.sessions.is_empty(),
             has_wired: self.has_wired(),
+            counted_wired: self.counted_wired > 0,
             has_wifi: self.has_wifi(),
             all_wired_healthy: self.counted_healthy == self.counted_wired,
             dual_path: self.dual_path,
@@ -148,12 +146,6 @@ impl<'a> PackFacts<'a> {
             known_cves: input.cve.is_some_and(|c| c.total > 0),
             exploited_cves: input.cve.is_some_and(|c| c.kev_count > 0),
         }
-    }
-
-    /// `facts` for the fault rules and the readiness: they have a cable only when a counted
-    /// session has one (task 0416). The asks and the ruled-out list read `facts` as measured.
-    pub(crate) fn counted_cable(&self, facts: RuleFacts) -> RuleFacts {
-        RuleFacts { has_wired: self.counted_wired > 0, ..facts }
     }
 
     /// Hours, tick and the incident counts of one session.

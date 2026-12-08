@@ -688,8 +688,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 dhcp_change_lead_s: None,
                                 unmeasured,
                                 dns_cause,
+                                all_points_polluted: false,
                             };
                             seen.insert(explain_with(verdict, &c).code);
+                            seen.insert(explain_with(verdict, &Counts { all_points_polluted: true, ..c }).code);
                         }
                     }
                 }

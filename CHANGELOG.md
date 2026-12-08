@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **A pack with every point polluted says so (task 0414, rule M15):** with two or more sessions and
+  every one polluted, the support pack headline is the new `all_points_polluted` ("Every measuring
+  point was busy or faulty, so no point can confirm a network fault.") in place of "Waiting for
+  enough samples". It names no layer. When only polluted points measured a cable, the "Wi-Fi-only"
+  warning and the "already ruled out" cable line now say that the cable was on a busy or faulty
+  point. A pack of one session and a pack with a point that is not polluted keep their headline.
 - **The cable of a polluted point decides nothing in the support pack (task 0416, rule M15):** with
   two or more sessions, an unhealthy cable of a session with Observer Trust `polluted` no longer
   cancels a clean "Wi-Fi only" fault. When only polluted points measured a cable, the pack to the

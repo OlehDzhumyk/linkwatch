@@ -61,10 +61,11 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let (points, session_rows) = build_rows(input, cmp_opt.as_ref(), &redactor, lang);
     let mut f = PackFacts::collect(input.sessions, &redactor);
     let facts = f.rule_facts(input);
-    let judged = f.counted_cable(facts);
-    let rules = FaultRules::judge(&judged, cmp_opt.as_ref());
-    let readiness = assess::readiness_words(&pack_rules::readiness(&judged, &rules, opts.audience == SupportAudience::Isp), lang);
-    let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang);
+    let rules = FaultRules::judge(&facts, cmp_opt.as_ref());
+    let polluted_cable = facts.cable_only_polluted();
+    let due_readiness = pack_rules::readiness(&facts, &rules, opts.audience == SupportAudience::Isp);
+    let readiness = assess::readiness_words(&due_readiness, lang, polluted_cable);
+    let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang, polluted_cable);
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     f.unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
@@ -126,13 +127,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: SupportLang) -> String {
     let mut basis = verdict::basis(&headline_report(sessions));
     basis.counts.evidence = evidence;
+    basis.counts.all_points_polluted = pack_rules::every_point_polluted(sessions);
     i18n::headline_text(lang, &basis.headline(None))
 }
 
 /// The counted sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the
 /// sum of every incident count and the `f_degraded` findings. The counts are the ones of the
-/// reports, so the pack and the web report count alike. A polluted point gives nothing, so with
-/// every point polluted no layer is named (rule M15, task 0413).
+/// reports, so the pack and the web report count alike. A polluted point gives nothing (rule M15,
+/// task 0413); with every point polluted the report is empty ([`pack_headline`] says so).
 fn headline_report(sessions: &[SessionResult]) -> Report {
     let mut r = Report::default();
     for s in pack_rules::counted_sessions(sessions) {

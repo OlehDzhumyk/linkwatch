@@ -24,7 +24,7 @@ pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_sc
 pub use dns_causes::DnsCauses;
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired};
-pub use layers::{LayerIncidents, counted_episodes, counted_sessions};
+pub use layers::{LayerIncidents, counted_episodes, counted_sessions, every_point_polluted};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
 pub use row_order::RowOrder;
@@ -33,12 +33,20 @@ pub use wifi_only::wifi_only_episodes;
 
 /// What a pack counted over all its sessions, as the rules read it. Incidents of the measuring
 /// host are only in `observer_incidents`: no other count has them.
+///
+/// The cable fields count different sessions: `has_wired` counts every session, as measured;
+/// `counted_wired` and `all_wired_healthy` count only the sessions of [`counted_sessions`] (no
+/// polluted point). A rule that judges by a cable reads the counted ones.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RuleFacts {
     pub has_sessions: bool,
+    /// A session measured a wired path, a polluted point too.
     pub has_wired: bool,
+    /// A counted session measured a wired path.
+    pub counted_wired: bool,
     pub has_wifi: bool,
-    /// Every wired path is healthy ([`is_healthy_wired`]). True when there is no wired path.
+    /// Every wired path of the counted sessions is healthy ([`is_healthy_wired`]). True when they
+    /// have none.
     pub all_wired_healthy: bool,
     /// One session measured a wired and a Wi-Fi path.
     pub dual_path: bool,
@@ -78,4 +86,12 @@ pub struct RuleFacts {
     pub exploited_cves: bool,
     /// The `dns` incidents by their DNS cause (task 0224).
     pub dns: DnsCauses,
+}
+
+impl RuleFacts {
+    /// Only polluted points measured a cable. The words that name a cable say so (task 0414).
+    #[must_use]
+    pub fn cable_only_polluted(&self) -> bool {
+        self.has_wired && !self.counted_wired
+    }
 }

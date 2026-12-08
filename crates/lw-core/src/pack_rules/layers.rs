@@ -12,6 +12,13 @@ pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &Ses
     sessions.iter().filter(move |s| !is_polluted(s, sessions.len()))
 }
 
+/// The pack has sessions and [`counted_sessions`] keeps none: the pack headline says that no point
+/// can confirm a fault (task 0414).
+#[must_use]
+pub fn every_point_polluted(sessions: &[SessionResult]) -> bool {
+    !sessions.is_empty() && counted_sessions(sessions).next().is_none()
+}
+
 /// The episodes of each session that the pack counts, in session order (the position stays the
 /// index of the session): none of a polluted point (`compare::is_polluted`, rule M15, task 0412).
 /// A polluted point neither confirms nor denies, so no layer count and no ask quotes its outages.
