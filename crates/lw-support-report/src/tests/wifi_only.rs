@@ -201,13 +201,14 @@ fn with_findings(mut s: SessionResult, codes: &[&str]) -> SessionResult {
 }
 
 /// Task 0413 (rule M15): with 2+ sessions the evening findings of a polluted point neither cause nor
-/// cancel the congestion ask, and make no household finding. A is a healthy cable.
+/// cancel the congestion ask, and make no household finding. A is a healthy cable unless said.
 #[test]
 fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
     use TrustLevel::{Clean, Polluted};
     let a = |codes: &[&str]| with_findings(cable(vec![]), codes);
     let b = |level, codes: &[&str]| with_findings(point("b", level, true, false), codes);
     let c = || point("c", Clean, false, false);
+    let wifi_a = |codes: &[&str]| with_findings(point("a", Clean, false, false), codes);
     let (slow, devices) = (&["f_evening_rtt"][..], &["f_lan_evening"][..]);
     // Name, sessions, want the provider ask, want the household finding.
     let rows = [
@@ -217,6 +218,9 @@ fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
         // One session alone is compared with nothing: its report stands.
         ("polluted B alone", vec![b(Polluted, slow)], true, false),
         ("every point polluted", vec![b(Polluted, slow), b(Polluted, slow)], false, false),
+        // Task 0415 (review 0413 r1 f4): the cable of a polluted point is no proof either.
+        ("clean A Wi-Fi slow, only polluted B has a cable", vec![wifi_a(slow), b(Polluted, &[]), c()], false, false),
+        ("clean A Wi-Fi slow, only clean B has a cable", vec![wifi_a(slow), b(Clean, &[]), c()], true, false),
     ];
     let surge = i18n::finding_household_evening_surge(SupportLang::En);
     let (got, want): (Vec<_>, Vec<_>) = rows
