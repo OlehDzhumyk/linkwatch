@@ -1,7 +1,7 @@
 ---
 id: 0412
 title: A polluted point that failed neither confirms nor denies (compare and pack)
-status: in_progress
+status: blocked
 priority: p2
 size: m
 depends: 0400
