@@ -26,6 +26,8 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] 0401 r1 f2: the Now view counts from the 100 newest episodes only; the server sends the count (src/web/ui/src/now.ts:135).
 - [ ] Arch 15 f1: docs/CONTRACTS.md:65-79 (probe API takes IpAddr, ipv6_unsupported, probe_ttl not public, the config check that refuses IPv6 targets) and docs/ARCHITECTURE.md:36, :133, :228 match 0235.
 - [ ] Arch 15 f2: the "path measured" rule also at compare.rs:135 uses `IfaceReport::measured()`.
+- [ ] 0412: docs/INCIDENT-ATTRIBUTION.md:351-355 (M15) says a polluted point that failed takes no part in an incident that a clean point saw.
+- [ ] 0392: docs/design/0371-stall-hold.md sections 7-8 name PathSet::feed and stall_oracle/reference.rs (no frozen step, no KeepWeak); tick/verdict_input_tests.rs uses PathSet::feed instead of hand-made note_link states.
 
 ## How to check
 
