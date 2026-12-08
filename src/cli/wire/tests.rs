@@ -66,9 +66,9 @@ fn loopback_config(data_dir: &Path) -> Config {
         ..Default::default()
     };
     cfg.targets.isp_hop_auto = false;
-    cfg.targets.internet = vec![Ipv4Addr::LOCALHOST];
+    cfg.targets.internet = vec![Ipv4Addr::LOCALHOST.into()];
     cfg.targets.tcp = Vec::new();
-    cfg.targets.dns_servers = vec![Ipv4Addr::LOCALHOST];
+    cfg.targets.dns_servers = vec![Ipv4Addr::LOCALHOST.into()];
     cfg.speed.enabled = false;
     cfg.router.enabled = false;
     cfg.intervals.scan_s = 0;

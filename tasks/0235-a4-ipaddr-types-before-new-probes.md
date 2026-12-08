@@ -1,7 +1,7 @@
 ---
 id: 0235
 title: A4: `IpAddr` instead of `Ipv4Addr` in the model and the probes (types only, no IPv6 probes) before new probe work
-status: blocked
+status: done
 priority: p2
 size: m
 depends: 0217
@@ -22,8 +22,8 @@ ADR 0012 rule 2: stored IPv4 fields (`link.ipv4`, `link.gateway`, `ProbeResult.s
 
 ## Done when
 
-- [ ] No `Ipv4Addr` in public types of `lw-model`, `lw-config` and the probe API (`grep` shown; internal IPv4-only code may keep it with a reason).
-- [ ] Old recorded sessions load unchanged (golden tests); full CI passes; no golden change.
+- [x] No `Ipv4Addr` in public types of `lw-model`, `lw-config` and the probe API (`grep` shown; internal IPv4-only code may keep it with a reason).
+- [x] Old recorded sessions load unchanged (golden tests); full CI passes; no golden change.
 
 ## How to check
 
