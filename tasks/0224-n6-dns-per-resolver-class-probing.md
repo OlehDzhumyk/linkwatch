@@ -1,7 +1,7 @@
 ---
 id: 0224
 title: N6: DNS probes per resolver class (router, provider, public) with answer classes (SERVFAIL, REFUSED, timeout)
-status: done
+status: blocked
 priority: p2
 size: m
 depends: 0235
