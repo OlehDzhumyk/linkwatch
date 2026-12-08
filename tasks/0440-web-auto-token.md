@@ -37,3 +37,9 @@ Set by the spec.
 - `web token` checks that the UI answers on the shown address; when it does not, it says "port busy, change [web] listen" in place of the address.
 - `check` does not warn about a web port that the running service holds (`crates/lw-check/src/preflight_local.rs:102`).
 - From 0439: an open UI tab goes to the sign-in page after a token change; `menu.read_only` (locale EN, UK) and `packaging/linkwatch.toml` name the sign-in page, not `/?token=`.
+
+## Rounds (coordinator, 2026-12-08; owner: device access first)
+
+- Round 1: token file, token holder, listen resolution, check line (t3/w31-0440).
+- Round 2a, parallel: UI 401 to sign-in, texts, packaging/linkwatch.toml comments, INSTALL, LIMITS, ADR 0014 (t3/w31-0440b).
+- Round 2b, after round 1: `linkwatch web token` (`--new`, `--yes`, `--qr`, port answer check); postinst makes the file through `linkwatch web token --new --yes --quiet` (one writer of the format); postrm purge; check-deb; deploy/install.sh; `check` web port held by the service.
