@@ -537,6 +537,8 @@ ReportEpisode.duration_s
 ReportEpisode.end
 ReportEpisode.finding
 ReportEpisode.iface
+ReportEpisode.load_provoked
+ReportEpisode.network_caused
 ReportEpisode.onset_state
 ReportEpisode.origin
 ReportEpisode.role

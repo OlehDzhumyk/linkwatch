@@ -4,7 +4,7 @@ use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_str
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::AppState;
-use crate::analyze::Report;
+use crate::analyze::{Report, is_load_provoked};
 use crate::session;
 use crate::verdict;
 use axum::extract::{Query, State};
@@ -101,6 +101,8 @@ pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
             speedtest_active: ep.speedtest_active,
             context: ep.context_msg.clone(),
             finding: ep.finding.clone(),
+            network_caused: ep.is_network_caused(),
+            load_provoked: is_load_provoked(ep),
         })
         .collect()
 }

@@ -18,4 +18,12 @@ context: Array<Msg>,
 /**
  * The detective's graded attribution with its evidence.
  */
-finding: Finding, };
+finding: Finding, 
+/**
+ * The core rule "counts as network-caused" (`Episode::is_network_caused`).
+ */
+network_caused: boolean, 
+/**
+ * A short outage during the monitor's own speed test (`analyze::is_load_provoked`).
+ */
+load_provoked: boolean, };
