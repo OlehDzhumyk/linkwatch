@@ -6,7 +6,8 @@ use crate::model::Verdict;
 
 /// The sessions that the pack counts: no polluted point, the rule of [`counted_episodes`]. For what
 /// reads more than the episodes of a session: the pack headline, the evening signs (task 0413), the
-/// load drops, the RTT inputs and the cable of the evening ask (task 0415).
+/// load drops, the RTT inputs and the cable of the evening ask (task 0415), and the cable and its
+/// health for the fault rules and the readiness (task 0416).
 pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &SessionResult> {
     sessions.iter().filter(move |s| !is_polluted(s, sessions.len()))
 }

@@ -65,7 +65,8 @@ pub fn measured_hours(r: &Report) -> f64 {
     if SessionRow::measures(r) { r.hours } else { 0.0 }
 }
 
-/// The readiness of a pack. `for_isp`: the pack goes to the internet provider.
+/// The readiness of a pack. `for_isp`: the pack goes to the internet provider. `f.has_wired`: a
+/// counted session ([`super::counted_sessions`]) has a cable (task 0416).
 #[must_use]
 pub fn readiness(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Readiness {
     Readiness { level: level(f, r, for_isp), warnings: warnings(f, r, for_isp), redirect: for_isp.then(|| redirect(f, r)).flatten() }

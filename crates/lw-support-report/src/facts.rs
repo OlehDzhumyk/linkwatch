@@ -16,9 +16,10 @@ use std::collections::BTreeSet;
 /// The aggregate of all sessions of a pack.
 pub(crate) struct PackFacts<'a> {
     pub(crate) wired_count: usize,
-    pub(crate) wired_healthy: usize,
     /// The wired paths of the counted sessions (`pack_rules::counted_sessions`).
     pub(crate) counted_wired: usize,
+    /// Those of `counted_wired` that are healthy.
+    pub(crate) counted_healthy: usize,
     pub(crate) wifi_count: usize,
     pub(crate) dual_path: bool,
     pub(crate) all_ntp_synced: bool,
@@ -76,8 +77,8 @@ impl<'a> PackFacts<'a> {
     fn empty(all_ntp_synced: bool) -> Self {
         Self {
             wired_count: 0,
-            wired_healthy: 0,
             counted_wired: 0,
+            counted_healthy: 0,
             wifi_count: 0,
             dual_path: false,
             all_ntp_synced,
@@ -121,7 +122,7 @@ impl<'a> PackFacts<'a> {
             has_sessions: !input.sessions.is_empty(),
             has_wired: self.has_wired(),
             has_wifi: self.has_wifi(),
-            all_wired_healthy: self.wired_healthy == self.wired_count,
+            all_wired_healthy: self.counted_healthy == self.counted_wired,
             dual_path: self.dual_path,
             all_ntp_synced: self.all_ntp_synced,
             any_power_save: self.any_power_save,
@@ -148,6 +149,12 @@ impl<'a> PackFacts<'a> {
         }
     }
 
+    /// `facts` for the fault rules and the readiness: they have a cable only when a counted
+    /// session has one (task 0416). The asks and the ruled-out list read `facts` as measured.
+    pub(crate) fn counted_cable(&self, facts: RuleFacts) -> RuleFacts {
+        RuleFacts { has_wired: self.counted_wired > 0, ..facts }
+    }
+
     /// Hours, tick and the incident counts of one session.
     fn add_counts(&mut self, s: &SessionResult) {
         self.max_hours = self.max_hours.max(pack_rules::measured_hours(&s.report));
@@ -157,8 +164,9 @@ impl<'a> PackFacts<'a> {
         self.total_obs_incidents += s.report.observer_incidents;
     }
 
-    /// What one counted session says about load: its load drops (count and times), its idle and
-    /// loaded RTT, and its wired paths. A polluted point gives none of these (rule M15, task 0415).
+    /// What one counted session says about load and cables: its load drops (count and times), its
+    /// idle and loaded RTT, its wired paths and their health. A polluted point gives none of these
+    /// (rule M15, tasks 0415, 0416).
     fn add_load(&mut self, s: &SessionResult) {
         self.total_load_incidents += s.report.load_incidents;
         let provoked = s.report.episodes.iter().filter(|ep| ep.origin != IncidentOrigin::Observer && is_load_provoked(ep));
@@ -166,7 +174,7 @@ impl<'a> PackFacts<'a> {
         for iface in measured_paths(&s.report.ifaces) {
             match iface.role {
                 Some(IfaceRole::Ethernet) => {
-                    self.counted_wired += 1;
+                    self.add_counted_wired(iface);
                     self.add_wired_rtt(iface);
                 }
                 Some(IfaceRole::Wifi) => self.add_wifi_rtt(iface),
@@ -206,7 +214,7 @@ impl<'a> PackFacts<'a> {
             match iface.role {
                 Some(IfaceRole::Ethernet) => {
                     s_has_wired = true;
-                    self.add_wired(iface);
+                    self.wired_count += 1;
                 }
                 Some(IfaceRole::Wifi) => {
                     s_has_wifi = true;
@@ -218,10 +226,10 @@ impl<'a> PackFacts<'a> {
         (s_has_wired, s_has_wifi)
     }
 
-    fn add_wired(&mut self, iface: &IfaceReport) {
-        self.wired_count += 1;
+    fn add_counted_wired(&mut self, iface: &IfaceReport) {
+        self.counted_wired += 1;
         if pack_rules::is_healthy_wired(iface.availability_pct) {
-            self.wired_healthy += 1;
+            self.counted_healthy += 1;
         }
     }
 
