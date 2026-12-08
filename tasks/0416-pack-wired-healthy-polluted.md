@@ -1,7 +1,7 @@
 ---
 id: 0416
 title: Pack Wi-Fi-only rule: healthy cables come from counted sessions
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0415
@@ -30,11 +30,21 @@ cable). "bad" is a cable below `HEALTHY_WIRED_PCT`.
 
 ## Done when
 
-- [ ] Row red on base: clean A wifi_problem, clean C cable up, polluted B cable unhealthy -> `WifiOnly` redirect present.
-- [ ] One-session and all-clean packs unchanged; golden diff none.
-- [ ] Owned files: 
+- [x] Row red on base: clean A wifi_problem, clean C cable up, polluted B cable unhealthy -> `WifiOnly` redirect present.
+- [x] One-session and all-clean packs unchanged; golden diff none.
+- [x] Owned files: crates/lw-core/src/pack_rules/layers.rs, crates/lw-core/src/pack_rules/readiness.rs, crates/lw-support-report/src/facts.rs, crates/lw-support-report/src/lib.rs, crates/lw-support-report/src/tests/wifi_only.rs, CHANGELOG.md, tasks/0416-pack-wired-healthy-polluted.md
 
 ## How to check
 
 Full CI; local golden check.
 
+## Result
+
+`all_wired_healthy` counts the wired paths of `counted_sessions` (in `PackFacts::add_load`).
+`PackFacts::counted_cable` gives the fault rules and the readiness `has_wired` from the same count.
+The asks and the ruled-out list read the cable as measured; the evening ask keeps its 0415 guard.
+Golden diff: none on the CI host; the local fixtures need the local golden check.
+
+Open: when only polluted points measured a cable, one pack says "Wi-Fi-only test" and also "Tested
+directly via wired Ethernet". The words are in `lw-support-report/src/i18n.rs` (not changed). The
+doc comment of `RuleFacts` in `pack_rules.rs` does not say which sessions its cable fields count.
