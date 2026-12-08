@@ -36,7 +36,8 @@ pub struct Readiness {
 pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
     let mut found: Vec<(usize, ReadyItem)> = Vec::new();
     for it in items {
-        if it.level == Level::Ok || it.code.is_empty() {
+        // An INFO line tells a fact (a path down, a MAC not read yet): it changes no conclusion.
+        if matches!(it.level, Level::Ok | Level::Info) || it.code.is_empty() {
             continue;
         }
         let Some((pos, r)) = RULES.iter().enumerate().find(|(_, r)| r.code == it.code) else { continue };
