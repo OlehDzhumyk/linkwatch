@@ -19,7 +19,7 @@ With a manual token and a loopback listen address a person cannot open the UI fr
 - [ ] The install does not print the token (apt logs it). A device command shows and replaces it (name e.g. `sudo linkwatch web token`).
 - [ ] With the automatic token a new install listens on the home network. Without a token a person sees only the sign-in page. An upgrade does not change the listen address of an existing config.
 - [ ] The spec states the cost: plain HTTP, a device on the same network can capture the token.
-- [ ] Owned files: set by the spec
+- [ ] Owned files: docs/design/**
 
 ## How to check
 
