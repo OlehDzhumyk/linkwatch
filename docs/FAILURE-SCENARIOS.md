@@ -61,7 +61,7 @@ Two goals for every row:
 | C2 | ICMP to the router deprioritised under load | not an outage when internet answers | tested |
 | C3 | Late replies after timeout | counted as loss, never matched to the next probe | tested (icmp) |
 | C4 | Probe interval longer than a drop (light profile) | report states time resolution per session (`tick_s` from meta) | tested (analyze) |
-| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | tested (`run`) |
+| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | handled (byte deltas have `fs_c05`; the probe rate has no test) |
 | C6 | ISP first hop changes (re-routing) | rediscovery, note event | handled |
 | C7 | DNS cached by a local stub resolver | query servers directly, not 127.0.0.53 | tested (`resolvers`) |
 | C8 | Speed test server slow or down | fallback URL, error recorded, not an outage | tested (speed) |
