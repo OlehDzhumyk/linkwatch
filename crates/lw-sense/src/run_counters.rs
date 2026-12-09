@@ -94,7 +94,7 @@ fn link_counters(iface: &str, base: &Path, now: Option<&LinkRead>, before: Optio
     // Wi-Fi, or a cable port without carrier: the file is there, but the kernel gives -1 or an
     // error. That value is unknown, the source is not missing.
     seen("speed_mbps", now.speed_mbps.is_some() || base.join("speed").exists());
-    seen("duplex", now.duplex.is_some() || base.join("duplex").exists());
+    seen("duplex", now.duplex.is_some());
     out.speed_mbps = now.speed_mbps;
     out.duplex = now.duplex.clone();
     out

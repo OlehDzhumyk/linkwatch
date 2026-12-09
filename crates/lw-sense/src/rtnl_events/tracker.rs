@@ -56,7 +56,7 @@ impl Tracker {
     /// there. The first snapshot (empty state) gives events that the caller drops.
     pub(super) fn reset(&mut self, facts: Vec<Kernel>) -> Vec<RtnlEvent> {
         let paths = self.paths.iter().map(|p| Path { name: p.name.clone(), gateways: p.gateways.clone(), ..Path::default() }).collect();
-        let mut snapshot = Tracker { paths, salt: self.salt.clone() };
+        let mut snapshot = Tracker { paths, salt: RandomState::new() };
         let mut unused = Vec::new();
         for f in facts {
             snapshot.apply(f, &mut unused);
