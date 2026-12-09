@@ -883,6 +883,7 @@ export const EN = {
     "m.f_retention_age_waits_ahead": "The clock moved {days} days ahead of the newest data at {at}: age deletion runs slowly.",
     "m.f_retention_over_budget": "The data folder stays {mib} MiB over the byte budget (max_bytes): only data that is never deleted is left (today, yesterday, an open outage).",
     "m.f_report_rebuilding": "This report was made at {at} UTC: the analysis window moved, and a new report is being built.",
+    "m.f_report_build_failed": "This report was made at {at} UTC: the report of the new analysis window could not be made; the next request tries again.",
     "m.f_load_incidents": "{n} short incident(s) occurred during the monitor's own speed test and are excluded from unprovoked network outages.",
     "m.c_roam": "{at} roamed {from} → {to}",
     "m.c_reconnect": "{at} Wi-Fi re-associated to the same AP",

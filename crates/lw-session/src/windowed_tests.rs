@@ -111,7 +111,9 @@ fn a_failed_build_serves_the_old_report_and_the_next_request_tries_again() {
     assert!(rebuilding(&w.report_at(day8()).unwrap()));
     drop(gate);
     drain(&q);
-    assert!(rebuilding(&w.report_at(day8()).unwrap()), "the failure serves the old report");
+    let failed = w.report_at(day8()).unwrap();
+    assert!(!rebuilding(&failed), "no build runs now: the report does not say one does");
+    assert!(failed.findings_msg.iter().any(|m| m.code == "f_report_build_failed"), "the failure serves the old report, marked");
     // The folder is back: the next request builds the window again.
     std::fs::rename(&away, &dir).unwrap();
     let _ = w.report_at(day8()).unwrap();
@@ -135,4 +137,19 @@ fn with_the_queue_gone_the_window_is_built_in_the_request() {
     let dir = session(data.path());
     let mut w = WindowedSession::new(&dir, 7, Arc::new(|_| false));
     assert_eq!(w.report_at(day8()).unwrap().kept_from, Some(utc(2, 0, 0)));
+}
+
+/// Review r1 f10: a session shorter than the window keeps its analyzer over a day change (the
+/// first day read does not move): no rebuild, no old-report mark, nothing cut.
+#[test]
+fn a_day_change_inside_a_short_session_rebuilds_nothing() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = session(data.path());
+    let (submit, q) = queue();
+    let mut w = WindowedSession::new(&dir, 7, submit);
+    w.report_at(utc(2, 0, 30)).unwrap();
+    let _gate = block(&q);
+    // The queue is held: a rebuild would serve the old report, marked.
+    let r = w.report_at(utc(5, 12, 0)).unwrap();
+    assert!(!rebuilding(&r) && r.kept_from.is_none(), "{:?}", r.findings_msg);
 }

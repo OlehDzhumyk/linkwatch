@@ -23,7 +23,7 @@ type Built = anyhow::Result<LiveSession>;
 
 /// The days that one analyzer reads: the first day of the window, and the oldest day file on or
 /// after it (it changes when a pass deletes a day inside the window).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 struct Window {
     from_day: NaiveDate,
     first_kept: Option<NaiveDate>,
@@ -34,6 +34,12 @@ impl Window {
         let from_day = crate::window::first_day(today, days);
         let files = crate::store::list_stream_files(dir).unwrap_or_default();
         Self { from_day, first_kept: files.iter().map(|f| f.day).filter(|d| *d >= from_day).min() }
+    }
+
+    /// The same data is read: the first day read is the same. A session shorter than the window
+    /// keeps its analyzer over a day change (review r1 f10).
+    fn reads_as(&self, other: &Window) -> bool {
+        self.first_kept == other.first_kept
     }
 }
 
@@ -50,12 +56,14 @@ pub struct WindowedSession {
     building: Option<mpsc::Receiver<Built>>,
     /// The last finished report and when it was made.
     last: Option<(Report, DateTime<Utc>)>,
+    /// The last build failed and no build runs now.
+    failed: bool,
 }
 
 impl WindowedSession {
     /// The session in `dir` with a window of `days` days, built with `submit`.
     pub fn new(dir: &Path, days: u32, submit: Submit) -> Self {
-        Self { dir: dir.to_path_buf(), days, submit, live: None, window: None, building: None, last: None }
+        Self { dir: dir.to_path_buf(), days, submit, live: None, window: None, building: None, last: None, failed: false }
     }
 
     /// The report at the wall time `now` (the window ends on its UTC day).
@@ -64,7 +72,7 @@ impl WindowedSession {
         if let Some(early) = self.take_build()? {
             return Ok(early);
         }
-        if self.live.is_some() && self.window == Some(want) {
+        if self.live.is_some() && self.window.is_some_and(|w| w.reads_as(&want)) {
             return Ok(self.fresh(now));
         }
         // The window moved, or the last build failed: the last report of the old analyzer, then
@@ -74,6 +82,7 @@ impl WindowedSession {
             self.last = Some((old.report().report, now));
         }
         self.window = Some(want);
+        self.failed = false;
         self.building = Some(self.build(want.from_day));
         match self.take_build()? {
             Some(old) => Ok(old),
@@ -101,7 +110,7 @@ impl WindowedSession {
                 Ok(None)
             }
             Some(Err(e)) => {
-                self.building = None;
+                (self.building, self.failed) = (None, true);
                 tracing::warn!(error = %e, "the report window could not be built; the next request tries again");
                 self.old_report().map(Some).ok_or(e)
             }
@@ -117,11 +126,20 @@ impl WindowedSession {
     fn old_report(&self) -> Option<Report> {
         let (rep, at) = self.last.as_ref()?;
         let mut rep = rep.clone();
-        let m = crate::msg!(
-            "f_report_rebuilding",
-            "This report was made at {at} UTC: the analysis window moved, and a new report is being built.",
-            at = at.format("%Y-%m-%d %H:%M").to_string(),
-        );
+        let at = at.format("%Y-%m-%d %H:%M").to_string();
+        let m = if self.failed {
+            crate::msg!(
+                "f_report_build_failed",
+                "This report was made at {at} UTC: the report of the new analysis window could not be made; the next request tries again.",
+                at = at,
+            )
+        } else {
+            crate::msg!(
+                "f_report_rebuilding",
+                "This report was made at {at} UTC: the analysis window moved, and a new report is being built.",
+                at = at,
+            )
+        };
         rep.findings.insert(0, m.text.clone());
         rep.findings_msg.insert(0, m);
         Some(rep)
