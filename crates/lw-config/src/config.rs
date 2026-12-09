@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
+// Task 0228.
+pub use lw_model::Ipv6Mode;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -86,6 +89,9 @@ pub struct Targets {
     /// one query per DNS slot ([`Targets::public_dns`]).
     pub dns_servers: Vec<IpAddr>,
     pub dns_name: String,
+    /// IPv6 probes (task 0228, ADR 0012): "auto" probes IPv6 on a path that has a usable global
+    /// IPv6 address; "off" sends no IPv6 packet. Collect only: no verdict reads the results.
+    pub ipv6: Ipv6Mode,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,6 +279,7 @@ impl Default for Targets {
             tcp: vec![SocketAddr::from(([1, 1, 1, 1], 443)), SocketAddr::from(([8, 8, 8, 8], 443))],
             dns_servers: vec![],
             dns_name: "example.com".into(),
+            ipv6: Ipv6Mode::Auto,
         }
     }
 }

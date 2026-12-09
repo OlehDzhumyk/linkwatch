@@ -151,8 +151,13 @@ fn open(iface: &str, server: Ipv4Addr) -> Result<tokio::net::UdpSocket, &'static
     tokio::net::UdpSocket::from_std(std_sock).map_err(|e| err_code(&e, "socket_failed"))
 }
 
-/// Builds the query message, `None` if `name` is not a valid DNS name.
+/// Builds the A query message, `None` if `name` is not a valid DNS name.
 fn build_query(id: u16, name: &str) -> Option<Vec<u8>> {
+    build_query_of(id, name, QTYPE_A)
+}
+
+/// Builds a query message of type `qtype`, `None` if `name` is not a valid DNS name.
+pub(super) fn build_query_of(id: u16, name: &str, qtype: u16) -> Option<Vec<u8>> {
     let name = name.strip_suffix('.').unwrap_or(name);
     if name.is_empty() || name.len() > 253 {
         return None;
@@ -170,20 +175,20 @@ fn build_query(id: u16, name: &str) -> Option<Vec<u8>> {
         q.extend_from_slice(label.as_bytes());
     }
     q.push(0);
-    q.extend_from_slice(&QTYPE_A.to_be_bytes());
+    q.extend_from_slice(&qtype.to_be_bytes());
     q.extend_from_slice(&QCLASS_IN.to_be_bytes());
     Some(q)
 }
 
 #[derive(Debug, PartialEq)]
-enum Reply {
+pub(super) enum Reply {
     /// Not a reply to our query (wrong id, not a response, wrong question).
     Foreign,
     /// A reply to our query, with the class of its RCODE.
     Answer(DnsAnswer),
 }
 
-fn check_reply(r: &[u8], query: &[u8]) -> Reply {
+pub(super) fn check_reply(r: &[u8], query: &[u8]) -> Reply {
     if r.len() < HEADER_LEN || query.len() < HEADER_LEN || r[0..2] != query[0..2] {
         return Reply::Foreign;
     }
@@ -214,7 +219,7 @@ fn answer_of(rcode: u8) -> DnsAnswer {
     }
 }
 
-fn rcode_name(code: u8) -> &'static str {
+pub(super) fn rcode_name(code: u8) -> &'static str {
     match code {
         1 => "dns_formerr",
         2 => "dns_servfail",
