@@ -1,7 +1,7 @@
 ---
 id: 0454
 title: 0326 round 2c review r1 fixes: no restart loop without a builder, scheduler tests, outage kind, perf ratio above the base
-status: doing
+status: todo
 priority: p1
 size: s
 depends: 0326
