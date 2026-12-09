@@ -164,22 +164,36 @@ fn the_templates_give_typed_parts_only() {
 }
 
 /// A journal file that cannot be read next to one that can: an idle poll still waits, so the
-/// caller's loop does not spin.
+/// caller's loop does not spin. Polls of 100 ms in 1 s are about 10; a spin is thousands.
 #[test]
 fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
-    const WAIT: Duration = Duration::from_millis(100);
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const SPIN: usize = 1000;
     let dir = tempfile::tempdir().unwrap();
     fixture::write(&dir.path().join("system.journal"), &[firmware_restart()], 16);
     let closed = dir.path().join("user-1000.journal");
     fixture::write(&closed, &[firmware_restart()], 16);
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let mut reader = Reader::open_dirs(&[dir.path().to_path_buf()], dir.path(), &[], WAIT).unwrap();
-    let started = std::time::Instant::now();
-    for _ in 0..5 {
+    let mut reader = Reader::open_dirs(&[dir.path().to_path_buf()], dir.path(), &[], Duration::from_millis(100)).unwrap();
+    let done = std::sync::Arc::new(AtomicBool::new(false));
+    // The timer waits 1 s on a channel that the test keeps open.
+    let (keep, second) = std::sync::mpsc::channel::<()>();
+    let timer = std::thread::spawn({
+        let done = done.clone();
+        move || {
+            let _ = second.recv_timeout(Duration::from_secs(1));
+            done.store(true, Ordering::Relaxed);
+        }
+    });
+    let mut polls = 0;
+    while !done.load(Ordering::Relaxed) && polls < SPIN {
         assert!(!reader.poll().unwrap().full);
+        polls += 1;
     }
-    assert!(started.elapsed() >= WAIT * 5, "5 idle polls in {:?}", started.elapsed());
+    drop(keep);
+    timer.join().unwrap();
+    assert!(polls <= 20, "{polls} idle polls in 1 s");
 }
 
 #[test]

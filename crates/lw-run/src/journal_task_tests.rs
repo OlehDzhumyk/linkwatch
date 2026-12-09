@@ -67,6 +67,7 @@ fn a_failed_poll_is_a_gap_and_the_reader_opens_again() {
 }
 
 /// The CPU time of the reader on the journal of this host, per hour, and the bytes of its facts.
+/// A poll that is not full takes 1 s (lw-sense test `an_idle_poll_waits...`): 3600 polls an hour.
 /// Needs read access to the journal. `cargo test --release -p lw-run journal_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement on a Linux host, not a check"]
@@ -81,17 +82,18 @@ fn journal_cost() {
         Ok(r) => r,
         Err(e) => panic!("journal not read ({:?}): {:#}", e.why, e.error),
     };
-    let (before, started, mut facts, mut bytes) = (cpu_ns(), std::time::Instant::now(), 0, 0);
+    let (before, mut full, mut facts, mut bytes) = (cpu_ns(), 0, 0, 0);
     for _ in 0..POLLS {
-        let events = reader.poll().unwrap().events;
+        let polled = reader.poll().unwrap();
+        full += usize::from(polled.full);
+        let events = polled.events;
         facts += events.len();
         bytes += events.iter().map(|e| serde_json::to_string(e).unwrap().len() + 1).sum::<usize>();
     }
-    let (cpu, wall) = ((cpu_ns() - before) as f64, started.elapsed().as_nanos() as f64);
+    let per_poll = |v: f64| v / f64::from(POLLS);
     println!(
-        "cost: journal reader {:.1} ms CPU per hour; {facts} facts, {bytes} bytes in {:.0} s ({:.0} bytes per day)",
-        cpu / wall * 3600e3,
-        wall / 1e9,
-        bytes as f64 / wall * 86400e9
+        "cost: journal reader {:.1} ms CPU per hour; {facts} facts, {bytes} bytes in {POLLS} polls ({full} full); {:.0} bytes per day",
+        per_poll((cpu_ns() - before) as f64) * 3600.0 / 1e6,
+        per_poll(bytes as f64) * 86400.0
     );
 }
