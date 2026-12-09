@@ -30,6 +30,10 @@ journal access: option a). Task: [tasks/0431-evidence-levels.md](../../tasks/043
    `dns_s`, `tcp_s`, `/targets` or `/interfaces` (`MEASUREMENT_KEYS`,
    `crates/lw-run/src/session_choice.rs:19`). So `deep` never splits the session and never
    changes the tick of the analyzer. It raises only the non-measurement intervals above.
+3. **Faster wins; off stays off.** For each `deep` interval the run takes the faster of the
+   config value and the `deep` value. A config value of 0 (off, for example `scan_s = 0`,
+   `crates/lw-config/src/config.rs:101`) stays 0: `deep` never turns on a source the person
+   turned off.
    (Design 0417 7.2 said "profile `detailed`"; see owner question 2.)
 
 ## 3. Config key
@@ -86,13 +90,14 @@ level = "basic"   # "basic" | "diagnose"
    `deploy/linkwatch.service.d/**`); the CLI writes the same bytes (a test compares them).
 4. Not root for `basic` or `diagnose`: exit 1 with "run with sudo"; nothing is written.
 5. The web UI cannot write as root. It shows the level in force, the "set, not met" items and
-   the exact command to copy. It can set and end `deep` (token needed, section 5).
+   the exact command to copy. It can set and end `deep` (owner role only, section 5).
 
 ## 5. `deep` at run time
 
 1. **Runtime file** `<data_dir>/evidence-level.json`: `{"v":1,"level":"deep","until":"<UTC>",
    "set_by":"cli"|"web","set_at":"<UTC>"}`. Written atomically by the CLI or by
-   `POST /api/level` (body `{"hours": N}` or `{"off": true}`, token needed, body limit 256 B).
+   `POST /api/level` (body `{"hours": N}` or `{"off": true}`, owner role only: a `View` guest gets 403 from the guard (docs/design/web-pairing.md §8;
+   ADR 0017 is not on master yet), and `web.view = "open"` gives no POST; body limit 256 B).
 2. `N` is 1 to `DEEP_MAX_HOURS` (72); default 48. A larger value is refused, not cut.
 3. `deep` needs free disk of at least `DEEP_MIN_FREE_BYTES` (1 GiB) above `min_free_bytes`. When
    free space falls below it, `deep` ends early and the end event says `low_disk`.
@@ -106,7 +111,8 @@ level = "basic"   # "basic" | "diagnose"
 
 ## 6. Recorded events (additive)
 
-One new `EventKind` variant last in the enum (`crates/lw-model/src/model.rs`, append-only):
+One new `EventKind` variant `EvidenceLevel` (serde tag `evidence_level`), last in the enum
+(`crates/lw-model/src/model.rs`, append-only). Fields:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -114,7 +120,7 @@ One new `EventKind` variant last in the enum (`crates/lw-model/src/model.rs`, ap
 | `configured` | `basic` \| `diagnose` | the config key |
 | `until` | time, optional | end of `deep` |
 | `why` | `start`, `config`, `runtime_set`, `runtime_end`, `runtime_off`, `low_disk` | the reason |
-| `not_met` | list of source codes, optional | sources of the level that have no permission or no file |
+| `not_met` | list of source codes, optional | sources of the level that the run could not open (it tries each at start and at each change) |
 
 1. The run writes one event at start and one at each change. Older readers read
    `EventKind::Unknown`. New `session-fields.txt` lines only.
@@ -123,13 +129,17 @@ One new `EventKind` variant last in the enum (`crates/lw-model/src/model.rs`, ap
 
 ## 7. The check line
 
-`linkwatch check` gets one item from `crates/lw-check/src/evidence_level.rs`:
+`linkwatch check` gets one item from `crates/lw-check/src/evidence_level.rs`. `check` is another
+process (under sudo it is root and can always read the journal), so it does not test its own
+access. **Source:** the last `evidence_level` event of the live session (its `level` and
+`not_met`), and the presence of the drop-in file. With no live session (service stopped):
+`WARN evidence level <configured>: not known, linkwatch is not running`.
 
 | State | Line |
 |---|---|
 | `basic`, all sources met | `OK evidence level basic` |
-| `diagnose`, group present and journal readable | `OK evidence level diagnose (journal)` |
-| `diagnose`, group or journal missing | `WARN evidence level diagnose: set, not met (journal not readable)` and `fix: sudo linkwatch level diagnose, then restart` |
+| `diagnose`, last event has no `not_met` | `OK evidence level diagnose (journal)` |
+| `diagnose`, last event has `not_met = ["journal"]` | `WARN evidence level diagnose: set, not met (journal not readable)` and `fix: sudo linkwatch level diagnose, then restart` |
 | `deep` in force | `OK evidence level deep until <local time>` |
 | drop-in present, key `basic` | `WARN evidence: journal group present, level basic` and `fix: sudo linkwatch level basic` |
 
@@ -145,7 +155,7 @@ One new `EventKind` variant last in the enum (`crates/lw-model/src/model.rs`, ap
 | Level lowered while a bundle is written | The bundle writer reads stored lines only; the level event in the window marks where journal facts stop (ADR 0018 hard cases) |
 | `deep` file with `until` in the past at start | the configured level; one level event `runtime_end`; the file is deleted (test of 0431) |
 | `diagnose` set, unit not restarted | `check` says "set, not met"; the session records `not_met = ["journal"]` |
-| The person edits the drop-in by hand | the check reads the group membership of the running process, not the file |
+| The person edits the drop-in by hand | the run records `not_met` from its own open of the journal; `check` reads that event, not the file |
 | Clock steps during `deep` | `until` is wall time: a forward step ends `deep` early. Against a back step the run also ends `deep` after 72 h of CLOCK_BOOTTIME from the first read in this boot |
 | Two `deep` requests | the newer file replaces the older; one level event |
 
@@ -161,4 +171,4 @@ One new `EventKind` variant last in the enum (`crates/lw-model/src/model.rs`, ap
 3. **Maximum and default of `deep`.** a) Recommended: max 72 h, default 48 h. b) Max 24 h.
    Reason for a: playbooks P2, P6 and P8 ask for 48 h.
 4. **Who may set `deep`.** a) Recommended: root or user `linkwatch` from the CLI, and the web
-   UI with the token. b) CLI only. Reason for a: the canary user often has only a phone.
+   UI for the owner role (not a `View` guest, not open view). b) CLI only. Reason for a: the canary user often has only a phone.

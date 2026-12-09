@@ -17,7 +17,7 @@ summaries (ADR 0013 D6); it makes no new rule.
 | Entry | Form |
 |---|---|
 | Web UI | "Bad now" button in the Now view; an optional note field; an optional "it started N min ago" (0 to 60) |
-| API | `POST /api/mark`, body `{"note": "...", "ago_s": 0}`, both optional; token needed (as every write route); body limit 1 KiB |
+| API | `POST /api/mark`, body `{"note": "...", "ago_s": 0}`, both optional; owner role only (a `View` guest gets 403 from the guard, docs/design/web-pairing.md §8; open view gives no POST); body limit 1 KiB |
 | CLI | `linkwatch mark [--note TEXT] [--ago SECONDS]`; runs as root or user `linkwatch` |
 
 1. **One intake.** `crates/lw-run/src/mark_intake.rs::accept(request, now) -> Result<Mark,
@@ -25,6 +25,17 @@ summaries (ADR 0013 D6); it makes no new rule.
    channel. The CLI writes a request file `<data_dir>/marks/in/<random>.json` (atomic); the run
    reads that directory every 5 s (directory entries only, no inotify), accepts each file and
    deletes it. So the CLI works when the web is off.
+   - **Directory.** The run creates `marks/in/` at open, as user `linkwatch`, mode 0750. The CLI
+     never creates it; when it is absent the CLI says "linkwatch has not run yet" and exits 1.
+     So the service can always delete request files.
+   - **Request file** (type in `crates/lw-model/src/model/mark.rs`): `{"v": 1, "requested_at":
+     "<UTC>", "ago_s": N, "note": "..."}`, at most `MARK_REQUEST_MAX_BYTES` (2 KiB), mode 0640,
+     group `linkwatch`. A file that is too large, does not parse, has a higher `v`, or fails the
+     checks is deleted with one `tracing::warn` (no text of it in the log) and makes no mark.
+   - **Same checks in the CLI.** The note and `ago_s` checks are one function in `mark.rs`;
+     `accept` and the CLI both call it, so the CLI refuses a bad note before it writes. The
+     CLI then prints "accepted within 5 s when linkwatch runs". The CLI cannot see the 10 s
+     gap rule; a refused request is deleted with the warning above.
 2. **Time.** `at` = request time - `ago_s`. `ago_s` is 0 to `MARK_MAX_AGO_S` (3600). For a CLI
    file, request time is the time inside the file (same host clock). A file older than
    `MARK_MAX_AGO_S` when the run reads it (the service was down) is accepted with
@@ -53,14 +64,26 @@ The note is **not** an `EventKind::Note`: that text is read by prefix (advisor e
 
 1. The mark asks for a `mark` bundle (ADR 0018 D2): window `at` - 120 s to `at` + 60 s. The
    bundle holds `mark_id` and `at`, never the note (ADR 0018 D5).
-2. **Where the note goes.** Web UI and API responses to a token holder; the CLI for a user who
-   can read the data dir; the support pack `admin` only. Never `isp` or `landlord`, never a
-   bundle, never an alert or digest. The 0427 pack test plants a known note and checks it.
+2. **Where the note goes.** Web UI and API responses to the **owner role** only; the CLI for a
+   user who can read the data dir; the support pack `admin` only. The server strips `note` from
+   `ReportResponse.marks` and `GET /api/marks` for a `View` guest and for an open-view reader
+   (web-pairing.md §8; ADR 0017 is not on master yet). The Markdown "Marks" table has no note
+   column (people share it). Never `isp` or `landlord`, never a bundle, alert or digest.
+   Test (0427/0428): a planted note is absent from the guest and open-view API answers, the
+   Markdown, the `isp` and `landlord` packs and every bundle; present for the owner.
 
 ### 1.3 The lookup "what linkwatch saw at the mark"
 
-One pure function `crates/lw-core/src/analyze/marks.rs::mark_match(at, report, health) ->
-MarkMatch`. It reads the report and the 0435 health mark; it changes no verdict.
+One pure function `crates/lw-core/src/analyze/marks.rs::mark_match(at, report) -> MarkMatch`.
+It reads the report and calls the 0435 rule `crates/lw-core/src/verdict/canary_health.rs` with
+the report input; it changes no verdict.
+
+**"Not healthy at `at`"** = any of these named facts, all already in the session or report:
+(a) a host alert open at `at` (its `HostAlert` start before `at`, no clear before `at`);
+(b) a tick with `host_stalled` within `MARK_NEAR_S` of `at`; (c) readiness `NO-GO` recorded at
+the start of the run that holds `at` (0435 readiness event); (d) Observer Trust `polluted` in
+the report. Fact (d) is for the whole report, so in a polluted session every mark is
+`canary_not_healthy`, as the 0435 report rule says for every answer.
 
 | Order | Outcome | When | Text (`Msg`, EN; UK in the locale files) |
 |---|---|---|---|
@@ -104,15 +127,23 @@ MarkMatch`. It reads the report and the 0435 health mark; it changes no verdict.
 | Change | availability and outage count against the previous period | 2.1 rule 4 |
 
 1. **Canary health per outage.** Each outage row of a daily summary gets one new optional field
-   `canary`: `{healthy: bool, reason: code}` from the 0435 report rule at summary build.
+   `canary`: `{healthy: bool, reason: code}` from the 0435 report rule at summary build, with
+   the facts of 1.3 at the outage time.
    An outage with `healthy = false` shows "canary not healthy ({reason})" and its seconds go to
    "canary not healthy", not to network downtime. A row with no `canary` field (a summary
    built before 0435) shows "canary health unknown" and also does not count as network
-   downtime (unknown, never good). The field is additive; no `v` step.
-2. API: `GET /api/stats?period=day|week|month|all&end=YYYY-MM-DD` returns `Stats` (new ts-rs
+   downtime (unknown, never good).
+2. **Version step.** The daily summary type (ADR 0013 D6; `crates/lw-model/src/daily.rs`,
+   owned by 0326 2c) gets `canary` from 0435. When 0435 adds the field after summaries ship,
+   it steps `DAILY_SCHEMA_VERSION` to 2, so the catch-up (ADR 0013 D6 rule 2) rebuilds every
+   day whose day files still exist (about 2.5 h for 30 days, one job at a time). Older days
+   keep v1 and show "canary health unknown". If 0435 lands first, v1 holds the field and no
+   step is needed. Other daily fields of this pack: none (the bundle report part is in the
+   evidence index, ADR 0018 D2).
+3. API: `GET /api/stats?period=day|week|month|all&end=YYYY-MM-DD` returns `Stats` (new ts-rs
    type, new `api-fields.txt` lines). `end` defaults to the last summary day. The route uses
    the read rule of the other report routes (`web.view`).
-3. A summary with a higher `v` is skipped and counted; the view says "N days in a newer format
+4. A summary with a higher `v` is skipped and counted; the view says "N days in a newer format
    skipped".
 
 ### 2.3 Digest (opt-in)
@@ -133,8 +164,9 @@ digest = "off"   # "off" | "weekly" | "monthly"
    so a restart does not send twice. After a long stop, only the newest missed period goes.
 4. **Content.** At most 1 KiB, in `alerts.lang` (EN, UK): period, availability per path, outage
    count by where, the longest outage, the canary health line, the change against the previous
-   period, and "details: <web link>" when `linkwatch url` knows one. From `stats()` only; no
-   note, SSID, address or journal fact.
+   period. No web link: a link holds the LAN address and port, an ntfy topic can be public,
+   and no `linkwatch url` command exists today. From `stats()` only; no note, SSID, address,
+   point name or journal fact.
 5. Task: `crates/lw-run/src/digest_task.rs`; it calls `stats()`; no analysis.
 
 ## 3. Removal of `CompareReport.blinds` (0403)
@@ -176,8 +208,8 @@ Change:
 
 ## 5. Owner questions
 
-1. **Mark note.** a) Recommended: an optional note of at most 200 characters, shown to token
-   holders and in the `admin` pack only. b) No free text; a pick list (call froze, page slow,
+1. **Mark note.** a) Recommended: an optional note of at most 200 characters, shown to the owner
+   role and in the `admin` pack only (not to a guest, not in open view, not in Markdown). b) No free text; a pick list (call froze, page slow,
    no internet). Reason for a: task 0428 asks for a note; the rules of 1.2 keep it out of every
    shared output.
 2. **CLI path of a mark.** a) Recommended: a request file in the data dir (1.1 rule 1).
