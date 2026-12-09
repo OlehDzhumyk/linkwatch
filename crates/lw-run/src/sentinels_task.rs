@@ -14,17 +14,25 @@ mod limits {
 }
 
 pub(super) async fn sentinels_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
     tokio::task::spawn_blocking(move || {
-        let stop = || stop_wanted(&ctx.shutdown);
-        let pause = || {
-            let mut left = limits::RETRY;
-            while !left.is_zero() && !stop() {
-                std::thread::sleep(limits::IDLE);
-                left = left.saturating_sub(limits::IDLE);
+        // The listener follows the paths of the run: a path added during the run (task 0457) ends
+        // the listen, and the next one opens with the new list. The list only grows.
+        loop {
+            let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
+            let stop = || stop_wanted(&ctx.shutdown);
+            let end = || stop() || ctx.ifaces.get().len() != names.len();
+            let pause = || {
+                let mut left = limits::RETRY;
+                while !left.is_zero() && !end() {
+                    std::thread::sleep(limits::IDLE);
+                    left = left.saturating_sub(limits::IDLE);
+                }
+            };
+            listen(|| sentinels::open(&names), |e| ctx.emit(e), pause, end);
+            if stop() {
+                return;
             }
-        };
-        listen(|| sentinels::open(&names), |e| ctx.emit(e), pause, stop)
+        }
     })
     .await
     .context("uevent thread")

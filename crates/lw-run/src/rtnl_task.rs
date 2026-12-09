@@ -5,14 +5,22 @@ use super::*;
 use lw_sense::rtnl_events::{self, Listener, Source};
 
 pub(super) async fn rtnl_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
     tokio::task::spawn_blocking(move || {
-        let stop = || stop_wanted(&ctx.shutdown);
-        let wait = || {
-            std::thread::sleep(IDLE);
-            stop()
-        };
-        listen(|| rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
+        // The listener follows the paths of the run: a path added during the run (task 0457) ends
+        // the listen, and the next one opens with the new list. The list only grows.
+        loop {
+            let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
+            let stop = || stop_wanted(&ctx.shutdown);
+            let end = || stop() || ctx.ifaces.get().len() != names.len();
+            let wait = || {
+                std::thread::sleep(IDLE);
+                end()
+            };
+            listen(|| rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, end)?;
+            if stop() {
+                return Ok(());
+            }
+        }
     })
     .await
     .context("rtnl thread")?
