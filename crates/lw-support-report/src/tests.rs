@@ -769,4 +769,12 @@ fn the_pack_names_the_start_of_the_kept_data_in_both_languages() {
         let md = render_markdown(&p);
         assert!(md.contains(words) && md.contains(from), "{lang:?}: {md}");
     }
+    // Review r1 f6: the kept start is no monitor gap; a real gap line still is. (row, gap lines, warned)
+    sv.report.kept_from = Some(DateTime::from_timestamp(1_800_000_000, 0).unwrap());
+    for (row, lines, warned) in [("only the kept start", 1, false), ("the kept start and one gap", 2, true)] {
+        sv.report.monitor_gaps = (0..lines).map(|i| format!("gap line {i}")).collect();
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let p = build_pack(&input, &SupportOpts { audience: SupportAudience::Isp, ..Default::default() });
+        assert_eq!(p.readiness.warning_codes.iter().any(|c| c == "warn_monitor_gaps"), warned, "{row}");
+    }
 }
