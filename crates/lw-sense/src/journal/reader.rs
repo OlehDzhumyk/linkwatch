@@ -88,9 +88,8 @@ impl Reader {
 
     /// Reads the new entries in library steps of at most [`BATCH`] file entries, and ends after
     /// the step that read an allowed entry, after `WAIT`, or after [`MAX_STEPS`] steps. A step
-    /// waits at most `WAIT / 4` for a change. A poll that read nothing takes `WAIT`: a step can
-    /// return at once with nothing (a file it cannot read), and the caller polls in a loop. An
-    /// error means the reader must open again.
+    /// waits at most `WAIT / 4` for a change. A poll that read nothing takes `WAIT`, so the
+    /// caller's loop does not spin. An error means the reader must open again.
     pub fn poll(&mut self) -> anyhow::Result<Polled> {
         let started = Instant::now();
         let mut out = Polled::default();
@@ -105,9 +104,10 @@ impl Reader {
                 out.full = step.raw >= BATCH;
                 return Ok(out);
             }
+            // A step that returned at once with nothing (a file it cannot read, a write that is
+            // not yet a whole entry) is not a wait: wait one step here, then step again.
             if step.at_once && step.raw == 0 {
-                std::thread::sleep(self.wait.saturating_sub(started.elapsed()));
-                return Ok(out);
+                std::thread::sleep(step_wait(self.wait).min(self.wait.saturating_sub(started.elapsed())));
             }
         }
         out.full = true;
