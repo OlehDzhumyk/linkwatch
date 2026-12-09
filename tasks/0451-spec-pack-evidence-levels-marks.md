@@ -22,6 +22,10 @@ further waits. Design: docs/design/EVIDENCE-AND-CANARY.md. Docs only, no code.
 - [x] Each doc ends with "Owner questions": max 4 each, each with options and a recommended option.
 - [x] No new Verdict, cause or Attribution (analyzer frozen). Every new recorded field is optional and additive.
 
+## How to check
+
+`ak check fast` (docs gates). Owner questionnaire on the three docs.
+
 ## Result
 
 ADR 0018 (proposed), docs/design/evidence-levels.md and docs/design/canary-mark-and-stats.md.
