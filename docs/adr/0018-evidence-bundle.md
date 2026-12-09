@@ -73,8 +73,8 @@ analyzer runs in one place, and the report part outlives the summary.
    lw-store (deps: lw-model, lw-sense) calls no lw-core rule; it stores the values it gets.
 2. The `report` trigger catches short incidents and incidents the live rule does not see. It
    reads day files that still exist; it runs no second analysis. It **skips an incident that is
-   still open** at job time: `cut_at_end`, and the `watch` (ADR 0013 D3 rule 2) is set or a
-   `.head` file or a `pending` entry overlaps it. The live trigger writes that one later.
+   still open** at job time: `cut_at_end`, and the `watch` (ADR 0013 D3 rule 2) holds an onset at
+   or before the end of the match day, or a `.head` file or a `pending` entry overlaps it. The live trigger writes that one later.
 
 **Index entry** (`index.json` = `{v, entries: [...]}`):
 
@@ -118,6 +118,9 @@ analyzer runs in one place, and the report part outlives the summary.
    D6 rule 2 also takes a day that is the match day of a `not_made` entry while day files of
    that day exist (lw-store lists those days from the index). The job runs once more for that
    day and fills the report parts.
+   The scheduler (`crates/lw-run/src/daily_task.rs`) queues these days after each daily job
+   and at catch-up start, so a late entry waits about 24 h (at most about 48 h), not until a
+   service restart.
 5. Reader texts (`crates/lw-session/src/evidence.rs`): `not_made` while a day file of the
    match day exists: "report part not made yet (the next summary run fills it)"; `not_made`
    with no day file left: **not summarized** (derived by the reader, no writer), "the report
