@@ -215,7 +215,7 @@ mod tests {
         async fn holds(&self, want: &str, limit: Duration) -> bool {
             let found = async {
                 while !self.text().contains(want) {
-                    self.1.notified().await;
+                    self.1.notified().await
                 }
             };
             tokio::time::timeout(limit, found).await.is_ok()
@@ -293,16 +293,6 @@ mod tests {
     /// Spec §6 row 1. One thread (the default of `tokio::test`): every task logs into the capture.
     #[tokio::test]
     async fn a_no_go_start_check_never_stops_the_run() {
-        no_go_body().await
-    }
-
-    // TEMP stress (0460): 20 copies of the test, to run beside the other tests of the binary.
-    macro_rules! stress {
-        ($($n:ident)*) => { $( #[tokio::test] async fn $n() { no_go_body().await } )* };
-    }
-    stress!(s01 s02 s03 s04 s05 s06 s07 s08 s09 s10 s11 s12 s13 s14 s15 s16 s17 s18 s19 s20);
-
-    async fn no_go_body() {
         let log = Log::default();
         let _capture = log.capture();
         let data = tempfile::tempdir().unwrap();
@@ -328,13 +318,12 @@ mod tests {
         assert_eq!(card["phase"], "done", "{card}");
         assert_eq!(card["check"]["level"], "no_go");
         assert_eq!(card["check"]["items"][0]["fix"], "set the ping_group_range sysctl");
-        let line = "start check: NO-GO; top action: set the ping_group_range sysctl";
-        assert!(log.holds(line, PATIENCE).await, "the log never got the line: {}", log.text());
+        let held = log.holds("start check: NO-GO; top action: set the ping_group_range sysctl", PATIENCE).await;
+        assert!(held, "the log never got the line: {}", log.text());
         assert!(!monitor.is_finished(), "the monitor ended");
         monitor.abort();
     }
 
-    /// The wait for a log line fails when the line is never written.
     #[tokio::test]
     async fn a_log_line_that_is_never_written_is_not_found() {
         assert!(!Log::default().holds("start check: NO-GO", Duration::from_millis(50)).await);
