@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Notify, broadcast, oneshot};
+use tracing::info;
 use web::{CheckLevel, LineLevel, StartCheckPhase};
 
 /// Longest wait for something that takes a few seconds at most.
