@@ -183,6 +183,8 @@ Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and th
   (`crates/lw-web/src/api/sessions.rs`, its ts types, UI); one build permit for window builds,
   support packs and other session loads (r1 f8: today a pack load can run next to a queue job,
   ADR 0013 D5 rule 2), and the ADR states the case until then.
+- The 60-day peak grows 23 % from day 30 to day 60 at 82b4769f (ROADMAP §9; limit 1.25): find the cause
+  (test process or analysis) and fix it or raise the margin with a reason.
 
 Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` mark).
 - `crates/lw-store/src/retention/bundles.rs` (new): read bundles by age (180), unread by the
