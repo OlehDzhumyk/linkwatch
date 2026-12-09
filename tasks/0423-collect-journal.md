@@ -155,7 +155,7 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
 - Files changed outside the first owned list (granted by the coordinator, added lines only):
   `crates/lw-store/src/compat_tests.rs`, `testdata/compat/api-fields.txt`.
 
-### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build, code of round 1)
+### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build, code of round 2)
 
 Method: `cargo test --release -p lw-run journal_cost -- --ignored --nocapture` (thread CPU from
 `/proc/thread-self/schedstat`, per poll times 3600) in the CI image with the host journal
@@ -163,13 +163,13 @@ mounted read-only.
 
 | Access | CPU per hour | Facts, bytes per day |
 |---|---|---|
-| Every mounted file readable (the runner user journal, 41 MB, live), 2 runs | 7.8 s and 6.7 s (0.2 % of one core) | 0, 0 B |
-| `system.journal` not readable, user journals readable, 1 run | 101 s (2.8 % of one core) | 0, 0 B |
+| Every mounted file readable (the runner user journal, 41 MB, live), 1 run | 5.4 s (0.15 % of one core) | 0, 0 B |
+| `system.journal` not readable, user journals readable, 2 runs | 22.1 s and 28.8 s (0.8 % of one core) | 0, 0 B |
 
 Doubt: the runner has no `systemd-journal` group, so the kernel transport was not measured
 there; 60 s is a short sample; the host was idle (no CI job). A fact is about 200 bytes of JSON;
 a firmware restart stores at most one fact and one alert per device in 10 s. A backlog costs at
-most 16 384 entries a poll, then a 1 s pause.
+most 16 384 entries (32 full steps in a row), then a 1 s pause.
 
 ## Follow-ups
 
@@ -181,4 +181,4 @@ most 16 384 entries a poll, then a 1 s pause.
   this code); the CPU above includes it.
 - Entries written while linkwatch is stopped are not read (start at the tail).
 - On a corrupt file a `gap` can repeat once a minute.
-- With a file that cannot be read the library falls back to scans: about 14 times the CPU (table above): each library step returns at once, and the reader steps every 0.25 s.
+- With a file that cannot be read the library scans all files again at each step: about 4 to 5 times the CPU (table above), one scan a second. The cost grows with the number of journal files; not measured on a host with many archived files.
