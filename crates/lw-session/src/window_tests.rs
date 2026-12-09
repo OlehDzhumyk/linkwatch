@@ -205,3 +205,28 @@ fn a_long_continuous_session_shows_the_kept_start_not_the_30_day_limit() {
     assert!(md.contains("Incidents from"), "{md}");
     assert!(!md.contains("longer than 30 days"), "{md}");
 }
+
+/// Review r1 f4: each path has its own write time. Both paths are down at the window start; the
+/// Ethernet sample is written half a second after the Wi-Fi one. Both outages are cut, and the
+/// Markdown marks both rows ("before", ">=").
+#[test]
+fn every_path_down_at_the_window_start_is_marked_cut_in_the_markdown() {
+    let data = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(data.path(), &synth::meta("two", at(0)), at(0)).unwrap();
+    for second in 0..2400 {
+        let bad = (600..1800).contains(&second);
+        s.write(at(second), vec![sample("wlo1", IfaceRole::Wifi, bad)]);
+        s.write(at(second) + Duration::milliseconds(500), vec![sample("eth0", IfaceRole::Ethernet, bad)]);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let r = windowed(&dir, day2());
+    for iface in ["wlo1", "eth0"] {
+        let ep = r.report.episodes.iter().find(|e| e.iface == iface).expect(iface);
+        assert!(ep.finding.blinded.iter().any(|b| b.msg.code == "b_data_kept_from"), "{iface}: {:?}", ep.finding.blinded);
+    }
+    let md = crate::analyze::to_markdown(&r.report);
+    let rows: Vec<&str> = md.lines().filter(|l| l.starts_with("| before ")).collect();
+    assert_eq!(rows.len(), 2, "{md}");
+    assert!(rows.iter().all(|l| l.contains("| >= ")), "{rows:?}");
+}
