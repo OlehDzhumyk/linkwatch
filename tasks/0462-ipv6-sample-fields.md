@@ -17,6 +17,9 @@ Split from 0228 on 2026-12-09 (worker w60 blocked report): ADR 0012 adds 5 field
 - [ ] Choose: IPv6 fields in one struct with `#[serde(flatten)]` (1 line per literal) or direct fields; measure the read cost of a 2-day, 2-path session for the chosen form on the CI host and write it here.
 - [ ] Every literal gets the new fields; JSON names as ADR 0012; old sessions read (fields absent); `session-fields.txt` appended.
 - [ ] The tick runs the 0228 probes per path with own timeouts and never delays the IPv4 tick (test).
+- [ ] Hot-added paths (0434, 0457) get the IPv6 round too (test).
+- [ ] Config targets `internet6` and `tcp6`, and the NAT64 refusal (ADR 0012); `config-keys.txt` appended.
+- [ ] The `dns6` resolver set: IPv6 DNS servers from the resolver set are probed with AAAA (no address in logs).
 - [ ] Link state reads `/proc/net/if_inet6` and `/proc/net/ipv6_route` (crates/lw-sense/src/link.rs).
 - [ ] No new Verdict, cause, Attribution, headline or flag; golden diff empty.
 
