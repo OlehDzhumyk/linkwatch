@@ -28,7 +28,7 @@ Full CI on the CI host; a stress run of the test.
 Cause (proved). The lead "a thread-local capture misses a line logged on another thread" is
 rejected for the NO-GO line: `journal` runs in `Runner::publish`, a `tokio::spawn` task of the
 caller's runtime. In the test that is the one thread of `#[tokio::test]`, where the capture is set
-(src/cli/start_check.rs:67 and :81). The `start-check` thread runs only the check.
+(src/cli/start_check.rs:68 and :81). The `start-check` thread runs only the check.
 
 The line is lost in tracing-core 0.1.36 (`callsite.rs:544-566`). tracing stores, per call site, if
 a subscriber wants it, at the first call of the site. While the process has at most one `Dispatch`
