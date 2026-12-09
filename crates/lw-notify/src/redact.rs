@@ -26,11 +26,7 @@ pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < bytes.len() {
-        if (bytes[i].is_ascii_hexdigit() || bytes[i] == b':')
-            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b':'))
-            && let Some((len, shown)) =
-                mac_at(bytes, i).or_else(|| redact_v6::address_at(text, i, owned)).or_else(|| private_address_at(text, i))
-        {
+        if let Some((len, shown)) = address_at(text, i, owned) {
             out.push_str(shown);
             i += len;
             continue;
@@ -40,6 +36,26 @@ pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
         i += ch.len_utf8().max(1);
     }
     out
+}
+
+/// The address that starts at `i`, if one does. A MAC or an IPv4 address may follow any byte that
+/// is not a letter or digit (`bssid:02:...`, `upstream:192.168.1.1`). The IPv6 scan may also start
+/// at a `:` (`::1`), but not after one: that would cut the tail off a public address
+/// (`2001:4860:4860::8888` has the local-looking tail `4860:4860::8888`) (task 0464, 0459 f1).
+fn address_at(text: &str, i: usize, owned: &[Prefix]) -> Option<(usize, &'static str)> {
+    let bytes = text.as_bytes();
+    let prev = i.checked_sub(1).map(|p| bytes[p]);
+    if prev.is_some_and(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let v6 = || (prev != Some(b':')).then(|| redact_v6::address_at(text, i, owned)).flatten();
+    if bytes[i].is_ascii_hexdigit() {
+        mac_at(bytes, i).or_else(v6).or_else(|| private_address_at(text, i))
+    } else if bytes[i] == b':' {
+        v6()
+    } else {
+        None
+    }
 }
 
 /// `our SSID "<ssid>"` becomes `our network`. The quote ends at the first `"` that no `\` escapes;
