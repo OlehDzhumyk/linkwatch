@@ -503,6 +503,10 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
+  no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
+  only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other
+  refusal stays.
 - **One "not seen" per run for the event listeners (task 0463):** when the rtnetlink or uevent
   listener cannot open, it now says `NotSeen` / `not_seen` once for the run. Before, each hot-added
   path (task 0457) reopened the listener and added one more mark.
