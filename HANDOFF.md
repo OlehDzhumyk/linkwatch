@@ -22,7 +22,6 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
 | 0443 step 3 | t3/w49-0443-s3 | w49-0443 (Opus) | guest view access (W1, UI chain) | Opus review, merge; then 0434 |
 | 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | daily summaries; day-30/60 memory growth cause | Opus review, local golden + perf test, merge |
-| 0436 | t3/w51-0436 | w51-0436 (Sonnet) | pack words | Opus review, local golden, merge; then 0176 (after D3) |
 
 
 Owner waits (2026-12-08 evening):
