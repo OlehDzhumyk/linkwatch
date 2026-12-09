@@ -128,3 +128,17 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     assert!(errors[0].contains(&format!("cannot listen on {}", taken.local_addr().unwrap())), "{errors:?}");
     monitor.abort();
 }
+
+/// Task 0469: another test thread can call a log line first (a test without a capture). The
+/// capture must still get that line when its own thread calls it.
+#[test]
+fn a_line_called_first_by_another_thread_is_captured() {
+    fn line() {
+        tracing::info!("first called by another thread");
+    }
+    let log = Log::default();
+    let _capture = log.capture();
+    std::thread::spawn(line).join().unwrap();
+    line();
+    assert_eq!(log.lines_with("first called by another thread").len(), 1, "the line is missing");
+}
