@@ -19,11 +19,12 @@ Updated: 2026-12-09 00:50 by coordinator thread 12 (night; owner asleep)
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0326 round 2b (+0450) | t3/w45-0326-2b | w45-0326-2b (Opus) | round 3: review r1 f1-f10 (task 0450); perf measured: VmHWM 30.6 MB day 30, 33.8 MB day 60 | re-review on task 0450 (r2), local golden, merge with floor 320 MiB (D1 default) |
-| 0451 spec pack | t3/w46-0451 | w46-0451 (Opus) | ADR 0018, evidence levels, mark and stats docs | Opus review; owner questionnaire D4 |
-| 0152 batch 1 | t3/w47-0152-b1 | w47-0152 (Sonnet) | fs_ tests A14 B11 C5 C6 C7 | Opus review, merge |
-| 0423 step 1 | merged | - | note: sdjournal 0.1.24 | step 2 in W3 after D8 |
-| 0443 step 3 | - | - | guest view (ADR 0017) | after 0326 2b (UI chain), W1 |
+| 0451 (+0452) spec pack | t3/w46-0451 | w46-0451 (Opus) | round 4: 0452 r1 f1 (summary of open outages, late marks), f3 | 0452 r2 review, merge; owner questionnaire D4 (12 questions in review-0452-opus.md) |
+| 0152 batch 1 | t3/w47-0152-b1 | w47-0152 (Sonnet) | round 2: r1 f1-f3 (fake clock, run-path test) | 0152 r2 review, merge |
+| 0443 step 3 | t3/w49-0443-s3 | w49-0443 (Opus) | guest view access (W1, UI chain) | Opus review, merge; then 0434 |
+| 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | daily summaries; day-30/60 memory growth cause | Opus review, local golden + perf test, merge |
+| 0436 | t3/w51-0436 | w51-0436 (Sonnet) | pack words | Opus review, local golden, merge; then 0176 (after D3) |
+0326 2b merged (ade4abaa, CI green, pushed); 0423 step 1 merged (sdjournal; D8). Sessions-list kept start and one build permit: after 0443 s3 (UI chain).
 
 
 Owner waits (2026-12-08 evening):
