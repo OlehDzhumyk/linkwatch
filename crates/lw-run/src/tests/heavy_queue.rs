@@ -3,7 +3,7 @@
 //! thread of the queue, not on the thread of the request (ADR 0013 D5 rules 8 and 9).
 
 use crate::config::{Config, IfaceConfig};
-use crate::model::{Envelope, IfaceRole, PathState, Record, SCHEMA_VERSION, Stream};
+use crate::model::{Envelope, IfaceRole, LinkState, PathState, Record, SCHEMA_VERSION, Stream};
 use crate::{RunOpts, control, heavy_queue, live::Live, store};
 use chrono::{DateTime, Duration as Dur, NaiveDate, Utc};
 use lw_session::windowed::WindowedSession;
@@ -49,8 +49,9 @@ async fn samples(feed: &mut broadcast::Receiver<Arc<Envelope>>, n: usize) {
 }
 
 fn sample(iface: &str, role: IfaceRole, bad: bool) -> Record {
+    let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
     let s = serde_json::json!({
-        "iface": iface, "role": role, "link": {"present": true, "up": true, "carrier": true},
+        "iface": iface, "role": role, "link": link,
         "gw": {"ok": !bad, "rtt_ms": 2.0}, "net": {"ok": if bad { 0 } else { 3 }, "of": 3, "rtt_ms": 15.0},
         "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
         "state": if bad { PathState::LanDown } else { PathState::Ok },
