@@ -1,11 +1,11 @@
 ---
 id: 0451
 title: 1.0 spec pack: ADR 0018 evidence bundle, evidence levels, canary mark and stats keys, CompareReport.blinds removal
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/w46-0451
 ---
 
 ## Why
@@ -16,12 +16,19 @@ further waits. Design: docs/design/EVIDENCE-AND-CANARY.md. Docs only, no code.
 
 ## Done when
 
-- [ ] docs/adr/0018-evidence-bundle.md (status: proposed): bundle layout and format version, what it holds (kernel and journal template hits, raw sample window, no packets), size budget, redaction, `linkwatch evidence` CLI, readers (UI, CLI, pack), retention link to ADR 0013 D-rules (0326 2d).
-- [ ] docs/design/evidence-levels.md: `[evidence] level` = basic / diagnose / deep, `linkwatch level`, the unit drop-in (journal group only at diagnose, owner option a), what each level collects, the check line.
-- [ ] docs/design/canary-mark-and-stats.md: `linkwatch mark` and the mark API (0428), the canary statistics view per day, week, month and the digest key (off by default, opt-in push at most) (0429), the 0403 removal of `CompareReport.blinds`.
-- [ ] Each doc ends with "Owner questions": max 4 each, each with options and a recommended option.
-- [ ] No new Verdict, cause or Attribution (analyzer frozen). Every new recorded field is optional and additive.
+- [x] docs/adr/0018-evidence-bundle.md (status: proposed): bundle layout and format version, what it holds (kernel and journal template hits, raw sample window, no packets), size budget, redaction, `linkwatch evidence` CLI, readers (UI, CLI, pack), retention link to ADR 0013 D-rules (0326 2d).
+- [x] docs/design/evidence-levels.md: `[evidence] level` = basic / diagnose / deep, `linkwatch level`, the unit drop-in (journal group only at diagnose, owner option a), what each level collects, the check line.
+- [x] docs/design/canary-mark-and-stats.md: `linkwatch mark` and the mark API (0428), the canary statistics view per day, week, month and the digest key (off by default, opt-in push at most) (0429), the 0403 removal of `CompareReport.blinds`.
+- [x] Each doc ends with "Owner questions": max 4 each, each with options and a recommended option.
+- [x] No new Verdict, cause or Attribution (analyzer frozen). Every new recorded field is optional and additive.
 
 ## How to check
 
-`ak check fast`; Opus review of the three docs; owner questionnaire (plan D4).
+`ak check fast` (docs gates). Owner questionnaire on the three docs.
+
+## Result
+
+ADR 0018 (proposed), docs/design/evidence-levels.md and docs/design/canary-mark-and-stats.md.
+Each ends with owner questions (4 each, one recommended option each). ADR 0017 does not exist
+at the base; the docs cite ADR 0013 for retention.
+Review r2 findings: tasks/0452-spec-pack-r2-fixes.md.
