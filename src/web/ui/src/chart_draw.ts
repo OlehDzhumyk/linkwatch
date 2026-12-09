@@ -2,6 +2,7 @@
 // the value bubble that shows the hovered values.
 
 import { cssVar } from "./dom.js";
+import { fmtClock } from "./format.js";
 import { getLang } from "./i18n.js";
 
 export interface BubbleLine {
@@ -32,7 +33,7 @@ export function drawTimeGrid(
     c.beginPath(); c.moveTo(px, gridTop); c.lineTo(px, H - 14); c.stroke();
     const lbl = d.getHours() === 0 && d.getMinutes() === 0
       ? d.toLocaleDateString(lang, { day: "numeric", month: "short" })
-      : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      : fmtClock(d);
     if (px + 2 + c.measureText(lbl).width <= W) c.fillText(lbl, px + 2, H - 3);
   }
   return x;

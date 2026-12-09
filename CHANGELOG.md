@@ -362,6 +362,10 @@ All notable changes to `linkwatch` are documented in this file.
   names no layer and blames no network. A pack with data on a clean point, with every point
   polluted, or with no point keeps its sentence. The method line facts moved into a small struct
   in the code (no change in the text).
+- **One time format in the web UI (task 0453):** the English UI shows times as 24-hour ("14:05",
+  "14:05:09"), as the chart labels and the Ukrainian UI already did; before, English text showed
+  "2:05 PM". One function (`fmtClock`) makes the clock for the text and the chart labels. Owner
+  decision D9 (coordinator default); this change is one commit and can be reverted alone.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

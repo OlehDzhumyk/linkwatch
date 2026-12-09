@@ -14,6 +14,15 @@ export function fmtDur(s) {
         return t("u.h_min", { h, m: m % 60 });
     return t("u.d_h", { d: Math.floor(h / 24), h: h % 24 });
 }
+/**
+ * The one clock format of the UI (task 0453): 24-hour "14:05", with seconds "14:05:09", in every
+ * language and on every surface (text and chart labels). Not `toLocaleTimeString`, which gives
+ * "2:05 PM" in English.
+ */
+export function fmtClock(d, seconds = false) {
+    const p = (n) => String(n).padStart(2, "0");
+    return p(d.getHours()) + ":" + p(d.getMinutes()) + (seconds ? ":" + p(d.getSeconds()) : "");
+}
 export function fmtTime(t) {
     if (!t)
         return "–";
@@ -22,7 +31,7 @@ export function fmtTime(t) {
         return "–";
     const now = new Date();
     const lang = getLang();
-    const hm = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const hm = fmtClock(d, true);
     if (d.toDateString() === now.toDateString())
         return hm;
     return d.toLocaleDateString(lang, { month: "short", day: "numeric" }) + " " + hm;
@@ -35,7 +44,7 @@ export function fmtTimeShort(t) {
     if (isNaN(d.getTime()))
         return "–";
     const lang = getLang();
-    const hm = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    const hm = fmtClock(d);
     if (d.toDateString() === new Date().toDateString())
         return hm;
     return d.toLocaleDateString(lang, { month: "short", day: "numeric" }) + " " + hm;
