@@ -51,6 +51,8 @@ fn the_evil_twin_push_names_the_role_not_the_ssid() {
         let (_, body) = push("t", &detail);
         assert_eq!(body, "unknown BSSID <mac> advertising our network, ch 6", "{ssid:?}");
     }
+    // A quote that never ends hides the rest, never the SSID.
+    assert_eq!(push("t", "advertising our SSID \"Place").1, "advertising our network");
 }
 
 #[test]

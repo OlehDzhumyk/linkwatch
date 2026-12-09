@@ -7,12 +7,18 @@ use lw_config as config;
 #[cfg(feature = "alerts")]
 use lw_tls as tls;
 
+#[cfg(feature = "alerts")]
+mod limits;
+#[cfg(feature = "alerts")]
+mod local_prefixes;
 #[cfg(not(feature = "alerts"))]
 mod off;
 #[cfg(feature = "alerts")]
 mod on;
 #[cfg(feature = "alerts")]
 mod redact;
+#[cfg(feature = "alerts")]
+mod redact_v6;
 #[cfg(feature = "alerts")]
 mod title;
 

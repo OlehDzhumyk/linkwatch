@@ -1,25 +1,35 @@
-//! What a push may show (task 0456). A push can go to a public ntfy server, so its text has no MAC
-//! address and no non-public IPv4 address. The detector code, the severity, the interface name and
-//! the role words ("gateway", "DHCP server", "BSSID") stay, so the reader knows what broke. The full
-//! detail stays in the local record (`Record::Event`) and the web UI. A public address stays: it names
-//! no one's network. This is the one place of the rule; every alert passes it in `build_http_request`.
+//! What a push may show (task 0456, 0459). A push can go to a public ntfy server, so its text has no
+//! MAC address, no non-public IPv4 or IPv6 address (`redact_v6`) and no SSID. The detector code, the
+//! severity, the interface name and the role words ("gateway", "DHCP server", "BSSID", "our network")
+//! stay, so the reader knows what broke. The full detail stays in the local record
+//! (`Record::Event`) and the web UI. A public address stays: it names no one's network. This is the
+//! one place of the rule; every alert passes it in `build_http_request`.
 
+use crate::local_prefixes::Prefix;
+use crate::redact_v6;
 use std::net::Ipv4Addr;
 
 const MAC: &str = "<mac>";
 const PRIVATE_ADDRESS: &str = "<private address>";
+/// The detector `evil_twin` (`lw-security`) writes `advertising our SSID "<ssid>"`, the SSID in
+/// Rust `Debug` quotes. The push says the role instead; a test in `lw-security` pins the text.
+const SSID_MARK: &str = "our SSID \"";
+const OUR_NETWORK: &str = "our network";
 /// A MAC (EUI-48) has 6 pairs; an EUI-64 has 8. A run of 6 or more pairs is one address.
 const MIN_MAC_PAIRS: usize = 6;
 
-/// Replaces every MAC address and every non-public IPv4 address in `text`.
-pub(crate) fn redact(text: &str) -> String {
+/// Replaces every SSID, MAC address and non-public address in `text`. `owned` are the IPv6 /64
+/// prefixes of this host (`local_prefixes`).
+pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
+    let text = &strip_ssid(text);
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i].is_ascii_hexdigit()
-            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
-            && let Some((len, shown)) = mac_at(bytes, i).or_else(|| private_address_at(text, i))
+        if (bytes[i].is_ascii_hexdigit() || bytes[i] == b':')
+            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b':'))
+            && let Some((len, shown)) =
+                mac_at(bytes, i).or_else(|| redact_v6::address_at(text, i, owned)).or_else(|| private_address_at(text, i))
         {
             out.push_str(shown);
             i += len;
@@ -29,6 +39,29 @@ pub(crate) fn redact(text: &str) -> String {
         out.push(ch);
         i += ch.len_utf8().max(1);
     }
+    out
+}
+
+/// `our SSID "<ssid>"` becomes `our network`. The quote ends at the first `"` that no `\` escapes;
+/// a quote that never ends hides the rest of the text.
+fn strip_ssid(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(SSID_MARK) {
+        out.push_str(&rest[..at]);
+        out.push_str(OUR_NETWORK);
+        let quoted = &rest[at + SSID_MARK.len()..];
+        let (mut escaped, mut end) = (false, quoted.len());
+        for (i, c) in quoted.char_indices() {
+            if !escaped && c == '"' {
+                end = i + 1;
+                break;
+            }
+            escaped = !escaped && c == '\\';
+        }
+        rest = &quoted[end..];
+    }
+    out.push_str(rest);
     out
 }
 
@@ -66,7 +99,7 @@ fn private_address_at(text: &str, start: usize) -> Option<(usize, &'static str)>
     (!is_public(ip)).then_some((candidate.len(), PRIVATE_ADDRESS))
 }
 
-fn is_public(ip: Ipv4Addr) -> bool {
+pub(super) fn is_public(ip: Ipv4Addr) -> bool {
     let cgnat = ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]);
     !(ip.is_private()
         || ip.is_loopback()

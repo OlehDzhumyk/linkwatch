@@ -1,7 +1,7 @@
 ---
 id: 0459
 title: Push alerts: no SSID in the evil_twin text, redact IPv6 (link-local, ULA, home prefix) (review 0456 f1, f2)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0456
@@ -14,11 +14,19 @@ Review 0456 r1 (reviews/2026-12-09-0456-claude-opus-5-5-r1.md). f1: the `evil_tw
 
 ## Done when
 
-- [ ] The push for `evil_twin` says "our network" (or the role word) and no SSID; the local record keeps the full text. Test with a placeholder SSID.
-- [ ] `redact` replaces IPv6 link-local (fe80::/10), ULA (fc00::/7) and any address in an IPv6 prefix the host owns with a role word; public IPv6 stays. Test rows, also an address in brackets with a port.
-- [ ] A long non-ASCII title stays under one bound in header bytes after encoding. Test.
-- [ ] No token, MAC, LAN address or SSID in any push body or title (one table test over all alert kinds).
+- [x] The push for `evil_twin` says "our network" (or the role word) and no SSID; the local record keeps the full text. Test with a placeholder SSID.
+- [x] `redact` replaces IPv6 link-local (fe80::/10), ULA (fc00::/7) and any address in an IPv6 prefix the host owns with a role word; public IPv6 stays. Test rows, also an address in brackets with a port.
+- [x] A long non-ASCII title stays under one bound in header bytes after encoding. Test.
+- [x] No token, MAC, LAN address or SSID in any push body or title (one table test over all alert kinds).
 
 ## How to check
 
 Full CI on the CI host; red rows on base.
+
+## Follow-ups
+
+- The SSID cut reads the text `our SSID "..."` that `lw-security` writes (a test there pins it). A
+  structured push text (the detector gives a push text next to the detail) needs a field in
+  `EventKind` or `AlertMsg`; both are shared files of this wave.
+- The owned-prefix list is read from `/proc/net/if_inet6` per push (Linux only; no file gives no
+  prefix). A prefix that the router hands out and the host does not own is not known.
