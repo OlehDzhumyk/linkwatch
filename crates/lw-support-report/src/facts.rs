@@ -17,8 +17,8 @@ use std::collections::BTreeSet;
 pub(crate) struct PackFacts<'a> {
     pub(crate) wired_count: usize,
     /// The wired paths of the counted sessions (`pack_rules::counted_sessions`).
-    pub(crate) counted_wired: usize,
-    /// Those of `counted_wired` that are healthy.
+    pub(crate) counted_wired_paths: usize,
+    /// Those of `counted_wired_paths` that are healthy.
     pub(crate) counted_healthy: usize,
     pub(crate) wifi_count: usize,
     pub(crate) dual_path: bool,
@@ -74,7 +74,7 @@ impl<'a> PackFacts<'a> {
     fn empty(all_ntp_synced: bool) -> Self {
         Self {
             wired_count: 0,
-            counted_wired: 0,
+            counted_wired_paths: 0,
             counted_healthy: 0,
             wifi_count: 0,
             dual_path: false,
@@ -118,9 +118,9 @@ impl<'a> PackFacts<'a> {
         RuleFacts {
             has_sessions: !input.sessions.is_empty(),
             has_wired: self.has_wired(),
-            counted_wired: self.counted_wired > 0,
+            counted_wired: self.counted_wired_paths > 0,
             has_wifi: self.has_wifi(),
-            all_wired_healthy: self.counted_healthy == self.counted_wired,
+            all_wired_healthy: self.counted_healthy == self.counted_wired_paths,
             dual_path: self.dual_path,
             all_ntp_synced: self.all_ntp_synced,
             any_power_save: self.any_power_save,
@@ -222,7 +222,7 @@ impl<'a> PackFacts<'a> {
     }
 
     fn add_counted_wired(&mut self, iface: &IfaceReport) {
-        self.counted_wired += 1;
+        self.counted_wired_paths += 1;
         if pack_rules::is_healthy_wired(iface.availability_pct) {
             self.counted_healthy += 1;
         }

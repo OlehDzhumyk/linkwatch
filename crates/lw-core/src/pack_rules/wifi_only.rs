@@ -1,19 +1,21 @@
 //! Which Wi-Fi outages of a pack can show a Wi-Fi-only fault (task 0298).
 
+use super::counted_sessions;
 use crate::analyze::{Episode, SessionResult};
 use crate::classify::GatewayEvidence;
-use crate::compare::{is_polluted, match_networks, one_path::is_one_network};
+use crate::compare::{match_networks, one_path::is_one_network};
 use crate::model::{IfaceRole, Verdict};
 use chrono::{DateTime, Utc};
 
 type Span = (DateTime<Utc>, DateTime<Utc>);
 
-/// The times a cable was measured, each with its session: the span of each session with a wired
-/// path that has ticks, without its gaps (no data then, review 0298 r1 f1).
+/// The times a cable was measured, each with its session: the span of each counted session
+/// ([`counted_sessions`]) with a wired path that has ticks, without its gaps (no data then, review
+/// 0298 r1 f1). The cable of a polluted point disproves nothing (rule M15).
 fn cable_spans(sessions: &[SessionResult]) -> Vec<(&SessionResult, Span)> {
     let wired = |s: &&SessionResult| s.report.ifaces.iter().any(|i| i.role == Some(IfaceRole::Ethernet) && i.ticks > 0);
     let spans = |s: &SessionResult| s.report.from.zip(s.report.to).map(|span| without_gaps(span, &s.gaps)).unwrap_or_default();
-    sessions.iter().filter(wired).flat_map(|s| spans(s).into_iter().map(move |span| (s, span))).collect()
+    counted_sessions(sessions).filter(wired).flat_map(|s| spans(s).into_iter().map(move |span| (s, span))).collect()
 }
 
 /// `span` with the parts in `gaps` cut out.
@@ -58,7 +60,7 @@ fn cable_episodes_during<'a>(s: &'a SessionResult, ep: &'a Episode) -> impl Iter
 /// nothing (task 0412, rule M15).
 fn cable_failed_during(sessions: &[SessionResult], ep: &Episode) -> bool {
     let failed = |s: &SessionResult| cable_episodes_during(s, ep).any(Episode::is_network_caused);
-    sessions.iter().any(|s| !is_polluted(s, sessions.len()) && failed(s))
+    counted_sessions(sessions).any(failed)
 }
 
 /// Whether session `s` measured its cable for all of `ep` and the cable had no outage then (of
@@ -71,9 +73,9 @@ fn cable_stayed_up(s: &SessionResult, (from, to): Span, ep: &Episode) -> bool {
 /// ([`cable_failed_during`], task 0388). Then it shows that Wi-Fi failed and the cable did not when
 /// analyze or the comparison named it `wifi_problem` (a fine path stayed up), or when analyze does
 /// not place it beyond the radio (`Episode::failed_beyond_radio`) and a cable that can disprove it
-/// stayed up ([`cable_stayed_up`], [`can_disprove`]) and its observer is not polluted (rule M15).
+/// stayed up ([`cable_stayed_up`], [`can_disprove`]); `cable` holds counted sessions only.
 fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], cable: &[(&SessionResult, Span)]) -> bool {
-    let disproves = |s, span| !is_polluted(s, sessions.len()) && cable_stayed_up(s, span, ep) && can_disprove(s, own, ep);
+    let disproves = |s, span| cable_stayed_up(s, span, ep) && can_disprove(s, own, ep);
     let beside_cable = || !ep.failed_beyond_radio() && cable.iter().any(|&(s, span)| disproves(s, span));
     ep.role == IfaceRole::Wifi
         && ep.is_network_caused()
@@ -86,8 +88,7 @@ fn is_wifi_only(ep: &Episode, own: &SessionResult, sessions: &[SessionResult], c
 #[must_use]
 pub fn wifi_only_episodes(sessions: &[SessionResult]) -> u32 {
     let cable = cable_spans(sessions);
-    let confirming = sessions.iter().filter(|s| !is_polluted(s, sessions.len()));
-    let episodes = confirming.flat_map(|own| own.report.episodes.iter().map(move |ep| (own, ep)));
+    let episodes = counted_sessions(sessions).flat_map(|own| own.report.episodes.iter().map(move |ep| (own, ep)));
     let n = episodes.filter(|&(own, ep)| is_wifi_only(ep, own, sessions, &cable)).count();
     u32::try_from(n).unwrap_or(u32::MAX)
 }
