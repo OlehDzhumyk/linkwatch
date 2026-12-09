@@ -7,6 +7,7 @@ mod background;
 pub mod control;
 mod counters_task;
 mod frontend;
+mod hot_add;
 mod lease_task;
 mod observer;
 mod session_choice;
@@ -65,7 +66,10 @@ struct Ctx {
     cfg: Arc<Config>,
     store: Arc<store::StoreHandle>,
     live: Live,
-    ifaces: Arc<Vec<(String, IfaceRole)>>,
+    /// The paths of the run; in auto mode it grows when an interface appears (task 0434).
+    ifaces: hot_add::IfaceList,
+    /// Auto mode: where the rescan task finds new interfaces. None: the config lists them.
+    hot_add: Option<hot_add::SysNet>,
     isp_hop: Arc<RwLock<tick::IspHop>>, // here, not in the tick loop: a restarted loop keeps it
     /// The interface that our speed test loads now (task 0354).
     speedtest: speedtest_flag::SpeedTestFlag,
@@ -178,11 +182,22 @@ fn hostname() -> String {
 
 /// Resolve the interface list: configured ones, or auto-detected physical interfaces.
 pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
-    if cfg.interfaces.is_empty() {
-        link::list_candidates()
+    resolve_ifaces_in(cfg, std::path::Path::new(link::SYS_NET))
+}
+
+/// [`resolve_ifaces`] with the sysfs directory `root` (a fake one in tests).
+fn resolve_ifaces_in(cfg: &Config, root: &std::path::Path) -> Vec<(String, IfaceRole)> {
+    if auto_mode(cfg) {
+        link::list_candidates_in(root)
     } else {
         cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.unwrap_or_else(|| link::detect_role(&i.name)))).collect()
     }
+}
+
+/// Auto mode: the config lists no interface, so the run takes the physical ones, also those that
+/// appear later (task 0434).
+pub fn auto_mode(cfg: &Config) -> bool {
+    cfg.interfaces.is_empty()
 }
 
 /// What the next start of [`run`] does with the newest session (`linkwatch check`).
@@ -253,7 +268,9 @@ pub fn config_json(cfg: &Config) -> serde_json::Value {
 /// Parts that live as long as the process; sessions come and go inside.
 struct Process {
     cfg: Arc<Config>,
-    ifaces: Arc<Vec<(String, IfaceRole)>>,
+    ifaces: hot_add::IfaceList,
+    /// Auto mode: the rescan of the sessions (task 0434). None: the config lists the interfaces.
+    hot_add: Option<hot_add::SysNet>,
     live: Live,
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
@@ -263,7 +280,7 @@ struct Process {
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
         let config_json = config_json(&cfg);
-        Self { cfg, ifaces: Arc::new(ifaces), live, config_json, watch_tap: Default::default() }
+        Self { cfg, ifaces: hot_add::IfaceList::new(ifaces), hot_add: None, live, config_json, watch_tap: Default::default() }
     }
 }
 
@@ -309,14 +326,28 @@ pub(crate) async fn run_with(
     cfg: Config,
     opts: RunOpts,
     live: Live,
+    (ctl, ctl_rx): (control::ControlHandle, mpsc::Receiver<control::Command>),
+    stop_rx: mpsc::Receiver<&'static str>,
+    frontend: Option<StartFrontend>,
+) -> anyhow::Result<()> {
+    run_on(cfg, opts, live, (ctl, ctl_rx), stop_rx, frontend, hot_add::SysNet::default()).await
+}
+
+/// [`run_with`] with the sysfs directory and rescan period `sys` (tests give a fake one). In auto
+/// mode an empty list is no error: the run waits for an interface (task 0434; before, it stopped
+/// and `Restart=always` made a restart loop).
+pub(crate) async fn run_on(
+    cfg: Config,
+    opts: RunOpts,
+    live: Live,
     (ctl, mut ctl_rx): (control::ControlHandle, mpsc::Receiver<control::Command>),
     mut stop_rx: mpsc::Receiver<&'static str>,
     frontend: Option<StartFrontend>,
+    sys: hot_add::SysNet,
 ) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
-    let ifaces = resolve_ifaces(&cfg);
-    anyhow::ensure!(!ifaces.is_empty(), "no network interfaces to monitor (set [[interfaces]] in the config)");
-    info!(?ifaces, "monitoring interfaces");
+    let ifaces = resolve_ifaces_in(&cfg, &sys.root);
+    info!(?ifaces, "monitoring interfaces"); // empty in auto mode: the session notes that it waits
 
     let site = load_site(&cfg);
     std::fs::create_dir_all(&cfg.data_dir).with_context(|| format!("cannot create {}", cfg.data_dir.display()))?;
@@ -327,7 +358,8 @@ pub(crate) async fn run_with(
     }
     info!(?source, point = ?params.point, label = ?params.label, "measurement");
 
-    let p = Process::new(cfg.clone(), ifaces, live.clone());
+    let mut p = Process::new(cfg.clone(), ifaces, live.clone());
+    p.hot_add = auto_mode(&cfg).then_some(sys);
     // The one serial low-priority queue of the process (ADR 0013 D5 rule 8), for the web report
     // and the store of every session; `MemTotal` is read once here (D5 rule 1).
     let queue = heavy_queue::shared().context("cannot start the heavy-work thread")?;

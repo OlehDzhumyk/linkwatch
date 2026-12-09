@@ -10,7 +10,7 @@ pub(super) async fn wifi_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let mut nl = wifi::Nl80211::open().context("cannot open nl80211")?;
-    let wifis: Vec<String> = ctx.ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
+    let wifis: Vec<String> = ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
     let iv = &ctx.cfg.intervals;
     let mut prev_survey: HashMap<String, SurveyEntry> = HashMap::new();
     // The time of the last station poll of each interface: a change the poll sees came after it.
@@ -116,7 +116,7 @@ pub(super) async fn wifi_scan_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let mut nl = wifi::Nl80211::open().context("cannot open nl80211 for scan")?;
-    let wifis: Vec<String> = ctx.ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
+    let wifis: Vec<String> = ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
     let mut scan_denied_logged = false;
     if sleep_blocking_until_stop(&ctx, Duration::from_secs(30)) {
         return Ok(());
@@ -212,7 +212,7 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
     };
-    let mut ifmap = build_ifindex_map(&ctx.ifaces);
+    let mut ifmap = build_ifindex_map(&ctx.ifaces.get());
     while !ctx.stopping() {
         let batch = match evs.next_events() {
             Ok(b) => b,
@@ -225,7 +225,7 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
             match ev.clone() {
                 wifi::MlmeEvent::Disconnect { ifindex, bssid, reason_code, by_ap, timed_out } => {
                     if !ifmap.contains_key(&ifindex) {
-                        ifmap = build_ifindex_map(&ctx.ifaces);
+                        ifmap = build_ifindex_map(&ctx.ifaces.get());
                     }
                     let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
                     let reason = reason_code.map(|c| wifi::nl80211::reason_name(c).to_string());
@@ -233,7 +233,7 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
                 }
                 wifi::MlmeEvent::ChannelSwitch { ifindex, .. } | wifi::MlmeEvent::Associated { ifindex, .. } => {
                     if !ifmap.contains_key(&ifindex) {
-                        ifmap = build_ifindex_map(&ctx.ifaces);
+                        ifmap = build_ifindex_map(&ctx.ifaces.get());
                     }
                     let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
                     // Under the lock of the live station, as the poll: one event per change.

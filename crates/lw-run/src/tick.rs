@@ -95,7 +95,9 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
         let plan = TickPlan { isp: hop.addr(), do_tcp, timeout };
-        let samples = probe_all(&ctx, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
+        let ifaces = ctx.ifaces.get(); // in auto mode a new interface is a path from this tick on (task 0434)
+        paths.adopt(&ctx, &ifaces, at);
+        let samples = probe_all(&ctx, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
         dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
@@ -125,10 +127,10 @@ struct DnsPlan<'a> {
     routers: &'a lw_sense::probe::dns_set::RouterDns,
 }
 
-/// Probes all interfaces concurrently.
-async fn probe_all(ctx: &Ctx, links: &mut LinkTrack, plan: TickPlan, dns: DnsPlan<'_>) -> Vec<Probed> {
+/// Probes all interfaces `ifaces` concurrently.
+async fn probe_all(ctx: &Ctx, ifaces: &[(String, IfaceRole)], links: &mut LinkTrack, plan: TickPlan, dns: DnsPlan<'_>) -> Vec<Probed> {
     let mut futs = Vec::new();
-    for (name, role) in ctx.ifaces.iter() {
+    for (name, role) in ifaces {
         let (link, traffic) = links.read(ctx, name);
         let gw = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
         let dns = dns.round.and_then(|r| r.ask(gw, dns.routers));

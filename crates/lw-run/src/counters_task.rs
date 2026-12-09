@@ -18,7 +18,7 @@ mod limits {
 }
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let ifaces: Vec<String> = ctx.ifaces.iter().map(|(name, _)| name.clone()).collect();
+    let ifaces: Vec<String> = ctx.ifaces.get().iter().map(|(name, _)| name.clone()).collect();
     let reads = reader(host_read("/", ifaces), limits::EVERY)?;
     record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
 }

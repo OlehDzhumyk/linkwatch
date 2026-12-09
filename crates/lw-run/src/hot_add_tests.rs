@@ -1,0 +1,108 @@
+//! Task 0434: the rescan on a fake `/sys/class/net` and a fake clock. One row of the state table
+//! (task file) per step.
+
+use super::*;
+use std::path::Path;
+
+/// A physical interface under the fake sysfs `root`: a `device` link and ARPHRD_ETHER.
+fn plug(root: &Path, name: &str, wifi: bool) {
+    let dir = root.join(name);
+    std::fs::create_dir_all(dir.join("device")).unwrap();
+    std::fs::write(dir.join("type"), "1\n").unwrap();
+    if wifi {
+        std::fs::create_dir_all(dir.join("wireless")).unwrap();
+    }
+}
+
+fn unplug(root: &Path, name: &str) {
+    std::fs::remove_dir_all(root.join(name)).unwrap();
+}
+
+fn names(list: &IfaceList) -> Vec<(String, IfaceRole)> {
+    list.get().to_vec()
+}
+
+/// The rescan on a fake clock: one step is one rescan (10 s).
+struct Rig {
+    root: tempfile::TempDir,
+    list: IfaceList,
+    seen: Vec<String>,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self { root: tempfile::tempdir().unwrap(), list: IfaceList::default(), seen: Vec::new() }
+    }
+
+    fn step(&mut self) {
+        let seen = &mut self.seen;
+        rescan(self.root.path(), &self.list, &mut |ev| {
+            let EventKind::LinkChange { iface, from, .. } = ev else { panic!("{ev:?}") };
+            assert!(!from.present, "from: not present");
+            seen.push(iface);
+        });
+    }
+}
+
+#[test]
+fn the_rescan_adds_each_new_physical_interface_once() {
+    let mut r = Rig::new();
+    let root = r.root.path().to_path_buf();
+    // Zero paths at start; nothing for 30 s (three rescans).
+    (0..3).for_each(|_| r.step());
+    assert!(names(&r.list).is_empty() && r.seen.is_empty());
+    // The only adapter, 30 s after the start: a path at the next rescan, one event.
+    plug(&root, "eth1", false);
+    r.step();
+    assert_eq!(names(&r.list), [("eth1".into(), IfaceRole::Ethernet)]);
+    assert_eq!(r.seen, ["eth1"]);
+    // It goes away and comes back: still one path, no second event.
+    unplug(&root, "eth1");
+    r.step();
+    plug(&root, "eth1", false);
+    r.step();
+    assert_eq!((names(&r.list).len(), r.seen.len()), (1, 1));
+    // Two in the same rescan: both, sorted by name, with their roles.
+    plug(&root, "wlan1", true);
+    plug(&root, "eth2", false);
+    r.step();
+    let want: Vec<(String, IfaceRole)> =
+        vec![("eth1".into(), IfaceRole::Ethernet), ("eth2".into(), IfaceRole::Ethernet), ("wlan1".into(), IfaceRole::Wifi)];
+    assert_eq!(names(&r.list), want);
+    assert_eq!(r.seen, ["eth1", "eth2", "wlan1"]);
+    // Virtual interfaces never become a path, also with a `device` link.
+    for v in ["lo", "docker0", "veth12", "br-lan", "virbr0", "tun0", "wg0"] {
+        plug(&root, v, false);
+    }
+    r.step();
+    assert_eq!(names(&r.list).len(), 3, "{:?}", names(&r.list));
+    // A rename (E6): the new name is a new path, the old one stays.
+    unplug(&root, "eth2");
+    plug(&root, "enx0a", false);
+    r.step();
+    assert_eq!(r.seen, ["eth1", "eth2", "wlan1", "enx0a"]);
+    assert!(names(&r.list).iter().any(|(n, _)| n == "eth2"));
+}
+
+/// The rescan task ends at the stop request, also in the middle of its wait.
+#[tokio::test]
+async fn the_rescan_task_stops_at_the_stop_request() {
+    let root = tempfile::tempdir().unwrap();
+    let sys = SysNet { root: root.path().to_path_buf(), rescan: Duration::from_secs(10) };
+    let (stop, mut rx) = watch::channel(false);
+    let task = tokio::spawn(async move { rescan_until_stop(&sys, &IfaceList::default(), &mut rx, |_| {}).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    stop.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(1), task).await.expect("the rescan stops").unwrap();
+}
+
+/// Hard case: two sources (a link-new event and a rescan) give the same interface. The list never
+/// holds a name twice, also when one batch repeats it.
+#[test]
+fn a_name_is_added_once() {
+    let list = IfaceList::new(vec![("eth1".into(), IfaceRole::Ethernet)]);
+    let found = vec![("eth1".into(), IfaceRole::Ethernet), ("wlan1".into(), IfaceRole::Wifi), ("wlan1".into(), IfaceRole::Wifi)];
+    assert_eq!(list.add_new(found.clone()), [("wlan1".into(), IfaceRole::Wifi)]);
+    assert!(list.add_new(found).is_empty());
+    assert_eq!(list.get().len(), 2);
+}

@@ -63,7 +63,8 @@ pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
     if let Some(gw) = ctx.cfg.targets.gateway.and_then(as_v4) {
         return Some(gw);
     }
-    let mut order: Vec<_> = ctx.ifaces.iter().collect();
+    let ifaces = ctx.ifaces.get();
+    let mut order: Vec<_> = ifaces.iter().collect();
     order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in order {
         let l = link::read(name);
@@ -132,7 +133,8 @@ struct LanTarget {
 
 /// The own addresses of all paths, and one target per subnet (wired paths first).
 fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
-    let mut order: Vec<_> = ctx.ifaces.iter().collect();
+    let ifaces = ctx.ifaces.get();
+    let mut order: Vec<_> = ifaces.iter().collect();
     order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
 
     let mut own_ips = Vec::new();

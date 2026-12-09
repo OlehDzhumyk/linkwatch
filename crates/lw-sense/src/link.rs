@@ -10,7 +10,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 
 /// The sysfs directory of the network interfaces.
-pub(crate) const SYS_NET: &str = "/sys/class/net";
+pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
 const IFF_UP: u32 = 0x1;
 
@@ -70,10 +70,15 @@ pub fn rx_packets(iface: &str) -> Option<u64> {
 /// Wi-Fi if sysfs has `wireless` or `phy80211`, Ethernet if it is a physical
 /// ARPHRD_ETHER device, otherwise Other.
 pub fn detect_role(iface: &str) -> IfaceRole {
+    detect_role_in(Path::new(SYS_NET), iface)
+}
+
+/// [`detect_role`] under the sysfs directory `root` (a fake one in tests).
+pub fn detect_role_in(root: &Path, iface: &str) -> IfaceRole {
     if !valid_name(iface) {
         return IfaceRole::Other;
     }
-    let base = Path::new(SYS_NET).join(iface);
+    let base = root.join(iface);
     if base.join("wireless").exists() || base.join("phy80211").exists() {
         return IfaceRole::Wifi;
     }
@@ -84,16 +89,21 @@ pub fn detect_role(iface: &str) -> IfaceRole {
 
 /// Physical interfaces that are worth monitoring, sorted by name.
 pub fn list_candidates() -> Vec<(String, IfaceRole)> {
-    let Ok(dir) = std::fs::read_dir(SYS_NET) else {
+    list_candidates_in(Path::new(SYS_NET))
+}
+
+/// [`list_candidates`] under the sysfs directory `root` (a fake one in tests; task 0434).
+pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
+    let Ok(dir) = std::fs::read_dir(root) else {
         return Vec::new();
     };
     let mut out: Vec<(String, IfaceRole)> = dir
         .filter_map(|e| e.ok())
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| !is_virtual_name(n))
-        .filter(|n| Path::new(SYS_NET).join(n).join("device").exists())
+        .filter(|n| valid_name(n) && !is_virtual_name(n))
+        .filter(|n| root.join(n).join("device").exists())
         .map(|n| {
-            let r = detect_role(&n);
+            let r = detect_role_in(root, &n);
             (n, r)
         })
         .collect();

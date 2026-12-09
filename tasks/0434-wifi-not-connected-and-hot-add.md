@@ -34,3 +34,19 @@ is not picked up until a restart. Model: Opus (changes the interface list of the
 ## How to check
 
 Full CI on the CI host; UI check and build.
+
+## State table (worker, before code)
+
+Auto mode = no `[[interfaces]]` in the config. The rescan reads `/sys/class/net` every 10 s and
+uses the same filter as the start (`link::list_candidates`: a `device` link, no virtual name).
+The path list only grows; a name is never added twice.
+
+| Case | Start | Event | Run does | Check / UI says |
+|---|---|---|---|---|
+| Only adapter plugged in after start | zero paths | rescan finds `eth1` | runs on, writes a `note` "waits"; adds `eth1`, one `link_change`; the next tick probes it and it reaches the verdict | check: `no_iface_yet` "no network interface to monitor yet" |
+| Wi-Fi present but never joined | `wlan0` is a path (has `device`) | none | probes it every tick (link down), as today | `wifi_not_connected` with the nmcli and netplan steps; UI label "not connected" |
+| Interface appears, goes away, comes back | `eth1` added | dir gone, then back | one path; gone = link not present (as E6); back = same path; no second `link_change` from hot add | as today |
+| Two interfaces in one rescan | zero paths | `eth1`, `wlan1` together | both added (sorted), two `link_change` | — |
+| Rename (E6) during the run | `eth1` | renamed to `enx…` | the new name is a new path; the old one stays, not present | — |
+| Link-new event and rescan see the same interface | — | both | only the rescan adds (link-new is not used); `add` is idempotent, so a second source can never make a duplicate | — |
+| Explicit mode (`[[interfaces]]`) | config list | any new interface | not added (no rescan task) | as today |

@@ -47,6 +47,7 @@ pub(crate) async fn run_session(
         store: store.clone(),
         live: p.live.clone(),
         ifaces: p.ifaces.clone(),
+        hot_add: p.hot_add.clone(),
         isp_hop: Arc::new(RwLock::new(tick::IspHop::new(cfg.targets.isp_hop.and_then(as_v4)))),
         speedtest: Default::default(),
         scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
@@ -113,10 +114,11 @@ async fn open_store(
     let cfg = &p.cfg;
     let live = &p.live;
     // The targets first: the start rule compares them with the stored session (design §4).
-    let now_targets = read_targets(&p.ifaces, cfg);
+    let ifaces = p.ifaces.get();
+    let now_targets = read_targets(&ifaces, cfg);
     let choice = choose_session(&cfg.data_dir, params, start.new_session, &p.config_json, &now_targets);
     let session = choice.id.clone();
-    let init_fp = initial_fingerprint(&p.ifaces, cfg);
+    let init_fp = initial_fingerprint(&ifaces, cfg);
     let meta = SessionMeta {
         v: SCHEMA_VERSION,
         session: session.clone(),
@@ -138,7 +140,7 @@ async fn open_store(
         *s = LiveSnapshot::default();
         s.session = Some(meta.clone());
         s.started = Some(meta.started);
-        for (n, r) in p.ifaces.iter() {
+        for (n, r) in ifaces.iter() {
             s.ifaces.insert(n.clone(), IfaceLive { name: n.clone(), role: Some(*r), ..Default::default() });
         }
     });
@@ -168,7 +170,8 @@ async fn open_store(
         info!(sections = ?choice.config_changes, "session continued with changed settings that do not affect the measurement");
         store.send(Record::Event(EventKind::Note { text: format!("config changed: {}", choice.config_changes.join(", ")) }));
     }
-    for text in [choice.network_note, start.note.clone()].into_iter().flatten() {
+    let waiting = ifaces.is_empty().then(|| crate::hot_add::WAITING.to_string());
+    for text in [choice.network_note, start.note.clone(), waiting].into_iter().flatten() {
         warn!("{text}");
         store.send(Record::Event(EventKind::Note { text }));
     }
@@ -182,7 +185,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
         let s = summary.clone();
         tasks.spawn(supervise("probe", ctx.clone(), move |c| tick_loop(c, s.clone())));
     }
-    let has_wifi = ctx.ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
+    let has_wifi = ctx.ifaces.get().iter().any(|(_, r)| *r == IfaceRole::Wifi);
     if has_wifi {
         tasks.spawn(supervise("wifi", ctx.clone(), wifi_loop));
         if cfg.intervals.scan_s > 0 {
@@ -204,6 +207,9 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     }
     if cfg.intervals.lan_s > 0 {
         tasks.spawn(supervise("lan", ctx.clone(), lan_loop));
+    }
+    if ctx.hot_add.is_some() {
+        tasks.spawn(supervise("hot_add", ctx.clone(), crate::hot_add::hot_add_loop)); // task 0434: auto mode only
     }
     tasks.spawn(supervise("heartbeat", ctx.clone(), heartbeat_loop));
     tasks.spawn(supervise("security", ctx.clone(), security_loop));
