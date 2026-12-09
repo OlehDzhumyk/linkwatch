@@ -76,6 +76,5 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 
 ## 6. Pending
 - gemini-4-neon quota spent 2026-12-08 02:00 (resets about 2026-12-13); Opus reviews go on. review pending: 0379 gemini-4-neon r2 re-check, after 2026-12-13 (Opus did the r2 re-check); w12-pack (r1, r2), 0383, w12-tests, w13 gemini-4-neon r1, after 2026-12-13 if they touch risk paths
-- canon: no CHANGES.md rows after e3848da (checked 2026-12-08)
 - Last architecture pass: review 12, 2026-12-08, 8/10 (`.git/handover/1-0-arch-review-12.md`); merges since: 6 (0380+0375, 0198+0199, 0384+0386+0387, 0385, 0371 spec, 0388+0389); arch review 14 done 7/10, no must (`.git/handover/1-0-arch-review-14.md`; f1 -> 0401, S1+f2,f3,f7 -> 0402, f4,S2-S4 -> 0403, f6 -> 0397); arch review 13 running (d52be8a..b48afe0a383700ece3b1a1bb7f0efb6be06127f3)
 - round-1 must report: sent 2026-12-07; since: 0278 r1 0 musts (1 branch)
