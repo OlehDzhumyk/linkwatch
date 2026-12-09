@@ -1,7 +1,7 @@
 # 0018. An incident evidence bundle is a versioned, redacted copy of the raw facts around an incident
 
 * Status: proposed
-* Date: 2026-12-09 (spec pack 0451, rounds 2-3; for tasks 0427a writer and 0427b readers)
+* Date: 2026-12-09 (spec pack 0451, rounds 2-4; tasks 0427a writer, 0427b readers)
 
 ## Context
 
@@ -72,7 +72,9 @@ analyzer runs in one place, and the report part outlives the summary.
    store adds a `pending` entry at once (D4 rule 2), then writes. The tick loop only sends.
    lw-store (deps: lw-model, lw-sense) calls no lw-core rule; it stores the values it gets.
 2. The `report` trigger catches short incidents and incidents the live rule does not see. It
-   reads day files that still exist; it runs no second analysis.
+   reads day files that still exist; it runs no second analysis. It **skips an incident that is
+   still open** at job time: `cut_at_end`, and the `watch` (ADR 0013 D3 rule 2) is set or a
+   `.head` file or a `pending` entry overlaps it. The live trigger writes that one later.
 
 **Index entry** (`index.json` = `{v, entries: [...]}`):
 
@@ -91,18 +93,15 @@ analyzer runs in one place, and the report part outlives the summary.
 | `report` | object, optional | the report part (rule 4) |
 | `report_state` | `not_made` \| `made` \| `no_incident` | rule 4; `not_summarized` is derived by the reader (rule 5) |
 
-3. **`network_caused`.** **Caller:** the lw-run bundle task, at end + 60 s, over the ticks from
-   onset to end + 60 s that it saw. `true` when the live verdict at the end names a network
-   layer and the 0435 live health mark is healthy over those ticks (no tick with
-   `host_stalled`, and no `HostAlert` from `HOST_NEAR_BEFORE_S` (30 s) before the onset to
-   `HOST_NEAR_AFTER_S` (15 s) after the end; the constants of
-   `crates/lw-core/src/analyze/stages/windows.rs:7-9`, made `pub(crate)` by 0427a); `false` when
-   the verdict is not a network layer or the mark is not healthy; absent when not known. The
-   rule is one pure function next to the 0435 rule,
+3. **`network_caused`.** Caller: the lw-run bundle task at end + 60 s, over the ticks it saw from
+   onset to end + 60 s. `true`: the live verdict at the end names a network layer and the 0435
+   live health mark is healthy (no `host_stalled` tick; no `HostAlert` from `HOST_NEAR_BEFORE_S`
+   (30 s) before the onset to `HOST_NEAR_AFTER_S` (15 s) after the end, the constants of
+   `crates/lw-core/src/analyze/stages/windows.rs:7-9`, made `pub(crate)` by 0427a). `false`: not
+   a network layer, or not healthy. Absent: not known. One pure function next to the 0435 rule:
    `crates/lw-core/src/verdict/canary_health.rs` (`network_caused(live, health)`). The summary job
-   later sets it from the report attribution (network = `true`, observer = `false`,
-   inconclusive = absent). **Absent counts as network-caused** (kept first). A `mark` bundle is
-   kept first by ADR 0013 D7 in any case.
+   later sets it from the report attribution (network `true`, observer `false`, inconclusive
+   absent). **Absent counts as network-caused** (kept first); `mark` bundles are kept first (D7).
 4. **Report part.** The daily summary job of the UTC day of `onset` (not of `from`: an onset at
    00:00:00-00:01:59 UTC belongs to that day, ADR 0013 D6 `outages[]` holds incidents that start
    on the day) matches each entry to one report incident:
@@ -112,16 +111,20 @@ analyzer runs in one place, and the report part outlives the summary.
      (30 s, canary-mark-and-stats.md 1.3); else none. No path condition.
 
    It stores `report = {verdict, attribution, confidence, blinds, incident_start}`
-   (existing codes) and `report_state = made`, or `no_incident`. The job passes the values to
-   `index.rs` (the one writer) through a lw-store call; lw-store runs no rule.
-5. Reader texts (`crates/lw-session/src/evidence.rs`): `not_made` with a day file or the
-   summary of the match day still on disk: "report part not made yet (after the daily
-   summary)"; `not_made` with neither left: **not summarized**, "the day was not summarized while
-   its data was kept" (derived by the reader, so no writer is needed); `no_incident` "the report
-   lists no incident at this time". The live verdict of D3 shows in every case.
-6. **D7 count day.** The 5 MB per day of ADR 0013 D7 counts bundles by the UTC day of `onset`,
-   not the write day. So a catch-up that writes `report` bundles of 30 old days fills 30
-   separate day limits.
+   (existing codes) and `report_state = made`, or `no_incident`, through a lw-store call to
+   `index.rs` (the one writer; lw-store runs no rule).
+   **Late entries.** An entry can come after the job of its match day (an outage that ends
+   after 00:10 UTC of the next day; a mark with `ago_s` or `late`). The catch-up of ADR 0013
+   D6 rule 2 also takes a day that is the match day of a `not_made` entry while day files of
+   that day exist (lw-store lists those days from the index). The job runs once more for that
+   day and fills the report parts.
+5. Reader texts (`crates/lw-session/src/evidence.rs`): `not_made` while a day file of the
+   match day exists: "report part not made yet (the next summary run fills it)"; `not_made`
+   with no day file left: **not summarized** (derived by the reader, no writer), "the report
+   part was not made while the data of the day was kept"; `no_incident` "the report lists no
+   incident at this time". The live verdict of D3 shows in every case.
+6. **D7 count day.** ADR 0013 D7 (5 MB per day) counts by the UTC day of `onset`, not the write
+   day, so a catch-up of 30 old days fills 30 separate day limits.
 
 ### D3. Content of a bundle (v 1)
 
@@ -150,19 +153,17 @@ analyzer runs in one place, and the report part outlives the summary.
 ### D4. Open incidents and retention (link to ADR 0013)
 
 1. While an outage is open, the `watch` of ADR 0013 D3 rule 2 protects days from onset - 120 s
-   (at most 3 days). The watch clears at end + 60 s.
+   (at most 3 days); it clears at end + 60 s. Budget, share and age: ADR 0013 D3, D7, unchanged.
 2. **Added protected set.** The retention pass skips every day that a `pending` index entry
    needs (from - 120 s to `to`, at most 3 days). Pass and writer are both in lw-store under the
    lock, so no pass deletes a day between the watch clear and the write. A `pending` entry older
    than `PENDING_MAX` (1 h) becomes `not_written`/`failed` and protects nothing.
 3. **Head part.** At onset + 12 min, while the outage is open, the writer writes
    `<key>.head.json.gz` (the 120 s before and the first 10 min). At the end it joins head,
-   middle aggregates and tail into `<key>.json.gz` and deletes the head file.
-4. Middle days that retention removed before the end (outage longer than 3 days) give
-   `not_seen` `not_kept`.
-5. Crash with an open head file: at the next open the writer ends it with `window.end` = the
+   middle aggregates and tail into `<key>.json.gz` and deletes the head file. Middle days that
+   retention removed before the end (outage over 3 days) give `not_seen` `not_kept`.
+4. Crash with an open head file: at the next open the writer ends it with `window.end` = the
    last stored line and `not_seen` `gap` to the restart.
-6. Budget, share and age: ADR 0013 D3 and D7, unchanged; a bundle counts at its file length.
 
 ### D5. Redaction at write time (allow-list)
 
@@ -184,7 +185,7 @@ nothing that redactor masks.
 | Neighbour SSID, BSSID | scan lines | SSID removed; BSSID as `nb1`, `nb2` ...; a scan BSSID equal to an own-AP BSSID of the bundle takes its `apN` name |
 | LAN, gateway, MAC address | samples, events | role: `self`, `gateway`, `dns_router`, `lan` |
 | Public target, ISP hop address | samples | role: `internet`, `isp_hop`, `dns_public` |
-| Lease addresses (`LeaseHost.addr` in `LeaseInfo.server`, `dns`, `prev_server`) | `DhcpLease` events | `addr` not copied; `role` stays |
+| Lease addresses (`LeaseHost.addr` in `LeaseInfo.server`, `LeaseInfo.dns`, `DhcpLeaseEvent.prev_server`) | `DhcpLease` events | `addr` not copied; `role` stays |
 | Point, label, note of the session; session id | `meta.json`, session dir name | not stored |
 | Mark note | `Mark` event | not copied: `mark_id` and time only |
 
@@ -218,21 +219,20 @@ One loader, `crates/lw-session/src/evidence.rs`, gives `EvidenceView` = bundle +
 | Level lowered while a bundle is written | The writer reads stored lines only; `levels[]` from the level events; journal facts after the drop are absent and `not_seen` says `level` |
 | Clock step in the window | stored `ts` decide; the `ClockJump` event is in `events[]` |
 | Crash during a write | no rename; the entry stays `pending` and runs again at open, or becomes `failed` after 1 h |
-| Live and `report` trigger for one incident | the `report` trigger skips an incident that a bundle overlaps |
+| Live and `report` trigger for one incident | the `report` trigger skips an incident that a bundle overlaps, and an incident still open at job time (D2 rule 2) |
+| Outage across midnight, late mark | the entry comes after the job of its match day; the catch-up runs that day once more while its day files exist (D2 rule 4) |
 | Summary deleted by `daily_max_age_days` | the report part is in the index; it stays |
 
 ## Consequences
 
-* Good: the raw facts of an incident outlive day files and summaries; no second analysis.
-* Good: an allow-list redactor fails closed: a new event kind leaks nothing.
+* Good: the raw facts outlive day files and summaries; no second analysis; the allow-list fails closed.
 * Bad / cost: new file kinds (bundle, head, index, read mark), one channel from lw-run to the
   store, one more protected set in the retention pass; for up to about 24 h a bundle shows the
   live verdict only; roles replace addresses; note and detail texts are not in the bundle.
 
 ## Alternatives considered
 
-* Verdict by analysis at write time, or joined at read time: owner question 2.
-* Raw addresses masked by the pack: the bundle outlives day files and is copied by hand.
+* Verdict at write time or joined at read time: owner question 2. Pack-masked raw addresses: no.
 
 ## Owner questions
 
