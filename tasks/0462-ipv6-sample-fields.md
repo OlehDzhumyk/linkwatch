@@ -26,3 +26,9 @@ Split from 0228 on 2026-12-09 (worker w60 blocked report): ADR 0012 adds 5 field
 ## How to check
 
 Full CI on the CI host; local golden check; perf test `sixty_day` (coordinator).
+
+## Follow-ups from 0228 review r2
+
+- f1 (should): the IPv6 TCP connect maps an immediate `connect(2)` error (local `prohibit` route, LSM/BPF denial: EACCES/EPERM; `blackhole` route: EINVAL) as network loss, while ICMPv6 and DNS keep it local. Do the non-blocking connect by hand (socket2): an immediate error uses `Stage::Open`, only the error after EINPROGRESS uses `Stage::TcpConnect`. Fix before 0462 records IPv6 data.
+- f2 (nit): a local OUTPUT `REJECT --reject-with icmp6-adm-prohibited` looks like a router reject (EACCES at recv). Read the error origin (IPV6_RECVERR, SO_EE_OFFENDER) or state the trade-off in ADR 0012.
+- f3 (nit): ADR 0012 addendum (line ~234) must state the by-stage rule; CHANGELOG must name `prohibited` and `tcp_failed`.
