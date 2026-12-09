@@ -17,7 +17,7 @@ mod limits {
 pub(super) async fn sentinels_loop(ctx: Ctx) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || {
         let stop = || stop_wanted(&ctx.shutdown);
-        follow(&ctx.ifaces, stop, |names| sentinels::open(names), |e| ctx.emit(e), || std::thread::sleep(limits::IDLE));
+        follow(&ctx.ifaces, stop, sentinels::open, |e| ctx.emit(e), || std::thread::sleep(limits::IDLE));
     })
     .await
     .context("uevent thread")

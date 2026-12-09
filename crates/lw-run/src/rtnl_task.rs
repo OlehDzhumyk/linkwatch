@@ -8,7 +8,7 @@ use lw_sense::rtnl_events::{self, Listener, Source};
 pub(super) async fn rtnl_loop(ctx: Ctx) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || {
         let stop = || stop_wanted(&ctx.shutdown);
-        follow(&ctx.ifaces, stop, |names| rtnl_events::open(names), |e| ctx.emit(EventKind::Rtnl(e)), || std::thread::sleep(IDLE))
+        follow(&ctx.ifaces, stop, rtnl_events::open, |e| ctx.emit(EventKind::Rtnl(e)), || std::thread::sleep(IDLE))
     })
     .await
     .context("rtnl thread")?
