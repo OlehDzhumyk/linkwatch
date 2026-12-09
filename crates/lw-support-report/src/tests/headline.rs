@@ -483,7 +483,7 @@ fn an_evidence_headline_says_when_every_point_was_busy() {
         "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP",
         "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера",
     ];
-    let busy = [", and every point was busy.", ", і всі точки вимірювання були перевантажені."];
+    let busy = [", and every point was busy.", ". Усі точки вимірювання були перевантажені."];
     let plain = [".", "."];
     let all_busy_dhcp = vec![without_cable(with_dhcp_change(trusted(Polluted))), without_cable(trusted(Polluted))];
     let rows = [

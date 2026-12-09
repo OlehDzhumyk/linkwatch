@@ -94,7 +94,7 @@ fn evidence_uk(h: &Headline) -> Option<String> {
         _ => return None,
     };
     let end = if h.args.contains_key(EVERY_POINT_BUSY) {
-        ", і всі точки вимірювання були перевантажені."
+        ". Усі точки вимірювання були перевантажені."
     } else {
         "."
     };
