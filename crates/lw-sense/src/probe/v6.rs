@@ -105,7 +105,8 @@ impl Round6 {
 }
 
 /// True for an error code of a probe that never left the host (ADR 0012 rule 7): the socket could
-/// not open, bind, connect locally or send, the host has no usable source address (for example a
+/// not open, bind, connect locally (UDP and ICMPv6 only: a TCP connect error is `tcp_failed` or
+/// `prohibited`, see [`code_at`]) or send, the host has no usable source address (for example a
 /// privacy address that just expired), or the ping socket is not allowed.
 pub fn is_local_error(code: &str) -> bool {
     matches!(
@@ -137,14 +138,20 @@ pub(crate) enum Stage {
     TcpConnect,
 }
 
-/// The error code of the socket error `e` at `stage`.
+/// The error code of the socket error `e` at `stage`. After the request left the host, EACCES
+/// and EPERM are a rejection from the network (ICMPv6 Destination Unreachable codes 1, 5, 6, or
+/// a TCP reject), not the local permission; an unknown TCP connect error (reset, abort, protocol)
+/// came after the SYN. Both count as loss.
 pub(crate) fn code_at(stage: Stage, e: &std::io::Error) -> &'static str {
     use super::err_code;
+    let rejected = matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM));
     match stage {
         Stage::Open => err_code(e, "socket_failed"),
         Stage::Send => err_code(e, "send_failed"),
+        Stage::Recv if rejected => "prohibited",
         Stage::Recv => err_code(e, "recv_failed"),
-        Stage::TcpConnect => err_code(e, "connect_failed"),
+        Stage::TcpConnect if rejected => "prohibited",
+        Stage::TcpConnect => err_code(e, "tcp_failed"),
     }
 }
 
