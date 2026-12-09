@@ -141,40 +141,70 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
     assert_eq!(events.len(), 2, "the fact after the burst: {events:?}");
 }
 
+/// The polls of the reader of [`open`] after `lines` were appended, until the first fact: the
+/// events of that poll, the full polls, and the polls. A long wait, so that the entry count ends
+/// a poll, not the clock (a slow debug host).
+fn until_hit(lines: Vec<Vec<Field>>) -> (Vec<EventKind>, usize, usize) {
+    const LONG: Duration = Duration::from_secs(30);
+    let (_dir, file, mut reader) = open(Duration::from_millis(20));
+    reader.wait = LONG;
+    let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain(lines).collect();
+    fixture::write(&file, &all, CAPACITY);
+    let (mut full, mut polls) = (0, 0);
+    loop {
+        let polled = reader.poll().unwrap();
+        polls += 1;
+        if !polled.events.is_empty() || polls == 100 {
+            return (polled.events, full, polls);
+        }
+        full += usize::from(polled.full);
+    }
+}
+
 /// Lines that the filter drops do not delay a hit behind them: a busy host writes many lines of
 /// other units.
 #[test]
 fn a_backlog_of_other_units_does_not_delay_a_hit() {
     let mut lines: Vec<Vec<Field>> = (0..10_000).map(|i| unit("sshd.service", &format!("session {i} opened"))).collect();
     lines.push(firmware_restart());
-    let (events, _) = read_waiting(lines, 2, super::limits::WAIT);
+    let (events, _, polls) = until_hit(lines);
     assert_firmware_restart(&events, 10_001);
+    assert!(polls <= 2, "{polls} polls");
 }
 
-/// Allowed entries every 300 ms: each poll ends after the step that read one, so a fact goes out
-/// within one poll and no poll waits again after a read.
+/// Allowed lines spread in a backlog (every 400th is a kernel line) do not pause the reader after
+/// each batch: the hit behind them comes after at most one pause (1 s each, the limit is 5 s).
+#[test]
+fn allowed_lines_in_a_backlog_do_not_pause_each_batch() {
+    let mut lines: Vec<Vec<Field>> = (0..10_000)
+        .map(|i| {
+            if i % 400 == 0 {
+                kernel("+pci:0000:00:14.3", &format!("iwlwifi 0000:00:14.3: line {i}"))
+            } else {
+                unit("sshd.service", "session opened")
+            }
+        })
+        .collect();
+    lines.push(firmware_restart());
+    let (events, full, _) = until_hit(lines);
+    assert_firmware_restart(&events, 10_001);
+    assert!(full <= 1, "{full} full polls before the hit");
+}
+
+/// Each poll ends after the step that read an allowed entry: one line written before each poll
+/// is one entry in that poll, in at most 2 steps (an object write can come before its header).
 #[test]
 fn a_poll_ends_after_the_step_that_read_an_entry() {
-    const LINES: usize = 6;
-    let (_dir, file, mut reader) = open(super::limits::WAIT);
+    let (_dir, file, mut reader) = open(Duration::from_millis(20));
+    reader.wait = Duration::from_secs(30);
     let line = || unit("wpa_supplicant.service", "wlo1: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=3");
-    let (keep, tick) = std::sync::mpsc::channel::<()>();
-    let writer = std::thread::spawn(move || {
-        for n in 1..=LINES {
-            let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain(std::iter::repeat_with(line).take(n)).collect();
-            fixture::write(&file, &all, CAPACITY);
-            let _ = tick.recv_timeout(Duration::from_millis(300));
-        }
-    });
-    let mut per_poll = Vec::new();
-    while per_poll.iter().map(|(n, _)| n).sum::<usize>() < LINES && per_poll.len() < 4 * LINES {
+    for n in 1..=6 {
+        let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain(std::iter::repeat_with(line).take(n)).collect();
+        fixture::write(&file, &all, CAPACITY);
         let polled = reader.poll().unwrap();
-        per_poll.push((polled.entries, polled.full));
+        assert_eq!((polled.entries, polled.full), (1, false), "line {n}");
+        assert!(polled.steps <= 2, "line {n}: {} steps", polled.steps);
     }
-    drop(keep);
-    writer.join().unwrap();
-    assert_eq!(per_poll.iter().map(|(n, _)| n).sum::<usize>(), LINES, "{per_poll:?}");
-    assert!(per_poll.iter().all(|&(n, full)| n <= 2 && !full), "{per_poll:?}");
 }
 
 /// One row: the transport, the device, the message, and the hit.
@@ -215,7 +245,8 @@ fn the_templates_give_typed_parts_only() {
 }
 
 /// A journal file that cannot be read next to one that can: an idle poll still waits, so the
-/// caller's loop does not spin. Polls of 100 ms in 1 s are about 10; a spin is thousands.
+/// caller's loop does not spin. Polls of 100 ms in 1 s are about 10; a spin is thousands. Each
+/// step there opens and scans every file again: after the first poll, one step a poll.
 #[test]
 fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
@@ -237,14 +268,17 @@ fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
             done.store(true, Ordering::Relaxed);
         }
     });
-    let mut polls = 0;
+    let (mut polls, mut steps) = (0, Vec::new());
     while !done.load(Ordering::Relaxed) && polls < SPIN {
-        assert!(!reader.poll().unwrap().full);
+        let polled = reader.poll().unwrap();
+        assert!(!polled.full);
+        steps.push(polled.steps);
         polls += 1;
     }
     drop(keep);
     timer.join().unwrap();
     assert!(polls <= 20, "{polls} idle polls in 1 s");
+    assert!(steps.iter().skip(1).all(|&n| n <= 1), "library steps a poll: {steps:?}");
 }
 
 #[test]

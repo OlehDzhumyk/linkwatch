@@ -31,6 +31,8 @@ pub struct Polled {
     pub events: Vec<EventKind>,
     /// Entries of the allowed transport and units that the poll read.
     pub entries: usize,
+    /// Library steps of the poll: each one can open and scan the journal files.
+    pub steps: usize,
     /// The entry bound of the poll was reached: more entries wait in the journal files.
     pub full: bool,
 }
@@ -52,7 +54,10 @@ pub struct Reader {
     /// Every entry, only to count what a step read: the library counts both subscriptions.
     raw: LiveSubscription,
     facts: Facts,
-    wait: Duration,
+    /// The longest time of a poll (`WAIT`; a test can make it longer).
+    pub(super) wait: Duration,
+    /// The longest wait of one library step, as given to the library at open.
+    step: Duration,
     /// An entry that the library could not read was logged once.
     said_skipped: bool,
 }
@@ -83,7 +88,7 @@ impl Reader {
         let entries = live.subscribe(filter).map_err(failed)?;
         let all = live.filter();
         let raw = live.subscribe(all).map_err(failed)?;
-        Ok(Self { live, entries, raw, facts: Facts::new(Devices::new(root, ifaces)), wait, said_skipped: false })
+        Ok(Self { live, entries, raw, facts: Facts::new(Devices::new(root, ifaces)), wait, step: step_wait(wait), said_skipped: false })
     }
 
     /// Reads the new entries in library steps of at most [`BATCH`] file entries, and ends after
@@ -95,6 +100,7 @@ impl Reader {
         let mut out = Polled::default();
         for _ in 0..MAX_STEPS {
             let step = self.step(&mut out.events)?;
+            out.steps += 1;
             out.entries += step.matched;
             if step.matched > 0 {
                 out.full = step.raw >= BATCH;
@@ -107,7 +113,7 @@ impl Reader {
             // A step that returned at once with nothing (a file it cannot read, a write that is
             // not yet a whole entry) is not a wait: wait one step here, then step again.
             if step.at_once && step.raw == 0 {
-                std::thread::sleep(step_wait(self.wait).min(self.wait.saturating_sub(started.elapsed())));
+                std::thread::sleep(self.step.min(self.wait.saturating_sub(started.elapsed())));
             }
         }
         out.full = true;
@@ -117,7 +123,7 @@ impl Reader {
     fn step(&mut self, out: &mut Vec<EventKind>) -> anyhow::Result<Step> {
         let started = Instant::now();
         self.live.poll_once().map_err(|e| anyhow::anyhow!(short(&e.to_string())))?;
-        let at_once = started.elapsed() < step_wait(self.wait) / 2;
+        let at_once = started.elapsed() < self.step / 2;
         let raw = std::iter::from_fn(|| self.raw.try_recv().ok()).count();
         let matched = self.drain(out)?;
         Ok(Step { raw, matched, at_once })
