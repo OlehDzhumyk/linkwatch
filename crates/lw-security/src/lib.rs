@@ -309,6 +309,12 @@ mod tests {
         let ev = m.check_scan("wlo1", Some("FlatNet"), Some("00:11:22:33:44:01"), &scan2);
         assert_eq!(ev.len(), 1);
         assert!(matches!(&ev[0], EventKind::Security { detector, .. } if detector == "evil_twin"));
+        // The push (`lw-notify` redact) cuts the quoted SSID after this exact text (task 0459).
+        assert!(
+            matches!(&ev[0], EventKind::Security { detail, .. } if detail.ends_with("advertising our SSID \"FlatNet\"")),
+            "{:?}",
+            ev[0]
+        );
         assert!(m.check_scan("wlo1", Some("FlatNet"), Some("00:11:22:33:44:01"), &scan2).is_empty());
     }
 

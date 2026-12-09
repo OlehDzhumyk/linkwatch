@@ -1,7 +1,8 @@
 //! Optional ntfy alert notifications (pure Rust HTTP/HTTPS, non-blocking, rate-limited).
 
 use crate::config::{Alerts, WebhookTarget, parse_webhook_url};
-use crate::{redact, title};
+use crate::limits::MAX_TOKEN_CHARS;
+use crate::{local_prefixes, redact, title};
 use chrono::{DateTime, TimeDelta, Utc};
 use rustls::pki_types::ServerName;
 use std::collections::HashMap;
@@ -65,15 +66,20 @@ impl CooldownTracker {
     }
 }
 
+fn strip_controls(v: &str) -> String {
+    v.chars().filter(|&c| !c.is_control()).collect()
+}
+
 fn sanitize_hdr(v: &str) -> String {
-    v.chars().filter(|&c| !c.is_control()).take(180).collect()
+    strip_controls(v).chars().take(MAX_TOKEN_CHARS).collect()
 }
 
 /// Builds an HTTP/1.1 POST request for an ntfy topic (owner 2026-12-08: alerts go to the web UI and
 /// ntfy only). ntfy shows a raw body as the message, so the body is the plain text of the alert.
-/// The push never shows a MAC or a non-public address (`redact`); the full text stays in the local
-/// record. The title goes in the `Title` header (a non-ASCII title as RFC 2047, see `title`); a title
-/// that is empty after `sanitize_hdr` has no header, so ntfy shows the topic.
+/// The push never shows a MAC, an SSID or a non-public address (`redact`); the full text stays in the
+/// local record. The title goes in the `Title` header (a non-ASCII title as RFC 2047, cut to one bound
+/// in header bytes, see `title`); a title that is empty after `strip_controls` has no header, so ntfy
+/// shows the topic.
 pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMsg) -> Vec<u8> {
     let host_hdr = if (t.https && t.port == 443) || (!t.https && t.port == 80) { t.host.clone() } else { format!("{}:{}", t.host, t.port) };
     let mut req = format!(
@@ -82,14 +88,15 @@ pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMs
         host_hdr,
         if msg.urgent { "high" } else { "default" }
     );
-    let title = sanitize_hdr(&redact::redact(&msg.title));
+    let owned = local_prefixes::read();
+    let title = strip_controls(&redact::redact(&msg.title, &owned));
     if !title.is_empty() {
         req.push_str(&format!("Title: {}\r\n", title::header_value(&title)));
     }
     if let Some(tok) = bearer.filter(|s| !s.is_empty()) {
         req.push_str(&format!("Authorization: Bearer {}\r\n", sanitize_hdr(tok)));
     }
-    let body = redact::redact(&msg.body);
+    let body = redact::redact(&msg.body, &owned);
     req.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
     req.into_bytes()
 }
@@ -299,7 +306,7 @@ mod tests {
             ),
             (
                 "unknown BSSID 02:00:00:00:00:09 (ch Some(6), Some(-40) dBm) advertising our SSID \"x\"",
-                "unknown BSSID <mac> (ch Some(6), Some(-40) dBm) advertising our SSID \"x\"",
+                "unknown BSSID <mac> (ch Some(6), Some(-40) dBm) advertising our network",
             ),
             (
                 "default gateway changed from 192.168.1.1 to 172.16.0.7.",

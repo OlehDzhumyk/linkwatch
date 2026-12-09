@@ -3,6 +3,8 @@
 //! encoded-words in base64, which ntfy decodes since v2.4.0 (docs.ntfy.sh/publish, "Message title").
 //! An ASCII title stays as it is.
 
+use crate::limits::MAX_TITLE_HEADER_BYTES;
+
 const START: &str = "=?UTF-8?B?";
 const END: &str = "?=";
 /// An encoded-word has at most 75 characters (RFC 2047 section 2). Without the 12 of `START` and
@@ -11,22 +13,36 @@ const WORD_BYTES: usize = 45;
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// The header value for `title`: the same text for ASCII, else words of whole characters that a
-/// space separates (a reader joins the words and drops the spaces).
+/// space separates (a reader joins the words and drops the spaces). The value has at most
+/// `MAX_TITLE_HEADER_BYTES` bytes: a longer title loses its end, whole words at a time.
 pub(crate) fn header_value(title: &str) -> String {
     if title.is_ascii() {
-        return title.to_string();
+        return title.chars().take(MAX_TITLE_HEADER_BYTES).collect();
     }
-    let mut words: Vec<String> = Vec::new();
-    let mut chunk = String::new();
-    for ch in title.chars() {
-        if chunk.len() + ch.len_utf8() > WORD_BYTES {
-            words.push(word(&chunk));
-            chunk.clear();
+    let mut out = String::new();
+    for chunk in chunks(title) {
+        let word = word(chunk);
+        let space = usize::from(!out.is_empty());
+        if out.len() + space + word.len() > MAX_TITLE_HEADER_BYTES {
+            break;
         }
-        chunk.push(ch);
+        out.push_str(&" ".repeat(space));
+        out.push_str(&word);
     }
-    words.push(word(&chunk));
-    words.join(" ")
+    out
+}
+
+/// Pieces of `text` of at most `WORD_BYTES` bytes that end on a character boundary.
+fn chunks(text: &str) -> Vec<&str> {
+    let (mut out, mut from) = (Vec::new(), 0);
+    for (i, ch) in text.char_indices() {
+        if i + ch.len_utf8() - from > WORD_BYTES {
+            out.push(&text[from..i]);
+            from = i;
+        }
+    }
+    out.push(&text[from..]);
+    out
 }
 
 fn word(text: &str) -> String {

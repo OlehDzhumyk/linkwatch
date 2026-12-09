@@ -218,7 +218,11 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
 // every alert (`redact.rs`): a MAC address reads `<mac>`, a non-public IPv4 address (RFC 1918,
 // loopback, link-local, CGNAT, documentation) reads `<private address>`; a public address stays.
 // The detector code, severity, interface and role words stay. The full text stays in the local
-// record and the web UI. A non-ASCII title goes as RFC 2047 base64 words (`title.rs`).
+// record and the web UI. A non-ASCII title goes as RFC 2047 base64 words (`title.rs`); the
+// header has at most 256 bytes after encoding (`limits.rs`). Task 0459: the `evil_twin` push says
+// "our network", never the SSID; a non-public IPv6 address (loopback, link-local, ULA, 2001:db8::/32,
+// a global address in a /64 prefix of this host from `/proc/net/if_inet6`, an IPv4-mapped address
+// of a non-public IPv4) reads `<private address>` (`redact_v6.rs`); a public IPv6 address stays.
 pub struct AlertMsg { pub key: String, pub title: String, pub body: String, pub urgent: bool }
 pub struct Notifier; // send(&self, AlertMsg): never blocks
 pub fn channel() -> (Notifier, mpsc::Receiver<AlertMsg>);

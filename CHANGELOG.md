@@ -79,6 +79,13 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- **A push has no SSID and no private IPv6 address; the title header has one bound (task 0459):**
+  the `evil_twin` push says "advertising our network", not the SSID (the event record and the web
+  UI keep the full text). A non-public IPv6 address (loopback, link-local, ULA, 2001:db8::/32, an
+  address in a /64 prefix of the host, an IPv4-mapped non-public address, with a zone id or in
+  brackets with a port) reads `<private address>`; a public IPv6 address stays. The `Title` header
+  has at most 256 bytes after RFC 2047 encoding (it was 180 characters before the encoding, up to
+  about 1,200 bytes).
 - **No live path blocks (task 0449):** `check` and the start check of the service say `NO-GO` with
   the code `no_live_path` when no monitored interface has an IPv4 address and a ping reply, from its
   gateway or from an internet target (also: only Wi-Fi with no carrier). A router that ignores ping
