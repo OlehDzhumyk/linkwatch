@@ -56,6 +56,8 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
 | D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
 | D8 | 0423 step 2 needs sdjournal 0.1.24 (MSRV 1.100.1); CI image is rust 1.100.0 | apply `.git/handover/0423-ci-rust-1.100.1.patch` / own parser (~1000 lines) | apply the patch |
+| D9 | One time format in the English UI (task 0453) | 24-hour everywhere / 12-hour everywhere | 24-hour (charts use it) |
+| D10 | 0326 2c: a daily summary loads the UTC day only (not day + 1 h before, ADR 0013 D6 rule 2); midnight outage = cut_at_end + cut_at_start | accept / keep +1 h | accept (one clip rule) |
 | D7 | Drops proposed by plan | drop 0172, 0283, 0284, 0182; close 0441 / keep | drop and close |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
