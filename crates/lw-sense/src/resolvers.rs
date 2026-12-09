@@ -117,6 +117,10 @@ fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
 }
 
 #[cfg(test)]
+#[path = "resolvers_tests.rs"]
+mod fs_c07;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

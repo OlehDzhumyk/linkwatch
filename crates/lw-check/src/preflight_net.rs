@@ -173,6 +173,8 @@ pub(crate) fn silent_gateway(earlier: &[Item], name: &str, label: String, detail
 
 /// Two interfaces in one subnet: ARP flux would mix up the paths. Returns whether they share one.
 pub(crate) fn arp_same_subnet(subnets: &[(String, u32)], out: &mut Vec<Item>) -> bool {
+    #[cfg(test)]
+    use fake_arp::read_trim;
     let mut same = false;
     for i in 0..subnets.len() {
         for j in i + 1..subnets.len() {
@@ -194,6 +196,26 @@ pub(crate) fn arp_same_subnet(subnets: &[(String, u32)], out: &mut Vec<Item>) ->
         );
     }
     same
+}
+
+/// The sysctl values of a test. A test that sets them makes `arp_same_subnet` read no host file.
+#[cfg(test)]
+pub(crate) mod fake_arp {
+    use std::cell::Cell;
+
+    thread_local! {
+        /// `conf/all/arp_ignore` and `conf/all/arp_announce`.
+        pub(crate) static VALUES: Cell<Option<(&'static str, &'static str)>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn read_trim(path: &str) -> Option<String> {
+        let Some((ignore, announce)) = VALUES.get() else { return super::read_trim(path) };
+        match path {
+            "/proc/sys/net/ipv4/conf/all/arp_ignore" => Some(ignore.into()),
+            "/proc/sys/net/ipv4/conf/all/arp_announce" => Some(announce.into()),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

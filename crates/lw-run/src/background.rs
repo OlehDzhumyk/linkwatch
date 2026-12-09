@@ -15,9 +15,13 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
         let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
         for (name, role) in ctx.ifaces.iter() {
             let l = link::read(name);
+            #[cfg(test)]
+            let l = fs_b11_security_loop::link_of(name, l);
             // One read of the target watch per path, a path down too (task 0442): the gateway and
             // the SSID at the same moment.
             let read = GatewayRead::of(name, &l, &ctx.cfg);
+            #[cfg(test)]
+            let read = fs_b11_security_loop::gateway_of(name, read);
             let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
             ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
             if !(l.carrier && l.ipv4.is_some()) {
@@ -209,3 +213,7 @@ mod isp_retry_tests {
         assert_eq!(seen, [30, 60, 120, 240, 480, 600, 600, 600, 600]);
     }
 }
+
+#[cfg(test)]
+#[path = "tests/fs_b11_security_loop.rs"]
+mod fs_b11_security_loop;

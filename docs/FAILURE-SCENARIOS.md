@@ -28,7 +28,7 @@ Two goals for every row:
 | A11 | Router changes channel (auto channel, DFS radar on 5 GHz) | `channel_change` event (nl80211 multicast at once, polling as the fallback; one event per change; the new AP's channel after a roam is no channel change); only a change with an exact time is AP-side evidence; a change that only the poll saw gives the `channel_switch` hint line, not AP evidence | tested (wifi, analyze) |
 | A12 | Co-channel interference from neighbours | scan shows same-channel networks; busy %; Wi-Fi retry rate delta | tested (retry rate in analyze) |
 | A13 | AP deauthenticates the client (reason code) | `wifi_disconnect` event with reason and initiator (`by_ap`) | tested (parser + analyze) |
-| A14 | DHCP lease change / IP change mid-run | `link_change` event, probes follow new address | handled |
+| A14 | DHCP lease change / IP change mid-run | `link_change` event, probes follow new address | tested (`tick`) |
 | A15 | Gateway MAC changes (router swap, ARP spoofing) | `security` event (`gateway_mac_change`) | tested (security) |
 | A16 | Second DHCP server / rogue gateway | `security` event (`rogue_gateway`) | tested (security) |
 | A17 | 2.4 GHz vs 5 GHz behave differently | per-band statistics in `analyze`; multi-adapter context; `compare` | tested (analyze, compare) |
@@ -50,7 +50,7 @@ Two goals for every row:
 | B8 | Observer's own speed test saturates the link | samples flagged `speedtest_active`, excluded from Degraded, context in episodes; speedtest-coincident timeouts must not inflate unprovoked idle line-outage counts | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
 | B9 | Wi-Fi scan by the observer pauses traffic (off-channel) | dedicated `wifi_scan` thread, `scan_active` flag, excluded from Degraded & attributed to observer | tested (analyze) |
 | B10 | Observer moved or cable unplugged by someone | `link_change`; wired no-link time reported separately; Wi-Fi disassociation is outage | tested (analyze) |
-| B11 | Both interfaces in one subnet: ARP flux mixes paths | sysctl set by package; `check` verifies; gateway MAC cross-iface check | handled (sysctl/check, security) |
+| B11 | Both interfaces in one subnet: ARP flux mixes paths | sysctl set by package; `check` verifies; gateway MAC cross-iface check | tested (`check`, `run`, security) |
 | B12 | Observer clock not synced / steps | clock sync source (`timesyncd`/`chrony`/`ntpd`) in meta + `host` + `compare` warnings | tested (compare); `clock_jump` handled |
 
 ## C. Measurement artefacts (false positives / false negatives)
@@ -61,9 +61,9 @@ Two goals for every row:
 | C2 | ICMP to the router deprioritised under load | not an outage when internet answers | tested |
 | C3 | Late replies after timeout | counted as loss, never matched to the next probe | tested (icmp) |
 | C4 | Probe interval longer than a drop (light profile) | report states time resolution per session (`tick_s` from meta) | tested (analyze) |
-| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | handled |
+| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | handled (byte deltas have `fs_c05`; the probe rate has no test) |
 | C6 | ISP first hop changes (re-routing) | rediscovery, note event | handled |
-| C7 | DNS cached by a local stub resolver | query servers directly, not 127.0.0.53 | handled |
+| C7 | DNS cached by a local stub resolver | query servers directly, not 127.0.0.53 | tested (`resolvers`) |
 | C8 | Speed test server slow or down | fallback URL, error recorded, not an outage | tested (speed) |
 
 ## D. Storage and data
