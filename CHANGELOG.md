@@ -366,6 +366,9 @@ All notable changes to `linkwatch` are documented in this file.
   "14:05:09"), as the chart labels and the Ukrainian UI already did; before, English text showed
   "2:05 PM". One function (`fmtClock`) makes the clock for the text and the chart labels. Owner
   decision D9 (coordinator default); this change is one commit and can be reverted alone.
+- **New README screenshot of the Now view (task 0453):** made from the synthetic UI demo data
+  (scenario `wifi-weak-signal-incident`) with 24-hour times and "6.0 h of 8.0 h". No real network
+  data.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

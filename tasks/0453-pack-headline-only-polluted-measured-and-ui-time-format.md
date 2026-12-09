@@ -1,7 +1,7 @@
 ---
 id: 0453
 title: Pack headline code when only polluted points measured; one time format in the UI and the demo screenshot (0436 items 1 and 5)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0436, 0443
