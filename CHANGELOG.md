@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Wi-Fi not connected, adapters added later (task 0434):** `check` gives `WARN wifi <name>
+  path not connected` (code `wifi_not_connected`) with the OS step (`nmcli device wifi connect
+  "<network>" --ask`, a netplan `wifis:` block); linkwatch still never joins a network or handles a
+  Wi-Fi password. In auto mode (no `[[interfaces]]`) the run adds a physical interface that
+  appears later within 10 s, with no restart, and writes a `link_change` for it; with no interface
+  at start it waits (a session note) instead of an exit and a restart loop, and `check` says "no
+  network interface to monitor yet". The web start check card labels a path with no link that
+  never answered "not connected".
 - **Daily summaries (task 0326, round 2c, ADR 0013 D6):** after each UTC day (plus 10 min) the
   service writes `<session>/daily/YYYYMMDD.json`: per path the measured and bad seconds, the
   outages of the day with their verdict and attribution, blame, the worst hours and the trust

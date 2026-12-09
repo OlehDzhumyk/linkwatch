@@ -1,11 +1,11 @@
 ---
 id: 0434
 title: Wi-Fi path not connected: check and web UI show the OS step; the run adds an interface that appears later
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0421, 0419
-branch:
+branch: t3/w55-0434
 ---
 
 ## Why
@@ -50,3 +50,16 @@ The path list only grows; a name is never added twice.
 | Rename (E6) during the run | `eth1` | renamed to `enx…` | the new name is a new path; the old one stays, not present | — |
 | Link-new event and rescan see the same interface | — | both | only the rescan adds (link-new is not used); `add` is idempotent, so a second source can never make a duplicate | — |
 | Explicit mode (`[[interfaces]]`) | config list | any new interface | not added (no rescan task) | as today |
+
+## Follow-ups
+
+- Readiness rule for `wifi_not_connected`: `crates/lw-config/src/config/risks.rs` (not in this
+  task's files) needs one appended `Rule` (caveat, "the Wi-Fi path"), then a row in
+  docs/ADVISOR.md. Until then the item is a `WARN` check line (CLI and the web card "lines"), not
+  a readiness item.
+- A hot-added path gets only the tick and the live row (decision 2026-12-09). Wi-Fi stats
+  (station poll, scan, MLME events), rtnl, counters, lease and sentinels keep the list of the
+  session start; they adopt it at the next session.
+- The run uses only the rescan; the link-new events of 0421 are not a second source yet.
+- `check` labels "not connected" only for Wi-Fi (`wifi_not_connected`); an Ethernet port with no
+  carrier keeps its line in `preflight_net.rs` (not in this task's files).
