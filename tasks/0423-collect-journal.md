@@ -142,26 +142,31 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
   it, and the analyzer counts a reset without a cause only up to 5 s after the outage start
   (`DRIVER_RESET_MAX_OFFSET_S`). A poll waits for a change (inotify), so 1 s costs no more when
   the journal is idle. A poll is at most 256 entries, then a 1 s pause.
+- Poll (review round 1, f1 and f2): steps of at most 512 file entries (before the filter; a
+  match-all subscription counts them), at most 32 steps or 1 s a poll; the poll ends after the
+  step that read an allowed entry. A step waits at most 0.25 s. A full step is followed by a 1 s
+  pause. Logged journal paths keep only the file name (f5).
 - Found on the CI host: `poll_once` returns at once with nothing when one journal file cannot
   be read. A poll that is not full now sleeps the rest of the wait (test
   `an_idle_poll_waits_also_beside_a_file_that_cannot_be_read`, red without it on the CI host).
 - Files changed outside the first owned list (granted by the coordinator, added lines only):
   `crates/lw-store/src/compat_tests.rs`, `testdata/compat/api-fields.txt`.
 
-### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build)
+### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build, code of round 1)
 
 Method: `cargo test --release -p lw-run journal_cost -- --ignored --nocapture` (thread CPU from
 `/proc/thread-self/schedstat`, per poll times 3600) in the CI image with the host journal
-mounted read-only. 2 runs each.
+mounted read-only.
 
 | Access | CPU per hour | Facts, bytes per day |
 |---|---|---|
-| Every mounted file readable (the runner user journal, 41 MB, live) | 4.8 s and 9.0 s (at most 0.25 % of one core) | 0, 0 B |
-| `system.journal` not readable, user journals readable | 28.7 s and 28.7 s (0.8 % of one core) | 0, 0 B |
+| Every mounted file readable (the runner user journal, 41 MB, live), 2 runs | 1.4 s and 2.2 s (0.06 % of one core) | 0, 0 B |
+| `system.journal` not readable, user journals readable, 1 run | 36.3 s (1 % of one core) | 0, 0 B |
 
 Doubt: the runner has no `systemd-journal` group, so the kernel transport was not measured
 there; 60 s is a short sample; the host was idle (no CI job). A fact is about 200 bytes of JSON;
-a firmware restart stores at most one fact and one alert per device in 10 s.
+a firmware restart stores at most one fact and one alert per device in 10 s. A backlog costs at
+most 16 384 entries a poll, then a 1 s pause.
 
 ## Follow-ups
 
@@ -173,4 +178,4 @@ a firmware restart stores at most one fact and one alert per device in 10 s.
   this code); the CPU above includes it.
 - Entries written while linkwatch is stopped are not read (start at the tail).
 - On a corrupt file a `gap` can repeat once a minute.
-- With a file that cannot be read the library falls back to scans: 3 to 6 times the CPU (table above).
+- With a file that cannot be read the library falls back to scans: about 20 times the CPU (table above).
