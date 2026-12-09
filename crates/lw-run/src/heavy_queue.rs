@@ -4,16 +4,17 @@
 //! never exist at the same time (one memory peak), and the tick loop never waits for a job: it
 //! runs on its own tokio tasks, and a job never takes a lock of the tick loop.
 //!
-//! [`run_with`](crate::run_with) makes the queue once per process and hands it to the store of
-//! each session (`StoreHandle::set_heavy_queue`) and, through [`install`], to the web report
-//! (the surface gets it from [`installed`]; the seam `Frontend` is not changed for it).
+//! [`shared`] is the one queue of the process. The store of each session gets it
+//! (`StoreHandle::set_heavy_queue`), and [`run_with`](crate::run_with) gives it with the window
+//! setting to the web report through [`install`] (the surface reads [`installed`]; the seam
+//! `Frontend` is not changed for it).
 //!
 //! Priority: ADR 0013 D5 rule 8 asks for nice 10 (`setpriority` on the thread id). The workspace
 //! forbids `unsafe`, and no safe wrapper of `setpriority` is a dependency yet, so the thread runs
 //! at normal priority; the run-loop test (`tests/heavy_queue.rs`) proves that a rebuild makes no
 //! host-late tick.
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 /// One job of the queue.
 pub type Job = Box<dyn FnOnce() + Send>;
@@ -62,6 +63,23 @@ pub struct Analysis {
     pub mem_total: Option<u64>,
 }
 
+/// The one queue of the process: started at the first call, never replaced. Every run, the store
+/// of every session and the web report put their jobs on it, so parallel runs in one test binary
+/// share one serial queue, as the process does.
+static QUEUE: OnceLock<HeavyQueue> = OnceLock::new();
+
+/// The queue of this process; starts its thread at the first call.
+pub fn shared() -> std::io::Result<HeavyQueue> {
+    if let Some(q) = QUEUE.get() {
+        return Ok(q.clone());
+    }
+    let q = HeavyQueue::start()?;
+    // Two first calls at once: the second queue is dropped and its thread ends.
+    Ok(QUEUE.get_or_init(|| q).clone())
+}
+
+/// The window setting of the web report: the retention and `MemTotal` of the run. Only the web
+/// surface reads it (through [`installed`]); a run writes it at start, the last run wins.
 static INSTALLED: Mutex<Option<Analysis>> = Mutex::new(None);
 
 /// Makes `a` the analysis setting of this process (the last call wins).
