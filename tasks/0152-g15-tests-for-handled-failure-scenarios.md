@@ -23,6 +23,9 @@ depend on each other.
 1. **Network facts** (adapters, `link`, `probe`, `check`): A14 DHCP lease or IP change,
    B11 two interfaces in one subnet (`check` rp_filter and gateway MAC cross-check),
    C5 probe rate per profile, C6 ISP first hop changes, C7 DNS stub resolver is skipped.
+   Done: A14, B11, C5, C7. Open: C6. `isp_loop` calls the TTL walk and writes the note in one
+   body, so no test can give it a found hop without the real network. C6 needs a small move
+   first: the part after discovery (note, `IspHop::set`, fingerprint) into its own function.
 2. **Process and operations** (`run`, `main.rs`, packaging): E1 panic in a task (supervisor
    restarts it, `task_restart` event), E2 tick loop hangs (watchdog not fed), E3 web port in
    use (monitor continues), E5 package upgrade during a session, E6 interface renamed or re-plugged.
