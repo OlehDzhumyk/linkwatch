@@ -24,3 +24,7 @@ Review text: .git/handover/review-0326-2b-opus.md (main checkout).
 - [ ] f6: the support pack does not call a cut a monitor gap.
 - [ ] f7: the hourly pass does not delete age days that a queued job owns.
 - [ ] f8-f10: fixed or closed with a reason in the review record.
+
+## How to check
+
+Opus re-review on task 0450 (round 2); local golden check; full CI on the CI host.

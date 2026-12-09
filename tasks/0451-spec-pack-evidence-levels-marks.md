@@ -21,3 +21,7 @@ further waits. Design: docs/design/EVIDENCE-AND-CANARY.md. Docs only, no code.
 - [ ] docs/design/canary-mark-and-stats.md: `linkwatch mark` and the mark API (0428), the canary statistics view per day, week, month and the digest key (off by default, opt-in push at most) (0429), the 0403 removal of `CompareReport.blinds`.
 - [ ] Each doc ends with "Owner questions": max 4 each, each with options and a recommended option.
 - [ ] No new Verdict, cause or Attribution (analyzer frozen). Every new recorded field is optional and additive.
+
+## How to check
+
+`ak check fast`; Opus review of the three docs; owner questionnaire (plan D4).
