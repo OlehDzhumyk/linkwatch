@@ -22,7 +22,7 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | 0326 round 2b (+0450) | t3/w45-0326-2b | w45-0326-2b (Opus) | round 3: review r1 f1-f10 (task 0450); perf measured: VmHWM 30.6 MB day 30, 33.8 MB day 60 | re-review on task 0450 (r2), local golden, merge with floor 320 MiB (D1 default) |
 | 0451 spec pack | t3/w46-0451 | w46-0451 (Opus) | ADR 0018, evidence levels, mark and stats docs | Opus review; owner questionnaire D4 |
 | 0152 batch 1 | t3/w47-0152-b1 | w47-0152 (Sonnet) | fs_ tests A14 B11 C5 C6 C7 | Opus review, merge |
-| 0423 step 1 | t3/w48-0423-s1 | w48-0423 (Opus) | journal reader crate note | read note, merge; step 2 in W3 |
+| 0423 step 1 | merged | - | note: sdjournal 0.1.24 | step 2 in W3 after D8 |
 | 0443 step 3 | - | - | guest view (ADR 0017) | after 0326 2b (UI chain), W1 |
 
 0449 merged 2026-12-09 (r2 Opus merge, 0 findings; f3 reverted: exact probe = later task). Pushed 0c6d9f0f, CI green. Lab runs a dev .deb of 1f1509ad since 2026-12-09 00:36 UTC (same session).
@@ -57,6 +57,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | D4 | Spec pack 0451 (bundle, levels, mark, digest, blinds removal) | one questionnaire / per task | one questionnaire |
 | D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
 | D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
+| D8 | 0423 step 2 needs sdjournal 0.1.24 (MSRV 1.100.1); CI image is rust 1.100.0 | apply `.git/handover/0423-ci-rust-1.100.1.patch` / own parser (~1000 lines) | apply the patch |
 | D7 | Drops proposed by plan | drop 0172, 0283, 0284, 0182; close 0441 / keep | drop and close |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
