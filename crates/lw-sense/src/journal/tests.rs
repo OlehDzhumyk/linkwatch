@@ -126,6 +126,16 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
     assert_eq!(events.len(), 2, "the fact after the burst: {events:?}");
 }
 
+/// Lines that the filter drops do not delay a hit behind them: a busy host writes many lines of
+/// other units.
+#[test]
+fn a_backlog_of_other_units_does_not_delay_a_hit() {
+    let mut lines: Vec<Vec<Field>> = (0..10_000).map(|i| unit("sshd.service", &format!("session {i} opened"))).collect();
+    lines.push(firmware_restart());
+    let (events, _) = read(lines, 2);
+    assert_firmware_restart(&events);
+}
+
 /// One row: the transport, the device, the message, and the hit.
 fn hit(template: LogTemplate, driver: Option<&'static str>, iface: Option<&'static str>, reason_code: Option<u16>) -> Option<Hit<'static>> {
     Some(Hit { template, driver, iface, reason_code })

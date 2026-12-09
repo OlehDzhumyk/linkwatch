@@ -1,8 +1,10 @@
 //! A writer of small journal files for the tests (systemd JOURNAL_FILE_FORMAT: regular items,
 //! keyed hash, one hash bucket, an online file). A rewrite with more entries keeps the offsets of
-//! the earlier objects, as journald appends: the live reader then sees an append.
+//! the earlier objects and writes in place, the objects before the header, as journald appends:
+//! the live reader then sees an append.
 
 use std::hash::Hasher;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 const HEADER: usize = 272;
@@ -79,7 +81,9 @@ pub(super) fn write(path: &Path, entries: &[Vec<Field>], capacity: usize) {
         put(&mut b, array_at + ARRAY_HEADER + n * 8, *offset);
     }
     header(&mut b, entries.len(), entry_offsets.last().copied(), array_at);
-    std::fs::write(path, b).unwrap();
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).unwrap();
+    file.write_all_at(&b[HEADER..], HEADER as u64).unwrap();
+    file.write_all_at(&b[..HEADER], 0).unwrap();
 }
 
 fn header(b: &mut [u8], n: usize, tail: Option<u64>, array_at: usize) {
