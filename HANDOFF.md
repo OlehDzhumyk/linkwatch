@@ -4,7 +4,7 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-08 17:05 by coordinator thread 12
+Updated: 2026-12-09 00:50 by coordinator thread 12 (night; owner asleep)
 
 ## 1. State
 - master HEAD: b39c585eef61fd30555afc2a5ed651ec87e5ffa8 — CI: green at b39c585eef61fd30555afc2a5ed651ec87e5ffa8 (sugarlap) — on origin since: 2026-12-08 — last release: none
@@ -34,12 +34,16 @@ Updated: 2026-12-08 17:05 by coordinator thread 12
 - Queue: in flight 0421, 0422, 0425 (merge by id), 0326 step 1 (ADR only; owner yes before code). Next: 0420 (0414 is in), 0423 step 1. Collector briefs: grant compat_tests.rs, session-fields.txt, api-fields.txt, session_run.rs (spawn_tasks; design 4.1 says lib.rs: wrong) up front; periodic data = own Record, not EventKind. Release steps (0133): update `V=` in README and INSTALL. Then wave A per docs/design/EVIDENCE-AND-CANARY.md 4.1: 0418, 0420, 0421, 0422, 0425, 0326, 0423 step 1; UI chain 0420, 0270, 0419, 0434, 0435, 0427, 0261, 0376, 0403, 0429, 0428, 0432, 0433. Follow-ups for wave briefs: check owned files of 0226, 0228, 0152, 0376, 0403; regenerate EventKind.ts and dist after parallel merges. Release steps 0244, 0133; after 1.0: 0404-0411, 0426, 0430.
 
 ## 2. In flight
+Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0443 step 3 | - | - | guest view access (ADR 0017); step 2 merged 2026-12-08 | after 0419 round 1 (UI chain, same lw-web files) |
-| 0326 round 2b | t3/w45-0326-2b | w45-0326-2b (Opus) | analysis window, heavy queue, kept_from; owner q: floor 320 MiB (recommended keep) | Opus review, local golden, merge; then 0443 step 3 (UI chain), 2c |
-| 0449 | t3/w44-0449 | w44-0449 (Sonnet) | readiness follow-ups (no_live_path blocking, one level for silent gateway, Ethernet codes) | Opus review, merge |
+| 0326 round 2b (+0450) | t3/w45-0326-2b | w45-0326-2b (Opus) | round 3: review r1 f1-f10 (task 0450); perf measured: VmHWM 30.6 MB day 30, 33.8 MB day 60 | re-review on task 0450 (r2), local golden, merge with floor 320 MiB (D1 default) |
+| 0451 spec pack | t3/w46-0451 | w46-0451 (Opus) | ADR 0018, evidence levels, mark and stats docs | Opus review; owner questionnaire D4 |
+| 0152 batch 1 | t3/w47-0152-b1 | w47-0152 (Sonnet) | fs_ tests A14 B11 C5 C6 C7 | Opus review, merge |
+| 0423 step 1 | t3/w48-0423-s1 | w48-0423 (Opus) | journal reader crate note | read note, merge; step 2 in W3 |
+| 0443 step 3 | - | - | guest view (ADR 0017) | after 0326 2b (UI chain), W1 |
 
+0449 merged 2026-12-09 (r2 Opus merge, 0 findings; f3 reverted: exact probe = later task). Pushed 0c6d9f0f, CI green. Lab runs a dev .deb of 1f1509ad since 2026-12-09 00:36 UTC (same session).
 0419 done 2026-12-08 (rounds 1-2; open: 2 UI test nits in reviews r2, phone-width look on lab). 0447 merged (findings in 0449).
 
 Owner waits (2026-12-08 evening):
@@ -77,6 +81,13 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 | A9 | 4 old stash entries (3 from 0292 gates, 1 scaffold WIP) and `w8ui-0361-red` | drop / keep | keep |
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
+| D1 | 0326 2b floor RETENTION_MIN_BYTES | keep 320 MiB / 128 MiB | keep 320 MiB (merging with it; reversible) |
+| D2 | 0228 IPv6 under the analyzer freeze | full ADR 0012 / collect only / after 1.0 | collect only |
+| D3 | 0176 pack asks need incident groups | expose `groups` to pack_rules / key per Episode / after 1.0 | expose `groups` |
+| D4 | Spec pack 0451 (bundle, levels, mark, digest, blinds removal) | one questionnaire / per task | one questionnaire |
+| D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
+| D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
+| D7 | Drops proposed by plan | drop 0172, 0283, 0284, 0182; close 0441 / keep | drop and close |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
