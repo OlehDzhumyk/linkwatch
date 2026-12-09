@@ -146,7 +146,6 @@ analyzer runs in one place, and the report part outlives the summary.
    gzipped): `step_s` doubles, at most 4 times; then the bundle is written with `over_target`.
 3. Not in v1: the design 2.1 "extra" snapshot (addresses, routes, neighbour, station at onset
    and end). The rtnetlink, lease and Wi-Fi lines of the window give the same facts as lines.
-4. No packets, no journal line, no person text.
 
 ### D4. Open incidents and retention (link to ADR 0013)
 
