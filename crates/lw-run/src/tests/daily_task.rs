@@ -74,3 +74,10 @@ fn a_clock_step_back_across_midnight_builds_no_day_that_has_not_ended() {
     assert!(run(&mut plan, at(10, 23, 50), 15, &mut missing).is_empty());
     assert_eq!(missing, vec![job(10)]);
 }
+
+#[test]
+fn the_session_service_functions_fit_the_builder_that_the_binary_installs() {
+    let b = DailyBuilder { missing: lw_session::daily::missing, build: lw_session::daily::build_and_write };
+    let data = tempfile::tempdir().unwrap();
+    assert!((b.missing)(data.path(), NaiveDate::from_ymd_opt(2026, 3, 10).unwrap()).is_empty());
+}

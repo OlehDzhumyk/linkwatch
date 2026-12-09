@@ -464,9 +464,8 @@ fn sixty_day_continuous_session_window_memory() {
     let a60 = phase_a(&mut s, 60);
     let dir = s.dir().to_path_buf();
     s.finish().unwrap();
-    drop(g);
     let at30 = first_days(&dir, d.path(), today(30));
-    let mut phase_b = |dir: &std::path::Path, days: i64| -> u64 {
+    let phase_b = |dir: &std::path::Path, days: i64| -> u64 {
         let (hwm, base, lines, episodes) = window_hwm(dir, today(days));
         println!(
             "perf-60 B (analysis alone): day {days}: window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {} kB above the base {base} kB",

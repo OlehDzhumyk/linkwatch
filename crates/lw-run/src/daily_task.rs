@@ -15,7 +15,8 @@
 use super::*;
 use crate::clock::mono_ns;
 use chrono::{DateTime, NaiveDate, Utc};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 mod limits {
     use chrono::TimeDelta;
@@ -37,7 +38,7 @@ mod limits {
 use limits::*;
 
 /// One day of one session.
-pub(crate) type DayJob = (PathBuf, NaiveDate);
+pub type DayJob = (PathBuf, NaiveDate);
 
 /// When to build which day: the rules of the module doc on a given clock (tests use a fake one).
 pub(crate) struct Plan {
@@ -114,9 +115,32 @@ impl Plan {
 
 type Done = tokio::sync::oneshot::Receiver<anyhow::Result<bool>>;
 
+/// The two functions of the session service that the scheduler calls (`lw_session::daily`). lw-run
+/// does not import lw-session (docs/ARCHITECTURE.md §3.0), so the binary installs them, as it
+/// gives the session loader to the web.
+#[derive(Clone, Copy)]
+pub struct DailyBuilder {
+    /// `lw_session::daily::missing`: the days to build, newest first.
+    pub missing: fn(&Path, NaiveDate) -> Vec<DayJob>,
+    /// `lw_session::daily::build_and_write`: `false` when the day has no data.
+    pub build: fn(&Path, NaiveDate) -> anyhow::Result<bool>,
+}
+
+static BUILDER: OnceLock<DailyBuilder> = OnceLock::new();
+
+/// Makes `b` the daily builder of this process (the first call wins). Without it, no daily
+/// summary is built.
+pub fn install_daily_builder(b: DailyBuilder) {
+    let _ = BUILDER.set(b);
+}
+
 /// The task: looks once a minute, and puts at most one build on the heavy queue at a time.
 pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
+    let Some(builder) = BUILDER.get().copied() else {
+        info!("daily summaries: no builder installed; no summary is built in this session");
+        return Ok(());
+    };
     let queue = match crate::heavy_queue::shared() {
         Ok(q) => q,
         Err(e) => {
@@ -150,9 +174,9 @@ pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
         let now = Utc::now();
         if pending.is_none() && plan.may_run(now) {
             let dir = ctx.cfg.data_dir.clone();
-            let missing = tokio::task::spawn_blocking(move || lw_session::daily::missing(&dir, now.date_naive())).await.unwrap_or_default();
+            let missing = tokio::task::spawn_blocking(move || (builder.missing)(&dir, now.date_naive())).await.unwrap_or_default();
             if let Some(job) = plan.next(now, &missing) {
-                pending = submit(&queue, &job, &mut plan).map(|done| (job, done));
+                pending = submit(&queue, builder, &job, &mut plan).map(|done| (job, done));
             }
         }
         if sleep_or_stop(&mut rx, LOOK_EVERY).await {
@@ -162,11 +186,11 @@ pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
 }
 
 /// Puts the build of `job` on the heavy queue.
-fn submit(queue: &crate::heavy_queue::HeavyQueue, job: &DayJob, plan: &mut Plan) -> Option<Done> {
+fn submit(queue: &crate::heavy_queue::HeavyQueue, builder: DailyBuilder, job: &DayJob, plan: &mut Plan) -> Option<Done> {
     let (tx, done) = tokio::sync::oneshot::channel();
     let (dir, day) = job.clone();
     if queue.submit(Box::new(move || {
-        let _ = tx.send(lw_session::daily::build_and_write(&dir, day));
+        let _ = tx.send((builder.build)(&dir, day));
     })) {
         Some(done)
     } else {
