@@ -445,3 +445,65 @@ fn the_observer_incidents_of_a_polluted_point_stay_as_measured() {
     assert!(pack.ruled_out.items.contains(&i18n::ro_observer_excluded(SupportLang::En, 1)), "{:?}", pack.ruled_out.items);
     assert_eq!(load_answer(&pack), (None, false));
 }
+
+/// One point for the evidence rows: a cable and a Wi-Fi path with the given observer trust.
+fn trusted(level: TrustLevel) -> SessionResult {
+    let mut s = dual("e1", -55.0, vec![]);
+    s.report.observer_trust.level = level;
+    s
+}
+
+fn on_other_network(mut s: SessionResult) -> SessionResult {
+    s.network =
+        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+    s
+}
+
+fn with_dhcp_change(mut s: SessionResult) -> SessionResult {
+    s.report.last_dhcp_server_change = DateTime::from_timestamp(1_800_000_000, 0);
+    s
+}
+
+/// `s` with its Wi-Fi path only.
+fn without_cable(mut s: SessionResult) -> SessionResult {
+    s.report.ifaces.retain(|i| i.role == Some(IfaceRole::Wifi));
+    s
+}
+
+/// Task 0436 (review 0414 r1 f5; owner 2026-12-08): "other network" and "DHCP server changed" keep
+/// their place before "every point polluted", and then say that every point was busy.
+#[test]
+fn an_evidence_headline_says_when_every_point_was_busy() {
+    use TrustLevel::{Clean, Polluted};
+    let other = [
+        "Sessions come from different networks — compare metrics separately before filing one ticket",
+        "Сеанси записано в різних мережах — оцінюйте їх окремо до подачі спільного звернення",
+    ];
+    let dhcp = [
+        "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP",
+        "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера",
+    ];
+    let busy = [", and every point was busy.", ", і всі точки вимірювання були перевантажені."];
+    let plain = [".", "."];
+    let all_busy_dhcp = vec![without_cable(with_dhcp_change(trusted(Polluted))), without_cable(trusted(Polluted))];
+    let rows = [
+        ("other network, every point polluted", vec![trusted(Polluted), on_other_network(trusted(Polluted))], other, busy),
+        ("DHCP changed, every point polluted, no cable", all_busy_dhcp, dhcp, busy),
+        ("other network, one clean point", vec![trusted(Polluted), on_other_network(trusted(Clean))], other, plain),
+        ("DHCP changed, one clean point", vec![trusted(Polluted), with_dhcp_change(trusted(Clean))], dhcp, plain),
+    ];
+    let headline = |sessions: &[SessionResult], lang| {
+        let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+        build_pack(&input, &SupportOpts { lang, ..Default::default() }).verdict_headline
+    };
+    let (got, want): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(name, sessions, text, end)| {
+            let got = [SupportLang::En, SupportLang::Uk].map(|lang| headline(&sessions, lang));
+            ((name, got), (name, [format!("{}{}", text[0], end[0]), format!("{}{}", text[1], end[1])]))
+        })
+        .unzip();
+    assert_eq!(got, want);
+    let empty = headline(&[], SupportLang::En);
+    assert!(!empty.contains("busy"), "no sessions: {empty}");
+}
