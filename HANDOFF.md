@@ -21,6 +21,9 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 |------|-------------------|-----------|--------------|-------------|
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
 | 0434 | t3/w55-0434 | w55-0434 (Opus) | restarted 2026-12-09 15:00: was blocked on files; brief got 13 files and design points 1-5 (tick loop adopts the path; Wi-Fi stats etc. to Follow-ups) | Opus review, local golden, merge; then 0435 + 0152 b2 |
+| 0456 | t3/w56-0456 | w56-0456 (Sonnet) | 0437a review f1-f5 (f6 to Follow-ups) | review, merge |
+| 0176 | t3/w57-0176 | w57-0176 (Sonnet) | last item S2 (Audience/Severity from lw-core; TS names kept) | local golden (never run for 0176), review, merge |
+| 0423 | t3/w58-0423 | w58-0423 (Opus) | journal reader with sdjournal 0.1.24 (rust 1.100.1 now) | Opus review, privacy check, merge after 0434 |
 
 
 Owner waits (2026-12-08 evening):
