@@ -60,14 +60,15 @@ live `GO` is healthy live and `not_healthy` in the report.
   0461 (size M, golden review).
 - The Markdown report and the support pack do not show the mark yet.
 - Daily: a host alert within 30 s of midnight is not seen on the neighbouring day (the day is read
-  alone); the readiness event is looked up in the 14 days before (`READINESS_LOOKBACK_DAYS`).
-  `crates/lw-session/src/limits.rs` is not in this task's files: the constant sits in
-  `daily_canary.rs`.
+  alone); the readiness event is looked up in the older days of the same session (no limit).
 - 0429 (statistics view) reads `DailyOutage.canary`; `None` means "canary health unknown".
 - 0429 (statistics view): a v2 outage keeps `kind: network` and `attribution: network` next to
   `canary: {healthy: false}`. The view must apply the canary mark before it counts network blame
   (spec §2.2, Blame row "canary not healthy") (review r1 f3).
-- Daily readiness lookup (review r1 f2, open): see the report of the round-1 fix; one session
-  folder is not always one run (a start within 12 h continues the session,
-  `lw-run/src/session_choice.rs` `CONTINUE_WITHIN_S`), so "readiness from the session start" can be
-  wrong after a restart. The 14-day cap stays until the owner picks a rule.
+- Daily readiness lookup (review r1 f2, fixed): the newest readiness event at or before the outage,
+  in the same session folder only, back to its first day (no cap of days). A restart within 12 h
+  writes a new event, so later outages use it (`lw-run/src/session_choice.rs` `CONTINUE_WITHIN_S`).
+  The daily task builds one day per call, so `daily_canary.rs` keeps an in-process memo per session
+  folder (closed days only); each day is read once per process, not D x D times. The memo lives
+  until the process ends; a session folder that is rewritten in place while the process runs would
+  show old readiness events (not a case of the data flow today).

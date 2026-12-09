@@ -308,3 +308,18 @@ fn a_session_with_no_readiness_event_stays_unknown() {
     let dir = sparse_session(data.path(), "none", 20, &[ten(20)], &[]);
     assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![None]);
 }
+
+/// Review r1 f2: the days of one session are built newest first; the first build reads the older
+/// days, the next builds carry the readiness forward and read no older day again (no D x D reads).
+/// The proof: the event files of the first days are gone after the first build, the marks stay.
+#[test]
+fn building_older_days_after_the_newest_one_reads_no_older_day_again() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h| Utc.with_ymd_and_hms(2026, 3, d, h, 0, 0).unwrap();
+    let dir = sparse_session(data.path(), "carry", 20, &[ten(20), ten(19)], &[(at(1, 1), readiness(StartReadiness::Go))]);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![Some((true, None))]);
+    for f in store::list_stream_files(&dir).unwrap().into_iter().filter(|f| f.stream == Stream::Events && f.day < day(19)) {
+        std::fs::remove_file(f.path).unwrap();
+    }
+    assert_eq!(marks(&build(&dir, day(19)).unwrap().unwrap()), vec![Some((true, None))]);
+}
