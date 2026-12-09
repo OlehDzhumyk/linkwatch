@@ -22,3 +22,7 @@ Review `reviews/2026-12-09-0459-claude-opus-5-5-r1.md` f1: the 0459 start check 
 ## How to check
 
 Full CI on the CI host; show the new rows red with the fix reverted.
+
+## Follow-ups
+
+- `port 2000:fe80::1` is not redacted: the run parses as one global address (2000::/3), so the tail is not cut. The same trade-off as the public-tail rule (review r1 f3). Fix only with a structured field.
