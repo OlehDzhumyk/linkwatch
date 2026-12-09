@@ -333,7 +333,7 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
     let line = "The one path reached the router but failed at the provider's first hop: likely the line. \
                 With one path, the router itself is not excluded.";
     let none_clean = "Every measuring point was busy or faulty, so no point can confirm a network fault.";
-    let nothing = "No path was measured: no interface had link and an address during this session.";
+    let only_polluted = "Only busy or faulty points measured; the other points measured nothing.";
     let unlinked = IfaceReport { iface: "eth0".into(), role: Some(IfaceRole::Ethernet), no_link_ticks: 600, ..Default::default() };
     let no_data = mk_session("c", "c", None, 0.2, vec![unlinked], vec![]);
     let b = || line_point("b", Polluted);
@@ -347,8 +347,9 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         ("polluted B alone", vec![line_point("b", Polluted)], line),
         ("every point polluted, 2 sessions", vec![b(), d()], none_clean),
         ("every point polluted, 3 sessions", vec![b(), d(), point("e", Polluted, true, false)], none_clean),
-        // A point with no data is not polluted: it is the one counted point.
-        ("polluted B, clean C with no data", vec![b(), no_data], nothing),
+        // A point with no data is not polluted: it is the one counted point. Polluted B measured, so
+        // the pack does not say that no path was measured (task 0453, review 0414 r1 f1).
+        ("polluted B, clean C with no data", vec![b(), no_data], only_polluted),
     ];
     let (got, want): (Vec<_>, Vec<_>) = rows
         .into_iter()
