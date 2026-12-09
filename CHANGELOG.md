@@ -86,7 +86,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
-- **USB tethering is not a path by default (task 0471):** auto mode and hot-add skip a link whose kernel driver is `rndis_host`, `ipheth`, `cdc_ether` or `cdc_ncm` (phone tethering) and write one info line; a USB Ethernet dongle (`r8152`, `ax88179_178a`, `asix`) is still a path, and an interface listed under `[[interfaces]]` is still measured.
+- **USB tethering is not a path by default (task 0471):** auto mode and hot-add skip a link whose kernel driver is `rndis_host`, `ipheth`, `cdc_ether` or `cdc_ncm` (phone tethering; a dock or adapter on `cdc_ether` or `cdc_ncm` is skipped too) and write one info line; a USB Ethernet dongle (`r8152`, `ax88179_178a`, `asix`) is still a path, and an interface listed under `[[interfaces]]` is still measured.
 - **A push has no SSID and no private IPv6 address; the title header has one bound (task 0459):**
   the `evil_twin` push says "advertising our network", not the SSID (the event record and the web
   UI keep the full text). A non-public IPv6 address (loopback, link-local, ULA, 2001:db8::/32, an

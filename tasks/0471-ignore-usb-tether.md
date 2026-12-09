@@ -49,3 +49,5 @@ State table (driver from `device/driver`; tests in `link/tether.rs`, `hot_add_te
 We take the phone side, as the owner decided: a tether measured as the home path gives a wrong
 verdict, and a skipped dock costs one config line. The info line names the interface and says
 how to list it under `[[interfaces]]`. It comes once per interface name and process.
+- Surface (review r1 f3): `lw-check/src/web_access.rs:121` reads `list_candidates()`, so a tethering address is no longer offered as a web UI address. This is correct: a phone network is not the home LAN.
+- Follow-up: task 0473 (MAC check for `cdc_*`, skipped links listed in `check`).
