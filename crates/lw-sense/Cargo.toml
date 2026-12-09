@@ -12,14 +12,26 @@ publish.workspace = true
 # on this crate.
 [dependencies]
 anyhow = { workspace = true }
+chrono = { workspace = true }
 libc = "0.2.191"
 lw-model = { workspace = true }
 netlink-sys = "0.8.8"
+# The systemd journal reader (task 0423): pure Rust, MIT. No mmap (a file cut while it is read
+# cannot stop the process); LZ4, ZSTD and XZ data objects.
+sdjournal = { version = "0.1.24", default-features = false, features = ["lz4", "zstd", "xz"] }
 nix = { version = "0.32.0", features = ["socket", "net", "time", "uio"] }
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["net", "time", "rt", "sync", "fs", "macros"] }
 tracing = { workspace = true }
 uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+# Task 0423: the tests write small journal files (keyed hash, ZSTD data objects). Both crates are
+# already in the tree through sdjournal.
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+serde_json = { workspace = true }
+siphasher = { version = "1.0.4", default-features = false, features = ["std"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

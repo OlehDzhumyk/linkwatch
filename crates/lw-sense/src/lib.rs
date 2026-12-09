@@ -24,3 +24,6 @@ pub mod rtnl_events;
 
 // Task 0424.
 pub mod sentinels;
+
+// Task 0423.
+pub mod journal;
