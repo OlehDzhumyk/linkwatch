@@ -15,6 +15,14 @@ pub(super) fn wifi_paths(ctx: &Ctx) -> Vec<String> {
     ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect()
 }
 
+/// Whether the session starts the Wi-Fi tasks (task 0463, rule of task 0457). They run when a
+/// Wi-Fi path exists now, or in auto mode (`hot_add`), where one can join during the run: they
+/// then start with none and wait for one (`open_when_wifi`). Explicit mode with no Wi-Fi path
+/// starts none: its list never grows.
+pub(super) fn wifi_tasks_wanted(ctx: &Ctx) -> bool {
+    !wifi_paths(ctx).is_empty() || ctx.hot_add.is_some()
+}
+
 /// Waits until the run has a Wi-Fi path, then calls `open`. `None`: the stop request came first.
 /// A host with no Wi-Fi path opens no nl80211 socket, so it logs no failed open.
 pub(super) fn open_when_wifi<T>(ctx: &Ctx, open: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<Option<T>> {

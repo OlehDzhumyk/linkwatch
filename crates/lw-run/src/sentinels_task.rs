@@ -2,6 +2,7 @@
 //! the 1 s tick, and a send to that queue never blocks.
 
 use super::*;
+use crate::hot_add::IfaceList;
 use lw_sense::sentinels::{self, Listener, Source};
 
 mod limits {
@@ -15,27 +16,40 @@ mod limits {
 
 pub(super) async fn sentinels_loop(ctx: Ctx) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || {
-        // The listener follows the paths of the run: a path added during the run (task 0457) ends
-        // the listen, and the next one opens with the new list. The list only grows.
-        loop {
-            let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
-            let stop = || stop_wanted(&ctx.shutdown);
-            let end = || stop() || ctx.ifaces.get().len() != names.len();
-            let pause = || {
-                let mut left = limits::RETRY;
-                while !left.is_zero() && !end() {
-                    std::thread::sleep(limits::IDLE);
-                    left = left.saturating_sub(limits::IDLE);
-                }
-            };
-            listen(|| sentinels::open(&names), |e| ctx.emit(e), pause, end);
-            if stop() {
-                return;
-            }
-        }
+        let stop = || stop_wanted(&ctx.shutdown);
+        follow(&ctx.ifaces, stop, sentinels::open, |e| ctx.emit(e), || std::thread::sleep(limits::IDLE));
     })
     .await
     .context("uevent thread")
+}
+
+/// The listener follows the paths of the run: a path added during the run (task 0457) ends the
+/// listen, and the next one opens with the new list. The list only grows. `open` opens a listener
+/// for the names, `idle` is the pause of one `limits::IDLE` step.
+fn follow<S: Source>(
+    list: &IfaceList,
+    stop: impl Fn() -> bool,
+    mut open: impl FnMut(&[String]) -> anyhow::Result<Listener<S>>,
+    mut emit: impl FnMut(EventKind),
+    idle: impl Fn(),
+) {
+    // One flag for the run: a reopen after a hot add must not say `not_seen` again (review f5).
+    let mut said_not_seen = false;
+    loop {
+        let names: Vec<String> = list.get().iter().map(|(n, _)| n.clone()).collect();
+        let end = || stop() || list.get().len() != names.len();
+        let pause = || {
+            let mut left = limits::RETRY;
+            while !left.is_zero() && !end() {
+                idle();
+                left = left.saturating_sub(limits::IDLE);
+            }
+        };
+        listen(|| open(&names), &mut emit, pause, end, &mut said_not_seen);
+        if stop() {
+            return;
+        }
+    }
 }
 
 /// The stop request, or a run that was dropped without one. The runtime waits for this thread when
@@ -44,20 +58,21 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
     *shutdown.borrow() || shutdown.has_changed().is_err()
 }
 
-/// Stores the events until the stop request. A listener that cannot open gives one `not_seen`, one
-/// that fails gives a `gap`; both get a new try after `pause`. The run goes on.
+/// Stores the events until the stop request. A listener that cannot open gives one `not_seen`
+/// (`said_not_seen` says it was given already; an open that works clears it), one that fails gives
+/// a `gap`; both get a new try after `pause`. The run goes on.
 fn listen<S: Source>(
     mut open: impl FnMut() -> anyhow::Result<Listener<S>>,
     mut emit: impl FnMut(EventKind),
     mut pause: impl FnMut(),
     stopping: impl Fn() -> bool,
+    said_not_seen: &mut bool,
 ) {
     let mark = |action| EventKind::Uevent(UeventEvent::new(action, None, None));
-    let mut said_not_seen = false;
     while !stopping() {
         match open() {
             Ok(mut listener) => {
-                said_not_seen = false;
+                *said_not_seen = false;
                 while !stopping() {
                     match listener.next_events() {
                         Ok(events) => events.into_iter().for_each(&mut emit),
@@ -71,10 +86,10 @@ fn listen<S: Source>(
                 listener.flush().into_iter().for_each(&mut emit);
             }
             Err(e) => {
-                if !said_not_seen {
+                if !*said_not_seen {
                     warn!("uevents not seen: {e:#}");
                     emit(mark(UeventAction::NotSeen));
-                    said_not_seen = true;
+                    *said_not_seen = true;
                 }
             }
         }
@@ -89,6 +104,7 @@ mod tests {
     use super::*;
     use lw_sense::rtnl_events::Received;
     use std::cell::Cell;
+    use std::rc::Rc;
 
     #[test]
     fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
@@ -139,10 +155,73 @@ mod tests {
             anyhow::ensure!(tries.get() == 3, "denied");
             Ok(Listener::new(Once(Some(remove.clone())), std::path::Path::new("/nonexistent-lw-root"), &["eth0".into()]))
         };
-        listen(open, |e| stored.push(e), || pauses.set(pauses.get() + 1), || pauses.get() == 3);
+        listen(open, |e| stored.push(e), || pauses.set(pauses.get() + 1), || pauses.get() == 3, &mut false);
         assert_eq!(tries.get(), 3);
         let uevent = |action| EventKind::Uevent(UeventEvent::new(action, None, None));
         let [not_seen, EventKind::HostAlert { .. }, EventKind::Uevent(_), gap] = &stored[..] else { panic!("{stored:?}") };
         assert_eq!((not_seen, gap), (&uevent(UeventAction::NotSeen), &uevent(UeventAction::Gap)));
+    }
+
+    /// A socket that only waits. At its third receive it adds `wlx9` to the list; at the 50th
+    /// receive of all sockets together it sets `stop`, so a loop that never reopens ends the test,
+    /// not hangs it.
+    struct Waiting {
+        list: IfaceList,
+        receives: Rc<Cell<u32>>,
+        stop: Rc<Cell<bool>>,
+    }
+
+    impl Source for Waiting {
+        fn receive(&mut self) -> anyhow::Result<Received> {
+            self.receives.set(self.receives.get() + 1);
+            if self.receives.get() == 3 {
+                self.list.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]);
+            }
+            self.stop.set(self.receives.get() >= 50);
+            Ok(Received::Idle)
+        }
+
+        fn now_ns(&self) -> u64 {
+            0
+        }
+    }
+
+    /// Task 0463 (0457 review f2): a path added during the run ends the listen, and the next
+    /// listener opens with the new list.
+    #[test]
+    fn the_listener_opens_again_with_the_new_list_after_a_path_is_added() {
+        let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+        let (receives, stop) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(false)));
+        let mut opened: Vec<Vec<String>> = Vec::new();
+        let open = |names: &[String]| {
+            opened.push(names.to_vec());
+            let source = Waiting { list: list.clone(), receives: receives.clone(), stop: stop.clone() };
+            Ok(Listener::new(source, std::path::Path::new("/nonexistent-lw-root"), names))
+        };
+        follow(&list, || stop.get(), open, |_| {}, || {});
+        assert_eq!(opened, [vec!["eth0".to_string()], vec!["eth0".to_string(), "wlx9".to_string()]]);
+    }
+
+    /// Task 0463 (0457 review f5): a socket that cannot open says `not_seen` once for the run, not
+    /// once more after each hot add.
+    #[test]
+    fn a_socket_that_cannot_open_says_not_seen_once_also_after_a_hot_add() {
+        let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+        let (idles, mut stored, mut opens) = (Cell::new(0), Vec::new(), Vec::new());
+        let open = |names: &[String]| -> anyhow::Result<Listener<Once>> {
+            opens.push(names.len());
+            anyhow::bail!("denied")
+        };
+        let idle = || {
+            idles.set(idles.get() + 1);
+            if idles.get() == 3 {
+                list.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]); // the hot add, in the first pause
+            }
+        };
+        // 130 steps of 1 s: the add at step 3, then the new list is tried at once and after 60 s.
+        follow(&list, || idles.get() >= 130, open, |e| stored.push(e), idle);
+        assert_eq!(opens[..2], [1, 2], "the new list opens at once after the add");
+        let not_seen = EventKind::Uevent(UeventEvent::new(UeventAction::NotSeen, None, None));
+        assert_eq!(stored, [not_seen]);
     }
 }
