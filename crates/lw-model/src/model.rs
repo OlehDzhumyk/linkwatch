@@ -485,3 +485,5 @@ mod sentinels;
 mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
+mod ipv6_mode;
+pub use ipv6_mode::Ipv6Mode;

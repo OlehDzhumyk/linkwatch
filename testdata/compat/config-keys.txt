@@ -80,3 +80,6 @@ web.view = "token"
 alerts.lang
 alerts.lang = "en"
 alerts.lang = "uk"
+targets.ipv6
+targets.ipv6 = "auto"
+targets.ipv6 = "off"
