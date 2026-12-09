@@ -420,6 +420,9 @@ fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
     ctx.stopping()
 }
 
+#[cfg(test)]
+#[path = "tests/fs_network_facts.rs"]
+mod fs_network_facts;
 mod rtnl_task;
 mod sentinels_task;
 #[cfg(test)]

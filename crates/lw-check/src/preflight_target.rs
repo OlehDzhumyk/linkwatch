@@ -122,4 +122,6 @@ fn vpn_route(root: &Path, ifaces: &[(String, IfaceRole)], sentinel: impl Fn(Vec<
 }
 
 #[cfg(test)]
+mod fs_b11_tests;
+#[cfg(test)]
 mod tests;
