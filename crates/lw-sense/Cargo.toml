@@ -15,7 +15,7 @@ anyhow = { workspace = true }
 chrono = { workspace = true }
 libc = "0.2.191"
 lw-model = { workspace = true }
-netlink-sys = "0.8.8"
+netlink-sys = "0.9.0"
 # The systemd journal reader (task 0423): pure Rust, MIT. No mmap (a file cut while it is read
 # cannot stop the process); LZ4, ZSTD and XZ data objects.
 sdjournal = { version = "0.1.24", default-features = false, features = ["lz4", "zstd", "xz"] }
