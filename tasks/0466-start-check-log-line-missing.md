@@ -54,7 +54,10 @@ Evidence (CI host, `set -a; . "$(git rev-parse --git-common-dir)/handover/ci-hos
 - GREEN fb2fa334 (fix + 50 TEMP copies of the NO-GO test): 1447 tests passed, 2 runs (default and
   `--no-default-features`). Note: CI uses nextest, one process per test, so these 50 runs do not
   share a process; the cross-test case is the RED test above.
-- 5b256231 (TEMP, the NO-GO journal line removed): see the report of the branch.
+- RED a0b6c04e (TEMP, the NO-GO journal line removed): `a_no_go_start_check_never_stops_the_run`
+  failed after 21 s ("the log never got the line"), also on retry; 1395 passed, 2 failed (the
+  other one is the journal test). Two earlier tries of this proof (5b256231, 15b0dfc3) stopped at
+  compile errors, not at tests.
 - A child-process stress in `cargo test` mode was tried (90388f1e) and dropped: clippy forbids
   `Command::new` (no subprocesses).
 The tests in `src/cli/wire/tests.rs` have the same capture pattern; they gain from the witness only
