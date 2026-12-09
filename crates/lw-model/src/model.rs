@@ -360,6 +360,8 @@ pub enum EventKind {
     NetworkChange(NetworkChange),
     /// A retention pass deleted days or changed its clock state (task 0326, ADR 0013 D3 rule 7).
     Retention(crate::RetentionEvent),
+    /// A template hit of the systemd journal, or a state of the journal reader (task 0423).
+    LogFact(LogFact),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -487,3 +489,5 @@ pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEv
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
 mod ipv6_mode;
 pub use ipv6_mode::Ipv6Mode;
+mod log_fact;
+pub use log_fact::{LogFact, LogNotSeen, LogTemplate};

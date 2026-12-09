@@ -1200,3 +1200,29 @@ ControlAccess = "owner"
 ControlAccess = "view"
 ControlOff = "view_only"
 ControlResponse.access
+EventKind(kind="log_fact") & LogFact
+EventKind(kind="log_fact").kind
+LogFact
+LogFact.at
+LogFact.driver
+LogFact.iface
+LogFact.reason_code
+LogFact.role
+LogFact.template
+LogFact.why
+LogNotSeen
+LogNotSeen = "missing"
+LogNotSeen = "not_linux"
+LogNotSeen = "other"
+LogNotSeen = "permission"
+LogTemplate
+LogTemplate = "dhcp_failure"
+LogTemplate = "firmware_restart"
+LogTemplate = "gap"
+LogTemplate = "not_seen"
+LogTemplate = "oom_kill"
+LogTemplate = "other"
+LogTemplate = "supplicant_disconnect"
+LogTemplate = "tx_timeout"
+LogTemplate = "usb_disconnect"
+LogTemplate = "usb_reset"

@@ -166,6 +166,26 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    networks, so use `open` only on a network that you trust.
 5. Save the file.
 
+### Evidence level `diagnose`: the system journal (optional)
+
+At the default level the service does not read the system journal. Each session then has one
+`log_fact` entry `not_seen` (`why: permission`): kernel and network-service facts are unknown,
+not absent. To give the service read access to the journal, add a drop-in file:
+
+```sh
+sudo mkdir -p /etc/systemd/system/linkwatch.service.d
+printf '[Service]\nSupplementaryGroups=systemd-journal\n' | sudo tee /etc/systemd/system/linkwatch.service.d/diagnose.conf
+sudo systemctl daemon-reload && sudo systemctl restart linkwatch
+```
+
+The service then reads the kernel lines and the lines of NetworkManager, wpa_supplicant, iwd,
+systemd-networkd, dhcpcd and dhclient, from the time it starts. It stores only a template id and
+typed fields (driver, monitored interface, reason code) for a fixed list: Wi-Fi firmware restart,
+USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect, DHCP failure. It never
+stores the text of a line. The cost: the group can read the logs of every service on this
+computer. `ProtectKernelLogs=yes` and `PrivateDevices=yes` stay. To go back to the default level,
+delete the file and run the last command again.
+
 ## 5. Check before the run
 
 The service also runs this check itself at each start (without the web port line and without a

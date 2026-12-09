@@ -358,3 +358,11 @@ event.rtnl.family
 event.rtnl.gateway_mac_hash
 event.rtnl.iface
 event.rtnl.lost
+event.log_fact
+event.log_fact.at
+event.log_fact.driver
+event.log_fact.iface
+event.log_fact.reason_code
+event.log_fact.role
+event.log_fact.template
+event.log_fact.why
