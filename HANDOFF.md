@@ -21,7 +21,6 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 |------|-------------------|-----------|--------------|-------------|
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
 | 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | 0454 fixes 768b2bcc CI green; now builder in main.rs | local golden + perf B, review r2 (0454), merge; then 0434 |
-| 0453 | t3/w54-0453 | w54-0453 (Sonnet) | pack headline (0436 item 1), 24-hour UI time | Opus review, local golden, merge |
 
 
 Owner waits (2026-12-08 evening):
@@ -55,7 +54,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
 | D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
 | D8 | 0423 step 2 needs sdjournal 0.1.24 (MSRV 1.100.1); CI image is rust 1.100.0 | apply `.git/handover/0423-ci-rust-1.100.1.patch` / own parser (~1000 lines) | apply the patch |
-| D9 | One time format in the English UI (task 0453) | 24-hour everywhere / 12-hour everywhere | 24-hour (charts use it) |
+| D9 | (done in 0453 commit 57625b24; a no = revert it, fix CHANGELOG, new screenshot) One time format in the English UI (task 0453) | 24-hour everywhere / 12-hour everywhere | 24-hour (charts use it) |
 | D10 | 0326 2c: a daily summary loads the UTC day only (not day + 1 h before, ADR 0013 D6 rule 2); midnight outage = cut_at_end + cut_at_start | accept / keep +1 h | accept (one clip rule) |
 | D7 | Drops proposed by plan | drop 0172, 0283, 0284, 0182; close 0441 / keep | drop and close |
 
