@@ -263,6 +263,12 @@ export function episodeRow(ep: ReportEpisode, withContext = true, live = false):
   ctx.length ? el("div", { class: "inc-ctxs" }, ...ctx) : null));
 }
 
+/** ADR 0013 D4 rule 3: the first line of the list names the start of the kept data. */
+function keptFromLine(rep: ReportResponse): HTMLElement | null {
+  const from = rep.findings.find((m) => m.code === "f_data_kept_from")?.args["from"];
+  return from ? el("li", { class: "empty small inc-kept", text: t("report.kept_from", { from }) }) : null;
+}
+
 function renderIncidents(rep: ReportResponse): void {
   const list = byId("incidents");
   const br = state.brushRange;
@@ -274,11 +280,13 @@ function renderIncidents(rep: ReportResponse): void {
       })
     : rep.episodes;
   byId("inc-count").textContent = br ? `${shown.length} / ${rep.episodes.length}` : String(rep.episodes.length);
+  const kept = keptFromLine(rep);
+  const first = kept ? [kept] : [];
   if (!shown.length) {
-    list.replaceChildren(el("li", { class: "empty small", text: t("report.inc_empty") }));
+    list.replaceChildren(...first, el("li", { class: "empty small", text: t("report.inc_empty") }));
     return;
   }
-  list.replaceChildren(...shown.slice(0, 60).map((e) => episodeRow(e)));
+  list.replaceChildren(...first, ...shown.slice(0, 60).map((e) => episodeRow(e)));
 }
 
 /** Updates the incidents list for the active brush zoom range. */

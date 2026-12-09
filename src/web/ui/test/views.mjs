@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { installFakeDom } from "./fake_dom.mjs";
 import { runSignInTests } from "./signin.mjs";
 import { runFirstRunTests } from "./first_run.mjs";
+import { checkKeptFrom } from "./kept_from.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -522,6 +523,7 @@ export async function runViewTests(root, fail) {
   checkStaleSessionRow(ui, fail);
   checkStaleOpenRun(ui, fail);
   checkLittleMeasured(ui, fail);
+  checkKeptFrom(ui, emptyReport, fail);
   await checkOutageAlert(ui, fail);
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {

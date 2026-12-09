@@ -223,6 +223,11 @@ export function episodeRow(ep, withContext = true, live = false) {
         onclick: () => bus.dispatchEvent(new CustomEvent(live ? "focus-live-time" : "focus-time", { detail: ep.start })),
     }, el("div", { class: "inc-top" }, el("span", { class: "inc-meta" }, el("span", { class: "mono small", text: fmtTime(ep.start) }), el("span", { class: "mono small inc-iface", text: ep.iface }), ep.band ? el("span", { class: "badge", text: ep.band }) : null, ep.speedtest_active ? el("span", { class: "badge badge-warn", text: t("report.load_tag") }) : null, attrBadge, onsetBadge, el("strong", { class: "small", text: fmtDur(ep.duration_s) })), el("span", { class: "pill small " + cTone, text: cLbl })), ctx.length ? el("div", { class: "inc-ctxs" }, ...ctx) : null));
 }
+/** ADR 0013 D4 rule 3: the first line of the list names the start of the kept data. */
+function keptFromLine(rep) {
+    const from = rep.findings.find((m) => m.code === "f_data_kept_from")?.args["from"];
+    return from ? el("li", { class: "empty small inc-kept", text: t("report.kept_from", { from }) }) : null;
+}
 function renderIncidents(rep) {
     const list = byId("incidents");
     const br = state.brushRange;
@@ -234,11 +239,13 @@ function renderIncidents(rep) {
         })
         : rep.episodes;
     byId("inc-count").textContent = br ? `${shown.length} / ${rep.episodes.length}` : String(rep.episodes.length);
+    const kept = keptFromLine(rep);
+    const first = kept ? [kept] : [];
     if (!shown.length) {
-        list.replaceChildren(el("li", { class: "empty small", text: t("report.inc_empty") }));
+        list.replaceChildren(...first, el("li", { class: "empty small", text: t("report.inc_empty") }));
         return;
     }
-    list.replaceChildren(...shown.slice(0, 60).map((e) => episodeRow(e)));
+    list.replaceChildren(...first, ...shown.slice(0, 60).map((e) => episodeRow(e)));
 }
 /** Updates the incidents list for the active brush zoom range. */
 export function renderIncidentsForCurrentReport() {
