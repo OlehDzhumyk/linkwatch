@@ -95,3 +95,18 @@ fn a_reason_code_round_trips() {
     }
     assert_eq!(Reason::from_code("from_a_newer_version"), None);
 }
+
+/// The mark of a whole session: the readiness and the trust, no moment.
+#[test]
+fn the_mark_of_a_session_reads_readiness_and_trust() {
+    for (readiness, trust, want) in [
+        (Some(Go), TrustLevel::Clean, CanaryHealth::Healthy),
+        (Some(GoWithCaveats), TrustLevel::Caution, CanaryHealth::Healthy),
+        (Some(Go), TrustLevel::Polluted, CanaryHealth::NotHealthy(Reason::ObserverPolluted)),
+        (Some(NoGo), TrustLevel::Clean, CanaryHealth::NotHealthy(Reason::ReadinessNoGo)),
+        (None, TrustLevel::Clean, CanaryHealth::Unknown),
+        (None, TrustLevel::Polluted, CanaryHealth::NotHealthy(Reason::ObserverPolluted)),
+    ] {
+        assert_eq!(session(readiness, trust), want, "{readiness:?} {trust:?}");
+    }
+}

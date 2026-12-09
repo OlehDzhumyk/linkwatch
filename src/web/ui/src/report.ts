@@ -2,6 +2,7 @@
 // and the per-point table of the Map view. Also the shared incident row and verdict sentence.
 
 import type { Attribution } from "./api/Attribution.js";
+import type { CanaryState } from "./api/CanaryState.js";
 import type { Confidence } from "./api/Confidence.js";
 import type { NetworkCause } from "./api/NetworkCause.js";
 import type { ReportEpisode } from "./api/ReportEpisode.js";
@@ -152,6 +153,28 @@ function renderKpis(rep: ReportResponse): void {
       rep.router.wan_rx_mbps_p95 !== null ? t("report.p95", { v: rep.router.wan_rx_mbps_p95.toFixed(1) }) : null, ""));
   }
   box.replaceChildren(...cards);
+}
+
+const CANARY_TONE = { healthy: "ok", not_healthy: "warn", unknown: "" } as const satisfies Record<CanaryState, string>;
+
+/**
+ * The canary health mark of the session (task 0435): the measuring host, trusted or not. A mark
+ * that is not healthy says why and says that linkwatch does not blame the network; it never
+ * gives a network answer of its own.
+ */
+export function canaryText(rep: ReportResponse): string {
+  const c = rep.canary;
+  if (c.state === "healthy") return t("report.canary.healthy");
+  if (c.state === "unknown") return t("report.canary.unknown");
+  const code = c.reason ?? "";
+  return t("report.canary.not_healthy", { reason: tDyn("report.canary.reason." + code, code) });
+}
+
+function renderCanary(rep: ReportResponse): void {
+  const box = byId("report-canary");
+  box.textContent = canaryText(rep);
+  box.className = ("verdict-explain canary-mark " + CANARY_TONE[rep.canary.state]).trim();
+  box.hidden = false;
 }
 
 /** Session-wide limits (masking): what this session cannot prove, listed once. */
@@ -347,6 +370,7 @@ export function renderReport(): void {
   const vEl = byId("rep-verdict");
   if (!rep) {
     vEl.hidden = true;
+    byId("report-canary").hidden = true;
     byId("report-kpis").replaceChildren(el("div", { class: "empty", text: t("report.analyzing") }));
     byId("hourly-wrap").hidden = true;
     byId("inc-count").textContent = "0";
@@ -357,6 +381,7 @@ export function renderReport(): void {
   vEl.hidden = false;
   vEl.textContent = verdictSentence(rep);
   vEl.className = "verdict-explain " + headlineLabel(rep.verdict, rep.verdict_code)[1];
+  renderCanary(rep);
   renderKpis(rep);
   renderBlinds(rep);
   renderHourly(rep);

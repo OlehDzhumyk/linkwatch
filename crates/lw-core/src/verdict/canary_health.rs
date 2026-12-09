@@ -114,6 +114,14 @@ pub fn report(f: &Facts<'_>, trust: TrustLevel) -> CanaryHealth {
     judge(f, trust == TrustLevel::Polluted)
 }
 
+/// The mark of a whole session, for the report surfaces that show one mark for it: the readiness
+/// at the start and Observer Trust. The facts of one moment (host alerts, a host stall) belong to
+/// an answer at a time, so the daily summary and the mark lookup give them to [`report`].
+pub fn session(readiness: Option<StartReadiness>, trust: TrustLevel) -> CanaryHealth {
+    let at = DateTime::<Utc>::default();
+    report(&Facts::tick(at, readiness, false, &[]), trust)
+}
+
 fn judge(f: &Facts<'_>, polluted: bool) -> CanaryHealth {
     let reason = if f.readiness == Some(StartReadiness::NoGo) {
         Some(Reason::ReadinessNoGo)

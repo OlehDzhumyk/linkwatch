@@ -1207,3 +1207,11 @@ StartReadiness = "go"
 StartReadiness = "go_with_caveats"
 StartReadiness = "no_go"
 StartReadiness = "other"
+CanaryMark
+CanaryMark.reason
+CanaryMark.state
+CanaryState
+CanaryState = "healthy"
+CanaryState = "not_healthy"
+CanaryState = "unknown"
+ReportResponse.canary

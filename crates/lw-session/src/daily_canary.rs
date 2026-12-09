@@ -9,8 +9,8 @@
 use crate::analyze::TrustLevel;
 use crate::model::daily_summary::DailyCanary;
 use crate::model::{Envelope, EventKind, Record, StartReadiness, Stream};
-use crate::verdict::canary_health::{self, CanaryHealth, Facts};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use lw_core::verdict::canary_health::{self, CanaryHealth, Facts};
 use std::path::Path;
 
 /// How many days before the day the readiness event is looked for. Reason: a run that goes on

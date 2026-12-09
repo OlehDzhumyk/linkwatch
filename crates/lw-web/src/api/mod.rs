@@ -7,6 +7,7 @@
 //! helpers that more than one tab uses.
 
 mod auth;
+mod canary_mark;
 #[cfg(test)]
 mod compat_tests;
 mod control;
