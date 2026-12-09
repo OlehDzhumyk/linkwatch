@@ -346,3 +346,83 @@ fn week_long_session_load_from_disk() {
     assert_eq!(rep.report.episodes.len(), again.report.episodes.len());
     assert!(rep.report.episodes.len() > 100);
 }
+
+/// The collector streams of tasks 0421 (rtnetlink events), 0422 (run counters, about 5.6 MB a day)
+/// and 0425 (DHCP lease) at the second `i`, at their rates in the monitor.
+fn collector_lines(i: i64) -> Vec<Record> {
+    let mut out = Vec::new();
+    if i % 5 == 0 {
+        let link = |iface: &str| LinkCounters {
+            iface: iface.into(),
+            carrier_changes: Some(2),
+            rx_errors: Some(0),
+            tx_errors: Some(0),
+            rx_dropped: Some((i / 600) as u64),
+            tx_dropped: Some(0),
+            rx_crc_errors: Some(0),
+            speed_mbps: Some(1000),
+            duplex: Some("full".into()),
+        };
+        out.push(Record::Counters(RunCounters { secs: Some(5.0), links: vec![link("wlo1"), link("eth0")], ..Default::default() }));
+    }
+    if i % 30 == 7 {
+        out.push(Record::Event(EventKind::Rtnl(RtnlEvent::new(RtnlChange::GatewayReachable, Some("eth0")))));
+    }
+    if i % 86_400 == 3_600 {
+        let lease = DhcpLeaseEvent {
+            iface: "eth0".into(),
+            lease: None,
+            changed: Vec::new(),
+            prev_server: None,
+            not_seen: Some(LeaseNotSeen::NoFile),
+        };
+        out.push(Record::Event(EventKind::DhcpLease(lease)));
+    }
+    out
+}
+
+/// Task 0326 round 2b (ADR 0013 D5 rule 7): a continuous session of 60 days with every stream, the
+/// collector streams included. The live analysis reads the 7-day window only: its peak memory stays
+/// within 96 MB above the base, and it is the same at day 30 and at day 60 (it does not grow with
+/// the session). Prints the numbers for docs/ROADMAP.md §9.
+#[test]
+#[ignore = "perf measurement; run explicitly (release build, a few GB of free disk)"]
+fn sixty_day_continuous_session_window_memory() {
+    use crate::session::{LiveSession, LoadOpts, limits::ANALYSIS_WINDOW_DAYS, window::first_day};
+    use crate::store::synth::{SynthSession, meta};
+    const BOUND_KB: u64 = 96 * 1024;
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let d = perf_dir();
+    let mut s = SynthSession::create(d.path(), &meta("perf60", t0), t0).unwrap();
+    let mut g = Gen::new(true);
+    let mut window_peak = |s: &mut SynthSession, days: i64| -> u64 {
+        for i in (days - 30) * 86_400..days * 86_400 {
+            let mut recs = g.tick(i);
+            recs.extend(collector_lines(i));
+            s.write(t0 + Duration::seconds(i), recs);
+        }
+        s.wait_compressions();
+        let today = (t0 + Duration::days(days) - Duration::seconds(1)).date_naive();
+        reset_hwm();
+        let base = rss_kb();
+        let mut live = LiveSession::open_from(s.dir(), LoadOpts::default(), Some(first_day(today, ANALYSIS_WINDOW_DAYS))).unwrap();
+        let lines = live.refresh();
+        let rep = live.report().report;
+        let peak = hwm_kb().saturating_sub(base);
+        let (bytes, plain, gz) = disk_size(s.dir());
+        println!(
+            "perf-60: day {days}: {} MB on disk ({plain} plain, {gz} gzip); window {lines} lines, {} episodes; VmHWM {} kB, {peak} kB above the base {base} kB",
+            bytes / 1_000_000,
+            rep.episodes.len(),
+            hwm_kb(),
+        );
+        assert!(rep.kept_from.is_some(), "day {days}: the window cuts the session");
+        peak
+    };
+    let at_30 = window_peak(&mut s, 30);
+    let at_60 = window_peak(&mut s, 60);
+    s.finish().unwrap();
+    assert!(at_60 <= BOUND_KB, "{at_60} kB above the base at day 60; the bound is {BOUND_KB} kB");
+    // The same window at both lengths: a growth of more than 10 % is a leak of the session length.
+    assert!(at_60 <= at_30 + at_30 / 10, "day 30: {at_30} kB, day 60: {at_60} kB");
+}
