@@ -185,10 +185,8 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
         let s = summary.clone();
         tasks.spawn(supervise("probe", ctx.clone(), move |c| tick_loop(c, s.clone())));
     }
-    // Auto mode can add a Wi-Fi path during the run (task 0457): the Wi-Fi tasks then start with
-    // none and wait for one (`open_when_wifi`).
-    let has_wifi = ctx.ifaces.get().iter().any(|(_, r)| *r == IfaceRole::Wifi);
-    if has_wifi || ctx.hot_add.is_some() {
+    // Auto mode can add a Wi-Fi path during the run (task 0457): `wifi_tasks_wanted`.
+    if wifi_tasks_wanted(ctx) {
         tasks.spawn(supervise("wifi", ctx.clone(), wifi_loop));
         if cfg.intervals.scan_s > 0 {
             tasks.spawn(supervise("wifi_scan", ctx.clone(), wifi_scan_loop));

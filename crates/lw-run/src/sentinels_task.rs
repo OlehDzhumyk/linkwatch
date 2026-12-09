@@ -2,6 +2,7 @@
 //! the 1 s tick, and a send to that queue never blocks.
 
 use super::*;
+use crate::hot_add::IfaceList;
 use lw_sense::sentinels::{self, Listener, Source};
 
 mod limits {
@@ -15,27 +16,38 @@ mod limits {
 
 pub(super) async fn sentinels_loop(ctx: Ctx) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || {
-        // The listener follows the paths of the run: a path added during the run (task 0457) ends
-        // the listen, and the next one opens with the new list. The list only grows.
-        loop {
-            let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
-            let stop = || stop_wanted(&ctx.shutdown);
-            let end = || stop() || ctx.ifaces.get().len() != names.len();
-            let pause = || {
-                let mut left = limits::RETRY;
-                while !left.is_zero() && !end() {
-                    std::thread::sleep(limits::IDLE);
-                    left = left.saturating_sub(limits::IDLE);
-                }
-            };
-            listen(|| sentinels::open(&names), |e| ctx.emit(e), pause, end);
-            if stop() {
-                return;
-            }
-        }
+        let stop = || stop_wanted(&ctx.shutdown);
+        follow(&ctx.ifaces, stop, |names| sentinels::open(names), |e| ctx.emit(e), || std::thread::sleep(limits::IDLE));
     })
     .await
     .context("uevent thread")
+}
+
+/// The listener follows the paths of the run: a path added during the run (task 0457) ends the
+/// listen, and the next one opens with the new list. The list only grows. `open` opens a listener
+/// for the names, `idle` is the pause of one `limits::IDLE` step.
+fn follow<S: Source>(
+    list: &IfaceList,
+    stop: impl Fn() -> bool,
+    mut open: impl FnMut(&[String]) -> anyhow::Result<Listener<S>>,
+    mut emit: impl FnMut(EventKind),
+    idle: impl Fn(),
+) {
+    loop {
+        let names: Vec<String> = list.get().iter().map(|(n, _)| n.clone()).collect();
+        let end = || stop() || list.get().len() != names.len();
+        let pause = || {
+            let mut left = limits::RETRY;
+            while !left.is_zero() && !end() {
+                idle();
+                left = left.saturating_sub(limits::IDLE);
+            }
+        };
+        listen(|| open(&names), &mut emit, pause, end);
+        if stop() {
+            return;
+        }
+    }
 }
 
 /// The stop request, or a run that was dropped without one. The runtime waits for this thread when
