@@ -85,6 +85,16 @@ fn a_push_has_no_non_public_address() {
         ("x:::1 up", "x:<private address> up"),
         // An all-hex label reads as the first group of one address: the run is redacted whole.
         ("cafe:fe80::1 lost", "<private address> lost"),
+        // A word of hex digits that is no first group (5 or more digits, or an invalid run) is a label.
+        ("added:fe80::1", "added:<private address>"),
+        ("faded:fd00::1", "faded:<private address>"),
+        ("FACADE:FE80::1", "FACADE:<private address>"),
+        ("deadbeef:fe80::1", "deadbeef:<private address>"),
+        ("eth0.12345:fe80::1", "eth0.12345:<private address>"),
+        // An empty word or a non-ASCII word before the colon is a label as well.
+        ("x :fe80::1", "x :<private address>"),
+        ("é:fd00::1", "é:<private address>"),
+        ("шлюз:fe80::1", "шлюз:<private address>"),
         // The tail of a public address is not an address, after a label as well.
         ("gateway:2001:4860:4860::8888 up", "gateway:2001:4860:4860::8888 up"),
         // The same shapes that are not private stay.
