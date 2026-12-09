@@ -14,6 +14,7 @@
 //! | No journal directory at start, created later | `not_seen` with `why: missing`; the try after the directory came opens it at its tail |
 //! | Journal rotation during a poll | the library sees the new file (inotify on the directory, or the 1 s stat fallback) and goes on at its start; the archived file keeps its read position |
 //! | A file open for write with a torn tail entry | read with file I/O (no mmap, so no SIGBUS); the library reads only entries that the header has committed, and the torn entry on a later poll |
+//! | A file that cannot be read beside files that can (a user journal) | the library skips it; an idle poll still takes 1 s, so the loop does not spin |
 //! | A corrupt or unreadable file, or a failed poll | one `gap`; the reader opens again at the tail after 60 s |
 //! | Entry of a unit outside the allow-list | the library filter drops it; this code never sees it |
 //! | Firmware restart or USB reset of a monitored interface | the fact, and the existing `driver_reset` host alert without a cause |
