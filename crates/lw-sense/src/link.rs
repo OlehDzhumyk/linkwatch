@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
+mod tether;
+
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
