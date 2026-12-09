@@ -6,6 +6,11 @@ use std::fmt::{Debug, Write as _};
 use tracing::field::{Field, Visit};
 use tracing::span;
 
+// A `#[path]` module: `tests.rs`, the parent of this file, is not an owned file of task 0469.
+#[path = "log_capture.rs"]
+mod log_capture;
+use log_capture::capture;
+
 /// Keeps the text of every ERROR event.
 #[derive(Clone, Default)]
 struct Errors(Arc<Mutex<Vec<String>>>);
@@ -51,7 +56,8 @@ fn a_broken_site_file_gives_one_error_line_that_names_it_once() {
     std::fs::write(stored.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
 
     let errors = Errors::default();
-    tracing::subscriber::with_default(errors.clone(), || next_start(&cfg, &[]));
+    let _capture = capture(errors.clone());
+    next_start(&cfg, &[]);
     let lines = errors.0.lock().unwrap();
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0].matches(site.to_str().unwrap()).count(), 1, "{}", lines[0]);
@@ -65,10 +71,9 @@ fn a_line_called_first_by_another_thread_is_captured() {
         tracing::error!("first called by another thread");
     }
     let errors = Errors::default();
-    tracing::subscriber::with_default(errors.clone(), || {
-        std::thread::spawn(line).join().unwrap();
-        line();
-    });
+    let _capture = capture(errors.clone());
+    std::thread::spawn(line).join().unwrap();
+    line();
     let lines = errors.0.lock().unwrap();
     assert_eq!(lines.len(), 1, "the line is missing: {lines:?}");
 }

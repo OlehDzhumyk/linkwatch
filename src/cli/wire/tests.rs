@@ -1,12 +1,13 @@
 //! The run-web seam as the binary wires it: the real monitor and the real web frontend.
 
 use super::web_frontend;
+use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
 use lw_run::{Frontend, RunOpts, StartFrontend};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, oneshot};
 
@@ -28,32 +29,6 @@ impl DataDir {
 impl Drop for DataDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The log lines of this thread.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Log {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Log {
-    /// Captures what the current thread logs while the guard lives.
-    fn capture(&self) -> tracing::subscriber::DefaultGuard {
-        let log = self.clone();
-        tracing::subscriber::set_default(tracing_subscriber::fmt().with_ansi(false).with_writer(move || log.clone()).finish())
-    }
-
-    fn lines_with(&self, part: &str) -> Vec<String> {
-        String::from_utf8_lossy(&self.0.lock().unwrap()).lines().filter(|l| l.contains(part)).map(str::to_string).collect()
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::cli::test_log::Log;
 use crate::cli::wire::web_frontend_with;
 use lw_check::readiness::ReadyItem;
 use lw_config::IfaceConfig;
@@ -8,58 +9,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{Notify, broadcast, oneshot};
+use tokio::sync::{broadcast, oneshot};
 use tracing::info;
 use web::{CheckLevel, LineLevel, StartCheckPhase};
 
 /// Longest wait for something that takes a few seconds at most.
 const PATIENCE: Duration = Duration::from_secs(20);
-
-/// The log lines of this thread. Each write wakes `holds`.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
-
-impl std::io::Write for Log {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        self.1.notify_one();
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Log {
-    /// Captures what the current thread logs while the guard lives.
-    ///
-    /// Task 0466: tracing stores, for each log line, whether a subscriber wants it, at the first
-    /// call of the line. With one subscriber in the process (tracing-core 0.1.36 `JustOne`), it
-    /// asks only the subscriber of the thread of that first call. A capture that is the only
-    /// subscriber then loses each line that a thread without a capture called first. The witness
-    /// lives for the whole process: with it, a capture is never the only subscriber, so tracing
-    /// asks all of them.
-    fn capture(&self) -> tracing::subscriber::DefaultGuard {
-        static WITNESS: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
-        WITNESS.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
-        let log = self.clone();
-        tracing::subscriber::set_default(tracing_subscriber::fmt().with_ansi(false).with_writer(move || log.clone()).finish())
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
-    }
-
-    /// Waits until the log holds `want`, woken by each write (no sleep, no sample count). False after `limit`.
-    async fn holds(&self, want: &str, limit: Duration) -> bool {
-        let found = async {
-            while !self.text().contains(want) {
-                self.1.notified().await
-            }
-        };
-        tokio::time::timeout(limit, found).await.is_ok()
-    }
-}
 
 fn line(level: Level, code: &'static str, name: &str, detail: &str, fix: Option<&str>) -> Item {
     Item { code, level, name: name.into(), detail: detail.into(), fix: fix.map(String::from) }
