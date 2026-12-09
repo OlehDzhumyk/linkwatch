@@ -71,6 +71,7 @@ fn run_listen(fails: u32, stop_at: u32) -> Ran {
             waits == stop_at
         },
         || received.get(),
+        &mut false,
     );
     assert!(ended.is_ok(), "{ended:?}");
     Ran { stored, opens, waits }

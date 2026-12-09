@@ -1,7 +1,7 @@
 ---
 id: 0463
 title: Tests for the hot-add task wiring (0457 review f1-f3)
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0457
@@ -14,12 +14,19 @@ Review `reviews/2026-12-09-0457-claude-opus-5-5-r1.md` (round 1, verdict merge) 
 
 ## Done when
 
-- [ ] f1: a test fails when the Wi-Fi spawn rule for auto mode is removed (a run with no Wi-Fi path at start, then a Wi-Fi path is added, gets station and power-save records).
-- [ ] f2: a test fails when the rtnl or uevent listener does not reopen after the path list grows.
-- [ ] f3: a link, address or route change of a start path in the reopen gap is not lost (a test row), or the gap is written as a known limit in rtnl_task.rs with the reason.
-- [ ] f5 (nit): a listener that cannot open sends `NotSeen` once per run, not once per hot add.
-- [ ] No new Verdict, cause or Attribution; golden diff empty.
+- [x] f1: a test fails when the Wi-Fi spawn rule for auto mode is removed (a run with no Wi-Fi path at start, then a Wi-Fi path is added, gets station and power-save records).
+- [x] f2: a test fails when the rtnl or uevent listener does not reopen after the path list grows.
+- [x] f3: the gap is written as a known limit at `rtnl_loop`'s `follow` in rtnl_task.rs with the reason (no test: it would pin a known defect).
+- [x] f5 (nit): a listener that cannot open sends `NotSeen` once per run, not once per hot add.
+- [x] No new Verdict, cause or Attribution; golden diff empty.
 
 ## How to check
 
 Full CI on the CI host; show each new test red with the fix reverted.
+
+## Follow-ups
+
+- Review 0457 f3: a change of a start path in the reopen gap of the rtnl listener is lost, because
+  `Listener::new` takes a new snapshot as its baseline. A fix changes lw-sense (carry the old
+  baseline into the new listener); task 0463 does not touch that crate. Known limit, comment in
+  `crates/lw-run/src/rtnl_task.rs` at `follow`.

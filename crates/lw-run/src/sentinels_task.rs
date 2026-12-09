@@ -33,6 +33,8 @@ fn follow<S: Source>(
     mut emit: impl FnMut(EventKind),
     idle: impl Fn(),
 ) {
+    // One flag for the run: a reopen after a hot add must not say `not_seen` again (review f5).
+    let mut said_not_seen = false;
     loop {
         let names: Vec<String> = list.get().iter().map(|(n, _)| n.clone()).collect();
         let end = || stop() || list.get().len() != names.len();
@@ -43,7 +45,7 @@ fn follow<S: Source>(
                 left = left.saturating_sub(limits::IDLE);
             }
         };
-        listen(|| open(&names), &mut emit, pause, end);
+        listen(|| open(&names), &mut emit, pause, end, &mut said_not_seen);
         if stop() {
             return;
         }
@@ -56,20 +58,21 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
     *shutdown.borrow() || shutdown.has_changed().is_err()
 }
 
-/// Stores the events until the stop request. A listener that cannot open gives one `not_seen`, one
-/// that fails gives a `gap`; both get a new try after `pause`. The run goes on.
+/// Stores the events until the stop request. A listener that cannot open gives one `not_seen`
+/// (`said_not_seen` says it was given already; an open that works clears it), one that fails gives
+/// a `gap`; both get a new try after `pause`. The run goes on.
 fn listen<S: Source>(
     mut open: impl FnMut() -> anyhow::Result<Listener<S>>,
     mut emit: impl FnMut(EventKind),
     mut pause: impl FnMut(),
     stopping: impl Fn() -> bool,
+    said_not_seen: &mut bool,
 ) {
     let mark = |action| EventKind::Uevent(UeventEvent::new(action, None, None));
-    let mut said_not_seen = false;
     while !stopping() {
         match open() {
             Ok(mut listener) => {
-                said_not_seen = false;
+                *said_not_seen = false;
                 while !stopping() {
                     match listener.next_events() {
                         Ok(events) => events.into_iter().for_each(&mut emit),
@@ -83,10 +86,10 @@ fn listen<S: Source>(
                 listener.flush().into_iter().for_each(&mut emit);
             }
             Err(e) => {
-                if !said_not_seen {
+                if !*said_not_seen {
                     warn!("uevents not seen: {e:#}");
                     emit(mark(UeventAction::NotSeen));
-                    said_not_seen = true;
+                    *said_not_seen = true;
                 }
             }
         }
@@ -152,7 +155,7 @@ mod tests {
             anyhow::ensure!(tries.get() == 3, "denied");
             Ok(Listener::new(Once(Some(remove.clone())), std::path::Path::new("/nonexistent-lw-root"), &["eth0".into()]))
         };
-        listen(open, |e| stored.push(e), || pauses.set(pauses.get() + 1), || pauses.get() == 3);
+        listen(open, |e| stored.push(e), || pauses.set(pauses.get() + 1), || pauses.get() == 3, &mut false);
         assert_eq!(tries.get(), 3);
         let uevent = |action| EventKind::Uevent(UeventEvent::new(action, None, None));
         let [not_seen, EventKind::HostAlert { .. }, EventKind::Uevent(_), gap] = &stored[..] else { panic!("{stored:?}") };

@@ -31,6 +31,8 @@ fn follow<S: Source>(
     mut emit: impl FnMut(RtnlEvent),
     idle: impl Fn(),
 ) -> anyhow::Result<()> {
+    // One flag for the run: a reopen after a hot add must not say `NotSeen` again (review f5).
+    let mut not_seen = false;
     loop {
         let names: Vec<String> = list.get().iter().map(|(n, _)| n.clone()).collect();
         let end = || stop() || list.get().len() != names.len();
@@ -38,7 +40,7 @@ fn follow<S: Source>(
             idle();
             end()
         };
-        listen(|| open(&names), &mut emit, wait, end)?;
+        listen(|| open(&names), &mut emit, wait, end, &mut not_seen)?;
         if stop() {
             return Ok(());
         }
@@ -57,23 +59,27 @@ const IDLE: Duration = Duration::from_secs(1);
 /// first snapshot can time out at a busy start; a fault that stays costs one try a minute.
 const RETRY_WAITS: u32 = 60;
 
-/// Stores the changes until the stop request. A listener that cannot start gives one `not_seen`,
-/// then it is opened again every `RETRY_WAITS` waits: the run goes on, and these changes are unknown
-/// until it opens. `wait` ends the wait with `true` at the stop request.
+/// Stores the changes until the stop request. A listener that cannot start gives one `not_seen`
+/// (`not_seen` says it was given already; an open that works clears it), then it is opened again
+/// every `RETRY_WAITS` waits: the run goes on, and these changes are unknown until it opens. `wait`
+/// ends the wait with `true` at the stop request.
 fn listen<S: Source>(
     mut open: impl FnMut() -> anyhow::Result<Listener<S>>,
     mut emit: impl FnMut(RtnlEvent),
     mut wait: impl FnMut() -> bool,
     stopping: impl Fn() -> bool,
+    not_seen: &mut bool,
 ) -> anyhow::Result<()> {
-    let mut not_seen = false;
     let mut listener = loop {
         match open() {
-            Ok(l) => break l,
-            Err(e) if !not_seen => {
+            Ok(l) => {
+                *not_seen = false;
+                break l;
+            }
+            Err(e) if !*not_seen => {
                 warn!("rtnetlink events not seen, retry every {RETRY_WAITS} s: {e:#}");
                 emit(RtnlEvent::new(RtnlChange::NotSeen, None));
-                not_seen = true;
+                *not_seen = true;
             }
             Err(e) => tracing::debug!("rtnetlink events still not seen: {e:#}"),
         }

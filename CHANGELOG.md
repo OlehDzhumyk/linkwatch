@@ -503,6 +503,9 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **One "not seen" per run for the event listeners (task 0463):** when the rtnetlink or uevent
+  listener cannot open, it now says `NotSeen` / `not_seen` once for the run. Before, each hot-added
+  path (task 0457) reopened the listener and added one more mark.
 - **Almost nothing measured is not "healthy" (task 0390):** when the report has no episode and its
   paths had link and an address for under 5% of the ticks that were seen (all paths together), the
   headline is the new code `little_measured`, with verdict `unknown`, in the web, JSON and Markdown
