@@ -149,19 +149,35 @@ fn ticks_with(samples: &[Sample], has: impl Fn(&Sample) -> bool) -> Vec<usize> {
     samples.iter().enumerate().filter(|(_, s)| has(s)).map(|(i, _)| i).collect()
 }
 
+/// What one profile does in its first ticks.
+#[derive(Clone, Copy)]
+struct ProfileRow {
+    profile: &'static str,
+    /// Ticks read.
+    ticks: usize,
+    period_ms: i64,
+    /// The ticks with TCP probes, and the ticks with a DNS query.
+    tcp_ticks: &'static [usize],
+    dns_ticks: &'static [usize],
+}
+
+const PROFILES: [ProfileRow; 3] = [
+    ProfileRow { profile: "light", ticks: 7, period_ms: 5000, tcp_ticks: &[0, 6], dns_ticks: &[0, 6] },
+    ProfileRow { profile: "standard", ticks: 11, period_ms: 1000, tcp_ticks: &[0, 5, 10], dns_ticks: &[0, 10] },
+    ProfileRow { profile: "detailed", ticks: 11, period_ms: 500, tcp_ticks: &[0, 4, 8], dns_ticks: &[0, 10] },
+];
+
 /// C5: each profile has its own probe rate, and the bytes that pass the interface are in the
 /// samples. It runs in real time (about 30 s: the light profile asks DNS every sixth 5 s tick).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fs_c05_each_profile_has_its_probe_rate_and_samples_count_the_bytes() {
-    // (profile, ticks read, tick period in ms, ticks with TCP probes, ticks with a DNS query)
-    let rows: [(&str, usize, i64, &[usize], &[usize]); 3] =
-        [("light", 7, 5000, &[0, 6], &[0, 6]), ("standard", 11, 1000, &[0, 5, 10], &[0, 10]), ("detailed", 11, 500, &[0, 4, 8], &[0, 10])];
     // A new profile does not compile here until it has a row.
     let _every_profile = |p: crate::config::Profile| match p {
         crate::config::Profile::Light | crate::config::Profile::Standard | crate::config::Profile::Detailed => {}
     };
-    let runs = rows.map(|(profile, count, ..)| samples_of(profile, count));
-    for (samples, (profile, _, period, tcp_ticks, dns_ticks)) in futures::future::join_all(runs).await.into_iter().zip(rows) {
+    let runs = PROFILES.map(|row| samples_of(row.profile, row.ticks));
+    for (samples, row) in futures::future::join_all(runs).await.into_iter().zip(PROFILES) {
+        let ProfileRow { profile, period_ms: period, tcp_ticks, dns_ticks, .. } = row;
         let got = period_ms(&samples);
         assert!((got - period).abs() <= period / 5, "{profile}: a tick every {got} ms, not {period}");
         assert_eq!(ticks_with(&samples, |s| s.tcp.is_some()), tcp_ticks, "{profile}: TCP probes");
