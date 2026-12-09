@@ -79,6 +79,14 @@ fn a_push_has_no_non_public_address() {
         ("dns:10.0.0.1:53 slow", "dns:<private address>:53 slow"),
         ("bssid:02:00:00:00:00:09 seen", "bssid:<mac> seen"),
         ("bssid:02-00-00-00-00-09 seen", "bssid:<mac> seen"),
+        // An IPv6 address after a `label:` (a word with a non-hex letter) is redacted too.
+        ("gateway:fe80::1 lost", "gateway:<private address> lost"),
+        ("dns:fd12:3456::7", "dns:<private address>"),
+        ("x:::1 up", "x:<private address> up"),
+        // An all-hex label reads as the first group of one address: the run is redacted whole.
+        ("cafe:fe80::1 lost", "<private address> lost"),
+        // The tail of a public address is not an address, after a label as well.
+        ("gateway:2001:4860:4860::8888 up", "gateway:2001:4860:4860::8888 up"),
         // The same shapes that are not private stay.
         ("upstream:8.8.8.8 up", "upstream:8.8.8.8 up"),
         ("time:12:30:45 hex dead:beef", "time:12:30:45 hex dead:beef"),
