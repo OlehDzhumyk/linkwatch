@@ -70,6 +70,9 @@ use std::collections::BTreeMap;
 
 pub mod alert_text;
 mod all_polluted;
+pub mod canary_health;
+#[cfg(test)]
+mod canary_health_tests;
 mod dbm;
 mod dhcp_age;
 mod dns_cause;

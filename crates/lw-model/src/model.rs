@@ -360,6 +360,11 @@ pub enum EventKind {
     NetworkChange(NetworkChange),
     /// A retention pass deleted days or changed its clock state (task 0326, ADR 0013 D3 rule 7).
     Retention(crate::RetentionEvent),
+    /// The readiness level of the preflight check at the start of the run (task 0435). The
+    /// canary health mark reads it; a session without this event has an unknown readiness.
+    Readiness {
+        level: StartReadiness,
+    },
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -466,8 +471,10 @@ mod probe;
 pub use probe::ProbeResult;
 mod host_alert;
 mod observer_samples;
+mod readiness;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
+pub use readiness::StartReadiness;
 mod path_state;
 mod record;
 #[cfg(test)]

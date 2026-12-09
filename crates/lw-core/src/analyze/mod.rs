@@ -55,6 +55,8 @@ pub use stages::incidents::{IncidentKind, IncidentSpan, incident_spans};
 /// the session loader gives it, the daily summaries read it).
 pub const BLIND_DATA_KEPT_FROM: &str = "b_data_kept_from";
 pub use stages::windows::router_log_near;
+/// The near window of a host alert, for the canary health rule (`verdict::canary_health`): one definition.
+pub use stages::windows::{HOST_NEAR_AFTER_S, HOST_NEAR_BEFORE_S};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 pub(crate) use tz::utc;
