@@ -195,6 +195,11 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
         Cmd::Run { point, label, new_session, no_web } => {
             // Beside the measurement, never before it: the run does not wait for the start check.
             let start_check = cli::start_check::spawn(&cfg);
+            // ADR 0013 D6: the run builds the daily summaries with the session service (every mode).
+            run::install_daily_builder(run::DailyBuilder {
+                missing: lw_session::daily::missing,
+                build: lw_session::daily::build_and_write,
+            });
             let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check)));
             run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
         }

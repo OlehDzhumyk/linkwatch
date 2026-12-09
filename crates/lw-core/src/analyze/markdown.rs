@@ -75,7 +75,7 @@ fn outages_section(s: &mut String, r: &Report) {
         let _ = writeln!(s, "Incidents from {}; older data is not in this report.\n", lt(from));
     }
     // The session loader marks each cut episode with this blind (ADR 0013 D4 rule 1).
-    let cut = |e: &Episode| e.finding.blinded.iter().any(|b| b.msg.code == "b_data_kept_from");
+    let cut = |e: &Episode| e.finding.blinded.iter().any(|b| b.msg.code == super::BLIND_DATA_KEPT_FROM);
     let start = |e: &Episode| if cut(e) { format!("before {}", lt(e.start)) } else { lt(e.start) };
     let _ = writeln!(s, "| start | iface | duration | state | cause | origin | attribution | context |\n|---|---|---|---|---|---|---|---|");
     for e in r.episodes.iter().filter(|e| e.duration_s > r.micro_max_s).take(200) {
