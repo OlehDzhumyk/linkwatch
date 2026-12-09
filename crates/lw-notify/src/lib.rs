@@ -11,10 +11,6 @@ use lw_tls as tls;
 mod off;
 #[cfg(feature = "alerts")]
 mod on;
-#[cfg(feature = "alerts")]
-mod redact;
-#[cfg(feature = "alerts")]
-mod title;
 
 #[cfg(not(feature = "alerts"))]
 pub use off::*;
