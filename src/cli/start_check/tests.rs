@@ -31,7 +31,16 @@ impl std::io::Write for Log {
 
 impl Log {
     /// Captures what the current thread logs while the guard lives.
+    ///
+    /// Task 0466: tracing stores, for each log line, whether a subscriber wants it, at the first
+    /// call of the line. With one subscriber in the process (tracing-core 0.1.36 `JustOne`), it
+    /// asks only the subscriber of the thread of that first call. A capture that is the only
+    /// subscriber then loses each line that a thread without a capture called first. The witness
+    /// lives for the whole process: with it, a capture is never the only subscriber, so tracing
+    /// asks all of them.
     fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        static WITNESS: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        WITNESS.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
         let log = self.clone();
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_ansi(false).with_writer(move || log.clone()).finish())
     }
