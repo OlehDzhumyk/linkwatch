@@ -26,3 +26,4 @@ Full CI on the CI host; show the new rows red with the fix reverted.
 ## Follow-ups
 
 - `port 2000:fe80::1` is not redacted: the run parses as one global address (2000::/3), so the tail is not cut. The same trade-off as the public-tail rule (review r1 f3). Fix only with a structured field.
+- `gw 10.0.0.1:fe80::1` keeps the IPv6 address: the IPv4 scan takes the last octet, so the run from `1:` never starts (review r2 f1, pre-existing on aee58dc8). No detector text has this shape now. Fix only with a structured field.
