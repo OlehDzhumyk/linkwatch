@@ -51,3 +51,25 @@ async fn a_wifi_path_added_during_the_run_gets_station_and_power_save_within_one
     .expect("no stored station sample");
     assert_eq!((stored.iface.as_str(), stored.power_save), ("wlx9", Some(true)));
 }
+
+/// Task 0463 (0457 review f1): the Wi-Fi tasks start with a Wi-Fi path or in auto mode. A run in
+/// auto mode with no Wi-Fi path at start still needs them: a Wi-Fi path can join later.
+#[tokio::test]
+async fn the_wifi_tasks_start_in_auto_mode_also_with_no_wifi_path_at_start() {
+    // (case, a Wi-Fi path at start, auto mode, tasks start)
+    let rows = [
+        ("auto mode, no Wi-Fi path at start", false, true, true),
+        ("auto mode, a Wi-Fi path at start", true, true, true),
+        ("explicit interfaces, a Wi-Fi path", true, false, true),
+        ("explicit interfaces, no Wi-Fi path", false, false, false),
+    ];
+    for (case, wifi, auto, started) in rows {
+        let d = tempfile::tempdir().unwrap();
+        let (mut ctx, _stop) = ctx_on(d.path(), &["eth0"], Config::default()).await;
+        if wifi {
+            ctx.ifaces.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]);
+        }
+        ctx.hot_add = auto.then(crate::hot_add::SysNet::default);
+        assert_eq!(crate::wifi_tasks::wifi_tasks_wanted(&ctx), started, "{case}");
+    }
+}
