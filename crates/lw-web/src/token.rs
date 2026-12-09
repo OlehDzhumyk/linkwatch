@@ -58,7 +58,7 @@ pub(crate) enum Tokens {
 /// What identifies one version of the file: a `rename` gives a new inode, an edit in place a
 /// new size or time. Two writes in one recheck interval: the next look reads the last one.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     ino: u64,
     len: u64,
     mtime: Option<std::time::SystemTime>,
@@ -164,7 +164,7 @@ impl FileState {
     }
 }
 
-fn stamp(path: &Path) -> Option<Stamp> {
+pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
     let m = std::fs::metadata(path).ok()?;
     #[cfg(unix)]
     let (ino, ctime_ns) = {

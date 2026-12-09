@@ -62,6 +62,8 @@ function accessText(c) {
             return t("menu.bad_token_file");
         case "unavailable":
             return t("menu.unavailable");
+        case "view_only":
+            return t("menu.view_only");
         default:
             return t("menu.read_only");
     }

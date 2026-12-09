@@ -77,7 +77,7 @@ export function renderMeasure(): void {
   const c = state.control;
   const enabled = Boolean(c?.enabled);
   const pill = byId("meas-mode");
-  pill.textContent = c ? t(enabled ? "map.control_on" : "map.read_only") : "";
+  pill.textContent = c ? t(enabled ? "map.control_on" : c.access === "view" ? "map.view_only" : "map.read_only") : "";
   pill.className = "pill small " + (enabled ? "ok" : "neutral");
   byId("meas-open").hidden = !enabled;
   const reason = byId("meas-reason");

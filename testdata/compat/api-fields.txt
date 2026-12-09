@@ -1194,3 +1194,9 @@ StartCheckPhase = "done"
 StartCheckPhase = "running"
 StartCheckPhase = "timed_out"
 StatusResponse.first_run
+ControlAccess
+ControlAccess = "open"
+ControlAccess = "owner"
+ControlAccess = "view"
+ControlOff = "view_only"
+ControlResponse.access

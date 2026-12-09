@@ -253,8 +253,27 @@ terminal QR code: `sudo linkwatch web token --qr`.
 
 A code works for 5 minutes and only once. Only the browser that shows the code can use the
 approval. A restart of the service ends all codes: reload the sign-in page for a new one. The
-approval gives the same access as the token. To sign out all browsers, run
+"Full access" gives the same access as the token. To sign out all browsers, run
 `sudo linkwatch web token --new`. The token field stays on the page, under "Sign in with the token".
+
+### Give a guest view-only access
+
+A guest (a second phone, a technician) can see the measurement but cannot change it.
+
+1. Approve the guest code as in "Sign in another browser". On the Allow page, "View only" is the
+   default. Type a name for the device, for example `tablet`. On the measuring computer, run
+   `sudo linkwatch web approve k7mq-2xfp --view --name tablet`.
+2. The guest browser shows the UI with the pill "View only". It keeps the access for 90 days.
+3. To see the guests, run `sudo linkwatch web guests`.
+4. To end the access of one guest, run `sudo linkwatch web revoke tablet`. Its next request gets
+   the sign-in page, and an open live view stops within 1 second.
+5. To end the access of all guests, run `sudo linkwatch web revoke --all`.
+
+A guest cannot approve a browser, see or revoke the guests, switch the session or start a check.
+At most 20 guests. A new token (`sudo linkwatch web token --new`) ends the access of all guests.
+The service keeps only a SHA-256 hash of each guest secret, in `web-guests.toml` in the data
+directory (mode 0600). When `linkwatch check` says that this file is not valid, no guest has
+access, and the owner keeps access: run `sudo linkwatch web revoke --all`.
 
 ### Web UI security: plain HTTP
 

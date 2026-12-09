@@ -2,6 +2,7 @@
 //! binary gives it the web server as its frontend.
 
 use lw_config::credentials::{self, FileToken};
+use lw_config::guests::{self, GuestsFile, GuestsRead};
 use lw_config::{Config, TokenSource, ViewAccess};
 use lw_run::{Frontend, StartFrontend};
 use lw_web as web;
@@ -33,6 +34,7 @@ pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartChec
         open_view: cfg.web.view == ViewAccess::Open,
         token_file,
         start_check,
+        guests: Some(guests_store(&cfg.data_dir)),
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {
@@ -54,6 +56,50 @@ fn read_token_file(path: &Path) -> web::TokenRead {
         FileToken::Good(s) => web::TokenRead::Good(s.expose().to_string()),
         FileToken::Bad(why) | FileToken::NoAccess(why) => web::TokenRead::Bad(why),
     }
+}
+
+/// The guests file of the service (`<data_dir>/web-guests.toml`), read again when it changes.
+pub(crate) fn guests_store(data_dir: &Path) -> web::GuestsStore {
+    web::GuestsStore {
+        path: guests::path(data_dir),
+        recheck: Duration::from_secs(web::limits::TOKEN_FILE_RECHECK_S),
+        read: read_guests,
+        write: write_guests,
+        check: check_guests,
+    }
+}
+
+fn to_web(f: GuestsFile) -> web::GuestList {
+    let entries = f
+        .guests
+        .into_iter()
+        .map(|g| web::GuestEntry { name: g.name, secret_sha256: g.secret_sha256, created: g.created, made_by: g.made_by })
+        .collect();
+    web::GuestList { owner: f.owner, entries }
+}
+
+/// Every entry of a web list is a view credential: the web layer has no other kind.
+fn from_web(l: &web::GuestList) -> GuestsFile {
+    let guests = l.entries.iter().map(|e| guests::Guest::view(&e.name, &e.secret_sha256, &e.created, &e.made_by)).collect();
+    GuestsFile { owner: l.owner.clone(), guests }
+}
+
+/// The config reader of the guests file, in the form of the web layer. A file this user may not
+/// read gives no guest, as a bad one.
+fn read_guests(path: &Path) -> web::GuestsRead {
+    match guests::read(path) {
+        GuestsRead::Missing => web::GuestsRead::Missing,
+        GuestsRead::Good(f) => web::GuestsRead::Good(to_web(f)),
+        GuestsRead::Bad(why) | GuestsRead::NoAccess(why) => web::GuestsRead::Bad(why),
+    }
+}
+
+fn write_guests(path: &Path, l: &web::GuestList) -> Result<(), String> {
+    guests::write(path, &from_web(l))
+}
+
+fn check_guests(l: &web::GuestList) -> Result<(), String> {
+    guests::validate(&from_web(l))
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 //! System tab: measurement control (`GET /api/control`, `POST /api/control/session`).
 
-use super::auth::{ControlOff, NO_TOKEN, control_off, rate_limited, require_post_auth};
+use super::auth::{ControlAccess, ControlOff, NO_TOKEN, control_access, control_off, rate_limited, require_post_auth};
 use super::index::index_sessions;
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::control::{SendError, SessionRequest};
-use crate::{AppState, Authed};
+use crate::{AppState, Role};
 use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -44,6 +44,8 @@ pub(crate) struct ControlResponse {
     /// Points of earlier sessions (and the running one), newest first, for suggestions.
     pub known_points: Vec<String>,
     pub min_interval_s: u32,
+    /// Who this client is: the owner, a guest (view only), or open (no token, or not signed in).
+    pub access: ControlAccess,
 }
 
 /// `POST /api/control/session` answer: id of the new session.
@@ -53,7 +55,7 @@ pub(crate) struct ControlSessionResponse {
     pub session: String,
 }
 
-pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(authed)): Extension<Authed>) -> ApiResult {
+pub(super) async fn control_get(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let data_dir = st.data_dir.clone();
     let cache = st.index.clone();
     let cur =
@@ -77,7 +79,7 @@ pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(aut
         out
     })
     .await?;
-    let off = control_off(&st, authed);
+    let off = control_off(&st, role);
     let (session, point, label, note, started) = match cur {
         Some((id, p, l, n, t)) => (Some(id), p, l, n, Some(t)),
         None => (None, None, None, None, None),
@@ -94,13 +96,19 @@ pub(super) async fn control_get(State(st): State<AppState>, Extension(Authed(aut
         site: st.site.is_some(),
         known_points,
         min_interval_s: SWITCH_MIN_INTERVAL.as_secs() as u32,
+        access: control_access(&st, role),
     }))
 }
 
-/// Starts a new session with `{point?, label?, note?}`. Needs a configured token (and so an
-/// authenticated request), JSON, the same origin, and at most one switch per 10 s.
-pub(super) async fn control_session(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
-    if let Some(r) = control_off(&st, true) {
+/// Starts a new session with `{point?, label?, note?}`. Needs the owner (a guest never reaches
+/// here: the guard refuses its POST), JSON, the same origin, and at most one switch per 10 s.
+pub(super) async fn control_session(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
+    if let Some(r) = control_off(&st, role) {
         return Err(ApiError(StatusCode::FORBIDDEN, r.reason().into()));
     }
     let Some(ctl) = st.control.clone() else {

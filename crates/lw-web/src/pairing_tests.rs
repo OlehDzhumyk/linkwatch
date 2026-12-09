@@ -1,7 +1,7 @@
 //! The pairing table and the code format (task 0443 step 2, docs/design/web-pairing.md §12 rows
 //! 1-4, 8-11, 14; state table: ADR 0016). Fake clock and fixed random bytes: no sleep.
 
-use crate::pairing::{Approve, Code, NewError, Pairing, RANDOM_LEN, Status};
+use crate::pairing::{Approve, Code, Grant, NewError, Pairing, RANDOM_LEN, Status};
 use crate::pairing_pages::qr_target;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -53,8 +53,8 @@ fn the_code_has_8_crockford_characters_and_is_shown_with_a_hyphen() {
 fn a_claim_works_once() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
-    assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
-    assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok(NEXT.to_string()));
+    assert_eq!(p.approve(t0 + s(5), &code, 7, Grant::Full), Approve::Done);
+    assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok((NEXT.to_string(), Grant::Full)));
     assert_eq!(p.claim(t0 + s(7), &wait, 7), Err(Status::Gone));
     assert_eq!(p.status(t0 + s(7), &wait, 7), Status::Gone);
 }
@@ -65,9 +65,9 @@ fn an_approval_after_the_code_life_finds_nothing() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     assert_eq!(p.status(t0 + s(60), &wait, 7), Status::Waiting { left_s: 240 });
-    assert_eq!(p.approve(t0 + s(301), &code, 7), Approve::NotFound);
+    assert_eq!(p.approve(t0 + s(301), &code, 7, Grant::Full), Approve::NotFound);
     assert_eq!(p.status(t0 + s(301), &wait, 7), Status::Expired);
-    assert_ne!(p.claim(t0 + s(302), &wait, 7).ok(), Some(NEXT.to_string()));
+    assert_ne!(p.claim(t0 + s(302), &wait, 7).ok(), Some((NEXT.to_string(), Grant::Full)));
 }
 
 /// Row 3: an approval waits at most 60 s for its claim.
@@ -75,12 +75,12 @@ fn an_approval_after_the_code_life_finds_nothing() {
 fn a_claim_after_the_window_is_expired() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
-    assert_eq!(p.approve(t0 + s(10), &code, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(10), &code, 7, Grant::Full), Approve::Done);
     assert_eq!(p.status(t0 + s(69), &wait, 7), Status::Approved);
     assert_eq!(p.claim(t0 + s(71), &wait, 7), Err(Status::Expired));
     // After the code life plus 60 s the entry is gone.
     let (code2, wait2) = make(&mut p, t0, ip(31), 2);
-    assert_eq!(p.approve(t0 + s(299), &code2, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(299), &code2, 7, Grant::Full), Approve::Done);
     assert_eq!(p.claim(t0 + s(361), &wait2, 7), Err(Status::Gone));
 }
 
@@ -90,11 +90,11 @@ fn a_claim_with_another_wait_secret_gets_nothing() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     let (_, other) = make(&mut p, t0, ip(31), 2);
-    assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(5), &code, 7, Grant::Full), Approve::Done);
     assert_eq!(p.claim(t0 + s(6), &other, 7), Err(Status::Waiting { left_s: 294 }));
     assert_eq!(p.claim(t0 + s(6), code.as_str(), 7), Err(Status::Gone));
     assert_eq!(p.claim(t0 + s(6), "", 7), Err(Status::Gone));
-    assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok(NEXT.to_string()));
+    assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok((NEXT.to_string(), Grant::Full)));
 }
 
 /// A new code of the same address never drops an approval that waits for its claim.
@@ -103,10 +103,10 @@ fn a_new_code_keeps_the_approval_of_the_same_address() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     let (_, other) = make(&mut p, t0, ip(30), 2);
-    assert_eq!(p.approve(t0 + s(1), &code, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(1), &code, 7, Grant::Full), Approve::Done);
     make(&mut p, t0 + s(2), ip(30), 3);
     assert_eq!(p.status(t0 + s(2), &other, 7), Status::Gone);
-    assert_eq!(p.claim(t0 + s(3), &wait, 7), Ok(NEXT.to_string()));
+    assert_eq!(p.claim(t0 + s(3), &wait, 7), Ok((NEXT.to_string(), Grant::Full)));
 }
 
 /// Review f2: with 2 approvals of one address that wait for their claim, a 3rd entry of that
@@ -116,8 +116,8 @@ fn two_approvals_of_one_address_refuse_a_third_code() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (a, wait_a) = make(&mut p, t0, ip(30), 1);
     let (b, wait_b) = make(&mut p, t0, ip(30), 2);
-    assert_eq!(p.approve(t0 + s(1), &a, 7), Approve::Done);
-    assert_eq!(p.approve(t0 + s(1), &b, 7), Approve::Done);
+    assert_eq!(p.approve(t0 + s(1), &a, 7, Grant::Full), Approve::Done);
+    assert_eq!(p.approve(t0 + s(1), &b, 7, Grant::Full), Approve::Done);
     let third = p.new_entry(t0 + s(2), ip(30), "Firefox", NEXT, &rnd(3));
     assert!(matches!(third, Err(NewError::Full)), "{:?}", third.map(|e| e.code.shown()));
     assert_eq!(p.status(t0 + s(2), &wait_a, 7), Status::Approved);
@@ -129,8 +129,8 @@ fn two_approvals_of_one_address_refuse_a_third_code() {
 fn a_second_approval_is_refused() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (code, _) = make(&mut p, t0, ip(30), 1);
-    assert_eq!(p.approve(t0 + s(5), &code, 7), Approve::Done);
-    assert_eq!(p.approve(t0 + s(6), &code, 7), Approve::Already);
+    assert_eq!(p.approve(t0 + s(5), &code, 7, Grant::Full), Approve::Done);
+    assert_eq!(p.approve(t0 + s(6), &code, 7, Grant::Full), Approve::Already);
 }
 
 /// Row 8: one device cannot fill the table; a reload keeps the code.
@@ -173,7 +173,7 @@ fn a_typed_code_is_read_kindly() {
     }
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     p.new_entry(t0, ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
-    assert_eq!(p.approve(t0, &Code::parse("K7MQ 2XFP").unwrap(), 7), Approve::Done);
+    assert_eq!(p.approve(t0, &Code::parse("K7MQ 2XFP").unwrap(), 7, Grant::Full), Approve::Done);
 }
 
 /// Row 10: the table is in memory only; a new table knows no wait secret.
@@ -191,7 +191,7 @@ fn an_approval_from_before_a_token_change_is_gone() {
     let (code, wait) = make(&mut p, t0, ip(30), 1);
     let (old, new) = (p.fingerprint("old-token"), p.fingerprint("new-token"));
     assert_ne!(old, new);
-    assert_eq!(p.approve(t0 + s(5), &code, old), Approve::Done);
+    assert_eq!(p.approve(t0 + s(5), &code, old, Grant::Full), Approve::Done);
     assert_eq!(p.status(t0 + s(6), &wait, new), Status::Gone);
     assert_eq!(p.claim(t0 + s(6), &wait, new), Err(Status::Gone));
     assert_eq!(p.claim(t0 + s(7), &wait, old), Err(Status::Gone), "the entry is removed");

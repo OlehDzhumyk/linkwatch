@@ -23,7 +23,7 @@ async fn start(token: Option<&str>, file: Option<TokenFile>) -> SocketAddr {
 }
 
 /// One response: status, lower-case head, body.
-async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str], body: &str) -> (u16, String, String) {
+pub(super) async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str], body: &str) -> (u16, String, String) {
     let mut r = format!("{method} {target} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
     if !extra.iter().any(|h| h.to_ascii_lowercase().starts_with("host:")) {
         r.push_str(&format!("Host: {addr}\r\n"));
@@ -40,11 +40,11 @@ async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str], body:
     (code, head, body)
 }
 
-fn cookie<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn cookie<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     head.lines().filter_map(|l| l.strip_prefix("set-cookie: ")).find_map(|c| c.strip_prefix(name)?.strip_prefix('='))
 }
 
-fn cookie_value<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn cookie_value<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     cookie(head, name).map(|c| c.split(';').next().unwrap_or(""))
 }
 
@@ -54,7 +54,7 @@ fn shown_code(body: &str) -> Option<String> {
 }
 
 /// A new waiting browser: its code (`xxxx-xxxx`) and its wait secret.
-async fn new_code(addr: SocketAddr, target: &str, extra: &[&str]) -> (String, String) {
+pub(super) async fn new_code(addr: SocketAddr, target: &str, extra: &[&str]) -> (String, String) {
     let own_ua = extra.iter().any(|h| h.to_ascii_lowercase().starts_with("user-agent:"));
     let mut h = if own_ua { Vec::new() } else { vec![UA] };
     h.extend_from_slice(extra);
@@ -64,7 +64,7 @@ async fn new_code(addr: SocketAddr, target: &str, extra: &[&str]) -> (String, St
     (shown_code(&body).unwrap_or_else(|| panic!("no code: {body}")), wait)
 }
 
-fn pair(wait: &str) -> String {
+pub(super) fn pair(wait: &str) -> String {
     format!("Cookie: linkwatch_pair={wait}")
 }
 
@@ -82,7 +82,7 @@ async fn form_approve(addr: SocketAddr, code: &str, extra: &[&str]) -> (u16, Str
     (c, b)
 }
 
-async fn state(addr: SocketAddr, wait: &str) -> String {
+pub(super) async fn state(addr: SocketAddr, wait: &str) -> String {
     let (code, head, body) = req(addr, "GET", "/signin/pair/status", &[&pair(wait)], "").await;
     assert_eq!(code, 200, "{body}");
     assert!(head.contains("cache-control: no-store"), "{head}");

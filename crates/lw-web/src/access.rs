@@ -3,7 +3,7 @@
 //! The cases and their answers: the state table of task 0439.
 
 use crate::token::Access;
-use crate::{AppState, Authed, Peer, signin};
+use crate::{AppState, GuestKey, Peer, Role, signin};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -37,7 +37,7 @@ impl Given {
 
 /// Paths that a person without the token may load: the sign-in page, its style and poll script,
 /// the pairing routes (task 0443). They hold no measurement data; the pairing handlers decide by
-/// [`Authed`] who is the owner.
+/// [`Role`] who is the owner.
 fn public_path(path: &str) -> bool {
     matches!(path, "/signin" | "/signin.css" | "/signin.js" | "/signin/pair/status" | "/signin/pair/done" | "/pair")
 }
@@ -86,6 +86,23 @@ struct Creds {
     query: Given,
 }
 
+impl Creds {
+    fn owner(&self) -> bool {
+        self.bearer || self.cookie == Given::Right || self.query == Given::Right
+    }
+}
+
+/// The values of every `linkwatch_token` cookie of a request.
+fn token_cookies(headers: &HeaderMap) -> impl Iterator<Item = &str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .filter_map(|(k, v)| (k == TOKEN_COOKIE).then_some(v))
+}
+
 fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
     let headers = req.headers();
     let bearer = headers
@@ -93,20 +110,37 @@ fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .is_some_and(|v| tok.is_some_and(|t| eq_const(v.trim().as_bytes(), t)));
-    let cookies = headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|kv| kv.trim().split_once('='))
-        .filter_map(|(k, v)| (k == TOKEN_COOKIE).then_some(v));
     let query =
         req.uri().query().unwrap_or("").split('&').filter_map(|kv| kv.split_once('=')).filter_map(|(k, v)| (k == "token").then_some(v));
-    Creds { bearer, cookie: Given::of(cookies, tok), query: Given::of(query, tok) }
+    Creds { bearer, cookie: Given::of(token_cookies(headers), tok), query: Given::of(query, tok) }
 }
 
-/// Access control (optional token, Host check) and security headers for every response.
-/// A locked server (bad token file at start) answers as a server with a token that nobody has.
+/// The answer of the guard to a guest (`View`) before any handler runs (ADR 0017): every method
+/// but GET and HEAD, and the owner-only reads. `POST /signin` stays open: it only checks a pasted
+/// owner token. No list of POST routes: a later one is closed for guests without a change here.
+fn view_refused(method: &Method, path: &str) -> Option<Response> {
+    let read_only = matches!(*method, Method::GET | Method::HEAD);
+    let owner_only = path.starts_with("/api/pair") || path.starts_with("/api/credentials");
+    let sign_in = path == "/signin" && *method == Method::POST;
+    ((!read_only && !sign_in) || owner_only)
+        .then(|| (StatusCode::FORBIDDEN, "view-only access: ask the owner for full access").into_response())
+}
+
+/// The role of a request with the owner token `tok` (None: locked, so no guest can be trusted),
+/// and the hash of its guest secret.
+fn role_of(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>) -> (Role, Option<String>) {
+    if c.owner() {
+        return (Role::Owner, None);
+    }
+    match tok.and_then(|t| st.guests.matched(t, token_cookies(req.headers()))) {
+        Some(hash) => (Role::View, Some(hash)),
+        None => (Role::Anonymous, None),
+    }
+}
+
+/// Access control (optional token, guest role, Host check) and security headers for every
+/// response. A locked server (bad token file at start) answers as a server with a token that
+/// nobody has. The role table: ADR 0017.
 pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map_or(std::net::Ipv4Addr::UNSPECIFIED.into(), |c| c.0.ip());
     req.extensions_mut().insert(Peer(peer));
@@ -115,36 +149,54 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
             if let Some(r) = host_refused(req.headers()) {
                 return r;
             }
-            req.extensions_mut().insert(Authed(true));
+            req.extensions_mut().insert(Role::Owner);
+            req.extensions_mut().insert(GuestKey(None));
             return secured(next.run(req).await, None);
         }
         Access::Token(t) => Some(t),
         Access::Locked => None,
     };
-    let path = req.uri().path();
-    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     let c = creds(&req, tok.as_deref().map(str::as_bytes));
-    if public_path(path) {
-        // The owner may approve a browser there: the handler needs to know who asks.
-        req.extensions_mut().insert(Authed(c.bearer || c.cookie == Given::Right));
+    let (role, guest) = role_of(&st, &req, &c, tok.as_deref());
+    if role == Role::View
+        && let Some(r) = view_refused(req.method(), req.uri().path())
+    {
+        return secured(r, None);
+    }
+    req.extensions_mut().insert(GuestKey(guest.map(Into::into)));
+    req.extensions_mut().insert(role);
+    if public_path(req.uri().path()) || role == Role::View {
+        // The owner may approve a browser on a public path: the handler needs to know who asks.
         return secured(next.run(req).await, None);
     }
     let locked = tok.is_none();
-    if let (true, Some(tok)) = (c.bearer || c.cookie == Given::Right || c.query == Given::Right, tok) {
-        if c.query == Given::Right && read_only && !app_resource(path) {
-            // The token leaves the URL: the browser keeps the cookie and loads the same page.
-            let target = signin::local_target(path, req.uri().query());
-            return secured(signin::signed_in(&target, &tok), None);
-        }
-        let cookie = (c.query == Given::Right && c.cookie != Given::Right).then_some(&*tok);
-        req.extensions_mut().insert(Authed(true));
-        return secured(next.run(req).await, cookie);
+    match tok {
+        Some(tok) if role == Role::Owner => owner_request(req, next, &c, &tok).await,
+        _ => anonymous_request(&st, req, next, &c, peer, locked).await,
     }
+}
+
+/// A request with the owner token. A token in the URL of a page moves into the cookie.
+async fn owner_request(req: Request, next: Next, c: &Creds, tok: &str) -> Response {
+    let path = req.uri().path();
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    if c.query == Given::Right && read_only && !app_resource(path) {
+        // The token leaves the URL: the browser keeps the cookie and loads the same page.
+        let target = signin::local_target(path, req.uri().query());
+        return secured(signin::signed_in(&target, tok), None);
+    }
+    let cookie = (c.query == Given::Right && c.cookie != Given::Right).then_some(tok);
+    secured(next.run(req).await, cookie)
+}
+
+/// A request without a credential: the open read view, the sign-in page, or 401.
+async fn anonymous_request(st: &AppState, req: Request, next: Next, c: &Creds, peer: std::net::IpAddr, locked: bool) -> Response {
+    let path = req.uri().path();
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     if st.open_view && read_only {
         if let Some(r) = host_refused(req.headers()) {
             return r;
         }
-        req.extensions_mut().insert(Authed(false));
         return secured(next.run(req).await, None);
     }
     if read_only && !app_resource(path) {
@@ -153,7 +205,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         let next = signin::local_target(path, req.uri().query());
         let view =
             crate::pairing_routes::View { query: req.uri().query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED };
-        let page = crate::pairing_routes::signin_page(&st, req.headers(), peer, &view);
+        let page = crate::pairing_routes::signin_page(st, req.headers(), peer, &view);
         return secured(page, None);
     }
     secured((StatusCode::UNAUTHORIZED, "token required: open the UI in a browser to sign in").into_response(), None)

@@ -1,0 +1,41 @@
+//! `GET /api/live`: every envelope from the live feed as server-sent events. The stream ends at
+//! shutdown, at an owner token change, and when its guest is revoked (task 0443 step 3, ADR 0017).
+
+use super::ApiError;
+use crate::{AppState, GuestKey};
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use futures::{Stream as FStream, StreamExt};
+use std::convert::Infallible;
+use tokio_stream::wrappers::BroadcastStream;
+
+/// Server-sent events: every envelope from the live feed as JSON `data`.
+/// A client that falls behind gets an `event: lagged` and continues with newer records.
+pub(super) async fn live_sse(
+    State(st): State<AppState>,
+    axum::Extension(GuestKey(guest)): axum::Extension<GuestKey>,
+) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
+    let permit =
+        st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
+    let rx = st.live.feed.subscribe();
+    let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
+    let revoked = crate::guests::revoked(st.clone(), guest);
+    let stream = BroadcastStream::new(rx)
+        .filter_map(|r| async move {
+            match r {
+                Ok(env) => Event::default().json_data(&*env).ok().map(Ok),
+                Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
+            }
+        })
+        // Ends at shutdown, at a token change (spec §6), and when the guest is revoked (ADR 0017).
+        .take_until(async move {
+            tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {}, () = revoked => {} }
+        })
+        // The permit lives as long as the stream.
+        .map(move |e| {
+            let _ = &permit;
+            e
+        });
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}

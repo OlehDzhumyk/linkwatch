@@ -2,12 +2,14 @@
 //! reason why measurement control is off.
 
 use super::ApiError;
-use crate::AppState;
 use crate::token::Access;
+use crate::{AppState, Role};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 pub(super) const NO_TOKEN: &str = "set [web] token to enable control";
+/// The reason for a guest: the same words as the refusal of the guard (`access::view_refused`).
+const VIEW_ONLY: &str = "view-only access: ask the owner for full access";
 
 /// Why measurement control is off. The UI words each case (task 0440, review f4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -20,6 +22,8 @@ pub(crate) enum ControlOff {
     BadTokenFile,
     /// This browser has not signed in (`view = "open"`).
     ReadOnly,
+    /// This browser has a guest (view-only) credential (task 0443 step 3).
+    ViewOnly,
     /// This process has no measurement to control.
     Unavailable,
 }
@@ -31,25 +35,46 @@ impl ControlOff {
             Self::NoToken => NO_TOKEN,
             Self::BadTokenFile => "the web token file is not valid: run `linkwatch check` on the device",
             Self::ReadOnly => "read-only view: sign in at /signin to control measurements",
+            Self::ViewOnly => VIEW_ONLY,
             Self::Unavailable => "measurement control is not available in this process",
         }
     }
 }
 
-/// Why control is off, or None when on. The token middleware has already
-/// authenticated every request that reaches a handler when a token is configured.
-pub(super) fn control_off(st: &AppState, authed: bool) -> Option<ControlOff> {
+/// Why control is off for `role`, or None when on. The guard has already given every request
+/// that reaches a handler its role.
+pub(super) fn control_off(st: &AppState, role: Role) -> Option<ControlOff> {
     match st.tokens.access() {
         Access::Open => return Some(ControlOff::NoToken),
         Access::Locked => return Some(ControlOff::BadTokenFile),
         Access::Token(_) => {}
     }
-    if !authed {
-        Some(ControlOff::ReadOnly)
-    } else if st.control.is_none() {
-        Some(ControlOff::Unavailable)
-    } else {
-        None
+    match role {
+        Role::Anonymous => Some(ControlOff::ReadOnly),
+        Role::View => Some(ControlOff::ViewOnly),
+        Role::Owner if st.control.is_none() => Some(ControlOff::Unavailable),
+        Role::Owner => None,
+    }
+}
+
+/// Who this client is for the UI (`ControlResponse.access`, task 0443 step 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) enum ControlAccess {
+    /// Signed in with the owner token.
+    Owner,
+    /// Signed in with a guest (view-only) credential.
+    View,
+    /// No token on the server, or a read without sign-in (`view = "open"`).
+    Open,
+}
+
+pub(super) fn control_access(st: &AppState, role: Role) -> ControlAccess {
+    match (st.tokens.access(), role) {
+        (Access::Open, _) | (_, Role::Anonymous) => ControlAccess::Open,
+        (_, Role::Owner) => ControlAccess::Owner,
+        (_, Role::View) => ControlAccess::View,
     }
 }
 

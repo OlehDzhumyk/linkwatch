@@ -96,3 +96,13 @@ web token --quiet
 web token --quiet args=0
 web token --yes
 web token --yes args=0
+web approve --name
+web approve --name args=1
+web approve --view
+web approve --view args=0
+web guests
+web revoke
+web revoke --all
+web revoke --all args=0
+web revoke <1>
+web revoke <1> args=1
