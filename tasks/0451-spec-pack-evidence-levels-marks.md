@@ -31,3 +31,4 @@ further waits. Design: docs/design/EVIDENCE-AND-CANARY.md. Docs only, no code.
 ADR 0018 (proposed), docs/design/evidence-levels.md and docs/design/canary-mark-and-stats.md.
 Each ends with owner questions (4 each, one recommended option each). ADR 0017 does not exist
 at the base; the docs cite ADR 0013 for retention.
+Review r2 findings: tasks/0452-spec-pack-r2-fixes.md.

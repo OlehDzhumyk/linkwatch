@@ -79,7 +79,9 @@ It reads the report and calls the 0435 rule `crates/lw-core/src/verdict/canary_h
 the report input; it changes no verdict.
 
 **"Not healthy at `at`"** = any of these named facts, all already in the session or report:
-(a) a host alert open at `at` (its `HostAlert` start before `at`, no clear before `at`);
+(a) a `HostAlert` event (a point event; it has no clear) from `HOST_NEAR_BEFORE_S` (30 s)
+before `at` to `HOST_NEAR_AFTER_S` (15 s) after `at` (the analyzer's near window,
+`crates/lw-core/src/analyze/stages/windows.rs:7-9`; same words in ADR 0018 D2 rule 3);
 (b) a tick with `host_stalled` within `MARK_NEAR_S` of `at`; (c) readiness `NO-GO` recorded at
 the start of the run that holds `at` (0435 readiness event); (d) Observer Trust `polluted` in
 the report. Fact (d) is for the whole report, so in a polluted session every mark is
@@ -133,7 +135,7 @@ the report. Fact (d) is for the whole report, so in a polluted session every mar
    "canary not healthy", not to network downtime. A row with no `canary` field (a summary
    built before 0435) shows "canary health unknown" and also does not count as network
    downtime (unknown, never good).
-2. **Version step.** The daily summary type (ADR 0013 D6; `crates/lw-model/src/daily.rs`,
+2. **Version step.** The daily summary type (ADR 0013 D6; `crates/lw-model/src/daily_summary.rs`,
    owned by 0326 2c) gets `canary` from 0435. When 0435 adds the field after summaries ship,
    it steps `DAILY_SCHEMA_VERSION` to 2, so the catch-up (ADR 0013 D6 rule 2) rebuilds every
    day whose day files still exist (about 2.5 h for 30 days, one job at a time). Older days
