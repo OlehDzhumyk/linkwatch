@@ -25,7 +25,6 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | 0423 step 1 | merged | - | note: sdjournal 0.1.24 | step 2 in W3 after D8 |
 | 0443 step 3 | - | - | guest view (ADR 0017) | after 0326 2b (UI chain), W1 |
 
-0449 merged 2026-12-09 (r2 Opus merge, 0 findings; f3 reverted: exact probe = later task). Pushed 0c6d9f0f, CI green. Lab runs a dev .deb of 1f1509ad since 2026-12-09 00:36 UTC (same session).
 
 Owner waits (2026-12-08 evening):
 - Lab: dev .deb of 1f1509ad installed 2026-12-09 00:36 UTC; owner tests sign-in by QR and the first-run card at phone width. `ci-devices.sh check-net runner@lab` not run.
