@@ -42,21 +42,10 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 ## 4. Needs owner
 | # | Question | Options | Default |
 |---|----------|---------|---------|
-| A7 | CI hosts skipped by `CI_HOST=auto` (lab, fox-lab) | fix / leave | leave (one host is enough) |
-| A2 | Device CI runs the host gates (review 0327 f1, task 0302) | set `merge.ci_remote_command` / no | set it |
+| - | Answered by the owner 2026-12-09 (questionnaire): D1 keep 320 MiB; D2 IPv6 collect only; D3 expose `groups` to pack_rules; D4 all 12 spec answers (a); D5 skip 0.14.0, go 1.0.0-rc.1; D6 one lab night only; D7 drop 0172, 0283, 0284, 0182, close 0441; D8 apply the CI Rust 1.100.1 patch; D9 24-hour; D10 accept; A2 yes (patch to write); A7 leave | not applied yet (owner: do not start work) | - |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 | A9 | 4 old stash entries (3 from 0292 gates, 1 scaffold WIP) and `w8ui-0361-red` | drop / keep | keep |
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
-| D1 | 0326 2b floor RETENTION_MIN_BYTES | keep 320 MiB / 128 MiB | keep 320 MiB (merging with it; reversible) |
-| D2 | 0228 IPv6 under the analyzer freeze | full ADR 0012 / collect only / after 1.0 | collect only |
-| D3 | 0176 pack asks need incident groups | expose `groups` to pack_rules / key per Episode / after 1.0 | expose `groups` |
-| D4 | Spec pack 0451 merged (ADR 0018, evidence-levels.md, canary-mark-and-stats.md, status proposed): 12 questions, list in `.git/handover/review-0452-r2-opus.md` | one questionnaire / per task | all recommended (a) |
-| D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
-| D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
-| D8 | 0423 step 2 needs sdjournal 0.1.24 (MSRV 1.100.1); CI image is rust 1.100.0 | apply `.git/handover/0423-ci-rust-1.100.1.patch` / own parser (~1000 lines) | apply the patch |
-| D9 | (done in 0453 commit 57625b24; a no = revert it, fix CHANGELOG, new screenshot) One time format in the English UI (task 0453) | 24-hour everywhere / 12-hour everywhere | 24-hour (charts use it) |
-| D10 | 0326 2c: a daily summary loads the UTC day only (not day + 1 h before, ADR 0013 D6 rule 2); midnight outage = cut_at_end + cut_at_start | accept / keep +1 h | accept (one clip rule) |
-| D7 | Drops proposed by plan | drop 0172, 0283, 0284, 0182; close 0441 / keep | drop and close |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
