@@ -146,8 +146,9 @@ fn a_newer_summary_is_skipped_counted_and_never_rebuilt() {
 }
 
 /// Review r2 f1: the written file names how each incident counts. A Wi-Fi outage with the other
-/// path fine is a network incident; a 30 s drop during our own speed test is a load incident
-/// (`is_load_provoked`), never a network outage.
+/// path fine is a network incident; a 30 s drop during our own speed test has an observer
+/// attribution, so it is an observer incident, never a network outage. The pair fails if the
+/// writer always writes `network` or if `IncidentKind::as_str` swaps the two names.
 #[test]
 fn the_written_file_names_the_kind_of_each_outage() {
     let data = tempfile::tempdir().unwrap();
@@ -158,5 +159,5 @@ fn the_written_file_names_the_kind_of_each_outage() {
     let kinds: Vec<(String, String)> =
         list.days[0].outages.iter().map(|o| (o.start.format("%H:%M:%S").to_string(), o.kind.clone())).collect();
     let row = |t: &str, k: &str| (t.to_string(), k.to_string());
-    assert_eq!(kinds, vec![row("00:00:00", "network"), row("10:00:00", "network"), row("15:00:00", "load")]);
+    assert_eq!(kinds, vec![row("00:00:00", "network"), row("10:00:00", "network"), row("15:00:00", "observer")]);
 }

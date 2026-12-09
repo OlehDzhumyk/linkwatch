@@ -192,6 +192,12 @@ Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` ma
 - Tests: share; unread kept by share and free space, deleted by `max_bytes` last and by 365
   days with `max_bytes = 0`; non-network bundles go before network-caused ones.
 
+Round 3 open items (coordinator 2026-12-09):
+- [ ] Phase B of `sixty_day_continuous_session_window_memory` compares VmHWM, a high-water mark:
+  after the first open sets the peak, a later open shows only the rise above it (ROADMAP §9,
+  45851827: 2 048 kB for 1.63 M and 1.48 M window lines). Sample RSS per open, or open each
+  window in a fresh process, so the ratio shows the window cost.
+
 Docs per round: CHANGELOG `Unreleased`, CONTRACTS.md (daily summary format next to "Session
 format", round 2c), `docs/CONFIG.md` or the example config for `[storage.retention]`.
 
