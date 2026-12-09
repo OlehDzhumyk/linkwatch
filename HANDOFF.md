@@ -4,10 +4,10 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-09 00:50 by coordinator thread 12 (night; owner asleep)
+Updated: 2026-12-09 15:10 by coordinator thread 12 (owner back; work resumed)
 
 ## 1. State
-- master HEAD: 0c6d9f0f73af239d7b7fbeaa1d628fed84ffca96 — CI: green at 0c6d9f0f (sugarlap) — on origin since: 2026-12-09 — last release: none
+- master HEAD: 6e88a27d35104a55e530b227ba7190e5e1983c45 — CI: green at 6e88a27d (sugarlap, rust 1.100.1 image) — on origin since: 2026-12-09 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -20,12 +20,11 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
-| 0434 | t3/w55-0434 | w55-0434 (Opus) | Wi-Fi not joined, hot-add (W2, UI chain) | Opus review, local golden, merge; then 0435 + 0152 b2 |
+| 0434 | t3/w55-0434 | w55-0434 (Opus) | restarted 2026-12-09 15:00: was blocked on files; brief got 13 files and design points 1-5 (tick loop adopts the path; Wi-Fi stats etc. to Follow-ups) | Opus review, local golden, merge; then 0435 + 0152 b2 |
 
 
 Owner waits (2026-12-08 evening):
-- Lab: dev .deb of 1f1509ad installed 2026-12-09 00:36 UTC; owner tests sign-in by QR and the first-run card at phone width. `ci-devices.sh check-net runner@lab` not run.
-Night heartbeat: scheduled task `linkwatch night heartbeat` (every 2 h, bound to coordinator thread 12, created 2026-12-09 00:38 UTC): delete it when the owner is back.
+- Lab: dev .deb of b0689d14 installed 2026-12-09 14:37 UTC (session 20261208T112858Z continues). Night report: Wi-Fi 99.978% (3 outages 3-4 s), Ethernet 99.999%. Doubts: Ethernet ~4 h without link still shows 99.999%; 13:12 outage blamed on the observer at -61 dBm and 60% busy channel.
 
 Held branches (do not merge, do not delete):
 - `t3/w45-0326-2b-red` (fecfce4a): red proof of 0326 2b tests; delete after 0326 2b merges (owner or coordinator).
@@ -42,7 +41,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 ## 4. Needs owner
 | # | Question | Options | Default |
 |---|----------|---------|---------|
-| - | Answered by the owner 2026-12-09 (questionnaire): D1 keep 320 MiB; D2 IPv6 collect only; D3 expose `groups` to pack_rules; D4 all 12 spec answers (a); D5 skip 0.14.0, go 1.0.0-rc.1; D6 one lab night only; D7 drop 0172, 0283, 0284, 0182, close 0441; D8 apply the CI Rust 1.100.1 patch; D9 24-hour; D10 accept; A2 yes (patch to write); A7 leave | not applied yet (owner: do not start work) | - |
+| - | Answered by the owner 2026-12-09 (questionnaire): D1 keep 320 MiB; D2 IPv6 collect only; D3 expose `groups` to pack_rules; D4 all 12 spec answers (a); D5 skip 0.14.0, go 1.0.0-rc.1; D6 one lab night only; D7 drop 0172, 0283, 0284, 0182, close 0441; D8 apply the CI Rust 1.100.1 patch; D9 24-hour; D10 accept; A2 yes (patch to write); A7 leave | applied in 6e88a27d (A2: owner edits `~/.config/agent-kit/projects/linkwatch.toml` per `.git/handover/A2-ci-remote-command.md`) | - |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 | A9 | 4 old stash entries (3 from 0292 gates, 1 scaffold WIP) and `w8ui-0361-red` | drop / keep | keep |
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
