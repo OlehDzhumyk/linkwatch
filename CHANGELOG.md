@@ -43,6 +43,17 @@ All notable changes to `linkwatch` are documented in this file.
   owner token as the usual 90-day cookie, never in JSON. The token field stays as a fallback. New
   routes: `/pair`, `/signin.js`, `/signin/pair/status`, `/signin/pair/done`, `GET /api/pair`,
   `POST /api/pair/approve` (owner only). ADR 0016.
+- **Guest view-only access (task 0443 step 3):** the owner approves a code as "View only" (the
+  default on the Allow page) or with `sudo linkwatch web approve <code> --view [--name <name>]`.
+  The guest browser gets its own 90-day cookie and the "View only" pill; it can read what the UI
+  shows, but every method other than `GET`/`HEAD` and the routes `/api/pair*` and
+  `/api/credentials*` give 403 before the handler runs. `sudo linkwatch web guests` lists the
+  guests; `sudo linkwatch web revoke <name>|--all` ends them (an open live stream ends within 1 s).
+  The service writes `web-guests.toml` in the data directory (mode 0600, only SHA-256 hashes, at
+  most 20 guests). A new owner token ends every guest, also when the service was stopped. A guests
+  file that is not valid gives no guest access, the owner keeps access, and `linkwatch check`
+  shows a `WARN` line. New API: `ControlResponse.access` (`owner`, `view`, `open`), the `off` code
+  `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
 - **No live path blocks (task 0449):** `check` and the start check of the service say `NO-GO` with

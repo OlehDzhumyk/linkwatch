@@ -1,7 +1,7 @@
 # Web pairing: approve a new browser by code and QR; guest view access (task 0443)
 
 Status: step 2 done (full access by code and QR; ADR 0016, with its changes to §3 and §7); step 3
-(guest view access, §8, §9) open. Depends on 0440 (token file, `web token --qr`).
+done (guest view access, §8, §9; ADR 0017 has the role table by route group). Depends on 0440 (token file, `web token --qr`).
 Builds on [web-token.md](web-token.md) and [access-model.md](access-model.md); this spec
 replaces access-model.md §5 (one-time link) for 1.0 and changes §3 for view credentials (§9).
 
@@ -172,7 +172,7 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
     later POST route without a list to keep.
 - `control_off` gives `view-only access` for `View`. `ControlResponse` gets
   `access: "owner" | "view" | "open"` (ts-rs binding regenerated). The UI already hides
-  control by `enabled`; it adds a pill "View only" / "Лише перегляд" in the measure card
+  control by `enabled`; it adds a pill "View only" / "Тільки перегляд (гість)" in the measure card
   (`measure.ts`, keys `map.view_only` in `locale_en.ts` and `locale_uk.ts`).
 - Owner-only API: `GET /api/credentials` (names, kind, created), `POST /api/credentials/revoke`
   `{"name": "..."}` or `{"all": true}`. CLI: `sudo linkwatch web revoke <name>`, `--all`,
@@ -183,7 +183,7 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
 
 The service runs as `linkwatch` and cannot write `/etc/linkwatch/web-credentials.toml` (0640
 `root:linkwatch`). So view credentials go to **`<data_dir>/web-guests.toml`**, mode 0600,
-owner `linkwatch`, written by the service only (atomic, `store::write_atomic`):
+owner `linkwatch`, written by the service only (atomic, `lw_config::guests::write`):
 
 ```toml
 # linkwatch guest (view-only) credentials. Revoke: sudo linkwatch web revoke <name>
@@ -239,7 +239,7 @@ on the device: `sudo linkwatch web approve k7mq-2xfp`. First device: `sudo linkw
 | not_owner | Open this page on a browser that is signed in as the owner. | Відкрийте цю сторінку в браузері, де виконано вхід власника. |
 | token_fallback | Sign in with the token | Увійти з токеном |
 
-Step 3 adds: `view_only` "View only" / "Лише перегляд", `full` "Full access" / "Повний доступ",
+Step 3 adds: `view_only` "View only" / "Тільки перегляд", `full` "Full access" / "Повний доступ",
 `name` "Name of this device" / "Назва цього пристрою".
 
 ## 12. Tests (one row per case; "wrong build" = the defect the row catches)

@@ -1,5 +1,5 @@
-//! `linkwatch web approve [<code>]`: approve a waiting browser, or list them (task 0443 step 2,
-//! docs/design/web-pairing.md §6). The waiting entries are in the memory of the service, so the
+//! `linkwatch web approve [<code>] [--view [--name <n>]]`: approve a waiting browser with full or
+//! view-only access, or list them (task 0443 steps 2, 3, docs/design/web-pairing.md §6, §8). The waiting entries are in the memory of the service, so the
 //! command asks its own listener over HTTP with `Authorization: Bearer <owner token>`. The token
 //! goes only to that address (loopback or this host's own) and is never printed.
 
@@ -26,23 +26,66 @@ pub(crate) struct Host {
     pub(crate) read: fn(&Path) -> FileToken,
 }
 
-/// The command with the real token file; `Ok(false)` is exit code 1.
-pub(crate) fn main(web: &Web, code: Option<&str>) -> anyhow::Result<bool> {
-    let host = Host { path: PathBuf::from(credentials::CREDENTIALS_PATH), read: credentials::read };
-    let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(run(web, code, &host, &mut stdout.lock(), &mut stderr.lock()))
+impl Host {
+    /// The real token file of a packaged install.
+    pub(crate) fn real() -> Self {
+        Self { path: PathBuf::from(credentials::CREDENTIALS_PATH), read: credentials::read }
+    }
 }
 
-fn say(w: &mut dyn Write, line: &str) {
+/// What an approval gives: full access (the owner token), or view only with a guest name (None:
+/// the service names it `guest-<first 4 of the code>`).
+pub(crate) enum Kind<'a> {
+    Full,
+    View(Option<&'a str>),
+}
+
+/// The command with the real token file; `Ok(false)` is exit code 1.
+pub(crate) fn main(web: &Web, code: Option<&str>, kind: &Kind<'_>) -> anyhow::Result<bool> {
+    let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
+    Ok(run_as(web, code, kind, &Host::real(), &mut stdout.lock(), &mut stderr.lock()))
+}
+
+pub(super) fn say(w: &mut dyn Write, line: &str) {
     let _ = writeln!(w, "{line}");
 }
 
-/// Runs the command; false is exit code 1.
-pub(crate) fn run(web: &Web, code: Option<&str>, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
+/// The owner token and the address of the service, after the token-free probe; None after an
+/// error text (web off, no token, nobody or another program on the port).
+pub(super) fn reach(web: &Web, host: &Host, err: &mut dyn Write) -> Option<(String, SocketAddr)> {
     if !web.enabled {
         say(err, "error: the web UI is off in the config ([web] enabled = false)");
-        return false;
+        return None;
     }
+    let file = if web.token.is_some() { FileToken::Missing } else { (host.read)(&host.path) };
+    let token = owner_token(web, &file, err)?;
+    let listen = web.resolve(&file).listen;
+    let addr = web_access::probe_addr(listen);
+    if let Err(e) = linkwatch_owns(listen, addr) {
+        say(err, &e);
+        return None;
+    }
+    Some((token, addr))
+}
+
+/// Runs the command with full access; false is exit code 1 (the tests of step 2 call it).
+#[cfg(test)]
+pub(crate) fn run(web: &Web, code: Option<&str>, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
+    run_as(web, code, &Kind::Full, host, out, err)
+}
+
+/// The JSON body of an approval. A name is sent only when it follows the rule of the file.
+fn approve_body(code: &str, kind: &Kind<'_>) -> Result<String, String> {
+    match kind {
+        Kind::Full => Ok(format!(r#"{{"code":"{code}","kind":"full"}}"#)),
+        Kind::View(None) => Ok(format!(r#"{{"code":"{code}","kind":"view"}}"#)),
+        Kind::View(Some(n)) if lw_config::guests::name_ok(n) => Ok(format!(r#"{{"code":"{code}","kind":"view","name":"{n}"}}"#)),
+        Kind::View(Some(_)) => Err("error: a name has 1 to 32 characters of a-z, 0-9 and -, for example phone-2".into()),
+    }
+}
+
+/// Runs the command; false is exit code 1.
+pub(crate) fn run_as(web: &Web, code: Option<&str>, kind: &Kind<'_>, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
     let code = match code.map(parse_code) {
         Some(None) => {
             say(err, "error: this is not a pairing code: a code has 8 characters (letters and digits), for example k7mq-2xfp");
@@ -51,16 +94,16 @@ pub(crate) fn run(web: &Web, code: Option<&str>, host: &Host, out: &mut dyn Writ
         Some(Some(c)) => Some(c),
         None => None,
     };
-    let file = if web.token.is_some() { FileToken::Missing } else { (host.read)(&host.path) };
-    let Some(token) = owner_token(web, &file, err) else { return false };
-    let listen = web.resolve(&file).listen;
-    let addr = web_access::probe_addr(listen);
-    if let Err(e) = linkwatch_owns(listen, addr) {
-        say(err, &e);
-        return false;
-    }
-    let req = match &code {
-        Some(c) => request("POST", "/api/pair/approve", addr, &token, Some(&format!(r#"{{"code":"{c}","kind":"full"}}"#))),
+    let body = match code.as_deref().map(|c| approve_body(c, kind)).transpose() {
+        Ok(b) => b,
+        Err(e) => {
+            say(err, &e);
+            return false;
+        }
+    };
+    let Some((token, addr)) = reach(web, host, err) else { return false };
+    let req = match &body {
+        Some(b) => request("POST", "/api/pair/approve", addr, &token, Some(b)),
         None => request("GET", "/api/pair", addr, &token, None),
     };
     match exchange(addr, &req) {
@@ -115,7 +158,7 @@ fn owner_token(web: &Web, file: &FileToken, err: &mut dyn Write) -> Option<Strin
 
 /// An HTTP/1.0 request, written by hand as `web_access::ui_answers` does. No `Origin`: the
 /// service takes a request without it, as from any non-browser client.
-fn request(method: &str, path: &str, addr: SocketAddr, token: &str, json: Option<&str>) -> String {
+pub(super) fn request(method: &str, path: &str, addr: SocketAddr, token: &str, json: Option<&str>) -> String {
     let mut r = format!("{method} {path} HTTP/1.0\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n");
     if let Some(body) = json {
         r.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
@@ -126,9 +169,9 @@ fn request(method: &str, path: &str, addr: SocketAddr, token: &str, json: Option
 }
 
 /// The status code and the body of the answer. The error texts never hold the token.
-struct Answer {
-    status: u16,
-    body: String,
+pub(super) struct Answer {
+    pub(super) status: u16,
+    pub(super) body: String,
 }
 
 fn no_service(addr: SocketAddr) -> String {
@@ -149,7 +192,7 @@ fn linkwatch_owns(listen: SocketAddr, addr: SocketAddr) -> Result<(), String> {
     }
 }
 
-fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
+pub(super) fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
     let no_service = no_service(addr);
     let mut s = TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT).map_err(|_| no_service.clone())?;
     let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
@@ -166,15 +209,15 @@ fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
 
 /// Printable ASCII only, at most [`UA_PRINT_CHARS`]: a user agent comes from any browser on the
 /// network and must not reach the terminal as control characters.
-fn printable(text: &str) -> String {
+pub(super) fn printable(text: &str) -> String {
     text.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(UA_PRINT_CHARS).collect()
 }
 
-fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
+pub(super) fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v.get(key).and_then(serde_json::Value::as_str).unwrap_or("")
 }
 
-fn error_text(addr: SocketAddr, a: &Answer, out_err: &mut dyn Write) {
+pub(super) fn error_text(addr: SocketAddr, a: &Answer, out_err: &mut dyn Write) {
     let reason = serde_json::from_str::<serde_json::Value>(&a.body).ok().map(|v| printable(field(&v, "error")));
     match (a.status, reason) {
         (401, _) => say(out_err, "error: the service refused the token; if it changed in the last 2 s, run the command again"),
@@ -191,14 +234,18 @@ fn approved(code: &str, addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: 
                 return false;
             };
             let (ua, ip) = (printable(field(&v, "user_agent")), printable(field(&v, "ip")));
-            say(out, &format!("Approved {code} ({ua}, {ip}): full access. The browser opens the UI within 2 s."));
+            let access = match field(&v, "kind") {
+                "view" => format!("view-only access as {} (revoke: sudo linkwatch web revoke {0})", printable(field(&v, "name"))),
+                _ => "full access".to_string(),
+            };
+            say(out, &format!("Approved {code} ({ua}, {ip}): {access}. The browser opens the UI within 2 s."));
             true
         }
         404 => {
             say(err, &format!("No waiting sign-in with code {code}. Codes live 5 minutes: reload the sign-in page for a new code."));
             false
         }
-        409 => {
+        409 if a.body.contains("already approved") => {
             say(err, &format!("Code {code} is already approved."));
             false
         }

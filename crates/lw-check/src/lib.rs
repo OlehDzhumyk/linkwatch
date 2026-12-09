@@ -19,6 +19,7 @@ pub mod readiness;
 mod retention;
 mod start;
 pub mod web_access;
+mod web_guests;
 mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
@@ -89,6 +90,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);
     out.extend(web_token::token_file(cfg, &file, path));
+    let guests = lw_config::guests::read(&lw_config::guests::path(&cfg.data_dir));
+    out.extend(web_guests::guests_file(cfg, &guests));
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     if let Some(gw) = scan.first_gw {
         preflight_router::router_checks(cfg, gw, &mut out).await;

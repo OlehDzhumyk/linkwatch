@@ -23,6 +23,8 @@ mod redact;
 pub mod render;
 
 #[cfg(test)]
+mod guest_file_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::analyze::Report;

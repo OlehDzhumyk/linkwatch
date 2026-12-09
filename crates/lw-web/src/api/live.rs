@@ -1,25 +1,20 @@
-//! Live tab: status, minute buckets, events, speed, scans and the live SSE feed, plus the
-//! minute history that is read from session files.
+//! Live tab: status, minute buckets, events, speed and scans, plus the minute history that is read
+//! from session files. The SSE feed: `live_stream`.
 
-use super::{ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
+use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
-use crate::{AppState, Authed, FirstRun};
+use crate::{AppState, FirstRun, Role};
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
 use axum::response::Response;
-use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::{DateTime, DurationRound, TimeDelta, Utc};
-use futures::{Stream as FStream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
-use tokio_stream::wrappers::BroadcastStream;
 
 const MAX_HOURS: u32 = (MINUTES_KEPT / 60) as u32;
 
@@ -129,7 +124,7 @@ pub(crate) struct ScanEntry<'a> {
 
 /// Live state without the large arrays (minute buckets, events, speed, scans).
 /// Serialised under the read lock from borrowed views: nothing large is copied.
-pub(super) async fn status(State(st): State<AppState>, axum::Extension(authed): axum::Extension<Authed>) -> Response {
+pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): axum::Extension<Role>) -> Response {
     let has_site = st.site.is_some();
     st.live.read(|snap| {
         json_body(&StatusResponse {
@@ -163,7 +158,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(authed): 
             router: snap.router.as_ref(),
             lan: snap.lan.as_ref(),
             outage_alert: snap.outage_alert.as_ref(),
-            first_run: st.first_run(authed.0),
+            first_run: st.first_run(role.owner()),
         })
     })
 }
@@ -262,32 +257,6 @@ pub(super) async fn scan(State(st): State<AppState>) -> Response {
             .collect();
         json_body(&ScanResponse { scan })
     })
-}
-
-/// Server-sent events: every envelope from the live feed as JSON `data`.
-/// A client that falls behind gets an `event: lagged` and continues with newer records.
-pub(super) async fn live_sse(State(st): State<AppState>) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
-    let permit =
-        st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
-    let rx = st.live.feed.subscribe();
-    let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
-    let stream = BroadcastStream::new(rx)
-        .filter_map(|r| async move {
-            match r {
-                Ok(env) => Event::default().json_data(&*env).ok().map(Ok),
-                Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
-            }
-        })
-        // Ends at shutdown, and when the token changes: an old token stops reading (spec §6).
-        .take_until(async move {
-            tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {} }
-        })
-        // The permit lives as long as the stream.
-        .map(move |e| {
-            let _ = &permit;
-            e
-        });
-    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
 #[derive(Default)]

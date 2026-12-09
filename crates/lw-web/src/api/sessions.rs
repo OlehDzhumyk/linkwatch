@@ -15,7 +15,7 @@ use crate::support_report::{
     RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
     render_markdown,
 };
-use crate::{AppState, Authed};
+use crate::{AppState, Role};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -292,10 +292,10 @@ fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Respo
 
 pub(super) async fn support_report(
     State(st): State<AppState>,
-    Extension(Authed(authed)): Extension<Authed>,
+    Extension(role): Extension<Role>,
     Query(q): Query<SupportReportQuery>,
 ) -> ApiResult {
-    let PackRequest { opts: pack_opts, format } = pack_request(&q, authed)?;
+    let PackRequest { opts: pack_opts, format } = pack_request(&q, role.owner())?;
     let (mut dirs, seen) = match q.sessions.as_deref() {
         Some(raw) => session_dirs(&st, raw)?,
         None => (Vec::new(), Vec::new()),

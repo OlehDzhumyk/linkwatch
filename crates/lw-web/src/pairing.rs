@@ -60,13 +60,23 @@ impl Code {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What an approval gives the waiting browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Grant {
+    /// The owner token (step 2).
+    Full,
+    /// A new view-only credential with this name (step 3). `made_by`: `scan` or `command`.
+    View { name: String, made_by: &'static str },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     Waiting,
     /// `fingerprint`: of the owner token at the approval; a claim after a token change is refused.
     Approved {
         at: Duration,
         fingerprint: u64,
+        grant: Grant,
     },
 }
 
@@ -97,9 +107,10 @@ impl Entry {
 
     fn expired(&self, now: Duration) -> bool {
         let life = Duration::from_secs(PAIR_CODE_LIFE_S);
-        match self.state {
+        match &self.state {
             State::Waiting => self.age(now) >= life,
             State::Approved { at, .. } => {
+                let at = *at;
                 let end =
                     (at + Duration::from_secs(PAIR_CLAIM_WINDOW_S)).min(self.created + life + Duration::from_secs(PAIR_CLAIM_WINDOW_S));
                 now >= end
@@ -113,10 +124,10 @@ impl Entry {
     }
 
     fn status(&self, now: Duration, fingerprint: u64) -> Status {
-        match self.state {
+        match &self.state {
             _ if self.expired(now) => Status::Expired,
             State::Waiting => Status::Waiting { left_s: Duration::from_secs(PAIR_CODE_LIFE_S).saturating_sub(self.age(now)).as_secs() },
-            State::Approved { fingerprint: f, .. } if f != fingerprint => Status::Gone,
+            State::Approved { fingerprint: f, .. } if *f != fingerprint => Status::Gone,
             State::Approved { .. } => Status::Approved,
         }
     }
@@ -242,14 +253,14 @@ impl Pairing {
         self.entries.iter().find(|e| e.code == *code && !e.expired(now))
     }
 
-    /// The owner approves `code`. `fingerprint`: of the owner token now.
-    pub(crate) fn approve(&mut self, now: Duration, code: &Code, fingerprint: u64) -> Approve {
+    /// The owner approves `code` with `grant`. `fingerprint`: of the owner token now.
+    pub(crate) fn approve(&mut self, now: Duration, code: &Code, fingerprint: u64, grant: Grant) -> Approve {
         self.sweep(now);
         match self.entries.iter_mut().find(|e| e.code == *code && !e.expired(now)) {
             None => Approve::NotFound,
             Some(e) if e.approved() => Approve::Already,
             Some(e) => {
-                e.state = State::Approved { at: now, fingerprint };
+                e.state = State::Approved { at: now, fingerprint, grant };
                 Approve::Done
             }
         }
@@ -261,12 +272,18 @@ impl Pairing {
     }
 
     /// The waiting browser takes its approval: the entry leaves the table, and the caller sets
-    /// the token cookie and opens `next`. An approval from before a token change is removed too.
-    pub(crate) fn claim(&mut self, now: Duration, wait: &str, fingerprint: u64) -> Result<String, Status> {
+    /// the cookie of the grant and opens `next`. An approval from before a token change is removed too.
+    pub(crate) fn claim(&mut self, now: Duration, wait: &str, fingerprint: u64) -> Result<(String, Grant), Status> {
         self.sweep(now);
         let Some(i) = self.index_of_wait(wait) else { return Err(Status::Gone) };
         match self.entries[i].status(now, fingerprint) {
-            Status::Approved => Ok(self.entries.remove(i).next),
+            Status::Approved => {
+                let e = self.entries.remove(i);
+                match e.state {
+                    State::Approved { grant, .. } => Ok((e.next, grant)),
+                    State::Waiting => Err(Status::Gone),
+                }
+            }
             Status::Gone => {
                 self.entries.remove(i);
                 Err(Status::Gone)

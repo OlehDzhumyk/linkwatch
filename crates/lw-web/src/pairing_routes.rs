@@ -2,11 +2,12 @@
 //! table: ADR 0016): the sign-in page with the code of this browser, its poll, its claim, and the
 //! Allow page of the owner. The JSON routes of the command are in `api::pair`.
 
-use crate::pairing::{Approve, Code, NewError, RANDOM_LEN, Status};
+use crate::guests::{GuestEntry, GuestError};
+use crate::pairing::{Approve, Code, Grant, NewError, RANDOM_LEN, Status};
 use crate::pairing_pages::{AllowAnswer, allow_page, answer_page, code_block, state_alert, texts};
 use crate::signin::{self, Pair, Problem, lang};
 use crate::token::Access;
-use crate::{AppState, Authed, Peer};
+use crate::{AppState, Peer, Role};
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -177,16 +178,41 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Exte
     };
     let t = texts(lang(&headers, uri.query()));
     let alert = match claimed {
-        Ok(next) => {
-            let mut r = signin::signed_in(&next, &tok);
-            r.headers_mut().append(header::SET_COOKIE, clear_pair_cookie());
-            return r;
-        }
+        Ok((next, grant)) => match cookie_of(&st, &tok, grant) {
+            Ok(secret) => {
+                let mut r = signin::signed_in(&next, &secret);
+                r.headers_mut().append(header::SET_COOKIE, clear_pair_cookie());
+                return r;
+            }
+            Err(e) => {
+                tracing::warn!("web: a view-only approval was not claimed: {}", e.text());
+                Some(t.guest_failed)
+            }
+        },
         Err(Status::Waiting { .. } | Status::Approved) => None,
         Err(Status::Expired) => Some(t.expired),
         Err(Status::Gone) => Some(t.gone),
     };
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: "/", problem: Problem::None, alert, status: StatusCode::OK })
+}
+
+/// The cookie value of a claimed grant: the owner token, or the secret of a new guest whose hash
+/// goes to the guests file (the secret itself is never stored or logged).
+fn cookie_of(st: &AppState, owner: &str, grant: Grant) -> Result<String, GuestError> {
+    let Grant::View { name, made_by } = grant else { return Ok(owner.to_string()) };
+    let secret = guest_secret().ok_or_else(|| GuestError::Write("no random bytes from the OS".into()))?;
+    let created = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let entry = GuestEntry { name, secret_sha256: crate::guests::hash_hex(&secret), created, made_by: made_by.into() };
+    st.guests.add(owner, entry)?;
+    Ok(secret)
+}
+
+/// A new guest secret: 26 characters of `a-z2-7` (130 bits), the cookie format of the owner token.
+fn guest_secret() -> Option<String> {
+    const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+    let mut r = [0u8; 26];
+    getrandom::fill(&mut r).ok()?;
+    Some(r.iter().map(|b| char::from(ALPHABET[usize::from(b & 31)])).collect())
 }
 
 /// Who approved: shown by the command and logged without the code's second half.
@@ -195,19 +221,38 @@ pub(crate) struct Seen {
     pub(crate) ua: String,
 }
 
-/// Approves `code` with full access for the owner token of now. `how`: `scan` or `command`.
-/// One `info` line: the first 4 characters of the code only.
-pub(crate) fn approve(st: &AppState, code: &Code, how: &str) -> Result<Seen, Approve> {
-    let Access::Token(tok) = st.tokens.access() else { return Err(Approve::NotFound) };
+/// Why an approval was refused.
+pub(crate) enum Refused {
+    Table(Approve),
+    Guest(GuestError),
+}
+
+/// The name of a view grant: the typed one, else `guest-<first 4 of the code>`.
+pub(crate) fn guest_name(typed: Option<&str>, code: &Code) -> String {
+    match typed.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => n.to_string(),
+        None => format!("guest-{}", &code.as_str()[..4]),
+    }
+}
+
+/// Approves `code` with `grant` for the owner token of now. `how`: `scan` or `command`. A view
+/// grant is refused here when its guest could not be added (a 21st, a used name, a bad file). One
+/// `info` line: the first 4 characters of the code only.
+pub(crate) fn approve(st: &AppState, code: &Code, how: &str, grant: Grant) -> Result<Seen, Refused> {
+    let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
+    if let Grant::View { name, .. } = &grant {
+        st.guests.can_add(&tok, name).map_err(Refused::Guest)?;
+    }
+    let kind = if grant == Grant::Full { "full access" } else { "view only" };
     let mut p = lock(st);
     let now = p.now();
     let fp = p.fingerprint(&tok);
-    match p.approve(now, code, fp) {
+    match p.approve(now, code, fp, grant.clone()) {
         Approve::Done => {}
-        refused => return Err(refused),
+        refused => return Err(Refused::Table(refused)),
     }
-    tracing::info!("web: pairing code {}… approved ({how}): full access", &code.as_str()[..4]);
-    p.by_code(now, code).map(|e| Seen { ip: e.ip, ua: e.ua.clone() }).ok_or(Approve::NotFound)
+    tracing::info!("web: pairing code {}… approved ({how}): {kind}", &code.as_str()[..4]);
+    p.by_code(now, code).map(|e| Seen { ip: e.ip, ua: e.ua.clone() }).ok_or(Refused::Table(Approve::NotFound))
 }
 
 /// Why pairing cannot give a token now (open UI, bad token file), as a 403.
@@ -217,18 +262,13 @@ fn pairing_off(st: &AppState) -> Option<Response> {
 
 /// `GET /pair?code=`: the Allow page for the owner; others get the way to approve, without the
 /// address or the user agent of the waiting browser.
-pub(crate) async fn allow_get(
-    State(st): State<AppState>,
-    Extension(Authed(owner)): Extension<Authed>,
-    headers: HeaderMap,
-    uri: Uri,
-) -> Response {
+pub(crate) async fn allow_get(State(st): State<AppState>, Extension(role): Extension<Role>, headers: HeaderMap, uri: Uri) -> Response {
     if let Some(r) = pairing_off(&st) {
         return r;
     }
     let t = texts(lang(&headers, uri.query()));
     let code = signin::query_value(uri.query(), "code").and_then(|c| Code::parse(&c));
-    if !owner {
+    if !role.owner() {
         return answer_page(t, AllowAnswer::NotOwner, code.as_ref());
     }
     let Some(code) = code else { return answer_page(t, AllowAnswer::BadCode, None) };
@@ -246,6 +286,8 @@ pub(crate) struct AllowForm {
     code: String,
     #[serde(default)]
     kind: String,
+    #[serde(default)]
+    name: String,
 }
 
 /// CSRF rule of `POST /pair` (§7): an `Origin` that names this host is required (every browser
@@ -257,7 +299,7 @@ fn origin_is_this_host(headers: &HeaderMap) -> bool {
 /// `POST /pair`: the owner presses "Allow".
 pub(crate) async fn allow_post(
     State(st): State<AppState>,
-    Extension(Authed(owner)): Extension<Authed>,
+    Extension(role): Extension<Role>,
     headers: HeaderMap,
     uri: Uri,
     axum::Form(f): axum::Form<AllowForm>,
@@ -265,17 +307,23 @@ pub(crate) async fn allow_post(
     if let Some(r) = pairing_off(&st) {
         return r;
     }
-    if !owner {
+    if !role.owner() {
         return (StatusCode::UNAUTHORIZED, "sign in as the owner to approve a browser").into_response();
     }
     if !origin_is_this_host(&headers) {
         return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
     }
     let t = texts(lang(&headers, uri.query()));
-    let Some(code) = Code::parse(&f.code).filter(|_| f.kind == "full") else { return answer_page(t, AllowAnswer::BadCode, None) };
-    match approve(&st, &code, "scan") {
+    let Some(code) = Code::parse(&f.code) else { return answer_page(t, AllowAnswer::BadCode, None) };
+    let grant = match f.kind.as_str() {
+        "full" => Grant::Full,
+        "view" => Grant::View { name: guest_name(Some(&f.name), &code), made_by: "scan" },
+        _ => return answer_page(t, AllowAnswer::BadCode, None),
+    };
+    match approve(&st, &code, "scan", grant) {
         Ok(_) => answer_page(t, AllowAnswer::Allowed, None),
-        Err(Approve::Already) => answer_page(t, AllowAnswer::Already, None),
-        Err(_) => answer_page(t, AllowAnswer::NotFound, None),
+        Err(Refused::Table(Approve::Already)) => answer_page(t, AllowAnswer::Already, None),
+        Err(Refused::Guest(e)) => crate::pairing_pages::guest_refused_page(t, &e.text()),
+        Err(Refused::Table(_)) => answer_page(t, AllowAnswer::NotFound, None),
     }
 }

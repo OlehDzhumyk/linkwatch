@@ -192,3 +192,37 @@ fn another_program_on_the_port_is_named_and_gets_no_token() {
     l.set_nonblocking(true).unwrap();
     assert!(l.accept().is_err(), "a second request (with the token) was sent");
 }
+
+/// Step 3: `--view [--name]` sends kind view and the name; the answer names the guest and how to
+/// revoke it. A bad name sends nothing.
+#[test]
+fn a_view_approval_sends_the_kind_and_the_name() {
+    let reply = r#"{"code":"k7mq-2xfp","ip":"192.0.2.30","user_agent":"Firefox on Android","kind":"view","name":"phone-2"}"#;
+    let (addr, req) = service(answer("200 OK", reply));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let ok = run_as(&web(addr), Some("k7mq-2xfp"), &Kind::View(Some("phone-2")), &host(good), &mut out, &mut err);
+    let (out, err) = (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap());
+    assert!(ok, "{err}");
+    assert!(out.contains("view-only access as phone-2 (revoke: sudo linkwatch web revoke phone-2)"), "{out}");
+    assert!(req.join().unwrap().ends_with(r#"{"code":"k7mq-2xfp","kind":"view","name":"phone-2"}"#));
+
+    let (addr, _req) = service(answer("409 Conflict", r#"{"error":"cannot add the guest: at most 20 guests; the list has 21"}"#));
+    let mut err = Vec::new();
+    assert!(!run_as(&web(addr), Some("k7mq-2xfp"), &Kind::View(None), &host(good), &mut Vec::new(), &mut err));
+    let err = String::from_utf8(err).unwrap();
+    assert!(err.contains("at most 20 guests") && !err.contains("already approved"), "{err}");
+
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    l.set_nonblocking(true).unwrap();
+    let mut err = Vec::new();
+    assert!(!run_as(
+        &web(l.local_addr().unwrap()),
+        Some("k7mq-2xfp"),
+        &Kind::View(Some("Phone 2")),
+        &host(good),
+        &mut Vec::new(),
+        &mut err
+    ));
+    assert!(String::from_utf8(err).unwrap().contains("a name has 1 to 32 characters"));
+    assert!(l.accept().is_err(), "a request was sent");
+}

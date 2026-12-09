@@ -5,5 +5,6 @@ pub(crate) mod calibrate;
 pub(crate) mod reports;
 pub(crate) mod start_check;
 pub(crate) mod web_approve;
+pub(crate) mod web_guests;
 pub(crate) mod web_token;
 pub(crate) mod wire;

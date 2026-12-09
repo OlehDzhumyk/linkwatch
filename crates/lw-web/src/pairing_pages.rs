@@ -46,6 +46,11 @@ pub(crate) struct PairTexts {
     bad_code: &'static str,
     labels: [&'static str; 4],
     open_ui: &'static str,
+    view_only: &'static str,
+    full: &'static str,
+    name: &'static str,
+    pub(crate) guest_failed: &'static str,
+    guest_refused: &'static str,
 }
 
 const EN: PairTexts = PairTexts {
@@ -72,6 +77,11 @@ const EN: PairTexts = PairTexts {
     bad_code: "This is not a pairing code: a code has 8 letters and digits.",
     labels: ["Code", "Browser", "Address", "Waiting for"],
     open_ui: "Open linkwatch",
+    view_only: "View only",
+    full: "Full access",
+    name: "Name of this device",
+    guest_failed: "The owner allowed this browser, but its view-only access could not be saved. Ask the owner to try again.",
+    guest_refused: "Cannot allow this browser with view-only access:",
 };
 
 const UK: PairTexts = PairTexts {
@@ -98,6 +108,11 @@ const UK: PairTexts = PairTexts {
     bad_code: "Це не код входу: код має 8 літер і цифр.",
     labels: ["Код", "Браузер", "Адреса", "Чекає"],
     open_ui: "Відкрити linkwatch",
+    view_only: "Тільки перегляд",
+    full: "Повний доступ",
+    name: "Назва цього пристрою",
+    guest_failed: "Власник дозволив цей браузер, але доступ лише для перегляду не вдалося зберегти. Попросіть власника спробувати ще раз.",
+    guest_refused: "Не вдалося дозволити цей браузер з доступом лише для перегляду:",
 };
 
 pub(crate) fn texts(lang: Lang) -> &'static PairTexts {
@@ -206,7 +221,8 @@ fn small_page(t: &PairTexts, title: &str, body: &str, status: StatusCode) -> Res
 }
 
 /// The Allow page of the owner: the code, the user agent, the address and the age of the waiting
-/// browser, and the "Allow" form (full access in step 2).
+/// browser, and the "Allow" form: view only (checked, access-model.md §11 Q1) or full access, and
+/// the name of a view-only device.
 pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
     let [l_code, l_browser, l_address, l_age] = t.labels;
     let body = format!(
@@ -220,7 +236,10 @@ pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
 <p class="alert">{warn}</p>
 <form method="post" action="/pair?lang={lang}">
 <input type="hidden" name="code" value="{plain}">
-<input type="hidden" name="kind" value="full">
+<p><label><input type="radio" name="kind" value="view" checked> {view_only}</label><br>
+<label><input type="radio" name="kind" value="full"> {full}</label></p>
+<label for="name">{name_label}</label>
+<input id="name" name="name" value="{name}" maxlength="32" pattern="[a-z0-9-]{{1,32}}" autocapitalize="off" spellcheck="false">
 <button type="submit">{allow}</button>
 </form>"#,
         q = t.allow_q,
@@ -232,6 +251,10 @@ pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
         lang = t.code,
         plain = e.code.as_str(),
         allow = t.allow,
+        view_only = t.view_only,
+        full = t.full,
+        name_label = t.name,
+        name = crate::pairing_routes::guest_name(None, &e.code),
     );
     small_page(t, t.allow_title, &body, StatusCode::OK)
 }
@@ -265,4 +288,11 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
         _ => {}
     }
     small_page(t, t.allow_title, &body, status)
+}
+
+/// The answer of `POST /pair` when a view-only guest cannot be added (a 21st, a used name, a bad
+/// guests file): 409 with the reason.
+pub(crate) fn guest_refused_page(t: &PairTexts, why: &str) -> Response {
+    let body = format!("<p>{} {}</p>", t.guest_refused, escape(why));
+    small_page(t, t.allow_title, &body, StatusCode::CONFLICT)
 }

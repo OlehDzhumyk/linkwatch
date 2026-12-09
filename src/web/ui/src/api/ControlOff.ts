@@ -3,4 +3,4 @@
 /**
  * Why measurement control is off. The UI words each case (task 0440, review f4).
  */
-export type ControlOff = "no_token" | "bad_token_file" | "read_only" | "unavailable";
+export type ControlOff = "no_token" | "bad_token_file" | "read_only" | "view_only" | "unavailable";

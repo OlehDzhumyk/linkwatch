@@ -16,6 +16,7 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 
 mod access;
 mod api;
+mod guests;
 pub mod limits;
 mod pairing;
 mod pairing_pages;
@@ -24,6 +25,7 @@ mod signin;
 mod start_check;
 mod token;
 
+pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore};
 pub use start_check::{
     CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,
 };
@@ -147,6 +149,8 @@ pub(crate) struct AppState {
     pub open_view: bool,
     /// The browsers that wait for the owner's approval (task 0443): memory only.
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
+    /// The guest (view-only) credentials (task 0443 step 3).
+    pub guests: Arc<guests::Guests>,
     /// The start check of the service (task 0419).
     pub start_check: Option<StartCheckFeed>,
     /// Time of the last accepted "Check again" (rate limit).
@@ -186,16 +190,35 @@ impl AppState {
             nvd_api_key: opts.nvd_api_key.map(Arc::from),
             open_view: opts.open_view,
             pairing: Arc::default(),
+            guests: Arc::new(guests::Guests::new(opts.guests)),
             start_check: opts.start_check,
             last_check: Arc::default(),
         }
     }
 }
 
-/// Whether the request carried the configured token (always true when no token is set).
-/// The guard middleware adds it to every request that reaches a handler.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Authed(pub bool);
+/// Who asks (role table: ADR 0017). The guard adds it to every request that reaches a handler.
+/// `Access::Open` (no token) gives `Owner` to every request, as before (control stays off).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// The owner token (bearer, cookie or `?token=`).
+    Owner,
+    /// A guest cookie: GET and HEAD only, never an owner-only route (the guard refuses the rest).
+    View,
+    /// No credential (`view = "open"` reads, the sign-in and pairing pages).
+    Anonymous,
+}
+
+impl Role {
+    pub(crate) fn owner(self) -> bool {
+        self == Self::Owner
+    }
+}
+
+/// The hash of the guest secret of a `View` request (None for every other role): an open live
+/// stream ends when it is revoked. The guard adds it to every request that reaches a handler.
+#[derive(Clone, Debug)]
+pub(crate) struct GuestKey(pub Option<Arc<str>>);
 
 /// The address of the client (unspecified when unknown). The guard adds it to every request.
 #[derive(Clone, Copy, Debug)]
@@ -212,6 +235,8 @@ pub struct WebRouterOpts {
     pub token_file: Option<TokenFile>,
     /// The start check of the service (task 0419). None: the status has no `first_run` card.
     pub start_check: Option<StartCheckFeed>,
+    /// The guests file (task 0443 step 3). None: no view-only access in this process.
+    pub guests: Option<GuestsStore>,
 }
 
 /// Concurrent history reads.
@@ -353,6 +378,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 
 #[cfg(test)]
 mod demo;
+#[cfg(test)]
+mod guest_tests;
 #[cfg(test)]
 mod pairing_route_tests;
 #[cfg(test)]

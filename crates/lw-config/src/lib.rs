@@ -3,6 +3,7 @@
 
 mod config;
 pub mod credentials;
+pub mod guests;
 
 pub use config::*;
 
@@ -10,3 +11,5 @@ pub use config::*;
 mod compat_tests;
 #[cfg(test)]
 mod credentials_tests;
+#[cfg(test)]
+mod guests_tests;

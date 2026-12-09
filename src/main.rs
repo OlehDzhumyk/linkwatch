@@ -147,12 +147,29 @@ enum WebCmd {
         #[arg(long)]
         quiet: bool,
     },
-    /// Approve a browser whose sign-in page shows <code> (full access; run with sudo). Without a
-    /// code: list the browsers that wait for approval.
+    /// Approve a browser whose sign-in page shows <code> (full access, or --view; run with sudo).
+    /// Without a code: list the browsers that wait for approval.
     Approve {
         /// The code on the sign-in page of the new browser, for example k7mq-2xfp.
         code: Option<String>,
+        /// View-only access: the browser reads the UI and cannot control or approve.
+        #[arg(long, requires = "code")]
+        view: bool,
+        /// The name of a view-only browser (default guest-<first 4 of the code>); 1 to 32 of a-z 0-9 -.
+        #[arg(long, requires = "view")]
+        name: Option<String>,
     },
+    /// End the view-only access of one guest by name, or of all guests (run with sudo).
+    Revoke {
+        /// The name of the guest (sudo linkwatch web guests lists them).
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        name: Option<String>,
+        /// End every guest.
+        #[arg(long)]
+        all: bool,
+    },
+    /// List the guests with view-only access (run with sudo).
+    Guests,
 }
 
 fn main() -> ExitCode {
@@ -221,7 +238,18 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
         Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
             cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
         }
-        Cmd::Web { cmd: WebCmd::Approve { code } } => cli::web_approve::main(&cfg.web, code.as_deref()),
+        Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
+            let kind = if view { cli::web_approve::Kind::View(name.as_deref()) } else { cli::web_approve::Kind::Full };
+            cli::web_approve::main(&cfg.web, code.as_deref(), &kind)
+        }
+        Cmd::Web { cmd: WebCmd::Revoke { name, all } } => {
+            let which = match name.as_deref() {
+                Some(n) if !all => cli::web_guests::Revoke::Name(n),
+                _ => cli::web_guests::Revoke::All,
+            };
+            cli::web_guests::revoke_main(&cfg.web, &which)
+        }
+        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };
