@@ -2,7 +2,8 @@
 
 use super::{analyze_text, compare_text, support_report_text};
 use lw_config::Config;
-use lw_support_report::{SupportFormat, SupportOpts};
+use lw_support_report::{RedactionLevel, SupportFormat, SupportOpts};
+use std::path::Path;
 
 /// The headline of `synthetic-dual-path`.
 const HEADLINE: &str =
@@ -48,4 +49,55 @@ fn support_report_starts_with_the_recipient_the_readiness_and_the_headline() {
     let title = "Network Connection Diagnostic Report — ISP Escalation";
     let readiness = "Evidence readiness: Low confidence / preliminary (ISP Support)";
     assert_eq!(first_lines(&out, 4), [title, readiness, "", HEADLINE]);
+}
+
+/// Two guests and the owner fingerprint of a guests file: none of these strings may reach a pack.
+const OWNER_FP: &str = "0123456789abcdef";
+const GUESTS: [(&str, &str); 2] = [
+    ("guest-tablet-k7mq", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"),
+    ("guest-phone-x2pd", "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"),
+];
+
+fn guests_file() -> String {
+    let mut text = format!("version = 1\nowner = \"{OWNER_FP}\"\n");
+    for (name, hash) in GUESTS {
+        text += &format!("\n[[credential]]\nname = \"{name}\"\nkind = \"view\"\nsecret_sha256 = \"{hash}\"\n");
+        text += "created = \"2026-12-20T18:00:00Z\"\nmade_by = \"scan\"\n";
+    }
+    text
+}
+
+/// G10 (task 0443 step 3, task 0455, docs/design/web-pairing.md §12): a data folder with a
+/// `web-guests.toml` gives a support pack with no guest name, hash or owner fingerprint, in any
+/// format. The test runs the pack entry that reads the data folder, with no session argument.
+#[test]
+fn g10_a_guests_file_in_the_data_folder_never_reaches_the_pack() {
+    let data = tempfile::tempdir().unwrap();
+    let session = data.path().join("synthetic-dual-path");
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path"), &session);
+    // The data folder holds the file; a copy in the session folder is the worst case.
+    for dir in [data.path(), session.as_path()] {
+        std::fs::write(dir.join("web-guests.toml"), guests_file()).unwrap();
+    }
+    let cfg = Config { data_dir: data.path().into(), ..Default::default() };
+    let mut secrets = vec![OWNER_FP, "web-guests", "secret_sha256"];
+    secrets.extend(GUESTS.iter().flat_map(|(name, hash)| [*name, *hash, &hash[..16]]));
+    for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
+        for redaction in [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict] {
+            let opts = SupportOpts { redaction, ..Default::default() };
+            let out = support_report_text(&cfg, vec![], &opts, format, None, false).unwrap();
+            assert!(out.contains("Network Connection Diagnostic Report"), "{format:?}: not a pack: {out:.200}");
+            for secret in &secrets {
+                assert!(!out.contains(secret), "{format:?} {redaction:?}: the pack holds {secret}");
+            }
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let p = e.unwrap().path();
+        std::fs::copy(&p, to.join(p.file_name().unwrap())).unwrap();
+    }
 }

@@ -1,11 +1,11 @@
 ---
 id: 0455
 title: G10 test can never fail: test the support pack where it reads files (review 0443 r2 f1)
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/w53-0455
 ---
 
 ## Why
