@@ -99,6 +99,10 @@ fn target_watch_state_table() {
         ("a fill of the MAC is no change", fill_mac_start.clone(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
         ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip], at(2, change("eth0", TargetStep::GatewayMac))),
         ("a path not in the targets is not compared", start_a(), vec![on_b("wlan9"), on_b("wlan9")], None),
+        // Task 0457: a path added during the run is watched from its first read on (that read is its target).
+        ("a hot-added path: its first read is its target, another network splits", start_a(), vec![on_a("eth1"), on_b("eth1"), on_b("eth1")], at(2, change("eth1", TargetStep::GatewayMac))),
+        ("a hot-added path first down: a later read fills it, another network splits", start_a(), vec![down("eth1"), on_a("eth1"), on_b("eth1"), on_b("eth1")], at(3, change("eth1", TargetStep::GatewayMac))),
+        ("two paths added in one rescan are watched each", start_a(), vec![on_a("eth1"), on_a("eth2"), on_b("eth2"), on_b("eth2")], at(3, change("eth2", TargetStep::GatewayMac))),
         ("after the split no second change", start_a(), vec![on_b("eth0"), on_b("eth0"), on_b("eth0"), on_b("wlo1"), on_b("wlo1")], at(1, change("eth0", TargetStep::GatewayMac))),
     ];
     for (case, targets, obs, want) in rows {
@@ -119,4 +123,19 @@ fn the_fills_of_two_paths_are_given_together_and_once() {
     assert_eq!(w.take_filled(), None, "a read with nothing new");
     assert_eq!(w.observe(on_b("eth0")), None);
     assert_eq!(w.take_filled(), None, "another network never fills a target");
+}
+
+/// Task 0457: a path added during the run reaches `meta.json` with its first read, also a read of a
+/// path down (the path is listed; its fields fill later).
+#[test]
+fn a_hot_added_path_is_given_to_meta_with_its_first_read() {
+    let mut w = TargetWatch::new(start_a());
+    assert_eq!(w.observe(down("eth1")), None);
+    let mut want = start_a();
+    want.push(down("eth1"));
+    assert_eq!(w.take_filled(), Some(want));
+    assert_eq!(w.observe(on_a("eth1")), None);
+    assert_eq!(w.take_filled().map(|t| t[2].clone()), Some(on_a("eth1")));
+    assert_eq!(w.observe(down("eth1")), None);
+    assert_eq!(w.take_filled(), None, "a second read of a known path with nothing new");
 }

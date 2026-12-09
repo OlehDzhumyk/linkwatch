@@ -8,6 +8,7 @@ use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
 mod hot_add_run;
+mod hot_add_targets;
 mod meta_fill;
 mod site_log;
 
