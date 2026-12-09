@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 mod host;
 mod link;
+#[cfg(test)]
+#[path = "run_counters_tests.rs"]
+mod not_seen_tests;
 mod psi;
 #[cfg(test)]
 mod tests;

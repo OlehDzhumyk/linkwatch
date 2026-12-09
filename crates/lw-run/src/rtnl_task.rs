@@ -12,7 +12,7 @@ pub(super) async fn rtnl_loop(ctx: Ctx) -> anyhow::Result<()> {
             std::thread::sleep(IDLE);
             stop()
         };
-        listen(rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
+        listen(|| rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
     })
     .await
     .context("rtnl thread")?
@@ -30,12 +30,12 @@ const IDLE: Duration = Duration::from_secs(1);
 /// Stores the changes until the stop request. A listener that cannot start gives one `not_seen`
 /// and then only waits: the run goes on, and these changes are unknown.
 fn listen<S: Source>(
-    opened: anyhow::Result<Listener<S>>,
+    mut open: impl FnMut() -> anyhow::Result<Listener<S>>,
     mut emit: impl FnMut(RtnlEvent),
     mut wait: impl FnMut() -> bool,
     stopping: impl Fn() -> bool,
 ) -> anyhow::Result<()> {
-    let mut listener = match opened {
+    let mut listener = match open() {
         Ok(l) => l,
         Err(e) => {
             warn!("rtnetlink events not seen: {e:#}");
@@ -52,32 +52,5 @@ fn listen<S: Source>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
-        let (tx, rx) = watch::channel(false);
-        assert!(!stop_wanted(&rx));
-        drop(tx);
-        assert!(stop_wanted(&rx));
-    }
-
-    #[test]
-    fn a_listener_that_cannot_open_says_not_seen_once_and_the_task_stays() {
-        let (mut stored, mut waits) = (Vec::new(), 0);
-        let opened: anyhow::Result<Listener<rtnl_events::Socket>> = Err(anyhow::anyhow!("denied"));
-        // The task ends only with the stop request: an early end would restart it again and again.
-        let ended = listen(
-            opened,
-            |e| stored.push(e),
-            || {
-                waits += 1;
-                waits == 3
-            },
-            || false,
-        );
-        assert!(ended.is_ok());
-        assert_eq!((stored, waits), (vec![RtnlEvent::new(RtnlChange::NotSeen, None)], 3));
-    }
-}
+#[path = "rtnl_task_tests.rs"]
+mod tests;

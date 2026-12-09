@@ -205,18 +205,32 @@ mod tests {
     #[test]
     fn builds_ntfy_compatible_post_request() {
         let target = parse_webhook_url("https://ntfy.example.com:8443/alerts").unwrap();
-        let msg = AlertMsg {
-            key: "outage".into(),
-            title: "Line down\r\nInjected".into(),
-            body: "ISP hop unreachable for 60s".into(),
-            urgent: true,
-        };
-        let raw = String::from_utf8(build_http_request(&target, Some("tok123"), &msg)).unwrap();
-        assert!(raw.starts_with("POST /alerts HTTP/1.1\r\n"));
-        assert!(raw.contains("Host: ntfy.example.com:8443\r\n"));
-        assert!(raw.contains("Title: Line downInjected\r\n"));
-        assert!(raw.contains("Priority: high\r\n"));
-        assert!(raw.contains("Authorization: Bearer tok123\r\n"));
-        assert!(raw.contains("\"urgent\":true"));
+        // (title of the alert, `Title` header that ntfy gets)
+        let rows = [
+            ("Line down\r\nInjected", Some("Line downInjected")),
+            ("Збій мережі", Some("Збій мережі")),
+            ("🔴 line down", Some("🔴 line down")),
+            ("", None),
+            ("\r\n", None),
+        ];
+        for (title, header) in rows {
+            let body = "ISP hop unreachable for 60s\nНемає зв'язку".to_string();
+            let msg = AlertMsg { key: "outage".into(), title: title.into(), body: body.clone(), urgent: true };
+            let raw = String::from_utf8(build_http_request(&target, Some("tok123"), &msg)).unwrap();
+            let (head, sent) = raw.split_once("\r\n\r\n").unwrap();
+            assert_eq!(sent, body, "ntfy shows the request body as the message");
+            let head: Vec<&str> = head.split("\r\n").collect();
+            assert_eq!(head[0], "POST /alerts HTTP/1.1");
+            assert_eq!(head.iter().find_map(|l| l.strip_prefix("Title: ")), header, "{title:?}");
+            for line in [
+                "Host: ntfy.example.com:8443".to_string(),
+                "Content-Type: text/plain; charset=utf-8".to_string(),
+                "Priority: high".to_string(),
+                "Authorization: Bearer tok123".to_string(),
+                format!("Content-Length: {}", body.len()),
+            ] {
+                assert!(head.contains(&line.as_str()), "{line} not in {head:?}");
+            }
+        }
     }
 }
