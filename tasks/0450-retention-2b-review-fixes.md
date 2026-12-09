@@ -25,6 +25,11 @@ Review text: .git/handover/review-0326-2b-opus.md (main checkout).
 - [x] f7: the hourly pass does not delete age days that a queued job owns.
 - [x] f8-f10: fixed or closed with a reason in the review record.
 
+## How to check
+
+- Full CI on the CI host is green (tests of f2-f7, f9, f10 run there).
+- f1: `cargo test --release -p lw-session sixty_day -- --ignored --nocapture --test-threads=1` in local Docker; compare with ROADMAP §9.
+
 ## Record
 
 - f1: the owner's coordinator ran the test at 9fd937df (local Docker, release): VmHWM 30580 kB (day 30), 33796 kB (day 60). Numbers in ROADMAP §9. The window stays 7 days: the peak is far below the 96 MB bound. The test day now has heartbeat and router lines (about 233 000 lines a day, a recorded day plus the collector streams); it asserts on absolute VmHWM and on the day-60/day-30 ratio. The larger day was not run.
