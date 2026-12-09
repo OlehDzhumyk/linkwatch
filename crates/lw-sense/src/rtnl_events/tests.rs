@@ -252,7 +252,7 @@ fn a_lost_kernel_message_gives_a_gap_and_the_differences_of_a_new_snapshot() {
     assert_eq!(lost(&["eth0"], up.clone(), failed), [gap.clone(), of(GatewayFailed, "eth0")]);
     // The gateway stays reachable with the same MAC: the snapshot hashes it with the same salt, so
     // the hash is equal and no `gateway_reachable` is written after a gap.
-    assert_eq!(lost(&["eth0"], up.clone(), up.clone()), [gap.clone()]);
+    assert_eq!(lost(&["eth0"], up.clone(), up.clone()), std::slice::from_ref(&gap));
     // The kernel expired the neighbour entry: the gateway state is unknown, not changed.
     assert_eq!(lost(&["eth0"], up, start_state()), [gap]);
 }
