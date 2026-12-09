@@ -19,7 +19,6 @@ Updated: 2026-12-09 00:50 by coordinator thread 12 (night; owner asleep)
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0451 (+0452) spec pack | t3/w46-0451 | w46-0451 (Opus) | round 4: 0452 r1 f1 (summary of open outages, late marks), f3 | 0452 r2 review, merge; owner questionnaire D4 (12 questions in review-0452-opus.md) |
 | 0152 batch 1 | t3/w47-0152-b1 | w47-0152 (Sonnet) | round 2: r1 f1-f3 (fake clock, run-path test) | 0152 r2 review, merge |
 | 0443 step 3 | t3/w49-0443-s3 | w49-0443 (Opus) | guest view access (W1, UI chain) | Opus review, merge; then 0434 |
 | 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | daily summaries; day-30/60 memory growth cause | Opus review, local golden + perf test, merge |
@@ -53,7 +52,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | D1 | 0326 2b floor RETENTION_MIN_BYTES | keep 320 MiB / 128 MiB | keep 320 MiB (merging with it; reversible) |
 | D2 | 0228 IPv6 under the analyzer freeze | full ADR 0012 / collect only / after 1.0 | collect only |
 | D3 | 0176 pack asks need incident groups | expose `groups` to pack_rules / key per Episode / after 1.0 | expose `groups` |
-| D4 | Spec pack 0451 (bundle, levels, mark, digest, blinds removal) | one questionnaire / per task | one questionnaire |
+| D4 | Spec pack 0451 merged (ADR 0018, evidence-levels.md, canary-mark-and-stats.md, status proposed): 12 questions, list in `.git/handover/review-0452-r2-opus.md` | one questionnaire / per task | all recommended (a) |
 | D5 | Release path | skip 0.14.0, go 1.0.0-rc.1 / 0.14.0 first | skip 0.14.0 |
 | D6 | Device checks | one lab night with rc.1, Pi memory "not measured" in LIMITS / also a Pi run | lab night only |
 | D8 | 0423 step 2 needs sdjournal 0.1.24 (MSRV 1.100.1); CI image is rust 1.100.0 | apply `.git/handover/0423-ci-rust-1.100.1.patch` / own parser (~1000 lines) | apply the patch |
