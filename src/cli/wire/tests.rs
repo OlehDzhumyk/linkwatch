@@ -93,7 +93,7 @@ async fn next_sample(feed: &mut broadcast::Receiver<Arc<lw_model::Envelope>>) {
 
 // One thread (the default of `tokio::test`): every task logs into the capture of this thread.
 #[tokio::test]
-async fn a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
+async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     let log = Log::default();
     let _capture = log.capture();
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
