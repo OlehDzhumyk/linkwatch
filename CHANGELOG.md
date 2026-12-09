@@ -375,6 +375,16 @@ All notable changes to `linkwatch` are documented in this file.
 - **New README screenshot of the Now view (task 0453):** made from the synthetic UI demo data
   (scenario `wifi-weak-signal-incident`) with 24-hour times and "6.0 h of 8.0 h". No real network
   data.
+- **A push shows no MAC and no private address; a non-ASCII title is RFC 2047 (task 0456):** the
+  ntfy alert (a security alert most of all) now reads `<mac>` for a MAC address and `<private
+  address>` for a non-public IPv4 address (RFC 1918, loopback, link-local, CGNAT, documentation);
+  the detector code, severity, interface and role words ("gateway", "DHCP server", "BSSID") stay,
+  and so does a public address. The full text stays in the event record and the web UI. A title with
+  non-ASCII characters goes as RFC 2047 base64 words (ntfy decodes them since v2.4.0), split at 45
+  bytes of text; an ASCII title is unchanged. This replaces "UTF-8, as it is" in the task 0437
+  line above. The docs now say ntfy only (no JSON webhook); the config key keeps the name
+  `webhook_url`. Tests: a gateway that stays reachable with the same MAC across a gap writes no
+  record, and a duplex file that cannot be read is not `not_seen`.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

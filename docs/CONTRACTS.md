@@ -211,8 +211,13 @@ pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: O
 // crates/lw-router/src/advice.rs — rule-based Wi-Fi, security, router & observer health recommendations.
 pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceResponse;
 
-// crates/lw-notify/ (feature `alerts`: `on.rs`) — optional non-blocking HTTP/HTTPS webhook / ntfy
-// alert dispatcher with cooldown.
+// crates/lw-notify/ (feature `alerts`: `on.rs`) — optional non-blocking HTTP/HTTPS ntfy alert
+// dispatcher with cooldown. No generic JSON webhook (owner 2026-12-08): the body is plain text.
+// Privacy rule (task 0456): a push can go to a public ntfy server, so `build_http_request` redacts
+// every alert (`redact.rs`): a MAC address reads `<mac>`, a non-public IPv4 address (RFC 1918,
+// loopback, link-local, CGNAT, documentation) reads `<private address>`; a public address stays.
+// The detector code, severity, interface and role words stay. The full text stays in the local
+// record and the web UI. A non-ASCII title goes as RFC 2047 base64 words (`title.rs`).
 pub struct AlertMsg { pub key: String, pub title: String, pub body: String, pub urgent: bool }
 pub struct Notifier; // send(&self, AlertMsg): never blocks
 pub fn channel() -> (Notifier, mpsc::Receiver<AlertMsg>);

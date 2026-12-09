@@ -174,7 +174,8 @@ interval_s = 15
 # nvd_api_key = "your-nvd-api-key"
 
 [alerts]
-# Optional webhook / ntfy notifications (disabled by default).
+# Optional ntfy notifications (disabled by default). The key `webhook_url` is the URL of an ntfy
+# topic; the push is plain text, not JSON. It shows no MAC and no private address.
 # enabled = false
 # webhook_url = "https://ntfy.example.com/linkwatch"
 # bearer_token = "optional-token"
