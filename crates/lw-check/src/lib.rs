@@ -66,7 +66,8 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let mut out = Vec::new();
     let ifaces = net::ifaces(cfg);
     if ifaces.is_empty() {
-        let line = item(Level::Fail, "interfaces", "no interfaces found", Some("list them under [[interfaces]] in the config"));
+        let fix = "plug in a cable or a network adapter, or join a Wi-Fi network at OS level (`sudo nmcli device wifi connect \"<network>\" --ask`): in auto mode the service adds it when it appears, with no restart";
+        let line = item(Level::Fail, "interfaces", "no network interface to monitor yet", Some(fix));
         out.push(line.code("no_live_path"));
         return out;
     }
@@ -116,3 +117,7 @@ pub fn print(items: &[Item]) -> bool {
     }
     ok
 }
+
+// Task 0434.
+#[cfg(test)]
+mod wifi_join_tests;

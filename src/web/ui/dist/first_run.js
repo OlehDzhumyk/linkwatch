@@ -136,12 +136,19 @@ function controlNodes(fr) {
         return [againButton()];
     return fr.phase === "timed_out" ? [] : [el("p", { text: t("first_run.no_control") }), commandNode()];
 }
+/** A path with no link now that has never answered is "not connected" (task 0434). A label only:
+ * the availability rule stays with the report. */
+function notConnected(iface, row) {
+    return iface.last?.link.carrier === false && (!row || row.ticks === 0 || row.availability_pct === 0);
+}
 /** One path of the report, in the words of the spec; no value is judged. */
 function pathLine(iface, report) {
     const row = report.ifaces.find((r) => r.iface === iface.name);
     const role = iface.role ?? row?.role;
     const roleName = role === "wifi" ? t("strip.wifi") : role === "ethernet" ? t("strip.cable") : null;
     const path = roleName ? roleName + " (" + iface.name + ")" : iface.name;
+    if (notConnected(iface, row))
+        return t(role === "wifi" ? "first_run.not_connected_wifi" : "first_run.not_connected", { path });
     if (!row || row.ticks === 0)
         return t("first_run.no_data", { path });
     const rtt = (v) => (v === null ? t("first_run.no_value") : ms(v));

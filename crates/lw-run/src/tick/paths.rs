@@ -34,8 +34,27 @@ pub(super) struct Paths {
 
 impl Paths {
     pub(super) fn new(ctx: &Ctx, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let set = PathSet::new(&ctx.cfg.classify, ctx.ifaces.iter().map(|(n, _)| n.as_str()), now);
+        let set = PathSet::new(&ctx.cfg.classify, ctx.ifaces.get().iter().map(|(n, _)| n.as_str()), now);
         Self { set, accs: HashMap::new() }
+    }
+
+    /// Adopts the paths of `ifaces` that are new in the run (task 0434: the list only grows): a
+    /// classifier from `at`, and a live row when the session has none.
+    pub(super) fn adopt(&mut self, ctx: &Ctx, ifaces: &[(String, IfaceRole)], at: chrono::DateTime<chrono::Utc>) {
+        if ifaces.len() == self.set.paths.len() {
+            return;
+        }
+        for (name, role) in ifaces {
+            if self.set.add(&ctx.cfg.classify, name, at) {
+                ctx.live.update(|s| {
+                    s.ifaces.entry(name.clone()).or_insert_with(|| IfaceLive {
+                        name: name.clone(),
+                        role: Some(*role),
+                        ..Default::default()
+                    });
+                });
+            }
+        }
     }
 
     /// Classifies, shows and stores the samples of one tick. Returns the paths that take part
@@ -99,8 +118,20 @@ pub(crate) struct Fed {
 
 impl PathSet {
     pub(crate) fn new<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let of_path = |n: &str| (n.to_string(), (PathClassifier::new(cfg.clone(), now), OnTimePath::new(cfg.debounce_ticks)));
-        Self { paths: ifaces.map(of_path).collect(), had_link: HashMap::new(), tick: TickPaths::default() }
+        let mut set = Self { paths: HashMap::new(), had_link: HashMap::new(), tick: TickPaths::default() };
+        for n in ifaces {
+            set.add(cfg, n, now);
+        }
+        set
+    }
+
+    /// Adds the path `iface` with a classifier from `now`. False: it is a path already.
+    pub(crate) fn add(&mut self, cfg: &Classify, iface: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+        if self.paths.contains_key(iface) {
+            return false;
+        }
+        self.paths.insert(iface.to_string(), (PathClassifier::new(cfg.clone(), now), OnTimePath::new(cfg.debounce_ticks)));
+        true
     }
 
     /// Starts a tick: no path takes part yet. A path without a sample in the tick takes no part.

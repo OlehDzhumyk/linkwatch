@@ -40,13 +40,19 @@ tokio::task_local! {
     pub(crate) static FAKE_RADIO: FakeRadio;
 }
 
-/// A radio on a 5 GHz network that counts the scans that it was asked for.
+/// A radio on a 5 GHz network that counts the scans that it was asked for. `.1`: the radio is
+/// joined to no network (task 0434).
 #[cfg(test)]
 #[derive(Clone, Default)]
-pub(crate) struct FakeRadio(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+pub(crate) struct FakeRadio(std::sync::Arc<std::sync::atomic::AtomicUsize>, bool);
 
 #[cfg(test)]
 impl FakeRadio {
+    /// A radio that the OS has not joined to a network.
+    pub(crate) fn not_joined() -> Self {
+        Self(Default::default(), true)
+    }
+
     pub(crate) fn scans(&self) -> usize {
         self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -55,7 +61,10 @@ impl FakeRadio {
 #[cfg(test)]
 impl Radio for FakeRadio {
     fn station(&mut self, _: &str) -> Result<WifiStation, String> {
-        Ok(WifiStation { freq_mhz: Some(5180), ..Default::default() })
+        if self.1 {
+            return Ok(WifiStation::default());
+        }
+        Ok(WifiStation { connected: true, freq_mhz: Some(5180), ..Default::default() })
     }
 
     fn country(&mut self, _: &str) -> Option<String> {
@@ -73,6 +82,10 @@ pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -
     let mut wifi_on_24ghz = false;
     for (name, _) in ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi) {
         match open().and_then(|mut radio| radio.station(name).map(|s| (s, radio))) {
+            Ok((st, mut radio)) if !st.connected => {
+                out.push(not_connected(name));
+                country_and_scan(name, radio.as_mut(), out);
+            }
             Ok((st, mut radio)) => {
                 wifi_on_24ghz |= st.freq_mhz.is_some_and(|f| f < 3000);
                 out.push(item(
@@ -98,6 +111,18 @@ pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -
         }
     }
     wifi_on_24ghz
+}
+
+/// A Wi-Fi interface that the OS has joined to no network (task 0434). linkwatch never joins a
+/// network and never handles a Wi-Fi password: the fix is the OS step, with placeholders only.
+fn not_connected(name: &str) -> Item {
+    let fix = format!(
+        "join a network at OS level: `sudo nmcli device wifi connect \"<network>\" --ask` (nmcli asks for the password), \
+         or in netplan `wifis: {{ {name}: {{ dhcp4: true, access-points: {{ \"<network>\": {{ password: \"<password>\" }} }} }} }}`; \
+         linkwatch measures the path when it has a link"
+    );
+    let detail = "path not connected: the OS has joined no Wi-Fi network on it, so only the other paths are measured";
+    item(Level::Warn, format!("wifi {name}"), detail, Some(&fix)).code("wifi_not_connected")
 }
 
 fn country_and_scan(name: &str, radio: &mut dyn Radio, out: &mut Vec<Item>) {

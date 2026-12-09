@@ -27,7 +27,7 @@ pub(super) async fn lease_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let mut watch = LeaseWatch::new(LeaseDirs::under(Path::new("/")));
     loop {
-        let ifaces = ctx.ifaces.clone();
+        let ifaces = ctx.ifaces.get();
         let mut job = tokio::task::spawn_blocking(move || {
             let events = check_all(&mut watch, &ifaces);
             (watch, events)

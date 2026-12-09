@@ -1071,6 +1071,8 @@ export const EN = {
   "first_run.signal": "Signal {dbm} dBm.",
   "first_run.no_value": "no value",
   "first_run.no_data": "{path}: no data yet. This path has not answered since the start.",
+  "first_run.not_connected": "{path}: not connected. Plug in the cable: linkwatch measures the path as soon as it has a link.",
+  "first_run.not_connected_wifi": "{path}: not connected. The device has joined no Wi-Fi network: join one in the system settings (the check lines show the command). linkwatch never asks for the Wi-Fi password.",
   "first_run.wait_report": "The summary is being prepared.",
   "first_run.hide": "Hide",
 } as const satisfies { readonly [k: string]: string };

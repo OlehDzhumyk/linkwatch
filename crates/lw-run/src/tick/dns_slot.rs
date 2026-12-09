@@ -21,7 +21,7 @@ pub(super) struct DnsRound {
 impl DnsRound {
     pub(super) fn of_tick(ctx: &Ctx, tick: u64, dns_every: u64) -> Option<Self> {
         let round = round_of_tick(tick, dns_every)?;
-        let set = resolvers::for_paths(ctx.ifaces.iter().map(|(n, _)| n.as_str()), &ctx.cfg.targets.public_dns());
+        let set = resolvers::for_paths(ctx.ifaces.get().iter().map(|(n, _)| n.as_str()), &ctx.cfg.targets.public_dns());
         Some(Self { round, set })
     }
 

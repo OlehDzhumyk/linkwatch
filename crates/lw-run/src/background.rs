@@ -9,11 +9,12 @@ use crate::target_watch::read::{GatewayRead, ssid_of};
 pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
     const EVERY: Duration = Duration::from_secs(5);
     let mut rx = ctx.shutdown.clone();
-    let has_wifi = ctx.ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     loop {
+        let ifaces = ctx.ifaces.get();
+        let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
         // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
         let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
-        for (name, role) in ctx.ifaces.iter() {
+        for (name, role) in ifaces.iter() {
             let l = link::read(name);
             #[cfg(test)]
             let l = fs_b11_security_loop::link_of(name, l);
@@ -95,7 +96,8 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut miss_wait = ISP_RETRY_MIN_S;
     loop {
         // Prefer a wired interface for discovery: it is the more stable path.
-        let mut order: Vec<_> = ctx.ifaces.iter().collect();
+        let ifaces = ctx.ifaces.get();
+        let mut order: Vec<_> = ifaces.iter().collect();
         order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
         let mut found = None;
         for (name, _) in order {
@@ -161,7 +163,7 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
         // One interface at a time, never in parallel.
-        for (name, _) in ctx.ifaces.iter() {
+        for (name, _) in ctx.ifaces.get().iter() {
             if ctx.stopping() {
                 return Ok(());
             }

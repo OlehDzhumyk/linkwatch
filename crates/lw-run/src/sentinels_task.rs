@@ -14,7 +14,7 @@ mod limits {
 }
 
 pub(super) async fn sentinels_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let names: Vec<String> = ctx.ifaces.iter().map(|(n, _)| n.clone()).collect();
+    let names: Vec<String> = ctx.ifaces.get().iter().map(|(n, _)| n.clone()).collect();
     tokio::task::spawn_blocking(move || {
         let stop = || stop_wanted(&ctx.shutdown);
         let pause = || {

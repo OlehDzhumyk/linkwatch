@@ -7,6 +7,7 @@ use crate::session_choice::{changed_sections, same_measurement};
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
+mod hot_add_run;
 mod meta_fill;
 mod site_log;
 

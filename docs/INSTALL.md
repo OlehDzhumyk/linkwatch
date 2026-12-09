@@ -21,12 +21,26 @@ still answers. For other faults it says that it saw one path only.
 
 `linkwatch` never joins a Wi-Fi network and never asks for a Wi-Fi password. Your OS does that,
 now or later. With NetworkManager, for example: `nmcli device wifi connect "<network>" --ask`.
+With netplan, a `wifis:` block, for example:
+
+```yaml
+network:
+  version: 2
+  wifis:
+    wlan0:
+      dhcp4: true
+      access-points:
+        "<network>":
+          password: "<password>"
+```
 
 - Without `[[interfaces]]` in the configuration, a Wi-Fi adapter that exists when the service
-  starts is monitored. It counts in the verdict after its first connection. `check` shows it as
-  `WARN` until then.
-- An adapter that you add after the start (for example a USB adapter) needs
-  `sudo systemctl restart linkwatch`.
+  starts is monitored. It counts in the verdict after its first connection. Until then `check`
+  shows `WARN wifi <name>  path not connected` (code `wifi_not_connected`) with these steps.
+- Without `[[interfaces]]`, an adapter that you add after the start (for example a USB adapter)
+  is monitored within 10 s, with no restart. The service also starts with no interface at all:
+  it waits, and `check` says "no network interface to monitor yet". With `[[interfaces]]`, only
+  the listed names are monitored.
 - If `check` shows `FAIL rfkill wlan`, the Wi-Fi radio is blocked. Run `rfkill unblock wifi`.
   Or list only the Ethernet interface under `[[interfaces]]` (step 4), and add Wi-Fi there later.
 

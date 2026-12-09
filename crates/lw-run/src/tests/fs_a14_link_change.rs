@@ -19,7 +19,7 @@ fn addresses(l: &LinkState) -> (Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) 
 /// One tick of the probe loop, with no probe to send.
 async fn tick(ctx: &Ctx, track: &mut LinkTrack) -> Vec<super::super::Probed> {
     let plan = TickPlan { isp: None, do_tcp: false, timeout: Duration::from_millis(100) };
-    probe_all(ctx, track, plan, DnsPlan { round: None, routers: &Default::default() }).await
+    probe_all(ctx, &ctx.ifaces.get(), track, plan, DnsPlan { round: None, routers: &Default::default() }).await
 }
 
 fn no_targets() -> Config {
