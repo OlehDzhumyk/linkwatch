@@ -186,4 +186,32 @@ mod tests {
         let items = vec![item(Level::Warn, "icmp permission", "cannot read ping_group_range", None).code("icmp_permission")];
         assert_eq!(assess(&items, &cfg(&[])).level, ReadyLevel::GoWithCaveats);
     }
+
+    /// Task 0458 with the real Wi-Fi check: a radio that the OS has not joined is a caveat and the top action. A blocker
+    /// found with it stays on top; an accepted risk is silent. The advice holds placeholders only.
+    #[tokio::test]
+    async fn a_wifi_path_that_is_not_joined_is_the_top_action_unless_a_blocker_is_found() {
+        use crate::preflight_wifi::{FAKE_RADIO, FakeRadio, wifi_checks};
+        let wlan9 = [("wlan9".to_string(), lw_model::IfaceRole::Wifi)];
+        let scope = FAKE_RADIO.scope(FakeRadio::not_joined(), async {
+            let mut out = Vec::new();
+            wifi_checks(&wlan9, &mut out);
+            out
+        });
+        let mut items = scope.await;
+        let alone = assess(&items, &cfg(&[]));
+        let top = alone.top.expect("the advice is the top action");
+        assert_eq!((alone.level, top.code, top.blocking), (ReadyLevel::GoWithCaveats, "wifi_not_connected", false));
+        assert!(
+            top.fix.contains(r#"nmcli device wifi connect "<network>" --ask"#) && top.fix.contains(r#"password: "<password>""#),
+            "{}",
+            top.fix
+        );
+        assert_eq!(assess(&items, &cfg(&["wifi_not_connected"])).level, ReadyLevel::Go);
+
+        items.push(item(Level::Fail, "icmp permission", "gid 1000", Some("sysctl")).code("icmp_permission"));
+        let both = assess(&items, &cfg(&[]));
+        let codes: Vec<&str> = both.top.iter().chain(&both.items).map(|i| i.code).collect();
+        assert_eq!((both.level, codes), (ReadyLevel::NoGo, vec!["icmp_permission", "wifi_not_connected"]));
+    }
 }

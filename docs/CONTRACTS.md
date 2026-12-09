@@ -2,7 +2,8 @@
 
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
-`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), the sensing adapters
+`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model; its two optional features pull in a derive
+crate and no more: `ts` (ts-rs bindings) and `clap` (`ValueEnum` on `pack_rules::Audience`, turned on only by lw-support-report); both do no IO), the sensing adapters
 `crates/lw-sense/` (probe, link, wifi, host, lan, clock; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change). Every module below is a crate (`lw-*`); the crate list, what each may import and
 where its files are: [ARCHITECTURE.md](ARCHITECTURE.md) section 3.0.

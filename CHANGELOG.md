@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Readiness rule `wifi_not_connected` (task 0458):** the readiness advisor and the first-run
+  card "Do this first" now show the OS step (`nmcli`, netplan, placeholders only) when a Wi-Fi
+  interface is joined to no network. It is a caveat, not a blocker; a blocker stays on top and
+  `[advisor] accept = ["wifi_not_connected"]` silences it.
 - **Wi-Fi not connected, adapters added later (task 0434):** `check` gives `WARN wifi <name>
   path not connected` (code `wifi_not_connected`) with the OS step (`nmcli device wifi connect
   "<network>" --ask`, a netplan `wifis:` block); linkwatch still never joins a network or handles a
