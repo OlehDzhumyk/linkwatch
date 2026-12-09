@@ -26,6 +26,9 @@ use std::path::{Path, PathBuf};
 /// The folder of the daily summaries in a session folder.
 pub const DAILY_DIR: &str = "daily";
 
+/// A time span: start, end.
+type Span = (DateTime<Utc>, DateTime<Utc>);
+
 /// The blind that `kept` gives an episode that is bad at the start of the kept data.
 const KEPT_BLIND: &str = "b_data_kept_from";
 
@@ -148,7 +151,7 @@ fn end_of(e: &Episode) -> DateTime<Utc> {
 
 /// The incidents that start on the day (`analyze::incident_spans`, the one overlap rule), at most
 /// [`DAILY_OUTAGES_MAX`], and how many more.
-fn outages(r: &Report, (start, end): (DateTime<Utc>, DateTime<Utc>)) -> (Vec<DailyOutage>, u32) {
+fn outages(r: &Report, (start, end): Span) -> (Vec<DailyOutage>, u32) {
     let near_end = end - Duration::milliseconds((2.0 * r.tick_s * 1000.0) as i64);
     let all: Vec<DailyOutage> = incident_spans(&r.episodes)
         .into_iter()
@@ -214,7 +217,7 @@ fn worst_hours(episodes: &[Episode], day_start: DateTime<Utc>) -> Vec<DailyHour>
 
 /// Seconds of the day with no data: the session gaps (the loader's gap rule), and the time before
 /// the first and after the last line of the day.
-fn gaps_s(res: &SessionResult, (start, end): (DateTime<Utc>, DateTime<Utc>)) -> u64 {
+fn gaps_s(res: &SessionResult, (start, end): Span) -> u64 {
     let r = &res.report;
     let tick = Duration::milliseconds((r.tick_s * 1000.0) as i64);
     let mut spans = res.gaps.clone();
@@ -227,7 +230,7 @@ fn gaps_s(res: &SessionResult, (start, end): (DateTime<Utc>, DateTime<Utc>)) -> 
     }
     let mut spans: Vec<_> = spans.into_iter().map(|(a, b)| (a.max(start), b.min(end))).filter(|(a, b)| b > a).collect();
     spans.sort();
-    let (mut total, mut cur): (i64, Option<(DateTime<Utc>, DateTime<Utc>)>) = (0, None);
+    let (mut total, mut cur): (i64, Option<Span>) = (0, None);
     for (a, b) in spans {
         match cur {
             Some((ca, cb)) if a <= cb => cur = Some((ca, cb.max(b))),
