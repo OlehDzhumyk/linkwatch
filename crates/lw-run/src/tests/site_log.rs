@@ -6,10 +6,7 @@ use std::fmt::{Debug, Write as _};
 use tracing::field::{Field, Visit};
 use tracing::span;
 
-// A `#[path]` module: `tests.rs`, the parent of this file, is not an owned file of task 0469.
-#[path = "log_capture.rs"]
-mod log_capture;
-use log_capture::capture;
+use super::log_capture::capture;
 
 /// Keeps the text of every ERROR event.
 #[derive(Clone, Default)]

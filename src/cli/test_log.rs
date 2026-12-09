@@ -30,9 +30,9 @@ impl Log {
     /// asks all of them.
     ///
     /// Task 0469: there are two witnesses. A new subscriber sets `JustOne` when the process has
-    /// at most one subscriber after it. With one witness, the first capture would set it, and a
-    /// thread that registers a line then could still cache "no". With two, the flag is already
-    /// off when the first capture starts. A thread that read the flag before the second witness
+    /// at most one subscriber after it. With one witness, the flag stays on until the first
+    /// capture registers, and a thread that read it before then could cache "no" after the
+    /// capture's rebuild. With two, the flag is already off when the first capture starts. A thread that read the flag before the second witness
     /// could still store its result late; the capture's own start rebuilds every stored result.
     pub(crate) fn capture(&self) -> tracing::subscriber::DefaultGuard {
         static WITNESSES: OnceLock<[tracing::Dispatch; 2]> = OnceLock::new();
