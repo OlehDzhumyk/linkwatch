@@ -1,6 +1,7 @@
 //! Optional ntfy alert notifications (pure Rust HTTP/HTTPS, non-blocking, rate-limited).
 
 use crate::config::{Alerts, WebhookTarget, parse_webhook_url};
+use crate::{redact, title};
 use chrono::{DateTime, TimeDelta, Utc};
 use rustls::pki_types::ServerName;
 use std::collections::HashMap;
