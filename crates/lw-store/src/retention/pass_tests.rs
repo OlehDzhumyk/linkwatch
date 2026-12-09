@@ -282,6 +282,46 @@ fn in_stable_the_age_days_go_in_the_job_of_the_queue_not_in_the_pass() {
     assert!(!wanted, "no old day left: no job");
 }
 
+/// Review r1 f7 of round 2b: while the age job waits on a busy queue, the next hourly pass still
+/// leaves the age days to it and puts no second job on the queue.
+#[test]
+fn while_the_age_job_waits_the_next_pass_leaves_its_days_and_queues_no_second_job() {
+    let d = tempfile::tempdir().unwrap();
+    for n in [70, 65, 60, 55, 50, 45, 40] {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), true);
+    let engine = Arc::new(Mutex::new(host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(u64::MAX))));
+    // A busy queue: it keeps the jobs and runs none.
+    let held: Arc<Mutex<Vec<Box<dyn FnOnce() + Send>>>> = Arc::default();
+    let queue: HeavySubmit = {
+        let held = held.clone();
+        Arc::new(move |job| {
+            held.lock().unwrap().push(job);
+            true
+        })
+    };
+    let (tx, _rx) = mpsc::channel();
+    let pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let job = || AgeJob { queue: Some(queue.clone()), tx: tx.clone(), pending: pending.clone() };
+    hourly_pass(&engine, job()); // suspect: the capped days
+    host.later(25 * 3600);
+    hourly_pass(&engine, job());
+    assert_eq!(held.lock().unwrap().len(), 1, "stable: one age job waits");
+    // (pass, age days left after it)
+    for (pass, left) in [("one hour later", 4), ("two hours later", 4)] {
+        host.later(3600);
+        let ev = hourly_pass(&engine, job());
+        assert!(ev.is_none_or(|ev| ev.deleted.is_empty()), "{pass}: the pass deletes an age day of the job");
+        assert_eq!(has_day(d.path(), "old", ago(60)), left, "{pass}");
+        assert_eq!(held.lock().unwrap().len(), 1, "{pass}: no second job");
+    }
+    let first = held.lock().unwrap().remove(0);
+    first();
+    assert_eq!(has_day(d.path(), "old", ago(60)), 0, "the job deletes the old days");
+}
+
 /// The writer runs the pass from `maintain`, writes its event, and keeps the days of the open
 /// incident; `close` waits for the pass. With retention off nothing runs.
 #[tokio::test]

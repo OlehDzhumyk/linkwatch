@@ -194,12 +194,7 @@ impl Runner {
             self.running = Some(rx);
             let job = AgeJob { queue: self.shared.queue(), tx: self.age_job.0.clone(), pending: self.age_pending.clone() };
             self.rt.spawn_blocking(move || {
-                let defer = job.queue.is_some() && !job.pending.load(std::sync::atomic::Ordering::Acquire);
-                let (ev, wanted) = engine.lock().unwrap_or_else(|e| e.into_inner()).pass_with(defer);
-                let _ = tx.send(ev);
-                if wanted {
-                    job.submit(engine);
-                }
+                let _ = tx.send(hourly_pass(&engine, job));
             });
         }
         out
@@ -395,6 +390,16 @@ impl Engine {
             }
         }
     }
+}
+
+/// One hourly pass. With a queue, the age days of `stable` are always left to the age job (ADR 0013
+/// D3 guard 4), also while one waits on the queue; a second job is not put on it.
+fn hourly_pass(engine: &Arc<Mutex<Engine>>, job: AgeJob) -> Option<RetentionEvent> {
+    let (ev, wanted) = engine.lock().unwrap_or_else(|e| e.into_inner()).pass_with(job.queue.is_some());
+    if wanted {
+        job.submit(engine.clone());
+    }
+    ev
 }
 
 /// The age job of `stable` on the serial low-priority queue: one full pass with the age days
