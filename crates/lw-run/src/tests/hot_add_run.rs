@@ -28,10 +28,9 @@ async fn auto_mode_keeps_running_with_no_interface() {
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
-    let run = tokio::spawn(run_with(cfg, RunOpts::default(), live.clone(), (ctl, ctl_rx), stop_rx, None));
+    let mut run = tokio::spawn(run_with(cfg, RunOpts::default(), live.clone(), (ctl, ctl_rx), stop_rx, None));
     let s = wait_session(&live, None).await;
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert!(!run.is_finished(), "the run stopped");
+    assert!(tokio::time::timeout(Duration::from_millis(1500), &mut run).await.is_err(), "the run stopped");
     stop_tx.send("test").await.unwrap();
     run.await.unwrap().unwrap();
     let evs = events(&d.path().join(&s.session));
@@ -68,10 +67,9 @@ fn ticks(live: &Live, iface: &str) -> Option<u64> {
 async fn an_interface_that_appears_later_is_probed_without_a_restart() {
     let (d, sys) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let live = Live::new();
-    let (run, stop) = run_on_fake(auto_config(d.path()), &live, sys.path());
+    let (mut run, stop) = run_on_fake(auto_config(d.path()), &live, sys.path());
     let s = wait_session(&live, None).await;
-    tokio::time::sleep(Duration::from_millis(1000)).await;
-    assert!(!run.is_finished(), "the run stopped with no interface");
+    assert!(tokio::time::timeout(Duration::from_millis(1000), &mut run).await.is_err(), "the run stopped with no interface");
     plug(sys.path(), "eth97");
     poll_for("eth97 is not probed", || ticks(&live, "eth97").filter(|t| *t > 0)).await;
     assert!(!run.is_finished());
@@ -98,9 +96,9 @@ async fn explicit_mode_adds_no_interface() {
     let (run, stop) = run_on_fake(test_config(d.path()), &live, sys.path());
     wait_session(&live, None).await;
     plug(sys.path(), "eth97");
-    // Control: the configured path is probed meanwhile, so the time was long enough for a rescan.
-    poll_for("lo is not probed", || ticks(&live, "lo").filter(|t| *t > 1)).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Control: the configured path has two more ticks (2 s, 20 rescan periods) meanwhile.
+    let from = ticks(&live, "lo").unwrap_or(0);
+    poll_for("lo is not probed", || ticks(&live, "lo").filter(|t| *t >= from + 2)).await;
     assert_eq!(ticks(&live, "eth97"), None, "a new interface was added in explicit mode");
     stop.send("test").await.unwrap();
     run.await.unwrap().unwrap();

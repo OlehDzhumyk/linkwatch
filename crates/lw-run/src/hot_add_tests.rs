@@ -91,7 +91,7 @@ async fn the_rescan_task_stops_at_the_stop_request() {
     let sys = SysNet { root: root.path().to_path_buf(), rescan: Duration::from_secs(10) };
     let (stop, mut rx) = watch::channel(false);
     let task = tokio::spawn(async move { rescan_until_stop(&sys, &IfaceList::default(), &mut rx, |_| {}).await });
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::task::yield_now().await;
     stop.send(true).unwrap();
     tokio::time::timeout(Duration::from_secs(1), task).await.expect("the rescan stops").unwrap();
 }
