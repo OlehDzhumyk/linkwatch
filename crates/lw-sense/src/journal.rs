@@ -20,12 +20,15 @@
 //! | Firmware restart or USB reset of a monitored interface | the fact, and the existing `driver_reset` host alert without a cause |
 //! | Firmware restart of an interface that is not monitored | the fact without `iface`; no alert |
 //! | The same template for the same device again within 10 s (a crash dump) | dropped |
-//! | A burst of 10 000 kernel lines | at most 256 entries a poll (`limits`), then a 1 s pause; the rest stays in the journal files, not in memory |
+//! | A burst of 10 000 kernel lines | a poll ends after the step that read a hit (at most 512 entries); a step that read a full batch is followed by a 1 s pause; the rest stays in the journal files, not in memory |
+//! | A backlog of lines of other units (a busy host) | a poll reads at most 32 steps of 512 entries in at most 1 s; a hit behind them goes out at the end of that poll |
+//! | A hit while the journal is written slowly | the poll ends after the step that read it: at most about 1 s from the write to the store |
 //! | Not Linux | `not_seen` with `why: not_linux` |
 
 mod devices;
 mod facts;
 mod limits;
+mod paths;
 mod reader;
 mod template;
 

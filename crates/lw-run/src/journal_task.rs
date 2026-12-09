@@ -1,6 +1,7 @@
 //! The journal reader on its own blocking thread (task 0423). It shares only the store queue with
-//! the 1 s tick, and a send to that queue never blocks. Each poll waits at most 1 s, so the thread
-//! sees the stop request within about 1 s.
+//! the 1 s tick, and a send to that queue never blocks. A poll takes at most about 1.25 s (1 s and
+//! one library step of at most 0.25 s), and a pause looks every 0.25 s, so the thread sees the stop
+//! request within about 1.25 s.
 
 use super::*;
 use lw_sense::journal::{self, OpenError, Polled, Reader};
@@ -66,7 +67,7 @@ fn follow<S: Source>(
                 said_not_seen = false;
                 while !stopping() {
                     match reader.poll() {
-                        Ok(Polled { events, full }) => {
+                        Ok(Polled { events, full, .. }) => {
                             events.into_iter().for_each(&mut emit);
                             if full {
                                 pause(limits::BUSY);

@@ -45,7 +45,7 @@ fn a_failed_poll_is_a_gap_and_the_reader_opens_again() {
         tries.set(tries.get() + 1);
         match tries.get() {
             1 => Err(denied()),
-            2 => Ok(Script(vec![Ok(Polled { events: vec![oom()], full: true })])),
+            2 => Ok(Script(vec![Ok(Polled { events: vec![oom()], full: true, ..Polled::default() })])),
             _ => Ok(Script(Vec::new())),
         }
     };
@@ -67,7 +67,7 @@ fn a_failed_poll_is_a_gap_and_the_reader_opens_again() {
 }
 
 /// The CPU time of the reader on the journal of this host, per hour, and the bytes of its facts.
-/// A poll that is not full takes 1 s (lw-sense test `an_idle_poll_waits...`): 3600 polls an hour.
+/// A poll that reads nothing takes 1 s (lw-sense test `an_idle_poll_waits...`): 3600 polls an hour.
 /// Needs read access to the journal. `cargo test --release -p lw-run journal_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement on a Linux host, not a check"]

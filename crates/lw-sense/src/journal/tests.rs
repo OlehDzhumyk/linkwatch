@@ -34,20 +34,30 @@ fn firmware_restart() -> Vec<Field> {
     kernel("+pci:0000:00:14.3", &format!("iwlwifi 0000:00:14.3: Microcode SW error detected. Restarting 0x0. {MARKER}"))
 }
 
-/// The reader on a journal with one entry from before its start, then `lines` appended: what
-/// `polls` polls give.
-fn read(lines: Vec<Vec<Field>>, polls: usize) -> (Vec<EventKind>, usize) {
+/// A reader on a journal with one entry from before its start: the directory, the file, and
+/// the reader after its first poll (which reads nothing).
+fn open(wait: Duration) -> (tempfile::TempDir, std::path::PathBuf, Reader) {
     let dir = tempfile::tempdir().unwrap();
     let (journal, root) = (dir.path().join("journal"), dir.path().join("root"));
     std::fs::create_dir_all(&journal).unwrap();
     sysfs(&root);
     let file = journal.join("system.journal");
-    let before = firmware_restart();
-    fixture::write(&file, std::slice::from_ref(&before), CAPACITY);
+    fixture::write(&file, &[firmware_restart()], CAPACITY);
     let ifaces = [("wlo1".to_string(), IfaceRole::Wifi)];
-    let mut reader = Reader::open_dirs(&[journal], &root, &ifaces, Duration::from_millis(20)).unwrap();
+    let mut reader = Reader::open_dirs(&[journal], &root, &ifaces, wait).unwrap();
     assert!(reader.poll().unwrap().events.is_empty(), "an entry from before the start is not read");
-    let all: Vec<Vec<Field>> = std::iter::once(before).chain(lines).collect();
+    (dir, file, reader)
+}
+
+/// [`read_waiting`] with short polls.
+fn read(lines: Vec<Vec<Field>>, polls: usize) -> (Vec<EventKind>, usize) {
+    read_waiting(lines, polls, Duration::from_millis(20))
+}
+
+/// `lines` appended to the journal of [`open`]: what `polls` polls give, and the full polls.
+fn read_waiting(lines: Vec<Vec<Field>>, polls: usize, wait: Duration) -> (Vec<EventKind>, usize) {
+    let (_dir, file, mut reader) = open(wait);
+    let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain(lines).collect();
     fixture::write(&file, &all, CAPACITY);
     let (mut events, mut full) = (Vec::new(), 0);
     for _ in 0..polls {
@@ -59,17 +69,22 @@ fn read(lines: Vec<Vec<Field>>, polls: usize) -> (Vec<EventKind>, usize) {
 }
 
 fn fact(template: LogTemplate) -> LogFact {
-    LogFact { at: chrono::DateTime::from_timestamp_micros(fixture::realtime(1) as i64), ..LogFact::new(template) }
+    fact_of(1, template)
+}
+
+/// The fact of entry `i` of the journal file.
+fn fact_of(i: usize, template: LogTemplate) -> LogFact {
+    LogFact { at: chrono::DateTime::from_timestamp_micros(fixture::realtime(i) as i64), ..LogFact::new(template) }
 }
 
 /// A firmware restart of a monitored interface: one fact with its template and driver, the
 /// `driver_reset` alert, and no stored field holds the message text.
-fn assert_firmware_restart(events: &[EventKind]) {
+fn assert_firmware_restart(events: &[EventKind], entry: usize) {
     let restart = LogFact {
         driver: Some("iwlwifi".into()),
         iface: Some("wlo1".into()),
         role: Some(IfaceRole::Wifi),
-        ..fact(LogTemplate::FirmwareRestart)
+        ..fact_of(entry, LogTemplate::FirmwareRestart)
     };
     let [EventKind::LogFact(got), EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface, cause: None, .. }] = events else {
         panic!("{events:?}")
@@ -82,7 +97,7 @@ fn assert_firmware_restart(events: &[EventKind]) {
 #[test]
 fn a_firmware_restart_of_a_monitored_interface_is_one_fact_and_a_driver_reset() {
     let (events, _) = read(vec![firmware_restart(), firmware_restart()], 20);
-    assert_firmware_restart(&events);
+    assert_firmware_restart(&events, 1);
 }
 
 #[test]
@@ -90,7 +105,7 @@ fn a_zstd_compressed_message_is_read() {
     let mut line = firmware_restart();
     line.iter_mut().for_each(|f| f.zstd = true);
     let (events, _) = read(vec![line], 20);
-    assert_firmware_restart(&events);
+    assert_firmware_restart(&events, 1);
 }
 
 #[test]
@@ -122,7 +137,7 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
     let mut lines: Vec<Vec<Field>> = (0..BURST).map(|i| kernel("+pci:0000:00:14.3", &format!("iwlwifi 0000:00:14.3: line {i}"))).collect();
     lines.push(firmware_restart());
     let (events, full) = read(lines, 80);
-    assert!(full >= BURST / 256, "at most 256 entries a poll: {full} full polls");
+    assert!(full >= BURST / super::limits::BATCH, "at most one batch a poll: {full} full polls");
     assert_eq!(events.len(), 2, "the fact after the burst: {events:?}");
 }
 
@@ -132,8 +147,34 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
 fn a_backlog_of_other_units_does_not_delay_a_hit() {
     let mut lines: Vec<Vec<Field>> = (0..10_000).map(|i| unit("sshd.service", &format!("session {i} opened"))).collect();
     lines.push(firmware_restart());
-    let (events, _) = read(lines, 2);
-    assert_firmware_restart(&events);
+    let (events, _) = read_waiting(lines, 2, super::limits::WAIT);
+    assert_firmware_restart(&events, 10_001);
+}
+
+/// Allowed entries every 300 ms: each poll ends after the step that read one, so a fact goes out
+/// within one poll and no poll waits again after a read.
+#[test]
+fn a_poll_ends_after_the_step_that_read_an_entry() {
+    const LINES: usize = 6;
+    let (_dir, file, mut reader) = open(super::limits::WAIT);
+    let line = || unit("wpa_supplicant.service", "wlo1: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=3");
+    let (keep, tick) = std::sync::mpsc::channel::<()>();
+    let writer = std::thread::spawn(move || {
+        for n in 1..=LINES {
+            let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain(std::iter::repeat_with(line).take(n)).collect();
+            fixture::write(&file, &all, CAPACITY);
+            let _ = tick.recv_timeout(Duration::from_millis(300));
+        }
+    });
+    let mut per_poll = Vec::new();
+    while per_poll.iter().map(|(n, _)| n).sum::<usize>() < LINES && per_poll.len() < 4 * LINES {
+        let polled = reader.poll().unwrap();
+        per_poll.push((polled.entries, polled.full));
+    }
+    drop(keep);
+    writer.join().unwrap();
+    assert_eq!(per_poll.iter().map(|(n, _)| n).sum::<usize>(), LINES, "{per_poll:?}");
+    assert!(per_poll.iter().all(|&(n, full)| n <= 2 && !full), "{per_poll:?}");
 }
 
 /// One row: the transport, the device, the message, and the hit.
@@ -204,6 +245,21 @@ fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     drop(keep);
     timer.join().unwrap();
     assert!(polls <= 20, "{polls} idle polls in 1 s");
+}
+
+#[test]
+fn a_journal_path_in_a_log_line_is_its_file_name() {
+    use super::paths::short;
+    let id = "0123456789abcdef0123456789abcdef";
+    let rows = [
+        (format!("permission denied: /var/log/journal/{id}/system.journal"), "permission denied: system.journal"),
+        (format!("open \"/run/log/journal/{id}/user-1000.journal\" failed"), "open \"user-1000.journal\" failed"),
+        ("no journal in /var/log/journal".to_string(), "no journal in (journal dir)"),
+        ("corrupt entry".to_string(), "corrupt entry"),
+    ];
+    for (text, want) in rows {
+        assert_eq!(short(&text), want);
+    }
 }
 
 #[test]

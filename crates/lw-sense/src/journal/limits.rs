@@ -2,23 +2,29 @@
 
 use std::time::Duration;
 
-/// The longest wait of one poll for a change of the journal files. Also the stat interval when
-/// inotify is not available. A hit must reach the store within a few seconds: the store stamps the
-/// `driver_reset` alert when it gets it, and the analyzer counts a reset without a cause only up to
-/// 5 s after the outage began (`DRIVER_RESET_MAX_OFFSET_S`). A 10 s poll would miss it.
+/// The longest time of one poll; facts go out at its end. A hit must reach the store within a
+/// few seconds: the store stamps the `driver_reset` alert when it gets it, and the analyzer counts
+/// a reset without a cause only up to 5 s after the outage began (`DRIVER_RESET_MAX_OFFSET_S`). A
+/// 10 s poll would miss it.
 pub(super) const WAIT: Duration = Duration::from_secs(1);
 
-/// Entries that one library step reads and delivers.
-pub(super) const BATCH: usize = 64;
+/// The longest wait of one library step for a change of the journal files (also the stat interval
+/// when inotify is not available). A poll is at most `WAIT` plus one step.
+pub(super) fn step_wait(wait: Duration) -> Duration {
+    wait / 4
+}
 
-/// Library steps in one poll. `BATCH * STEPS_PER_POLL` (256) bounds the entries of a poll: at one
-/// poll a second this is far over the kernel and network-service lines of a normal host, and it
-/// bounds the CPU of a burst.
-pub(super) const STEPS_PER_POLL: usize = 4;
+/// Entries of the journal files that one library step reads, before the filter: lines of other
+/// units count too. 512 a step keeps a busy host (thousands of lines a second) from making a lag.
+pub(super) const BATCH: usize = 512;
 
-/// The queue of the subscription. Each step is drained before the next one, so it never fills;
-/// the library drops (never blocks) if it does.
-pub(super) const QUEUE: usize = BATCH * 2;
+/// Library steps in one poll. `BATCH * MAX_STEPS` (16 384) bounds the entries that one poll
+/// reads, and so its CPU; the caller pauses 1 s after a poll that reached it.
+pub(super) const MAX_STEPS: usize = 32;
+
+/// The queue of each subscription. A step delivers at most `BATCH` entries and each step is
+/// drained before the next one, so it never fills; the library drops (never blocks) if it does.
+pub(super) const QUEUE: usize = BATCH;
 
 /// The same template for the same device again within this time is one fact: a firmware crash
 /// writes many lines, and a driver restarts a crashed firmware a few times in a row.
