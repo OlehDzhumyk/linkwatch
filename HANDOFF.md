@@ -20,7 +20,9 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
-| 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | r1 send-back (task 0454: f1 restart loop, f2-f5, wire.rs line) | review r1 under 0454, local golden + perf B, merge |
+| 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | 0454 fixes 768b2bcc CI green; now builder in main.rs | local golden + perf B, review r2 (0454), merge; then 0434 |
+| 0455 | t3/w53-0455 | w53-0455 (Sonnet) | G10 pack test through the real entry | Opus review, merge |
+| 0453 | t3/w54-0453 | w54-0453 (Sonnet) | pack headline (0436 item 1), 24-hour UI time | Opus review, local golden, merge |
 
 
 Owner waits (2026-12-08 evening):
