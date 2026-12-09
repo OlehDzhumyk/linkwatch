@@ -33,6 +33,14 @@ pub const RULES: &[Rule] = &[
     },
     // One dead path does not block: the other paths still measure, and a dead path is often the
     // fault that the run exists to record. With no live path, `no_live_path` blocks.
+    // The OS joined no network on a Wi-Fi interface (task 0434). The other paths still measure; with no
+    // live path at all, `no_live_path` blocks. linkwatch joins nothing: the fix is an OS step.
+    Rule {
+        code: "wifi_not_connected",
+        spoils: "that path (the OS has joined no Wi-Fi network on it, so it is not measured)",
+        threshold: "every monitored Wi-Fi interface is joined to a network",
+        blocking: false,
+    },
     Rule {
         code: "iface_missing",
         spoils: "that path (it is not measured)",

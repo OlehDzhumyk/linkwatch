@@ -179,19 +179,20 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::sync::{broadcast, oneshot};
+    use tokio::sync::{Notify, broadcast, oneshot};
     use web::{CheckLevel, LineLevel, StartCheckPhase};
 
     /// Longest wait for something that takes a few seconds at most.
     const PATIENCE: Duration = Duration::from_secs(20);
 
-    /// The log lines of this thread.
+    /// The log lines of this thread. Each write wakes `holds`.
     #[derive(Clone, Default)]
-    struct Log(Arc<Mutex<Vec<u8>>>);
+    struct Log(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
 
     impl std::io::Write for Log {
         fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
             self.0.lock().unwrap().extend_from_slice(buf);
+            self.1.notify_one();
             Ok(buf.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
@@ -208,6 +209,16 @@ mod tests {
 
         fn text(&self) -> String {
             String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+        }
+
+        /// Waits until the log holds `want`, woken by each write (no sleep, no sample count). False after `limit`.
+        async fn holds(&self, want: &str, limit: Duration) -> bool {
+            let found = async {
+                while !self.text().contains(want) {
+                    self.1.notified().await;
+                }
+            };
+            tokio::time::timeout(limit, found).await.is_ok()
         }
     }
 
@@ -317,12 +328,16 @@ mod tests {
         assert_eq!(card["phase"], "done", "{card}");
         assert_eq!(card["check"]["level"], "no_go");
         assert_eq!(card["check"]["items"][0]["fix"], "set the ping_group_range sysctl");
-        next_sample(&mut feed).await;
-        next_sample(&mut feed).await;
+        let line = "start check: NO-GO; top action: set the ping_group_range sysctl";
+        assert!(log.holds(line, PATIENCE).await, "the log never got the line: {}", log.text());
         assert!(!monitor.is_finished(), "the monitor ended");
-        let text = log.text();
-        assert!(text.contains("start check: NO-GO; top action: set the ping_group_range sysctl"), "{text}");
         monitor.abort();
+    }
+
+    /// The wait for a log line fails when the line is never written.
+    #[tokio::test]
+    async fn a_log_line_that_is_never_written_is_not_found() {
+        assert!(!Log::default().holds("start check: NO-GO", Duration::from_millis(50)).await);
     }
 
     /// Spec §6 row 2, the run itself: the new result replaces the old one.
