@@ -65,3 +65,33 @@ fn a_failed_poll_is_a_gap_and_the_reader_opens_again() {
     assert_eq!(stored, [EventKind::LogFact(LogFact::not_seen(LogNotSeen::Permission)), oom(), gap.clone(), gap]);
     assert_eq!(pauses.take(), [limits::RETRY, limits::BUSY, limits::RETRY, limits::RETRY], "a full poll pauses before the next");
 }
+
+/// The CPU time of the reader on the journal of this host, per hour, and the bytes of its facts.
+/// Needs read access to the journal. `cargo test --release -p lw-run journal_cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement on a Linux host, not a check"]
+fn journal_cost() {
+    const POLLS: u32 = 60;
+    let cpu_ns = || -> u64 {
+        let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+        text.split_whitespace().next().unwrap().parse().unwrap()
+    };
+    let ifaces = [("eth0".to_string(), IfaceRole::Ethernet)];
+    let mut reader = match Reader::open(&journal::default_dirs(), std::path::Path::new("/"), &ifaces) {
+        Ok(r) => r,
+        Err(e) => panic!("journal not read ({:?}): {:#}", e.why, e.error),
+    };
+    let (before, started, mut facts, mut bytes) = (cpu_ns(), std::time::Instant::now(), 0, 0);
+    for _ in 0..POLLS {
+        let events = reader.poll().unwrap().events;
+        facts += events.len();
+        bytes += events.iter().map(|e| serde_json::to_string(e).unwrap().len() + 1).sum::<usize>();
+    }
+    let (cpu, wall) = ((cpu_ns() - before) as f64, started.elapsed().as_nanos() as f64);
+    println!(
+        "cost: journal reader {:.1} ms CPU per hour; {facts} facts, {bytes} bytes in {:.0} s ({:.0} bytes per day)",
+        cpu / wall * 3600e3,
+        wall / 1e9,
+        bytes as f64 / wall * 86400e9
+    );
+}
