@@ -1,0 +1,78 @@
+//! What a push may show (task 0456). A push can go to a public ntfy server, so its text has no MAC
+//! address and no non-public IPv4 address. The detector code, the severity, the interface name and
+//! the role words ("gateway", "DHCP server", "BSSID") stay, so the reader knows what broke. The full
+//! detail stays in the local record (`Record::Event`) and the web UI. A public address stays: it names
+//! no one's network. This is the one place of the rule; every alert passes it in `build_http_request`.
+
+use std::net::Ipv4Addr;
+
+const MAC: &str = "<mac>";
+const PRIVATE_ADDRESS: &str = "<private address>";
+/// A MAC (EUI-48) has 6 pairs; an EUI-64 has 8. A run of 6 or more pairs is one address.
+const MIN_MAC_PAIRS: usize = 6;
+
+/// Replaces every MAC address and every non-public IPv4 address in `text`.
+pub(crate) fn redact(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_hexdigit()
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+            && let Some((len, shown)) = mac_at(bytes, i).or_else(|| private_address_at(text, i))
+        {
+            out.push_str(shown);
+            i += len;
+            continue;
+        }
+        let ch = text[i..].chars().next().unwrap_or_default();
+        out.push(ch);
+        i += ch.len_utf8().max(1);
+    }
+    out
+}
+
+/// A run of hex pairs with one separator (`:` or `-`), at least `MIN_MAC_PAIRS` long.
+fn mac_at(b: &[u8], start: usize) -> Option<(usize, &'static str)> {
+    let pair = |at: usize| b.get(at).is_some_and(u8::is_ascii_hexdigit) && b.get(at + 1).is_some_and(u8::is_ascii_hexdigit);
+    let sep = *b.get(start + 2).filter(|c| matches!(c, b':' | b'-'))?;
+    let (mut end, mut pairs) = (start, 0);
+    while pair(end) && (pairs == 0 || b[end - 1] == sep) {
+        pairs += 1;
+        end += 2;
+        if b.get(end) == Some(&sep) {
+            end += 1;
+        } else {
+            break;
+        }
+    }
+    // The last separator belongs to the text, not to the address ("aa:...:ff: down").
+    if end > start && b[end - 1] == sep {
+        end -= 1;
+    }
+    let single_group_end = b.get(end).is_some_and(u8::is_ascii_alphanumeric);
+    (pairs >= MIN_MAC_PAIRS && !single_group_end).then_some((end - start, MAC))
+}
+
+/// An IPv4 address that is not public (RFC 1918, loopback, link-local, CGNAT, documentation...).
+fn private_address_at(text: &str, start: usize) -> Option<(usize, &'static str)> {
+    let b = text.as_bytes();
+    if !b[start].is_ascii_digit() || (start > 0 && b[start - 1] == b'.') {
+        return None;
+    }
+    let run = b[start..].iter().take_while(|c| c.is_ascii_digit() || **c == b'.').count();
+    let candidate = text[start..start + run].trim_end_matches('.');
+    let ip: Ipv4Addr = candidate.parse().ok()?;
+    (!is_public(ip)).then_some((candidate.len(), PRIVATE_ADDRESS))
+}
+
+fn is_public(ip: Ipv4Addr) -> bool {
+    let cgnat = ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]);
+    !(ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || ip.is_documentation()
+        || cgnat)
+}

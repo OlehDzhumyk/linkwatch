@@ -191,9 +191,10 @@ impl Default for Router {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Alerts {
-    /// Send webhook / ntfy alerts on sustained outages and security events.
+    /// Send ntfy alerts on sustained outages and security events.
     pub enabled: bool,
-    /// HTTP/HTTPS endpoint URL (e.g. "https://ntfy.example.com/linkwatch").
+    /// HTTP/HTTPS URL of an ntfy topic (e.g. "https://ntfy.example.com/linkwatch"). The key keeps
+    /// the old name `webhook_url`; the request is plain text for ntfy, not JSON.
     pub webhook_url: Option<String>,
     /// Optional Bearer token for Authorization header.
     pub bearer_token: Option<String>,

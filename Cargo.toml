@@ -137,7 +137,7 @@ default = ["router-audit", "cve", "alerts"]
 router-audit = ["lw-check/router-audit", "lw-web/router-audit"]
 # On-demand CVE / CISA KEV lookup over HTTPS.
 cve = ["lw-web/cve"]
-# Webhook / ntfy alerts.
+# ntfy alerts.
 alerts = ["lw-run/alerts"]
 
 # Lints for every crate of the workspace: `[workspace.lints]` above.

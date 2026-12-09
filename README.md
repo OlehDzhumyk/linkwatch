@@ -88,7 +88,7 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
   - Static i18n registry (`src/web/ui/src/i18n.ts`; see [docs/I18N.md](docs/I18N.md)). Strict offline CSP, zero CDNs.
 - **Offline CLI Analysis & Alerts:**
   - `linkwatch analyze` (with `--router-log` DOCSIS matching) and `linkwatch compare` (cross-room fingerprint matching & `±2 s` alignment, plus `/api/compare`).
-  - Optional `[alerts]` webhook / `ntfy` notifications on sustained outages and passive security alerts (`gateway_mac_change`, `rogue_gateway`, `rogue_dhcp`, evil-twin OUI, DNS anomalies).
+  - Optional `[alerts]` `ntfy` notifications on sustained outages and passive security alerts (`gateway_mac_change`, `rogue_gateway`, `rogue_dhcp`, evil-twin OUI, DNS anomalies).
   - Crash-safe append-only JSON Lines storage with gap-free `seq`, torn-tail recovery, background `.jsonl.gz` compression, disk-pressure guards, and `systemd` watchdog integration.
 
 ---
@@ -122,7 +122,7 @@ Three extensions are cargo features. All are in `default`, so a normal build has
 |---|---|---|
 | `router-audit` | Router probes (UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner) and the gateway port check | `snmp2`, `md-5` |
 | `cve` | On-demand CVE / CISA KEV lookup over HTTPS | TLS stack |
-| `alerts` | Webhook / ntfy alerts | TLS stack |
+| `alerts` | ntfy alerts | TLS stack |
 
 The TLS stack is `rustls`, `rustls-rustcrypto`, `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
 
