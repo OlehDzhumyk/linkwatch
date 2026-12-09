@@ -1,7 +1,7 @@
 ---
 id: 0441
 title: design: access model: token kinds, rotation, accounts, sign-in without sudo, audit log
-status: doing
+status: done
 priority: p2
 size: m
 depends:
@@ -14,9 +14,9 @@ The owner wants a plan (2026-12-08): token kinds (owner, view-only, API), rotati
 
 ## Done when
 
-- [ ] A design document only, no code. Code is after 1.0 (recommendation).
-- [ ] It states what the 1.0 token file and cookie format must have so that named credentials come later without a break.
-- [ ] Owned files: docs/design/**
+- [x] A design document only, no code. Code is after 1.0 (recommendation).
+- [x] It states what the 1.0 token file and cookie format must have so that named credentials come later without a break.
+- [x] Owned files: docs/design/**
 
 ## How to check
 
@@ -33,3 +33,7 @@ Owner yes.
 - Design docs/design/access-model.md §11 (2026-12-08): a one-time code gives view by default; `api` reads and starts a speed test; the audit log is a file first, a UI page later.
 - Owner (2026-12-08): no permanent infrastructure run by the project (no name service, no relay). HTTPS only with a certificate that the person gives (`[web] tls`, after 1.0).
 - Owner (2026-12-08): a person never has to type a token by hand; the token field is a fallback only. The sign-in page needs a QR way in, at least for a guest (view) mode.
+
+## Outcome
+
+Closed by the owner 2026-12-09 (questionnaire D7): access-model.md is written and decided; the 1.0 cookie format stays stable. No worker.

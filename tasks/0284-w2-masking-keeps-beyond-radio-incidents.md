@@ -1,7 +1,7 @@
 ---
 id: 0284
 title: W2: weak or busy Wi-Fi does not blind an incident that the gateway proves is beyond the radio
-status: blocked
+status: done
 priority: p1
 size: s
 depends: 0283
@@ -38,12 +38,17 @@ on `Line`; `Router` may stay blinded. Negative row: the same signal with `LanDow
 
 ## Done when
 
-- [ ] `apply_masking` reads the episode state (via `IncidentFacts`): a state that needs a gateway reply does not blind `Line`.
-- [ ] Rows in the blinding table: `WanDown` and `IspDown` at −78 dBm (fail on master), `LanDown` at −78 dBm (unchanged).
-- [ ] Every surface that shows `blinded` and the flip text is checked; locales unchanged or updated in EN and UK; CHANGELOG.
-- [ ] Each golden diff entry is explained.
-- [ ] Owned files: crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/stages/facts.rs, testdata/golden/**, CHANGELOG.md, tasks/0284-*.md
+- [x] Dropped by the owner 2026-12-09 (D7); the items below are not done.
+- (not done) `apply_masking` reads the episode state (via `IncidentFacts`): a state that needs a gateway reply does not blind `Line`.
+- (not done) Rows in the blinding table: `WanDown` and `IspDown` at −78 dBm (fail on master), `LanDown` at −78 dBm (unchanged).
+- (not done) Every surface that shows `blinded` and the flip text is checked; locales unchanged or updated in EN and UK; CHANGELOG.
+- (not done) Each golden diff entry is explained.
+- (not done) Owned files: crates/lw-core/src/analyze/attribution/**, crates/lw-core/src/analyze/stages/facts.rs, testdata/golden/**, CHANGELOG.md, tasks/0284-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0284 sh scripts/verify-changed.sh`, then full CI.
+
+## Outcome
+
+Dropped by the owner 2026-12-09 (questionnaire D7): not done, no work. The analyzer is frozen.

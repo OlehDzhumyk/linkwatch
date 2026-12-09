@@ -5,7 +5,7 @@
 # cargo-deny as .github/workflows/ci.yml, the other tools from scripts/install-ci-tools.sh.
 FROM docker.io/library/node:22-bookworm-slim AS node
 
-FROM docker.io/library/rust:1.100.0-bookworm
+FROM docker.io/library/rust:1.100.1-bookworm
 ARG DENY_VERSION=0.22.1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git python3 curl ca-certificates \

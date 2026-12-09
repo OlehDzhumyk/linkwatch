@@ -1,7 +1,7 @@
 ---
 id: 0182
 title: H8: merge.sh test-removal check and --owns glob semantics (review 2)
-status: blocked
+status: done
 priority: p2
 size: s
 depends: 0181
@@ -28,10 +28,15 @@ row say what it does after the fix. Model: Sonnet. Kind: tooling.
 
 ## Done when
 
-- [ ] Rows in `.claude/skills/merge-agent/merge.test.sh`, failing on the old script: shell test removed, `#[cfg(test)] mod` line removed, test file renamed out of `tests/`, `src/*.rs` owning only one level.
-- [ ] The dead marker check is deleted (lines counted). Rules-map C4a matches. Full CI passes.
+- [x] Dropped by the owner 2026-12-09 (D7); the items below are not done.
+- (not done) Rows in `.claude/skills/merge-agent/merge.test.sh`, failing on the old script: shell test removed, `#[cfg(test)] mod` line removed, test file renamed out of `tests/`, `src/*.rs` owning only one level.
+- (not done) The dead marker check is deleted (lines counted). Rules-map C4a matches. Full CI passes.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0182 scripts/ci.sh --docker` passes.
 Files you own: `.claude/skills/merge-agent/**`, `docs/process/rules-map.md` (row C4a), `CHANGELOG.md`, `tasks/0182-*.md`. After 0181 (same hooks folder rows in rules-map).
+
+## Outcome
+
+Dropped by the owner 2026-12-09 (questionnaire D7): not done, no work. `ak merge` replaced merge.sh.

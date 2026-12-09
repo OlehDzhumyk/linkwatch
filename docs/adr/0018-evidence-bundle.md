@@ -1,6 +1,6 @@
 # 0018. An incident evidence bundle is a versioned, redacted copy of the raw facts around an incident
 
-* Status: proposed
+* Status: approved by the owner 2026-12-09 (every owner question: answer a, the recommended one)
 * Date: 2026-12-09 (spec pack 0451, rounds 2-4; tasks 0427a writer, 0427b readers)
 
 ## Context

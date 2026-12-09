@@ -1,7 +1,7 @@
 ---
 id: 0172
 title: Q9: one test that the live loop, analyze and --reclassify give the same verdict
-status: todo
+status: done
 priority: p2
 size: m
 depends: 0163
@@ -30,16 +30,21 @@ Model: Sonnet. Kind: tests only; a failing scenario goes to a new task, not a fi
 
 ## Done when
 
-- [ ] One table of scenarios, each with a recorded run list: hop answers in run 1 and is silent
+- [x] Dropped by the owner 2026-12-09 (D7); the items below are not done.
+- (not done) One table of scenarios, each with a recorded run list: hop answers in run 1 and is silent
       in run 2; a new hop address in one run; a configured hop that never answers; a run that
       overlaps an earlier run after a backward clock step (task 0156 item 2).
-- [ ] Each scenario runs through the live tick (`Ctx`), `analyze` and `--reclassify`. The test
+- (not done) Each scenario runs through the live tick (`Ctx`), `analyze` and `--reclassify`. The test
       asserts the same `Verdict` and the same per-episode state from all three.
-- [ ] The test fails when the hop memory is moved back to a per-surface copy (show it).
-- [ ] The stale comment "the three agree" is replaced by a pointer to this test.
-- [ ] Full CI passes. No golden change.
+- (not done) The test fails when the hop memory is moved back to a per-surface copy (show it).
+- (not done) The stale comment "the three agree" is replaced by a pointer to this test.
+- (not done) Full CI passes. No golden change.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0172 scripts/ci.sh --docker` passes.
 Files you own: `crates/lw-core/src/analyze/**` tests, `crates/lw-run/src/tick/**` tests, `tasks/0172-*.md`.
+
+## Outcome
+
+Dropped by the owner 2026-12-09 (questionnaire D7): not done, no work. The analyzer is frozen.

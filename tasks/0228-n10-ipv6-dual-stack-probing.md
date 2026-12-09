@@ -74,3 +74,7 @@ IPv4 probe is fine (H21 "broken IPv6").
 
 `TARGET_VOLUME=lw-target-0228 scripts/ci.sh --docker`.
 Files you own: `crates/lw-model/src/**`, `crates/lw-sense/src/probe/**`, `crates/lw-sense/src/link.rs`, `crates/lw-config/src/**`, `crates/lw-run/src/**`, `crates/lw-core/src/classify/**`, `crates/lw-core/src/classify.rs`, `crates/lw-core/src/analyze/**`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `docs/adr/**`, `docs/{ARCHITECTURE,ROADMAP}.md`, `CHANGELOG.md`, `tasks/0228-*.md`.
+
+## Owner decision 2026-12-09
+
+Questionnaire D2: IPv6 is collect only before 1.0. Record IPv6 reachability and RTT per path; no IPv6 verdict, cause or Attribution (the analyzer is frozen).

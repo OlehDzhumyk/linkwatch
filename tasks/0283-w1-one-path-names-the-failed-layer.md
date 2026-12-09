@@ -1,7 +1,7 @@
 ---
 id: 0283
 title: W1: one Wi-Fi path names the failed layer (line, internet, DNS, DHCP) instead of single_path
-status: blocked
+status: done
 priority: p1
 size: m
 depends:
@@ -45,13 +45,18 @@ gives `upstream_problem`.
 
 ## Done when
 
-- [ ] An ADR records the decision; CONTRACTS and ARCHITECTURE name it.
-- [ ] `cross_path::decide` and `classify::verdict` give the layer for one path from the state; `LanDown`, `Degraded` and `LinkDown` stay `SinglePath`. One rule, used by live and analyzer.
-- [ ] Table rows for `IspDown`, `WanDown` (hop known and unknown), `DnsDown`, `NoIp`, `LanDown` on one path; the `IspDown` row fails on master.
-- [ ] Every surface: headline, Markdown, support pack (EN, natural UK), advice, alert, web UI, locales, ts-rs bindings, `dist`; CHANGELOG.
-- [ ] Each golden diff entry is explained (Golden-change trailer).
-- [ ] Owned files: crates/lw-core/src/classify.rs, crates/lw-core/src/analyze/stages/cross_path.rs, crates/lw-core/src/verdict/**, crates/lw-router/src/advice.rs, crates/lw-support-report/src/**, crates/lw-run/src/tick/overrun.rs, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0283-*.md
+- [x] Dropped by the owner 2026-12-09 (D7); the items below are not done.
+- (not done) An ADR records the decision; CONTRACTS and ARCHITECTURE name it.
+- (not done) `cross_path::decide` and `classify::verdict` give the layer for one path from the state; `LanDown`, `Degraded` and `LinkDown` stay `SinglePath`. One rule, used by live and analyzer.
+- (not done) Table rows for `IspDown`, `WanDown` (hop known and unknown), `DnsDown`, `NoIp`, `LanDown` on one path; the `IspDown` row fails on master.
+- (not done) Every surface: headline, Markdown, support pack (EN, natural UK), advice, alert, web UI, locales, ts-rs bindings, `dist`; CHANGELOG.
+- (not done) Each golden diff entry is explained (Golden-change trailer).
+- (not done) Owned files: crates/lw-core/src/classify.rs, crates/lw-core/src/analyze/stages/cross_path.rs, crates/lw-core/src/verdict/**, crates/lw-router/src/advice.rs, crates/lw-support-report/src/**, crates/lw-run/src/tick/overrun.rs, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0283-*.md
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0283 scripts/ci.sh --docker`.
+
+## Outcome
+
+Dropped by the owner 2026-12-09 (questionnaire D7): not done, no work. The analyzer is frozen (no new cause names before 1.0).

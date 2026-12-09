@@ -1,6 +1,6 @@
 # Evidence levels `basic`, `diagnose`, `deep` (spec for task 0431)
 
-Status: proposed, 2026-12-09 (spec pack 0451). Docs only.
+Status: approved by the owner 2026-12-09 (every owner question: answer a, the recommended one), 2026-12-09 (spec pack 0451). Docs only.
 Source: docs/design/EVIDENCE-AND-CANARY.md section 7.2 (levels) and section 6 (owner answer on
 journal access: option a). Task: [tasks/0431-evidence-levels.md](../../tasks/0431-evidence-levels.md).
 

@@ -73,3 +73,7 @@ inside an incident named by another layer is no line time. `AskWords::facts` is 
 Files you own: see the decision at the top.
 
 Review 2 (2026-12-02) adds: `crates/lw-support-report/src/incident_rows.rs:113` `line_incidents.max(1)` hides a set mismatch (stamps count episodes, `line_n` counts incidents): one line outage on two paths quotes 2 times but the text says "only the 1 outage(s)"; a line episode inside an incident keyed as another verdict gives `line_incidents` 0 and the text still says 1. Fold this into this task.
+
+## Owner decision 2026-12-09
+
+Questionnaire D3: expose incident `groups` to `pack_rules`. This unblocks the task.
