@@ -140,7 +140,7 @@ Base: <commit>. Check: `git merge-base --is-ancestor <commit> HEAD`; if it fails
 commits, `git switch -c <branch>-on-base <commit>`; with commits, stop and report.
 Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
-Files you own: `<path or glob>`, `<path or glob>`
+Files you own: `<path or glob>`, `<path or glob>` (with the follow-on files: brief skill step 3)
 Other agents work on: <list>; do not edit those.
 Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
 also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh. If the base has no task 0366, run

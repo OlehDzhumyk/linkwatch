@@ -10,6 +10,11 @@ Write the brief for task(s) `$ARGUMENTS`.
 2. Read `HANDOFF.md` ("In flight") to learn which files other agents own now.
 3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
    running agent, say so and stop: the tasks cannot run in parallel.
+   Also list the files that must follow the change (2026-12-09: 0434 and 0423 both stopped on them):
+   - a new `EventKind`, record or API type: `crates/lw-store/src/compat_tests.rs`,
+     `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, the ts bindings (append-only);
+   - a changed field type or struct: every file that names the type (`git grep -l <Type>`), test literals too;
+   - a changed existing line in a shared file: say which lines may change (not append-only).
 4. Fill the template exactly. Add these lines every time:
    - Plan depth: a task that changes a database or report format, config, a CLI flag or the
      golden output format needs a spec with the owner's yes first: do not write the brief, say so.
