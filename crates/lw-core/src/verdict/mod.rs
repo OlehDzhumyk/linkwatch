@@ -50,6 +50,9 @@
 //! the longest seen time it gets `little_measured` in the same way (tasks 0390 and 0398).
 //! A pack in which every point is polluted (`Counts::all_points_polluted`, task 0414) gets
 //! `all_points_polluted`, after the evidence outside the incidents: no layer, no healthy sentence.
+//! A pack in which polluted points measured and the other points have no data
+//! (`Counts::only_polluted_measured`, task 0453) gets `only_polluted_measured`, in the same place:
+//! never "no path was measured", which is false for the pack.
 //! A layer verdict has its own sentence. For `AllOk` and `SinglePath` with no network incident,
 //! in this order: `inconclusive` (incidents that could not be attributed), `degraded` (the
 //! `f_degraded` finding fired), then the plain sentences. `all_ok_earlier` says "right now", so
@@ -142,6 +145,7 @@ pub fn basis(report: &Report) -> Basis {
         unmeasured: nothing_measured::of(report),
         dns_cause: dns_cause::of(report),
         all_points_polluted: false,
+        only_polluted_measured: false,
     };
     Basis { layer, counts }
 }
@@ -198,6 +202,7 @@ pub const CODES: &[&str] = &[
     "nothing_measured",
     "little_measured",
     "all_points_polluted",
+    "only_polluted_measured",
     "waiting",
 ];
 
@@ -233,6 +238,9 @@ pub struct Counts {
     /// Every session of a pack is a polluted point. Only a caller that compares sessions knows it
     /// (the support pack, `pack_rules::every_point_polluted`); one report never sets it.
     pub all_points_polluted: bool,
+    /// Polluted points measured, and the points the pack counts have no data (the support pack,
+    /// `pack_rules::only_polluted_measured`, task 0453); one report never sets it.
+    pub only_polluted_measured: bool,
 }
 
 /// One interface with a long `Degraded` time (the `f_degraded` finding).
@@ -266,7 +274,9 @@ fn worst_degraded(report: &Report) -> Option<Degraded> {
 pub(crate) fn explain_with(recorded: Option<Verdict>, c: &Counts) -> Headline {
     let said = c.one_path.says(recorded);
     let verdict = said.map(|s| s.verdict);
-    let first = evidence::before_layer(verdict, c).or_else(|| all_polluted::headline(c.all_points_polluted));
+    let first = evidence::before_layer(verdict, c)
+        .or_else(|| all_polluted::headline(c.all_points_polluted))
+        .or_else(|| all_polluted::only_polluted_measured(c.only_polluted_measured));
     first.unwrap_or_else(|| {
         if let Some(h) = nothing_measured::headline(c.unmeasured, c.one_path.live) {
             return h;

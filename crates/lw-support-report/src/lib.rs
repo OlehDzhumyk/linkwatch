@@ -100,6 +100,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         router_resets: f.router_resets,
         wifi_only: rules.wifi_only_fault,
     };
+    let method_facts = i18n::MethodFacts { wired: f.has_wired(), wifi: f.has_wifi(), polluted_cable, ntp: f.all_ntp_synced };
     let mut pack = SupportPack {
         generated_at: Utc::now(),
         audience: opts.audience,
@@ -107,7 +108,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         redaction: opts.redaction,
         title: i18n::report_title(lang, opts.audience).into(),
         verdict_headline: pack_headline(input.sessions, evidence, lang),
-        methodology: i18n::methodology_lines(lang, f.min_tick_s, f.has_wired(), f.has_wifi(), polluted_cable, f.all_ntp_synced),
+        methodology: i18n::methodology_lines(lang, f.min_tick_s, method_facts),
         readiness,
         ruled_out,
         asks,
@@ -130,6 +131,7 @@ fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: 
     let mut basis = verdict::basis(&headline_report(sessions));
     basis.counts.evidence = evidence;
     basis.counts.all_points_polluted = pack_rules::every_point_polluted(sessions);
+    basis.counts.only_polluted_measured = pack_rules::only_polluted_measured(sessions);
     i18n::headline_text(lang, &basis.headline(None))
 }
 

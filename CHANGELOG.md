@@ -343,8 +343,7 @@ All notable changes to `linkwatch` are documented in this file.
   A report without a live verdict is unchanged.
 - **The pack method line names a polluted cable (task 0436):** when only busy or faulty points
   measured a cable, the first method line of the support pack says "(on a busy or faulty point)"
-  after the wired Ethernet monitoring, in English and Ukrainian. The UI demo data gives no point
-  more measured time than its target.
+  after the wired Ethernet monitoring, in English and Ukrainian.
 - **"Other network" and "DHCP server changed" say when every point was busy (task 0436):** in a pack
   with every point polluted, these two headlines keep their place and end with ", and every point
   was busy." in English and Ukrainian. They name no layer.
@@ -354,6 +353,15 @@ All notable changes to `linkwatch` are documented in this file.
   phone. The body is no longer a JSON object, so a webhook that parsed the old JSON no longer
   works: alerts go to the web UI and ntfy only (owner, 2026-12-08). A title that is empty after
   control characters are removed has no `Title` header.
+- **The UI demo data gives no point more measured time than its target (task 0436):** the demo
+  plan no longer shows "6.0 h of 2.0 h". The data is synthetic only.
+- **A pack where only busy or faulty points measured no longer says "No path was measured" (task
+  0453):** when some point is busy or faulty and measured, and the other points have no data, the
+  pack headline says "Only busy or faulty points measured; the other points measured nothing."
+  (new headline code `only_polluted_measured`, in English and Ukrainian, also in the web UI). It
+  names no layer and blames no network. A pack with data on a clean point, with every point
+  polluted, or with no point keeps its sentence. The method line facts moved into a small struct
+  in the code (no change in the text).
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

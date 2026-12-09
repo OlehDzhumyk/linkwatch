@@ -213,6 +213,8 @@ const HEADLINE: { readonly [code: string]: readonly [MsgKey, Tone] } = {
   little_measured: ["headline.little_measured", "warn"],
   // Task 0414: every point of a support pack was polluted; verdict `unknown`.
   all_points_polluted: ["headline.all_points_polluted", "warn"],
+  // Task 0453: polluted points measured, the other points have no data; verdict `unknown`.
+  only_polluted_measured: ["headline.only_polluted_measured", "warn"],
 };
 
 export const headlineLabel = (verdict: Verdict | string | null | undefined, code: string): Label =>

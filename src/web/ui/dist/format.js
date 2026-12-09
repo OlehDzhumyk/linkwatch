@@ -173,6 +173,8 @@ const HEADLINE = {
     little_measured: ["headline.little_measured", "warn"],
     // Task 0414: every point of a support pack was polluted; verdict `unknown`.
     all_points_polluted: ["headline.all_points_polluted", "warn"],
+    // Task 0453: polluted points measured, the other points have no data; verdict `unknown`.
+    only_polluted_measured: ["headline.only_polluted_measured", "warn"],
 };
 export const headlineLabel = (verdict, code) => Object.prototype.hasOwnProperty.call(HEADLINE, code) ? lookup(HEADLINE, code) : verdictLabel(verdict);
 /** An evidence headline: a fact outside the outages (not the stall view of a live verdict). */

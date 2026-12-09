@@ -698,9 +698,11 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 unmeasured,
                                 dns_cause,
                                 all_points_polluted: false,
+                                only_polluted_measured: false,
                             };
                             seen.insert(explain_with(verdict, &c).code);
-                            seen.insert(explain_with(verdict, &Counts { all_points_polluted: true, ..c }).code);
+                            seen.insert(explain_with(verdict, &Counts { all_points_polluted: true, ..c.clone() }).code);
+                            seen.insert(explain_with(verdict, &Counts { only_polluted_measured: true, ..c }).code);
                         }
                     }
                 }

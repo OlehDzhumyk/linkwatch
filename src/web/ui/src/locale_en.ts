@@ -158,6 +158,7 @@ export const EN = {
   "headline.nothing_measured": "No path measured",
   "headline.little_measured": "Little measured",
   "headline.all_points_polluted": "No reliable measuring point",
+  "headline.only_polluted_measured": "Only unreliable points measured",
 
   "pstate.ok": "OK",
   "pstate.degraded": "Degraded",
@@ -356,6 +357,7 @@ export const EN = {
   "vc.nothing_measured": "No path was measured: no interface had link and an address during this session.",
   "vc.little_measured": "Almost nothing was measured: the paths had link and an address for under {pct}% of this session.",
   "vc.all_points_polluted": "Every measuring point was busy or faulty, so no point can confirm a network fault.",
+  "vc.only_polluted_measured": "Only busy or faulty points measured; the other points measured nothing.",
   "vc.waiting": "Waiting for enough samples to judge the paths.",
   "vc.live_host_stalled": "The measuring host ran late, so its probes can have timed out on the host. The paths show: {layer}. This is not confirmed as a network fault.",
 
