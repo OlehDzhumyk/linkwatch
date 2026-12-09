@@ -206,8 +206,7 @@ mod tests {
         // (title of the alert, `Title` header that ntfy gets)
         let rows = [
             ("Line down\r\nInjected", Some("Line downInjected")),
-            ("Збій мережі", Some("Збій мережі")),
-            ("🔴 line down", Some("🔴 line down")),
+            ("linkwatch security alert: rogue_gateway (high)", Some("linkwatch security alert: rogue_gateway (high)")),
             ("", None),
             ("\r\n", None),
         ];
@@ -230,5 +229,103 @@ mod tests {
                 assert!(head.contains(&line.as_str()), "{line} not in {head:?}");
             }
         }
+    }
+    fn request(title: &str, body: &str) -> (Vec<String>, String) {
+        let target = parse_webhook_url("https://ntfy.example.com/alerts").unwrap();
+        let msg = AlertMsg { key: "k".into(), title: title.into(), body: body.into(), urgent: false };
+        let raw = String::from_utf8(build_http_request(&target, Some("tok123"), &msg)).unwrap();
+        let (head, sent) = raw.split_once("\r\n\r\n").unwrap();
+        (head.split("\r\n").map(String::from).collect(), sent.to_string())
+    }
+
+    fn b64_value(c: u8) -> u32 {
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().position(|&x| x == c).expect("base64 char") as u32
+    }
+
+    /// Decodes a `Title` header with RFC 2047 words back to text; `None` when it is not one.
+    /// Each word must hold whole characters, as RFC 2047 says.
+    fn decode_words(header: &str) -> Option<String> {
+        let mut out = String::new();
+        for word in header.split(' ') {
+            assert!(word.len() <= 75, "an encoded-word has at most 75 characters: {word}");
+            let b64 = word.strip_prefix("=?UTF-8?B?")?.strip_suffix("?=")?.as_bytes();
+            let (mut bytes, mut acc, mut bits) = (Vec::new(), 0u32, 0u32);
+            for &c in b64.iter().filter(|&&c| c != b'=') {
+                acc = acc << 6 | b64_value(c);
+                bits += 6;
+                if bits >= 8 {
+                    bits -= 8;
+                    bytes.push((acc >> bits) as u8);
+                    acc &= (1 << bits) - 1;
+                }
+            }
+            out.push_str(std::str::from_utf8(&bytes).expect("a word never cuts a character"));
+        }
+        Some(out)
+    }
+
+    #[test]
+    fn a_non_ascii_title_goes_as_rfc_2047_and_decodes_to_the_same_text() {
+        let long_uk = "Збій мережі на каналі Wi-Fi: немає зв'язку з провайдером понад хвилину".to_string();
+        let emoji = "🔴".repeat(30);
+        let rows = ["Збій мережі", "🔴 line down", long_uk.as_str(), emoji.as_str(), "Line down: ä"];
+        for title in rows {
+            let (head, _) = request(title, "body");
+            let header = head.iter().find_map(|l| l.strip_prefix("Title: ")).unwrap_or_else(|| panic!("no Title for {title:?}"));
+            assert!(header.is_ascii(), "{title:?} -> {header}");
+            assert_eq!(decode_words(header).as_deref(), Some(title), "{header}");
+        }
+        let (head, _) = request(&"ж".repeat(100), "body");
+        let header = head.iter().find_map(|l| l.strip_prefix("Title: ")).unwrap();
+        assert!(header.split(' ').count() > 1, "a long title is split in words: {header}");
+        // ntfy reads an ASCII title as it is.
+        assert_eq!(request("Network down (high)", "b").0.iter().find_map(|l| l.strip_prefix("Title: ")), Some("Network down (high)"));
+    }
+
+    #[test]
+    fn a_push_has_no_mac_and_no_private_address_but_keeps_the_role_words() {
+        // (what the detectors write in `detail`, what the push shows). Fixture values only.
+        let rows = [
+            (
+                "[eth0] gateway 192.0.2.1 MAC changed from 02:00:00:aa:bb:01 to 02:00:00:AA:BB:02",
+                "[eth0] gateway <private address> MAC changed from <mac> to <mac>",
+            ),
+            (
+                "gateway 10.0.0.1 has different MACs across interfaces: eth0=02:00:00:00:00:01 vs wlan0=02-00-00-00-00-02",
+                "gateway <private address> has different MACs across interfaces: eth0=<mac> vs wlan0=<mac>",
+            ),
+            (
+                "unknown BSSID 02:00:00:00:00:09 (ch Some(6), Some(-40) dBm) advertising our SSID \"x\"",
+                "unknown BSSID <mac> (ch Some(6), Some(-40) dBm) advertising our SSID \"x\"",
+            ),
+            (
+                "default gateway changed from 192.168.1.1 to 172.16.0.7.",
+                "default gateway changed from <private address> to <private address>.",
+            ),
+            ("DHCP server changed from 100.64.0.1 to 169.254.1.1", "DHCP server changed from <private address> to <private address>"),
+            // No MAC field in the detail: only the addresses change.
+            ("DHCP server changed from 192.0.2.1 to 198.51.100.7", "DHCP server changed from <private address> to <private address>"),
+            // A public address is no private data: it stays, the private answer does not.
+            (
+                "DNS 8.8.8.8 returned non-public IP 10.0.0.9 for example.com",
+                "DNS 8.8.8.8 returned non-public IP <private address> for example.com",
+            ),
+            ("DNS 10.0.0.53:53 timed out", "DNS <private address>:53 timed out"),
+            // Text that only looks like an address stays.
+            (
+                "ISP hop unreachable for 60s at 12:30:45, version 1.2.3, ch 36",
+                "ISP hop unreachable for 60s at 12:30:45, version 1.2.3, ch 36",
+            ),
+            ("Немає зв'язку зі шлюзом 192.168.0.1", "Немає зв'язку зі шлюзом <private address>"),
+        ];
+        for (detail, shown) in rows {
+            let (head, sent) = request("linkwatch security alert: gateway_mac_change (high)", detail);
+            assert_eq!(sent, shown);
+            assert!(head.contains(&format!("Content-Length: {}", shown.len())), "{head:?}");
+            assert!(head.contains(&"Title: linkwatch security alert: gateway_mac_change (high)".to_string()));
+        }
+        // The token stays in its header and in no other place.
+        let (head, sent) = request("t", "body");
+        assert!(head.contains(&"Authorization: Bearer tok123".to_string()) && !sent.contains("tok123"));
     }
 }
