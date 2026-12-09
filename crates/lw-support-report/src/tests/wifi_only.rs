@@ -166,7 +166,8 @@ fn bad_cable(label: &str, level: TrustLevel, fails: bool) -> SessionResult {
 /// Task 0416 (review 0415 r1 f1, f2, rule M15): with 2+ sessions the cable of a polluted point
 /// neither cancels a "Wi-Fi only" fault nor counts as the cable of a pack to the provider. The pack
 /// still says that a cable was measured. State table: tasks/0416-pack-wired-healthy-polluted.md.
-/// Task 0414: when only polluted points measured a cable, the words say so.
+/// Task 0414: when only polluted points measured a cable, the words say so. Task 0436: the method
+/// line too.
 #[test]
 fn the_cable_of_a_polluted_point_decides_nothing() {
     use TrustLevel::{Clean, Polluted};
@@ -183,6 +184,7 @@ fn the_cable_of_a_polluted_point_decides_nothing() {
         ("every point polluted", vec![bad_cable("b", Polluted, true), bad_cable("d", Polluted, false)], false, true),
         ("only polluted B has a cable", vec![wifi("a", true), point("b", Polluted, true, false), wifi("c", false)], false, true),
         ("only clean B has a cable", vec![wifi("a", false), point("b", Clean, true, false), wifi("c", false)], false, false),
+        ("every point polluted, healthy cables", vec![point("b", Polluted, true, true), point("d", Polluted, true, false)], false, true),
     ];
     // Name, redirect, warning, "wired tested" (as measured, also on a polluted host).
     let (got, want): (Vec<_>, Vec<_>) = rows
@@ -213,6 +215,45 @@ fn the_ukrainian_pack_says_that_the_cable_was_on_a_polluted_point() {
     let pack = build_pack(&input, &SupportOpts { lang: SupportLang::Uk, ..Default::default() });
     let says = |lines: &[String]| lines.iter().any(|l| l.contains("перевантажен") && l.contains("несправн"));
     assert_eq!((says(&pack.ruled_out.items), says(&pack.readiness.warnings)), (true, true), "{pack:?}");
+}
+
+/// Task 0436 (review 0414 r1 f6): the method line says that the cable was on a busy or faulty point
+/// only when no counted point had one, in both languages.
+#[test]
+fn the_method_line_says_that_the_cable_was_on_a_polluted_point() {
+    use TrustLevel::{Clean, Polluted};
+    let wifi = |label, level| point(label, level, false, false);
+    let mixed = vec![wifi("a", Clean), point("b", Polluted, true, false), wifi("c", Clean)];
+    let wired_only = vec![cable_point("b", Polluted), cable_point("d", Polluted)];
+    let clean_cable = vec![wifi("a", Clean), point("b", Clean, true, false)];
+    let no_cable = vec![wifi("b", Polluted), wifi("d", Polluted)];
+    let rows = [
+        (
+            "only polluted B has a cable",
+            mixed,
+            Some("wired Ethernet (on a busy or faulty point) and Wi-Fi"),
+            Some("Ethernet (на перевантаженій або несправній точці) та Wi-Fi"),
+        ),
+        (
+            "every point polluted, cables only",
+            wired_only,
+            Some("at the router (on a busy or faulty point)."),
+            Some("біля роутера (на перевантаженій або несправній точці)."),
+        ),
+        ("a clean cable", clean_cable, None, None),
+        ("every point polluted, no cable", no_cable, None, None),
+        ("no sessions", vec![], None, None),
+    ];
+    for (name, sessions, en, uk) in rows {
+        let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+        for (lang, want, mark) in [(SupportLang::En, en, "busy or faulty"), (SupportLang::Uk, uk, "несправн")] {
+            let line = build_pack(&input, &SupportOpts { lang, ..Default::default() }).methodology.remove(0);
+            match want {
+                Some(want) => assert!(line.contains(want), "{name}: {line}"),
+                None => assert!(!line.contains(mark), "{name}: {line}"),
+            }
+        }
+    }
 }
 
 /// A Wi-Fi-only point whose one path named a line fault at 1 h (`isp_down`, `line_problem`).

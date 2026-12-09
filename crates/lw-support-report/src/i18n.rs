@@ -72,17 +72,30 @@ pub fn status_poor(lang: SupportLang) -> &'static str {
     }
 }
 
-pub fn methodology_lines(lang: SupportLang, tick_s: f64, wired: bool, wifi: bool, ntp: bool) -> Vec<String> {
-    let paths = match (lang, wired, wifi) {
-        (SupportLang::En, true, true) => "parallel wired Ethernet and Wi-Fi monitoring against the same router",
-        (SupportLang::En, true, false) => "wired Ethernet monitoring at the router",
-        (SupportLang::En, false, true) => "Wi-Fi path monitoring",
-        (SupportLang::En, false, false) => "passive session telemetry",
-        (SupportLang::Uk, true, true) => "паралельний моніторинг по кабелю Ethernet та Wi-Fi до одного роутера",
-        (SupportLang::Uk, true, false) => "кабельний моніторинг Ethernet біля роутера",
-        (SupportLang::Uk, false, true) => "моніторинг через Wi-Fi",
-        (SupportLang::Uk, false, false) => "пасивна телеметрія сеансу",
-    };
+/// The paths that the method line names. `polluted_cable`: `RuleFacts::cable_only_polluted`.
+fn monitored_paths(lang: SupportLang, wired: bool, wifi: bool, polluted_cable: bool) -> &'static str {
+    match (lang, wired, wifi, polluted_cable) {
+        (SupportLang::En, true, true, false) => "parallel wired Ethernet and Wi-Fi monitoring against the same router",
+        (SupportLang::En, true, true, true) => {
+            "parallel wired Ethernet (on a busy or faulty point) and Wi-Fi monitoring against the same router"
+        }
+        (SupportLang::En, true, false, false) => "wired Ethernet monitoring at the router",
+        (SupportLang::En, true, false, true) => "wired Ethernet monitoring at the router (on a busy or faulty point)",
+        (SupportLang::En, false, true, _) => "Wi-Fi path monitoring",
+        (SupportLang::En, false, false, _) => "passive session telemetry",
+        (SupportLang::Uk, true, true, false) => "паралельний моніторинг по кабелю Ethernet та Wi-Fi до одного роутера",
+        (SupportLang::Uk, true, true, true) => {
+            "паралельний моніторинг по кабелю Ethernet (на перевантаженій або несправній точці) та Wi-Fi до одного роутера"
+        }
+        (SupportLang::Uk, true, false, false) => "кабельний моніторинг Ethernet біля роутера",
+        (SupportLang::Uk, true, false, true) => "кабельний моніторинг Ethernet біля роутера (на перевантаженій або несправній точці)",
+        (SupportLang::Uk, false, true, _) => "моніторинг через Wi-Fi",
+        (SupportLang::Uk, false, false, _) => "пасивна телеметрія сеансу",
+    }
+}
+
+pub fn methodology_lines(lang: SupportLang, tick_s: f64, wired: bool, wifi: bool, polluted_cable: bool, ntp: bool) -> Vec<String> {
+    let paths = monitored_paths(lang, wired, wifi, polluted_cable);
     let clock = match (lang, ntp) {
         (SupportLang::En, true) => "NTP-synchronised UTC and local timestamps",
         (SupportLang::En, false) => "UTC and local timestamps (NTP unsynchronised on at least one host)",

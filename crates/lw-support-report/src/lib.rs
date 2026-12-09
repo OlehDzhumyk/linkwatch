@@ -105,7 +105,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         redaction: opts.redaction,
         title: i18n::report_title(lang, opts.audience).into(),
         verdict_headline: pack_headline(input.sessions, evidence, lang),
-        methodology: i18n::methodology_lines(lang, f.min_tick_s, f.has_wired(), f.has_wifi(), f.all_ntp_synced),
+        methodology: i18n::methodology_lines(lang, f.min_tick_s, f.has_wired(), f.has_wifi(), polluted_cable, f.all_ntp_synced),
         readiness,
         ruled_out,
         asks,

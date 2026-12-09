@@ -6,6 +6,7 @@
 //! English, and a test in the support report lists every code.
 
 use super::Headline;
+use super::evidence::EVERY_POINT_BUSY;
 
 /// The language of a headline sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -20,16 +21,12 @@ pub fn localized(lang: Lang, h: &Headline) -> String {
     if lang == Lang::En {
         return h.text.clone();
     }
-    if let Some(text) = one_path_uk(h) {
+    if let Some(text) = one_path_uk(h).or_else(|| evidence_uk(h)) {
         return text;
     }
     let arg = |k: &str| h.args.get(k).map_or("", String::as_str);
     let health = || single_health_uk(h);
     match h.code {
-        "other_network" => "Сеанси записано в різних мережах — оцінюйте їх окремо до подачі спільного звернення.".into(),
-        "dhcp_server_changed" => {
-            "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера.".into()
-        }
         "router_resets" => "Телеметрія роутера показує скидання WAN або лічильника часу роботи під час сеансу; жоден окремий обрив не вказує на роутер.".into(),
         "all_ok_observer" => format!("Мережа працювала нормально (інцидентів пристрою-спостерігача виключено: {}).", arg("n")),
         "all_ok_earlier" => format!("Зараз шляхи в нормі; раніше в цьому сеансі було інцидентів: {}.", arg("n")),
@@ -84,6 +81,24 @@ pub fn localized(lang: Lang, h: &Headline) -> String {
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
     }
+}
+
+/// The sentences of the evidence outside the incidents (`evidence::before_layer`), in Ukrainian,
+/// with the same end for a pack in which every point is polluted. `None` for another code.
+fn evidence_uk(h: &Headline) -> Option<String> {
+    let text = match h.code {
+        "other_network" => "Сеанси записано в різних мережах — оцінюйте їх окремо до подачі спільного звернення",
+        "dhcp_server_changed" => {
+            "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера"
+        }
+        _ => return None,
+    };
+    let end = if h.args.contains_key(EVERY_POINT_BUSY) {
+        ". Усі точки вимірювання були перевантажені."
+    } else {
+        "."
+    };
+    Some(format!("{text}{end}"))
 }
 
 /// The health of the one measured path, in Ukrainian, as `vc.single_health*` in `locale_uk.ts`:

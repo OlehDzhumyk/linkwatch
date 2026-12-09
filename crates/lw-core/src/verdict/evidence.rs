@@ -63,16 +63,26 @@ fn old_change_before_live_outage(verdict: Option<Verdict>, c: &Counts) -> bool {
     c.one_path.live.is_some() && outage && dhcp_age::is_old(c.dhcp_change_lead_s)
 }
 
-/// The headline that the evidence of `c` sets before any layer sentence, if any.
+/// The key in `Headline::args` of an evidence sentence of a pack in which every point is polluted
+/// (task 0436). `text::localized` reads it and adds the same words in Ukrainian.
+pub(super) const EVERY_POINT_BUSY: &str = "every_point_busy";
+
+/// The headline that the evidence of `c` sets before any layer sentence, if any. These sentences
+/// come before `all_points_polluted`, so they say it themselves (task 0436, owner 2026-12-08).
 pub(super) fn before_layer(verdict: Option<Verdict>, c: &Counts) -> Option<Headline> {
     let ev = &c.evidence;
-    let one = |code, text: &str| Headline { verdict, code, args: BTreeMap::new(), text: text.into() };
+    let one = |code, text: &str| {
+        let busy = c.all_points_polluted;
+        let args = busy.then(|| (EVERY_POINT_BUSY.to_string(), "1".to_string())).into_iter().collect::<BTreeMap<_, _>>();
+        let end = if busy { ", and every point was busy." } else { "." };
+        Headline { verdict, code, args, text: format!("{text}{end}") }
+    };
     if ev.other_network {
-        Some(one("other_network", "Sessions come from different networks — compare metrics separately before filing one ticket."))
+        Some(one("other_network", "Sessions come from different networks — compare metrics separately before filing one ticket"))
     } else if ev.dhcp_server_changed && !old_change_before_live_outage(verdict, c) {
         Some(one(
             "dhcp_server_changed",
-            "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP.",
+            "The DHCP server of the LAN changed during the session — check for another router or DHCP server before blaming the ISP",
         ))
     } else {
         None
