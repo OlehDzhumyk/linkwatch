@@ -63,7 +63,7 @@ pub(super) fn build(
         let utc_s = fmt_utc(ep.start);
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
-    let kept = RowOrder::of(audience.into()).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
+    let kept = RowOrder::of(audience).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
     out.rows = kept.into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor, lang)).collect();
     out
 }

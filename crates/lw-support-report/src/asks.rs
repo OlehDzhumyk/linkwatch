@@ -130,7 +130,7 @@ pub(super) fn security_notes(input: &SupportInput<'_>, opts: &SupportOpts, redac
     let mut notes = Vec::new();
     if hardening {
         notes.push(redactor.text(&hardening_rationale(input, lang)));
-    } else if pack_rules::passive_scope_only(opts.audience.into(), input.router_audit.is_some()) {
+    } else if pack_rules::passive_scope_only(opts.audience, input.router_audit.is_some()) {
         notes.push(i18n::sec_passive_scope_only(lang).into());
     }
     for s in input.sessions {
