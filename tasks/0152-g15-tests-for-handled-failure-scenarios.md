@@ -29,6 +29,8 @@ depend on each other.
    C6: `isp_loop` calls the TTL walk and writes the note in one body, so no test can give it a
    found hop without the real network. Move the part after discovery (note, `IspHop::set`,
    fingerprint) into its own function first.
+   Host reads (review 0152 r2 f1): A14 and C5 read the loopback of the test host; the B11 run
+   test reads host lease and ARP files for absent interfaces. No packet leaves the host.
 2. **Process and operations** (`run`, `main.rs`, packaging): E1 panic in a task (supervisor
    restarts it, `task_restart` event), E2 tick loop hangs (watchdog not fed), E3 web port in
    use (monitor continues), E5 package upgrade during a session, E6 interface renamed or re-plugged.
