@@ -29,7 +29,7 @@ impl Source for Reader {
 }
 
 pub(super) async fn journal_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let ifaces: Vec<(String, IfaceRole)> = ctx.ifaces.to_vec();
+    let ifaces: Vec<(String, IfaceRole)> = ctx.ifaces.get().to_vec();
     tokio::task::spawn_blocking(move || {
         let stop = || stop_wanted(&ctx.shutdown);
         let pause = |d: Duration| {
