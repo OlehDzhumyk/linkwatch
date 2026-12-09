@@ -10,7 +10,7 @@ use crate::redact_v6;
 use std::net::Ipv4Addr;
 
 const MAC: &str = "<mac>";
-const PRIVATE_ADDRESS: &str = "<private address>";
+pub(crate) const PRIVATE_ADDRESS: &str = "<private address>";
 /// The detector `evil_twin` (`lw-security`) writes `advertising our SSID "<ssid>"`, the SSID in
 /// Rust `Debug` quotes. The push says the role instead; a test in `lw-security` pins the text.
 const SSID_MARK: &str = "our SSID \"";
@@ -99,7 +99,7 @@ fn private_address_at(text: &str, start: usize) -> Option<(usize, &'static str)>
     (!is_public(ip)).then_some((candidate.len(), PRIVATE_ADDRESS))
 }
 
-pub(super) fn is_public(ip: Ipv4Addr) -> bool {
+pub(crate) fn is_public(ip: Ipv4Addr) -> bool {
     let cgnat = ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]);
     !(ip.is_private()
         || ip.is_loopback()

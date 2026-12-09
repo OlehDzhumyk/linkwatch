@@ -7,7 +7,7 @@ use std::net::Ipv6Addr;
 
 /// An IPv6 address (with its zone) that is not public, at `start` of `text`: its length and what a
 /// push shows. The caller checks that `start` begins a word.
-pub(super) fn address_at(text: &str, start: usize, owned: &[Prefix]) -> Option<(usize, &'static str)> {
+pub(crate) fn address_at(text: &str, start: usize, owned: &[Prefix]) -> Option<(usize, &'static str)> {
     let b = text.as_bytes();
     let run = b[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
     let mut candidate = &text[start..start + run];
@@ -22,7 +22,7 @@ pub(super) fn address_at(text: &str, start: usize, owned: &[Prefix]) -> Option<(
         return None;
     }
     let end = start + candidate.len();
-    Some((end + zone_len(&text[end..]) - start, super::PRIVATE_ADDRESS))
+    Some((end + zone_len(&text[end..]) - start, crate::redact::PRIVATE_ADDRESS))
 }
 
 /// An address has a colon and a hex digit: `::` alone is punctuation, `1.2.3.4` is IPv4.
@@ -54,7 +54,7 @@ fn zone_len(rest: &str) -> usize {
 /// follows the IPv4 rule.
 fn is_local(ip: Ipv6Addr, owned: &[Prefix]) -> bool {
     if let Some(v4) = ip.to_ipv4_mapped() {
-        return !super::is_public(v4);
+        return !crate::redact::is_public(v4);
     }
     let s = ip.segments();
     let global = s[0] & 0xe000 == 0x2000;
