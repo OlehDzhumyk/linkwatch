@@ -56,6 +56,10 @@ impl LinkTrack {
 mod fs_a14_link_change;
 
 #[cfg(test)]
+#[path = "../tests/fs_e06_replug.rs"]
+mod fs_e06_replug;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use analyze::attribution::Attribution;

@@ -83,12 +83,12 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| E1 | Panic in a task | supervisor restarts the task, `task_restart` event | handled (no test) |
-| E2 | Tick loop hangs | watchdog not fed → systemd restarts | handled (no test) |
-| E3 | Web port in use | monitor continues without UI | handled |
+| E1 | Panic in a task | supervisor restarts the task, `task_restart` event | tested (run) |
+| E2 | Tick loop hangs | watchdog not fed → systemd restarts | tested (run) |
+| E3 | Web port in use | monitor continues without UI | tested (wire) |
 | E4 | Bad config | refuse to start with the exact field | tested |
-| E5 | Upgrade of the package during a session | same session continues after restart | handled |
-| E6 | Interface renamed / USB adapter re-plugged | link reads `present=false`, recovers by name | handled |
+| E5 | Upgrade of the package during a session | same session continues after restart | tested (run) |
+| E6 | Interface renamed / USB adapter re-plugged | link reads `present=false`, recovers by name | tested (run) |
 
 ## F. Web UI and security
 

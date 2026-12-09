@@ -34,6 +34,7 @@ depend on each other.
 2. **Process and operations** (`run`, `main.rs`, packaging): E1 panic in a task (supervisor
    restarts it, `task_restart` event), E2 tick loop hangs (watchdog not fed), E3 web port in
    use (monitor continues), E5 package upgrade during a session, E6 interface renamed or re-plugged.
+   Batch 2 done on t3/w61-0152b2: E1, E2, E3, E5, E6.
 3. **Web UI** (`src/web`, `src/web/ui`): F2 hostile SSID text, F4 many or slow SSE clients,
    F5 SSE stall (reconnect, stale badge), F6 report API errors (banner and retry),
    F7 narrow screen and live EN/UK switch. F2 already has a check in
