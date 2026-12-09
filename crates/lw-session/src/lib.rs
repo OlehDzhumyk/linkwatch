@@ -35,7 +35,11 @@ mod live;
 pub use live::LiveSession;
 mod restart_gap;
 pub use restart_gap::cut_start_gaps;
+mod kept;
+pub mod limits;
 mod seed;
+pub mod window;
+pub mod windowed;
 
 #[cfg(test)]
 pub(crate) mod analysis_tests;
@@ -219,3 +223,8 @@ mod counters_tests {
         assert_eq!(report(&dir), without, "an older reader");
     }
 }
+
+#[cfg(test)]
+mod window_tests;
+#[cfg(test)]
+mod windowed_tests;

@@ -4,6 +4,7 @@
 use super::report_types::ReportResponse;
 use super::{attachment_response, json_body};
 use crate::analyze::Report;
+use crate::session::windowed::WindowedSession;
 use crate::session::{LiveSession, LoadOpts};
 use crate::verdict::{self, LiveVerdict};
 use axum::response::Response;
@@ -175,52 +176,83 @@ const RUNNING_SWEEP: std::time::Duration = std::time::Duration::from_secs(60);
 /// wrote since the last one, instead of the whole session (docs/ROADMAP.md, "Live report cost").
 /// Holds one session. It is dropped when another session is current, so a finished session
 /// does not keep its analyzer in memory, and when nobody asks for it ([`RUNNING_IDLE_MAX`]).
-#[derive(Default)]
-pub(crate) struct RunningSession(Option<Held>);
+///
+/// Continuous mode (retention on, ADR 0013 D5): only the analysis window is read, through
+/// [`WindowedSession`], which builds each new window as a job of the heavy queue of the process.
+pub(crate) struct RunningSession {
+    held: Option<Held>,
+    /// The heavy queue and the window of the process; `None` (tests, no run) is retention off.
+    analysis: Option<lw_run::heavy_queue::Analysis>,
+}
+
+impl Default for RunningSession {
+    fn default() -> Self {
+        Self::with_analysis(lw_run::heavy_queue::installed())
+    }
+}
 
 struct Held {
     dir: PathBuf,
-    live: LiveSession,
+    /// The whole session, read here (retention off).
+    live: Option<LiveSession>,
+    /// The analysis window (retention on).
+    windowed: Option<WindowedSession>,
     /// The last request for the report.
     used: std::time::Instant,
 }
 
 impl RunningSession {
+    pub(crate) fn with_analysis(analysis: Option<lw_run::heavy_queue::Analysis>) -> Self {
+        Self { held: None, analysis }
+    }
+
     /// Forgets the session unless its folder is `running`.
     pub(super) fn keep_only(&mut self, running: Option<&Path>) {
-        if self.0.as_ref().is_some_and(|h| Some(h.dir.as_path()) != running) {
-            self.0 = None;
+        if self.held.as_ref().is_some_and(|h| Some(h.dir.as_path()) != running) {
+            self.held = None;
         }
     }
 
     /// Forgets the session when it was not asked for during `max_idle` before `now`.
     /// Returns whether it did.
     pub(super) fn drop_if_idle(&mut self, now: std::time::Instant, max_idle: std::time::Duration) -> bool {
-        let idle = self.0.as_ref().is_some_and(|h| now.saturating_duration_since(h.used) >= max_idle);
+        let idle = self.held.as_ref().is_some_and(|h| now.saturating_duration_since(h.used) >= max_idle);
         if idle {
-            self.0 = None;
+            self.held = None;
         }
         idle
     }
 
     #[cfg(test)]
     pub(super) fn is_held(&self) -> bool {
-        self.0.is_some()
+        self.held.is_some()
     }
 
     /// Reads the new lines of the session in `dir` and returns its report.
     pub(super) fn report(&mut self, dir: &Path) -> anyhow::Result<Report> {
-        let held = match &mut self.0 {
-            Some(h) if h.dir == dir => h,
-            slot => slot.insert(Held {
-                dir: dir.to_path_buf(),
-                live: LiveSession::open(dir, LoadOpts::default())?,
-                used: std::time::Instant::now(),
-            }),
+        self.report_at(dir, chrono::Utc::now())
+    }
+
+    /// [`RunningSession::report`] at the wall time `now` (the window moves with its UTC day).
+    pub(super) fn report_at(&mut self, dir: &Path, now: chrono::DateTime<chrono::Utc>) -> anyhow::Result<Report> {
+        if self.held.as_ref().is_some_and(|h| h.dir != dir) {
+            self.held = None;
+        }
+        let used = std::time::Instant::now();
+        let held = self.held.get_or_insert_with(|| Held { dir: dir.to_path_buf(), live: None, windowed: None, used });
+        held.used = used;
+        let days = self.analysis.as_ref().and_then(|a| crate::session::window::window_days(&a.retention, a.mem_total));
+        if let (Some(a), Some(days)) = (&self.analysis, days) {
+            let w = held.windowed.get_or_insert_with(|| WindowedSession::new(dir, days, a.queue.submitter()));
+            return w.report_at(now);
+        }
+        // Retention off: no window, the whole session, read here (as before task 0326).
+        let live = match &mut held.live {
+            Some(l) => l,
+            slot => slot.insert(LiveSession::open(dir, LoadOpts::default())?),
         };
-        held.used = std::time::Instant::now();
-        held.live.refresh();
-        Ok(held.live.report().report)
+        live.refresh();
+        Ok(live.report().report)
     }
 }
 

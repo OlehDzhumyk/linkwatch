@@ -144,6 +144,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
             arp_alive_max: l.arp_alive_max,
             unique_seen_max: l.unique_seen_max,
         }),
+        kept_from: rep.kept_from,
     };
     response.set_headline(live_verdict.headline(&basis));
     CachedReport { response, basis }

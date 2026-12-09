@@ -6,7 +6,8 @@
 //! open (the first `maintain`), every `RETENTION_EVERY`, and when the disk check finds free space
 //! below `min_free_bytes`. Only the writer runs it, and the writer holds `<data_dir>/.lock`, so
 //! two processes never delete at the same time; `close` waits for a running pass before the lock
-//! goes. In round 2a the age job of `stable` runs on that task too (2b moves it to the queue).
+//! goes. The age job of `stable` runs on the serial low-priority queue of the process when the
+//! run set it (`StoreHandle::set_heavy_queue`, ADR 0013 D3 guard 4), else on that task too.
 
 mod clock_state;
 mod plan;
@@ -27,8 +28,34 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
-/// The onset of the open incident of the live session (ADR 0013 D3 rule 2), sent by the run.
-pub(crate) type Incident = watch::Sender<Option<DateTime<Utc>>>;
+/// Runs one job on the serial low-priority queue of the process (ADR 0013 D5 rule 8); `false` when
+/// the queue is gone. The run makes the queue (`lw-run`, `heavy_queue`) and hands it in with
+/// [`crate::StoreHandle::set_heavy_queue`].
+pub type HeavySubmit = Arc<dyn Fn(Box<dyn FnOnce() + Send>) -> bool + Send + Sync>;
+
+/// What the run sends to the passes: the onset of the open incident of the live session (ADR 0013
+/// D3 rule 2) and the queue of the stable-mode age job (D3 guard 4).
+#[derive(Clone)]
+pub(crate) struct Incident {
+    onset: watch::Sender<Option<DateTime<Utc>>>,
+    queue: Arc<Mutex<Option<HeavySubmit>>>,
+}
+
+impl Default for Incident {
+    fn default() -> Self {
+        Self { onset: watch::channel(None).0, queue: Arc::default() }
+    }
+}
+
+impl Incident {
+    fn borrow(&self) -> Option<DateTime<Utc>> {
+        *self.onset.borrow()
+    }
+
+    fn queue(&self) -> Option<HeavySubmit> {
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
 
 /// Replaceable dependencies of the retention pass.
 #[derive(Clone)]
@@ -49,7 +76,7 @@ impl Default for Hooks {
             synced: Arc::new(sync::synced),
             boot_s: Arc::new(|| lw_sense::clock::boot_ns() / 1_000_000_000),
             boot_id: Arc::new(crate::boot_id),
-            incident: watch::channel(None).0,
+            incident: Incident::default(),
             every: RETENTION_EVERY,
         }
     }
@@ -59,7 +86,13 @@ impl crate::StoreHandle {
     /// The onset of the open incident of the live session; `None` after it ended and its bundle
     /// was written. The retention pass keeps up to 3 days from 120 s before it. Never blocks.
     pub fn set_open_incident(&self, onset: Option<DateTime<Utc>>) {
-        self.incident.send_replace(onset);
+        self.incident.onset.send_replace(onset);
+    }
+
+    /// The serial low-priority queue for the age job of `stable` (ADR 0013 D3 guard 4). Without
+    /// it the pass deletes the age days on its own blocking task (tests, before the run sets it).
+    pub fn set_heavy_queue(&self, submit: HeavySubmit) {
+        *self.incident.queue.lock().unwrap_or_else(|e| e.into_inner()) = Some(submit);
     }
 }
 
@@ -67,6 +100,12 @@ impl crate::StoreHandle {
 /// `linkwatch check`). `None`: retention never ran there.
 pub fn status(data_dir: &Path) -> Option<RetentionEvent> {
     state_file::read(data_dir).map(|s| event_of(&s, Vec::new()))
+}
+
+/// True when a retention pass ever ran in `data_dir` (its state file is there): only then can a
+/// day of a session be missing because it was deleted (ADR 0013 D4).
+pub fn ran(data_dir: &Path) -> bool {
+    data_dir.join(state_file::STATE_FILE).is_file()
 }
 
 fn event_of(s: &Saved, deleted: Vec<RetentionDeletion>) -> RetentionEvent {
@@ -90,6 +129,11 @@ pub(crate) struct Runner {
     running: Option<mpsc::Receiver<Option<RetentionEvent>>>,
     last: Option<Instant>,
     last_low: Option<Instant>,
+    /// The age job on the queue: its event, and whether one waits or runs (one at a time).
+    age_job: (mpsc::Sender<Option<RetentionEvent>>, mpsc::Receiver<Option<RetentionEvent>>),
+    age_pending: Arc<std::sync::atomic::AtomicBool>,
+    /// Where the run puts the queue handle.
+    shared: Incident,
 }
 
 impl Runner {
@@ -109,13 +153,26 @@ impl Runner {
                 closed: false,
             }))
         });
-        Self { engine, rt: i.rt.clone(), every: i.hooks.retention.every, running: None, last: None, last_low: None }
+        Self {
+            engine,
+            rt: i.rt.clone(),
+            every: i.hooks.retention.every,
+            running: None,
+            last: None,
+            last_low: None,
+            age_job: mpsc::channel(),
+            age_pending: Arc::default(),
+            shared: i.hooks.retention.incident.clone(),
+        }
     }
 
     /// Called by `Writer::maintain` (about once per second). Starts a pass when one is due and
     /// none runs; returns the `Retention` event of a pass that finished.
     pub(crate) fn tick(&mut self, low_space: bool) -> Option<Record> {
         let engine = self.engine.clone()?;
+        if let Ok(ev) = self.age_job.1.try_recv() {
+            return ev.map(|e| Record::Event(EventKind::Retention(e)));
+        }
         let mut out = None;
         if let Some(rx) = &self.running {
             match rx.try_recv() {
@@ -135,9 +192,9 @@ impl Runner {
             }
             let (tx, rx) = mpsc::channel();
             self.running = Some(rx);
+            let job = AgeJob { queue: self.shared.queue(), tx: self.age_job.0.clone(), pending: self.age_pending.clone() };
             self.rt.spawn_blocking(move || {
-                let ev = engine.lock().unwrap_or_else(|e| e.into_inner()).pass();
-                let _ = tx.send(ev);
+                let _ = tx.send(hourly_pass(&engine, job));
             });
         }
         out
@@ -194,9 +251,16 @@ impl Engine {
     }
 
     /// One pass. Returns the event to write when it deleted or changed the clock state.
+    #[cfg(test)]
     fn pass(&mut self) -> Option<RetentionEvent> {
+        self.pass_with(false).0
+    }
+
+    /// [`Engine::pass`]. `defer_age`: in `stable` the age days are left to a job on the queue
+    /// (ADR 0013 D3 guard 4); the second value says that such a job is wanted (old days wait).
+    fn pass_with(&mut self, defer_age: bool) -> (Option<RetentionEvent>, bool) {
         if self.closed {
-            return None;
+            return (None, false);
         }
         let r = self.reading();
         let list = scan::list(&self.data_dir);
@@ -212,7 +276,7 @@ impl Engine {
         let mut s = clock_state::advance(prev.as_ref(), &r, open_newest.filter(|_| first));
         s.reserved.clear();
         let newest = if r.boot_s.saturating_sub(open_boot_s) < OPEN_LIST_FOR.as_secs() { open_newest } else { list.newest() };
-        let deleted = self.delete(&list, &mut s, newest, &r);
+        let (deleted, wanted) = self.delete(&list, &mut s, newest, &r, defer_age);
         s.last_newest_day = list.newest();
         let changed = prev
             .as_ref()
@@ -222,14 +286,25 @@ impl Engine {
         }
         let ev = (changed || !deleted.is_empty()).then(|| event_of(&s, deleted));
         self.saved = Some(s);
-        ev
+        (ev, wanted)
     }
 
     /// Plans with the claims of the days to delete, reserves the age days, then unlinks. When
     /// the reservation cannot be written, it plans again with no age day (budget and free space
     /// still delete).
-    fn delete(&self, list: &scan::Listing, s: &mut Saved, newest: Option<NaiveDate>, r: &Reading) -> Vec<RetentionDeletion> {
-        let allow = clock_state::allowance(s);
+    fn delete(
+        &self,
+        list: &scan::Listing,
+        s: &mut Saved,
+        newest: Option<NaiveDate>,
+        r: &Reading,
+        defer_age: bool,
+    ) -> (Vec<RetentionDeletion>, bool) {
+        let mut allow = clock_state::allowance(s);
+        let deferred = defer_age && !allow.capped && allow.days > 0;
+        if deferred {
+            allow.days = 0;
+        }
         let d0 = s.ahead.as_ref().and(s.pre_step_newest_day);
         let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
         let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
@@ -247,7 +322,7 @@ impl Engine {
         }
         let out = plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule)).collect();
         drop(claimed);
-        out
+        (out, deferred && plan.age_backlog_days > 0)
     }
 
     /// The plan whose days are all claimed: a day whose claim fails is marked and planned again.
@@ -261,7 +336,7 @@ impl Engine {
     ) -> plan::Plan {
         // Free space first, then the onset: an onset set before a disk change is always seen.
         let free = (self.free_space)(&self.data_dir);
-        let incident = *self.hooks.incident.borrow();
+        let incident = self.hooks.incident.borrow();
         loop {
             let protect =
                 protect::Protect { today: r.wall.date_naive(), live: &self.live, live_newest: list.newest_of(&self.live), incident };
@@ -313,6 +388,43 @@ impl Engine {
                 tracing::warn!(error = %e, "retention: cannot reserve age days; none is deleted by age in this pass");
                 false
             }
+        }
+    }
+}
+
+/// One hourly pass. With a queue, the age days of `stable` are always left to the age job (ADR 0013
+/// D3 guard 4), also while one waits on the queue; a second job is not put on it.
+fn hourly_pass(engine: &Arc<Mutex<Engine>>, job: AgeJob) -> Option<RetentionEvent> {
+    let (ev, wanted) = engine.lock().unwrap_or_else(|e| e.into_inner()).pass_with(job.queue.is_some());
+    if wanted {
+        job.submit(engine.clone());
+    }
+    ev
+}
+
+/// The age job of `stable` on the serial low-priority queue: one full pass with the age days
+/// allowed, at most `AGE_BATCH_DAYS` of them; one job at a time.
+struct AgeJob {
+    queue: Option<HeavySubmit>,
+    tx: mpsc::Sender<Option<RetentionEvent>>,
+    pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl AgeJob {
+    fn submit(self, engine: Arc<Mutex<Engine>>) {
+        use std::sync::atomic::Ordering;
+        let Some(queue) = self.queue else { return };
+        if self.pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (tx, pending) = (self.tx, self.pending.clone());
+        let ok = queue(Box::new(move || {
+            let ev = engine.lock().unwrap_or_else(|e| e.into_inner()).pass_with(false).0;
+            pending.store(false, Ordering::Release);
+            let _ = tx.send(ev);
+        }));
+        if !ok {
+            self.pending.store(false, Ordering::Release);
         }
     }
 }

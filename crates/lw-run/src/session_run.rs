@@ -143,6 +143,9 @@ async fn open_store(
         }
     });
     let (store, info) = store::open(&cfg.data_dir, meta, &cfg.storage, live.clone()).await?;
+    if let Ok(q) = crate::heavy_queue::shared() {
+        store.set_heavy_queue(q.submitter()); // the age job of `stable` (ADR 0013 D3 guard 4)
+    }
     if let Some(r) = reply.take() {
         if let Err(e) = control::save(&cfg.data_dir, params) {
             warn!("cannot save {}: {e}; a restart goes back to the earlier point", control::CONTROL_FILE);

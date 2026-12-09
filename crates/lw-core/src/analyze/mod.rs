@@ -414,6 +414,10 @@ pub struct Report {
     /// UTC offset of the session in seconds ([`Opts::tz`]); the Markdown report shows times in it.
     #[serde(skip)]
     pub tz_offset_s: i32,
+    /// The start of the kept data when older data of the session was deleted or is outside the
+    /// analysis window (ADR 0013 D4); `None` when nothing was cut. Set by the session loader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_from: Option<DateTime<Utc>>,
 }
 
 impl Report {

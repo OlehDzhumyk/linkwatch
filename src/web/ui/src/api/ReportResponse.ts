@@ -32,4 +32,9 @@ observer_trust: ObserverTrust,
 /**
  * Conditions that blind one element for the whole session (reported once).
  */
-session_blinds: Array<SessionBlind>, router: ReportRouter | null, lan: ReportLan | null, };
+session_blinds: Array<SessionBlind>, router: ReportRouter | null, lan: ReportLan | null, 
+/**
+ * The start of the kept data when older data of the session is not in the report
+ * (ADR 0013 D4): deleted, or outside the analysis window.
+ */
+kept_from?: string, };

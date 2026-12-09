@@ -752,3 +752,29 @@ fn an_ask_quotes_a_drop_that_the_table_leaves_out() {
         assert_eq!(ask.evidence_timestamps, [fmt_stamp(t0 + Duration::minutes(drop_m), sv.report.tz())], "{ask:?}");
     }
 }
+
+/// Task 0326 round 2b (ADR 0013 D4 rule 3): the start of the kept data reaches the pack, in
+/// English and in Ukrainian (the text of `locale_uk.ts`). Synthetic data only.
+#[test]
+fn the_pack_names_the_start_of_the_kept_data_in_both_languages() {
+    let mut sv = mk_session("k1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+    let from = "2026-03-02 00:00 UTC";
+    let m = crate::model::msg!("f_data_kept_from", "The data of this report starts at {from} (rule: {rule}).", from = from, rule = "age");
+    sv.report.findings_msg.push(m);
+    // (language, words of the sentence)
+    for (lang, words) in [(SupportLang::En, "The data of this report starts at"), (SupportLang::Uk, "Дані цього звіту починаються")]
+    {
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let p = build_pack(&input, &SupportOpts { audience: SupportAudience::Admin, lang, ..Default::default() });
+        let md = render_markdown(&p);
+        assert!(md.contains(words) && md.contains(from), "{lang:?}: {md}");
+    }
+    // Review r1 f6: the kept start is no monitor gap; a real gap line still is. (row, gap lines, warned)
+    sv.report.kept_from = Some(DateTime::from_timestamp(1_800_000_000, 0).unwrap());
+    for (row, lines, warned) in [("only the kept start", 1, false), ("the kept start and one gap", 2, true)] {
+        sv.report.monitor_gaps = (0..lines).map(|i| format!("gap line {i}")).collect();
+        let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
+        let p = build_pack(&input, &SupportOpts { audience: SupportAudience::Isp, ..Default::default() });
+        assert_eq!(p.readiness.warning_codes.iter().any(|c| c == "warn_monitor_gaps"), warned, "{row}");
+    }
+}

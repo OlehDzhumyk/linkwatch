@@ -709,6 +709,7 @@ ReportResponse.from
 ReportResponse.hours
 ReportResponse.ifaces
 ReportResponse.inconclusive_incidents
+ReportResponse.kept_from
 ReportResponse.lan
 ReportResponse.load_incidents
 ReportResponse.network_incidents

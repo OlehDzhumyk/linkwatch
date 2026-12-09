@@ -150,6 +150,24 @@ a `mod` line in the file that 0434 changes.
   tick while the queue rebuilds a window; R4 item in `docs/LIMITS.md` and its report test
   (30-day line not shown in continuous mode, the kept-from line instead).
 
+Round 2b hard cases (written before the code, 2026-12-08):
+
+| Case | What the code does |
+|---|---|
+| Day change during a rebuild | The job builds the window it was given. The next request sees that the window day moved, takes the built report as the last one, drops the analyzer and puts one new job on the queue. |
+| A rebuild that fails | The job sends the error. A request with a last report serves it, marked old; with no last report it gets the error. The next request puts a new job on the queue. |
+| An outage that starts before the window | The loader pushes a `start` with `gap_s` (time from the session start to the first kept line) before the first kept line: ADR 0011 cuts the episode (`blinded` timing by `monitor_gap`, at most medium). It is counted once, in the window. |
+| A resume across the window start | The run before the window is not read; the `start` of the first kept run keeps its stored `gap_s` (the made `start` does not go through `RunEnds`). |
+| Two requests while a rebuild runs | Both get the last report marked old; the second puts no second job on the queue (one job per held session). |
+| `MemTotal` unreadable | `None`: the window is 7 days (`ANALYSIS_WINDOW_DAYS`). |
+
+Round 2b done (2026-12-09). Changes against the plan: the window logic is
+`crates/lw-session/src/windowed.rs` (`WindowedSession`; the web report cache calls it), the queue
+reaches the web through `lw_run::heavy_queue::install`; no `LoadOpts::from_day` field
+(`LiveSession::open_from`); the heavy thread runs at normal priority (no safe `setpriority`
+without a new dependency); the web `ReportResponse` has no `kept_from` field (the UI reads the
+finding).
+
 Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and the heavy queue).
 - New `crates/lw-model/src/daily_summary.rs` (v1 type, D6), reader through `stored_line::readable`.
 - New `crates/lw-session/src/daily.rs`: build one day from the existing report; scheduler in

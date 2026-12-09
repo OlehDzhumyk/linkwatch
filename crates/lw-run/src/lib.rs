@@ -328,6 +328,10 @@ pub(crate) async fn run_with(
     info!(?source, point = ?params.point, label = ?params.label, "measurement");
 
     let p = Process::new(cfg.clone(), ifaces, live.clone());
+    // The one serial low-priority queue of the process (ADR 0013 D5 rule 8), for the web report
+    // and the store of every session; `MemTotal` is read once here (D5 rule 1).
+    let queue = heavy_queue::shared().context("cannot start the heavy-work thread")?;
+    heavy_queue::install(heavy_queue::Analysis { queue, retention: cfg.storage.retention.clone(), mem_total: host::mem_total_bytes() });
 
     // The surface (the web server) lives for the whole process: it keeps its clone of `live`
     // and its SSE clients across session switches. The binary starts it (`frontend`).
@@ -420,6 +424,7 @@ fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
     ctx.stopping()
 }
 
+pub mod heavy_queue;
 mod rtnl_task;
 mod sentinels_task;
 #[cfg(test)]

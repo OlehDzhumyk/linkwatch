@@ -70,13 +70,21 @@ fn outages_section(s: &mut String, r: &Report) {
     use std::fmt::Write;
     let lt = |t: DateTime<Utc>| t.with_timezone(&r.tz()).format("%Y-%m-%d %H:%M:%S").to_string();
     let _ = writeln!(s, "\n## Outages (longer than micro-drops)\n");
+    // ADR 0013 D4 rule 3: the list starts at the kept data; an outage cut there began before it.
+    if let Some(from) = r.kept_from {
+        let _ = writeln!(s, "Incidents from {}; older data is not in this report.\n", lt(from));
+    }
+    // The session loader marks each cut episode with this blind (ADR 0013 D4 rule 1).
+    let cut = |e: &Episode| e.finding.blinded.iter().any(|b| b.msg.code == "b_data_kept_from");
+    let start = |e: &Episode| if cut(e) { format!("before {}", lt(e.start)) } else { lt(e.start) };
     let _ = writeln!(s, "| start | iface | duration | state | cause | origin | attribution | context |\n|---|---|---|---|---|---|---|---|");
     for e in r.episodes.iter().filter(|e| e.duration_s > r.micro_max_s).take(200) {
         let _ = writeln!(
             s,
-            "| {} | {} | {:.0}s | {} | {} | {} | {} | {} |",
-            lt(e.start),
+            "| {} | {} | {}{:.0}s | {} | {} | {} | {} | {} |",
+            start(e),
             e.iface,
+            if cut(e) { ">= " } else { "" },
             e.duration_s,
             state_cell(e),
             snake(&e.cause),

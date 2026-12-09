@@ -189,7 +189,9 @@ impl<'a> PackFacts<'a> {
         {
             self.any_polluted = true;
         }
-        if !s.gaps.is_empty() || !s.report.monitor_gaps.is_empty() {
+        // The start of the kept data adds one `monitor_gaps` line (ADR 0013 D4): it is no gap.
+        let kept_line = usize::from(s.report.kept_from.is_some());
+        if !s.gaps.is_empty() || s.report.monitor_gaps.len() > kept_line {
             self.any_gaps = true;
         }
         self.has_router_telemetry |= s.report.router.as_ref().is_some_and(|rr| rr.samples > 0);

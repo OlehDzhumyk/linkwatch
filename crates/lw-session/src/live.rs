@@ -40,6 +40,8 @@ use std::path::{Path, PathBuf};
 pub struct LiveSession {
     dir: PathBuf,
     opts: LoadOpts,
+    /// The first day read: the analysis window (ADR 0013 D5). `None` reads every day.
+    from_day: Option<NaiveDate>,
     acc: Acc,
     /// One per stream, in the order of [`READ_ORDER`].
     cursors: [Cursor; READ_ORDER.len()],
@@ -129,14 +131,21 @@ impl LiveSession {
     ///
     /// `meta.json` is read here, once. Without it the analyzer cannot know the tick length, so
     /// the web opens only sessions that have it.
-    pub fn open(dir: &Path, mut opts: LoadOpts) -> anyhow::Result<Self> {
+    pub fn open(dir: &Path, opts: LoadOpts) -> anyhow::Result<Self> {
+        Self::open_from(dir, opts, None)
+    }
+
+    /// [`LiveSession::open`] for the analysis window of continuous mode: the day files before
+    /// `from_day` are not read, and the report names the start of the kept data (ADR 0013 D4).
+    pub fn open_from(dir: &Path, mut opts: LoadOpts, from_day: Option<NaiveDate>) -> anyhow::Result<Self> {
         // The line limit protects a request that reads a whole session. This reader takes only
         // new lines, and a limit would freeze the report for good once it was reached.
         opts.max_lines = None;
         Ok(Self {
             dir: dir.to_path_buf(),
-            acc: Acc::new(dir, &opts)?,
+            acc: Acc::from_day(dir, &opts, from_day)?,
             opts,
+            from_day,
             cursors: Default::default(),
             #[cfg(test)]
             held_peak: 0,
@@ -151,7 +160,7 @@ impl LiveSession {
             return n;
         }
         tracing::warn!("session {}: a file got shorter; reading the session again", self.acc.id);
-        match Acc::new(&self.dir, &self.opts) {
+        match Acc::from_day(&self.dir, &self.opts, self.from_day) {
             Ok(acc) => {
                 self.acc = acc;
                 self.cursors = Default::default();
@@ -177,7 +186,7 @@ impl LiveSession {
                 merge.flush();
             }
             for _ in 0..RETRIES {
-                match cur.advance(&self.dir, st, &mut merge) {
+                match cur.advance(&self.dir, st, self.from_day, &mut merge) {
                     Step::Done => break,
                     Step::Retry => continue,
                     Step::Shrunk => return None,
@@ -198,6 +207,11 @@ impl LiveSession {
     /// the data the analyzer keeps), not on the number of lines on disk.
     pub fn report(&mut self) -> SessionResult {
         self.acc.result(&self.opts)
+    }
+
+    /// The first day that this reader reads (`None`: every day).
+    pub fn from_day(&self) -> Option<NaiveDate> {
+        self.from_day
     }
 }
 
@@ -255,10 +269,10 @@ impl Merge<'_> {
 }
 
 impl Cursor {
-    /// Reads what is new in the files of `stream`.
-    fn advance(&mut self, dir: &Path, stream: Stream, m: &mut Merge<'_>) -> Step {
+    /// Reads what is new in the files of `stream`, from day `from_day` on (the analysis window).
+    fn advance(&mut self, dir: &Path, stream: Stream, from_day: Option<NaiveDate>, m: &mut Merge<'_>) -> Step {
         let Ok(all) = store::list_stream_files(dir) else { return Step::Done };
-        let files: Vec<StreamFile> = all.into_iter().filter(|f| f.stream == stream).collect();
+        let files: Vec<StreamFile> = all.into_iter().filter(|f| f.stream == stream && from_day.is_none_or(|d| f.day >= d)).collect();
         let mut days: Vec<NaiveDate> = files.iter().map(|f| f.day).collect();
         days.dedup();
         let Some(&newest) = days.last() else { return Step::Done };
