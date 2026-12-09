@@ -507,3 +507,45 @@ fn an_evidence_headline_says_when_every_point_was_busy() {
     let empty = headline(&[], SupportLang::En);
     assert!(!empty.contains("busy"), "no sessions: {empty}");
 }
+
+/// A point that was seen for 600 ticks and never had link and an address: it has no data.
+fn unlinked_point(label: &str) -> SessionResult {
+    let wlan = IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), no_link_ticks: 600, ..Default::default() };
+    mk_session(label, label, None, 8.0, vec![wlan], vec![])
+}
+
+/// Task 0453 (review 0414 r1 f1): polluted points measured and the clean point has no data. The
+/// pack must not say that no path was measured, and the sentence names no layer. Rows with data on
+/// a clean point, with every point polluted and with no point keep their sentence.
+#[test]
+fn a_pack_where_only_polluted_points_measured_does_not_say_that_nothing_was_measured() {
+    use TrustLevel::{Clean, Polluted};
+    let only = [
+        "Only busy or faulty points measured; the other points measured nothing.",
+        "Дані дали лише перевантажені або несправні точки; решта точок нічого не виміряла.",
+    ];
+    let clean_c = point("c", Clean, false, false);
+    let web_c = crate::verdict::headline(&clean_c.report, None).text;
+    let rows = [
+        ("polluted B, clean C no data", vec![point("b", Polluted, false, false), unlinked_point("c")], only.map(String::from)),
+        (
+            "polluted B and D, clean C no data",
+            vec![point("b", Polluted, false, false), point("d", Polluted, true, false), unlinked_point("c")],
+            only.map(String::from),
+        ),
+        ("polluted B, clean C with data", vec![point("b", Polluted, false, false), clean_c], [web_c, String::new()]),
+    ];
+    for (name, sessions, want) in rows {
+        let [en, uk] = [SupportLang::En, SupportLang::Uk].map(|lang| pack_and_web(&sessions, lang).1.verdict_headline);
+        assert_eq!(en, want[0], "{name}");
+        if !want[1].is_empty() {
+            assert_eq!(uk, want[1], "{name}");
+        }
+        assert!(!en.contains("No path was measured"), "{name}: {en}");
+    }
+    // Every point polluted keeps its own sentence; one session alone is not polluted (nothing to compare).
+    let all = [point("b", Polluted, false, false), point("d", Polluted, false, false)];
+    assert!(pack_and_web(&all, SupportLang::En).1.verdict_headline.starts_with("Every measuring point was busy or faulty"));
+    let alone = [unlinked_point("c")];
+    assert!(pack_and_web(&alone, SupportLang::En).1.verdict_headline.starts_with("No path was measured"));
+}
