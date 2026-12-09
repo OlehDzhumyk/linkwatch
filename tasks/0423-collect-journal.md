@@ -144,7 +144,8 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
   the journal is idle. A poll is at most 256 entries, then a 1 s pause.
 - Poll (review round 1, f1 and f2): steps of at most 512 file entries (before the filter; a
   match-all subscription counts them), at most 32 steps or 1 s a poll; the poll ends after the
-  step that read an allowed entry. A step waits at most 0.25 s. A full step is followed by a 1 s
+  step that read an allowed entry. A step waits at most 0.25 s; a step that returns at once with
+  nothing (a file it cannot read, an object write before its header) is followed by a 0.25 s wait. A full step is followed by a 1 s
   pause. Logged journal paths keep only the file name (f5).
 - Found on the CI host: `poll_once` returns at once with nothing when one journal file cannot
   be read. A poll that is not full now sleeps the rest of the wait (test
@@ -160,8 +161,8 @@ mounted read-only.
 
 | Access | CPU per hour | Facts, bytes per day |
 |---|---|---|
-| Every mounted file readable (the runner user journal, 41 MB, live), 2 runs | 1.4 s and 2.2 s (0.06 % of one core) | 0, 0 B |
-| `system.journal` not readable, user journals readable, 1 run | 36.3 s (1 % of one core) | 0, 0 B |
+| Every mounted file readable (the runner user journal, 41 MB, live), 2 runs | 7.8 s and 6.7 s (0.2 % of one core) | 0, 0 B |
+| `system.journal` not readable, user journals readable, 1 run | 101 s (2.8 % of one core) | 0, 0 B |
 
 Doubt: the runner has no `systemd-journal` group, so the kernel transport was not measured
 there; 60 s is a short sample; the host was idle (no CI job). A fact is about 200 bytes of JSON;
@@ -178,4 +179,4 @@ most 16 384 entries a poll, then a 1 s pause.
   this code); the CPU above includes it.
 - Entries written while linkwatch is stopped are not read (start at the tail).
 - On a corrupt file a `gap` can repeat once a minute.
-- With a file that cannot be read the library falls back to scans: about 20 times the CPU (table above).
+- With a file that cannot be read the library falls back to scans: about 14 times the CPU (table above): each library step returns at once, and the reader steps every 0.25 s.
