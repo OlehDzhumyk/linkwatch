@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **IPv6 probes, part A (task 0228, ADR 0012 addendum, owner decision D2: collect only):**
+  ICMPv6 echo, TCP connect over IPv6 and a DNS AAAA query over IPv6, each with an explicit
+  timeout, and a round limit so IPv6 never holds the tick. New `[targets] ipv6 = "auto" | "off"`;
+  with `off`, or with no global IPv6 address, no IPv6 packet is sent. A local send error is not
+  counted as loss. No verdict reads IPv6, and nothing is recorded yet: the sample fields and the
+  tick wiring are task 0462. `calibrate` and the DNS resolver set now warn when they leave out an
+  IPv6 gateway or DNS server, without the address.
 - **Wi-Fi not connected, adapters added later (task 0434):** `check` gives `WARN wifi <name>
   path not connected` (code `wifi_not_connected`) with the OS step (`nmcli device wifi connect
   "<network>" --ask`, a netplan `wifis:` block); linkwatch still never joins a network or handles a
