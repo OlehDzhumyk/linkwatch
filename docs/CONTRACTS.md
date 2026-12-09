@@ -55,6 +55,11 @@ is never counted as a kept line.
   event line of the run written before (by `seq`), so old and new sessions give the same gap.
   No version step. Known limit: the web event timeline reads the raw events and shows the stored
   `gap_s`.
+- Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
+  own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
+  A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only
+  `session::daily` writes them, with `write_atomic`, on the heavy queue. `testdata/compat/daily-v1.json`
+  is frozen: never write it again.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

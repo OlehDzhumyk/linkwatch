@@ -428,6 +428,9 @@ fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
 #[path = "tests/fs_network_facts.rs"]
 mod fs_network_facts;
 pub mod heavy_queue;
+// Task 0326 round 2c (ADR 0013 D6).
+mod daily_task;
+pub use daily_task::{DailyBuilder, DayJob, install_daily_builder};
 mod rtnl_task;
 mod sentinels_task;
 #[cfg(test)]

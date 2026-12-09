@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Daily summaries (task 0326, round 2c, ADR 0013 D6):** after each UTC day (plus 10 min) the
+  service writes `<session>/daily/YYYYMMDD.json`: per path the measured and bad seconds, the
+  outages of the day with their verdict and attribution, blame, the worst hours and the trust
+  facts. Days without a summary are caught up one per 5 min, from 10 min after the start, newest
+  first. The build runs on the one heavy queue. No report reads them yet (golden files do not
+  change).
 - **Continuous mode: the analysis window and the start of the kept data (task 0326, round 2b,
   ADR 0013 D4 and D5):** with `[storage.retention]` on, the live web report reads only the last
   7 days (3 days when the host has less than 384 MiB of RAM, or `max_age_days` when it is

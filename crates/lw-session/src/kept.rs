@@ -114,7 +114,7 @@ impl Kept {
         for ep in &mut report.episodes {
             for b in ep.finding.blinded.iter_mut().filter(|b| b.by == BlindCause::MonitorGap && ours(&b.msg, "b_monitor_gap_start")) {
                 b.msg = crate::msg!(
-                    "b_data_kept_from",
+                    "b_data_kept_from", // analyze::BLIND_DATA_KEPT_FROM (msg! takes a literal)
                     "The data before {from} is not in this report: the real start and the first state of this outage are not known.",
                     from = from,
                 );

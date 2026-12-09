@@ -39,6 +39,8 @@ mod kept;
 pub mod limits;
 mod seed;
 pub mod window;
+// Task 0326 round 2c (ADR 0013 D6).
+pub mod daily;
 pub mod windowed;
 
 #[cfg(test)]

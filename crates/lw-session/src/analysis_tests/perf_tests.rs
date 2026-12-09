@@ -396,52 +396,102 @@ fn collector_lines(i: i64) -> Vec<Record> {
     out
 }
 
+/// One open of the 7-day window that ends on `today`, as the live analysis does: the peak memory
+/// of the process (VmHWM, reset to the current size first), the size before the open (the base),
+/// the window lines and the episodes.
+fn window_hwm(dir: &std::path::Path, today: chrono::NaiveDate) -> (u64, u64, usize, usize) {
+    use crate::session::{LiveSession, LoadOpts, limits::ANALYSIS_WINDOW_DAYS, window::first_day};
+    reset_hwm();
+    let base = rss_kb();
+    let mut live = LiveSession::open_from(dir, LoadOpts::default(), Some(first_day(today, ANALYSIS_WINDOW_DAYS))).unwrap();
+    let lines = live.refresh();
+    let rep = live.report().report;
+    let hwm = hwm_kb();
+    assert!(rep.kept_from.is_some(), "{today}: the window cuts the session");
+    (hwm, base, lines, rep.episodes.len())
+}
+
+/// A second session folder with the files of the first `days` days of `src` (hard links, so no
+/// copy): the session as it was at day `days`, for a window open with no writer in the process.
+fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::NaiveDate) -> std::path::PathBuf {
+    let dst = data.join("perf60-at-30");
+    std::fs::create_dir(&dst).unwrap();
+    std::fs::copy(src.join(crate::store::META_FILE), dst.join(crate::store::META_FILE)).unwrap();
+    for f in crate::store::list_stream_files(src).unwrap().into_iter().filter(|f| f.day <= last) {
+        std::fs::hard_link(&f.path, dst.join(f.path.file_name().unwrap())).unwrap();
+    }
+    dst
+}
+
 /// Task 0326 round 2b (ADR 0013 D5 rule 7): a continuous session of 60 days with every stream, the
 /// collector streams included (about 233 000 lines a day, the size of a recorded day plus the
 /// collector streams: review r1 f1). The live analysis reads the 7-day window only: the absolute
 /// peak memory of the process (VmHWM) stays within 96 MB, and the window costs the same at day 30
 /// and at day 60 (it does not grow with the session). Prints the numbers for docs/ROADMAP.md §9.
-/// "Above the base" is printed only: the base itself grows between the two days.
+///
+/// Two phases (round 2c, ROADMAP §9): A opens the window while the writer and the generator of the
+/// session live in the process (at day 30, then at day 60), as before; B opens the windows of day
+/// 30 and day 60 again after the writer is gone, so the process holds the analysis alone (day 60,
+/// day 30, day 60 again: the order effect of the allocator shows). The growth rule is checked on
+/// B, on the memory above the base: when A grows and B does not, the growth is the test process,
+/// not the analysis.
 #[test]
 #[ignore = "perf measurement; run explicitly (release build, a few GB of free disk)"]
 fn sixty_day_continuous_session_window_memory() {
-    use crate::session::{LiveSession, LoadOpts, limits::ANALYSIS_WINDOW_DAYS, window::first_day};
     use crate::store::synth::{SynthSession, meta};
     const BOUND_KB: u64 = 96 * 1024;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let today = |days: i64| (t0 + Duration::days(days) - Duration::seconds(1)).date_naive();
     let d = perf_dir();
     let mut s = SynthSession::create(d.path(), &meta("perf60", t0), t0).unwrap();
     let mut g = Gen::new(true);
-    let mut window_peak = |s: &mut SynthSession, days: i64| -> u64 {
+    let mut phase_a = |s: &mut SynthSession, days: i64| -> u64 {
         for i in (days - 30) * 86_400..days * 86_400 {
             let mut recs = g.tick(i);
             recs.extend(collector_lines(i));
             s.write(t0 + Duration::seconds(i), recs);
         }
         s.wait_compressions();
-        let today = (t0 + Duration::days(days) - Duration::seconds(1)).date_naive();
-        reset_hwm();
-        let base = rss_kb();
-        let mut live = LiveSession::open_from(s.dir(), LoadOpts::default(), Some(first_day(today, ANALYSIS_WINDOW_DAYS))).unwrap();
-        let lines = live.refresh();
-        let rep = live.report().report;
-        let hwm = hwm_kb();
-        let peak = hwm.saturating_sub(base);
+        let (hwm, base, lines, episodes) = window_hwm(s.dir(), today(days));
         let (bytes, plain, gz) = disk_size(s.dir());
         println!(
-            "perf-60: day {days}: {} MB on disk ({plain} plain, {gz} gzip); window {lines} lines, {} episodes; VmHWM {} kB, {peak} kB above the base {base} kB",
+            "perf-60 A (writer in the process): day {days}: {} MB on disk ({plain} plain, {gz} gzip); window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {} kB above the base {base} kB",
             bytes / 1_000_000,
-            rep.episodes.len(),
-            hwm,
+            hwm.saturating_sub(base),
         );
-        assert!(rep.kept_from.is_some(), "day {days}: the window cuts the session");
         hwm
     };
-    let at_30 = window_peak(&mut s, 30);
-    let at_60 = window_peak(&mut s, 60);
+    let a30 = phase_a(&mut s, 30);
+    let a60 = phase_a(&mut s, 60);
+    let dir = s.dir().to_path_buf();
     s.finish().unwrap();
-    assert!(at_60 <= BOUND_KB, "VmHWM {at_60} kB at day 60; the bound is {BOUND_KB} kB");
-    // The same window at both lengths: an absolute peak more than 25 % higher at day 60 is a leak
-    // of the session length (measured at 9fd937df: 30580 kB and 33796 kB, +11 %).
-    assert!(at_60 <= at_30 + at_30 / 4, "VmHWM day 30: {at_30} kB, day 60: {at_60} kB");
+    let at30 = first_days(&dir, d.path(), today(30));
+    // Phase B: the base is the same for the three opens (nothing else changes between them), so
+    // the memory above the base is the measure of the window (review 0454 f5).
+    let phase_b = |dir: &std::path::Path, days: i64| -> (u64, u64) {
+        let (hwm, base, lines, episodes) = window_hwm(dir, today(days));
+        let above = hwm.saturating_sub(base);
+        println!(
+            "perf-60 B (analysis alone): day {days}: window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {above} kB above the base {base} kB"
+        );
+        (hwm, above)
+    };
+    let (b60, b60_above) = phase_b(&dir, 60);
+    let (_, b30_above) = phase_b(&at30, 30);
+    let (b60_again, b60_again_above) = phase_b(&dir, 60);
+    let b60_above_max = b60_above.max(b60_again_above);
+    println!(
+        "perf-60: ratio day 60 / day 30: A (absolute) {:.3}, B (above the base) {:.3}",
+        a60 as f64 / a30 as f64,
+        b60_above_max as f64 / b30_above as f64
+    );
+    for (name, hwm) in [("A day 60", a60), ("B day 60", b60.max(b60_again))] {
+        assert!(hwm <= BOUND_KB, "{name}: VmHWM {hwm} kB; the bound is {BOUND_KB} kB");
+    }
+    // The same window at both lengths, with the analysis alone in the process: more than 25 % more
+    // memory above the base at day 60 is a growth with the session length.
+    assert!(
+        b60_above_max <= b30_above + b30_above / 4,
+        "analysis alone, above the base: day 30: {b30_above} kB, day 60: {b60_above} and {b60_again_above} kB"
+    );
 }

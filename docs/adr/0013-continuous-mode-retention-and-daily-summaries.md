@@ -322,8 +322,13 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    they are new files that no report reads, so golden files do not change. They are deleted only
    when retention is on (D3).
 2. When: after the UTC day ends, plus `DAILY_SUMMARY_DELAY` (10 min, so the last lines are on
-   disk), as one job on the queue of D5 rule 8, with the window load of one day plus 1 h before
-   it (for episode context). **Catch-up** (days that have day files and no summary, or an older
+   disk), as one job on the queue of D5 rule 8, with the load of that UTC day alone. **Changed
+   (coordinator 2026-12-09, owner question D10 (pending)):** the first text had "one day plus 1 h
+   before it (for episode context)". The report totals (ticks, availability, hour rows) cover
+   every line that is read, so that hour would go into the availability of the day, and a clip
+   rule would be a second availability rule. The day is read alone; older days of the session
+   are cut by the kept-data cut (D4, ADR 0011), so an outage across midnight is `cut_at_end` on
+   its first day and `cut_at_start` on the next, and a reader joins the two. **Catch-up** (days that have day files and no summary, or an older
    `v`; for example about 30 days after the upgrade that brings this feature): it does not run
    at open. It starts `CATCHUP_START_DELAY` (10 min) after the start, then builds one day per
    `CATCHUP_EVERY` (5 min), newest day first, on the same queue, so 30 days take about
@@ -350,7 +355,33 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    ignores unknown fields; a rename, removal or new meaning needs a step of `v`; a reader skips a
    summary with a higher `v` and counts it. The type lives in lw-model; the reader uses
    `stored_line::readable`. A compat test pins a v1 file (as `frozen-v0.13.0` does for lines).
-5. A day with no data has no file. The statistics view (0429) shows it as "not measured", never as
+   The version check is `daily_summary::daily_readable` against `DAILY_SCHEMA_VERSION`, not
+   `stored_line::readable` (the line version steps apart from it; coordinator 2026-12-09).
+6. How the fields come from the report (round 2c): `paths[]` from the report rows of the path
+   (`measured_s` = ticks x tick, `bad_s` from `availability_pct`, so observer ticks are in
+   neither); `outages[]` from `analyze::incident_spans` (the one overlap rule; `verdict`,
+   `attribution` and `confidence` of the episode that names the incident: its longest
+   network-caused episode, else its longest episode; `kind` is `network`, `observer`,
+   `inconclusive` or `load` as the report totals count the incident, and only `network` is a
+   network outage: the `verdict` of another kind names a layer, not a network cause); `blame` by `Episode::is_network_caused`,
+   `is_inconclusive` and the observer attribution (a load-provoked episode is in none);
+   `worst_hours` by UTC hour from the non-observer episodes; `trust.observer_trust` is the
+   report's trust level, `host_alerts` the `host_alert` events of the day; `monitor_gaps_s` from
+   the loader's session gaps plus the time before the first and after the last line of the day
+   (`DAILY_EDGE_SLACK_S`). `attribution`, `confidence` and `observer_trust` are stored as their
+   snake_case names, because lw-model cannot import the lw-core types.
+7. Build states (round 2c):
+
+   | State | What happens |
+   |---|---|
+   | Day files deleted by retention before the build | The day has no files: it is not in the catch-up list, and no summary is made (rebuild needs day files, rule 2). |
+   | Restart during a build | `write_atomic`: the old file or the new file, never half a file. A missing file is built again by catch-up. |
+   | Clock steps back across midnight | No day is built before its end + `DAILY_SUMMARY_DELAY` by the clock, so the day that the clock is in again is not built. Accepted limit (review 0454 f8): when that day already has a summary, the lines written after the step are not in it; the summary is not built again (it exists, with the current `v`). |
+   | A day with no samples | No file (rule 5); the job ends "empty", and the day is not tried again in this session. |
+   | A session that starts at 23:59 UTC | The first day has one minute of data: `complete` = false (first day), `monitor_gaps_s` about 86 340. |
+   | The build fails | Tried again at the next catch-up slot, at most `DAILY_BUILD_TRIES` (3) times in one session; a restart tries again. A failure never blocks the other days. |
+
+8. A day with no data has no file. The statistics view (0429) shows it as "not measured", never as
    fine.
 
 ### D7. Evidence bundle budget and retention (fixes design 0417 2.2)

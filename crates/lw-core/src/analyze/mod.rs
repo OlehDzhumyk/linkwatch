@@ -50,6 +50,10 @@ pub use opts::Opts;
 use serde::{Deserialize, Serialize};
 pub use session_result::SessionResult;
 pub(crate) use stages::incidents::network_incidents;
+pub use stages::incidents::{IncidentKind, IncidentSpan, incident_spans};
+/// The code of the blind of an episode that is bad at the start of the kept data (ADR 0013 D4;
+/// the session loader gives it, the daily summaries read it).
+pub const BLIND_DATA_KEPT_FROM: &str = "b_data_kept_from";
 pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
