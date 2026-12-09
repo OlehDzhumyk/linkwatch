@@ -230,7 +230,7 @@ impl Path {
             self.carrier = new.carrier;
             self.push(if new.carrier { RtnlChange::LinkUp } else { RtnlChange::LinkDown }, None, out);
         }
-        for addr in new.addrs.iter().filter(|a| !self.addrs.contains(a)) {
+        for addr in &new.addrs {
             self.address(false, *addr, out);
         }
         let gone: Vec<_> = self.addrs.iter().filter(|a| !new.addrs.contains(a)).copied().collect();
