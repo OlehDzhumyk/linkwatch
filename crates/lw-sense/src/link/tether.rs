@@ -1,3 +1,42 @@
+//! USB phone tethering (task 0471): such a link is no path in auto mode and hot-add.
+//!
+//! The kernel driver decides (`device/driver` link name), never the interface name: a USB
+//! Ethernet dongle can be called `usb0`, and a phone can be called `eth1`. An interface named in
+//! the config never comes here (`lw-run` `resolve_ifaces`), so the owner can still measure one.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::{LazyLock, Mutex};
+
+/// Drivers of a phone that shares its mobile data over USB: Android RNDIS (`rndis_host`), iPhone
+/// (`ipheth`), and the CDC gadget links (`cdc_ether`, `cdc_ncm`). A USB dongle or dock with its own
+/// chip (`r8152`, `ax88179_178a`, `asix`) is not here: it is a real Ethernet path. A dock that
+/// shows up as `cdc_ncm` is skipped too: the log line tells how to list it; a tether measured as a
+/// home path would be the worse mistake (owner 2026-12-09).
+const TETHER_DRIVERS: [&str; 4] = ["rndis_host", "ipheth", "cdc_ether", "cdc_ncm"];
+
+/// The interfaces already named in an info line: the rescan runs every 10 s, the line comes once.
+static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// Name of the kernel driver behind `iface` (the last part of the `device/driver` link), if any.
+fn driver_of(iface_dir: &Path) -> Option<String> {
+    let link = std::fs::read_link(iface_dir.join("device/driver")).ok()?;
+    link.file_name().map(|s| s.to_string_lossy().into_owned())
+}
+
+/// True if `iface` (under the sysfs directory `root`) is a USB tethering link. No driver link
+/// means unknown, so not a tether. Logs one info line per interface name and process.
+pub(super) fn is_usb_tether(root: &Path, iface: &str) -> bool {
+    let Some(driver) = driver_of(&root.join(iface)) else { return false };
+    if !TETHER_DRIVERS.contains(&driver.as_str()) {
+        return false;
+    }
+    if TOLD.lock().unwrap_or_else(|e| e.into_inner()).insert(iface.to_string()) {
+        tracing::info!(%iface, %driver, "{iface}: USB tethering, not measured; list it under [[interfaces]] to measure it");
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use crate::link::list_candidates_in;
