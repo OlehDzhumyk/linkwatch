@@ -4,10 +4,10 @@
      .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-09 15:10 by coordinator thread 12 (owner back; work resumed)
+Updated: 2026-12-09 15:20 by coordinator thread 12 (wave of 7 workers)
 
 ## 1. State
-- master HEAD: 6e88a27d35104a55e530b227ba7190e5e1983c45 — CI: green at 6e88a27d (sugarlap, rust 1.100.1 image) — on origin since: 2026-12-09 — last release: none
+- master HEAD: 617e119d — CI: green at 617e119d (sugarlap) — on origin since: 2026-12-09 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -19,11 +19,14 @@ Updated: 2026-12-09 15:10 by coordinator thread 12 (owner back; work resumed)
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
-| 0434 | t3/w55-0434 | w55-0434 (Opus) | restarted 2026-12-09 15:00: was blocked on files; brief got 13 files and design points 1-5 (tick loop adopts the path; Wi-Fi stats etc. to Follow-ups) | Opus review, local golden, merge; then 0435 + 0152 b2 |
-| 0456 | t3/w56-0456 | w56-0456 (Sonnet) | 0437a review f1-f5 (f6 to Follow-ups) | review, merge |
-| 0176 | t3/w57-0176 | w57-0176 (Sonnet) | last item S2 (Audience/Severity from lw-core; TS names kept) | local golden (never run for 0176), review, merge |
-| 0423 | t3/w58-0423 | w58-0423 (Opus) | journal reader with sdjournal 0.1.24 (rust 1.100.1 now) | Opus review, privacy check, merge after 0434 |
+| 0423 | t3/w58-0423 | w58-0423 (Opus) | journal reader, sdjournal 0.1.24 | Opus review, privacy, merge |
+| 0435 | t3/w59-0435 | w59-0435 (Sonnet) | canary health mark (UI chain) | Opus review, local golden, merge |
+| 0228 | t3/w60-0228 | w60-0228 (Opus) | IPv6 collect only (D2) | Opus review, local golden, merge |
+| 0152 b2 | t3/w61-0152b2 | w61-0152b2 (Sonnet) | fs tests E1-E3, E5, E6 | review, merge |
+| 0457 | t3/w62-0457 | w62-0457 (Opus) | hot-added path gets background tasks | Opus review, local golden, merge |
+| 0459 | t3/w63-0459 | w63-0459 (Sonnet) | push: no SSID, IPv6 redaction | review, merge |
+| 0458+0460 | t3/w64-0458-0460 | w64-0458-0460 (Sonnet) | readiness rule wifi_not_connected; CONTRACTS clap; start-check flake | review, merge |
+Merged today: 0434, 0176, 0456 (all CI green, pushed).
 
 
 Owner waits (2026-12-08 evening):
