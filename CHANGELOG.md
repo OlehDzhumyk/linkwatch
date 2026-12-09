@@ -5,6 +5,19 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Continuous mode: the analysis window and the start of the kept data (task 0326, round 2b,
+  ADR 0013 D4 and D5):** with `[storage.retention]` on, the live web report reads only the last
+  7 days (3 days when the host has less than 384 MiB of RAM, or `max_age_days` when it is
+  smaller). A new window is built on one background thread (the heavy queue), never on the tick
+  task; while it builds, the web shows the last report with a line that says it is old. A report
+  whose older data was deleted or is outside the window names where its data starts: a
+  `monitor_gaps` line, the finding `f_data_kept_from` (time and rule: `age`, `budget`,
+  `free_space` or `window`), the new optional report field `kept_from`, and the first line of the
+  incident list (Markdown, web UI EN/UK, support pack EN/UK). An outage that runs at that time is
+  cut there: it shows as "before <time>", with a lower-bound duration and at most medium
+  confidence. The last retention event gives the findings `f_retention_age_waits*` (why age
+  deletion waits) and `f_retention_over_budget`. In `stable`, the age deletion runs as a job of the
+  heavy queue. Retention off: no change.
 - **The service checks its host at start (task 0419, round 1):** `linkwatch run` runs the `check`
   items beside the measurement, which does not wait for it or stop for it. This run has no web port
   line, no line about the next start, and it triggers no Wi-Fi scan (`linkwatch check` still does).
