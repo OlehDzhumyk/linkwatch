@@ -18,7 +18,7 @@ Owner questionnaire 2026-12-09: USB tethering interfaces (`usb0`, RNDIS, CDC-eth
 - [ ] An interface named in the config is still measured.
 - [ ] Start check / advisor text says the interface was skipped and how to add it (EN and UK if user-visible).
 - [ ] Red test first; CHANGELOG line.
-- [ ] Owned files: (coordinator sets them in the brief)
+- [ ] Owned files: crates/lw-sense/src/link.rs, crates/lw-sense/src/link/**, crates/lw-run/src/hot_add.rs, tasks/0471-ignore-usb-tether.md, CHANGELOG.md
 
 ## How to check
 

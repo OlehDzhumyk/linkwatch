@@ -17,7 +17,7 @@ Owner questionnaire 2026-12-09: on the lab, the 13:12 Wi-Fi outage (session 2026
 - [ ] Read-only investigation (Opus): which signals made the observer attribution; whether they were true host faults or Wi-Fi/radio effects; quote only aggregates (no raw lines, no SSID, no LAN address).
 - [ ] Verdict: defect proven (with the failing input and the rule file:line) or attribution correct.
 - [ ] If a defect: a fix task with a red test spec; else a note in this file.
-- [ ] Owned files: (coordinator sets them in the brief)
+- [ ] Owned files: tasks/0472-investigate-1312-observer-blame.md
 
 ## How to check
 

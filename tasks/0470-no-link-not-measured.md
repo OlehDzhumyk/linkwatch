@@ -19,7 +19,7 @@ This changes report output (Markdown, web UI, support pack): needs a short spec 
 - [ ] Availability excludes no-link time; a coverage line shows measured / total and the no-link time per path.
 - [ ] Every surface: Markdown report, web UI, support pack; `locale_en.ts`, `locale_uk.ts`.
 - [ ] Golden diff explained entry by entry.
-- [ ] Owned files: (coordinator sets them in the brief)
+- [ ] Owned files: tasks/0470-no-link-not-measured.md
 
 ## How to check
 
