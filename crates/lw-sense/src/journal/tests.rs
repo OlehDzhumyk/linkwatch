@@ -137,7 +137,7 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
     let mut lines: Vec<Vec<Field>> = (0..BURST).map(|i| kernel("+pci:0000:00:14.3", &format!("iwlwifi 0000:00:14.3: line {i}"))).collect();
     lines.push(firmware_restart());
     let (events, full) = read(lines, 80);
-    assert!(full >= BURST / super::limits::BATCH, "at most one batch a poll: {full} full polls");
+    assert_eq!(full, 0, "10 000 entries are under the budget of 16 384 before a pause");
     assert_eq!(events.len(), 2, "the fact after the burst: {events:?}");
 }
 

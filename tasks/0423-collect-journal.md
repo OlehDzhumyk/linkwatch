@@ -145,7 +145,9 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
 - Poll (review round 1, f1 and f2): steps of at most 512 file entries (before the filter; a
   match-all subscription counts them), at most 32 steps or 1 s a poll; the poll ends after the
   step that read an allowed entry. A step waits at most 0.25 s; a step that returns at once with
-  nothing (a file it cannot read, an object write before its header) is followed by a 0.25 s wait. A full step is followed by a 1 s
+  nothing (an object write before its header) is followed by a 0.25 s wait; 2 such steps in a
+  row (a file that the library cannot open and scans again at each step) end the poll with a wait
+  of the rest of 1 s (review round 2). 32 full steps in a row, over polls, are followed by a 1 s
   pause. Logged journal paths keep only the file name (f5).
 - Found on the CI host: `poll_once` returns at once with nothing when one journal file cannot
   be read. A poll that is not full now sleeps the rest of the wait (test

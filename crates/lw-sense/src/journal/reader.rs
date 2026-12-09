@@ -60,6 +60,10 @@ pub struct Reader {
     step: Duration,
     /// An entry that the library could not read was logged once.
     said_skipped: bool,
+    /// Steps in a row that read a full batch (over polls).
+    busy: usize,
+    /// Steps in a row that returned at once with nothing (over polls).
+    empty: usize,
 }
 
 impl Reader {
@@ -88,13 +92,24 @@ impl Reader {
         let entries = live.subscribe(filter).map_err(failed)?;
         let all = live.filter();
         let raw = live.subscribe(all).map_err(failed)?;
-        Ok(Self { live, entries, raw, facts: Facts::new(Devices::new(root, ifaces)), wait, step: step_wait(wait), said_skipped: false })
+        Ok(Self {
+            live,
+            entries,
+            raw,
+            facts: Facts::new(Devices::new(root, ifaces)),
+            wait,
+            step: step_wait(wait),
+            said_skipped: false,
+            busy: 0,
+            empty: 0,
+        })
     }
 
     /// Reads the new entries in library steps of at most [`BATCH`] file entries, and ends after
     /// the step that read an allowed entry, after `WAIT`, or after [`MAX_STEPS`] steps. A step
     /// waits at most `WAIT / 4` for a change. A poll that read nothing takes `WAIT`, so the
-    /// caller's loop does not spin. An error means the reader must open again.
+    /// caller's loop does not spin. `full` is set after [`MAX_STEPS`] full steps in a row, also
+    /// over more polls: the CPU budget before a pause. An error means the reader must open again.
     pub fn poll(&mut self) -> anyhow::Result<Polled> {
         let started = Instant::now();
         let mut out = Polled::default();
@@ -102,21 +117,29 @@ impl Reader {
             let step = self.step(&mut out.events)?;
             out.steps += 1;
             out.entries += step.matched;
-            if step.matched > 0 {
-                out.full = step.raw >= BATCH;
-                return Ok(out);
+            self.busy = if step.raw >= BATCH { self.busy + 1 } else { 0 };
+            self.empty = if step.at_once && step.raw == 0 { self.empty + 1 } else { 0 };
+            if step.matched > 0 || started.elapsed() >= self.wait {
+                break;
             }
-            if started.elapsed() >= self.wait {
-                out.full = step.raw >= BATCH;
-                return Ok(out);
-            }
-            // A step that returned at once with nothing (a file it cannot read, a write that is
-            // not yet a whole entry) is not a wait: wait one step here, then step again.
-            if step.at_once && step.raw == 0 {
-                std::thread::sleep(self.step.min(self.wait.saturating_sub(started.elapsed())));
+            // A step that returned at once with nothing is not a wait. Once it can be an object
+            // write before its header: step again after one step wait. Twice in a row it is a file
+            // that the library cannot open and scans again at each step: wait the rest of the
+            // poll, as the library itself does then (`retry_backoff_requested`).
+            let rest = self.wait.saturating_sub(started.elapsed());
+            match self.empty {
+                0 => {}
+                1 => std::thread::sleep(self.step.min(rest)),
+                _ => {
+                    std::thread::sleep(rest);
+                    break;
+                }
             }
         }
-        out.full = true;
+        out.full = self.busy >= MAX_STEPS;
+        if out.full {
+            self.busy = 0;
+        }
         Ok(out)
     }
 
