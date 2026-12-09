@@ -121,6 +121,11 @@ pub(crate) struct ReportResponse {
     pub session_blinds: Vec<crate::analyze::SessionBlind>,
     pub router: Option<ReportRouter>,
     pub lan: Option<ReportLan>,
+    /// The start of the kept data when older data of the session is not in the report
+    /// (ADR 0013 D4): deleted, or outside the analysis window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub kept_from: Option<DateTime<Utc>>,
 }
 
 impl ReportResponse {

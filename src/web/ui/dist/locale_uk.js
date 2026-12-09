@@ -26,6 +26,7 @@ export const UK = {
     "report.inc_hint": "Виберіть інцидент, щоб позначити його на шкалі часу",
     "report.inc_empty": "У цій сесії не виявлено обривів або завмирань.",
     "report.kept_from": "Збої з {from}; старіших даних у цьому звіті немає.",
+    "report.before": "до {t}",
     "report.analyzing": "Аналізую сеанс…",
     "report.avail": "Доступність",
     "report.net_inc": "Інциденти мережі",
