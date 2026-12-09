@@ -240,3 +240,71 @@ fn a_v1_summary_is_built_again_and_a_v2_one_is_kept() {
     std::fs::write(path(&dir, day(2)), text.replacen("\"v\": 2", "\"v\": 1", 1)).unwrap();
     assert!(missing(data.path(), day(4)).contains(&(dir, day(2))));
 }
+
+/// A session of `last_day` days of March 2026 with few lines: a good sample of each day at 00:00,
+/// ten minutes of lines around each outage start (bad for 120 s from it), and the `events`. The
+/// readiness tests need many days; the 10 s lines of [`session`] would take minutes.
+fn sparse_session(data: &Path, name: &str, last_day: u32, outages: &[DateTime<Utc>], events: &[(DateTime<Utc>, EventKind)]) -> PathBuf {
+    let start = Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap();
+    let mut meta = synth::meta(name, start);
+    meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
+    let mut lines: Vec<(DateTime<Utc>, Vec<Record>)> = vec![];
+    let both = |bad: bool| vec![sample("wlo1", IfaceRole::Wifi, bad), sample("eth0", IfaceRole::Ethernet, false)];
+    for d in 0..i64::from(last_day) {
+        lines.push((start + Duration::days(d), both(false)));
+    }
+    for at in outages {
+        for k in -30..=30 {
+            lines.push((*at + Duration::seconds(k * TICK), both((0..12).contains(&k))));
+        }
+    }
+    lines.extend(events.iter().map(|(ts, e)| (*ts, vec![Record::Event(e.clone())])));
+    lines.sort_by_key(|l| l.0);
+    let mut s = SynthSession::create(data, &meta, start).unwrap();
+    for (ts, recs) in lines {
+        s.write(ts, recs);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    dir
+}
+
+/// 10:00:00 UTC of March `d`.
+fn ten(d: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 3, d, 10, 0, 0).unwrap()
+}
+
+fn readiness(level: StartReadiness) -> EventKind {
+    EventKind::Readiness { level }
+}
+
+/// Review r1 f2: the readiness of a run is written once, at its start; an outage on day 20 of a run
+/// that started on day 1 uses it (no limit of days).
+#[test]
+fn a_run_that_started_on_day_1_gives_its_readiness_to_an_outage_on_day_20() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h| Utc.with_ymd_and_hms(2026, 3, d, h, 0, 0).unwrap();
+    let dir = sparse_session(data.path(), "long", 20, &[ten(20)], &[(at(1, 1), readiness(StartReadiness::Go))]);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![Some((true, None))]);
+}
+
+/// Review r1 f2: a restart within 12 h continues the session; its new readiness holds for the
+/// outages after it, the older one before it.
+#[test]
+fn a_restart_that_writes_a_new_readiness_changes_the_mark_after_it() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h| Utc.with_ymd_and_hms(2026, 3, d, h, 0, 0).unwrap();
+    let events = [(at(1, 1), readiness(StartReadiness::Go)), (at(5, 3), readiness(StartReadiness::NoGo))];
+    let dir = sparse_session(data.path(), "restart", 6, &[ten(4), ten(5), ten(6)], &events);
+    let no_go = Some((false, Some("readiness_no_go".to_string())));
+    let of = |d| marks(&build(&dir, day(d)).unwrap().unwrap());
+    assert_eq!((of(4), of(5), of(6)), (vec![Some((true, None))], vec![no_go.clone()], vec![no_go]));
+}
+
+/// Review r1 f2: a session that never wrote a readiness event has no mark, however many days it has.
+#[test]
+fn a_session_with_no_readiness_event_stays_unknown() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = sparse_session(data.path(), "none", 20, &[ten(20)], &[]);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![None]);
+}
