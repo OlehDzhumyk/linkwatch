@@ -189,7 +189,8 @@ interval_s = 15
 # Readiness advisor (`linkwatch check`, run events). Accept a risk and it stays silent.
 # Codes: no_wired_path, wifi_power_save, clock_unsynced, clock_loose, vpn_active, random_mac,
 #        bluetooth_24ghz, conntrack_full, two_net_managers, timer_jitter, host_pressure, disk_low,
-#        target_network, iface_missing, iface_no_ipv4, no_default_route, gateway_silent.
+#        target_network, wifi_not_connected, iface_missing, iface_no_ipv4, no_default_route,
+#        gateway_silent.
 # Blocking problems (icmp_permission, data_dir, wifi_blocked, no_live_path, path_isolation) cannot
 # be accepted.
 # accept = ["no_wired_path"]

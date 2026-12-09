@@ -27,6 +27,7 @@ failed). The exit code is unchanged: 1 only when an item is FAIL.
 | wifi_blocked | the Wi-Fi path | blocking (FAIL) |
 | no_live_path | every answer (no path gets a reply) | blocking (FAIL) |
 | path_isolation | Wi-Fi vs Ethernet separation (rp_filter, ARP flux, path proof) | blocking (FAIL) |
+| wifi_not_connected | that path (the OS has joined no Wi-Fi network on it, so it is not measured) | caveat |
 | iface_missing | that path (it is not measured) | caveat |
 | iface_no_ipv4 | that path (no probe can go out) | caveat |
 | no_default_route | that path (it has no gateway to probe) | caveat |
