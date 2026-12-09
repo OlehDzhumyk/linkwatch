@@ -10,21 +10,11 @@ branch: t3/w53-0455
 
 ## Why
 
-## Done when
-
-- [ ] 
-- [ ] Owned files: 
-
-## How to check
-
-
-## Why
-
 Review 0443 r2 f1 (.git/handover/review-0443-s3-opus.md): `crates/lw-support-report/src/guest_file_tests.rs` calls `build_pack` with sessions in memory; `build_pack` reads no file, so G10 (web-pairing.md §12) can never fail. Also the nits f2-f5 of the same review.
 
 ## Done when
 
-- [ ] G10 runs the pack entry that reads the data dir (CLI or web download) and fails if `web-guests.toml` content reaches the pack.
+- [x] G10 runs the pack entry that reads the data dir (CLI or web download) and fails if `web-guests.toml` content reaches the pack.
 
 ## How to check
 
