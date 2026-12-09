@@ -1,0 +1,191 @@
+# Canary mark, statistics view and digest; removal of `CompareReport.blinds`
+
+Status: proposed, 2026-12-09 (spec pack 0451). Docs only.
+Specs for tasks [0428](../../tasks/0428-canary-bad-now-mark.md) (mark),
+[0429](../../tasks/0429-canary-statistics-view.md) (statistics view and digest) and one item of
+[0403](../../tasks/0403-arch-review-14-small-follow-ups.md) (`CompareReport.blinds`).
+Source: docs/design/EVIDENCE-AND-CANARY.md sections 3.0 and 3 (step 6), owner answers 3 and 4.
+
+Frame: no new `Verdict`, cause, `Attribution` or finding name. A mark records what a person
+felt; the lookup states what the data shows. The statistics view adds numbers from daily
+summaries (ADR 0013 D6); it makes no new rule.
+
+## 1. The mark (0428)
+
+### 1.1 How a person makes a mark
+
+| Entry | Form |
+|---|---|
+| Web UI | "Bad now" button in the Now view; an optional note field; an optional "it started N min ago" (0 to 60) |
+| API | `POST /api/mark`, body `{"note": "...", "ago_s": 0}`, both optional; token needed (as every write route); body limit 1 KiB |
+| CLI | `linkwatch mark [--note TEXT] [--ago SECONDS]`; runs as root or user `linkwatch` |
+
+1. **One intake.** `crates/lw-run/src/mark_intake.rs::accept(request, now) -> Result<Mark,
+   MarkRefusal>` checks and records every mark. The web handler sends the request to it on a
+   channel. The CLI writes a request file `<data_dir>/marks/in/<random>.json` (atomic); the run
+   reads that directory every 5 s (directory entries only, no inotify), accepts each file and
+   deletes it. So the CLI works when the web is off.
+2. **Time.** `at` = request time - `ago_s`. `ago_s` is 0 to `MARK_MAX_AGO_S` (3600). For a CLI
+   file, request time is the time inside the file (same host clock). A file older than
+   `MARK_MAX_AGO_S` when the run reads it (the service was down) is accepted with
+   `late = true` and no bundle when its window is not on disk.
+3. **Note.** Optional. Trimmed, control characters removed, at most `MARK_NOTE_MAX_CHARS` (200)
+   characters; longer is refused (400), not cut. An empty note is no note.
+4. **Limits.** One mark per `MARK_MIN_GAP_S` (10 s): a second one in that time is refused with
+   429 and the id of the first. At most `MARK_BUNDLES_PER_DAY` (50) mark bundles per UTC day;
+   after that the mark is recorded and its bundle index entry says `mark_limit`.
+5. New `cli.txt` lines only (`mark`, `mark --note`, `mark --note args=1`, `mark --ago`,
+   `mark --ago args=1`, `mark --ago default=0`).
+
+### 1.2 What a mark records (additive)
+
+One new `EventKind` variant `Mark`, last in the enum (append-only `crates/lw-model/src/model.rs`).
+The note is **not** an `EventKind::Note`: that text is read by prefix (advisor edges,
+`crates/lw-sense/src/host.rs:405`), and person text must not reach that reader.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | `m-<YYYYMMDDTHHMMSSZ>-<4 hex>` |
+| `at` | time | the moment the person means |
+| `source` | `web` \| `cli` | entry |
+| `note` | string, optional | the note (1.1 rule 3) |
+| `late` | bool, default false | accepted after the service was down |
+
+1. The mark asks for a `mark` bundle (ADR 0018 D2): window `at` - 120 s to `at` + 60 s. The
+   bundle holds `mark_id` and `at`, never the note (ADR 0018 D5).
+2. **Where the note goes.** Web UI and API responses to a token holder; the CLI for a user who
+   can read the data dir; the support pack `admin` only. Never `isp` or `landlord`, never a
+   bundle, never an alert or digest. The 0427 pack test plants a known note and checks it.
+
+### 1.3 The lookup "what linkwatch saw at the mark"
+
+One pure function `crates/lw-core/src/analyze/marks.rs::mark_match(at, report, health) ->
+MarkMatch`. It reads the report and the 0435 health mark; it changes no verdict.
+
+| Order | Outcome | When | Text (`Msg`, EN; UK in the locale files) |
+|---|---|---|---|
+| 1 | `not_measured` | `at` is in a monitor gap or outside the session | `mk_not_measured`: "linkwatch did not measure at this time." |
+| 2 | `canary_not_healthy` | the 0435 report health mark is not healthy at `at` | `mk_canary_not_healthy`: "linkwatch cannot judge this time: canary not healthy ({reason})." |
+| 3 | `in_incident` | `at` is inside an incident | `mk_in_incident`: "This time is inside incident {start}, {where}." |
+| 4 | `near_bad` | a bad tick within `MARK_NEAR_S` (30 s) of `at` | `mk_near_bad`: "linkwatch saw a short fault {n} s from this time." |
+| 5 | `no_fault` | none of the above | `mk_no_fault`: "linkwatch saw no fault at this time." |
+
+1. The first outcome that applies wins. `canary_not_healthy` comes before `in_incident`, so a
+   mark never blames the network while the canary is not healthy (0435 rule); the row keeps
+   the key of an overlapping incident for the link.
+2. `{where}` is the existing headline words of the incident; no new words for a layer.
+3. The report lists marks next to incidents (`ReportResponse.marks`, new optional field;
+   Markdown table "Marks"); `GET /api/marks?session=<id>` gives the same rows.
+
+## 2. The statistics view (0429)
+
+### 2.1 Data and the one aggregation
+
+1. Source: daily summaries `<session>/daily/YYYYMMDD.json` of all sessions (ADR 0013 D6). The
+   view never reads day files, so it works after retention deleted them.
+2. One function `crates/lw-session/src/stats.rs::stats(summaries, period, end) -> Stats`
+   adds the numbers. It sums seconds; it never re-classifies. Web, digest and tests call it.
+3. **Periods** are whole UTC days, the unit of the summaries: `day`, `week` (7 days ending on
+   `end`), `month` (the calendar month of `end`), `all` (the whole kept range). Times of
+   outages show in the session's local time; the period edges say "UTC days".
+4. **Previous period:** the period of the same length just before. The change is shown only
+   when both periods have at least `STATS_MIN_COVERAGE` (50 %) measured time; otherwise "not
+   enough data".
+
+### 2.2 What the view shows
+
+| Part | Content | Rule |
+|---|---|---|
+| Availability per path | 1 - bad / measured, summed over the days | ADR 0013 D6; unmeasured time is never good |
+| Days | measured, not measured, incomplete | a day with no summary is "not measured" |
+| Outages | where, start, duration, canary health; newest first, at most `STATS_OUTAGES_MAX` (200) then "N more" | rows of the summaries |
+| Blame | network, measuring host, inconclusive, canary not healthy (seconds) | existing attribution codes |
+| Worst hours | the 3 hours of the day with the most bad seconds | summed `worst_hours` |
+| Change | availability and outage count against the previous period | 2.1 rule 4 |
+
+1. **Canary health per outage.** Each outage row of a daily summary gets one new optional field
+   `canary`: `{healthy: bool, reason: code}` from the 0435 report rule at summary build.
+   An outage with `healthy = false` shows "canary not healthy ({reason})" and its seconds go to
+   "canary not healthy", not to network downtime. A row with no `canary` field (a summary
+   built before 0435) shows "canary health unknown" and also does not count as network
+   downtime (unknown, never good). The field is additive; no `v` step.
+2. API: `GET /api/stats?period=day|week|month|all&end=YYYY-MM-DD` returns `Stats` (new ts-rs
+   type, new `api-fields.txt` lines). `end` defaults to the last summary day. The route uses
+   the read rule of the other report routes (`web.view`).
+3. A summary with a higher `v` is skipped and counted; the view says "N days in a newer format
+   skipped".
+
+### 2.3 Digest (opt-in)
+
+```toml
+[alerts]
+digest = "off"   # "off" | "weekly" | "monthly"
+```
+
+1. Additive key at the end of `[alerts]`, default `off`. New `config-keys.txt` lines:
+   `alerts.digest` and its three values.
+2. **Channel.** The existing ntfy-compatible sender of `lw-notify` and `alerts.webhook_url`. No
+   new channel (owner answer 3). Built only with the `alerts` feature; without it the key
+   parses and `check` says "digest needs the alerts feature".
+3. **When.** `weekly`: the first time at or after Monday 08:00 local time when the summary of
+   the last day of the week exists, or 24 h later at the latest. `monthly`: the same on the 1st.
+   One digest per period. State file `<data_dir>/.digest-state.json` (`v`, last period sent),
+   so a restart does not send twice. After a long stop, only the newest missed period goes.
+4. **Content.** At most 1 KiB, in `alerts.lang` (EN, UK): period, availability per path, outage
+   count by where, the longest outage, the canary health line, the change against the previous
+   period, and "details: <web link>" when `linkwatch url` knows one. From `stats()` only; no
+   note, SSID, address or journal fact.
+5. Task: `crates/lw-run/src/digest_task.rs`; it calls `stats()`; no analysis.
+
+## 3. Removal of `CompareReport.blinds` (0403)
+
+Facts:
+
+1. The field is `crates/lw-core/src/compare.rs:186-188`, sent only when not empty
+   (`skip_serializing_if`), binding `blinds?` in `src/web/ui/src/api/CompareReport.ts:12`.
+2. It is filled at one place, `crates/lw-core/src/compare/trust.rs:82` (`no_clean_observer`).
+   The same `Msg` (`sb_no_clean_observer`) also goes to `findings` and `findings_msg` by
+   `rep.say(msg)` on the next line.
+3. No surface reads it: the web UI reads `session_blinds` of the report only
+   (`src/web/ui/src/report.ts:160`), the compare Markdown and the pack do not read it.
+
+Change:
+
+1. Delete the field, its doc comment and the push line at `trust.rs:82`. Keep `rep.say(msg)`.
+2. Regenerate the bindings (`cargo test`); commit `CompareReport.ts`.
+3. Delete the line `CompareReport.blinds` from `testdata/compat/api-fields.txt` (line 82). The
+   file header says a line leaves only with an owner decision: owner question 4.
+4. Test `m15_two_polluted_observers_give_a_blind_and_no_claim`
+   (`crates/lw-core/src/compare_tests.rs:381`): it already asserts the code
+   `sb_no_clean_observer` in the findings; replace the JSON `blinds` assertion with "the JSON
+   has no `blinds` key". `m15_caution_changes_nothing` stays as it is.
+5. No golden change (no golden file holds `"blinds"` of a comparison). A client that read
+   `blinds?` gets what it got for every clean comparison: no key.
+
+## 4. Hard cases
+
+| Case | What happens |
+|---|---|
+| Mark while the canary itself is unhealthy | The mark and its bundle are recorded. The lookup says `canary_not_healthy` with the reason (1.3 order 2), never "no fault" and never a network blame |
+| Mark while the service is down | Web: no answer, the UI says "linkwatch is not running". CLI: the request file waits; at start it is accepted with `late = true` |
+| Mark at a time with no data | `not_measured`, never `no_fault` |
+| Digest when the person turned alerts off | `alerts.enabled = false`: no digest, also with `digest = "weekly"`. `check` says `WARN alerts: digest set, alerts off: no digest is sent`. Not a config refusal |
+| Digest with no `webhook_url` | as alerts today: `check` warns; nothing is sent |
+| A week with 2 measured days | the digest goes, with "2 of 7 days measured"; no change line (2.1 rule 4) |
+| Daily summaries deleted by `daily_max_age_days` | those days are "not measured" in `all` |
+
+## 5. Owner questions
+
+1. **Mark note.** a) Recommended: an optional note of at most 200 characters, shown to token
+   holders and in the `admin` pack only. b) No free text; a pick list (call froze, page slow,
+   no internet). Reason for a: task 0428 asks for a note; the rules of 1.2 keep it out of every
+   shared output.
+2. **CLI path of a mark.** a) Recommended: a request file in the data dir (1.1 rule 1).
+   b) The CLI calls `POST /api/mark` with the token file. Reason for a: works with the web off;
+   no token in the CLI.
+3. **Digest time.** a) Recommended: Monday 08:00 and the 1st 08:00, local time. b) Sunday
+   20:00 and the last day of the month 20:00. Reason for a: the summary of the last day exists
+   by then.
+4. **`CompareReport.blinds`.** a) Recommended: yes, delete the field and its `api-fields.txt`
+   line. b) Keep it (an unused field in the 1.0 API). Reason for a: no surface reads it; the
+   same message is in `findings_msg`; the 1.0 API freezes what is in it.
