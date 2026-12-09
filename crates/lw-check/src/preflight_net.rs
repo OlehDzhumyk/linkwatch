@@ -198,7 +198,7 @@ pub(crate) fn arp_same_subnet(subnets: &[(String, u32)], out: &mut Vec<Item>) ->
     same
 }
 
-/// The sysctl values of a test. In a test build `arp_same_subnet` reads these, never the host.
+/// The sysctl values of a test. A test that sets them makes `arp_same_subnet` read no host file.
 #[cfg(test)]
 pub(crate) mod fake_arp {
     use std::cell::Cell;
@@ -209,7 +209,7 @@ pub(crate) mod fake_arp {
     }
 
     pub(super) fn read_trim(path: &str) -> Option<String> {
-        let (ignore, announce) = VALUES.get()?;
+        let Some((ignore, announce)) = VALUES.get() else { return super::read_trim(path) };
         match path {
             "/proc/sys/net/ipv4/conf/all/arp_ignore" => Some(ignore.into()),
             "/proc/sys/net/ipv4/conf/all/arp_announce" => Some(announce.into()),
