@@ -40,15 +40,16 @@ pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
 
 /// The address that starts at `i`, if one does. A MAC or an IPv4 address may follow any byte that
 /// is not a letter or digit (`bssid:02:...`, `upstream:192.168.1.1`). The IPv6 scan may also start
-/// at a `:` (`::1`), but not after one: that would cut the tail off a public address
-/// (`2001:4860:4860::8888` has the local-looking tail `4860:4860::8888`) (task 0464, 0459 f1).
+/// at a `:` (`::1`), but after a `:` only when a label ends there (`gateway:fe80::1`): a start
+/// inside the run would cut the tail off a public address (`2001:4860:4860::8888` has the
+/// local-looking tail `4860:4860::8888`) (task 0464, 0459 f1).
 fn address_at(text: &str, i: usize, owned: &[Prefix]) -> Option<(usize, &'static str)> {
     let bytes = text.as_bytes();
     let prev = i.checked_sub(1).map(|p| bytes[p]);
     if prev.is_some_and(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
-    let v6 = || (prev != Some(b':')).then(|| redact_v6::address_at(text, i, owned)).flatten();
+    let v6 = || (prev != Some(b':') || label_ends_at(bytes, i - 1)).then(|| redact_v6::address_at(text, i, owned)).flatten();
     if bytes[i].is_ascii_hexdigit() {
         mac_at(bytes, i).or_else(v6).or_else(|| private_address_at(text, i))
     } else if bytes[i] == b':' {
@@ -56,6 +57,15 @@ fn address_at(text: &str, i: usize, owned: &[Prefix]) -> Option<(usize, &'static
     } else {
         None
     }
+}
+
+/// The `:` at `colon` ends a label: the word before it has a letter that is not a hex digit
+/// (`gateway`, `dns`). A word of hex digits only (`cafe`, `2001`) may be the first group of an
+/// address, so the run is scanned from its start, as one address.
+fn label_ends_at(bytes: &[u8], colon: usize) -> bool {
+    let word = &bytes[..colon];
+    let word = &word[word.iter().rposition(|c| !c.is_ascii_alphanumeric()).map_or(0, |p| p + 1)..];
+    word.iter().any(|c| !c.is_ascii_hexdigit())
 }
 
 /// `our SSID "<ssid>"` becomes `our network`. The quote ends at the first `"` that no `\` escapes;

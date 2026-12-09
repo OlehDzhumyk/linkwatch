@@ -15,6 +15,7 @@ Review `reviews/2026-12-09-0459-claude-opus-5-5-r1.md` f1: the 0459 start check 
 ## Done when
 
 - [x] Only the IPv6 scan may start at `:`; the MAC and IPv4 scans keep the base start check.
+- [x] An IPv6 address after a label colon (`gateway:fe80::1`, `dns:fd12:3456::7`) is redacted; the tail of a public address is not cut (coordinator decision, same branch).
 - [x] Test rows in the push redaction table: `upstream:192.168.1.1` and `bssid:02:00:00:00:00:09` become role words; `12:30:45`, `1.2.3.4` and `dead:beef` stay; each new row is red on the 0459 code.
 - [x] No new Verdict, cause or Attribution; golden diff empty.
 
