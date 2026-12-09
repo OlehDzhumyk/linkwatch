@@ -230,3 +230,22 @@ fn every_path_down_at_the_window_start_is_marked_cut_in_the_markdown() {
     assert_eq!(rows.len(), 2, "{md}");
     assert!(rows.iter().all(|l| l.contains("| >= ")), "{rows:?}");
 }
+
+/// Review r1 f9: the last `retention` event is older than the window. The saved retention state of
+/// the data folder still names the over-budget fact in the windowed report.
+#[test]
+fn the_windowed_report_takes_the_retention_facts_from_the_saved_state() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = session(data.path(), "s", &|_| Vec::new());
+    let over = |r: &SessionResult| {
+        r.report.findings_msg.iter().any(|m| m.code == "f_retention_over_budget" && m.args.get("mib").map(String::as_str) == Some("400"))
+    };
+    assert!(!over(&windowed(&dir, day2())), "no saved state: no retention finding");
+    let state = serde_json::json!({
+        "v": 1, "boot_id": "b", "wall": midnight(), "boot_s": 10, "synced": true, "clock": "stable",
+        "since_boot_s": 0, "since_wall": at(0), "hold_left_s": 0, "pre_step_newest_day": null,
+        "ahead": null, "last_newest_day": null, "age_backlog_days": 0, "over_budget_bytes": 400u64 * 1024 * 1024,
+    });
+    std::fs::write(data.path().join(".retention-state.json"), state.to_string()).unwrap();
+    assert!(over(&windowed(&dir, day2())), "the saved state was not read");
+}

@@ -16,7 +16,7 @@ use crate::analyze::{self, Report, limits::START_GAP_MIN_S};
 use crate::model::{Envelope, EventKind, Msg, Record, RetentionClock, RetentionEvent, RetentionRule, SCHEMA_VERSION, SessionMeta};
 use crate::window::{Cut, CutBy};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The run of the made `start`: no line of a session has it.
 const MADE_RUN: &str = "kept-data-start";
@@ -33,6 +33,9 @@ pub(super) struct Kept {
     deleted_by: Option<RetentionRule>,
     /// The newest `retention` event.
     last: Option<(DateTime<Utc>, RetentionEvent)>,
+    /// Window mode: the data folder, whose saved retention state stands in when no `retention`
+    /// event is inside the window (review r1 f9).
+    state_dir: Option<PathBuf>,
 }
 
 impl Kept {
@@ -40,7 +43,8 @@ impl Kept {
         let cut = crate::window::cut(dir, from_day, meta);
         let gap_s = cut.map_or(0.0, |c| ((c.kept_from - c.session_start).num_seconds() as f64).max(START_GAP_MIN_S.floor() + 1.0));
         let session = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        Self { cut, gap_s, pushed: false, session, deleted_by: None, last: None }
+        let state_dir = from_day.and(dir.parent().map(Path::to_path_buf));
+        Self { cut, gap_s, pushed: false, session, deleted_by: None, last: None, state_dir }
     }
 
     /// The made `start` to push before the first line, once; `None` when nothing is cut.
@@ -64,11 +68,14 @@ impl Kept {
 
     /// The words of the cut and of the last retention event, in `report`.
     pub(super) fn apply(&self, report: &mut Report, tz: FixedOffset) {
-        if let Some(m) = self.last.as_ref().and_then(|(_, ev)| age_waits(ev, tz)) {
-            push_finding(report, m);
-        }
-        if let Some(m) = self.last.as_ref().and_then(|(_, ev)| over_budget(ev)) {
-            push_finding(report, m);
+        let saved = || self.state_dir.as_deref().and_then(crate::store::retention::status);
+        if let Some(ev) = self.last.as_ref().map(|(_, ev)| ev.clone()).or_else(saved) {
+            if let Some(m) = age_waits(&ev, tz) {
+                push_finding(report, m);
+            }
+            if let Some(m) = over_budget(&ev) {
+                push_finding(report, m);
+            }
         }
         let Some(cut) = self.cut.filter(|_| self.pushed) else { return };
         report.kept_from = Some(cut.kept_from);
