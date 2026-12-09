@@ -32,6 +32,27 @@ All notable changes to `linkwatch` are documented in this file.
   `POST /api/pair/approve` (owner only). ADR 0016.
 
 ### Changed
+- **No live path blocks (task 0449):** `check` and the start check of the service say `NO-GO` with
+  the code `no_live_path` when no monitored interface has an IPv4 address and a ping reply, from its
+  gateway or from an internet target (also: only Wi-Fi with no carrier). A router that ignores ping
+  does not block when the internet answers. "no interfaces found" has the same code; it said `GO`
+  before. The line is `FAIL`, so `check` exits with 1. It cannot be accepted. A path with an address
+  and no gateway has the new caveat `no_default_route`.
+- **The start check repeats after a failed path (task 0449):** 30 s after the first run, once, when
+  that run had `no_live_path` or a `FAIL` line of an interface. A path that came up late clears the
+  card without "Check again".
+- **One level for a silent gateway (task 0449):** the path proof of `check --deep` with no reply is
+  `gateway_silent` (a caveat), not the blocking `path_isolation`, and gives one item with `check`.
+  Until an exact probe exists, `--deep` also reports replies that all arrive on the other interface
+  as this caveat; the `rp_filter` and ARP checks still block. `check` now pings `[targets] gateway`
+  when it is set, as the run and `--deep` do. A default route of the interface that differs from it
+  and does not answer still shows, also as `gateway_silent`.
+- **Ethernet lines keep their code (task 0449):** `iface_missing`, `iface_no_ipv4`,
+  `no_default_route` or `gateway_silent` instead of `no_wired_path`. An `accept = ["no_wired_path"]`
+  no longer silences them. `no_wired_path` stays for no Ethernet interface, and for no carrier when
+  no Ethernet path is live.
+- **One readiness item per interface (task 0447, now stated):** `wifi_power_save` and `random_mac`
+  show each interface, not one item for equal evidence.
 - **A dead path no longer says GO (task 0447):** three `FAIL` lines of `check` have a readiness
   code now: `iface_missing` (interface not present), `iface_no_ipv4` and `gateway_silent`. Each is a
   caveat (`GO WITH CAVEATS`), and `[advisor] accept` can silence it. The start check of the service

@@ -7,10 +7,10 @@
 //! 4. Path proof per interface (H8, B11): echo replies to the gateway must arrive on the
 //!    interface that sent the request, not on the other one.
 
-use super::{Item, Level, item};
+use super::{Item, Level, item, net, preflight_net};
 use lw_model::{IfaceRole, as_v4};
+use lw_sense::probe;
 use lw_sense::run_counters::Psi;
-use lw_sense::{link, probe};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
@@ -28,8 +28,11 @@ pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Ve
     let gateway = gateway.and_then(as_v4);
     let mut out = vec![timer_jitter().await, loopback_rtt().await];
     out.extend(pressure(std::path::Path::new("/proc/pressure")));
+    // Only read: `check` prints the line itself. The path proof needs it to code a silent gateway.
+    let mut permission = Vec::new();
+    preflight_net::icmp_permission(&mut permission);
     for (name, _) in ifaces {
-        out.extend(path_proof(name, gateway).await);
+        out.extend(path_proof(&permission, name, gateway).await);
     }
     out
 }
@@ -116,23 +119,24 @@ fn pressure(dir: &std::path::Path) -> Option<Item> {
 
 /// H8 / B11: 5 echoes to the gateway through `iface`; the interface's own receive counter
 /// must grow by at least the number of replies.
-async fn path_proof(iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
-    let l = link::read(iface);
+async fn path_proof(permission: &[Item], iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
+    let l = net::link(iface);
     if !(l.present && l.up && l.carrier && l.ipv4.is_some()) {
         return None;
     }
     let gw = gateway.or(l.gateway)?;
-    let before = link::rx_packets(iface)?;
-    let mut ok = 0u64;
+    let before = net::rx_packets(iface)?;
+    let (mut ok, mut err) = (0u64, String::new());
     for _ in 0..5 {
-        if probe::icmp::ping(iface, gw.into(), Duration::from_millis(900)).await.ok {
-            ok += 1;
-        }
+        let r = net::ping(iface, gw.into()).await;
+        ok += u64::from(r.ok);
+        err = r.err.unwrap_or(err);
     }
-    let delta = link::rx_packets(iface)?.saturating_sub(before);
+    let delta = net::rx_packets(iface)?.saturating_sub(before);
     let name = format!("path proof {iface}");
     Some(if ok == 0 {
-        item(Level::Fail, name, format!("0/5 replies from {gw}"), Some("the router does not answer on this path")).code("path_isolation")
+        // No reply shows nothing about the separation of the paths: the fault is the one of `check`.
+        preflight_net::silent_gateway(permission, iface, name, format!("0/5 replies from {gw}"), &err)
     } else if delta < ok {
         item(
             Level::Fail,
@@ -149,6 +153,7 @@ async fn path_proof(iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::fake::{FAKE_NET, FakeNet};
 
     #[test]
     fn quantiles() {
@@ -156,6 +161,14 @@ mod tests {
         assert_eq!(quantile(&mut v, 0.5), Some(3.0));
         assert_eq!(quantile(&mut v, 1.0), Some(5.0));
         assert_eq!(quantile(&mut [], 0.5), None);
+    }
+
+    #[tokio::test]
+    async fn a_path_proof_with_no_reply_is_a_silent_gateway() {
+        let gw = Ipv4Addr::new(192, 0, 2, 1);
+        let fake = FakeNet::default().path("wlan9", Some(Ipv4Addr::new(192, 0, 2, 10)), Some(gw));
+        let line = FAKE_NET.scope(fake, path_proof(&[], "wlan9", Some(gw))).await.expect("the path has an address");
+        assert_eq!((line.level, line.code), (Level::Fail, "gateway_silent"), "{}", line.detail);
     }
 
     #[test]

@@ -20,13 +20,19 @@ pub const RULES: &[Rule] = &[
     Rule { code: "data_dir", spoils: "recording (nothing can be saved)", threshold: "data_dir writable", blocking: true },
     Rule { code: "wifi_blocked", spoils: "the Wi-Fi path (radio is blocked)", threshold: "rfkill soft and hard block off", blocking: true },
     Rule {
+        code: "no_live_path",
+        spoils: "every answer (no path gets a reply)",
+        threshold: "one interface with an IPv4 address and a reply from its gateway or an internet target",
+        blocking: true,
+    },
+    Rule {
         code: "path_isolation",
         spoils: "Wi-Fi vs Ethernet separation (replies return on the wrong interface or path is dead)",
         threshold: "reply arrives on the sending interface, rp_filter < 1, arp_ignore=1 and arp_announce=2 on a shared subnet",
         blocking: true,
     },
-    // The three dead paths do not block: the other paths still measure, and a dead path is often
-    // the fault that the run exists to record.
+    // One dead path does not block: the other paths still measure, and a dead path is often the
+    // fault that the run exists to record. With no live path, `no_live_path` blocks.
     Rule {
         code: "iface_missing",
         spoils: "that path (it is not measured)",
@@ -39,11 +45,17 @@ pub const RULES: &[Rule] = &[
         threshold: "an IPv4 address on an interface with a carrier",
         blocking: false,
     },
-    // One ping at one moment, and some routers do not answer ping.
+    Rule {
+        code: "no_default_route",
+        spoils: "that path (it has no gateway to probe)",
+        threshold: "a default route on every monitored interface, or [targets] gateway",
+        blocking: false,
+    },
+    // A few pings at one moment, and some routers do not answer ping.
     Rule {
         code: "gateway_silent",
         spoils: "the layer verdict of that path (no answer from its router)",
-        threshold: "the gateway answers one ping within 900 ms",
+        threshold: "the gateway answers a ping within 900 ms",
         blocking: false,
     },
     Rule {
@@ -120,8 +132,9 @@ mod tests {
             assert!(!RULES[..i].iter().any(|o| o.code == r.code), "{}", r.code);
         }
         assert!(is_acceptable("vpn_active") && !is_acceptable("data_dir") && !is_acceptable("nope"));
-        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+        for code in ["iface_missing", "iface_no_ipv4", "no_default_route", "gateway_silent"] {
             assert!(is_acceptable(code), "{code}");
         }
+        assert!(rule("no_live_path").is_some_and(|r| r.blocking));
     }
 }

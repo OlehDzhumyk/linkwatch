@@ -3,6 +3,8 @@
 //! the web UI. The measurement never waits for it and never stops for it. The rules are those of
 //! `check` and its readiness advisor; this file holds none.
 
+mod recheck;
+
 use lw_check::readiness::{self, Readiness, ReadyLevel};
 use lw_check::{self as check, Item, Level};
 use lw_config::Config;
@@ -12,6 +14,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
+use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
 /// One run of the check. The service gives `check_at_start`; tests give a fake. The future runs on
@@ -35,6 +38,11 @@ impl Runner {
 
     /// Starts one run in the background. False while a run goes on.
     pub(crate) fn start(&self) -> bool {
+        self.launch().is_some()
+    }
+
+    /// The task of a new run says whether a path failed. None while a run goes on.
+    fn launch(&self) -> Option<JoinHandle<bool>> {
         let claimed = self.state.send_if_modified(|r| {
             let free = !r.busy;
             if free {
@@ -43,7 +51,7 @@ impl Runner {
             free
         });
         if !claimed {
-            return false;
+            return None;
         }
         let (tx, rx) = oneshot::channel();
         let (check, limit, free) = (self.check.clone(), self.limit, Free(self.state.clone()));
@@ -57,22 +65,23 @@ impl Runner {
         if let Err(e) = thread {
             warn!("start check: cannot start a thread: {e}");
         }
-        tokio::spawn(self.clone().publish(rx));
-        true
+        Some(tokio::spawn(self.clone().publish(rx)))
     }
 
-    /// Waits for the thread, at most the time limit, then logs and publishes what it found.
-    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) {
+    /// Waits for the thread, at most the time limit, then logs and publishes what it found. True
+    /// when a path failed that can still come up.
+    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) -> bool {
         let items = tokio::time::timeout(self.limit, found).await.ok().and_then(Result::ok).flatten();
         let Some(items) = items else {
             warn!("start check: did not finish in {} s; run `linkwatch check` on the device", self.limit.as_secs());
             self.state.send_modify(|r| r.phase = web::StartCheckPhase::TimedOut);
-            return;
+            return false;
         };
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
         let check = Some(web_check(&items, &ready));
         self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
+        check::path_may_come_up(&items)
     }
 
     /// What the web server gets: the results, and the way to start a new run.
@@ -105,7 +114,7 @@ pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
         Box::pin(async move { check::check_at_start(&cfg).await })
     });
     let runner = Runner::new(cfg, check, Duration::from_secs(web::limits::START_CHECK_TIMEOUT_S));
-    runner.start();
+    runner.start_first(tokio::time::sleep);
     runner.feed()
 }
 
@@ -413,14 +422,14 @@ mod tests {
     /// Task 0447: a dead path changes the level of the start check.
     #[test]
     fn a_coded_dead_path_line_changes_the_level() {
-        for code in ["iface_missing", "iface_no_ipv4", "gateway_silent"] {
+        for code in ["iface_missing", "iface_no_ipv4", "no_default_route", "gateway_silent"] {
             let items = [line(Level::Fail, code, "iface wlan0 (Wifi)", "dead", Some("repair it"))];
             let got = web_check(&items, &readiness::assess(&items, &Config::default()));
             assert_eq!((got.level, got.items.len(), got.lines.len()), (CheckLevel::GoWithCaveats, 1, 1), "{code}");
         }
     }
 
-    /// Task 0447, with the real checks: the start check and `check` agree on a missing interface.
+    /// Tasks 0447 and 0449, with the real checks: the only path is missing.
     #[tokio::test]
     async fn a_missing_interface_has_the_same_level_in_check_and_at_start() {
         let data = tempfile::tempdir().unwrap();
@@ -430,12 +439,13 @@ mod tests {
         let at = |items: Vec<Item>| {
             let got = web_check(&items, &readiness::assess(&items, &cfg));
             let named = got.items.iter().any(|i| i.code == "iface_missing" && i.fix.contains("lwabsent0"));
-            assert!(named, "{:?}", got.items);
+            // One blocker: a host without the ICMP permission gets that one alone.
+            let blocks = |code| got.items.iter().any(|i| i.code == code && i.blocking);
+            assert!(named && blocks("icmp_permission") != blocks("no_live_path"), "{:?}", got.items);
             got.level
         };
-        let by_hand = at(check::check(&cfg).await);
-        assert_eq!(at(check::check_at_start(&cfg).await), by_hand);
-        assert_ne!(by_hand, CheckLevel::Go);
+        assert_eq!(at(check::check(&cfg).await), CheckLevel::NoGo);
+        assert_eq!(at(check::check_at_start(&cfg).await), CheckLevel::NoGo);
     }
 
     /// Spec §6 row 14: the journal line of a host without the web UI. The top item comes first.

@@ -1,22 +1,12 @@
 ---
 id: 0449
 title: Readiness follow-ups: no live path blocks, one level for a silent gateway, Ethernet codes, no-route code
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0447
-branch:
+branch: t3/w44-0449
 ---
-
-## Why
-
-## Done when
-
-- [ ] 
-- [ ] Owned files: 
-
-## How to check
-
 
 ## Why
 
@@ -30,9 +20,14 @@ Model: Sonnet. Kind: behaviour change (check readiness).
 
 ## Done when
 
-- [ ] A blocking code `no_live_path` when no configured interface has an IPv4 address and a gateway that answers (coordinator recommendation; owner may change). Test: one dead path gives NO-GO.
-- [ ] One level for a silent gateway in `check` and `check --deep` (state which and why).
-- [ ] Ethernet lines keep their 0447 code; `no_wired_path` only when no Ethernet line is ok.
-- [ ] A code for "no default route on this interface".
-- [ ] f3 in CHANGELOG with a test.
-- [ ] docs/ADVISOR.md, examples/linkwatch.toml, CHANGELOG. No new Verdict, cause or Attribution; golden diff none.
+- [x] A blocking code `no_live_path` when no configured interface has an IPv4 address and a gateway that answers (coordinator recommendation; owner may change). Test: one dead path gives NO-GO.
+- [x] One level for a silent gateway in `check` and `check --deep` (state which and why).
+- [x] Ethernet lines keep their 0447 code; `no_wired_path` only when no Ethernet line is ok.
+- [x] A code for "no default route on this interface".
+- [x] f3 in CHANGELOG with a test.
+- [x] docs/ADVISOR.md, examples/linkwatch.toml, CHANGELOG. No new Verdict, cause or Attribution; golden diff none.
+
+## How to check
+
+- Full CI on the CI host. The tests are in `crates/lw-check/src/dead_path_tests.rs` and the table of
+  `crates/lw-check/src/preflight_net.rs`.
