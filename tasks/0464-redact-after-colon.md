@@ -1,11 +1,11 @@
 ---
 id: 0464
 title: Redact an IPv4 address or a MAC that follows a colon (0459 review f1)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0459
-branch:
+branch: t3/w65-0464
 ---
 
 ## Why
@@ -14,10 +14,15 @@ Review `reviews/2026-12-09-0459-claude-opus-5-5-r1.md` f1: the 0459 start check 
 
 ## Done when
 
-- [ ] Only the IPv6 scan may start at `:`; the MAC and IPv4 scans keep the base start check.
-- [ ] Test rows in the push redaction table: `upstream:192.168.1.1` and `bssid:02:00:00:00:00:09` become role words; `12:30:45`, `1.2.3.4` and `dead:beef` stay; each new row is red on the 0459 code.
-- [ ] No new Verdict, cause or Attribution; golden diff empty.
+- [x] Only the IPv6 scan may start at `:`; the MAC and IPv4 scans keep the base start check.
+- [x] An IPv6 address after a label colon (`gateway:fe80::1`, `dns:fd12:3456::7`) is redacted; the tail of a public address is not cut (coordinator decision, same branch).
+- [x] Test rows in the push redaction table: `upstream:192.168.1.1` and `bssid:02:00:00:00:00:09` become role words; `12:30:45`, `1.2.3.4` and `dead:beef` stay; each new row is red on the 0459 code.
+- [x] No new Verdict, cause or Attribution; golden diff empty.
 
 ## How to check
 
 Full CI on the CI host; show the new rows red with the fix reverted.
+
+## Follow-ups
+
+- `port 2000:fe80::1` is not redacted: the run parses as one global address (2000::/3), so the tail is not cut. The same trade-off as the public-tail rule (review r1 f3). Fix only with a structured field.

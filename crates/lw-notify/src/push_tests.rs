@@ -56,7 +56,7 @@ fn the_evil_twin_push_names_the_role_not_the_ssid() {
 }
 
 #[test]
-fn a_push_has_no_non_public_ipv6_address() {
+fn a_push_has_no_non_public_address() {
     // (what a detail says, what the push shows)
     let rows = [
         ("gateway fe80::0211:22ff:fe33:4455 lost", "gateway <private address> lost"),
@@ -73,6 +73,33 @@ fn a_push_has_no_non_public_ipv6_address() {
         // Text that only looks like an address stays.
         ("at 12:30:45 version 1.2.3.4 ch 36", "at 12:30:45 version 1.2.3.4 ch 36"),
         ("a :: b and :: alone", "a :: b and :: alone"),
+        // Task 0464: an IPv4 address or a MAC after a colon is redacted; only the IPv6 scan starts at `:`.
+        ("upstream:192.168.1.1 lost", "upstream:<private address> lost"),
+        ("a:192.168.1.1", "a:<private address>"),
+        ("dns:10.0.0.1:53 slow", "dns:<private address>:53 slow"),
+        ("bssid:02:00:00:00:00:09 seen", "bssid:<mac> seen"),
+        ("bssid:02-00-00-00-00-09 seen", "bssid:<mac> seen"),
+        // An IPv6 address after a `label:` (a word with a non-hex letter) is redacted too.
+        ("gateway:fe80::1 lost", "gateway:<private address> lost"),
+        ("dns:fd12:3456::7", "dns:<private address>"),
+        ("x:::1 up", "x:<private address> up"),
+        // An all-hex label reads as the first group of one address: the run is redacted whole.
+        ("cafe:fe80::1 lost", "<private address> lost"),
+        // A word of hex digits that is no first group (5 or more digits, or an invalid run) is a label.
+        ("added:fe80::1", "added:<private address>"),
+        ("faded:fd00::1", "faded:<private address>"),
+        ("FACADE:FE80::1", "FACADE:<private address>"),
+        ("deadbeef:fe80::1", "deadbeef:<private address>"),
+        ("eth0.12345:fe80::1", "eth0.12345:<private address>"),
+        // An empty word or a non-ASCII word before the colon is a label as well.
+        ("x :fe80::1", "x :<private address>"),
+        ("é:fd00::1", "é:<private address>"),
+        ("шлюз:fe80::1", "шлюз:<private address>"),
+        // The tail of a public address is not an address, after a label as well.
+        ("gateway:2001:4860:4860::8888 up", "gateway:2001:4860:4860::8888 up"),
+        // The same shapes that are not private stay.
+        ("upstream:8.8.8.8 up", "upstream:8.8.8.8 up"),
+        ("time:12:30:45 hex dead:beef", "time:12:30:45 hex dead:beef"),
     ];
     for (detail, shown) in rows {
         assert_eq!(push("t", detail).1, shown, "{detail}");

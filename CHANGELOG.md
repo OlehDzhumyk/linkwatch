@@ -506,6 +506,9 @@ All notable changes to `linkwatch` are documented in this file.
 - **One "not seen" per run for the event listeners (task 0463):** when the rtnetlink or uevent
   listener cannot open, it now says `NotSeen` / `not_seen` once for the run. Before, each hot-added
   path (task 0457) reopened the listener and added one more mark.
+- **A push redacts an IPv4 address or a MAC after a colon again (task 0464):** `upstream:192.168.1.1`,
+  `bssid:02:00:00:00:00:09` and `gateway:fe80::1` read as role words; only the IPv6 scan may start at a `:`
+  (0459 review f1).
 - **Almost nothing measured is not "healthy" (task 0390):** when the report has no episode and its
   paths had link and an address for under 5% of the ticks that were seen (all paths together), the
   headline is the new code `little_measured`, with verdict `unknown`, in the web, JSON and Markdown

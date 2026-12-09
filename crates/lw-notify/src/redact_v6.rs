@@ -8,21 +8,30 @@ use std::net::Ipv6Addr;
 /// An IPv6 address (with its zone) that is not public, at `start` of `text`: its length and what a
 /// push shows. The caller checks that `start` begins a word.
 pub(crate) fn address_at(text: &str, start: usize, owned: &[Prefix]) -> Option<(usize, &'static str)> {
-    let b = text.as_bytes();
-    let run = b[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
-    let mut candidate = &text[start..start + run];
-    let ip = loop {
-        if let Some(ip) = parse(candidate) {
-            break ip;
-        }
-        // A sentence mark or a colon after the address is text ("fe80::1: down", "fe80::1.").
-        candidate = candidate.strip_suffix([':', '.'])?;
-    };
+    let (ip, len) = parsed_at(text, start)?;
     if !is_local(ip, owned) {
         return None;
     }
-    let end = start + candidate.len();
+    let end = start + len;
     Some((end + zone_len(&text[end..]) - start, crate::redact::PRIVATE_ADDRESS))
+}
+
+/// The length of the IPv6 address at `start`, local or public, without its zone.
+pub(crate) fn run_len(text: &str, start: usize) -> Option<usize> {
+    parsed_at(text, start).map(|(_, len)| len)
+}
+
+fn parsed_at(text: &str, start: usize) -> Option<(Ipv6Addr, usize)> {
+    let b = text.as_bytes();
+    let run = b[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
+    let mut candidate = &text[start..start + run];
+    loop {
+        if let Some(ip) = parse(candidate) {
+            return Some((ip, candidate.len()));
+        }
+        // A sentence mark or a colon after the address is text ("fe80::1: down", "fe80::1.").
+        candidate = candidate.strip_suffix([':', '.'])?;
+    }
 }
 
 /// An address has a colon and a hex digit: `::` alone is punctuation, `1.2.3.4` is IPv4.
