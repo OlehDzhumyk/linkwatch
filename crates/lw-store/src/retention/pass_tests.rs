@@ -294,7 +294,8 @@ fn while_the_age_job_waits_the_next_pass_leaves_its_days_and_queues_no_second_jo
     let host = Host::new(now(), true);
     let engine = Arc::new(Mutex::new(host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(u64::MAX))));
     // A busy queue: it keeps the jobs and runs none.
-    let held: Arc<Mutex<Vec<Box<dyn FnOnce() + Send>>>> = Arc::default();
+    type Job = Box<dyn FnOnce() + Send>;
+    let held: Arc<Mutex<Vec<Job>>> = Arc::default();
     let queue: HeavySubmit = {
         let held = held.clone();
         Arc::new(move |job| {
