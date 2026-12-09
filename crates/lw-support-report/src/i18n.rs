@@ -72,9 +72,20 @@ pub fn status_poor(lang: SupportLang) -> &'static str {
     }
 }
 
-/// The paths that the method line names. `polluted_cable`: `RuleFacts::cable_only_polluted`.
-fn monitored_paths(lang: SupportLang, wired: bool, wifi: bool, polluted_cable: bool) -> &'static str {
-    match (lang, wired, wifi, polluted_cable) {
+/// The facts of a pack that the method line states. Named fields, so a swap cannot compile.
+#[derive(Debug, Clone, Copy)]
+pub struct MethodFacts {
+    pub wired: bool,
+    pub wifi: bool,
+    /// `RuleFacts::cable_only_polluted`: every cable ran on a busy or faulty point.
+    pub polluted_cable: bool,
+    /// Every host had a synchronised clock.
+    pub ntp: bool,
+}
+
+/// The paths that the method line names.
+fn monitored_paths(lang: SupportLang, m: MethodFacts) -> &'static str {
+    match (lang, m.wired, m.wifi, m.polluted_cable) {
         (SupportLang::En, true, true, false) => "parallel wired Ethernet and Wi-Fi monitoring against the same router",
         (SupportLang::En, true, true, true) => {
             "parallel wired Ethernet (on a busy or faulty point) and Wi-Fi monitoring against the same router"
@@ -94,9 +105,9 @@ fn monitored_paths(lang: SupportLang, wired: bool, wifi: bool, polluted_cable: b
     }
 }
 
-pub fn methodology_lines(lang: SupportLang, tick_s: f64, wired: bool, wifi: bool, polluted_cable: bool, ntp: bool) -> Vec<String> {
-    let paths = monitored_paths(lang, wired, wifi, polluted_cable);
-    let clock = match (lang, ntp) {
+pub fn methodology_lines(lang: SupportLang, tick_s: f64, m: MethodFacts) -> Vec<String> {
+    let paths = monitored_paths(lang, m);
+    let clock = match (lang, m.ntp) {
         (SupportLang::En, true) => "NTP-synchronised UTC and local timestamps",
         (SupportLang::En, false) => "UTC and local timestamps (NTP unsynchronised on at least one host)",
         (SupportLang::Uk, true) => "синхронізовані через NTP мітки часу UTC і місцевого часу",

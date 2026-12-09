@@ -1,7 +1,7 @@
 //! The network incidents of a pack by the layer they blame (task 0380).
 
 use crate::analyze::{Episode, SessionResult, network_incidents};
-use crate::compare::is_polluted;
+use crate::compare::{SessionRow, is_polluted};
 use crate::model::Verdict;
 
 /// The sessions that the pack counts: no polluted point, the rule of [`counted_episodes`]. For what
@@ -17,6 +17,16 @@ pub fn counted_sessions(sessions: &[SessionResult]) -> impl Iterator<Item = &Ses
 #[must_use]
 pub fn every_point_polluted(sessions: &[SessionResult]) -> bool {
     !sessions.is_empty() && counted_sessions(sessions).next().is_none()
+}
+
+/// Some point is polluted (so it measured: `is_polluted`), and the sessions that [`counted_sessions`]
+/// keeps measured nothing: the pack headline says that only busy or faulty points measured, not
+/// that no path was measured (task 0453). False when no point is polluted, when every point is
+/// (`every_point_polluted` has its own sentence), and when a counted point has data.
+#[must_use]
+pub fn only_polluted_measured(sessions: &[SessionResult]) -> bool {
+    let polluted = sessions.iter().any(|s| is_polluted(s, sessions.len()));
+    polluted && !every_point_polluted(sessions) && !counted_sessions(sessions).any(|s| SessionRow::measures(&s.report))
 }
 
 /// The episodes of each session that the pack counts, in session order (the position stays the

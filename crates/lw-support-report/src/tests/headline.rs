@@ -333,7 +333,7 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
     let line = "The one path reached the router but failed at the provider's first hop: likely the line. \
                 With one path, the router itself is not excluded.";
     let none_clean = "Every measuring point was busy or faulty, so no point can confirm a network fault.";
-    let nothing = "No path was measured: no interface had link and an address during this session.";
+    let only_polluted = "Only busy or faulty points measured; the other points measured nothing.";
     let unlinked = IfaceReport { iface: "eth0".into(), role: Some(IfaceRole::Ethernet), no_link_ticks: 600, ..Default::default() };
     let no_data = mk_session("c", "c", None, 0.2, vec![unlinked], vec![]);
     let b = || line_point("b", Polluted);
@@ -347,8 +347,9 @@ fn the_pack_headline_leaves_out_a_polluted_point() {
         ("polluted B alone", vec![line_point("b", Polluted)], line),
         ("every point polluted, 2 sessions", vec![b(), d()], none_clean),
         ("every point polluted, 3 sessions", vec![b(), d(), point("e", Polluted, true, false)], none_clean),
-        // A point with no data is not polluted: it is the one counted point.
-        ("polluted B, clean C with no data", vec![b(), no_data], nothing),
+        // A point with no data is not polluted: it is the one counted point. Polluted B measured, so
+        // the pack does not say that no path was measured (task 0453, review 0414 r1 f1).
+        ("polluted B, clean C with no data", vec![b(), no_data], only_polluted),
     ];
     let (got, want): (Vec<_>, Vec<_>) = rows
         .into_iter()
@@ -506,4 +507,46 @@ fn an_evidence_headline_says_when_every_point_was_busy() {
     assert_eq!(got, want);
     let empty = headline(&[], SupportLang::En);
     assert!(!empty.contains("busy"), "no sessions: {empty}");
+}
+
+/// A point that was seen for 600 ticks and never had link and an address: it has no data.
+fn unlinked_point(label: &str) -> SessionResult {
+    let wlan = IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), no_link_ticks: 600, ..Default::default() };
+    mk_session(label, label, None, 8.0, vec![wlan], vec![])
+}
+
+/// Task 0453 (review 0414 r1 f1): polluted points measured and the clean point has no data. The
+/// pack must not say that no path was measured, and the sentence names no layer. Rows with data on
+/// a clean point, with every point polluted and with no point keep their sentence.
+#[test]
+fn a_pack_where_only_polluted_points_measured_does_not_say_that_nothing_was_measured() {
+    use TrustLevel::{Clean, Polluted};
+    let only = [
+        "Only busy or faulty points measured; the other points measured nothing.",
+        "Дані дали лише перевантажені або несправні точки; решта точок нічого не виміряла.",
+    ];
+    let clean_c = point("c", Clean, false, false);
+    let web_c = crate::verdict::headline(&clean_c.report, None).text;
+    let rows = [
+        ("polluted B, clean C no data", vec![point("b", Polluted, false, false), unlinked_point("c")], only.map(String::from)),
+        (
+            "polluted B and D, clean C no data",
+            vec![point("b", Polluted, false, false), point("d", Polluted, true, false), unlinked_point("c")],
+            only.map(String::from),
+        ),
+        ("polluted B, clean C with data", vec![point("b", Polluted, false, false), clean_c], [web_c, String::new()]),
+    ];
+    for (name, sessions, want) in rows {
+        let [en, uk] = [SupportLang::En, SupportLang::Uk].map(|lang| pack_and_web(&sessions, lang).1.verdict_headline);
+        assert_eq!(en, want[0], "{name}");
+        if !want[1].is_empty() {
+            assert_eq!(uk, want[1], "{name}");
+        }
+        assert!(!en.contains("No path was measured"), "{name}: {en}");
+    }
+    // Every point polluted keeps its own sentence; one session alone is not polluted (nothing to compare).
+    let all = [point("b", Polluted, false, false), point("d", Polluted, false, false)];
+    assert!(pack_and_web(&all, SupportLang::En).1.verdict_headline.starts_with("Every measuring point was busy or faulty"));
+    let alone = [unlinked_point("c")];
+    assert!(pack_and_web(&alone, SupportLang::En).1.verdict_headline.starts_with("No path was measured"));
 }
