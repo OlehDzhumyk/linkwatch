@@ -126,7 +126,7 @@ fn config(wait: std::time::Duration) -> JournalConfig {
     }
 }
 
-fn not_seen(e: &SdJournalError) -> LogNotSeen {
+pub(super) fn not_seen(e: &SdJournalError) -> LogNotSeen {
     match e {
         SdJournalError::PermissionDenied { .. } => LogNotSeen::Permission,
         SdJournalError::Io { source, .. } if source.kind() == std::io::ErrorKind::PermissionDenied => LogNotSeen::Permission,

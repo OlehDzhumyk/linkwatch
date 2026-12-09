@@ -5,6 +5,14 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Journal facts at evidence level `diagnose` (task 0423):** with the group `systemd-journal`
+  (a unit drop-in, docs/INSTALL.md) the service tails the system journal from its start: kernel
+  lines and the lines of NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd and
+  dhclient. A fixed template list gives `log_fact` events (Wi-Fi firmware restart, USB disconnect
+  and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP failure) with a
+  template id and typed fields only; the line text is never stored. A firmware restart or USB reset
+  of a monitored interface also gives the existing `driver_reset` host alert (no cause). Without
+  access: one `log_fact` `not_seen` entry per start. New dependency: `sdjournal` (pure Rust, MIT).
 - **Daily summaries (task 0326, round 2c, ADR 0013 D6):** after each UTC day (plus 10 min) the
   service writes `<session>/daily/YYYYMMDD.json`: per path the measured and bad seconds, the
   outages of the day with their verdict and attribution, blame, the worst hours and the trust

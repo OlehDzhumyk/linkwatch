@@ -211,6 +211,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
     tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
+    tasks.spawn(supervise("journal", ctx.clone(), crate::journal_task::journal_loop));
     tasks.spawn(supervise("daily", ctx.clone(), crate::daily_task::daily_loop)); // ADR 0013 D6: jobs go to the heavy queue
 }
 

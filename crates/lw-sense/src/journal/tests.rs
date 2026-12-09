@@ -162,3 +162,17 @@ fn the_templates_give_typed_parts_only() {
         assert_eq!(classify(Entry { kernel, message }), want, "{message}");
     }
 }
+
+#[test]
+fn a_journal_that_cannot_be_read_says_why() {
+    use super::reader::not_seen;
+    use crate::model::LogNotSeen;
+    let dir = tempfile::tempdir().unwrap();
+    let missing = [dir.path().join("no-journal-here")];
+    let Err(e) = Reader::open_dirs(&missing, dir.path(), &[], Duration::from_millis(20)) else { panic!("opened a missing directory") };
+    assert_eq!(e.why, LogNotSeen::Missing);
+    let denied = sdjournal::SdJournalError::PermissionDenied { path: dir.path().join("system.journal") };
+    assert_eq!(not_seen(&denied), LogNotSeen::Permission);
+    let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+    assert_eq!(not_seen(&sdjournal::SdJournalError::Io { op: "open", path: None, source: io }), LogNotSeen::Permission);
+}
