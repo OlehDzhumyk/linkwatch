@@ -11,6 +11,11 @@ use std::net::Ipv4Addr;
 /// The state of the loopback in the tick before, as a change of the state now.
 type Before = fn(&mut LinkState);
 
+/// The address facts of a link, read here and not with `link_key`, the rule under test.
+fn addresses(l: &LinkState) -> (Option<Ipv4Addr>, Option<u8>, Option<Ipv4Addr>) {
+    (l.ipv4, l.prefix_len, l.gateway)
+}
+
 /// One tick of the probe loop, with no probe to send.
 async fn tick(ctx: &Ctx, track: &mut LinkTrack) -> Vec<super::super::Probed> {
     let plan = TickPlan { isp: None, do_tcp: false, timeout: Duration::from_millis(100) };
@@ -41,16 +46,16 @@ async fn fs_a14_a_new_address_gives_a_link_change_and_the_tick_probes_with_it() 
         track.links.insert("lo".into(), old.clone());
 
         let samples = tick(&ctx, &mut track).await;
-        assert_eq!(link_key(&samples[0].s.link), link_key(&now), "{case}: the probes of this tick use the state now");
+        assert_eq!(addresses(&samples[0].s.link), addresses(&now), "{case}: the sample and the probes of this tick use the state now");
         let events = events_so_far(&ctx, &mut feed).await;
         let got: Vec<_> = events
             .iter()
             .map(|ev| match ev {
-                EventKind::LinkChange { iface, from, to } => (iface.as_str(), link_key(from), link_key(to)),
+                EventKind::LinkChange { iface, from, to } => (iface.as_str(), addresses(from), addresses(to)),
                 other => panic!("{case}: {other:?}"),
             })
             .collect();
-        let want = if changed { vec![("lo", link_key(&old), link_key(&now))] } else { Vec::new() };
+        let want = if changed { vec![("lo", addresses(&old), addresses(&now))] } else { Vec::new() };
         assert_eq!(got, want, "{case}");
 
         tick(&ctx, &mut track).await;
