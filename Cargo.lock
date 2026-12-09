@@ -1227,6 +1227,7 @@ name = "lw-core"
 version = "0.13.0"
 dependencies = [
  "chrono",
+ "clap",
  "lw-model",
  "proptest",
  "serde",

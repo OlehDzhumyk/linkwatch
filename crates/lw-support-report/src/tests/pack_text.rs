@@ -45,7 +45,7 @@ fn one_path_session() -> SessionResult {
     sv
 }
 
-fn pack_for(sv: &SessionResult, audience: SupportAudience, lang: SupportLang) -> SupportPack {
+fn pack_for(sv: &SessionResult, audience: Audience, lang: SupportLang) -> SupportPack {
     let input = SupportInput { sessions: std::slice::from_ref(sv), site: None, router_audit: None, cve: None, router_log: &[] };
     build_pack(&input, &SupportOpts { audience, lang, ..Default::default() })
 }
@@ -142,7 +142,7 @@ fn the_ukrainian_pack_has_no_english_findings_headers_labels_or_state_codes() {
         assert!(!json.contains("available") && !json.contains("Observer"), "{json}");
         assert!(pack.incidents.iter().all(|i| !i.detail.contains("signal dropped")), "{:?}", pack.incidents);
     }
-    let md = render_markdown(&pack_for(&sv, SupportAudience::Isp, SupportLang::Uk));
+    let md = render_markdown(&pack_for(&sv, Audience::Isp, SupportLang::Uk));
     for uk in ["Інтернет недоступний", "Збій за роутером", "Один шлях", "Спостерігач:", "сигнал упав до -80 dBm", "(Кабель)"]
     {
         assert!(md.contains(uk), "missing {uk:?}\n{md}");
@@ -199,7 +199,7 @@ fn the_isp_pack_keeps_network_caused_rows_before_longer_unattributed_ones() {
         eps.extend((long..).zip(short).map(|(m, &secs)| ep(m, secs, Verdict::LineProblem)));
         let total = eps.len();
         let sv = mk_session("n1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 98.0, 7, None, None)], eps);
-        let pack = pack_for(&sv, SupportAudience::Isp, SupportLang::En);
+        let pack = pack_for(&sv, Audience::Isp, SupportLang::En);
 
         let text = &pack.short_text;
         for secs in short {

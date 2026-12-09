@@ -31,7 +31,7 @@ fn isp_pack(sessions: &[SessionResult]) -> SupportPack {
 /// The ISP pack calls the fault Wi-Fi-only: it says not to file a line ticket and names the landlord.
 fn blames_wifi_only(pack: &SupportPack) -> bool {
     let r = &pack.readiness;
-    assert_eq!(r.do_not_file_isp_line_ticket, r.suggested_audience == Some(SupportAudience::Landlord), "{r:?}");
+    assert_eq!(r.do_not_file_isp_line_ticket, r.suggested_audience == Some(Audience::Landlord), "{r:?}");
     r.do_not_file_isp_line_ticket
 }
 

@@ -1,7 +1,7 @@
 //! The incident table of the support pack: one row per episode, with its time in UTC and in the
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
-use super::{SupportAudience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
+use super::{Audience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, router_log_near};
 use chrono::{DateTime, FixedOffset, Utc};
 use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder, counted_episodes};
@@ -51,7 +51,7 @@ pub(super) fn build(
     input: &SupportInput<'_>,
     redactor: &Redactor,
     lang: SupportLang,
-    audience: SupportAudience,
+    audience: Audience,
 ) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),

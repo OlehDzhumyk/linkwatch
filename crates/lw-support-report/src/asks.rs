@@ -5,18 +5,8 @@ use super::facts::PackFacts;
 use super::incident_rows::{self, AskStamps};
 use super::points::SupportPointRow;
 use super::redact::Redactor;
-use super::{AskSeverity, SupportAsk, SupportAudience, SupportInput, SupportLang, SupportOpts, i18n};
-use lw_core::pack_rules::{self, Ask, AskEvidence, AskKind, Audience, Severity};
-
-impl From<SupportAudience> for Audience {
-    fn from(a: SupportAudience) -> Self {
-        match a {
-            SupportAudience::Isp => Self::Isp,
-            SupportAudience::Landlord => Self::Landlord,
-            SupportAudience::Admin => Self::Admin,
-        }
-    }
-}
+use super::{SupportAsk, SupportInput, SupportLang, SupportOpts, i18n};
+use lw_core::pack_rules::{self, Ask, AskEvidence, AskKind};
 
 /// The evidence that the words of an ask quote.
 pub(super) struct AskWords<'a, 's> {
@@ -35,23 +25,7 @@ type Words = (&'static str, String, String, Vec<String>);
 impl AskWords<'_, '_> {
     pub(super) fn ask(&self, due: &Ask) -> SupportAsk {
         let (code, summary, rationale, evidence_timestamps) = self.words(due.kind);
-        SupportAsk {
-            code: code.into(),
-            severity: match due.severity {
-                Severity::Critical => AskSeverity::Critical,
-                Severity::High => AskSeverity::High,
-                Severity::Medium => AskSeverity::Medium,
-                Severity::Info => AskSeverity::Info,
-            },
-            target: match due.target {
-                Audience::Isp => SupportAudience::Isp,
-                Audience::Landlord => SupportAudience::Landlord,
-                Audience::Admin => SupportAudience::Admin,
-            },
-            summary,
-            rationale,
-            evidence_timestamps,
-        }
+        SupportAsk { code: code.into(), severity: due.severity, target: due.target, summary, rationale, evidence_timestamps }
     }
 
     fn words(&self, kind: AskKind) -> Words {

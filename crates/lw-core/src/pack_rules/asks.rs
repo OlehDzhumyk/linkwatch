@@ -3,16 +3,24 @@
 
 use super::{FaultRules, RuleFacts, limits};
 use crate::model::Verdict;
+use serde::Serialize;
 
-/// Who a pack, or one of its asks, is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Who a pack, or one of its asks, is for. The web API and the `--audience` flag name it in
+// lower case. Plain comments: a doc comment would reach the generated `SupportAudience.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, rename = "SupportAudience"))]
+#[serde(rename_all = "snake_case")]
 pub enum Audience {
     Isp,
     Landlord,
     Admin,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// How urgent an ask is. The TypeScript name is `AskSeverity` (a plain comment, as above).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, rename = "AskSeverity"))]
+#[serde(rename_all = "snake_case")]
 pub enum Severity {
     Critical,
     High,

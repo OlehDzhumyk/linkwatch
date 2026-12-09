@@ -6,7 +6,7 @@ use super::*;
 fn isp_pack(session: SessionResult) -> SupportPack {
     let sessions = [session];
     let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, ..Default::default() })
+    build_pack(&input, &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() })
 }
 
 #[test]

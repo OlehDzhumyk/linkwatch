@@ -105,8 +105,8 @@ enum Cmd {
         /// Session directories or ids under data_dir (default: newest session).
         sessions: Vec<String>,
         /// Target recipient: isp, landlord, or admin.
-        #[arg(long, value_enum, default_value_t = support_report::SupportAudience::Isp)]
-        audience: support_report::SupportAudience,
+        #[arg(long, value_enum, default_value_t = support_report::Audience::Isp)]
+        audience: support_report::Audience,
         /// Output language: en or uk.
         #[arg(long, value_enum, default_value_t = support_report::SupportLang::En)]
         lang: support_report::SupportLang,

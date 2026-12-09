@@ -6,7 +6,7 @@ use crate::asks::AskWords;
 use crate::facts::PackFacts;
 use crate::points::status_word;
 use crate::redact::Redactor;
-use lw_core::pack_rules::{Ask, Audience, OutagePaths, PointStatus, Severity};
+use lw_core::pack_rules::{Ask, OutagePaths, PointStatus};
 
 /// One ask kind: its code, its summary and its rationale for the facts of [`words_of`].
 struct Row {
@@ -119,7 +119,7 @@ fn words_of(due: &Ask, lang: SupportLang) -> SupportAsk {
     let mut f = PackFacts::collect(&[], &redactor);
     (f.router_resets, f.total_load_incidents) = (4, 6);
     (f.loaded_rtt_peak, f.idle_rtt_med, f.worst_signal, f.max_retry_rate) = (Some(300.0), Some(20.0), Some(-77.0), Some(123.0));
-    let stamps = crate::incident_rows::build(&[], &input, &redactor, lang, SupportAudience::Isp).stamps;
+    let stamps = crate::incident_rows::build(&[], &input, &redactor, lang, Audience::Isp).stamps;
     let words = AskWords { lang, input: &input, f: &f, points: &[], stamps: &stamps, has_docsis: false, host_continuous_uptime: true };
     words.ask(due)
 }
@@ -154,18 +154,10 @@ fn each_ask_kind_has_its_own_code_summary_and_rationale() {
 
 #[test]
 fn an_ask_keeps_the_severity_and_the_reader_that_the_rules_gave() {
-    let severities = [
-        (Severity::Critical, AskSeverity::Critical),
-        (Severity::High, AskSeverity::High),
-        (Severity::Medium, AskSeverity::Medium),
-        (Severity::Info, AskSeverity::Info),
-    ];
-    let targets =
-        [(Audience::Isp, SupportAudience::Isp), (Audience::Landlord, SupportAudience::Landlord), (Audience::Admin, SupportAudience::Admin)];
-    for (severity, want_severity) in severities {
-        for (target, want_target) in targets {
+    for severity in [Severity::Critical, Severity::High, Severity::Medium, Severity::Info] {
+        for target in AUDIENCES {
             let ask = words_of(&Ask { kind: AskKind::Dns, severity, target }, SupportLang::En);
-            assert_eq!((ask.severity, ask.target), (want_severity, want_target));
+            assert_eq!((ask.severity, ask.target), (severity, target));
         }
     }
 }

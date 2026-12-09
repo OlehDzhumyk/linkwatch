@@ -324,3 +324,15 @@ fn a_slow_evening_is_of_the_household_only_with_more_devices() {
         assert_eq!((signs.household_surge(), signs.upstream_congestion(wired)), (household, upstream), "{codes:?} {wired}");
     }
 }
+
+/// The web API and `support-report --json` name these values; the UI reads the same strings.
+#[test]
+fn audience_and_severity_have_their_wire_names() {
+    for (a, want) in [(Audience::Isp, "isp"), (Audience::Landlord, "landlord"), (Audience::Admin, "admin")] {
+        assert_eq!(serde_json::to_string(&a).unwrap(), format!("\"{want}\""));
+    }
+    let severities = [(Severity::Critical, "critical"), (Severity::High, "high"), (Severity::Medium, "medium"), (Severity::Info, "info")];
+    for (s, want) in severities {
+        assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{want}\""));
+    }
+}

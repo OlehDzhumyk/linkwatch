@@ -1,23 +1,13 @@
 //! The public types of the support pack: options, input and the pack itself. Data only; the
 //! rules that fill them are in the crate root.
 
-use super::SupportPointRow;
+use super::{Audience, Severity, SupportPointRow};
 use crate::analyze::RouterLine;
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
 use crate::site::Site;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum SupportAudience {
-    #[default]
-    Isp,
-    Landlord,
-    Admin,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -56,22 +46,12 @@ pub enum ReadinessLevel {
     Low,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum AskSeverity {
-    Critical,
-    High,
-    Medium,
-    Info,
-}
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportAsk {
     pub code: String,
-    pub severity: AskSeverity,
-    pub target: SupportAudience,
+    pub severity: Severity,
+    pub target: Audience,
     pub summary: String,
     pub rationale: String,
     pub evidence_timestamps: Vec<String>,
@@ -84,7 +64,7 @@ pub struct ReadinessAssessment {
     pub warnings: Vec<String>,
     pub warning_codes: Vec<String>,
     pub do_not_file_isp_line_ticket: bool,
-    pub suggested_audience: Option<SupportAudience>,
+    pub suggested_audience: Option<Audience>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -119,7 +99,7 @@ pub struct SupportIncidentRow {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SupportPack {
     pub generated_at: DateTime<Utc>,
-    pub audience: SupportAudience,
+    pub audience: Audience,
     pub lang: SupportLang,
     pub redaction: RedactionLevel,
     pub title: String,
@@ -142,7 +122,7 @@ pub struct SupportPack {
 
 #[derive(Debug, Clone)]
 pub struct SupportOpts {
-    pub audience: SupportAudience,
+    pub audience: Audience,
     pub lang: SupportLang,
     pub redaction: RedactionLevel,
     pub tolerance_s: f64,
@@ -150,7 +130,7 @@ pub struct SupportOpts {
 
 impl Default for SupportOpts {
     fn default() -> Self {
-        Self { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 }
+        Self { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 }
     }
 }
 

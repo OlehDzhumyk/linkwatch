@@ -22,7 +22,7 @@ mod pack_text;
 mod uk_plural;
 mod wifi_only;
 
-const AUDIENCES: [SupportAudience; 3] = [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin];
+const AUDIENCES: [Audience; 3] = [Audience::Isp, Audience::Landlord, Audience::Admin];
 
 fn base_fp() -> NetworkFingerprint {
     NetworkFingerprint {
@@ -187,7 +187,7 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &router_log },
-        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
     );
     assert_eq!(pack.readiness.level, ReadinessLevel::High);
     assert!(!pack.readiness.do_not_file_isp_line_ticket);
@@ -224,7 +224,7 @@ fn an_upstream_outage_with_an_unseen_isp_hop_asks_the_isp_and_quotes_its_time() 
     {
         let pack = build_pack(
             &SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] },
-            &SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+            &SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
         );
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
         assert_eq!(ask.evidence_timestamps.len(), 1, "{ask:?}");
@@ -257,7 +257,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     for (lang, line_word, only_note) in
         [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
-        let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let opts = SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &opts);
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
@@ -268,7 +268,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     // The ISP hop answered in an `internet_problem` incident: no access-line ask.
     let eps = (1..4).map(|h| at(h, PathState::WanDown, Verdict::InternetProblem)).collect();
     let sv = mk_session("s2", "kitchen", None, 8.0, ifaces(), eps);
-    let opts = SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let opts = SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
     let pack = build_pack(&SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
 }
@@ -293,7 +293,7 @@ fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows(
     for (lang, line_word, only_note) in
         [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
-        let opts = SupportOpts { audience: SupportAudience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let opts = SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &opts);
         assert_eq!(pack.incidents.len(), 50, "all of one duration: the table keeps the newest 50");
@@ -335,15 +335,15 @@ fn s2_wifi_only_negative_gating_and_landlord_poe_advice() {
     let sessions = [sv_eth, sv_wifi];
     let isp_pack = build_pack(
         &SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     assert!(isp_pack.readiness.do_not_file_isp_line_ticket);
-    assert_eq!(isp_pack.readiness.suggested_audience, Some(SupportAudience::Landlord));
+    assert_eq!(isp_pack.readiness.suggested_audience, Some(Audience::Landlord));
     assert!(!isp_pack.asks.iter().any(|a| a.code == "isp_check_access_line"));
 
     let landlord_pack = build_pack(
         &SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Landlord, ..Default::default() },
+        &SupportOpts { audience: Audience::Landlord, ..Default::default() },
     );
     let poe = landlord_pack.asks.iter().find(|a| a.code == "landlord_wired_hallway_ap").expect("PoE ask present");
     assert!(poe.rationale.contains("PoE injector"));
@@ -377,7 +377,7 @@ fn s3_speedtest_load_only_suppressed_from_unprovoked_isp_ticket() {
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     assert!(pack.readiness.do_not_file_isp_line_ticket);
     assert!(pack.asks.iter().any(|a| a.code == "sqm_or_bridge_mode"));
@@ -403,7 +403,7 @@ fn an_inconclusive_line_outage_is_listed_as_not_attributed_and_never_sent_to_the
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
     );
     assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
     assert_eq!(pack.incidents.len(), 1, "the row stays in the log");
@@ -461,7 +461,7 @@ fn s4_router_reboots_and_s5_household_surge_and_s6_dns() {
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Admin, ..Default::default() },
+        &SupportOpts { audience: Audience::Admin, ..Default::default() },
     );
     assert!(pack.asks.iter().any(|a| a.code == "replace_or_inspect_router"));
     assert!(pack.asks.iter().any(|a| a.code == "dns_resolver_check"));
@@ -476,14 +476,14 @@ fn s7_security_rogue_dhcp_cve_and_passive_scope() {
 
     let no_audit = build_pack(
         &SupportInput { sessions: &[sv.clone()], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     assert!(no_audit.readiness.do_not_file_isp_line_ticket);
     assert!(no_audit.asks.iter().any(|a| a.code == "local_rogue_dhcp"));
 
     let admin_no_audit = build_pack(
         &SupportInput { sessions: &[sv.clone()], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Admin, ..Default::default() },
+        &SupportOpts { audience: Audience::Admin, ..Default::default() },
     );
     assert!(admin_no_audit.security_notes.iter().any(|s| s.contains("passive")));
 
@@ -512,7 +512,7 @@ fn s7_security_rogue_dhcp_cve_and_passive_scope() {
     };
     let with_audit = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: Some(&audit), cve: Some(&cve), router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Admin, ..Default::default() },
+        &SupportOpts { audience: Audience::Admin, ..Default::default() },
     );
     assert!(with_audit.asks.iter().any(|a| a.code == "admin_firmware_hardening"));
 }
@@ -583,7 +583,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Standard: masks MAC/paths, omits LAN occupancy, keeps point name; Low readiness (S8/S11).
     let std_uk = build_pack(
         &SupportInput { sessions: &[s_early.clone(), s_late.clone()], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, lang: SupportLang::Uk, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::Uk, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
     );
     assert_eq!(std_uk.readiness.level, ReadinessLevel::Low);
     assert!(std_uk.short_text.chars().count() <= 2000, "len={}", std_uk.short_text.chars().count());
@@ -605,7 +605,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Strict: strips IPs, SSIDs, hostnames, generalizes point labels.
     let strict_en = build_pack(
         &SupportInput { sessions: &[s_early], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Strict, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Strict, tolerance_s: 2.0 },
     );
     assert_eq!(strict_en.points[0].label, "Point A");
     let joined_notes = strict_en.free_text_notes.join(" ");
@@ -626,7 +626,7 @@ fn s11_different_networks_downgrade_readiness() {
 
     let pack = build_pack(
         &SupportInput { sessions: &[s1, s2], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     assert_eq!(pack.readiness.level, ReadinessLevel::Low);
     assert!(pack.readiness.warning_codes.contains(&"warn_network_mismatch".to_string()));
@@ -647,8 +647,7 @@ fn polluted_observer_lowers_readiness() {
     );
     s.clock_synced = Some(true);
     s.meta = Some(mk_meta("late-ticks", Some("B1/F1/R1"), Some("Hall"), None, Some(true)));
-    let opts =
-        SupportOpts { audience: SupportAudience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let opts = SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
     let clean =
         build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert!(!clean.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
@@ -677,7 +676,7 @@ fn incident_local_time_uses_the_utc_offset_of_the_session_not_of_the_host() {
     sv.report.tz_offset_s = 19_800;
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     let want = ep_ts.with_timezone(&chrono::FixedOffset::east_opt(19_800).unwrap()).format("%H:%M:%S +05:30").to_string();
     assert_eq!(pack.incidents[0].start_local, want);
@@ -698,7 +697,7 @@ fn session_time_shows_the_date_when_it_is_another_day_than_utc() {
     sv.report.load_incidents = 1;
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, ..Default::default() },
     );
     assert_eq!(pack.incidents[0].start_local, "2027-01-14 22:00:00 -10:00");
     let sqm = pack.asks.iter().find(|a| a.code == "sqm_or_bridge_mode").expect("bufferbloat ask");
@@ -765,7 +764,7 @@ fn the_pack_names_the_start_of_the_kept_data_in_both_languages() {
     for (lang, words) in [(SupportLang::En, "The data of this report starts at"), (SupportLang::Uk, "Дані цього звіту починаються")]
     {
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
-        let p = build_pack(&input, &SupportOpts { audience: SupportAudience::Admin, lang, ..Default::default() });
+        let p = build_pack(&input, &SupportOpts { audience: Audience::Admin, lang, ..Default::default() });
         let md = render_markdown(&p);
         assert!(md.contains(words) && md.contains(from), "{lang:?}: {md}");
     }
@@ -774,7 +773,7 @@ fn the_pack_names_the_start_of_the_kept_data_in_both_languages() {
     for (row, lines, warned) in [("only the kept start", 1, false), ("the kept start and one gap", 2, true)] {
         sv.report.monitor_gaps = (0..lines).map(|i| format!("gap line {i}")).collect();
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
-        let p = build_pack(&input, &SupportOpts { audience: SupportAudience::Isp, ..Default::default() });
+        let p = build_pack(&input, &SupportOpts { audience: Audience::Isp, ..Default::default() });
         assert_eq!(p.readiness.warning_codes.iter().any(|c| c == "warn_monitor_gaps"), warned, "{row}");
     }
 }

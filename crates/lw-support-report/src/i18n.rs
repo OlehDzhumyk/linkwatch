@@ -1,6 +1,6 @@
 //! Localized English and Ukrainian copy for [`crate::support_report`].
 
-use super::{ReadinessLevel, SupportAudience, SupportLang};
+use super::{Audience, ReadinessLevel, SupportLang};
 use lw_core::pack_rules::RowOrder;
 
 mod ask;
@@ -10,25 +10,25 @@ pub use catalog::*;
 mod headline;
 pub use headline::*;
 
-pub fn report_title(lang: SupportLang, aud: SupportAudience) -> &'static str {
+pub fn report_title(lang: SupportLang, aud: Audience) -> &'static str {
     match (lang, aud) {
-        (SupportLang::En, SupportAudience::Isp) => "Network Connection Diagnostic Report — ISP Escalation",
-        (SupportLang::En, SupportAudience::Landlord) => "Apartment Wi-Fi & Line Diagnostic Summary",
-        (SupportLang::En, SupportAudience::Admin) => "Local Network & Router Audit Pack",
-        (SupportLang::Uk, SupportAudience::Isp) => "Діагностичний звіт підключення — звернення до провайдера",
-        (SupportLang::Uk, SupportAudience::Landlord) => "Стислий діагностичний звіт Wi-Fi та лінії для орендодавця",
-        (SupportLang::Uk, SupportAudience::Admin) => "Технічний аудит локальної мережі та роутера",
+        (SupportLang::En, Audience::Isp) => "Network Connection Diagnostic Report — ISP Escalation",
+        (SupportLang::En, Audience::Landlord) => "Apartment Wi-Fi & Line Diagnostic Summary",
+        (SupportLang::En, Audience::Admin) => "Local Network & Router Audit Pack",
+        (SupportLang::Uk, Audience::Isp) => "Діагностичний звіт підключення — звернення до провайдера",
+        (SupportLang::Uk, Audience::Landlord) => "Стислий діагностичний звіт Wi-Fi та лінії для орендодавця",
+        (SupportLang::Uk, Audience::Admin) => "Технічний аудит локальної мережі та роутера",
     }
 }
 
-pub fn audience_label(lang: SupportLang, aud: SupportAudience) -> &'static str {
+pub fn audience_label(lang: SupportLang, aud: Audience) -> &'static str {
     match (lang, aud) {
-        (SupportLang::En, SupportAudience::Isp) => "ISP Support",
-        (SupportLang::En, SupportAudience::Landlord) => "Landlord",
-        (SupportLang::En, SupportAudience::Admin) => "Network Admin",
-        (SupportLang::Uk, SupportAudience::Isp) => "Підтримка провайдера",
-        (SupportLang::Uk, SupportAudience::Landlord) => "Орендодавець",
-        (SupportLang::Uk, SupportAudience::Admin) => "Адміністратор мережі",
+        (SupportLang::En, Audience::Isp) => "ISP Support",
+        (SupportLang::En, Audience::Landlord) => "Landlord",
+        (SupportLang::En, Audience::Admin) => "Network Admin",
+        (SupportLang::Uk, Audience::Isp) => "Підтримка провайдера",
+        (SupportLang::Uk, Audience::Landlord) => "Орендодавець",
+        (SupportLang::Uk, Audience::Admin) => "Адміністратор мережі",
     }
 }
 
