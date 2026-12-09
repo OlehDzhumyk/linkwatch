@@ -25,3 +25,7 @@ pub use stored_line::{LineHead, Unread};
 // Task 0326 (ADR 0013).
 pub mod retention_cfg;
 pub use retention_cfg::{Retention, RetentionClock, RetentionDeletion, RetentionEvent, RetentionRule};
+
+// Task 0326 round 2c (ADR 0013 D6).
+pub mod daily_summary;
+pub use daily_summary::{DailyRead, DailySummary};

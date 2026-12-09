@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "day": "2026-03-02",
+  "session": "20260301-120000",
+  "generator": "0.13.0",
+  "complete": true,
+  "paths": [
+    { "iface": "wlo1", "measured_s": 86400.0, "bad_s": 180.0, "outages": 2, "longest_s": 120.0 },
+    { "iface": "eth0", "measured_s": 86400.0, "bad_s": 0.0, "outages": 0, "longest_s": 0.0 }
+  ],
+  "outages": [
+    {
+      "start": "2026-03-02T23:59:00Z",
+      "end": "2026-03-02T23:59:59Z",
+      "verdict": "wifi_problem",
+      "attribution": "network",
+      "confidence": "medium",
+      "paths": ["wlo1"],
+      "cut_at_start": false,
+      "cut_at_end": true
+    }
+  ],
+  "outages_more": 0,
+  "blame": { "network_s": 180.0, "observer_s": 0.0, "inconclusive_s": 0.0 },
+  "worst_hours": [ { "hour": 23, "bad_s": 60.0 }, { "hour": 0, "bad_s": 60.0 } ],
+  "trust": { "observer_trust": "clean", "host_alerts": 0 },
+  "monitor_gaps_s": 0
+}

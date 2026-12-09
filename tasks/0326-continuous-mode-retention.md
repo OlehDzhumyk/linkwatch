@@ -169,13 +169,13 @@ without a new dependency); the web `ReportResponse` has no `kept_from` field (th
 finding).
 
 Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and the heavy queue).
-- New `crates/lw-model/src/daily_summary.rs` (v1 type, D6), reader through `stored_line::readable`.
-- New `crates/lw-session/src/daily.rs`: build one day from the existing report; scheduler in
+- [x] New `crates/lw-model/src/daily_summary.rs` (v1 type, D6), reader through its own `daily_readable` (coordinator 2026-12-09).
+- [x] New `crates/lw-session/src/daily.rs`: build one day from the existing report; scheduler in
   lw-run (new file `crates/lw-run/src/daily_task.rs`, one spawn line in `spawn_tasks` of
   `crates/lw-run/src/session_run.rs`) that
   puts jobs on the heavy queue: after the day plus 10 min; catch-up starts 10 min after start,
   then one day per 5 min, newest first (ADR D6 rule 2).
-- Tests: a 3-day synthetic session gives 3 files with the expected availability and outages; an
+- [x] Tests: a 3-day synthetic session gives 3 files with the expected availability and outages; an
   outage across midnight has `cut_at_end`; a day with a gap has `complete = false`; a v2 file is
   skipped and counted; a frozen v1 file (new `testdata/compat/daily-v1.json`) loads; catch-up of
   5 missing days builds none in the first 10 min and one per 5 min after (fake clock).
@@ -183,7 +183,7 @@ Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and th
   (`crates/lw-web/src/api/sessions.rs`, its ts types, UI); one build permit for window builds,
   support packs and other session loads (r1 f8: today a pack load can run next to a queue job,
   ADR 0013 D5 rule 2), and the ADR states the case until then.
-- The 60-day peak grows 23 % from day 30 to day 60 at 82b4769f (ROADMAP §9; limit 1.25): find the cause
+- [x] (cause in ROADMAP §9; the coordinator runs phase B) The 60-day peak grows 23 % from day 30 to day 60 at 82b4769f (ROADMAP §9; limit 1.25): find the cause
   (test process or analysis) and fix it or raise the margin with a reason.
 
 Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` mark).

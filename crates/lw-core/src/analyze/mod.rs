@@ -50,6 +50,7 @@ pub use opts::Opts;
 use serde::{Deserialize, Serialize};
 pub use session_result::SessionResult;
 pub(crate) use stages::incidents::network_incidents;
+pub use stages::incidents::{IncidentKind, IncidentSpan, incident_spans};
 pub use stages::windows::router_log_near;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;

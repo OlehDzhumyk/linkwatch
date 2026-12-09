@@ -425,6 +425,8 @@ fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
 }
 
 pub mod heavy_queue;
+// Task 0326 round 2c (ADR 0013 D6).
+mod daily_task;
 mod rtnl_task;
 mod sentinels_task;
 #[cfg(test)]
