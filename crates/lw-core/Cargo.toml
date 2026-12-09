@@ -18,9 +18,13 @@ serde_json = { workspace = true }
 # TypeScript bindings of the web API (src/web/ui/src/api/). The feature `ts` of lw-web turns `ts`
 # on for the tests of the workspace, so `cargo test` writes the bindings of these types too.
 ts-rs = { workspace = true, optional = true }
+# `ValueEnum` of the types that a command line flag names (`Audience`). The derive reads no
+# argument and does no IO; only the crate that builds the command line turns it on.
+clap = { workspace = true, optional = true }
 
 [features]
 ts = ["dep:ts-rs", "lw-model/ts"]
+clap = ["dep:clap"]
 # Test helpers that the tests of other crates use too (`Analyzer::finish`, `Finding::network`,
 # `verdict::CODES`). They turn it on in their dev-dependencies; a release build has none.
 test-util = []

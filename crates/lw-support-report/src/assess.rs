@@ -1,7 +1,7 @@
 //! The words of the readiness and of the "already ruled out" list. The decisions are in
 //! `lw_core::pack_rules`.
 
-use super::{AlreadyRuledOut, ReadinessAssessment, ReadinessLevel, SupportAudience, SupportLang, i18n};
+use super::{AlreadyRuledOut, Audience, ReadinessAssessment, ReadinessLevel, SupportLang, i18n};
 use lw_core::pack_rules::{Level, Readiness, Recipient, Redirect, RuledOut, RuledOutItem, Warning};
 
 /// `polluted_cable`: `RuleFacts::cable_only_polluted`.
@@ -15,8 +15,8 @@ pub(super) fn readiness_words(r: &Readiness, lang: SupportLang, polluted_cable: 
     let (warning_codes, warnings): (Vec<String>, Vec<String>) =
         r.warnings.iter().map(|w| warning(*w, lang, polluted_cable)).chain(redirected).map(|(code, text)| (code.to_string(), text)).unzip();
     let suggested_audience = r.redirect.map(|to| match to.recipient() {
-        Recipient::Landlord => SupportAudience::Landlord,
-        Recipient::Admin => SupportAudience::Admin,
+        Recipient::Landlord => Audience::Landlord,
+        Recipient::Admin => Audience::Admin,
     });
     ReadinessAssessment { level, warnings, warning_codes, do_not_file_isp_line_ticket: r.redirect.is_some(), suggested_audience }
 }

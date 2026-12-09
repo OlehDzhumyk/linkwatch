@@ -12,8 +12,7 @@ use crate::model::{Envelope, Record, Stream};
 use crate::session;
 use crate::store::read;
 use crate::support_report::{
-    RedactionLevel, SupportAudience, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
-    render_markdown,
+    Audience, RedactionLevel, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html, render_markdown,
 };
 use crate::{AppState, Role};
 use axum::extract::{Path as UrlPath, Query, State};
@@ -245,9 +244,9 @@ fn bad_request<T>(msg: &str) -> Result<T, ApiError> {
 
 fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, ApiError> {
     let audience = match q.audience.as_deref().unwrap_or("isp") {
-        "isp" => SupportAudience::Isp,
-        "landlord" => SupportAudience::Landlord,
-        "admin" => SupportAudience::Admin,
+        "isp" => Audience::Isp,
+        "landlord" => Audience::Landlord,
+        "admin" => Audience::Admin,
         _ => return bad_request("audience must be isp, landlord, or admin"),
     };
     let lang = match q.lang.as_deref().unwrap_or("en") {

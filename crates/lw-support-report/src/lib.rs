@@ -36,9 +36,10 @@ use lw_core::pack_rules::{self, AskKind, FaultRules};
 use points::{before_after_deltas, build_rows};
 use redact::Redactor;
 
+pub use lw_core::pack_rules::{Audience, Severity};
 pub use pack_types::{
-    AlreadyRuledOut, AskSeverity, ReadinessAssessment, ReadinessLevel, RedactionLevel, SupportAsk, SupportAudience, SupportFormat,
-    SupportIncidentRow, SupportInput, SupportLang, SupportOpts, SupportPack,
+    AlreadyRuledOut, ReadinessAssessment, ReadinessLevel, RedactionLevel, SupportAsk, SupportFormat, SupportIncidentRow, SupportInput,
+    SupportLang, SupportOpts, SupportPack,
 };
 pub use points::SupportPointRow;
 pub use render::{render_html, render_markdown};
@@ -63,7 +64,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let facts = f.rule_facts(input);
     let rules = FaultRules::judge(&facts, cmp_opt.as_ref());
     let polluted_cable = facts.cable_only_polluted();
-    let due_readiness = pack_rules::readiness(&facts, &rules, opts.audience == SupportAudience::Isp);
+    let due_readiness = pack_rules::readiness(&facts, &rules, opts.audience == Audience::Isp);
     let readiness = assess::readiness_words(&due_readiness, lang, polluted_cable);
     let ruled_out = assess::ruled_out_words(&pack_rules::ruled_out(&facts), lang, polluted_cable);
 
@@ -72,7 +73,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
         incident_rows::build(&f.unprovoked_eps, input, &redactor, lang, opts.audience);
 
-    let due = pack_rules::asks(&facts, &rules, opts.audience.into());
+    let due = pack_rules::asks(&facts, &rules, opts.audience);
     let words = AskWords {
         lang,
         input,

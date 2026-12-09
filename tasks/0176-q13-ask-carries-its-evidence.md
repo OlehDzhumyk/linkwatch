@@ -1,7 +1,7 @@
 ---
 id: 0176
 title: Q13: a support pack ask is built from its evidence list (type, not a second count)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0169, 0170
@@ -56,9 +56,10 @@ Model: Sonnet. Kind: refactor (the pack text does not change; golden files do no
 - [x] The pack text of every golden and test fixture is unchanged. Full CI passes.
 
 - [x] Arch review 10 f8: `asks.rs:79` uses `first_quoted` / `incident_rows::MAX_QUOTED`, not a literal 5.
-- [ ] Arch review 10 S2: `SupportAudience` and `AskSeverity` go; the lw-core `pack_rules::Audience` and `Severity` get `Serialize` and the ts derive and are re-exported.
-      Open (stack w8-analyze, 2026-12-07): it needs `lw-support-report/src/lib.rs`,
-      `lw-web/src/api/sessions.rs`, `src/main.rs` and the UI bindings, which the worker does not own.
+- [x] Arch review 10 S2: `SupportAudience` and `AskSeverity` go; the lw-core `pack_rules::Audience` and `Severity` get `Serialize` and the ts derive and are re-exported.
+      Done (w57): `lw-support-report` re-exports the lw-core types; the TS names stay by
+      `ts(rename)`; `clap::ValueEnum` of `Audience` is behind the lw-core feature `clap`, which only
+      `lw-support-report` turns on (the `--audience` flag needs it).
 
 Done (stack w8-analyze): `pack_rules::AskEvidence` (incidents of one layer, each with its times;
 `None` when empty) built by `AskTimes::from_sessions` with `analyze::network_incidents`

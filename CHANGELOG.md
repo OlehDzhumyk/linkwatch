@@ -383,6 +383,11 @@ All notable changes to `linkwatch` are documented in this file.
 - **New README screenshot of the Now view (task 0453):** made from the synthetic UI demo data
   (scenario `wifi-weak-signal-incident`) with 24-hour times and "6.0 h of 8.0 h". No real network
   data.
+- **One audience type and one severity type in the support pack (task 0176, arch review 10 S2):**
+  `lw_core::pack_rules::Audience` and `Severity` are the pack's own types; `lw-support-report`
+  re-exports them and its copies `SupportAudience` and `AskSeverity` with the mapping between them
+  are gone. The JSON of a pack, the `--audience` flag and the generated TypeScript names
+  (`SupportAudience`, `AskSeverity`) do not change.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed

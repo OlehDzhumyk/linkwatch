@@ -86,7 +86,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
 /// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false.
 fn short_incidents(pack: &SupportPack, before: &str) -> String {
     let h = i18n::sec_headings(pack.lang);
-    let order = RowOrder::of(pack.audience.into());
+    let order = RowOrder::of(pack.audience);
     let section = |n: usize| {
         let rows = order.keep(&pack.incidents, n, |r| (r.inconclusive, r.duration_s));
         let note = i18n::incidents_shown(pack.lang, order, rows.len(), pack.incidents_total);

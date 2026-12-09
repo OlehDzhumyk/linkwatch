@@ -9,7 +9,7 @@ fn pack(signal: f64, retries: f64) -> SupportPack {
     let wifi = mk_iface("wlo1", IfaceRole::Wifi, 100.0, 0, Some(signal), Some(retries));
     let sessions = [mk_session("w1", "kitchen", None, 8.0, vec![wifi], vec![])];
     let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { audience: SupportAudience::Admin, lang: SupportLang::En, ..Default::default() })
+    build_pack(&input, &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, ..Default::default() })
 }
 
 fn wifi_ask(p: &SupportPack) -> bool {

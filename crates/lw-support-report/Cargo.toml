@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 chrono = { workspace = true }
 clap = { workspace = true }
-lw-core = { workspace = true }
+lw-core = { workspace = true, features = ["clap"] }
 lw-model = { workspace = true }
 lw-router = { workspace = true }
 lw-session = { workspace = true }

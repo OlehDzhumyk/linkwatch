@@ -29,18 +29,18 @@ fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
     };
 
     // A network line outage: the pack says what the web says.
-    let (web, pack) = pack_of(vec![ep(Attribution::Network, IncidentOrigin::Network)], SupportAudience::Isp);
+    let (web, pack) = pack_of(vec![ep(Attribution::Network, IncidentOrigin::Network)], Audience::Isp);
     assert_eq!(web.code, "line");
     assert_eq!(pack.verdict_headline, web.text);
 
     // An inconclusive outage is not a line fault: the headline says it could not be attributed.
-    let (web, pack) = pack_of(vec![ep(Attribution::Inconclusive, IncidentOrigin::Network)], SupportAudience::Isp);
+    let (web, pack) = pack_of(vec![ep(Attribution::Inconclusive, IncidentOrigin::Network)], Audience::Isp);
     assert_eq!(web.code, "inconclusive");
     assert_eq!(pack.verdict_headline, web.text);
     assert!(pack.verdict_headline.contains("could not be attributed"), "{}", pack.verdict_headline);
 
     // An observer outage is excluded: no fault headline at all.
-    let (web, pack) = pack_of(vec![ep(Attribution::ObserverConfirmed, IncidentOrigin::Observer)], SupportAudience::Isp);
+    let (web, pack) = pack_of(vec![ep(Attribution::ObserverConfirmed, IncidentOrigin::Observer)], Audience::Isp);
     assert_eq!(web.code, "all_ok_observer");
     assert_eq!(pack.verdict_headline, web.text);
 }
@@ -87,7 +87,7 @@ fn pack_and_web(sessions: &[SessionResult], lang: SupportLang) -> (crate::verdic
     let web = crate::verdict::headline(&sessions[0].report, None);
     let pack = build_pack(
         &SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, lang, ..Default::default() },
     );
     (web, pack)
 }
@@ -176,7 +176,7 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
             &SupportOpts { audience, ..Default::default() },
         )
     };
-    let pack_of = |state, cause| pack_for(state, cause, SupportAudience::Isp);
+    let pack_of = |state, cause| pack_for(state, cause, Audience::Isp);
     let rows = [
         (PathState::LanDown, Verdict::SinglePath),
         (PathState::IspDown, Verdict::LineProblem),
@@ -186,7 +186,7 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
     for (state, cause) in rows {
         let pack = pack_of(state, cause);
         assert!(pack.readiness.do_not_file_isp_line_ticket, "{cause:?}: {:?}", pack.readiness);
-        assert_eq!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{cause:?}");
+        assert_eq!(pack.readiness.suggested_audience, Some(Audience::Landlord), "{cause:?}");
         assert!(pack.asks.iter().any(|a| a.code == "landlord_wired_hallway_ap"), "{cause:?}: {:?}", pack.asks);
         assert!(pack.asks.iter().all(|a| a.code != "isp_check_access_line"), "{cause:?}: {:?}", pack.asks);
         assert!(pack.verdict_headline.contains("Wi-Fi failed"), "{cause:?}: {}", pack.verdict_headline);
@@ -194,9 +194,9 @@ fn a_wifi_only_session_that_fails_beside_a_clean_concurrent_cable_session_is_a_w
     // A one-path DNS failure proves that the radio carried traffic: it is no Wi-Fi fault.
     let pack = pack_of(PathState::DnsDown, Verdict::Dns);
     assert!(!pack.verdict_headline.contains("Wi-Fi failed"), "{}", pack.verdict_headline);
-    assert_ne!(pack.readiness.suggested_audience, Some(SupportAudience::Landlord), "{}", pack.verdict_headline);
+    assert_ne!(pack.readiness.suggested_audience, Some(Audience::Landlord), "{}", pack.verdict_headline);
     // Review 0300 R4: no finding calls it a local Wi-Fi issue, and no audience gets Wi-Fi asks.
-    for audience in [SupportAudience::Isp, SupportAudience::Landlord, SupportAudience::Admin] {
+    for audience in [Audience::Isp, Audience::Landlord, Audience::Admin] {
         let pack = pack_for(PathState::DnsDown, Verdict::Dns, audience);
         assert!(pack.findings.iter().all(|f| !f.contains("Wi-Fi issue")), "{audience:?}: {:?}", pack.findings);
         let wifi_asks = ["landlord_wired_hallway_ap", "landlord_avoid_wireless_repeaters", "admin_wifi_channel_placement"];
@@ -276,7 +276,7 @@ fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat
         let s = mk_session("w1", "P2", None, 8.0, wifi_iface, eps);
         build_pack(
             &SupportInput { sessions: &[s], site: None, router_audit: None, cve: None, router_log: &[] },
-            &SupportOpts { audience: SupportAudience::Isp, lang, ..Default::default() },
+            &SupportOpts { audience: Audience::Isp, lang, ..Default::default() },
         )
     };
     let ask = |p: &SupportPack| p.asks.iter().find(|a| a.code == "isp_check_access_line").map(|a| a.rationale.clone());
@@ -390,7 +390,7 @@ fn rtt_point(label: &str, level: TrustLevel, idle: f64, loaded: Option<f64>) -> 
 
 /// The bufferbloat ask of a pack (severity, number of quoted times, rationale) and whether the
 /// pack redirects it as "drops only under load".
-fn load_answer(pack: &SupportPack) -> (Option<(AskSeverity, usize, String)>, bool) {
+fn load_answer(pack: &SupportPack) -> (Option<(Severity, usize, String)>, bool) {
     let ask = pack.asks.iter().find(|a| a.code == "sqm_or_bridge_mode");
     let ask = ask.map(|a| (a.severity, a.evidence_timestamps.len(), a.rationale.clone()));
     (ask, pack.readiness.warning_codes.iter().any(|c| c == "warn_load_provoked_only"))
@@ -410,7 +410,7 @@ fn a_polluted_point_gives_no_load_ask_and_no_load_redirect() {
         let rationale = i18n::ask_bufferbloat_rat(SupportLang::En, peak, Some(idle), drops);
         Some((severity, drops as usize, rationale))
     };
-    let medium = || ask(AskSeverity::Medium, None, 12.4, 1);
+    let medium = || ask(Severity::Medium, None, 12.4, 1);
     let rows = [
         ("polluted B load drop", vec![a(), drop_b(Polluted), c()], None, false),
         ("clean A and polluted B drop", vec![load_point("a", Clean, 1), drop_b(Polluted), c()], medium(), true),
@@ -420,7 +420,7 @@ fn a_polluted_point_gives_no_load_ask_and_no_load_redirect() {
         (
             "clean B high loaded RTT",
             vec![a(), rtt_point("b", Clean, 12.4, Some(400.0)), c()],
-            ask(AskSeverity::Info, Some(400.0), 12.4, 0),
+            ask(Severity::Info, Some(400.0), 12.4, 0),
             false,
         ),
         ("polluted B alone", vec![drop_b(Polluted)], medium(), true),
