@@ -1,5 +1,5 @@
 //! linkwatch alerts extension (ADR 0007). With the feature `alerts`: an optional non-blocking
-//! HTTP/HTTPS webhook / ntfy alert dispatcher with a cooldown (`on.rs`). Without it: the same API
+//! HTTP/HTTPS ntfy alert dispatcher with a cooldown (`on.rs`). Without it: the same API
 //! that drops the alerts (`off.rs`), so `run` has one code path.
 
 // `crate::config::..` and `crate::tls::..` keep the paths they had in the root crate.

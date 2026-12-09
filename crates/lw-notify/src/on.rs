@@ -146,7 +146,7 @@ pub async fn post_alert(cfg: &Alerts, msg: &AlertMsg) -> anyhow::Result<u16> {
     .map_err(|_| anyhow::anyhow!("webhook POST timed out"))?
 }
 
-/// Dispatches queued webhook alerts until `shutdown` becomes true.
+/// Dispatches queued ntfy alerts until `shutdown` becomes true.
 pub async fn run_loop(cfg: Alerts, mut rx: mpsc::Receiver<AlertMsg>, mut shutdown: watch::Receiver<bool>) {
     let mut tracker = CooldownTracker::default();
     loop {
