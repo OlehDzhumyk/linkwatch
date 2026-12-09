@@ -447,7 +447,7 @@ export const EN = {
     "report.trust_clean_sub": "no host problems seen",
     "report.canary.healthy": "Canary healthy: the measuring host could be trusted in this session.",
     "report.canary.unknown": "Canary health unknown: the readiness check at the start was not recorded for this session.",
-    "report.canary.not_healthy": "Canary not healthy ({reason}). linkwatch cannot judge the network from this session and does not blame it.",
+    "report.canary.not_healthy": "Canary not healthy ({reason}): the measuring host could not be trusted in this session. Treat the network answer above with doubt.",
     "report.canary.reason.readiness_no_go": "the readiness check at the start said NO-GO",
     "report.canary.reason.host_stalled": "the measuring host ran late or long",
     "report.canary.reason.host_alert": "a host alert was near this time",

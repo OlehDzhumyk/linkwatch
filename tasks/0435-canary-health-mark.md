@@ -55,11 +55,19 @@ live `GO` is healthy live and `not_healthy` in the report.
 - 0461 (recovery text): `alert_text::recovery` quotes the layer sentence of the alert. After a
   `not_healthy` alert it names a layer; decide the words with the owner.
 - The report headline (`verdict::headline`) is unchanged for a `not_healthy` report: the web
-  report shows the mark line next to it that says linkwatch does not blame the network. A
-  headline that yields to the mark is a decision for the owner.
+  report shows the mark line next to it that says to treat the network answer above with doubt
+  (review r1 f1, option a). Option b, a headline that yields to the mark, stays for the owner in
+  0461 (size M, golden review).
 - The Markdown report and the support pack do not show the mark yet.
 - Daily: a host alert within 30 s of midnight is not seen on the neighbouring day (the day is read
   alone); the readiness event is looked up in the 14 days before (`READINESS_LOOKBACK_DAYS`).
   `crates/lw-session/src/limits.rs` is not in this task's files: the constant sits in
   `daily_canary.rs`.
 - 0429 (statistics view) reads `DailyOutage.canary`; `None` means "canary health unknown".
+- 0429 (statistics view): a v2 outage keeps `kind: network` and `attribution: network` next to
+  `canary: {healthy: false}`. The view must apply the canary mark before it counts network blame
+  (spec §2.2, Blame row "canary not healthy") (review r1 f3).
+- Daily readiness lookup (review r1 f2, open): see the report of the round-1 fix; one session
+  folder is not always one run (a start within 12 h continues the session,
+  `lw-run/src/session_choice.rs` `CONTINUE_WITHIN_S`), so "readiness from the session start" can be
+  wrong after a restart. The 14-day cap stays until the owner picks a rule.
