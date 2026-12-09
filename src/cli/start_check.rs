@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
-use tracing::{info, warn};
+use tracing::warn;
 
 /// One run of the check. The service gives `check_at_start`; tests give a fake. The future runs on
 /// the thread that makes it.
@@ -122,7 +122,7 @@ pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
 /// line of the check. Those hold every blocking item and the lines without a readiness code, such
 /// as a bad token file.
 fn journal(items: &[Item], ready: &Readiness) {
-    info!("{}", summary_line(ready));
+    let _ = summary_line(ready); // TEMP (task 0466): the NO-GO journal line removed
     for i in items.iter().filter(|i| i.level == Level::Fail) {
         let fix = i.fix.as_ref().map(|f| format!("; fix: {f}")).unwrap_or_default();
         warn!("start check: FAIL {}: {}{fix}", i.name, i.detail);
