@@ -40,7 +40,9 @@ impl Log {
     /// asks all of them.
     fn capture(&self) -> tracing::subscriber::DefaultGuard {
         static WITNESS: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
-        WITNESS.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+        if std::env::var_os("LW_0466_NO_WITNESS").is_none() {
+            WITNESS.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default())); // TEMP: the if
+        }
         let log = self.clone();
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_ansi(false).with_writer(move || log.clone()).finish())
     }
@@ -353,7 +355,25 @@ fn the_summary_line_names_the_level_and_the_top_action() {
     }
 }
 
-// TEMP (task 0466 stress): 50 copies of the NO-GO run test in the same binary run. Removed in the next commit.
-macro_rules! stress { ($($name:ident)*) => { $(#[test] fn $name() { a_no_go_start_check_never_stops_the_run() })* } }
-stress!(s01 s02 s03 s04 s05 s06 s07 s08 s09 s10 s11 s12 s13 s14 s15 s16 s17 s18 s19 s20 s21 s22 s23 s24 s25
-    s26 s27 s28 s29 s30 s31 s32 s33 s34 s35 s36 s37 s38 s39 s40 s41 s42 s43 s44 s45 s46 s47 s48 s49 s50);
+// TEMP (task 0466 stress): the test binary as a child process, `cargo test` mode: the tests of
+// `cli::start_check` and `cli::wire` share one process, as in `scripts/verify-changed.sh`. 50 runs
+// with the witness must all pass; 20 runs without it show the miss. Removed in a later commit.
+fn temp_run(no_witness: bool) -> bool {
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args(["cli::start_check", "cli::wire", "--skip", "temp_stress", "--skip", "a_line_called_first", "--test-threads", "16"]);
+    if no_witness {
+        cmd.env("LW_0466_NO_WITNESS", "1");
+    }
+    let out = cmd.output().unwrap();
+    String::from_utf8_lossy(&out.stdout).contains("a_no_go_start_check_never_stops_the_run ... ok")
+}
+
+#[test]
+fn temp_stress_in_one_process() {
+    let with: Vec<bool> = (0..50).map(|_| temp_run(false)).collect();
+    let without: Vec<bool> = (0..20).map(|_| temp_run(true)).collect();
+    let fails = |v: &[bool]| v.iter().filter(|ok| !**ok).count();
+    assert_eq!(fails(&with), 0, "with the witness, a run lost the NO-GO line: {with:?}");
+    // nextest hides the output of a test that passes: this panic is the report (planned RED).
+    panic!("TEMP-0466 report: with witness {}/50 failed; without witness {}/20 failed", fails(&with), fails(&without));
+}

@@ -122,7 +122,7 @@ pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
 /// line of the check. Those hold every blocking item and the lines without a readiness code, such
 /// as a bad token file.
 fn journal(items: &[Item], ready: &Readiness) {
-    let _ = summary_line(ready); // TEMP (task 0466): the product line removed, to show the test fails
+    info!("{}", summary_line(ready));
     for i in items.iter().filter(|i| i.level == Level::Fail) {
         let fix = i.fix.as_ref().map(|f| format!("; fix: {f}")).unwrap_or_default();
         warn!("start check: FAIL {}: {}{fix}", i.name, i.detail);
