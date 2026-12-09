@@ -20,7 +20,7 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0152 batch 2 | - | not started | b1 merged 2aa2f9da; b2 waits: lw-run (0326 2c) and main.rs (0443 s3) are owned | start after 0326 2c and 0443 s3 |
-| 0326 round 2c | t3/w50-0326-2c | w50-0326-2c (Opus) | 0454 fixes 768b2bcc CI green; now builder in main.rs | local golden + perf B, review r2 (0454), merge; then 0434 |
+| 0434 | t3/w55-0434 | w55-0434 (Opus) | Wi-Fi not joined, hot-add (W2, UI chain) | Opus review, local golden, merge; then 0435 + 0152 b2 |
 
 
 Owner waits (2026-12-08 evening):
