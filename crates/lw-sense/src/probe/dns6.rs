@@ -5,6 +5,7 @@
 //! with AAAA records only (no A record for the name) is `ok` too.
 
 use super::dns::{Reply, build_query_of, check_reply, rcode_name};
+use super::v6::{Stage, code_at};
 use super::{err_code, ms, random_bytes};
 use crate::model::{DnsAnswer, ProbeResult};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -42,7 +43,7 @@ pub async fn query(iface: &str, server: Ipv6Addr, name: &str, timeout: Duration)
     let start = Instant::now();
     match timeout_at(deadline, sock.send(&q)).await {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => return Dns6Reply::failed(err_code(&e, "send_failed"), None),
+        Ok(Err(e)) => return Dns6Reply::failed(code_at(Stage::Send, &e), None),
         Err(_) => return Dns6Reply::failed("timeout", Some(DnsAnswer::Timeout)),
     }
     let mut buf = [0u8; 1500];
@@ -58,14 +59,14 @@ pub async fn query(iface: &str, server: Ipv6Addr, name: &str, timeout: Duration)
                     Reply::Answer(a) => return Dns6Reply::failed(rcode_name(pkt[3] & 0x0f), Some(a)),
                 }
             }
-            Ok(Err(e)) => return Dns6Reply::failed(err_code(&e, "recv_failed"), None),
+            Ok(Err(e)) => return Dns6Reply::failed(code_at(Stage::Recv, &e), None),
             Err(_) => return Dns6Reply::failed("timeout", Some(DnsAnswer::Timeout)),
         }
     }
 }
 
 fn open(iface: &str, server: Ipv6Addr) -> Result<tokio::net::UdpSocket, &'static str> {
-    let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| err_code(&e, "socket_failed"))?;
+    let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| code_at(Stage::Open, &e))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
     s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
     let scope = if super::icmp6::is_link_local(server) { crate::link::ifindex_sysfs(iface).unwrap_or(0) } else { 0 };

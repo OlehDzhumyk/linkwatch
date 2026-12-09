@@ -9,6 +9,7 @@
 //! privacy address that changes during the session does not break the probe. A link-local
 //! destination (`fe80::/10`, the usual IPv6 gateway) gets the index of `iface` as its scope.
 
+use super::v6::{Stage, code_at};
 use super::{err_code, ms, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -44,7 +45,7 @@ pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult 
     let start = Instant::now();
     match timeout_at(deadline, sock.send(&pkt)).await {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => return ProbeResult::fail(err_code(&e, "send_failed")),
+        Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Send, &e)),
         Err(_) => return ProbeResult::fail("timeout"),
     }
     let mut buf = [0u8; 256];
@@ -55,7 +56,7 @@ pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult 
                     return ProbeResult::ok(ms(start.elapsed()));
                 }
             }
-            Ok(Err(e)) => return ProbeResult::fail(err_code(&e, "recv_failed")),
+            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
             Err(_) => return ProbeResult::fail("timeout"),
         }
     }
@@ -68,7 +69,7 @@ pub(crate) fn is_link_local(a: Ipv6Addr) -> bool {
 
 /// Opens a non-blocking ICMPv6 ping socket bound to `iface`.
 fn open(iface: &str) -> Result<Socket, &'static str> {
-    let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6)).map_err(|e| err_code(&e, "socket_failed"))?;
+    let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6)).map_err(|e| code_at(Stage::Open, &e))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
     s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
     Ok(s)

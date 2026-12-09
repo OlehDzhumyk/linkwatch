@@ -47,7 +47,7 @@ impl Net6 for Kernel {
         super::icmp6::ping(iface, dst, timeout)
     }
     fn connect(&self, iface: &str, dst: SocketAddrV6, timeout: Duration) -> impl Future<Output = ProbeResult> + Send {
-        super::tcp::connect(iface, SocketAddr::V6(dst), timeout)
+        super::tcp::connect_with(iface, SocketAddr::V6(dst), timeout, |e| code_at(Stage::TcpConnect, e))
     }
     fn aaaa(&self, iface: &str, server: Ipv6Addr, name: &str, timeout: Duration) -> impl Future<Output = Dns6Reply> + Send {
         super::dns6::query(iface, server, name, timeout)
@@ -121,6 +121,31 @@ pub fn is_local_error(code: &str) -> bool {
             | "bad_name"
             | super::IPV6_UNSUPPORTED
     )
+}
+
+/// Where in a probe a socket error came (review 0228 r1 f1, f2): the same errno can be local at
+/// one stage and a network answer at another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// `socket`, `bind_device`, a UDP or ICMPv6 `connect` (it sends nothing).
+    Open,
+    /// The first `send`.
+    Send,
+    /// A `recv` after the request left the host (ICMPv6 echo, DNS over UDP).
+    Recv,
+    /// A TCP `connect`: the SYN may have left the host.
+    TcpConnect,
+}
+
+/// The error code of the socket error `e` at `stage`.
+pub(crate) fn code_at(stage: Stage, e: &std::io::Error) -> &'static str {
+    use super::err_code;
+    match stage {
+        Stage::Open => err_code(e, "socket_failed"),
+        Stage::Send => err_code(e, "send_failed"),
+        Stage::Recv => err_code(e, "recv_failed"),
+        Stage::TcpConnect => err_code(e, "connect_failed"),
+    }
 }
 
 /// True when `r` is a probe that left the host and got no reply, or an ICMPv6 error from the network.

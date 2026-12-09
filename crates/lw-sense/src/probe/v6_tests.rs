@@ -155,3 +155,40 @@ fn loss_and_local_codes() {
     assert!(!counts_as_loss(&ProbeResult::ok(1.0)));
     assert!(!Round6::default().all_local(), "an empty round is not a local fault");
 }
+
+/// Review 0228 r1 f1, f2: an errno is local or loss by the stage where it came. EACCES at socket
+/// open is the ping-socket permission (local); EACCES from `recv` is an ICMPv6 Destination
+/// Unreachable (codes 1, 5, 6) from the network, and from a TCP `connect` a rejection after the
+/// SYN left: both are loss. TCP errors after the SYN (reset, abort, protocol) are loss too.
+#[test]
+fn socket_errors_by_stage() {
+    use libc::*;
+    let rows: &[(Stage, i32, bool)] = &[
+        (Stage::Open, EACCES, false),
+        (Stage::Open, EPERM, false),
+        (Stage::Open, ENODEV, false),
+        (Stage::Open, EAFNOSUPPORT, false),
+        (Stage::Send, EPERM, false),
+        (Stage::Send, EADDRNOTAVAIL, false),
+        (Stage::Recv, EACCES, true),
+        (Stage::Recv, EHOSTUNREACH, true),
+        (Stage::Recv, ECONNREFUSED, true),
+        (Stage::TcpConnect, EACCES, true),
+        (Stage::TcpConnect, EPERM, true),
+        (Stage::TcpConnect, ECONNRESET, true),
+        (Stage::TcpConnect, ECONNABORTED, true),
+        (Stage::TcpConnect, EPROTO, true),
+        (Stage::TcpConnect, ETIMEDOUT, true),
+        (Stage::TcpConnect, EHOSTUNREACH, true),
+        (Stage::TcpConnect, EADDRNOTAVAIL, false),
+        (Stage::TcpConnect, ENETDOWN, false),
+    ];
+    let mut wrong = Vec::new();
+    for &(stage, errno, loss) in rows {
+        let code = code_at(stage, &std::io::Error::from_raw_os_error(errno));
+        if counts_as_loss(&ProbeResult::fail(code)) != loss {
+            wrong.push(format!("{stage:?} errno {errno} -> {code}: loss {}", !loss));
+        }
+    }
+    assert!(wrong.is_empty(), "rows with the wrong result: {wrong:#?}");
+}
