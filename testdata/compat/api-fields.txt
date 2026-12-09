@@ -1200,3 +1200,10 @@ ControlAccess = "owner"
 ControlAccess = "view"
 ControlOff = "view_only"
 ControlResponse.access
+EventKind(kind="readiness").kind
+EventKind(kind="readiness").level
+StartReadiness
+StartReadiness = "go"
+StartReadiness = "go_with_caveats"
+StartReadiness = "no_go"
+StartReadiness = "other"

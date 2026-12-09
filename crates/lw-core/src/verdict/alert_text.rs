@@ -5,6 +5,7 @@
 //! The title is short (ntfy shows it in one line; the notifier cuts it at 180 characters): it
 //! names who is to blame. The sentence and the details go in the body.
 
+use super::canary_health::{CanaryHealth, Reason};
 use super::text::{Lang, localized};
 use super::{Headline, LiveVerdict, live_only};
 
@@ -41,6 +42,69 @@ pub fn outage(lang: Lang, live: LiveVerdict, lasted_s: u64) -> Option<(Headline,
     let blame = Blame::of(live);
     let body = format!("{}\n{}\n{}", localized(lang, &h), blame_line(lang, blame), lasted(lang, lasted_s));
     Some((h, AlertText { title: title(lang, blame).into(), body }))
+}
+
+/// [`outage`] with the canary health mark of the tick (task 0435; the run wires it in task 0461).
+///
+/// - `NotHealthy`: the alert says "canary not healthy" with the reason and who is to blame: nobody
+///   can be named. It has no layer sentence and no network blame in either language: the measuring
+///   host cannot tell its own fault from a network fault now.
+/// - `Healthy`: the words of [`outage`] and the line "canary healthy".
+/// - `Unknown`: the words of [`outage`] and the line "canary health unknown".
+///
+/// The returned [`Headline`] is the live headline in every case: the recovery message names it.
+pub fn outage_with_canary(lang: Lang, live: LiveVerdict, lasted_s: u64, canary: CanaryHealth) -> Option<(Headline, AlertText)> {
+    let (h, text) = outage(lang, live, lasted_s)?;
+    let text = match canary {
+        CanaryHealth::NotHealthy(reason) => AlertText {
+            title: canary_title(lang).into(),
+            body: format!("{}\n{}\n{}", not_healthy_line(lang, reason), no_blame_line(lang), lasted(lang, lasted_s)),
+        },
+        CanaryHealth::Healthy => AlertText { body: format!("{}\n{}", text.body, canary_line(lang, CanaryHealth::Healthy)), ..text },
+        CanaryHealth::Unknown => AlertText { body: format!("{}\n{}", text.body, canary_line(lang, CanaryHealth::Unknown)), ..text },
+    };
+    Some((h, text))
+}
+
+fn canary_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "linkwatch: canary not healthy, no one is blamed",
+        Lang::Uk => "linkwatch: канарка не в нормі, нікого не звинувачуємо",
+    }
+}
+
+/// "Canary not healthy ({reason})." The canary is the measuring host.
+fn not_healthy_line(lang: Lang, reason: Reason) -> String {
+    let why = match (lang, reason) {
+        (Lang::En, Reason::ReadinessNoGo) => "the readiness check at the start said NO-GO",
+        (Lang::En, Reason::HostStalled) => "the measuring host ran late or long",
+        (Lang::En, Reason::HostAlert) => "a host alert is near this time",
+        (Lang::En, Reason::ObserverPolluted) => "the observer trust of the session is polluted",
+        (Lang::Uk, Reason::ReadinessNoGo) => "перевірка готовності на старті дала NO-GO",
+        (Lang::Uk, Reason::HostStalled) => "вимірювальний пристрій запізнився або працював надто довго",
+        (Lang::Uk, Reason::HostAlert) => "поблизу цього часу було сповіщення про стан пристрою",
+        (Lang::Uk, Reason::ObserverPolluted) => "довіра до спостерігача в цій сесії знижена (polluted)",
+    };
+    match lang {
+        Lang::En => format!("Canary (the measuring host) not healthy: {why}."),
+        Lang::Uk => format!("Канарка (вимірювальний пристрій) не в нормі: {why}."),
+    }
+}
+
+fn no_blame_line(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Blame: none. linkwatch cannot tell a network fault from a fault of the host now; the report may say more.",
+        Lang::Uk => "Винного не названо. linkwatch зараз не відрізнить збій мережі від збою самого пристрою; звіт може сказати більше.",
+    }
+}
+
+fn canary_line(lang: Lang, health: CanaryHealth) -> &'static str {
+    match (lang, health) {
+        (Lang::En, CanaryHealth::Healthy) => "Canary healthy.",
+        (Lang::Uk, CanaryHealth::Healthy) => "Канарка в нормі.",
+        (Lang::En, _) => "Canary health unknown.",
+        (Lang::Uk, _) => "Стан канарки невідомий.",
+    }
 }
 
 /// The recovery message after the alert that said `sent`.
@@ -105,5 +169,35 @@ mod tests {
         }
         assert!(outage(Lang::En, LiveVerdict::new(Verdict::Unknown, false), 60).is_none());
         assert!(outage(Lang::Uk, LiveVerdict::new(Verdict::AllOk, false), 60).is_none());
+    }
+
+    /// Task 0435: a not healthy canary says so with the reason and blames no network, in each
+    /// language; a healthy canary keeps the answer of the live verdict and says "canary healthy".
+    #[test]
+    fn the_alert_says_the_canary_health_and_blames_no_network_when_it_is_not_healthy() {
+        let wifi = LiveVerdict::new(Verdict::WifiProblem, false);
+        for lang in [Lang::En, Lang::Uk] {
+            let (h, plain) = outage(lang, wifi, 60).expect("an alert");
+            let sentence = localized(lang, &h);
+            let reasons = [Reason::ReadinessNoGo, Reason::HostStalled, Reason::HostAlert, Reason::ObserverPolluted];
+            for reason in reasons {
+                let (_, bad) = outage_with_canary(lang, wifi, 60, CanaryHealth::NotHealthy(reason)).expect("an alert");
+                let all = format!("{} {}", bad.title, bad.body);
+                assert!(bad.body.contains(&not_healthy_line(lang, reason)), "{lang:?}: {}", bad.body);
+                assert_eq!(bad.title, canary_title(lang));
+                assert!(!all.contains(&sentence), "no layer sentence: {all}");
+                assert!(!all.contains(blame_line(lang, Blame::Network)) && !all.contains(title(lang, Blame::Network)), "{all}");
+                assert!(!all.contains("wifi_problem") && bad.body.contains("60"), "{all}");
+            }
+            let (_, ok) = outage_with_canary(lang, wifi, 60, CanaryHealth::Healthy).expect("an alert");
+            assert!(ok.body.starts_with(&plain.body) && ok.body.ends_with(canary_line(lang, CanaryHealth::Healthy)), "{}", ok.body);
+            assert_eq!(ok.title, plain.title);
+            let (_, unknown) = outage_with_canary(lang, wifi, 60, CanaryHealth::Unknown).expect("an alert");
+            assert!(unknown.body.ends_with(canary_line(lang, CanaryHealth::Unknown)), "{}", unknown.body);
+            assert_ne!(canary_line(lang, CanaryHealth::Healthy), canary_line(lang, CanaryHealth::Unknown));
+        }
+        // No failure, no alert, whatever the mark.
+        let ok = LiveVerdict::new(Verdict::AllOk, false);
+        assert!(outage_with_canary(Lang::En, ok, 60, CanaryHealth::NotHealthy(Reason::HostAlert)).is_none());
     }
 }

@@ -276,6 +276,7 @@ fn run_events() -> Vec<EventKind> {
             over_budget_bytes: Some(1),
             ahead_at: Some(at()),
         }),
+        Readiness { level: StartReadiness::GoWithCaveats },
         Unknown,
     ]
 }
@@ -444,5 +445,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::NetworkChange(_) => "network_change",
         E::Unknown => "unknown",
         E::Retention(_) => "retention",
+        E::Readiness { .. } => "readiness",
     );
 }

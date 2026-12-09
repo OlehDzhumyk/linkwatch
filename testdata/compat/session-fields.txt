@@ -358,3 +358,5 @@ event.rtnl.family
 event.rtnl.gateway_mac_hash
 event.rtnl.iface
 event.rtnl.lost
+event.readiness
+event.readiness.level
