@@ -334,6 +334,9 @@ All notable changes to `linkwatch` are documented in this file.
   measured a cable, the first method line of the support pack says "(on a busy or faulty point)"
   after the wired Ethernet monitoring, in English and Ukrainian. The UI demo data gives no point
   more measured time than its target.
+- **"Other network" and "DHCP server changed" say when every point was busy (task 0436):** in a pack
+  with every point polluted, these two headlines keep their place and end with ", and every point
+  was busy." in English and Ukrainian. They name no layer.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed
