@@ -158,6 +158,23 @@ async fn a_log_line_that_is_never_written_is_not_found() {
     assert!(!Log::default().holds("start check: NO-GO", Duration::from_millis(50)).await);
 }
 
+/// Task 0466: in the service, another test thread can call a log line first (as `journal` in a
+/// test without a capture). The capture must still get that line when its own thread calls it.
+/// Each line of the table is a new call site, so each one is a new first call.
+#[test]
+fn a_line_called_first_by_another_thread_is_captured() {
+    macro_rules! lines { ($($n:literal)*) => { [$((|| info!("first called by another thread {}", $n)) as fn()),*] } }
+    let lines = lines!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23);
+    let log = Log::default();
+    let _capture = log.capture();
+    for (n, line) in lines.into_iter().enumerate() {
+        std::thread::spawn(line).join().unwrap();
+        line();
+        let want = format!("first called by another thread {n}\n");
+        assert!(log.text().contains(&want), "line {n} is missing: {}", log.text());
+    }
+}
+
 /// Spec §6 row 2, the run itself: the new result replaces the old one.
 #[tokio::test]
 async fn a_new_run_replaces_the_result() {
