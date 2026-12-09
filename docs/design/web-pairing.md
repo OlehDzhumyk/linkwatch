@@ -149,8 +149,10 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
 - `/pair`, `/signin.js`, `/signin/pair/*` join `public_path`. The guard still computes
   `Authed` for them (today it inserts `Authed(false)` for public paths without a check); the
   handler decides.
-- CSRF: `POST /pair` requires an `Origin` header equal to `Host` (stricter than `same_origin`,
-  which allows a missing `Origin`; every browser sends `Origin` on a form POST). `POST
+- CSRF: `POST /pair` requires an `Origin` header that `same_origin` accepts: equal to `Host`, or
+  `null` with `Sec-Fetch-Site: same-origin` (a page under `Referrer-Policy: no-referrer`). This is
+  stricter than `same_origin`, which allows a missing `Origin`; every browser sends `Origin` on a
+  form POST. `POST
   /api/pair/approve` uses `require_post_auth` (same origin + JSON). The Allow page answers with
   `frame-ancestors 'none'` (no clickjacking of "Allow").
 - `Access::Open` (no token): no code on the page (it redirects to `/` as today); approve → 403
