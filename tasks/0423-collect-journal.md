@@ -151,12 +151,13 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
 ### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build)
 
 Method: `cargo test --release -p lw-run journal_cost -- --ignored --nocapture` (thread CPU from
-`/proc/thread-self/schedstat`) in the CI image with the host journal mounted read-only.
+`/proc/thread-self/schedstat`, per poll times 3600) in the CI image with the host journal
+mounted read-only. 2 runs each.
 
 | Access | CPU per hour | Facts, bytes per day |
 |---|---|---|
-| Every mounted file readable (the runner user journal, 41 MB, live) | 4.8 s (0.13 % of one core) | 0, 0 B |
-| `system.journal` not readable, user journals readable | 28.7 s (0.8 % of one core) | 0, 0 B |
+| Every mounted file readable (the runner user journal, 41 MB, live) | 4.8 s and 9.0 s (at most 0.25 % of one core) | 0, 0 B |
+| `system.journal` not readable, user journals readable | 28.7 s and 28.7 s (0.8 % of one core) | 0, 0 B |
 
 Doubt: the runner has no `systemd-journal` group, so the kernel transport was not measured
 there; 60 s is a short sample; the host was idle (no CI job). A fact is about 200 bytes of JSON;
@@ -172,4 +173,4 @@ a firmware restart stores at most one fact and one alert per device in 10 s.
   this code); the CPU above includes it.
 - Entries written while linkwatch is stopped are not read (start at the tail).
 - On a corrupt file a `gap` can repeat once a minute.
-- With a file that cannot be read the library falls back to scans: 6 times the CPU (table above).
+- With a file that cannot be read the library falls back to scans: 3 to 6 times the CPU (table above).
