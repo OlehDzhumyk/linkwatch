@@ -36,13 +36,18 @@ impl TargetWatch {
         Self { paths, done: false, filled: false }
     }
 
-    /// Takes one read. Returns the change once, when a path is confirmed on another network. A path
-    /// that is not in the targets is not compared.
+    /// Takes one read. Returns the change once, when a path is confirmed on another network. The
+    /// first read of a path that is not in the targets (a path added during the run, task 0457)
+    /// becomes its target: a fill, never a change, as the read at the start of a session.
     pub(crate) fn observe(&mut self, now: Observation) -> Option<NetworkChange> {
         if self.done {
             return None;
         }
-        let path = self.paths.iter_mut().find(|w| w.target.iface == now.iface)?;
+        let Some(path) = self.paths.iter_mut().find(|w| w.target.iface == now.iface) else {
+            self.paths.push(Watched { target: now, streak: 0 });
+            self.filled = true;
+            return None;
+        };
         let (step, filled) = path.read(&now);
         self.filled |= filled;
         let step = step?;

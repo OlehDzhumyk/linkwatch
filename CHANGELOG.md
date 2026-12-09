@@ -13,6 +13,11 @@ All notable changes to `linkwatch` are documented in this file.
   at start it waits (a session note) instead of an exit and a restart loop, and `check` says "no
   network interface to monitor yet". The web start check card labels a path with no link that
   never answered "not connected".
+- **Hot-added paths get all run tasks (task 0457):** a path that auto mode adds during the run is
+  now also in the target watch (its targets reach `meta.json`; another network splits the session
+  with `network_change`), the Wi-Fi station, survey and scan poll (power save and station data
+  within one poll period), the Wi-Fi event listener, the rtnetlink and uevent listeners and the
+  link counters. The add itself opens no new session.
 - **Daily summaries (task 0326, round 2c, ADR 0013 D6):** after each UTC day (plus 10 min) the
   service writes `<session>/daily/YYYYMMDD.json`: per path the measured and bad seconds, the
   outages of the day with their verdict and attribution, blame, the worst hours and the trust

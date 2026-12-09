@@ -98,7 +98,7 @@ fn target_watch_state_table() {
         ("return to A after a split to B (owner Q3): the B session splits", vec![target("wlo1", IfaceRole::Wifi, Some("OtherNet"), Some(MAC_B))], vec![on_a("wlo1"), on_a("wlo1")], at(1, change("wlo1", TargetStep::Ssid))),
         ("a fill of the MAC is no change", fill_mac_start.clone(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
         ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip], at(2, change("eth0", TargetStep::GatewayMac))),
-        ("a path not in the targets is not compared", start_a(), vec![on_b("wlan9"), on_b("wlan9")], None),
+        ("a path not in the targets: its first read is its target, so the same network gives no change", start_a(), vec![on_b("wlan9"), on_b("wlan9")], None),
         // Task 0457: a path added during the run is watched from its first read on (that read is its target).
         ("a hot-added path: its first read is its target, another network splits", start_a(), vec![on_a("eth1"), on_b("eth1"), on_b("eth1")], at(2, change("eth1", TargetStep::GatewayMac))),
         ("a hot-added path first down: a later read fills it, another network splits", start_a(), vec![down("eth1"), on_a("eth1"), on_b("eth1"), on_b("eth1")], at(3, change("eth1", TargetStep::GatewayMac))),

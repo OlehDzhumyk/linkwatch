@@ -1,7 +1,7 @@
 ---
 id: 0457
 title: A hot-added path gets target watch, Wi-Fi poll, rtnl, counters, lease and sentinels (review 0434 f1, f2)
-status: in-progress
+status: done
 priority: p1
 size: m
 depends: 0434
@@ -34,11 +34,21 @@ Reason:
 
 ## Done when
 
-- [ ] A test: zero paths at start, `eth1` appears, then `eth1` joins another network: a `network_change` (or the split of design a) is written and meta has targets and fingerprint.
-- [ ] A test: a hot-added Wi-Fi path gets station and power-save samples within one poll period.
-- [ ] Review 0434 f3 (headline share counts hours with zero paths as not seen) is written as a Follow-up only (analyzer frozen).
-- [ ] No new Verdict, cause or Attribution; golden diff empty or each entry explained.
+- [x] A test: zero paths at start, `eth1` appears, then `eth1` joins another network: a `network_change` (or the split of design a) is written and meta has targets and fingerprint.
+- [x] A test: a hot-added Wi-Fi path gets station and power-save samples within one poll period.
+- [x] Review 0434 f3 (headline share counts hours with zero paths as not seen) is written as a Follow-up only (analyzer frozen).
+- [x] No new Verdict, cause or Attribution; golden diff empty or each entry explained.
 
 ## How to check
 
 Full CI on the CI host; local golden check (coordinator).
+
+## Follow-ups
+
+- Review 0434 f3 (analyzer frozen): `crates/lw-core/src/verdict/nothing_measured.rs:12` takes the
+  measured share from the most seen ticks of one path. Hours with zero paths (the WAITING note) are
+  seen by no path, so 2 h waiting + 10 min measured gives a share near 100 % and the headline can
+  speak for the whole session span. Count the waiting time as not measured.
+- The counters of a hot-added path: the new collector after an add has no changes in its first
+  read (all paths, about 10 s of host and link counter changes, and one CPU throttle and PCIe
+  baseline). A collector that can add an interface (lw-sense `Collector`, `Sentinels`) removes it.
