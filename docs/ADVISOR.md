@@ -63,7 +63,9 @@ gives `icmp_permission` only. A router that ignores ping, with internet targets 
 
 `check --deep` gives the same code and level for a silent gateway: its path proof with no reply is
 `gateway_silent`, not `path_isolation`. No reply shows nothing about the separation of the paths.
-`path_isolation` stays for replies that arrive on another interface, and for `rp_filter` and ARP.
+`path_isolation` stays for a part of the replies on another interface, and for `rp_filter` and ARP.
+When all replies arrive on another interface, the proof gets none and says `gateway_silent`: it has
+no exact probe for that case yet.
 A silent gateway gives one item per interface, also with `--deep`.
 
 An Ethernet line keeps these codes. `no_wired_path` is for a host with no monitored Ethernet

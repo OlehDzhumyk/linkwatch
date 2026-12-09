@@ -43,11 +43,10 @@ All notable changes to `linkwatch` are documented in this file.
   card without "Check again".
 - **One level for a silent gateway (task 0449):** the path proof of `check --deep` with no reply is
   `gateway_silent` (a caveat), not the blocking `path_isolation`, and gives one item with `check`.
-  It stays `path_isolation` when a burst of 20 echoes shows that the replies arrive on another
-  interface. `check` now pings `[targets] gateway` when it is set, as the run and `--deep` do. A
-  default route of the interface that differs from it and does not answer still shows, also as
-  `gateway_silent`.
-  `check` now pings `[targets] gateway` when it is set, as the run and `--deep` do.
+  Until an exact probe exists, `--deep` also reports replies that all arrive on the other interface
+  as this caveat; the `rp_filter` and ARP checks still block. `check` now pings `[targets] gateway`
+  when it is set, as the run and `--deep` do. A default route of the interface that differs from it
+  and does not answer still shows, also as `gateway_silent`.
 - **Ethernet lines keep their code (task 0449):** `iface_missing`, `iface_no_ipv4`,
   `no_default_route` or `gateway_silent` instead of `no_wired_path`. An `accept = ["no_wired_path"]`
   no longer silences them. `no_wired_path` stays for no Ethernet interface, and for no carrier when
