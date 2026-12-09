@@ -49,21 +49,31 @@ fn fs_b11_check_reports_strict_rp_filter_when_two_paths_share_a_subnet() {
     assert_eq!(rp_filter_lines(["1", "1", "1"], false), [], "paths in different subnets: no line");
 }
 
-/// The ARP values come from the real `/proc` of the test host, so the level follows the host.
 #[test]
-fn fs_b11_check_has_an_arp_line_only_when_two_paths_share_a_subnet() {
-    let subnet = |third| u32::from(std::net::Ipv4Addr::new(192, 0, third, 0));
-    let mut out = Vec::new();
-    assert!(!preflight_net::arp_same_subnet(&[("wlo1".into(), subnet(2)), ("eth0".into(), subnet(3))], &mut out));
-    assert!(out.is_empty(), "different subnets: no line");
-    assert!(preflight_net::arp_same_subnet(&[("wlo1".into(), subnet(2)), ("eth0".into(), subnet(2))], &mut out));
-    let [arp] = &out[..] else { panic!("one line, not {}", out.len()) };
-    assert_eq!((arp.name.as_str(), arp.code), ("arp (same subnet)", "path_isolation"));
-    let ignore = package_value("net.ipv4.conf.all.arp_ignore");
-    let announce = package_value("net.ipv4.conf.all.arp_announce");
-    let as_the_package = arp.detail == format!("arp_ignore={ignore} arp_announce={announce}");
-    assert_eq!(arp.level == Level::Ok, as_the_package, "{}", arp.detail);
-    assert_eq!(arp.fix.is_none(), as_the_package, "{}", arp.detail);
+fn fs_b11_check_wants_arp_ignore_1_and_arp_announce_2_when_two_paths_share_a_subnet() {
+    let arp_lines = |third_of_wired| {
+        let subnet = |third| u32::from(std::net::Ipv4Addr::new(192, 0, third, 0));
+        let mut out = Vec::new();
+        let same = preflight_net::arp_same_subnet(&[("wlo1".into(), subnet(2)), ("eth0".into(), subnet(third_of_wired))], &mut out);
+        let lines: Vec<_> = out.into_iter().map(|i| (i.name, i.code, i.level, i.detail, i.fix.is_some())).collect();
+        (same, lines)
+    };
+    let of_package = (package_value("net.ipv4.conf.all.arp_ignore"), package_value("net.ipv4.conf.all.arp_announce"));
+    assert_eq!(of_package, ("1".to_string(), "2".to_string()), "the package sets what `check` wants");
+    // (case, arp_ignore, arp_announce, level of the line)
+    let rows = [
+        ("both right", "1", "2", Level::Ok),
+        ("arp_ignore wrong", "0", "2", Level::Fail),
+        ("arp_announce wrong", "1", "0", Level::Fail),
+        ("both wrong", "0", "0", Level::Fail),
+    ];
+    for (case, ignore, announce, level) in rows {
+        preflight_net::fake_arp::VALUES.set(Some((ignore, announce)));
+        let detail = format!("arp_ignore={ignore} arp_announce={announce}");
+        let line = ("arp (same subnet)".to_string(), "path_isolation", level, detail, level == Level::Fail);
+        assert_eq!(arp_lines(2), (true, vec![line]), "{case}");
+        assert_eq!(arp_lines(3), (false, Vec::new()), "{case}: different subnets, no line");
+    }
 }
 
 #[test]
