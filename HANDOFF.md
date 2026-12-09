@@ -48,6 +48,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | # | Question | Options | Default |
 |---|----------|---------|---------|
 | - | Answered by the owner 2026-12-09 (questionnaire): D1 keep 320 MiB; D2 IPv6 collect only; D3 expose `groups` to pack_rules; D4 all 12 spec answers (a); D5 skip 0.14.0, go 1.0.0-rc.1; D6 one lab night only; D7 drop 0172, 0283, 0284, 0182, close 0441; D8 apply the CI Rust 1.100.1 patch; D9 24-hour; D10 accept; A2 yes (patch to write); A7 leave | applied in 6e88a27d (A2: owner edits `~/.config/agent-kit/projects/linkwatch.toml` per `.git/handover/A2-ci-remote-command.md`) | - |
+| - | Answered by the owner 2026-12-09 (questionnaire 2): 0226 collect only (spec 0226a first); no-link time = not measured + coverage line (0470); USB tethering ignored by default (0471); 13:12 observer blame: investigate (0472) | applied | - |
 | A3 | `ak` in GitHub CI (needs a token for the private agent-kit) | token / no | no |
 | A9 | 4 old stash entries (3 from 0292 gates, 1 scaffold WIP) and `w8ui-0361-red` | drop / keep | keep |
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
