@@ -361,7 +361,9 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    (`measured_s` = ticks x tick, `bad_s` from `availability_pct`, so observer ticks are in
    neither); `outages[]` from `analyze::incident_spans` (the one overlap rule; `verdict`,
    `attribution` and `confidence` of the episode that names the incident: its longest
-   network-caused episode, else its longest episode); `blame` by `Episode::is_network_caused`,
+   network-caused episode, else its longest episode; `kind` is `network`, `observer`,
+   `inconclusive` or `load` as the report totals count the incident, and only `network` is a
+   network outage: the `verdict` of another kind names a layer, not a network cause); `blame` by `Episode::is_network_caused`,
    `is_inconclusive` and the observer attribution (a load-provoked episode is in none);
    `worst_hours` by UTC hour from the non-observer episodes; `trust.observer_trust` is the
    report's trust level, `host_alerts` the `host_alert` events of the day; `monitor_gaps_s` from
@@ -374,7 +376,7 @@ gap of ADR 0011 (an existing `BlindCause::MonitorGap`, no new value, fact 7):
    |---|---|
    | Day files deleted by retention before the build | The day has no files: it is not in the catch-up list, and no summary is made (rebuild needs day files, rule 2). |
    | Restart during a build | `write_atomic`: the old file or the new file, never half a file. A missing file is built again by catch-up. |
-   | Clock steps back across midnight | No day is built before its end + `DAILY_SUMMARY_DELAY` by the clock, so the day that the clock is in again is not built. |
+   | Clock steps back across midnight | No day is built before its end + `DAILY_SUMMARY_DELAY` by the clock, so the day that the clock is in again is not built. Accepted limit (review 0454 f8): when that day already has a summary, the lines written after the step are not in it; the summary is not built again (it exists, with the current `v`). |
    | A day with no samples | No file (rule 5); the job ends "empty", and the day is not tried again in this session. |
    | A session that starts at 23:59 UTC | The first day has one minute of data: `complete` = false (first day), `monitor_gaps_s` about 86 340. |
    | The build fails | Tried again at the next catch-up slot, at most `DAILY_BUILD_TRIES` (3) times in one session; a restart tries again. A failure never blocks the other days. |

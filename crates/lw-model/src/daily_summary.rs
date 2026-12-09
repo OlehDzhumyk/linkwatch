@@ -60,6 +60,10 @@ pub struct DailyPath {
 pub struct DailyOutage {
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
+    /// How the incident counts (`network`, `observer`, `inconclusive`, `load`): the snake_case name
+    /// of `analyze::IncidentKind`, as the report totals count it. Only `network` is a network
+    /// outage; the `verdict` of another kind names a layer, not a network cause.
+    pub kind: String,
     /// The layer verdict of the episode that names the incident.
     pub verdict: Verdict,
     /// The attribution of that episode: the snake_case name of `analyze::attribution::Attribution`.
@@ -142,6 +146,7 @@ mod tests {
         assert_eq!(s.paths.len(), 2);
         assert_eq!(s.outages[0].verdict, Verdict::WifiProblem);
         assert!(s.outages[0].cut_at_end);
+        assert_eq!(s.outages[0].kind, "network");
         assert_eq!(s.worst_hours[0], DailyHour { hour: 23, bad_s: 60.0 });
         // A newer file: also with a field that this build does not know.
         let v2 = FROZEN_V1.replacen("\"v\": 1", "\"v\": 2", 1).replacen("\"day\"", "\"new_field\": [1], \"day\"", 1);

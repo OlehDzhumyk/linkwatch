@@ -138,14 +138,14 @@ pub fn install_daily_builder(b: DailyBuilder) {
 pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let Some(builder) = BUILDER.get().copied() else {
-        info!("daily summaries: no builder installed; no summary is built in this session");
-        return Ok(());
+        warn!("daily summaries: no builder installed; no summary is built in this session");
+        return wait_for_stop(&mut rx).await;
     };
     let queue = match crate::heavy_queue::shared() {
         Ok(q) => q,
         Err(e) => {
             warn!("daily summaries: no heavy queue ({e}); no summary is built in this session");
-            return Ok(());
+            return wait_for_stop(&mut rx).await;
         }
     };
     let up = Duration::from_nanos(mono_ns().saturating_sub(ctx.started_mono));
@@ -183,6 +183,13 @@ pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
     }
+}
+
+/// Waits for the stop of the session. A task that ends before it counts as stopped for
+/// `supervise`, which restarts it and writes a `TaskRestart` event each time (review 0454 f1).
+async fn wait_for_stop(rx: &mut watch::Receiver<bool>) -> anyhow::Result<()> {
+    while !sleep_or_stop(rx, LOOK_EVERY).await {}
+    Ok(())
 }
 
 /// Puts the build of `job` on the heavy queue.

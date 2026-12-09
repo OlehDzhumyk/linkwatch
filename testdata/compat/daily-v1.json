@@ -12,6 +12,7 @@
     {
       "start": "2026-03-02T23:59:00Z",
       "end": "2026-03-02T23:59:59Z",
+      "kind": "network",
       "verdict": "wifi_problem",
       "attribution": "network",
       "confidence": "medium",

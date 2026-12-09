@@ -11,7 +11,7 @@
 //! The scheduler (`lw-run`, `daily_task`) runs [`build_and_write`] as one job of the heavy queue.
 
 use crate::acc::Acc;
-use crate::analyze::{Episode, Report, incident_spans};
+use crate::analyze::{BLIND_DATA_KEPT_FROM, Episode, Report, incident_spans};
 use crate::by_time::ByTime;
 use crate::cap::Capped;
 use crate::limits::DAILY_EDGE_SLACK_S;
@@ -28,9 +28,6 @@ pub const DAILY_DIR: &str = "daily";
 
 /// A time span: start, end.
 type Span = (DateTime<Utc>, DateTime<Utc>);
-
-/// The blind that `kept` gives an episode that is bad at the start of the kept data.
-const KEPT_BLIND: &str = "b_data_kept_from";
 
 /// The file of the summary of `day` in the session folder `dir`.
 pub fn path(dir: &Path, day: NaiveDate) -> PathBuf {
@@ -166,11 +163,12 @@ fn outages(r: &Report, (start, end): Span) -> (Vec<DailyOutage>, u32) {
             (from >= start && from < end).then(|| DailyOutage {
                 start: from,
                 end: to,
+                kind: s.kind.as_str().into(),
                 verdict: named.cause,
                 attribution: name(&named.finding.attribution),
                 confidence: name(&named.finding.confidence),
                 paths,
-                cut_at_start: eps.iter().any(|e| e.finding.blinded.iter().any(|b| b.msg.code == KEPT_BLIND)),
+                cut_at_start: eps.iter().any(|e| e.finding.blinded.iter().any(|b| b.msg.code == BLIND_DATA_KEPT_FROM)),
                 cut_at_end: to >= near_end,
             })
         })

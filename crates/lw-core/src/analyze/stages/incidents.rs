@@ -105,6 +105,18 @@ pub enum IncidentKind {
     Load,
 }
 
+impl IncidentKind {
+    /// The snake_case name (the daily summaries store it).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Network => "network",
+            Self::Observer => "observer",
+            Self::Inconclusive => "inconclusive",
+            Self::Load => "load",
+        }
+    }
+}
+
 /// One incident of a session (task 0326 round 2c: the daily summaries list them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct IncidentSpan {

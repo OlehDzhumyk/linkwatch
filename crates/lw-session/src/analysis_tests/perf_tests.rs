@@ -433,7 +433,8 @@ fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::Naive
 /// session live in the process (at day 30, then at day 60), as before; B opens the windows of day
 /// 30 and day 60 again after the writer is gone, so the process holds the analysis alone (day 60,
 /// day 30, day 60 again: the order effect of the allocator shows). The growth rule is checked on
-/// B: when A grows and B does not, the growth is the test process, not the analysis.
+/// B, on the memory above the base: when A grows and B does not, the growth is the test process,
+/// not the analysis.
 #[test]
 #[ignore = "perf measurement; run explicitly (release build, a few GB of free disk)"]
 fn sixty_day_continuous_session_window_memory() {
@@ -465,22 +466,32 @@ fn sixty_day_continuous_session_window_memory() {
     let dir = s.dir().to_path_buf();
     s.finish().unwrap();
     let at30 = first_days(&dir, d.path(), today(30));
-    let phase_b = |dir: &std::path::Path, days: i64| -> u64 {
+    // Phase B: the base is the same for the three opens (nothing else changes between them), so
+    // the memory above the base is the measure of the window (review 0454 f5).
+    let phase_b = |dir: &std::path::Path, days: i64| -> (u64, u64) {
         let (hwm, base, lines, episodes) = window_hwm(dir, today(days));
+        let above = hwm.saturating_sub(base);
         println!(
-            "perf-60 B (analysis alone): day {days}: window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {} kB above the base {base} kB",
-            hwm.saturating_sub(base),
+            "perf-60 B (analysis alone): day {days}: window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {above} kB above the base {base} kB"
         );
-        hwm
+        (hwm, above)
     };
-    let b60 = phase_b(&dir, 60);
-    let b30 = phase_b(&at30, 30);
-    let b60_again = phase_b(&dir, 60);
-    println!("perf-60: ratio day 60 / day 30: A {:.3}, B {:.3}", a60 as f64 / a30 as f64, b60.max(b60_again) as f64 / b30 as f64);
+    let (b60, b60_above) = phase_b(&dir, 60);
+    let (_, b30_above) = phase_b(&at30, 30);
+    let (b60_again, b60_again_above) = phase_b(&dir, 60);
+    let b60_above_max = b60_above.max(b60_again_above);
+    println!(
+        "perf-60: ratio day 60 / day 30: A (absolute) {:.3}, B (above the base) {:.3}",
+        a60 as f64 / a30 as f64,
+        b60_above_max as f64 / b30_above as f64
+    );
     for (name, hwm) in [("A day 60", a60), ("B day 60", b60.max(b60_again))] {
         assert!(hwm <= BOUND_KB, "{name}: VmHWM {hwm} kB; the bound is {BOUND_KB} kB");
     }
-    // The same window at both lengths, with the analysis alone in the process: a peak more than
-    // 25 % higher at day 60 is a growth with the session length.
-    assert!(b60.max(b60_again) <= b30 + b30 / 4, "analysis alone: VmHWM day 30: {b30} kB, day 60: {b60} and {b60_again} kB");
+    // The same window at both lengths, with the analysis alone in the process: more than 25 % more
+    // memory above the base at day 60 is a growth with the session length.
+    assert!(
+        b60_above_max <= b30_above + b30_above / 4,
+        "analysis alone, above the base: day 30: {b30_above} kB, day 60: {b60_above} and {b60_again_above} kB"
+    );
 }
