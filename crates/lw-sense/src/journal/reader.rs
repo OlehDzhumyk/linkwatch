@@ -8,6 +8,7 @@ use crate::model::{EventKind, IfaceRole, LogNotSeen};
 use sdjournal::{JournalConfig, LiveJournal, LiveQueueFullPolicy, LiveSubscription, MmapPolicy, SdJournalError};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::TryRecvError;
+use std::time::{Duration, Instant};
 
 /// The network services whose entries are read. Every other unit is dropped by the library filter.
 const UNITS: [&str; 6] =
@@ -36,6 +37,7 @@ pub struct Reader {
     live: LiveJournal,
     entries: LiveSubscription,
     facts: Facts,
+    wait: Duration,
 }
 
 impl Reader {
@@ -48,12 +50,7 @@ impl Reader {
     }
 
     /// [`Reader::open`] on any system, with the wait of one step (short in tests).
-    pub(super) fn open_dirs(
-        dirs: &[PathBuf],
-        root: &Path,
-        ifaces: &[(String, IfaceRole)],
-        wait: std::time::Duration,
-    ) -> Result<Self, OpenError> {
+    pub(super) fn open_dirs(dirs: &[PathBuf], root: &Path, ifaces: &[(String, IfaceRole)], wait: Duration) -> Result<Self, OpenError> {
         let failed = |e: SdJournalError| OpenError { why: not_seen(&e), error: e.into() };
         let mut live = LiveJournal::open_dirs_with_config(dirs, config(wait)).map_err(failed)?;
         let names: Vec<&str> = ifaces.iter().map(|(n, _)| n.as_str()).collect();
@@ -67,17 +64,21 @@ impl Reader {
             });
         }
         let entries = live.subscribe(filter).map_err(failed)?;
-        Ok(Self { live, entries, facts: Facts::new(Devices::new(root, ifaces)) })
+        Ok(Self { live, entries, facts: Facts::new(Devices::new(root, ifaces)), wait })
     }
 
-    /// Reads the new entries: at most [`STEPS_PER_POLL`] library steps of [`BATCH`] entries. The
-    /// first step waits at most `WAIT` for a change. An error means the reader must open again.
+    /// Reads the new entries: at most [`STEPS_PER_POLL`] library steps of [`BATCH`] entries. A
+    /// poll that is not full takes `WAIT`: the library step can return at once with nothing (a
+    /// file it cannot read, a write of an entry the filter drops), and the caller polls in a loop.
+    /// An error means the reader must open again.
     pub fn poll(&mut self) -> anyhow::Result<Polled> {
+        let started = Instant::now();
         let mut out = Polled::default();
         for _ in 0..STEPS_PER_POLL {
             let delivered = self.live.poll_once()?;
             self.drain(&mut out.events)?;
             if delivered == 0 {
+                std::thread::sleep(self.wait.saturating_sub(started.elapsed()));
                 return Ok(out);
             }
         }
@@ -112,7 +113,7 @@ fn allowed_units(ifaces: &[&str]) -> Vec<String> {
 }
 
 /// File I/O only, so a file that is cut while it is read cannot stop the process (no mmap).
-fn config(wait: std::time::Duration) -> JournalConfig {
+fn config(wait: Duration) -> JournalConfig {
     JournalConfig {
         mmap_policy: MmapPolicy::Never,
         allow_mmap_online: false,

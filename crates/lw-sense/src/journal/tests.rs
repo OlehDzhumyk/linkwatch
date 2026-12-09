@@ -163,6 +163,25 @@ fn the_templates_give_typed_parts_only() {
     }
 }
 
+/// A journal file that cannot be read next to one that can: an idle poll still waits, so the
+/// caller's loop does not spin.
+#[test]
+fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    const WAIT: Duration = Duration::from_millis(100);
+    let dir = tempfile::tempdir().unwrap();
+    fixture::write(&dir.path().join("system.journal"), &[firmware_restart()], 16);
+    let closed = dir.path().join("user-1000.journal");
+    fixture::write(&closed, &[firmware_restart()], 16);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let mut reader = Reader::open_dirs(&[dir.path().to_path_buf()], dir.path(), &[], WAIT).unwrap();
+    let started = std::time::Instant::now();
+    for _ in 0..5 {
+        assert!(!reader.poll().unwrap().full);
+    }
+    assert!(started.elapsed() >= WAIT * 5, "5 idle polls in {:?}", started.elapsed());
+}
+
 #[test]
 fn a_journal_that_cannot_be_read_says_why() {
     use super::reader::not_seen;
