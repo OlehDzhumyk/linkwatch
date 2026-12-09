@@ -92,7 +92,7 @@ async fn off_sends_nothing() {
     let r = round(&fake, Ipv6Mode::Auto, "eth0", &plan(&tcp)).await.expect("measured");
     assert_eq!(fake.sent(), 5, "gateway, 2 internet, 1 TCP, 1 AAAA");
     assert_eq!((r.net6.len(), r.tcp6.len()), (2, 1));
-    assert!(r.gw6.is_some_and(|g| g.ok));
+    assert!(r.gw6.as_ref().is_some_and(|g| g.ok));
     assert_eq!(r.lost(), 0);
 }
 
