@@ -132,7 +132,7 @@ mod tests {
             assert!(!RULES[..i].iter().any(|o| o.code == r.code), "{}", r.code);
         }
         assert!(is_acceptable("vpn_active") && !is_acceptable("data_dir") && !is_acceptable("nope"));
-        for code in ["iface_missing", "iface_no_ipv4", "no_default_route", "gateway_silent"] {
+        for code in ["wifi_not_connected", "iface_missing", "iface_no_ipv4", "no_default_route", "gateway_silent"] {
             assert!(is_acceptable(code), "{code}");
         }
         assert!(rule("no_live_path").is_some_and(|r| r.blocking));

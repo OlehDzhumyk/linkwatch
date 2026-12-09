@@ -282,6 +282,16 @@ mod tests {
     /// Spec §6 row 1. One thread (the default of `tokio::test`): every task logs into the capture.
     #[tokio::test]
     async fn a_no_go_start_check_never_stops_the_run() {
+        no_go_body().await
+    }
+
+    // TEMP stress (0460): 20 copies of the test, to run beside the other tests of the binary.
+    macro_rules! stress {
+        ($($n:ident)*) => { $( #[tokio::test] async fn $n() { no_go_body().await } )* };
+    }
+    stress!(s01 s02 s03 s04 s05 s06 s07 s08 s09 s10 s11 s12 s13 s14 s15 s16 s17 s18 s19 s20);
+
+    async fn no_go_body() {
         let log = Log::default();
         let _capture = log.capture();
         let data = tempfile::tempdir().unwrap();
@@ -427,6 +437,16 @@ mod tests {
             let got = web_check(&items, &readiness::assess(&items, &Config::default()));
             assert_eq!((got.level, got.items.len(), got.lines.len()), (CheckLevel::GoWithCaveats, 1, 1), "{code}");
         }
+    }
+
+    /// Task 0458: a Wi-Fi path that the OS has not joined is the top action of the card when it is the only problem.
+    #[test]
+    fn a_wifi_path_that_is_not_joined_is_the_top_action_of_the_card() {
+        let fix = r#"sudo nmcli device wifi connect "<network>" --ask"#;
+        let items = [line(Level::Warn, "wifi_not_connected", "wifi wlan9", "path not connected", Some(fix))];
+        let got = web_check(&items, &readiness::assess(&items, &Config::default()));
+        let top = got.items.first().map(|i| (i.code.as_str(), i.fix.as_str(), i.blocking));
+        assert_eq!((got.level, top), (CheckLevel::GoWithCaveats, Some(("wifi_not_connected", fix, false))));
     }
 
     /// Tasks 0447 and 0449, with the real checks: the only path is missing.
