@@ -10,6 +10,12 @@ Write the brief for task(s) `$ARGUMENTS`.
 2. Read `HANDOFF.md` ("In flight") to learn which files other agents own now.
 3. Find the files each item touches (grep). List them as "Files you own". If one is owned by a
    running agent, say so and stop: the tasks cannot run in parallel.
+   File finder (2026-12-09, owner): before you write "Files you own", start one `Agent` with
+   `subagent_type: "Explore"` and `model: "haiku"` per task (several tasks: one call each, in one
+   message). Give it the task file path and the planned change; ask for every file to edit, the
+   full struct literals and exhaustive `match` of each changed type (`git grep`), the test mount
+   points (`#[path]` lines, `pub(super)` items a test needs), and the compat lists. It returns
+   paths with one reason each. Check its list against yours; a path it adds goes in the brief.
    Also list the files that must follow the change (2026-12-09: 0434 and 0423 both stopped on them):
    - a new `EventKind`, record or API type: `crates/lw-store/src/compat_tests.rs`,
      `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, the ts bindings (append-only);
