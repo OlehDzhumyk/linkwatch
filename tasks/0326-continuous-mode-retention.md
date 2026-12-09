@@ -161,6 +161,10 @@ Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and th
   outage across midnight has `cut_at_end`; a day with a gap has `complete = false`; a v2 file is
   skipped and counted; a frozen v1 file (new `testdata/compat/daily-v1.json`) loads; catch-up of
   5 missing days builds none in the first 10 min and one per 5 min after (fake clock).
+- From review 0450 r2 f1 (2b leftovers): the Sessions list shows the kept-data start
+  (`crates/lw-web/src/api/sessions.rs`, its ts types, UI); one build permit for window builds,
+  support packs and other session loads (r1 f8: today a pack load can run next to a queue job,
+  ADR 0013 D5 rule 2), and the ADR states the case until then.
 
 Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` mark).
 - `crates/lw-store/src/retention/bundles.rs` (new): read bundles by age (180), unread by the
