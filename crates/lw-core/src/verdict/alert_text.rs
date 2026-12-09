@@ -83,7 +83,7 @@ fn not_healthy_line(lang: Lang, reason: Reason) -> String {
         (Lang::Uk, Reason::ReadinessNoGo) => "перевірка готовності на старті дала NO-GO",
         (Lang::Uk, Reason::HostStalled) => "вимірювальний пристрій запізнився або працював надто довго",
         (Lang::Uk, Reason::HostAlert) => "поблизу цього часу було сповіщення про стан пристрою",
-        (Lang::Uk, Reason::ObserverPolluted) => "довіра до спостерігача в цій сесії знижена (polluted)",
+        (Lang::Uk, Reason::ObserverPolluted) => "довіра до вимірювань цього пристрою в сесії підірвана (polluted)",
     };
     match lang {
         Lang::En => format!("Canary (the measuring host) not healthy: {why}."),

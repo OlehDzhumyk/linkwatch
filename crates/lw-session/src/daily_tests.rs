@@ -43,6 +43,15 @@ fn session(data: &Path, name: &str, hole: Option<(i64, i64)>) -> PathBuf {
 
 /// [`session`] with one more Wi-Fi outage `load` (start, seconds) during our own speed test.
 fn session_with_load(data: &Path, name: &str, hole: Option<(i64, i64)>, load: Option<(i64, i64)>) -> PathBuf {
+    session_full(data, name, hole, load, &[])
+}
+
+/// [`session`] with the events `extra` (second after `t0`, event); the second is a multiple of [`TICK`].
+fn session_with_events(data: &Path, name: &str, extra: &[(i64, EventKind)]) -> PathBuf {
+    session_full(data, name, None, None, extra)
+}
+
+fn session_full(data: &Path, name: &str, hole: Option<(i64, i64)>, load: Option<(i64, i64)>, extra: &[(i64, EventKind)]) -> PathBuf {
     let mut meta = synth::meta(name, t0());
     meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
     let mut s = SynthSession::create(data, &meta, t0()).unwrap();
@@ -53,7 +62,9 @@ fn session_with_load(data: &Path, name: &str, hole: Option<(i64, i64)>, load: Op
         let in_load = load.is_some_and(|(from, len)| (from..from + len).contains(&second));
         let bad = in_load || BAD.iter().any(|(from, len)| (*from..from + len).contains(&second));
         let wifi = sample_load("wlo1", IfaceRole::Wifi, bad, in_load);
-        s.write(t0() + Duration::seconds(second), vec![wifi, sample("eth0", IfaceRole::Ethernet, false)]);
+        let mut recs = vec![wifi, sample("eth0", IfaceRole::Ethernet, false)];
+        recs.extend(extra.iter().filter(|(at, _)| *at == second).map(|(_, e)| Record::Event(e.clone())));
+        s.write(t0() + Duration::seconds(second), recs);
     }
     let dir = s.dir().to_path_buf();
     s.finish().unwrap();
@@ -105,7 +116,8 @@ fn a_three_day_session_gives_three_files_with_the_availability_and_outages_of_ea
     assert_eq!(d2.monitor_gaps_s, 0);
     assert_eq!(d2.worst_hours.iter().map(|h| (h.hour, h.bad_s)).collect::<Vec<_>>(), vec![(10, 120.0), (0, 60.0)]);
     assert_eq!(d2.outages[0].paths, vec!["wlo1".to_string()]);
-    assert_eq!(d2.v, 1);
+    assert_eq!(d2.v, 2);
+    assert!(d2.outages.iter().all(|o| o.canary.is_none()), "no readiness event: the canary health is unknown");
 
     // 03-03: the last hour, no outage.
     assert_eq!(totals(d3), vec![row("eth0", 3_600.0, 0.0), row("wlo1", 3_600.0, 0.0)]);
@@ -136,8 +148,8 @@ fn a_newer_summary_is_skipped_counted_and_never_rebuilt() {
         build_and_write(&dir, d).unwrap();
     }
     let text = std::fs::read_to_string(path(&dir, day(2))).unwrap();
-    assert!(text.contains("\"v\": 1"), "{text}");
-    std::fs::write(path(&dir, day(2)), text.replacen("\"v\": 1", "\"v\": 2", 1)).unwrap();
+    assert!(text.contains("\"v\": 2"), "{text}");
+    std::fs::write(path(&dir, day(2)), text.replacen("\"v\": 2", "\"v\": 3", 1)).unwrap();
     std::fs::write(path(&dir, day(1)), "{ broken").unwrap();
     let list = read_all(&dir);
     assert_eq!((list.days.len(), list.newer, list.malformed), (1, 1, 1));
@@ -160,4 +172,71 @@ fn the_written_file_names_the_kind_of_each_outage() {
         list.days[0].outages.iter().map(|o| (o.start.format("%H:%M:%S").to_string(), o.kind.clone())).collect();
     let row = |t: &str, k: &str| (t.to_string(), k.to_string());
     assert_eq!(kinds, vec![row("00:00:00", "network"), row("10:00:00", "network"), row("15:00:00", "observer")]);
+}
+
+/// 03-02 10:00:00 is the start of the outage of [`BAD`] that has a host alert 10 s before it.
+const OUTAGE_2: i64 = 3_600 + 36_000;
+
+fn alert() -> EventKind {
+    EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: "x".into(), iface: Some("wlo1".into()), cause: None }
+}
+
+/// The canary mark of each outage of 03-02 (the outage at 00:00 and the one at 10:00), as
+/// (healthy, reason).
+fn marks(s: &DailySummary) -> Vec<Option<(bool, Option<String>)>> {
+    s.outages.iter().map(|o| o.canary.as_ref().map(|c| (c.healthy, c.reason.clone()))).collect()
+}
+
+/// Task 0435: the readiness of the run is written on day 1 and read on day 2; a host alert
+/// inside the near window of one outage marks that outage only.
+#[test]
+fn an_outage_near_a_host_alert_is_not_healthy_and_a_quiet_one_is() {
+    let data = tempfile::tempdir().unwrap();
+    let events = [(0, EventKind::Readiness { level: StartReadiness::GoWithCaveats }), (OUTAGE_2 - 10, alert())];
+    let dir = session_with_events(data.path(), "alert", &events);
+    let s = build(&dir, day(2)).unwrap().unwrap();
+    assert_eq!(s.trust.host_alerts, 1);
+    let alert_mark = Some((false, Some("host_alert".to_string())));
+    assert_eq!(marks(&s), vec![Some((true, None)), alert_mark.clone()]);
+    // 31 s before the outage is outside the window.
+    let events = [(0, EventKind::Readiness { level: StartReadiness::Go }), (OUTAGE_2 - 40, alert())];
+    let dir = session_with_events(data.path(), "outside", &events);
+    assert_eq!(marks(&build(&dir, day(2)).unwrap().unwrap()), vec![Some((true, None)), Some((true, None))]);
+}
+
+/// Task 0435: readiness `NO-GO` at the start marks every outage; no readiness event gives no mark
+/// (unknown), and a host alert still marks the outage when the readiness is unknown.
+#[test]
+fn a_no_go_run_marks_every_outage_and_a_session_without_readiness_is_unknown() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = session_with_events(data.path(), "nogo", &[(0, EventKind::Readiness { level: StartReadiness::NoGo })]);
+    let s = build(&dir, day(2)).unwrap().unwrap();
+    let no_go = Some((false, Some("readiness_no_go".to_string())));
+    assert_eq!(marks(&s), vec![no_go.clone(), no_go]);
+    let dir = session_with_events(data.path(), "old", &[(OUTAGE_2 - 10, alert())]);
+    let s = build(&dir, day(2)).unwrap().unwrap();
+    assert_eq!(marks(&s), vec![None, Some((false, Some("host_alert".to_string())))]);
+}
+
+/// Task 0435: a host stall that the live verdict showed at the start of an outage marks it.
+#[test]
+fn an_outage_in_a_host_stall_is_not_healthy() {
+    let data = tempfile::tempdir().unwrap();
+    let stall = |on| EventKind::VerdictChange { from: Verdict::AllOk, to: Verdict::WifiProblem, prev_duration_s: 1.0, host_stalled: on };
+    let events = [(0, EventKind::Readiness { level: StartReadiness::Go }), (OUTAGE_2 - 100, stall(true)), (OUTAGE_2 + 60, stall(false))];
+    let dir = session_with_events(data.path(), "stall", &events);
+    let s = build(&dir, day(2)).unwrap().unwrap();
+    assert_eq!(marks(&s), vec![Some((true, None)), Some((false, Some("host_stalled".to_string())))]);
+}
+
+/// Task 0435: a v1 file is built again (the version step), a v2 file is kept.
+#[test]
+fn a_v1_summary_is_built_again_and_a_v2_one_is_kept() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = session(data.path(), "step", None);
+    build_and_write(&dir, day(2)).unwrap();
+    assert!(!missing(data.path(), day(4)).contains(&(dir.clone(), day(2))));
+    let text = std::fs::read_to_string(path(&dir, day(2))).unwrap();
+    std::fs::write(path(&dir, day(2)), text.replacen("\"v\": 2", "\"v\": 1", 1)).unwrap();
+    assert!(missing(data.path(), day(4)).contains(&(dir, day(2))));
 }

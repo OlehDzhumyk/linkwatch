@@ -14,11 +14,12 @@ use crate::acc::Acc;
 use crate::analyze::{BLIND_DATA_KEPT_FROM, Episode, Report, incident_spans};
 use crate::by_time::ByTime;
 use crate::cap::Capped;
+use crate::daily_canary::DayFacts;
 use crate::limits::DAILY_EDGE_SLACK_S;
 use crate::model::daily_summary::{
     DAILY_OUTAGES_MAX, DAILY_SCHEMA_VERSION, DAILY_WORST_HOURS, DailyBlame, DailyHour, DailyOutage, DailyPath, DailyTrust,
 };
-use crate::model::{DailyRead, DailySummary, Envelope, EventKind, IncidentOrigin, Record, Stream};
+use crate::model::{DailyRead, DailySummary, Envelope, IncidentOrigin, Stream};
 use crate::{LoadOpts, SessionResult, store};
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use std::path::{Path, PathBuf};
@@ -37,7 +38,8 @@ pub fn path(dir: &Path, day: NaiveDate) -> PathBuf {
 /// One day read alone.
 struct DayLoad {
     result: SessionResult,
-    host_alerts: u32,
+    /// What the events say about the health of the canary (task 0435).
+    facts: DayFacts,
 }
 
 /// Lines of `st` from the day file of `day` only.
@@ -52,14 +54,10 @@ fn load_day(dir: &Path, day: NaiveDate) -> anyhow::Result<Option<DayLoad>> {
     let mut acc = Acc::from_day(dir, &opts, Some(day))?;
     let in_day = move |e: &Envelope| e.ts.date_naive() <= day;
     let (mut samples, mut events) = (day_lines(dir, Stream::Samples, day), day_lines(dir, Stream::Events, day));
-    let (mut n_samples, mut host_alerts) = (0u32, 0u32);
+    let (mut n_samples, mut facts) = (0u32, DayFacts::default());
     {
         let s = samples.by_ref().take_while(in_day).inspect(|_| n_samples += 1);
-        let e = events.by_ref().take_while(in_day).inspect(|e| {
-            if matches!(e.rec, Record::Event(EventKind::HostAlert { .. })) {
-                host_alerts += 1;
-            }
-        });
+        let e = events.by_ref().take_while(in_day).inspect(|e| facts.push(e));
         ByTime::new(s, e).for_each(|env| acc.push(env));
     }
     if n_samples == 0 {
@@ -75,21 +73,22 @@ fn load_day(dir: &Path, day: NaiveDate) -> anyhow::Result<Option<DayLoad>> {
         acc.skipped += it.skipped();
         acc.newer += it.newer();
     }
-    Ok(Some(DayLoad { result: acc.result(&opts), host_alerts }))
+    Ok(Some(DayLoad { result: acc.result(&opts), facts }))
 }
 
 /// The summary of `day` of the session in `dir`; `None` when the day has no data (no file, ADR
 /// 0013 D6 rule 5).
 pub fn build(dir: &Path, day: NaiveDate) -> anyhow::Result<Option<DailySummary>> {
-    let Some(DayLoad { result, host_alerts }) = load_day(dir, day)? else { return Ok(None) };
+    let Some(DayLoad { result, mut facts }) = load_day(dir, day)? else { return Ok(None) };
     let r = &result.report;
     let start = day.and_hms_opt(0, 0, 0).unwrap_or_default().and_utc();
     let span = (start, start + Duration::days(1));
     let monitor_gaps_s = gaps_s(&result, span);
     let days = data_days(dir);
+    facts.add_earlier_readiness(dir, day, &days);
     let first = result.meta.as_ref().map_or(days.first() == Some(&day), |m| m.started.date_naive() >= day);
     let last = days.last().is_none_or(|d| *d <= day);
-    let (outages, more) = outages(r, span);
+    let (outages, more) = outages(r, span, &facts);
     Ok(Some(DailySummary {
         v: DAILY_SCHEMA_VERSION,
         day,
@@ -101,7 +100,7 @@ pub fn build(dir: &Path, day: NaiveDate) -> anyhow::Result<Option<DailySummary>>
         outages_more: more,
         blame: blame(&r.episodes),
         worst_hours: worst_hours(&r.episodes, start),
-        trust: DailyTrust { observer_trust: name(&r.observer_trust.level), host_alerts },
+        trust: DailyTrust { observer_trust: name(&r.observer_trust.level), host_alerts: facts.host_alert_count() },
         monitor_gaps_s,
     }))
 }
@@ -148,7 +147,7 @@ fn end_of(e: &Episode) -> DateTime<Utc> {
 
 /// The incidents that start on the day (`analyze::incident_spans`, the one overlap rule), at most
 /// [`DAILY_OUTAGES_MAX`], and how many more.
-fn outages(r: &Report, (start, end): Span) -> (Vec<DailyOutage>, u32) {
+fn outages(r: &Report, (start, end): Span, facts: &DayFacts) -> (Vec<DailyOutage>, u32) {
     let near_end = end - Duration::milliseconds((2.0 * r.tick_s * 1000.0) as i64);
     let all: Vec<DailyOutage> = incident_spans(&r.episodes)
         .into_iter()
@@ -170,6 +169,7 @@ fn outages(r: &Report, (start, end): Span) -> (Vec<DailyOutage>, u32) {
                 paths,
                 cut_at_start: eps.iter().any(|e| e.finding.blinded.iter().any(|b| b.msg.code == BLIND_DATA_KEPT_FROM)),
                 cut_at_end: to >= near_end,
+                canary: facts.mark(from, to, r.observer_trust.level),
             })
         })
         .collect();

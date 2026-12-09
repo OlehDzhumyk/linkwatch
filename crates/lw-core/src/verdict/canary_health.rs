@@ -12,7 +12,9 @@
 //!
 //! A host alert is a point event: it has no clear. It counts when it falls from
 //! [`HOST_NEAR_BEFORE_S`] before the time to [`HOST_NEAR_AFTER_S`] after it, the analyzer's near
-//! window (`analyze::stages::windows`), both ends included.
+//! window (`analyze::stages::windows`), both ends included. For a span (an outage in the daily
+//! summary) the window runs from before its start to after its end, as the analyzer's does for an
+//! episode.
 //!
 //! No new verdict, cause or attribution: the mark says whether to trust an answer, never what
 //! the network did. A surface that shows a [`CanaryHealth::NotHealthy`] mark blames no network.
@@ -76,19 +78,28 @@ impl CanaryHealth {
 /// The facts of one moment that the rule reads. Plain values: the caller finds them.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'a> {
-    /// The time of the answer: the tick (live), or the time of the outage (report).
+    /// The time of the answer: the tick (live), or the start of the outage (report).
     pub at: DateTime<Utc>,
+    /// The end of the span that the answer covers: `at` for a tick, the end of an outage.
+    pub until: DateTime<Utc>,
     /// The readiness event at the start of the run that holds `at`; `None` when none was written.
     pub readiness: Option<StartReadiness>,
-    /// The tick at `at` was marked as a host stall.
+    /// A tick from `at` to `until` was marked as a host stall.
     pub host_stalled: bool,
     /// The times of the `HostAlert` events of the session, any order.
     pub host_alerts: &'a [DateTime<Utc>],
 }
 
-/// A host alert at `alert` is near `at` (the analyzer's near window, ends included).
-pub fn host_alert_near(alert: DateTime<Utc>, at: DateTime<Utc>) -> bool {
-    alert >= at - Duration::seconds(HOST_NEAR_BEFORE_S) && alert <= at + Duration::seconds(HOST_NEAR_AFTER_S)
+impl<'a> Facts<'a> {
+    /// The facts of one tick: the span is the tick itself.
+    pub fn tick(at: DateTime<Utc>, readiness: Option<StartReadiness>, host_stalled: bool, host_alerts: &'a [DateTime<Utc>]) -> Self {
+        Self { at, until: at, readiness, host_stalled, host_alerts }
+    }
+}
+
+/// A host alert at `alert` is near the span `from..=to` (the analyzer's near window, ends included).
+pub fn host_alert_near(alert: DateTime<Utc>, from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
+    alert >= from - Duration::seconds(HOST_NEAR_BEFORE_S) && alert <= to + Duration::seconds(HOST_NEAR_AFTER_S)
 }
 
 /// The mark for the Now view and the outage alert: no Observer Trust (the tick never computes it).
@@ -108,7 +119,7 @@ fn judge(f: &Facts<'_>, polluted: bool) -> CanaryHealth {
         Some(Reason::ReadinessNoGo)
     } else if f.host_stalled {
         Some(Reason::HostStalled)
-    } else if f.host_alerts.iter().any(|a| host_alert_near(*a, f.at)) {
+    } else if f.host_alerts.iter().any(|a| host_alert_near(*a, f.at, f.until)) {
         Some(Reason::HostAlert)
     } else if polluted {
         Some(Reason::ObserverPolluted)

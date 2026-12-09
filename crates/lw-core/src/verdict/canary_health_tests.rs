@@ -1,7 +1,7 @@
 //! Task 0435: the canary health rule. Plain values in, the mark out.
 
 use super::canary_health::*;
-use crate::analyze::TrustLevel;
+use crate::analyze::{HOST_NEAR_AFTER_S, TrustLevel};
 use crate::model::StartReadiness::{self, Go, GoWithCaveats, NoGo};
 use chrono::{DateTime, Duration, Utc};
 
@@ -10,7 +10,7 @@ fn t0() -> DateTime<Utc> {
 }
 
 fn facts<'a>(readiness: Option<StartReadiness>, host_stalled: bool, alerts: &'a [DateTime<Utc>]) -> Facts<'a> {
-    Facts { at: t0(), readiness, host_stalled, host_alerts: alerts }
+    Facts::tick(t0(), readiness, host_stalled, alerts)
 }
 
 /// The state table: every row is one hard case of the brief.
@@ -68,12 +68,24 @@ fn a_polluted_report_is_not_healthy_and_a_clean_one_is() {
 /// The window is the analyzer's: the constants are not copied.
 #[test]
 fn the_near_window_is_the_analyzers() {
-    use crate::analyze::{HOST_NEAR_AFTER_S, HOST_NEAR_BEFORE_S};
+    use crate::analyze::HOST_NEAR_BEFORE_S;
     let at = t0();
-    assert!(host_alert_near(at - Duration::seconds(HOST_NEAR_BEFORE_S), at));
-    assert!(!host_alert_near(at - Duration::seconds(HOST_NEAR_BEFORE_S + 1), at));
-    assert!(host_alert_near(at + Duration::seconds(HOST_NEAR_AFTER_S), at));
-    assert!(!host_alert_near(at + Duration::seconds(HOST_NEAR_AFTER_S + 1), at));
+    assert!(host_alert_near(at - Duration::seconds(HOST_NEAR_BEFORE_S), at, at));
+    assert!(!host_alert_near(at - Duration::seconds(HOST_NEAR_BEFORE_S + 1), at, at));
+    assert!(host_alert_near(at + Duration::seconds(HOST_NEAR_AFTER_S), at, at));
+    assert!(!host_alert_near(at + Duration::seconds(HOST_NEAR_AFTER_S + 1), at, at));
+}
+
+/// A span (an outage of the daily summary): the window runs from before its start to after its end.
+#[test]
+fn a_host_alert_inside_a_span_counts() {
+    let end = t0() + Duration::seconds(600);
+    let alerts = [t0() + Duration::seconds(300)];
+    let span = Facts { until: end, ..facts(Some(Go), false, &alerts) };
+    assert_eq!(report(&span, TrustLevel::Clean), CanaryHealth::NotHealthy(Reason::HostAlert));
+    assert_eq!(live(&facts(Some(Go), false, &alerts)), CanaryHealth::Healthy, "a tick is not the span");
+    let late = [end + Duration::seconds(HOST_NEAR_AFTER_S + 1)];
+    assert_eq!(report(&Facts { until: end, ..facts(Some(Go), false, &late) }, TrustLevel::Clean), CanaryHealth::Healthy);
 }
 
 #[test]
