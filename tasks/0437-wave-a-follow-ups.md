@@ -23,6 +23,8 @@ Follow-ups from wave A (2026-12-08): reviews/2026-12-08-0420-claude-opus-5-5-r1.
 9. (0422 r1 f2) With `intervals.host_s = 0` the counters task still writes a host line every 10 s. Coordinator decision: start it only when `host_s > 0` (session_run.rs spawn_tasks).
 10. (0425 r1 f3, after the analyzer freeze) `dhcp_server_changed` still comes from lw-security `rogue_gateway` via `link::dhcp_server` (networkd only); the lease reader is the second path. Want: one path.
 
+Part A done on t3/w52-0437a: items 1, 5, 6, 7, 8
+
 ## Done when
 
 - [ ] Items 1-4 and 6-9 each have a test red on base; golden diff none.

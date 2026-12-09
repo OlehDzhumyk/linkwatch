@@ -12,7 +12,7 @@ pub(super) async fn rtnl_loop(ctx: Ctx) -> anyhow::Result<()> {
             std::thread::sleep(IDLE);
             stop()
         };
-        listen(rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
+        listen(|| rtnl_events::open(&names), |e| ctx.emit(EventKind::Rtnl(e)), wait, stop)
     })
     .await
     .context("rtnl thread")?
@@ -26,22 +26,34 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
 
 /// How long a listener that could not start waits between two looks at the stop request.
 const IDLE: Duration = Duration::from_secs(1);
+/// Looks at the stop request between two tries to open (`IDLE` each, so one try each 60 s). The
+/// first snapshot can time out at a busy start; a fault that stays costs one try a minute.
+const RETRY_WAITS: u32 = 60;
 
-/// Stores the changes until the stop request. A listener that cannot start gives one `not_seen`
-/// and then only waits: the run goes on, and these changes are unknown.
+/// Stores the changes until the stop request. A listener that cannot start gives one `not_seen`,
+/// then it is opened again every `RETRY_WAITS` waits: the run goes on, and these changes are unknown
+/// until it opens. `wait` ends the wait with `true` at the stop request.
 fn listen<S: Source>(
-    opened: anyhow::Result<Listener<S>>,
+    mut open: impl FnMut() -> anyhow::Result<Listener<S>>,
     mut emit: impl FnMut(RtnlEvent),
     mut wait: impl FnMut() -> bool,
     stopping: impl Fn() -> bool,
 ) -> anyhow::Result<()> {
-    let mut listener = match opened {
-        Ok(l) => l,
-        Err(e) => {
-            warn!("rtnetlink events not seen: {e:#}");
-            emit(RtnlEvent::new(RtnlChange::NotSeen, None));
-            while !wait() {}
-            return Ok(());
+    let mut not_seen = false;
+    let mut listener = loop {
+        match open() {
+            Ok(l) => break l,
+            Err(e) if !not_seen => {
+                warn!("rtnetlink events not seen, retry every {RETRY_WAITS} s: {e:#}");
+                emit(RtnlEvent::new(RtnlChange::NotSeen, None));
+                not_seen = true;
+            }
+            Err(e) => tracing::debug!("rtnetlink events still not seen: {e:#}"),
+        }
+        for _ in 0..RETRY_WAITS {
+            if wait() {
+                return Ok(());
+            }
         }
     };
     while !stopping() {
@@ -52,32 +64,5 @@ fn listen<S: Source>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
-        let (tx, rx) = watch::channel(false);
-        assert!(!stop_wanted(&rx));
-        drop(tx);
-        assert!(stop_wanted(&rx));
-    }
-
-    #[test]
-    fn a_listener_that_cannot_open_says_not_seen_once_and_the_task_stays() {
-        let (mut stored, mut waits) = (Vec::new(), 0);
-        let opened: anyhow::Result<Listener<rtnl_events::Socket>> = Err(anyhow::anyhow!("denied"));
-        // The task ends only with the stop request: an early end would restart it again and again.
-        let ended = listen(
-            opened,
-            |e| stored.push(e),
-            || {
-                waits += 1;
-                waits == 3
-            },
-            || false,
-        );
-        assert!(ended.is_ok());
-        assert_eq!((stored, waits), (vec![RtnlEvent::new(RtnlChange::NotSeen, None)], 3));
-    }
-}
+#[path = "rtnl_task_tests.rs"]
+mod tests;

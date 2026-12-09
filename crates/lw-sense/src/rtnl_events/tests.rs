@@ -217,14 +217,50 @@ fn admin_down_records_the_routes_that_the_kernel_drops() {
     assert_eq!(changes(&got), [LinkDown, DefaultRouteRemoved]);
 }
 
+/// The changes of one lost kernel message: `before` is the state at the start, `after` the state
+/// that the new snapshot finds. The `gap` comes first.
+fn lost(ifaces: &[&str], before: Vec<u8>, after: Vec<u8>) -> Vec<(RtnlChange, Option<String>)> {
+    let fake = Fake { script: [(SEC, Received::Overrun), (2 * SEC, Received::Idle)].into(), snapshots: [before, after].into(), now: 0 };
+    let ifaces: Vec<String> = ifaces.iter().map(ToString::to_string).collect();
+    drain(Listener::new(fake, &ifaces).unwrap()).into_iter().map(|(_, e)| (e.change, e.iface)).collect()
+}
+
 #[test]
-fn a_lost_kernel_message_gives_a_gap_and_a_new_snapshot() {
+fn a_lost_kernel_message_gives_a_gap_and_the_differences_of_a_new_snapshot() {
+    let on = |idx, name: &str| carrier(idx, name, true);
+    let of = |change, name: &str| (change, Some(name.to_string()));
+    let gap = (Gap, None);
+    let two = [on(ETH, "eth0"), on(OTHER, "eth1")].concat();
+    let got = lost(&["eth0", "eth1"], two.clone(), [on(ETH, "eth0"), carrier(OTHER, "eth1", false)].concat());
+    assert_eq!(got, [gap.clone(), of(LinkDown, "eth1")], "one of two links went down and stays down");
+    assert_eq!(lost(&["eth0", "eth1"], two.clone(), two), std::slice::from_ref(&gap), "down and up again inside the gap: no record");
+
+    let gone = lost(&["eth0"], start_state(), Vec::new());
+    assert_eq!(gone, [gap.clone(), of(LinkRemoved, "eth0")], "the interface is gone");
+    let back = lost(&["eth0"], Vec::new(), on(ETH, "eth0"));
+    assert_eq!(back, [gap.clone(), of(LinkAdded, "eth0"), of(LinkUp, "eth0")], "the interface is new");
+
+    // Another address with the same route: the route is not reported as lost.
+    let moved = [on(ETH, "eth0"), addr_msg(20, ETH, 0, &[192, 0, 2, 8]), default_route(24, GW)].concat();
+    let got = lost(&["eth0"], start_state(), moved);
+    assert_eq!(got, [gap.clone(), of(SelfAddrAdded, "eth0"), of(SelfAddrRemoved, "eth0")]);
+    let no_route = [on(ETH, "eth0"), addr_msg(20, ETH, 0, &SELF)].concat();
+    assert_eq!(lost(&["eth0"], start_state(), no_route), [gap.clone(), of(DefaultRouteRemoved, "eth0")]);
+
+    let up = [start_state(), gateway(REACHABLE, Some(MAC_A))].concat();
+    let failed = [start_state(), gateway(FAILED, None)].concat();
+    assert_eq!(lost(&["eth0"], up.clone(), failed), [gap.clone(), of(GatewayFailed, "eth0")]);
+    // The kernel expired the neighbour entry: the gateway state is unknown, not changed.
+    assert_eq!(lost(&["eth0"], up, start_state()), [gap]);
+}
+
+#[test]
+fn a_link_that_went_down_in_lost_messages_can_come_up_again() {
     let script = vec![(SEC, Received::Overrun), (2 * SEC, Received::Idle), (3 * SEC, Received::Datagram(carrier(ETH, "eth0", true)))];
     let mut l = listener(script);
-    // The link went down in the lost messages: the snapshot after the gap has it.
-    l.source().snapshots.push_back(carrier(ETH, "eth0", false));
+    l.source().snapshots.push_back([carrier(ETH, "eth0", false), addr_msg(20, ETH, 0, &SELF), default_route(24, GW)].concat());
     let got = drain(l);
-    assert_eq!(changes(&got), [Gap, LinkUp]);
+    assert_eq!(changes(&got), [Gap, LinkDown, LinkUp]);
     assert_eq!(got[0].1.lost, None, "the count of lost kernel messages is unknown");
 }
 

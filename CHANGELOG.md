@@ -348,6 +348,12 @@ All notable changes to `linkwatch` are documented in this file.
 - **"Other network" and "DHCP server changed" say when every point was busy (task 0436):** in a pack
   with every point polluted, these two headlines keep their place and end with ", and every point
   was busy." in English and Ukrainian. They name no layer.
+- **ntfy shows the alert as text (task 0437, item 1):** an alert is sent as the plain text of the
+  alert in the request body, with the title in the `Title` header (UTF-8, as it is), `Priority` and
+  the bearer token as before. ntfy shows the body as the message, so the alert is readable on a
+  phone. The body is no longer a JSON object, so a webhook that parsed the old JSON no longer
+  works: alerts go to the web UI and ntfy only (owner, 2026-12-08). A title that is empty after
+  control characters are removed has no `Title` header.
 
 ### Removed
 - **Agent guard hooks:** `.claude/hooks/guard.sh`, `guard_git.py` and `guard-edit.sh` are removed
@@ -1077,6 +1083,16 @@ All notable changes to `linkwatch` are documented in this file.
   before the live verdict began (`verdict::limits::DHCP_CHANGE_OLD_S`). A recent change, or one
   whose time is not known, keeps the DHCP headline. The DHCP change stays in the findings and the
   security events. A finished report keeps the DHCP headline over a line outage (task 0291).
+
+- **rtnetlink events (task 0437, items 6 and 7):** an rtnetlink listener that cannot open (the
+  first snapshot can time out at a busy start) is opened again every 60 s, and writes `not_seen`
+  once; a stop request ends the wait within 1 s. After a `gap` (lost kernel messages) the listener
+  compares the new snapshot with the state before and writes each difference, so a link that went
+  down in the lost messages and stays down has a `link_down` after the `gap`. A link that went down
+  and up again in the loss gives no record.
+- **Run counters (task 0437, item 8):** `not_seen` lists `speed_mbps` and `duplex` of an interface
+  only when the file does not exist. Wi-Fi, or a cable port without carrier, has the file but no
+  value, and is no longer listed every 10 s.
 
 ### Changed
 - **Web UI modules (task 0345):** `timeline.ts`, `site.ts` and `wifi.ts` are split by concept

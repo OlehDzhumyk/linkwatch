@@ -1266,7 +1266,6 @@ dependencies = [
  "lw-config",
  "lw-tls",
  "rustls",
- "serde_json",
  "tokio",
  "tracing",
 ]

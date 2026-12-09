@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 mod host;
 mod link;
+#[cfg(test)]
+#[path = "run_counters_tests.rs"]
+mod not_seen_tests;
 mod psi;
 #[cfg(test)]
 mod tests;
@@ -49,7 +52,8 @@ impl Collector {
             .enumerate()
             .map(|(n, iface)| {
                 let old = before.and_then(|b| b.links.get(n)?.as_ref());
-                link_counters(iface, now.links.get(n).and_then(Option::as_ref), old, &mut not_seen)
+                let base = self.root.join("sys/class/net").join(iface);
+                link_counters(iface, &base, now.links.get(n).and_then(Option::as_ref), old, &mut not_seen)
             })
             .collect();
         let host = host_counters(&now.host, before.map(|b| &b.host), &mut not_seen);
@@ -64,7 +68,7 @@ fn change(now: Option<u64>, before: Option<u64>) -> Option<u64> {
     now?.checked_sub(before?)
 }
 
-fn link_counters(iface: &str, now: Option<&LinkRead>, before: Option<&LinkRead>, not_seen: &mut Vec<String>) -> LinkCounters {
+fn link_counters(iface: &str, base: &Path, now: Option<&LinkRead>, before: Option<&LinkRead>, not_seen: &mut Vec<String>) -> LinkCounters {
     let mut out = LinkCounters { iface: iface.to_string(), ..Default::default() };
     let Some(now) = now else {
         not_seen.push(iface.to_string());
@@ -87,8 +91,10 @@ fn link_counters(iface: &str, now: Option<&LinkRead>, before: Option<&LinkRead>,
     out.rx_dropped = counter("rx_dropped", |l| l.rx_dropped);
     out.tx_dropped = counter("tx_dropped", |l| l.tx_dropped);
     out.rx_crc_errors = counter("rx_crc_errors", |l| l.rx_crc_errors);
-    seen("speed_mbps", now.speed_mbps.is_some());
-    seen("duplex", now.duplex.is_some());
+    // Wi-Fi, or a cable port without carrier: the file is there, but the kernel gives -1 or an
+    // error. That value is unknown, the source is not missing.
+    seen("speed_mbps", now.speed_mbps.is_some() || base.join("speed").exists());
+    seen("duplex", now.duplex.is_some() || base.join("duplex").exists());
     out.speed_mbps = now.speed_mbps;
     out.duplex = now.duplex.clone();
     out
