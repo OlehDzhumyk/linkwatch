@@ -14,7 +14,7 @@
 //! | A new kernel index has the monitored name | `link_added`, then its changes |
 //! | Admin down, or the last IPv4 address removed (the kernel drops routes with no message) | `default_route_removed` |
 //! | More events than the rate bound (`limits::BURST`, then one each `REFILL_NS`) | the rest are counted in a `gap` with `lost` |
-//! | Socket buffer overflow (`ENOBUFS`), datagram cut or not parsable | `gap`, then a new snapshot of the state |
+//! | Socket buffer overflow (`ENOBUFS`), datagram cut or not parsable | `gap`, then a new snapshot; each difference to the state before is a change (a link that went down and stays down gives `link_down`; one that came back gives nothing) |
 //! | The socket cannot open | `not_seen` once (the run task); the run goes on |
 
 use crate::model::{RtnlChange, RtnlEvent};
@@ -78,15 +78,17 @@ impl<S: Source> Listener<S> {
     /// Takes the current state of `ifaces`, so that only changes are reported later.
     pub fn new(source: S, ifaces: &[String]) -> Result<Self> {
         let mut this = Self { source, tracker: Tracker::new(ifaces), budget: Budget::default(), stale: false };
+        // The first state is not a change.
         this.resnapshot()?;
         Ok(this)
     }
 
-    fn resnapshot(&mut self) -> Result<()> {
+    /// Takes a new snapshot; returns what differs from the state before.
+    fn resnapshot(&mut self) -> Result<Vec<RtnlEvent>> {
         let datagrams = self.source.snapshot()?;
-        self.tracker.reset(facts(&datagrams)?);
+        let changes = self.tracker.reset(facts(&datagrams)?);
         self.stale = false;
-        Ok(())
+        Ok(changes)
     }
 
     /// Waits for one receive and returns the changes it holds, within the rate bound.
@@ -98,7 +100,7 @@ impl<S: Source> Listener<S> {
                 Err(_) => self.lost(&mut found),
             },
             Received::Overrun => self.lost(&mut found),
-            Received::Idle if self.stale => self.resnapshot()?,
+            Received::Idle if self.stale => found = self.resnapshot()?,
             Received::Idle => {}
         }
         Ok(self.budget.admit(self.source.now_ns(), found))

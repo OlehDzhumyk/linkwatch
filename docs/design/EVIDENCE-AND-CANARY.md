@@ -93,7 +93,9 @@ Columns: **Proves** = which layer or observer fault the source can show.
    next to the 1 s probes. N7 and N18 are active and need a trigger. N20 is rejected.
 3. Free text (H14) is the main privacy risk. The reader keeps a fixed template list. It writes a
    template id and typed fields (driver, interface, reason code). It never writes a line.
-4. Each new fact is an observation, stored as an event detail. A driver or firmware reset fact
+4. Each new fact is an observation, stored as an event detail. Periodic data (the counters of
+   0422, N4, N16, H6, H7) is not an event: it is its own `Record` (`Record::Counters`, `host`
+   stream), not an `EventKind`. Only a change that has a time (0421, 0425) is an `EventKind`. A driver or firmware reset fact
    can raise the existing `driver_reset` host alert with no cause value (the field is optional
    today). Existing observer rules carry the attribution. No new `Verdict`, cause name or
    `HostAlertCause` value.

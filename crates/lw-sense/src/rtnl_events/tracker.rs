@@ -51,15 +51,21 @@ impl Tracker {
         Self { paths, salt: RandomState::new() }
     }
 
-    /// Replaces the state with a snapshot of the kernel, without events.
-    pub(super) fn reset(&mut self, facts: Vec<Kernel>) {
-        for p in &mut self.paths {
-            *p = Path { name: std::mem::take(&mut p.name), gateways: std::mem::take(&mut p.gateways), ..Path::default() };
-        }
+    /// Moves the state to a snapshot of the kernel and returns the differences, as the changes that
+    /// the lost messages would have given. A difference that came and went inside the loss is not
+    /// there. The first snapshot (empty state) gives events that the caller drops.
+    pub(super) fn reset(&mut self, facts: Vec<Kernel>) -> Vec<RtnlEvent> {
+        let paths = self.paths.iter().map(|p| Path { name: p.name.clone(), gateways: p.gateways.clone(), ..Path::default() }).collect();
+        let mut snapshot = Tracker { paths, salt: self.salt.clone() };
         let mut unused = Vec::new();
         for f in facts {
-            self.apply(f, &mut unused);
+            snapshot.apply(f, &mut unused);
         }
+        let mut changes = Vec::new();
+        for (path, new) in self.paths.iter_mut().zip(snapshot.paths) {
+            path.become_like(new, &mut changes);
+        }
+        changes
     }
 
     pub(super) fn apply(&mut self, fact: Kernel, out: &mut Vec<RtnlEvent>) {
@@ -192,6 +198,10 @@ impl Path {
         } else {
             return;
         };
+        self.set_neighbour(family, reachable, mac_hash, out);
+    }
+
+    fn set_neighbour(&mut self, family: IpFamily, reachable: bool, mac_hash: Option<u64>, out: &mut Vec<RtnlEvent>) {
         let before = self.neighbours.get(&family).copied();
         // A `FAILED` entry has no MAC: keep the last one, so a new device is seen after it.
         let now = Neighbour { reachable, mac_hash: mac_hash.or(before.and_then(|b| b.mac_hash)) };
@@ -203,6 +213,39 @@ impl Path {
         self.push(change, Some(family), out);
         if let Some(e) = out.last_mut() {
             e.gateway_mac_hash = now.mac_hash.map(|h| format!("{h:016x}"));
+        }
+    }
+
+    /// Moves to the state `new` of a snapshot, with the live change for each difference: the link,
+    /// then the addresses (new ones first, so the last IPv4 address never leaves a gap that drops
+    /// the routes), the routes and the gateway neighbour. A neighbour that the snapshot lacks (the
+    /// kernel expired it) is unknown, not changed.
+    fn become_like(&mut self, new: Path, out: &mut Vec<RtnlEvent>) {
+        match (self.index, new.index) {
+            (Some(_), None) => self.detach(out),
+            (old, Some(index)) if old != Some(index) => self.attach(index, out),
+            _ => {}
+        }
+        if self.carrier != new.carrier {
+            self.carrier = new.carrier;
+            self.push(if new.carrier { RtnlChange::LinkUp } else { RtnlChange::LinkDown }, None, out);
+        }
+        for addr in new.addrs.iter().filter(|a| !self.addrs.contains(a)) {
+            self.address(false, *addr, out);
+        }
+        let gone: Vec<_> = self.addrs.iter().filter(|a| !new.addrs.contains(a)).copied().collect();
+        for addr in gone {
+            self.address(true, addr, out);
+        }
+        let gone: Vec<_> = self.routes.keys().filter(|k| !new.routes.contains_key(k)).copied().collect();
+        for key in gone {
+            self.route(true, key, None, out);
+        }
+        for (key, gateway) in &new.routes {
+            self.route(false, *key, *gateway, out);
+        }
+        for (family, n) in &new.neighbours {
+            self.set_neighbour(*family, n.reachable, n.mac_hash, out);
         }
     }
 }

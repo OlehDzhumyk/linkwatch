@@ -1,4 +1,4 @@
-//! Optional webhook / ntfy alert notifications (pure Rust HTTP/HTTPS, non-blocking, rate-limited).
+//! Optional ntfy alert notifications (pure Rust HTTP/HTTPS, non-blocking, rate-limited).
 
 use crate::config::{Alerts, WebhookTarget, parse_webhook_url};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -68,28 +68,26 @@ fn sanitize_hdr(v: &str) -> String {
     v.chars().filter(|&c| !c.is_control()).take(180).collect()
 }
 
-/// Builds an HTTP/1.1 POST request compatible with both JSON webhooks and ntfy servers.
+/// Builds an HTTP/1.1 POST request for an ntfy topic (owner 2026-12-08: alerts go to the web UI and
+/// ntfy only). ntfy shows a raw body as the message, so the body is the plain text of the alert.
+/// The title goes in the `Title` header as UTF-8, which ntfy reads as it is; a title that is empty
+/// after `sanitize_hdr` has no header, so ntfy shows the topic.
 pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMsg) -> Vec<u8> {
-    let payload = serde_json::json!({
-        "key": msg.key,
-        "title": msg.title,
-        "message": msg.body,
-        "urgent": msg.urgent,
-        "ts": Utc::now().to_rfc3339(),
-    })
-    .to_string();
     let host_hdr = if (t.https && t.port == 443) || (!t.https && t.port == 80) { t.host.clone() } else { format!("{}:{}", t.host, t.port) };
     let mut req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: linkwatch\r\nContent-Type: application/json\r\nTitle: {}\r\nPriority: {}\r\n",
+        "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: linkwatch\r\nContent-Type: text/plain; charset=utf-8\r\nPriority: {}\r\n",
         t.path,
         host_hdr,
-        sanitize_hdr(&msg.title),
         if msg.urgent { "high" } else { "default" }
     );
+    let title = sanitize_hdr(&msg.title);
+    if !title.is_empty() {
+        req.push_str(&format!("Title: {title}\r\n"));
+    }
     if let Some(tok) = bearer.filter(|s| !s.is_empty()) {
         req.push_str(&format!("Authorization: Bearer {}\r\n", sanitize_hdr(tok)));
     }
-    req.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n{}", payload.len(), payload));
+    req.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n{}", msg.body.len(), msg.body));
     req.into_bytes()
 }
 
