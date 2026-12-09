@@ -17,10 +17,15 @@ fn day(d: u32) -> NaiveDate {
 }
 
 fn sample(iface: &str, role: IfaceRole, bad: bool) -> Record {
+    sample_load(iface, role, bad, false)
+}
+
+/// A sample; `load`: during our own speed test.
+fn sample_load(iface: &str, role: IfaceRole, bad: bool, load: bool) -> Record {
     let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
     let s = serde_json::json!({
         "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
-        "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
+        "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": load,
         "state": if bad { PathState::LanDown } else { PathState::Ok },
     });
     Record::Sample(serde_json::from_value(s).unwrap())
@@ -33,6 +38,11 @@ const BAD: [(i64, i64); 3] = [(1_800, 60), (3_540, 120), (3_600 + 36_000, 120)];
 /// Two paths, from 03-01 23:00 to 03-03 01:00 (26 h), the Wi-Fi outages of [`BAD`]; `hole`: no
 /// line for these seconds.
 fn session(data: &Path, name: &str, hole: Option<(i64, i64)>) -> PathBuf {
+    session_with_load(data, name, hole, None)
+}
+
+/// [`session`] with one more Wi-Fi outage `load` (start, seconds) during our own speed test.
+fn session_with_load(data: &Path, name: &str, hole: Option<(i64, i64)>, load: Option<(i64, i64)>) -> PathBuf {
     let mut meta = synth::meta(name, t0());
     meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
     let mut s = SynthSession::create(data, &meta, t0()).unwrap();
@@ -40,8 +50,10 @@ fn session(data: &Path, name: &str, hole: Option<(i64, i64)>) -> PathBuf {
         if hole.is_some_and(|(from, len)| (from..from + len).contains(&second)) {
             continue;
         }
-        let bad = BAD.iter().any(|(from, len)| (*from..from + len).contains(&second));
-        s.write(t0() + Duration::seconds(second), vec![sample("wlo1", IfaceRole::Wifi, bad), sample("eth0", IfaceRole::Ethernet, false)]);
+        let in_load = load.is_some_and(|(from, len)| (from..from + len).contains(&second));
+        let bad = in_load || BAD.iter().any(|(from, len)| (*from..from + len).contains(&second));
+        let wifi = sample_load("wlo1", IfaceRole::Wifi, bad, in_load);
+        s.write(t0() + Duration::seconds(second), vec![wifi, sample("eth0", IfaceRole::Ethernet, false)]);
     }
     let dir = s.dir().to_path_buf();
     s.finish().unwrap();
@@ -131,4 +143,20 @@ fn a_newer_summary_is_skipped_counted_and_never_rebuilt() {
     assert_eq!((list.days.len(), list.newer, list.malformed), (1, 1, 1));
     // The broken file is built again; the newer one is kept.
     assert_eq!(missing(data.path(), day(4)), vec![(dir.clone(), day(1))]);
+}
+
+/// Review r2 f1: the written file names how each incident counts. A Wi-Fi outage with the other
+/// path fine is a network incident; a 30 s drop during our own speed test is a load incident
+/// (`is_load_provoked`), never a network outage.
+#[test]
+fn the_written_file_names_the_kind_of_each_outage() {
+    let data = tempfile::tempdir().unwrap();
+    // 03-02 15:00 for 30 s, during our own speed test.
+    let dir = session_with_load(data.path(), "kinds", None, Some((3_600 + 15 * 3_600, 30)));
+    assert!(build_and_write(&dir, day(2)).unwrap());
+    let list = read_all(&dir);
+    let kinds: Vec<(String, String)> =
+        list.days[0].outages.iter().map(|o| (o.start.format("%H:%M:%S").to_string(), o.kind.clone())).collect();
+    let row = |t: &str, k: &str| (t.to_string(), k.to_string());
+    assert_eq!(kinds, vec![row("00:00:00", "network"), row("10:00:00", "network"), row("15:00:00", "load")]);
 }

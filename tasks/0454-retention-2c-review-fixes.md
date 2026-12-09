@@ -18,7 +18,7 @@ Review of 0326 round 2c (reviews of 0326 already have 2 rounds; this task holds 
 - [x] f2, f3: the regular-build and clock-step-back tests fail when their branch is deleted.
 - [x] f4: `DailyOutage` stores the incident kind (v1 is not frozen until merge).
 - [x] f5: phase B compares memory above the base. f6, f7, f8 fixed or stated.
-- [x] `src/cli/wire.rs` installs the builder (one line).
+- [x] `src/main.rs` (`Cmd::Run`) installs the builder (one line; coordinator moved it from `src/cli/wire.rs`).
 
 ## How to check
 
