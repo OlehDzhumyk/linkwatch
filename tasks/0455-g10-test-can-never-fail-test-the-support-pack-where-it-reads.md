@@ -1,22 +1,12 @@
 ---
 id: 0455
 title: G10 test can never fail: test the support pack where it reads files (review 0443 r2 f1)
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/w53-0455
 ---
-
-## Why
-
-## Done when
-
-- [ ] 
-- [ ] Owned files: 
-
-## How to check
-
 
 ## Why
 
@@ -24,7 +14,7 @@ Review 0443 r2 f1 (.git/handover/review-0443-s3-opus.md): `crates/lw-support-rep
 
 ## Done when
 
-- [ ] G10 runs the pack entry that reads the data dir (CLI or web download) and fails if `web-guests.toml` content reaches the pack.
+- [x] G10 runs the pack entry that reads the data dir (CLI or web download) and fails if `web-guests.toml` content reaches the pack.
 
 ## How to check
 
