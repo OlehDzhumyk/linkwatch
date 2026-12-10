@@ -1,5 +1,8 @@
+use super::devices::Devices;
+use super::facts::Facts;
 use super::fixture::{self, Field, field};
-use super::reader::Reader;
+use super::limits::{BATCH, MAX_STEPS, REPEAT_KEYS};
+use super::reader::{Reader, empty_step};
 use super::template::{Entry, Hit, classify};
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LogFact, LogTemplate};
 use std::path::Path;
@@ -7,13 +10,20 @@ use std::time::Duration;
 
 /// A word that is only in the message text: no stored field may hold it.
 const MARKER: &str = "zebracanary";
-const CAPACITY: usize = 10_100;
+/// Lines of other units over the entry budget of one poll (32 steps of 512 entries).
+const BACKLOG: usize = BATCH * MAX_STEPS + 600;
+const CAPACITY: usize = BACKLOG + 100;
 
 /// A fake sysfs: the monitored `wlo1` is index 3 on PCI device `0000:00:14.3`, driver `iwlwifi`.
 fn sysfs(root: &Path) {
-    let dev = root.join("devices/pci0000:00/0000:00:14.3");
-    let drv = root.join("bus/pci/drivers/iwlwifi");
-    let net = root.join("sys/class/net/wlo1");
+    sysfs_of(root, "wlo1", "0000:00:14.3", "iwlwifi");
+}
+
+/// A fake sysfs: the interface `name` is index 3 on the device `bus`, driver `driver`.
+fn sysfs_of(root: &Path, name: &str, bus: &str, driver: &str) {
+    let dev = root.join("devices").join(bus);
+    let drv = root.join("bus/drivers").join(driver);
+    let net = root.join("sys/class/net").join(name);
     for d in [&dev, &drv, &net] {
         std::fs::create_dir_all(d).unwrap();
     }
@@ -142,8 +152,8 @@ fn a_burst_of_kernel_lines_is_read_in_bounded_polls() {
 }
 
 /// The polls of the reader of [`open`] after `lines` were appended, until the first fact: the
-/// events of that poll, the full polls, and the polls. A long wait, so that the entry count ends
-/// a poll, not the clock (a slow debug host).
+/// events of that poll, the full polls (that poll too), and the polls. A long wait, so that the
+/// entry count ends a poll, not the clock (a slow debug host).
 fn until_hit(lines: Vec<Vec<Field>>) -> (Vec<EventKind>, usize, usize) {
     const LONG: Duration = Duration::from_secs(30);
     let (_dir, file, mut reader) = open(Duration::from_millis(20));
@@ -154,10 +164,40 @@ fn until_hit(lines: Vec<Vec<Field>>) -> (Vec<EventKind>, usize, usize) {
     loop {
         let polled = reader.poll().unwrap();
         polls += 1;
+        full += usize::from(polled.full);
         if !polled.events.is_empty() || polls == 100 {
             return (polled.events, full, polls);
         }
-        full += usize::from(polled.full);
+    }
+}
+
+/// A backlog over the entry budget of one poll pauses the reader exactly once before the hit
+/// behind it: the CPU bound of a busy host (0474 r1 f2).
+#[test]
+fn a_backlog_over_the_poll_budget_pauses_once_before_the_hit() {
+    let mut lines: Vec<Vec<Field>> = (0..BACKLOG).map(|i| unit("sshd.service", &format!("session {i} opened"))).collect();
+    lines.push(firmware_restart());
+    let (events, full, polls) = until_hit(lines);
+    assert_firmware_restart(&events, BACKLOG + 1);
+    assert_eq!((full, polls), (1, 2), "full polls and polls up to the hit");
+}
+
+/// A step that read nothing is a wait only when it took its whole wait. A slow scan of many files
+/// that returns before its wait ended is not a wait: the back-off starts (0474 r1 f1).
+#[test]
+fn a_step_is_empty_when_it_read_nothing_before_its_wait_ended() {
+    let ms = Duration::from_millis;
+    let rows = [
+        (ms(0), 0, true),
+        (ms(200), 0, true),
+        (ms(249), 0, true),
+        (ms(250), 0, false),
+        (ms(400), 0, false),
+        (ms(0), 1, false),
+        (ms(200), 1, false),
+    ];
+    for (elapsed, raw, empty) in rows {
+        assert_eq!(empty_step(elapsed, ms(250), raw), empty, "{elapsed:?} with {raw} entries");
     }
 }
 
@@ -215,10 +255,14 @@ fn hit(template: LogTemplate, driver: Option<&'static str>, iface: Option<&'stat
 #[test]
 fn the_templates_give_typed_parts_only() {
     use LogTemplate as T;
-    let rows: [(bool, &str, Option<Hit<'static>>); 14] = [
+    let rows: [(bool, &str, Option<Hit<'static>>); 17] = [
         (true, "iwlwifi 0000:00:14.3: Microcode SW error detected. Restarting 0x0.", hit(T::FirmwareRestart, Some("iwlwifi"), None, None)),
         (true, "brcmfmac: brcmf_fw_crashed: Firmware has halted or crashed", hit(T::FirmwareRestart, Some("brcmfmac"), None, None)),
         (true, "mt7921e 0000:01:00.0: chip reset", hit(T::FirmwareRestart, Some("mt7921e"), None, None)),
+        (true, "mt76: chip reset", hit(T::FirmwareRestart, Some("mt76"), None, None)),
+        // An interface name is not a driver (0423 r1 f4).
+        (true, "wlan1: firmware crashed", hit(T::FirmwareRestart, None, None, None)),
+        (true, "wlx02000000000a: firmware crashed", hit(T::FirmwareRestart, None, None, None)),
         (true, "usb 1-2: USB disconnect, device number 5", hit(T::UsbDisconnect, None, None, None)),
         (true, "usb 1-2: reset high-speed USB device number 5 using xhci_hcd", hit(T::UsbReset, None, None, None)),
         (true, "NETDEV WATCHDOG: eth0 (r8169): transmit queue 0 timed out", hit(T::TxTimeout, Some("r8169"), Some("eth0"), None)),
@@ -308,4 +352,72 @@ fn a_journal_that_cannot_be_read_says_why() {
     assert_eq!(not_seen(&denied), LogNotSeen::Permission);
     let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
     assert_eq!(not_seen(&sdjournal::SdJournalError::Io { op: "open", path: None, source: io }), LogNotSeen::Permission);
+}
+
+/// The events of `hits` (hit, `_KERNEL_DEVICE`, entry time in ms) on the fake sysfs at `root` with
+/// the monitored `wlo1`, one list for each hit.
+fn facts_of(root: &Path, hits: &[(Hit<'_>, Option<&str>, u64)]) -> Vec<Vec<EventKind>> {
+    let mut facts = Facts::new(Devices::new(root, &[("wlo1".to_string(), IfaceRole::Wifi)]));
+    let each = |(hit, device, ms): &(Hit<'_>, Option<&str>, u64)| {
+        let mut out = Vec::new();
+        facts.add(*hit, *device, ms * 1000, &mut out);
+        out
+    };
+    hits.iter().map(each).collect()
+}
+
+fn alerts(events: &[EventKind]) -> usize {
+    events.iter().filter(|e| matches!(e, EventKind::HostAlert { alert: HostAlertKind::DriverReset, .. })).count()
+}
+
+fn templates(events: &[EventKind]) -> Vec<LogTemplate> {
+    events.iter().filter_map(|e| if let EventKind::LogFact(f) = e { Some(f.template) } else { None }).collect()
+}
+
+/// A crash of a USB Wi-Fi adapter writes a USB reset and a firmware restart within 10 s: two
+/// facts, one `driver_reset` alert (0423 r1 f3).
+#[test]
+fn a_usb_crash_with_a_reset_and_a_firmware_restart_is_one_driver_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    sysfs_of(dir.path(), "wlo1", "1-2:1.0", "mt7921u");
+    let usb = Hit { template: LogTemplate::UsbReset, driver: None, iface: None, reason_code: None };
+    let firmware = Hit { template: LogTemplate::FirmwareRestart, driver: Some("mt7921u"), ..usb };
+    let got = facts_of(dir.path(), &[(usb, Some("+usb:1-2"), 1_000), (firmware, Some("+usb:1-2:1.0"), 3_000)]).concat();
+    assert_eq!(templates(&got), [LogTemplate::UsbReset, LogTemplate::FirmwareRestart], "{got:?}");
+    assert_eq!(alerts(&got), 1, "{got:?}");
+}
+
+/// A flood of firmware lines with more driver names than the repeat table keeps does not drop
+/// the window of a monitored interface: its crash dump stays one fact and one alert (0423 r1 f3).
+#[test]
+fn a_flood_of_driver_names_keeps_the_window_of_a_monitored_interface() {
+    let dir = tempfile::tempdir().unwrap();
+    sysfs(dir.path());
+    let restart = Hit { template: LogTemplate::FirmwareRestart, driver: Some("iwlwifi"), iface: None, reason_code: None };
+    let names: Vec<String> = (0..2 * REPEAT_KEYS).map(|i| format!("flood{i}")).collect();
+    let flood = names.iter().zip(1_000..).map(|(n, ms)| (Hit { driver: Some(n.as_str()), ..restart }, Some("+pci:0000:02:00.0"), ms));
+    let mut hits = vec![(restart, Some("+pci:0000:00:14.3"), 500)];
+    hits.extend(flood);
+    hits.push((restart, Some("+pci:0000:00:14.3"), 5_000));
+    let got = facts_of(dir.path(), &hits);
+    assert_eq!(alerts(&got[0]), 1);
+    assert!(got[1..hits.len() - 1].iter().all(|e| templates(e) == [LogTemplate::FirmwareRestart]), "each new driver is one fact");
+    assert_eq!(got[hits.len() - 1], [], "the same crash 4.5 s later");
+}
+
+/// A first word that names a monitored interface is not a driver: the templates do not know the
+/// monitored names, so the facts check them (0423 r1 f4).
+#[test]
+fn a_monitored_interface_name_is_not_a_driver() {
+    let dir = tempfile::tempdir().unwrap();
+    sysfs(dir.path());
+    let restart = Hit { template: LogTemplate::FirmwareRestart, driver: Some("wlo1"), iface: None, reason_code: None };
+    let got = facts_of(dir.path(), &[(restart, None, 1_000)]).concat();
+    assert_eq!(
+        got,
+        [EventKind::LogFact(LogFact {
+            at: chrono::DateTime::from_timestamp_micros(1_000_000),
+            ..LogFact::new(LogTemplate::FirmwareRestart)
+        })]
+    );
 }

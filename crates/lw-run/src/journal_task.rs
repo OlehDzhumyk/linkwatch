@@ -29,7 +29,6 @@ impl Source for Reader {
 }
 
 pub(super) async fn journal_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let ifaces: Vec<(String, IfaceRole)> = ctx.ifaces.get().to_vec();
     tokio::task::spawn_blocking(move || {
         let stop = || stop_wanted(&ctx.shutdown);
         let pause = |d: Duration| {
@@ -39,8 +38,8 @@ pub(super) async fn journal_loop(ctx: Ctx) -> anyhow::Result<()> {
                 left = left.saturating_sub(limits::IDLE);
             }
         };
-        let open = || Reader::open(&journal::default_dirs(), std::path::Path::new("/"), &ifaces);
-        follow(open, |e| ctx.emit(e), pause, stop)
+        let open = |ifaces: &[(String, IfaceRole)]| Reader::open(&journal::default_dirs(), std::path::Path::new("/"), ifaces);
+        follow(|| ctx.ifaces.get(), open, |e| ctx.emit(e), pause, stop)
     })
     .await
     .context("journal thread")
@@ -55,14 +54,16 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
 /// Stores the facts until the stop request. A journal that cannot open gives one `not_seen` (and
 /// one log line); a failed poll gives a `gap`. Both get a new try after `RETRY`. The run goes on.
 fn follow<S: Source>(
-    mut open: impl FnMut() -> Result<S, OpenError>,
+    ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
+    mut open: impl FnMut(&[(String, IfaceRole)]) -> Result<S, OpenError>,
     mut emit: impl FnMut(EventKind),
     mut pause: impl FnMut(Duration),
     stopping: impl Fn() -> bool,
 ) {
     let mut said_not_seen = false;
+    let list = ifaces();
     while !stopping() {
-        match open() {
+        match open(&list) {
             Ok(mut reader) => {
                 said_not_seen = false;
                 while !stopping() {
