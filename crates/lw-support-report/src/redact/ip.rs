@@ -4,7 +4,7 @@
 /// Private, shared, link-local and loopback IPv4 addresses (`Ipv4Scope::is_lan`, task 0486). Every
 /// address is replaced; these by 192.0.2.x, all others by 198.51.100.x.
 fn is_private_v4(o: [u8; 4]) -> bool {
-    lw_model::Ipv4Scope::of(o.into()).is_lan()
+    crate::model::Ipv4Scope::of(o.into()).is_lan()
 }
 
 pub(super) fn mask_ipv4s(raw: &str) -> String {
