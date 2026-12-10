@@ -43,8 +43,9 @@ struct Step {
     raw: usize,
     /// Entries that passed the filter.
     matched: usize,
-    /// The step returned at once: nothing to read, or a file it cannot read.
-    at_once: bool,
+    /// The step read nothing and returned before its wait ended: an object write before its
+    /// header, or a file that the library cannot read.
+    empty: bool,
 }
 
 /// The tail of the journal files from the time of [`Reader::open`].
@@ -118,14 +119,15 @@ impl Reader {
             out.steps += 1;
             out.entries += step.matched;
             self.busy = if step.raw >= BATCH { self.busy + 1 } else { 0 };
-            self.empty = if step.at_once && step.raw == 0 { self.empty + 1 } else { 0 };
+            self.empty = if step.empty { self.empty + 1 } else { 0 };
             if step.matched > 0 || started.elapsed() >= self.wait {
                 break;
             }
-            // A step that returned at once with nothing is not a wait. Once it can be an object
-            // write before its header: step again after one step wait. Twice in a row it is a file
-            // that the library cannot open and scans again at each step: wait the rest of the
-            // poll, as the library itself does then (`retry_backoff_requested`).
+            // A step that read nothing before its wait ended is not a wait. Once it can be an
+            // object write before its header: step again after one step wait. Twice in a row it is
+            // a file that the library cannot open and scans again at each step. The library backs
+            // off one `poll_interval` then (`retry_backoff_requested`); this reader backs off the
+            // rest of the poll: one scan a second, not four.
             let rest = self.wait.saturating_sub(started.elapsed());
             match self.empty {
                 0 => {}
@@ -146,10 +148,10 @@ impl Reader {
     fn step(&mut self, out: &mut Vec<EventKind>) -> anyhow::Result<Step> {
         let started = Instant::now();
         self.live.poll_once().map_err(|e| anyhow::anyhow!(short(&e.to_string())))?;
-        let at_once = started.elapsed() < self.step / 2;
+        let elapsed = started.elapsed();
         let raw = std::iter::from_fn(|| self.raw.try_recv().ok()).count();
         let matched = self.drain(out)?;
-        Ok(Step { raw, matched, at_once })
+        Ok(Step { raw, matched, empty: empty_step(elapsed, self.step, raw) })
     }
 
     /// The allowed entries of the last step: their count.
@@ -188,6 +190,13 @@ impl Reader {
             }
         }
     }
+}
+
+/// A step that read `raw` file entries in `elapsed`, with the step wait `step`, read nothing and
+/// returned before its wait ended: it is not a wait. A full scan of many files can take more than
+/// half a step and is still not a wait (0474 r1 f1).
+pub(super) fn empty_step(elapsed: Duration, step: Duration, raw: usize) -> bool {
+    raw == 0 && elapsed < step
 }
 
 /// The allow-list as exact `_SYSTEMD_UNIT` values.
