@@ -62,10 +62,12 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         }
     }
 
-    // Review 0427b r1 f2: the evidence part keeps its room; the incident rows take what is left.
+    // Review 0427b r1 f2, 0428 r1 f4: the evidence and marks parts keep their room; the incident
+    // rows take what is left.
     let evidence = evidence::short(pack);
+    let marks = crate::marks::short(pack); // task 0428
     if !pack.incidents.is_empty() {
-        let section = short_incidents(pack, &s, evidence.chars().count());
+        let section = short_incidents(pack, &s, evidence.chars().count() + marks.chars().count());
         s.push_str(&section);
     } else if !pack.points.is_empty() {
         let _ = writeln!(s, "\n{}:", h.points);
@@ -80,7 +82,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     }
 
     s.push_str(&evidence);
-    s.push_str(&crate::marks::short(pack)); // task 0428
+    s.push_str(&marks);
 
     if let Some(m) = pack.methodology.first() {
         let _ = write!(s, "\n{m}");
@@ -90,8 +92,8 @@ pub fn render_short_text(pack: &SupportPack) -> String {
 }
 
 /// The incident section of the ticket text. It lists as many rows as fit after `before` and
-/// before the `reserved` characters of the evidence part, so the cut at `SHORT_TEXT_LIMIT` never
-/// makes the "N of M shown" line false and never cuts the evidence part.
+/// before the `reserved` characters of the evidence and marks parts, so the cut at
+/// `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false and never cuts these parts.
 fn short_incidents(pack: &SupportPack, before: &str, reserved: usize) -> String {
     let h = i18n::sec_headings(pack.lang);
     let order = RowOrder::of(pack.audience);
