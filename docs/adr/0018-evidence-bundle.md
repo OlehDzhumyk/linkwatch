@@ -187,7 +187,8 @@ nothing that redactor masks.
 | BSSID (own AP) | Wi-Fi lines, `Roam`, `Reconnect`, `WifiDisconnect` | `ap1`, `ap2` ... per bundle, in order of first appearance |
 | Neighbour SSID, BSSID | scan lines | SSID removed; BSSID as `nb1`, `nb2` ...; a scan BSSID equal to an own-AP BSSID of the bundle takes its `apN` name |
 | LAN, gateway, MAC address | samples, events | role: `self`, `gateway`, `dns_router`, `lan` |
-| Public target, ISP hop address | samples | role: `internet`, `isp_hop`, `dns_public` |
+| Public target, ISP hop address | samples | role: `internet`, `isp_hop`, `dns_public` (only a global address, `Ipv4Scope`, task 0486) |
+| Interface name made from a MAC (`wlx`, `enx`, `wwx` and 12 hex digits) | every `iface` field | alias of its kind: `wifi-usb`, `eth-usb`, `wwan-usb` (task 0486) |
 | Lease addresses (`LeaseHost.addr` in `LeaseInfo.server`, `LeaseInfo.dns`, `DhcpLeaseEvent.prev_server`) | `DhcpLease` events | `addr` not copied; `role` stays |
 | Point, label, note of the session; session id | `meta.json`, session dir name | not stored |
 | Mark note | `Mark` event | not copied: `mark_id` and time only |
@@ -195,7 +196,10 @@ nothing that redactor masks.
 1. Test (0427a): a session with a planted SSID, BSSID, neighbour SSID, LAN address, ISP hop
    note, point name, host-alert detail, mark note and a public lease server address. No byte of the bundle or of the index holds
    any of them.
-2. Interface names (`wlo1`, `eth0`) stay: the pack rules treat them as not private.
+2. Interface names (`wlo1`, `eth0`) stay: the pack rules treat them as not private. A name made
+   from a MAC is the exception (task 0486): it holds the MAC, so it becomes the alias of its kind
+   (`lw_model::iface_alias`). Two such names of one kind get the same alias. The index `paths`
+   keep the stored name: the index is not a bundle.
 
 ### D6. Readers
 
