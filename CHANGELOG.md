@@ -118,6 +118,10 @@ All notable changes to `linkwatch` are documented in this file.
   a link named in the config gets no line. An LTE stick in router mode (HiLink type, `cdc_ether`,
   a vendor MAC) is now a path in auto mode too: it measures a mobile uplink; name the interfaces
   under `[[interfaces]]` to leave it out.
+- **The pack says when the person must choose the recipient (task 0376):** the readiness of a
+  pack to the provider has `choose_recipient` (true for a Wi-Fi-only, load-only or rogue-DHCP
+  fault, or a measuring host that was not clean). The support dialog reads only this field; it no
+  longer looks for the code `warn_observer_polluted`.
 - **Only a listed key may be missing after an upgrade (task 0480, E5):** the session choice no
   longer fills every missing measurement key with the default of the new package. A key of the
   explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `auto`) may be
