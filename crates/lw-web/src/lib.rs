@@ -379,6 +379,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 #[cfg(test)]
 mod demo;
 #[cfg(test)]
+mod evidence_tests; // task 0427 part b
+#[cfg(test)]
 mod fs_web_tests;
 #[cfg(test)]
 mod guest_tests;

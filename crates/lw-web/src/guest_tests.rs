@@ -61,7 +61,7 @@ fn write_token(path: &Path, secret: &str) {
 /// A server with the guests file in `dir`, a running session and a fake run loop that counts
 /// switches. `token_file`: the owner token from a file in `dir` (re-read on every request), else
 /// the config token [`TOK`].
-async fn start(dir: &Path, token_file: bool) -> (SocketAddr, Counter) {
+pub(super) async fn start(dir: &Path, token_file: bool) -> (SocketAddr, Counter) {
     let live = Live::new();
     live.update(|s| s.session = Some(meta_at("cur", Some("B1/F2/R3"), chrono::Utc::now())));
     let (ctl, mut rx) = crate::control::channel();
@@ -91,7 +91,7 @@ fn bearer(tok: &str) -> String {
     format!("Authorization: Bearer {tok}")
 }
 
-fn cookie(secret: &str) -> String {
+pub(super) fn cookie(secret: &str) -> String {
     format!("Cookie: linkwatch_token={secret}")
 }
 
@@ -107,7 +107,7 @@ async fn guest_as(addr: SocketAddr, owner_auth: &str, name: &str) -> String {
     cookie_value(&head, "linkwatch_token").unwrap_or_else(|| panic!("no guest cookie: {head}")).to_string()
 }
 
-async fn guest(addr: SocketAddr, name: &str) -> String {
+pub(super) async fn guest(addr: SocketAddr, name: &str) -> String {
     guest_as(addr, AUTH, name).await
 }
 

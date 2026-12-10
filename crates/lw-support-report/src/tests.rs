@@ -12,6 +12,7 @@ use std::net::Ipv4Addr;
 
 mod ask_words;
 mod coverage_limits;
+mod evidence_pack;
 mod golden_packs;
 mod headline;
 mod limits;
