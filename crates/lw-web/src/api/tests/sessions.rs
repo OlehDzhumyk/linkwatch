@@ -326,15 +326,20 @@ type Plan = fn(usize, i64) -> [Option<Tick>; 2];
 /// with the `summary.json` that the live loop wrote: `live_pct` (its last run, observer ticks
 /// counted, 0 when unmeasured, as before task 0261).
 fn list_session(data: &std::path::Path, id: &str, runs: usize, plan: Plan, live_pct: f64) {
+    list_session_gap(data, id, runs, plan, live_pct, 100);
+}
+
+/// [`list_session`] with a restart `gap_s` seconds after the end of the first run.
+fn list_session_gap(data: &std::path::Path, id: &str, runs: usize, plan: Plan, live_pct: f64, gap_s: i64) {
     use crate::model::IfaceRole::{Ethernet, Wifi};
     use crate::store::synth::{self, SynthSession};
     let t0 = chrono::Utc::now() - chrono::TimeDelta::hours(3);
-    let at = |run: usize, i: i64| t0 + chrono::TimeDelta::seconds(700 * run as i64 + i);
+    let at = |run: usize, i: i64| t0 + chrono::TimeDelta::seconds((600 + gap_s) * run as i64 + i);
     let mut s = SynthSession::create(data, &synth::meta(id, t0), t0).unwrap();
     for run in 0..runs {
         if run > 0 {
             s = s.restart(&format!("r{run}"), "b", at(run, 0)).unwrap().0;
-            let start = EventKind::Start { version: "x".into(), gap_s: Some(100.0), boot_id: "b".into(), prev_boot_id: None };
+            let start = EventKind::Start { version: "x".into(), gap_s: Some(gap_s as f64), boot_id: "b".into(), prev_boot_id: None };
             s.write(at(run, 0), vec![Record::Event(start)]);
         }
         for i in 0..600 {
@@ -412,5 +417,30 @@ async fn the_session_list_gives_the_availability_of_the_report() {
         want.push((id, report.map(|v| format!("{v:.2}")), report.map(|v| format!("{v:.2}"))));
     }
     assert_eq!(got, want, "(session, report, list after the report)");
+    let _ = stop.send(());
+}
+
+/// Task 0470 r1 f1: when the session list gives the availability of the report, it gives the
+/// coverage of the same report beside it. summary.json covers the last run only, so it never sees
+/// the 2 h between two runs.
+#[tokio::test]
+async fn the_session_list_gives_the_coverage_of_the_report_with_its_availability() {
+    let d = tempfile::tempdir().unwrap();
+    let data = d.path().to_path_buf();
+    // Two fully measured runs of 600 s, 2 h apart: the summary.json of run 2 says 100 % measured.
+    tokio::task::spawn_blocking(move || list_session_gap(&data, "gap", 2, |_, _| [Some(Tick::Up), Some(Tick::Up)], 100.0, 7200))
+        .await
+        .unwrap();
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    let (code, body) = get(addr, "/api/report?session=gap").await;
+    assert_eq!(code, 200, "{body}");
+    let first = json(&body)["ifaces"][0].clone();
+    assert_eq!(first["coverage"]["no_data_s"], 7200, "the report: no data 2:00:00 {first}");
+    let list = json(&get(addr, "/api/sessions").await.1);
+    let entry = list["sessions"].as_array().unwrap().iter().find(|s| s["id"] == "gap").unwrap().clone();
+    assert_eq!(entry["availability_pct"], 100.0, "the availability of the report");
+    // 1200 measured of 8400 s: 14 %, the note of the report.
+    assert_eq!(entry["measured_pct"], 14, "the coverage of the same report: {entry}");
+    assert_eq!(entry["measured_pct"], first["coverage_note_pct"]);
     let _ = stop.send(());
 }
