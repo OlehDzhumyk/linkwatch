@@ -58,7 +58,13 @@ pub struct RunOpts {
     pub point: Option<String>,
     pub label: Option<String>,
     pub new_session: bool,
+    /// The readiness level of each finished start check of the process (task 0461). The binary
+    /// runs the check beside the run (lw-run imports no lw-check); `None`: no check, unknown.
+    pub readiness: Option<ReadinessFeed>,
 }
+
+/// The readiness of the newest finished start check: `None` until the first one ends.
+pub type ReadinessFeed = watch::Receiver<Option<StartReadiness>>;
 
 /// Shared handles for all tasks.
 #[derive(Clone)]
@@ -281,12 +287,15 @@ struct Process {
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
     watch_tap: target_watch::WatchTap,
+    /// The start check results ([`RunOpts::readiness`]).
+    readiness: Option<ReadinessFeed>,
 }
 
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
         let config_json = config_json(&cfg);
-        Self { cfg, ifaces: hot_add::IfaceList::new(ifaces), hot_add: None, live, config_json, watch_tap: Default::default() }
+        let ifaces = hot_add::IfaceList::new(ifaces);
+        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness: None }
     }
 }
 
@@ -366,6 +375,7 @@ pub(crate) async fn run_on(
 
     let mut p = Process::new(cfg.clone(), ifaces, live.clone());
     p.hot_add = auto_mode(&cfg).then_some(sys);
+    p.readiness = opts.readiness.clone();
     // The one serial low-priority queue of the process (ADR 0013 D5 rule 8), for the web report
     // and the store of every session; `MemTotal` is read once here (D5 rule 1).
     let queue = heavy_queue::shared().context("cannot start the heavy-work thread")?;

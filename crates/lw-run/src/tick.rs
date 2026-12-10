@@ -110,6 +110,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let tp = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
+        verdict.read_canary(&ctx.live, at); // the canary health facts: memory only (task 0461)
         let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), at);
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);

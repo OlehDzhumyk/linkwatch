@@ -323,3 +323,41 @@ fn building_older_days_after_the_newest_one_reads_no_older_day_again() {
     }
     assert_eq!(marks(&build(&dir, day(19)).unwrap().unwrap()), vec![Some((true, None))]);
 }
+
+fn start_event() -> EventKind {
+    EventKind::Start { version: "x".into(), gap_s: None, boot_id: String::new(), prev_boot_id: None }
+}
+
+/// Review 0435 r2 f6: a run longer than the retention age. The daily summary of day 19 carries the
+/// readiness of the run; retention deletes days 1 to 19; a new process (no memo) builds day 20 with
+/// that readiness, never "unknown" from history and never "healthy" without it.
+#[test]
+fn a_day_built_after_retention_deleted_the_start_of_the_run_uses_the_carried_readiness() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h, s| Utc.with_ymd_and_hms(2026, 3, d, h, 0, s).unwrap();
+    let events = [(at(1, 1, 0), start_event()), (at(1, 1, 5), readiness(StartReadiness::Go))];
+    let dir = sparse_session(data.path(), "lost", 20, &[ten(20)], &events);
+    build_and_write(&dir, day(19)).unwrap();
+    assert_eq!(read_all(&dir).days[0].readiness, Some(StartReadiness::Go), "day 19 carries the readiness");
+    for f in store::list_stream_files(&dir).unwrap().into_iter().filter(|f| f.day < day(20)) {
+        std::fs::remove_file(f.path).unwrap();
+    }
+    crate::daily_canary::forget(&dir);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![Some((true, None))]);
+    // The same loss with no summary to carry it: unknown.
+    std::fs::remove_file(path(&dir, day(19))).unwrap();
+    crate::daily_canary::forget(&dir);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![None]);
+}
+
+/// Task 0461: a run that started without a readiness event after a GO run (a check that did not
+/// end) gives "unknown", not the GO of the run before.
+#[test]
+fn a_restart_without_readiness_does_not_take_the_level_of_the_run_before() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h| Utc.with_ymd_and_hms(2026, 3, d, h, 0, 0).unwrap();
+    let events = [(at(1, 1), start_event()), (at(1, 1), readiness(StartReadiness::Go)), (at(3, 3), start_event())];
+    let dir = sparse_session(data.path(), "restart_none", 4, &[ten(2), ten(3)], &events);
+    let of = |d| marks(&build(&dir, day(d)).unwrap().unwrap());
+    assert_eq!((of(2), of(3)), (vec![Some((true, None))], vec![None]));
+}

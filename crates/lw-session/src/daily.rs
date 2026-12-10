@@ -102,6 +102,7 @@ pub fn build(dir: &Path, day: NaiveDate) -> anyhow::Result<Option<DailySummary>>
         worst_hours: worst_hours(&r.episodes, start),
         trust: DailyTrust { observer_trust: name(&r.observer_trust.level), host_alerts: facts.host_alert_count() },
         monitor_gaps_s,
+        readiness: facts.readiness_at(span.1),
     }))
 }
 

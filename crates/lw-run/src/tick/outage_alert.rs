@@ -3,6 +3,7 @@
 use super::*;
 use lw_core::verdict::Headline;
 use lw_core::verdict::alert_text::{self, AlertText};
+use lw_core::verdict::canary_health::CanaryHealth;
 use lw_core::verdict::text::Lang;
 
 /// Which outage alert the last tick may send ([`OverrunHold::alert_gate`]). The recovery message
@@ -36,19 +37,28 @@ fn words(of: impl Fn(Lang) -> AlertText) -> (lw_live::AlertWords, lw_live::Alert
 
 /// The outage alert. When the host ran late ([`AlertGate::HostStalled`]), the alert names the
 /// host, not the network, and has its own key: the urgent alert that can follow it is not held
-/// back by its cooldown. The words come from the live-only rule ([`alert_text::outage`]): the
-/// headline of the live verdict, who is to blame, how long. A layer of one path says that the
-/// router itself is not excluded (ADR 0010).
-fn outage_msg(live: LiveVerdict, lasted_s: u64, host_stalled: bool, lang: Lang, at: Time) -> Option<(Headline, Fired)> {
+/// back by its cooldown. The words come from the live-only rule ([`alert_text::outage_with_canary`]):
+/// the headline of the live verdict, who is to blame, how long, and the canary health mark (task
+/// 0461): a mark that is not healthy blames no network. A layer of one path says that the router
+/// itself is not excluded (ADR 0010).
+fn outage_msg(
+    live: LiveVerdict,
+    lasted_s: u64,
+    host_stalled: bool,
+    canary: CanaryHealth,
+    lang: Lang,
+    at: Time,
+) -> Option<(Headline, Fired)> {
     // The gate decides the blame: the stall mark of the text is the gate of this alert.
     let live = LiveVerdict { host_stalled, ..live };
     let v_str = live.verdict.as_str();
-    let (h, text) = alert_text::outage(lang, live, lasted_s)?;
-    let (en, uk) = words(|l| alert_text::outage(l, live, lasted_s).map_or_else(|| text.clone(), |(_, t)| t));
+    let (h, text) = alert_text::outage_with_canary(lang, live, lasted_s, canary)?;
+    let (en, uk) = words(|l| alert_text::outage_with_canary(l, live, lasted_s, canary).map_or_else(|| text.clone(), |(_, t)| t));
     let kind = if host_stalled { lw_live::AlertKind::HostStalled } else { lw_live::AlertKind::Network };
     let key = if host_stalled { format!("outage:{v_str}:host_stalled") } else { format!("outage:{v_str}") };
     let msg = notify::AlertMsg { key, title: text.title, body: text.body, urgent: !host_stalled };
-    Some((h, Fired { msg, entry: lw_live::AlertEntry { at, kind, verdict: live.verdict, en, uk } }))
+    let entry = lw_live::AlertEntry { at, kind, verdict: live.verdict, en, uk, canary: canary.stored() };
+    Some((h, Fired { msg, entry }))
 }
 
 type Time = chrono::DateTime<chrono::Utc>;
@@ -81,8 +91,17 @@ impl OutageAlert {
 
     /// The outage alert once a bad run lasted `min_outage_s` since `since`
     /// ([`VerdictTrack::outage_since`]: across layer changes, task 0362) and the gate lets it go,
-    /// and the recovery message when the paths are healthy again.
-    pub(super) fn fire(&mut self, live: LiveVerdict, since: Time, gate: AlertGate, at: Time, min_outage_s: u64) -> Option<Fired> {
+    /// and the recovery message when the paths are healthy again. `canary`: the mark of the outage
+    /// ([`VerdictTrack::step`], task 0461).
+    pub(super) fn fire(
+        &mut self,
+        live: LiveVerdict,
+        since: Time,
+        gate: AlertGate,
+        at: Time,
+        min_outage_s: u64,
+        canary: CanaryHealth,
+    ) -> Option<Fired> {
         let host_stalled = gate == AlertGate::HostStalled;
         // SinglePath is only returned when the single comparable path is failing.
         let is_bad = live.failing();
@@ -92,7 +111,7 @@ impl OutageAlert {
             // The real length of the bad run, not the limit: after a long host stall and the
             // proof gate the urgent alert names the whole outage (review 0420 f1).
             let lasted_s = u64::try_from((at - since).num_seconds()).unwrap_or(0);
-            let (h, fired) = outage_msg(live, lasted_s, host_stalled, self.lang, at)?;
+            let (h, fired) = outage_msg(live, lasted_s, host_stalled, canary, self.lang, at)?;
             self.sent = Some(h);
             self.as_stall = host_stalled;
             return Some(fired);
@@ -104,10 +123,12 @@ impl OutageAlert {
         let text = alert_text::recovery(self.lang, &prev);
         let (en, uk) = words(|l| alert_text::recovery(l, &prev));
         let msg = notify::AlertMsg { key: "outage:recovery".into(), title: text.title, body: text.body, urgent: false };
-        Some(Fired { msg, entry: lw_live::AlertEntry { at, kind: lw_live::AlertKind::Recovery, verdict: Verdict::AllOk, en, uk } })
+        let entry = lw_live::AlertEntry { at, kind: lw_live::AlertKind::Recovery, verdict: Verdict::AllOk, en, uk, canary: None };
+        Some(Fired { msg, entry })
     }
 
-    /// [`OutageAlert::fire`] without the web entry: the message only (the test oracles).
+    /// [`OutageAlert::fire`] without the web entry and with no canary input (unknown, as the tick
+    /// track has with no readiness): the message only (the test oracles).
     #[cfg(test)]
     pub(super) fn decide(
         &mut self,
@@ -117,7 +138,7 @@ impl OutageAlert {
         at: Time,
         min_outage_s: u64,
     ) -> Option<notify::AlertMsg> {
-        self.fire(live, since, gate, at, min_outage_s).map(|f| f.msg)
+        self.fire(live, since, gate, at, min_outage_s, CanaryHealth::Unknown).map(|f| f.msg)
     }
 }
 
@@ -126,6 +147,8 @@ mod tests {
     use super::*;
     use chrono::{DateTime, Duration};
     use lw_core::verdict::{Basis, Counts, text};
+
+    const U: CanaryHealth = CanaryHealth::Unknown;
 
     /// Task 0420: the alert says the headline of its live verdict in the alert language (the
     /// words of `Basis::headline` for the same live verdict), never the code of the layer.
@@ -136,20 +159,20 @@ mod tests {
         let basis = Basis { layer: None, counts: Counts::default() };
         for lang in [Lang::En, Lang::Uk] {
             let mut alert = OutageAlert::new(lang);
-            let fired = alert.fire(wifi, t0, AlertGate::Network, t0 + Duration::seconds(60), 30).expect("an outage alert");
+            let fired = alert.fire(wifi, t0, AlertGate::Network, t0 + Duration::seconds(60), 30, U).expect("an outage alert");
             let msg = &fired.msg;
             let sentence = text::localized(lang, &basis.headline(Some(wifi)));
             assert!(msg.body.contains(&sentence), "{lang:?}: {}", msg.body);
             assert!(!format!("{} {}", msg.title, msg.body).contains("wifi_problem"), "{lang:?}: {} {}", msg.title, msg.body);
             // The blame and the title of the network alert; the web UI shows the same decided alert.
-            let (_, words) = alert_text::outage(lang, wifi, 60).expect("words: the run lasted 60 s");
+            let (_, words) = alert_text::outage_with_canary(lang, wifi, 60, U).expect("words: the run lasted 60 s");
             assert_eq!((&msg.title, &msg.body), (&words.title, &words.body));
             let web = if lang == Lang::En { &fired.entry.en } else { &fired.entry.uk };
             assert_eq!((&web.title, &web.body), (&msg.title, &msg.body));
             assert_eq!(fired.entry.kind, lw_live::AlertKind::Network);
             // The recovery names the sentence of the alert, in the same language.
             let ok = LiveVerdict::new(Verdict::AllOk, false);
-            let rec = alert.fire(ok, t0, AlertGate::Network, t0 + Duration::seconds(70), 30).expect("the recovery");
+            let rec = alert.fire(ok, t0, AlertGate::Network, t0 + Duration::seconds(70), 30, U).expect("the recovery");
             assert!(rec.msg.body.contains(&sentence), "{lang:?}: {}", rec.msg.body);
             assert_eq!(rec.entry.kind, lw_live::AlertKind::Recovery);
         }
@@ -164,7 +187,7 @@ mod tests {
         let rp = LiveVerdict::new(Verdict::RouterProblem, false);
         for lang in [Lang::En, Lang::Uk] {
             let mut alert = OutageAlert::new(lang);
-            let stall = alert.fire(rp, t0, AlertGate::HostStalled, at(60), 30).expect("the stall alert");
+            let stall = alert.fire(rp, t0, AlertGate::HostStalled, at(60), 30, U).expect("the stall alert");
             assert_eq!((stall.msg.key.as_str(), stall.msg.urgent), ("outage:router_problem:host_stalled", false));
             let stalled = LiveVerdict { host_stalled: true, ..rp };
             assert_eq!(stall.msg.title, alert_text::outage(lang, stalled, 30).expect("words").1.title);
@@ -172,15 +195,15 @@ mod tests {
             // After the proof gate: the urgent network alert (task 0371).
             // A 10 min host stall, then the proof gate: the urgent alert names the whole run, not
             // the 30 s limit (review 0420 f1).
-            let urgent = alert.fire(rp, t0, AlertGate::Network, at(600), 30).expect("the urgent alert");
+            let urgent = alert.fire(rp, t0, AlertGate::Network, at(600), 30, U).expect("the urgent alert");
             assert_eq!((urgent.msg.key.as_str(), urgent.msg.urgent), ("outage:router_problem", true));
             let ten_min = if lang == Lang::En { "10 min" } else { "10 хв" };
             assert!(urgent.msg.body.contains(ten_min) && !urgent.msg.body.contains("30"), "{lang:?}: {}", urgent.msg.body);
             let line = LiveVerdict::new(Verdict::LineProblem, false);
-            assert!(alert.fire(line, t0, AlertGate::Network, at(601), 30).is_none(), "the open alert is not sent again");
+            assert!(alert.fire(line, t0, AlertGate::Network, at(601), 30, U).is_none(), "the open alert is not sent again");
         }
         let unknown = LiveVerdict::new(Verdict::Unknown, false);
-        assert!(OutageAlert::default().fire(unknown, t0, AlertGate::Network, at(60), 30).is_none());
+        assert!(OutageAlert::default().fire(unknown, t0, AlertGate::Network, at(60), 30, U).is_none());
     }
 
     #[test]
@@ -198,7 +221,7 @@ mod tests {
         for (verdict, one_path, says) in rows {
             let live = LiveVerdict::new(verdict, one_path);
             let msg =
-                OutageAlert::default().fire(live, t0, AlertGate::Network, t0 + Duration::seconds(60), 30).expect("an outage alert").msg;
+                OutageAlert::default().fire(live, t0, AlertGate::Network, t0 + Duration::seconds(60), 30, U).expect("an outage alert").msg;
             assert_eq!(msg.body.contains(caveat), says, "{live:?}: {}", msg.body);
         }
     }
@@ -210,10 +233,10 @@ mod tests {
         let rp = LiveVerdict::new(Verdict::RouterProblem, false);
         let ok = LiveVerdict::new(Verdict::AllOk, false);
         let mut alert = OutageAlert::default();
-        assert!(alert.fire(rp, t0, AlertGate::Closed, t0 + Duration::seconds(60), 10).is_none());
-        let sent = alert.fire(rp, t0, AlertGate::Network, t0 + Duration::seconds(61), 10).expect("the urgent alert");
+        assert!(alert.fire(rp, t0, AlertGate::Closed, t0 + Duration::seconds(60), 10, U).is_none());
+        let sent = alert.fire(rp, t0, AlertGate::Network, t0 + Duration::seconds(61), 10, U).expect("the urgent alert");
         assert!(sent.msg.urgent);
-        let rec = alert.fire(ok, t0, AlertGate::Closed, t0 + Duration::seconds(62), 10).expect("the recovery");
+        let rec = alert.fire(ok, t0, AlertGate::Closed, t0 + Duration::seconds(62), 10, U).expect("the recovery");
         assert_eq!(rec.msg.key, "outage:recovery");
     }
 }

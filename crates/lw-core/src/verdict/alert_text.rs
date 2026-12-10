@@ -44,11 +44,13 @@ pub fn outage(lang: Lang, live: LiveVerdict, lasted_s: u64) -> Option<(Headline,
     Some((h, AlertText { title: title(lang, blame).into(), body }))
 }
 
-/// [`outage`] with the canary health mark of the tick (task 0435; the run wires it in task 0461).
+/// [`outage`] with the canary health mark of the outage (task 0435; the run gives it, task 0461).
 ///
 /// - `NotHealthy`: the alert says "canary not healthy" with the reason and who is to blame: nobody
 ///   can be named. It has no layer sentence and no network blame in either language: the measuring
-///   host cannot tell its own fault from a network fault now.
+///   host cannot tell its own fault from a network fault now. The alert of a host stall
+///   ([`Blame::Host`]) keeps its words, which already name the host and not the network, and adds
+///   the canary line.
 /// - `Healthy`: the words of [`outage`] and the line "canary healthy".
 /// - `Unknown`: the words of [`outage`] and the line "canary health unknown".
 ///
@@ -56,6 +58,9 @@ pub fn outage(lang: Lang, live: LiveVerdict, lasted_s: u64) -> Option<(Headline,
 pub fn outage_with_canary(lang: Lang, live: LiveVerdict, lasted_s: u64, canary: CanaryHealth) -> Option<(Headline, AlertText)> {
     let (h, text) = outage(lang, live, lasted_s)?;
     let text = match canary {
+        CanaryHealth::NotHealthy(reason) if Blame::of(live) == Blame::Host => {
+            AlertText { body: format!("{}\n{}", text.body, not_healthy_line(lang, reason)), ..text }
+        }
         CanaryHealth::NotHealthy(reason) => AlertText {
             title: canary_title(lang).into(),
             body: format!("{}\n{}\n{}", not_healthy_line(lang, reason), no_blame_line(lang), lasted(lang, lasted_s)),
@@ -195,6 +200,15 @@ mod tests {
             let (_, unknown) = outage_with_canary(lang, wifi, 60, CanaryHealth::Unknown).expect("an alert");
             assert!(unknown.body.ends_with(canary_line(lang, CanaryHealth::Unknown)), "{}", unknown.body);
             assert_ne!(canary_line(lang, CanaryHealth::Healthy), canary_line(lang, CanaryHealth::Unknown));
+        }
+        // Task 0461: the alert of a host stall keeps its host words and adds the canary line.
+        let stalled = LiveVerdict { host_stalled: true, ..wifi };
+        for lang in [Lang::En, Lang::Uk] {
+            let (_, host) = outage(lang, stalled, 60).expect("an alert");
+            let (_, bad) = outage_with_canary(lang, stalled, 60, CanaryHealth::NotHealthy(Reason::HostStalled)).expect("an alert");
+            assert_eq!(bad.title, title(lang, Blame::Host));
+            assert_eq!(bad.body, format!("{}\n{}", host.body, not_healthy_line(lang, Reason::HostStalled)));
+            assert!(!bad.body.contains(blame_line(lang, Blame::Network)), "{}", bad.body);
         }
         // No failure, no alert, whatever the mark.
         let ok = LiveVerdict::new(Verdict::AllOk, false);

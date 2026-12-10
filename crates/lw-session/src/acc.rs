@@ -16,6 +16,7 @@ use super::{LoadOpts, SessionResult, format_session_label, merge_fingerprint};
 use crate::analyze::{self, Analyzer};
 use crate::classify;
 use crate::model::{Envelope, EventKind, Msg, NetworkFingerprint, Record, SessionMeta, Stream, subnet_cidr};
+use crate::readiness::Runs;
 use crate::store;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use std::path::Path;
@@ -116,6 +117,8 @@ pub(super) struct Acc {
     run_ends: RunEnds,
     /// The start of the kept data and the last retention event (`kept`).
     kept: Kept,
+    /// The `Start` and `Readiness` events, for `Report.readiness` (task 0461).
+    runs: Runs,
 }
 
 impl Acc {
@@ -157,6 +160,7 @@ impl Acc {
             cuts: Vec::new(),
             run_ends: RunEnds::default(),
             kept,
+            runs: Runs::default(),
         })
     }
 
@@ -176,6 +180,7 @@ impl Acc {
             self.analyzer.push(&start);
         }
         self.kept.take(&env);
+        self.runs.push(&env);
         self.count += 1;
         if let Some(rc) = self.reclassifier.as_mut() {
             rc.apply(&mut env);
@@ -298,6 +303,7 @@ impl Acc {
             report.findings_msg.push(m);
         }
         self.kept.apply(&mut report, analyze::session_tz(self.meta.as_ref()));
+        report.readiness = self.from_ts.zip(self.to_ts).and_then(|(f, t)| self.runs.over(f, t));
         SessionResult {
             id: self.id.clone(),
             label: self.label.clone(),

@@ -6,7 +6,7 @@
 //! [`DAILY_SCHEMA_VERSION`]. A reader skips a file with a higher `v` and counts it
 //! ([`DailyRead::Newer`]). `testdata/compat/daily-v1.json` pins a v1 file.
 
-use crate::Verdict;
+use crate::{StartReadiness, Verdict};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +43,11 @@ pub struct DailySummary {
     pub trust: DailyTrust,
     /// Seconds of the day with no data.
     pub monitor_gaps_s: u64,
+    /// The readiness of the run in force at the end of the day (task 0461, review 0435 r2 f6):
+    /// the build of a later day reads it when retention deleted the day files that hold the start
+    /// of that run. Absent in an older file and when that run has no readiness event: unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<StartReadiness>,
 }
 
 /// One path in the day. Availability = 1 - `bad_s` / `measured_s`; unmeasured time is in neither.
@@ -84,13 +89,16 @@ pub struct DailyOutage {
     pub canary: Option<DailyCanary>,
 }
 
-/// The canary health mark of one outage.
+/// The canary health mark of one outage; also the live mark of the Now view and of an outage
+/// alert (task 0461). No mark (`None` where it is optional) is "canary health unknown".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DailyCanary {
     pub healthy: bool,
     /// The code of the reason when `healthy` is false (`verdict::canary_health::Reason::code`).
     /// A reader keeps a code that it does not know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<String>,
 }
 
