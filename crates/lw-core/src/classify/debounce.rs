@@ -78,4 +78,26 @@ mod tests {
         assert_eq!(d.feed(ok, true), Some(bad), "own good tick is a recovery");
         assert_eq!(d.state(), ok);
     }
+
+    /// Task 0500 f1: a mid-run `Unknown` tick (no probe measured the internet, e.g. no ping
+    /// permission between TCP ticks) is neutral: it does not move the state and keeps the
+    /// candidate. Only at startup does the first measured tick leave `Unknown` at once.
+    #[test]
+    fn a_tick_not_measured_does_not_move_the_state() {
+        use PathState::{Ok as O, Unknown as U, WanDown as W};
+        #[rustfmt::skip]
+        let rows: &[(&str, &[PathState], &[(usize, PathState)])] = &[
+            ("ok, 4 unknown, ok, 4 unknown, timeout: no move after startup", &[O, U, U, U, U, O, U, U, U, U, W], &[(0, O)]),
+            ("ok, timeout, unknown, timeout, timeout: wan_down at the 3rd timeout", &[O, W, U, W, W], &[(0, O), (4, W)]),
+            ("3 timeouts move the state (control)", &[O, W, W, W], &[(0, O), (3, W)]),
+            ("startup unknown: the first measured tick leaves it", &[U, U, O], &[(2, O)]),
+            ("an unknown tick in a recovery keeps the count", &[O, W, W, W, O, U, O, O], &[(0, O), (3, W), (7, O)]),
+        ];
+        for (name, ticks, want) in rows {
+            let mut d = Debounce::new(3);
+            let got: Vec<(usize, PathState)> =
+                ticks.iter().enumerate().filter_map(|(i, &t)| d.feed(t, false).map(|_| (i, d.state()))).collect();
+            assert_eq!(&got, want, "{name}");
+        }
+    }
 }
