@@ -3,9 +3,12 @@
 //! A record or an event kind with no rule here (`Unknown`, a variant added later) is copied as
 //! `{ts, type}` only: the list fails closed. No text that a person or a log wrote is copied; SSIDs
 //! are removed; BSSIDs become `apN` (own AP) and `nbN` (neighbour) names per bundle; addresses
-//! become roles (`self`, `gateway`, `dns_router`, `lan`, `dns_public`).
+//! become roles (`self`, `gateway`, `dns_router`, `lan`, `dns_public`); public trace hops become
+//! `pubN` names per bundle (task 0226).
 
-use crate::model::{DhcpLeaseEvent, Envelope, EventKind, LeaseHost, LinkState, ProbeResult, Record, Sample, ScanReport, WifiStation};
+use crate::model::{
+    DhcpLeaseEvent, Envelope, EventKind, HopClass, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample, ScanReport, WifiStation,
+};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -54,6 +57,8 @@ impl Obj {
 pub(crate) struct Redactor {
     ap: HashMap<String, String>,
     nb: HashMap<String, String>,
+    /// The `pubN` names of the public trace hops (spec path-trace §6.1).
+    pubs: HashMap<Ipv4Addr, String>,
 }
 
 /// The own-AP BSSIDs of a line, in field order.
@@ -72,14 +77,18 @@ impl Redactor {
     /// Names the own APs `ap1`, `ap2` ... in order of first appearance in `lines` (time order), so a
     /// scan line before the first station line still gives the own AP its `apN` name.
     pub(crate) fn new<'a>(lines: impl IntoIterator<Item = &'a Envelope>) -> Self {
-        let mut ap = HashMap::new();
+        let (mut ap, mut pubs) = (HashMap::new(), HashMap::new());
         for e in lines {
             for b in own_bssids(&e.rec) {
                 let n = ap.len() + 1;
                 ap.entry(b.to_ascii_lowercase()).or_insert_with(|| format!("ap{n}"));
             }
+            for a in public_hops(&e.rec) {
+                let n = pubs.len() + 1;
+                pubs.entry(a).or_insert_with(|| format!("pub{n}"));
+            }
         }
-        Self { ap, nb: HashMap::new() }
+        Self { ap, nb: HashMap::new(), pubs }
     }
 
     fn ap_name(&self, b: Option<&String>) -> Option<String> {
@@ -210,9 +219,54 @@ impl Redactor {
             EventKind::Retention(r) => retention(o("retention"), r),
             EventKind::LogFact(f) => return (Section::LogFacts, log_fact(o("log_fact"), f).done()),
             EventKind::Readiness { level } => o("readiness").put("level", level),
+            EventKind::PathTrace(p) => self.path_trace(o("path_trace"), p),
+            EventKind::Pmtu(p) => {
+                o("pmtu").put("iface", &p.iface).put("trigger", p.trigger).put("target_role", p.target_role).put("sizes", &p.sizes)
+            }
             other => return (Section::Events, bare(ts, other, "kind")),
         };
         (Section::Events, v.done())
+    }
+}
+
+impl Redactor {
+    /// A trace with roles for addresses (spec path-trace §6.1): the target is `internet`, a public
+    /// hop is its `pubN` name, every other hop address is left out (the class stays).
+    fn path_trace(&self, o: Obj, p: &PathTrace) -> Obj {
+        let hops: Vec<Value> = p
+            .hops
+            .iter()
+            .map(|h| {
+                let alias =
+                    h.addr.filter(|_| h.class == HopClass::Public).map(|a| self.pubs.get(&a).cloned().unwrap_or_else(|| "pub?".into()));
+                Obj(Map::new())
+                    .put("ttl", h.ttl)
+                    .put("class", h.class)
+                    .put("addr", alias)
+                    .put("sent", h.sent)
+                    .put("answered", h.answered)
+                    .put("kind", h.kind)
+                    .put("rtt_ms", h.rtt_ms)
+                    .put("other", h.other)
+                    .done()
+            })
+            .collect();
+        o.put("iface", &p.iface)
+            .put("trigger", p.trigger)
+            .put("onset", p.onset)
+            .put("state", p.state)
+            .put("target", "internet")
+            .put("stop", p.stop)
+            .put("duration_ms", p.duration_ms)
+            .put("hops", hops)
+    }
+}
+
+/// The public hop addresses of a line, in hop order.
+fn public_hops(rec: &Record) -> Vec<Ipv4Addr> {
+    match rec {
+        Record::Event(EventKind::PathTrace(p)) => p.hops.iter().filter(|h| h.class == HopClass::Public).filter_map(|h| h.addr).collect(),
+        _ => Vec::new(),
     }
 }
 
