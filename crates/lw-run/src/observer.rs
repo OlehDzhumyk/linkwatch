@@ -245,3 +245,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/b3_observer_stop.rs"]
+mod b3_observer_stop;
