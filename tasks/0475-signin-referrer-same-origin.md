@@ -39,7 +39,7 @@ Do not accept `Origin: null` without `Sec-Fetch-Site`: pages in a sandbox or `da
 - [ ] A test that the token is not in a `Referer` to another origin: the policy value is the guard (no `unsafe-url`, no `origin-when-cross-origin`).
 - [ ] Real browser check on the lab: sign in at `/signin` over plain HTTP gives 303 and the cookie.
 - [ ] CHANGELOG `Unreleased` / Fixed: one line.
-- [ ] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, this file
+- [ ] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, tasks/0475-signin-referrer-same-origin.md
 
 ## How to check
 
