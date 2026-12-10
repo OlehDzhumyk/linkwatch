@@ -19,13 +19,12 @@ Updated: 2026-12-10 04:00 by coordinator thread 12 (night run to 1.0, owner mand
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0431 | t3/w73-0431 | w73-0431 (Opus) | evidence levels incl. UI (UI chain) | Opus review, local golden, merge |
-| 0427a | t3/w72-0427a | w72-0427a (Opus) | ADR 0018 bundle writer + network_caused | Opus review, local golden, merge |
+| 0431 | t3/w73-0431 | w73-0431 (Opus) | evidence levels incl. UI; resumed: CI + report | Opus review, local golden, merge |
 | 0261+0294 | t3/w77-0261 | w77-0261 (Sonnet) | list reads report; one-path advice (golden diffs) | Opus review, local golden, merge |
 | 0152 b3 | t3/w78-0152b3 | w78-0152b3 (Sonnet) | fs tests C5, C6, F2, F4 | review, merge |
 | 0476 | t3/w80-0476 | w80-0476 (Sonnet) | journal reopen at tail, fixed window, back-off | review, merge |
 Next: 0461 (after 0431 + 0427a), 0437 (after 0461), 0470 (after 0261), 0226 (after 0431), UI follow-ups one at a time; 0477 (p2 xs).
-Merged 2026-12-10: 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc). Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
+Merged 2026-12-10: 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):
