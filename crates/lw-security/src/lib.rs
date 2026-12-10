@@ -44,8 +44,9 @@ impl SecurityMonitor {
         Self::default()
     }
 
-    /// Detects gateway MAC changes on one interface or conflicting MACs for the same gateway IP
-    /// across different interfaces (deduplicated per transition).
+    /// Detects gateway MAC changes on one interface (high: ARP spoofing) or conflicting MACs for the
+    /// same gateway IP across different interfaces (medium: a Wi-Fi repeater that answers ARP for
+    /// the gateway with its own MAC gives the same picture, task 0498). Deduplicated per transition.
     pub fn check_gateway_mac(&mut self, iface: &str, gw_ip: Ipv4Addr, mac: &str) -> Vec<EventKind> {
         let mac = mac.to_ascii_lowercase();
         let mut out = Vec::new();
@@ -69,9 +70,12 @@ impl SecurityMonitor {
                 if insert_bounded(&mut self.cross_iface_alerted, (gw_ip, a, b), CAP_TRANSITIONS) {
                     out.push(EventKind::Security {
                         detector: "gateway_mac_change".into(),
-                        severity: "high".into(),
+                        severity: "medium".into(),
                         iface: Some(iface.to_string()),
-                        detail: format!("gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac}"),
+                        detail: format!(
+                            "gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac} \
+                             (a Wi-Fi repeater can cause this)"
+                        ),
                     });
                 }
             }
