@@ -144,7 +144,7 @@ mod tests {
     /// The stored lines of `dhcp_lease`, byte for byte: with every field, and with none that may be absent.
     #[test]
     fn the_stored_lines() {
-        let host = LeaseHost { role: HostRole::Public, addr: Some([203, 0, 113, 53].into()) };
+        let host = LeaseHost { role: HostRole::Public, addr: Some([9, 9, 9, 9].into()) };
         let lease = LeaseInfo {
             source: LeaseSource::Networkd,
             server: Some(host),
@@ -164,8 +164,8 @@ mod tests {
         let bare =
             EventKind::DhcpLease(DhcpLeaseEvent { iface: "wlan0".into(), lease: None, changed: vec![], prev_server: None, not_seen: None });
         const FULL: &str = concat!(
-            r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0","lease":{"source":"networkd","server":{"role":"public","addr":"203.0.113.53"},"#,
-            r#""dns":[{"role":"public","addr":"203.0.113.53"}],"start":"2027-01-15T08:00:00Z","lease_s":3,"renew_s":1,"rebind_s":2},"#,
+            r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0","lease":{"source":"networkd","server":{"role":"public","addr":"9.9.9.9"},"#,
+            r#""dns":[{"role":"public","addr":"9.9.9.9"}],"start":"2027-01-15T08:00:00Z","lease_s":3,"renew_s":1,"rebind_s":2},"#,
             r#""changed":["server"],"prev_server":{"role":"self"},"not_seen":"no_file"}"#
         );
         for (event, line) in [(full, FULL), (bare, r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0"}"#)] {
