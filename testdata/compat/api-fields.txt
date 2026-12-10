@@ -1241,3 +1241,39 @@ LogTemplate = "supplicant_disconnect"
 LogTemplate = "tx_timeout"
 LogTemplate = "usb_disconnect"
 LogTemplate = "usb_reset"
+EventKind(kind="evidence_level") & EvidenceLevelEvent
+EventKind(kind="evidence_level").kind
+EvidenceLevel
+EvidenceLevel = "basic"
+EvidenceLevel = "deep"
+EvidenceLevel = "diagnose"
+EvidenceLevelEvent
+EvidenceLevelEvent.configured
+EvidenceLevelEvent.level
+EvidenceLevelEvent.not_met
+EvidenceLevelEvent.until
+EvidenceLevelEvent.why
+LevelSource
+LevelSource = "journal"
+LevelSource = "other"
+LevelWhy
+LevelWhy = "config"
+LevelWhy = "low_disk"
+LevelWhy = "other"
+LevelWhy = "runtime_end"
+LevelWhy = "runtime_off"
+LevelWhy = "runtime_set"
+LevelWhy = "start"
+LevelResponse
+LevelResponse.access
+LevelResponse.asked_until
+LevelResponse.can_set
+LevelResponse.command_basic
+LevelResponse.command_diagnose
+LevelResponse.command_restart
+LevelResponse.configured
+LevelResponse.default_hours
+LevelResponse.level
+LevelResponse.max_hours
+LevelResponse.not_met
+LevelResponse.until

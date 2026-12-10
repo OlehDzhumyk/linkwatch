@@ -29,6 +29,7 @@ pub(in crate::api) fn export_api_types(dir: &Path) {
     PlanResponse::export_all(&cfg).unwrap();
     ControlResponse::export_all(&cfg).unwrap();
     ControlSessionResponse::export_all(&cfg).unwrap();
+    crate::api::level::LevelResponse::export_all(&cfg).unwrap(); // task 0431
     ReportResponse::export_all(&cfg).unwrap();
     crate::router::RouterAudit::export_all(&cfg).unwrap();
     crate::router::CveLookupResponse::export_all(&cfg).unwrap();
