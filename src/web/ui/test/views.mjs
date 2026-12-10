@@ -17,6 +17,7 @@ import { checkReportPaths } from "./report_paths.mjs";
 import { checkReportCoverage } from "./report_coverage.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
 import { checkEventKinds } from "./event_kinds.mjs";
+import { checkSpectrumLabels } from "./spectrum.mjs";
 import { checkEvidenceLoad } from "./evidence_load.mjs";
 import { runPlaybookTests } from "./playbooks.mjs";
 
@@ -547,6 +548,7 @@ export async function runViewTests(root, fail) {
   await checkOutageAlert(ui, fail);
   await runScenarioF(ui, liveStatus, emptyReport, fail);
   await checkEventKinds(ui, fail);
+  await checkSpectrumLabels(ui, fail); // task 0486 r3
   await checkEvidenceLoad(ui, fail);
   await runPlaybookTests(ui, root, liveStatus, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
