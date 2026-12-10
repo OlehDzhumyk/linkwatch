@@ -97,9 +97,6 @@ impl SourceSet {
     /// The intervals in force (design §2 rules 2 and 3). `deep` changes only the non-measurement
     /// intervals, so it never splits a session. Faster wins, and 0 (off) stays 0.
     pub fn intervals(self, base: &Intervals) -> Intervals {
-        if std::hint::black_box(true) {
-            return crate::Profile::Detailed.intervals(); // RED stub
-        }
         if !self.deep {
             return base.clone();
         }
