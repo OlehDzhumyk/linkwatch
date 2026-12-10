@@ -348,9 +348,15 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
 - A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
   that is already open can continue until it closes. `sudo systemctl restart linkwatch` closes it.
 - After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
-  Requests` until the minute ends, also for the right token. Devices with other addresses are
-  not slowed. Devices behind one address (a reverse proxy, a NAT port forward, a VPN) share
-  the count.
+  Requests` until the minute ends, also for the right token. The sign-in page still loads. An
+  old cookie that the browser sends with the sign-in page does not count as a wrong token, so the
+  browser can sign in again after the wait. Devices behind one address (a reverse proxy, a NAT
+  port forward, a VPN) share the count. When 256 addresses wait at the same time, a new address
+  with a wrong token waits too; a right token from a new address is never slowed.
+- This limit does not stop a device with many addresses (one IPv6 device can use many): with 9
+  wrong tokens for each address, no address waits. The length of the token protects against a
+  guess: a token that linkwatch makes has 130 random bits. If you set your own token, make it
+  long.
 - One address can hold at most 32 of the 64 web connections. Behind a reverse proxy or
   `tailscale serve` all clients have the proxy address, so together they get 32. One browser
   with live views needs about 22.
