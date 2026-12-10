@@ -67,7 +67,14 @@ fn kernel(m: &str) -> Option<Hit<'_>> {
     {
         return Some(tx_timeout(m, at));
     }
-    FIRMWARE.iter().any(|n| m.contains(n)).then(|| Hit { driver: device_driver(m), ..Hit::new(LogTemplate::FirmwareRestart) })
+    FIRMWARE.iter().any(|n| m.contains(n)).then(|| firmware(m))
+}
+
+/// A firmware line: the driver, and the first word as an interface (`wlo1: firmware crashed`, a
+/// `pr_err` line with no device). The facts take that word only if it names a monitored interface.
+fn firmware(m: &str) -> Hit<'_> {
+    let iface = m.split_once(": ").map(|(w, _)| w).filter(|w| !w.contains(' '));
+    Hit { driver: device_driver(m), iface, ..Hit::new(LogTemplate::FirmwareRestart) }
 }
 
 /// `NETDEV WATCHDOG: eth0 (r8169): transmit queue 0 timed out` (before Linux 6.9), or
@@ -115,9 +122,9 @@ fn device_driver(m: &str) -> Option<&str> {
 
 /// Network drivers whose name ends in a digit, as most interface names do (`wlan1`, `eth0`,
 /// `wlp2s0`): another word that ends in a digit is an interface (`wlan1: firmware crashed`).
-const DIGIT_DRIVERS: [&str; 20] = [
-    "ar5523", "atl1", "atl2", "b43", "bnx2", "carl9170", "e100", "e1000", "ipw2100", "ipw2200", "iwl3945", "iwl4965", "mt76", "r8125",
-    "r8152", "r8168", "r8169", "rtw88", "rtw89", "tg3",
+const DIGIT_DRIVERS: [&str; 27] = [
+    "adm8211", "aqc111", "ar5523", "atl1", "atl2", "b43", "b44", "bnx2", "carl9170", "e100", "e1000", "ipw2100", "ipw2200", "iwl3945",
+    "iwl4965", "mt76", "r8125", "r8126", "r8152", "r8168", "r8169", "rtl8180", "rtl8187", "rtw88", "rtw89", "sky2", "tg3",
 ];
 
 /// A driver name of a message: [`plain`], and not an interface name (one that ends in a digit and

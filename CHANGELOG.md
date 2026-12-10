@@ -529,6 +529,12 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Journal reader: no host fault lost (task 0476):** after a hot add the reader opens again only
+  after a poll that reached the tail, so a firmware restart in an unread backlog is still read.
+  The repeat window is fixed: a crash loop gives a fact and a `driver_reset` each 10 s, not only
+  the first. Every step that reads nothing counts toward the back-off, for any scan time.
+  `wlo1: firmware crashed` (no device field) is now a restart of the monitored `wlo1`; 7 more
+  drivers whose name ends in a digit (`sky2`, `b44`, ...) keep their `driver`.
 - **Journal reader: hot-added paths and the back-off (task 0474):** the journal task now opens the
   reader again with the new interface list when a path is hot-added (before, its units and device
   were not in the filter). A step that reads nothing before its wait ends now counts as empty, so
