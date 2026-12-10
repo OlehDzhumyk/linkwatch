@@ -294,3 +294,34 @@ fn a_run_without_a_measured_path_lists_no_availability() {
         assert_eq!((list, first), (&serde_json::Value::Null, None), "{name}: (summary.json, report)");
     }
 }
+
+/// Task 0470: `summary.json` says how much of the run its availability path measured, with the
+/// percent of the report's coverage of the same samples, and the seconds without link per path.
+#[test]
+fn the_session_list_measured_share_follows_the_coverage_of_the_report() {
+    use IfaceRole::{Ethernet, Wifi};
+    let cases: [(&str, &[Path_], u64, serde_json::Value); 4] = [
+        ("all measured", &[("eth0", Ethernet, up)], 100, serde_json::json!({})),
+        ("a cable plugged late", &[("eth0", Ethernet, late_link)], 50, serde_json::json!({"eth0": 5000.0})),
+        ("10 s pulled: 99.9 % is 99, never 100", &[("eth0", Ethernet, lost_link)], 99, serde_json::json!({"eth0": 10.0})),
+        (
+            "the lower path (eth0, 99.6 %) names it",
+            &[("eth0", Ethernet, late_link), ("wlan0", Wifi, blips)],
+            50,
+            serde_json::json!({"eth0": 5000.0}),
+        ),
+    ];
+    for (name, paths, want, no_link_s) in cases {
+        let (sum, recorded) = record(paths, 10_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = write_session(tmp.path(), &sum, &recorded);
+        let json = crate::store::read::summary(&dir).unwrap();
+        let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+        let first = lw_core::analyze::availability::lowest_path(&report).expect("a measured path");
+        assert_eq!(json["measured_pct"].as_u64(), Some(want), "{name}: summary.json");
+        assert_eq!(first.coverage.measured_pct(), want, "{name}: report");
+        assert_eq!(json["no_link_s"], no_link_s, "{name}");
+        let not_measured = no_link_s.as_object().map_or(0.0, |m| m.get("eth0").and_then(serde_json::Value::as_f64).unwrap_or(0.0));
+        assert_eq!(json["not_measured_s"].as_f64(), Some(not_measured), "{name}: the seconds of the named path");
+    }
+}
