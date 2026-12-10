@@ -33,8 +33,17 @@ pub enum PmtuEcho {
     /// The host refused the send (its interface MTU is smaller).
     LocalEmsgsize,
     Lost,
-    /// A socket error: the probe ends.
-    Failed,
+    /// A socket error with its code: the probe ends.
+    Failed(&'static str),
+}
+
+/// The result of one probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PmtuOutcome {
+    /// One row per size that was tried.
+    pub sizes: Vec<PmtuSize>,
+    /// The code of the socket error that ended the probe (review 0226 f5).
+    pub error: Option<&'static str>,
 }
 
 /// What the probe needs from outside. Tests give a fake.
@@ -45,9 +54,10 @@ pub trait PmtuIo {
 }
 
 /// Sends the sizes of [`PMTU_SIZES`] in order and stops at the first size with all answers, at a
-/// socket error or at a cancel. One row per size that was tried.
-pub async fn sizes<I: PmtuIo>(io: &mut I) -> Vec<PmtuSize> {
+/// socket error (its code is kept) or at a cancel. One row per size that was tried.
+pub async fn sizes<I: PmtuIo>(io: &mut I) -> PmtuOutcome {
     let mut rows = Vec::new();
+    let mut error = None;
     let mut packets = 0u32;
     for size in PMTU_SIZES {
         let mut row = PmtuSize { size, sent: 0, answered: 0, local_emsgsize: false, frag_needed_mtu: None };
@@ -69,8 +79,8 @@ pub async fn sizes<I: PmtuIo>(io: &mut I) -> Vec<PmtuSize> {
                     row.local_emsgsize = true;
                     break;
                 }
-                PmtuEcho::Failed => {
-                    failed = true;
+                PmtuEcho::Failed(code) => {
+                    (failed, error) = (true, Some(code));
                     break;
                 }
             }
@@ -85,7 +95,7 @@ pub async fn sizes<I: PmtuIo>(io: &mut I) -> Vec<PmtuSize> {
             break;
         }
     }
-    rows
+    PmtuOutcome { sizes: rows, error }
 }
 
 /// The real [`PmtuIo`]: a new ping socket bound to the path per echo.
@@ -108,7 +118,7 @@ impl PmtuIo for IcmpIo<'_> {
             }
             EchoEnd::Icmp { .. } | EchoEnd::Timeout => PmtuEcho::Lost,
             EchoEnd::LocalEmsgsize => PmtuEcho::LocalEmsgsize,
-            EchoEnd::Failed(_) => PmtuEcho::Failed,
+            EchoEnd::Failed(code) => PmtuEcho::Failed(code),
         }
     }
 
@@ -122,7 +132,7 @@ impl PmtuIo for IcmpIo<'_> {
 }
 
 /// Probes the path MTU of `iface` towards `target`. `cancel` is read before each send.
-pub async fn probe(iface: &str, target: Ipv4Addr, cancel: &(dyn Fn() -> bool + Send + Sync)) -> Vec<PmtuSize> {
+pub async fn probe(iface: &str, target: Ipv4Addr, cancel: &(dyn Fn() -> bool + Send + Sync)) -> PmtuOutcome {
     sizes(&mut IcmpIo { iface, target, cancel }).await
 }
 

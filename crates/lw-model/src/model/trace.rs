@@ -160,4 +160,8 @@ pub struct PmtuEvent {
     /// In the order 1500, 1492, 1480, 1460, 1400, 1280; it ends at the first size with all answers.
     #[serde(default)]
     pub sizes: Vec<PmtuSize>,
+    /// The socket error that ended the probe (`permission`, `send_failed`, ...; review 0226 f5).
+    /// None: no socket error (an empty `sizes` then means a cancel before the first send).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }

@@ -63,6 +63,8 @@ pub struct TraceOutcome {
     pub hops: Vec<TraceHop>,
     /// Echoes sent.
     pub packets: u32,
+    /// The code of the socket error of stop `error` (review 0226 f5).
+    pub error: Option<&'static str>,
 }
 
 /// The answers of one TTL so far.
@@ -134,6 +136,7 @@ pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, target: Ipv4Addr) -> Tra
     let mut w = Walk { packets: 0, last_send: None };
     let mut hops = Vec::new();
     let mut silent = 0u8;
+    let mut error = None;
     let stop = 'ttl: {
         for ttl in 1..=TRACE_MAX_HOPS {
             let mut row = Row { ttl, sent: 0, answers: Vec::new() };
@@ -156,8 +159,8 @@ pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, target: Ipv4Addr) -> Tra
                         }
                     }
                     Ok(None) => {}
-                    Err(_) => {
-                        end = Some(TraceStop::Error);
+                    Err(code) => {
+                        (end, error) = (Some(TraceStop::Error), Some(code));
                         break;
                     }
                 }
@@ -175,7 +178,7 @@ pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, target: Ipv4Addr) -> Tra
         }
         TraceStop::MaxHops
     };
-    TraceOutcome { stop, duration_ms: io.elapsed().as_millis() as u64, hops, packets: w.packets }
+    TraceOutcome { stop, duration_ms: io.elapsed().as_millis() as u64, hops, packets: w.packets, error }
 }
 
 /// The real [`TraceIo`]: a new ping socket bound to the path per echo, the tokio clock.

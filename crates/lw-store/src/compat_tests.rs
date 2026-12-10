@@ -196,6 +196,7 @@ fn counters() -> RunCounters {
         tunnel_up: Some(true),
         vpn_active: Some(true),
         pcie_errors: Some(vec![PcieErrors { iface: text(), correctable: Some(1), nonfatal: Some(1), fatal: Some(1) }]),
+        trace_dropped: Some(1),
     };
     RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: vec![text()] }
 }
@@ -328,6 +329,7 @@ fn trace_events() -> Vec<EventKind> {
             trigger: PmtuTrigger::LinkChange,
             target_role: PmtuRole::Gateway,
             sizes: vec![PmtuSize { size: 1500, sent: 3, answered: 0, local_emsgsize: true, frag_needed_mtu: Some(1492) }],
+            error: Some(text()),
         }),
         Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
     ]

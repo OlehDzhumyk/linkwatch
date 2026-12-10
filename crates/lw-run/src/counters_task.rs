@@ -20,7 +20,7 @@ mod limits {
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
     let reads = reader(following(ctx.ifaces.clone(), |names| host_read("/", names)), limits::EVERY)?;
-    record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
+    record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone(), &crate::trace_task::TRACE_DROPPED).await
 }
 
 /// The read of the paths of now. A path added during the run (task 0457) makes a new read with the
@@ -67,23 +67,25 @@ fn reader(mut read: impl FnMut() -> RunCounters + Send + 'static, every: Duratio
 }
 
 /// Stores each read until the session stops. After `limit` without a read, it stores that nothing
-/// was seen.
+/// was seen. Each line takes the trace requests dropped since the line before from `trace_dropped`.
 async fn record(
     mut reads: mpsc::Receiver<RunCounters>,
     limit: Duration,
     store: &store::StoreHandle,
     mut stop: watch::Receiver<bool>,
+    trace_dropped: &AtomicU64,
 ) -> anyhow::Result<()> {
     loop {
         let next = tokio::select! {
             r = tokio::time::timeout(limit, reads.recv()) => r,
             _ = stop.wait_for(|v| *v) => return Ok(()),
         };
-        let counters = match next {
+        let mut counters = match next {
             Ok(Some(c)) => c,
             Ok(None) => anyhow::bail!("the counter thread ended"),
             Err(_) => RunCounters { not_seen: vec![limits::TIMED_OUT.into()], ..Default::default() },
         };
+        counters.host.trace_dropped = Some(trace_dropped.swap(0, Ordering::Relaxed)).filter(|n| *n > 0);
         store.send(Record::Counters(counters));
     }
 }
