@@ -159,7 +159,9 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
   any path but the public GETs below, and the sign-in form POST. The sign-in page, its style and
   script, the pairing status and the pairing end still load with a cookie or with no token (review
   0494 r1 f2). Devices behind one source address (a reverse proxy, a NAT port forward, a VPN
-  gateway) share one count, so one of them can make the others wait. IPv6 counts per full address, not per /64. When 256 addresses wait, a new address
+  gateway) share one count, so one of them can make the others wait. IPv6 counts per full address, not per /64;
+  the connection share (32 of the 64 web connections, `PEER_V6_PREFIX`) counts per /64, unlike
+  this count. When 256 addresses wait, a new address
   with a wrong token waits too; a right token from a new address is never slowed. A peer with many
   addresses (one IPv6 device can take many of its /64) is not bounded: with 9 wrong tokens per
   address no address waits. The defence against a guess is the token length (a made token has

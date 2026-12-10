@@ -357,9 +357,10 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
   wrong tokens for each address, no address waits. The length of the token protects against a
   guess: a token that linkwatch makes has 130 random bits. If you set your own token, make it
   long.
-- One address can hold at most 32 of the 64 web connections. Behind a reverse proxy or
-  `tailscale serve` all clients have the proxy address, so together they get 32. One browser
-  with live views needs about 22.
+- One IPv4 address, or one IPv6 /64 network (on a home LAN: all its IPv6 devices together),
+  holds at most 32 of the 64 web connections. Behind a reverse proxy or `tailscale serve` all
+  clients have the proxy address, so together they get 32. One browser with live views needs
+  about 22.
 - `linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can
   paste its output into an issue. `--show-secrets` prints them.
 - `0.0.0.0:8080` means every IPv4 address of the computer: also a VPN, a container bridge, or a
