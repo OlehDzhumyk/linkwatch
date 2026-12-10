@@ -145,14 +145,16 @@ impl LevelTask {
         boot_ns: u64,
     ) -> Option<(EvidenceLevelEvent, SourceSet)> {
         let path = runtime_path(&io.data_dir);
-        let stamp = std::fs::metadata(&path).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let stamp_of = |p: &Path| std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let stamp = stamp_of(&path);
         if self.stamp != Some(stamp) {
             self.text = read_runtime(&io.data_dir);
             self.stamp = Some(stamp);
         }
         let disk_ok = config::evidence::deep_disk_ok((io.free_bytes)(&io.data_dir), io.min_free_bytes);
         let step = self.state.step(self.text.as_deref(), now, boot_ns, disk_ok);
-        if step.delete {
+        // Delete only the file that was read: a new request written since then stays (r1 f6).
+        if step.delete && self.stamp == Some(stamp_of(&path)) {
             if let Err(e) = remove_runtime(&io.data_dir) {
                 warn!("cannot delete {}: {e}", path.display());
             }
