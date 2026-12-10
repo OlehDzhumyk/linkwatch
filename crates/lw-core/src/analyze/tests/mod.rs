@@ -280,6 +280,7 @@ mod host_and_router;
 mod markdown_anomalies;
 mod monitor_gap_cut;
 mod never_linked_wifi;
+mod not_measured;
 mod one_path_evidence;
 mod one_path_rows;
 mod open_outage;
