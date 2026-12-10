@@ -290,7 +290,7 @@ fn a_run_without_a_measured_path_lists_no_availability() {
         let dir = write_session(tmp.path(), &sum, &recorded);
         let list = &crate::store::read::summary(&dir).unwrap()["availability_pct"];
         let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
-        let measured = report.ifaces.iter().filter(|i| i.ticks > 0).count();
-        assert_eq!((list, measured), (&serde_json::Value::Null, 0), "{name}: (summary.json, measured paths of the report)");
+        let first = lw_core::analyze::availability::session_pct(&report);
+        assert_eq!((list, first), (&serde_json::Value::Null, None), "{name}: (summary.json, report)");
     }
 }
