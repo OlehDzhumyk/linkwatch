@@ -21,8 +21,9 @@ pub(super) enum Want6<'a> {
     Probe(Plan6<'a>),
 }
 
-/// The IPv6 part of the path with the link state `link` in a tick with the plan `plan`.
-pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan) -> Want6<'a> {
+/// The IPv6 part of the path with the link state `link` in a tick with the plan `plan`; `dns6`:
+/// the resolver of its AAAA query.
+pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan, dns6: Option<Ipv6Addr>) -> Want6<'a> {
     let up = link.present && link.up && link.carrier;
     if t.ipv6 == Ipv6Mode::Off || !up || link.v6.ipv6_dad_failed {
         return Want6::NotMeasured;
@@ -33,7 +34,7 @@ pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan)
         gateway6: Some(gateway6),
         internet6: &t.internet6,
         tcp6: if plan.do_tcp { &t.tcp6 } else { &[] },
-        dns6: plan.dns6,
+        dns6,
         dns_name: &t.dns_name,
         timeout: plan.timeout,
     })
@@ -101,14 +102,19 @@ fn state6(s: &Sample6) -> Option<PathState> {
     })
 }
 
-/// The resolver of the AAAA query of this tick, `None` when the tick has no DNS query or IPv6 is
-/// off (no file is read then). The host's IPv6 servers, else the public ones, in turn by round.
-pub(super) fn dns6_of_tick(ctx: &Ctx, tick: u64, dns_every: u64) -> Option<Ipv6Addr> {
+/// The DNS round of the AAAA query of this tick, `None` when the tick has no DNS query or IPv6 is
+/// off (no resolver file is read then).
+pub(super) fn dns6_round(ctx: &Ctx, tick: u64, dns_every: u64) -> Option<u64> {
     if ctx.cfg.targets.ipv6 == Ipv6Mode::Off {
         return None;
     }
-    let round = dns_slot::round_of_tick(tick, dns_every)?;
-    pick_dns6(lw_sense::resolvers6::v6_for_paths(ctx.ifaces.get().iter().map(|(n, _)| n.as_str())), round)
+    dns_slot::round_of_tick(tick, dns_every)
+}
+
+/// The resolver of the AAAA query of the path `iface` in the round `round`: a server of its own
+/// link or a global one (review 0462 r1 f1), else a public one, in turn by round.
+pub(super) fn dns6_of_path(iface: &str, round: Option<u64>) -> Option<Ipv6Addr> {
+    pick_dns6(lw_sense::resolvers6::v6_for_path(iface), round?)
 }
 
 fn pick_dns6(host: Vec<Ipv6Addr>, round: u64) -> Option<Ipv6Addr> {

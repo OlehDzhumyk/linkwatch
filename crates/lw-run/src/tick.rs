@@ -99,7 +99,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let speedtest_iface = ctx.speedtest.iface();
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
-        let plan = TickPlan { isp: hop.addr(), do_tcp, timeout, dns6: ipv6::dns6_of_tick(&ctx, tick, dns_every) };
+        let plan = TickPlan { isp: hop.addr(), do_tcp, timeout, dns6_round: ipv6::dns6_round(&ctx, tick, dns_every) };
         let ifaces = ctx.ifaces.get(); // in auto mode a new interface is a path from this tick on (task 0434)
         paths.adopt(&ctx, &ifaces, at);
         let samples =
@@ -168,7 +168,8 @@ async fn probe_all<N: Net6>(
         let (link, traffic) = links.read(ctx, name);
         let gw = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
         let dns = dns.round.and_then(|r| r.ask(gw, dns.routers));
-        futs.push(probe_iface(net, ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic, dns }));
+        let dns6 = ipv6::dns6_of_path(name, plan.dns6_round);
+        futs.push(probe_iface(net, ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic, dns, dns6 }));
     }
     futures::future::join_all(futs).await
 }
@@ -236,8 +237,8 @@ pub(super) struct TickPlan {
     isp: Option<Ipv4Addr>,
     do_tcp: bool,
     timeout: Duration,
-    /// The resolver of the AAAA query of this tick (`ipv6::dns6_of_tick`).
-    dns6: Option<std::net::Ipv6Addr>,
+    /// The DNS round of the AAAA query of this tick (`ipv6::dns6_round`); `None`: no AAAA query.
+    dns6_round: Option<u64>,
 }
 
 /// Per-interface input of one tick.
@@ -248,6 +249,8 @@ pub(super) struct IfaceTick {
     traffic: Traffic,
     /// The DNS query of this path in this tick; `None`: no DNS query (task 0224).
     dns: Option<DnsAsk>,
+    /// The resolver of the AAAA query of this path in this tick (`ipv6::dns6_of_path`).
+    dns6: Option<std::net::Ipv6Addr>,
 }
 
 /// One interface after the probes of a tick.
@@ -264,7 +267,7 @@ pub(super) struct Probed {
 /// The probes of one path: IPv4 and, beside them with a hard limit, IPv6 (task 0462). The IPv6
 /// round does not depend on IPv4: an IPv6-only link gets it too.
 pub(super) async fn probe_iface<N: Net6>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
-    let want = ipv6::want(&cfg.targets, &it.link, plan);
+    let want = ipv6::want(&cfg.targets, &it.link, plan, it.dns6);
     let iface = it.iface.clone();
     let v4 = probe_v4(cfg.clone(), plan, it);
     let (mut p, round) = ipv6::beside_v4(v4, ipv6::round(net, &iface, &want), probe::v6::round_limit(plan.timeout)).await;
@@ -275,7 +278,7 @@ pub(super) async fn probe_iface<N: Net6>(net: &N, cfg: Arc<Config>, plan: TickPl
 /// The IPv4 probes of one path.
 async fn probe_v4(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
     let TickPlan { isp, do_tcp, timeout, .. } = plan;
-    let IfaceTick { iface, role, link, traffic, dns } = it;
+    let IfaceTick { iface, role, link, traffic, dns, .. } = it;
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
     let s = Sample {

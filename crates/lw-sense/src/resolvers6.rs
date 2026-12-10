@@ -1,25 +1,28 @@
 //! The IPv6 DNS servers of the host, for the `dns6` AAAA probe (task 0462, ADR 0012 `dns6`).
 //!
 //! The IPv4 resolver set ([`crate::resolvers`]) keeps IPv4 servers only (ADR 0012 rule 2); an
-//! IPv6 server of the same files goes here. Known limits: one list for every path, and a
-//! link-local server is left out, because it belongs to one link only. No address of this list
-//! reaches a log line.
+//! IPv6 server of the same files goes here. Each path gets its own list (review 0462 r1 f1): paths
+//! on different networks have different servers, and an AAAA query bound to one path must not ask
+//! a server of another link. Known limit: a link-local server is left out. No address of this
+//! list reaches a log line.
 
 use std::net::Ipv6Addr;
 use std::path::Path;
 
-/// The IPv6 servers of the paths `ifaces`: the per-link servers of the links (the state files of
+/// The IPv6 servers of the path `iface`: the per-link servers of its link (the state files of
 /// systemd-networkd and systemd-resolved), then the global ones (`/etc/resolv.conf` and the
-/// upstream file of systemd-resolved). Order kept, duplicates removed.
-pub fn v6_for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>) -> Vec<Ipv6Addr> {
-    let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
+/// upstream file of systemd-resolved). Order kept, duplicates removed. Not the IPv4 rule
+/// (`resolvers::shared`): when the links have no server in common, that rule gives every server
+/// to every path.
+pub fn v6_for_path(iface: &str) -> Vec<Ipv6Addr> {
     let global = ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"].map(|p| std::fs::read_to_string(p).unwrap_or_default());
-    servers_in(Path::new("/run/systemd"), &links, &global)
+    servers_in(Path::new("/run/systemd"), crate::link::ifindex_sysfs(iface), &global)
 }
 
-/// [`v6_for_paths`] with the files below `run_systemd` and the texts `resolv_confs`.
-fn servers_in(run_systemd: &Path, ifindexes: &[Option<u32>], resolv_confs: &[String]) -> Vec<Ipv6Addr> {
-    let per_link = ifindexes.iter().flatten().flat_map(|i| per_link_in(run_systemd, *i));
+/// [`v6_for_path`] with the files below `run_systemd`, the link `ifindex` (`None`: not known) and
+/// the texts `resolv_confs`.
+fn servers_in(run_systemd: &Path, ifindex: Option<u32>, resolv_confs: &[String]) -> Vec<Ipv6Addr> {
+    let per_link = ifindex.into_iter().flat_map(|i| per_link_in(run_systemd, i));
     let global = resolv_confs.iter().flat_map(|t| parse_resolv_conf(t));
     let mut out = Vec::new();
     for a in per_link.chain(global) {
@@ -28,14 +31,6 @@ fn servers_in(run_systemd: &Path, ifindexes: &[Option<u32>], resolv_confs: &[Str
         }
     }
     out
-}
-
-/// The IPv6 servers of each path `ifindexes`, in path order (the list that [`v6_for_paths`] gives
-/// every path).
-#[cfg(test)] // the tick uses it from the fix commit on
-fn lists_in(run_systemd: &Path, ifindexes: &[Option<u32>], resolv_confs: &[String]) -> Vec<Vec<Ipv6Addr>> {
-    let all = servers_in(run_systemd, ifindexes, resolv_confs);
-    ifindexes.iter().map(|_| all.clone()).collect()
 }
 
 /// IPv6 servers of the link `ifindex`: `DNS=` of the networkd link state, else `SERVERS=` of
@@ -115,8 +110,8 @@ mod tests {
         std::fs::create_dir_all(&links).unwrap();
         std::fs::write(links.join("2"), "DNS=192.0.2.1 2001:db8::1 fe80::1%2\n").unwrap();
         let conf = "nameserver 127.0.0.53\nnameserver 192.0.2.1\nnameserver 2001:db8::2\nnameserver 2001:db8::1\n".to_string();
-        let got = servers_in(&run, &[Some(2), Some(9), None], &[conf]);
-        let only_v4 = servers_in(&run, &[Some(9)], &["nameserver 192.0.2.1\n".into()]);
+        let got = servers_in(&run, Some(2), &[conf]);
+        let only_v4 = servers_in(&run, Some(9), &["nameserver 192.0.2.1\n".into()]);
         std::fs::remove_dir_all(&run).unwrap();
         assert_eq!(got, [a("2001:db8::1"), a("2001:db8::2")]);
         assert_eq!(only_v4, Vec::<Ipv6Addr>::new(), "an IPv4-only host has no IPv6 server");
@@ -132,9 +127,9 @@ mod tests {
         std::fs::write(links.join("2"), "DNS=fd00:a::1\n").unwrap(); // wlo1
         std::fs::write(links.join("3"), "DNS=2001:db8:b::53\n").unwrap(); // eth0
         let conf = "nameserver 2001:db8::2\n".to_string();
-        let got = lists_in(&run, &[Some(2), Some(3), None], &[conf]);
+        let got = [Some(2), Some(3), None].map(|i| servers_in(&run, i, std::slice::from_ref(&conf)));
         std::fs::remove_dir_all(&run).unwrap();
-        let want = vec![vec![a("fd00:a::1"), a("2001:db8::2")], vec![a("2001:db8:b::53"), a("2001:db8::2")], vec![a("2001:db8::2")]];
+        let want = [vec![a("fd00:a::1"), a("2001:db8::2")], vec![a("2001:db8:b::53"), a("2001:db8::2")], vec![a("2001:db8::2")]];
         assert_eq!(got, want, "wlo1, eth0, a path without a link list");
     }
 }

@@ -52,7 +52,7 @@ fn a(s: &str) -> Ipv6Addr {
 const TIMEOUT: Duration = Duration::from_millis(900);
 
 fn plan() -> TickPlan {
-    TickPlan { isp: None, do_tcp: false, timeout: TIMEOUT, dns6: Some(a("2001:db8::53")) }
+    TickPlan { isp: None, do_tcp: false, timeout: TIMEOUT, dns6_round: Some(0) }
 }
 
 /// A link that is up, with the IPv4 address `v4` and the IPv6 part `v6`.
