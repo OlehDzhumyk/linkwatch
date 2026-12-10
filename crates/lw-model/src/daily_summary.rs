@@ -11,8 +11,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 /// The format version that this build writes and reads. It is not the line version of the
-/// session streams (`SCHEMA_VERSION`): the two formats step apart.
-pub const DAILY_SCHEMA_VERSION: u32 = 1;
+/// session streams (`SCHEMA_VERSION`): the two formats step apart. Version 2 adds
+/// [`DailyOutage::canary`] (task 0435): the catch-up builds every day again whose day files exist.
+pub const DAILY_SCHEMA_VERSION: u32 = 2;
 
 /// The most outages that one file lists; more are counted in `outages_more`. Reason: a bad day
 /// can have thousands of micro-outages, and the file must stay small (ADR 0013 D6 rule 3).
@@ -76,6 +77,21 @@ pub struct DailyOutage {
     pub cut_at_start: bool,
     /// The outage runs to the end of the day (past midnight).
     pub cut_at_end: bool,
+    /// The canary health at the outage (task 0435, docs/design/canary-mark-and-stats.md §2.2): the
+    /// report rule of `verdict::canary_health`. Absent in a v1 file and when the readiness at the
+    /// start of the run is not recorded: a reader says "canary health unknown", never healthy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canary: Option<DailyCanary>,
+}
+
+/// The canary health mark of one outage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DailyCanary {
+    pub healthy: bool,
+    /// The code of the reason when `healthy` is false (`verdict::canary_health::Reason::code`).
+    /// A reader keeps a code that it does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// Bad path-seconds of the day by attribution.
@@ -138,6 +154,7 @@ mod tests {
     use super::*;
 
     const FROZEN_V1: &str = include_str!("../../../testdata/compat/daily-v1.json");
+    const FROZEN_V2: &str = include_str!("../../../testdata/compat/daily-v2.json");
 
     #[test]
     fn a_frozen_v1_file_loads_and_a_newer_one_is_skipped() {
@@ -148,12 +165,25 @@ mod tests {
         assert!(s.outages[0].cut_at_end);
         assert_eq!(s.outages[0].kind, "network");
         assert_eq!(s.worst_hours[0], DailyHour { hour: 23, bad_s: 60.0 });
+        assert_eq!(s.outages[0].canary, None, "a v1 file has no canary mark: unknown, never healthy");
         // A newer file: also with a field that this build does not know.
-        let v2 = FROZEN_V1.replacen("\"v\": 1", "\"v\": 2", 1).replacen("\"day\"", "\"new_field\": [1], \"day\"", 1);
-        assert_eq!(DailySummary::from_json(v2.as_bytes()), DailyRead::Newer(2));
+        let newer = FROZEN_V2.replacen("\"v\": 2", "\"v\": 3", 1).replacen("\"day\"", "\"new_field\": [1], \"day\"", 1);
+        assert_eq!(DailySummary::from_json(newer.as_bytes()), DailyRead::Newer(3));
         // An unknown field in a v1 file is ignored.
         let extra = FROZEN_V1.replacen("\"day\"", "\"later_field\": true, \"day\"", 1);
         assert!(matches!(DailySummary::from_json(extra.as_bytes()), DailyRead::Read(_)));
         assert_eq!(DailySummary::from_json(b"[1]"), DailyRead::Malformed);
+    }
+
+    #[test]
+    fn a_frozen_v2_file_loads_with_its_canary_marks() {
+        let DailyRead::Read(s) = DailySummary::from_json(FROZEN_V2.as_bytes()) else { panic!("the frozen v2 file does not load") };
+        assert_eq!((s.v, s.day.to_string()), (2, "2026-03-02".to_string()));
+        let marks: Vec<_> = s.outages.iter().map(|o| o.canary.clone()).collect();
+        let bad = DailyCanary { healthy: false, reason: Some("host_alert".into()) };
+        assert_eq!(marks, vec![Some(DailyCanary { healthy: true, reason: None }), Some(bad), None]);
+        // A v2 file read back by this build writes the same marks.
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(DailySummary::from_json(json.as_bytes()), DailyRead::Read(s));
     }
 }

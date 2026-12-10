@@ -1200,6 +1200,21 @@ ControlAccess = "owner"
 ControlAccess = "view"
 ControlOff = "view_only"
 ControlResponse.access
+EventKind(kind="readiness").kind
+EventKind(kind="readiness").level
+StartReadiness
+StartReadiness = "go"
+StartReadiness = "go_with_caveats"
+StartReadiness = "no_go"
+StartReadiness = "other"
+CanaryMark
+CanaryMark.reason
+CanaryMark.state
+CanaryState
+CanaryState = "healthy"
+CanaryState = "not_healthy"
+CanaryState = "unknown"
+ReportResponse.canary
 EventKind(kind="log_fact") & LogFact
 EventKind(kind="log_fact").kind
 LogFact
