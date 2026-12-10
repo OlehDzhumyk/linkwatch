@@ -62,41 +62,44 @@ impl TokenGuard {
     pub(crate) fn wait_at(&self, ip: IpAddr, now: Duration) -> Option<u64> {
         let peers = self.lock();
         let e = peers.get(&peer_key(ip)).filter(|e| e.waits(now))?;
-        let left = (e.start + WINDOW).saturating_sub(now);
-        Some(left.as_secs() + u64::from(left.subsec_nanos() > 0))
+        Some(secs_left(e.start + WINDOW, now))
     }
 
     /// Counts one wrong token `value` of `ip`. The same value as the last wrong one of this peer
-    /// (an old cookie, a reload) is not counted again. True when this try reached the limit: the
-    /// one moment of the window to write the log line.
-    pub(crate) fn wrong_at(&self, ip: IpAddr, value: &[u8], now: Duration) -> bool {
+    /// (an old cookie, a reload) is not counted again. `Ok(true)` when this try reached the limit:
+    /// the one moment of the window to write the log line. `Err(wait)` when the table is full of
+    /// waiting peers and `ip` is new: no entry is dropped, so this try waits too (task 0493 r1 f4).
+    pub(crate) fn wrong_at(&self, ip: IpAddr, value: &[u8], now: Duration) -> Result<bool, u64> {
         let hash = self.keys.hash_one(value);
         let key = peer_key(ip);
         let mut peers = self.lock();
         if !peers.contains_key(&key) && peers.len() >= WRONG_TOKEN_PEERS {
-            make_room(&mut peers, now);
+            make_room(&mut peers, now)?;
         }
         let e = peers.entry(key).or_insert(Entry { start: now, wrong: 0, last: hash ^ 1 });
         if now >= e.start + WINDOW {
             *e = Entry { start: now, wrong: 0, last: hash ^ 1 };
         }
         if e.last == hash || e.wrong >= WRONG_TOKEN_MAX {
-            return false;
+            return Ok(false);
         }
         e.last = hash;
         e.wrong += 1;
-        e.wrong == WRONG_TOKEN_MAX
+        Ok(e.wrong == WRONG_TOKEN_MAX)
     }
 
     /// [`Self::wrong_at`] now, with the one `warn` line of the window: the peer and the counts,
-    /// never a value.
-    pub(crate) fn wrong(&self, ip: IpAddr, value: &[u8]) {
-        if self.wrong_at(ip, value, self.now()) {
-            tracing::warn!(
+    /// never a value. Some(wait) when this request must get 429 now (a full table).
+    pub(crate) fn wrong(&self, ip: IpAddr, value: &[u8]) -> Option<u64> {
+        match self.wrong_at(ip, value, self.now()) {
+            Ok(true) => tracing::warn!(
                 "web: {WRONG_TOKEN_MAX} wrong tokens from {} in {WRONG_TOKEN_WINDOW_S} s; it gets 429 until its window ends",
                 peer_key(ip)
-            );
+            ),
+            Ok(false) => {}
+            Err(wait) => return Some(wait),
         }
+        None
     }
 
     /// The number of peers in the table.
@@ -106,17 +109,26 @@ impl TokenGuard {
     }
 }
 
+/// Whole seconds from `now` to `end`, rounded up.
+fn secs_left(end: Duration, now: Duration) -> u64 {
+    let left = end.saturating_sub(now);
+    left.as_secs() + u64::from(left.subsec_nanos() > 0)
+}
+
 /// Frees one place of a full table: the entries whose window ended go; else the oldest entry that
-/// does not wait; else the oldest entry.
-fn make_room(peers: &mut HashMap<IpAddr, Entry>, now: Duration) {
+/// does not wait. A waiting entry never goes: `Err` gives the seconds until the first window ends.
+fn make_room(peers: &mut HashMap<IpAddr, Entry>, now: Duration) -> Result<(), u64> {
     peers.retain(|_, e| now < e.start + WINDOW);
     if peers.len() < WRONG_TOKEN_PEERS {
-        return;
+        return Ok(());
     }
-    let oldest = |waiting: bool| peers.iter().filter(|(_, e)| e.waits(now) == waiting).min_by_key(|(_, e)| e.start).map(|(k, _)| *k);
-    if let Some(k) = oldest(false).or_else(|| oldest(true)) {
+    let oldest = peers.iter().filter(|(_, e)| !e.waits(now)).min_by_key(|(_, e)| e.start).map(|(k, _)| *k);
+    if let Some(k) = oldest {
         peers.remove(&k);
+        return Ok(());
     }
+    let first_end = peers.values().map(|e| e.start + WINDOW).min().unwrap_or(now);
+    Err(secs_left(first_end, now).max(1))
 }
 
 /// The answer to a peer that waits: 429 with `Retry-After`, and no value of the request.

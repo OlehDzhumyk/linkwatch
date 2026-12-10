@@ -104,10 +104,10 @@ impl Creds {
     }
 
     /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
-    /// owner's; a cookie only when it is no guest's either.
-    fn wrong(&self, role: Role) -> bool {
-        role != Role::Owner
-            && (self.bearer == Given::Wrong || self.query == Given::Wrong || (role == Role::Anonymous && self.cookie == Given::Wrong))
+    /// owner's; a cookie only when it is no guest's either and `cookie_counts`.
+    fn wrong(&self, role: Role, cookie_counts: bool) -> bool {
+        let cookie = cookie_counts && role == Role::Anonymous && self.cookie == Given::Wrong;
+        role != Role::Owner && (self.bearer == Given::Wrong || self.query == Given::Wrong || cookie)
     }
 }
 
@@ -145,9 +145,15 @@ fn given_values(req: &Request) -> Vec<u8> {
     values.flat_map(|v| v.bytes().chain([0])).collect()
 }
 
+/// `POST /signin`: its form value is the try, and `signin::submit` counts it. An old cookie on it
+/// does not count too (task 0493 r1 f7).
+fn sign_in_form(req: &Request) -> bool {
+    req.method() == Method::POST && req.uri().path() == "/signin"
+}
+
 /// A request that gives a token: in a way the guard sees, or as the body of `POST /signin`.
 fn gives_token(req: &Request, c: &Creds) -> bool {
-    c.gives() || (req.method() == Method::POST && req.uri().path() == "/signin")
+    c.gives() || sign_in_form(req)
 }
 
 /// The answer of the guard to a guest (`View`) before any handler runs (ADR 0017): every method
@@ -200,8 +206,11 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         return secured(crate::token_guard::too_many(wait), None);
     }
     let (role, guest) = role_of(&st, &req, &c, tok.as_deref());
-    if tok.is_some() && c.wrong(role) {
-        st.wrong_tokens.wrong(peer, &given_values(&req));
+    if tok.is_some()
+        && c.wrong(role, !sign_in_form(&req))
+        && let Some(wait) = st.wrong_tokens.wrong(peer, &given_values(&req))
+    {
+        return secured(crate::token_guard::too_many(wait), None);
     }
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())

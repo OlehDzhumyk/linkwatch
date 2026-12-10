@@ -384,8 +384,11 @@ pub(crate) async fn submit(
         if eq_const(pasted.as_bytes(), tok.as_bytes()) {
             return signed_in(&next, tok);
         }
-        // Should 1: the guard answers 429 to this peer after too many.
-        st.wrong_tokens.wrong(peer, pasted.as_bytes());
+        // Should 1: the guard answers 429 to this peer after too many, or now when its table is
+        // full of waiting peers.
+        if let Some(wait) = st.wrong_tokens.wrong(peer, pasted.as_bytes()) {
+            return crate::token_guard::too_many(wait);
+        }
     }
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED })
 }

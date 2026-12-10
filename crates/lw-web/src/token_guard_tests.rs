@@ -18,7 +18,7 @@ fn ip(text: &str) -> IpAddr {
 
 /// `n` different wrong values of `ip` at `now`; the count of `true` (log moments).
 fn wrong_n(g: &TokenGuard, ip: IpAddr, n: u32, tag: &str, now: Duration) -> usize {
-    (0..n).filter(|i| g.wrong_at(ip, format!("{tag}-{i}").as_bytes(), now)).count()
+    (0..n).filter(|i| g.wrong_at(ip, format!("{tag}-{i}").as_bytes(), now) == Ok(true)).count()
 }
 
 // ---------- the count ----------
@@ -50,7 +50,7 @@ fn the_same_wrong_value_again_counts_once() {
     let g = TokenGuard::new();
     let a = ip("192.0.2.7");
     for _ in 0..50 {
-        g.wrong_at(a, b"old-cookie-value-1234", T0);
+        let _ = g.wrong_at(a, b"old-cookie-value-1234", T0);
     }
     assert_eq!(g.wait_at(a, T0), None);
 }
@@ -77,7 +77,7 @@ fn the_table_stays_bounded_and_keeps_a_waiting_peer() {
     wrong_n(&g, a, WRONG_TOKEN_MAX, "a", T0);
     for i in 0..4 * WRONG_TOKEN_PEERS {
         let other = IpAddr::from([10, (i >> 16) as u8, (i >> 8) as u8, i as u8]);
-        g.wrong_at(other, b"one-guess-only", T0);
+        let _ = g.wrong_at(other, b"one-guess-only", T0);
     }
     assert!(g.peers() <= WRONG_TOKEN_PEERS, "{} peers", g.peers());
     assert!(g.wait_at(a, T0).is_some(), "many other peers pushed a waiting peer out");
