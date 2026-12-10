@@ -27,8 +27,14 @@ fn sample(bad: bool) -> Record {
     Record::Sample(serde_json::from_value(s).unwrap())
 }
 
-/// A stopped session `past`: 5 minutes, one path, good; a mark with a note at 60 s.
-fn past_session(data: &Path) {
+/// A stopped session `past`: 5 minutes, one path, good; a mark with a note at 60 s. The synthetic
+/// store runs its own runtime, so a test makes the session on a blocking thread.
+async fn past_session(data: &Path) {
+    let data = data.to_path_buf();
+    tokio::task::spawn_blocking(move || write_past(&data)).await.unwrap();
+}
+
+fn write_past(data: &Path) {
     let mut meta = synth::meta("past", t(0));
     meta.config = serde_json::json!({"intervals": {"probe_ms": 1000}});
     let mut s = SynthSession::create(data, &meta, t(0)).unwrap();
@@ -87,7 +93,7 @@ async fn the_owner_makes_a_mark_and_a_guest_is_refused() {
 #[tokio::test]
 async fn the_note_reaches_the_owner_only_and_the_report_lists_the_mark() {
     let dir = tempfile::tempdir().unwrap();
-    past_session(dir.path());
+    past_session(dir.path()).await;
     let (addr, _) = start_with(dir.path(), false, Live::new()).await;
     let gc = cookie(&guest(addr, "guest-k7mq").await);
     let (c, owner) = get(addr, "/api/marks?session=past", AUTH).await;
@@ -114,7 +120,7 @@ async fn the_note_reaches_the_owner_only_and_the_report_lists_the_mark() {
 #[tokio::test]
 async fn the_note_reaches_only_the_owner_admin_pack() {
     let dir = tempfile::tempdir().unwrap();
-    past_session(dir.path());
+    past_session(dir.path()).await;
     let (addr, _) = start_with(dir.path(), false, Live::new()).await;
     let gc = cookie(&guest(addr, "guest-k7mq").await);
     let pack = |aud: &str, fmt: &str| format!("/api/support-report?sessions=past&audience={aud}&format={fmt}");
