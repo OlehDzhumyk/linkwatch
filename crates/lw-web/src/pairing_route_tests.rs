@@ -216,6 +216,27 @@ async fn origin_null_approves_only_when_same_origin() {
     assert_eq!(state(addr, &wait).await, "approved");
 }
 
+/// Task 0475: on plain HTTP a browser sends no `Sec-Fetch-*`; the pairing page sends
+/// `Referrer-Policy: same-origin`, so the form and the JSON approve carry the real `Origin`.
+#[tokio::test]
+async fn a_plain_http_approval_with_the_real_origin_is_accepted() {
+    let addr = start(Some(TOK), None).await;
+    let owner = owner();
+    let host_origin = format!("Origin: http://{addr}");
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, head, body) = req(addr, "GET", &format!("/pair?code={code}"), &[&owner], "").await;
+    assert_eq!(c, 200, "{body}");
+    assert!(head.lines().any(|l| l == "referrer-policy: same-origin"), "{head}");
+    assert!(body.contains(r#"<meta name="referrer" content="same-origin">"#), "{body}");
+    let (c, body) = form_approve(addr, &code, &[&owner, &host_origin]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, body) = api_approve(addr, &code, &[&owner, JSON, &host_origin]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+}
+
 /// Rows 8, 9: a reload keeps the code; a typed code matches in other forms; a short one is 400.
 #[tokio::test]
 async fn a_reload_keeps_the_code_and_a_typed_code_matches() {

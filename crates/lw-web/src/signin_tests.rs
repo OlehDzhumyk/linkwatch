@@ -257,22 +257,42 @@ async fn get_signin_keeps_a_local_next_and_never_another_host() {
     }
 }
 
-/// Task 0468: the page sends `Referrer-Policy: no-referrer`, so a browser puts `Origin: null` on
-/// the form POST. Only `Sec-Fetch-Site: same-origin` makes that origin this site; the state table
-/// is in `tasks/0468-signin-origin-null.md`.
+/// The `referrer-policy` value of a response head (lower case), or "" when it has none.
+fn referrer_policy(head: &str) -> &str {
+    head.lines().find_map(|l| l.strip_prefix("referrer-policy: ")).unwrap_or("")
+}
+
+/// Task 0475: every page sends `Referrer-Policy: same-origin`. A browser on plain HTTP sends no
+/// `Sec-Fetch-*`; under this policy it puts the real `Origin` on the form POST, and `same_origin`
+/// accepts it by the host. `same-origin` sends no `Referer` to another origin, so the token never
+/// leaves this host. `Origin: null` keeps the 0468 rule (only with `Sec-Fetch-Site: same-origin`).
 #[tokio::test]
-async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
+async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
     let addr = start_tok(false).await;
-    // The page keeps the policy that sends `null`: the token never goes out in `Referer`.
-    let (c, h, b) = req(addr, "GET", "/signin", &[]).await;
-    assert_eq!(c, 200, "{h}");
-    assert!(h.contains("referrer-policy: no-referrer"), "{h}");
-    assert!(b.contains(r#"<meta name="referrer" content="no-referrer">"#), "{b}");
+    let cookie = format!("Cookie: linkwatch_token={TOK}");
+    // The sign-in page, the 401 sign-in page (also at a URL with a wrong token: its asset requests
+    // send `Referer` to this host only) and an app page (default `secured`).
+    for (target, extra) in [("/signin", None), ("/", None), ("/?token=wrong", None), ("/", Some(cookie.as_str()))] {
+        let (c, h, b) = req(addr, "GET", target, extra.as_slice()).await;
+        assert!(c == 200 || c == 401, "{target}: {h}");
+        assert_eq!(referrer_policy(&h), "same-origin", "{target} {extra:?}: {h}");
+        if extra.is_none() {
+            assert!(b.contains(r#"<meta name="referrer" content="same-origin">"#), "{target}: {b}");
+        }
+    }
+    // A right `?token=` on a page: 303 to the URL without it, so no later `Referer` holds it.
+    let (c, h, _) = req(addr, "GET", &format!("/sessions?token={TOK}"), &[]).await;
+    assert_eq!((c, location(&h), referrer_policy(&h)), (303, "/sessions", "same-origin"), "{h}");
 
     let form = format!("token={TOK}&next=%2F");
     let host_origin = format!("Origin: http://{addr}");
-    let signed_in: Vec<Vec<&str>> =
-        vec![vec!["Origin: null", "Sec-Fetch-Site: same-origin"], vec![host_origin.as_str(), "Sec-Fetch-Site: same-origin"], vec![]];
+    // Plain HTTP: the real `Origin` and no `Sec-Fetch-*` (step 0 of the task).
+    let signed_in: Vec<Vec<&str>> = vec![
+        vec![host_origin.as_str()],
+        vec!["Origin: null", "Sec-Fetch-Site: same-origin"],
+        vec![host_origin.as_str(), "Sec-Fetch-Site: same-origin"],
+        vec![],
+    ];
     for extra in &signed_in {
         let (c, h, _) = post_form(addr, &form, extra).await;
         assert_eq!(c, 303, "{extra:?}: {h}");
@@ -285,6 +305,7 @@ async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
         vec!["Origin: null"],
         vec!["Origin: NULL", "Sec-Fetch-Site: same-origin"],
         vec!["Origin: http://evil.example", "Sec-Fetch-Site: same-origin"],
+        vec!["Origin: http://evil.example"],
     ];
     for extra in &refused {
         let (c, h, _) = post_form(addr, &form, extra).await;
