@@ -1,0 +1,501 @@
+{
+  "anomalies": [],
+  "causes": {
+    "router_problem": 1,
+    "wifi_problem": 3
+  },
+  "episodes": [
+    {
+      "cause": "router_problem",
+      "context": [],
+      "duration_s": 40.0,
+      "end": "2026-01-16T10:02:20Z",
+      "finding": {
+        "attribution": "network",
+        "confidence": "medium",
+        "evidence": [
+          {
+            "explains_s": 0.0,
+            "host": false,
+            "msg": {
+              "args": {
+                "ifs": "wlo1"
+              },
+              "code": "a_other_path",
+              "text": "wlo1 failed at the same time."
+            }
+          }
+        ],
+        "host_s": 0.0,
+        "network_s": 40.0
+      },
+      "iface": "eth0",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "role": "ethernet",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:01:40Z",
+      "state": "lan_down",
+      "ticks": 40
+    },
+    {
+      "band": "5 GHz",
+      "cause": "wifi_problem",
+      "context": [],
+      "duration_s": 100.0,
+      "end": "2026-01-16T10:03:20Z",
+      "finding": {
+        "attribution": "network",
+        "confidence": "medium",
+        "evidence": [],
+        "host_s": 0.0,
+        "network_s": 100.0
+      },
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:01:40Z",
+      "state": "lan_down",
+      "ticks": 100
+    },
+    {
+      "band": "5 GHz",
+      "cause": "wifi_problem",
+      "context": [],
+      "duration_s": 2.0,
+      "end": "2026-01-16T10:05:02Z",
+      "finding": {
+        "attribution": "observer_likely",
+        "confidence": "low",
+        "evidence": [
+          {
+            "explains_s": 2.0,
+            "host": true,
+            "msg": {
+              "args": {
+                "s": "2"
+              },
+              "code": "a_power_save",
+              "text": "Wi-Fi power-save was on: explains a 2 s drop (missed beacons)."
+            },
+            "suspect": "power_save"
+          }
+        ],
+        "flip": {
+          "args": {},
+          "code": "a_flip_other_path",
+          "text": "If another path or the router log had failed at the same time, this would be a network fault."
+        },
+        "host_s": 2.0,
+        "main_suspect": "power_save",
+        "network_s": 0.0
+      },
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "observer",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:05:00Z",
+      "state": "lan_down",
+      "ticks": 2
+    },
+    {
+      "band": "5 GHz",
+      "cause": "wifi_problem",
+      "context": [],
+      "duration_s": 2.0,
+      "end": "2026-01-16T10:08:22Z",
+      "finding": {
+        "attribution": "network",
+        "confidence": "medium",
+        "evidence": [],
+        "host_s": 0.0,
+        "network_s": 2.0
+      },
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:08:20Z",
+      "state": "lan_down",
+      "ticks": 2
+    },
+    {
+      "band": "5 GHz",
+      "cause": "wifi_problem",
+      "context": [
+        "10:15:00 monitor host suspended 300s",
+        "10:15:00 host alert (driver_reset): wlo1: kernel ifindex changed 3 -> 7"
+      ],
+      "context_msg": [
+        {
+          "args": {
+            "at": "10:15:00",
+            "s": "300"
+          },
+          "code": "c_suspend",
+          "text": "10:15:00 monitor host suspended 300s"
+        },
+        {
+          "args": {
+            "alert": "driver_reset",
+            "at": "10:15:00",
+            "detail": "wlo1: kernel ifindex changed 3 -> 7"
+          },
+          "code": "c_host",
+          "text": "10:15:00 host alert (driver_reset): wlo1: kernel ifindex changed 3 -> 7"
+        }
+      ],
+      "duration_s": 900.0,
+      "end": "2026-01-16T10:30:00Z",
+      "finding": {
+        "attribution": "network_despite_host",
+        "blinded": [
+          {
+            "by": "monitor_gap",
+            "element": "timing",
+            "msg": {
+              "args": {
+                "secs": "300"
+              },
+              "code": "b_monitor_gap_start",
+              "text": "The monitor did not run for 300 s before this outage: its real start and its first state are not known."
+            }
+          }
+        ],
+        "confidence": "medium",
+        "evidence": [
+          {
+            "explains_s": 30.0,
+            "host": true,
+            "msg": {
+              "args": {},
+              "code": "a_suspend",
+              "text": "The host was suspended: it measured nothing during the outage."
+            },
+            "suspect": "suspend"
+          },
+          {
+            "explains_s": 60.0,
+            "host": true,
+            "msg": {
+              "args": {},
+              "code": "a_driver_reset",
+              "text": "The network adapter of this path reset or went away at the start of the outage."
+            },
+            "suspect": "driver_reset"
+          }
+        ],
+        "host_s": 60.0,
+        "main_suspect": "suspend",
+        "network_s": 900.0
+      },
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "role": "wifi",
+      "speedtest_active": false,
+      "start": "2026-01-16T10:15:00Z",
+      "state": "lan_down",
+      "ticks": 900
+    }
+  ],
+  "findings": [
+    "eth0: measured 0:26:00 of 0:31:00 (83%). Not measured: no link or address 0:00:00, no result 0:00:00, observer fault 0:00:00, monitor not running 0:05:00.",
+    "eth0 (ethernet): available 97.436%, 1 outages, 0 micro-drops, longest 40s, router RTT 1.0 ms, internet RTT 15.0 ms",
+    "wlo1: measured 0:25:58 of 0:31:00 (83%). Not measured: no link or address 0:00:00, no result 0:00:00, observer fault 0:00:02, monitor not running 0:05:00.",
+    "wlo1 (wifi): available 35.687%, 2 outages, 1 micro-drops, longest 900s, router RTT 3.0 ms, internet RTT 15.0 ms, signal -55 dBm",
+    "Observer: Wi-Fi power-save was ON on wlo1 (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)",
+    "Observer: 1 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals.",
+    "Of 3 network incidents (outages and micro-drops, merged across interfaces): 3 only on Wi-Fi (cable fine), 0 only on cable, 0 router, 0 line/ISP, 0 internet beyond the ISP, 0 beyond the router (line or internet unknown), 0 DNS, 0 paths failing at different points, 0 not comparable (one path only), 0 unclear."
+  ],
+  "findings_msg": [
+    {
+      "args": {
+        "iface": "eth0",
+        "measured": "0:26:00",
+        "no_data": "0:05:00",
+        "no_link": "0:00:00",
+        "no_result": "0:00:00",
+        "observer": "0:00:00",
+        "pct": "83",
+        "span": "0:31:00"
+      },
+      "code": "f_coverage",
+      "text": "eth0: measured 0:26:00 of 0:31:00 (83%). Not measured: no link or address 0:00:00, no result 0:00:00, observer fault 0:00:00, monitor not running 0:05:00."
+    },
+    {
+      "args": {
+        "avail": "97.436",
+        "ep": "1",
+        "gw": "1.0",
+        "iface": "eth0",
+        "longest": "40",
+        "micro": "0",
+        "net": "15.0",
+        "role": "ethernet"
+      },
+      "code": "f_iface",
+      "text": "eth0 (ethernet): available 97.436%, 1 outages, 0 micro-drops, longest 40s, router RTT 1.0 ms, internet RTT 15.0 ms"
+    },
+    {
+      "args": {
+        "iface": "wlo1",
+        "measured": "0:25:58",
+        "no_data": "0:05:00",
+        "no_link": "0:00:00",
+        "no_result": "0:00:00",
+        "observer": "0:00:02",
+        "pct": "83",
+        "span": "0:31:00"
+      },
+      "code": "f_coverage",
+      "text": "wlo1: measured 0:25:58 of 0:31:00 (83%). Not measured: no link or address 0:00:00, no result 0:00:00, observer fault 0:00:02, monitor not running 0:05:00."
+    },
+    {
+      "args": {
+        "avail": "35.687",
+        "ep": "2",
+        "gw": "3.0",
+        "iface": "wlo1",
+        "longest": "900",
+        "micro": "1",
+        "net": "15.0",
+        "role": "wifi",
+        "sig": "-55"
+      },
+      "code": "f_iface_sig",
+      "text": "wlo1 (wifi): available 35.687%, 2 outages, 1 micro-drops, longest 900s, router RTT 3.0 ms, internet RTT 15.0 ms, signal -55 dBm"
+    },
+    {
+      "args": {
+        "ifs": "wlo1"
+      },
+      "code": "o_power_save",
+      "text": "Observer: Wi-Fi power-save was ON on wlo1 (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)"
+    },
+    {
+      "args": {
+        "n": "1"
+      },
+      "code": "o_incidents",
+      "text": "Observer: 1 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals."
+    },
+    {
+      "args": {
+        "dns": "0",
+        "inet": "0",
+        "line": "0",
+        "mixed": "0",
+        "router": "0",
+        "single": "0",
+        "total": "3",
+        "unclear": "0",
+        "upstream": "0",
+        "wifi": "3",
+        "wired": "0"
+      },
+      "code": "f_incidents",
+      "text": "Of 3 network incidents (outages and micro-drops, merged across interfaces): 3 only on Wi-Fi (cable fine), 0 only on cable, 0 router, 0 line/ISP, 0 internet beyond the ISP, 0 beyond the router (line or internet unknown), 0 DNS, 0 paths failing at different points, 0 not comparable (one path only), 0 unclear."
+    }
+  ],
+  "from": "2026-01-16T10:00:00Z",
+  "hours": 0.5164,
+  "ifaces": [
+    {
+      "availability_pct": 97.4359,
+      "beacon_loss_total": 0,
+      "busy_med": null,
+      "coverage": {
+        "measured_s": 1560,
+        "no_data_s": 300,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 1860
+      },
+      "down_s": 40.0,
+      "episodes": 1,
+      "gw_rtt_med": 1.0,
+      "had_link": true,
+      "hours": [
+        {
+          "episodes": 1,
+          "gw_rtt_med": 1.0,
+          "gw_rtt_p95": 1.0,
+          "hour": 10,
+          "loss_pct": 2.5641,
+          "micro_drops": 0,
+          "net_rtt_med": 15.0,
+          "net_rtt_p95": 15.0,
+          "ticks": 1560
+        }
+      ],
+      "iface": "eth0",
+      "loaded_gw_rtt_med": null,
+      "loaded_net_rtt_med": null,
+      "longest_s": 40.0,
+      "micro_drops": 0,
+      "net_rtt_med": 15.0,
+      "no_link_ticks": 0,
+      "offpeak_net_rtt_p95": 15.0,
+      "reconnects": 0,
+      "roams": 0,
+      "role": "ethernet",
+      "self_traffic_s": 0.0,
+      "self_traffic_stalls": 0,
+      "signal_med": null,
+      "speed_med_mbps": null,
+      "speed_peak_med_mbps": null,
+      "speed_tests": 0,
+      "stalls": 0,
+      "ticks": 1560,
+      "tx_failed_total": 0,
+      "wifi_airtime_congestion_stalls": 0
+    },
+    {
+      "availability_pct": 35.6868,
+      "beacon_loss_total": 0,
+      "busy_med": null,
+      "coverage": {
+        "measured_s": 1558,
+        "no_data_s": 300,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 2,
+        "span_s": 1860
+      },
+      "down_s": 1002.0,
+      "episodes": 2,
+      "gw_rtt_med": 3.0,
+      "had_link": true,
+      "hours": [
+        {
+          "episodes": 2,
+          "gw_rtt_med": 3.0,
+          "gw_rtt_p95": 3.0,
+          "hour": 10,
+          "loss_pct": 64.3132,
+          "micro_drops": 1,
+          "net_rtt_med": 15.0,
+          "net_rtt_p95": 15.0,
+          "ticks": 1558
+        }
+      ],
+      "iface": "wlo1",
+      "loaded_gw_rtt_med": null,
+      "loaded_net_rtt_med": null,
+      "longest_s": 900.0,
+      "micro_drops": 1,
+      "net_rtt_med": 15.0,
+      "no_link_ticks": 0,
+      "offpeak_net_rtt_p95": 15.0,
+      "reconnects": 0,
+      "roams": 0,
+      "role": "wifi",
+      "self_traffic_s": 0.0,
+      "self_traffic_stalls": 0,
+      "signal_med": -55.0,
+      "speed_med_mbps": null,
+      "speed_peak_med_mbps": null,
+      "speed_tests": 0,
+      "stalls": 0,
+      "ticks": 1558,
+      "tx_failed_total": 0,
+      "wifi_airtime_congestion_stalls": 0
+    }
+  ],
+  "incidents": {
+    "wifi_problem": 3
+  },
+  "inconclusive_incidents": 0,
+  "load_incidents": 0,
+  "micro_max_s": 2.5,
+  "monitor_gaps": [
+    "01-16 10:15 host suspended 300s"
+  ],
+  "network_incidents": 3,
+  "observer_findings": [
+    "Wi-Fi power-save was ON on wlo1 (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)",
+    "1 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals."
+  ],
+  "observer_findings_msg": [
+    {
+      "args": {
+        "ifs": "wlo1"
+      },
+      "code": "o_power_save",
+      "text": "Wi-Fi power-save was ON on wlo1 (can double RTT and add jitter; disable with `iw dev <if> set power_save off`)"
+    },
+    {
+      "args": {
+        "n": "1"
+      },
+      "code": "o_incidents",
+      "text": "1 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals."
+    }
+  ],
+  "observer_incidents": 1,
+  "observer_trust": {
+    "level": "polluted",
+    "reasons": [
+      {
+        "args": {
+          "ifs": "wlo1"
+        },
+        "code": "t_power_save",
+        "text": "Wi-Fi power-save was on (wlo1) during the run: RTT and jitter are inflated."
+      },
+      {
+        "args": {
+          "n": "1"
+        },
+        "code": "t_observer_incidents",
+        "text": "1 incident(s) were caused by the measuring device and are excluded."
+      }
+    ]
+  },
+  "patterns": [],
+  "router_log_matches": [],
+  "session_blinds": [
+    {
+      "by": "power_save",
+      "element": "latency",
+      "msg": {
+        "args": {
+          "pct": "10"
+        },
+        "code": "sb_power_save",
+        "text": "Wi-Fi power-save was on for 10% of the session: stall counts, bufferbloat and RTT medians are not reliable. Outages are still judged."
+      },
+      "share_pct": 9.6154
+    },
+    {
+      "by": "monitor_gap",
+      "element": "timing",
+      "msg": {
+        "args": {
+          "secs": "300"
+        },
+        "code": "sb_monitor_gap",
+        "text": "The monitor did not measure for 300 s in total: nothing can be concluded inside these gaps (see monitor gaps)."
+      },
+      "share_pct": 16.1377
+    },
+    {
+      "by": "observer_polluted",
+      "element": "network",
+      "msg": {
+        "args": {},
+        "code": "sb_observer_polluted",
+        "text": "Observer Trust is polluted: every network result is limited to medium confidence."
+      },
+      "share_pct": 100.0
+    }
+  ],
+  "tick_s": 1.0,
+  "to": "2026-01-16T10:30:59Z"
+}

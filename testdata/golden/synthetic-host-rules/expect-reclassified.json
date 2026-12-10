@@ -1,0 +1,104 @@
+{
+  "causes": {
+    "router_problem": 1,
+    "wifi_problem": 3
+  },
+  "episodes": [
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "router_problem",
+      "confidence": "medium",
+      "duration_s": 40,
+      "end": "2026-01-16T10:02:20Z",
+      "iface": "eth0",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:01:40Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "wifi_problem",
+      "confidence": "medium",
+      "duration_s": 100,
+      "end": "2026-01-16T10:03:20Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:01:40Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "observer_likely",
+      "blinded": [],
+      "cause": "wifi_problem",
+      "confidence": "low",
+      "duration_s": 2,
+      "end": "2026-01-16T10:05:02Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "observer",
+      "start": "2026-01-16T10:05:00Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network",
+      "blinded": [],
+      "cause": "wifi_problem",
+      "confidence": "medium",
+      "duration_s": 2,
+      "end": "2026-01-16T10:08:22Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:08:20Z",
+      "state": "lan_down"
+    },
+    {
+      "attribution": "network_despite_host",
+      "blinded": [
+        "timing"
+      ],
+      "cause": "wifi_problem",
+      "confidence": "medium",
+      "duration_s": 900,
+      "end": "2026-01-16T10:30:00Z",
+      "iface": "wlo1",
+      "onset_state": "lan_down",
+      "origin": "network",
+      "start": "2026-01-16T10:15:00Z",
+      "state": "lan_down"
+    }
+  ],
+  "episodes_per_iface": {
+    "eth0": 1,
+    "wlo1": 4
+  },
+  "headline": {
+    "code": "wifi",
+    "verdict": "wifi_problem"
+  },
+  "incidents": {
+    "wifi_problem": 3
+  },
+  "load_incidents": 0,
+  "network_incidents": 3,
+  "observer_incidents": 1,
+  "observer_trust": "polluted",
+  "session_blinds": [
+    {
+      "by": "power_save",
+      "element": "latency"
+    },
+    {
+      "by": "monitor_gap",
+      "element": "timing"
+    },
+    {
+      "by": "observer_polluted",
+      "element": "network"
+    }
+  ]
+}
