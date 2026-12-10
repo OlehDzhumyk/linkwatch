@@ -27,6 +27,7 @@ mod detect;
 mod engine;
 mod export;
 pub mod hop;
+mod iface_rules;
 mod ingest;
 pub mod limits;
 mod markdown;
@@ -262,20 +263,6 @@ pub struct IfaceReport {
     /// The measured and the not-measured time of the path (task 0470).
     #[serde(default)]
     pub coverage: Coverage,
-}
-
-impl IfaceReport {
-    /// The one "path measured" rule (tasks 0403, 0505): the interface has a tick with probes. A
-    /// path without one is no path of the headline, the coverage limits or the comparison.
-    pub fn measured(&self) -> bool {
-        self.ticks > 0
-    }
-
-    /// A configured interface that never measured and never had link: not connected at all
-    /// (`f_never_link`), as opposed to link without an address (`f_no_addr`).
-    pub fn never_had_link(&self) -> bool {
-        !self.measured() && !self.had_link
-    }
 }
 
 fn is_zero_u64(v: &u64) -> bool {
