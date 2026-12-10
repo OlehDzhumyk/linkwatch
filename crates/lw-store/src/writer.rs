@@ -80,8 +80,6 @@ pub(crate) struct Writer {
     published_drops: u64,
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
-    /// Day files a clock step forward left, still plain (`clock_step`).
-    left_by_step: Vec<(NaiveDate, PathBuf)>,
     boot_id: String,
     /// Retention passes (ADR 0013); dropped before `_lock`, after a running pass.
     retention: Runner,
@@ -114,7 +112,6 @@ impl Writer {
             published_drops: 0,
             heartbeat_failing: false,
             compressions: Vec::new(),
-            left_by_step: Vec::new(),
             boot_id: i.boot_id,
             retention,
             _lock: i.lock,
@@ -205,7 +202,7 @@ impl Writer {
     }
 
     fn write_record(&mut self, q: Queued) {
-        self.end_clock_step(q.ts.date_naive(), (q.ts, q.mono_ns));
+        self.end_clock_step(self.record_day(q.ts), (q.ts, q.mono_ns));
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: q.ts, mono_ns: q.mono_ns, rec: q.rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
@@ -251,7 +248,7 @@ impl Writer {
 
     /// Day of the file a record goes to. Never moves backwards (clock jumps).
     fn effective_day(&mut self, ts: DateTime<Utc>) -> NaiveDate {
-        let d = ts.date_naive();
+        let d = self.record_day(ts);
         let d = match self.last_day {
             Some(l) if l > d => l,
             _ => d,

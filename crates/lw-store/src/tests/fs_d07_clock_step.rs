@@ -1,8 +1,8 @@
 //! Task 0497 f2 (arch review B): one clock step forward (bad RTC, a typo in `date -s`, a bad NTP
 //! source) sent every later line to the day file of the future day, for the rest of the run and
 //! for each later run, and that file was never closed. Now a day file more than one day after
-//! the day of a record is a clock step: the writer closes and compresses it and goes on in
-//! today's file; a reopen does not continue it. fs_d07 (a 2 s step back) stays as it is.
+//! the day of a record is a clock step: the writer closes it plain and goes on in today's file;
+//! the next open compresses it and does not continue it. fs_d07 (a 2 s step back) stays as it is.
 
 use super::*;
 use std::sync::atomic::AtomicUsize;
@@ -59,11 +59,13 @@ async fn fs_d07_a_clock_step_forward_and_back_closes_the_future_day_and_goes_on_
     clock.set(t(2026, 1, 2, 10, 1, 5));
     h.send(note("after"));
     h.send(sample());
-    assert_eq!(compressed(&mut finished, 2).await, day_files(&dir, "20260201"), "the future day files are not closed and compressed");
+    wait_note(&mut feed, "after").await;
     h.close(serde_json::json!({})).await.unwrap();
+    // Review 0497 f1: no file a step closed is compressed in the run; the next open does it.
+    assert!(finished.try_recv().is_err(), "a day file was compressed during the run");
 
     for (today, ahead) in day_files(&dir, "20260102").iter().zip(day_files(&dir, "20260201")) {
-        assert!(!ahead.exists() && compress::gz_path(&ahead).exists(), "{ahead:?} is not compressed");
+        assert!(ahead.exists() && !compress::gz_path(&ahead).exists(), "{ahead:?} is not closed plain");
         assert!(fs::read_to_string(today).unwrap().contains(if today.ends_with("events-20260102.jsonl") { "after" } else { "eth0" }));
     }
     let got = notes(&dir);
@@ -77,8 +79,12 @@ async fn fs_d07_a_clock_step_forward_and_back_closes_the_future_day_and_goes_on_
     let (h, _) =
         open_with(d.path(), meta("s"), &cfg(), live, Hooks { compress: reporting_compressor(done), ..hooks(clock) }).await.unwrap();
     h.send(note("reopened"));
-    wait_feed(&mut feed, 1).await;
+    wait_note(&mut feed, "reopened").await;
+    assert_eq!(compressed(&mut finished, 2).await, day_files(&dir, "20260201"), "the open does not compress the future day files");
     h.close(serde_json::json!({})).await.unwrap();
+    for ahead in day_files(&dir, "20260201") {
+        assert!(!ahead.exists() && compress::gz_path(&ahead).exists(), "{ahead:?} is not compressed");
+    }
     assert!(fs::read_to_string(&day_files(&dir, "20260102")[0]).unwrap().contains("reopened"), "the reopen did not write today");
     assert!(day_files(&dir, "20260201").iter().all(|p| !p.exists()), "the reopen wrote the future day");
     let seqs = all_seqs(&dir);
