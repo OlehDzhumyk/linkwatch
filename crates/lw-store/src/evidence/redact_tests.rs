@@ -286,3 +286,55 @@ fn a_kind_with_no_rule_is_copied_as_ts_and_type_only() {
         assert_eq!(v["type"], "unknown");
     }
 }
+
+/// Task 0486 (ADR 0018 D5, MAC row): an interface name made from a MAC (`wlx` or `enx` and 12 hex
+/// digits) gets its alias in every `iface` field of a bundle line; `wlan0` and a name that only
+/// looks like hex stay.
+#[test]
+fn an_interface_name_made_from_a_mac_gets_an_alias() {
+    let env = |rec| crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
+    let lines = |iface: &str| {
+        let counters = crate::model::RunCounters {
+            links: vec![crate::model::LinkCounters { iface: iface.into(), ..Default::default() }],
+            ..Default::default()
+        };
+        vec![
+            Record::Sample(sample(iface, PathState::Ok, t0())),
+            Record::Wifi(WifiStation { iface: iface.into(), ..WifiStation::default() }),
+            Record::Event(EventKind::StateChange {
+                iface: iface.into(),
+                from: PathState::Ok,
+                to: PathState::LanDown,
+                prev_duration_s: 1.0,
+            }),
+            Record::Event(EventKind::DhcpLease(DhcpLeaseEvent {
+                iface: iface.into(),
+                lease: None,
+                changed: vec![],
+                prev_server: None,
+                not_seen: None,
+            })),
+            Record::Event(EventKind::PathTrace(PathTrace { iface: iface.into(), ..path_trace(&[]) })),
+            Record::Counters(counters),
+        ]
+    };
+    for (iface, shown) in [
+        ("wlx00c0ca123456", "wifi-usb"),
+        ("enx00e04c680001", "eth-usb"),
+        ("wlan0", "wlan0"),
+        ("wlan0abc", "wlan0abc"),
+        ("wlx00c0ca12345", "wlx00c0ca12345"),
+    ] {
+        let recs = lines(iface);
+        let envs: Vec<_> = recs.into_iter().map(env).collect();
+        let mut r = redact::Redactor::new(&envs);
+        for e in &envs {
+            let (_, v) = r.line(e).unwrap();
+            let text = v.to_string();
+            assert!(text.contains(&format!("\"iface\":\"{shown}\"")), "{iface}: {text}");
+            if shown != iface {
+                assert!(!text.contains(&iface[3..]), "{iface}: the MAC is in the bundle line: {text}");
+            }
+        }
+    }
+}
