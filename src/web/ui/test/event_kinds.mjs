@@ -1,6 +1,7 @@
 // Task 0437 item 3: the event list has a short line for the event kinds `rtnl` (kernel network
 // messages) and `dhcp_lease`, in English and in Ukrainian, with no MAC (hash) and no address of the
 // lease. A change code of a newer server shows as its code.
+// Task 0487 item 1: the other 8 kinds that the server sends show words, never the kind code.
 
 /** An event envelope of `kind` with the fields `over`. */
 function event(kind, over) {
@@ -23,6 +24,15 @@ const CASES = [
   ["lease changed", event("dhcp_lease", { iface: "wlo1", lease: { source: "dhclient", dns: [{ role: "public", addr: PUBLIC }] }, changed: ["server", "dns"],
     prev_server: { role: "public", addr: PUBLIC } }), ["wlo1", "DHCP lease changed", "DHCP server", "DNS servers"], ["wlo1", "змінилася", "DHCP-сервер", "DNS-сервери"]],
   ["lease not seen", event("dhcp_lease", { iface: "eth0", not_seen: "no_permission" }), ["eth0", "not seen", "no permission"], ["eth0", "не видно", "немає дозволу"]],
+  ["usb device removed", event("uevent", { action: "remove", subsystem: "usb", driver: "rtl8xxxu" }), ["Device event", "removed"], ["Подія пристрою", "прибрано"]],
+  ["interface added", event("uevent", { action: "add", subsystem: "net", iface: "wlo1" }), ["wlo1", "added"], ["wlo1", "додано"]],
+  ["another network", event("network_change", { iface: "eth0", step: "gateway_mac" }), ["eth0", "another network"], ["eth0", "іншої мережі"]],
+  ["retention pass", event("retention", { clock: "stable", age_backlog_days: 0, deleted: [{}, {}, {}] }), ["Old data", "3 days"], ["старих даних", "днів: 3"]],
+  ["journal fact", event("log_fact", { template: "firmware_restart", iface: "wlo1", role: "wifi" }), ["wlo1", "journal", "firmware restart"], ["wlo1", "журнал", "перезапуск прошивки"]],
+  ["readiness at start", event("readiness", { level: "no_go" }), ["Readiness check", "NO-GO"], ["готовності", "NO-GO"]],
+  ["evidence level", event("evidence_level", { level: "deep", configured: "basic", why: "runtime_set", not_met: [] }), ["Evidence level", "deep"], ["Рівень доказів", "deep"]],
+  ["route trace of deep", event("path_trace", { iface: "wlo1", hops: [] }), ["Route trace"], ["Трасування маршруту"]],
+  ["path MTU probe of deep", event("pmtu", { iface: "wlo1", sizes: [] }), ["Path MTU"], ["MTU шляху"]],
 ];
 
 /** Runs the checks of the event lines of `rtnl` and `dhcp_lease`. */
