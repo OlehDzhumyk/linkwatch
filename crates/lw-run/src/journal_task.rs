@@ -1,7 +1,8 @@
 //! The journal reader on its own blocking thread (task 0423). It shares only the store queue with
 //! the 1 s tick, and a send to that queue never blocks. A poll takes at most about 1.25 s (1 s and
 //! one library step of at most 0.25 s), and a pause looks every 0.25 s, so the thread sees the stop
-//! request within about 1.25 s.
+//! request within about 1.25 s. The journal filter names the paths of the run: a hot-added path
+//! opens the reader again with the new list (task 0474).
 
 use super::*;
 use lw_sense::journal::{self, OpenError, Polled, Reader};
@@ -53,6 +54,8 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
 
 /// Stores the facts until the stop request. A journal that cannot open gives one `not_seen` (and
 /// one log line); a failed poll gives a `gap`. Both get a new try after `RETRY`. The run goes on.
+/// Each open reads the run list `ifaces` now; a path added later (hot add) opens the reader again
+/// at once with the new list, in this thread, with no `gap` and no pause.
 fn follow<S: Source>(
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
     mut open: impl FnMut(&[(String, IfaceRole)]) -> Result<S, OpenError>,
@@ -61,25 +64,16 @@ fn follow<S: Source>(
     stopping: impl Fn() -> bool,
 ) {
     let mut said_not_seen = false;
-    let list = ifaces();
     while !stopping() {
+        let list = ifaces();
         match open(&list) {
-            Ok(mut reader) => {
+            Ok(reader) => {
                 said_not_seen = false;
-                while !stopping() {
-                    match reader.poll() {
-                        Ok(Polled { events, full, .. }) => {
-                            events.into_iter().for_each(&mut emit);
-                            if full {
-                                pause(limits::BUSY);
-                            }
-                        }
-                        Err(e) => {
-                            warn!("journal reader stopped, it starts again at the tail: {e:#}");
-                            emit(EventKind::LogFact(LogFact::new(LogTemplate::Gap)));
-                            break;
-                        }
-                    }
+                // The list only grows, and a change is a new `Arc`.
+                let changed = || !Arc::ptr_eq(&ifaces(), &list);
+                if read(reader, changed, &mut emit, &mut pause, &stopping) {
+                    info!("a path was added: the journal reader opens again at the tail with it");
+                    continue;
                 }
             }
             Err(OpenError { why, error }) if !said_not_seen => {
@@ -93,6 +87,37 @@ fn follow<S: Source>(
             pause(limits::RETRY);
         }
     }
+}
+
+/// Polls `reader` until the stop request or a failed poll (one `gap`). Returns true when the run
+/// list `changed`: looked at after each poll and its pause, so two paths added in one poll are one
+/// new open. The reader is closed on return, before a new one opens.
+fn read<S: Source>(
+    mut reader: S,
+    changed: impl Fn() -> bool,
+    emit: &mut impl FnMut(EventKind),
+    pause: &mut impl FnMut(Duration),
+    stopping: &impl Fn() -> bool,
+) -> bool {
+    while !stopping() {
+        match reader.poll() {
+            Ok(Polled { events, full, .. }) => {
+                events.into_iter().for_each(&mut *emit);
+                if full {
+                    pause(limits::BUSY);
+                }
+                if changed() {
+                    return true;
+                }
+            }
+            Err(e) => {
+                warn!("journal reader stopped, it starts again at the tail: {e:#}");
+                emit(EventKind::LogFact(LogFact::new(LogTemplate::Gap)));
+                return false;
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
