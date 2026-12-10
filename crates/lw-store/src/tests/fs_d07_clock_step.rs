@@ -6,13 +6,17 @@
 
 use super::*;
 
+/// The notes in the order the writer wrote them (seq); the reader gives time order, and the
+/// lines of the step forward have the later time.
 fn notes(dir: &Path) -> Vec<String> {
-    read::iter(dir, Stream::Events)
+    let mut v: Vec<(u64, String)> = read::iter(dir, Stream::Events)
         .filter_map(|e| match e.rec {
-            Record::Event(EventKind::Note { text }) => Some(text),
+            Record::Event(EventKind::Note { text }) => Some((e.seq, text)),
             _ => None,
         })
-        .collect()
+        .collect();
+    v.sort();
+    v.into_iter().map(|(_, t)| t).collect()
 }
 
 /// The files the compressor finished within 10 s, until `n` arrived, sorted.
