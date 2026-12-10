@@ -307,12 +307,13 @@ async fn open_live(addr: std::net::SocketAddr, extra: &str) -> (u16, TcpStream) 
 
 /// Release security review should 6: readers that are not the owner never take the last live
 /// slots. 16 guest streams: 12 open, 4 are refused, and the owner still opens a stream; the owner
-/// can use every slot that is left.
+/// can use every slot that is left. A guest who leaves frees its slot.
 #[tokio::test]
 async fn guests_leave_live_slots_for_the_owner() {
-    use crate::guest_tests::{cookie, guest, start};
+    use crate::guest_tests::{cookie, guest, start_with};
     let dir = tempfile::tempdir().unwrap();
-    let (addr, _) = start(dir.path(), false).await;
+    let live = Live::new();
+    let (addr, _) = start_with(dir.path(), false, live.clone()).await;
     let gc = cookie(&guest(addr, "guest-k7mq").await);
     let mut held = Vec::new();
     let mut guest_codes = Vec::new();
@@ -334,4 +335,18 @@ async fn guests_leave_live_slots_for_the_owner() {
         held.push(s);
     }
     assert_eq!(owner_codes, [200, 200, 200, 503]);
+    // Task 0493 r1 f9: a guest who leaves frees its guest slot; the server sees it at its next write.
+    drop(held.remove(0));
+    let mut every = tokio::time::interval(Duration::from_millis(50));
+    let free = async {
+        loop {
+            every.tick().await;
+            let _ = live.feed.send(Arc::new(note_env(1, "wake")));
+            let (code, s) = open_live(addr, &gc).await;
+            if code == 200 {
+                return s;
+            }
+        }
+    };
+    let _again = tokio::time::timeout(Duration::from_secs(10), free).await.expect("the slot of the guest that left is not free");
 }

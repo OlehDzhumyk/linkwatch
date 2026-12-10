@@ -457,6 +457,30 @@ mod tests {
         assert!(!c.finish_on_eof());
     }
 
+    /// Task 0493 r1 f1: at hop > 0 a non-global address is allowed only when it is the address of
+    /// hop 0, whatever the host name; so a new DNS answer for the configured name cannot reach the LAN.
+    #[test]
+    fn a_hop_reaches_a_local_address_only_at_the_address_of_hop_0() {
+        let net = "203.0.113.10".parse().ok();
+        let lan_server = "192.168.1.20".parse().ok();
+        let rows: [(&str, &str, Option<std::net::IpAddr>, bool); 7] = [
+            ("http://speed.example.net/x", "192.168.1.1:80", net, true),
+            ("http://speed.example.net/x", "127.0.0.1:80", net, true),
+            ("http://other.example/x", "10.0.0.1:80", net, true),
+            ("http://speed.example.net/x", "203.0.113.10:80", net, false),
+            ("http://other.example/x", "198.51.100.5:80", net, false),
+            ("http://other.example/x", "192.168.1.20:80", lan_server, false),
+            ("http://speed.example.net/x", "192.168.1.1:80", None, false),
+        ];
+        for (url, addr, hop0, want) in rows {
+            assert_eq!(hop_refused(url, addr, hop0), want, "{url} at {addr}, hop 0 at {hop0:?}");
+        }
+    }
+
+    fn hop_refused(url: &str, addr: &str, hop0: Option<std::net::IpAddr>) -> bool {
+        refused_hop(&parse_url(url).unwrap(), addr.parse().unwrap(), hop0.map(|_| "speed.example.net"))
+    }
+
     #[test]
     fn length_body_caps() {
         let mut c = BodyCounter::new(BodyKind::Length(3));
@@ -555,8 +579,10 @@ mod tests {
         let r = get(a, "/https", u64::MAX).await;
         assert_eq!(r.err.as_deref(), Some("redirect_to_https"));
         // Should 3: the host never follows a redirect to the home network, the router or itself;
-        // a redirect to the same host and port as the configured URL (`/r1`) still works.
-        for path in ["/lan", "/ten", "/cgnat", "/v6lo", "/ll", "/name", "/lo2"] {
+        // a redirect to the address of the configured URL (`/r1`, `/name`: localhost) still works.
+        let r = get(a, "/name", u64::MAX).await;
+        assert_eq!((r.bytes, r.err.as_deref()), (5, None), "{r:?}");
+        for path in ["/lan", "/ten", "/cgnat", "/v6lo", "/ll", "/lo2"] {
             let r = get(a, path, u64::MAX).await;
             assert_eq!((r.bytes, r.err.as_deref()), (0, Some("redirect_to_local")), "{path}: {r:?}");
         }

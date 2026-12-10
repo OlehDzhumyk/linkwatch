@@ -5,10 +5,12 @@ use super::test_util::{AUTH, TOK, raw, status_and_body};
 use super::token_guard::TokenGuard;
 use super::*;
 use crate::limits::{WRONG_TOKEN_MAX, WRONG_TOKEN_PEERS, WRONG_TOKEN_WINDOW_S};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const T0: Duration = Duration::from_secs(5);
+/// Another peer on the same host.
+const OTHER: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 
 fn ip(text: &str) -> IpAddr {
     text.parse().unwrap()
@@ -54,18 +56,18 @@ fn the_same_wrong_value_again_counts_once() {
 }
 
 #[test]
-fn ipv4_mapped_and_one_ipv6_prefix_count_as_one_peer() {
+fn ipv4_mapped_counts_as_its_ipv4_and_ipv6_counts_per_address() {
     let g = TokenGuard::new();
     wrong_n(&g, ip("192.0.2.7"), 5, "v4", T0);
     wrong_n(&g, ip("::ffff:192.0.2.7"), 5, "mapped", T0);
     assert!(g.wait_at(ip("192.0.2.7"), T0).is_some(), "the IPv4-mapped form is the same peer");
     assert!(g.wait_at(ip("::ffff:192.0.2.7"), T0).is_some());
-    // An IPv6 host picks any address of its /64: the count is per /64.
-    wrong_n(&g, ip("2001:db8:1:2::a"), 5, "a", T0);
-    wrong_n(&g, ip("2001:db8:1:2:ffff::b"), 5, "b", T0);
-    assert!(g.wait_at(ip("2001:db8:1:2::c"), T0).is_some(), "same /64");
-    assert_eq!(g.wait_at(ip("2001:db8:1:3::a"), T0), None, "another /64");
     assert_eq!(g.wait_at(ip("192.0.2.8"), T0), None);
+    // Task 0493 r1 f2: a home LAN is one /64, so a count per /64 lets one device lock out every
+    // other. 10 wrong tokens of one address; the owner's phone in the same /64 is not slowed.
+    wrong_n(&g, ip("2001:db8:5:1::66"), WRONG_TOKEN_MAX, "lan", T0);
+    assert!(g.wait_at(ip("2001:db8:5:1::66"), T0).is_some());
+    assert_eq!(g.wait_at(ip("2001:db8:5:1::9"), T0), None, "another address of the same /64");
 }
 
 #[test]
@@ -133,10 +135,10 @@ async fn give(addr: SocketAddr, way: Way, value: &str) -> (u16, String, String) 
     (code, head, body)
 }
 
-/// The status of `req` sent from the source address 127.0.0.2 (another peer on the same host).
-async fn status_from_other_peer(addr: SocketAddr, req: &str) -> u16 {
+/// The status of `req` sent from the source address `src` (another peer on the same host).
+async fn status_from(addr: SocketAddr, src: Ipv4Addr, req: &str) -> u16 {
     let sock = tokio::net::TcpSocket::new_v4().unwrap();
-    sock.bind("127.0.0.2:0".parse().unwrap()).unwrap();
+    sock.bind(SocketAddr::from((src, 0))).unwrap();
     let mut s = sock.connect(addr).await.unwrap();
     s.write_all(req.as_bytes()).await.unwrap();
     let mut buf = Vec::new();
@@ -196,9 +198,51 @@ async fn a_waiting_peer_does_not_slow_another_peer() {
     let (code, head, body) = give(addr, Way::Bearer, TOK).await;
     assert_limited(code, &head, &body, "the right token of the waiting peer");
     for way in [Way::Bearer, Way::Query] {
-        assert_eq!(status_from_other_peer(addr, &request(addr, way, TOK)).await, 200, "{way:?} from another peer");
+        assert_eq!(status_from(addr, OTHER, &request(addr, way, TOK)).await, 200, "{way:?} from another peer");
     }
-    assert_eq!(status_from_other_peer(addr, &request(addr, Way::Form, TOK)).await, 303, "the form from another peer");
+    assert_eq!(status_from(addr, OTHER, &request(addr, Way::Form, TOK)).await, 303, "the form from another peer");
+}
+
+/// Task 0493 r1 f4: a table full of waiting peers drops none of them, so a peer with many
+/// addresses cannot reset its own count: a new address with a wrong token waits too. A right token
+/// from a new address is never refused because the table is full.
+#[tokio::test]
+async fn a_full_table_of_waiting_peers_keeps_them_and_lets_the_right_token_in() {
+    let addr = start_tok().await;
+    let src = |i: usize| Ipv4Addr::new(127, 1, (i >> 8) as u8, i as u8);
+    let max = WRONG_TOKEN_MAX as usize;
+    for i in 1..=WRONG_TOKEN_PEERS {
+        for t in 0..max {
+            assert_eq!(status_from(addr, src(i), &request(addr, Way::Bearer, &guess(t))).await, 401, "address {i} try {t}");
+        }
+    }
+    let new = WRONG_TOKEN_PEERS + 1;
+    assert_eq!(status_from(addr, src(new), &request(addr, Way::Bearer, &guess(0))).await, 429, "a new address with a wrong token");
+    for t in 1..max {
+        status_from(addr, src(new), &request(addr, Way::Bearer, &guess(t))).await;
+    }
+    assert_eq!(status_from(addr, src(1), &request(addr, Way::Bearer, &guess(50))).await, 429, "address 1 no longer waits");
+    assert_eq!(status_from(addr, src(new + 1), &request(addr, Way::Bearer, TOK)).await, 200, "the right token of a new address");
+}
+
+/// Task 0493 r1 f7: an owner with an old cookie who types wrong tokens: each typed try counts
+/// once; the old cookie on `POST /signin` does not count too.
+#[tokio::test]
+async fn an_old_cookie_on_the_sign_in_form_does_not_count_twice() {
+    let addr = start_tok().await;
+    let cookie = "Cookie: linkwatch_token=an-old-token-0123456789\r\n";
+    let typed =
+        |i: usize| request(addr, Way::Form, &guess(i)).replacen("Connection: close\r\n", &format!("Connection: close\r\n{cookie}"), 1);
+    let half = WRONG_TOKEN_MAX as usize / 2;
+    for i in 0..half {
+        assert_eq!(status_and_body(&raw(addr, &typed(i)).await).0, 401, "typed try {}", i + 1);
+    }
+    assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200, "{half} typed tries counted as {}", 2 * half);
+    for i in half..2 * half {
+        assert_eq!(status_and_body(&raw(addr, &typed(i)).await).0, 401, "typed try {}", i + 1);
+    }
+    let (code, head, body) = give(addr, Way::Form, &guess(99)).await;
+    assert_limited(code, &head, &body, "the typed tries still count");
 }
 
 /// The owner sees no change when no limit is hit: many right tokens, and an old cookie that goes
