@@ -109,5 +109,14 @@ past incidents (`BlindCause`). It names no cause and changes no verdict.
 | escalate_diagnose | the layer of blinded incidents (the journal is not read) | caveat |
 | escalate_deep | the layer of blinded incidents (no trace on an incident); after `deep`: a second point or the pack | caveat |
 
-Not done yet (task 0432): `check`, the web and the run do not call the rule, and the config does
-not accept the two codes. Scenario playbooks use the same steps: [PLAYBOOKS.md](PLAYBOOKS.md).
+Where it shows. One input (`crates/lw-run/src/escalate_input.rs`) feeds the rule on every surface:
+the `outages` of the daily summaries of the window, each with the blinds of its incident
+(`DailyOutage.blinds`), the paths and the level in force, and `[advisor] accept`.
+
+- `linkwatch check`: one caveat line in the readiness block, with the evidence and the step.
+- The web: the System tab, from `GET /api/level` (`escalation`).
+- The run: one log line a day at most, each code once per session (`escalate_task.rs`).
+
+Only blinds stored per incident count. A session-level blind (power save, observer polluted, ISP
+hop unknown) is not stored per incident yet, so those rows do not fire from stored data.
+Scenario playbooks use the same steps: [PLAYBOOKS.md](PLAYBOOKS.md).
