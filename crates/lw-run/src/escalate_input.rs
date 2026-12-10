@@ -18,6 +18,9 @@ use crate::model::{DailyRead, DailySummary, IfaceRole};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::path::Path;
 
+mod cache;
+pub use cache::summary_written;
+
 /// The one suggestion of the escalation rule for the host of `cfg` at `now`, or None.
 pub fn advice(cfg: &Config, now: DateTime<Utc>) -> Option<Escalation> {
     let incidents = incidents(&cfg.data_dir, now);
@@ -46,8 +49,13 @@ fn ladder(cfg: &Config, now: DateTime<Utc>) -> Ladder {
     Ladder { wifi_path: has(IfaceRole::Wifi), wired_path: has(IfaceRole::Ethernet), level }
 }
 
-/// The incidents of the daily summaries of the window in every session of `data_dir`, oldest first.
+/// The incidents of the window, read once per UTC day and summary write ([`cache`]).
 fn incidents(data_dir: &Path, now: DateTime<Utc>) -> Vec<PastIncident> {
+    cache::incidents(data_dir, now, || read_incidents(data_dir, now))
+}
+
+/// The incidents of the daily summaries of the window in every session of `data_dir`, oldest first.
+fn read_incidents(data_dir: &Path, now: DateTime<Utc>) -> Vec<PastIncident> {
     let first = (now - TimeDelta::days(limits::WINDOW_DAYS)).date_naive();
     let days: Vec<_> = first.iter_days().take_while(|d| *d <= now.date_naive()).collect();
     let mut out: Vec<PastIncident> = crate::store::read::sessions(data_dir)
