@@ -10,8 +10,9 @@ use super::*;
 pub(super) struct OnTimePath(classify::Debounce);
 
 impl OnTimePath {
-    pub(super) fn new(debounce_ticks: u32) -> Self {
-        Self(classify::Debounce::new(debounce_ticks))
+    /// `unknown_hold`: the hold of mid-run `Unknown` ticks, as in `PathClassifier`.
+    pub(super) fn new(debounce_ticks: u32, unknown_hold: u32) -> Self {
+        Self(classify::Debounce::new(debounce_ticks).with_unknown_hold(unknown_hold))
     }
 
     pub(super) fn state(&self) -> PathState {
@@ -41,7 +42,7 @@ mod tests {
     #[test]
     fn late_ticks_do_not_move_the_on_time_state() {
         let (ok, bad) = (PathState::Ok, PathState::LanDown);
-        let mut p = OnTimePath::new(3);
+        let mut p = OnTimePath::new(3, classify::limits::MIN_UNKNOWN_HOLD_TICKS);
         p.feed(ok, false, false);
         for (inst, late) in [(bad, true), (bad, true), (bad, false)] {
             p.feed(inst, false, late);

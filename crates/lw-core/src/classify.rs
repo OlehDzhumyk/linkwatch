@@ -127,6 +127,14 @@ impl PathClassifier {
         }
     }
 
+    /// The same, with a hold of `ticks` mid-run `Unknown` ticks ([`Debounce::with_unknown_hold`],
+    /// [`limits::unknown_hold_ticks`]). The live loop sets it from the TCP period; the
+    /// reclassifier keeps the default (it records only the instant state).
+    pub fn with_unknown_hold(mut self, ticks: u32) -> Self {
+        self.debounce = self.debounce.with_unknown_hold(ticks);
+        self
+    }
+
     /// The evidence of the current outage of the path, for the live verdict ([`VerdictPath`]).
     /// The offline analyzer counts the same per episode (stage `episodes`).
     pub fn gateway_evidence(&self) -> GatewayEvidence {

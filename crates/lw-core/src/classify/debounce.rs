@@ -3,6 +3,7 @@
 //! The stall oracle keeps its own copy on purpose and checks it against this one.
 
 use super::is_bad;
+use super::limits::MIN_UNKNOWN_HOLD_TICKS;
 use crate::model::PathState;
 
 /// The debounced state of one path and its candidate.
@@ -12,12 +13,25 @@ pub struct Debounce {
     /// The candidate state and the count of its ticks.
     candidate: Option<(PathState, u32)>,
     ticks: u32,
+    /// The state left the startup `Unknown` once: a later `Unknown` is left by the debounce.
+    started: bool,
+    /// The count of mid-run `Unknown` ticks in a row, and the limit of that run.
+    unknown_run: u32,
+    unknown_hold: u32,
 }
 
 impl Debounce {
-    /// A path in `Unknown`; `debounce_ticks` equal ticks move the state.
+    /// A path in `Unknown`; `debounce_ticks` equal ticks move the state. The hold of mid-run
+    /// `Unknown` ticks is [`MIN_UNKNOWN_HOLD_TICKS`] until [`Self::with_unknown_hold`] sets it.
     pub fn new(debounce_ticks: u32) -> Self {
-        Self { current: PathState::Unknown, candidate: None, ticks: debounce_ticks }
+        let (started, unknown_run, unknown_hold) = (false, 0, MIN_UNKNOWN_HOLD_TICKS);
+        Self { current: PathState::Unknown, candidate: None, ticks: debounce_ticks, started, unknown_run, unknown_hold }
+    }
+
+    /// The same, with a hold of `ticks` mid-run `Unknown` ticks
+    /// ([`super::limits::unknown_hold_ticks`]: from the TCP period).
+    pub fn with_unknown_hold(self, ticks: u32) -> Self {
+        Self { unknown_hold: ticks.max(1), ..self }
     }
 
     pub fn state(&self) -> PathState {
@@ -34,12 +48,16 @@ impl Debounce {
     ///
     /// A mid-run `Unknown` tick (no probe measured the internet, e.g. no ping permission between
     /// TCP ticks) is no evidence: it does not move the state and keeps the candidate and its count
-    /// (task 0500 f1). Before, three such ticks moved the path to `Unknown` and the next measured
-    /// tick moved it back at once, with no debounce.
+    /// (task 0500 f1), but only for a run of up to `unknown_hold` such ticks (task 0503). The
+    /// tick at the limit moves the state to `Unknown` and clears the candidate: a host fault (every
+    /// probe `fd_limit`) must not keep an outage open or add down time. That `Unknown` is left by
+    /// the debounce; only the startup `Unknown` is left at the first measured tick. An own
+    /// `Unknown` tick resets the candidate, as an own bad tick does, and counts in the run.
     pub fn feed(&mut self, inst: PathState, own: bool) -> Option<PathState> {
-        if inst == PathState::Unknown && self.current != PathState::Unknown {
-            return None;
+        if inst == PathState::Unknown && self.started {
+            return self.not_measured(own);
         }
+        self.unknown_run = 0;
         if (own && is_bad(inst)) || inst == self.current {
             self.candidate = None;
             return None;
@@ -48,15 +66,35 @@ impl Debounce {
             Some((s, c)) if s == inst || self.is_recovery(s, inst) => c + 1,
             _ => 1,
         };
-        if count >= self.ticks || self.current == PathState::Unknown {
-            let from = self.current;
-            self.current = inst;
-            self.candidate = None;
-            Some(from)
+        if count >= self.ticks || !self.started {
+            self.started = true;
+            Some(self.move_to(inst))
         } else {
             self.candidate = Some((inst, count));
             None
         }
+    }
+
+    /// A mid-run `Unknown` tick ([`Self::feed`]): it holds the state up to the limit of the run.
+    /// In a mid-run `Unknown` it keeps the candidate too, so a host without ping permission
+    /// leaves it on its TCP ticks.
+    fn not_measured(&mut self, own: bool) -> Option<PathState> {
+        if own {
+            self.candidate = None;
+        }
+        if self.current == PathState::Unknown {
+            return None;
+        }
+        self.unknown_run += 1;
+        (self.unknown_run >= self.unknown_hold).then(|| self.move_to(PathState::Unknown))
+    }
+
+    fn move_to(&mut self, to: PathState) -> PathState {
+        let from = self.current;
+        self.current = to;
+        self.candidate = None;
+        self.unknown_run = 0;
+        from
     }
 
     /// The candidate `cand` and the tick `inst` are both good (`ok` or `degraded`) while the
@@ -130,8 +168,8 @@ mod tests {
     /// Task 0503 (review 0500 r2 f1, f2): a run of mid-run `Unknown` ticks holds the state only up
     /// to the limit (10 ticks here); at the limit the state is `unknown` and the candidate is
     /// gone, so a host fault never keeps an outage open. A mid-run `unknown` is left by the
-    /// debounce, not at once as at startup. An own `Unknown` tick resets the candidate, as an own
-    /// bad tick does.
+    /// debounce, not at once as at startup; `Unknown` ticks between its measured ticks keep the
+    /// count. An own `Unknown` tick resets the candidate, as an own bad tick does.
     #[test]
     fn a_long_run_of_unknown_ticks_moves_the_state_to_unknown() {
         use PathState::{Ok as O, Unknown as U, WanDown as W};
@@ -146,6 +184,7 @@ mod tests {
             ("u10 o", &[(10, O)]),
             ("o u10 o3", &[(0, O), (10, U), (13, O)]),
             ("o w3 U10", &[(0, O), (3, W), (13, U)]),
+            ("o u10 o u4 o u4 o", &[(0, O), (10, U), (21, O)]),
         ];
         for (w, want) in rows {
             let mut d = Debounce::new(3);

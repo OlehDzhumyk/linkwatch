@@ -90,6 +90,25 @@ pub const STALL_CLEAR_ON_TIME_TICKS: u32 = 5;
 /// real drops: a scan runs every 900 s, so each second of hold hides 1/900 of the time.
 pub const SCAN_TAIL_HOLD_S: f64 = 3.0;
 
+/// A run of mid-run `Unknown` ticks (no probe measured the internet) holds the debounced state for
+/// at most this many TCP periods (`classify::Debounce`, task 0503). Rule: a host without ping
+/// permission measures only on its TCP ticks, so the hold must cover the gap between two of them
+/// with room for one lost TCP round; a longer run is a host fault (e.g. `fd_limit` on every probe),
+/// and holding a bad state over it would count host-fault time as network down time.
+pub const UNKNOWN_HOLD_TCP_PERIODS: u64 = 2;
+/// The hold of [`UNKNOWN_HOLD_TCP_PERIODS`] is never shorter than this many ticks.
+/// Engineering estimate: 10 s at the default probe interval; a few lost ticks of a busy host are
+/// no reason to drop a measured state, and the default (TCP every 5 ticks) gives the same value.
+pub const MIN_UNKNOWN_HOLD_TICKS: u32 = 10;
+
+/// The hold of a run of mid-run `Unknown` ticks in ticks for the TCP period `tcp_s` and the probe
+/// interval `probe_ms`: [`UNKNOWN_HOLD_TCP_PERIODS`] TCP periods in ticks (the TCP period in ticks
+/// of the tick loop), at least [`MIN_UNKNOWN_HOLD_TICKS`].
+pub fn unknown_hold_ticks(tcp_s: u64, probe_ms: u64) -> u32 {
+    let tcp_every = (tcp_s.saturating_mul(1000) / probe_ms.max(1)).max(1);
+    u32::try_from(tcp_every.saturating_mul(UNKNOWN_HOLD_TCP_PERIODS)).unwrap_or(u32::MAX).max(MIN_UNKNOWN_HOLD_TICKS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +129,16 @@ mod tests {
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
         // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.
         const { assert!(SCAN_TAIL_HOLD_S >= 2.9 && SCAN_TAIL_HOLD_S <= 5.0) };
+        // The hold covers more than one TCP period, so a host without ping permission is steady.
+        const { assert!(UNKNOWN_HOLD_TCP_PERIODS > 1) };
+        const { assert!(MIN_UNKNOWN_HOLD_TICKS > crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
+    }
+
+    /// Task 0503: the hold is 2 TCP periods in ticks, at least 10 ticks.
+    #[test]
+    fn the_unknown_hold_is_two_tcp_periods_and_at_least_ten_ticks() {
+        for (tcp_s, probe_ms, want) in [(5, 1000, 10), (30, 1000, 60), (2, 500, 10), (30, 500, 120), (1, 1000, 10), (5, 0, 10_000)] {
+            assert_eq!(unknown_hold_ticks(tcp_s, probe_ms), want, "tcp_s {tcp_s}, probe_ms {probe_ms}");
+        }
     }
 }

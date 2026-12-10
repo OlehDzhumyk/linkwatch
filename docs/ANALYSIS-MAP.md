@@ -74,6 +74,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Gateway RTT median | `Degraded` | same | `DEGRADED_GW_RTT_MS` = 50 ms |
 | Internet RTT median | `Degraded` | same | `DEGRADED_NET_RTT_MS` = 150 ms |
 | State must hold | debounce before a transition | `lw-core/src/classify.rs:PathClassifier::debounce` | `DEFAULT_DEBOUNCE_TICKS` = 3 |
+| Run of `Unknown` ticks mid-run | holds the state, then `Unknown` (host fault: no down time; task 0503) | `lw-core/src/classify/debounce.rs:Debounce::feed` | `unknown_hold_ticks`: 2 TCP periods, at least `MIN_UNKNOWN_HOLD_TICKS` = 10 |
 | DNS failure count | `DnsDown` only from the Nth failure in a row; cleared by carrier loss | `lw-core/src/classify/dns.rs:DnsMemory::record`, `for_state` | `DNS_FAILS_TO_COUNT` = 2 |
 | DNS server of the tick | one server for all paths in one tick | `lw-run/src/tick.rs:dns_server_of_tick` | none |
 | DNS answers per server (session, all paths) | finding `f_dns_server_dead` for a server with no answer while another answered; a lost query counts only in state `ok`, `degraded` or `dns_down`, not under own load or on a late host; no verdict, episode, incident or alert reads it | `lw-core/src/analyze/ingest/record.rs:record_dns`; `lw-core/src/analyze/detect.rs:dns_server_findings` | `MIN_DNS_SERVER_QUERIES` = 10 |
