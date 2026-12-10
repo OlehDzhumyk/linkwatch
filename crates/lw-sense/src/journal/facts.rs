@@ -7,11 +7,25 @@ use super::template::Hit;
 use crate::model::{EventKind, HostAlertKind, LogFact, LogTemplate};
 use std::collections::HashMap;
 
-/// The facts of the hits; drops a repeat of the same template and device within [`REPEAT`].
+/// One window of [`REPEAT`]: the fact of a template and device, or the `driver_reset` alert of a
+/// monitored interface. A USB crash writes a USB reset and a firmware restart: two facts, one alert.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Key {
+    Fact(LogTemplate, String),
+    Alert(String),
+}
+
+/// The entry time (µs) of the last event of a key, and whether the key is a monitored interface.
+#[derive(Debug, Clone, Copy)]
+struct Seen {
+    usec: u64,
+    monitored: bool,
+}
+
+/// The facts of the hits; drops a repeat of the same key within [`REPEAT`].
 pub(super) struct Facts {
     devices: Devices,
-    /// The entry time (µs) of the last fact of each template and device.
-    last: HashMap<(LogTemplate, String), u64>,
+    last: HashMap<Key, Seen>,
 }
 
 impl Facts {
@@ -25,10 +39,12 @@ impl Facts {
         let found = self.devices.find(device, hit.iface).cloned();
         let known = found.as_ref();
         let usb = matches!(hit.template, LogTemplate::UsbDisconnect | LogTemplate::UsbReset);
-        // `usb 1-2:` names the USB core, not a driver: only the driver of the interface counts.
-        let driver = known.and_then(|k| k.driver.clone()).or_else(|| (!usb).then(|| hit.driver.map(str::to_string)).flatten());
+        // `usb 1-2:` names the USB core, not a driver: only the driver of the interface counts. A
+        // word that names a monitored interface is not a driver either.
+        let word = hit.driver.filter(|w| !usb && self.devices.find(None, Some(w)).is_none());
+        let driver = known.and_then(|k| k.driver.clone()).or_else(|| word.map(str::to_string));
         let key = known.map(|k| k.name.clone()).or_else(|| driver.clone()).or_else(|| device.map(str::to_string)).unwrap_or_default();
-        if !self.first_in_window(hit.template, key, usec) {
+        if !self.first_in_window(Key::Fact(hit.template, key), known.is_some(), usec) {
             return;
         }
         let fact = LogFact {
@@ -39,25 +55,37 @@ impl Facts {
             reason_code: hit.reason_code,
             ..LogFact::new(hit.template)
         };
-        if let (Some(iface), true) = (&fact.iface, matches!(hit.template, LogTemplate::FirmwareRestart | LogTemplate::UsbReset)) {
+        let reset = matches!(hit.template, LogTemplate::FirmwareRestart | LogTemplate::UsbReset);
+        let alert = fact.iface.clone().filter(|_| reset).map(|iface| {
             let what = if usb { "USB reset" } else { "firmware restart" };
             let by = fact.driver.as_deref().map_or(String::new(), |d| format!(", {d}"));
-            let detail = format!("{iface}: {what} (journal{by})");
-            out.push(EventKind::LogFact(fact.clone()));
-            out.push(EventKind::host_alert(HostAlertKind::DriverReset, detail, Some(iface)));
-            return;
-        }
+            (format!("{iface}: {what} (journal{by})"), iface)
+        });
         out.push(EventKind::LogFact(fact));
+        if let Some((detail, iface)) = alert
+            && self.first_in_window(Key::Alert(iface.clone()), true, usec)
+        {
+            out.push(EventKind::host_alert(HostAlertKind::DriverReset, detail, Some(iface.as_str())));
+        }
     }
 
-    fn first_in_window(&mut self, template: LogTemplate, key: String, usec: u64) -> bool {
-        if self.last.len() >= REPEAT_KEYS {
-            self.last.clear();
+    fn first_in_window(&mut self, key: Key, monitored: bool, usec: u64) -> bool {
+        if !self.last.contains_key(&key) && self.last.len() >= REPEAT_KEYS {
+            self.drop_oldest();
         }
         let window = u64::try_from(REPEAT.as_micros()).unwrap_or(u64::MAX);
-        match self.last.insert((template, key), usec) {
-            Some(before) => usec.saturating_sub(before) >= window || usec < before,
+        match self.last.insert(key, Seen { usec, monitored }) {
+            Some(before) => usec.saturating_sub(before.usec) >= window || usec < before.usec,
             None => true,
+        }
+    }
+
+    /// Drops the key with the oldest entry time. A key of a monitored interface goes only when all
+    /// keys are such keys: a flood of other driver names cannot open its window again.
+    fn drop_oldest(&mut self) {
+        let oldest = self.last.iter().min_by_key(|(_, seen)| (seen.monitored, seen.usec)).map(|(key, _)| key.clone());
+        if let Some(key) = oldest {
+            self.last.remove(&key);
         }
     }
 }

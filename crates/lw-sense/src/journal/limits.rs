@@ -30,8 +30,9 @@ pub(super) const QUEUE: usize = BATCH;
 /// writes many lines, and a driver restarts a crashed firmware a few times in a row.
 pub(super) const REPEAT: Duration = Duration::from_secs(10);
 
-/// The devices that `REPEAT` keeps. More keys are possible only from a flood of different driver
-/// names; the table is cleared then.
+/// The keys (template and device, or the alert of an interface) that `REPEAT` keeps. More keys
+/// come only from a flood of different driver names; the oldest key of a device that is not
+/// monitored is dropped then, so the window of a monitored interface stays.
 pub(super) const REPEAT_KEYS: usize = 64;
 
 /// A journal payload is a short log line. The library default (1 MiB) is for any reader.
