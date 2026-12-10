@@ -210,10 +210,35 @@ pub fn ask_dns_router_sum(lang: SupportLang) -> &'static str {
 pub fn ask_dns_router_rat(lang: SupportLang, n: u32) -> String {
     match lang {
         SupportLang::En => {
-            format!("In {n} DNS incident(s) the router's DNS relay failed while the provider's or public DNS servers answered.")
+            format!("In {n} DNS incident(s) the router's DNS relay failed while the assigned or public DNS servers answered.")
         }
         SupportLang::Uk => format!(
-            "У {n} {} DNS-ретранслятор роутера не відповідав, а DNS-сервери провайдера чи публічні відповідали.",
+            "У {n} {} DNS-ретранслятор роутера не відповідав, а призначені чи публічні DNS-сервери відповідали.",
+            uk_plural(n, "інциденті", "інцидентах", "інцидентах")
+        ),
+    }
+}
+
+/// Review 0489 r1 f4: the router DNS failed and no provider class answered in any of these
+/// incidents: the router or the provider DNS behind it failed; only public servers answered.
+pub fn ask_dns_router_upstream_sum(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => {
+            "Set a public DNS server in the router's DHCP: the router's DNS or the provider DNS behind it failed (public DNS servers answered)"
+        }
+        SupportLang::Uk => {
+            "Вкажіть у DHCP роутера публічний DNS-сервер: збій у DNS роутера або в DNS провайдера за ним (публічні DNS-сервери відповідали)"
+        }
+    }
+}
+
+pub fn ask_dns_router_upstream_rat(lang: SupportLang, n: u32) -> String {
+    match lang {
+        SupportLang::En => format!(
+            "In {n} DNS incident(s) the router's DNS failed while public DNS servers answered; the provider DNS behind the router is not measured."
+        ),
+        SupportLang::Uk => format!(
+            "У {n} {} DNS роутера не відповідав, а публічні DNS-сервери відповідали; DNS провайдера за роутером не вимірюється.",
             uk_plural(n, "інциденті", "інцидентах", "інцидентах")
         ),
     }
@@ -229,10 +254,10 @@ pub fn dns_classes_line(lang: SupportLang, counts: &DnsClassCounts) -> String {
             let t = counts.of(c);
             let name = match (lang, c) {
                 (SupportLang::En, DnsClass::Router) => "router",
-                (SupportLang::En, DnsClass::Provider) => "provider",
+                (SupportLang::En, DnsClass::Provider) => "assigned (DHCP)",
                 (SupportLang::En, DnsClass::Public) => "public",
                 (SupportLang::Uk, DnsClass::Router) => "роутер",
-                (SupportLang::Uk, DnsClass::Provider) => "провайдер",
+                (SupportLang::Uk, DnsClass::Provider) => "призначені (DHCP)",
                 (SupportLang::Uk, DnsClass::Public) => "публічні",
             };
             match lang {

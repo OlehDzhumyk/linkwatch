@@ -45,12 +45,16 @@ impl AskWords<'_, '_> {
                 self.with_dns_classes(i18n::ask_dns_rat(lang, count(self.stamps.dns())), &self.dns_causes().classes),
                 incident_rows::quoted(self.stamps.dns()),
             ),
-            AskKind::DnsRouter => (
-                "dns_router_check",
-                i18n::ask_dns_router_sum(lang),
-                self.with_dns_classes(i18n::ask_dns_router_rat(lang, count(self.stamps.dns_router())), &self.dns_causes().router_classes),
-                incident_rows::quoted(self.stamps.dns_router()),
-            ),
+            AskKind::DnsRouter => {
+                let (causes, n) = (self.dns_causes(), count(self.stamps.dns_router()));
+                let (summary, rationale) = if causes.router_unproven() {
+                    (i18n::ask_dns_router_upstream_sum(lang), i18n::ask_dns_router_upstream_rat(lang, n))
+                } else {
+                    (i18n::ask_dns_router_sum(lang), i18n::ask_dns_router_rat(lang, n))
+                };
+                let rationale = self.with_dns_classes(rationale, &causes.router_classes);
+                ("dns_router_check", summary, rationale, incident_rows::quoted(self.stamps.dns_router()))
+            }
             AskKind::Bufferbloat => (
                 "sqm_or_bridge_mode",
                 i18n::ask_bufferbloat_sum(lang),

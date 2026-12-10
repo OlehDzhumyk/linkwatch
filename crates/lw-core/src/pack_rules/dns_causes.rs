@@ -4,6 +4,7 @@
 use crate::analyze::attribution::NetworkCause;
 use crate::analyze::{Episode, SessionResult, network_incidents};
 use crate::model::{DnsClassCounts, Verdict};
+use crate::verdict::DnsCause;
 
 /// The `dns` incidents of a pack by their DNS cause. An incident without a DNS cause (a session
 /// before task 0224, or classes that name nothing) is in none of the counts: it keeps the old
@@ -12,6 +13,9 @@ use crate::model::{DnsClassCounts, Verdict};
 pub struct DnsCauses {
     /// Incidents with the cause `dns_router`: the ask goes to the router.
     pub router: u32,
+    /// The `router` incidents in which no provider class answered (`DnsCause::RouterOrUpstream`,
+    /// review 0489 r1 f4): the router ask names the router or the provider DNS behind it.
+    pub router_or_upstream: u32,
     /// Incidents with the cause `dns_provider`.
     pub provider: u32,
     /// Incidents with the cause `dns_all`.
@@ -49,9 +53,20 @@ impl DnsCauses {
             _ => return,
         };
         *n += 1;
+        let causes = eps.iter().filter_map(DnsCause::of_episode);
+        if DnsCause::narrow(NetworkCause::DnsRouter, causes) == Some(DnsCause::RouterOrUpstream) {
+            self.router_or_upstream += 1;
+        }
         for counts in eps.iter().filter_map(|e| e.finding.dns_classes.as_ref()) {
             classes.merge(counts);
         }
+    }
+
+    /// Every router DNS incident has no provider class that answered: the router ask names the
+    /// router or the provider DNS behind it, not the relay alone.
+    #[must_use]
+    pub const fn router_unproven(&self) -> bool {
+        self.router > 0 && self.router_or_upstream == self.router
     }
 
     /// The `dns` incidents of `total` that no DNS cause names (they keep the old ask).
