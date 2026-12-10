@@ -372,21 +372,24 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
 fn restart_gap_counts_from_the_later_of_heartbeat_and_last_line() {
     let at = |s| t(2026, 3, 1, 12, 0, s);
     let hb = || Record::Heartbeat { uptime_s: 1.0 };
-    // (row, lines of run 1 in write order, gap at 12:01:00)
+    let next = t(2026, 3, 1, 12, 1, 0);
+    // (row, lines of run 1 in write order, time of the restart, gap)
     let rows = [
-        ("last line after the heartbeat", vec![(0, hb()), (7, note("last"))], Some(53.0)),
-        ("heartbeat after the last line (clock step back)", vec![(10, hb()), (7, note("last"))], Some(50.0)),
-        ("lines, no heartbeat file", vec![(7, note("last"))], Some(53.0)),
-        ("new session", vec![], None),
-        ("clock step back: the highest seq counts", vec![(30, note("last")), (5, sample())], Some(55.0)),
+        ("last line after the heartbeat", vec![(0, hb()), (7, note("last"))], next, Some(53.0)),
+        ("heartbeat after the last line (clock step back)", vec![(10, hb()), (7, note("last"))], next, Some(50.0)),
+        ("lines, no heartbeat file", vec![(7, note("last"))], next, Some(53.0)),
+        ("new session", vec![], next, None),
+        ("clock step back: the highest seq counts", vec![(30, note("last")), (5, sample())], next, Some(55.0)),
+        // Task 0506 (review 0497 r2 f1 case A): a start with a past clock gives no negative gap.
+        ("restart with a clock behind the last line", vec![(0, hb()), (7, note("last"))], t(2026, 3, 1, 11, 0, 0), Some(0.0)),
     ];
-    for (row, lines, want) in rows {
+    for (row, lines, restart, want) in rows {
         let d = tempfile::tempdir().unwrap();
         let mut s = SynthSession::create(d.path(), &meta("s1"), at(0)).unwrap();
         for (sec, rec) in lines {
             s.write(at(sec), vec![rec]);
         }
-        let (_, info) = s.restart("r2", "b2", t(2026, 3, 1, 12, 1, 0)).unwrap();
+        let (_, info) = s.restart("r2", "b2", restart).unwrap();
         assert_eq!(info.gap_s, want, "{row}");
     }
 }
