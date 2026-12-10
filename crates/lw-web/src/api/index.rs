@@ -1,10 +1,16 @@
 //! Session index: per-session facts (meta, last heartbeat, summary) read once and reused
 //! while the files are unchanged. Shared by `/api/sessions`, `/api/plan` and `/api/control`.
+//!
+//! The session list gives the availability of the report when the web has built the report of
+//! that session and its stream files are unchanged since ([`report_numbers`]); else the number of
+//! `summary.json`, which covers the last run only and counts the ticks of observer episodes
+//! (owner rule 2026-12-08, task 0261; docs/ARCHITECTURE.md §3.2).
 
+use super::report_cache::all_stream_files_stamp;
 use crate::store::read;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,6 +19,10 @@ use std::sync::Arc;
 pub(crate) const MIN_SESSION_S: f64 = 60.0;
 /// Most session directories scanned for one index.
 const MAX_INDEX_DIRS: usize = 2000;
+/// Most report numbers kept ([`SessionIndex::note_report`]). Each costs a scan of the stream
+/// files of its session per list request. The web keeps 8 reports (`report_cache`), so the number
+/// of every report that it still holds is here.
+const MAX_REPORT_NUMBERS: usize = 64;
 
 /// What the API needs of one session directory (meta without its config, heartbeat, summary).
 #[derive(Debug, Clone)]
@@ -68,6 +78,35 @@ impl IndexedSession {
 #[derive(Default)]
 pub(crate) struct SessionIndex {
     entries: HashMap<String, (String, Arc<IndexedSession>)>,
+    /// The numbers of the reports that the web built, oldest first.
+    reports: VecDeque<ReportNumber>,
+}
+
+/// The availability of a report (`availability::session_pct`; `None`: no measured path) and the
+/// stamp of the stream files that it read (`report_cache::all_stream_files_stamp`).
+struct ReportNumber {
+    id: String,
+    stamp: String,
+    pct: Option<f64>,
+}
+
+impl SessionIndex {
+    /// Keeps the number of the report of session `id`, built from its stream files in the state `stamp`.
+    pub(crate) fn note_report(&mut self, id: &str, stamp: String, pct: Option<f64>) {
+        self.reports.retain(|r| r.id != id);
+        self.reports.push_back(ReportNumber { id: id.to_string(), stamp, pct });
+        while self.reports.len() > MAX_REPORT_NUMBERS {
+            self.reports.pop_front();
+        }
+    }
+}
+
+/// The report numbers of the sessions in `data_dir` whose stream files are unchanged since the
+/// report was built, by session id. The number of changed files is dropped.
+pub(super) fn report_numbers(data_dir: &Path, cache: &std::sync::Mutex<SessionIndex>) -> HashMap<String, Option<f64>> {
+    let mut idx = cache.lock().unwrap_or_else(|e| e.into_inner());
+    idx.reports.retain(|r| r.stamp == all_stream_files_stamp(&data_dir.join(&r.id)));
+    idx.reports.iter().map(|r| (r.id.clone(), r.pct)).collect()
 }
 
 fn file_stamp(path: &Path) -> String {
@@ -128,6 +167,7 @@ pub(crate) fn index_sessions(data_dir: &Path, cache: &std::sync::Mutex<SessionIn
         out.push(e);
     }
     idx.entries.retain(|k, _| seen.contains(k));
+    idx.reports.retain(|r| seen.contains(&r.id));
     out.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
     out
 }

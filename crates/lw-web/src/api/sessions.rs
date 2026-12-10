@@ -1,7 +1,7 @@
 //! Sessions tab: the session list, per-session summary and events, comparison and the
 //! support report.
 
-use super::index::index_sessions;
+use super::index::{index_sessions, report_numbers};
 use super::report::resolve_report_target;
 use super::{
     ApiError, ApiResult, LimitQuery, MAX_SCAN_LINES, attachment_response, blocking, blocking_build, build_permit, internal, json_body,
@@ -67,7 +67,8 @@ pub(crate) struct SessionEntry {
     pub note: Option<String>,
     /// Last heartbeat minus start (up to now for the running session).
     pub duration_s: Option<f64>,
-    /// From summary.json.
+    /// The lowest measured path of the report when the web has built it (task 0261), else from
+    /// summary.json; `None` when no path was measured.
     pub availability_pct: Option<f64>,
     pub verdict: Option<String>,
     pub drops_per_h: Option<f64>,
@@ -83,7 +84,9 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
     let list = blocking(&st, move || {
         let now = Utc::now();
         let cur = current.as_deref();
-        index_sessions(&data_dir, &cache)
+        let sessions = index_sessions(&data_dir, &cache);
+        let reports = report_numbers(&data_dir, &cache);
+        sessions
             .iter()
             .rev()
             .filter(|s| !s.tiny(cur, now))
@@ -101,7 +104,7 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
                     label: s.label.clone(),
                     note: s.note.clone(),
                     duration_s,
-                    availability_pct: s.availability_pct(),
+                    availability_pct: reports.get(&s.id).copied().unwrap_or_else(|| s.availability_pct()),
                     verdict: s.verdict(),
                     drops_per_h: s.drops().zip(s.recorded_s()).filter(|(_, d)| *d > 0.0).map(|(n, d)| n as f64 / (d / 3600.0)),
                     summary: s.summary.clone(),
