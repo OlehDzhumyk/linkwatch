@@ -7,7 +7,7 @@ use lw_model::{EventKind, IfaceRole, Record};
 use lw_run::{Frontend, RunOpts, StartFrontend};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{broadcast, oneshot};
 use tracing::info;
@@ -284,14 +284,23 @@ async fn a_run_that_goes_on_is_not_started_twice() {
 async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
     let (release, hold) = std::sync::mpsc::channel::<()>();
     let hold = Arc::new(Mutex::new(hold));
+    let (began, mut first_began) = tokio::sync::mpsc::unbounded_channel::<()>();
     let calls = Arc::new(AtomicUsize::new(0));
-    let count = calls.clone();
+    // `early`: a later run began while the first one was still held.
+    let (first_ended, early) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (count, ended, too_early) = (calls.clone(), first_ended.clone(), early.clone());
     let check: CheckFn = Arc::new(move || {
         let first = count.fetch_add(1, Ordering::SeqCst) == 0;
-        let hold = hold.clone();
+        if first {
+            let _ = began.send(());
+        } else if !ended.load(Ordering::SeqCst) {
+            too_early.store(true, Ordering::SeqCst);
+        }
+        let (hold, ended) = (hold.clone(), ended.clone());
         Box::pin(async move {
             if first {
                 let _ = hold.lock().unwrap().recv();
+                ended.store(true, Ordering::SeqCst);
                 return vec![icmp_fail()];
             }
             Vec::new()
@@ -299,12 +308,19 @@ async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
     });
     let runner = Runner::new(&Config::default(), check, PATIENCE);
     assert!(runner.start());
-    let own = tokio::spawn(runner.new_check().start());
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::timeout(PATIENCE, first_began.recv()).await.expect("the first run begins");
+    let state = runner.state.subscribe();
+    let mut own = runner.new_check().start();
+    // One poll takes the own run to its wait for the run that goes on: it claims no run (the
+    // state that the web reads stays) and calls no check.
+    let first = std::future::poll_fn(|cx| std::task::Poll::Ready(own.as_mut().poll(cx))).await;
+    assert!(first.is_pending(), "the own run ended before the run that goes on");
+    assert!(!state.has_changed().unwrap(), "the own run claimed a run while the run before went on");
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the own run waits for the run that goes on");
     release.send(()).unwrap();
-    let got = tokio::time::timeout(PATIENCE, own).await.expect("the own run ends").unwrap();
+    let got = tokio::time::timeout(PATIENCE, own).await.expect("the own run ends");
     assert_eq!((got, calls.load(Ordering::SeqCst)), (Some(StartReadiness::Go), 2));
+    assert!(!early.load(Ordering::SeqCst), "the own run began while the run before went on");
 
     let (check, _) = fake(vec![Vec::new, || vec![icmp_fail()]]);
     let never: CheckFn = Arc::new(move || {

@@ -29,12 +29,13 @@ fn lo_config(data_dir: &Path) -> Config {
 
 /// Polls `f` every 50 ms until it gives a value; panics with `what` after [`PATIENCE`].
 async fn poll_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+    let mut every = tokio::time::interval(Duration::from_millis(50));
     let found = async {
         loop {
+            every.tick().await;
             if let Some(v) = f() {
                 return v;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
         }
     };
     tokio::time::timeout(PATIENCE, found).await.unwrap_or_else(|_| panic!("{what}"))
@@ -115,26 +116,38 @@ async fn send_split(tx: &mpsc::Sender<target_watch::Observation>) {
     }
 }
 
-/// A start check of the binary as the run sees it: the feed of each finished run, and a new check
-/// whose level the test gives (each start sends its answer slot to `asked`). Its level also goes
-/// into the feed, as the runner does it.
-fn fake_check(first: StartReadiness) -> (ReadinessFeed, NewCheck, mpsc::UnboundedReceiver<oneshot::Sender<StartReadiness>>) {
+/// A start check of the binary as the run sees it.
+struct FakeCheck {
+    /// The level of each finished run.
+    feed: ReadinessFeed,
+    check: NewCheck,
+    /// Each start sends its answer slot here; the test gives the level.
+    asked: mpsc::UnboundedReceiver<oneshot::Sender<StartReadiness>>,
+    /// Each run sends what it gave when it ends.
+    ended: mpsc::UnboundedReceiver<Option<StartReadiness>>,
+}
+
+/// A [`FakeCheck`] whose feed holds `first`. The level of a run also goes into the feed, as the
+/// runner does it.
+fn fake_check(first: StartReadiness) -> FakeCheck {
     let (level, feed) = watch::channel(Some(first));
     let (ask, asked) = mpsc::unbounded_channel();
+    let (end, ended) = mpsc::unbounded_channel();
     let level = Arc::new(level);
     let check = NewCheck::new(move || {
         let (answer, got) = oneshot::channel();
         let _ = ask.send(answer);
-        let level = level.clone();
+        let (level, end) = (level.clone(), end.clone());
         Box::pin(async move {
             let got = got.await.ok();
             if got.is_some() {
                 level.send_replace(got); // a run that timed out writes no level
             }
+            let _ = end.send(got);
             got
         })
     });
-    (feed, check, asked)
+    FakeCheck { feed, check, asked, ended }
 }
 
 /// f2 (0461 r1 f2) and its hard cases. Row 1: GO on network 1, a move to network 2 -> no GO in
@@ -147,7 +160,7 @@ async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
     for (case, before, own) in [("GO on network 1", Go, NoGo), ("NO-GO at start", NoGo, Go)] {
         let d = tempfile::tempdir().unwrap();
         let cfg = Arc::new(lo_config(d.path()));
-        let (feed, check, mut asked) = fake_check(before);
+        let FakeCheck { feed, check, mut asked, .. } = fake_check(before);
         let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
         (p.readiness, p.new_check) = (Some(feed), Some(check));
         let p = Arc::new(p);
@@ -183,7 +196,7 @@ async fn a_switch_after_a_network_change_carries_no_level_of_the_network_before(
     for case in ["switch before the own check ends", "own check timed out, then a switch"] {
         let d = tempfile::tempdir().unwrap();
         let cfg = Arc::new(lo_config(d.path()));
-        let (feed, check, mut asked) = fake_check(Go);
+        let FakeCheck { feed, check, mut asked, mut ended } = fake_check(Go);
         let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
         (p.readiness, p.new_check) = (Some(feed), Some(check));
         let p = Arc::new(p);
@@ -197,7 +210,8 @@ async fn a_switch_after_a_network_change_carries_no_level_of_the_network_before(
         let own = tokio::time::timeout(PATIENCE, asked.recv()).await.expect("the new session starts a check").unwrap();
         if case.starts_with("own check timed out") {
             drop(own); // the own check ends with no level
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            let end = tokio::time::timeout(PATIENCE, ended.recv()).await.expect("the own check ends");
+            assert_eq!(end, Some(None), "{case}: the own check gave no level");
         }
         let before = watch_of(&p, &second).await;
         let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };

@@ -33,7 +33,7 @@ All problems are solved except P9.
 | P6 | Flat top-level modules | 33 modules in `main.rs`; check code in 4 files, router code in 5 files | The core and the extensions look the same. Freezing extensions is hard. | Solved, R5, R6 and task 0213: crates (§3.0). |
 | P7 | The live report rebuilds the full session | `web/api.rs::report` | Cost grows with session length. No checkpoint. | Solved, R9: `LiveSession`. |
 | P8 | Magic numbers outside named limits | `classify.rs` (half weight, minimum evidence, lost-probe count) | A threshold change has no single place and no reason text. | Solved, R4: `classify::limits`. |
-| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. | Types solved, task 0235: config targets and the probe API take `IpAddr`, and the IPv4-only probes give `ipv6_unsupported`. The recorded `LinkState` fields `ipv4` and `gateway` stay `Ipv4Addr`; IPv6 fields come as new fields (R10, task 0462). |
+| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. | Types solved, task 0235: config targets and the probe API take `IpAddr`, and the IPv4-only probes give `ipv6_unsupported` (the ISP-hop walk gives no hop: `None` and a warning). The recorded `LinkState` fields `ipv4` and `gateway` stay `Ipv4Addr`; IPv6 fields come as new fields (R10, task 0462). |
 
 ## 3. Structure
 
