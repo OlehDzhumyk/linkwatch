@@ -61,11 +61,25 @@ async fn fs_f02_a_hostile_ssid_reaches_the_page_as_data_and_no_ui_module_writes_
 const ROUND: usize = 500;
 /// Rounds: about 20 MB of records, more than the socket buffers of one connection on loopback.
 const ROUNDS: usize = 40;
+/// The receive buffer of the slow client: small, so the server write blocks also on a host with
+/// large TCP buffers (tuned `tcp_rmem` of 16 MB), and the slow client must lag (0152 r3 f1).
+const SLOW_RCVBUF: u32 = 4096;
 const WAIT: Duration = Duration::from_secs(30);
 
 /// A live (SSE) client after the response head. HTTP/1.0: the body is the event stream, not chunked.
 async fn live_client(addr: SocketAddr) -> (u16, BufReader<TcpStream>) {
-    let mut s = TcpStream::connect(addr).await.unwrap();
+    live_client_on(TcpStream::connect(addr).await.unwrap()).await
+}
+
+/// [`live_client`] with a receive buffer of [`SLOW_RCVBUF`], set before `connect`.
+async fn slow_live_client(addr: SocketAddr) -> (u16, BufReader<TcpStream>) {
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.set_recv_buffer_size(SLOW_RCVBUF).unwrap();
+    live_client_on(sock.connect(addr).await.unwrap()).await
+}
+
+/// The live request on `s` and the response head.
+async fn live_client_on(mut s: TcpStream) -> (u16, BufReader<TcpStream>) {
     s.write_all(b"GET /api/live HTTP/1.0\r\nHost: t\r\n\r\n").await.unwrap();
     let mut r = BufReader::new(s);
     let mut status = String::new();
@@ -101,7 +115,7 @@ async fn fs_f04_a_slow_live_client_skips_records_and_the_fast_client_keeps_its_f
     let (addr, stop) = start(live.clone(), d.path().to_path_buf(), None).await;
     let (_, mut fast) = live_client(addr).await;
     // The slow client reads nothing until the end.
-    let (_, mut slow) = live_client(addr).await;
+    let (_, mut slow) = slow_live_client(addr).await;
     let filler = "x".repeat(1000);
     let mut seq = 0;
     for round in 0..ROUNDS {
