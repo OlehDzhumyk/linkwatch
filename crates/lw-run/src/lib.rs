@@ -127,9 +127,10 @@ impl Ctx {
             self.emit(ev);
         }
     }
-    /// Gives one observation of a path's network to the target watch; never waits.
-    fn observe_target(&self, obs: target_watch::Observation) {
-        self.fingerprint.observe(obs);
+    /// Gives one observation of a path's network to the target watch; never waits. Returns how the
+    /// read compares with the session target of its path.
+    fn observe_target(&self, obs: target_watch::Observation) -> model::TargetMatch {
+        self.fingerprint.observe(obs)
     }
     fn stopping(&self) -> bool {
         stop_wanted(&self.shutdown)

@@ -55,6 +55,12 @@ impl TargetWatch {
         Some(NetworkChange { iface: now.iface, step })
     }
 
+    /// How read `now` compares with the target of its path, by the rule of [`Watched::read`]. A path
+    /// that is not in the targets yet is `Unknown`: its first read becomes the target.
+    pub(crate) fn matches(&self, now: &Observation) -> TargetMatch {
+        self.paths.iter().find(|w| w.target.iface == now.iface).map_or(TargetMatch::Unknown, |w| same_target(&w.target, now))
+    }
+
     /// The targets of all paths, once after reads filled a field of any of them.
     pub(crate) fn take_filled(&mut self) -> Option<Vec<PathTarget>> {
         std::mem::take(&mut self.filled).then(|| self.paths.iter().map(|w| w.target.clone()).collect())
