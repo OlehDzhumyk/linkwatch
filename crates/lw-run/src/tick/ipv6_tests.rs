@@ -214,10 +214,33 @@ async fn a_hot_added_path_gets_the_ipv6_round() {
 }
 
 /// Task 0462 hard case "IPv6 DNS server only": the host's IPv6 server is asked; with none, the
-/// public ones in turn by round.
+/// public ones in turn by round. Each with its class (review 0462 r1 f3).
 #[test]
 fn the_aaaa_query_asks_the_host_server_else_the_public_ones() {
-    assert_eq!(pick_dns6(vec![a("2001:db8::53")], 7), Some(a("2001:db8::53")));
+    assert_eq!(pick_dns6(vec![a("2001:db8::53")], 7), Some((a("2001:db8::53"), Dns6Class::Host)));
     let public: Vec<_> = (0..4).map(|r| pick_dns6(Vec::new(), r)).collect();
-    assert_eq!(public, [0, 1, 2, 0].map(|i| Some(PUBLIC_DNS6[i])));
+    assert_eq!(public, [0, 1, 2, 0].map(|i| Some((PUBLIC_DNS6[i], Dns6Class::Public))));
+}
+
+/// Review 0462 r1 f3 (ADR 0012 rule 6): the sample stores the class of the AAAA resolver, never
+/// its address. No stored `dns6` (a local error): no class.
+#[tokio::test]
+async fn dns6_stores_the_resolver_class_not_its_address() {
+    let (t, l, server) = (config::Config::default().targets, link(true, dual()), a("2001:db8::53"));
+    let rows = [
+        (Dns6Class::Host, ProbeResult::ok(3.0), (Some(true), Some(Dns6Class::Host))),
+        (Dns6Class::Public, ProbeResult::fail("timeout"), (Some(false), Some(Dns6Class::Public))),
+        (Dns6Class::Host, ProbeResult::fail("send_failed"), (None, None)),
+    ];
+    let mut wrong = Vec::new();
+    for (class, dns, expect) in rows {
+        let net = Fake6::answering(ProbeResult::ok(1.0), ProbeResult::ok(2.0), dns);
+        let want = want(&t, &l, plan(), Some((server, class)));
+        let s = sample6(&want, round(&net, "eth0", &want).await);
+        let json = serde_json::to_string(&s).unwrap();
+        if (s.dns6.as_ref().map(|d| d.ok), s.dns6_class) != expect || json.contains(&server.to_string()) {
+            wrong.push(format!("{class:?}: {json}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
