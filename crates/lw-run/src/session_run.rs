@@ -325,6 +325,9 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     }
     tasks.spawn(supervise("daily", ctx.clone(), crate::daily_task::daily_loop)); // ADR 0013 D6: jobs go to the heavy queue
     tasks.spawn(supervise("level", ctx.clone(), crate::level_task::level_loop)); // task 0431
+    if cfg.alerts.enabled && cfg.alerts.digest != config::AlertDigest::Off {
+        tasks.spawn(supervise("digest", ctx.clone(), crate::digest_task::digest_loop)); // task 0429: opt-in
+    }
 }
 
 /// The journal task runs only at a level that reads the journal (task 0431: `diagnose`).

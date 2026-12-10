@@ -246,6 +246,14 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
                 missing: lw_session::daily::missing,
                 build: lw_session::daily::build_and_write,
             });
+            // Task 0429: the opt-in digest reads the statistics of the session service.
+            run::install_digest_builder(run::DigestBuilder {
+                summarized: lw_session::stats::summarized,
+                text: |dir, period, end, lang| {
+                    let t = lw_session::stats::digest_text(dir, period == run::DigestPeriod::Week, end, lang);
+                    (t.title, t.body)
+                },
+            });
             let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check.web)));
             // Task 0461: the level of each finished start check; the run records it (lw-run imports no lw-check).
             // Task 0481 f2: a session that a network change opens asks for a check of its own.

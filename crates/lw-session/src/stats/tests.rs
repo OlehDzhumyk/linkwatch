@@ -1,7 +1,9 @@
 //! Task 0429: the statistics come from the daily summaries only, so they outlive the day files.
 
 use super::*;
+use crate::model::Verdict;
 use crate::model::daily_summary::{DAILY_SCHEMA_VERSION, DailyBlame, DailyCanary, DailyHour, DailyOutage, DailyPath, DailyTrust};
+use chrono::Utc;
 use chrono::{Duration, TimeZone};
 use std::path::Path;
 
@@ -122,4 +124,17 @@ fn a_period_with_little_measured_time_has_no_change() {
     assert_eq!(s.change, None, "not enough data");
     let s = stats(&Summaries { days, newer: 2 }, Period::All, d(2026, 3, 9));
     assert_eq!((s.from, s.days.total, s.days.measured, s.newer_skipped), (d(2026, 3, 1), 9, 8, 2));
+}
+
+#[test]
+fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
+    let all = Summaries { days: seventy_days(), newer: 0 };
+    let s = stats(&all, Period::Month, d(2026, 2, 28));
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En);
+    assert!(en.body.len() <= digest::DIGEST_MAX_BYTES, "{}", en.body.len());
+    assert!(en.body.contains("wlo1: available 98.00%") && en.body.contains("wlo1: was 99.00%, now 98.00%."), "{}", en.body);
+    assert!(en.body.contains("Outages: 28 (Wi-Fi 28)."), "{}", en.body);
+    let uk = digest::digest(&s, lw_core::verdict::text::Lang::Uk);
+    assert!(uk.body.contains("wlo1: доступність 98.00%") && uk.body.contains("Обривів: 28"), "{}", uk.body);
+    assert!(!uk.body.contains("http") && !en.body.contains("http"), "no web link");
 }

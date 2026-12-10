@@ -490,3 +490,6 @@ mod sentinels_task;
 mod tests;
 // Task 0431.
 pub mod level_task;
+// Task 0429: the opt-in statistics digest.
+mod digest_task;
+pub use digest_task::{DigestBuilder, DigestPeriod, install_digest_builder};
