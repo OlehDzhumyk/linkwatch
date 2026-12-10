@@ -61,19 +61,12 @@ pub(crate) fn bad_paths(live: &Live) -> Vec<String> {
     live.read(|s| s.ifaces.values().filter(|i| i.state.is_some_and(classify::is_bad)).map(|i| i.name.clone()).collect())
 }
 
-/// The readiness at the start of the run and the host alert times, from the recent events of the
-/// live snapshot (the last `EVENTS_KEPT`; an older readiness is not known).
+/// The readiness of the run (`LiveSnapshot::readiness`, the value the tick reads: task 0481 f6)
+/// and the host alert times of the recent events of the live snapshot (the last `EVENTS_KEPT`).
 pub(crate) fn run_facts(live: &Live) -> RunFacts {
-    live.read(|s| {
-        let mut f = RunFacts::default();
-        for e in &s.events {
-            match &e.rec {
-                Record::Event(EventKind::Readiness { level }) => f.readiness = Some(*level),
-                Record::Event(EventKind::HostAlert { .. }) => f.host_alerts.push(e.ts),
-                _ => {}
-            }
-        }
-        f
+    live.read(|s| RunFacts {
+        readiness: s.readiness,
+        host_alerts: s.events.iter().filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { .. }))).map(|e| e.ts).collect(),
     })
 }
 
