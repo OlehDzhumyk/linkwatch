@@ -20,7 +20,8 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0461 | t3/w76-0461 | 0461 (Opus) | canary health live wiring, readiness event, f6 f7 | Opus review, local golden, merge |
-Next (batches of 3-4 small tasks per worker, owner 2026-12-10): UI batch after 0461 ("0261 UI", "0461 UI", "0152 b3 UI", 0431 nits); small batch 0376, 0377, 0403, 0437; 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review); 0480 (p1, session choice absent keys), 0479 (p2, check output language).
+| batch 2 (0480, 0376, 0377) | t3/w85-batch2 | batch 2 (Sonnet) | absent-key list, choose_recipient field, dBm parity test | review, merge |
+Next (batches of 3-4 small tasks per worker, owner 2026-12-10): UI batch after 0461 ("0261 UI", "0461 UI", "0152 b3 UI", 0431 nits); 0403; 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review); 0479 (p2, check output language); 0437 rest after 0461 (item 9 touches session_run.rs).
 Merged 2026-12-10: batch 1 = 0465, 0467, 0473 (b567d883); 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
