@@ -8,12 +8,23 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
-/// Drivers of a phone that shares its mobile data over USB: Android RNDIS (`rndis_host`), iPhone
-/// (`ipheth`), and the CDC gadget links (`cdc_ether`, `cdc_ncm`). A USB dongle or dock with its own
-/// chip (`r8152`, `ax88179_178a`, `asix`) is not here: it is a real Ethernet path. A dock that
-/// shows up as `cdc_ncm` is skipped too: the log line tells how to list it; a tether measured as a
-/// home path would be the worse mistake (owner 2026-12-09).
-const TETHER_DRIVERS: [&str; 4] = ["rndis_host", "ipheth", "cdc_ether", "cdc_ncm"];
+/// Drivers of a phone that shares its mobile data over USB, skipped with no condition: Android
+/// RNDIS (`rndis_host`) and iPhone (`ipheth`). A USB dongle or dock with its own chip (`r8152`,
+/// `ax88179_178a`, `asix`) is not here: it is a real Ethernet path.
+const PHONE_DRIVERS: [&str; 2] = ["rndis_host", "ipheth"];
+
+/// The CDC drivers: a phone gadget link, but also some docks and adapters (RTL8153 docks, RTL8156
+/// on older kernels, LTE sticks; 0471 review f1). The MAC tells them apart (task 0473): a phone
+/// gadget has a random, locally administered MAC; a dock has the vendor OUI it was made with. A
+/// MAC that cannot be read is the phone side: a tether measured as a home path would be the worse
+/// mistake (owner 2026-12-09).
+const CDC_DRIVERS: [&str; 2] = ["cdc_ether", "cdc_ncm"];
+
+/// The bit of the first MAC octet that marks a locally administered address (IEEE 802).
+const LOCAL_BIT: u8 = 0x02;
+
+/// The longest `address` file read: 17 characters and a newline, with room to spare.
+const ADDRESS_MAX: u64 = 64;
 
 /// The interfaces already named in an info line: the rescan runs every 10 s, the line comes once.
 static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
@@ -35,8 +46,21 @@ fn driver_of(iface_dir: &Path) -> Option<String> {
 /// The driver of `iface` (under the sysfs directory `root`) when it is a USB tethering link; None
 /// when it is a path. No driver link means unknown, so not a tether.
 fn tether_driver(root: &Path, iface: &str) -> Option<String> {
-    let driver = driver_of(&root.join(iface))?;
-    TETHER_DRIVERS.contains(&driver.as_str()).then_some(driver)
+    let dir = root.join(iface);
+    let driver = driver_of(&dir)?;
+    let d = driver.as_str();
+    let tether = PHONE_DRIVERS.contains(&d) || (CDC_DRIVERS.contains(&d) && !vendor_mac(&dir));
+    tether.then_some(driver)
+}
+
+/// True when the MAC of the interface in `iface_dir` is globally administered: the vendor OUI of a
+/// dock or adapter. A missing or unreadable `address` is no vendor MAC.
+fn vendor_mac(iface_dir: &Path) -> bool {
+    use std::io::Read;
+    let mut text = String::new();
+    let read = std::fs::File::open(iface_dir.join("address")).and_then(|f| f.take(ADDRESS_MAX).read_to_string(&mut text));
+    let first = read.ok().and_then(|_| u8::from_str_radix(text.trim().split(':').next()?, 16).ok());
+    first.is_some_and(|b| b & LOCAL_BIT == 0)
 }
 
 /// True if `iface` (under the sysfs directory `root`) is a USB tethering link. Logs one info line
@@ -49,12 +73,8 @@ pub(super) fn is_usb_tether(root: &Path, iface: &str) -> bool {
     true
 }
 
-/// The tethering links that [`super::list_candidates`] leaves out, sorted by name. No log line.
-pub fn skipped_tethers() -> Vec<SkippedTether> {
-    skipped_tethers_in(Path::new(super::SYS_NET))
-}
-
-/// [`skipped_tethers`] under the sysfs directory `root` (a fake one in tests).
+/// The tethering links that [`super::list_candidates_in`] leaves out under the sysfs directory
+/// `root`, sorted by name. No log line.
 pub fn skipped_tethers_in(root: &Path) -> Vec<SkippedTether> {
     super::physical_names(root)
         .into_iter()

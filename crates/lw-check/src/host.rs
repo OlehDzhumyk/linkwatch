@@ -47,6 +47,7 @@ pub fn checks(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Ite
         out.extend(bus_power(root, &base, name));
         out.extend(mac_and_mtu(&base, name, *role));
     }
+    out.extend(skipped_tethers(&net, ifaces));
     out.extend(default_routes(root, ifaces));
     out.extend(local_resolver(root, ctx));
     out.extend(tunnels(&net, ifaces));
@@ -182,6 +183,19 @@ fn mac_and_mtu(base: &Path, iface: &str, role: IfaceRole) -> Vec<Item> {
         ));
     }
     out
+}
+
+/// Task 0473: each USB tethering link that auto mode does not measure (the rule is in
+/// `lw_sense::link`), with the way to measure it. A link that the config names is measured: no line.
+fn skipped_tethers(net: &Path, monitored: &[(String, IfaceRole)]) -> Vec<Item> {
+    lw_sense::link::skipped_tethers_in(net)
+        .into_iter()
+        .filter(|s| !monitored.iter().any(|(n, _)| *n == s.iface))
+        .map(|s| {
+            let fix = format!("to measure it, add [[interfaces]] name = \"{}\" to the config", s.iface);
+            item(Level::Info, format!("tethering {}", s.iface), format!("USB tethering ({}), not measured", s.driver), Some(&fix))
+        })
+        .collect()
 }
 
 /// Default routes `(iface, metric)` from `/proc/net/route`.

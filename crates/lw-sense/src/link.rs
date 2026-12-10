@@ -11,7 +11,7 @@ use std::path::Path;
 
 mod tether;
 
-pub use tether::{SkippedTether, skipped_tethers, skipped_tethers_in};
+pub use tether::{SkippedTether, skipped_tethers_in};
 
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";

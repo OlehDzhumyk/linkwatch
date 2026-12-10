@@ -110,6 +110,16 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- **A `cdc_ether` / `cdc_ncm` dock stays a path; `check` lists skipped tethering links (task
+  0473):** for the CDC drivers the MAC now decides: a locally administered MAC (a phone gadget)
+  is skipped, a vendor MAC (an RTL8153 dock, an RTL8156 adapter on an older kernel) is a path.
+  `rndis_host` and `ipheth` are still skipped by driver. `linkwatch check` gives one INFO line per
+  skipped link (`tethering <name>`, its driver, and the `[[interfaces]]` line that measures it);
+  a link named in the config gets no line.
+- **An upgrade that adds a measurement setting continues the session (task 0465, E5):** the
+  session choice compares the stored configuration with the defaults of this package filled in,
+  so a new key with its default (as `[targets] ipv6`) no longer opens a new session after the
+  upgrade. A changed measurement setting still opens one.
 - **USB tethering is not a path by default (task 0471):** auto mode and hot-add skip a link whose kernel driver is `rndis_host`, `ipheth`, `cdc_ether` or `cdc_ncm` (phone tethering; a dock or adapter on `cdc_ether` or `cdc_ncm` is skipped too) and write one info line; a USB Ethernet dongle (`r8152`, `ax88179_178a`, `asix`) is still a path, and an interface listed under `[[interfaces]]` is still measured.
 - **A push has no SSID and no private IPv6 address; the title header has one bound (task 0459):**
   the `evil_twin` push says "advertising our network", not the SSID (the event record and the web
