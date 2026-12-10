@@ -2,10 +2,12 @@
 //! `path_trace` event loses its hop addresses, and a `mark` event its note (task 0428, design
 //! canary-mark-and-stats §1.2 rule 2). A sample or a `link_change` event loses the host's global
 //! IPv6 address and the IPv6 gateway (task 0462: the address holds the home's delegated prefix).
-//! A `dhcp_lease` event loses the addresses of its servers and a `network_info` event the ISP hop
-//! (task 0486: they name the ISP as the trace hops do); the roles stay. A sample loses the DNS
-//! server address, a Wi-Fi station and a scan their SSIDs and BSSIDs, a router sample its model
-//! (task 0486 r2, owner decision "strip now": they name the home, the ISP or the router).
+//! A `dhcp_lease` event loses the addresses of its servers (task 0486: they name the ISP as the
+//! trace hops do); the roles stay. A sample loses the DNS server address, a Wi-Fi station and a
+//! scan their SSIDs and BSSIDs, a router sample its model, a roam, reconnect or Wi-Fi disconnect
+//! event its BSSIDs, and the network fingerprint (a `network_info` event and `session.network`
+//! of `/api/status`) its gateway address and MAC, BSSIDs and ISP hop (task 0486 r2 and r3, owner
+//! decision "strip now": they name the home, the ISP or the router).
 //! The owner keeps them (the ISP hop is shown to the owner already). Used by `/api/events`,
 //! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`.
 //!
@@ -15,7 +17,8 @@
 use crate::Role;
 use crate::live::LiveSnapshot;
 use crate::model::{
-    DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, Record, RouterSample, Sample, ScanReport, WifiStation,
+    DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, Record, RouterSample, Sample, ScanReport,
+    WifiStation,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -53,6 +56,8 @@ pub(crate) struct LiveCopies {
     pub wifi: BTreeMap<String, WifiStation>,
     pub scan: BTreeMap<String, ScanReport>,
     pub router: Option<RouterSample>,
+    /// `session.network` of the status.
+    pub network: Option<NetworkFingerprint>,
 }
 
 impl LiveCopies {
@@ -65,6 +70,7 @@ impl LiveCopies {
             wifi: by_name(&snap.ifaces, |i| i.wifi.as_ref().and_then(|w| copy_for(w, role, drop_network_ids))),
             scan: by_name(&snap.last_scan, |r| copy_for(r, role, strip_scan)),
             router: snap.router.as_ref().and_then(|r| copy_for(r, role, |r| r.model = None)),
+            network: snap.session.as_ref().and_then(|m| m.network.as_ref()).and_then(|n| copy_for(n, role, drop_network_addresses)),
         }
     }
 }
@@ -119,14 +125,15 @@ fn strip_event(ev: &mut EventKind) {
         EventKind::Mark(m) => m.note = None,
         EventKind::LinkChange { from, to, .. } => [from, to].into_iter().for_each(drop_v6_address),
         EventKind::DhcpLease(d) => drop_lease_addresses(d),
-        EventKind::NetworkInfo { fingerprint } => fingerprint.isp_hop = None,
-        // As stored: a guest saw these before task 0486, and none holds a lease, trace or IPv6
-        // address. `Unknown` holds no field.
+        EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),
+        EventKind::Roam { from_bssid, to_bssid, .. } => (*from_bssid, *to_bssid) = (None, None),
+        EventKind::Reconnect { bssid, .. } | EventKind::WifiDisconnect { bssid, .. } => *bssid = None,
+        // As stored: a guest saw these before task 0486, and none holds an address, a BSSID, an
+        // SSID or a model. `Unknown` holds no field.
         EventKind::Start { .. }
         | EventKind::Stop { .. }
         | EventKind::StateChange { .. }
         | EventKind::VerdictChange { .. }
-        | EventKind::Roam { .. }
         | EventKind::ChannelChange { .. }
         | EventKind::ClockJump { .. }
         | EventKind::SuspendGap { .. }
@@ -134,8 +141,6 @@ fn strip_event(ev: &mut EventKind) {
         | EventKind::TaskRestart { .. }
         | EventKind::DiskPressure { .. }
         | EventKind::Note { .. }
-        | EventKind::Reconnect { .. }
-        | EventKind::WifiDisconnect { .. }
         | EventKind::HostAlert { .. }
         | EventKind::Security { .. }
         | EventKind::Rtnl(_)
@@ -148,6 +153,12 @@ fn strip_event(ev: &mut EventKind) {
         | EventKind::Pmtu(_)
         | EventKind::Unknown => {}
     }
+}
+
+/// The gateway address and MAC, the BSSIDs and the ISP hop. The subnet stays: a LAN prefix that
+/// many homes share.
+fn drop_network_addresses(f: &mut NetworkFingerprint) {
+    *f = NetworkFingerprint { subnet: f.subnet.take(), ..NetworkFingerprint::default() };
 }
 
 /// Every IPv6 address of the link goes: the IPv6 part is cleared as a whole, so a later address

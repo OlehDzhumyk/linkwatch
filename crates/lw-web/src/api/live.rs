@@ -148,7 +148,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
                 host_id: m.host_id.as_deref(),
                 tz_offset_s: m.tz_offset_s,
                 clock_synced: m.clock_synced,
-                network: m.network.as_ref(),
+                network: g.network.as_ref().or(m.network.as_ref()),
             }),
             started: snap.started,
             verdict: snap.verdict.map(|l| l.verdict),
