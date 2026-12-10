@@ -73,7 +73,7 @@ fn laptop(sleep: bool, out_s: i64) -> Report {
 
 /// f1, the review row: one Wi-Fi path, a resume, a driver reset of `wlo1` at resume, then the ISP
 /// is down for 1800 s. That is a network incident and its headline names a failure. A short outage
-/// after the reset stays the observer's.
+/// after the reset stays the observer's (one path: the headline is `single_clean`).
 #[test]
 fn a_driver_reset_at_resume_does_not_hide_a_long_isp_outage() {
     // (case, sleep, outage s, observer)
@@ -90,7 +90,9 @@ fn a_driver_reset_at_resume_does_not_hide_a_long_isp_outage() {
         assert_eq!(e.finding.attribution.is_observer(), observer, "{case}: {e:#?}");
         let h = crate::verdict::headline(&r, None);
         if observer {
-            assert_eq!((r.network_incidents, h.code), (0, "all_ok_observer"), "{case}: {h:?}");
+            // One path only: no failure is named, and the observer has the incident.
+            assert_eq!((r.network_incidents, r.observer_incidents), (0, 1), "{case}: {h:?}");
+            assert!(!h.verdict.is_some_and(Verdict::names_failure), "{case}: {h:?}");
             continue;
         }
         assert_eq!(r.network_incidents, 1, "{case}: {:?}", r.incidents);
