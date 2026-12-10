@@ -15,7 +15,8 @@ current: boolean, started: string, last_seen: string | null, host: string, versi
  */
 duration_s: number | null, 
 /**
- * From summary.json.
+ * The report's lowest measured path when the web has built the report (task 0261), else
+ * summary.json; `None` when no path was measured.
  */
 availability_pct: number | null, verdict: string | null, drops_per_h: number | null, 
 /**

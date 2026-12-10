@@ -24,6 +24,11 @@ finding: Finding,
  */
 network_caused: boolean, 
 /**
+ * A layer that one path named alone: the router itself is not excluded (ADR 0010;
+ * `Episode::is_one_path_layer`, task 0261).
+ */
+one_path_layer: boolean, 
+/**
  * A short outage during the monitor's own speed test (`analyze::is_load_provoked`).
  */
 load_provoked: boolean, };

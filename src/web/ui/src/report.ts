@@ -39,9 +39,15 @@ export function verdictSentence(rep: ReportResponse): string {
   return tDyn("vc." + rep.verdict_code, rep.verdict_summary, args);
 }
 
-/** The path that sets the headline numbers: the one with the lowest availability. */
+/** The paths that have a measured tick: a configured path with no link has none, and its 0 % is
+ * not a measurement (task 0261, as the support pack and the session list). */
+function measured(ifaces: readonly ReportIface[]): ReportIface[] {
+  return ifaces.filter((i) => i.ticks > 0);
+}
+
+/** The path that sets the headline numbers: the measured one with the lowest availability. */
 function worstIface(ifaces: readonly ReportIface[]): ReportIface | null {
-  return [...ifaces].sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
+  return measured(ifaces).sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
 }
 
 function kpi(label: string, tkey: TipKey | null, value: string, unit: string, sub: string | null, tone: string, onclick?: () => void): HTMLElement {
@@ -125,7 +131,7 @@ function renderKpis(rep: ReportResponse): void {
   ].filter(Boolean).join(" · ") || null;
   const cards = [
     kpi(t("report.avail"), "availability", net ? net.availability_pct.toFixed(2) : "–", net ? "%" : "",
-      net && rep.ifaces.length > 1 ? t("report.worst_path", { iface: net.iface }) : null, availTone(net?.availability_pct) ?? "", scrollTo("h-timeline")),
+      net && measured(rep.ifaces).length > 1 ? t("report.worst_path", { iface: net.iface }) : null, availTone(net?.availability_pct) ?? "", scrollTo("h-timeline")),
     kpi(t("report.net_inc"), "micro_drops", String(rep.network_incidents), "",
       micro ? t("report.micro_n", { n: micro }) : null, incidentsTone(rep.network_incidents, micro) ?? "", scrollTo("h-incidents")),
     kpi(t("report.gw_med"), "router_rtt", net?.gw_rtt_med !== null && net?.gw_rtt_med !== undefined ? ms(net.gw_rtt_med) : "–", "", null, ""),
@@ -275,6 +281,9 @@ export function episodeRow(ep: ReportEpisode, withContext = true, live = false):
     for (const e of fin.evidence.slice(0, 3)) ctx.push(el("span", { class: "inc-ctx inc-evid", text: tMsg(e.msg) }));
     if (fin.flip) ctx.push(el("span", { class: "inc-ctx inc-flip", text: tMsg(fin.flip) }));
   }
+  // A layer that one path named alone: the router itself is not excluded (ADR 0010; the server
+  // decides it, `Episode::is_one_path_layer`). An older server sends no field.
+  if (withContext && ep.one_path_layer === true) ctx.push(el("span", { class: "inc-ctx inc-caveat", text: t("hero.one_path") }));
   return el("li", null, el("button", {
     type: "button",
     class: "inc-item " + cTone,

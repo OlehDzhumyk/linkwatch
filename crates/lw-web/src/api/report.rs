@@ -103,6 +103,7 @@ pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
             context: ep.context_msg.clone(),
             finding: ep.finding.clone(),
             network_caused: ep.is_network_caused(),
+            one_path_layer: ep.is_one_path_layer(),
             load_provoked: is_load_provoked(ep),
         })
         .collect()

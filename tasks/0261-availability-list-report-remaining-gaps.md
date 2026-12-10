@@ -32,7 +32,7 @@ Model: Sonnet. Kind: behaviour change.
 
 ## Done when
 
-- [ ] Item 3: the web report skips paths with 0 ticks, as the support pack does; a UI test fails on master.
+- [x] Item 3: the web report skips paths with 0 ticks, as the support pack does; a UI test fails on master.
 - [x] Items 1 and 2: the owner's rule is written in a doc line, and a test per case compares the two surfaces.
 - [x] One function holds the availability rule; `lw-run` calls it.
 - [ ] From 0319 (architecture review of 0300, RELEASE-1.0 A5): the JSON API, the Markdown and the
@@ -59,7 +59,7 @@ Model: Sonnet. Kind: behaviour change.
   corrects a one-path cause with a concurrent session; a one-session report cannot. That
   difference needs a row in R4 (`docs/LIMITS.md`), which this branch does not own (follow-up).
 
-### 0261 UI (after 0431 merges)
+### 0261 UI (done on t3/w87-ui)
 
 - Item 3: `worstIface` in `src/web/ui/src/report.ts` skips paths with 0 ticks (UI test that fails
   on master).
@@ -67,6 +67,11 @@ Model: Sonnet. Kind: behaviour change.
   router caveat in the web report row, and `dist`.
 - The doc line of `SessionEntry::availability_pct` (`lw-web` `api/sessions.rs`, now a plain
   comment) says the report's number; it regenerates `src/web/ui/src/api/SessionEntry.ts`.
+- Done (w87): the field is `ReportEpisode.one_path_layer` (`lw-web`, from `Episode::is_one_path_layer`),
+  not a serialized `Episode::one_path`: the lw-core report JSON and the golden files do not change.
+  The row shows the words of `hero.one_path`. With no measured path the tile shows "–". Tests:
+  `src/web/ui/test/report_paths.mjs`, `lw-web` `report_episodes_carry_the_one_path_layer_of_the_core_rule`.
+  The 0319 box stays open for the R4 row (Follow-ups).
 
 ## Follow-ups
 
