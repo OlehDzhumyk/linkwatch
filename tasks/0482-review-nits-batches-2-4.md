@@ -34,6 +34,7 @@ Part A done on t3/w89-batch5: 0152 r4 f2 (self-test row), 0480 r1 f2 (fix and ro
 - [ ] 0403 r2 f3: one on_time row feeds own bad ticks through `OnTimePath::feed` (a wiring check).
 - [ ] b7 follow-up (0428 r1 f7): a mark is lost without a message when the store queue is full (counted as DroppedRecords); marks waiting for their trigger are lost when the mark task restarts. Decide how a lost mark is reported.
 - [ ] b7 follow-up (0428 r1 f3): `linkwatch analyze` Markdown has no `--lang` flag (marks table English only).
+- [ ] Owner 2026-12-10: two `docs/LIMITS.md` rows. (a) Captive portal (public Wi-Fi with a sign-in or accept page): until the page is accepted, results blame the internet path; detection is task 0231 (after 1.0). (b) A computer that moves between networks: each network change splits the session (design target-network T6, T7); linkwatch measures joined networks only and is not a walking survey tool.
 
 ## How to check
 
