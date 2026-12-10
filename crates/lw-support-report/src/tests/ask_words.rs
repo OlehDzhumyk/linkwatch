@@ -113,8 +113,12 @@ fn evidence_session() -> SessionResult {
 
 /// The ask of `due` in `lang`, with a different number in each fact that a rationale quotes.
 fn words_of(due: &Ask, lang: SupportLang) -> SupportAsk {
-    let sessions = [evidence_session()];
-    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    words_in(&[evidence_session()], due, lang)
+}
+
+/// The ask of `due` in `lang` for the pack of `sessions`.
+fn words_in(sessions: &[SessionResult], due: &Ask, lang: SupportLang) -> SupportAsk {
+    let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
     let redactor = Redactor::new(RedactionLevel::Standard, &[]);
     let mut f = PackFacts::collect(&[], &redactor);
     (f.router_resets, f.total_load_incidents) = (4, 6);
@@ -149,6 +153,52 @@ fn each_ask_kind_has_its_own_code_summary_and_rationale() {
         assert_eq!(distinct(rows.iter().map(|r| r.code.to_string()).collect()), rows.len());
         assert_eq!(distinct(rows.iter().map(|r| (r.sum)(lang).to_string()).collect()), rows.len(), "{lang:?}");
         assert_eq!(distinct(rows.iter().map(|r| (r.rat)(lang)).collect()), rows.len(), "{lang:?}");
+    }
+}
+
+/// Two `dns` incidents of the router with no provider class asked: router 4 of 4 failed (a
+/// timeout), public 3 of 3 answered (`a_dns_router_or_upstream`).
+fn router_or_upstream_session() -> SessionResult {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let eps = (0..2).map(|h| {
+        let start = t0 + Duration::hours(h);
+        let mut e = mk_ep("eth0", IfaceRole::Ethernet, start, 30, PathState::WanDown, Verdict::Dns, IncidentOrigin::Network, false);
+        e.finding.network_causes = vec![lw_core::analyze::attribution::NetworkCause::DnsRouter];
+        let mut c = lw_model::DnsClassCounts::default();
+        (c.router.fail, c.public.ok) = (4, 3);
+        e.finding.dns_classes = Some(c);
+        e
+    });
+    mk_session("s1", "kitchen", None, 2.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.5, 2, None, None)], eps.collect())
+}
+
+/// Review 0489 r1 f4: when no router incident had a provider class that answered, the router DNS
+/// ask does not say "check the router's relay" and does not call the unasked class "answered".
+#[test]
+fn the_router_dns_ask_names_no_unasked_class_when_no_provider_class_was_asked() {
+    let due = Ask { kind: AskKind::DnsRouter, severity: Severity::Medium, target: Audience::Admin };
+    for lang in [SupportLang::En, SupportLang::Uk] {
+        let ask = words_in(&[router_or_upstream_session()], &due, lang);
+        assert_eq!((ask.code.as_str(), ask.evidence_timestamps.len()), ("dns_router_check", 2), "{lang:?}");
+        for bad in ["relay", "ретранслятор", "provider's or public", "провайдера чи публічні"] {
+            assert!(!ask.summary.contains(bad) && !ask.rationale.contains(bad), "{lang:?} {bad}: {ask:?}");
+        }
+        let public = if lang == SupportLang::En {
+            "public DNS servers answered"
+        } else {
+            "публічні DNS-сервери відповідали"
+        };
+        assert!(ask.rationale.contains(public), "{lang:?}: {}", ask.rationale);
+    }
+}
+
+/// Review 0489 r1 f5: the lease class in the DNS counts line is "assigned (DHCP)", not "provider".
+#[test]
+fn the_dns_counts_line_calls_the_lease_class_assigned() {
+    let rows = [(SupportLang::En, "assigned (DHCP) 0 of 4", "provider"), (SupportLang::Uk, "призначені (DHCP) — 0 з 4", "провайдер")];
+    for (lang, want, bad) in rows {
+        let line = i18n::dns_classes_line(lang, &dns_counts());
+        assert!(line.contains(want) && !line.contains(bad), "{lang:?}: {line}");
     }
 }
 
