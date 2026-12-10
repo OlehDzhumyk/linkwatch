@@ -5,6 +5,7 @@
 //! * [`tcp`]: TCP connect; a refused connection still proves reachability.
 //! * [`dns`]: a hand-built DNS A query over UDP.
 //! * [`dns_set`]: the resolver set of a path (router, provider, public) and its rotation.
+//! * [`v6`]: the IPv6 probes of a path ([`icmp6`], [`dns6`], TCP), collect only (task 0228).
 //!
 //! Every probe has an explicit timeout and never panics. Failures are
 //! reported as [`ProbeResult::fail`] with a short machine-readable code.
@@ -12,15 +13,19 @@
 //! [`ProbeResult::fail`]: crate::model::ProbeResult::fail
 
 pub mod dns;
+pub mod dns6;
 pub mod dns_set;
 pub mod icmp;
+pub mod icmp6;
 pub mod tcp;
+pub mod v6;
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-/// Error code of a probe that got an IPv6 address: the probes open IPv4 sockets only.
+/// Error code of an IPv4 probe ([`icmp::ping`], [`dns::query_with_answers`]) that got an IPv6
+/// address. IPv6 is probed by [`v6`].
 pub const IPV6_UNSUPPORTED: &str = "ipv6_unsupported";
 
 /// Target of the TTL walk used for ISP-hop discovery.

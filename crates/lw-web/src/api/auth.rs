@@ -84,15 +84,26 @@ fn origin_host(origin: &str) -> Option<&str> {
     (!rest.is_empty() && !rest.contains('/')).then_some(rest)
 }
 
-/// CSRF defence: an `Origin` header, when present, must name this host; a browser that says
-/// the request is cross-site is refused too.
+/// A request header as text (None when absent or not UTF-8).
+fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// CSRF defence, the one rule for sign-in, pairing and the JSON POSTs: an `Origin` header, when
+/// present, must name this host; a browser that says the request is cross-site is refused too.
+/// `Origin: null` is what a browser sends under `Referrer-Policy: no-referrer` (the sign-in page);
+/// it counts as this site only when the browser also says `Sec-Fetch-Site: same-origin`. Other
+/// sources of `null` (a sandboxed frame, a `data:` page) never arrive as `same-origin`.
 pub(crate) fn same_origin(headers: &HeaderMap) -> bool {
-    if headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("cross-site")) {
+    let site = header_text(headers, "sec-fetch-site");
+    if site.is_some_and(|v| v.eq_ignore_ascii_case("cross-site")) {
         return false;
     }
     let Some(origin) = headers.get(header::ORIGIN) else { return true };
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    match (origin.to_str().ok().and_then(origin_host), host) {
+    if origin.as_bytes() == b"null" {
+        return site.is_some_and(|v| v.eq_ignore_ascii_case("same-origin"));
+    }
+    match (origin.to_str().ok().and_then(origin_host), header_text(headers, "host")) {
         (Some(o), Some(h)) => o.eq_ignore_ascii_case(h),
         _ => false,
     }

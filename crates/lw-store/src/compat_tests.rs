@@ -276,6 +276,15 @@ fn run_events() -> Vec<EventKind> {
             over_budget_bytes: Some(1),
             ahead_at: Some(at()),
         }),
+        LogFact(crate::model::LogFact {
+            template: LogTemplate::FirmwareRestart,
+            at: Some(at()),
+            driver: Some(text()),
+            iface: Some(text()),
+            role: Some(IfaceRole::Wifi),
+            reason_code: Some(1),
+            why: Some(LogNotSeen::Permission),
+        }),
         Readiness { level: StartReadiness::GoWithCaveats },
         Unknown,
     ]
@@ -445,6 +454,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::NetworkChange(_) => "network_change",
         E::Unknown => "unknown",
         E::Retention(_) => "retention",
+        E::LogFact(_) => "log_fact",
         E::Readiness { .. } => "readiness",
     );
 }

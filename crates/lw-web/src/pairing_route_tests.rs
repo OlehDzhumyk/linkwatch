@@ -178,6 +178,44 @@ async fn a_cross_site_approval_is_refused() {
     assert_eq!(state(addr, &wait).await, "waiting");
 }
 
+/// Task 0468: a form POST under `no-referrer` carries `Origin: null`. `POST /pair` and the JSON
+/// approve take it only with `Sec-Fetch-Site: same-origin` (the one rule is `same_origin`).
+#[tokio::test]
+async fn origin_null_approves_only_when_same_origin() {
+    let addr = start(Some(TOK), None).await;
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let owner = owner();
+    let owner = owner.as_str();
+    let refused: Vec<Vec<&str>> = vec![
+        vec!["Origin: null", "Sec-Fetch-Site: cross-site"],
+        vec!["Origin: null", "Sec-Fetch-Site: same-site"],
+        vec!["Origin: null", "Sec-Fetch-Site: none"],
+        vec!["Origin: null"],
+        vec!["Origin: NULL", "Sec-Fetch-Site: same-origin"],
+    ];
+    for extra in &refused {
+        let mut with_owner = vec![owner];
+        with_owner.extend_from_slice(extra);
+        let (c, body) = form_approve(addr, &code, &with_owner).await;
+        assert_eq!(c, 403, "form {extra:?}: {body}");
+        with_owner.push(JSON);
+        let (c, body) = api_approve(addr, &code, &with_owner).await;
+        assert_eq!(c, 403, "json {extra:?}: {body}");
+    }
+    assert_eq!(state(addr, &wait).await, "waiting");
+    // The form needs an `Origin` header; none (curl) stays refused.
+    let (c, body) = form_approve(addr, &code, &[owner, "Sec-Fetch-Site: same-origin"]).await;
+    assert_eq!(c, 403, "{body}");
+    let (c, body) = form_approve(addr, &code, &[owner, "Origin: null", "Sec-Fetch-Site: same-origin"]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+    // The JSON path takes the same headers (a second code: the first is used).
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, body) = api_approve(addr, &code, &[owner, JSON, "Origin: null", "Sec-Fetch-Site: same-origin"]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+}
+
 /// Rows 8, 9: a reload keeps the code; a typed code matches in other forms; a short one is 400.
 #[tokio::test]
 async fn a_reload_keeps_the_code_and_a_typed_code_matches() {

@@ -31,6 +31,10 @@ pub struct Calibration {
     pub timer_p99_ms: f64,
     pub timer_max_ms: f64,
     pub ifaces: Vec<IfaceBaseline>,
+    /// The configured gateway is IPv6: calibrate pings IPv4 only, so it used the IPv4 gateway of
+    /// each interface instead (arch 15 f5).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ipv6_gateway_dropped: bool,
 }
 
 fn nic_error_sum(iface: &str) -> u64 {
@@ -78,6 +82,7 @@ async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr
 /// `linkwatch calibrate`: probes every gateway at 5 Hz for `seconds` while it measures the
 /// host's timer jitter. Gives the idle noise floor of this device (section 3.2, single node).
 pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>, seconds: u64) -> Calibration {
+    let ipv6_gateway_dropped = gateway.is_some_and(|g| g.is_ipv6());
     let gateway = gateway.and_then(as_v4);
     let dur = Duration::from_secs(seconds.max(5));
     let at = chrono::Utc::now();
@@ -94,8 +99,11 @@ pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>, 
         (quantile(&mut late, 0.99).unwrap_or(0.0), max)
     };
     let (ifaces, (timer_p99_ms, timer_max_ms)) = tokio::join!(paths, timer);
-    Calibration { at, seconds: dur.as_secs(), timer_p99_ms, timer_max_ms, ifaces }
+    Calibration { at, seconds: dur.as_secs(), timer_p99_ms, timer_max_ms, ifaces, ipv6_gateway_dropped }
 }
+
+/// The warning when `[targets] gateway` is IPv6. It names no address (ADR 0012, task 0228).
+const IPV6_GATEWAY_DROPPED: &str = "the configured gateway is IPv6; calibrate pings IPv4 only and used the IPv4 gateway of each interface";
 
 /// Check-style lines for a calibration result.
 pub fn calibration_items(c: &Calibration) -> Vec<Item> {
@@ -110,6 +118,9 @@ pub fn calibration_items(c: &Calibration) -> Vec<Item> {
         )
         .code("timer_jitter"),
     );
+    if c.ipv6_gateway_dropped {
+        out.push(item(Level::Warn, "gateway", IPV6_GATEWAY_DROPPED, None));
+    }
     for b in &c.ifaces {
         let name = format!("baseline {}", b.iface);
         let Some(gw) = b.gateway else {
@@ -138,4 +149,25 @@ pub fn calibration_items(c: &Calibration) -> Vec<Item> {
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Arch 15 f5: an IPv6 `[targets] gateway` is not dropped in silence.
+    #[test]
+    fn an_ipv6_gateway_gives_a_warning() {
+        let c = |dropped| Calibration {
+            at: chrono::Utc::now(),
+            seconds: 5,
+            timer_p99_ms: 0.1,
+            timer_max_ms: 0.2,
+            ifaces: vec![],
+            ipv6_gateway_dropped: dropped,
+        };
+        let warned = |c: &Calibration| calibration_items(c).iter().any(|i| i.level == Level::Warn && i.detail == IPV6_GATEWAY_DROPPED);
+        assert!(warned(&c(true)));
+        assert!(!warned(&c(false)));
+    }
 }

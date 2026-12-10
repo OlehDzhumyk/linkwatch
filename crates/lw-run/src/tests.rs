@@ -7,7 +7,12 @@ use crate::session_choice::{changed_sections, same_measurement};
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
 
+mod fs_e01_task_restart;
+mod fs_e05_upgrade_restart;
 mod hot_add_run;
+mod hot_add_targets;
+mod hot_add_wifi;
+mod log_capture;
 mod meta_fill;
 mod site_log;
 

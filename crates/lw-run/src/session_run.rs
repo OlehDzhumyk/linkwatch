@@ -185,8 +185,8 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
         let s = summary.clone();
         tasks.spawn(supervise("probe", ctx.clone(), move |c| tick_loop(c, s.clone())));
     }
-    let has_wifi = ctx.ifaces.get().iter().any(|(_, r)| *r == IfaceRole::Wifi);
-    if has_wifi {
+    // Auto mode can add a Wi-Fi path during the run (task 0457): `wifi_tasks_wanted`.
+    if wifi_tasks_wanted(ctx) {
         tasks.spawn(supervise("wifi", ctx.clone(), wifi_loop));
         if cfg.intervals.scan_s > 0 {
             tasks.spawn(supervise("wifi_scan", ctx.clone(), wifi_scan_loop));
@@ -217,6 +217,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
     tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
+    tasks.spawn(supervise("journal", ctx.clone(), crate::journal_task::journal_loop));
     tasks.spawn(supervise("daily", ctx.clone(), crate::daily_task::daily_loop)); // ADR 0013 D6: jobs go to the heavy queue
 }
 

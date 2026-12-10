@@ -256,3 +256,43 @@ async fn get_signin_keeps_a_local_next_and_never_another_host() {
         assert_eq!((c, location(&h)), (303, "/"), "{next}");
     }
 }
+
+/// Task 0468: the page sends `Referrer-Policy: no-referrer`, so a browser puts `Origin: null` on
+/// the form POST. Only `Sec-Fetch-Site: same-origin` makes that origin this site; the state table
+/// is in `tasks/0468-signin-origin-null.md`.
+#[tokio::test]
+async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
+    let addr = start_tok(false).await;
+    // The page keeps the policy that sends `null`: the token never goes out in `Referer`.
+    let (c, h, b) = req(addr, "GET", "/signin", &[]).await;
+    assert_eq!(c, 200, "{h}");
+    assert!(h.contains("referrer-policy: no-referrer"), "{h}");
+    assert!(b.contains(r#"<meta name="referrer" content="no-referrer">"#), "{b}");
+
+    let form = format!("token={TOK}&next=%2F");
+    let host_origin = format!("Origin: http://{addr}");
+    let signed_in: Vec<Vec<&str>> =
+        vec![vec!["Origin: null", "Sec-Fetch-Site: same-origin"], vec![host_origin.as_str(), "Sec-Fetch-Site: same-origin"], vec![]];
+    for extra in &signed_in {
+        let (c, h, _) = post_form(addr, &form, extra).await;
+        assert_eq!(c, 303, "{extra:?}: {h}");
+        assert_cookie_with_lifetime(&h);
+    }
+    let refused: Vec<Vec<&str>> = vec![
+        vec!["Origin: null", "Sec-Fetch-Site: cross-site"],
+        vec!["Origin: null", "Sec-Fetch-Site: same-site"],
+        vec!["Origin: null", "Sec-Fetch-Site: none"],
+        vec!["Origin: null"],
+        vec!["Origin: NULL", "Sec-Fetch-Site: same-origin"],
+        vec!["Origin: http://evil.example", "Sec-Fetch-Site: same-origin"],
+    ];
+    for extra in &refused {
+        let (c, h, _) = post_form(addr, &form, extra).await;
+        assert_eq!(c, 403, "{extra:?}: {h}");
+        assert!(!h.contains("set-cookie"), "{extra:?}: {h}");
+    }
+    // A wrong token with the right headers is still a wrong token, not a refusal.
+    let (c, h, _) = post_form(addr, "token=wrong&next=%2F", &["Origin: null", "Sec-Fetch-Site: same-origin"]).await;
+    assert_eq!(c, 401, "{h}");
+    assert!(!h.contains("set-cookie: linkwatch_token"), "{h}");
+}

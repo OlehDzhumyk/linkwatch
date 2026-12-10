@@ -360,6 +360,8 @@ pub enum EventKind {
     NetworkChange(NetworkChange),
     /// A retention pass deleted days or changed its clock state (task 0326, ADR 0013 D3 rule 7).
     Retention(crate::RetentionEvent),
+    /// A template hit of the systemd journal, or a state of the journal reader (task 0423).
+    LogFact(LogFact),
     /// The readiness level of the preflight check at the start of the run (task 0435). The
     /// canary health mark reads it; a session without this event has an unknown readiness.
     Readiness {
@@ -492,3 +494,7 @@ mod sentinels;
 mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
+mod ipv6_mode;
+pub use ipv6_mode::Ipv6Mode;
+mod log_fact;
+pub use log_fact::{LogFact, LogNotSeen, LogTemplate};

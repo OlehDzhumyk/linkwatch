@@ -79,6 +79,9 @@ pub(super) async fn heartbeat_loop(ctx: Ctx) -> anyhow::Result<()> {
         if !ctx.store.writer_alive() {
             error!("store writer stopped; not feeding watchdog so systemd restarts the monitor");
         } else if since_tick < 15_000_000_000 {
+            #[cfg(test)]
+            fs_e02_watchdog::fed();
+            #[cfg(not(test))]
             let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
         } else {
             warn!(secs = since_tick / 1_000_000_000, "probe loop stalled; not feeding watchdog");
@@ -219,3 +222,7 @@ mod isp_retry_tests {
 #[cfg(test)]
 #[path = "tests/fs_b11_security_loop.rs"]
 mod fs_b11_security_loop;
+
+#[cfg(test)]
+#[path = "tests/fs_e02_watchdog.rs"]
+mod fs_e02_watchdog;

@@ -290,8 +290,8 @@ pub(crate) struct AllowForm {
     name: String,
 }
 
-/// CSRF rule of `POST /pair` (§7): an `Origin` that names this host is required (every browser
-/// sends it on a form POST), and the browser must not call the request cross-site.
+/// CSRF rule of `POST /pair` (§7): an `Origin` header is required (every browser sends it on a
+/// form POST), and `same_origin` must accept it (this host, or `null` with `same-origin`).
 fn origin_is_this_host(headers: &HeaderMap) -> bool {
     headers.contains_key(header::ORIGIN) && crate::api::same_origin(headers)
 }

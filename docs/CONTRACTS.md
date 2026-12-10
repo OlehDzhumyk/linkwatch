@@ -2,7 +2,8 @@
 
 Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), static musl builds.
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
-`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model), the sensing adapters
+`crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model; its two optional features pull in a derive
+crate and no more: `ts` (ts-rs bindings) and `clap` (`ValueEnum` on `pack_rules::Audience`, turned on only by lw-support-report); both do no IO), the sensing adapters
 `crates/lw-sense/` (probe, link, wifi, host, lan, clock; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change). Every module below is a crate (`lw-*`); the crate list, what each may import and
 where its files are: [ARCHITECTURE.md](ARCHITECTURE.md) section 3.0.
@@ -217,7 +218,11 @@ pub fn evaluate(snap: &LiveSnapshot, audit: Option<&RouterAudit>) -> AdviceRespo
 // every alert (`redact.rs`): a MAC address reads `<mac>`, a non-public IPv4 address (RFC 1918,
 // loopback, link-local, CGNAT, documentation) reads `<private address>`; a public address stays.
 // The detector code, severity, interface and role words stay. The full text stays in the local
-// record and the web UI. A non-ASCII title goes as RFC 2047 base64 words (`title.rs`).
+// record and the web UI. A non-ASCII title goes as RFC 2047 base64 words (`title.rs`); the
+// header has at most 256 bytes after encoding (`limits.rs`). Task 0459: the `evil_twin` push says
+// "our network", never the SSID; a non-public IPv6 address (loopback, link-local, ULA, 2001:db8::/32,
+// a global address in a /64 prefix of this host from `/proc/net/if_inet6`, an IPv4-mapped address
+// of a non-public IPv4) reads `<private address>` (`redact_v6.rs`); a public IPv6 address stays.
 pub struct AlertMsg { pub key: String, pub title: String, pub body: String, pub urgent: bool }
 pub struct Notifier; // send(&self, AlertMsg): never blocks
 pub fn channel() -> (Notifier, mpsc::Receiver<AlertMsg>);

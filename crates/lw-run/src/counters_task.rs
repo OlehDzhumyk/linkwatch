@@ -2,6 +2,7 @@
 //! stream. The tick does not wait for them.
 
 use super::*;
+use crate::hot_add::IfaceList;
 use lw_sense::run_counters::Collector;
 use lw_sense::sentinels::Sentinels;
 
@@ -18,9 +19,27 @@ mod limits {
 }
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let ifaces: Vec<String> = ctx.ifaces.get().iter().map(|(name, _)| name.clone()).collect();
-    let reads = reader(host_read("/", ifaces), limits::EVERY)?;
+    let reads = reader(following(ctx.ifaces.clone(), |names| host_read("/", names)), limits::EVERY)?;
     record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
+}
+
+/// The read of the paths of now. A path added during the run (task 0457) makes a new read with the
+/// full list: its first read has no changes, as the first read of a session. The list only grows.
+fn following<R: FnMut() -> RunCounters + Send + 'static>(
+    list: IfaceList,
+    make: impl Fn(Vec<String>) -> R + Send + 'static,
+) -> impl FnMut() -> RunCounters + Send + 'static {
+    let names = |l: &IfaceList| l.get().iter().map(|(name, _)| name.clone()).collect::<Vec<String>>();
+    let mut known = names(&list);
+    let mut read = make(known.clone());
+    move || {
+        let now = names(&list);
+        if now.len() != known.len() {
+            read = make(now.clone());
+            known = now;
+        }
+        read()
+    }
 }
 
 /// One read of the counters and of the sentinels (task 0424) below `root`.
@@ -135,6 +154,28 @@ mod tests {
         let two = stored.iter().find(|c| c.links[0].carrier_changes == Some(2)).expect("on the host stream");
         assert_eq!(two.links[0].rx_crc_errors, None, "unknown, not 0");
         assert!(two.not_seen.iter().any(|n| n == "eth0:rx_crc_errors"), "{:?}", two.not_seen);
+    }
+
+    /// Task 0457: a path added during the run is in the next read, and the paths before keep their
+    /// place in the list.
+    #[test]
+    fn a_path_added_during_the_run_is_in_the_next_read() {
+        let root = tempfile::tempdir().unwrap();
+        put(root.path(), "sys/class/net/eth0/carrier_changes", "5\n");
+        put(root.path(), "sys/class/net/eth1/carrier_changes", "3\n");
+        let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+        let at = root.path().to_path_buf();
+        let mut read = following(list.clone(), move |names| {
+            let mut c = Collector::new(&at, names);
+            move || c.read(clock::mono_ns())
+        });
+        let ifaces = |c: RunCounters| c.links.into_iter().map(|l| l.iface).collect::<Vec<_>>();
+        assert_eq!(ifaces(read()), ["eth0"]);
+        list.add_new(vec![("eth1".into(), IfaceRole::Wifi)]);
+        assert_eq!(ifaces(read()), ["eth0", "eth1"]);
+        put(root.path(), "sys/class/net/eth1/carrier_changes", "4\n");
+        let next = read();
+        assert_eq!(next.links[1].carrier_changes, Some(1), "the added path has changes from its second read on");
     }
 
     #[tokio::test]

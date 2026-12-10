@@ -298,7 +298,7 @@ Rules for every step:
 | R7 | Split `web/api.rs` by tab. | M | R1, R2 | Done |
 | R8 | Behaviour change: mixed and degraded verdicts (§4.4), onset in episodes (§4.5). Built: `Verdict::Mixed`, the `f_degraded` finding, the headline counts only network-caused attributions, `Episode::onset_state`. | M | R3, R4 | Done |
 | R9 | Incremental live report; measure a 7-day session. Built: `session::LiveSession` (read positions per stream, `Analyzer::report`), the web report uses it, numbers in ROADMAP §9. | L | R1, R3 | Done. Open: the measurement on a Pi. |
-| R10 | Behaviour change: IPv6 probes (`IpAddr` in model and probes; per-family paths). | L | R3 | Open |
+| R10 | Behaviour change: IPv6 probes as additive fields of the same sample (ADR 0012; collect only before 1.0, owner D2). Probes and config: task 0228 part A; fields and tick wiring: task 0462. | L | R3 | Open |
 | R11 | Replace `chrono` with `jiff` (ROADMAP §5). | M | R3 | Open |
 
 R0 first: without full snapshots, no refactor step is safe. R5 and R6 do not touch the

@@ -1,11 +1,11 @@
 ---
 id: 0460
 title: CONTRACTS line for the lw-core clap feature; the start-check NO-GO log test is flaky under load
-status: todo
+status: done
 priority: p2
 size: xs
 depends: 0176, 0434
-branch:
+branch: t3/w64-0458-0460
 ---
 
 ## Why
@@ -14,8 +14,8 @@ Two small items. (1) Review 0176 r1 f1: lw-core has an optional `clap` feature (
 
 ## Done when
 
-- [ ] docs/CONTRACTS.md states the lw-core optional derive features (`ts`, `clap`) and that they do no IO.
-- [ ] The test waits for the log line (an event or a bounded poll of the captured log), not for a fixed number of samples; no sleep (ratchet `test-sleep`). Show 20 runs green under load (`cargo test` with the whole crate in parallel).
+- [x] docs/CONTRACTS.md states the lw-core optional derive features (`ts`, `clap`) and that they do no IO.
+- [x] The test waits for the log line (an event or a bounded poll of the captured log), not for a fixed number of samples; no sleep (ratchet `test-sleep`). Show 20 runs green under load (`cargo test` with the whole crate in parallel).
 
 ## How to check
 

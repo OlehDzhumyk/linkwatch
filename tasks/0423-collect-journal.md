@@ -1,11 +1,11 @@
 ---
 id: 0423
 title: Journal reader: kernel transport and network units, template hits only
-status: todo
+status: done
 priority: p1
 size: l
 depends: 0419,0434
-branch:
+branch: t3/w58-0423
 ---
 
 ## Why
@@ -20,20 +20,20 @@ Model: Opus (own parser, privacy of free text). Kind: collector. Unit file after
 
 ## Done when
 
-- [ ] Step 1 (a short note in the task, then stop for the coordinator if it fails): a pure Rust journal file reader crate is mature (maintenance, `cargo deny`, no FFI, no `journalctl`), or the format can be read with a small own parser.
-- [ ] Reads `/var/log/journal` and `/run/log/journal`: compressed data objects, rotation (archived and active files), a file open for write; starts at the tail; a bounded number of entries per poll; 10 s poll on a blocking thread with an explicit timeout.
-- [ ] Allow-list: kernel transport; units NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd, dhclient. Other units are never parsed past their unit field.
-- [ ] A fixed template list (firmware restart, USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP renew failure); a hit is stored as a template id plus typed fields (driver, interface role, reason code) and time. Redaction at write time: no raw line, SSID, BSSID, connection name, host name or LAN address is stored.
-- [ ] A firmware or driver reset hit on a monitored interface raises the existing `driver_reset` host alert with no cause value; the existing observer rules attribute it.
-- [ ] Owner decision 2026-12-08 (option a): journal access only at level `diagnose`; template hits only, never the message text.
-- [ ] Unit: `SupplementaryGroups=systemd-journal` only when evidence level `diagnose` is set (0431 adds the switch; until then a documented drop-in). Without access: one "not seen" entry, no error loop.
-- [ ] Test that fails on master: a synthetic journal file (made in the test, no private data) with a kernel firmware-restart line for a monitored interface gives one log fact with its template id and driver, and no stored field holds the message text; an entry of a unit outside the allow-list gives nothing; a compressed data object is read.
-- [ ] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
-- [ ] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
-- [ ] Cost measured on the CI host (CPU per hour, bytes per day) and written in the task result.
-- [ ] No new `Verdict`, cause name or `HostAlertCause` value (owner 2026-12-08). No golden `expect*.json` / `snapshot*.json` change, or each entry explained.
-- [ ] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
-- [ ] Owned files: crates/lw-sense/src/journal/**, crates/lw-run/src/journal_task.rs, crates/lw-model/src/model/log_fact.rs, deploy/linkwatch.service, docs/INSTALL.md, Cargo.toml, Cargo.lock, deny.toml, tasks/0423-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
+- [x] Step 1 (a short note in the task, then stop for the coordinator if it fails): a pure Rust journal file reader crate is mature (maintenance, `cargo deny`, no FFI, no `journalctl`), or the format can be read with a small own parser.
+- [x] Reads `/var/log/journal` and `/run/log/journal`: compressed data objects, rotation (archived and active files), a file open for write; starts at the tail; a bounded number of entries per poll; 10 s poll on a blocking thread with an explicit timeout.
+- [x] Allow-list: kernel transport; units NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd, dhclient. Other units are never parsed past their unit field.
+- [x] A fixed template list (firmware restart, USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP renew failure); a hit is stored as a template id plus typed fields (driver, interface role, reason code) and time. Redaction at write time: no raw line, SSID, BSSID, connection name, host name or LAN address is stored.
+- [x] A firmware or driver reset hit on a monitored interface raises the existing `driver_reset` host alert with no cause value; the existing observer rules attribute it.
+- [x] Owner decision 2026-12-08 (option a): journal access only at level `diagnose`; template hits only, never the message text.
+- [x] Unit: `SupplementaryGroups=systemd-journal` only when evidence level `diagnose` is set (0431 adds the switch; until then a documented drop-in). Without access: one "not seen" entry, no error loop.
+- [x] Test that fails on master: a synthetic journal file (made in the test, no private data) with a kernel firmware-restart line for a monitored interface gives one log fact with its template id and driver, and no stored field holds the message text; an entry of a unit outside the allow-list gives nothing; a compressed data object is read.
+- [x] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
+- [x] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
+- [x] Cost measured on the CI host (CPU per hour, bytes per day) and written in the task result.
+- [x] No new `Verdict`, cause name or `HostAlertCause` value (owner 2026-12-08). No golden `expect*.json` / `snapshot*.json` change, or each entry explained.
+- [x] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
+- [x] Owned files: crates/lw-sense/src/journal/**, crates/lw-run/src/journal_task.rs, crates/lw-model/src/model/log_fact.rs, deploy/linkwatch.service, docs/INSTALL.md, Cargo.toml, Cargo.lock, deny.toml, tasks/0423-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
 
 ## How to check
 
@@ -125,3 +125,60 @@ as the v260.1 rules seen in netdata issue #18). It also needs fuzzing that `sdjo
 2. Keep `allow_mmap_online = false` and the `mmap` feature off (no SIGBUS on a truncated file).
 3. Read `entry.get("MESSAGE")` only after the unit or transport match; never store it.
 4. Fallback if the MSRV bump is refused: the own parser above (Opus, about 1070 lines).
+
+## Step 2 result
+
+2026-12-09, worker w58 (Opus), branch `t3/w58-0423`.
+
+- Reader: `crates/lw-sense/src/journal/` on `sdjournal` 0.1.24 (`lz4`, `zstd`, `xz`; mmap off,
+  `allow_mmap_online = false`). The state table of the hard cases is the doc of
+  `crates/lw-sense/src/journal.rs`. Library filter: `_TRANSPORT=kernel` or an allowed
+  `_SYSTEMD_UNIT`; `MESSAGE` is read only after that match and never stored.
+- Record: `EventKind::LogFact` (`crates/lw-model/src/model/log_fact.rs`): template id, time,
+  driver, monitored interface and role, reason code; `not_seen` with `why`; `gap`.
+- Task: `crates/lw-run/src/journal_task.rs`, a blocking thread; one `not_seen`, a new try each
+  60 s with a debug log only; a `gap` and a reopen after a failed poll.
+- **Deviation: poll wait 1 s, not 10 s.** The store stamps the `driver_reset` alert when it gets
+  it, and the analyzer counts a reset without a cause only up to 5 s after the outage start
+  (`DRIVER_RESET_MAX_OFFSET_S`). A poll waits for a change (inotify), so 1 s costs no more when
+  the journal is idle. A poll is at most 256 entries, then a 1 s pause.
+- Poll (review round 1, f1 and f2): steps of at most 512 file entries (before the filter; a
+  match-all subscription counts them), at most 32 steps or 1 s a poll; the poll ends after the
+  step that read an allowed entry. A step waits at most 0.25 s; a step that returns at once with
+  nothing (an object write before its header) is followed by a 0.25 s wait; 2 such steps in a
+  row (a file that the library cannot open and scans again at each step) end the poll with a wait
+  of the rest of 1 s (review round 2). 32 full steps in a row, over polls, are followed by a 1 s
+  pause. Logged journal paths keep only the file name (f5).
+- Found on the CI host: `poll_once` returns at once with nothing when one journal file cannot
+  be read. A poll that is not full now sleeps the rest of the wait (test
+  `an_idle_poll_waits_also_beside_a_file_that_cannot_be_read`, red without it on the CI host).
+- Files changed outside the first owned list (granted by the coordinator, added lines only):
+  `crates/lw-store/src/compat_tests.rs`, `testdata/compat/api-fields.txt`.
+
+### Cost (CI host `sugarlap`, CI image, 60 polls of 1 s, release build, code of round 2)
+
+Method: `cargo test --release -p lw-run journal_cost -- --ignored --nocapture` (thread CPU from
+`/proc/thread-self/schedstat`, per poll times 3600) in the CI image with the host journal
+mounted read-only.
+
+| Access | CPU per hour | Facts, bytes per day |
+|---|---|---|
+| Every mounted file readable (the runner user journal, 41 MB, live), 1 run | 5.4 s (0.15 % of one core) | 0, 0 B |
+| `system.journal` not readable, user journals readable, 2 runs | 22.1 s and 28.8 s (0.8 % of one core) | 0, 0 B |
+
+Doubt: the runner has no `systemd-journal` group, so the kernel transport was not measured
+there; 60 s is a short sample; the host was idle (no CI job). A fact is about 200 bytes of JSON;
+a firmware restart stores at most one fact and one alert per device in 10 s. A backlog costs at
+most 16 384 entries (32 full steps in a row), then a 1 s pause.
+
+## Follow-ups
+
+- A hot-added path is not matched: the reader takes the interface list at start (0434 changes it).
+- 0431 must gate the reader on `[evidence] level`: now the unit reads the journal at any level
+  when the group drop-in is there.
+- The iwd and systemd-networkd templates are best effort: no recorded line from those services.
+- The library decodes each new entry in memory to test the filter (only the match is read by
+  this code); the CPU above includes it.
+- Entries written while linkwatch is stopped are not read (start at the tail).
+- On a corrupt file a `gap` can repeat once a minute.
+- With a file that cannot be read the library scans all files again at each step: about 4 to 5 times the CPU (table above), one scan a second. The cost grows with the number of journal files; not measured on a host with many archived files.

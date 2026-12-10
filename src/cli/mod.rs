@@ -4,6 +4,8 @@
 pub(crate) mod calibrate;
 pub(crate) mod reports;
 pub(crate) mod start_check;
+#[cfg(test)]
+pub(crate) mod test_log;
 pub(crate) mod web_approve;
 pub(crate) mod web_guests;
 pub(crate) mod web_token;

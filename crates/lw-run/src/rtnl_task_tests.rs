@@ -1,5 +1,7 @@
 use super::*;
 use lw_sense::rtnl_events::Received;
+use std::cell::Cell;
+use std::rc::Rc;
 
 #[test]
 fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
@@ -69,6 +71,7 @@ fn run_listen(fails: u32, stop_at: u32) -> Ran {
             waits == stop_at
         },
         || received.get(),
+        &mut false,
     );
     assert!(ended.is_ok(), "{ended:?}");
     Ran { stored, opens, waits }
@@ -87,4 +90,68 @@ fn a_listener_that_cannot_open_is_retried_every_60_s_and_says_not_seen_once() {
 
     let stopped_in_the_wait = run_listen(u32::MAX, 5);
     assert_eq!((stopped_in_the_wait.opens, stopped_in_the_wait.waits), (1, 5), "the stop does not wait for the 60 s");
+}
+
+/// A socket that only waits. At its third receive it adds `wlx9` to the list; at the 50th receive
+/// of all sockets together it sets `stop`, so a loop that never reopens ends the test, not hangs it.
+struct Waiting {
+    list: IfaceList,
+    receives: Rc<Cell<u32>>,
+    stop: Rc<Cell<bool>>,
+}
+
+impl Source for Waiting {
+    fn receive(&mut self) -> anyhow::Result<Received> {
+        self.receives.set(self.receives.get() + 1);
+        if self.receives.get() == 3 {
+            self.list.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]);
+        }
+        self.stop.set(self.receives.get() >= 50);
+        Ok(Received::Idle)
+    }
+    fn snapshot(&mut self) -> anyhow::Result<Vec<Vec<u8>>> {
+        Ok(vec![eth0(true)])
+    }
+    fn now_ns(&self) -> u64 {
+        0
+    }
+}
+
+/// Task 0463 (0457 review f2): a path added during the run ends the listen, and the next listener
+/// opens with the new list. Without it the new path has no link, address or route events.
+#[test]
+fn the_listener_opens_again_with_the_new_list_after_a_path_is_added() {
+    let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+    let (receives, stop) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(false)));
+    let mut opened: Vec<Vec<String>> = Vec::new();
+    let open = |names: &[String]| {
+        opened.push(names.to_vec());
+        Listener::new(Waiting { list: list.clone(), receives: receives.clone(), stop: stop.clone() }, names)
+    };
+    let ended = follow(&list, || stop.get(), open, |_| {}, || {});
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(opened, [vec!["eth0".to_string()], vec!["eth0".to_string(), "wlx9".to_string()]]);
+}
+
+/// Task 0463 (0457 review f5): a listener that cannot open says `NotSeen` once for the run, not
+/// once more after each hot add.
+#[test]
+fn a_listener_that_cannot_open_says_not_seen_once_also_after_a_hot_add() {
+    let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+    let (idles, mut stored, mut opens) = (Cell::new(0), Vec::new(), Vec::new());
+    let open = |names: &[String]| -> anyhow::Result<Listener<Fake>> {
+        opens.push(names.len());
+        anyhow::bail!("denied")
+    };
+    let idle = || {
+        idles.set(idles.get() + 1);
+        if idles.get() == 3 {
+            list.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]); // the hot add, in the first retry pause
+        }
+    };
+    // 130 waits: the add at wait 3, then two more tries (each 60 waits) with the new list.
+    let ended = follow(&list, || idles.get() >= 130, open, |e| stored.push(e.change), idle);
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(opens[..2], [1, 2], "the new list opens at once after the add");
+    assert_eq!(stored, [RtnlChange::NotSeen]);
 }

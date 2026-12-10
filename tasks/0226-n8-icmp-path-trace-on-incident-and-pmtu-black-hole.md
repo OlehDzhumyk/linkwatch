@@ -10,6 +10,8 @@ branch:
 
 ## Why
 
+Owner questionnaire 2026-12-09: collect only (as IPv6 in 0228): record the per-hop trace and PMTU in the session, no new Verdict or finding (analyzer frozen). Size l -> m. A spec (0226a) with the owner's yes comes first (session format, config).
+
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "ISP and internet".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 Today the TTL walk runs only to find the ISP hop (TTL 2-4, `probe::discover_isp_hop`). When the

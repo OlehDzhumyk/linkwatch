@@ -106,3 +106,37 @@ fn a_name_is_added_once() {
     assert!(list.add_new(found).is_empty());
     assert_eq!(list.get().len(), 2);
 }
+
+/// A USB NIC under the fake sysfs `root` with a driver link (task 0471).
+fn plug_usb(root: &Path, name: &str, driver: &str) {
+    plug(root, name, false);
+    let link = root.join(name).join("device/driver");
+    std::os::unix::fs::symlink(format!("../../../bus/usb/drivers/{driver}"), link).unwrap();
+}
+
+/// Task 0471: a tethering link that appears later is not a path, a dongle is; no event for it.
+#[test]
+fn the_rescan_skips_usb_tethering_and_adds_a_dongle() {
+    let mut r = Rig::new();
+    let root = r.root.path().to_path_buf();
+    plug_usb(&root, "usb0", "rndis_host");
+    plug_usb(&root, "eth1", "ipheth");
+    r.step();
+    assert!(names(&r.list).is_empty() && r.seen.is_empty(), "{:?}", names(&r.list));
+    plug_usb(&root, "enx0a", "r8152");
+    r.step();
+    assert_eq!(names(&r.list), [("enx0a".into(), IfaceRole::Ethernet)]);
+    assert_eq!(r.seen, ["enx0a"]);
+}
+
+/// Task 0471: an interface named in the config is measured, also a tethering link (auto mode off).
+#[test]
+fn a_configured_tethering_link_is_still_a_path() {
+    let root = tempfile::tempdir().unwrap();
+    plug_usb(root.path(), "usb0", "rndis_host");
+    let iface = config::IfaceConfig { name: "usb0".into(), role: Some(IfaceRole::Ethernet) };
+    let cfg = Config { interfaces: vec![iface], ..Default::default() };
+    assert_eq!(resolve_ifaces_in(&cfg, root.path()), [("usb0".into(), IfaceRole::Ethernet)]);
+    let auto = Config { interfaces: Vec::new(), ..Default::default() };
+    assert!(resolve_ifaces_in(&auto, root.path()).is_empty(), "auto mode must skip it");
+}

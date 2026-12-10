@@ -21,9 +21,20 @@ use std::path::Path;
 /// path. The set is IPv4: the server of a probe is stored in `ProbeResult.server` (ADR 0012 rule
 /// 2); the config check refuses an IPv6 entry of `[targets] dns_servers`.
 pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> ResolverSet {
-    let public: Vec<Ipv4Addr> = public.iter().copied().filter_map(as_v4).collect();
+    let (public, dropped) = v4_only(public);
+    if dropped > 0 {
+        // The count only: an address in a log line can be the home's own (ADR 0012, task 0228).
+        tracing::warn!(dropped, "IPv6 DNS servers are left out of the DNS probe set: it asks IPv4 servers only (ADR 0012 rule 2)");
+    }
     let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
     ResolverSet::new(provider_in(Path::new("/run/systemd"), &links, resolv_conf_servers), public)
+}
+
+/// The IPv4 entries of `servers`, and how many IPv6 entries were left out (arch 15 f5).
+fn v4_only(servers: &[IpAddr]) -> (Vec<Ipv4Addr>, usize) {
+    let v4: Vec<Ipv4Addr> = servers.iter().copied().filter_map(as_v4).collect();
+    let dropped = servers.len() - v4.len();
+    (v4, dropped)
 }
 
 /// The provider servers of the links `ifindexes` (`None`: index not known) below `run_systemd`.
@@ -126,6 +137,14 @@ mod tests {
 
     fn ip(last: u8) -> Ipv4Addr {
         Ipv4Addr::new(192, 0, 2, last)
+    }
+
+    /// Arch 15 f5: an IPv6 entry is counted when it is left out, so the caller can warn.
+    #[test]
+    fn ipv6_servers_are_counted_when_left_out() {
+        let v6: IpAddr = "2001:db8::53".parse().unwrap();
+        assert_eq!(v4_only(&[ip(1).into(), v6, ip(2).into()]), (vec![ip(1), ip(2)], 1));
+        assert_eq!(v4_only(&[ip(1).into()]), (vec![ip(1)], 0));
     }
 
     #[test]

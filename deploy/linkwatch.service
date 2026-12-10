@@ -22,6 +22,9 @@ AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
 NoNewPrivileges=yes
 UMask=0027
+# Evidence level diagnose (task 0423): the journal reader needs the group systemd-journal. Add it
+# in the drop-in of docs/INSTALL.md, not here. It reads the journal files, not /dev/kmsg, so
+# ProtectKernelLogs=yes and PrivateDevices=yes stay.
 PrivateDevices=yes
 ProtectClock=yes
 ProtectHostname=yes

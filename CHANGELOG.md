@@ -14,6 +14,17 @@ All notable changes to `linkwatch` are documented in this file.
   the daily summary (`DAILY_SCHEMA_VERSION` 2: the catch-up builds the days again; v1 files still
   read, with no mark), and `alert_text::outage_with_canary` (the live alert is wired in 0461). No
   new verdict, cause or attribution; the golden files do not change.
+- **Readiness rule `wifi_not_connected` (task 0458):** the readiness advisor and the first-run
+  card "Do this first" now show the OS step (`nmcli`, netplan, placeholders only) when a Wi-Fi
+  interface is joined to no network. It is a caveat, not a blocker; a blocker stays on top and
+  `[advisor] accept = ["wifi_not_connected"]` silences it.
+- **IPv6 probes, part A (task 0228, ADR 0012 addendum, owner decision D2: collect only):**
+  ICMPv6 echo, TCP connect over IPv6 and a DNS AAAA query over IPv6, each with an explicit
+  timeout, and a round limit so IPv6 never holds the tick. New `[targets] ipv6 = "auto" | "off"`;
+  with `off`, or with no global IPv6 address, no IPv6 packet is sent. A local send error is not
+  counted as loss. No verdict reads IPv6, and nothing is recorded yet: the sample fields and the
+  tick wiring are task 0462. `calibrate` and the DNS resolver set now warn when they leave out an
+  IPv6 gateway or DNS server, without the address.
 - **Wi-Fi not connected, adapters added later (task 0434):** `check` gives `WARN wifi <name>
   path not connected` (code `wifi_not_connected`) with the OS step (`nmcli device wifi connect
   "<network>" --ask`, a netplan `wifis:` block); linkwatch still never joins a network or handles a
@@ -22,6 +33,19 @@ All notable changes to `linkwatch` are documented in this file.
   at start it waits (a session note) instead of an exit and a restart loop, and `check` says "no
   network interface to monitor yet". The web start check card labels a path with no link that
   never answered "not connected".
+- **Hot-added paths get all run tasks (task 0457):** a path that auto mode adds during the run is
+  now also in the target watch (its targets reach `meta.json`; another network splits the session
+  with `network_change`), the Wi-Fi station, survey and scan poll (power save and station data
+  within one poll period), the Wi-Fi event listener, the rtnetlink and uevent listeners and the
+  link counters. The add itself opens no new session.
+- **Journal facts at evidence level `diagnose` (task 0423):** with the group `systemd-journal`
+  (a unit drop-in, docs/INSTALL.md) the service tails the system journal from its start: kernel
+  lines and the lines of NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd and
+  dhclient. A fixed template list gives `log_fact` events (Wi-Fi firmware restart, USB disconnect
+  and reset, transmit timeout, OOM kill, supplicant disconnect with reason, DHCP failure) with a
+  template id and typed fields only; the line text is never stored. A firmware restart or USB reset
+  of a monitored interface also gives the existing `driver_reset` host alert (no cause). Without
+  access: one `log_fact` `not_seen` entry per start. New dependency: `sdjournal` (pure Rust, MIT).
 - **Daily summaries (task 0326, round 2c, ADR 0013 D6):** after each UTC day (plus 10 min) the
   service writes `<session>/daily/YYYYMMDD.json`: per path the measured and bad seconds, the
   outages of the day with their verdict and attribution, blame, the worst hours and the trust
@@ -79,6 +103,14 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- **USB tethering is not a path by default (task 0471):** auto mode and hot-add skip a link whose kernel driver is `rndis_host`, `ipheth`, `cdc_ether` or `cdc_ncm` (phone tethering; a dock or adapter on `cdc_ether` or `cdc_ncm` is skipped too) and write one info line; a USB Ethernet dongle (`r8152`, `ax88179_178a`, `asix`) is still a path, and an interface listed under `[[interfaces]]` is still measured.
+- **A push has no SSID and no private IPv6 address; the title header has one bound (task 0459):**
+  the `evil_twin` push says "advertising our network", not the SSID (the event record and the web
+  UI keep the full text). A non-public IPv6 address (loopback, link-local, ULA, 2001:db8::/32, an
+  address in a /64 prefix of the host, an IPv4-mapped non-public address, with a zone id or in
+  brackets with a port) reads `<private address>`; a public IPv6 address stays. The `Title` header
+  has at most 256 bytes after RFC 2047 encoding (it was 180 characters before the encoding, up to
+  about 1,200 bytes).
 - **No live path blocks (task 0449):** `check` and the start check of the service say `NO-GO` with
   the code `no_live_path` when no monitored interface has an IPv4 address and a ping reply, from its
   gateway or from an internet target (also: only Wi-Fi with no carrier). A router that ignores ping
@@ -496,6 +528,16 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
+  no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
+  only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other
+  refusal stays.
+- **One "not seen" per run for the event listeners (task 0463):** when the rtnetlink or uevent
+  listener cannot open, it now says `NotSeen` / `not_seen` once for the run. Before, each hot-added
+  path (task 0457) reopened the listener and added one more mark.
+- **A push redacts an IPv4 address or a MAC after a colon again (task 0464):** `upstream:192.168.1.1`,
+  `bssid:02:00:00:00:00:09` and `gateway:fe80::1` read as role words; only the IPv6 scan may start at a `:`
+  (0459 review f1).
 - **Almost nothing measured is not "healthy" (task 0390):** when the report has no episode and its
   paths had link and an address for under 5% of the ticks that were seen (all paths together), the
   headline is the new code `little_measured`, with verdict `unknown`, in the web, JSON and Markdown

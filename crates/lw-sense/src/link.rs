@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
+mod tether;
+
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
@@ -87,7 +89,8 @@ pub fn detect_role_in(root: &Path, iface: &str) -> IfaceRole {
     if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other }
 }
 
-/// Physical interfaces that are worth monitoring, sorted by name.
+/// Physical interfaces that are worth monitoring, sorted by name. No virtual interface and no USB
+/// phone tethering link (task 0471); both auto mode and hot-add read this one list.
 pub fn list_candidates() -> Vec<(String, IfaceRole)> {
     list_candidates_in(Path::new(SYS_NET))
 }
@@ -102,6 +105,7 @@ pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| valid_name(n) && !is_virtual_name(n))
         .filter(|n| root.join(n).join("device").exists())
+        .filter(|n| !tether::is_usb_tether(root, n))
         .map(|n| {
             let r = detect_role_in(root, &n);
             (n, r)

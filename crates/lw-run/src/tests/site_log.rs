@@ -6,6 +6,8 @@ use std::fmt::{Debug, Write as _};
 use tracing::field::{Field, Visit};
 use tracing::span;
 
+use super::log_capture::capture;
+
 /// Keeps the text of every ERROR event.
 #[derive(Clone, Default)]
 struct Errors(Arc<Mutex<Vec<String>>>);
@@ -51,8 +53,24 @@ fn a_broken_site_file_gives_one_error_line_that_names_it_once() {
     std::fs::write(stored.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
 
     let errors = Errors::default();
-    tracing::subscriber::with_default(errors.clone(), || next_start(&cfg, &[]));
+    let _capture = capture(errors.clone());
+    next_start(&cfg, &[]);
     let lines = errors.0.lock().unwrap();
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0].matches(site.to_str().unwrap()).count(), 1, "{}", lines[0]);
+}
+
+/// Task 0469: another test thread can call a log line first (a test without a capture). The
+/// capture must still get that line when its own thread calls it.
+#[test]
+fn a_line_called_first_by_another_thread_is_captured() {
+    fn line() {
+        tracing::error!("first called by another thread");
+    }
+    let errors = Errors::default();
+    let _capture = capture(errors.clone());
+    std::thread::spawn(line).join().unwrap();
+    line();
+    let lines = errors.0.lock().unwrap();
+    assert_eq!(lines.len(), 1, "the line is missing: {lines:?}");
 }

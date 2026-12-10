@@ -216,3 +216,27 @@ Owner answers 2026-12-08: Q1, Q2 and Q4 as recommended. Q3 and Q5 take the recom
   every 5 s; above short router restarts, far below the 2-hour case of 0228 scenario 1), a named
   constant in `classify::limits`; for `ipv6_gateway` the hedged text of rule 3 and, if 0228 records an
   attribution for it, confidence at most `medium`.
+
+## Addendum 2026-12-09: collect only before 1.0 (owner decision D2)
+
+The owner decided (questionnaire D2) that IPv6 is collect only before 1.0: linkwatch records
+IPv6 reachability and RTT per path, and makes no IPv6 verdict, cause, `Attribution`, headline
+sentence or finding. The analyzer is frozen. This addendum changes no rule of the field design
+above; it moves the judging part to after 1.0.
+
+1. **Before 1.0 (tasks 0228 part A and 0462):** the probes (ICMPv6 echo to `gateway6` and the
+   IPv6 internet targets, TCP connect over IPv6, an AAAA query over IPv6, each with an explicit
+   timeout), `[targets] ipv6 = "auto" | "off"`, and the fields of the table above with `state6`.
+   With `ipv6 = "off"`, with no usable global address, or with nothing to probe, no IPv6 packet
+   is sent. A round has a hard time limit (probe timeout + 50 ms) and runs beside the IPv4
+   probes, so it never holds the tick; a round over the limit is absent ("not measured", rule 5).
+   Rule 7 is kept at the probe level: a local error code (socket, bind, local connect, send,
+   permission, no device, no source address) is not loss (`probe::v6::is_local_error`).
+2. **After 1.0:** "How a dual-stack path is judged" rules 2 to 8 (`f_ipv6_broken`,
+   `f_ipv6_path`, the rule 5 evidence line, the "no IPv6" and observer notes, masking per family)
+   and Q1 to Q5. Their surfaces (headline, Markdown, support pack, advice, alerts, web, locales)
+   come with them. Judging rule 1 holds now: no verdict reads an IPv6 field.
+3. **Open for task 0462:** how the new fields enter `Sample` and `LinkState`. Either one
+   `#[serde(flatten)]` struct per type (one new line in each of about 32 struct literals; the
+   JSON names stay as in the table; cost: flatten makes reading a session slower), or direct
+   fields (3 to 5 new lines in each literal). Task 0462 measures the read cost and chooses.

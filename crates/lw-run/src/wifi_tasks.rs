@@ -2,6 +2,43 @@
 
 use super::*;
 
+mod limits {
+    use std::time::Duration;
+    /// How often a Wi-Fi task with no Wi-Fi path yet looks at the path list (auto mode, task 0457).
+    /// The rescan adds a path at most every 10 s, so 1 s adds little to the wait.
+    pub(super) const WAIT_FOR_WIFI: Duration = Duration::from_secs(1);
+}
+
+/// The Wi-Fi paths now. In auto mode a path can join during the run (task 0457): the Wi-Fi tasks
+/// read the list at each round, never a copy from the start.
+pub(super) fn wifi_paths(ctx: &Ctx) -> Vec<String> {
+    ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect()
+}
+
+/// Whether the session starts the Wi-Fi tasks (task 0463, rule of task 0457). They run when a
+/// Wi-Fi path exists now, or in auto mode (`hot_add`), where one can join during the run: they
+/// then start with none and wait for one (`open_when_wifi`). Explicit mode with no Wi-Fi path
+/// starts none: its list never grows.
+pub(super) fn wifi_tasks_wanted(ctx: &Ctx) -> bool {
+    !wifi_paths(ctx).is_empty() || ctx.hot_add.is_some()
+}
+
+/// Waits until the run has a Wi-Fi path, then calls `open`. `None`: the stop request came first.
+/// A host with no Wi-Fi path opens no nl80211 socket, so it logs no failed open.
+pub(super) fn open_when_wifi<T>(ctx: &Ctx, open: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<Option<T>> {
+    loop {
+        if ctx.stopping() {
+            return Ok(None);
+        }
+        if !wifi_paths(ctx).is_empty() {
+            return open().map(Some);
+        }
+        if sleep_blocking_until_stop(ctx, limits::WAIT_FOR_WIFI) {
+            return Ok(None);
+        }
+    }
+}
+
 /// Wi-Fi station and survey polling on a dedicated blocking thread (never stalls on scans).
 pub(super) async fn wifi_loop(ctx: Ctx) -> anyhow::Result<()> {
     let c = ctx.clone();
@@ -9,67 +46,119 @@ pub(super) async fn wifi_loop(ctx: Ctx) -> anyhow::Result<()> {
 }
 
 pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let mut nl = wifi::Nl80211::open().context("cannot open nl80211")?;
-    let wifis: Vec<String> = ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
-    let iv = &ctx.cfg.intervals;
-    let mut prev_survey: HashMap<String, SurveyEntry> = HashMap::new();
-    // The time of the last station poll of each interface: a change the poll sees came after it.
-    let mut last_poll: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
-    let mut last_full_survey: Option<std::time::Instant> = None;
-    let mut n: u64 = 0;
-    let base = Duration::from_secs(iv.wifi_s.min(iv.survey_s).max(1));
+    let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211"))? else { return Ok(()) };
+    let mut poll = WifiPoll::new(&ctx.cfg.intervals);
     loop {
         if ctx.stopping() {
             return Ok(());
         }
-        for w in &wifis {
-            if n.is_multiple_of((iv.wifi_s / base.as_secs()).max(1)) {
+        poll.round(&ctx, &mut nl);
+        if sleep_blocking_until_stop(&ctx, poll.base) {
+            return Ok(());
+        }
+    }
+}
+
+/// What the Wi-Fi poll reads: nl80211 in use, a fake in tests.
+pub(super) trait WifiRead {
+    fn station(&mut self, iface: &str) -> anyhow::Result<WifiStation>;
+    fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>>;
+}
+
+impl WifiRead for wifi::Nl80211 {
+    fn station(&mut self, iface: &str) -> anyhow::Result<WifiStation> {
+        wifi::Nl80211::station(self, iface)
+    }
+    fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>> {
+        wifi::Nl80211::survey(self, iface)
+    }
+}
+
+/// The state of the station and survey poll between two rounds.
+pub(super) struct WifiPoll {
+    /// The pause between two rounds: the shorter of the station and survey periods.
+    pub(super) base: Duration,
+    station_every: u64,
+    survey_every: u64,
+    full_survey_s: u64,
+    prev_survey: HashMap<String, SurveyEntry>,
+    /// The time of the last station poll of each interface: a change the poll sees came after it.
+    last_poll: HashMap<String, chrono::DateTime<chrono::Utc>>,
+    last_full_survey: Option<std::time::Instant>,
+    n: u64,
+}
+
+impl WifiPoll {
+    pub(super) fn new(iv: &config::Intervals) -> Self {
+        let base = Duration::from_secs(iv.wifi_s.min(iv.survey_s).max(1));
+        Self {
+            base,
+            station_every: (iv.wifi_s / base.as_secs()).max(1),
+            survey_every: (iv.survey_s / base.as_secs()).max(1),
+            // Full survey (all frequencies) only rarely, to keep logs small.
+            full_survey_s: iv.scan_s.max(300),
+            prev_survey: HashMap::new(),
+            last_poll: HashMap::new(),
+            last_full_survey: None,
+            n: 0,
+        }
+    }
+
+    /// One round over the Wi-Fi paths of now, so a path added during the run is polled in the
+    /// first round that is due after the add (task 0457).
+    pub(super) fn round(&mut self, ctx: &Ctx, nl: &mut impl WifiRead) {
+        for w in &wifi_paths(ctx) {
+            if self.n.is_multiple_of(self.station_every) {
                 match nl.station(w) {
-                    Ok(st) => {
-                        note_network(&ctx, &st);
-                        // The live station is the last known one; the MLME listener updates it too
-                        // (`mlme_change`), so a change it reported gives no second event here.
-                        let changes = ctx.live.update(|s| {
-                            let i = s.ifaces.get_mut(w)?;
-                            let changes = wifi::poll_changes(w, i.wifi.as_ref(), &st);
-                            i.wifi = Some(st.clone());
-                            Some(changes)
-                        });
-                        let since = last_poll.insert(w.clone(), chrono::Utc::now());
-                        ctx.emit_all(changes.unwrap_or_default().into_iter().map(|e| e.seen_by_poll(since)).collect());
-                        ctx.store.send(Record::Wifi(st));
-                    }
+                    Ok(st) => self.station(ctx, w, st),
                     Err(e) => warn!(iface = %w, "station read failed: {e:#}"),
                 }
             }
-            if n.is_multiple_of((iv.survey_s / base.as_secs()).max(1)) {
+            if self.n.is_multiple_of(self.survey_every) {
                 match nl.survey(w) {
-                    Ok(entries) => {
-                        if let Some(cur) = entries.iter().find(|e| e.in_use) {
-                            if let Some(load) = prev_survey.get(w).and_then(|p| wifi::channel_load(p, cur, w)) {
-                                ctx.live.update(|s| {
-                                    if let Some(i) = s.ifaces.get_mut(w) {
-                                        i.channel_load = Some(load.clone());
-                                    }
-                                });
-                                ctx.store.send(Record::ChannelLoad(load));
-                            }
-                            prev_survey.insert(w.clone(), cur.clone());
-                        }
-                        // Full survey (all frequencies) only rarely, to keep logs small.
-                        let full_every = iv.scan_s.max(300);
-                        if last_full_survey.is_none_or(|t| t.elapsed().as_secs() >= full_every) {
-                            ctx.store.send(Record::Survey { iface: w.clone(), entries });
-                            last_full_survey = Some(std::time::Instant::now());
-                        }
-                    }
+                    Ok(entries) => self.survey(ctx, w, entries),
                     Err(e) => warn!(iface = %w, "survey failed: {e:#}"),
                 }
             }
         }
-        n += 1;
-        if sleep_blocking_until_stop(&ctx, base) {
-            return Ok(());
+        self.n += 1;
+    }
+
+    fn station(&mut self, ctx: &Ctx, w: &str, st: WifiStation) {
+        note_network(ctx, &st);
+        // The live station is the last known one; the MLME listener updates it too
+        // (`mlme_change`), so a change it reported gives no second event here. A path added during
+        // the run can be polled before the tick adopts it: its live row is made here then.
+        let changes = ctx.live.update(|s| {
+            let i = s.ifaces.entry(w.to_string()).or_insert_with(|| IfaceLive {
+                name: w.to_string(),
+                role: Some(IfaceRole::Wifi),
+                ..Default::default()
+            });
+            let changes = wifi::poll_changes(w, i.wifi.as_ref(), &st);
+            i.wifi = Some(st.clone());
+            changes
+        });
+        let since = self.last_poll.insert(w.to_string(), chrono::Utc::now());
+        ctx.emit_all(changes.into_iter().map(|e| e.seen_by_poll(since)).collect());
+        ctx.store.send(Record::Wifi(st));
+    }
+
+    fn survey(&mut self, ctx: &Ctx, w: &str, entries: Vec<SurveyEntry>) {
+        if let Some(cur) = entries.iter().find(|e| e.in_use) {
+            if let Some(load) = self.prev_survey.get(w).and_then(|p| wifi::channel_load(p, cur, w)) {
+                ctx.live.update(|s| {
+                    if let Some(i) = s.ifaces.get_mut(w) {
+                        i.channel_load = Some(load.clone());
+                    }
+                });
+                ctx.store.send(Record::ChannelLoad(load));
+            }
+            self.prev_survey.insert(w.to_string(), cur.clone());
+        }
+        if self.last_full_survey.is_none_or(|t| t.elapsed().as_secs() >= self.full_survey_s) {
+            ctx.store.send(Record::Survey { iface: w.to_string(), entries });
+            self.last_full_survey = Some(std::time::Instant::now());
         }
     }
 }
@@ -115,8 +204,7 @@ pub(super) async fn wifi_scan_loop(ctx: Ctx) -> anyhow::Result<()> {
 }
 
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let mut nl = wifi::Nl80211::open().context("cannot open nl80211 for scan")?;
-    let wifis: Vec<String> = ctx.ifaces.get().iter().filter(|(_, r)| *r == IfaceRole::Wifi).map(|(n, _)| n.clone()).collect();
+    let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211 for scan"))? else { return Ok(()) };
     let mut scan_denied_logged = false;
     if sleep_blocking_until_stop(&ctx, Duration::from_secs(30)) {
         return Ok(());
@@ -129,7 +217,8 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
         if scan_s == 0 {
             return Ok(());
         }
-        for w in &wifis {
+        // The paths of now: a Wi-Fi path added during the run is scanned too (task 0457).
+        for w in &wifi_paths(&ctx) {
             if ctx.stopping() {
                 return Ok(());
             }
@@ -202,8 +291,11 @@ pub(super) fn build_ifindex_map(ifaces: &[(String, IfaceRole)]) -> HashMap<u32, 
 }
 
 pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let mut evs = match wifi::Nl80211Events::open(Duration::from_millis(500)) {
-        Ok(e) => e,
+    // Opened when the first Wi-Fi path is there (auto mode starts this task with none, task 0457).
+    let opened = open_when_wifi(&ctx, || wifi::Nl80211Events::open(Duration::from_millis(500)));
+    let mut evs = match opened {
+        Ok(Some(e)) => e,
+        Ok(None) => return Ok(()),
         Err(e) => {
             warn!("wifi_events listener disabled: {e:#}");
             while !ctx.stopping() {
