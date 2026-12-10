@@ -82,3 +82,32 @@ The host loop reports two conditions: Wi-Fi power-save turned on (`host_alert wi
 and loss of NTP sync (`host_alert clock_unsynced`). A clear is a `note` that starts with
 `advisor: `. When `[alerts]` is enabled, each edge is also sent to the notifier with its own
 key (`advisor:<code>:<iface>`).
+
+## Phase 3: after incidents
+
+"Start simple; if the problem stays, raise the level" (design: [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md)
+§7.3). One pure rule, `crates/lw-core/src/advisor/escalate.rs` (`escalate`), reads the blinds of
+past incidents (`BlindCause`). It names no cause and changes no verdict.
+
+1. It counts the incidents of the last 7 days that end `inconclusive` with the same blind. At
+   least 3 give one suggestion (`limits::MIN_INCIDENTS`, `limits::WINDOW_DAYS`).
+2. It suggests only a step that removes that blind, in ladder order: a free physical step first,
+   then `diagnose`, then `deep` for 48 h, then a second point or the pack for the router admin.
+3. A step that is done (a cable path exists, the level is in force) or accepted is skipped.
+4. The evidence of the item is the blind and the start of each counted incident.
+
+| Blind | Steps |
+| --- | --- |
+| busy channel, weak signal | `no_wired_path`, `escalate_diagnose`, `escalate_deep` |
+| power save | `wifi_power_save` |
+| observer polluted | `escalate_diagnose` |
+| ISP hop unknown | `escalate_deep` |
+| clock unsynced, VPN, monitor gap, own traffic, own speed tests | none (their own items tell the fix) |
+
+| Code | Spoils | Level |
+| --- | --- | --- |
+| escalate_diagnose | the layer of blinded incidents (the journal is not read) | caveat |
+| escalate_deep | the layer of blinded incidents (no trace on an incident); after `deep`: a second point or the pack | caveat |
+
+Not done yet (task 0432): `check`, the web and the run do not call the rule, and the config does
+not accept the two codes. Scenario playbooks use the same steps: [PLAYBOOKS.md](PLAYBOOKS.md).
