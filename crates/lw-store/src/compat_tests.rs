@@ -293,7 +293,7 @@ fn run_events() -> Vec<EventKind> {
             until: Some(at()),
             ahead_days: Some(1),
             age_backlog_days: 1,
-            deleted: vec![RetentionDeletion { session: text(), day: at().date_naive(), rule: RetentionRule::Age, bytes: 1 }],
+            deleted: vec![RetentionDeletion { session: text(), day: at().date_naive(), rule: RetentionRule::Age, bytes: 1, bundle: true }],
             over_budget_bytes: Some(1),
             ahead_at: Some(at()),
         }),

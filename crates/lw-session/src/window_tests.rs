@@ -119,6 +119,7 @@ fn deleted_days_are_named_with_the_rule_of_the_retention_event_only_where_retent
             day: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
             rule: RetentionRule::Age,
             bytes: 1,
+            bundle: false,
         };
         let ev = RetentionEvent {
             clock: RetentionClock::Stable,

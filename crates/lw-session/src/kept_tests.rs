@@ -14,8 +14,10 @@ fn midnight(n: u32) -> DateTime<Utc> {
 
 /// One retention pass at second `seq` of day 10 with the deletions `(session, day, rule)`.
 fn pass(seq: u64, rows: &[(&str, u32, RetentionRule)]) -> Envelope {
-    let deleted =
-        rows.iter().map(|&(session, n, rule)| RetentionDeletion { session: session.into(), day: day(n), rule, bytes: 1 }).collect();
+    let deleted = rows
+        .iter()
+        .map(|&(session, n, rule)| RetentionDeletion { session: session.into(), day: day(n), rule, bytes: 1, bundle: false })
+        .collect();
     let ev = RetentionEvent {
         clock: RetentionClock::Stable,
         since: None,

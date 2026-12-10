@@ -132,6 +132,7 @@ event.retention.ahead_at
 event.retention.ahead_days
 event.retention.clock
 event.retention.deleted
+event.retention.deleted[].bundle
 event.retention.deleted[].bytes
 event.retention.deleted[].day
 event.retention.deleted[].rule

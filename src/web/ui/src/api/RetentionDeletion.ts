@@ -2,10 +2,19 @@
 import type { RetentionRule } from "./RetentionRule.js";
 
 /**
- * One deleted day of one session.
+ * One deleted day or evidence bundle of one session.
  */
-export type RetentionDeletion = { session: string, day: string, rule: RetentionRule, 
+export type RetentionDeletion = { session: string, 
+/**
+ * The day; of a bundle, the day of its onset.
+ */
+day: string, rule: RetentionRule, 
 /**
  * Bytes on disk of the deleted files.
  */
-bytes: number, };
+bytes: number, 
+/**
+ * An evidence bundle, not a day (review b11 r2 f1): `budget` and `free_space` delete both.
+ * Events written before this field read as false.
+ */
+bundle?: boolean, };

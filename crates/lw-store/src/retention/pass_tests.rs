@@ -476,30 +476,13 @@ fn a_queued_trigger_and_a_pending_entry_keep_their_days_until_the_bundle_is_writ
 /// a session with no `evidence/` dir is no problem. In `suspect` the old bundles wait.
 #[test]
 fn bundles_go_by_age_and_the_index_stays_as_it_is() {
-    use crate::evidence::{Trigger, index, mark_read};
-    use crate::model::EvidenceKind;
     let d = tempfile::tempdir().unwrap();
     put(d.path(), "plain", ago(10), true, 10); // an old session with no evidence dir
     put(d.path(), "live", ago(0), false, 10);
     let s = d.path().join("live");
     crate::evidence::make_dirs(&s).unwrap();
     let later = now() + chrono::Duration::hours(25); // the time of the second pass
-    let add = |age: u64, read: bool| {
-        let onset = (later.date_naive() - Days::new(age)).and_hms_opt(12, 0, 0).unwrap().and_utc();
-        let t = Trigger { kind: EvidenceKind::Outage, onset, end: onset, paths: vec![], network_caused: Some(true), live: None };
-        let written = index::Outcome::Written { bytes: 100, over_target: false };
-        let key = index::update(&s, |i| {
-            let k = index::add_pending(i, &s, &t);
-            index::finish(i, &k, &written, onset); // written on its onset day: not protected by the write day
-            k
-        })
-        .unwrap();
-        std::fs::write(s.join("evidence").join(format!("{key}.json.gz")), vec![b'x'; 100]).unwrap();
-        if read {
-            mark_read(&s, &key).unwrap();
-        }
-        (key, onset.date_naive())
-    };
+    let add = |age: u64, read: bool| add_bundle(&s, later.date_naive() - Days::new(age), read);
     let [r181, r100, u366, u364] = [add(181, true), add(100, true), add(366, false), add(364, false)];
     let index_file = s.join("evidence").join("index.json");
     let before = std::fs::read(&index_file).unwrap();
@@ -519,4 +502,50 @@ fn bundles_go_by_age_and_the_index_stays_as_it_is() {
     assert_eq!(std::fs::read(&index_file).unwrap(), before, "the pass never writes index.json");
     assert_eq!(has_day(d.path(), "plain", ago(10)), 4);
     assert!(e.pass_with(false).0.is_none_or(|ev| ev.deleted.is_empty()), "a deleted bundle is not counted again");
+}
+
+/// One written outage bundle of 100 bytes with its onset at noon of `day`, written on that day (not
+/// protected by the write day); with a `read/<key>` mark when `read`. Returns its key and day.
+fn add_bundle(s: &Path, day: NaiveDate, read: bool) -> (String, NaiveDate) {
+    use crate::evidence::{Trigger, index, mark_read};
+    use crate::model::EvidenceKind;
+    let onset = day.and_hms_opt(12, 0, 0).unwrap().and_utc();
+    let t = Trigger { kind: EvidenceKind::Outage, onset, end: onset, paths: vec![], network_caused: Some(true), live: None };
+    let written = index::Outcome::Written { bytes: 100, over_target: false };
+    let key = index::update(s, |i| {
+        let k = index::add_pending(i, s, &t);
+        index::finish(i, &k, &written, onset);
+        k
+    })
+    .unwrap();
+    std::fs::write(s.join("evidence").join(format!("{key}.json.gz")), vec![b'x'; 100]).unwrap();
+    if read {
+        mark_read(s, &key).unwrap();
+    }
+    (key, day)
+}
+
+/// Review b11 r2 f1: `free_space` deletes day files and read bundles under the same rule; each row
+/// of the event says which it is, so the event list counts bundles apart from days.
+#[test]
+fn a_free_space_pass_marks_its_bundle_rows_as_bundles() {
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "old", ago(5), true, 10);
+    put(d.path(), "live", ago(0), false, 10);
+    let s = d.path().join("live");
+    crate::evidence::make_dirs(&s).unwrap();
+    let keys: Vec<_> = [5, 6, 7].map(|n| add_bundle(&s, ago(n), true).0).into();
+    let host = Host::new(now(), true);
+    let ev = host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(0)).pass().unwrap();
+    let got: Vec<_> = ev.deleted.iter().map(|x| (x.session.as_str(), x.rule, x.bundle)).collect();
+    let want = [("live", RetentionRule::FreeSpace, true); 3].into_iter().chain([("old", RetentionRule::FreeSpace, false)]);
+    assert_eq!(got, want.collect::<Vec<_>>(), "3 bundles and 1 day, each marked");
+    assert!(keys.iter().all(|k| !s.join("evidence").join(format!("{k}.json.gz")).exists()));
+}
+
+/// An event written before the `bundle` field reads its rows as days.
+#[test]
+fn an_old_retention_row_without_the_bundle_field_is_a_day() {
+    let row = r#"{"session":"s","day":"2026-01-01","rule":"free_space","bytes":1}"#;
+    assert!(!serde_json::from_str::<RetentionDeletion>(row).unwrap().bundle);
 }

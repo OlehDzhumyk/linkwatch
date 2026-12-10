@@ -790,6 +790,7 @@ RetentionClock = "stable"
 RetentionClock = "suspect"
 RetentionClock = "unsynced"
 RetentionDeletion
+RetentionDeletion.bundle
 RetentionDeletion.bytes
 RetentionDeletion.day
 RetentionDeletion.rule
