@@ -189,18 +189,6 @@ fn blinds(named: &Episode) -> Vec<String> {
     Vec::new()
 }
 
-#[allow(dead_code)]
-fn blinds_full(named: &Episode) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for b in &named.finding.blinded {
-        let n = name(&b.by);
-        if !out.contains(&n) {
-            out.push(n);
-        }
-    }
-    out
-}
-
 /// Bad path-seconds by the one attribution rules of `Episode`. A load-provoked episode (our own
 /// speed test) is in none of the three.
 fn blame(episodes: &[Episode]) -> DailyBlame {
