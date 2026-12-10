@@ -75,7 +75,7 @@ fn parse<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
 /// `inconclusive` that this build knows.
 fn past(o: &DailyOutage) -> Option<PastIncident> {
     let attribution: Attribution = parse(&o.attribution)?;
-    let blinds: Vec<BlindCause> = Vec::new(); // RED stub (task 0432)
+    let blinds: Vec<BlindCause> = o.blinds.iter().filter_map(|b| parse(b)).collect();
     Some(PastIncident { start: o.start, attribution, blinds })
 }
 

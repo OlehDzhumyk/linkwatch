@@ -48,7 +48,7 @@ fn part(o: &DailyOutage) -> ReportPart {
         verdict: o.verdict,
         attribution: o.attribution.clone(),
         confidence: o.confidence.clone(),
-        blinds: Vec::new(), // RED stub (task 0432)
+        blinds: o.blinds.clone(),
         incident_start: o.start,
     }
 }

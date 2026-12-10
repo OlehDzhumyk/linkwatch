@@ -114,6 +114,20 @@ pub const RULES: &[Rule] = &[
         threshold: "free space >= [storage] min_free_bytes",
         blocking: false,
     },
+    // Task 0432, docs/ADVISOR.md phase 3: the escalation rule (lw-core `advisor::escalate`) after
+    // blinded incidents. Last: the physical steps of the same blind come first.
+    Rule {
+        code: "escalate_diagnose",
+        spoils: "the layer of blinded incidents (the journal is not read)",
+        threshold: "fewer than 3 incidents in 7 days end inconclusive with the same blind",
+        blocking: false,
+    },
+    Rule {
+        code: "escalate_deep",
+        spoils: "the layer of blinded incidents (no trace on an incident)",
+        threshold: "fewer than 3 incidents in 7 days end inconclusive with the same blind",
+        blocking: false,
+    },
 ];
 
 /// Look up a rule by code.

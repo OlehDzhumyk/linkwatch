@@ -185,8 +185,14 @@ fn outages(r: &Report, (start, end): Span, facts: &DayFacts) -> (Vec<DailyOutage
 /// The blinds of the episode that names an incident, by name, each once (task 0432): the masking
 /// of `attribution` as the report has it, never made again here.
 fn blinds(named: &Episode) -> Vec<String> {
-    let _ = named; // RED stub (task 0432)
-    Vec::new()
+    let mut out: Vec<String> = Vec::new();
+    for b in &named.finding.blinded {
+        let n = name(&b.by);
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
 }
 
 /// Bad path-seconds by the one attribution rules of `Episode`. A load-provoked episode (our own
