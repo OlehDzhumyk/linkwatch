@@ -127,14 +127,16 @@ async fn fs_f04_more_live_clients_than_the_limit_get_503_until_one_leaves() {
 
     // A client leaves; the server sees it at its next write, and the place is free again.
     drop(open.pop());
-    let deadline = tokio::time::Instant::now() + WAIT;
-    loop {
-        live.feed.send(Arc::new(note_env(1, "wake"))).unwrap();
-        if live_client(addr).await.0 == 200 {
-            break;
+    let mut every = tokio::time::interval(Duration::from_millis(50));
+    let free = async {
+        loop {
+            every.tick().await;
+            live.feed.send(Arc::new(note_env(1, "wake"))).unwrap();
+            if live_client(addr).await.0 == 200 {
+                return;
+            }
         }
-        assert!(tokio::time::Instant::now() < deadline, "the place of the client that left is not free");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    };
+    tokio::time::timeout(WAIT, free).await.expect("the place of the client that left is not free");
     let _ = stop.send(());
 }

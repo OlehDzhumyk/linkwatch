@@ -1,13 +1,16 @@
 //! docs/FAILURE-SCENARIOS.md C5: the probe rate of each profile. The tick loop runs on the loopback
-//! of the test host under the paused tokio clock, so one minute passes at once. The config has no
-//! targets, so no probe is sent; the count of ticks is the rate of the probe rounds.
+//! of the test host under the paused tokio clock; the test moves the clock in 50 ms steps. The
+//! config has no targets, so no probe is sent; the count of ticks is the rate of the probe rounds.
 
 use super::*;
 use crate::fs_network_facts::ctx_on;
 use crate::session_choice::same_measurement;
 
-/// The time of one run of the tick loop.
-const MINUTE: Duration = Duration::from_secs(60);
+/// One step of the paused clock. It divides each probe period, so no tick is skipped.
+const STEP: Duration = Duration::from_millis(50);
+/// Steps in one run of the tick loop: 50 ms short of the minute, so the tick at the minute itself
+/// is not counted.
+const STEPS: u32 = 1199;
 
 /// A config of `profile` with no target, so a tick sends no packet.
 fn quiet(profile: &str) -> Config {
@@ -22,17 +25,26 @@ fn quiet(profile: &str) -> Config {
 /// The ticks of the path `lo` (the count the live status shows) in one minute of the tick loop.
 async fn ticks_in_a_minute(cfg: Config) -> u64 {
     let d = tempfile::tempdir().unwrap();
-    let period = Duration::from_millis(cfg.intervals.probe_ms);
     let (ctx, stop) = ctx_on(d.path(), &["lo"], cfg).await;
     ctx.live
         .update(|s| s.ifaces.insert("lo".into(), IfaceLive { name: "lo".into(), role: Some(IfaceRole::Ethernet), ..Default::default() }));
     let run = tokio::spawn(tick_loop(ctx.clone(), Arc::new(Mutex::new(Summary::default()))));
-    // Half a period short of the minute: the tick at the minute itself is not counted.
-    tokio::time::sleep(MINUTE - period / 2).await;
+    settle().await; // the first tick, at the start
+    for _ in 0..STEPS {
+        tokio::time::advance(STEP).await;
+        settle().await;
+    }
     let ticks = ctx.live.read(|s| s.ifaces["lo"].ticks);
     stop.send(true).unwrap();
     run.await.unwrap().unwrap();
     ticks
+}
+
+/// Lets the tick loop run the tick that is due now: a tick with no probe needs one poll.
+async fn settle() {
+    for _ in 0..3 {
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
