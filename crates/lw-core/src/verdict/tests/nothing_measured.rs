@@ -96,7 +96,7 @@ fn enough_measured_time_an_episode_or_a_live_failure_keeps_its_own_headline() {
     // So does a live verdict that names a failure.
     let h = headline(&report(ifaces(), vec![], 0, 0), live(Verdict::RouterProblem));
     assert_eq!((h.verdict, h.code), (Some(Verdict::RouterProblem), "router"));
-    // An interface that only events name has no seen tick: it has no share and is not the best path.
+    // An interface that only events name has no seen tick and changes neither side of the share.
     let mut with_stray = ifaces();
     with_stray.push(IfaceReport { iface: "usb0".into(), ..Default::default() });
     assert_eq!(headline(&report(with_stray, vec![], 0, 0), None).code, "little_measured");
