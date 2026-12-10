@@ -65,6 +65,8 @@ Model: Sonnet. Kind: behaviour change.
   on master).
 - The JSON API field of `Episode::one_path` (regenerates `src/web/ui/src/api/Episode.ts`), its
   router caveat in the web report row, and `dist`.
+- The doc line of `SessionEntry::availability_pct` (`lw-web` `api/sessions.rs`, now a plain
+  comment) says the report's number; it regenerates `src/web/ui/src/api/SessionEntry.ts`.
 
 ## Follow-ups
 

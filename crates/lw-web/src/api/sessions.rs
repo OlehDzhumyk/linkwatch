@@ -67,8 +67,10 @@ pub(crate) struct SessionEntry {
     pub note: Option<String>,
     /// Last heartbeat minus start (up to now for the running session).
     pub duration_s: Option<f64>,
-    /// The lowest measured path of the report when the web has built it (task 0261), else from
-    /// summary.json; `None` when no path was measured.
+    /// From summary.json.
+    // Task 0261: the report's lowest measured path when the web has built the report, else
+    // summary.json; `None` when no path was measured. A plain comment: this branch changes no ts
+    // binding (0261 UI moves it to the doc line).
     pub availability_pct: Option<f64>,
     pub verdict: Option<String>,
     pub drops_per_h: Option<f64>,
