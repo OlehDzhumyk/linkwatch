@@ -1,7 +1,7 @@
 ---
 id: 0429
 title: Statistics view of the canary question (day, week, month, longer) with an opt-in push digest
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0326,0427,0435

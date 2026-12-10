@@ -245,3 +245,5 @@ pub fn newest_session(data_dir: &Path) -> Option<PathBuf> {
 mod window_tests;
 #[cfg(test)]
 mod windowed_tests;
+// Task 0429: the statistics view and the digest read the daily summaries only.
+pub mod stats;
