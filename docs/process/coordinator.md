@@ -124,6 +124,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
   resolve, `git -C <W> commit --cleanup=strip --no-edit`, full CI on the new head, then a new review round or
   `ak merge <b> --merge-resolution "<reason>"`. Never finish a merge by hand in the main checkout.
   A must finding closes only by `ak review verify` (a test that fails without the fix), not by a reviewer note.
+  The gate reads review files committed on master only, `outcome` one of `sent-back`, `merged`, `open`. Copy the reviewer's file to master and `git rm` it on the branch before any other branch commit (the merge subject is the branch tip subject).
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 
