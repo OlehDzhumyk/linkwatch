@@ -13,7 +13,9 @@
 
 use crate::analyze::attribution::BlindCause;
 use crate::analyze::{self, Report, limits::START_GAP_MIN_S};
-use crate::model::{Envelope, EventKind, Msg, Record, RetentionClock, RetentionEvent, RetentionRule, SCHEMA_VERSION, SessionMeta};
+use crate::model::{
+    Envelope, EventKind, Msg, Record, RetentionClock, RetentionDeletion, RetentionEvent, RetentionRule, SCHEMA_VERSION, SessionMeta,
+};
 use crate::window::{Cut, CutBy};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use std::path::{Path, PathBuf};
@@ -29,8 +31,10 @@ pub(super) struct Kept {
     pushed: bool,
     /// The folder name: a deletion of the retention event names its session by it.
     session: String,
-    /// The rule of the newest deletion of a day of this session.
-    deleted_by: Option<RetentionRule>,
+    /// The deletion that cut the data: of this session, by a rule that deletes day files, of a day
+    /// before the kept start; the newest such day, and of one day the last row (review 0326 r3 f1:
+    /// a later pass that deletes only bundles does not change it).
+    deleted_by: Option<(NaiveDate, RetentionRule)>,
     /// The newest `retention` event.
     last: Option<(DateTime<Utc>, RetentionEvent)>,
     /// Window mode: the data folder, whose saved retention state stands in when no `retention`
@@ -58,8 +62,17 @@ impl Kept {
     /// Notes a `retention` event.
     pub(super) fn take(&mut self, env: &Envelope) {
         let Record::Event(EventKind::Retention(ev)) = &env.rec else { return };
-        if let Some(d) = ev.deleted.iter().rev().find(|d| d.session == self.session) {
-            self.deleted_by = Some(d.rule);
+        let kept_day = self.cut.map(|c| c.kept_from.date_naive());
+        // A bundle row has the onset day of its bundle; only `bundle_*` rules are bundle-only.
+        let cuts = |d: &&RetentionDeletion| {
+            d.session == self.session
+                && !matches!(d.rule, RetentionRule::BundleAge | RetentionRule::BundleShare)
+                && kept_day.is_none_or(|k| d.day < k)
+        };
+        for d in ev.deleted.iter().filter(cuts) {
+            if self.deleted_by.is_none_or(|(day, _)| d.day >= day) {
+                self.deleted_by = Some((d.day, d.rule));
+            }
         }
         if self.last.as_ref().is_none_or(|(t, _)| env.ts >= *t) {
             self.last = Some((env.ts, ev.clone()));
@@ -79,7 +92,7 @@ impl Kept {
         }
         let Some(cut) = self.cut.filter(|_| self.pushed) else { return };
         report.kept_from = Some(cut.kept_from);
-        let rule = match (cut.by, self.deleted_by) {
+        let rule = match (cut.by, self.deleted_by.map(|(_, rule)| rule)) {
             (CutBy::Window, _) => "window",
             (CutBy::Deleted, Some(RetentionRule::Age)) => "age",
             (CutBy::Deleted, Some(RetentionRule::Budget)) => "budget",

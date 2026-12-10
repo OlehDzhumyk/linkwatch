@@ -2,7 +2,6 @@
 //! before the kept start, not a later pass that deleted only bundles.
 
 use super::*;
-use crate::model::RetentionDeletion;
 use crate::model::RetentionRule::{Age, Budget, BundleAge, BundleShare, FreeSpace};
 
 fn day(n: u32) -> NaiveDate {
