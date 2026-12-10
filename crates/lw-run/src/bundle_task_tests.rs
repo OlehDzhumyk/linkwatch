@@ -1,0 +1,63 @@
+//! Task 0427a: the outage trigger carries the paths, the live verdict and `network_caused`.
+
+use super::*;
+use crate::model::{Envelope, HostAlertKind, LiveVerdict, Verdict};
+use chrono::TimeZone;
+
+fn t(s: i64) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + TimeDelta::seconds(s)
+}
+
+fn failing(v: Verdict) -> LiveVerdict {
+    LiveVerdict::new(v, false)
+}
+
+fn go() -> RunFacts {
+    RunFacts { readiness: Some(StartReadiness::Go), host_alerts: Vec::new() }
+}
+
+#[test]
+fn a_healthy_canary_and_a_layer_make_a_network_caused_trigger() {
+    let mut b = BundleTask::default();
+    b.see(failing(Verdict::RouterProblem), ["eth0".to_owned(), "wlo1".to_owned()]);
+    b.see(failing(Verdict::WifiProblem), ["wlo1".to_owned()]);
+    b.see(failing(Verdict::AllOk), ["eth9".to_owned()]);
+    let tr = b.finish(t(0), t(30), &go()).unwrap();
+    assert_eq!(tr.paths, ["eth0", "wlo1"], "only failing ticks give paths");
+    assert_eq!(tr.network_caused, Some(true));
+    let live = tr.live.unwrap();
+    assert_eq!((live.verdict, live.network_caused), (Some(Verdict::WifiProblem), Some(true)), "the verdict at the end");
+    assert_eq!(live.canary.map(|c| c.healthy), Some(true));
+    assert!(b.finish(t(100), t(130), &go()).unwrap().paths.is_empty(), "the next incident starts empty");
+}
+
+#[test]
+fn a_host_stall_or_a_near_host_alert_makes_it_not_network_caused() {
+    let mut b = BundleTask::default();
+    b.see(failing(Verdict::InternetProblem), ["wlo1".to_owned()]);
+    let mut stall = LiveVerdict::new(Verdict::AllOk, false);
+    stall.host_stalled = true;
+    b.see(stall, Vec::new());
+    let tr = b.finish(t(0), t(30), &go()).unwrap();
+    assert_eq!(tr.network_caused, Some(false));
+    assert_eq!(tr.live.unwrap().canary.and_then(|c| c.reason).as_deref(), Some("host_stalled"));
+
+    let mut b = BundleTask::default();
+    b.see(failing(Verdict::InternetProblem), ["wlo1".to_owned()]);
+    let alert = RunFacts { readiness: Some(StartReadiness::Go), host_alerts: vec![t(40)] };
+    assert_eq!(b.finish(t(0), t(30), &alert).unwrap().network_caused, Some(false), "an alert 10 s after the end is near");
+}
+
+#[test]
+fn the_run_facts_come_from_the_recent_live_events() {
+    let live = Live::new();
+    assert!(run_facts(&live).readiness.is_none(), "no readiness event: unknown");
+    let env = |s: i64, kind: EventKind| Envelope { v: 1, run: "r".into(), seq: s as u64, ts: t(s), mono_ns: 0, rec: Record::Event(kind) };
+    let alert = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: String::new(), iface: None, cause: None };
+    live.update(|s| {
+        s.events.push_back(env(0, EventKind::Readiness { level: StartReadiness::GoWithCaveats }));
+        s.events.push_back(env(5, alert));
+    });
+    let f = run_facts(&live);
+    assert_eq!((f.readiness, f.host_alerts), (Some(StartReadiness::GoWithCaveats), vec![t(5)]));
+}

@@ -160,3 +160,15 @@ pub fn network_caused(verdict: crate::model::Verdict, health: CanaryHealth) -> O
     );
     (layer && health == CanaryHealth::Healthy).then_some(true)
 }
+
+impl CanaryHealth {
+    /// The stored form of the mark (`DailyCanary`, also the bundle `live.canary`); `None` for
+    /// [`CanaryHealth::Unknown`].
+    pub fn stored(self) -> Option<crate::model::daily_summary::DailyCanary> {
+        match self {
+            CanaryHealth::Healthy => Some(crate::model::daily_summary::DailyCanary { healthy: true, reason: None }),
+            CanaryHealth::NotHealthy(r) => Some(crate::model::daily_summary::DailyCanary { healthy: false, reason: Some(r.code().into()) }),
+            CanaryHealth::Unknown => None,
+        }
+    }
+}
