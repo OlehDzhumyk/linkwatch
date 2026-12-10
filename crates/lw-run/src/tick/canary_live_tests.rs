@@ -172,3 +172,17 @@ fn a_stall_counts_only_for_the_outage_it_touches() {
     );
     assert_eq!(urgent(&after), vec![HEALTHY, HEALTHY], "a stall between two outages marks neither");
 }
+
+/// Task 0481 f3 (0461 r1 f3): an NTP step back of 40 s during the outage. The newest events of the
+/// live state then have a time older than a driver reset of 10 s before the outage; the look
+/// still finds the reset, so the alert is not "Canary healthy".
+#[test]
+fn a_clock_step_back_does_not_hide_a_host_alert() {
+    let live = live(Some(StartReadiness::Go), &[-10]);
+    live.update(|s| {
+        let note = EventKind::Note { text: "after the step".into() };
+        s.events.push_back(Envelope { v: 1, run: "r".into(), seq: 9, ts: at(-50), mono_ns: 0, rec: Record::Event(note) });
+    });
+    let got = outage(&live);
+    assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![not_healthy("host_alert")]);
+}
