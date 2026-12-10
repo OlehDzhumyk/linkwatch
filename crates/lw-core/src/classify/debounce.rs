@@ -85,8 +85,9 @@ mod tests {
     #[test]
     fn a_tick_not_measured_does_not_move_the_state() {
         use PathState::{Ok as O, Unknown as U, WanDown as W};
+        type Moves = &'static [(usize, PathState)];
         #[rustfmt::skip]
-        let rows: &[(&str, &[PathState], &[(usize, PathState)])] = &[
+        let rows: &[(&str, &[PathState], Moves)] = &[
             ("ok, 4 unknown, ok, 4 unknown, timeout: no move after startup", &[O, U, U, U, U, O, U, U, U, U, W], &[(0, O)]),
             ("ok, timeout, unknown, timeout, timeout: wan_down at the 3rd timeout", &[O, W, U, W, W], &[(0, O), (4, W)]),
             ("3 timeouts move the state (control)", &[O, W, W, W], &[(0, O), (3, W)]),
@@ -97,7 +98,7 @@ mod tests {
             let mut d = Debounce::new(3);
             let got: Vec<(usize, PathState)> =
                 ticks.iter().enumerate().filter_map(|(i, &t)| d.feed(t, false).map(|_| (i, d.state()))).collect();
-            assert_eq!(&got, want, "{name}");
+            assert_eq!(&got, want, "{name}: (tick, new state)");
         }
     }
 }
