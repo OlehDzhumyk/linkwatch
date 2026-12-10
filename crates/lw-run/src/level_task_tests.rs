@@ -201,12 +201,12 @@ fn the_run_keeps_a_request_written_after_its_read() {
 }
 
 /// Review 0431 r1 f9: `deep` set during a sleep of the host loop. The host loop reads the faster
-/// period at once, not after the old period (default `host_s` 30 s) ends.
+/// period at once, not after the old period (default `host_s` 10 s) ends.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_level_change_wakes_the_host_loop_from_its_old_period() {
     let dir = tempfile::tempdir().unwrap();
     let (ctx, stop) = crate::fs_network_facts::ctx_on(dir.path(), &["eth0"], Config::default()).await;
-    assert!(ctx.cfg.intervals.host_s >= 30, "the default period is long");
+    assert!(ctx.cfg.intervals.host_s >= 10, "the default period is longer than the wait below");
     let mut feed = ctx.live.feed.subscribe();
     let mut host_line = async move || loop {
         if matches!(feed.recv().await.map(|e| e.rec.clone()), Ok(Record::Host(_))) {
