@@ -1,11 +1,11 @@
 ---
 id: 0475
 title: Browser sign-in on plain HTTP: send a real Origin (Referrer-Policy same-origin)
-status: todo
+status: in-progress
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/w71-0475
 ---
 
 ## Why
@@ -48,6 +48,21 @@ Do not accept `Origin: null` without `Sec-Fetch-Site`: pages in a sandbox or `da
 - `Origin: null`, no `Sec-Fetch-Site` -> 403.
 - `curl -sI /signin` shows `referrer-policy: same-origin`.
 - Lab, real browser, plain HTTP: sign-in works.
+
+## Step 0 result (2026-12-10)
+
+Headless Brave 1.101 (Chromium) on macOS. A throwaway header-echo server on the Mac LAN address
+`http://<lan-ip>:18475` (not `localhost`; not a secure context). The page submits a form to itself
+on load. Headers of each `POST`:
+
+| Page policy (header and `<meta>`) | `Origin` | `Sec-Fetch-*` | `Referer` |
+|---|---|---|---|
+| `no-referrer` | `null` | none | none |
+| `same-origin` | `http://<lan-ip>:18475` | none | `http://<lan-ip>:18475/same-origin` |
+
+This matches the "Likely cause": on plain HTTP there is no `Sec-Fetch-Site`, so the 0468 rule
+refuses `Origin: null`. Under `same-origin` the browser sends the real `Origin`, and the host check
+of `same_origin` accepts it.
 
 ## Notes
 
