@@ -5,6 +5,7 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Statistics view and digest (task 0429):** `GET /api/stats?period=day|week|month|all[&end=YYYY-MM-DD]` and a Statistics panel in the Sessions tab (EN, UK) sum the daily summaries, so the numbers outlive the day files: availability per path, outages with where, start, duration and the canary mark, blame seconds, worst hours, and the change against the previous period ("not enough data" below half measured time). An outage with a canary that is not healthy or of unknown health is never network downtime. New key `[alerts] digest = "off" | "weekly" | "monthly"` (default `off`) sends a short ntfy digest (at most 1 KiB, numbers only).
 - **Evidence readers, CLI (task 0427 part b):** `linkwatch evidence [<session>] [<key>] [--format text|json]` lists the evidence bundles of a session (the newest when none is named) or shows one bundle; it writes the `read/<key>` mark of a bundle it shows, never makes the evidence dirs, skips a newer bundle format with a note, and exits 1 for an unknown or bad key.
 - **Evidence readers, web API (task 0427 part b):** `GET /api/sessions/{id}/evidence` and `/evidence/{key}` (types `EvidenceListBody`, `EvidenceViewBody`); only the owner role writes the read mark, a guest or open view does not; a key with `/` or `..` gives 404.
 - **Evidence panel in the web UI (task 0427 part b):** the Sessions tab lists the bundles of the selected session and shows one (window, report part, layer per path, log facts, what was not seen), EN and UK.
