@@ -16,10 +16,13 @@ pub struct ReportFill {
     /// `None`: the report lists no incident at this time (`no_incident`).
     pub part: Option<ReportPart>,
     /// From the report attribution (network `true`, observer `false`, else absent); with a part only.
+    /// Without a part the entry drops the live value too: the report has no incident to blame
+    /// (task 0489).
     pub network_caused: Option<bool>,
 }
 
-/// Stores the report parts: `report_state` becomes `made` or `no_incident`. Only an entry that is
+/// Stores the report parts: `report_state` becomes `made` or `no_incident` (then `network_caused`
+/// is cleared). Only an entry that is
 /// still `not_made` changes (a later run never overwrites a part). No index, no write.
 pub fn set_report_parts(session_dir: &Path, fills: &[ReportFill]) -> io::Result<()> {
     if fills.is_empty() {
@@ -36,7 +39,7 @@ fn apply(idx: &mut EvidenceIndex, fills: &[ReportFill]) {
                 (e.report, e.report_state) = (Some(p.clone()), ReportState::Made);
                 e.network_caused = f.network_caused;
             }
-            None => e.report_state = ReportState::NoIncident,
+            None => (e.report_state, e.network_caused) = (ReportState::NoIncident, None),
         }
     }
 }
