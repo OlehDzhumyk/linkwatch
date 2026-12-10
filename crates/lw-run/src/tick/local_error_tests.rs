@@ -21,6 +21,8 @@ enum R {
     F,
     /// The socket could not open for another local reason.
     S,
+    /// No ping permission on the host (EACCES at the socket call).
+    P,
 }
 
 fn res(r: R) -> ProbeResult {
@@ -29,6 +31,7 @@ fn res(r: R) -> ProbeResult {
         R::T => ProbeResult::fail("timeout"),
         R::F => ProbeResult::fail(FD_LIMIT),
         R::S => ProbeResult::fail("socket_failed"),
+        R::P => ProbeResult::fail("permission"),
     }
 }
 
@@ -126,4 +129,54 @@ fn a_dns_query_that_failed_on_the_host_is_not_recorded() {
         assert_eq!(p.s.dns.is_some(), recorded, "{name}: DNS recorded");
         assert_eq!(p.router_try.is_some(), recorded, "{name}: router try");
     }
+}
+
+/// Review 0500 f1: a host without ping permission (every ICMP probe `permission`) with TCP on
+/// every 5th tick, as the default config. A healthy line gives one state change (out of the
+/// startup `unknown`), not a flicker through `unknown` every 5 s; TCP rounds that time out still
+/// move the path to `wan_down` after `debounce_ticks` (3) measured bad ticks.
+#[test]
+fn a_host_without_ping_permission_gives_a_steady_state() {
+    use R::{O, P, T};
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    // (name, the TCP answers of tick i, the expected state changes (tick, from, to)).
+    type Tcp = fn(i64) -> R;
+    let rows: [(&str, Tcp, Vec<(i64, PathState, PathState)>); 2] = [
+        ("healthy line", |_| O, vec![(0, PathState::Unknown, PathState::Ok)]),
+        (
+            "TCP times out after tick 0",
+            |i| if i == 0 { O } else { T },
+            vec![(0, PathState::Unknown, PathState::Ok), (15, PathState::Ok, PathState::WanDown)],
+        ),
+    ];
+    for (name, tcp, want) in rows {
+        let mut c = PathClassifier::new(Classify { debounce_ticks: 3, ..Classify::default() }, t0);
+        let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
+        let mut got = vec![];
+        for i in 0..30 {
+            let tcp = (i % 5 == 0).then(|| all(&[tcp(i), tcp(i)]));
+            let a = Answers { gw: Some(res(P)), isp: Some(res(P)), net: all(&[P, P, P]), tcp, dns: None };
+            let at = t0 + chrono::Duration::seconds(i);
+            if let (_, Some(tr)) = classify_sample(&mut c, &mut hop, &probed(linked_sample(), a).s, at) {
+                got.push((i, tr.from, tr.to));
+            }
+        }
+        assert_eq!(got, want, "{name}: state changes (tick, from, to)");
+    }
+}
+
+/// Review 0500 f4: a tick whose probes all failed on the host keeps its link, Wi-Fi, traffic and
+/// IPv6 fields; only the probe fields lose the local failures.
+#[test]
+fn an_all_local_sample_keeps_its_other_fields() {
+    use R::P;
+    let mut s = linked_sample();
+    s.freq_mhz = Some(5180);
+    (s.rx_delta, s.tx_delta, s.pkt_delta) = (1500, 700, Some(12));
+    s.v6.net6 = Some(MultiResult { ok: 2, of: 2, rtt_ms: Some(9.0) });
+    s.v6.state6 = Some(PathState::Ok);
+    let a = Answers { gw: Some(res(P)), isp: Some(res(P)), net: all(&[P, P, P]), tcp: Some(all(&[P])), dns: None };
+    let got = probed(s.clone(), a).s;
+    let want = Sample { gw: None, isp: None, net: MultiResult { ok: 0, of: 0, rtt_ms: None }, tcp: None, dns: None, ..s };
+    assert_eq!(got, want);
 }

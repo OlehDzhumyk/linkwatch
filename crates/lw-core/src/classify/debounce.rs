@@ -31,7 +31,15 @@ impl Debounce {
     /// does not move the state and resets the candidate, so a candidate does not count across our
     /// ticks (review 0316 R2-1). A recovery during our activity still counts. Leaving `Unknown` at
     /// startup needs no debounce.
+    ///
+    /// A mid-run `Unknown` tick (no probe measured the internet, e.g. no ping permission between
+    /// TCP ticks) is no evidence: it does not move the state and keeps the candidate and its count
+    /// (task 0500 f1). Before, three such ticks moved the path to `Unknown` and the next measured
+    /// tick moved it back at once, with no debounce.
     pub fn feed(&mut self, inst: PathState, own: bool) -> Option<PathState> {
+        if inst == PathState::Unknown && self.current != PathState::Unknown {
+            return None;
+        }
         if (own && is_bad(inst)) || inst == self.current {
             self.candidate = None;
             return None;
