@@ -46,7 +46,7 @@ texts! {
     JITTER_DETAIL: "wake-up delay p99 {p99} ms, max {max} ms (100 x 20 ms)" => "затримка пробудження p99 {p99} мс, макс. {max} мс (100 x 20 мс)";
     JITTER_FIX: "the host is busy or throttled; stop heavy jobs (updates, builds, backups) or use a less loaded device"
         => "хост зайнятий або пригальмований; зупиніть важкі задачі (оновлення, збирання, резервні копії) або візьміть менш навантажений пристрій";
-    LOOPBACK_NAME: "loopback rtt" => "RTT loopback";
+    LOOPBACK_NAME: "loopback rtt" => "затримка loopback";
     LOOPBACK_NONE: "no reply from 127.0.0.1" => "немає відповіді від 127.0.0.1";
     LOOPBACK_NONE_FIX: "check the icmp permission line above" => "перевірте рядок «дозвіл ICMP» вище";
     LOOPBACK_DETAIL: "p99 {p99} ms, lost {lost}/20" => "p99 {p99} мс, втрачено {lost}/20";

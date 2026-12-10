@@ -27,14 +27,14 @@ texts! {
     BUS_POWER_PCI_FIX: "PCIe runtime PM adds wake-up jitter: echo on > /sys/class/net/<if>/device/power/control (and consider pcie_aspm=off)"
         => "керування живленням PCIe під час роботи додає затримки пробудження: echo on > /sys/class/net/<if>/device/power/control (і розгляньте pcie_aspm=off)";
 
-    MAC_NAME: "mac {iface}" => "MAC {iface}";
+    MAC_NAME: "mac {iface}" => "MAC-адреса {iface}";
     MAC_DETAIL: "random MAC address (addr_assign_type=1)" => "випадкова MAC-адреса (addr_assign_type=1)";
     MAC_WIFI_FIX: "a changing MAC resets DHCP/ARP on the router and splits device counts; set NetworkManager wifi.cloned-mac-address=permanent for this network"
         => "змінна MAC-адреса скидає DHCP/ARP на роутері й роздвоює облік пристроїв; задайте в NetworkManager wifi.cloned-mac-address=permanent для цієї мережі";
     MAC_WIRED_FIX: "a changing MAC resets DHCP/ARP on the router; set ethernet.cloned-mac-address=permanent"
         => "змінна MAC-адреса скидає DHCP/ARP на роутері; задайте ethernet.cloned-mac-address=permanent";
 
-    MTU_NAME: "mtu {iface}" => "MTU {iface}";
+    MTU_NAME: "mtu {iface}" => "MTU інтерфейсу {iface}";
     MTU_DETAIL: "{mtu} (< 1500)" => same;
     MTU_FIX: "small probes pass but large TCP/DNS packets may be dropped; check PPPoE/VPN settings or set MTU 1500"
         => "малі запити проходять, але великі пакети TCP/DNS можуть губитися; перевірте налаштування PPPoE/VPN або задайте MTU 1500";
@@ -84,7 +84,7 @@ texts! {
     RFKILL_FIX: "rfkill unblock wifi (a hard block is a physical switch or BIOS setting)"
         => "rfkill unblock wifi (апаратне блокування — це фізичний перемикач або налаштування BIOS)";
 
-    BLUETOOTH_NAME: "bluetooth" => "Bluetooth";
+    BLUETOOTH_NAME: "bluetooth" => "радіо Bluetooth";
     BLUETOOTH_24: "radio on while Wi-Fi uses 2.4 GHz" => "радіо ввімкнене, а Wi-Fi працює на 2,4 ГГц";
     BLUETOOTH_OTHER: "radio on (Wi-Fi is not on 2.4 GHz)" => "радіо ввімкнене (Wi-Fi не на 2,4 ГГц)";
     BLUETOOTH_FIX: "combo Wi-Fi+BT cards share the 2.4 GHz antenna and add 50-150 ms RTT spikes; run `rfkill block bluetooth` during the test"

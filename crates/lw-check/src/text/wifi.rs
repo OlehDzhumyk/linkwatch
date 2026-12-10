@@ -1,7 +1,7 @@
 //! The texts of the Wi-Fi checks (`preflight_wifi.rs`): English and Ukrainian side by side.
 
 texts! {
-    WIFI_NAME: "wifi {iface}" => "Wi-Fi {iface}";
+    WIFI_NAME: "wifi {iface}" => "Wi-Fi-інтерфейс {iface}";
     WIFI_OK: "ssid {ssid}, {freq} MHz, signal {signal} dBm" => "SSID {ssid}, {freq} МГц, сигнал {signal} дБм";
     WIFI_ERR_FIX: "Wi-Fi statistics will be missing" => "статистики Wi-Fi не буде";
     POWER_SAVE_NAME: "wifi power_save {iface}" => "енергозбереження Wi-Fi {iface}";
