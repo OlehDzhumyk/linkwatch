@@ -84,12 +84,13 @@ mod tests {
 
     /// Review 0228 r2 f1 (task 0462 reject 5): an error of the first `connect(2)` call is local
     /// (no SYN left the host: a `prohibit` or `blackhole` route, an LSM or BPF denial); the same
-    /// errno after EINPROGRESS is an answer of the network, so it is loss.
+    /// errno after EINPROGRESS is an answer of the network, so it is loss. Review 0462 r1 f4: also
+    /// ENETUNREACH and EHOSTUNREACH at once (a local `unreachable` route, no default route).
     #[test]
     fn an_immediate_connect_error_is_local_and_a_later_one_is_loss() {
         use libc::*;
         let mut wrong = Vec::new();
-        for errno in [EACCES, EPERM, EINVAL, EADDRNOTAVAIL, ENETDOWN] {
+        for errno in [EACCES, EPERM, EINVAL, EADDRNOTAVAIL, ENETDOWN, ENETUNREACH, EHOSTUNREACH] {
             let r: io::Result<()> = Err(io::Error::from_raw_os_error(errno));
             match begun(&r) {
                 Begun::Failed(code) if !counts_as_loss(&ProbeResult::fail(code)) => {}
