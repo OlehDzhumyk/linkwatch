@@ -117,3 +117,15 @@ level <1> args=1
 level <1>=basic
 level <1>=deep
 level <1>=diagnose
+evidence
+evidence --format
+evidence --format args=1
+evidence --format default=text
+evidence --format=json
+evidence --format=text
+evidence <1>
+evidence <1> args=1
+evidence <2>
+evidence <2> args=1
+support-report --evidence
+support-report --evidence args=0
