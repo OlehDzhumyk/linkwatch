@@ -294,9 +294,9 @@ async fn a_guest_gets_no_home_value_from_the_support_report() {
 #[tokio::test]
 async fn a_guest_gets_no_home_value_from_the_comparison() {
     let (_d, addr, _, gc) = home_server().await;
-    let seen = owner_and_guest(addr, &gc, "/api/compare?sessions=nest,nest2", &[GW_MAC]).await;
-    assert_eq!(test_util::json(&seen)["network_matches"][0]["match_kind"], "different", "the guest keeps the match: {seen}");
-    owner_and_guest(addr, &gc, "/api/compare?sessions=nest,nest2&format=md", &[GW_MAC]).await;
+    let seen = owner_and_guest(addr, &gc, "/api/compare?sessions=nest,nest2", &[BSSID]).await;
+    assert_eq!(test_util::json(&seen)["network_matches"][0]["match_kind"], "same", "the guest keeps the match: {seen}");
+    owner_and_guest(addr, &gc, "/api/compare?sessions=nest,nest2&format=md", &[BSSID]).await;
 }
 
 #[tokio::test]
