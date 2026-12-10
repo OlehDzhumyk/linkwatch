@@ -224,12 +224,20 @@ fn only_a_dhcp_server_change_sets_the_dhcp_headline() {
         sv.report.last_dhcp_server_change = detail.starts_with("DHCP").then_some(t0);
         sv
     };
+    // The readiness and the asks read the same one DHCP rule as the headline (task 0498).
+    let rogue = |pack: &SupportPack| {
+        let warned = pack.readiness.warning_codes.iter().any(|c| c == "warn_rogue_dhcp_local");
+        let asked = pack.asks.iter().any(|a| a.code == "local_rogue_dhcp");
+        (warned, pack.readiness.do_not_file_isp_line_ticket, asked)
+    };
     let (web, pack) = pack_and_web(&[with_event("default gateway changed from 192.0.2.1 to 192.0.2.254")], SupportLang::En);
     assert_eq!(web.code, "line", "a gateway change is no DHCP evidence");
     assert_eq!(pack.verdict_headline, web.text);
+    assert_eq!(rogue(&pack), (false, false, false), "a gateway change: {:?} {:?}", pack.readiness, pack.asks);
     let (web, pack) = pack_and_web(&[with_event("DHCP server changed from 192.0.2.1 to 192.0.2.99")], SupportLang::Uk);
     assert_eq!(web.code, "dhcp_server_changed");
     assert_eq!(pack.verdict_headline, i18n::headline_text(SupportLang::Uk, &web));
+    assert_eq!(rogue(&pack), (true, true, true), "a DHCP server change: {:?} {:?}", pack.readiness, pack.asks);
     assert!(!web.text.contains("second") && !web.text.contains("secondary"), "claims more than a change: {}", web.text);
 }
 

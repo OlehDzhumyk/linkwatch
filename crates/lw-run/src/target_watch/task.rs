@@ -71,6 +71,14 @@ pub(crate) async fn watch_loop(ctx: Ctx, task: Arc<tokio::sync::Mutex<WatchTask>
 }
 
 impl WatchTask {
+    /// Takes the observations in the queue now (tests drive the watch with no running task).
+    #[cfg(test)]
+    pub(crate) fn take_queued(&mut self, ctx: &Ctx) {
+        while let Ok(o) = self.rx.try_recv() {
+            self.take(o, ctx);
+        }
+    }
+
     fn take(&mut self, obs: Observation, ctx: &Ctx) {
         let change = self.watch.observe(obs);
         // So that the next start compares with the filled values too. Never blocks.

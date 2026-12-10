@@ -249,7 +249,15 @@ mod tests {
         assert!(m.check_gateway_mac("enp1s0", gw, "02:00:00:00:00:04").is_empty());
         let ev = m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:99");
         assert_eq!(ev.len(), 2);
-        assert!(matches!(&ev[0], EventKind::Security { detector, severity, .. } if detector == "gateway_mac_change" && severity == "high"));
+        // Two MACs on one path: high. Two MACs on two paths: medium, a repeater can cause it (task 0498).
+        let sev = |e: &EventKind| match e {
+            EventKind::Security { detector, severity, detail, .. } if detector == "gateway_mac_change" => {
+                (severity.clone(), detail.contains("repeater"))
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(sev(&ev[0]), ("high".to_string(), false), "{:?}", ev[0]);
+        assert_eq!(sev(&ev[1]), ("medium".to_string(), true), "{:?}", ev[1]);
         // Flapping back and forth must NOT flood duplicates once the transition is recorded.
         let ev_back = m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:04");
         assert_eq!(ev_back.len(), 1);

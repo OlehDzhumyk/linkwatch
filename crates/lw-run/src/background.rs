@@ -50,6 +50,8 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
                 continue;
             }
             let dhcp = link::dhcp_server(name);
+            #[cfg(test)]
+            let dhcp = fs_b11_security_loop::dhcp_of(name, dhcp);
             let evs = {
                 let mut sec = ctx.security.lock().unwrap_or_else(|e| e.into_inner());
                 let mut evs = sec.check_gateway_dhcp(name, l.gateway, dhcp);
