@@ -2,27 +2,22 @@
 //! file gives no guest access and the owner keeps access, so it is a `WARN` with the repair. The
 //! line never shows a name or a hash from the file.
 
-use crate::{Item, Level, item};
+use crate::text::local as t;
+use crate::text::report::VALUE;
+use crate::{Level, Line, item};
 use lw_config::Config;
 use lw_config::guests::GuestsRead;
 
 /// None when the web UI is off or the file does not exist (no guest was ever approved).
-pub(crate) fn guests_file(cfg: &Config, file: &GuestsRead) -> Option<Item> {
+pub(crate) fn guests_file(cfg: &Config, file: &GuestsRead) -> Option<Line> {
     if !cfg.web.enabled {
         return None;
     }
     match file {
         GuestsRead::Missing => None,
-        GuestsRead::Good(f) => Some(item(Level::Ok, "web guests", format!("{} with view-only access", f.guests.len()), None)),
-        GuestsRead::Bad(why) => Some(item(
-            Level::Warn,
-            "web guests",
-            format!("{why}; no guest has access, the owner keeps access"),
-            Some("write an empty guest list: sudo linkwatch web revoke --all"),
-        )),
-        GuestsRead::NoAccess(why) => {
-            Some(item(Level::Warn, "web guests", why.clone(), Some("run the check with sudo: sudo linkwatch check")))
-        }
+        GuestsRead::Good(f) => Some(item(Level::Ok, t::GUESTS_NAME.p(), t::GUESTS_GOOD.arg("n", f.guests.len()), None)),
+        GuestsRead::Bad(why) => Some(item(Level::Warn, t::GUESTS_NAME.p(), t::GUESTS_BAD.arg("why", why), Some(t::GUESTS_BAD_FIX.p()))),
+        GuestsRead::NoAccess(why) => Some(item(Level::Warn, t::GUESTS_NAME.p(), VALUE.arg("v", why), Some(t::GUESTS_NO_ACCESS_FIX.p()))),
     }
 }
 

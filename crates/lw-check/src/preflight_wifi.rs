@@ -1,6 +1,8 @@
 //! Wi-Fi checks of `check` via nl80211: association, power save, country, scan permission.
 
-use crate::{Item, Level, item};
+use crate::text::report::VALUE;
+use crate::text::wifi as t;
+use crate::{Level, Line, item};
 use lw_model::{IfaceRole, WifiStation};
 use lw_sense::wifi;
 
@@ -78,7 +80,7 @@ impl Radio for FakeRadio {
 }
 
 /// Checks each Wi-Fi interface. Returns whether one is associated on 2.4 GHz.
-pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -> bool {
+pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Line>) -> bool {
     let mut wifi_on_24ghz = false;
     for (name, _) in ifaces.iter().filter(|(_, r)| *r == IfaceRole::Wifi) {
         match open().and_then(|mut radio| radio.station(name).map(|s| (s, radio))) {
@@ -88,26 +90,19 @@ pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -
             }
             Ok((st, mut radio)) => {
                 wifi_on_24ghz |= st.freq_mhz.is_some_and(|f| f < 3000);
-                out.push(item(
-                    Level::Ok,
-                    format!("wifi {name}"),
-                    format!("ssid {:?}, {:?} MHz, signal {:?} dBm", st.ssid, st.freq_mhz, st.signal_dbm),
-                    None,
-                ));
+                let detail = t::WIFI_OK
+                    .arg("ssid", format!("{:?}", st.ssid))
+                    .arg("freq", format!("{:?}", st.freq_mhz))
+                    .arg("signal", format!("{:?}", st.signal_dbm));
+                out.push(item(Level::Ok, t::WIFI_NAME.arg("iface", name), detail, None));
                 if st.power_save == Some(true) {
-                    out.push(
-                        item(
-                            Level::Warn,
-                            format!("wifi power_save {name}"),
-                            "power_save is ON (adds RTT jitter)",
-                            Some(&format!("sudo iw dev {name} set power_save off (or set NetworkManager wifi.powersave = 2)")),
-                        )
-                        .code("wifi_power_save"),
-                    );
+                    let fix = t::POWER_SAVE_FIX.arg("iface", name);
+                    let line = item(Level::Warn, t::POWER_SAVE_NAME.arg("iface", name), t::POWER_SAVE_DETAIL.p(), Some(fix));
+                    out.push(line.code("wifi_power_save"));
                 }
                 country_and_scan(name, radio.as_mut(), out);
             }
-            Err(e) => out.push(item(Level::Warn, format!("wifi {name}"), e, Some("Wi-Fi statistics will be missing"))),
+            Err(e) => out.push(item(Level::Warn, t::WIFI_NAME.arg("iface", name), VALUE.arg("v", e), Some(t::WIFI_ERR_FIX.p()))),
         }
     }
     wifi_on_24ghz
@@ -115,44 +110,32 @@ pub(crate) fn wifi_checks(ifaces: &[(String, IfaceRole)], out: &mut Vec<Item>) -
 
 /// A Wi-Fi interface that the OS has joined to no network (task 0434). linkwatch never joins a
 /// network and never handles a Wi-Fi password: the fix is the OS step, with placeholders only.
-fn not_connected(name: &str) -> Item {
-    let fix = format!(
-        "join a network at OS level: `sudo nmcli device wifi connect \"<network>\" --ask` (nmcli asks for the password), \
-         or in netplan `wifis: {{ {name}: {{ dhcp4: true, access-points: {{ \"<network>\": {{ password: \"<password>\" }} }} }} }}`; \
-         linkwatch measures the path when it has a link"
-    );
-    let detail = "path not connected: the OS has joined no Wi-Fi network on it, so only the other paths are measured";
-    item(Level::Warn, format!("wifi {name}"), detail, Some(&fix)).code("wifi_not_connected")
+fn not_connected(name: &str) -> Line {
+    let fix = t::NOT_JOINED_FIX.arg("iface", name);
+    item(Level::Warn, t::WIFI_NAME.arg("iface", name), t::NOT_JOINED_DETAIL.p(), Some(fix)).code("wifi_not_connected")
 }
 
-fn country_and_scan(name: &str, radio: &mut dyn Radio, out: &mut Vec<Item>) {
+fn country_and_scan(name: &str, radio: &mut dyn Radio, out: &mut Vec<Line>) {
     // H18: the world domain "00" limits TX power and forbids active use of some 5 GHz channels.
     if let Some(cc) = radio.country(name) {
         let world = cc == "00";
-        out.push(item(
-            if world { Level::Warn } else { Level::Ok },
-            format!("wifi country {name}"),
-            if world { "00 (world domain: lower TX power, some 5 GHz channels passive)".to_string() } else { cc },
-            world.then_some("set your country code: `sudo iw reg set <CC>` (e.g. GB; persist with cfg80211 ieee80211_regdom=<CC> or the wpa_supplicant country= setting)"),
-        ));
+        let detail = if world { t::COUNTRY_WORLD.p() } else { VALUE.arg("v", cc) };
+        let level = if world { Level::Warn } else { Level::Ok };
+        out.push(item(level, t::COUNTRY_NAME.arg("iface", name), detail, world.then(|| t::COUNTRY_FIX.p())));
     }
     out.push(scan_item(name, radio));
 }
 
 /// Whether a scan is allowed: only a try can tell. The service never tries one (spec §2.1).
-fn scan_item(name: &str, radio: &mut dyn Radio) -> Item {
+fn scan_item(name: &str, radio: &mut dyn Radio) -> Line {
     if crate::start::in_service() {
-        let why = "not tried while the service measures; `linkwatch check` tries a scan";
-        return item(Level::Info, format!("wifi scan {name}"), why, None);
+        return item(Level::Info, t::SCAN_NAME.arg("iface", name), t::SCAN_IN_SERVICE.p(), None);
     }
     let scan = radio.scan(name);
-    item(
-        if scan.is_ok() { Level::Ok } else { Level::Warn },
-        format!("wifi scan {name}"),
-        match &scan {
-            Ok(()) => "allowed".into(),
-            Err(e) => e.clone(),
-        },
-        scan.is_err().then_some("needs CAP_NET_ADMIN (the systemd service has it); without it only cached scan results are used"),
-    )
+    let detail = match &scan {
+        Ok(()) => t::SCAN_ALLOWED.p(),
+        Err(e) => VALUE.arg("v", e),
+    };
+    let level = if scan.is_ok() { Level::Ok } else { Level::Warn };
+    item(level, t::SCAN_NAME.arg("iface", name), detail, scan.is_err().then(|| t::SCAN_FIX.p()))
 }

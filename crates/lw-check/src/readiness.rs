@@ -1,10 +1,14 @@
 //! Readiness advisor (docs/ADVISOR.md): turns `check` items into "what spoils which conclusion".
 //!
 //! Rules: an item exists only when it changes a conclusion (`spoils`); it carries its evidence and
-//! threshold; there is one top action; accepted risks are silent.
+//! threshold; there is one top action; accepted risks are silent. The words of a rule come from
+//! `lw_config::RULES` in English and from `text/rules.rs` in Ukrainian.
 
 use super::{Item, Level};
+use crate::text::report as t;
+use crate::text::{Lang, rules};
 use lw_config::{Config, RULES};
+use std::borrow::Borrow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadyLevel {
@@ -33,9 +37,16 @@ pub struct Readiness {
     pub items: Vec<ReadyItem>,
 }
 
-pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
+/// The readiness of English items (the start check and the web).
+pub fn assess<I: Borrow<Item>>(items: &[I], cfg: &Config) -> Readiness {
+    assess_in(items, cfg, Lang::En)
+}
+
+/// The readiness of items that are in `lang` already (`Line::localized`): the rule words and the
+/// evidence are in `lang` too. The codes and the order do not depend on the language.
+pub fn assess_in<I: Borrow<Item>>(items: &[I], cfg: &Config, lang: Lang) -> Readiness {
     let mut found: Vec<(usize, ReadyItem)> = Vec::new();
-    for it in items {
+    for it in items.iter().map(Borrow::borrow) {
         // An INFO line tells a fact (a path down, a MAC not read yet): it changes no conclusion.
         if matches!(it.level, Level::Ok | Level::Info) || it.code.is_empty() {
             continue;
@@ -46,11 +57,12 @@ pub fn assess(items: &[Item], cfg: &Config) -> Readiness {
         if !blocking && cfg.advisor.accept.iter().any(|a| a == r.code) {
             continue;
         }
+        let (spoils, threshold) = rules::words(r.code, (r.spoils, r.threshold), lang);
         let ready = ReadyItem {
             code: r.code,
-            spoils: r.spoils,
-            evidence: format!("{} (threshold: {})", it.detail, r.threshold),
-            fix: it.fix.clone().unwrap_or_else(|| "see docs/ADVISOR.md".into()),
+            spoils,
+            evidence: t::READY_EVIDENCE.arg("detail", &it.detail).arg("threshold", threshold).render(lang),
+            fix: it.fix.clone().unwrap_or_else(|| t::READY_NO_FIX.p().render(lang)),
             blocking,
         };
         if found.iter().any(|(_, f)| repeats(f, &ready)) {
@@ -78,34 +90,40 @@ fn repeats(first: &ReadyItem, next: &ReadyItem) -> bool {
     first.code == next.code && first.fix == next.fix && (first.evidence == next.evidence || next.code == "gateway_silent")
 }
 
-/// Prints the readiness block after the check lines.
+/// Prints the readiness block after the check lines, in English.
 pub fn print(r: &Readiness) {
-    println!();
+    print!("{}", render(r, Lang::En));
+}
+
+/// The readiness block in `lang`, with the blank line before it.
+pub fn render(r: &Readiness, lang: Lang) -> String {
     let word = match r.level {
-        ReadyLevel::Go => "GO: nothing found that spoils a conclusion",
-        ReadyLevel::GoWithCaveats => "GO WITH CAVEATS: the run works, some conclusions will be weaker",
-        ReadyLevel::NoGo => "NO-GO: fix the blocking item before the run",
+        ReadyLevel::Go => &t::READY_GO,
+        ReadyLevel::GoWithCaveats => &t::READY_CAVEATS,
+        ReadyLevel::NoGo => &t::READY_NO_GO,
     };
-    println!("readiness: {word}");
-    let Some(top) = &r.top else { return };
-    println!("  top action: {}", top.fix);
-    println!("    [{}] spoils: {}", top.code, top.spoils);
-    println!("    evidence: {}", top.evidence);
-    if !r.items.is_empty() {
-        println!("  also:");
-        for i in &r.items {
-            println!("    - [{}] spoils: {}", i.code, i.spoils);
-            println!("      evidence: {}", i.evidence);
-            println!("      fix: {}", i.fix);
+    let mut lines = vec![String::new(), t::READY_TITLE.sub("word", word.p()).render(lang)];
+    if let Some(top) = &r.top {
+        lines.push(t::READY_TOP.arg("fix", &top.fix).render(lang));
+        lines.push(t::READY_TOP_SPOILS.arg("code", top.code).arg("spoils", top.spoils).render(lang));
+        lines.push(t::READY_TOP_EVIDENCE.arg("evidence", &top.evidence).render(lang));
+        if !r.items.is_empty() {
+            lines.push(t::READY_ALSO.p().render(lang));
         }
+        for i in &r.items {
+            lines.push(t::READY_ALSO_SPOILS.arg("code", i.code).arg("spoils", i.spoils).render(lang));
+            lines.push(t::READY_ALSO_EVIDENCE.arg("evidence", &i.evidence).render(lang));
+            lines.push(t::READY_ALSO_FIX.arg("fix", &i.fix).render(lang));
+        }
+        lines.push(t::READY_ACCEPT.p().render(lang));
     }
-    println!("  accept a risk with [advisor] accept = [\"<code>\"] in the config.");
+    lines.iter().map(|l| format!("{l}\n")).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::item;
+    use crate::plain as item;
 
     fn cfg(accept: &[&str]) -> Config {
         let mut c = Config::default();
@@ -173,12 +191,56 @@ mod tests {
     /// `check` and the path proof of `--deep` see one silent router: one item, with the first evidence.
     #[test]
     fn a_silent_gateway_is_one_item_per_interface() {
-        let silent =
-            |iface: &str, detail: &str| crate::preflight_net::silent_gateway(&[], iface, format!("line {iface}"), detail.into(), "timeout");
+        use crate::text::report::VALUE;
+        let silent = |iface: &str, detail: &str| {
+            crate::preflight_net::silent_gateway(&[], iface, VALUE.arg("v", format!("line {iface}")), VALUE.arg("v", detail), "timeout")
+        };
         let lines = [silent("wlan8", "gateway: timeout"), silent("wlan8", "0/5 replies"), silent("wlan9", "0/5 replies")];
         let r = assess(&lines, &cfg(&[]));
         let got: Vec<&str> = r.top.iter().chain(&r.items).map(|i| i.evidence.split(" (").next().unwrap_or("")).collect();
         assert_eq!(got, ["gateway: timeout", "0/5 replies"]);
+    }
+
+    /// Task 0479: the verdict line of each level, and the block, in English as before and in Ukrainian.
+    #[test]
+    fn the_readiness_block_is_the_english_of_before_and_has_ukrainian_words() {
+        let block = |items: &[crate::Line], lang| render(&assess_in(items, &cfg(&[]), lang), lang);
+        assert_eq!(block(&[], Lang::En), "\nreadiness: GO: nothing found that spoils a conclusion\n");
+        assert_eq!(block(&[], Lang::Uk), "\nготовність: GO: не знайдено нічого, що псує висновок\n");
+        let wired = item(Level::Warn, "wired path", "no Ethernet interface is monitored", Some("plug a cable")).code("no_wired_path");
+        assert_eq!(
+            block(std::slice::from_ref(&wired), Lang::En),
+            "\nreadiness: GO WITH CAVEATS: the run works, some conclusions will be weaker\n  top action: plug a cable\n    \
+             [no_wired_path] spoils: Wi-Fi vs router/ISP separation (no wired reference)\n    evidence: no Ethernet interface is \
+             monitored (threshold: Ethernet present, carrier up, gateway answers)\n  accept a risk with [advisor] accept = [\"<code>\"] \
+             in the config.\n"
+        );
+        assert_eq!(
+            block(std::slice::from_ref(&wired), Lang::Uk),
+            "\nготовність: GO WITH CAVEATS: замір працює, деякі висновки будуть слабшими\n  спершу зробіть це: plug a cable\n    \
+             [no_wired_path] псує: розділення Wi-Fi і роутера/провайдера (немає кабельного еталона)\n    знайдено: no Ethernet \
+             interface is monitored (поріг: Ethernet присутній, зв'язок є, шлюз відповідає)\n  щоб прийняти ризик, додайте до \
+             конфігурації [advisor] accept = [\"<code>\"].\n"
+        );
+        let both = [item(Level::Fail, "icmp permission", "gid 1000", None).code("icmp_permission"), wired];
+        let en = block(&both, Lang::En);
+        assert!(en.starts_with("\nreadiness: NO-GO: fix the blocking item before the run\n  top action: see docs/ADVISOR.md\n"), "{en}");
+        assert!(en.contains("  also:\n    - [no_wired_path] spoils: Wi-Fi vs router/ISP separation (no wired reference)\n"), "{en}");
+        assert!(en.contains("\n      fix: plug a cable\n"), "{en}");
+        let uk = block(&both, Lang::Uk);
+        assert!(
+            uk.starts_with("\nготовність: NO-GO: перед заміром виправте блокувальну проблему\n  спершу зробіть це: див. docs/ADVISOR.md\n"),
+            "{uk}"
+        );
+        assert!(uk.contains("    [icmp_permission] псує: кожен запит (ping неможливий)\n"), "{uk}");
+        assert!(uk.contains("  також:\n    - [no_wired_path] псує: ") && uk.contains("\n      виправлення: plug a cable\n"), "{uk}");
+        // The levels and the codes do not depend on the language.
+        let codes = |lang| {
+            let r = assess_in(&both, &cfg(&[]), lang);
+            (r.level, r.top.iter().chain(&r.items).map(|i| (i.code, i.blocking)).collect::<Vec<_>>())
+        };
+        assert_eq!(codes(Lang::Uk), codes(Lang::En));
+        assert_eq!(assess(&both, &cfg(&[])), assess_in(&both, &cfg(&[]), Lang::En));
     }
 
     #[test]

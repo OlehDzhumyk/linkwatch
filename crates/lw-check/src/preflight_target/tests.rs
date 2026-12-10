@@ -82,7 +82,7 @@ fn lines(stored: Stored, now: &[PathTarget], vpn: Option<&str>) -> Vec<(Level, S
         assert_eq!((i.name.as_str(), i.code), ("target network", "target_network"));
         assert_eq!(i.fix.is_some(), i.level == Level::Warn, "a WARN line and only a WARN line has a fix: {}", i.detail);
     }
-    found.into_iter().map(|i| (i.level, i.detail)).collect()
+    found.into_iter().map(crate::Line::into_item).map(|i| (i.level, i.detail)).collect()
 }
 
 type Row = (&'static str, Stored, Vec<PathTarget>, Option<&'static str>, Vec<(Level, &'static str)>);

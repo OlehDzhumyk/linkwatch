@@ -1,0 +1,37 @@
+//! The texts of the printout (`lib.rs::print_in`), the readiness block (`readiness.rs`) and
+//! `linkwatch calibrate` (`calibrate.rs`): English and Ukrainian side by side.
+
+texts! {
+    /// A fact only: an error of the OS, a value of another crate, a list of names, or nothing.
+    VALUE: "{v}" => same;
+    PRINT_FIX: "fix: {fix}" => "виправлення: {fix}";
+
+    READY_TITLE: "readiness: {word}" => "готовність: {word}";
+    READY_GO: "GO: nothing found that spoils a conclusion" => "GO: не знайдено нічого, що псує висновок";
+    READY_CAVEATS: "GO WITH CAVEATS: the run works, some conclusions will be weaker" => "GO WITH CAVEATS: замір працює, деякі висновки будуть слабшими";
+    READY_NO_GO: "NO-GO: fix the blocking item before the run" => "NO-GO: перед заміром виправте блокувальну проблему";
+    READY_TOP: "  top action: {fix}" => "  спершу зробіть це: {fix}";
+    READY_TOP_SPOILS: "    [{code}] spoils: {spoils}" => "    [{code}] псує: {spoils}";
+    READY_TOP_EVIDENCE: "    evidence: {evidence}" => "    знайдено: {evidence}";
+    READY_ALSO: "  also:" => "  також:";
+    READY_ALSO_SPOILS: "    - [{code}] spoils: {spoils}" => "    - [{code}] псує: {spoils}";
+    READY_ALSO_EVIDENCE: "      evidence: {evidence}" => "      знайдено: {evidence}";
+    READY_ALSO_FIX: "      fix: {fix}" => "      виправлення: {fix}";
+    READY_ACCEPT: "  accept a risk with [advisor] accept = [\"<code>\"] in the config."
+        => "  щоб прийняти ризик, додайте до конфігурації [advisor] accept = [\"<code>\"].";
+    READY_EVIDENCE: "{detail} (threshold: {threshold})" => "{detail} (поріг: {threshold})";
+    READY_NO_FIX: "see docs/ADVISOR.md" => "див. docs/ADVISOR.md";
+
+    CAL_JITTER_DETAIL: "p99 {p99} ms, max {max} ms over {s} s" => "p99 {p99} мс, макс. {max} мс за {s} с";
+    CAL_JITTER_FIX: "the host is busy; idle RTT below includes host delay" => "хост зайнятий; RTT у спокої нижче містить затримку хоста";
+    CAL_GATEWAY_NAME: "gateway" => "шлюз";
+    /// Names no address (ADR 0012, task 0228).
+    CAL_IPV6: "the configured gateway is IPv6; calibrate pings IPv4 only and used the IPv4 gateway of each interface"
+        => "заданий шлюз має адресу IPv6; calibrate пінгує лише IPv4, тому взяв шлюз IPv4 кожного інтерфейсу";
+    CAL_BASELINE_NAME: "baseline {iface}" => "базова лінія {iface}";
+    CAL_NOT_MEASURED: "no carrier, address or gateway: not measured" => "немає зв'язку, адреси або шлюзу: не виміряно";
+    CAL_BASELINE: "{gw}: p50 {p50} p95 {p95} p99 {p99} ms, loss {loss}% ({lost}/{sent}), nic errors {nic}"
+        => "{gw}: p50 {p50} p95 {p95} p99 {p99} мс, втрати {loss}% ({lost}/{sent}), помилки NIC {nic}";
+    CAL_BASELINE_FIX: "the idle path is already noisy: later RTT spikes below this level are normal for this device and place"
+        => "шлях шумний уже в спокої: пізніші сплески RTT нижче цього рівня нормальні для цього пристрою й місця";
+}

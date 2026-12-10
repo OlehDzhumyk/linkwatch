@@ -3,9 +3,11 @@
 //! that can look like a Wi-Fi, router or ISP fault.
 //!
 //! Only reads `/sys` and `/proc` (no root, no subprocesses). Every path is relative to `root`
-//! so tests can run against a fake tree.
+//! so tests can run against a fake tree. The words are in `text/host.rs`.
 
-use super::{Item, Level, item};
+use super::{Level, Line, item};
+use crate::text::host as t;
+use crate::text::report::VALUE;
 use lw_model::IfaceRole;
 use lw_sense::run_counters::LinkRead;
 use lw_sense::sentinels::{radios, tunnels_up};
@@ -30,7 +32,7 @@ pub struct Ctx {
     pub dns_servers_configured: bool,
 }
 
-pub fn checks(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
+pub fn checks(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Line> {
     let mut out = Vec::new();
     let net = root.join("sys/class/net");
     for (name, role) in ifaces {
@@ -59,49 +61,38 @@ pub fn checks(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Ite
 
 /// H8: Linux uses `max(conf/all, conf/<if>)` for `rp_filter`; strict (1) drops replies that
 /// arrive on the second interface of a shared subnet.
-fn rp_filter(root: &Path, iface: &str) -> Item {
+fn rp_filter(root: &Path, iface: &str) -> Line {
     let conf = root.join("proc/sys/net/ipv4/conf");
     let all = read_u64(&conf.join("all/rp_filter")).unwrap_or(0);
     let dev = read_u64(&conf.join(iface).join("rp_filter")).unwrap_or(0);
     let eff = all.max(dev);
     item(
         if eff == 1 { Level::Fail } else { Level::Ok },
-        format!("rp_filter {iface}"),
-        format!("effective {eff} (all={all}, {iface}={dev})"),
-        (eff == 1).then_some(
-            "strict mode drops replies on the second interface; set net.ipv4.conf.all.rp_filter=2 and the per-interface value to 0 or 2",
-        ),
+        t::RP_FILTER_NAME.arg("iface", iface),
+        t::RP_FILTER_DETAIL.arg("eff", eff).arg("all", all).arg("iface", iface).arg("dev", dev),
+        (eff == 1).then(|| t::RP_FILTER_FIX.p()),
     )
     .code("path_isolation")
 }
 
 /// H9: a loose cable or bad jack renegotiates down or produces CRC errors; the wired reference
 /// path then looks like a router fault.
-fn wired_phy(base: &Path, iface: &str) -> Vec<Item> {
+fn wired_phy(base: &Path, iface: &str) -> Vec<Line> {
     let mut out = Vec::new();
     let link = LinkRead::read(base);
     let (speed, duplex) = (link.speed_mbps, link.duplex);
     if let (Some(speed), Some(duplex)) = (speed, duplex.as_deref()) {
         let half = duplex != "full";
         let slow = speed < 1000;
-        out.push(item(
-            if half {
-                Level::Fail
-            } else if slow {
-                Level::Warn
-            } else {
-                Level::Ok
-            },
-            format!("cable {iface}"),
-            format!("{speed} Mbit/s, {duplex} duplex"),
-            if half {
-                Some("half duplex means a bad cable or port; replace the patch cable or try another router port")
-            } else if slow {
-                Some("100 Mbit/s on a gigabit NIC usually means a damaged cable pair; ignore if the router port is 100 Mbit/s")
-            } else {
-                None
-            },
-        ));
+        let (level, fix) = if half {
+            (Level::Fail, Some(&t::CABLE_HALF_FIX))
+        } else if slow {
+            (Level::Warn, Some(&t::CABLE_SLOW_FIX))
+        } else {
+            (Level::Ok, None)
+        };
+        let detail = t::CABLE_DETAIL.arg("speed", speed).arg("duplex", duplex);
+        out.push(item(level, t::CABLE_NAME.arg("iface", iface), detail, fix.map(|f| f.p())));
     }
     let crc = link.rx_crc_errors.unwrap_or(0);
     let frame = link.rx_frame_errors.unwrap_or(0);
@@ -109,9 +100,9 @@ fn wired_phy(base: &Path, iface: &str) -> Vec<Item> {
     let bad = crc + frame > 0;
     out.push(item(
         if bad { Level::Warn } else { Level::Ok },
-        format!("nic errors {iface}"),
-        format!("rx_crc_errors={crc} rx_frame_errors={frame} carrier_changes={changes} (since boot)"),
-        bad.then_some("CRC/frame errors point to the cable, the jack or the NIC; replace the cable before a long run"),
+        t::NIC_ERRORS_NAME.arg("iface", iface),
+        t::NIC_ERRORS_DETAIL.arg("crc", crc).arg("frame", frame).arg("changes", changes),
+        bad.then(|| t::NIC_ERRORS_FIX.p()),
     ));
     out
 }
@@ -124,7 +115,7 @@ fn bus_of(base: &Path) -> Option<String> {
 
 /// H3 / H20: USB autosuspend and PCIe runtime power management add wake-up latency and
 /// short carrier drops even when `iw power_save` is off.
-fn bus_power(root: &Path, base: &Path, iface: &str) -> Option<Item> {
+fn bus_power(root: &Path, base: &Path, iface: &str) -> Option<Line> {
     let bus = bus_of(base)?;
     // A USB netdev's `device` is the USB interface; power control lives on its parent device.
     let ctl: PathBuf = match bus.as_str() {
@@ -134,18 +125,14 @@ fn bus_power(root: &Path, base: &Path, iface: &str) -> Option<Item> {
     };
     let v = read_trim(&ctl)?;
     let auto = v == "auto";
-    let fix = if bus == "usb" {
-        "USB autosuspend can drop carrier for seconds: echo on > /sys/class/net/<if>/device/../power/control, or boot with usbcore.autosuspend=-1"
-    } else {
-        "PCIe runtime PM adds wake-up jitter: echo on > /sys/class/net/<if>/device/power/control (and consider pcie_aspm=off)"
+    let fix = if bus == "usb" { &t::BUS_POWER_USB_FIX } else { &t::BUS_POWER_PCI_FIX };
+    let policy = if bus == "pci" { read_trim(&root.join("sys/module/pcie_aspm/parameters/policy")) } else { None };
+    let aspm = match policy.as_deref().and_then(aspm_policy) {
+        Some(p) => t::BUS_POWER_ASPM.arg("policy", p),
+        None => VALUE.arg("v", ""),
     };
-    let mut detail = format!("{bus} power/control={v}");
-    if bus == "pci"
-        && let Some(p) = read_trim(&root.join("sys/module/pcie_aspm/parameters/policy")).as_deref().and_then(aspm_policy)
-    {
-        detail.push_str(&format!(", aspm {p}"));
-    }
-    Some(item(if auto { Level::Warn } else { Level::Ok }, format!("bus power {iface}"), detail, auto.then_some(fix)))
+    let detail = t::BUS_POWER_DETAIL.arg("bus", &bus).arg("value", &v).sub("aspm", aspm);
+    Some(item(if auto { Level::Warn } else { Level::Ok }, t::BUS_POWER_NAME.arg("iface", iface), detail, auto.then(|| fix.p())))
 }
 
 /// The active policy is the bracketed word: `[default] performance powersave`.
@@ -155,45 +142,32 @@ fn aspm_policy(text: &str) -> Option<&str> {
 
 /// H19 / H21: a random MAC re-keys DHCP/ARP on the router; a small MTU breaks big packets
 /// while small ICMP probes still pass.
-fn mac_and_mtu(base: &Path, iface: &str, role: IfaceRole) -> Vec<Item> {
+fn mac_and_mtu(base: &Path, iface: &str, role: IfaceRole) -> Vec<Line> {
     let mut out = Vec::new();
     // 0 = permanent, 1 = random, 2 = stolen, 3 = set by user.
-    if let Some(t) = read_trim(&base.join("addr_assign_type"))
-        && t == "1"
+    if let Some(a) = read_trim(&base.join("addr_assign_type"))
+        && a == "1"
     {
-        out.push(item(
-            Level::Warn,
-            format!("mac {iface}"),
-            "random MAC address (addr_assign_type=1)",
-            Some(if role == IfaceRole::Wifi {
-                "a changing MAC resets DHCP/ARP on the router and splits device counts; set NetworkManager wifi.cloned-mac-address=permanent for this network"
-            } else {
-                "a changing MAC resets DHCP/ARP on the router; set ethernet.cloned-mac-address=permanent"
-            }),
-        ).code("random_mac"));
+        let fix = if role == IfaceRole::Wifi { &t::MAC_WIFI_FIX } else { &t::MAC_WIRED_FIX };
+        out.push(item(Level::Warn, t::MAC_NAME.arg("iface", iface), t::MAC_DETAIL.p(), Some(fix.p())).code("random_mac"));
     }
     if let Some(mtu) = read_u64(&base.join("mtu"))
         && mtu < 1500
     {
-        out.push(item(
-            Level::Warn,
-            format!("mtu {iface}"),
-            format!("{mtu} (< 1500)"),
-            Some("small probes pass but large TCP/DNS packets may be dropped; check PPPoE/VPN settings or set MTU 1500"),
-        ));
+        out.push(item(Level::Warn, t::MTU_NAME.arg("iface", iface), t::MTU_DETAIL.arg("mtu", mtu), Some(t::MTU_FIX.p())));
     }
     out
 }
 
 /// Task 0473: each USB tethering link that auto mode does not measure (the rule is in
 /// `lw_sense::link`), with the way to measure it. A link that the config names is measured: no line.
-fn skipped_tethers(net: &Path, monitored: &[(String, IfaceRole)]) -> Vec<Item> {
+fn skipped_tethers(net: &Path, monitored: &[(String, IfaceRole)]) -> Vec<Line> {
     lw_sense::link::skipped_tethers_in(net)
         .into_iter()
         .filter(|s| !monitored.iter().any(|(n, _)| *n == s.iface))
         .map(|s| {
-            let fix = format!("to measure it, add [[interfaces]] name = \"{}\" to the config", s.iface);
-            item(Level::Info, format!("tethering {}", s.iface), format!("USB tethering ({}), not measured", s.driver), Some(&fix))
+            let fix = t::TETHER_FIX.arg("iface", &s.iface);
+            item(Level::Info, t::TETHER_NAME.arg("iface", &s.iface), t::TETHER_DETAIL.arg("driver", &s.driver), Some(fix))
         })
         .collect()
 }
@@ -212,7 +186,7 @@ fn parse_default_routes(text: &str) -> Vec<(String, u32)> {
 
 /// H21: two default routes with the same metric let the kernel move unbound traffic (and the
 /// host's own downloads) between interfaces during a run.
-fn default_routes(root: &Path, ifaces: &[(String, IfaceRole)]) -> Option<Item> {
+fn default_routes(root: &Path, ifaces: &[(String, IfaceRole)]) -> Option<Line> {
     let text = std::fs::read_to_string(root.join("proc/net/route")).ok()?;
     let mut routes = parse_default_routes(&text);
     if routes.len() < 2 {
@@ -223,18 +197,17 @@ fn default_routes(root: &Path, ifaces: &[(String, IfaceRole)]) -> Option<Item> {
     let list: Vec<String> = routes.iter().map(|(i, m)| format!("{i}={m}")).collect();
     let primary = &routes[0].0;
     let monitored = ifaces.iter().any(|(n, _)| n == primary);
+    let note = if monitored { VALUE.arg("v", "") } else { t::ROUTES_PRIMARY.arg("iface", primary) };
     Some(item(
         if tie { Level::Warn } else { Level::Ok },
-        "default routes",
-        format!("metrics {}{}", list.join(", "), if monitored { String::new() } else { format!("; primary {primary} is not monitored") }),
-        tie.then_some(
-            "give each default route its own metric (e.g. Ethernet 100, Wi-Fi 600) so the host's own traffic does not jump between paths",
-        ),
+        t::ROUTES_NAME.p(),
+        t::ROUTES_DETAIL.arg("list", list.join(", ")).sub("primary", note),
+        tie.then(|| t::ROUTES_FIX.p()),
     ))
 }
 
 /// H14: a local caching resolver (127.0.0.x) hides the upstream DNS server.
-fn local_resolver(root: &Path, ctx: &Ctx) -> Option<Item> {
+fn local_resolver(root: &Path, ctx: &Ctx) -> Option<Line> {
     let text = std::fs::read_to_string(root.join("etc/resolv.conf")).ok()?;
     let servers: Vec<std::net::IpAddr> = text
         .lines()
@@ -246,43 +219,33 @@ fn local_resolver(root: &Path, ctx: &Ctx) -> Option<Item> {
         .collect();
     let local = !servers.is_empty() && servers.iter().all(|a| a.is_loopback());
     if !local {
-        return Some(item(Level::Ok, "dns resolver", format!("{} server(s) in resolv.conf", servers.len()), None));
+        return Some(item(Level::Ok, t::DNS_NAME.p(), t::DNS_SERVERS.arg("n", servers.len()), None));
     }
     let resolved_upstream = root.join("run/systemd/resolve/resolv.conf").exists();
     let warn = !resolved_upstream && !ctx.dns_servers_configured;
-    Some(item(
-        if warn { Level::Warn } else { Level::Ok },
-        "dns resolver",
-        if resolved_upstream {
-            "local stub (systemd-resolved); probes use its upstream servers".to_string()
-        } else if ctx.dns_servers_configured {
-            "local resolver; probes use [targets] dns_servers".to_string()
-        } else {
-            "only a local resolver (dnsmasq/AdGuard/Pi-hole/dnscrypt?) and no upstream list".to_string()
-        },
-        warn.then_some("DNS probes are skipped or test only the local cache; set [targets] dns_servers to the router or ISP resolvers"),
-    ))
+    let detail = if resolved_upstream {
+        &t::DNS_STUB
+    } else if ctx.dns_servers_configured {
+        &t::DNS_CONFIGURED
+    } else {
+        &t::DNS_LOCAL_ONLY
+    };
+    Some(item(if warn { Level::Warn } else { Level::Ok }, t::DNS_NAME.p(), detail.p(), warn.then(|| t::DNS_FIX.p())))
 }
 
 /// H7: tunnel or VPN interfaces can take the default route away from the physical path.
-fn tunnels(net: &Path, monitored: &[(String, IfaceRole)]) -> Option<Item> {
+fn tunnels(net: &Path, monitored: &[(String, IfaceRole)]) -> Option<Line> {
     let names: Vec<String> = monitored.iter().map(|(n, _)| n.clone()).collect();
     let found = tunnels_up(net, &names)?;
     Some(if found.is_empty() {
-        item(Level::Ok, "vpn / tunnels", "none active", None)
+        item(Level::Ok, t::VPN_NAME.p(), t::VPN_NONE.p(), None)
     } else {
-        item(
-            Level::Warn,
-            "vpn / tunnels",
-            format!("active: {}", found.join(", ")),
-            Some("a VPN can carry the internet probes instead of the monitored interface; stop it during the run or check `ip route get 1.1.1.1`"),
-        )
-        .code("vpn_active")
+        item(Level::Warn, t::VPN_NAME.p(), t::VPN_ACTIVE.arg("list", found.join(", ")), Some(t::VPN_FIX.p())).code("vpn_active")
     })
 }
 
 /// H15: a full conntrack table drops new flows silently inside the host kernel.
-fn conntrack(root: &Path) -> Option<Item> {
+fn conntrack(root: &Path) -> Option<Line> {
     let nf = root.join("proc/sys/net/netfilter");
     let count = read_u64(&nf.join("nf_conntrack_count"))?;
     let max = read_u64(&nf.join("nf_conntrack_max")).filter(|m| *m > 0)?;
@@ -299,13 +262,13 @@ fn conntrack(root: &Path) -> Option<Item> {
     virt.sort();
     let veths = virt.iter().filter(|n| n.starts_with("veth")).count();
     virt.retain(|n| !n.starts_with("veth"));
-    let mut detail = format!("{count}/{max} ({pct:.0}%)");
-    if !virt.is_empty() || veths > 0 {
-        detail.push_str(&format!("; container bridges: {}", virt.join(", ")));
-        if veths > 0 {
-            detail.push_str(&format!(" +{veths} veth"));
-        }
-    }
+    let bridges = if !virt.is_empty() || veths > 0 {
+        let veth = if veths > 0 { t::CONNTRACK_VETH.arg("n", veths) } else { VALUE.arg("v", "") };
+        t::CONNTRACK_BRIDGES.arg("list", virt.join(", ")).sub("veth", veth)
+    } else {
+        VALUE.arg("v", "")
+    };
+    let detail = t::CONNTRACK_DETAIL.arg("count", count).arg("max", max).arg("pct", format!("{pct:.0}")).sub("bridges", bridges);
     let lvl = if pct >= 90.0 {
         Level::Fail
     } else if pct >= 70.0 {
@@ -313,12 +276,7 @@ fn conntrack(root: &Path) -> Option<Item> {
     } else {
         Level::Ok
     };
-    Some(item(
-        lvl,
-        "conntrack",
-        detail,
-        (lvl != Level::Ok).then_some("the host firewall table is almost full and drops new connections; raise net.netfilter.nf_conntrack_max or stop the busy service"),
-    ).code("conntrack_full"))
+    Some(item(lvl, t::CONNTRACK_NAME.p(), detail, (lvl != Level::Ok).then(|| t::CONNTRACK_FIX.p())).code("conntrack_full"))
 }
 
 /// Process names of a running `/proc` tree.
@@ -331,7 +289,7 @@ fn process_names(root: &Path) -> Vec<String> {
 }
 
 /// H13: two network managers fight over routes and DHCP leases (2–5 s gaps).
-fn net_managers(root: &Path) -> Option<Item> {
+fn net_managers(root: &Path) -> Option<Line> {
     let procs = process_names(root);
     const MANAGERS: [(&str, &str); 6] = [
         ("NetworkManager", "NetworkManager"),
@@ -347,21 +305,13 @@ fn net_managers(root: &Path) -> Option<Item> {
     }
     // NetworkManager starts dhclient itself in some setups; that pair is not a conflict.
     let conflict = found.iter().filter(|n| **n != "dhclient").count() >= 2;
-    Some(
-        item(
-            if conflict { Level::Warn } else { Level::Ok },
-            "network managers",
-            if found.is_empty() { "none detected".into() } else { found.join(", ") },
-            conflict.then_some(
-                "two managers can re-apply routes or renew DHCP at random; make sure each interface is managed by only one of them",
-            ),
-        )
-        .code("two_net_managers"),
-    )
+    let detail = if found.is_empty() { t::MANAGERS_NONE.p() } else { VALUE.arg("v", found.join(", ")) };
+    let lvl = if conflict { Level::Warn } else { Level::Ok };
+    Some(item(lvl, t::MANAGERS_NAME.p(), detail, conflict.then(|| t::MANAGERS_FIX.p())).code("two_net_managers"))
 }
 
 /// H17 / H23: a soft-blocked radio, or Bluetooth active on a Wi-Fi+BT combo card at 2.4 GHz.
-fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
+fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Line> {
     let mut out = Vec::new();
     let Some(found) = radios(root) else { return out };
     let mut bt_on = false;
@@ -370,29 +320,20 @@ fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
         let (soft, hard) = (r.soft == Some(true), r.hard == Some(true));
         match r.kind.as_str() {
             "bluetooth" if !soft && !hard => bt_on = true,
-            "wlan" if soft || hard => wlan_blocked.push(format!("{}{}", r.name, if hard { " (hard)" } else { "" })),
+            "wlan" if soft || hard => wlan_blocked.push(if hard { t::RFKILL_HARD.arg("radio", &r.name) } else { VALUE.arg("v", &r.name) }),
             _ => {}
         }
     }
     let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     if has_wifi && !wlan_blocked.is_empty() {
-        out.push(
-            item(
-                Level::Fail,
-                "rfkill wlan",
-                format!("blocked: {}", wlan_blocked.join(", ")),
-                Some("rfkill unblock wifi (a hard block is a physical switch or BIOS setting)"),
-            )
-            .code("wifi_blocked"),
-        );
+        let detail = t::RFKILL_DETAIL.p().list("list", wlan_blocked, ", ");
+        out.push(item(Level::Fail, t::RFKILL_NAME.p(), detail, Some(t::RFKILL_FIX.p())).code("wifi_blocked"));
     }
     if has_wifi && bt_on {
-        out.push(item(
-            if ctx.wifi_on_24ghz { Level::Warn } else { Level::Ok },
-            "bluetooth",
-            if ctx.wifi_on_24ghz { "radio on while Wi-Fi uses 2.4 GHz" } else { "radio on (Wi-Fi is not on 2.4 GHz)" },
-            ctx.wifi_on_24ghz.then_some("combo Wi-Fi+BT cards share the 2.4 GHz antenna and add 50-150 ms RTT spikes; run `rfkill block bluetooth` during the test"),
-        ).code("bluetooth_24ghz"));
+        let on24 = ctx.wifi_on_24ghz;
+        let detail = if on24 { &t::BLUETOOTH_24 } else { &t::BLUETOOTH_OTHER };
+        let lvl = if on24 { Level::Warn } else { Level::Ok };
+        out.push(item(lvl, t::BLUETOOTH_NAME.p(), detail.p(), on24.then(|| t::BLUETOOTH_FIX.p())).code("bluetooth_24ghz"));
     }
     out
 }
@@ -416,7 +357,7 @@ mod tether_tests {
     }
 
     /// The tethering lines of `items`: (name, detail, fix).
-    fn tether_lines(items: &[Item]) -> Vec<(String, String, String)> {
+    fn tether_lines(items: &[Line]) -> Vec<(String, String, String)> {
         items
             .iter()
             .filter(|i| i.name.starts_with("tethering"))

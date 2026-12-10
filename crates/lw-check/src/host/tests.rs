@@ -15,7 +15,7 @@ fn w(root: &Path, rel: &str, v: &str) {
     fs::write(p, v).unwrap();
 }
 
-fn find<'a>(items: &'a [Item], name: &str) -> &'a Item {
+fn find<'a>(items: &'a [Line], name: &str) -> &'a Line {
     items.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("no item {name}"))
 }
 
@@ -217,7 +217,8 @@ fn a_dock_is_no_tethering_line_and_a_phone_on_the_same_driver_is() {
         fs::create_dir_all(&dev).unwrap();
         std::os::unix::fs::symlink("../../../bus/usb/drivers/cdc_ncm", dev.join("driver")).unwrap();
     }
-    let lines: Vec<String> = checks(&r, &[], &Ctx::default()).into_iter().map(|i| i.name).filter(|n| n.starts_with("tethering")).collect();
+    let lines: Vec<String> =
+        checks(&r, &[], &Ctx::default()).into_iter().map(|i| i.into_item().name).filter(|n| n.starts_with("tethering")).collect();
     assert_eq!(lines, ["tethering usb0"], "a dock is a path; a phone gadget is listed");
     let _ = fs::remove_dir_all(r);
 }

@@ -1,63 +1,57 @@
 //! The `check` line of retention (task 0326, ADR 0013 D1 rule 3 and D3 guard 5): the config
 //! limits, the clock state of age deletion and the bytes over the budget.
 
-use super::{Item, Level, item};
+use super::{Level, Line, item};
+use crate::text::local as t;
+use crate::text::{Phrase, report::VALUE};
 use lw_config::Config;
 use lw_model::{Retention, RetentionClock, RetentionEvent};
 
-const NAME: &str = "retention";
-
 /// The retention item of `cfg`: reads the state file of the last pass in the data dir.
-pub(crate) fn item_of(cfg: &Config) -> Item {
+pub(crate) fn item_of(cfg: &Config) -> Line {
     let r = &cfg.storage.retention;
     line(r, r.is_on().then(|| lw_store::retention::status(&cfg.data_dir)).flatten())
 }
 
 /// The item from the config and the last pass (`None`: no pass yet).
-fn line(r: &Retention, last: Option<RetentionEvent>) -> Item {
+fn line(r: &Retention, last: Option<RetentionEvent>) -> Line {
+    let name = || t::RETENTION_NAME.p();
     if !r.is_on() {
-        return item(Level::Info, NAME, "off: no data is deleted by age or size", None);
+        return item(Level::Info, name(), t::RETENTION_OFF.p(), None);
     }
+    // The config names the problem and its repair (lw-model): its words stay as they are.
     if let Some((what, fix)) = r.problem() {
-        return item(Level::Fail, NAME, what, Some(&fix));
+        return item(Level::Fail, name(), VALUE.arg("v", what), Some(VALUE.arg("v", fix)));
     }
-    let limits = format!("max_age_days {}, max_bytes {}", r.max_age_days, r.max_bytes);
+    let limits = || t::RETENTION_LIMITS.arg("age", r.max_age_days).arg("bytes", r.max_bytes);
     let Some(ev) = last else {
-        return item(Level::Ok, NAME, format!("{limits}; no pass yet"), None);
+        return item(Level::Ok, name(), t::RETENTION_NO_PASS.sub("limits", limits()), None);
     };
     if let Some(over) = ev.over_budget_bytes {
-        let detail = format!("{limits}; {over} bytes over max_bytes: only data that is never deleted is left");
-        return item(Level::Warn, NAME, detail, Some("raise storage.retention.max_bytes or free the disk"));
+        let detail = t::RETENTION_OVER.sub("limits", limits()).arg("over", over);
+        return item(Level::Warn, name(), detail, Some(t::RETENTION_OVER_FIX.p()));
     }
     let (level, state) = clock_text(r, &ev);
     // Only `unsynced` warns; a hold or a new clock waits by design and has nothing to repair.
-    let fix = (level == Level::Warn)
-        .then_some("enable systemd-timesyncd, or chrony with its command port on (age deletion needs a proof of sync)");
-    item(level, NAME, format!("{limits}; {state}"), fix)
+    let fix = (level == Level::Warn).then(|| t::RETENTION_UNSYNCED_FIX.p());
+    item(level, name(), t::RETENTION_STATE.sub("limits", limits()).sub("state", state), fix)
 }
 
 /// The level and the text of the clock state of age deletion (ADR 0013 D3 guard 5).
-fn clock_text(r: &Retention, ev: &RetentionEvent) -> (Level, String) {
+fn clock_text(r: &Retention, ev: &RetentionEvent) -> (Level, Phrase) {
     let n = ev.age_backlog_days;
     let at = |t: Option<chrono::DateTime<chrono::Utc>>| t.map_or_else(|| "?".to_string(), |t| t.format("%Y-%m-%d %H:%M UTC").to_string());
     if r.max_age_days == 0 {
-        return (Level::Ok, "no age limit".into());
+        return (Level::Ok, t::RETENTION_NO_AGE.p());
     }
     match ev.clock {
-        RetentionClock::Unsynced => {
-            (Level::Warn, format!("age deletion waits: clock not in sync since {} ({n} old days kept)", at(ev.since)))
+        RetentionClock::Unsynced => (Level::Warn, t::RETENTION_WAIT_UNSYNCED.arg("since", at(ev.since)).arg("n", n)),
+        RetentionClock::Hold => (Level::Info, t::RETENTION_HOLD.arg("until", at(ev.until)).arg("n", n)),
+        _ if ev.ahead_days.is_some() => {
+            (Level::Info, t::RETENTION_AHEAD.arg("days", ev.ahead_days.unwrap_or(0)).arg("at", at(ev.ahead_at)))
         }
-        RetentionClock::Hold => (Level::Info, format!("age deletion waits after a clock step until {} ({n} old days kept)", at(ev.until))),
-        _ if ev.ahead_days.is_some() => (
-            Level::Info,
-            format!(
-                "clock moved {} days ahead of the newest data at {} (age deletion runs slowly)",
-                ev.ahead_days.unwrap_or(0),
-                at(ev.ahead_at)
-            ),
-        ),
-        RetentionClock::Suspect => (Level::Info, format!("age deletion runs slowly while the clock is new ({n} old days left)")),
-        RetentionClock::Stable | RetentionClock::Other => (Level::Ok, format!("age deletion runs ({n} old days left)")),
+        RetentionClock::Suspect => (Level::Info, t::RETENTION_SUSPECT.arg("n", n)),
+        RetentionClock::Stable | RetentionClock::Other => (Level::Ok, t::RETENTION_RUNS.arg("n", n)),
     }
 }
 

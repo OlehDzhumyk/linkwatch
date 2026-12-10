@@ -46,7 +46,7 @@ async fn paths(net: FakeNet, h: &Host) -> Vec<Item> {
     let ifaces = h.0.interfaces.iter().map(|i| (i.name.clone(), IfaceRole::Wifi)).collect::<Vec<_>>();
     let mut out = Vec::new();
     FAKE_NET.scope(net, interfaces(&h.0, &ifaces, &mut out)).await;
-    out
+    crate::line::items(out)
 }
 
 #[tokio::test]
@@ -72,7 +72,7 @@ async fn interface_checks_with_no_live_path_block() {
 async fn proof(net: &FakeNet, ifaces: &[&str]) -> Vec<Item> {
     let ifaces: Vec<(String, IfaceRole)> = ifaces.iter().map(|n| (n.to_string(), IfaceRole::Wifi)).collect();
     let all = FAKE_NET.scope(net.clone(), deep(&ifaces, None)).await;
-    all.into_iter().filter(|i| i.name.starts_with("path proof")).collect()
+    all.into_iter().map(crate::Line::into_item).filter(|i| i.name.starts_with("path proof")).collect()
 }
 
 /// One silent path: `check`, the start check and `check --deep` give one level and one list.

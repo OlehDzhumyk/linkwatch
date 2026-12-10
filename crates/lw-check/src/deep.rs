@@ -7,7 +7,8 @@
 //! 4. Path proof per interface (H8, B11): echo replies to the gateway must arrive on the
 //!    interface that sent the request, not on the other one.
 
-use super::{Item, Level, item, net, preflight_net};
+use super::{Level, Line, item, net, preflight_net};
+use crate::text::net as t;
 use lw_model::{IfaceRole, as_v4};
 use lw_sense::probe;
 use lw_sense::run_counters::Psi;
@@ -24,7 +25,7 @@ pub(super) fn quantile(v: &mut [f64], q: f64) -> Option<f64> {
     Some(v[i])
 }
 
-pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Vec<Item> {
+pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Vec<Line> {
     let gateway = gateway.and_then(as_v4);
     let mut out = vec![timer_jitter().await, loopback_rtt().await];
     out.extend(pressure(std::path::Path::new("/proc/pressure")));
@@ -38,7 +39,7 @@ pub async fn deep(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>) -> Ve
 }
 
 /// H1: 100 sleeps of 20 ms; how late does the host wake us?
-async fn timer_jitter() -> Item {
+async fn timer_jitter() -> Line {
     let mut late = Vec::with_capacity(100);
     for _ in 0..100 {
         let t = Instant::now();
@@ -54,18 +55,12 @@ async fn timer_jitter() -> Item {
     } else {
         Level::Ok
     };
-    item(
-        lvl,
-        "timer jitter",
-        format!("wake-up delay p99 {p99:.1} ms, max {max:.1} ms (100 x 20 ms)"),
-        (lvl != Level::Ok)
-            .then_some("the host is busy or throttled; stop heavy jobs (updates, builds, backups) or use a less loaded device"),
-    )
-    .code("timer_jitter")
+    let detail = t::JITTER_DETAIL.arg("p99", format!("{p99:.1}")).arg("max", format!("{max:.1}"));
+    item(lvl, t::JITTER_NAME.p(), detail, (lvl != Level::Ok).then(|| t::JITTER_FIX.p())).code("timer_jitter")
 }
 
 /// H1: ICMP echo to 127.0.0.1 at 10 Hz for 2 s.
-async fn loopback_rtt() -> Item {
+async fn loopback_rtt() -> Line {
     let mut rtt = Vec::with_capacity(20);
     let mut lost = 0;
     for _ in 0..20 {
@@ -77,20 +72,16 @@ async fn loopback_rtt() -> Item {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     if rtt.is_empty() {
-        return item(Level::Warn, "loopback rtt", "no reply from 127.0.0.1", Some("check the icmp permission line above"));
+        return item(Level::Warn, t::LOOPBACK_NAME.p(), t::LOOPBACK_NONE.p(), Some(t::LOOPBACK_NONE_FIX.p()));
     }
     let p99 = quantile(&mut rtt, 0.99).unwrap_or(0.0);
     let bad = lost > 0 || p99 >= 2.0;
-    item(
-        if bad { Level::Warn } else { Level::Ok },
-        "loopback rtt",
-        format!("p99 {p99:.2} ms, lost {lost}/20"),
-        bad.then_some("the host's own network stack is slow; RTT spikes may come from this device, not the network"),
-    )
+    let detail = t::LOOPBACK_DETAIL.arg("p99", format!("{p99:.2}")).arg("lost", lost);
+    item(if bad { Level::Warn } else { Level::Ok }, t::LOOPBACK_NAME.p(), detail, bad.then(|| t::LOOPBACK_FIX.p()))
 }
 
 /// H1 / H11: share of the last 10 s in which tasks waited for CPU or disk.
-fn pressure(dir: &std::path::Path) -> Option<Item> {
+fn pressure(dir: &std::path::Path) -> Option<Line> {
     let some = |name: &str| Psi::read(&dir.join(name)).and_then(|p| p.some_avg10);
     let (cpu, io) = (some("cpu"), some("io"));
     if cpu.is_none() && io.is_none() {
@@ -105,21 +96,13 @@ fn pressure(dir: &std::path::Path) -> Option<Item> {
         Level::Ok
     };
     let f = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.1}%"));
-    Some(
-        item(
-            lvl,
-            "cpu/io pressure",
-            format!("cpu {} io {} (PSI some avg10)", f(cpu), f(io)),
-            (lvl != Level::Ok)
-                .then_some("tasks wait for CPU or disk; probe ticks will be late (overrun). Stop the busy job or use faster storage"),
-        )
-        .code("host_pressure"),
-    )
+    let detail = t::PRESSURE_DETAIL.arg("cpu", f(cpu)).arg("io", f(io));
+    Some(item(lvl, t::PRESSURE_NAME.p(), detail, (lvl != Level::Ok).then(|| t::PRESSURE_FIX.p())).code("host_pressure"))
 }
 
 /// H8 / B11: 5 echoes to the gateway through `iface`; the interface's own receive counter
 /// must grow by at least the number of replies.
-async fn path_proof(permission: &[Item], iface: &str, gateway: Option<Ipv4Addr>) -> Option<Item> {
+async fn path_proof(permission: &[Line], iface: &str, gateway: Option<Ipv4Addr>) -> Option<Line> {
     let l = net::link(iface);
     if !(l.present && l.up && l.carrier && l.ipv4.is_some()) {
         return None;
@@ -133,20 +116,15 @@ async fn path_proof(permission: &[Item], iface: &str, gateway: Option<Ipv4Addr>)
         err = r.err.unwrap_or(err);
     }
     let delta = net::rx_packets(iface)?.saturating_sub(before);
-    let name = format!("path proof {iface}");
+    let name = t::PROOF_NAME.arg("iface", iface);
     Some(if ok == 0 {
         // No reply shows nothing about the separation of the paths: the fault is the one of `check`.
-        preflight_net::silent_gateway(permission, iface, name, format!("0/5 replies from {gw}"), &err)
+        preflight_net::silent_gateway(permission, iface, name, t::PROOF_NONE.arg("gw", gw), &err)
     } else if delta < ok {
-        item(
-            Level::Fail,
-            name,
-            format!("{ok}/5 replies from {gw}, but only {delta} packet(s) received on {iface}"),
-            Some("replies come back on the other interface (ARP flux / rp_filter); install deploy/90-linkwatch.conf and run `sysctl --system`"),
-        )
-        .code("path_isolation")
+        let detail = t::PROOF_LEAK.arg("ok", ok).arg("gw", gw).arg("delta", delta).arg("iface", iface);
+        item(Level::Fail, name, detail, Some(t::PROOF_LEAK_FIX.p())).code("path_isolation")
     } else {
-        item(Level::Ok, name, format!("{ok}/5 replies from {gw}, {delta} packet(s) received on {iface}"), None)
+        item(Level::Ok, name, t::PROOF_OK.arg("ok", ok).arg("gw", gw).arg("delta", delta).arg("iface", iface), None)
     })
 }
 
@@ -169,6 +147,11 @@ mod tests {
         let fake = FakeNet::default().path("wlan9", Some(Ipv4Addr::new(192, 0, 2, 10)), Some(gw));
         let line = FAKE_NET.scope(fake, path_proof(&[], "wlan9", Some(gw))).await.expect("the path has an address");
         assert_eq!((line.level, line.code), (Level::Fail, "gateway_silent"), "{}", line.detail);
+        // Task 0479: a `--deep` line in each language, with its count and its interface.
+        assert_eq!((line.name.as_str(), line.detail.as_str()), ("path proof wlan9", "0/5 replies from 192.0.2.1"));
+        let uk = line.localized(crate::Lang::Uk);
+        assert_eq!((uk.name.as_str(), uk.detail.as_str()), ("перевірка шляху wlan9", "0/5 відповідей від 192.0.2.1"));
+        assert_eq!(uk.fix.as_deref(), Some("якщо помилка 'permission', див. рядок «дозвіл ICMP»; інакше роутер не відповідає на wlan9"));
     }
 
     #[test]

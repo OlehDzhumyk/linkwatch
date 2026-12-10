@@ -1,5 +1,6 @@
 //! `linkwatch check`: preflight before a multi-night run. Prints one line per check
-//! and an explanation how to fix each problem. Exit code 1 when any check fails.
+//! and an explanation how to fix each problem. Exit code 1 when any check fails. The words are in
+//! English or Ukrainian (`text`, task 0479).
 //!
 //! The root of the crate `lw-check` (ADR 0007): a service above `lw-run`.
 
@@ -9,6 +10,7 @@ mod dead_path_tests;
 mod deep;
 mod host;
 pub mod limits;
+mod line;
 mod net;
 mod preflight_local;
 mod preflight_net;
@@ -18,15 +20,21 @@ mod preflight_wifi;
 pub mod readiness;
 mod retention;
 mod start;
+mod text;
 pub mod web_access;
 mod web_guests;
 mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
 pub use deep::deep;
+pub use line::Line;
 pub use start::{check_at_start, path_may_come_up};
+pub use text::Lang;
 
+pub(crate) use line::item;
 use lw_config::Config;
+use text::net as t;
+use text::report::PRINT_FIX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -37,6 +45,7 @@ pub enum Level {
     Fail,
 }
 
+#[derive(Debug, Clone)]
 pub struct Item {
     /// Stable readiness code (docs/ADVISOR.md); empty when the item has no readiness meaning.
     pub code: &'static str,
@@ -46,28 +55,28 @@ pub struct Item {
     pub fix: Option<String>,
 }
 
-pub(crate) fn item(level: Level, name: impl Into<String>, detail: impl Into<String>, fix: Option<&str>) -> Item {
-    Item { code: "", level, name: name.into(), detail: detail.into(), fix: fix.map(String::from) }
-}
-
-impl Item {
-    /// Sets the readiness code.
-    pub(crate) fn code(mut self, code: &'static str) -> Self {
-        self.code = code;
-        self
-    }
+/// A line of a test with its words as given (they are the same in each language).
+#[cfg(test)]
+pub(crate) fn plain(level: Level, name: impl Into<String>, detail: impl Into<String>, fix: Option<&str>) -> Line {
+    use text::report::VALUE;
+    item(level, VALUE.arg("v", name.into()), VALUE.arg("v", detail.into()), fix.map(|f| VALUE.arg("v", f)))
 }
 
 fn read_trim(p: &str) -> Option<String> {
     std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
+/// The items of `check` in English, for the start check and the web.
 pub async fn check(cfg: &Config) -> Vec<Item> {
+    line::items(check_lines(cfg).await)
+}
+
+/// The lines of `check`, which print in each language.
+pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     let mut out = Vec::new();
     let ifaces = net::ifaces(cfg);
     if ifaces.is_empty() {
-        let fix = "plug in a cable or a network adapter, or join a Wi-Fi network at OS level (`sudo nmcli device wifi connect \"<network>\" --ask`): in auto mode the service adds it when it appears, with no restart";
-        let line = item(Level::Fail, "interfaces", "no network interface to monitor yet", Some(fix));
+        let line = item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NONE.p(), Some(t::IFACES_FIX.p()));
         out.push(line.code("no_live_path"));
         return out;
     }
@@ -101,8 +110,24 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     out
 }
 
+/// Prints English items (`linkwatch calibrate`). False when one failed.
 pub fn print(items: &[Item]) -> bool {
-    let mut ok = true;
+    print!("{}", render(items, Lang::En));
+    items.iter().all(|i| i.level != Level::Fail)
+}
+
+/// Prints the lines of `check` and the readiness block in `lang`. False when one line failed.
+pub fn print_check(lines: &[Line], cfg: &Config, lang: Lang) -> bool {
+    let items: Vec<Item> = lines.iter().map(|l| l.localized(lang)).collect();
+    print!("{}", render(&items, lang));
+    print!("{}", readiness::render(&readiness::assess_in(&items, cfg, lang), lang));
+    items.iter().all(|i| i.level != Level::Fail)
+}
+
+/// The text of the items: one line each, and a fix line under each item that is not `ok`. The
+/// level tags stay as they are in each language.
+pub(crate) fn render(items: &[Item], lang: Lang) -> String {
+    let mut out = String::new();
     for i in items {
         let tag = match i.level {
             Level::Ok => "  ok ",
@@ -110,13 +135,12 @@ pub fn print(items: &[Item]) -> bool {
             Level::Warn => "WARN ",
             Level::Fail => "FAIL ",
         };
-        println!("{tag} {:<22} {}", i.name, i.detail);
+        out.push_str(&format!("{tag} {:<22} {}\n", i.name, i.detail));
         if let (Some(f), true) = (&i.fix, i.level != Level::Ok) {
-            println!("      {:<22} fix: {f}", "");
+            out.push_str(&format!("      {:<22} {}\n", "", PRINT_FIX.arg("fix", f).render(lang)));
         }
-        ok &= i.level != Level::Fail;
     }
-    ok
+    out
 }
 
 // Task 0434.
@@ -124,6 +148,6 @@ pub fn print(items: &[Item]) -> bool {
 mod wifi_join_tests;
 // Task 0431.
 mod evidence_level;
-
+// Task 0479.
 #[cfg(test)]
 mod lang_tests;
