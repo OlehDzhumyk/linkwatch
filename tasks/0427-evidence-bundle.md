@@ -20,11 +20,11 @@ Kind: feature; ADR first. Split into two branches if one round is not enough: (1
 
 - [ ] An ADR (or the 0326 ADR) fixes the bundle format (versioned, additive), window (120 s before, 60 s after; long incidents cut), budget (64 KB target, 5 MB per day, share of the retention budget) and retention.
 - [ ] The storage task writes `<session>/evidence/<incident-key>.json.gz` after an incident closes plus 60 s; nothing in the tick loop. Content: sample window, log facts (0423), events, verdict and blinds, "not seen" list; rtnetlink, counters, sentinels and leases when present.
-- [ ] Web UI "Evidence" panel in Sessions; `linkwatch evidence <session> [<incident>] [--format text|json]`.
-- [ ] Support pack: `admin` gets the bundles; `isp` and `landlord` get a short time line, and from log facts only the template id and the time, also with `--evidence`.
-- [ ] Test that fails on master: a pack test plants a known string as the note text of a mark and as the SSID in a bundle that also holds a log fact; the `isp` and `landlord` pack output (all formats, also with `--evidence`) never holds that string, and holds the template id and time of the log fact.
+- [x] Web UI "Evidence" panel in Sessions; `linkwatch evidence <session> [<incident>] [--format text|json]`.
+- [x] Support pack: `admin` gets the bundles; `isp` and `landlord` get a short time line, and from log facts only the template id and the time, also with `--evidence`.
+- [x] Test that fails on master: a pack test plants a known string as the note text of a mark and as the SSID in a bundle that also holds a log fact; the `isp` and `landlord` pack output (all formats, also with `--evidence`) never holds that string, and holds the template id and time of the log fact.
 - [ ] Tests: budget (network-caused bundles kept first), window cut, "not seen" list; no golden change.
-- [ ] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
+- [x] Web UI chain (design 4.1): not parallel with another UI task; `npm ci --ignore-scripts && npm run check && npm run build`, commit `dist`.
 - [ ] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
 - [ ] Owned files: crates/lw-store/src/evidence/**, crates/lw-run/src/bundle_task.rs, crates/lw-session/src/evidence.rs, crates/lw-support-report/src/**, crates/lw-web/src/**, src/web/ui/**, src/cli/evidence.rs, docs/adr/**, docs/CONTRACTS.md, tasks/0427-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
 
@@ -71,3 +71,17 @@ Part a (branch of 0427a), where ADR 0018 does not settle a point:
 - The report part, `report_state` and late entries (D2 rule 4), with the catch-up of
   `daily_task.rs`.
 - ts-rs types of `EvidenceView` and the readers of part b (web, CLI, pack).
+
+## Decisions, part b (branch 0427b)
+
+- The one loader is `lw_session::evidence` (`EvidenceView`, `views`, `mark_read`); the reader JSON
+  bodies (`Evidence*Body`) live there too, so the CLI and the web give the same fields.
+- The layer per path is the most frequent not-ok state in [onset, end] of the samples and
+  aggregates (a tie: the first by name); the entry paths first. No bad state gives `null`.
+- `mark_read(.., make_dirs)`: the web Owner makes the dirs (the service may run without them on an
+  old session); the CLI and the pack pass `false` (D1 rule 3) and print a note.
+- An `admin` pack marks every bundle it gives as read (D6 rule 2): the CLI always, the web only for
+  the Owner role.
+- The CLI with one argument: a session name first, else a key of the newest session.
+- `isp`/`landlord`: start, end, layer per path, log fact template id and time; `--evidence` adds
+  samples (`ts`, `iface`, `state`) and events (`ts`, `type`) only, each value shape-checked.
