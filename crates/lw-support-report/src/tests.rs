@@ -16,6 +16,7 @@ mod evidence_pack;
 mod golden_packs;
 mod headline;
 mod limits;
+mod mac_iface; // task 0490
 mod marks_pack; // task 0428
 mod measured_time;
 mod network_end;
