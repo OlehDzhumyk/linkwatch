@@ -436,3 +436,37 @@ impl crate::Sink for Events {
         }
     }
 }
+
+/// ADR 0018 D4 rule 2: a pass between the clear of the open-incident onset and the bundle write
+/// keeps the days of the trigger: first while it waits in the queue, then by its `pending` entry.
+/// An entry pending for over an hour protects nothing.
+#[test]
+fn a_queued_trigger_and_a_pending_entry_keep_their_days_until_the_bundle_is_written() {
+    use crate::evidence::{Trigger, index};
+    use crate::model::EvidenceKind;
+    let onset = ago(3).and_hms_opt(0, 0, 30).unwrap().and_utc(); // window from ago(4) 23:58:30
+    let trigger = |end| Trigger { kind: EvidenceKind::Outage, onset, end, paths: vec!["wlo1".into()], network_caused: None, live: None };
+    let gone = |queued: bool, end: DateTime<Utc>| {
+        let d = tempfile::tempdir().unwrap();
+        for n in [6, 4, 3, 2, 0] {
+            put(d.path(), "live", ago(n), true, 10);
+        }
+        let host = Host::new(now(), true);
+        let e = host.engine(d.path(), Retention { max_bytes: 1 << 40, ..Retention::default() }, Some(ago(0)), Some(0));
+        if queued {
+            e.hooks.incident.evidence.lock().unwrap().push(trigger(end));
+        } else {
+            let s = d.path().join("live");
+            crate::evidence::make_dirs(&s).unwrap();
+            index::update(&s, |i| index::add_pending(i, &s, &trigger(end))).unwrap();
+        }
+        let mut e = e;
+        let ev = e.pass().unwrap();
+        ev.deleted.iter().map(|x| x.day).collect::<Vec<_>>()
+    };
+    let recent = now() - chrono::Duration::minutes(30);
+    assert_eq!(gone(true, recent), vec![ago(6)], "the queued trigger keeps ago(4) to ago(2) (3 days)");
+    assert_eq!(gone(false, recent), vec![ago(6)], "its pending entry keeps them too");
+    let old = now() - chrono::Duration::hours(2);
+    assert_eq!(gone(false, old), vec![ago(6), ago(4), ago(3), ago(2)], "pending for over 1 h: failed, protects nothing");
+}

@@ -184,3 +184,18 @@ fn no_planted_private_item_reaches_the_bundle_or_the_index() {
     }
     assert!(!bundle.contains("\"ap2\""), "one own AP, also when the scan writes its BSSID in capitals");
 }
+
+/// ADR 0018 D5: an event kind or a record type with no rule (`Unknown`, a later variant) is copied
+/// as `{ts, type}` only: the allow-list fails closed.
+#[test]
+fn a_kind_with_no_rule_is_copied_as_ts_and_type_only() {
+    let env = |rec| crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
+    let mut r = redact::Redactor::new(std::iter::empty());
+    let newer: crate::model::EventKind = serde_json::from_str(r#"{"kind":"from_a_newer_version","text":"PlantedText"}"#).unwrap();
+    for rec in [Record::Event(newer), Record::Event(EventKind::Unknown), Record::Unknown] {
+        let (_, v) = r.line(&env(rec)).unwrap();
+        let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["ts", "type"], "{v}");
+        assert_eq!(v["type"], "unknown");
+    }
+}

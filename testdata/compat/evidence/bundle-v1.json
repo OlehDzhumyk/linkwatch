@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "key": "outage-20260301T120000Z",
+  "kind": "outage",
+  "generator": "linkwatch 0.13.0",
+  "window": {
+    "from": "2026-03-01T11:58:00Z",
+    "to": "2026-03-01T12:30:00Z",
+    "onset": "2026-03-01T12:00:00Z",
+    "end": "2026-03-01T12:29:00Z",
+    "cut": [{ "from": "2026-03-01T12:10:00Z", "to": "2026-03-01T12:28:00Z", "step_s": 60 }]
+  },
+  "samples": [
+    {
+      "ts": "2026-03-01T12:00:00.250Z",
+      "type": "sample",
+      "iface": "wlo1",
+      "role": "wifi",
+      "state": "lan_down",
+      "link": { "present": true, "up": true, "carrier": true, "ipv4": "self", "prefix_len": 24, "gateway": "gateway", "rx_bytes": 1, "tx_bytes": 2 },
+      "gw": { "ok": false, "err": "timeout" },
+      "net": { "ok": 0, "of": 1 },
+      "dns": { "ok": true, "rtt_ms": 9.0, "server": "dns_router" },
+      "rx_delta": 0,
+      "tx_delta": 0,
+      "speedtest_active": false
+    }
+  ],
+  "aggregates": [
+    {
+      "iface": "wlo1",
+      "from": "2026-03-01T12:10:00Z",
+      "step_s": 60,
+      "ticks": 60,
+      "bad_ticks": 58,
+      "worst": "lan_down",
+      "gw_rtt_ms": 2.5,
+      "net_rtt_ms": 21.0
+    }
+  ],
+  "events": [
+    { "ts": "2026-03-01T12:00:01.000Z", "type": "note" },
+    { "ts": "2026-03-01T12:00:02.000Z", "type": "roam", "iface": "wlo1", "from_bssid": "ap1", "to_bssid": "ap2" },
+    { "ts": "2026-03-01T12:00:03.000Z", "type": "host_alert", "alert": "driver_reset", "iface": "wlo1" }
+  ],
+  "wifi": [{ "ts": "2026-03-01T12:00:00.500Z", "type": "wifi", "iface": "wlo1", "connected": true, "bssid": "ap1", "signal_dbm": -60 }],
+  "scan": [{ "ts": "2026-03-01T12:00:00.600Z", "type": "scan", "iface": "wlo1", "fresh": true, "bss": [{ "bssid": "nb1", "freq_mhz": 2412 }] }],
+  "log_facts": [{ "ts": "2026-03-01T12:00:04.000Z", "type": "log_fact", "template": "firmware_restart", "iface": "wlo1" }],
+  "counters": [{ "ts": "2026-03-01T12:00:05.000Z", "type": "counters", "links": [{ "iface": "wlo1", "rx_errors": 0 }], "host": {} }],
+  "host": [{ "ts": "2026-03-01T12:00:06.000Z", "type": "host", "cpu_pct": 3.5, "throttled": false }],
+  "live": { "verdict": "wifi_problem", "canary": { "healthy": false, "reason": "host_alert" }, "network_caused": false },
+  "levels": [{ "ts": "2026-03-01T11:58:00Z", "type": "evidence_level", "level": "diagnose" }],
+  "not_seen": [
+    { "source": "levels", "from": "2026-03-01T11:58:00Z", "to": "2026-03-01T12:30:00Z", "why": "not_configured" },
+    { "source": "samples", "from": "2026-03-01T12:20:00Z", "to": "2026-03-01T12:25:00Z", "why": "not_kept" }
+  ]
+}
