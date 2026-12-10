@@ -622,7 +622,7 @@ export const EN = {
   "report.ncause.dhcp": "No DHCP address",
   "report.ncause.weak_signal": "Weak Wi-Fi signal",
   "report.ncause.busy_channel": "Busy Wi-Fi channel",
-  "report.ncause.dns_router": "Router DNS failed",
+  "report.ncause.dns_router": "Router DNS or the DNS behind it failed",
   "report.ncause.dns_provider": "Assigned or upstream DNS failed",
   "report.ncause.dns_all": "Every DNS server failed",
   "report.inc_inc": "Not attributed",

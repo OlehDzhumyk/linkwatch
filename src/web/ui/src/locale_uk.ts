@@ -621,7 +621,7 @@ export const UK: Record<MsgKey, string> = {
   "report.ncause.dhcp": "Немає адреси DHCP",
   "report.ncause.weak_signal": "Слабкий сигнал Wi-Fi",
   "report.ncause.busy_channel": "Зайнятий канал Wi-Fi",
-  "report.ncause.dns_router": "Збій DNS роутера",
+  "report.ncause.dns_router": "Збій DNS роутера або DNS за ним",
   "report.ncause.dns_provider": "Збій призначеного DNS або DNS за роутером",
   "report.ncause.dns_all": "Не відповідав жоден DNS-сервер",
   "report.inc_inc": "Без висновку",
