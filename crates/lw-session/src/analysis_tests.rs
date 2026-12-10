@@ -11,3 +11,4 @@ use std::collections::BTreeMap;
 
 pub(crate) mod golden_tests;
 mod perf_tests;
+mod v6_read_cost_tests;

@@ -7,6 +7,7 @@ use lw_sense::resolvers;
 
 mod dns_slot;
 mod hop;
+mod ipv6;
 mod limits;
 mod links;
 mod on_time;

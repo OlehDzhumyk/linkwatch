@@ -14,7 +14,7 @@
 use super::dns6::Dns6Reply;
 use crate::model::ProbeResult;
 use std::future::Future;
-use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::{Ipv6Addr, SocketAddrV6};
 use std::time::Duration;
 
 /// `[targets] ipv6`: probe IPv6 when the path has it (`Auto`), or never (`Off`).
@@ -47,7 +47,7 @@ impl Net6 for Kernel {
         super::icmp6::ping(iface, dst, timeout)
     }
     fn connect(&self, iface: &str, dst: SocketAddrV6, timeout: Duration) -> impl Future<Output = ProbeResult> + Send {
-        super::tcp::connect_with(iface, SocketAddr::V6(dst), timeout, |e| code_at(Stage::TcpConnect, e))
+        super::tcp6::connect(iface, dst, timeout)
     }
     fn aaaa(&self, iface: &str, server: Ipv6Addr, name: &str, timeout: Duration) -> impl Future<Output = Dns6Reply> + Send {
         super::dns6::query(iface, server, name, timeout)

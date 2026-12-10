@@ -57,20 +57,24 @@ async fn fs_e05_a_restart_with_the_settings_of_a_new_package_continues_the_sessi
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn fs_e05_b_a_new_package_that_writes_a_new_default_key_continues_the_session() {
+async fn fs_e05_b_a_session_stored_before_ipv6_probing_does_not_continue_under_it() {
     let d = tempfile::tempdir().unwrap();
     let cfg = test_config(d.path());
     let first = run_until_heartbeat(cfg.clone()).await;
 
-    // The old package did not know `targets.ipv6` (task 0228): its meta.json has no such key. The
-    // new package writes the key with its default inside a measurement section.
+    // A package before task 0462 sent no IPv6 probe and did not know `targets.ipv6`,
+    // `targets.internet6` and `targets.tcp6`: its meta.json has none of them. The samples of the
+    // new package with `ipv6 = "auto"` measure more, so they start a new session (task 0462
+    // reject 2).
     let meta_path = d.path().join(&first).join(store::META_FILE);
     let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta_path).unwrap()).unwrap();
-    let removed = meta["config"]["targets"].as_object_mut().unwrap().remove("ipv6");
-    assert!(removed.is_some(), "the new package writes targets.ipv6");
+    let targets = meta["config"]["targets"].as_object_mut().unwrap();
+    for key in ["ipv6", "internet6", "tcp6"] {
+        assert!(targets.remove(key).is_some(), "the new package writes targets.{key}");
+    }
     std::fs::write(&meta_path, serde_json::to_vec(&meta).unwrap()).unwrap();
 
     let second = run_until_heartbeat(cfg).await;
-    assert_eq!(second, first, "a new key with its default is not another measurement");
-    assert_eq!(stop_reasons(&d.path().join(&first)), ["test", "test"], "two runs, one session");
+    assert_ne!(second, first, "IPv6 probing is another measurement");
+    assert_eq!(stop_reasons(&d.path().join(&first)), ["test"], "the old session got no second run");
 }
