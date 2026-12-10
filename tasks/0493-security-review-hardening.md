@@ -24,6 +24,10 @@ token by one paste. Kind: security. Model: Opus.
 - [x] Nit 1: ADR 0018 D6 says an owner GET of a bundle marks it read (SameSite=Lax link can do it; harm: badge only).
 - [x] Nit 3: INSTALL.md security part names `ping_group_range` and the host-wide `rp_filter`/`arp_*` values.
 
+## Decisions (coordinator, owner may revert)
+
+r1 f1 hop-0 IP pin; f2 full IPv6 address; f4 no eviction when full; f6 documented limit; f5, f8 -> 0492.
+
 ## Owner decision
 
 - S5: TLS for ntfy and NVD uses `rustls-rustcrypto =0.1.0-pre.0` (not audited). Coordinator recommendation: record the risk in an ADR now; change the provider after 1.0 (ring is already in Cargo.lock through rustls-webpki).
