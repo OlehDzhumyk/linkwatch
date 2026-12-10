@@ -471,7 +471,7 @@ mod tests {
             ("http://speed.example.net/x", "127.0.0.1:80", net, true),
             ("http://other.example/x", "10.0.0.1:80", net, true),
             ("http://speed.example.net/x", "203.0.113.10:80", net, false),
-            ("http://other.example/x", "198.51.100.5:80", net, false),
+            ("http://other.example/x", "8.8.8.8:80", net, false),
             ("http://other.example/x", "192.168.1.20:80", lan_server, false),
             ("http://speed.example.net/x", "192.168.1.1:80", None, false),
         ];
