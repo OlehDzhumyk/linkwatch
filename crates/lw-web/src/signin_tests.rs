@@ -334,7 +334,7 @@ async fn a_token_in_the_signin_url_never_stays_in_the_url() {
         ("GET", format!("/signin?token={TOK}&next=%2F%2Fevil"), "/"),
         ("GET", format!("/signin?lang=uk&token={TOK}"), "/"),
         ("HEAD", format!("/signin?token={TOK}"), "/"),
-        ("GET", format!("/pair?code=ABC&token={TOK}"), "/pair?code=ABC"),
+        ("GET", format!("/pair?code=abc&token={TOK}"), "/pair?code=abc"),
     ];
     for (method, target, want) in &right {
         let (c, h, b) = req(addr, method, target, &[]).await;
@@ -346,7 +346,7 @@ async fn a_token_in_the_signin_url_never_stays_in_the_url() {
         ("/signin?token=", "/signin"),
         ("/signin?lang=uk&token=wrongwrongwrongwrong", "/signin?lang=uk"),
         ("/signin?lang=uk&token=wrong&next=%2Fsessions", "/signin?lang=uk&next=%2Fsessions"),
-        ("/pair?code=ABC&token=wrong", "/pair?code=ABC"),
+        ("/pair?code=abc&token=wrong", "/pair?code=abc"),
     ];
     for (target, want) in wrong {
         let (c, h, _) = req(addr, "GET", target, &[]).await;
